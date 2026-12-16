@@ -1,1 +1,1 @@
-Captured 2026-12-16T15:27Z from image `ferrospot:dev` at commit `18a62c0`.
+Captured 2026-12-16T16:53Z from image `ferrospot:ui-status` at commit `d631ef1`.
