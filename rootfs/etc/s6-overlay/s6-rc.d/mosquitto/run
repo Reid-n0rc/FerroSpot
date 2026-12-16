@@ -1,0 +1,107 @@
+#!/command/with-contenv sh
+# Embedded MQTT broker (the default; `[mqtt] mode = "external"` turns it off).
+#
+# Environment:
+#   FSP_MQTT_BIND            listen address (default 127.0.0.1). Services
+#                            always connect over loopback, so a specific LAN
+#                            address gets a second listener beside 127.0.0.1.
+#   FSP_MQTT_PORT            listen port (default 1883)
+#   FSP_MQTT_ALLOW_ANONYMOUS true|false (default true)
+#   FSP_MQTT_ACL_FILE        your ACL, replacing the default (read-only for
+#                            everyone except the internal service account)
+#   FSP_MQTT_PASSWORD_FILE   your users, in mosquitto_passwd format
+#
+# The internal account `fsp-internal` is always added to the password file and
+# appended to the ACL with full access, so a custom ACL can't lock the
+# hotspot's own services out (or let another user impersonate them).
+set -eu
+umask 077
+
+bind=${FSP_MQTT_BIND:-127.0.0.1}
+port=${FSP_MQTT_PORT:-1883}
+anonymous=${FSP_MQTT_ALLOW_ANONYMOUS:-true}
+internal_user=fsp-internal
+secret=/data/secrets/mqtt-internal.pass
+run=/run/ferrospot/mosquitto
+
+die() {
+	echo "mosquitto: $*" >&2
+	exit 1
+}
+
+case $port in
+'' | *[!0-9]*) die "FSP_MQTT_PORT must be a number, got '$port'" ;;
+esac
+[ "$port" -ge 1 ] && [ "$port" -le 65535 ] || die "FSP_MQTT_PORT out of range: $port"
+case $bind in
+'' | *[![:alnum:].:-]*) die "FSP_MQTT_BIND must be an IP address or hostname, got '$bind'" ;;
+esac
+case $anonymous in
+true | false) ;;
+*) die "FSP_MQTT_ALLOW_ANONYMOUS must be true or false, got '$anonymous'" ;;
+esac
+
+if [ "$(cat /data/rendered/mqtt-mode 2>/dev/null || true)" = external ]; then
+	echo "mosquitto: disabled, services use an external broker"
+	exec sleep infinity
+fi
+
+# Internal service account password: generated once, kept in /data.
+if [ ! -s "$secret" ]; then
+	mkdir -p "$(dirname "$secret")"
+	tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32 >"$secret.tmp"
+	mv "$secret.tmp" "$secret"
+fi
+
+mkdir -p "$run"
+
+if [ -n "${FSP_MQTT_PASSWORD_FILE:-}" ]; then
+	[ -r "$FSP_MQTT_PASSWORD_FILE" ] || die "cannot read FSP_MQTT_PASSWORD_FILE=$FSP_MQTT_PASSWORD_FILE"
+	cat "$FSP_MQTT_PASSWORD_FILE" >"$run/passwd"
+else
+	: >"$run/passwd"
+fi
+# -b replaces any existing fsp-internal entry from the user's file.
+mosquitto_passwd -b "$run/passwd" "$internal_user" "$(cat "$secret")"
+
+if [ -n "${FSP_MQTT_ACL_FILE:-}" ]; then
+	[ -r "$FSP_MQTT_ACL_FILE" ] || die "cannot read FSP_MQTT_ACL_FILE=$FSP_MQTT_ACL_FILE"
+	cat "$FSP_MQTT_ACL_FILE" >"$run/acl"
+else
+	cat >"$run/acl" <<'EOF'
+# FerroSpot default ACL: every client may read everything, but only the
+# internal service account may publish. This protects the control topics
+# (<service>/command, <service>/display-in) from other clients.
+pattern read #
+EOF
+fi
+cat >>"$run/acl" <<EOF
+
+# Appended by FerroSpot: internal services always keep full access.
+user ${internal_user}
+topic readwrite #
+EOF
+
+{
+	echo "per_listener_settings false"
+	echo "allow_anonymous ${anonymous}"
+	echo "password_file ${run}/passwd"
+	echo "acl_file ${run}/acl"
+	echo "persistence false"
+	echo "log_dest stdout"
+	echo "log_type error"
+	echo "log_type warning"
+	echo "log_type notice"
+	case $bind in
+	127.0.0.1 | 0.0.0.0 | ::)
+		echo "listener ${port} ${bind}"
+		;;
+	*)
+		echo "listener ${port} 127.0.0.1"
+		echo "listener ${port} ${bind}"
+		;;
+	esac
+} >"$run/mosquitto.conf"
+
+echo "mosquitto: listening on ${bind}:${port} (anonymous=${anonymous}, acl=${FSP_MQTT_ACL_FILE:-default})"
+exec mosquitto -c "$run/mosquitto.conf"

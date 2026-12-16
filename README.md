@@ -1,0 +1,111 @@
+# FerroSpot
+
+A self-hosted, open-source digital voice hotspot appliance in a single
+container: the G4KLX MMDVM stack (MMDVM-Host, DMRGateway, YSFGateway, …)
+plus a config API, web dashboard and host-file updater. It runs on a Raspberry
+Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
+
+> **Status: pre-alpha scaffold.** The image builds and its services start, and
+> the config schema, validation and `MMDVM-Host.ini` rendering exist. Applying
+> config, the dashboard feed, host-file updates and authentication are still
+> to come (see the roadmap). Don't expose the API to a network yet.
+
+## Design
+
+- **One image, one container.** s6-overlay v3 supervises every service as the
+  non-root user `ferrospot`; run it under rootless Podman or Docker.
+- **One config file** (`/config/ferrospot.toml`, JSON Schema at
+  `GET /api/v1/config/schema`) is the source of truth. All INI files are
+  rendered from it.
+- **MQTT, not log scraping.** Current MMDVM-Host and the gateways log only to
+  MQTT; an embedded, loopback-only Mosquitto feeds the dashboard.
+- **No vendor proxy.** Host files and network APIs are fetched directly from
+  their upstreams, with user-overridable URLs.
+
+Decisions and their reasons: [`docs/decisions.md`](docs/decisions.md).
+
+## MQTT
+
+Status and logs flow over MQTT. Topics are `<service>/<topic>`, e.g.
+`mmdvm-host/json`, `mmdvm-host/log`; each service also subscribes to its
+`command` and `display-in` topics, which control the hotspot.
+
+**Embedded broker (default).** Mosquitto inside the container. Only the
+internal service account `fsp-internal` (password generated on first start,
+`/data/secrets/mqtt-internal.pass`) may publish; every other client is
+read-only. Environment overrides:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FSP_MQTT_BIND` | `127.0.0.1` | Listen address. A specific LAN IP adds a listener beside loopback; `0.0.0.0` listens everywhere. |
+| `FSP_MQTT_PORT` | `1883` | Listen port (change it if the host already runs a broker). |
+| `FSP_MQTT_ALLOW_ANONYMOUS` | `true` | Set `false` to require a login. |
+| `FSP_MQTT_ACL_FILE` | built-in read-only ACL | Your Mosquitto ACL, replacing the default. |
+| `FSP_MQTT_PASSWORD_FILE` | none | Your users, in `mosquitto_passwd` format. |
+
+`fsp-internal` is always added to the password file and appended to the ACL
+with full access, so a custom ACL can't lock out the hotspot's services and no
+other user can take over that name. If you bind beyond loopback, securing the
+broker (users, ACL) is up to you.
+
+**External broker (opt-in).** Set `[mqtt] mode = "external"` in the config
+(see `examples/ferrospot.toml`) to have every service connect directly to
+your broker with your credentials and an optional `topic_prefix` (topics
+become `<prefix>/<service>/<topic>`). The embedded broker then stays off. The
+G4KLX programs don't support TLS, and anyone allowed to publish to
+`<prefix>/+/command` on that broker can control the hotspot: auth and ACLs
+there are your responsibility.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `crates/ferrospot-config` | Config model, validation, JSON Schema, INI renderers |
+| `crates/ferrospot` | `ferrospot` binary: REST API, embedded web UI |
+| `web/` | React + Vite + TypeScript UI, built into the binary |
+| `upstream/` | G4KLX sources as git submodules (pinned commits) |
+| `Dockerfile` | Multi-arch image (amd64, arm64, armv7), cross-compiled |
+| `rootfs/` | s6-overlay service definitions and runtime config |
+| `examples/` | Example config |
+| `compose.example.yaml` | Rootless run example for a GPIO hat |
+
+## Build and run
+
+```sh
+git clone --recurse-submodules <repo-url> ferrospot
+cd ferrospot
+podman build -t ferrospot:dev .      # or: docker buildx build ...
+scripts/smoke-test.sh ferrospot:dev
+```
+
+Hardware setup: [`docs/host-prep.md`](docs/host-prep.md), then
+`compose.example.yaml`.
+
+## Development
+
+```sh
+cargo test --workspace                           # Rust
+cd web && npm ci && npm run dev                  # UI on :5173, proxies /api to :8080
+cargo run -p ferrospot -- --config examples/ferrospot.toml
+```
+
+CI runs on every PR: rustfmt, clippy (`-D warnings`), tests, cargo-deny,
+oxlint, tsc, vitest, npm audit, actionlint, hadolint, shellcheck, gitleaks, and
+an image build with a smoke test. The `CI OK` job is the single required check.
+Dependabot updates Rust crates, npm packages, Actions, base images and the
+pinned G4KLX submodules.
+
+## Roadmap
+
+1. **Phase 1:** serial MMDVM (GPIO hat on a Pi 3/4), DMR + YSF, config apply
+   with targeted service restarts, MQTT dashboard (last heard, status).
+2. **Phase 2:** remaining modes and gateways, host-file updater, MMDVMCal,
+   backup/restore, authentication.
+3. **Phase 3:** SX1255 via MMDVM-IQ on a Pi 4, overlay host prep.
+4. **Phase 4:** M17, multi-channel (MMDVM-Multi), displays.
+
+## License
+
+FerroSpot is licensed under the GNU General Public License v3.0 or later
+(`LICENSE`). The image also contains the G4KLX programs, licensed GPL-2.0-or-later;
+their exact source is the commit pinned under `upstream/`.

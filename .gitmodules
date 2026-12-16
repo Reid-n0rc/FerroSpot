@@ -1,0 +1,9 @@
+[submodule "upstream/MMDVMHost"]
+	path = upstream/MMDVMHost
+	url = https://github.com/g4klx/MMDVMHost
+[submodule "upstream/DMRGateway"]
+	path = upstream/DMRGateway
+	url = https://github.com/g4klx/DMRGateway
+[submodule "upstream/YSFClients"]
+	path = upstream/YSFClients
+	url = https://github.com/g4klx/YSFClients

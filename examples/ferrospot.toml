@@ -1,0 +1,34 @@
+# FerroSpot example configuration (simplex GPIO hat, DMR + YSF).
+# Copy to /config/ferrospot.toml and edit. Schema: GET /api/v1/config/schema
+
+[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = false
+
+[modem]
+kind = "serial"
+port = "/dev/ttyAMA0"
+speed = 115200
+
+[rf]
+rx_frequency_hz = 438800000
+tx_frequency_hz = 438800000
+
+[dmr]
+enabled = true
+color_code = 1
+
+[ysf]
+enabled = true
+
+# MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
+# To publish straight to your own broker instead (no TLS; you manage its
+# auth and ACLs, and its users can reach the <service>/command topics):
+# [mqtt]
+# mode = "external"
+# host = "broker.lan"
+# port = 1883
+# username = "hotspot"
+# password = "change-me"
+# topic_prefix = "ferrospot/N0CALL"

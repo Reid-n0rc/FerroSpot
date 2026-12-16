@@ -1,0 +1,32 @@
+# FerroSpot: baseline decisions
+
+Decided with Derek on 2026-12-16. Source brief: `OpenHotspot-Handoff.md` (OpenHotspot was the working title; the project is FerroSpot, repo `gx1400/FerroSpot`).
+
+| # | Topic | Decision | Why |
+|---|---|---|---|
+| 1 | Rootless | Rootless podman/Docker on the host **and** a non-root user in the image | Contains both container escapes and app bugs. Devices pass via `--group-add keep-groups` (dialout/gpio/audio); `--network host` works rootless. Real-time scheduling for the SX1255/IQ path is a documented opt-in exception for that profile only (Phase 3). |
+| 2 | Packaging | One multi-arch image, **single container**, s6-overlay v3 running every service as the same non-root user. Each service's run script stays mode-neutral, so a service (likely MMDVM-IQ, for the real-time exception) can be split into its own container later. | Revised from multi-container the same day. The config API restarts services with `s6-svc` inside the container, so it never needs the engine socket. It already renders every INI and so holds every secret, which means separate containers added little isolation. One container also means one `docker run`, one Unraid/Portainer template and one backup target. Cost: every service sees every passed-through device. |
+| 3 | License | GPL-3.0-or-later | Matches the MMDVM / Pi-Star / WPSD ecosystem; keeps forks open. Bundled G4KLX binaries (GPLv2) need a corresponding-source offer. |
+| 4 | Stack | Rust backend (axum + tokio + serde/schemars); React + Vite + TypeScript frontend, built to static files and embedded in the Rust binary | Low, predictable memory on SBCs; no Node at runtime; API-first. npm Dependabot updates grouped, plus npm audit in CI. |
+| 5 | Phase 1 hardware | GPIO MMDVM hat (MMDVM_HS_Hat / ZUMspot style) on a Pi 4/3 | Most common hotspot; exercises the UART, GPIO reset and Bluetooth-overlay host prep. Other hardware is labelled "untested" until tested. |
+| 6 | MQTT | Embedded Mosquitto is the default, bound to `127.0.0.1` (`FSP_MQTT_BIND`/`FSP_MQTT_PORT` override). Default ACL: only the internal service account publishes, everyone else reads; users can supply their own ACL and password file, and the internal account is always appended. Opt-in `external` mode connects every service directly to the user's broker with credentials and a topic prefix; the user owns auth/ACLs there. | Current G4KLX programs log only to MQTT and take commands on `<service>/command`, so the bus is also a control plane: protect it by default. Direct external mode (not a bridge) was Derek's choice for simplicity; the G4KLX programs can't do TLS, which is documented. |
+| 7 | Image registry / Unraid dev deploy | GHCR, built by GitHub Actions (`image.yml`). The Unraid dev/test deploy waits until the GitHub repo and CI exist. | Derek's choice over the Forgejo registry: one image source. Notes for the deploy: ports 1883 and 8080 are taken on the Unraid host (set `FSP_MQTT_PORT`/`FSP_LISTEN`); a private GHCR package needs pull credentials on Unraid; the API has no auth yet, so put it behind Traefik + Authelia. |
+| 8 | Simulator + captures (open) | Requirement: simulate MQTT, the MMDVM serial modem and audio. Traffic captured from real hardware doubles as unit/integration test fixtures. Shape not decided yet (proposal: one `ferrospot-sim` tool, layered MQTT replay → fake modem over pty/UDP → audio; JSONL capture format). | Lets UI and stack work proceed without hardware; real captures pin behaviour in tests. |
+
+## Clean-room rules
+- WPSD Palisade RE (`gx1400/hamradio_dashboard_re`): facts, workflows and features only. **No code reference.**
+- WPSD classic (archive `/opt/data/work/archive/w0chp/WPSD-Dev`, GPLv2/v3): reference for sources, file formats and network APIs. Don't copy code.
+
+## Facts gathered so far
+- Classic WPSD does **not** fetch host files from their upstreams: `wpsd-hostfile-update` downloads one bundle (`wpsd-hostfiles.tar.bz2` + `hostfile-checksums`) from `https://hostfiles.w0chp.net`. The real upstream table has to be built and verified independently.
+- Network APIs called directly by classic WPSD:
+  - BrandMeister: `api.brandmeister.network` v1.0 + v2 (`wpsd-bmapi`)
+  - TGIF: `tgif.network` sessions API (`wpsd-tgifapi`)
+  - DAPNET: `hampager.de/api` (`wpsd-dapnetapi`)
+
+## Baseline CI (to scaffold)
+- Dependabot: cargo, npm (grouped), github-actions, docker.
+- Lint: `cargo fmt --check`, `clippy -D warnings`, eslint/tsc, hadolint, shellcheck, actionlint.
+- Tests: `cargo test`, frontend unit tests, required to merge.
+- Supply chain: `cargo-deny` (advisories + licenses), `npm audit`, gitleaks, image vulnerability scan.
+- Multi-arch image build (amd64, arm64, armv7).

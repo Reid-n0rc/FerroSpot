@@ -1,0 +1,63 @@
+#!/bin/sh
+# Smoke-test a built image: starts it, checks the API answers, services run
+# under s6 as non-root, and stops it cleanly.
+# Usage: scripts/smoke-test.sh <image> [port]
+# Env: ENGINE=docker|podman (default: docker if present, else podman)
+set -eu
+
+image=$1
+port=${2:-18080}
+engine=${ENGINE:-$(command -v docker >/dev/null 2>&1 && echo docker || echo podman)}
+name="fsp-smoke-$$"
+
+cleanup() { "$engine" rm -f "$name" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+fail() {
+	echo "FAIL: $*" >&2
+	"$engine" logs "$name" 2>&1 | tail -40 >&2 || true
+	exit 1
+}
+
+# Host networking, as in production, on non-default ports so a broker or API
+# already running on the test machine can't collide with the container's.
+"$engine" run -d --name "$name" --network host \
+	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
+	"$image" >/dev/null
+
+i=0
+until curl -fsS "http://127.0.0.1:${port}/api/v1/health" >/dev/null 2>&1; do
+	i=$((i + 1))
+	[ "$i" -lt 30 ] || fail "API did not answer on port ${port}"
+	sleep 1
+done
+echo "ok: API health"
+
+curl -fsS "http://127.0.0.1:${port}/" | grep -q '<div id="root">' || fail "web UI not served"
+echo "ok: web UI"
+
+uid=$("$engine" exec "$name" id -u)
+[ "$uid" != "0" ] || fail "container runs as root"
+echo "ok: non-root (uid ${uid})"
+
+sleep 3 # let a crash-looping service show itself
+for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway; do
+	st=$("$engine" exec "$name" /command/s6-svstat -o up,updownfor "/run/service/${svc}") ||
+		fail "no status for ${svc}"
+	# shellcheck disable=SC2086 # split "up updownfor" into $1 $2
+	set -- $st
+	[ "$1" = true ] && [ "$2" -ge 2 ] || fail "service ${svc} not stable (up=$1, ${2}s)"
+done
+echo "ok: s6 services up and stable"
+
+for bin in MMDVM-Host DMRGateway YSFGateway ferrospot mosquitto; do
+	"$engine" exec "$name" sh -c "command -v ${bin}" >/dev/null || fail "missing ${bin}"
+done
+echo "ok: binaries present"
+
+ENGINE=$engine sh "$(dirname "$0")/mqtt-acl-test.sh" "$name" "${MQTT_PORT:-18830}" ||
+	fail "MQTT ACL checks"
+
+"$engine" stop -t 20 "$name" >/dev/null || fail "container did not stop cleanly"
+echo "ok: clean stop"
+echo "SMOKE TEST PASSED"

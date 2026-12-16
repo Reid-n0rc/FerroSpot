@@ -1,0 +1,14 @@
+#!/bin/sh
+# Start a G4KLX program once its rendered INI exists; otherwise idle.
+# The config API renders the file and then restarts the service with
+# `s6-svc -r`, so idling here (not crash-looping) is the expected state on a
+# fresh install.
+# Usage: run-when-configured <ini-file> <program> [args...]
+set -eu
+ini=$1
+shift
+if [ ! -f "$ini" ]; then
+	echo "$1: waiting for $ini (not configured yet)"
+	exec sleep infinity
+fi
+exec "$@" "$ini"
