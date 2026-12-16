@@ -80,7 +80,10 @@ RUN set -eux; \
 # --- Runtime ------------------------------------------------------------------
 FROM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ARG FSP_UID=1000
+# `upgrade` pulls Debian security fixes published after the base snapshot,
+# so every build (including the weekly scheduled one) ships them.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends libmosquitto1 mosquitto \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --gid "${FSP_UID}" ferrospot \
