@@ -1,0 +1,95 @@
+# Architecture
+
+How FerroSpot is put together. Parts marked *(planned)* don't exist on `main`
+yet; see [requirements](requirements.md) for status and the
+[decisions](decisions.md) for why things are this way.
+
+## Overview
+
+```
++----------------------------- one container (non-root user `ferrospot`) -----------------------------+
+|  s6-overlay v3                                                                                       |
+|   +-- ferrospot (Rust: REST API + embedded web UI)                                                   |
+|   |     config.toml --validate--> render INI --> /data/rendered/*.ini --> s6-svc restart (planned)   |
+|   |     MQTT --> websocket --> dashboard (planned)                                                   |
+|   +-- mosquitto (embedded, loopback by default; off in external-broker mode)                         |
+|   +-- MMDVM-Host --MQTT--> broker                                                                    |
+|   |     +-- [Modem] serial: /dev/ttyAMA0 | /dev/serial/by-id/...                                     |
+|   |     +-- [Modem] udp:    127.0.0.1:3334 <--> MMDVM-IQ --SoapySDR--> SX1255 (Phase 3)              |
+|   +-- DMRGateway, YSFGateway (Phase 1); P25/NXDN/D-Star/APRS/DAPNET gateways (Phase 2)               |
+|   +-- host-file updater (planned, Phase 2)                                                           |
++------------------------------------------------------------------------------------------------------+
+  host: overlays (UART / I2S / SPI), udev rules, --network host, device passthrough, rootless engine
+```
+
+## Components
+
+| Component | Where | Role |
+|---|---|---|
+| `ferrospot-config` | `crates/ferrospot-config` | Config model (`model.rs`), TOML loading, validation (`validate.rs`), JSON Schema (schemars), INI writer that rejects control characters (`ini.rs`), INI renderers (`render.rs`, MMDVM-Host today). Pure library, golden-file tested. |
+| `ferrospot` | `crates/ferrospot` | Binary: axum HTTP server. JSON API under `/api/v1`, the built web UI (`web/dist`, embedded with rust-embed) everywhere else. Listens on `FSP_LISTEN` (default `127.0.0.1:8080`). |
+| Web UI | `web/` | React + Vite + TypeScript, built to static files at image build time. |
+| G4KLX programs | `upstream/` submodules | MMDVM-Host, DMRGateway, YSFGateway built at pinned commits. Each runs via `run-when-configured`: it waits until its rendered INI exists in `/data/rendered/`. |
+| Mosquitto | image package | Embedded broker; only the internal account `fsp-internal` may publish, others read. See README "MQTT". |
+| s6 services | `rootfs/etc/s6-overlay/s6-rc.d/` | `mosquitto` first; `ferrospot`, `mmdvm-host`, `dmrgateway`, `ysfgateway` depend on it. |
+
+## API (current)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/health` | Liveness and version |
+| GET | `/api/v1/config/schema` | JSON Schema of the config file |
+| POST | `/api/v1/config/validate` | Validate a TOML document without applying it (422 with per-field errors) |
+| GET | `/api/v1/config/status` | Whether the config file exists and is valid |
+
+Planned: config read/apply, live status over websocket, host-file and backup
+endpoints, authentication (required before the API may listen beyond loopback).
+
+## Data flows
+
+1. **Config.** The user edits config through the UI/API (or the TOML file).
+   The API validates it, renders every INI into `/data/rendered/`, and restarts
+   only the services whose INI changed (`s6-svc` inside the container), so no
+   container restart and no Docker socket are needed. *(Render-on-apply and
+   restarts are planned; validation and the MMDVM-Host renderer exist.)*
+2. **Status.** MMDVM-Host and the gateways publish to MQTT
+   (`<service>/json`, `<service>/log`; prefixed in external mode). The backend
+   subscribes and pushes events to the browser. No log scraping. *(planned)*
+3. **Control.** Commands go to `<service>/command` and `display-in` topics,
+   which only the internal account may publish on the embedded broker.
+4. **Host files.** Scheduled jobs fetch each list from its upstream URL (in
+   config), sanity-check it and swap it in atomically. *(planned)*
+
+## Storage and runtime
+
+| Path | Contents |
+|---|---|
+| `/config` | `ferrospot.toml` (source of truth) |
+| `/data` | Rendered INI files, broker secrets, host files, logs, last-heard data |
+| `/backup` | Backup exports *(planned)* |
+
+Run rootless with `--network host`, the minimal `devices:` for the hardware
+profile, `--group-add keep-groups` (dialout/gpio/audio), `cap_drop: ALL` and
+`no-new-privileges` (see `compose.example.yaml`).
+
+## Hardware interfaces
+
+- **Serial MMDVM modems** (GPIO hats, USB): UART, usually 115200 baud. Binary
+  frames (`0xE0`, length, command, payload): GET_VERSION, SET_CONFIG, SET_FREQ,
+  SET_MODE, GET_STATUS polling, per-mode data, ACK/NAK. The modem does RF and
+  the physical layer; MMDVM-Host does protocol logic; gateways do networks.
+  Pi hats need the full PL011 UART (`disable-bt`) and no serial console.
+- **SX1255 / IQ (Phase 3)**: MMDVM-IQ runs the MMDVM firmware as a host process
+  and talks to MMDVM-Host over UDP; hardware access through SoapySDR; IQ over
+  I2S (Pi as I2S slave), chip set up over SPI. Timing-sensitive.
+- **Other devices**: I2C OLED, serial Nextion displays (Phase 4).
+
+## Build and delivery
+
+- `Dockerfile`: cross-compiling stages on the build host (`tonistiigi/xx`)
+  for the web UI, the Rust binary, the G4KLX programs and checksum-pinned
+  s6-overlay; a small Debian runtime stage. Multi-arch amd64/arm64/armv7.
+- CI (`.github/workflows/ci.yml`): rust, cargo-deny, web, lint-misc, gitleaks,
+  image smoke test; `CI OK` is the single required check.
+- Images (`image.yml`): built by GitHub Actions and pushed to GHCR, then
+  scanned.

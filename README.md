@@ -22,7 +22,25 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 - **No vendor proxy.** Host files and network APIs are fetched directly from
   their upstreams, with user-overridable URLs.
 
-Decisions and their reasons: [`docs/decisions.md`](docs/decisions.md).
+## Documentation
+
+| | |
+|---|---|
+| [Requirements](docs/requirements.md) | What FerroSpot must do (IDs, status) and what's out of scope |
+| [Architecture](docs/architecture.md) | Components, API, data flows, storage, hardware interfaces |
+| [Decisions](docs/decisions.md) | Design decisions and their reasons |
+| [Methodology](docs/methodology.md) | Issue tracking, reviews, quality gates, testing, screenshots |
+| [Host preparation](docs/host-prep.md) | One-time host setup per platform |
+
+Work is tracked in [GitHub issues](https://github.com/gx1400/FerroSpot/issues),
+with one milestone per roadmap phase.
+
+## Screenshots
+
+Current UI, captured from the image with the example config
+([all screenshots](img/screenshots/)):
+
+<img src="img/screenshots/dashboard-desktop.png" alt="Dashboard, desktop" width="480">
 
 ## MQTT
 

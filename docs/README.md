@@ -1,0 +1,13 @@
+# FerroSpot documentation
+
+| Document | What it covers |
+|---|---|
+| [Requirements](requirements.md) | Goal, functional and non-functional requirements (with IDs and status), out of scope |
+| [Architecture](architecture.md) | Components, API, data flows, storage, hardware interfaces, build and delivery |
+| [Decisions](decisions.md) | Design decisions and their reasons |
+| [Methodology](methodology.md) | Issue tracking, branches and reviews, quality gates, testing strategy, UI screenshots |
+| [Host preparation](host-prep.md) | One-time host setup per hardware platform |
+
+UI screenshots for review: [`img/screenshots/`](../img/screenshots/).
+Work in progress: [GitHub issues](https://github.com/gx1400/FerroSpot/issues) and
+[milestones](https://github.com/gx1400/FerroSpot/milestones).
