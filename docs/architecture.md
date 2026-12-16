@@ -27,7 +27,7 @@ yet; see [requirements](requirements.md) for status and the
 | Component | Where | Role |
 |---|---|---|
 | `ferrospot-config` | `crates/ferrospot-config` | Config model (`model.rs`), TOML loading, validation (`validate.rs`), JSON Schema (schemars), INI writer that rejects control characters (`ini.rs`), INI renderers (`render.rs`: MMDVM-Host, DMRGateway with per-network routing rules, YSFGateway; `render_all` produces only the files for enabled modes). Pure library, golden-file tested. |
-| `ferrospot` | `crates/ferrospot` | Binary: axum HTTP server. JSON API under `/api/v1`, the built web UI (`web/dist`, embedded with rust-embed) everywhere else. Listens on `FSP_LISTEN` (default `127.0.0.1:8080`). |
+| `ferrospot` | `crates/ferrospot` | Binary: axum HTTP server; `apply.rs` (config apply), `feed.rs` (MQTT status feed). JSON API under `/api/v1`, the built web UI (`web/dist`, embedded with rust-embed) everywhere else. Listens on `FSP_LISTEN` (default `127.0.0.1:8080`). |
 | Web UI | `web/` | React + Vite + TypeScript, built to static files at image build time. |
 | G4KLX programs | `upstream/` submodules | MMDVM-Host, DMRGateway, YSFGateway built at pinned commits. Each runs via `run-when-configured`: it waits until its rendered INI exists in `/data/rendered/`. |
 | Mosquitto | image package | Embedded broker; only the internal account `fsp-internal` may publish, others read. See README "MQTT". |
@@ -40,11 +40,13 @@ yet; see [requirements](requirements.md) for status and the
 | GET | `/api/v1/health` | Liveness and version |
 | GET | `/api/v1/config` | The config file (TOML, includes passwords: loopback only until #10) |
 | PUT | `/api/v1/config` | Apply a TOML config: validate, write, render, restart changed services; returns what changed |
+| GET | `/api/v1/status` | Live status snapshot: broker connection, mode, modem, YSF link, per-service last seen, last heard (50) |
+| GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bursts coalesced) |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
 | POST | `/api/v1/config/validate` | Validate a TOML document without applying it (422 with per-field errors) |
 | GET | `/api/v1/config/status` | Whether the config file exists and is valid |
 
-Planned: live status over websocket, host-file and backup
+Planned: host-file and backup
 endpoints, authentication (required before the API may listen beyond loopback).
 
 ## Data flows
@@ -60,7 +62,11 @@ endpoints, authentication (required before the API may listen beyond loopback).
    the same way from the file on disk, so a hand edit takes effect on restart.
 2. **Status.** MMDVM-Host and the gateways publish to MQTT
    (`<service>/json`, `<service>/log`; prefixed in external mode). The backend
-   subscribes and pushes events to the browser. No log scraping. *(planned)*
+   subscribes to `<prefix>+/json` (embedded broker with the internal account,
+   or the external broker from the config; it reconnects after an apply that
+   changes the broker), folds DMR/YSF call start/end, mode, modem and link
+   events into a snapshot, and pushes it to browsers over Server-Sent Events.
+   No log scraping.
 3. **Control.** Commands go to `<service>/command` and `display-in` topics,
    which only the internal account may publish on the embedded broker.
 4. **Host files.** Scheduled jobs fetch each list from its upstream URL (in

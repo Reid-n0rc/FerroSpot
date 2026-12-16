@@ -10,6 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 
 use crate::apply::{self, ApplyError, Paths, Services};
+use crate::feed::{BrokerTarget, Feed};
 use axum::{Json, body::Bytes};
 use rust_embed::RustEmbed;
 use serde_json::json;
@@ -28,15 +29,22 @@ pub struct State {
     pub services: Arc<dyn Services>,
     /// Serialises applies so two requests can't interleave writes.
     pub apply_lock: tokio::sync::Mutex<()>,
+    /// Live dashboard status.
+    pub feed: Arc<Feed>,
+    /// Where the feed connects; updated after each apply.
+    pub broker: tokio::sync::watch::Sender<Option<BrokerTarget>>,
 }
 
 impl State {
     pub fn new(paths: Paths, services: Arc<dyn Services>) -> Self {
+        let broker = tokio::sync::watch::Sender::new(apply::broker_target(&paths));
         Self {
             config_path: paths.config.clone(),
             paths,
             services,
             apply_lock: tokio::sync::Mutex::new(()),
+            feed: Arc::new(Feed::default()),
+            broker,
         }
     }
 }
@@ -46,6 +54,8 @@ pub fn router(state: State) -> Router {
         .route("/api/v1/health", get(health))
         .route("/api/v1/config", get(config_get).put(config_put))
         .route("/api/v1/config/schema", get(config_schema))
+        .route("/api/v1/status", get(status))
+        .route("/api/v1/status/stream", get(status_stream))
         .route("/api/v1/config/validate", post(config_validate))
         .route("/api/v1/config/status", get(config_status))
         .fallback(static_asset)
@@ -118,6 +128,12 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
     match result {
         Ok(Ok(report)) => {
             tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
+            state.broker.send_if_modified(|t| {
+                let new = apply::broker_target(&state.paths);
+                let changed = *t != new;
+                *t = new;
+                changed
+            });
             for e in &report.restart_errors {
                 tracing::warn!(error = %e, "restart failed");
             }
@@ -141,6 +157,41 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }
+}
+
+/// Current dashboard snapshot.
+async fn status(AxState(state): AxState<Arc<State>>) -> Json<crate::feed::Snapshot> {
+    Json(state.feed.snapshot())
+}
+
+/// Server-Sent Events: the full snapshot now, then again after every change
+/// (coalesced: a burst of MQTT messages sends the latest state once).
+async fn status_stream(
+    AxState(state): AxState<Arc<State>>,
+) -> axum::response::sse::Sse<
+    impl futures_util::Stream<Item = Result<axum::response::sse::Event, std::convert::Infallible>>,
+> {
+    use axum::response::sse::{Event, KeepAlive, Sse};
+    use tokio::sync::broadcast::error::RecvError;
+
+    let rx = state.feed.subscribe();
+    let feed = Arc::clone(&state.feed);
+    let stream =
+        futures_util::stream::unfold((rx, feed, true), |(mut rx, feed, first)| async move {
+            if !first {
+                if let Err(RecvError::Closed) = rx.recv().await {
+                    return None;
+                }
+                // Coalesce a burst: drop queued notifications, send the latest state once.
+                while rx.try_recv().is_ok() {}
+            }
+            let data = serde_json::to_string(&feed.snapshot()).unwrap_or_default();
+            Some((
+                Ok(Event::default().event("status").data(data)),
+                (rx, feed, false),
+            ))
+        });
+    Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
 /// Whether the on-disk config exists and is valid. Never echoes its contents.
@@ -224,6 +275,56 @@ mod tests {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(body["errors"][0]["path"], "station.callsign");
         assert!(!t.paths.config.exists());
+    }
+
+    #[tokio::test]
+    async fn status_snapshot_is_served() {
+        let t = TempLayout::new("status");
+        let req = Request::get("/api/v1/status").body(Body::empty()).unwrap();
+        let (status, body) = call(app_in(&t), req).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["connected"], false);
+        assert_eq!(body["last_heard"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn status_stream_sends_snapshot_first() {
+        let t = TempLayout::new("sse");
+        let res = app_in(&t)
+            .oneshot(
+                Request::get("/api/v1/status/stream")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "text/event-stream");
+        let mut body = res.into_body();
+        let frame = body.frame().await.unwrap().unwrap();
+        let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+        assert!(
+            text.starts_with("event: status\ndata: {\"connected\":false"),
+            "{text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn apply_points_feed_at_broker() {
+        let t = TempLayout::new("broker");
+        let state = State::new(t.paths.clone(), Arc::new(Recorder::default()));
+        let mut rx = state.broker.subscribe();
+        assert!(rx.borrow().is_none());
+        let app = router(state);
+        let req = Request::put("/api/v1/config")
+            .body(Body::from(EXAMPLE))
+            .unwrap();
+        let (status, _) = call(app, req).await;
+        assert_eq!(status, StatusCode::OK);
+        // The router (and the sender) is gone after the request; the last
+        // value stays readable.
+        let target = rx.borrow_and_update().clone().expect("apply set a target");
+        assert_eq!(target.host, "127.0.0.1");
+        assert_eq!(target.credentials.unwrap().1, "internal-pw");
     }
 
     #[tokio::test]
