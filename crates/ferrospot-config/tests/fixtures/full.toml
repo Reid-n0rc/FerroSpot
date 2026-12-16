@@ -1,0 +1,55 @@
+# Test fixture: every option the renderers support (not a recommended setup).
+# Passwords here are fixtures, not real credentials.
+
+[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = false
+location = "Springfield, IL"
+description = "FerroSpot test hotspot"
+url = "https://example.org"
+latitude = 39.7817
+longitude = -89.6501
+height_m = 10
+
+[modem]
+kind = "serial"
+port = "/dev/ttyAMA0"
+
+[rf]
+rx_frequency_hz = 438800000
+tx_frequency_hz = 438800000
+
+[dmr]
+enabled = true
+color_code = 1
+
+[[dmr.networks]]
+name = "BM"
+address = "bm-master.example.net"
+password = "fixture-bm-password"
+location = true
+pass_all_tg = [1, 2]
+pass_all_pc = [1, 2]
+type_rewrite = [[1, 9990, 1, 9990, 1]]
+
+[[dmr.networks]]
+name = "TGIF"
+enabled = false
+address = "tgif.example.net"
+id = 123456701
+password = "fixture-tgif-password"
+options = "TS2=31672"
+tg_rewrite = [[2, 5000001, 2, 1, 999999]]
+src_rewrite = [[2, 1, 2, 5000001, 999999]]
+pc_rewrite = [[2, 5094000, 2, 4000, 1001]]
+tg_dyn_rewrite = [[2, 5000090, 5004000, 5005000, 9, 999910, 9990]]
+id_rewrite = [[1234567, 123456701]]
+
+[ysf]
+enabled = true
+startup = "FCS00120"
+suffix = "ND"
+options = "20;21;"
+inactivity_timeout_min = 15
+revert = true

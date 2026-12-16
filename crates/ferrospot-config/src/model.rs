@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Top-level FerroSpot configuration.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub station: Station,
@@ -52,8 +52,9 @@ const fn default_mqtt_port() -> u16 {
     1883
 }
 
-/// Operator identity.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// Operator identity, and the station details networks show in their
+/// listings (`DMRGateway` and `YSFGateway` `[Info]`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Station {
     /// Amateur radio callsign, e.g. `N0CALL`.
@@ -63,6 +64,24 @@ pub struct Station {
     /// Duplex hotspot (separate RX and TX frequencies).
     #[serde(default)]
     pub duplex: bool,
+    /// Town or grid shown by networks, e.g. `Springfield, IL`.
+    #[serde(default)]
+    pub location: String,
+    /// Free-text description shown by networks.
+    #[serde(default)]
+    pub description: String,
+    /// Web page for the station (optional).
+    #[serde(default)]
+    pub url: String,
+    /// Latitude in decimal degrees (-90..=90).
+    #[serde(default)]
+    pub latitude: f64,
+    /// Longitude in decimal degrees (-180..=180).
+    #[serde(default)]
+    pub longitude: f64,
+    /// Antenna height above ground in metres.
+    #[serde(default)]
+    pub height_m: u32,
 }
 
 /// How MMDVM-Host reaches the modem.
@@ -100,6 +119,10 @@ pub struct Dmr {
     /// DMR colour code (0..=15).
     #[serde(default = "default_color_code")]
     pub color_code: u8,
+    /// Networks `DMRGateway` connects to (`[[dmr.networks]]`), in routing
+    /// order: the first network whose rules match a call gets it.
+    #[serde(default)]
+    pub networks: Vec<DmrNetwork>,
 }
 
 impl Default for Dmr {
@@ -107,18 +130,121 @@ impl Default for Dmr {
         Self {
             enabled: false,
             color_code: default_color_code(),
+            networks: Vec::new(),
         }
     }
+}
+
+/// One `DMRGateway` network (`[DMR Network N]`). Routing fields map 1:1 to
+/// `DMRGateway`'s rewrite keys; see its sample `DMRGateway.ini`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DmrNetwork {
+    /// Short name shown in logs and the dashboard, e.g. `BM`.
+    pub name: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Master server hostname or IP address.
+    pub address: String,
+    #[serde(default = "default_dmr_network_port")]
+    pub port: u16,
+    /// Hotspot password for this network. Stored in plain text here and in
+    /// the rendered `DMRGateway.ini` (`DMRGateway` needs it); never logged.
+    #[serde(default)]
+    pub password: Option<String>,
+    /// Network-specific ID (e.g. a 9-digit ESSID); defaults to `station.dmr_id`.
+    #[serde(default)]
+    pub id: Option<u32>,
+    /// Network options string (e.g. TGIF/BrandMeister static talkgroups).
+    #[serde(default)]
+    pub options: Option<String>,
+    /// Send the station position to this network.
+    #[serde(default)]
+    pub location: bool,
+    /// Slots whose talkgroup traffic all goes to this network (`PassAllTG`).
+    #[serde(default)]
+    pub pass_all_tg: Vec<u8>,
+    /// Slots whose private-call traffic all goes to this network (`PassAllPC`).
+    #[serde(default)]
+    pub pass_all_pc: Vec<u8>,
+    /// `TGRewrite`: from slot, from TG, to slot, to TG, range.
+    #[serde(default)]
+    pub tg_rewrite: Vec<[u32; 5]>,
+    /// `PCRewrite`: from slot, from ID, to slot, to ID, range.
+    #[serde(default)]
+    pub pc_rewrite: Vec<[u32; 5]>,
+    /// `TypeRewrite`: from slot, from TG, to slot, to ID, range.
+    #[serde(default)]
+    pub type_rewrite: Vec<[u32; 5]>,
+    /// `SrcRewrite`: from slot, from ID, to slot, to TG, range.
+    #[serde(default)]
+    pub src_rewrite: Vec<[u32; 5]>,
+    /// `TGDynRewrite`: slot, from TG, disconnect PC, status PC, to TG, range,
+    /// then any talkgroups to exclude.
+    #[serde(default)]
+    pub tg_dyn_rewrite: Vec<Vec<u32>>,
+    /// `IdRewrite`: RF ID, network ID.
+    #[serde(default)]
+    pub id_rewrite: Vec<[u32; 2]>,
+}
+
+const fn default_true() -> bool {
+    true
+}
+
+const fn default_dmr_network_port() -> u16 {
+    62031
 }
 
 const fn default_color_code() -> u8 {
     1
 }
 
-/// System Fusion (YSF) mode settings.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// System Fusion (YSF) mode settings, including `YSFGateway`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Ysf {
     #[serde(default)]
     pub enabled: bool,
+    /// Reflector to link at start: a YSF reflector name or ID from
+    /// `YSFHosts.json`, or an FCS room such as `FCS00120`.
+    #[serde(default)]
+    pub startup: Option<String>,
+    /// Callsign suffix `YSFGateway` reports (`RPT` or `ND`).
+    #[serde(default = "default_ysf_suffix")]
+    pub suffix: String,
+    /// DG-ID bookings sent to the reflector, e.g. `20;21;`.
+    #[serde(default)]
+    pub options: Option<String>,
+    /// Minutes without traffic before unlinking (0 = never).
+    #[serde(default = "default_ysf_inactivity")]
+    pub inactivity_timeout_min: u32,
+    /// Relink to `startup` after the inactivity timeout.
+    #[serde(default)]
+    pub revert: bool,
+    /// Pass WiRES-X commands from the radio to the reflector.
+    #[serde(default)]
+    pub wires_x_passthrough: bool,
+}
+
+impl Default for Ysf {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            startup: None,
+            suffix: default_ysf_suffix(),
+            options: None,
+            inactivity_timeout_min: default_ysf_inactivity(),
+            revert: false,
+            wires_x_passthrough: false,
+        }
+    }
+}
+
+fn default_ysf_suffix() -> String {
+    "RPT".into()
+}
+
+const fn default_ysf_inactivity() -> u32 {
+    10
 }
