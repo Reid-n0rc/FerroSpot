@@ -1,11 +1,11 @@
 //! Renderers from [`Config`] to the INI files the G4KLX programs read.
 //!
-//! Key names follow the sample `MMDVM-Host.ini` of the pinned upstream
-//! commit (`upstream/MMDVMHost`). Logging goes to MQTT only: current
-//! MMDVM-Host has no file logging.
+//! Key names follow the sample INI files at the pinned upstream commits
+//! (`upstream/MMDVMHost`, `upstream/DMRGateway`, `upstream/YSFClients`).
+//! Logging goes to MQTT only: the current programs have no file logging.
 
 use crate::ini::{Ini, IniError};
-use crate::model::{Config, Modem, Mqtt};
+use crate::model::{Config, DmrNetwork, Modem, Mqtt};
 
 /// Username of the internal service account on the embedded broker. The
 /// default ACL lets only this account publish (which includes the
@@ -101,6 +101,222 @@ fn mqtt_section(ini: &mut Ini, host_key: &str, service: &str, config: &Config, r
 #[must_use]
 pub fn embedded_broker_enabled(config: &Config) -> bool {
     matches!(config.mqtt, Mqtt::Embedded)
+}
+
+/// One rendered INI file: its file name in the rendered directory, and its
+/// contents.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RenderedFile {
+    pub name: &'static str,
+    pub contents: String,
+}
+
+impl std::fmt::Debug for RenderedFile {
+    // Contents hold passwords; never print them.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenderedFile")
+            .field("name", &self.name)
+            .field("bytes", &self.contents.len())
+            .finish()
+    }
+}
+
+/// Render every INI file this config needs. A gateway's file is only
+/// produced when its mode is enabled; without the file, its service idles
+/// (`run-when-configured`). The config must already be validated.
+pub fn render_all(config: &Config, rt: &Runtime) -> Result<Vec<RenderedFile>, IniError> {
+    let mut files = vec![RenderedFile {
+        name: "MMDVM-Host.ini",
+        contents: mmdvm_host_ini(config, rt)?,
+    }];
+    if config.dmr.enabled {
+        files.push(RenderedFile {
+            name: "DMRGateway.ini",
+            contents: dmr_gateway_ini(config, rt)?,
+        });
+    }
+    if config.ysf.enabled {
+        files.push(RenderedFile {
+            name: "YSFGateway.ini",
+            contents: ysf_gateway_ini(config, rt)?,
+        });
+    }
+    Ok(files)
+}
+
+/// The `[Info]` position values, with a fixed number of decimals so the
+/// output is stable.
+fn coord(v: f64) -> String {
+    format!("{v:.6}")
+}
+
+/// Join a rewrite rule's numbers the way `DMRGateway`'s parser expects.
+fn rule(values: &[u32]) -> String {
+    values
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn dmr_network_section(ini: &mut Ini, n: usize, net: &DmrNetwork, config: &Config) {
+    ini.section(&format!("DMR Network {n}"))
+        .set("Enabled", flag(net.enabled))
+        .set("Name", &net.name)
+        .set("Id", net.id.unwrap_or(config.station.dmr_id))
+        .set("Address", &net.address)
+        .set("Port", net.port);
+    if let Some(password) = &net.password {
+        ini.set("Password", password);
+    }
+    if let Some(options) = &net.options {
+        ini.set("Options", options);
+    }
+    for r in &net.tg_rewrite {
+        ini.set("TGRewrite", rule(r));
+    }
+    for r in &net.pc_rewrite {
+        ini.set("PCRewrite", rule(r));
+    }
+    for r in &net.type_rewrite {
+        ini.set("TypeRewrite", rule(r));
+    }
+    for r in &net.src_rewrite {
+        ini.set("SrcRewrite", rule(r));
+    }
+    for r in &net.tg_dyn_rewrite {
+        ini.set("TGDynRewrite", rule(r));
+    }
+    for r in &net.id_rewrite {
+        ini.set("IdRewrite", rule(r));
+    }
+    for slot in &net.pass_all_tg {
+        ini.set("PassAllTG", slot);
+    }
+    for slot in &net.pass_all_pc {
+        ini.set("PassAllPC", slot);
+    }
+    ini.set("Location", flag(net.location)).set("Debug", 0);
+}
+
+/// Render `DMRGateway.ini`. The config must already be validated.
+///
+/// Network passwords live here (not in `MMDVM-Host.ini`). Voice
+/// announcements are off: the image doesn't ship `DMRGateway`'s audio files.
+pub fn dmr_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError> {
+    let st = &config.station;
+    let mut ini = Ini::new();
+
+    ini.section("General")
+        .set("Id", st.dmr_id)
+        .set("Timeout", 10)
+        .set("RptAddress", "127.0.0.1")
+        .set("RptPort", DMR_HOST_PORT)
+        .set("LocalAddress", "127.0.0.1")
+        .set("LocalPort", DMR_GATEWAY_PORT)
+        .set("RuleTrace", 0)
+        .set("Daemon", 0)
+        .set("TrunkingEnabled", 0)
+        .set("Debug", 0);
+
+    ini.section("Log")
+        .set("DisplayLevel", 0)
+        .set("MQTTLevel", 1);
+
+    ini.section("Voice").set("Enabled", 0);
+
+    ini.section("Info")
+        .set("Callsign", &st.callsign)
+        .set("TXFrequency", config.rf.tx_frequency_hz)
+        .set("RXFrequency", config.rf.rx_frequency_hz)
+        .set("Power", 1)
+        .set("ColorCode", config.dmr.color_code)
+        .set("Duplex", flag(st.duplex))
+        .set("Latitude", coord(st.latitude))
+        .set("Longitude", coord(st.longitude))
+        .set("Height", st.height_m)
+        .set("Location", &st.location)
+        .set("Description", &st.description)
+        .set("URL", &st.url);
+
+    ini.section("XLX Network").set("Enabled", 0);
+
+    for (i, net) in config.dmr.networks.iter().enumerate() {
+        dmr_network_section(&mut ini, i + 1, net, config);
+    }
+
+    ini.section("GPSD").set("Enable", 0);
+    ini.section("APRS").set("Enable", 0);
+    mqtt_section(&mut ini, "Address", "dmr-gateway", config, rt);
+    ini.section("Dynamic TG Control").set("Enable", 1);
+    ini.section("Remote Commands").set("Enable", 0);
+
+    ini.render()
+}
+
+/// Render `YSFGateway.ini`. The config must already be validated.
+/// Reflector lists come from the host-file directory.
+pub fn ysf_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError> {
+    let st = &config.station;
+    let ysf = &config.ysf;
+    let mut ini = Ini::new();
+
+    ini.section("General")
+        .set("Callsign", &st.callsign)
+        .set("Suffix", &ysf.suffix)
+        .set("Id", st.dmr_id)
+        .set("RptAddress", "127.0.0.1")
+        .set("RptPort", YSF_HOST_PORT)
+        .set("LocalAddress", "127.0.0.1")
+        .set("LocalPort", YSF_GATEWAY_PORT)
+        .set("WiresXCommandPassthrough", flag(ysf.wires_x_passthrough))
+        .set("Debug", 0)
+        .set("Daemon", 0);
+
+    ini.section("Info")
+        .set("RXFrequency", config.rf.rx_frequency_hz)
+        .set("TXFrequency", config.rf.tx_frequency_hz)
+        .set("Power", 1)
+        .set("Latitude", coord(st.latitude))
+        .set("Longitude", coord(st.longitude))
+        .set("Height", st.height_m)
+        .set("Name", &st.location)
+        .set("Description", &st.description);
+
+    ini.section("Log")
+        .set("DisplayLevel", 0)
+        .set("MQTTLevel", 1);
+
+    ini.section("APRS").set("Enable", 0);
+    mqtt_section(&mut ini, "Address", "ysf-gateway", config, rt);
+
+    ini.section("Network");
+    if let Some(startup) = &ysf.startup {
+        ini.set("Startup", startup);
+    }
+    if let Some(options) = &ysf.options {
+        ini.set("Options", options);
+    }
+    ini.set("InactivityTimeout", ysf.inactivity_timeout_min)
+        .set("Reconnect", 0)
+        .set("Revert", flag(ysf.revert))
+        .set("Debug", 0);
+
+    ini.section("YSF Network")
+        .set("Enable", 1)
+        .set("Port", 42000)
+        .set("Hosts", format!("{}/YSFHosts.json", rt.hostfiles_dir))
+        .set("ReloadTime", 60);
+
+    ini.section("FCS Network")
+        .set("Enable", 1)
+        .set("Rooms", format!("{}/FCSRooms.txt", rt.hostfiles_dir))
+        .set("Port", 42001);
+
+    ini.section("GPSD").set("Enable", 0);
+    ini.section("Remote Commands").set("Enable", 0);
+
+    ini.render()
 }
 
 /// Render `MMDVM-Host.ini`. The config must already be validated.
@@ -266,6 +482,86 @@ mod tests {
                 "[MQTT]\nHost=10.0.0.5\nPort=1883\nAuth=0\nKeepalive=60\nName=mmdvm-host\n"
             )
         );
+    }
+
+    const FULL: &str = include_str!("../tests/fixtures/full.toml");
+
+    fn golden(name: &str, actual: &str) {
+        let path = format!("{}/tests/golden/{name}", env!("CARGO_MANIFEST_DIR"));
+        // Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(&path, actual).unwrap();
+        }
+        assert_eq!(actual, std::fs::read_to_string(&path).unwrap(), "{name}");
+    }
+
+    #[test]
+    fn full_config_renders_expected_gateway_inis() {
+        let config = crate::load_toml(FULL).expect("full fixture is valid");
+        golden("DMRGateway.ini", &dmr_gateway_ini(&config, &rt()).unwrap());
+        golden("YSFGateway.ini", &ysf_gateway_ini(&config, &rt()).unwrap());
+    }
+
+    #[test]
+    fn render_all_skips_disabled_gateways() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        let names = |c: &Config| {
+            render_all(c, &rt())
+                .unwrap()
+                .iter()
+                .map(|f| f.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(&config),
+            ["MMDVM-Host.ini", "DMRGateway.ini", "YSFGateway.ini"]
+        );
+        config.ysf.enabled = false;
+        assert_eq!(names(&config), ["MMDVM-Host.ini", "DMRGateway.ini"]);
+        config.ysf.enabled = true;
+        config.dmr.enabled = false;
+        assert_eq!(names(&config), ["MMDVM-Host.ini", "YSFGateway.ini"]);
+    }
+
+    #[test]
+    fn network_password_only_in_dmr_gateway() {
+        let config = crate::load_toml(FULL).unwrap();
+        let files = render_all(&config, &rt()).unwrap();
+        for f in &files {
+            assert_eq!(
+                f.contents.contains("fixture-bm-password"),
+                f.name == "DMRGateway.ini",
+                "{}",
+                f.name
+            );
+            assert!(!format!("{f:?}").contains("password"));
+        }
+    }
+
+    #[test]
+    fn network_id_defaults_to_station_id() {
+        let config = crate::load_toml(FULL).unwrap();
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        assert!(ini.contains("[DMR Network 1]\nEnabled=1\nName=BM\nId=1234567\n"));
+        assert!(ini.contains("[DMR Network 2]\nEnabled=0\nName=TGIF\nId=123456701\n"));
+    }
+
+    #[test]
+    fn external_broker_reaches_gateways() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        config.mqtt = Mqtt::External {
+            host: "broker.lan".into(),
+            port: 1883,
+            username: None,
+            password: None,
+            topic_prefix: Some("fsp".into()),
+        };
+        let dmr = dmr_gateway_ini(&config, &rt()).unwrap();
+        assert!(dmr.contains(
+            "[MQTT]\nAddress=broker.lan\nPort=1883\nAuth=0\nKeepalive=60\nName=fsp/dmr-gateway\n"
+        ));
+        let ysf = ysf_gateway_ini(&config, &rt()).unwrap();
+        assert!(ysf.contains("Name=fsp/ysf-gateway\n"));
     }
 
     #[test]

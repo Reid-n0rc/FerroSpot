@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::model::{Config, Modem, Mqtt};
+use crate::model::{Config, DmrNetwork, Modem, Mqtt, Ysf};
 
 const DMR_ID_MAX: u32 = 16_777_215;
 
@@ -88,9 +88,178 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         errors.push(ValidationError::new("", "enable at least one mode"));
     }
 
+    validate_station_info(config, &mut errors);
+    let mut names = std::collections::HashSet::new();
+    for (i, net) in config.dmr.networks.iter().enumerate() {
+        validate_dmr_network(i, net, &mut errors);
+        if !names.insert(net.name.as_str()) {
+            errors.push(ValidationError::new(
+                &format!("dmr.networks[{i}].name"),
+                "must be unique",
+            ));
+        }
+    }
+    validate_ysf(&config.ysf, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
 
     errors
+}
+
+/// Free text the networks display; it ends up in INI values.
+fn is_valid_text(s: &str) -> bool {
+    s.chars().count() <= 64 && !has_control_chars(s)
+}
+
+fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
+    let st = &config.station;
+    for (path, value) in [
+        ("station.location", &st.location),
+        ("station.description", &st.description),
+        ("station.url", &st.url),
+    ] {
+        if !is_valid_text(value) {
+            errors.push(ValidationError::new(
+                path,
+                "must be at most 64 characters without control characters",
+            ));
+        }
+    }
+    if !(st.latitude.is_finite() && (-90.0..=90.0).contains(&st.latitude)) {
+        errors.push(ValidationError::new(
+            "station.latitude",
+            "must be between -90 and 90",
+        ));
+    }
+    if !(st.longitude.is_finite() && (-180.0..=180.0).contains(&st.longitude)) {
+        errors.push(ValidationError::new(
+            "station.longitude",
+            "must be between -180 and 180",
+        ));
+    }
+}
+
+fn is_host(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 253 && !s.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationError>) {
+    let p = |field: &str| format!("dmr.networks[{i}].{field}");
+    if net.name.is_empty()
+        || net.name.len() > 32
+        || !net
+            .name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '.' | ' '))
+    {
+        errors.push(ValidationError::new(
+            &p("name"),
+            "must be 1-32 characters: letters, digits, space, - _ + .",
+        ));
+    }
+    if !is_host(&net.address) {
+        errors.push(ValidationError::new(
+            &p("address"),
+            "must be a hostname or IP address",
+        ));
+    }
+    if net.port == 0 {
+        errors.push(ValidationError::new(
+            &p("port"),
+            "must be greater than zero",
+        ));
+    }
+    if net
+        .password
+        .as_deref()
+        .is_some_and(|v| v.is_empty() || has_control_chars(v))
+    {
+        errors.push(ValidationError::new(
+            &p("password"),
+            "must be non-empty without control characters",
+        ));
+    }
+    if let Some(id) = net.id
+        && !(1..=999_999_999).contains(&id)
+    {
+        errors.push(ValidationError::new(
+            &p("id"),
+            "must be between 1 and 999999999",
+        ));
+    }
+    if net
+        .options
+        .as_deref()
+        .is_some_and(|v| v.is_empty() || v.len() > 300 || has_control_chars(v))
+    {
+        errors.push(ValidationError::new(
+            &p("options"),
+            "must be 1-300 characters without control characters",
+        ));
+    }
+    let slot_ok = |s: u32| s == 1 || s == 2;
+    for (field, slots) in [
+        ("pass_all_tg", &net.pass_all_tg),
+        ("pass_all_pc", &net.pass_all_pc),
+    ] {
+        if slots.iter().any(|s| !slot_ok(u32::from(*s))) {
+            errors.push(ValidationError::new(&p(field), "slots must be 1 or 2"));
+        }
+    }
+    // Slot positions per rule kind (0-based), checked so a typo can't route
+    // traffic to a slot that doesn't exist.
+    for (field, rules) in [
+        ("tg_rewrite", &net.tg_rewrite),
+        ("pc_rewrite", &net.pc_rewrite),
+        ("type_rewrite", &net.type_rewrite),
+        ("src_rewrite", &net.src_rewrite),
+    ] {
+        for (j, r) in rules.iter().enumerate() {
+            if !slot_ok(r[0]) || !slot_ok(r[2]) {
+                errors.push(ValidationError::new(
+                    &format!("{}[{j}]", p(field)),
+                    "from and to slots must be 1 or 2",
+                ));
+            }
+            if r[4] == 0 {
+                errors.push(ValidationError::new(
+                    &format!("{}[{j}]", p(field)),
+                    "range must be at least 1",
+                ));
+            }
+        }
+    }
+    for (j, r) in net.tg_dyn_rewrite.iter().enumerate() {
+        if r.len() < 6 || !slot_ok(r[0]) {
+            errors.push(ValidationError::new(
+                &format!("{}[{j}]", p("tg_dyn_rewrite")),
+                "needs slot (1 or 2), from TG, disconnect PC, status PC, to TG, range, then optional excluded TGs",
+            ));
+        }
+    }
+}
+
+fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
+    if let Some(startup) = &ysf.startup
+        && (startup.is_empty() || !is_valid_text(startup))
+    {
+        errors.push(ValidationError::new(
+            "ysf.startup",
+            "must be a reflector name or ID without control characters",
+        ));
+    }
+    if !matches!(ysf.suffix.as_str(), "RPT" | "ND") {
+        errors.push(ValidationError::new("ysf.suffix", "must be RPT or ND"));
+    }
+    if ysf
+        .options
+        .as_deref()
+        .is_some_and(|o| o.is_empty() || !o.chars().all(|c| c.is_ascii_digit() || c == ';'))
+    {
+        errors.push(ValidationError::new(
+            "ysf.options",
+            "must be DG-IDs separated by semicolons, e.g. 20;21;",
+        ));
+    }
 }
 
 fn validate_mqtt(mqtt: &Mqtt, errors: &mut Vec<ValidationError>) {
@@ -170,7 +339,7 @@ fn has_control_chars(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Dmr, Mqtt, Rf, Station, Ysf};
+    use crate::model::{Dmr, DmrNetwork, Mqtt, Rf, Station, Ysf};
 
     fn valid() -> Config {
         Config {
@@ -178,6 +347,12 @@ mod tests {
                 callsign: "N0CALL".into(),
                 dmr_id: 1_234_567,
                 duplex: false,
+                location: String::new(),
+                description: String::new(),
+                url: String::new(),
+                latitude: 0.0,
+                longitude: 0.0,
+                height_m: 0,
             },
             modem: Modem::Serial {
                 port: "/dev/ttyAMA0".into(),
@@ -190,10 +365,91 @@ mod tests {
             dmr: Dmr {
                 enabled: true,
                 color_code: 1,
+                networks: vec![network("BM")],
             },
-            ysf: Ysf { enabled: false },
+            ysf: Ysf::default(),
             mqtt: Mqtt::Embedded,
         }
+    }
+
+    fn network(name: &str) -> DmrNetwork {
+        DmrNetwork {
+            name: name.into(),
+            enabled: true,
+            address: "bm.example.net".into(),
+            port: 62031,
+            password: Some("pw".into()),
+            id: None,
+            options: None,
+            location: false,
+            pass_all_tg: vec![2],
+            pass_all_pc: vec![2],
+            tg_rewrite: vec![],
+            pc_rewrite: vec![],
+            type_rewrite: vec![],
+            src_rewrite: vec![],
+            tg_dyn_rewrite: vec![],
+            id_rewrite: vec![],
+        }
+    }
+
+    fn paths(c: &Config) -> Vec<String> {
+        validate(c).into_iter().map(|e| e.path).collect()
+    }
+
+    #[test]
+    fn dmr_network_names_must_be_unique() {
+        let mut c = valid();
+        c.dmr.networks.push(network("BM"));
+        assert_eq!(paths(&c), ["dmr.networks[1].name"]);
+    }
+
+    #[test]
+    fn dmr_network_fields_are_checked() {
+        let mut c = valid();
+        let n = &mut c.dmr.networks[0];
+        n.address = "has space".into();
+        n.port = 0;
+        n.password = Some("x\n[General]".into());
+        n.id = Some(0);
+        n.pass_all_tg = vec![3];
+        n.tg_rewrite = vec![[3, 9, 2, 9, 0]];
+        n.tg_dyn_rewrite = vec![vec![2, 90, 4000]];
+        assert_eq!(
+            paths(&c),
+            [
+                "dmr.networks[0].address",
+                "dmr.networks[0].port",
+                "dmr.networks[0].password",
+                "dmr.networks[0].id",
+                "dmr.networks[0].pass_all_tg",
+                "dmr.networks[0].tg_rewrite[0]",
+                "dmr.networks[0].tg_rewrite[0]",
+                "dmr.networks[0].tg_dyn_rewrite[0]",
+            ]
+        );
+    }
+
+    #[test]
+    fn station_info_is_checked() {
+        let mut c = valid();
+        c.station.location = "a\nb".into();
+        c.station.latitude = 91.0;
+        c.station.longitude = f64::NAN;
+        assert_eq!(
+            paths(&c),
+            ["station.location", "station.latitude", "station.longitude"]
+        );
+    }
+
+    #[test]
+    fn ysf_fields_are_checked() {
+        let mut c = valid();
+        c.ysf.enabled = true;
+        c.ysf.suffix = "XX".into();
+        c.ysf.options = Some("20,21".into());
+        c.ysf.startup = Some(String::new());
+        assert_eq!(paths(&c), ["ysf.startup", "ysf.suffix", "ysf.options"]);
     }
 
     fn external(prefix: Option<&str>) -> Mqtt {

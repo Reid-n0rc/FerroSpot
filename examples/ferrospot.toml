@@ -19,8 +19,23 @@ tx_frequency_hz = 438800000
 enabled = true
 color_code = 1
 
+# DMR networks for DMRGateway, in routing order. A typical BrandMeister
+# hotspot passes all talkgroup and private-call traffic to it. The password
+# is the hotspot password from your network's self-care page.
+# [[dmr.networks]]
+# name = "BM"
+# address = "<your nearest BrandMeister master>"
+# password = "<hotspot password>"
+# pass_all_tg = [1, 2]
+# pass_all_pc = [1, 2]
+# Rewrite rules map 1:1 to DMRGateway keys (see crates/ferrospot-config/tests/fixtures/full.toml):
+# tg_rewrite = [[2, 9, 2, 9, 1]]
+
 [ysf]
 enabled = true
+# startup = "FCS00120"          # reflector or FCS room to link at start
+# suffix = "RPT"                # or "ND"
+# inactivity_timeout_min = 10
 
 # MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
 # To publish straight to your own broker instead (no TLS; you manage its

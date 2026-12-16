@@ -23,7 +23,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | FR-3 | SX1255 / SoapySDR boards via MMDVM-IQ over UDP. | 3 | ⬜ |
 | FR-4 | CC1200 / M17 via m17-gateway. | 4 | ⬜ |
 | FR-5 | **One schema-validated config file** (`/config/ferrospot.toml`) as the only source of truth; JSON Schema served by the API. | 1 | ✅ |
-| FR-6 | **Render every INI file** from that config (MMDVM-Host, DMRGateway, YSFGateway, then P25/NXDN/D-Star/APRS/DAPNET gateways, MMDVM-IQ). | 1–3 | 🟡 MMDVM-Host only |
+| FR-6 | **Render every INI file** from that config (MMDVM-Host, DMRGateway, YSFGateway, then P25/NXDN/D-Star/APRS/DAPNET gateways, MMDVM-IQ). | 1–3 | 🟡 MMDVM-Host, DMRGateway, YSFGateway |
 | FR-7 | **Apply config**: validate first, render, then restart only the affected services. | 1 | ⬜ (validate endpoint exists) |
 | FR-8 | **Modes**: DMR + YSF first; then D-Star, P25, NXDN, POCSAG, FM; M17 later. | 1–4 | 🟡 DMR/YSF services present |
 | FR-9 | **Dashboard**: last heard, talkgroup/reflector activity, modem state, RSSI/BER, service health, fed from MQTT and pushed to the browser (websocket). | 1 | 🟡 health + config status only |
