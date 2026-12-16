@@ -1,0 +1,63 @@
+# Requirements
+
+What FerroSpot must do, and what it deliberately won't. Each requirement has an
+ID so issues and PRs can reference it (e.g. "implements FR-3"). Status reflects
+`main`. Work on a requirement is tracked as GitHub issues under the matching
+phase milestone (see [methodology](methodology.md)).
+
+Status: ✅ done · 🟡 partial · ⬜ not started
+
+## Goal
+
+A self-hosted, open-source replacement for the Pi-Star / WPSD appliance layer:
+a **single container image** that runs the G4KLX MMDVM stack with a config API,
+web dashboard and host-file updater on any Linux box (Raspberry Pi, other ARM
+SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
+
+## Functional requirements
+
+| ID | Requirement | Phase | Status |
+|---|---|---|---|
+| FR-1 | **Single multi-arch image** (amd64, arm64, armv7; armv6 best effort or dropped) running the G4KLX programs under s6-overlay. | 1 | ✅ builds and starts; armv6 not supported |
+| FR-2 | **Hardware profiles.** Serial MMDVM modems over GPIO UART or USB. | 1 | 🟡 config model; untested on hardware |
+| FR-3 | SX1255 / SoapySDR boards via MMDVM-IQ over UDP. | 3 | ⬜ |
+| FR-4 | CC1200 / M17 via m17-gateway. | 4 | ⬜ |
+| FR-5 | **One schema-validated config file** (`/config/ferrospot.toml`) as the only source of truth; JSON Schema served by the API. | 1 | ✅ |
+| FR-6 | **Render every INI file** from that config (MMDVM-Host, DMRGateway, YSFGateway, then P25/NXDN/D-Star/APRS/DAPNET gateways, MMDVM-IQ). | 1–3 | 🟡 MMDVM-Host only |
+| FR-7 | **Apply config**: validate first, render, then restart only the affected services. | 1 | ⬜ (validate endpoint exists) |
+| FR-8 | **Modes**: DMR + YSF first; then D-Star, P25, NXDN, POCSAG, FM; M17 later. | 1–4 | 🟡 DMR/YSF services present |
+| FR-9 | **Dashboard**: last heard, talkgroup/reflector activity, modem state, RSSI/BER, service health, fed from MQTT and pushed to the browser (websocket). | 1 | 🟡 health + config status only |
+| FR-10 | **Host-file updater**: scheduled fetch of DMR IDs, talkgroup lists, YSF/FCS/P25/NXDN/D-Star/M17 host lists **directly from each upstream**; URLs in config and overridable; checksum/size sanity checks; atomic swap. | 2 | ⬜ |
+| FR-11 | **Calibration and firmware**: MMDVMCal; `stm32flash` for hats behind an opt-in maintenance mode. | 2 | ⬜ |
+| FR-12 | **Backup and restore** of config and state as one file (replaces cloud sync). | 2 | ⬜ |
+| FR-13 | **Authentication** for the dashboard and API; no default open admin. | 2 | ⬜ |
+| FR-14 | **Host prep docs/scripts** per platform: Pi UART + Bluetooth, I2S slave overlay and SPI for SX1255, udev rules for stable device names. | 1, 3 | 🟡 Pi UART draft ([host-prep](host-prep.md)) |
+| FR-15 | **Multi-channel** via MMDVM-Multi; **displays** (Nextion serial, OLED I2C). | 4 | ⬜ |
+| FR-16 | **External MQTT broker** option (opt-in) with credentials and topic prefix. | 1 | ✅ config + service wiring |
+| FR-17 | **Simulator and captures**: simulate MQTT, the MMDVM serial modem and audio; real-hardware captures double as test fixtures. | 1 | ⬜ (decision 8 open) |
+
+## Non-functional requirements
+
+| ID | Requirement |
+|---|---|
+| NFR-1 | **Light on SBCs**: low, predictable memory; no Node.js at runtime (UI is static files embedded in the Rust binary). |
+| NFR-2 | **Rootless**: runs under rootless Podman/Docker and as a non-root user in the image. No `--privileged`; anything needing more (stm32flash, real-time scheduling for the IQ path) is an explicit opt-in mode. |
+| NFR-3 | **No vendor proxy, no phone-home**: every external source is fetched from its upstream, with the URL in config. No account required. |
+| NFR-4 | **Secrets** never appear in git, rendered INI files, logs or exports. INI values reject control characters (no key injection). |
+| NFR-5 | **Reproducible upstreams**: G4KLX programs built from pinned submodule commits; bumps are deliberate PRs with an upstream diff summary. |
+| NFR-6 | **Supply chain**: base images pinned by tag + digest, Actions by commit SHA; cargo-deny, npm audit, gitleaks and an image scan in CI. |
+| NFR-7 | **Licensing**: GPL-3.0-or-later for FerroSpot; corresponding-source offer for the bundled GPLv2 G4KLX programs. |
+| NFR-8 | **Timing**: the IQ path must not be CPU-throttled; benchmark on the target board before claiming support. |
+| NFR-9 | **Networking**: `--network host` by default (many gateway UDP ports); API and embedded broker listen on loopback by default. |
+| NFR-10 | **Hardware honesty**: anything not tested on real hardware is labelled "untested". |
+
+## Out of scope (for now)
+
+- Cloud sync, hosted accounts, community/social features, telemetry to any vendor.
+- A new modem protocol or a rewrite of MMDVMHost.
+- Flashing whole OS images.
+
+## Source
+
+Derived from the project brief (`OpenHotspot-Handoff.md`, OpenHotspot being the
+working title) and the baseline [decisions](decisions.md).
