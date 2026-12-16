@@ -38,20 +38,26 @@ yet; see [requirements](requirements.md) for status and the
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/v1/health` | Liveness and version |
+| GET | `/api/v1/config` | The config file (TOML, includes passwords: loopback only until #10) |
+| PUT | `/api/v1/config` | Apply a TOML config: validate, write, render, restart changed services; returns what changed |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
 | POST | `/api/v1/config/validate` | Validate a TOML document without applying it (422 with per-field errors) |
 | GET | `/api/v1/config/status` | Whether the config file exists and is valid |
 
-Planned: config read/apply, live status over websocket, host-file and backup
+Planned: live status over websocket, host-file and backup
 endpoints, authentication (required before the API may listen beyond loopback).
 
 ## Data flows
 
 1. **Config.** The user edits config through the UI/API (or the TOML file).
-   The API validates it, renders every INI into `/data/rendered/`, and restarts
-   only the services whose INI changed (`s6-svc` inside the container), so no
-   container restart and no Docker socket are needed. *(Render-on-apply and
-   restarts are planned; validation and the MMDVM-Host renderer exist.)*
+   `PUT /api/v1/config` validates and renders everything in memory first, so
+   an invalid config changes nothing. It then writes the config and every
+   changed file in `/data/rendered/` atomically (mode 0600: they hold
+   passwords), removes INI files of disabled modes, and restarts only the
+   services whose file changed (`s6-svc -r`, broker first), so no container
+   restart and no Docker socket are needed. `/data/rendered/mqtt-mode`
+   switches the embedded broker on or off. At startup the server reconciles
+   the same way from the file on disk, so a hand edit takes effect on restart.
 2. **Status.** MMDVM-Host and the gateways publish to MQTT
    (`<service>/json`, `<service>/log`; prefixed in external mode). The backend
    subscribes and pushes events to the browser. No log scraping. *(planned)*
