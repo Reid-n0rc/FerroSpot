@@ -217,6 +217,21 @@ pub fn apply(text: &str, paths: &Paths, services: &dyn Services) -> Result<Repor
     Ok(report)
 }
 
+/// Where the dashboard feed should connect, from the config on disk.
+/// `None` without a valid config.
+pub fn broker_target(paths: &Paths) -> Option<crate::feed::BrokerTarget> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    let password = std::fs::read_to_string(&paths.mqtt_internal_pass)
+        .ok()
+        .map(|p| p.trim().to_owned());
+    Some(crate::feed::BrokerTarget::from_config(
+        &config.mqtt,
+        paths.embedded_mqtt_port,
+        password,
+    ))
+}
+
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet.
 pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report>, ApplyError> {

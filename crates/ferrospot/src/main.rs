@@ -10,6 +10,7 @@ use tracing_subscriber::EnvFilter;
 
 mod app;
 mod apply;
+mod feed;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]
@@ -80,7 +81,9 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("binding {}", args.listen))?;
     tracing::info!(listen = %args.listen, config = %args.config.display(), "ferrospot starting");
 
-    axum::serve(listener, app::router(app::State::new(paths, services)))
+    let state = app::State::new(paths, services);
+    tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
+    axum::serve(listener, app::router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("server error")
