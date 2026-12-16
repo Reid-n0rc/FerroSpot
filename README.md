@@ -5,10 +5,11 @@ container: the G4KLX MMDVM stack (MMDVM-Host, DMRGateway, YSFGateway, …)
 plus a config API, web dashboard and host-file updater. It runs on a Raspberry
 Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
-> **Status: pre-alpha scaffold.** The image builds and its services start, and
-> the config schema, validation and `MMDVM-Host.ini` rendering exist. Applying
-> config, the dashboard feed, host-file updates and authentication are still
-> to come (see the roadmap). Don't expose the API to a network yet.
+> **Status: pre-alpha.** The image builds and its services start. The config
+> schema, validation, INI rendering (MMDVM-Host, DMRGateway, YSFGateway) and
+> applying config with targeted service restarts (`PUT /api/v1/config`) exist.
+> The dashboard feed, host-file updates and authentication are still to come
+> (see the roadmap and issues). Don't expose the API to a network yet.
 
 ## Design
 

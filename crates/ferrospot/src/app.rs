@@ -8,6 +8,8 @@ use axum::extract::State as AxState;
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+
+use crate::apply::{self, ApplyError, Paths, Services};
 use axum::{Json, body::Bytes};
 use rust_embed::RustEmbed;
 use serde_json::json;
@@ -19,14 +21,30 @@ use serde_json::json;
 struct WebAssets;
 
 /// Shared application state.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct State {
     pub config_path: PathBuf,
+    pub paths: Paths,
+    pub services: Arc<dyn Services>,
+    /// Serialises applies so two requests can't interleave writes.
+    pub apply_lock: tokio::sync::Mutex<()>,
+}
+
+impl State {
+    pub fn new(paths: Paths, services: Arc<dyn Services>) -> Self {
+        Self {
+            config_path: paths.config.clone(),
+            paths,
+            services,
+            apply_lock: tokio::sync::Mutex::new(()),
+        }
+    }
 }
 
 pub fn router(state: State) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
+        .route("/api/v1/config", get(config_get).put(config_put))
         .route("/api/v1/config/schema", get(config_schema))
         .route("/api/v1/config/validate", post(config_validate))
         .route("/api/v1/config/status", get(config_status))
@@ -59,6 +77,69 @@ async fn config_validate(body: Bytes) -> Response {
             Json(json!({ "valid": false, "errors": [{ "path": "", "message": e.to_string() }] })),
         )
             .into_response(),
+    }
+}
+
+/// The current config file (TOML). The API only listens on loopback until
+/// authentication exists (#10); this includes network passwords.
+async fn config_get(AxState(state): AxState<Arc<State>>) -> Response {
+    match tokio::fs::read_to_string(&state.config_path).await {
+        Ok(text) => (
+            [(header::CONTENT_TYPE, "application/toml; charset=utf-8")],
+            text,
+        )
+            .into_response(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "no config file yet" })),
+        )
+            .into_response(),
+        Err(e) => {
+            tracing::error!(error = %e, "reading config");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "cannot read config" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+/// Apply a TOML config: validate, write, render, restart changed services.
+async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Response {
+    let Ok(text) = String::from_utf8(body.to_vec()) else {
+        return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
+    };
+    let _guard = state.apply_lock.lock().await;
+    let st = Arc::clone(&state);
+    let result =
+        tokio::task::spawn_blocking(move || apply::apply(&text, &st.paths, st.services.as_ref()))
+            .await;
+    match result {
+        Ok(Ok(report)) => {
+            tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
+            for e in &report.restart_errors {
+                tracing::warn!(error = %e, "restart failed");
+            }
+            Json(json!({ "applied": true, "report": report })).into_response()
+        }
+        Ok(Err(ApplyError::Invalid(errors))) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "applied": false, "errors": errors })),
+        )
+            .into_response(),
+        Ok(Err(e)) => {
+            tracing::error!(error = %e, "apply failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "applied": false, "error": e.to_string() })),
+            )
+                .into_response()
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "apply task failed");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
     }
 }
 
@@ -99,10 +180,58 @@ mod tests {
 
     const EXAMPLE: &str = include_str!("../../../examples/ferrospot.toml");
 
+    use crate::apply::tests::{Recorder, TempLayout};
+
     fn app(config_path: &str) -> Router {
-        router(State {
-            config_path: config_path.into(),
-        })
+        let t = TempLayout::new("app");
+        let mut paths = t.paths.clone();
+        paths.config = config_path.into();
+        router(State::new(paths, Arc::new(Recorder::default())))
+    }
+
+    fn app_in(t: &TempLayout) -> Router {
+        router(State::new(t.paths.clone(), Arc::new(Recorder::default())))
+    }
+
+    #[tokio::test]
+    async fn put_applies_then_get_returns_it() {
+        let t = TempLayout::new("put");
+        let app = app_in(&t);
+        let req = Request::put("/api/v1/config")
+            .body(Body::from(EXAMPLE))
+            .unwrap();
+        let (status, body) = call(app.clone(), req).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["applied"], true);
+        assert_eq!(body["report"]["restarted"][0], "mosquitto");
+
+        let res = app
+            .oneshot(Request::get("/api/v1/config").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let text = res.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(text, EXAMPLE.as_bytes());
+    }
+
+    #[tokio::test]
+    async fn put_rejects_invalid_without_writing() {
+        let t = TempLayout::new("putbad");
+        let req = Request::put("/api/v1/config")
+            .body(Body::from(EXAMPLE.replace("N0CALL", "nocall")))
+            .unwrap();
+        let (status, body) = call(app_in(&t), req).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["errors"][0]["path"], "station.callsign");
+        assert!(!t.paths.config.exists());
+    }
+
+    #[tokio::test]
+    async fn get_without_config_is_404() {
+        let t = TempLayout::new("get404");
+        let req = Request::get("/api/v1/config").body(Body::empty()).unwrap();
+        let (status, _) = call(app_in(&t), req).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     async fn call(app: Router, req: Request<Body>) -> (StatusCode, serde_json::Value) {

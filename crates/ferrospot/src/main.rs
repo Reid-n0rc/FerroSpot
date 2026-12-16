@@ -2,12 +2,14 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Context as _;
 use clap::Parser;
 use tracing_subscriber::EnvFilter;
 
 mod app;
+mod apply;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]
@@ -21,6 +23,26 @@ struct Args {
     /// Path to the source-of-truth config file.
     #[arg(long, env = "FSP_CONFIG", default_value = "/config/ferrospot.toml")]
     config: PathBuf,
+
+    /// Directory the services read their rendered INI files from.
+    #[arg(long, env = "FSP_RENDERED_DIR", default_value = "/data/rendered")]
+    rendered_dir: PathBuf,
+
+    /// Password file of the embedded broker's internal account.
+    #[arg(
+        long,
+        env = "FSP_MQTT_INTERNAL_PASS",
+        default_value = "/data/secrets/mqtt-internal.pass"
+    )]
+    mqtt_internal_pass: PathBuf,
+
+    /// Embedded broker port (shared with the mosquitto service).
+    #[arg(long, env = "FSP_MQTT_PORT", default_value_t = 1883)]
+    mqtt_port: u16,
+
+    /// s6 scan directory holding the supervised services.
+    #[arg(long, env = "FSP_SERVICE_DIR", default_value = "/run/service")]
+    service_dir: PathBuf,
 }
 
 #[tokio::main]
@@ -30,20 +52,38 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
+    let paths = apply::Paths {
+        config: args.config.clone(),
+        rendered_dir: args.rendered_dir,
+        mqtt_internal_pass: args.mqtt_internal_pass,
+        embedded_mqtt_port: args.mqtt_port,
+    };
+    let services: Arc<dyn apply::Services> = Arc::new(apply::S6 {
+        scan_dir: args.service_dir,
+    });
+
+    // Render from the config on disk, so a hand-edited file (or a fresh
+    // container on existing /config) takes effect without an API call.
+    {
+        let (paths, services) = (paths.clone(), Arc::clone(&services));
+        tokio::task::spawn_blocking(move || match apply::reconcile(&paths, services.as_ref()) {
+            Ok(None) => tracing::info!("no config file yet; services wait for one"),
+            Ok(Some(r)) => {
+                tracing::info!(changed = ?r.changed, restarted = ?r.restarted, "reconciled rendered files");
+            }
+            Err(e) => tracing::warn!(error = %e, "config on disk not applied"),
+        });
+    }
+
     let listener = tokio::net::TcpListener::bind(args.listen)
         .await
         .with_context(|| format!("binding {}", args.listen))?;
     tracing::info!(listen = %args.listen, config = %args.config.display(), "ferrospot starting");
 
-    axum::serve(
-        listener,
-        app::router(app::State {
-            config_path: args.config,
-        }),
-    )
-    .with_graceful_shutdown(shutdown_signal())
-    .await
-    .context("server error")
+    axum::serve(listener, app::router(app::State::new(paths, services)))
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .context("server error")
 }
 
 async fn shutdown_signal() {
