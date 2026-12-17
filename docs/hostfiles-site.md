@@ -2,7 +2,7 @@
 
 `.github/workflows/hostfiles.yml` builds the DVRef host-file set every two
 hours and publishes it to Cloudflare Pages, by default at
-`https://hostfiles.nzop.com`. This page covers setup, operation and the rules
+`https://hostfiles.nz0p.com`. This page covers setup, operation and the rules
 the site follows.
 
 ## What is published
@@ -32,7 +32,7 @@ DStarGateway ships its own `DStar_Hosts.json`.
 
 1. **Cloudflare API token.** In the Cloudflare dashboard, *My Profile → API
    Tokens → Create Token → Custom token*, with permission **Account →
-   Cloudflare Pages → Edit** for the account that holds `nzop.com`. Nothing
+   Cloudflare Pages → Edit** for the account that holds `nz0p.com`. Nothing
    else.
 2. **GitHub settings** (*Settings → Secrets and variables → Actions*):
    secret `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID`
@@ -41,15 +41,15 @@ DStarGateway ships its own `DStar_Hosts.json`.
    *Memberships: Read*, so wrangler needs the account ID. `DVREF_API_TOKEN`
    is already set.
 3. **Optional repository variables:** `HOSTFILES_SITE_URL` (default
-   `https://hostfiles.nzop.com`) and `HOSTFILES_PAGES_PROJECT` (default
+   `https://hostfiles.nz0p.com`) and `HOSTFILES_PAGES_PROJECT` (default
    `ferrospot-hostfiles`).
 4. **First deploy:** *Actions → Host files → Run workflow* on `main` with
    *force_deploy*. The workflow creates the Pages project if it doesn't
    exist.
 5. **Custom domain:** Pages project → *Custom domains* → add
-   `hostfiles.nzop.com`. With `nzop.com` on the same account, Cloudflare
+   `hostfiles.nz0p.com`. With `nz0p.com` on the same account, Cloudflare
    creates the DNS record.
-6. **Rate limiting** (zone `nzop.com`, *Security → WAF*), see below.
+6. **Rate limiting** (zone `nz0p.com`, *Security → WAF*), see below.
 
 Until the Cloudflare secrets exist the workflow still builds and updates the
 `hostfiles-data` branch; it only skips the deploy.
@@ -100,17 +100,17 @@ index page.
 
 Static files from the Cloudflare edge cost nothing per request, so limits
 exist to stop abuse, not to protect an origin. Suggested rules on the
-`nzop.com` zone (check the periods your plan offers; the free plan has one
+`nz0p.com` zone (check the periods your plan offers; the free plan has one
 rate-limiting rule with short counting periods):
 
-- **Rate limiting rule:** hostname `hostfiles.nzop.com`, same IP, more than
+- **Rate limiting rule:** hostname `hostfiles.nz0p.com`, same IP, more than
   30 requests in 10 seconds → block for the longest period offered. A client
   that downloads all files at once makes about 10 requests.
-- **Custom rule (optional):** block requests to `hostfiles.nzop.com` with an
+- **Custom rule (optional):** block requests to `hostfiles.nz0p.com` with an
   empty User-Agent.
 
 ## Monitoring
 
 - Failed runs: GitHub workflow notifications.
-- Availability: an HTTP check on `https://hostfiles.nzop.com/manifest.json`
+- Availability: an HTTP check on `https://hostfiles.nz0p.com/manifest.json`
   (status 200, body contains `site_hash`), e.g. in the homelab Gatus.
