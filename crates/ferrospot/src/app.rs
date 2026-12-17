@@ -17,6 +17,7 @@ use tokio::sync::{Semaphore, watch};
 
 use crate::apply::{self, ApplyError, Paths, Services};
 use crate::feed::{BrokerTarget, Feed};
+use crate::host::Authority;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -186,17 +187,14 @@ fn parse_origin(origin: &str) -> Option<(&str, &str)> {
     Some((scheme, authority))
 }
 
-fn origin_matches_host(origin: &str, request_host: &str) -> bool {
+fn origin_matches(origin: &str, request: &Authority) -> bool {
     let Some((scheme, authority)) = parse_origin(origin) else {
         return false;
     };
     let Some((o_host, o_port)) = crate::host::split_host(authority) else {
         return false;
     };
-    let Some((r_host, r_port)) = crate::host::split_host(request_host) else {
-        return false;
-    };
-    if o_host != r_host {
+    if o_host != request.host {
         return false;
     }
     let default_port = if scheme.eq_ignore_ascii_case("https") {
@@ -204,35 +202,15 @@ fn origin_matches_host(origin: &str, request_host: &str) -> bool {
     } else {
         80
     };
-    o_port.unwrap_or(default_port) == r_port.unwrap_or(default_port)
-}
-
-fn extract_request_authority(req: &Request) -> Option<&str> {
-    let mut hosts = req.headers().get_all(header::HOST).iter();
-    let host_header = hosts.next();
-    if hosts.next().is_some() {
-        return None;
-    }
-    let host_str = match host_header {
-        Some(v) => Some(v.to_str().ok()?),
-        None => None,
-    };
-    let uri_authority = req
-        .uri()
-        .authority()
-        .map(axum::http::uri::Authority::as_str);
-    if let (Some(h), Some(a)) = (host_str, uri_authority)
-        && !h.eq_ignore_ascii_case(a)
-    {
-        return None;
-    }
-    host_str.or(uri_authority)
+    o_port.unwrap_or(default_port) == request.port.unwrap_or(default_port)
 }
 
 /// CSRF / browser-origin defence on `/api/*`.
 ///
 /// Enforces `Sec-Fetch-Site` and `Origin` when present (browsers send them;
-/// non-browser CLI tools like `curl` typically omit them).
+/// non-browser CLI tools like `curl` typically omit them). Runs inside
+/// [`crate::host::check`], which supplies the request's [`Authority`]; without
+/// one, any `Origin` is refused.
 async fn api_origin_guard(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     if path == "/api" || path.starts_with("/api/") {
@@ -257,8 +235,9 @@ async fn api_origin_guard(req: Request, next: Next) -> Response {
                 return forbidden_origin();
             }
             let ok = origin_val.to_str().is_ok_and(|origin| {
-                extract_request_authority(&req)
-                    .is_some_and(|host| origin_matches_host(origin, host))
+                req.extensions()
+                    .get::<Authority>()
+                    .is_some_and(|request| origin_matches(origin, request))
             });
             if !ok {
                 tracing::warn!(
@@ -508,32 +487,57 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
         .into_response()
 }
 
+/// Describe a TOML error by its position only. The parser's own message can
+/// quote a value, such as a password of the wrong type.
+fn parse_error_summary(text: &str, span: Option<std::ops::Range<usize>>) -> String {
+    let what = "config is not valid TOML or has a missing, unknown or mistyped field";
+    let Some(before) = span.and_then(|span| text.get(..span.start)) else {
+        return what.to_owned();
+    };
+    let line = before.matches('\n').count() + 1;
+    let column = before
+        .rsplit('\n')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .count()
+        + 1;
+    format!("{what} (line {line}, column {column})")
+}
+
+/// Name the invalid fields without repeating their values.
+fn validation_summary(errors: &[ferrospot_config::ValidationError]) -> String {
+    let fields: Vec<&str> = errors
+        .iter()
+        .map(|e| match e.path.as_str() {
+            "" => "<root>",
+            path => path,
+        })
+        .collect();
+    format!(
+        "config failed validation ({} error(s): {})",
+        errors.len(),
+        fields.join(", ")
+    )
+}
+
 /// Whether the on-disk config exists and is valid. Never echoes its contents.
 async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::Value> {
     let result = match tokio::fs::read_to_string(&state.config_path).await {
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
-            match tokio::task::spawn_blocking(move || ferrospot_config::load_toml(&text)).await {
+            let checked = tokio::task::spawn_blocking(move || {
+                ferrospot_config::load_toml(&text).map_err(|e| match e {
+                    ferrospot_config::LoadError::Parse(err) => {
+                        parse_error_summary(&text, err.span())
+                    }
+                    ferrospot_config::LoadError::Invalid(errs) => validation_summary(&errs),
+                })
+            })
+            .await;
+            match checked {
                 Ok(Ok(_)) => json!({ "present": true, "valid": true }),
-                Ok(Err(ferrospot_config::LoadError::Parse(err))) => {
-                    json!({ "present": true, "valid": false, "error": err.message() })
-                }
-                Ok(Err(ferrospot_config::LoadError::Invalid(errs))) => {
-                    let fields: Vec<&str> = errs
-                        .iter()
-                        .map(|e| {
-                            if e.path.is_empty() {
-                                "<root>"
-                            } else {
-                                e.path.as_str()
-                            }
-                        })
-                        .collect();
-                    let summary = format!(
-                        "config failed validation ({} error(s): {})",
-                        errs.len(),
-                        fields.join(", ")
-                    );
+                Ok(Err(summary)) => {
                     json!({ "present": true, "valid": false, "error": summary })
                 }
                 Err(e) => {
@@ -591,6 +595,15 @@ mod tests {
 
     fn app_in(t: &TempLayout) -> Router {
         router(State::new(t.paths.clone(), Arc::new(Recorder::default())))
+    }
+
+    /// The router behind the `Host` check, as `main` serves it.
+    fn app_behind_host_check(t: &TempLayout) -> Router {
+        let allow = crate::host::Allowlist::new("127.0.0.1:8080".parse().unwrap(), "*");
+        app_in(t).layer(middleware::from_fn_with_state(
+            Arc::new(allow),
+            crate::host::check,
+        ))
     }
 
     fn put_toml(body: impl Into<Body>) -> Request<Body> {
@@ -869,7 +882,7 @@ mod tests {
     #[tokio::test]
     async fn api_rejects_cross_site_sec_fetch_site_and_origin() {
         let t = TempLayout::new("csrf");
-        let app = app_in(&t);
+        let app = app_behind_host_check(&t);
 
         // Allowed Sec-Fetch-Site values.
         for ok in ["same-origin", "none"] {
@@ -978,6 +991,29 @@ mod tests {
         assert_ne!(err, "");
         assert!(!err.contains(secret), "parse error leaked secret: {err}");
 
+        assert!(err.contains("(line 2, column "), "{err}");
+
+        // A password of the wrong type, which serde's own message would quote.
+        let mistyped = "98765432";
+        std::fs::write(
+            &t.paths.config,
+            format!(
+                "{EXAMPLE}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\npassword = {mistyped}\n"
+            ),
+        )
+        .unwrap();
+        let (_, body) = call(
+            app_in(&t),
+            Request::get("/api/v1/config/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(body["valid"], false);
+        let err = body["error"].as_str().unwrap_or("");
+        assert_ne!(err, "");
+        assert!(!err.contains(mistyped), "type error leaked a value: {err}");
+
         // Valid TOML failing semantic validation: reports field path, not raw values.
         let invalid = EXAMPLE.replace("N0CALL", "nocall");
         std::fs::write(&t.paths.config, invalid).unwrap();
@@ -994,6 +1030,22 @@ mod tests {
         let err = body["error"].as_str().unwrap_or("");
         assert!(err.contains("station.callsign"), "{err}");
         assert!(!err.contains("nocall"), "{err}");
+    }
+
+    #[test]
+    fn parse_error_position_counts_lines_and_characters() {
+        for (text, position) in [
+            ("= 1", "(line 1, column 1)"),
+            ("a = 1\nb = ?\n", "(line 2, column 5)"),
+            ("a = 1\r\n\"é\" = ?\n", "(line 2, column 7)"),
+        ] {
+            let Err(ferrospot_config::LoadError::Parse(err)) = ferrospot_config::load_toml(text)
+            else {
+                panic!("{text:?} should not parse");
+            };
+            let summary = parse_error_summary(text, err.span());
+            assert!(summary.ends_with(position), "{text:?}: {summary}");
+        }
     }
 
     #[tokio::test]
