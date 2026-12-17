@@ -762,4 +762,44 @@ mod tests {
         let want = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
     }
+
+    /// Worst case: every string at its cap, every list at its cap. Sizes
+    /// are of the compact JSON each SSE event carries.
+    #[test]
+    fn station_state_is_bounded() {
+        let long = "W".repeat(500);
+        let mut s = Snapshot::default();
+        let base = serde_json::to_vec(&s).unwrap().len();
+        s.set_config(Some(&StationConfig {
+            radio: Radio {
+                rx_frequency_hz: 2_000_000_000,
+                tx_frequency_hz: 2_000_000_000,
+                duplex: true,
+            },
+            modes: [("DMR".to_owned(), true), ("YSF".to_owned(), true)].into(),
+        }));
+        let modem = json!({"Modem": {"timestamp": long, "open": false, "protocol": u64::MAX,
+            "description": long, "cpu": long, "modes": vec![long.clone(); 50],
+            "connection": long, "port": long, "speed": u64::MAX, "address": long,
+            "problem": long, "unknown_protocol": u64::MAX,
+            "overflows": {"adc": u64::MAX, "dac": u64::MAX, "rx": u64::MAX, "tx": u64::MAX},
+            "polls": u64::MAX}});
+        s.apply("mmdvm-host", &serde_json::to_vec(&modem).unwrap(), "now");
+        for i in 0..100 {
+            let link = json!({"link": {"timestamp": long, "action": long, "reason": long,
+                "module": long, "network": format!("{i:03}{long}")}});
+            s.apply("dmr-gateway", &serde_json::to_vec(&link).unwrap(), "now");
+        }
+        let ysf = json!({"link": {"timestamp": long, "action": long, "reason": long,
+            "reflector": long, "protocol": long}});
+        s.apply("ysf-gateway", &serde_json::to_vec(&ysf).unwrap(), "now");
+        assert_eq!(s.dmr_networks.len(), MAX_NETWORKS);
+        assert_eq!(
+            s.modem.as_ref().unwrap().modes.as_ref().unwrap().len(),
+            MAX_MODEM_MODES
+        );
+        let size = serde_json::to_vec(&s).unwrap().len();
+        eprintln!("snapshot without calls: empty {base} B, worst case {size} B");
+        assert!(size <= 16 * 1024, "{size} B");
+    }
 }
