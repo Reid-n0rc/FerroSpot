@@ -42,7 +42,7 @@ RUN set -e; \
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS g4klx
 COPY --from=xx / /
 RUN apt-get update \
- && apt-get install -y --no-install-recommends clang lld make nlohmann-json3-dev \
+ && apt-get install -y --no-install-recommends clang lld llvm make nlohmann-json3-dev \
  && rm -rf /var/lib/apt/lists/*
 ARG TARGETPLATFORM
 RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev libgcc-14-dev libmosquitto-dev
@@ -90,9 +90,19 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends libmosquitto1 mosquitto \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --gid "${FSP_UID}" ferrospot \
- && useradd --uid "${FSP_UID}" --gid ferrospot --groups dialout,audio --no-create-home --home-dir /data --shell /usr/sbin/nologin ferrospot \
+ && useradd --uid "${FSP_UID}" --gid ferrospot --no-create-home --home-dir /data --shell /usr/sbin/nologin ferrospot \
  && mkdir -p /config /data /backup \
- && chown ferrospot:ferrospot /config /data /backup
+ && chown ferrospot:ferrospot /config /data /backup \
+ && chmod 0700 /config /data /backup \
+ && find / -xdev -perm /6000 -exec chmod a-s {} + \
+ && mkdir -p /usr/local/lib/ferrospot \
+ && mv /usr/sbin/mosquitto /usr/local/lib/ferrospot/mosquitto
+# The step above strips Debian's setuid tools (su, passwd, mount, ...). s6-overlay
+# is copied in after it on purpose: s6-overlay-suexec must stay setuid.
+# The broker is moved because AppArmor matches programs by path. Rootless Podman
+# runs containers unconfined, so a host with its own profile for
+# /usr/sbin/mosquitto (Ubuntu 26.04 has one) applied it to ours and denied our
+# config file. A symlink wouldn't help: AppArmor sees the real path.
 COPY --from=s6 /out/ /
 COPY --from=g4klx /out/ /
 COPY --from=rust /out/ /
@@ -112,6 +122,8 @@ ENV S6_BEHAVIOUR_IF_STAGE2_FAILS=2 \
     S6_VERBOSITY=1 \
     FSP_CONFIG=/config/ferrospot.toml \
     FSP_LISTEN=127.0.0.1:8080
+# Numeric UID:GID does not load /etc/group supplementary groups; device group
+# access (such as host dialout) is granted at runtime via `group_add`.
 USER ${FSP_UID}:${FSP_UID}
 VOLUME ["/config", "/data", "/backup"]
 ENTRYPOINT ["/init"]

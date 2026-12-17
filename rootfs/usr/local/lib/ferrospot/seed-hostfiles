@@ -8,21 +8,80 @@ set -eu
 src=/usr/share/ferrospot/hostfiles
 dst=/data/hostfiles
 
-if [ ! -f "$src/GENERATED_AT" ]; then
+is_rfc3339_utc() {
+	case "$1" in
+	[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z)
+		return 0
+		;;
+	[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].*Z)
+		frac=${1#*.}
+		frac=${frac%Z}
+		case "$frac" in
+		'' | *[!0-9]*) return 1 ;;
+		*) return 0 ;;
+		esac
+		;;
+	*)
+		return 1
+		;;
+	esac
+}
+
+if [ -L "$dst" ]; then
+	echo "seed-hostfiles: refusing symlink $dst" >&2
+	exit 1
+fi
+if [ -e "$dst" ] && [ ! -d "$dst" ]; then
+	echo "seed-hostfiles: $dst is not a directory" >&2
+	exit 1
+fi
+
+if [ ! -f "$src/GENERATED_AT" ] || [ -L "$src/GENERATED_AT" ]; then
 	echo "seed-hostfiles: no snapshot bundled in this image"
 	exit 0
 fi
-new=$(cat "$src/GENERATED_AT")
-old=$(cat "$dst/GENERATED_AT" 2>/dev/null || true)
-# RFC 3339 UTC timestamps compare correctly as strings.
-if [ -n "$old" ] && ! expr "$new" \> "$old" >/dev/null; then
+
+new=$(cat -- "$src/GENERATED_AT")
+if ! is_rfc3339_utc "$new"; then
+	# Not fatal: a failing oneshot would stop the whole container at boot.
+	echo "seed-hostfiles: warning: bundled GENERATED_AT is not a UTC timestamp; not seeding /data" >&2
+	exit 0
+fi
+
+old=""
+if [ -f "$dst/GENERATED_AT" ] && [ ! -L "$dst/GENERATED_AT" ]; then
+	old=$(cat -- "$dst/GENERATED_AT" 2>/dev/null || true)
+fi
+
+if [ -n "$old" ] && ! is_rfc3339_utc "$old"; then
+	echo "seed-hostfiles: ignoring invalid /data GENERATED_AT; re-seeding" >&2
+	old=""
+fi
+
+# RFC 3339 UTC timestamps compare lexicographically in the C locale.
+if [ -n "$old" ] && ! LC_ALL=C NEW="$new" OLD="$old" awk 'BEGIN { exit !(ENVIRON["NEW"] > ENVIRON["OLD"]) }'; then
 	echo "seed-hostfiles: /data has snapshot $old, bundled is $new; keeping /data"
 	exit 0
 fi
+
 mkdir -p "$dst"
+if [ -L "$dst" ] || [ ! -d "$dst" ]; then
+	echo "seed-hostfiles: refusing non-directory or symlink $dst" >&2
+	exit 1
+fi
+
+tmp=""
+cleanup() {
+	[ -n "${tmp:-}" ] && rm -f -- "$tmp" || true
+}
+trap cleanup EXIT
+
 for f in reflectors.json YSFHosts.json P25Hosts.json NXDNHosts.json M17Hosts.txt ATTRIBUTION.txt GENERATED_AT; do
-	[ -f "$src/$f" ] || continue
-	cp "$src/$f" "$dst/.$f.tmp"
-	mv "$dst/.$f.tmp" "$dst/$f"
+	[ -f "$src/$f" ] && [ ! -L "$src/$f" ] || continue
+	tmp=$(mktemp "$dst/.$f.XXXXXX")
+	cat -- "$src/$f" >"$tmp"
+	chmod 0644 "$tmp"
+	mv -f -- "$tmp" "$dst/$f"
+	tmp=""
 done
 echo "seed-hostfiles: installed bundled snapshot $new${old:+ (was $old)}"

@@ -1,31 +1,55 @@
 # FerroSpot: GPIO MMDVM hat on a Raspberry Pi 3/4 (Phase 1 profile).
 #
-# Rootless: run this with rootless Podman (`podman compose up -d`) or rootless
-# Docker as an ordinary user who is in the host's `dialout` group. The image
-# itself runs as the non-root user `ferrospot` (uid 1000).
+# Rootless: run this with rootless Podman (`podman compose up -d`) as a dedicated
+# unprivileged host user (e.g. `ferrospot`) whose only supplementary group is
+# `dialout`. The image itself runs as the non-root user `ferrospot` (uid 1000).
+# Docker needs the two changes marked "Docker:" below.
 #
 # Host prep (once, see docs/host-prep.md): free the PL011 UART for the hat
-# (Bluetooth off via the disable-bt overlay, serial console disabled).
+# (Bluetooth off via the disable-bt overlay, serial console disabled), and
+# create `./config`, `./data`, and `./backup` with mode 0700.
 
 services:
   ferrospot:
+    # For production deployments, pin an immutable release tag and digest
+    # (e.g. ghcr.io/gx1400/ferrospot:<version>@sha256:<digest>) rather than `:main`.
     image: ghcr.io/gx1400/ferrospot:main
     container_name: ferrospot
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      # s6-overlay executes service scripts under /run and must own it (uid 1000).
+      # `U` is Podman's option for that.
+      # Docker: replace `U` with `uid=1000,gid=1000`, which Podman refuses.
+      - /run:rw,exec,nosuid,nodev,size=64m,U
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    pids_limit: 256
+    # Optional memory limit. Raspberry Pi OS turns the kernel's memory cgroup off
+    # by default, and Podman then refuses to start a container that has a limit.
+    # First add `cgroup_enable=memory` to /boot/firmware/cmdline.txt and reboot.
+    # mem_limit: 512m
     # The gateways use many UDP ports; host networking avoids NAT problems.
     network_mode: host
     devices:
       - /dev/ttyAMA0:/dev/ttyAMA0
-    # Podman: keep the host user's supplementary groups (dialout) so the
-    # non-root process can open the serial device. With rootless Docker use
-    # `group_add: ["<numeric gid of dialout on the host>"]` instead.
+    # Podman: keep the host user's supplementary groups (dialout) so the non-root
+    # process can open the serial device. `keep-groups` passes on ALL of that
+    # user's groups, so use the dedicated account from docs/host-prep.md, never
+    # one that is in `sudo`, `adm`, `docker` or `wheel`.
+    # Docker: rootful only, use `group_add: ["<numeric gid of dialout on the
+    # host>"]` instead (`getent group dialout`, usually 20 on Debian). A numeric
+    # gid doesn't work rootless: the host's group isn't mapped into the container.
     group_add:
       - keep-groups
     environment:
-      # The API has no authentication yet: keep it on loopback until it does.
+      # Tells s6-overlay that the root filesystem is read-only (`read_only` above).
+      S6_READ_ONLY_ROOT: "1"
+      # The API has no authentication yet (#10): keep it on loopback until it does.
       FSP_LISTEN: 127.0.0.1:8080
-      # Behind a reverse proxy, allow its hostname in the Host header
-      # (requests with any other Host are refused, see docs/architecture.md):
+      # WARNING: FSP_ALLOWED_HOSTS is ONLY a DNS-rebinding check (Host header
+      # validation), NOT authentication or access control. Until built-in
+      # authentication (#10) lands, any reverse proxy exposing FerroSpot beyond
+      # loopback MUST enforce authentication and terminate TLS. See docs/architecture.md.
       # FSP_ALLOWED_HOSTS: ferrospot.example.lan
       # Embedded MQTT broker (see README "MQTT"). Loopback by default; the
       # default ACL lets only the hotspot's own services publish.
