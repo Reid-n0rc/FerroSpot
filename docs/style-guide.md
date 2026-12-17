@@ -120,5 +120,6 @@ Do not split URLs, digests, or commands just to meet a line length.
 
 - **Branches:** Branch from `main` using descriptive prefixes (`feat/...`, `fix/...`, `docs/...`, `chore/...`). Never push to `main` and never merge unless delegated. Delete the branch once its PR is merged (see [`methodology.md`](methodology.md#branches-and-reviews)).
 - **Commits:** Short, imperative subject line scoped to the area (`area: what changed` or `type(scope): what changed`, e.g., `fix(config): cap INI line length below 500 bytes`), with a concise body explaining *why* when non-obvious and `Closes #N` when resolving an issue.
+- **Signed commits:** Preferred, not required. Sign commits (GPG or SSH) when your setup supports it, but never block or reject a PR because its commits are unsigned. Agents use the operator's existing signing setup and do not create keys or change signing configuration on their own.
 - **Pull requests:** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md), include `Closes #N`, verify all quality gates honestly, and label any hardware-untested behaviour `untested`.
 - **Documentation prose:** Keep `docs/` direct, concise, and factual — state what exists vs. what is *(planned)*, reference requirement IDs (`FR-N`, `NFR-N`) and decision numbers, and update the relevant doc in the same PR as the code change.
