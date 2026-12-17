@@ -33,7 +33,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | FR-13 | **Authentication** for the dashboard and API; no default open admin. | 2 | ⬜ |
 | FR-14 | **Host prep docs/scripts** per platform: Pi UART + Bluetooth, I2S slave overlay and SPI for SX1255, udev rules for stable device names. | 1, 3 | 🟡 Pi UART draft ([host-prep](host-prep.md)) |
 | FR-15 | **Multi-channel** via MMDVM-Multi; **displays** (Nextion serial, OLED I2C). | 4 | ⬜ |
-| FR-16 | **External MQTT broker** option (opt-in) with credentials and topic prefix. | 1 | ✅ config + service wiring |
+| FR-16 | **External MQTT broker** option (opt-in) with credentials and topic prefix, and optional TLS for FerroSpot's own client (the G4KLX programs can't use TLS). | 1 | ✅ config + service wiring |
 | FR-17 | **Simulator and captures**: simulate MQTT, the MMDVM serial modem and audio; real-hardware captures double as test fixtures. | 1 | 🟡 MQTT synthesis, replay, schema checks and the fake modem done; serial captures, RF calls and audio to do |
 
 ## Non-functional requirements

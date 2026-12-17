@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::model::{Config, DmrNetwork, Modem, Mqtt, Ysf};
+use crate::model::{Config, DEFAULT_MQTT_TLS_PORT, DmrNetwork, Modem, Mqtt, Ysf};
 
 const DMR_ID_MAX: u32 = 16_777_215;
 const MAX_FREQUENCY_HZ: u64 = 2_000_000_000;
@@ -380,6 +380,9 @@ fn validate_mqtt(mqtt: &Mqtt, errors: &mut Vec<ValidationError>) {
         username,
         password,
         topic_prefix,
+        tls,
+        tls_port,
+        ca_file,
     } = mqtt
     else {
         return;
@@ -419,6 +422,46 @@ fn validate_mqtt(mqtt: &Mqtt, errors: &mut Vec<ValidationError>) {
         errors.push(ValidationError::new(
             "mqtt.topic_prefix",
             "must be at most 64 ASCII bytes of topic levels separated by '/', without wildcards, spaces or empty levels",
+        ));
+    }
+    validate_mqtt_tls(*port, *tls, *tls_port, ca_file.as_deref(), errors);
+}
+
+fn validate_mqtt_tls(
+    port: u16,
+    tls: bool,
+    tls_port: Option<u16>,
+    ca_file: Option<&str>,
+    errors: &mut Vec<ValidationError>,
+) {
+    if !tls {
+        // Otherwise the connection would silently stay unencrypted.
+        for (path, set) in [
+            ("mqtt.tls_port", tls_port.is_some()),
+            ("mqtt.ca_file", ca_file.is_some()),
+        ] {
+            if set {
+                errors.push(ValidationError::new(path, "needs tls = true"));
+            }
+        }
+        return;
+    }
+    let tls_port_or_default = tls_port.unwrap_or(DEFAULT_MQTT_TLS_PORT);
+    if tls_port_or_default == 0 {
+        errors.push(ValidationError::new(
+            "mqtt.tls_port",
+            "must be greater than zero",
+        ));
+    } else if tls_port_or_default == port {
+        errors.push(ValidationError::new(
+            "mqtt.tls_port",
+            "must differ from port: the G4KLX programs can't use TLS and need an unencrypted port",
+        ));
+    }
+    if ca_file.is_some_and(|f| !f.starts_with('/') || has_control_chars(f)) {
+        errors.push(ValidationError::new(
+            "mqtt.ca_file",
+            "must be an absolute path, e.g. /config/broker-ca.pem",
         ));
     }
 }
@@ -574,6 +617,9 @@ mod tests {
             username: Some("hotspot".into()),
             password: Some("secret".into()),
             topic_prefix: prefix.map(Into::into),
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         }
     }
 
@@ -582,6 +628,47 @@ mod tests {
         let mut c = valid();
         c.mqtt = external(Some("ferrospot/N0CALL"));
         assert_eq!(validate(&c), Vec::new());
+    }
+
+    /// Error paths for an external broker with these extra `[mqtt]` lines.
+    fn tls_errors(extra: &str) -> Vec<String> {
+        let mqtt = format!("[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n{extra}");
+        let toml = include_str!("../../../examples/ferrospot.toml").to_owned() + "\n" + &mqtt;
+        match crate::load_toml(&toml) {
+            Ok(_) => Vec::new(),
+            Err(crate::LoadError::Invalid(errors)) => errors.into_iter().map(|e| e.path).collect(),
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn mqtt_tls_is_optional() {
+        for ok in [
+            "",
+            "port = 8883",
+            "tls = false",
+            "tls = true",
+            "tls = true\ntls_port = 8884\nca_file = \"/config/broker-ca.pem\"",
+        ] {
+            assert_eq!(tls_errors(ok), Vec::<String>::new(), "{ok}");
+        }
+    }
+
+    #[test]
+    fn rejects_bad_mqtt_tls_settings() {
+        for (bad, path) in [
+            ("tls_port = 8883", "mqtt.tls_port"),
+            ("ca_file = \"/config/ca.pem\"", "mqtt.ca_file"),
+            ("tls = true\ntls_port = 0", "mqtt.tls_port"),
+            ("tls = true\ntls_port = 1883", "mqtt.tls_port"),
+            // The default tls_port counts too.
+            ("tls = true\nport = 8883", "mqtt.tls_port"),
+            ("tls = true\nca_file = \"\"", "mqtt.ca_file"),
+            ("tls = true\nca_file = \"ca.pem\"", "mqtt.ca_file"),
+            ("tls = true\nca_file = \"/config/a\\nb\"", "mqtt.ca_file"),
+        ] {
+            assert_eq!(tls_errors(bad), [path], "{bad}");
+        }
     }
 
     #[test]
@@ -602,6 +689,9 @@ mod tests {
             username: Some("hotspot".into()),
             password: None,
             topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         assert_eq!(validate(&c)[0].path, "mqtt.password");
     }
@@ -615,6 +705,9 @@ mod tests {
             username: Some("hotspot".into()),
             password: Some("x\n[Modem]".into()),
             topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         assert_eq!(validate(&c)[0].path, "mqtt.password");
     }
@@ -749,6 +842,9 @@ mod tests {
                 username: None,
                 password: None,
                 topic_prefix: None,
+                tls: false,
+                tls_port: None,
+                ca_file: None,
             };
             assert_eq!(validate(&c), Vec::new(), "host {good:?}");
         }
@@ -778,6 +874,9 @@ mod tests {
                 username: None,
                 password: None,
                 topic_prefix: None,
+                tls: false,
+                tls_port: None,
+                ca_file: None,
             };
             assert_eq!(
                 paths(&c),
@@ -847,6 +946,9 @@ mod tests {
             username: Some(ok.clone()),
             password: Some(ok),
             topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         assert_eq!(validate(&c), Vec::new());
 
@@ -858,6 +960,9 @@ mod tests {
             username: Some(too_long.clone()),
             password: Some(too_long),
             topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         assert_eq!(
             paths(&c),

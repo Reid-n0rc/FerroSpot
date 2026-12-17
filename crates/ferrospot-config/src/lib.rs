@@ -208,6 +208,9 @@ mod tests {
             username: Some("hotspot".into()),
             password: Some(mqtt_pw.into()),
             topic_prefix: Some("ferrospot/N0CALL".into()),
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         let debug = format!("{config:?}");
         assert!(!debug.contains("fixture-bm-password"));

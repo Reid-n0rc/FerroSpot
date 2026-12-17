@@ -7,13 +7,20 @@
 //! `YSF`, `MMDVM`, `Modem`, `BER`, `RSSI`, `link`, `status`, …).
 
 use std::collections::{BTreeMap, VecDeque};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ferrospot_config::model::Mqtt;
+use ferrospot_config::model::{DEFAULT_MQTT_TLS_PORT, Mqtt};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
+
+use self::tls::Tunnel;
+
+mod tls;
+#[cfg(test)]
+mod tls_tests;
 
 /// Entries kept in the last-heard list.
 pub const LAST_HEARD_MAX: usize = 50;
@@ -31,7 +38,7 @@ const MAX_FIELD_LEN: usize = 128;
 /// `max_packet_size 65536`).
 const MAX_PACKET_SIZE: usize = 64 * 1024;
 
-/// Minimum interval between `warn!` logs for repeated broker connection errors.
+/// Minimum interval between warnings for the same broker connection error.
 const WARN_INTERVAL: Duration = Duration::from_secs(60);
 
 /// One call, from its start to its end.
@@ -342,6 +349,15 @@ pub struct BrokerTarget {
     /// MMDVM-Host has remote commands enabled (embedded broker only, see
     /// decision 11), so the feed may ask it for the modem info.
     pub remote_commands: bool,
+    /// Connect over TLS (external broker only).
+    pub tls: Option<Tls>,
+}
+
+/// TLS settings for an external broker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tls {
+    /// PEM file with the CA to trust, or `None` for the system's CA bundle.
+    pub ca_file: Option<std::path::PathBuf>,
 }
 
 impl std::fmt::Debug for BrokerTarget {
@@ -356,6 +372,7 @@ impl std::fmt::Debug for BrokerTarget {
             .field("credentials", &credentials)
             .field("prefix", &self.prefix)
             .field("remote_commands", &self.remote_commands)
+            .field("tls", &self.tls)
             .finish()
     }
 }
@@ -370,6 +387,7 @@ impl BrokerTarget {
                     .map(|p| (ferrospot_config::render::INTERNAL_MQTT_USER.to_owned(), p)),
                 prefix: String::new(),
                 remote_commands: true,
+                tls: None,
             },
             Mqtt::External {
                 host,
@@ -377,14 +395,24 @@ impl BrokerTarget {
                 username,
                 password,
                 topic_prefix,
+                tls,
+                tls_port,
+                ca_file,
             } => Self {
                 host: host.clone(),
-                port: *port,
+                port: if *tls {
+                    tls_port.unwrap_or(DEFAULT_MQTT_TLS_PORT)
+                } else {
+                    *port
+                },
                 credentials: username.clone().zip(password.clone()),
                 prefix: topic_prefix
                     .as_ref()
                     .map_or_else(String::new, |p| format!("{p}/")),
                 remote_commands: false,
+                tls: tls.then(|| Tls {
+                    ca_file: ca_file.as_ref().map(Into::into),
+                }),
             },
         }
     }
@@ -428,8 +456,17 @@ fn client_id() -> String {
     id
 }
 
-fn mqtt_options(target: &BrokerTarget) -> rumqttc::MqttOptions {
-    let mut opts = rumqttc::MqttOptions::new(client_id(), target.host.clone(), target.port);
+/// Client options for `target`. With a TLS `tunnel`, `rumqttc` connects to
+/// the tunnel's Unix socket instead of the broker.
+fn mqtt_options(target: &BrokerTarget, tunnel: Option<&Path>) -> rumqttc::MqttOptions {
+    let mut opts = if let Some(socket) = tunnel {
+        let mut opts =
+            rumqttc::MqttOptions::new(client_id(), socket.to_string_lossy(), target.port);
+        opts.set_transport(rumqttc::Transport::unix());
+        opts
+    } else {
+        rumqttc::MqttOptions::new(client_id(), target.host.clone(), target.port)
+    };
     opts.set_keep_alive(Duration::from_secs(30));
     opts.set_max_packet_size(MAX_PACKET_SIZE, MAX_PACKET_SIZE);
     if let Some((user, pass)) = &target.credentials {
@@ -438,10 +475,82 @@ fn mqtt_options(target: &BrokerTarget) -> rumqttc::MqttOptions {
     opts
 }
 
+/// Set up the MQTT client for `target`, behind a [`Tunnel`] if it uses TLS.
+/// Nothing connects until the event loop is polled.
+fn open(
+    target: &BrokerTarget,
+) -> std::io::Result<(Option<Tunnel>, rumqttc::AsyncClient, rumqttc::EventLoop)> {
+    let tunnel = match &target.tls {
+        Some(tls) => Some(Tunnel::start(tls::Endpoint {
+            host: target.host.clone(),
+            port: target.port,
+            ca_file: tls.ca_file.clone(),
+        })?),
+        None => None,
+    };
+    let opts = mqtt_options(target, tunnel.as_ref().map(Tunnel::socket));
+    let (client, mut events) = rumqttc::AsyncClient::new(opts, 32);
+    if tunnel.is_some() {
+        events
+            .network_options
+            .set_connection_timeout(tls::MQTT_CONNECT_TIMEOUT_SECS);
+    }
+    Ok((tunnel, client, events))
+}
+
+/// Sleep, or stop early when the config changes. Returns `false` when the
+/// feed should end. The change stays marked as unseen for the caller.
+async fn wait(target: &mut watch::Receiver<Option<BrokerTarget>>, delay: Duration) -> bool {
+    tokio::select! {
+        changed = target.changed() => {
+            target.mark_changed();
+            changed.is_ok()
+        }
+        () = tokio::time::sleep(delay) => true,
+    }
+}
+
+/// Warns about connection errors: at once when the reason changes, otherwise
+/// at most once per [`WARN_INTERVAL`].
+#[derive(Default)]
+struct ErrorLog(Option<(tokio::time::Instant, String)>);
+
+impl ErrorLog {
+    fn is_due(&mut self, error: &str) -> bool {
+        let repeated = self
+            .0
+            .as_ref()
+            .is_some_and(|(at, last)| last == error && at.elapsed() < WARN_INTERVAL);
+        if !repeated {
+            self.0 = Some((tokio::time::Instant::now(), error.to_owned()));
+        }
+        !repeated
+    }
+
+    fn report(&mut self, target: &BrokerTarget, error: &str) {
+        let (host, port) = (&target.host, target.port);
+        if self.is_due(error) {
+            tracing::warn!(%host, port, %error, "feed: broker connection error");
+        } else {
+            tracing::debug!(%host, port, %error, "feed: broker connection error");
+        }
+    }
+}
+
+/// The reason to show the operator. If the tunnel failed, `rumqttc` knows only
+/// that its socket closed. A refusal comes from the broker itself.
+fn connection_error(error: &rumqttc::ConnectionError, tunnel: Option<&Tunnel>) -> String {
+    let refused = matches!(error, rumqttc::ConnectionError::ConnectionRefused(_));
+    tunnel
+        .filter(|_| !refused)
+        .and_then(Tunnel::take_error)
+        .unwrap_or_else(|| error.to_string())
+}
+
 /// Run the feed forever. Reconnects with backoff; switches broker when
 /// `target` changes (after a config apply).
 pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarget>>) {
-    use rumqttc::{AsyncClient, Event, Packet, QoS};
+    use rumqttc::{Event, Packet, QoS};
     loop {
         let Some(t) = target.borrow_and_update().clone() else {
             feed.update(|s| std::mem::replace(&mut s.connected, false));
@@ -450,10 +559,20 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
             }
             continue;
         };
-        let (client, mut events) = AsyncClient::new(mqtt_options(&t), 32);
+        let (tunnel, client, mut events) = match open(&t) {
+            Ok(connection) => connection,
+            Err(e) => {
+                tracing::warn!(error = %e, "feed: cannot create the local socket for TLS");
+                feed.update(|s| std::mem::replace(&mut s.connected, false));
+                if !wait(&mut target, Duration::from_secs(30)).await {
+                    return;
+                }
+                continue;
+            }
+        };
         let topic = format!("{}+/json", t.prefix);
         let mut backoff = Duration::from_secs(1);
-        let mut last_warn: Option<tokio::time::Instant> = None;
+        let mut errors = ErrorLog::default();
         loop {
             tokio::select! {
                 changed = target.changed() => {
@@ -466,7 +585,7 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                 ev = events.poll() => match ev {
                     Ok(Event::Incoming(Packet::ConnAck(_))) => {
                         backoff = Duration::from_secs(1);
-                        last_warn = None;
+                        errors = ErrorLog::default();
                         if let Err(e) = client.subscribe(&topic, QoS::AtMostOnce).await {
                             tracing::warn!(error = %e, "feed: subscribe failed");
                         }
@@ -483,7 +602,7 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                                 tracing::warn!(error = %e, "feed: modem info request failed");
                             }
                         }
-                        tracing::info!(host = %t.host, port = t.port, %topic, "feed: connected");
+                        tracing::info!(host = %t.host, port = t.port, %topic, tls = t.tls.is_some(), "feed: connected");
                         feed.update(|s| !std::mem::replace(&mut s.connected, true));
                     }
                     Ok(Event::Incoming(Packet::Publish(p))) => {
@@ -499,22 +618,11 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                     }
                     Ok(_) => {}
                     Err(e) => {
-                        if last_warn.is_none_or(|prev| prev.elapsed() >= WARN_INTERVAL) {
-                            tracing::warn!(host = %t.host, port = t.port, error = %e, "feed: broker connection error");
-                            last_warn = Some(tokio::time::Instant::now());
-                        } else {
-                            tracing::debug!(host = %t.host, port = t.port, error = %e, "feed: broker connection error");
-                        }
+                        errors.report(&t, &connection_error(&e, tunnel.as_ref()));
                         feed.update(|s| std::mem::replace(&mut s.connected, false));
-                        tokio::select! {
-                            changed = target.changed() => {
-                                let _ = client.disconnect().await;
-                                if changed.is_err() {
-                                    return;
-                                }
-                                break;
-                            }
-                            () = tokio::time::sleep(backoff) => {}
+                        // A config change is picked up by the select above.
+                        if !wait(&mut target, backoff).await {
+                            return;
                         }
                         backoff = (backoff * 2).min(Duration::from_secs(30));
                     }
@@ -571,6 +679,9 @@ mod tests {
                 username: None,
                 password: None,
                 topic_prefix: Some("fsp/N0CALL".into()),
+                tls: false,
+                tls_port: None,
+                ca_file: None,
             },
             1883,
             None,
@@ -683,6 +794,9 @@ mod tests {
             username: Some("u".into()),
             password: Some("p".into()),
             topic_prefix: Some("fsp/N0CALL".into()),
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         let t = BrokerTarget::from_config(&ext, 1883, None);
         assert_eq!(t.prefix, "fsp/N0CALL/");
@@ -696,6 +810,23 @@ mod tests {
         assert_eq!(emb.port, 18831);
         assert_eq!(emb.service_of("ysf-gateway/json"), Some("ysf-gateway"));
         assert_eq!(emb.credentials.unwrap().0, "fsp-internal");
+        assert_eq!(emb.tls, None);
+    }
+
+    #[test]
+    fn tls_uses_its_own_port() {
+        let external = |extra: &str| {
+            let json = format!(r#"{{"mode":"external","host":"b","port":1884{extra}}}"#);
+            BrokerTarget::from_config(&serde_json::from_str(&json).unwrap(), 1883, None)
+        };
+        let plain = external("");
+        assert_eq!((plain.port, plain.tls), (1884, None));
+        let default = external(r#","tls":true"#);
+        assert_eq!(default.port, 8883);
+        assert_eq!(default.tls, Some(Tls { ca_file: None }));
+        let custom = external(r#","tls":true,"tls_port":8884,"ca_file":"/config/ca.pem""#);
+        assert_eq!(custom.port, 8884);
+        assert_eq!(custom.tls.unwrap().ca_file, Some("/config/ca.pem".into()));
     }
 
     #[test]
@@ -860,7 +991,7 @@ mod tests {
     #[test]
     fn mqtt_options_align_max_packet_size() {
         let target = BrokerTarget::from_config(&Mqtt::Embedded, 1883, None);
-        let opts = mqtt_options(&target);
+        let opts = mqtt_options(&target, None);
         assert_eq!(opts.max_packet_size(), MAX_PACKET_SIZE);
     }
 }

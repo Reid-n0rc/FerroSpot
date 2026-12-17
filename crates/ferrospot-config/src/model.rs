@@ -22,6 +22,9 @@ pub struct Config {
     pub mqtt: Mqtt,
 }
 
+/// TLS port of an external MQTT broker when `tls_port` is not set.
+pub const DEFAULT_MQTT_TLS_PORT: u16 = 8883;
+
 /// Which MQTT broker the services publish to.
 ///
 /// `embedded` (the default) is the broker inside the container. Its bind
@@ -29,7 +32,9 @@ pub struct Config {
 /// variables (see the README), not here.
 ///
 /// `external` connects every service directly to your own broker. The G4KLX
-/// programs don't support TLS, and they subscribe to `<prefix>/<service>/command`:
+/// programs don't support TLS, so they always connect to `port` unencrypted:
+/// keep the broker on a trusted LAN or VPN. `tls` covers only FerroSpot's own
+/// client. The G4KLX programs subscribe to `<prefix>/<service>/command`:
 /// authentication and ACLs on that broker are your responsibility.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
@@ -40,6 +45,7 @@ pub enum Mqtt {
         /// Hostname (RFC 1123 plus `_`: letters, digits, `-`, `_` and dots, optionally with
         /// a trailing dot) or IP address, without a port.
         host: String,
+        /// Port without TLS. The G4KLX programs always use this one.
         #[serde(default = "default_mqtt_port")]
         port: u16,
         /// 1 to 256 bytes; set it together with `password`.
@@ -55,6 +61,16 @@ pub enum Mqtt {
         /// in a 100-byte buffer.
         #[serde(default)]
         topic_prefix: Option<String>,
+        /// Connect FerroSpot's own client (the dashboard's live feed) over TLS.
+        #[serde(default)]
+        tls: bool,
+        /// Port of the broker's TLS listener, 8883 by default. Needs `tls`.
+        #[serde(default)]
+        tls_port: Option<u16>,
+        /// PEM file with the CA that signed the broker's certificate, by
+        /// default the system's CA bundle. Needs `tls`.
+        #[serde(default)]
+        ca_file: Option<String>,
     },
 }
 
@@ -68,6 +84,9 @@ impl std::fmt::Debug for Mqtt {
                 username,
                 password,
                 topic_prefix,
+                tls,
+                tls_port,
+                ca_file,
             } => f
                 .debug_struct("External")
                 .field("host", host)
@@ -75,6 +94,9 @@ impl std::fmt::Debug for Mqtt {
                 .field("username", username)
                 .field("password", &password.as_ref().map(|_| "<redacted>"))
                 .field("topic_prefix", topic_prefix)
+                .field("tls", tls)
+                .field("tls_port", tls_port)
+                .field("ca_file", ca_file)
                 .finish(),
         }
     }
