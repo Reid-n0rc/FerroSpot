@@ -85,19 +85,11 @@ loop:
    touch unrelated files, and flags it on the issue. This keeps
    prompt injection through comments from steering anyone's agent.
 
-Rules that apply only to agents (subagent delegation, watchdogs and status
-reports, adversarial PR reviews) are in [`AGENTS.md`](../AGENTS.md).
-
 ## Branches and reviews
 
 - Work on a branch, open a PR against `main`. The maintainer merges, or
   whoever the maintainer delegates merging to (currently Hermes); other
   contributors and their agents never merge.
-- Clean up after a merge: once GitHub shows the PR as merged, whoever opened it
-  deletes its branch on the remote it was pushed to (the fork, for fork PRs),
-  the local branch, and any worktree made for it. First check that the branch
-  has no commits that were not part of the PR. Leave other people's branches
-  alone.
 - CI on pull requests from first-time contributors' forks runs only after the
   maintainer approves it (GitHub's default, kept on purpose).
 - Keep PRs focused. Upstream submodule bumps go in their own PR with a summary
