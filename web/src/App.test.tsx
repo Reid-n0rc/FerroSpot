@@ -199,6 +199,35 @@ describe('radio and system split', () => {
     expect(within(screen.getByTestId('health')).getByText('Unreachable')).toBeInTheDocument()
   })
 
+  it('keeps a manual fold until the degraded state changes', async () => {
+    mockFetch(healthy)
+    render(<App />)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    await screen.findByText('All OK')
+    const details = screen.getByTestId('system').querySelector('details')
+    if (!details) throw new Error('System has no <details>')
+    const toggle = (open: boolean) => {
+      details.open = open
+      fireEvent(details, new Event('toggle'))
+    }
+    expect(details.open).toBe(false)
+
+    FakeEventSource.last?.emit('status', { ...SNAPSHOT, connected: false })
+    expect(details.open).toBe(true)
+
+    // Still degraded: a new event must not undo the user's choice.
+    toggle(false)
+    FakeEventSource.last?.emit('status', { ...SNAPSHOT, connected: false, mode: 'YSF' })
+    expect(details.open).toBe(false)
+
+    toggle(true)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    expect(details.open).toBe(false)
+
+    FakeEventSource.last?.emit('status', { ...SNAPSHOT, connected: false })
+    expect(details.open).toBe(true)
+  })
+
   it('re-fetches health and config status when the window regains focus', async () => {
     mockFetch(healthy)
     render(<App />)
