@@ -119,7 +119,9 @@ loop:
 - Web (`web/`): `npm run lint`, `npm run typecheck`, `npm test`.
 - `gitleaks dir .` is clean.
 - CI repeats all of this plus cargo-deny, npm audit, actionlint, hadolint,
-  shellcheck and an image build with `scripts/smoke-test.sh`. `CI OK` must pass.
+  shellcheck, `scripts/shell-tests.sh`, the coverage floors and diff coverage
+  ([below](#coverage)) and an image build with `scripts/smoke-test.sh`.
+  `CI OK` must pass.
 
 ## Testing strategy
 
@@ -129,6 +131,7 @@ loop:
 | Golden files | Rendered INI compared to checked-in files; regenerate with `UPDATE_GOLDEN=1 cargo test` and review the diff | `crates/ferrospot-config` |
 | API | Route behaviour (status codes, error shapes) | `crates/ferrospot` |
 | UI | Component tests (vitest + Testing Library) | `web/src` |
+| Shell | Container helpers, the mosquitto run script, `upstream-refs.sh` and `screenshots.sh` argument checks, run in a sandbox with stubbed commands | `scripts/shell-tests.sh` |
 | Image | Starts, API answers, UI served, services run as non-root, clean stop | `scripts/smoke-test.sh` |
 | Resources | Memory, idle CPU, SD-card writes, a load phase, image and bundle size, headless image (NFR-1) | `scripts/resource-check.sh`, `scripts/size-check.sh`, `scripts/headless-check.sh`; tests in `scripts/resource-tests.sh` |
 | Simulation | MQTT replay, fake modem, audio; real-hardware captures as fixtures *(planned, decision 8)* | — |
@@ -202,6 +205,45 @@ in [`container/headless-allowlist.txt`](../container/headless-allowlist.txt)
 with its reason; a script line that must stay ends with
 `# headless: ok <reason>`. The requirement is NFR-1's headless clause
 (decision 22).
+
+## Coverage
+
+CI measures test coverage without any outside service: the reports stay in
+the run as the `rust-lcov` and `web-lcov` artifacts (14 days).
+
+| What | Command | Floor (fails below) |
+|---|---|---|
+| Rust | `cargo llvm-cov --workspace --locked --lcov --output-path lcov.info` (cargo-llvm-cov 0.9.4, needs the `llvm-tools-preview` component) | 87 % of lines |
+| Web | `npm run coverage` in `web/` (`@vitest/coverage-v8`) | statements 95 %, branches 92 %, functions 92 %, lines 97 % |
+| Changed lines | `node scripts/diff-coverage.mjs --lcov lcov.info --lcov web/coverage/lcov.info=web` | every changed coverable line |
+
+- **Floors** sit a little below main's coverage when they were set, so they
+  catch a drop without failing on noise. Raise them as coverage grows; never
+  lower one to make a PR pass. The Rust floor is in `.github/workflows/ci.yml`,
+  the web floors in `web/vite.config.ts`.
+- **Diff coverage** (`diff-coverage` job): every line a PR adds or changes,
+  compared with its merge base on `main`, that the coverage data counts as
+  executable must run in at least one test. The job lists each uncovered line
+  with its file and number. Its own tests run with `node --test scripts/`.
+- **Escape hatch**, for code no unit test can reasonably reach (a `main`
+  that only wires the runtime together, a path that needs real hardware). A
+  reason is required, the job prints every exempted line with it, and the
+  reviewer decides whether the reason holds:
+
+  ```rust
+  let socket = bind_hardware_port()?; // coverage: ignore needs a real modem (hardware)
+  // coverage: ignore-start covered by scripts/smoke-test.sh
+  ...at most 30 lines...
+  // coverage: ignore-end
+  ```
+
+  A marker without a reason, an unclosed or nested block, or a block longer
+  than 30 lines fails the job. Prefer a test, or a refactor that makes the
+  code testable, over a marker.
+- **Shell scripts** have no line coverage; `scripts/shell-tests.sh` runs each
+  script on sandboxed copies (its `/data`, `/run/ferrospot` and
+  `/usr/share/ferrospot` paths rewritten into a temporary directory, external
+  commands stubbed on `PATH`). Add a case to it when a script changes.
 
 ## UI screenshots for review
 
