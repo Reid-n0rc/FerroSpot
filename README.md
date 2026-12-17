@@ -32,7 +32,7 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 | [Decisions](docs/decisions.md) | Design decisions and their reasons |
 | [Methodology](docs/methodology.md) | Issue tracking, reviews, quality gates, testing, screenshots |
 | [Host preparation](docs/host-prep.md) | One-time host setup per platform |
-| [Public host-file site](docs/hostfiles-site.md) | The free host files at hostfiles.nz0p.com: setup, rules, rate limiting |
+| [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) | Separate repo: the host-file generator and the free site at hostfiles.nz0p.com |
 
 Work is tracked in [GitHub issues](https://github.com/gx1400/FerroSpot/issues),
 with one milestone per roadmap phase.
@@ -195,7 +195,8 @@ FerroSpot is licensed under the GNU General Public License v3.0 or later
 their exact source is the commit pinned under `upstream/`.
 
 Reflector data in the image (`/usr/share/ferrospot/hostfiles/`) and on the
-public host-file site (<https://hostfiles.nz0p.com>) is provided by
+public host-file site (<https://hostfiles.nz0p.com>, built by
+[dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration)) is provided by
 [DVRef](https://dvref.com/) under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reformatted by
 FerroSpot (see `ATTRIBUTION.txt` there). Use of DVRef's API is subject to its
