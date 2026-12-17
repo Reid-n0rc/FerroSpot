@@ -103,6 +103,27 @@
     "last_verified_at": "2026-07-25T13:56:48.882746Z",
     "network_type": "hosting",
     "description": ""
+   },
+   {
+    "designator": "ABCD",
+    "name": "LONG NAME",
+    "slug": "t-m17",
+    "url": "https://urf001.cumbriacq.com/urf/",
+    "dns": "urf001.cumbriacq.com",
+    "ipv4": "57.128.190.202",
+    "ipv6": null,
+    "modules": [
+     "A"
+    ],
+    "encrypted": [],
+    "port": 17000,
+    "sponsor": "cumbriaCQ.com",
+    "country": "GB",
+    "ip_source": "dns",
+    "dns_cache_updated_at": "2026-12-17T04:48:39.965216Z",
+    "last_verified_at": "2026-12-15T15:56:18.435562Z",
+    "network_type": "hosting",
+    "description": "<p>More info on <a href=\"https://cumbriaCQ.com\">https://cumbriaCQ.com</a><br>M17-002 is bridged into the cumbriaCQ Network&nbsp;</p>"
    }
   ]
  }

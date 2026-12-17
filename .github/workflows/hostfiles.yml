@@ -1,14 +1,26 @@
 name: Host files
 
-# Builds the DVRef host-file snapshot that images bundle (decision 12) and
-# publishes it to the `hostfiles-data` branch: one orphan commit, replaced on
-# every change, so the branch never grows. Hotspots do NOT fetch from it; they
-# fetch DVRef's anonymous tier directly (#11).
+# Builds the DVRef host-file set (decisions 12 and 13) every two hours and
+# publishes it, only when a published byte would change, to:
+# - the `hostfiles-data` branch (one orphan commit, replaced each time, so it
+#   never grows), which the image workflow bundles into every image;
+# - the public site on Cloudflare Pages (repo variable HOSTFILES_SITE_URL),
+#   when the Cloudflare secrets are set.
+# FerroSpot hotspots don't fetch from either; they fetch DVRef directly (#11).
+#
+# DVRef AUP / API guide: token auth, identifying User-Agent, requests spaced
+# 30 s apart, Retry-After honoured, 6 requests per run (~3/hour against the
+# token's 60/hour), and unchanged data is not republished.
 
 on:
   schedule:
-    - cron: "23 5 * * *" # daily, off the hour
+    - cron: "23 */2 * * *" # every 2 hours, off the hour
   workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: Deploy the site even if nothing changed
+        type: boolean
+        default: false
   pull_request:
     paths:
       - crates/ferrospot-hostfiles/**
@@ -25,9 +37,12 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   DATA_BRANCH: hostfiles-data
+  SITE_URL: ${{ vars.HOSTFILES_SITE_URL || 'https://hostfiles.nzop.com' }}
+  PAGES_PROJECT: ${{ vars.HOSTFILES_PAGES_PROJECT || 'ferrospot-hostfiles' }}
+  WRANGLER_VERSION: 4.175.0
 
 jobs:
-  # PRs: the same build over the committed fixtures, no secret involved.
+  # PRs: the same build over the committed fixtures, no secrets involved.
   check:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -42,11 +57,12 @@ jobs:
       - name: Build from fixtures
         run: |
           target/release/ferrospot-hostfiles build \
-            --raw crates/ferrospot-hostfiles/tests/fixtures/dvref --out out \
-            --min-entries 1 --max-rejected 1
-          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+            --raw crates/ferrospot-hostfiles/tests/fixtures/dvref --out out --report report.md \
+            --site-url "$SITE_URL" --min-entries 1 --max-rejected 1
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          ls -la out
 
-  snapshot:
+  publish:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -66,11 +82,17 @@ jobs:
         run: |
           if git fetch --depth=1 origin "$DATA_BRANCH" 2>/dev/null; then
             git show FETCH_HEAD:reflectors.json > previous.json
-            echo "hash=$(jq -r .content_hash previous.json)" >> "$GITHUB_OUTPUT"
             echo "args=--previous previous.json" >> "$GITHUB_OUTPUT"
+            if git show FETCH_HEAD:manifest.json > previous-manifest.json 2>/dev/null; then
+              echo "branch_hash=$(jq -r '.site_hash // ""' previous-manifest.json)" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "No $DATA_BRANCH branch yet; first snapshot."
           fi
+          # What the public site serves now (empty when unreachable or not set up yet).
+          live=$(curl -fsS --max-time 20 -A "FerroSpot-hostfiles-ci (+${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY})" \
+            "${SITE_URL%/}/manifest.json" 2>/dev/null | jq -r '.site_hash // ""' 2>/dev/null || true)
+          echo "live_hash=${live}" >> "$GITHUB_OUTPUT"
 
       - name: Fetch DVRef lists
         env:
@@ -88,14 +110,15 @@ jobs:
           PREV_ARGS: ${{ steps.prev.outputs.args }}
         run: |
           # shellcheck disable=SC2086 # PREV_ARGS is intentionally split
-          target/release/ferrospot-hostfiles build --raw raw --out out $PREV_ARGS
-          echo "hash=$(jq -r .content_hash out/reflectors.json)" >> "$GITHUB_OUTPUT"
+          target/release/ferrospot-hostfiles build --raw raw --out out --report report.md \
+            --site-url "$SITE_URL" $PREV_ARGS
+          echo "hash=$(jq -r .site_hash out/manifest.json)" >> "$GITHUB_OUTPUT"
       - name: Report
         if: always()
-        run: if [ -f out/report.md ]; then cat out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+        run: if [ -f report.md ]; then cat report.md >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Publish to ${{ env.DATA_BRANCH }}
-        if: github.ref == 'refs/heads/main' && steps.build.outputs.hash != steps.prev.outputs.hash
+        if: github.ref == 'refs/heads/main' && steps.build.outputs.hash != steps.prev.outputs.branch_hash
         env:
           GH_TOKEN: ${{ github.token }}
           HASH: ${{ steps.build.outputs.hash }}
@@ -105,13 +128,57 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -q -m "DVRef snapshot $(cat GENERATED_AT)" \
+          git commit -q -m "DVRef host files $(cat GENERATED_AT)" \
             -m "Built by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} from ${GITHUB_SHA}." \
             -m "Reflector data provided by DVRef - https://dvref.com/ (CC BY 4.0)."
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git -c http.extraHeader="Authorization: Basic ${auth}" \
             push --force "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${DATA_BRANCH}"
-          echo "Published snapshot ${HASH} to ${DATA_BRANCH}." >> "$GITHUB_STEP_SUMMARY"
-      - name: Unchanged
-        if: steps.build.outputs.hash == steps.prev.outputs.hash
-        run: echo "Snapshot unchanged; nothing published." >> "$GITHUB_STEP_SUMMARY"
+          rm -rf .git
+          echo "Published ${HASH:0:16} to ${DATA_BRANCH}." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy decision
+        id: deploy
+        if: github.ref == 'refs/heads/main'
+        env:
+          HAVE_CF: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          FORCE: ${{ inputs.force_deploy == true }}
+          NEW: ${{ steps.build.outputs.hash }}
+          LIVE: ${{ steps.prev.outputs.live_hash }}
+        run: |
+          if [ "$HAVE_CF" != true ]; then
+            echo "Cloudflare secrets not set; site not deployed." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$FORCE" = true ] || [ "$NEW" != "$LIVE" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Site already serves ${NEW:0:16}; nothing to deploy." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.deploy.outputs.go == 'true'
+        with:
+          node-version: 22
+      - name: Deploy to Cloudflare Pages
+        if: steps.deploy.outputs.go == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NEW: ${{ steps.build.outputs.hash }}
+        run: |
+          w() { npx --yes "wrangler@${WRANGLER_VERSION}" "$@"; }
+          projects=$(w pages project list 2>/dev/null || true)
+          if ! grep -qw -- "$PAGES_PROJECT" <<<"$projects"; then
+            w pages project create "$PAGES_PROJECT" --production-branch main
+          fi
+          w pages deploy out --project-name "$PAGES_PROJECT" --branch main --commit-dirty=true
+          # Confirm the site serves the new set (custom domain may lag a little).
+          for _ in 1 2 3 4 5 6; do
+            live=$(curl -fsS --max-time 20 "${SITE_URL%/}/manifest.json" -H 'Cache-Control: no-cache' \
+              | jq -r '.site_hash // ""' 2>/dev/null || true)
+            [ "$live" = "$NEW" ] && break
+            sleep 20
+          done
+          if [ "$live" = "$NEW" ]; then
+            echo "Deployed ${NEW:0:16} to ${SITE_URL}." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Deployed to Pages project ${PAGES_PROJECT}, but ${SITE_URL} does not serve it yet (custom domain set up?)."
+          fi
