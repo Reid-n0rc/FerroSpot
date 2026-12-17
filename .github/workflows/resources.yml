@@ -167,6 +167,7 @@ jobs:
           path: sizes
           merge-multiple: true
       - name: Compare with docs/resource-baseline.toml
+        shell: bash # -o pipefail, so `tee` doesn't hide a failure
         run: |
           cat sizes/*.toml >measured.toml
           sh scripts/size-check.sh compare measured.toml | tee -a "$GITHUB_STEP_SUMMARY"

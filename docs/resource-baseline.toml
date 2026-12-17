@@ -10,8 +10,10 @@
 
 size_max_growth_percent = 10
 
-# Measured from main at 429da1d on 2026-12-17, arm64 on Docker Desktop (Apple
-# silicon). amd64 and armv7 come from the first CI run of the Resources
-# workflow.
-image_gzip_bytes_arm64 = 47647715
-web_gzip_bytes = 73908
+# Measured by the Resources workflow on main at 429da1d plus this check's own
+# PR (#114), 2026-12-17. A local arm64 build on Docker Desktop measured
+# image_gzip_bytes_arm64 = 47647715 (0.3% less) and web_gzip_bytes = 73908.
+image_gzip_bytes_amd64 = 46929003
+image_gzip_bytes_arm64 = 47814394
+image_gzip_bytes_armv7 = 41882710
+web_gzip_bytes = 73897
