@@ -100,6 +100,10 @@ jobs:
 
           tar_path, stage_dir = sys.argv[1], sys.argv[2]
 
+          # Must match the files that dvHostFileGeneration lists in its
+          # manifest.json (plus the manifest itself). A file it adds is refused
+          # here, which stops publishing, until it is added to this list (and to
+          # rootfs/usr/local/lib/ferrospot/seed-hostfiles if hotspots need it).
           ALLOWED_FILES = {
               "YSFHosts.json",
               "P25Hosts.json",
