@@ -307,24 +307,29 @@ fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<Validation
     }
     // Slot positions per rule kind (0-based), checked so a typo can't route
     // traffic to a slot that doesn't exist.
-    for (field, rules) in [
-        ("tg_rewrite", &net.tg_rewrite),
-        ("pc_rewrite", &net.pc_rewrite),
-        ("type_rewrite", &net.type_rewrite),
-        ("src_rewrite", &net.src_rewrite),
+    // The labels name the sides that `DMRGateway` spans over `range` IDs;
+    // `src_rewrite` sends the whole range to a single TG, so only its from
+    // side spans.
+    for (field, rules, from, to) in [
+        ("tg_rewrite", &net.tg_rewrite, "from TG", Some("to TG")),
+        ("pc_rewrite", &net.pc_rewrite, "from ID", Some("to ID")),
+        ("type_rewrite", &net.type_rewrite, "from TG", Some("to ID")),
+        ("src_rewrite", &net.src_rewrite, "from ID", None),
     ] {
         for (j, r) in rules.iter().enumerate() {
+            let rule_path = format!("{}[{j}]", p(field));
             if !slot_ok(r[0]) || !slot_ok(r[2]) {
                 errors.push(ValidationError::new(
-                    &format!("{}[{j}]", p(field)),
+                    &rule_path,
                     "from and to slots must be 1 or 2",
                 ));
             }
             if r[4] == 0 {
-                errors.push(ValidationError::new(
-                    &format!("{}[{j}]", p(field)),
-                    "range must be at least 1",
-                ));
+                errors.push(ValidationError::new(&rule_path, "range must be at least 1"));
+            } else {
+                let mut spans = vec![(from, r[1])];
+                spans.extend(to.map(|label| (label, r[3])));
+                check_rewrite_span(&rule_path, r[4], &spans, errors);
             }
         }
     }
@@ -338,6 +343,9 @@ fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<Validation
         } else {
             if r[5] == 0 {
                 errors.push(ValidationError::new(&rule_path, "range must be at least 1"));
+            } else {
+                // Only the from TGs span the range; the to TG is a single TG.
+                check_rewrite_span(&rule_path, r[5], &[("from TG", r[1])], errors);
             }
             if r.len() > MAX_TG_DYN_REWRITE_ELEMENTS {
                 errors.push(ValidationError::new(
@@ -346,6 +354,41 @@ fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<Validation
                 ));
             }
         }
+    }
+}
+
+/// Check that every side of a rewrite rule, `start..=start + range - 1` as
+/// `DMRGateway` computes it in `unsigned int`, stays within the 24-bit DMR ID
+/// space. Without this, an end past `u32::MAX` wraps in `DMRGateway` and routes
+/// traffic to the wrong ID with no error. `range` must already be at least 1.
+fn check_rewrite_span(
+    rule_path: &str,
+    range: u32,
+    spans: &[(&str, u32)],
+    errors: &mut Vec<ValidationError>,
+) {
+    // u64 so `start + range - 1` can't overflow for any pair of u32 values.
+    let max = u64::from(DMR_ID_MAX);
+    if let Some((label, start)) = spans.iter().find(|(_, s)| u64::from(*s) > max) {
+        errors.push(ValidationError::new(
+            rule_path,
+            format!("{label} {start} is past the largest DMR ID {DMR_ID_MAX}"),
+        ));
+        return;
+    }
+    let end = |start: u32| u64::from(start) + u64::from(range) - 1;
+    if let Some((label, start)) = spans.iter().find(|(_, s)| end(*s) > max) {
+        // Every start is at most `max` here, so the subtraction can't wrap.
+        let allowed = spans
+            .iter()
+            .map(|(_, s)| max - u64::from(*s) + 1)
+            .fold(max + 1, u64::min);
+        errors.push(ValidationError::new(
+            rule_path,
+            format!(
+                "range {range} takes {label} {start} past the largest DMR ID {DMR_ID_MAX}; use at most {allowed}"
+            ),
+        ));
     }
 }
 
@@ -886,6 +929,129 @@ mod tests {
         ok_rule.push(9991);
         c.dmr.networks[0].tg_dyn_rewrite = vec![ok_rule];
         assert_eq!(paths(&c), ["dmr.networks[0].tg_dyn_rewrite[0]"]);
+    }
+
+    fn messages(c: &Config) -> Vec<String> {
+        validate(c).into_iter().map(|e| e.message).collect()
+    }
+
+    // The pinned DMRGateway (upstream/DMRGateway, Conf.h and the Rewrite*.h
+    // classes) keeps every rewrite start and range as `unsigned int` and works
+    // out the end as start + range - 1 in that type, so an end past u32::MAX
+    // wraps. TGRewrite, PCRewrite and TypeRewrite span both the from and the to
+    // side; SrcRewrite and TGDynRewrite span only the from side (their to TG is
+    // a single TG). These tests pin each spanned side at the 24-bit boundary.
+    const TOP: u32 = DMR_ID_MAX - 15; // 16777200: 16 IDs left including itself
+
+    #[test]
+    fn fixed_rewrite_ranges_stay_in_dmr_id_space() {
+        for (kind, from, to) in [
+            ("tg_rewrite", "from TG", Some("to TG")),
+            ("pc_rewrite", "from ID", Some("to ID")),
+            ("type_rewrite", "from TG", Some("to ID")),
+            ("src_rewrite", "from ID", None),
+        ] {
+            let set = |c: &mut Config, rule: [u32; 5]| {
+                let n = &mut c.dmr.networks[0];
+                match kind {
+                    "tg_rewrite" => n.tg_rewrite = vec![rule],
+                    "pc_rewrite" => n.pc_rewrite = vec![rule],
+                    "type_rewrite" => n.type_rewrite = vec![rule],
+                    _ => n.src_rewrite = vec![rule],
+                }
+            };
+            let path = format!("dmr.networks[0].{kind}[0]");
+            let mut c = valid();
+
+            // From side: exactly fits, one over, then a huge range.
+            set(&mut c, [2, TOP, 2, 9, 16]);
+            assert_eq!(validate(&c), Vec::new(), "{kind} fits");
+            set(&mut c, [2, TOP, 2, 9, 17]);
+            assert_eq!(paths(&c), [path], "{kind} one over");
+            assert_eq!(
+                messages(&c),
+                [format!(
+                    "range 17 takes {from} 16777200 past the largest DMR ID 16777215; use at most 16"
+                )]
+            );
+            set(&mut c, [2, TOP, 2, 9, u32::MAX]);
+            assert_eq!(
+                messages(&c),
+                [format!(
+                    "range 4294967295 takes {from} 16777200 past the largest DMR ID 16777215; use at most 16"
+                )]
+            );
+            // A start past the ID space is named on its own.
+            set(&mut c, [2, u32::MAX, 2, 9, 1]);
+            assert_eq!(
+                messages(&c),
+                [format!(
+                    "{from} 4294967295 is past the largest DMR ID 16777215"
+                )]
+            );
+
+            // To side: spanned for TG/PC/Type, ignored for Src.
+            set(&mut c, [2, 9, 2, TOP, 16]);
+            assert_eq!(validate(&c), Vec::new(), "{kind} to fits");
+            set(&mut c, [2, 9, 2, TOP, 17]);
+            match to {
+                Some(to) => assert_eq!(
+                    messages(&c),
+                    [format!(
+                        "range 17 takes {to} 16777200 past the largest DMR ID 16777215; use at most 16"
+                    )]
+                ),
+                None => assert_eq!(validate(&c), Vec::new(), "{kind} to is one TG"),
+            }
+            // A huge range runs every side past the end without wrapping; the
+            // advice still uses the tightest side.
+            set(&mut c, [2, 9, 2, TOP, u32::MAX]);
+            let allowed = if to.is_some() { 16 } else { DMR_ID_MAX - 8 };
+            assert_eq!(
+                messages(&c),
+                [format!(
+                    "range 4294967295 takes {from} 9 past the largest DMR ID 16777215; use at most {allowed}"
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn rewrite_limit_names_the_tightest_side() {
+        let mut c = valid();
+        // From side overflows first; the to side leaves less room, so the
+        // advice uses the to side's limit.
+        c.dmr.networks[0].tg_rewrite = vec![[2, DMR_ID_MAX - 9, 2, DMR_ID_MAX - 1, 20]];
+        assert_eq!(
+            messages(&c),
+            ["range 20 takes from TG 16777206 past the largest DMR ID 16777215; use at most 2"]
+        );
+    }
+
+    #[test]
+    fn tg_dyn_rewrite_range_stays_in_dmr_id_space() {
+        let mut c = valid();
+        let set = |c: &mut Config, from: u32, to: u32, range: u32| {
+            c.dmr.networks[0].tg_dyn_rewrite = vec![vec![2, from, 4000, 5000, to, range]];
+        };
+        set(&mut c, TOP, 9, 16);
+        assert_eq!(validate(&c), Vec::new());
+        set(&mut c, TOP, 9, 17);
+        assert_eq!(paths(&c), ["dmr.networks[0].tg_dyn_rewrite[0]"]);
+        assert_eq!(
+            messages(&c),
+            ["range 17 takes from TG 16777200 past the largest DMR ID 16777215; use at most 16"]
+        );
+        set(&mut c, TOP, 9, u32::MAX);
+        assert_eq!(paths(&c), ["dmr.networks[0].tg_dyn_rewrite[0]"]);
+        set(&mut c, DMR_ID_MAX + 1, 9, 1);
+        assert_eq!(
+            messages(&c),
+            ["from TG 16777216 is past the largest DMR ID 16777215"]
+        );
+        // The to TG is a single TG, so a large range doesn't span it.
+        set(&mut c, 9, TOP, 17);
+        assert_eq!(validate(&c), Vec::new());
     }
 
     #[test]
