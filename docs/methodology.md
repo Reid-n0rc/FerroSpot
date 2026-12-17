@@ -105,29 +105,6 @@ across helper subagents, follow four practices:
   upstream bugs are clearly distinguished—and verify every quality gate before
   pushing or opening PRs.
 
-### Watchdogs and status reports for long-running tasks
-
-A long-running task is anything an agent leaves running while it does other
-work or waits: a subagent, a background build or test, or a watcher for CI or
-a merge. Every one needs:
-
-- **A watchdog:** something other than the task itself checks that it is still
-  making progress. Set a time limit, record a heartbeat or other visible
-  progress, and treat a missing heartbeat as a failure. A watcher must report
-  its own errors and expiry, not only success, so silence is never mistaken
-  for "still running".
-- **Regular status reports:** tell the operator at each milestone, and about
-  every 15 minutes in between, what is running, what changed since the last
-  report, what is blocked, and what is next. Say so plainly when nothing has
-  changed.
-- **A response to stalls:** ask a stalled task for its status or restart it
-  once. If it stalls again, stop it and report it to the operator instead of
-  retrying without limit.
-- **Clean-up:** stop the task's watchdog and scheduled reports when it ends.
-
-Reports go to the operator in the agent's session. Comment on the issue or PR
-only for claims, blockers and handoffs, as described above.
-
 ### Adversarial PR reviews
 
 Reviewing a pull request is not only a style, security, or happy-path check.

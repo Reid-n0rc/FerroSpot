@@ -34,7 +34,15 @@ When tackling multi-area audits, large features, or batches of issues with subag
 2. **Assign narrow domain specialists:** Give each subagent a distinct role (e.g., Config/INI, HTTP API, MQTT/Feed, Web UI, Container/Runtime, CI/Supply Chain) and concrete acceptance criteria. Use read-only subagents for reviews/research and isolated branches/worktrees for parallel implementation.
 3. **Sequence into collision-free waves:** Run file-disjoint tasks in parallel; sequence tasks that touch shared files (`main.rs`, `docs/`, `Cargo.toml`, `web/src`) into later waves or hold them behind open PRs.
 4. **Actively monitor, verify, and gate:** Check subagent progress during execution and send course-correcting feedback early. Cross-verify findings against source (including pinned `upstream/` submodules, distinguishing FerroSpot bugs from upstream bugs) and confirm all quality gates pass before pushing branches or opening PRs.
-5. **Watchdog and status reports:** Every long-running task (subagent, background command, CI or merge watcher) must have a watchdog that detects stalls, failures and timeouts, and must report its status regularly. See `docs/methodology.md`.
+
+## Watchdogs and status reports
+
+A long-running task is anything an agent leaves running while it does other work or waits: a subagent, a background build or test, or a watcher for CI or a merge. Every one needs:
+
+- **A watchdog:** something other than the task itself checks that it is still making progress. Set a time limit, record a heartbeat or other visible progress, and treat a missing heartbeat as a failure. A watcher must report its own errors and expiry, not only success, so silence is never mistaken for "still running".
+- **Regular status reports:** tell the operator, in the agent's session, at each milestone and about every 15 minutes in between: what is running, what changed, what is blocked, and what is next. Say so plainly when nothing has changed. Comment on the issue or PR only for claims, progress, blockers and handoffs.
+- **A response to stalls:** ask a stalled task for its status or restart it once. If it stalls again, stop it and report it to the operator instead of retrying without limit.
+- **Clean-up:** stop the task's watchdog and scheduled reports when it ends.
 
 ## Adversarial PR review
 
