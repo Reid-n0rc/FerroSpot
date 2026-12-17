@@ -1,0 +1,24 @@
+# FerroSpot simulator configuration: no radio hardware, no network
+# connections. MMDVM-Host runs with the null modem, and `ferrospot-sim run`
+# (FSP_SIMULATOR=1) publishes realistic DMR/YSF traffic on the embedded
+# broker so the dashboard has something to show. Used by the Unraid dev
+# deploy, the smoke test and the screenshots.
+
+[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = false
+
+[modem]
+kind = "null"
+
+[rf]
+rx_frequency_hz = 438800000
+tx_frequency_hz = 438800000
+
+[dmr]
+enabled = true
+color_code = 1
+
+[ysf]
+enabled = true

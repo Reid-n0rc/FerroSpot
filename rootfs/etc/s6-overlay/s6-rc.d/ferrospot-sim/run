@@ -1,0 +1,11 @@
+#!/command/with-contenv sh
+# Simulated hotspot traffic on the embedded broker (dev/test only).
+# FSP_SIMULATOR=1 enables it; FSP_SIM_SEED picks the traffic pattern.
+# Pair it with a null-modem config (examples/simulator.toml).
+if [ "${FSP_SIMULATOR:-0}" != 1 ]; then
+	exec sleep infinity
+fi
+exec ferrospot-sim run \
+	--port "${FSP_MQTT_PORT:-1883}" \
+	--password-file /data/secrets/mqtt-internal.pass \
+	--seed "${FSP_SIM_SEED:-1}"

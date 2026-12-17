@@ -1,0 +1,297 @@
+//! Synthetic hotspot traffic: an endless, deterministic (seeded) stream of
+//! the JSON events MMDVM-Host and YSFGateway publish on MQTT.
+//!
+//! Message shapes follow the pinned upstream sources and their `schema.json`
+//! files (checked by the conformance test). Callsigns and IDs are the usual
+//! placeholders (`N0CALL`, `1234567`), never real stations.
+
+use serde_json::{Value, json};
+
+use crate::capture::{Event, Record};
+
+const MMDVM: &str = "mmdvm-host/json";
+const YSFGW: &str = "ysf-gateway/json";
+/// Placeholder for the real time; the publisher rewrites it.
+pub const TS: &str = "1970-01-01T00:00:00.000Z";
+
+/// Placeholder stations: (callsign, DMR ID).
+const STATIONS: &[(&str, u32)] = &[
+    ("N0CALL", 1_234_567),
+    ("N1CALL", 1_234_568),
+    ("N2CALL", 1_234_569),
+    ("N3CALL", 1_234_570),
+    ("N4CALL", 1_234_571),
+    ("N5CALL", 1_234_572),
+    ("N6CALL", 1_234_573),
+    ("N7CALL", 1_234_574),
+];
+const TALKGROUPS: &[u32] = &[91, 93, 3100, 3120, 31_665, 9];
+const YSF_REFLECTORS: &[&str] = &["FCS00290", "FCS00120", "AMERICALNK"];
+
+/// SplitMix64: small, deterministic, good enough for traffic shapes.
+#[derive(Debug, Clone)]
+struct Rng(u64);
+
+impl Rng {
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    /// Uniform in `[0, 1)`.
+    #[allow(clippy::cast_precision_loss)]
+    fn unit(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 / (1_u64 << 53) as f64
+    }
+    fn range(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + (hi - lo) * self.unit()
+    }
+    fn chance(&mut self, p: f64) -> bool {
+        self.unit() < p
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        &items[(self.unit() * items.len() as f64) as usize % items.len()]
+    }
+}
+
+fn round1(x: f64) -> f64 {
+    (x * 10.0).round() / 10.0
+}
+
+/// Endless traffic generator. Iterate it for records in time order.
+#[derive(Debug, Clone)]
+pub struct Scenario {
+    rng: Rng,
+    t: f64,
+    pending: std::collections::VecDeque<Record>,
+    started: bool,
+}
+
+impl Scenario {
+    #[must_use]
+    pub fn new(seed: u64) -> Self {
+        Self {
+            rng: Rng(seed),
+            t: 0.0,
+            pending: std::collections::VecDeque::new(),
+            started: false,
+        }
+    }
+
+    fn push(&mut self, t: f64, topic: &str, payload: Value) {
+        self.pending.push_back(Record {
+            t: (t * 1000.0).round() / 1000.0,
+            event: Event::Mqtt {
+                topic: topic.to_owned(),
+                payload,
+            },
+        });
+    }
+
+    fn startup(&mut self) {
+        self.push(
+            0.0,
+            MMDVM,
+            json!({"Modem": {"timestamp": TS, "open": true, "protocol": 2,
+                "description": "MMDVM_HS_Hat (simulated)", "connection": "null",
+                "modes": ["DMR", "YSF"]}}),
+        );
+        self.push(
+            0.1,
+            MMDVM,
+            json!({"MMDVM": {"timestamp": TS, "mode": "idle"}}),
+        );
+        let refl = *self.rng.pick(YSF_REFLECTORS);
+        let protocol = if refl.starts_with("FCS") {
+            "fcs"
+        } else {
+            "ysf"
+        };
+        self.push(
+            0.5,
+            YSFGW,
+            json!({"link": {"timestamp": TS, "action": "linking", "reason": "startup",
+                "reflector": refl, "protocol": protocol}}),
+        );
+        self.t = 2.0;
+    }
+
+    /// Queue one call (and the idle gap after it).
+    fn call(&mut self) {
+        let start = self.t;
+        let rf = self.rng.chance(0.4);
+        let source = if rf { "rf" } else { "network" };
+        let (call, id) = *self.rng.pick(STATIONS);
+        let dur = round1(self.rng.range(1.5, 14.0));
+        let end = start + dur;
+        let lost = rf && self.rng.chance(0.08);
+        let ber = round1(if rf {
+            self.rng.range(0.0, 3.5)
+        } else {
+            self.rng.range(0.0, 0.8)
+        });
+        #[allow(clippy::cast_possible_truncation)]
+        let rssi_ave = self.rng.range(-95.0, -45.0).round() as i64;
+
+        let dmr = self.rng.chance(0.65);
+        let mode = if dmr { "DMR" } else { "YSF" };
+        self.push(
+            start,
+            MMDVM,
+            json!({"MMDVM": {"timestamp": TS, "mode": mode}}),
+        );
+
+        let slot: u8 = if self.rng.chance(0.75) { 2 } else { 1 };
+        let start_body = if dmr {
+            let private = self.rng.chance(0.1);
+            let dst = if private {
+                self.rng.pick(STATIONS).1
+            } else {
+                *self.rng.pick(TALKGROUPS)
+            };
+            json!({"DMR": {"timestamp": TS, "slot": slot, "source": source, "action": "start",
+                "src_id": id, "src_info": call, "dst_id": dst,
+                "group": if private { "no" } else { "yes" }}})
+        } else {
+            let reflector = if rf {
+                String::new()
+            } else {
+                (*self.rng.pick(YSF_REFLECTORS)).to_owned()
+            };
+            let ysf_mode = if self.rng.chance(0.7) {
+                "voice_dn"
+            } else {
+                "voice_vw"
+            };
+            json!({"YSF": {"timestamp": TS, "source": source, "action": "start",
+                "src_callsign": call, "mode": ysf_mode, "dg-id": 0, "reflector": reflector}})
+        };
+        self.push(start + 0.05, MMDVM, start_body);
+
+        // Live RSSI/BER once a second while a radio transmission is heard.
+        if rf {
+            let mut s = start + 1.0;
+            while s < end {
+                #[allow(clippy::cast_possible_truncation)]
+                let rssi = rssi_ave + self.rng.range(-4.0, 4.0).round() as i64;
+                let ber_now = round1((ber + self.rng.range(-0.5, 0.5)).max(0.0));
+                let mut r = json!({"timestamp": TS, "mode": mode, "value": rssi});
+                let mut b = json!({"timestamp": TS, "mode": mode, "value": ber_now});
+                if dmr {
+                    r["slot"] = json!(slot);
+                    b["slot"] = json!(slot);
+                }
+                self.push(s, MMDVM, json!({"RSSI": r}));
+                self.push(s + 0.01, MMDVM, json!({"BER": b}));
+                s += 1.0;
+            }
+        }
+
+        let mut end_body = json!({"timestamp": TS, "source": source,
+            "action": if lost { "lost" } else { "end" }, "duration": dur, "ber": ber});
+        if rf {
+            end_body["rssi"] = json!({"min": rssi_ave - 6, "max": rssi_ave + 5, "ave": rssi_ave});
+        } else {
+            end_body["loss"] = json!(round1(self.rng.range(0.0, 1.5)));
+        }
+        if dmr {
+            end_body["slot"] = json!(slot);
+            self.push(end, MMDVM, json!({"DMR": end_body}));
+        } else {
+            self.push(end, MMDVM, json!({"YSF": end_body}));
+        }
+
+        // Mode hang: RF 10 s, network 3 s (the rendered RF/NetModeHang).
+        let hang = if rf { 10.0 } else { 3.0 };
+        let gap = self.rng.range(2.0, 15.0);
+        if gap > hang {
+            self.push(
+                end + hang,
+                MMDVM,
+                json!({"MMDVM": {"timestamp": TS, "mode": "idle"}}),
+            );
+        }
+        self.t = end + gap;
+    }
+}
+
+impl Iterator for Scenario {
+    type Item = Record;
+
+    fn next(&mut self) -> Option<Record> {
+        if !self.started {
+            self.started = true;
+            self.startup();
+        }
+        if self.pending.is_empty() {
+            self.call();
+        }
+        self.pending.pop_front()
+    }
+}
+
+/// The records of the first `seconds` of a scenario.
+#[must_use]
+pub fn generate(seed: u64, seconds: f64) -> Vec<Record> {
+    Scenario::new(seed).take_while(|r| r.t <= seconds).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deterministic_and_ordered() {
+        let a = generate(7, 300.0);
+        assert_eq!(a, generate(7, 300.0));
+        assert_ne!(a, generate(8, 300.0));
+        assert!(a.windows(2).all(|w| w[0].t <= w[1].t));
+        assert!(a.last().unwrap().t <= 300.0);
+    }
+
+    #[test]
+    fn starts_with_modem_and_has_calls_soon() {
+        let recs = generate(1, 60.0);
+        let Event::Mqtt { payload, .. } = &recs[0].event;
+        assert_eq!(payload["Modem"]["open"], true);
+        let first_call = recs.iter().find(|r| {
+            let Event::Mqtt { payload, .. } = &r.event;
+            ["DMR", "YSF"]
+                .iter()
+                .any(|m| payload.get(*m).is_some_and(|b| b["action"] == "start"))
+        });
+        assert!(
+            first_call.is_some_and(|r| r.t <= 3.0),
+            "first call within 3 s"
+        );
+    }
+
+    #[test]
+    fn every_start_has_an_end() {
+        let recs = generate(42, 3600.0);
+        let count = |action: &[&str]| {
+            recs.iter()
+                .filter(|r| {
+                    let Event::Mqtt { payload, .. } = &r.event;
+                    ["DMR", "YSF"].iter().any(|m| {
+                        payload
+                            .get(*m)
+                            .is_some_and(|b| action.iter().any(|a| b["action"] == *a))
+                    })
+                })
+                .count()
+        };
+        let starts = count(&["start"]);
+        let ends = count(&["end", "lost"]);
+        assert!(starts > 100, "an hour has plenty of calls ({starts})");
+        // The last call may still be in progress at the cut-off.
+        assert!(starts - ends <= 1, "starts {starts}, ends {ends}");
+    }
+}

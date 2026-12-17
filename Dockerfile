@@ -31,9 +31,12 @@ COPY Cargo.toml Cargo.lock clippy.toml ./
 COPY crates crates
 COPY examples examples
 COPY --from=web /src/web/dist web/dist
-RUN xx-cargo build --release --locked -p ferrospot \
- && xx-verify "target/$(xx-cargo --print-target-triple)/release/ferrospot" \
- && install -D -m 0755 "target/$(xx-cargo --print-target-triple)/release/ferrospot" /out/usr/local/bin/ferrospot
+RUN set -e; \
+    xx-cargo build --release --locked -p ferrospot -p ferrospot-sim; \
+    for b in ferrospot ferrospot-sim; do \
+      xx-verify "target/$(xx-cargo --print-target-triple)/release/$b"; \
+      install -D -m 0755 "target/$(xx-cargo --print-target-triple)/release/$b" "/out/usr/local/bin/$b"; \
+    done
 
 # --- G4KLX programs at the pinned submodule commits, cross-compiled ---------
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS g4klx
@@ -94,6 +97,8 @@ COPY --from=s6 /out/ /
 COPY --from=g4klx /out/ /
 COPY --from=rust /out/ /
 COPY rootfs/ /
+# Example configs (simulator.toml = null modem, for FSP_SIMULATOR=1).
+COPY examples/ /usr/share/ferrospot/examples/
 # s6-overlay as non-root needs to own /run.
 RUN chown -R ferrospot:ferrospot /run
 

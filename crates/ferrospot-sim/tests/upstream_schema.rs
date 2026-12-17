@@ -1,0 +1,49 @@
+#![allow(clippy::unwrap_used)] // test helper outside #[test]
+
+//! Every generated message must conform to the upstream schema files at the
+//! pinned submodule commits. When an upstream bump changes the message
+//! shapes, this test fails and points at the drift.
+
+use std::path::PathBuf;
+
+use ferrospot_sim::capture::Event;
+use ferrospot_sim::scenario;
+use ferrospot_sim::schema::Schema;
+
+fn upstream(rel: &str) -> Schema {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../upstream")
+        .join(rel);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!(
+            "{}: {e} (initialise submodules: git submodule update --init)",
+            path.display()
+        )
+    });
+    Schema::parse(&text).unwrap()
+}
+
+#[test]
+fn generated_traffic_conforms_to_upstream_schemas() {
+    let mmdvm = upstream("MMDVMHost/schema.json");
+    let ysfgw = upstream("YSFClients/YSFGateway/schema.json");
+    let mut checked = 0;
+    for seed in [1, 2, 3, 42] {
+        for rec in scenario::generate(seed, 3600.0) {
+            let Event::Mqtt { topic, payload } = &rec.event;
+            let schema = match topic.as_str() {
+                "mmdvm-host/json" => &mmdvm,
+                "ysf-gateway/json" => &ysfgw,
+                other => panic!("unexpected topic {other}"),
+            };
+            let errs = schema.check(payload);
+            assert!(
+                errs.is_empty(),
+                "seed {seed} t={} {payload}: {errs:?}",
+                rec.t
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 1000, "checked {checked} messages");
+}
