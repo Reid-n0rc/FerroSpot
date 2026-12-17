@@ -620,6 +620,9 @@ pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report
 }
 
 #[cfg(test)]
+mod tmpfs_tests;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
