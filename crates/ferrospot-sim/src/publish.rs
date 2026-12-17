@@ -53,6 +53,23 @@ pub fn restamp(payload: &mut Value, now: &str) {
     }
 }
 
+/// Playing faster than real time compresses the gaps between messages, so
+/// call durations must shrink by the same factor or calls would overlap.
+pub fn scale_durations(payload: &mut Value, speed: f64) {
+    if (speed - 1.0).abs() < f64::EPSILON {
+        return;
+    }
+    if let Some(obj) = payload.as_object_mut() {
+        for body in obj.values_mut() {
+            if let Some(d) = body.get_mut("duration")
+                && let Some(x) = d.as_f64()
+            {
+                *d = Value::from(((x / speed) * 10.0).round() / 10.0);
+            }
+        }
+    }
+}
+
 /// YSFGateway/DMRGateway publish link state retained (`WriteJSON(.., true)`).
 fn retained(payload: &Value) -> bool {
     payload.get("link").is_some()
@@ -118,6 +135,7 @@ pub async fn run(target: &Target, records: impl Iterator<Item = Record>) -> anyh
         match rec.event {
             Event::Mqtt { topic, mut payload } => {
                 restamp(&mut payload, &timestamp(SystemTime::now()));
+                scale_durations(&mut payload, target.speed);
                 let retain = retained(&payload);
                 client
                     .publish(
@@ -166,6 +184,11 @@ mod tests {
             "fsp/N0CALL/mmdvm-host/json"
         );
         assert!(retained(&json!({"link": {}})));
+        let mut d = json!({"DMR": {"duration": 10.0, "slot": 2}});
+        scale_durations(&mut d, 4.0);
+        assert_eq!(d["DMR"]["duration"], 2.5);
+        scale_durations(&mut d, 1.0);
+        assert_eq!(d["DMR"]["duration"], 2.5);
         assert!(!retained(&json!({"DMR": {}})));
     }
 }

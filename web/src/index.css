@@ -24,7 +24,7 @@ body {
 }
 
 main {
-  max-width: 48rem;
+  max-width: 72rem;
   margin: 0 auto;
   padding: max(1.5rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
     max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
@@ -66,7 +66,7 @@ header h1 {
   display: grid;
   grid-template-columns: 9rem 1fr;
   gap: 0.25rem 1rem;
-  align-items: center;
+  align-items: baseline;
   padding: 0.75rem 0;
   border-top: 1px solid var(--border);
 }
@@ -131,6 +131,144 @@ header h1 {
 
 @media (max-width: 30rem) {
   .status-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: 7rem 1fr;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .card {
+    padding: 0.75rem 0.9rem;
+  }
+}
+
+/* --- Dashboard layout --------------------------------------------------- */
+
+.grid {
+  display: grid;
+  /* Two equal columns on desktop, one on phones. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.card.wide {
+  grid-column: 1 / -1;
+}
+
+.empty {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.heard {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.heard th,
+.heard td {
+  padding: 0.5rem 0.5rem;
+  text-align: left;
+  white-space: nowrap;
+  vertical-align: baseline;
+  border-top: 1px solid var(--border);
+}
+
+.heard thead th {
+  border-top: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.heard tbody th {
+  font-weight: 400;
+}
+
+.heard .num,
+.heard .time {
+  font-variant-numeric: tabular-nums;
+}
+
+.heard .num {
+  text-align: right;
+}
+
+.heard .callsign {
+  font-weight: 700;
+  font-family: ui-monospace, monospace;
+}
+
+.heard td .badge {
+  margin-left: 0.4rem;
+  font-size: 0.8rem;
+}
+
+.heard td .badge:first-child {
+  margin-left: 0;
+}
+
+.heard tr[data-active] {
+  background: var(--ok-bg);
+}
+
+/* Phones: radio activity first, status below. */
+@media (max-width: 54rem) {
+  .card.wide {
+    order: -1;
+  }
+}
+
+/* Scroll shadows: show there is more table to the left/right. */
+.table-scroll {
+  background:
+    linear-gradient(to right, var(--surface) 30%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 30%, transparent) right / 2rem 100% no-repeat local,
+    linear-gradient(to right, rgb(0 0 0 / 0.16), transparent) left / 0.6rem 100% no-repeat scroll,
+    linear-gradient(to left, rgb(0 0 0 / 0.16), transparent) right / 0.6rem 100% no-repeat scroll;
+  /* Run to the card's edges so rows visibly slide under them. */
+  margin: 0 -1.25rem;
+  padding: 0 1.25rem;
+}
+
+@media (max-width: 30rem) {
+  .heard th,
+  .heard td {
+    padding: 0.45rem 0.4rem;
+  }
+
+  .table-scroll {
+    margin: 0 -0.9rem;
+    padding: 0 0.9rem;
+  }
+
+  /* DMR ID under the callsign to keep the table narrow. */
+  .heard tbody th .detail {
+    display: block;
+    font-size: 0.75rem;
+  }
+}
+
+/* Pulsing dot for a call in progress (no motion if the user asks for none). */
+@media (prefers-reduced-motion: no-preference) {
+  .live-dot {
+    animation: live-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes live-pulse {
+  50% {
+    opacity: 0.35;
   }
 }

@@ -26,7 +26,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | FR-6 | **Render every INI file** from that config (MMDVM-Host, DMRGateway, YSFGateway, then P25/NXDN/D-Star/APRS/DAPNET gateways, MMDVM-IQ). | 1–3 | 🟡 MMDVM-Host, DMRGateway, YSFGateway |
 | FR-7 | **Apply config**: validate first, render, then restart only the affected services. | 1 | ✅ API (`PUT /api/v1/config`); UI editor still to come |
 | FR-8 | **Modes**: DMR + YSF first; then D-Star, P25, NXDN, POCSAG, FM; M17 later. | 1–4 | 🟡 DMR/YSF services present |
-| FR-9 | **Dashboard**: last heard, talkgroup/reflector activity, modem state, RSSI/BER, service health, fed from MQTT and pushed to the browser (Server-Sent Events). | 1 | 🟡 backend feed (`/api/v1/status`, SSE); UI pending |
+| FR-9 | **Dashboard**: last heard, talkgroup/reflector activity, modem state, RSSI/BER, service health, fed from MQTT and pushed to the browser (Server-Sent Events). | 1 | ✅ against the simulator: status (feed, modem, mode, YSF link), per-service last message, last heard with live duration, BER and RSSI/loss; untested on hardware |
 | FR-10 | **Host-file updater**: scheduled fetch of DMR IDs, talkgroup lists, YSF/FCS/P25/NXDN/D-Star/M17 host lists **directly from each upstream**; URLs in config and overridable; checksum/size sanity checks; atomic swap. | 2 | ⬜ |
 | FR-11 | **Calibration and firmware**: MMDVMCal; `stm32flash` for hats behind an opt-in maintenance mode. | 2 | ⬜ |
 | FR-12 | **Backup and restore** of config and state as one file (replaces cloud sync). | 2 | ⬜ |

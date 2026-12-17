@@ -1,1 +1,1 @@
-Captured 2026-12-16T16:53Z from image `ferrospot:ui-status` at commit `d631ef1`.
+Captured 2026-12-17T03:06Z from image `localhost/ferrospot:dash` with the changes of branch `feat/dashboard-ui` (base `68f2ec7`).

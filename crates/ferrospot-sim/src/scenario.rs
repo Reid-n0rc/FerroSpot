@@ -11,6 +11,9 @@ use crate::capture::{Event, Record};
 
 const MMDVM: &str = "mmdvm-host/json";
 const YSFGW: &str = "ysf-gateway/json";
+const DMRGW: &str = "dmr-gateway/json";
+/// DMR network name used in `DMRGateway`'s messages.
+const DMR_NETWORK: &str = "BrandMeister";
 /// Placeholder for the real time; the publisher rewrites it.
 pub const TS: &str = "1970-01-01T00:00:00.000Z";
 
@@ -72,6 +75,8 @@ pub struct Scenario {
     t: f64,
     pending: std::collections::VecDeque<Record>,
     started: bool,
+    /// Reflector `YSFGateway` is linked to; network YSF calls come from it.
+    ysf_link: &'static str,
 }
 
 impl Scenario {
@@ -82,6 +87,7 @@ impl Scenario {
             t: 0.0,
             pending: std::collections::VecDeque::new(),
             started: false,
+            ysf_link: YSF_REFLECTORS[0],
         }
     }
 
@@ -108,14 +114,35 @@ impl Scenario {
             MMDVM,
             json!({"MMDVM": {"timestamp": TS, "mode": "idle"}}),
         );
+        for (t, body) in [
+            (
+                0.2,
+                json!({"status": {"timestamp": TS, "message": "DMRGateway is starting"}}),
+            ),
+            (
+                0.3,
+                json!({"status": {"timestamp": TS, "message": format!("Opening DMR Network: {DMR_NETWORK}")}}),
+            ),
+            (
+                0.4,
+                json!({"link": {"timestamp": TS, "action": "linking", "network": DMR_NETWORK}}),
+            ),
+            (
+                1.2,
+                json!({"status": {"timestamp": TS, "message": format!("Logged into DMR Network: {DMR_NETWORK}")}}),
+            ),
+        ] {
+            self.push(t, DMRGW, body);
+        }
         let refl = *self.rng.pick(YSF_REFLECTORS);
+        self.ysf_link = refl;
         let protocol = if refl.starts_with("FCS") {
             "fcs"
         } else {
             "ysf"
         };
         self.push(
-            0.5,
+            1.5,
             YSFGW,
             json!({"link": {"timestamp": TS, "action": "linking", "reason": "startup",
                 "reflector": refl, "protocol": protocol}}),
@@ -163,7 +190,7 @@ impl Scenario {
             let reflector = if rf {
                 String::new()
             } else {
-                (*self.rng.pick(YSF_REFLECTORS)).to_owned()
+                self.ysf_link.to_owned()
             };
             let ysf_mode = if self.rng.chance(0.7) {
                 "voice_dn"
@@ -271,6 +298,32 @@ mod tests {
             first_call.is_some_and(|r| r.t <= 3.0),
             "first call within 3 s"
         );
+    }
+
+    #[test]
+    fn network_ysf_calls_come_from_the_linked_reflector() {
+        for seed in [1, 2, 3] {
+            let recs = generate(seed, 1800.0);
+            let link = recs
+                .iter()
+                .find_map(|r| {
+                    let Event::Mqtt { payload, .. } = &r.event;
+                    payload
+                        .get("link")
+                        .and_then(|l| l.get("reflector"))
+                        .cloned()
+                })
+                .unwrap();
+            for r in &recs {
+                let Event::Mqtt { payload, .. } = &r.event;
+                if let Some(y) = payload.get("YSF")
+                    && y["action"] == "start"
+                    && y["source"] == "network"
+                {
+                    assert_eq!(y["reflector"], link, "seed {seed}");
+                }
+            }
+        }
     }
 
     #[test]

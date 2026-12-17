@@ -1,6 +1,7 @@
 #!/bin/sh
 # Capture the web UI into img/screenshots/ for review and feedback.
-# Starts the given image with examples/ferrospot.toml, then captures every page
+# Starts the given image in simulator mode (examples/simulator.toml, FSP_SIMULATOR=1,
+# 4x speed) and waits for simulated calls, then captures every page
 # in PAGES at desktop and phone size with headless Chromium (Playwright).
 # Usage: scripts/screenshots.sh <image> [port]
 # Env: ENGINE=docker|podman (default: docker if present, else podman)
@@ -25,12 +26,13 @@ trap cleanup EXIT
 # Page name and path. Add a line per new page.
 PAGES="dashboard /"
 
-cp "$root/examples/ferrospot.toml" "$cfg/ferrospot.toml"
+cp "$root/examples/simulator.toml" "$cfg/ferrospot.toml"
 chmod 755 "$cfg"
 chmod 644 "$cfg/ferrospot.toml"
 
 "$engine" run -d --name "$name" --network host \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
+	-e FSP_SIMULATOR=1 -e FSP_SIM_SPEED=4 -e FSP_SIM_SEED="${FSP_SIM_SEED:-7}" \
 	-v "$cfg:/config:ro" "$image" >/dev/null
 
 i=0
@@ -38,6 +40,17 @@ until curl -fsS "http://127.0.0.1:${port}/api/v1/health" >/dev/null 2>&1; do
 	i=$((i + 1))
 	[ "$i" -lt 30 ] || {
 		echo "FAIL: API did not answer on port ${port}" >&2
+		exit 1
+	}
+	sleep 1
+done
+
+# Let the simulator fill the last-heard list (at least 8 calls).
+i=0
+until [ "$(curl -fsS "http://127.0.0.1:${port}/api/v1/status" 2>/dev/null | grep -o '"state":' | wc -l)" -ge 8 ]; do
+	i=$((i + 1))
+	[ "$i" -lt 90 ] || {
+		echo "FAIL: simulator produced fewer than 8 calls in 90 s" >&2
 		exit 1
 	}
 	sleep 1

@@ -1,6 +1,7 @@
 // Map API results to display status: a tone (colour + symbol) and text, so
 // status never relies on colour alone.
 import type { ConfigStatus, Health } from './api.ts'
+import type { Feed } from './feed.ts'
 
 export type Load<T> =
   | { state: 'loading' }
@@ -23,8 +24,16 @@ export function healthStatus(health: Load<Health>): Status {
       return { tone: 'error', text: 'Unreachable', detail: health.message }
     case 'ok':
       return health.data.status === 'ok'
-        ? { tone: 'ok', text: 'Online', detail: `Version ${health.data.version}` }
-        : { tone: 'warn', text: 'Degraded', detail: `Reports “${health.data.status}”` }
+        ? {
+            tone: 'ok',
+            text: 'Online',
+            detail: `Version ${health.data.version}`,
+          }
+        : {
+            tone: 'warn',
+            text: 'Degraded',
+            detail: `Reports “${health.data.status}”`,
+          }
   }
 }
 
@@ -36,11 +45,78 @@ export function configStatus(config: Load<ConfigStatus>): Status {
       return { tone: 'error', text: 'Unavailable', detail: config.message }
     case 'ok':
       if (!config.data.present) {
-        return { tone: 'warn', text: 'Not configured', detail: 'No config file yet' }
+        return {
+          tone: 'warn',
+          text: 'Not configured',
+          detail: 'No config file yet',
+        }
       }
       if (!config.data.valid) {
-        return { tone: 'error', text: 'Invalid', detail: config.data.error ?? 'Unknown error' }
+        return {
+          tone: 'error',
+          text: 'Invalid',
+          detail: config.data.error ?? 'Unknown error',
+        }
       }
       return { tone: 'ok', text: 'Valid' }
   }
+}
+
+/** The live feed: browser ↔ server stream, and server ↔ MQTT broker. */
+export function feedStatus(feed: Feed): Status {
+  if (feed.stream === 'error') {
+    return {
+      tone: 'error',
+      text: 'Disconnected',
+      detail: 'Reconnecting to the server…',
+    }
+  }
+  if (!feed.snapshot) return { tone: 'pending', text: 'Connecting' }
+  if (!feed.snapshot.connected) {
+    return {
+      tone: 'warn',
+      text: 'Broker unreachable',
+      detail: 'No MQTT connection',
+    }
+  }
+  return { tone: 'ok', text: 'Live' }
+}
+
+export function modemStatus(feed: Feed): Status {
+  const s = feed.snapshot
+  if (!s) return { tone: 'pending', text: 'Waiting' }
+  if (s.modem_open === undefined) {
+    return {
+      tone: 'pending',
+      text: 'No report yet',
+      detail: 'MMDVM-Host reports the modem when it opens it',
+    }
+  }
+  const detail = s.modem_problem
+  return s.modem_open
+    ? { tone: detail ? 'warn' : 'ok', text: 'Open', ...(detail && { detail }) }
+    : { tone: 'error', text: 'Closed', ...(detail && { detail }) }
+}
+
+/** MMDVM-Host's mode: idle, a digital mode in use, or a fault/lockout. */
+export function modeStatus(feed: Feed): Status {
+  const mode = feed.snapshot?.mode
+  if (!mode) return { tone: 'pending', text: 'Unknown' }
+  switch (mode.toLowerCase()) {
+    case 'idle':
+      return { tone: 'pending', text: 'Idle' }
+    case 'error':
+      return { tone: 'error', text: 'Error' }
+    case 'lockout':
+      return { tone: 'warn', text: 'Lockout' }
+    default:
+      return { tone: 'ok', text: mode }
+  }
+}
+
+export function ysfLinkStatus(feed: Feed): Status {
+  const s = feed.snapshot
+  if (!s) return { tone: 'pending', text: 'Waiting' }
+  if (s.ysf_link) return { tone: 'ok', text: `Linked to ${s.ysf_link}` }
+  return { tone: 'pending', text: 'Not linked' }
 }
