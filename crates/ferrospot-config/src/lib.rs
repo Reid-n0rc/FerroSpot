@@ -7,16 +7,59 @@ pub mod model;
 pub mod render;
 pub mod validate;
 
+use std::borrow::Cow;
+
 pub use model::Config;
 pub use validate::{ValidationError, validate};
 
 /// Errors raised while loading a configuration file.
-#[derive(Debug, thiserror::Error)]
+#[derive(thiserror::Error)]
 pub enum LoadError {
-    #[error("config is not valid TOML: {0}")]
+    #[error("config is not valid TOML: {}", format_parse_error(.0))]
     Parse(#[from] toml::de::Error),
     #[error("config failed validation: {}", format_errors(.0))]
     Invalid(Vec<ValidationError>),
+}
+
+impl std::fmt::Debug for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never delegate to `toml::de::Error`'s Debug/Display, which include
+        // raw TOML source lines that may contain passwords.
+        match self {
+            Self::Parse(err) => f
+                .debug_tuple("Parse")
+                .field(&format_parse_error(err))
+                .finish(),
+            Self::Invalid(errors) => f.debug_tuple("Invalid").field(errors).finish(),
+        }
+    }
+}
+
+fn format_parse_error(err: &toml::de::Error) -> String {
+    let message = without_value(err.message());
+    match err.span() {
+        Some(span) => format!("{message} (at bytes {}..{})", span.start, span.end),
+        None => message.into_owned(),
+    }
+}
+
+/// Drop the offending value from serde's "wrong type/value/variant" messages:
+/// `password = 12345` would otherwise be quoted back. The part after the last
+/// ", expected " describes our own types, never the input.
+fn without_value(message: &str) -> Cow<'_, str> {
+    const QUOTES_VALUE: [&str; 4] = [
+        "invalid type:",
+        "invalid value:",
+        "invalid length",
+        "unknown variant",
+    ];
+    if !QUOTES_VALUE.iter().any(|start| message.starts_with(start)) {
+        return Cow::Borrowed(message);
+    }
+    match message.rsplit_once(", expected ") {
+        Some((_, expected)) => Cow::Owned(format!("invalid value, expected {expected}")),
+        None => Cow::Borrowed("invalid value"),
+    }
 }
 
 fn format_errors(errors: &[ValidationError]) -> String {
@@ -59,5 +102,117 @@ mod tests {
     fn schema_describes_station() {
         let schema = json_schema();
         assert!(schema.to_string().contains("callsign"));
+    }
+
+    #[test]
+    fn parse_error_never_echoes_secret_source_lines() {
+        let secret = "fixture-secret-value-99";
+        let base = include_str!("../../../examples/ferrospot.toml");
+        let cases = [
+            // Unterminated string on a password line
+            format!(
+                "{base}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\npassword = \"{secret}\n"
+            ),
+            // Trailing syntax error on the same line as a password
+            format!(
+                "{base}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\npassword = \"{secret}\" junk\n"
+            ),
+            // Unknown field next to a password line
+            format!(
+                "{base}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\npassword = \"{secret}\"\nextra = 1\n"
+            ),
+        ];
+        for text in cases {
+            let err = load_toml(&text).unwrap_err();
+            assert!(matches!(err, LoadError::Parse(_)));
+            assert!(
+                !err.to_string().contains(secret),
+                "Display leaked secret: {err}"
+            );
+            assert!(
+                !format!("{err:?}").contains(secret),
+                "Debug leaked secret: {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_error_never_echoes_a_mistyped_password() {
+        let base = include_str!("../../../examples/ferrospot.toml");
+        let external = "[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n";
+        for (password, secret) in [
+            ("98765432", "98765432"),
+            ("98765.25", "98765.25"),
+            ("[\"fixture-secret\"]", "fixture-secret"),
+            ("{ a = \"fixture-secret\" }", "fixture-secret"),
+            ("2026-12-17", "2026-12-17"),
+        ] {
+            for text in [
+                format!("{base}\n{external}password = {password}\n"),
+                format!(
+                    "{base}\n[[dmr.networks]]\nname = \"X\"\naddress = \"x.example\"\npassword = {password}\n"
+                ),
+            ] {
+                let err = load_toml(&text).unwrap_err();
+                assert!(matches!(err, LoadError::Parse(_)), "{password}: {err:?}");
+                for shown in [err.to_string(), format!("{err:?}")] {
+                    assert!(!shown.contains(secret), "leaked {password}: {shown}");
+                }
+            }
+        }
+        // The message still says what was expected.
+        let err = load_toml(&format!("{base}\n{external}password = 98765432\n")).unwrap_err();
+        assert!(err.to_string().contains("expected a string"), "{err}");
+    }
+
+    #[test]
+    fn values_are_dropped_from_serde_messages() {
+        for (message, want) in [
+            (
+                "invalid type: string \"a, expected b\", expected u16",
+                "invalid value, expected u16",
+            ),
+            ("invalid value: integer `5`", "invalid value"),
+            (
+                "unknown variant `s3cret`, expected `embedded` or `external`",
+                "invalid value, expected `embedded` or `external`",
+            ),
+            ("missing field `callsign`", "missing field `callsign`"),
+        ] {
+            assert_eq!(without_value(message), want);
+        }
+    }
+
+    #[test]
+    fn schema_documents_the_limits() {
+        let schema = json_schema().to_string();
+        for limit in [
+            "64 ASCII bytes",
+            "256 bytes",
+            "16 networks",
+            "128 entries",
+            "2 GHz",
+            "RFC 1123",
+        ] {
+            assert!(schema.contains(limit), "schema doesn't mention {limit:?}");
+        }
+    }
+
+    #[test]
+    fn config_debug_redacts_dmr_and_mqtt_passwords() {
+        let mut config = load_toml(include_str!("../tests/fixtures/full.toml")).unwrap();
+        let mqtt_pw = "fixture-mqtt-password";
+        config.mqtt = model::Mqtt::External {
+            host: "broker.lan".into(),
+            port: 1883,
+            username: Some("hotspot".into()),
+            password: Some(mqtt_pw.into()),
+            topic_prefix: Some("ferrospot/N0CALL".into()),
+        };
+        let debug = format!("{config:?}");
+        assert!(!debug.contains("fixture-bm-password"));
+        assert!(!debug.contains("fixture-tgif-password"));
+        assert!(!debug.contains(mqtt_pw));
+        assert!(debug.contains("<redacted>"));
     }
 }
