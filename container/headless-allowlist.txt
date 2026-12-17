@@ -1,0 +1,10 @@
+# Justified exceptions to scripts/headless-check.sh (NFR-1: the Pi runs
+# headless, with no display, keyboard or browser).
+#
+# One per line: `pkg <package> <reason>` or `file <absolute path> <reason>`.
+# The reason is required. Add an entry only in a PR that says why the image
+# needs it, e.g. a future audio mode that opts into ALSA:
+#
+#   pkg libasound2t64 audio mode (#N) plays voice prompts through ALSA
+#
+# No exceptions today.

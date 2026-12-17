@@ -1,0 +1,199 @@
+name: Resources
+
+# Resource budgets for the floor board, a Raspberry Pi Zero 2 W (NFR-1,
+# issue #93): memory, idle CPU, SD-card writes and a load phase measured on
+# native arm64, a size ratchet for the image and the web bundle, and the
+# headless check. Budgets: docs/resource-budgets.toml; size baseline:
+# docs/resource-baseline.toml. Measured in CI, untested on a Pi (NFR-10).
+on:
+  pull_request:
+    paths:
+      - crates/**
+      - web/**
+      - rootfs/**
+      - container/**
+      - Dockerfile
+      - Cargo.toml
+      - Cargo.lock
+      - examples/**
+      - scripts/resource-check.sh
+      - scripts/size-check.sh
+      - scripts/headless-check.sh
+      - scripts/resource-tests.sh
+      - scripts/smoke-test.sh
+      - scripts/lib/**
+      - docs/resource-budgets.toml
+      - docs/resource-baseline.toml
+      - .github/workflows/resources.yml
+  # Nightly 30-minute soak on main: a slow leak only shows over time, and a
+  # half-hour run is too slow for every PR. Runs only in gx1400/FerroSpot.
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resources-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  script-tests:
+    name: Resource check script tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests for the resource, size and headless checks
+        run: sh scripts/resource-tests.sh
+      - name: Repo services and helpers need no terminal
+        run: >-
+          sh scripts/headless-check.sh scripts
+          rootfs/etc/s6-overlay/s6-rc.d/*/run rootfs/usr/local/lib/ferrospot/*
+
+  measure:
+    name: Resources (native arm64)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build image (arm64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/arm64
+          load: true
+          tags: ferrospot:res
+          cache-from: type=gha,scope=resources-arm64
+          cache-to: type=gha,mode=max,scope=resources-arm64
+      - name: Build web bundle stage
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          target: web
+          platforms: linux/arm64
+          load: true
+          tags: ferrospot:web
+          cache-from: type=gha,scope=resources-arm64
+      - name: Headless check
+        run: sh scripts/headless-check.sh image ferrospot:res
+      - name: Resource check (memory, CPU, writes, load)
+        run: sh scripts/resource-check.sh ferrospot:res
+      - name: Smoke test under the floor board's limits
+        env:
+          FSP_RUN_OPTS: --memory 256m --memory-swap 256m --cpus 1 --pids-limit 256
+        run: sh scripts/smoke-test.sh ferrospot:res
+      - name: Measure sizes
+        run: |
+          mkdir -p sizes web-out
+          sh scripts/size-check.sh image ferrospot:res arm64 >sizes/arm64.toml
+          docker run --rm --entrypoint tar ferrospot:web -C /src/web -cf - dist | tar -xf - -C web-out
+          sh scripts/size-check.sh web web-out/dist >sizes/web.toml
+          cat sizes/*.toml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sizes-arm64
+          path: sizes/
+          retention-days: 7
+
+  size:
+    name: Image size (${{ matrix.arch }})
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          # Sizes only: running armv7 under QEMU would measure QEMU.
+          - arch: armv7
+            platform: linux/arm/v7
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - if: matrix.arch == 'armv7'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: ferrospot:size
+          cache-from: type=gha,scope=resources-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=resources-${{ matrix.arch }}
+      - name: Measure image size
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p sizes
+          sh scripts/size-check.sh image ferrospot:size "$ARCH" >"sizes/$ARCH.toml"
+          cat "sizes/$ARCH.toml"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sizes-${{ matrix.arch }}
+          path: sizes/
+          retention-days: 7
+
+  ratchet:
+    name: Size ratchet
+    needs: [measure, size]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sizes-*
+          path: sizes
+          merge-multiple: true
+      - name: Compare with docs/resource-baseline.toml
+        run: |
+          cat sizes/*.toml >measured.toml
+          sh scripts/size-check.sh compare measured.toml | tee -a "$GITHUB_STEP_SUMMARY"
+
+  soak:
+    name: Soak, 30 minutes (native arm64)
+    if: >-
+      github.repository == 'gx1400/FerroSpot' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/arm64
+          load: true
+          tags: ferrospot:soak
+          cache-from: type=gha,scope=resources-arm64
+      - name: Soak (memory must stay flat)
+        env:
+          SOAK: "1"
+          SOAK_SECONDS: "1800"
+        run: sh scripts/resource-check.sh ferrospot:soak
