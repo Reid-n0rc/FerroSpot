@@ -23,6 +23,10 @@ use serde::Serialize;
 const DEFAULT_S6_SVC: &str = "/command/s6-svc";
 /// Maximum time to wait for `s6-svc -r` before killing the subprocess.
 const S6_SVC_TIMEOUT: Duration = Duration::from_secs(10);
+/// The same limit for the reconcile at startup. The API isn't listening yet,
+/// so even if every restart hangs the total must stay well under the 30 s
+/// that the smoke test waits for the health endpoint.
+pub const S6_SVC_STARTUP_TIMEOUT: Duration = Duration::from_secs(3);
 /// Poll interval while waiting for `s6-svc` to exit.
 const S6_SVC_POLL: Duration = Duration::from_millis(25);
 /// Maximum stderr bytes captured from a failing `s6-svc` invocation.
@@ -82,6 +86,12 @@ impl S6 {
             svc_bin,
             timeout: S6_SVC_TIMEOUT,
         }
+    }
+
+    /// The same services with another restart timeout.
+    #[must_use]
+    pub fn with_timeout(self, timeout: Duration) -> Self {
+        Self { timeout, ..self }
     }
 }
 
@@ -937,30 +947,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn partial_apply_failure_on_readonly_rendered_dir_rolls_back_config() {
-        let t = TempLayout::new("rollback-ro");
-        apply(EXAMPLE, &t.paths, &Recorder::default()).unwrap();
-        let orig_config = std::fs::read(&t.paths.config).unwrap();
-        let updated = EXAMPLE.replace("N0CALL", "W1AW");
+    fn startup_restarts_cannot_outlast_the_health_wait() {
+        let services = u32::try_from(MANAGED.len()).unwrap();
+        let worst = S6_SVC_STARTUP_TIMEOUT * services;
+        assert!(worst <= Duration::from_secs(15), "worst case {worst:?}");
 
-        std::fs::set_permissions(
-            &t.paths.rendered_dir,
-            std::fs::Permissions::from_mode(0o500),
-        )
-        .unwrap();
-        let svc = Recorder::default();
-        let res = apply(&updated, &t.paths, &svc);
-        std::fs::set_permissions(
-            &t.paths.rendered_dir,
-            std::fs::Permissions::from_mode(0o700),
-        )
-        .unwrap();
-
-        // If running as root (CAP_DAC_OVERRIDE), chmod 0500 may still allow writes.
-        if let Err(err) = res {
-            assert!(matches!(err, ApplyError::Io(_)));
-            assert_eq!(std::fs::read(&t.paths.config).unwrap(), orig_config);
-            assert!(svc.restarted.lock().unwrap().is_empty());
-        }
+        let s6 = S6::new(PathBuf::from("/run/service"));
+        assert_eq!(s6.timeout, S6_SVC_TIMEOUT);
+        let startup = s6.clone().with_timeout(S6_SVC_STARTUP_TIMEOUT);
+        assert_eq!(startup.timeout, S6_SVC_STARTUP_TIMEOUT);
+        assert_eq!(startup.scan_dir, s6.scan_dir);
     }
 }

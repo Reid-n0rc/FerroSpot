@@ -61,7 +61,12 @@ endpoints, authentication (required before the API may listen beyond loopback).
    services whose file changed (`s6-svc -r`, broker first), so no container
    restart and no Docker socket are needed. `/data/rendered/mqtt-mode`
    switches the embedded broker on or off. At startup the server reconciles
-   the same way from the file on disk, so a hand edit takes effect on restart.
+   the same way from the file on disk, so a hand edit takes effect on restart. That
+   reconcile finishes before the API starts listening. If a write fails, the
+   files already changed are rolled back and nothing is restarted. With the
+   embedded broker, an empty internal broker password fails the apply.
+   Restarts call `/command/s6-svc` with a 10 s timeout per service (3 s at
+   startup); one that fails or times out is reported, not fatal.
 2. **Status.** MMDVM-Host and the gateways publish to MQTT
    (`<service>/json`, `<service>/log`; prefixed in external mode). The backend
    subscribes to `<prefix>+/json` (embedded broker with the internal account,
