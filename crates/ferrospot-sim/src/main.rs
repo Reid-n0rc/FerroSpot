@@ -29,6 +29,11 @@ enum Cmd {
         /// Random seed (same seed = same traffic).
         #[arg(long, default_value_t = 1)]
         seed: u64,
+        /// Seconds to wait before the first message, so subscribers that
+        /// start alongside (the dashboard feed) see the startup messages,
+        /// which the real services publish only once.
+        #[arg(long, default_value_t = 3.0)]
+        start_delay: f64,
     },
     /// Publish a capture file in real time.
     Replay {
@@ -118,8 +123,13 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
     match Cli::parse().cmd {
-        Cmd::Run { broker, seed } => {
+        Cmd::Run {
+            broker,
+            seed,
+            start_delay,
+        } => {
             let target = broker.target().await?;
+            tokio::time::sleep(Duration::from_secs_f64(start_delay.max(0.0))).await;
             tracing::info!(?target, seed, "simulating hotspot traffic");
             publish::run(&target, Scenario::new(seed)).await
         }

@@ -1,7 +1,66 @@
-import { render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
-import { configStatus, healthStatus } from './status.ts'
+import type { Snapshot } from './feed.ts'
+import { configStatus, feedStatus, healthStatus, modemStatus, modeStatus } from './status.ts'
+
+/** Minimal EventSource stand-in (jsdom has none); tests push events by hand. */
+class FakeEventSource {
+  static last: FakeEventSource | undefined
+  readonly listeners = new Map<string, ((ev: Event) => void)[]>()
+  closed = false
+  readonly url: string
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.last = this
+  }
+  addEventListener(type: string, fn: (ev: Event) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn])
+  }
+  close() {
+    this.closed = true
+  }
+  emit(type: string, data?: unknown) {
+    const ev =
+      data === undefined ? new Event(type) : new MessageEvent(type, { data: JSON.stringify(data) })
+    act(() => this.listeners.get(type)?.forEach((fn) => fn(ev)))
+  }
+}
+
+const SNAPSHOT: Snapshot = {
+  connected: true,
+  mode: 'DMR',
+  modem_open: true,
+  ysf_link: 'FCS00290',
+  services: { 'mmdvm-host': new Date().toISOString() },
+  last_heard: [
+    {
+      mode: 'DMR',
+      source: 'rf',
+      slot: 2,
+      from: 'N0CALL',
+      from_id: 1234567,
+      to: 'TG 91',
+      started: new Date().toISOString(),
+      state: 'start',
+    },
+    {
+      mode: 'YSF',
+      source: 'network',
+      from: 'N1CALL',
+      to: 'FCS00290',
+      started: '2026-12-16T16:40:00.000Z',
+      duration_s: 6.9,
+      ber_pct: 0.1,
+      loss_pct: 0.4,
+      state: 'lost',
+    },
+  ],
+}
+
+beforeEach(() => {
+  vi.stubGlobal('EventSource', FakeEventSource)
+})
 
 function mockFetch(routes: Record<string, unknown>) {
   vi.stubGlobal(
@@ -19,6 +78,7 @@ function mockFetch(routes: Record<string, unknown>) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  FakeEventSource.last = undefined
 })
 
 describe('App', () => {
@@ -46,21 +106,98 @@ describe('App', () => {
   })
 })
 
+describe('live feed', () => {
+  it('renders the snapshot: status rows, services and last heard', () => {
+    mockFetch({})
+    render(<App />)
+    const es = FakeEventSource.last
+    expect(es?.url).toBe('/api/v1/status/stream')
+    expect(within(screen.getByTestId('feed')).getByText('Connecting')).toBeInTheDocument()
+
+    es?.emit('status', SNAPSHOT)
+    expect(within(screen.getByTestId('feed')).getByText('Live')).toBeInTheDocument()
+    expect(within(screen.getByTestId('modem')).getByText('Open')).toBeInTheDocument()
+    expect(within(screen.getByTestId('mode')).getByText('DMR')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('ysf-link')).getByText('Linked to FCS00290'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('service-mmdvm-host')).getByText('Reporting'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('service-ysf-gateway')).getByText('No messages yet'),
+    ).toBeInTheDocument()
+
+    const rows = within(screen.getByTestId('last-heard')).getAllByRole('row')
+    expect(rows).toHaveLength(3) // header + 2 calls
+    expect(rows[1]).toHaveAttribute('data-active', 'true')
+    expect(within(rows[1]).getByText('N0CALL')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('DMR TS2')).toBeInTheDocument()
+    expect(within(rows[1]).getByText(/On air/)).toBeInTheDocument()
+    expect(within(rows[2]).getByText('Net')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('6.9 s')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('Lost')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('0.4 %')).toBeInTheDocument()
+  })
+
+  it('shows a lost stream and an empty last-heard list', () => {
+    mockFetch({})
+    render(<App />)
+    const es = FakeEventSource.last
+    es?.emit('status', { connected: false, services: {}, last_heard: [] })
+    expect(within(screen.getByTestId('feed')).getByText('Broker unreachable')).toBeInTheDocument()
+    expect(screen.getByText('No radio activity yet.')).toBeInTheDocument()
+    es?.emit('error')
+    expect(within(screen.getByTestId('feed')).getByText('Disconnected')).toBeInTheDocument()
+  })
+
+  it('closes the stream on unmount', () => {
+    mockFetch({})
+    const { unmount } = render(<App />)
+    const es = FakeEventSource.last
+    unmount()
+    expect(es?.closed).toBe(true)
+  })
+})
+
 describe('status mapping', () => {
+  it('maps feed, modem and mode states', () => {
+    expect(feedStatus({ stream: 'connecting' }).tone).toBe('pending')
+    const snap = { connected: true, services: {}, last_heard: [] }
+    expect(modemStatus({ stream: 'open', snapshot: snap }).text).toBe('No report yet')
+    expect(
+      modemStatus({
+        stream: 'open',
+        snapshot: { ...snap, modem_open: false, modem_problem: 'no reply' },
+      }),
+    ).toEqual({ tone: 'error', text: 'Closed', detail: 'no reply' })
+    expect(modeStatus({ stream: 'open', snapshot: { ...snap, mode: 'idle' } }).text).toBe('Idle')
+    expect(modeStatus({ stream: 'open', snapshot: { ...snap, mode: 'lockout' } }).tone).toBe('warn')
+  })
+
   it('maps every config state to a tone and text', () => {
-    expect(configStatus({ state: 'loading' })).toEqual({ tone: 'pending', text: 'Checking' })
+    expect(configStatus({ state: 'loading' })).toEqual({
+      tone: 'pending',
+      text: 'Checking',
+    })
     expect(configStatus({ state: 'ok', data: { present: false, valid: false } })).toMatchObject({
       tone: 'warn',
       text: 'Not configured',
     })
     expect(
-      configStatus({ state: 'ok', data: { present: true, valid: false, error: 'bad callsign' } }),
+      configStatus({
+        state: 'ok',
+        data: { present: true, valid: false, error: 'bad callsign' },
+      }),
     ).toEqual({ tone: 'error', text: 'Invalid', detail: 'bad callsign' })
   })
 
   it('treats a non-ok health status as degraded', () => {
     expect(
-      healthStatus({ state: 'ok', data: { status: 'starting', version: '0.1.0' } }),
+      healthStatus({
+        state: 'ok',
+        data: { status: 'starting', version: '0.1.0' },
+      }),
     ).toMatchObject({ tone: 'warn', text: 'Degraded' })
   })
 })

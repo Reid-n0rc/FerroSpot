@@ -38,7 +38,7 @@ with one milestone per roadmap phase.
 
 ## Screenshots
 
-Current UI, captured from the image with the example config
+Current UI, captured from the image in simulator mode (`scripts/screenshots.sh`)
 ([all screenshots](img/screenshots/)):
 
 <img src="img/screenshots/dashboard-desktop.png" alt="Dashboard, desktop" width="480">
@@ -55,6 +55,7 @@ podman run -d --network host -e FSP_SIMULATOR=1 \
 ```
 
 `ferrospot-sim` (decision 8, layer 1) then publishes realistic DMR and YSF traffic
+(`FSP_SIM_SEED` picks the pattern, `FSP_SIM_SPEED` speeds it up; call durations scale with it)
 (calls, modem state, RSSI/BER, YSF reflector link) on the embedded broker, and
 the dashboard's live feed picks it up. The same tool replays and validates captures:
 

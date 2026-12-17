@@ -27,6 +27,7 @@ fn upstream(rel: &str) -> Schema {
 fn generated_traffic_conforms_to_upstream_schemas() {
     let mmdvm = upstream("MMDVMHost/schema.json");
     let ysfgw = upstream("YSFClients/YSFGateway/schema.json");
+    let dmrgw = upstream("DMRGateway/schema.json");
     let mut checked = 0;
     for seed in [1, 2, 3, 42] {
         for rec in scenario::generate(seed, 3600.0) {
@@ -34,6 +35,7 @@ fn generated_traffic_conforms_to_upstream_schemas() {
             let schema = match topic.as_str() {
                 "mmdvm-host/json" => &mmdvm,
                 "ysf-gateway/json" => &ysfgw,
+                "dmr-gateway/json" => &dmrgw,
                 other => panic!("unexpected topic {other}"),
             };
             let errs = schema.check(payload);
