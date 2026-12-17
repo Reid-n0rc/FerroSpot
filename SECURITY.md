@@ -4,6 +4,15 @@ FerroSpot is pre-release. Until the first tagged release, the API has **no
 authentication**: it binds to `127.0.0.1` by default, and must not be exposed
 to a network.
 
+- With any other address in `FSP_LISTEN`, the server refuses to start. Setting
+  `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1` overrides that. Use it only behind a
+  proxy that does its own authentication, and make sure nothing can reach
+  FerroSpot's port without going through that proxy.
+- Loopback is not private on a shared host. The container uses host networking,
+  so every local user and every other container with host networking can reach
+  the API, which returns the stored passwords and can change the config. Only
+  real authentication fixes that (#10).
+
 ## Reporting a vulnerability
 
 Please report vulnerabilities privately via GitHub's "Report a vulnerability"

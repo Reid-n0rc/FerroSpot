@@ -19,8 +19,9 @@ mod supervise;
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Args {
-    /// Address to listen on. Defaults to loopback: there is no
-    /// authentication yet, so don't expose it to the LAN.
+    /// Address to listen on. There is no authentication yet (#10), so any
+    /// address other than loopback is refused unless
+    /// `--allow-unauthenticated-network` is set.
     #[arg(long, env = "FSP_LISTEN", default_value = "127.0.0.1:8080")]
     listen: SocketAddr,
 
@@ -53,6 +54,37 @@ struct Args {
     /// listen port are always accepted. `*` disables the check.
     #[arg(long, env = "FSP_ALLOWED_HOSTS", default_value = "")]
     allowed_hosts: String,
+
+    /// Listen beyond loopback even though there is no authentication yet. Only
+    /// for deployments behind a proxy that does its own authentication.
+    // The default bool parser rejects `1`, the documented value.
+    #[arg(
+        long,
+        env = "FSP_ALLOW_UNAUTHENTICATED_NETWORK",
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    allow_unauthenticated_network: bool,
+}
+
+/// Refuse to expose the API to a network while it has no authentication
+/// (decision 16): it returns stored passwords and can change the config.
+fn check_listen(listen: SocketAddr, allow_network: bool) -> anyhow::Result<()> {
+    if listen.ip().is_loopback() {
+        return Ok(());
+    }
+    anyhow::ensure!(
+        allow_network,
+        "refusing to listen on {listen}: the API has no authentication yet (#10), so anyone who \
+         can reach this address could read the stored passwords and change the config. Set \
+         FSP_LISTEN to a loopback address such as 127.0.0.1:8080. Only behind a proxy that does \
+         its own authentication, set FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 (or \
+         --allow-unauthenticated-network)."
+    );
+    tracing::warn!(
+        %listen,
+        "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set: the API is open to anyone who can reach this address without going through your authenticating proxy"
+    );
+    Ok(())
 }
 
 #[tokio::main]
@@ -62,6 +94,8 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
+    // Before anything is rendered or bound.
+    check_listen(args.listen, args.allow_unauthenticated_network)?;
     let paths = apply::Paths {
         config: args.config.clone(),
         rendered_dir: args.rendered_dir,
@@ -159,5 +193,37 @@ impl ShutdownSignals {
         }
         tracing::info!("shutting down");
         let _ = shutdown_tx.send(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_loopback_is_allowed_without_the_override() {
+        for a in [
+            "127.0.0.1:8080",
+            "127.9.9.9:8080",
+            "[::1]:8080",
+            "127.0.0.1:0",
+        ] {
+            assert!(check_listen(a.parse().unwrap(), false).is_ok(), "{a}");
+        }
+        for a in [
+            "0.0.0.0:8080",
+            "[::]:8080",
+            "192.168.1.50:8080",
+            "[fe80::1]:8080",
+            "0.0.0.0:0",
+            // Reachable only locally, but written in an unusual way: refusing
+            // it is the safe side, and 127.0.0.1 does the same.
+            "[::ffff:127.0.0.1]:8080",
+            "[::ffff:192.168.1.50]:8080",
+        ] {
+            let listen = a.parse().unwrap();
+            assert!(check_listen(listen, false).is_err(), "{a}");
+            assert!(check_listen(listen, true).is_ok(), "{a}");
+        }
     }
 }

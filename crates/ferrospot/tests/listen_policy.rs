@@ -1,0 +1,125 @@
+//! Runs the real binary, so the environment variables go through the same
+//! parsing as in the container, and no test changes this process's environment.
+#![allow(clippy::unwrap_used)] // clippy.toml exempts only #[test] functions, not their helpers
+
+use std::io::{BufRead as _, BufReader, Read as _};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+const ALLOW: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK";
+/// Counts as a network address for the check, but only this machine can reach
+/// it, so the tests never open a port to the network.
+const NETWORK: &str = "[::ffff:127.0.0.1]:0";
+
+fn server(tag: &str, listen: &str) -> (Command, PathBuf) {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("listen-{tag}"));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("ferrospot.toml"),
+        include_str!("../../../examples/ferrospot.toml"),
+    )
+    .unwrap();
+    std::fs::write(root.join("pass"), "pw\n").unwrap();
+    let rendered = root.join("rendered");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ferrospot"));
+    cmd.env_clear()
+        .env("FSP_LISTEN", listen)
+        .env("FSP_CONFIG", root.join("ferrospot.toml"))
+        .env("FSP_RENDERED_DIR", &rendered)
+        .env("FSP_MQTT_INTERNAL_PASS", root.join("pass"))
+        .env("FSP_SERVICE_DIR", root.join("service"))
+        // Nothing listens here, so the status feed finds no broker.
+        .env("FSP_MQTT_PORT", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    (cmd, rendered)
+}
+
+/// Run until the server exits by itself or logs that it is listening. Returns
+/// whether it started, and everything it printed.
+fn run(mut cmd: Command) -> (bool, String) {
+    let mut child = cmd.spawn().unwrap();
+    let mut output = String::new();
+    let mut started = false;
+    for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+        let line = line.unwrap();
+        output.push_str(&line);
+        output.push('\n');
+        if line.contains("ferrospot starting") {
+            started = true;
+            break;
+        }
+    }
+    if started {
+        child.kill().unwrap();
+    }
+    let status = child.wait().unwrap();
+    assert!(!status.success());
+    let mut stderr = child.stderr.take().unwrap();
+    stderr.read_to_string(&mut output).unwrap();
+    (started, output)
+}
+
+#[test]
+fn refuses_a_network_address_before_rendering_anything() {
+    for (tag, value) in [
+        ("unset", None),
+        ("zero", Some("0")),
+        ("false", Some("false")),
+    ] {
+        let (mut cmd, rendered) = server(tag, NETWORK);
+        if let Some(value) = value {
+            cmd.env(ALLOW, value);
+        }
+        let (started, output) = run(cmd);
+        assert!(!started, "{tag}: {output}");
+        for part in [
+            "refusing to listen",
+            "FSP_ALLOW_UNAUTHENTICATED_NETWORK=1",
+            "--allow-unauthenticated-network",
+            "#10",
+        ] {
+            assert!(output.contains(part), "{tag}: no {part:?} in {output}");
+        }
+        assert!(!rendered.exists(), "{tag}: rendered before refusing");
+    }
+}
+
+#[test]
+fn the_override_allows_it_with_a_warning() {
+    for (tag, value) in [("one", "1"), ("true", "true")] {
+        let (mut cmd, _) = server(tag, NETWORK);
+        cmd.env(ALLOW, value);
+        let (started, output) = run(cmd);
+        assert!(started, "{tag}: {output}");
+        assert!(output.contains("WARN"), "{tag}: {output}");
+        assert!(output.contains(ALLOW), "{tag}: {output}");
+    }
+    let (mut cmd, _) = server("flag", NETWORK);
+    cmd.arg("--allow-unauthenticated-network");
+    let (started, output) = run(cmd);
+    assert!(started, "{output}");
+}
+
+#[test]
+fn an_unclear_override_stops_the_server_with_an_error() {
+    for (tag, value) in [("garbage", "maybe"), ("empty", "")] {
+        let (mut cmd, _) = server(tag, NETWORK);
+        cmd.env(ALLOW, value);
+        let (started, output) = run(cmd);
+        assert!(!started, "{tag}: {output}");
+        assert!(
+            output.contains("--allow-unauthenticated-network"),
+            "{tag}: {output}"
+        );
+    }
+}
+
+#[test]
+fn loopback_needs_no_override() {
+    let (cmd, _) = server("loopback", "127.0.0.1:0");
+    let (started, output) = run(cmd);
+    assert!(started, "{output}");
+    assert!(!output.contains(ALLOW), "{output}");
+}
