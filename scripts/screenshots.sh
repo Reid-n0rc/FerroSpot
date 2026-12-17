@@ -8,14 +8,50 @@
 # Refresh the screenshots in every PR that changes the UI (see docs/methodology.md).
 set -eu
 
+if [ "$#" -lt 1 ]; then
+	echo "Usage: $0 <image> [port]" >&2
+	exit 2
+fi
+
 image=$1
 port=${2:-18080}
+case "$port" in
+	'' | 0* | *[!0-9]*)
+		echo "FAIL: port must be an integer in 1..65535 (got: $port)" >&2
+		exit 2
+		;;
+esac
+if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+	echo "FAIL: port must be in 1..65535 (got: $port)" >&2
+	exit 2
+fi
+
+mqtt_port=${MQTT_PORT:-18830}
+case "$mqtt_port" in
+	'' | 0* | *[!0-9]*)
+		echo "FAIL: MQTT_PORT must be an integer in 1..65535 (got: $mqtt_port)" >&2
+		exit 2
+		;;
+esac
+if [ "$mqtt_port" -lt 1 ] || [ "$mqtt_port" -gt 65535 ]; then
+	echo "FAIL: MQTT_PORT must be in 1..65535 (got: $mqtt_port)" >&2
+	exit 2
+fi
+
 engine=${ENGINE:-$(command -v docker >/dev/null 2>&1 && echo docker || echo podman)}
 playwright=mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
 root=$(cd "$(dirname "$0")/.." && pwd)
 out="$root/img/screenshots"
 name="fsp-shots-$$"
 cfg=$(mktemp -d)
+
+# Write the screenshots as the calling user. Rootless Podman maps that user to
+# root inside the container unless told to keep the id.
+uid=$(id -u)
+userns=
+case $engine in
+*podman*) [ "$uid" -eq 0 ] || userns=--userns=keep-id ;;
+esac
 
 cleanup() {
 	"$engine" rm -f "$name" >/dev/null 2>&1 || true
@@ -31,7 +67,7 @@ chmod 755 "$cfg"
 chmod 644 "$cfg/ferrospot.toml"
 
 "$engine" run -d --name "$name" --network host \
-	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
+	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${mqtt_port}" \
 	-e FSP_SIMULATOR=1 -e FSP_SIM_SPEED=4 -e FSP_SIM_SEED="${FSP_SIM_SEED:-7}" \
 	-v "$cfg:/config:ro" "$image" >/dev/null
 
@@ -57,14 +93,29 @@ until [ "$(curl -fsS "http://127.0.0.1:${port}/api/v1/status" 2>/dev/null | grep
 done
 
 mkdir -p "$out"
+# The image holds the browsers but not the Playwright command line (its build
+# deletes it), so fetch that package, which has no dependencies, and check its
+# SHA-512. Update version and hash together with the image. Port, path and page
+# are passed as arguments, never pasted into the script.
+# shellcheck disable=SC2016 # variables expand inside the container's sh
+capture='
+	cd /tmp
+	curl -fsSLo pw.tgz https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.0.tgz
+	echo "56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c  pw.tgz" | sha512sum -c - >/dev/null
+	tar -xzf pw.tgz
+	url="http://127.0.0.1:$1$2"
+	shot() { node package/cli.js screenshot --wait-for-timeout=1500 "$@" >/dev/null; }
+	shot --viewport-size=1280,800 "$url" "/out/$3-desktop.png"
+	shot --device="Pixel 7" "$url" "/out/$3-mobile.png"
+'
 echo "$PAGES" | while read -r page path; do
 	[ -n "$page" ] || continue
-	"$engine" run --rm --network host --ipc host -v "$out:/out" "$playwright" sh -c "
-		cd /tmp &&
-		npx -y playwright@1.66.0 screenshot --viewport-size=1280,800 --wait-for-timeout=1500 \
-			'http://127.0.0.1:${port}${path}' /out/${page}-desktop.png >/dev/null &&
-		npx -y playwright@1.66.0 screenshot --device='Pixel 7' --wait-for-timeout=1500 \
-			'http://127.0.0.1:${port}${path}' /out/${page}-mobile.png >/dev/null"
+	# shellcheck disable=SC2086 # $userns is one option or nothing
+	"$engine" run --rm --network host --shm-size=1g --init \
+		$userns --user "${uid}:$(id -g)" \
+		--cap-drop=ALL --security-opt=no-new-privileges:true \
+		-e HOME=/tmp \
+		-v "$out:/out" "$playwright" sh -euc "$capture" _ "$port" "$path" "$page"
 	echo "ok: ${page} (${path})"
 done
 

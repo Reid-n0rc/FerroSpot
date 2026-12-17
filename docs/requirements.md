@@ -27,14 +27,14 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | FR-7 | **Apply config**: validate first, render, then restart only the affected services. | 1 | ✅ API (`PUT /api/v1/config`); UI editor still to come |
 | FR-8 | **Modes**: DMR + YSF first; then D-Star, P25, NXDN, POCSAG, FM; M17 later. | 1–4 | 🟡 DMR/YSF services present |
 | FR-9 | **Dashboard**: last heard, talkgroup/reflector activity, modem state, RSSI/BER, service health, fed from MQTT and pushed to the browser (Server-Sent Events). | 1 | ✅ against the simulator: status (feed, modem, mode, YSF link), per-service last message, last heard with live duration, BER and RSSI/loss; untested on hardware |
-| FR-10 | **Host-file updater**: scheduled fetch of DMR IDs, talkgroup lists, YSF/FCS/P25/NXDN/D-Star/M17 host lists **directly from each upstream**; URLs in config and overridable; checksum/size sanity checks; atomic swap. | 2 | ⬜ |
+| FR-10 | **Host-file updater**: scheduled fetch of DMR IDs and talkgroup lists directly from each upstream, and of reflector lists (YSF/FCS/P25/NXDN/D-Star/M17) from DVRef's anonymous API (decision 12: station callsign + contact headers, at most every 6 h, snapshot bundled in the image); URLs in config and overridable; checksum/size sanity checks; atomic swap; per-gateway files rendered locally from canonical JSON. | 2 | ⬜ |
 | FR-11 | **Calibration and firmware**: MMDVMCal; `stm32flash` for hats behind an opt-in maintenance mode. | 2 | ⬜ |
 | FR-12 | **Backup and restore** of config and state as one file (replaces cloud sync). | 2 | ⬜ |
 | FR-13 | **Authentication** for the dashboard and API; no default open admin. | 2 | ⬜ |
 | FR-14 | **Host prep docs/scripts** per platform: Pi UART + Bluetooth, I2S slave overlay and SPI for SX1255, udev rules for stable device names. | 1, 3 | 🟡 Pi UART draft ([host-prep](host-prep.md)) |
 | FR-15 | **Multi-channel** via MMDVM-Multi; **displays** (Nextion serial, OLED I2C). | 4 | ⬜ |
 | FR-16 | **External MQTT broker** option (opt-in) with credentials and topic prefix. | 1 | ✅ config + service wiring |
-| FR-17 | **Simulator and captures**: simulate MQTT, the MMDVM serial modem and audio; real-hardware captures double as test fixtures. | 1 | 🟡 layer 1 (MQTT synthesis, replay, schema checks) done; fake modem and audio to do |
+| FR-17 | **Simulator and captures**: simulate MQTT, the MMDVM serial modem and audio; real-hardware captures double as test fixtures. | 1 | 🟡 MQTT synthesis, replay, schema checks and the fake modem done; serial captures, RF calls and audio to do |
 
 ## Non-functional requirements
 
@@ -42,7 +42,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 |---|---|
 | NFR-1 | **Light on SBCs**: low, predictable memory; no Node.js at runtime (UI is static files embedded in the Rust binary). |
 | NFR-2 | **Rootless**: runs under rootless Podman/Docker and as a non-root user in the image. No `--privileged`; anything needing more (stm32flash, real-time scheduling for the IQ path) is an explicit opt-in mode. |
-| NFR-3 | **No vendor proxy, no phone-home**: every external source is fetched from its upstream, with the URL in config. No account required. |
+| NFR-3 | **No vendor proxy, no phone-home**: every external source is fetched from its upstream, with the URL in config. No account required. Reflector data: DVRef's anonymous tier, fetched by each hotspot (decision 12). |
 | NFR-4 | **Secrets** never appear in git, rendered INI files, logs or exports. INI values reject control characters (no key injection). |
 | NFR-5 | **Reproducible upstreams**: G4KLX programs built from pinned submodule commits; bumps are deliberate PRs with an upstream diff summary. |
 | NFR-6 | **Supply chain**: base images pinned by tag + digest, Actions by commit SHA; cargo-deny, npm audit, gitleaks and an image scan in CI. |

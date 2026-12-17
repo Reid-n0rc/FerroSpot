@@ -1,15 +1,48 @@
 #!/bin/sh
 # Print the pinned upstream submodule commits as a GitHub Actions output:
-#   build_args<<EOF
+#   build_args<<EOF_<random>
 #   MMDVMHOST_REF=<sha>
 #   ...
-#   EOF
+#   EOF_<random>
 # Run from the repo root.
-set -eu
+set -euf
 
-echo "build_args<<EOF"
-git submodule status | while read -r sha path _; do
-	name=$(basename "$path" | tr '[:lower:]' '[:upper:]')
-	printf '%s_REF=%s\n' "$name" "$(printf '%s' "$sha" | tr -d '+-')"
-done
-echo "EOF"
+status=$(git submodule status)
+if [ -z "$status" ]; then
+	echo "upstream-refs.sh: no git submodules found" >&2
+	exit 1
+fi
+
+if [ -r /dev/urandom ]; then
+	delim="EOF_$(od -An -tx1 -N16 /dev/urandom | tr -d ' \t\n')"
+else
+	delim="EOF_$$_$(date +%s)"
+fi
+
+out=""
+while IFS= read -r line; do
+	[ -n "$line" ] || continue
+	# git submodule status prefixes each line with ' ', '-', '+', or 'U'.
+	trimmed=${line#[-+U ]}
+	# shellcheck disable=SC2086 # split "<sha> <path> [describe]" into $1 $2
+	set -- $trimmed
+	sha=${1:-}
+	path=${2:-}
+	if ! printf '%s\n' "$sha" | grep -Eq '^[0-9a-fA-F]{40}$'; then
+		echo "upstream-refs.sh: invalid submodule SHA '$sha' in line '$line'" >&2
+		exit 1
+	fi
+	name=$(basename -- "$path" | tr '[:lower:]' '[:upper:]')
+	if ! printf '%s\n' "$name" | grep -Eq '^[A-Z0-9_]+$'; then
+		echo "upstream-refs.sh: invalid submodule name '$name' from '$path'" >&2
+		exit 1
+	fi
+	out="${out}${name}_REF=${sha}
+"
+done <<EOF
+$status
+EOF
+
+printf 'build_args<<%s\n' "$delim"
+printf '%s' "$out"
+printf '%s\n' "$delim"

@@ -1,0 +1,52 @@
+name: Feature / Task
+description: Propose a feature, enhancement, or scoped development task
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What and why
+      description: Describe the goal and user or operational value.
+    validations:
+      required: true
+  - type: input
+    id: requirements
+    attributes:
+      label: Requirement IDs
+      description: Reference IDs from docs/requirements.md (e.g. FR-7, NFR-3), or "none".
+      placeholder: FR-7, NFR-3
+  - type: dropdown
+    id: area
+    attributes:
+      label: Primary area
+      options:
+        - "area: backend"
+        - "area: web"
+        - "area: container"
+        - "area: ci"
+        - documentation
+    validations:
+      required: true
+  - type: input
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: List blocking issues or decisions using "Blocked by #N", or "none".
+      placeholder: "Blocked by #42"
+  - type: input
+    id: touchpoints
+    attributes:
+      label: Expected files / areas
+      description: Helps contributors and agents avoid overlapping edits.
+      placeholder: "crates/ferrospot/src/..., web/src/..., docs/architecture.md"
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Concrete checklist for when this issue can close.
+      value: |
+        - [ ] Implementation and unit/API/UI tests added
+        - [ ] Relevant `docs/` updated (and `img/screenshots/` refreshed if UI changed)
+        - [ ] Hardware-untested parts labelled `untested` (if applicable)
+    validations:
+      required: true

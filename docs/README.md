@@ -6,7 +6,9 @@
 | [Architecture](architecture.md) | Components, API, data flows, storage, hardware interfaces, build and delivery |
 | [Decisions](decisions.md) | Design decisions and their reasons |
 | [Methodology](methodology.md) | Issue tracking, branches and reviews, quality gates, testing strategy, UI screenshots |
+| [Style guide](style-guide.md) | Coding, scripting, container, CI, commit, and documentation conventions |
 | [Host preparation](host-prep.md) | One-time host setup per hardware platform |
+| [Agent practices](agent-practices.md) | Optional advice for running AI agents here: splitting work, watchdogs, reviews |
 
 UI screenshots for review: [`img/screenshots/`](../img/screenshots/).
 Work in progress: [GitHub issues](https://github.com/gx1400/FerroSpot/issues) and

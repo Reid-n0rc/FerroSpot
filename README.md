@@ -32,6 +32,7 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 | [Decisions](docs/decisions.md) | Design decisions and their reasons |
 | [Methodology](docs/methodology.md) | Issue tracking, reviews, quality gates, testing, screenshots |
 | [Host preparation](docs/host-prep.md) | One-time host setup per platform |
+| [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) | Separate repo: the host-file generator and the free site at hostfiles.nz0p.com |
 
 Work is tracked in [GitHub issues](https://github.com/gx1400/FerroSpot/issues),
 with one milestone per roadmap phase.
@@ -70,6 +71,28 @@ ferrospot-sim check capture.jsonl \
 Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`.
 Recordings from real hardware use the same format and double as test fixtures.
 
+## Configuration
+
+Everything is in `/config/ferrospot.toml`; `examples/ferrospot.toml` is a
+commented starting point. The JSON Schema at `GET /api/v1/config/schema`
+describes every field. FerroSpot refuses a config outside these limits, most of
+which come from fixed-size buffers in the G4KLX programs:
+
+| Setting | Limit |
+|---|---|
+| `mqtt.topic_prefix` | 64 ASCII bytes; no wildcards, spaces or empty levels |
+| `mqtt.username`, `mqtt.password`, `dmr.networks.password` | 1 to 256 bytes |
+| `mqtt.host`, `dmr.networks.address` | IP address or hostname (RFC 1123 plus `_`): letters, digits, `-`, `_` and dots (a trailing dot is fine) |
+| `dmr.networks` | 16 networks |
+| `tg_rewrite`, `id_rewrite` and the other routing fields of a network | 128 entries each |
+| `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
+| `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
+| `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
+
+Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
+programs treat it as the start of a comment, so FerroSpot puts such values in
+double quotes in the rendered INI files.
+
 ## MQTT
 
 Status and logs flow over MQTT. Topics are `<service>/<topic>`, e.g.
@@ -92,7 +115,12 @@ read-only. Environment overrides:
 `fsp-internal` is always added to the password file and appended to the ACL
 with full access, so a custom ACL can't lock out the hotspot's services and no
 other user can take over that name. If you bind beyond loopback, securing the
-broker (users, ACL) is up to you.
+broker (users, ACL) is up to you: without a login, anyone who can reach the port
+can read telemetry and logs (the broker logs a warning), though not publish.
+
+The embedded broker accepts packets of up to 64 KiB and 64 connections per
+listener, and queues at most 1000 messages or 1 MiB for a slow client. Its own
+`$SYS` statistics topics aren't readable with the default ACL.
 
 **External broker (opt-in).** Set `[mqtt] mode = "external"` in the config
 (see `examples/ferrospot.toml`) to have every service connect directly to
@@ -192,3 +220,11 @@ pinned G4KLX submodules.
 FerroSpot is licensed under the GNU General Public License v3.0 or later
 (`LICENSE`). The image also contains the G4KLX programs, licensed GPL-2.0-or-later;
 their exact source is the commit pinned under `upstream/`.
+
+Reflector data in the image (`/usr/share/ferrospot/hostfiles/`) and on the
+public host-file site (<https://hostfiles.nz0p.com>, built by
+[dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration)) is provided by
+[DVRef](https://dvref.com/) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reformatted by
+FerroSpot (see `ATTRIBUTION.txt` there). Use of DVRef's API is subject to its
+[acceptable use policy](https://dvref.com/aup/).

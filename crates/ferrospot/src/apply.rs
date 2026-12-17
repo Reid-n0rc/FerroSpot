@@ -6,14 +6,34 @@
 //! rendered INI files and the config hold network and broker passwords.
 
 use std::collections::BTreeSet;
-use std::io::Write as _;
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher as _;
+use std::io::{Read as _, Write as _};
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use ferrospot_config::render::{self, Runtime};
 use ferrospot_config::{LoadError, ValidationError};
 use serde::Serialize;
+
+/// Default path to `s6-svc` inside s6-overlay containers.
+const DEFAULT_S6_SVC: &str = "/command/s6-svc";
+/// Maximum time to wait for `s6-svc -r` before killing the subprocess.
+const S6_SVC_TIMEOUT: Duration = Duration::from_secs(10);
+/// The same limit for the reconcile at startup. The API isn't listening yet,
+/// so even if every restart hangs the total must stay well under the 30 s
+/// that the smoke test waits for the health endpoint.
+pub const S6_SVC_STARTUP_TIMEOUT: Duration = Duration::from_secs(3);
+/// Poll interval while waiting for `s6-svc` to exit.
+const S6_SVC_POLL: Duration = Duration::from_millis(25);
+/// Maximum stderr bytes captured from a failing `s6-svc` invocation.
+const S6_SVC_STDERR_LIMIT: u64 = 4096;
+
+/// Monotonic per-process counter used to build unique temp filenames.
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Files this module manages in the rendered directory, and the s6 service
 /// that reads each one. Listed in restart order: the broker first.
@@ -41,28 +61,86 @@ pub trait Services: Send + Sync + std::fmt::Debug {
     fn restart(&self, service: &str) -> Result<(), String>;
 }
 
-/// s6-overlay: `s6-svc -r <scan dir>/<service>`.
+/// s6-overlay: `s6-svc -r -- <scan dir>/<service>`.
 #[derive(Debug, Clone)]
 pub struct S6 {
     pub scan_dir: PathBuf,
+    /// Executable used to signal services (defaults to `/command/s6-svc` when
+    /// present, otherwise `s6-svc` on `PATH`).
+    pub svc_bin: PathBuf,
+    /// Maximum time to wait for `s6-svc` before terminating it.
+    pub timeout: Duration,
+}
+
+impl S6 {
+    #[must_use]
+    pub fn new(scan_dir: PathBuf) -> Self {
+        let preferred = Path::new(DEFAULT_S6_SVC);
+        let svc_bin = if preferred.is_file() {
+            preferred.to_path_buf()
+        } else {
+            PathBuf::from("s6-svc")
+        };
+        Self {
+            scan_dir,
+            svc_bin,
+            timeout: S6_SVC_TIMEOUT,
+        }
+    }
+
+    /// The same services with another restart timeout.
+    #[must_use]
+    pub fn with_timeout(self, timeout: Duration) -> Self {
+        Self { timeout, ..self }
+    }
 }
 
 impl Services for S6 {
     fn restart(&self, service: &str) -> Result<(), String> {
         let dir = self.scan_dir.join(service);
-        let out = Command::new("s6-svc")
-            .arg("-r")
+        let mut child = Command::new(&self.svc_bin)
+            .args(["-r", "--"])
             .arg(&dir)
-            .output()
-            .map_err(|e| format!("s6-svc: {e}"))?;
-        if out.status.success() {
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("{}: {e}", self.svc_bin.display()))?;
+
+        let start = Instant::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => {
+                    let elapsed = start.elapsed();
+                    if elapsed >= self.timeout {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err(format!(
+                            "s6-svc -r {}: timed out after {:?}",
+                            dir.display(),
+                            self.timeout
+                        ));
+                    }
+                    std::thread::sleep(S6_SVC_POLL.min(self.timeout.saturating_sub(elapsed)));
+                }
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!("s6-svc -r {}: {e}", dir.display()));
+                }
+            }
+        };
+
+        if status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "s6-svc -r {}: {}",
-                dir.display(),
-                String::from_utf8_lossy(&out.stderr).trim()
-            ))
+            let stderr = child.stderr.take().map_or_else(String::new, |err_pipe| {
+                let mut buf = Vec::new();
+                let _ = err_pipe.take(S6_SVC_STDERR_LIMIT).read_to_end(&mut buf);
+                String::from_utf8_lossy(&buf).trim().to_owned()
+            });
+            Err(format!("s6-svc -r {}: {stderr}", dir.display()))
         }
     }
 }
@@ -107,34 +185,93 @@ fn io_err(what: &str, path: &Path, e: &std::io::Error) -> ApplyError {
     ApplyError::Io(format!("{what} {}: {e}", path.display()))
 }
 
-/// Write `contents` to `path` atomically with mode 0600.
+/// Write `contents` to `path` atomically with mode 0600 using a unique
+/// temporary file opened with `O_CREAT | O_EXCL` (refuses pre-existing files
+/// and symlinks).
 fn write_atomic(path: &Path, contents: &[u8]) -> Result<(), ApplyError> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(dir).map_err(|e| io_err("creating", dir, &e))?;
     let name = path
         .file_name()
         .map_or_else(Default::default, |n| n.to_string_lossy());
-    let tmp = dir.join(format!(".{name}.tmp-{}", std::process::id()));
+    let pid = std::process::id();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let nonce = RandomState::new().hash_one((pid, seq));
+    let tmp = dir.join(format!(".{name}.tmp-{pid}-{seq}-{nonce:016x}"));
+    write_atomic_via_tmp(path, &tmp, contents)
+}
+
+/// Core atomic write helper given an explicit temp path. Separated so tests
+/// can verify `create_new(true)` (`O_CREAT | O_EXCL`) refuses pre-existing
+/// files and symlinks at `tmp`.
+fn write_atomic_via_tmp(path: &Path, tmp: &Path, contents: &[u8]) -> Result<(), ApplyError> {
+    // Open with create_new(true) (O_CREAT | O_EXCL) so we atomically refuse
+    // any pre-existing file or symlink. If open fails, do not unlink `tmp`
+    // because we did not create it.
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(tmp)
+        .map_err(|e| io_err("writing", path, &e))?;
+
     let result = (|| {
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)?;
+        // Enforce 0600 on the open fd before writing secrets so an unusual
+        // umask or path race cannot expose file contents.
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
         f.write_all(contents)?;
         f.sync_all()?;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-        std::fs::rename(&tmp, path)
+        drop(f);
+        std::fs::rename(tmp, path)
     })();
     result.map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
+        let _ = std::fs::remove_file(tmp);
         io_err("writing", path, &e)
     })
 }
 
-fn read_opt(path: &Path) -> Option<Vec<u8>> {
-    std::fs::read(path).ok()
+fn read_existing(path: &Path) -> Result<Option<Vec<u8>>, ApplyError> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(io_err("reading", path, &e)),
+    }
+}
+
+fn remove_managed(path: &Path) -> Result<(), ApplyError> {
+    std::fs::remove_file(path).map_err(|e| io_err("removing", path, &e))
+}
+
+/// Records pre-mutation on-disk contents for files mutated during an apply so
+/// a mid-apply I/O failure can best-effort restore the previous state.
+#[derive(Default)]
+struct Rollback {
+    entries: Vec<(PathBuf, Option<Vec<u8>>)>,
+}
+
+impl Rollback {
+    fn record(&mut self, path: PathBuf, previous: Option<Vec<u8>>) {
+        self.entries.push((path, previous));
+    }
+
+    fn restore(self) {
+        for (path, previous) in self.entries.into_iter().rev() {
+            match previous {
+                Some(bytes) => {
+                    if let Err(e) = write_atomic(&path, &bytes) {
+                        tracing::warn!(error = %e, path = %path.display(), "rollback restore failed");
+                    }
+                }
+                None => match std::fs::remove_file(&path) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => {
+                        tracing::warn!(error = %e, path = %path.display(), "rollback remove failed");
+                    }
+                },
+            }
+        }
+    }
 }
 
 /// Validate and render `text` without touching anything. Returns the
@@ -143,10 +280,17 @@ fn plan(text: &str, paths: &Paths) -> Result<Vec<(&'static str, Option<String>)>
     let config = ferrospot_config::load_toml(text)?;
     let embedded = render::embedded_broker_enabled(&config);
     let password = if embedded {
-        std::fs::read_to_string(&paths.mqtt_internal_pass)
+        let pass = std::fs::read_to_string(&paths.mqtt_internal_pass)
             .map_err(|e| io_err("reading", &paths.mqtt_internal_pass, &e))?
             .trim()
-            .to_owned()
+            .to_owned();
+        if pass.is_empty() {
+            return Err(ApplyError::Io(format!(
+                "reading {}: password file is empty",
+                paths.mqtt_internal_pass.display()
+            )));
+        }
+        pass
     } else {
         String::new()
     };
@@ -170,29 +314,70 @@ fn plan(text: &str, paths: &Paths) -> Result<Vec<(&'static str, Option<String>)>
         .collect())
 }
 
-/// Bring the rendered directory in line with the plan and restart services
-/// whose files changed.
-fn sync_rendered(
+struct PlannedFile {
+    name: &'static str,
+    path: PathBuf,
+    previous: Option<Vec<u8>>,
+    desired: Option<String>,
+}
+
+fn snapshot_rendered(
     desired: Vec<(&'static str, Option<String>)>,
     paths: &Paths,
-    services: &dyn Services,
+) -> Result<Vec<PlannedFile>, ApplyError> {
+    desired
+        .into_iter()
+        .map(|(name, desired)| {
+            let path = paths.rendered_dir.join(name);
+            let previous = read_existing(&path)?;
+            Ok(PlannedFile {
+                name,
+                path,
+                previous,
+                desired,
+            })
+        })
+        .collect()
+}
+
+/// Bring the rendered directory in line with the snapshotted plan, recording
+/// every mutation in `rollback` so mid-apply errors can be reverted.
+fn apply_rendered_with<W, R>(
+    planned: Vec<PlannedFile>,
+    rollback: &mut Rollback,
     report: &mut Report,
-) -> Result<(), ApplyError> {
+    mut write_fn: W,
+    mut remove_fn: R,
+) -> Result<BTreeSet<&'static str>, ApplyError>
+where
+    W: FnMut(&Path, &[u8]) -> Result<(), ApplyError>,
+    R: FnMut(&Path) -> Result<(), ApplyError>,
+{
     let mut to_restart = BTreeSet::new();
-    for (name, want) in desired {
-        let path = paths.rendered_dir.join(name);
-        let have = read_opt(&path);
-        match (have, want) {
+    for file in planned {
+        match (file.previous, file.desired) {
             (Some(have), Some(want)) if have == want.as_bytes() => continue,
-            (_, Some(want)) => write_atomic(&path, want.as_bytes())?,
-            (Some(_), None) => {
-                std::fs::remove_file(&path).map_err(|e| io_err("removing", &path, &e))?;
+            (prev, Some(want)) => {
+                write_fn(&file.path, want.as_bytes())?;
+                rollback.record(file.path, prev);
+            }
+            (Some(prev), None) => {
+                remove_fn(&file.path)?;
+                rollback.record(file.path, Some(prev));
             }
             (None, None) => continue,
         }
-        report.changed.push(name.to_owned());
-        to_restart.insert(name);
+        report.changed.push(file.name.to_owned());
+        to_restart.insert(file.name);
     }
+    Ok(to_restart)
+}
+
+fn restart_services(
+    to_restart: &BTreeSet<&'static str>,
+    services: &dyn Services,
+    report: &mut Report,
+) {
     // Restart in MANAGED order (broker first).
     for (name, service) in MANAGED {
         if to_restart.contains(name) {
@@ -202,19 +387,50 @@ fn sync_rendered(
             }
         }
     }
-    Ok(())
+}
+
+fn apply_with<W, R>(
+    text: &str,
+    paths: &Paths,
+    services: &dyn Services,
+    mut write_fn: W,
+    remove_fn: R,
+) -> Result<Report, ApplyError>
+where
+    W: FnMut(&Path, &[u8]) -> Result<(), ApplyError>,
+    R: FnMut(&Path) -> Result<(), ApplyError>,
+{
+    let desired = plan(text, paths)?;
+    let prev_config = read_existing(&paths.config)?;
+    let planned = snapshot_rendered(desired, paths)?;
+
+    let mut report = Report::default();
+    let mut rollback = Rollback::default();
+
+    let to_restart = (|| {
+        if prev_config.as_deref() != Some(text.as_bytes()) {
+            write_fn(&paths.config, text.as_bytes())?;
+            rollback.record(paths.config.clone(), prev_config);
+            report.config_changed = true;
+        }
+        apply_rendered_with(planned, &mut rollback, &mut report, write_fn, remove_fn)
+    })();
+
+    let to_restart = match to_restart {
+        Ok(set) => set,
+        Err(e) => {
+            rollback.restore();
+            return Err(e);
+        }
+    };
+
+    restart_services(&to_restart, services, &mut report);
+    Ok(report)
 }
 
 /// Apply a new config document: validate, render, write, restart.
 pub fn apply(text: &str, paths: &Paths, services: &dyn Services) -> Result<Report, ApplyError> {
-    let desired = plan(text, paths)?;
-    let mut report = Report::default();
-    if read_opt(&paths.config).as_deref() != Some(text.as_bytes()) {
-        write_atomic(&paths.config, text.as_bytes())?;
-        report.config_changed = true;
-    }
-    sync_rendered(desired, paths, services, &mut report)?;
-    Ok(report)
+    apply_with(text, paths, services, write_atomic, remove_managed)
 }
 
 /// Where the dashboard feed should connect, from the config on disk.
@@ -224,7 +440,8 @@ pub fn broker_target(paths: &Paths) -> Option<crate::feed::BrokerTarget> {
     let config = ferrospot_config::load_toml(&text).ok()?;
     let password = std::fs::read_to_string(&paths.mqtt_internal_pass)
         .ok()
-        .map(|p| p.trim().to_owned());
+        .map(|p| p.trim().to_owned())
+        .filter(|p| !p.is_empty());
     Some(crate::feed::BrokerTarget::from_config(
         &config.mqtt,
         paths.embedded_mqtt_port,
@@ -241,8 +458,26 @@ pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report
         Err(e) => return Err(io_err("reading", &paths.config, &e)),
     };
     let desired = plan(&text, paths)?;
+    let planned = snapshot_rendered(desired, paths)?;
+
     let mut report = Report::default();
-    sync_rendered(desired, paths, services, &mut report)?;
+    let mut rollback = Rollback::default();
+
+    let to_restart = match apply_rendered_with(
+        planned,
+        &mut rollback,
+        &mut report,
+        write_atomic,
+        remove_managed,
+    ) {
+        Ok(set) => set,
+        Err(e) => {
+            rollback.restore();
+            return Err(e);
+        }
+    };
+
+    restart_services(&to_restart, services, &mut report);
     Ok(Some(report))
 }
 
@@ -424,5 +659,303 @@ pub(crate) mod tests {
             std::fs::read_to_string(t.paths.rendered_dir.join("mqtt-mode")).unwrap(),
             "external\n"
         );
+    }
+
+    #[test]
+    fn write_atomic_refuses_symlinks_and_enforces_0600() {
+        use std::os::unix::fs::symlink;
+
+        let t = TempLayout::new("symlink");
+        let dir = t.root.join("atomic");
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // 1. Fresh write creates regular file with mode 0600.
+        let target = dir.join("secret.ini");
+        write_atomic(&target, b"Password=top-secret\n").unwrap();
+        assert_eq!(mode(&target), 0o600);
+        assert_eq!(std::fs::read(&target).unwrap(), b"Password=top-secret\n");
+
+        // 2. Pre-existing symlink at temp path is atomically refused (O_CREAT|O_EXCL)
+        //    and its target is untouched.
+        let victim = dir.join("victim.txt");
+        std::fs::write(&victim, b"do-not-touch").unwrap();
+        let tmp_link = dir.join(".secret.ini.tmp-trap");
+        symlink(&victim, &tmp_link).unwrap();
+        let err = write_atomic_via_tmp(&target, &tmp_link, b"overwrite").unwrap_err();
+        assert!(matches!(err, ApplyError::Io(_)), "expected Io, got {err:?}");
+        assert_eq!(std::fs::read(&victim).unwrap(), b"do-not-touch");
+        assert!(
+            tmp_link
+                .symlink_metadata()
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+
+        // 3. Dangling symlink at temp path is also refused without creating its target.
+        let dangling_target = dir.join("should-not-exist");
+        let dangling_link = dir.join(".secret.ini.tmp-dangling");
+        symlink(&dangling_target, &dangling_link).unwrap();
+        let err = write_atomic_via_tmp(&target, &dangling_link, b"overwrite").unwrap_err();
+        assert!(matches!(err, ApplyError::Io(_)), "expected Io, got {err:?}");
+        assert!(!dangling_target.exists());
+
+        // 4. Symlink at destination path is replaced atomically without modifying its target.
+        let dest_link = dir.join("dest-link.ini");
+        symlink(&victim, &dest_link).unwrap();
+        write_atomic(&dest_link, b"replacement").unwrap();
+        assert!(
+            !dest_link
+                .symlink_metadata()
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(mode(&dest_link), 0o600);
+        assert_eq!(std::fs::read(&dest_link).unwrap(), b"replacement");
+        assert_eq!(std::fs::read(&victim).unwrap(), b"do-not-touch");
+    }
+
+    #[test]
+    fn write_atomic_concurrent_writers_do_not_collide() {
+        let t = TempLayout::new("concurrent");
+        let dir = t.root.join("conc");
+        let target = dir.join("shared.ini");
+        let threads = 12usize;
+        let iters = 20usize;
+        let payloads: Vec<Vec<u8>> = (0..threads)
+            .map(|i| format!("payload-from-thread-{i:02}\n").into_bytes())
+            .collect();
+
+        std::thread::scope(|s| {
+            for payload in &payloads {
+                let target = target.clone();
+                s.spawn(move || {
+                    for _ in 0..iters {
+                        write_atomic(&target, payload).unwrap();
+                    }
+                });
+            }
+        });
+
+        let final_bytes = std::fs::read(&target).unwrap();
+        assert!(
+            payloads.contains(&final_bytes),
+            "unexpected content: {final_bytes:?}"
+        );
+        assert_eq!(mode(&target), 0o600);
+
+        // No temporary files should be left behind.
+        let leftover: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp-"))
+            .collect();
+        assert!(leftover.is_empty(), "leftover temp files: {leftover:?}");
+    }
+
+    #[test]
+    fn empty_or_whitespace_mqtt_internal_pass_is_rejected() {
+        for content in ["", "   ", "\n\t \n"] {
+            let t = TempLayout::new("emptypass");
+            std::fs::write(&t.paths.mqtt_internal_pass, content).unwrap();
+            let svc = Recorder::default();
+            match apply(EXAMPLE, &t.paths, &svc) {
+                Err(ApplyError::Io(msg)) => {
+                    assert!(msg.contains("empty"), "unexpected error: {msg}");
+                }
+                other => panic!("expected ApplyError::Io for {content:?}, got {other:?}"),
+            }
+            assert!(!t.paths.config.exists());
+            assert!(!t.paths.rendered_dir.exists());
+            assert!(svc.restarted.lock().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn s6_restart_passes_double_dash_captures_stderr_and_times_out() {
+        let t = TempLayout::new("s6");
+        let bin_dir = t.root.join("bin");
+        let scan_dir = t.root.join("scan");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(&scan_dir).unwrap();
+
+        // 1. Verify arguments passed include "-r", "--", "<scan_dir>/<service>".
+        let args_out = bin_dir.join("captured-args");
+        let ok_bin = bin_dir.join("fake-s6-ok");
+        std::fs::write(
+            &ok_bin,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"{}\"\n",
+                args_out.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&ok_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let s6_ok = S6 {
+            scan_dir: scan_dir.clone(),
+            svc_bin: ok_bin,
+            timeout: Duration::from_secs(5),
+        };
+        s6_ok.restart("mmdvm-host").unwrap();
+        let captured = std::fs::read_to_string(&args_out).unwrap();
+        let lines: Vec<&str> = captured.lines().collect();
+        let expected_dir = scan_dir.join("mmdvm-host");
+        assert_eq!(lines, ["-r", "--", expected_dir.to_str().unwrap()]);
+
+        // 2. Non-zero exit surfaces stderr.
+        let fail_bin = bin_dir.join("fake-s6-fail");
+        std::fs::write(
+            &fail_bin,
+            "#!/bin/sh\necho 'service not supervised' >&2\nexit 1\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&fail_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let s6_fail = S6 {
+            scan_dir: scan_dir.clone(),
+            svc_bin: fail_bin,
+            timeout: Duration::from_secs(5),
+        };
+        let err = s6_fail.restart("dmrgateway").unwrap_err();
+        assert!(err.contains("service not supervised"), "got: {err}");
+
+        // 3. Hanging subprocess is killed once the timeout elapses.
+        let hang_bin = bin_dir.join("fake-s6-hang");
+        std::fs::write(&hang_bin, "#!/bin/sh\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&hang_bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let s6_hang = S6 {
+            scan_dir,
+            svc_bin: hang_bin,
+            timeout: Duration::from_millis(150),
+        };
+        let started = Instant::now();
+        let err = s6_hang.restart("mosquitto").unwrap_err();
+        let elapsed = started.elapsed();
+        assert!(err.contains("timed out"), "got: {err}");
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "timeout took too long: {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn partial_apply_failure_on_fresh_layout_removes_written_files() {
+        let t = TempLayout::new("rollback-fresh");
+        let svc = Recorder::default();
+        let res = apply_with(
+            EXAMPLE,
+            &t.paths,
+            &svc,
+            |path, bytes| {
+                if path.file_name().and_then(|n| n.to_str()) == Some("DMRGateway.ini") {
+                    return Err(ApplyError::Io("simulated disk full".into()));
+                }
+                write_atomic(path, bytes)
+            },
+            remove_managed,
+        );
+        assert!(matches!(res, Err(ApplyError::Io(_))));
+        assert!(!t.paths.config.exists());
+        assert!(!t.paths.rendered_dir.join("mqtt-mode").exists());
+        assert!(!t.paths.rendered_dir.join("MMDVM-Host.ini").exists());
+        assert!(!t.paths.rendered_dir.join("DMRGateway.ini").exists());
+        assert!(svc.restarted.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn partial_apply_failure_on_update_restores_modified_and_removed_files() {
+        let t = TempLayout::new("rollback-update");
+        apply(EXAMPLE, &t.paths, &Recorder::default()).unwrap();
+        let orig_config = std::fs::read(&t.paths.config).unwrap();
+        let orig_mmdvm = std::fs::read(t.paths.rendered_dir.join("MMDVM-Host.ini")).unwrap();
+        let orig_dmr = std::fs::read(t.paths.rendered_dir.join("DMRGateway.ini")).unwrap();
+        let orig_ysf = std::fs::read(t.paths.rendered_dir.join("YSFGateway.ini")).unwrap();
+
+        // Modified earlier file (config + MMDVM-Host.ini) before failing on DMRGateway.ini.
+        let updated = EXAMPLE
+            .replace("N0CALL", "W1AW")
+            .replace("[ysf]\nenabled = true\n", "[ysf]\nenabled = false\n");
+        let svc = Recorder::default();
+        let res = apply_with(
+            &updated,
+            &t.paths,
+            &svc,
+            |path, bytes| {
+                if path.file_name().and_then(|n| n.to_str()) == Some("DMRGateway.ini") {
+                    return Err(ApplyError::Io("simulated write failure".into()));
+                }
+                write_atomic(path, bytes)
+            },
+            remove_managed,
+        );
+        assert!(matches!(res, Err(ApplyError::Io(_))));
+        assert_eq!(std::fs::read(&t.paths.config).unwrap(), orig_config);
+        assert_eq!(
+            std::fs::read(t.paths.rendered_dir.join("MMDVM-Host.ini")).unwrap(),
+            orig_mmdvm
+        );
+        assert_eq!(
+            std::fs::read(t.paths.rendered_dir.join("DMRGateway.ini")).unwrap(),
+            orig_dmr
+        );
+        assert_eq!(
+            std::fs::read(t.paths.rendered_dir.join("YSFGateway.ini")).unwrap(),
+            orig_ysf
+        );
+        assert_eq!(mode(&t.paths.config), 0o600);
+        assert_eq!(mode(&t.paths.rendered_dir.join("MMDVM-Host.ini")), 0o600);
+        assert!(svc.restarted.lock().unwrap().is_empty());
+
+        // Removal of DMRGateway.ini succeeds before YSFGateway.ini write fails
+        // -> removed DMRGateway.ini is restored by rollback with mode 0600.
+        let disable_dmr_update_ysf = EXAMPLE
+            .replace("[dmr]\nenabled = true\n", "[dmr]\nenabled = false\n")
+            .replace(
+                "[ysf]\nenabled = true\n",
+                "[ysf]\nenabled = true\nstartup = \"FCS00120\"\n",
+            );
+        let svc_after_remove = Recorder::default();
+        let res_after_remove = apply_with(
+            &disable_dmr_update_ysf,
+            &t.paths,
+            &svc_after_remove,
+            |path, bytes| {
+                if path.file_name().and_then(|n| n.to_str()) == Some("YSFGateway.ini") {
+                    return Err(ApplyError::Io("simulated ysf write failure".into()));
+                }
+                write_atomic(path, bytes)
+            },
+            remove_managed,
+        );
+        assert!(matches!(res_after_remove, Err(ApplyError::Io(_))));
+        assert_eq!(std::fs::read(&t.paths.config).unwrap(), orig_config);
+        assert_eq!(
+            std::fs::read(t.paths.rendered_dir.join("MMDVM-Host.ini")).unwrap(),
+            orig_mmdvm
+        );
+        assert_eq!(
+            std::fs::read(t.paths.rendered_dir.join("DMRGateway.ini")).unwrap(),
+            orig_dmr
+        );
+        assert_eq!(mode(&t.paths.rendered_dir.join("DMRGateway.ini")), 0o600);
+        assert_eq!(
+            std::fs::read(t.paths.rendered_dir.join("YSFGateway.ini")).unwrap(),
+            orig_ysf
+        );
+        assert!(svc_after_remove.restarted.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn startup_restarts_cannot_outlast_the_health_wait() {
+        let services = u32::try_from(MANAGED.len()).unwrap();
+        let worst = S6_SVC_STARTUP_TIMEOUT * services;
+        assert!(worst <= Duration::from_secs(15), "worst case {worst:?}");
+
+        let s6 = S6::new(PathBuf::from("/run/service"));
+        assert_eq!(s6.timeout, S6_SVC_TIMEOUT);
+        let startup = s6.clone().with_timeout(S6_SVC_STARTUP_TIMEOUT);
+        assert_eq!(startup.timeout, S6_SVC_STARTUP_TIMEOUT);
+        assert_eq!(startup.scan_dir, s6.scan_dir);
     }
 }
