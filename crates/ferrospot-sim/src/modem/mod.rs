@@ -96,6 +96,19 @@ fn mark_simulated(description: String) -> String {
     }
 }
 
+/// The modem's settings from the command line.
+fn settings(options: &Options) -> Settings {
+    Settings {
+        protocol: options.protocol,
+        description: mark_simulated(options.description.clone()),
+        fault: options.fault,
+        outage: options.silent_after.map(|from| Outage {
+            from,
+            length: options.silent_for,
+        }),
+    }
+}
+
 /// Why a UDP modem on `addr` is reachable by more than the host it is for.
 fn exposure(addr: SocketAddr, peer: Option<Peer>) -> Option<&'static str> {
     if addr.ip().to_canonical().is_loopback() || peer.is_some() {
@@ -105,16 +118,8 @@ fn exposure(addr: SocketAddr, peer: Option<Peer>) -> Option<&'static str> {
 }
 
 /// Run the modem. Only returns if the link fails.
-pub fn run(options: Options) -> anyhow::Result<()> {
-    let device = Device::new(Settings {
-        protocol: options.protocol,
-        description: mark_simulated(options.description),
-        fault: options.fault,
-        outage: options.silent_after.map(|from| Outage {
-            from,
-            length: options.silent_for,
-        }),
-    });
+pub fn run(options: &Options) -> anyhow::Result<()> {
+    let device = Device::new(settings(options));
     if let Some(addr) = options.udp {
         let socket = UdpSocket::bind(addr).with_context(|| format!("binding UDP {addr}"))?;
         if let Some(warning) = exposure(addr, options.peer) {
@@ -187,17 +192,65 @@ mod tests {
         assert_eq!(exposure(addr("0.0.0.0:3334"), peer), None);
     }
 
+    #[derive(Debug, clap::Parser)]
+    struct Cli {
+        #[command(flatten)]
+        options: Options,
+    }
+
+    fn parse(args: &[&str]) -> Result<Options, clap::Error> {
+        use clap::Parser as _;
+        Cli::try_parse_from(std::iter::once("modem").chain(args.iter().copied()))
+            .map(|cli| cli.options)
+    }
+
+    /// The description in the version reply of a modem started with `args`.
+    fn reported_description(args: &[&str]) -> Vec<u8> {
+        let mut device = Device::new(settings(&parse(args).unwrap()));
+        let reply = device
+            .handle(
+                &frame::Frame::new(device::kind::GET_VERSION, []),
+                Duration::ZERO,
+            )
+            .unwrap();
+        // Protocol 1: the version byte, then the description.
+        reply.payload[1..].to_vec()
+    }
+
+    #[test]
+    fn the_command_line_description_reaches_the_version_reply() {
+        assert_eq!(reported_description(&[]), DEFAULT_DESCRIPTION.as_bytes());
+        assert_eq!(
+            reported_description(&["--description", "MMDVM_HS_Hat-v1.6.1 Lights"]),
+            b"MMDVM_HS_Hat-v1.6.1 Lights (sim)"
+        );
+        assert_eq!(
+            reported_description(&["--description", "DVMEGA (sim)"]),
+            b"DVMEGA (sim)"
+        );
+        // Already marked and at the limit: left alone, not grown past it.
+        let full = format!(
+            "{}{SIM_SUFFIX}",
+            "x".repeat(MAX_DESCRIPTION - SIM_SUFFIX.len())
+        );
+        assert_eq!(
+            reported_description(&["--description", &full]),
+            full.as_bytes()
+        );
+        // Too long is refused before anything is appended.
+        let long = "x".repeat(MAX_DESCRIPTION + 1);
+        assert!(parse(&["--description", &long]).is_err());
+        assert!(parse(&["--description", "a\tb"]).is_err());
+    }
+
     #[test]
     fn peer_needs_udp() {
-        use clap::Parser as _;
-        #[derive(Debug, clap::Parser)]
-        struct Cli {
-            #[command(flatten)]
-            options: Options,
-        }
-        assert!(Cli::try_parse_from(["modem", "--peer", "127.0.0.1"]).is_err());
-        let cli =
-            Cli::try_parse_from(["modem", "--udp", "0.0.0.0:3334", "--peer", "192.0.2.7"]).unwrap();
-        assert_eq!(cli.options.peer, "192.0.2.7".parse().ok());
+        assert!(parse(&["--peer", "127.0.0.1"]).is_err());
+        assert!(parse(&["--udp", "127.0.0.1:3334", "--peer", "localhost"]).is_err());
+        let options = parse(&["--udp", "0.0.0.0:3334", "--peer", "192.0.2.7"]).unwrap();
+        assert_eq!(options.peer, "192.0.2.7".parse().ok());
+        assert_eq!(exposure(options.udp.unwrap(), options.peer), None);
+        let options = parse(&["--udp", "0.0.0.0:3334"]).unwrap();
+        assert!(exposure(options.udp.unwrap(), options.peer).is_some());
     }
 }

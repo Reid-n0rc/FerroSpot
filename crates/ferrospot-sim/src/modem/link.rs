@@ -260,12 +260,15 @@ mod tests {
         std::thread::spawn(move || serve_udp(&modem, device(), Some(only)));
 
         let mut buf = [0; 64];
-        stranger.send_to(&GET_VERSION, addr).unwrap();
-        let err = stranger.recv_from(&mut buf).unwrap_err();
-        assert!(
-            matches!(err.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
-            "{err:?}"
-        );
+        // Twice: the first drop is logged at warn, later ones at debug.
+        for _ in 0..2 {
+            stranger.send_to(&GET_VERSION, addr).unwrap();
+            let err = stranger.recv_from(&mut buf).unwrap_err();
+            assert!(
+                matches!(err.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
+                "{err:?}"
+            );
+        }
 
         host.set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
