@@ -18,6 +18,19 @@ use tokio::sync::{broadcast, watch};
 /// Entries kept in the last-heard list.
 pub const LAST_HEARD_MAX: usize = 50;
 
+/// Known FerroSpot services permitted in [`Snapshot::services`].
+const KNOWN_SERVICES: &[&str] = &["mmdvm-host", "dmr-gateway", "ysf-gateway"];
+
+/// Maximum length (in Unicode scalar values) of any ingested string field.
+const MAX_FIELD_LEN: usize = 128;
+
+/// Maximum incoming/outgoing MQTT packet size (aligned with embedded Mosquitto's
+/// `max_packet_size 65536`).
+const MAX_PACKET_SIZE: usize = 64 * 1024;
+
+/// Minimum interval between `warn!` logs for repeated broker connection errors.
+const WARN_INTERVAL: Duration = Duration::from_secs(60);
+
 /// One call, from its start to its end.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Call {
@@ -68,8 +81,33 @@ pub struct Snapshot {
     pub last_heard: VecDeque<Call>,
 }
 
+fn sanitize_str(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_FIELD_LEN)
+        .collect()
+}
+
+fn sanitize_trimmed(s: &str) -> String {
+    let trimmed: String = s
+        .chars()
+        .filter(|c| !c.is_control())
+        .skip_while(|c| c.is_whitespace())
+        .take(MAX_FIELD_LEN)
+        .collect();
+    trimmed.trim_end().to_owned()
+}
+
+fn raw_str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key).and_then(Value::as_str)
+}
+
 fn str_of(v: &Value, key: &str) -> Option<String> {
-    v.get(key).and_then(Value::as_str).map(str::to_owned)
+    raw_str_of(v, key).map(sanitize_str)
+}
+
+fn trimmed_str_of(v: &Value, key: &str) -> Option<String> {
+    raw_str_of(v, key).map(sanitize_trimmed)
 }
 
 fn f64_of(v: &Value, key: &str) -> Option<f64> {
@@ -80,40 +118,72 @@ impl Snapshot {
     /// Fold one `<service>/json` message into the snapshot. Returns whether
     /// anything changed.
     pub fn apply(&mut self, service: &str, payload: &[u8], now: &str) -> bool {
+        if !KNOWN_SERVICES.contains(&service) {
+            return false;
+        }
         let Ok(Value::Object(top)) = serde_json::from_slice::<Value>(payload) else {
             return false;
         };
+        if top.is_empty() {
+            return false;
+        }
         let ts = top
             .values()
             .find_map(|v| str_of(v, "timestamp"))
-            .unwrap_or_else(|| now.to_owned());
-        self.services.insert(service.to_owned(), ts.clone());
+            .unwrap_or_else(|| sanitize_str(now));
+        let mut changed = self.services.get(service).map(String::as_str) != Some(ts.as_str());
+        if changed {
+            self.services.insert(service.to_owned(), ts.clone());
+        }
         for (kind, body) in &top {
             match kind.as_str() {
-                "MMDVM" => {
-                    if let Some(mode) = str_of(body, "mode") {
+                "MMDVM" if service == "mmdvm-host" => {
+                    if let Some(mode) = str_of(body, "mode")
+                        && self.mode.as_deref() != Some(mode.as_str())
+                    {
                         self.mode = Some(mode);
+                        changed = true;
                     }
                 }
-                "Modem" => {
+                "Modem" if service == "mmdvm-host" => {
                     if let Some(open) = body.get("open").and_then(Value::as_bool) {
-                        self.modem_open = Some(open);
-                        self.modem_problem = str_of(body, "problem");
+                        let problem = str_of(body, "problem");
+                        if self.modem_open != Some(open) || self.modem_problem != problem {
+                            self.modem_open = Some(open);
+                            self.modem_problem = problem;
+                            changed = true;
+                        }
                     }
                 }
-                "DMR" => self.dmr(body, &ts),
-                "YSF" => self.ysf(body, &ts),
+                "DMR" if service == "mmdvm-host" => {
+                    if self.dmr(body, &ts) {
+                        changed = true;
+                    }
+                }
+                "YSF" if service == "mmdvm-host" => {
+                    if self.ysf(body, &ts) {
+                        changed = true;
+                    }
+                }
                 // YSFGateway's link actions (schema.json): linking, relinking,
                 // unlinked, failed. There is no separate "linked" event.
-                "link" if service == "ysf-gateway" => match str_of(body, "action").as_deref() {
-                    Some("linking" | "relinking") => self.ysf_link = str_of(body, "reflector"),
-                    Some("unlinked" | "failed") => self.ysf_link = None,
+                "link" if service == "ysf-gateway" => match raw_str_of(body, "action") {
+                    Some("linking" | "relinking") => {
+                        let next = str_of(body, "reflector");
+                        if self.ysf_link != next {
+                            self.ysf_link = next;
+                            changed = true;
+                        }
+                    }
+                    Some("unlinked" | "failed") if self.ysf_link.take().is_some() => {
+                        changed = true;
+                    }
                     _ => {}
                 },
                 _ => {}
             }
         }
-        true
+        changed
     }
 
     fn start(&mut self, call: Call) {
@@ -133,28 +203,30 @@ impl Snapshot {
             .find(|c| c.mode == mode && c.slot == slot && c.state == "start")
     }
 
-    fn finish(&mut self, mode: &str, slot: Option<u8>, body: &Value, action: &str) {
-        if let Some(c) = self.active(mode, slot) {
-            action.clone_into(&mut c.state);
-            c.duration_s = f64_of(body, "duration");
-            c.ber_pct = f64_of(body, "ber");
-            c.loss_pct = f64_of(body, "loss");
-            c.rssi_dbm = body
-                .get("rssi")
-                .and_then(|r| r.get("ave"))
-                .and_then(Value::as_i64);
-        }
+    fn finish(&mut self, mode: &str, slot: Option<u8>, body: &Value, action: &str) -> bool {
+        let Some(c) = self.active(mode, slot) else {
+            return false;
+        };
+        action.clone_into(&mut c.state);
+        c.duration_s = f64_of(body, "duration");
+        c.ber_pct = f64_of(body, "ber");
+        c.loss_pct = f64_of(body, "loss");
+        c.rssi_dbm = body
+            .get("rssi")
+            .and_then(|r| r.get("ave"))
+            .and_then(Value::as_i64);
+        true
     }
 
-    fn dmr(&mut self, body: &Value, ts: &str) {
+    fn dmr(&mut self, body: &Value, ts: &str) -> bool {
         let slot = body
             .get("slot")
             .and_then(Value::as_u64)
             .and_then(|s| u8::try_from(s).ok());
-        let Some(action) = str_of(body, "action") else {
-            return;
+        let Some(action) = raw_str_of(body, "action") else {
+            return false;
         };
-        match action.as_str() {
+        match action {
             "start" | "late_entry" => {
                 let src = body.get("src_id").and_then(Value::as_u64);
                 let info = str_of(body, "src_info").filter(|s| !s.trim().is_empty());
@@ -162,7 +234,7 @@ impl Snapshot {
                     .get("dst_id")
                     .and_then(Value::as_u64)
                     .unwrap_or_default();
-                let group = str_of(body, "group").as_deref() == Some("yes");
+                let group = raw_str_of(body, "group") == Some("yes");
                 self.start(Call {
                     mode: "DMR".into(),
                     source: str_of(body, "source").unwrap_or_default(),
@@ -181,33 +253,31 @@ impl Snapshot {
                     rssi_dbm: None,
                     state: "start".into(),
                 });
+                true
             }
-            "end" | "lost" | "timeout" | "rejected" => self.finish("DMR", slot, body, &action),
-            _ => {}
+            "end" | "lost" | "timeout" | "rejected" => self.finish("DMR", slot, body, action),
+            _ => false,
         }
     }
 
-    fn ysf(&mut self, body: &Value, ts: &str) {
-        let Some(action) = str_of(body, "action") else {
-            return;
+    fn ysf(&mut self, body: &Value, ts: &str) -> bool {
+        let Some(action) = raw_str_of(body, "action") else {
+            return false;
         };
-        match action.as_str() {
+        match action {
             "start" | "late_entry" => {
                 let dgid = body
                     .get("dg-id")
                     .and_then(Value::as_u64)
                     .unwrap_or_default();
-                let reflector = str_of(body, "reflector").filter(|r| !r.trim().is_empty());
+                let reflector = trimmed_str_of(body, "reflector").filter(|r| !r.is_empty());
                 self.start(Call {
                     mode: "YSF".into(),
                     source: str_of(body, "source").unwrap_or_default(),
                     slot: None,
-                    from: str_of(body, "src_callsign")
-                        .unwrap_or_default()
-                        .trim()
-                        .to_owned(),
+                    from: trimmed_str_of(body, "src_callsign").unwrap_or_default(),
                     from_id: None,
-                    to: reflector.map_or_else(|| format!("DG-ID {dgid}"), |r| r.trim().to_owned()),
+                    to: reflector.unwrap_or_else(|| format!("DG-ID {dgid}")),
                     started: ts.to_owned(),
                     duration_s: None,
                     ber_pct: None,
@@ -215,9 +285,10 @@ impl Snapshot {
                     rssi_dbm: None,
                     state: "start".into(),
                 });
+                true
             }
-            "end" | "lost" | "timeout" | "rejected" => self.finish("YSF", None, body, &action),
-            _ => {}
+            "end" | "lost" | "timeout" | "rejected" => self.finish("YSF", None, body, action),
+            _ => false,
         }
     }
 }
@@ -258,7 +329,7 @@ impl Feed {
 }
 
 /// How to reach the broker, derived from the config.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct BrokerTarget {
     pub host: String,
     pub port: u16,
@@ -268,6 +339,22 @@ pub struct BrokerTarget {
     /// MMDVM-Host has remote commands enabled (embedded broker only, see
     /// decision 11), so the feed may ask it for the modem info.
     pub remote_commands: bool,
+}
+
+impl std::fmt::Debug for BrokerTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let credentials = self
+            .credentials
+            .as_ref()
+            .map(|(user, _)| (user.as_str(), "<redacted>"));
+        f.debug_struct("BrokerTarget")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("credentials", &credentials)
+            .field("prefix", &self.prefix)
+            .field("remote_commands", &self.remote_commands)
+            .finish()
+    }
 }
 
 impl BrokerTarget {
@@ -312,10 +399,46 @@ impl BrokerTarget {
     }
 }
 
+fn random_bytes_8() -> [u8; 8] {
+    use std::hash::{BuildHasher as _, Hasher as _, RandomState};
+    #[cfg(unix)]
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        use std::io::Read as _;
+        let mut buf = [0u8; 8];
+        if f.read_exact(&mut buf).is_ok() {
+            return buf;
+        }
+    }
+    // Fallback when /dev/urandom is unavailable: OS-seeded RandomState.
+    RandomState::new().build_hasher().finish().to_ne_bytes()
+}
+
+/// Generate a unique MQTT client ID with 64 bits of random hex suffix.
+fn client_id() -> String {
+    use std::fmt::Write as _;
+    let bytes = random_bytes_8();
+    let mut id = String::with_capacity("ferrospot-feed-".len() + 16);
+    id.push_str("ferrospot-feed-");
+    for b in bytes {
+        let _ = write!(id, "{b:02x}");
+    }
+    id
+}
+
+fn mqtt_options(target: &BrokerTarget) -> rumqttc::MqttOptions {
+    let mut opts = rumqttc::MqttOptions::new(client_id(), target.host.clone(), target.port);
+    opts.set_keep_alive(Duration::from_secs(30));
+    opts.set_max_packet_size(MAX_PACKET_SIZE, MAX_PACKET_SIZE);
+    if let Some((user, pass)) = &target.credentials {
+        opts.set_credentials(user, pass);
+    }
+    opts
+}
+
 /// Run the feed forever. Reconnects with backoff; switches broker when
 /// `target` changes (after a config apply).
 pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarget>>) {
-    use rumqttc::{AsyncClient, Event, MqttOptions, Packet, QoS};
+    use rumqttc::{AsyncClient, Event, Packet, QoS};
     loop {
         let Some(t) = target.borrow_and_update().clone() else {
             feed.update(|s| std::mem::replace(&mut s.connected, false));
@@ -324,18 +447,10 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
             }
             continue;
         };
-        let mut opts = MqttOptions::new(
-            format!("ferrospot-feed-{}", std::process::id()),
-            t.host.clone(),
-            t.port,
-        );
-        opts.set_keep_alive(Duration::from_secs(30));
-        if let Some((user, pass)) = &t.credentials {
-            opts.set_credentials(user, pass);
-        }
-        let (client, mut events) = AsyncClient::new(opts, 32);
+        let (client, mut events) = AsyncClient::new(mqtt_options(&t), 32);
         let topic = format!("{}+/json", t.prefix);
         let mut backoff = Duration::from_secs(1);
+        let mut last_warn: Option<tokio::time::Instant> = None;
         loop {
             tokio::select! {
                 changed = target.changed() => {
@@ -348,6 +463,7 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                 ev = events.poll() => match ev {
                     Ok(Event::Incoming(Packet::ConnAck(_))) => {
                         backoff = Duration::from_secs(1);
+                        last_warn = None;
                         if let Err(e) = client.subscribe(&topic, QoS::AtMostOnce).await {
                             tracing::warn!(error = %e, "feed: subscribe failed");
                         }
@@ -368,7 +484,7 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                         feed.update(|s| !std::mem::replace(&mut s.connected, true));
                     }
                     Ok(Event::Incoming(Packet::Publish(p))) => {
-                        if p.topic == t.response_topic() {
+                        if t.remote_commands && p.topic == t.response_topic() {
                             if let Some(modem) = modem_reply(&p.payload) {
                                 let now = now_rfc3339();
                                 feed.update(|s| s.apply("mmdvm-host", &modem, &now));
@@ -380,9 +496,23 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                     }
                     Ok(_) => {}
                     Err(e) => {
-                        tracing::debug!(error = %e, "feed: connection error");
+                        if last_warn.is_none_or(|prev| prev.elapsed() >= WARN_INTERVAL) {
+                            tracing::warn!(host = %t.host, port = t.port, error = %e, "feed: broker connection error");
+                            last_warn = Some(tokio::time::Instant::now());
+                        } else {
+                            tracing::debug!(host = %t.host, port = t.port, error = %e, "feed: broker connection error");
+                        }
                         feed.update(|s| std::mem::replace(&mut s.connected, false));
-                        tokio::time::sleep(backoff).await;
+                        tokio::select! {
+                            changed = target.changed() => {
+                                let _ = client.disconnect().await;
+                                if changed.is_err() {
+                                    return;
+                                }
+                                break;
+                            }
+                            () = tokio::time::sleep(backoff) => {}
+                        }
                         backoff = (backoff * 2).min(Duration::from_secs(30));
                     }
                 }
@@ -563,5 +693,171 @@ mod tests {
         assert_eq!(emb.port, 18831);
         assert_eq!(emb.service_of("ysf-gateway/json"), Some("ysf-gateway"));
         assert_eq!(emb.credentials.unwrap().0, "fsp-internal");
+    }
+
+    #[test]
+    fn unknown_services_are_rejected() {
+        let mut s = Snapshot::default();
+        assert!(!s.apply(
+            "rogue-sensor",
+            br#"{"MMDVM":{"mode":"DMR","timestamp":"t1"}}"#,
+            "now"
+        ));
+        assert!(!s.apply("homeassistant", DMR_START.as_bytes(), "now"));
+        assert!(s.services.is_empty());
+        assert_eq!(s.mode, None);
+        assert!(s.last_heard.is_empty());
+    }
+
+    #[test]
+    fn service_origin_is_enforced() {
+        let mut s = Snapshot::default();
+        // Non-mmdvm-host services cannot spoof MMDVM, Modem, DMR, or YSF events.
+        s.apply(
+            "ysf-gateway",
+            br#"{"Modem":{"open":false,"problem":"spoofed","timestamp":"t1"}}"#,
+            "now",
+        );
+        s.apply("ysf-gateway", DMR_START.as_bytes(), "now");
+        s.apply(
+            "dmr-gateway",
+            br#"{"MMDVM":{"mode":"SPOOF","timestamp":"t2"}}"#,
+            "now",
+        );
+        s.apply(
+            "dmr-gateway",
+            br#"{"YSF":{"timestamp":"t3","src_callsign":"N0CALL","source":"rf","action":"start","dg-id":0}}"#,
+            "now",
+        );
+        // Non-ysf-gateway services cannot spoof YSF link state.
+        s.apply(
+            "mmdvm-host",
+            br#"{"link":{"action":"linking","reflector":"SPOOF","timestamp":"t4"}}"#,
+            "now",
+        );
+
+        assert_eq!(s.modem_open, None);
+        assert_eq!(s.modem_problem, None);
+        assert_eq!(s.mode, None);
+        assert_eq!(s.ysf_link, None);
+        assert!(s.last_heard.is_empty());
+
+        // Legitimate origins are still accepted.
+        assert!(s.apply(
+            "mmdvm-host",
+            br#"{"Modem":{"open":true,"timestamp":"t5"}}"#,
+            "now"
+        ));
+        assert_eq!(s.modem_open, Some(true));
+        assert!(s.apply("mmdvm-host", DMR_START.as_bytes(), "now"));
+        assert_eq!(s.last_heard.len(), 1);
+    }
+
+    #[test]
+    fn strings_are_clamped_and_control_chars_stripped() {
+        let long = "A".repeat(MAX_FIELD_LEN + 40);
+        let dirty = format!("ab\x00\x07\x1b\n\rcd{long}");
+        let expected_prefix = "abcd";
+        let expected_len = MAX_FIELD_LEN;
+
+        let mut s = Snapshot::default();
+        let mmdvm = serde_json::json!({
+            "MMDVM": { "mode": dirty, "timestamp": dirty }
+        });
+        assert!(s.apply("mmdvm-host", &serde_json::to_vec(&mmdvm).unwrap(), "now"));
+        let mode = s.mode.as_deref().unwrap();
+        assert_eq!(mode.chars().count(), expected_len);
+        assert!(mode.starts_with(expected_prefix));
+        assert!(!mode.chars().any(char::is_control));
+
+        let ts = &s.services["mmdvm-host"];
+        assert_eq!(ts.chars().count(), expected_len);
+        assert!(!ts.chars().any(char::is_control));
+
+        let modem = serde_json::json!({
+            "Modem": { "open": false, "problem": dirty, "timestamp": "t2" }
+        });
+        assert!(s.apply("mmdvm-host", &serde_json::to_vec(&modem).unwrap(), "now"));
+        let problem = s.modem_problem.as_deref().unwrap();
+        assert_eq!(problem.chars().count(), expected_len);
+        assert!(!problem.chars().any(char::is_control));
+
+        let link = serde_json::json!({
+            "link": { "action": "linking", "reflector": dirty, "timestamp": "t3" }
+        });
+        assert!(s.apply("ysf-gateway", &serde_json::to_vec(&link).unwrap(), "now"));
+        let ysf_link = s.ysf_link.as_deref().unwrap();
+        assert_eq!(ysf_link.chars().count(), expected_len);
+        assert!(!ysf_link.chars().any(char::is_control));
+
+        let ysf_call = serde_json::json!({
+            "YSF": {
+                "timestamp": format!("\x1b[31m{long}"),
+                "source": format!("rf\x00\n{long}"),
+                "src_callsign": format!("  \x07N0CALL\n{long}  "),
+                "reflector": format!("  \x1bFCS\r{long}  "),
+                "action": "start",
+                "dg-id": 0
+            }
+        });
+        assert!(s.apply("mmdvm-host", &serde_json::to_vec(&ysf_call).unwrap(), "now"));
+        let call = &s.last_heard[0];
+        for field in [&call.source, &call.from, &call.to, &call.started] {
+            assert_eq!(field.chars().count(), expected_len);
+            assert!(!field.chars().any(char::is_control));
+        }
+        assert!(call.from.starts_with("N0CALL"));
+        assert!(call.to.starts_with("FCS"));
+    }
+
+    #[test]
+    fn noop_payloads_return_false() {
+        let mut s = Snapshot::default();
+        assert!(!s.apply("mmdvm-host", b"{}", "t1"));
+        assert!(!s.apply("mmdvm-host", b"{}", "t2"));
+        assert!(s.services.is_empty());
+
+        let msg = br#"{"MMDVM":{"mode":"idle","timestamp":"t1"}}"#;
+        assert!(s.apply("mmdvm-host", msg, "now"));
+        // Exact duplicate does not trigger an SSE broadcast.
+        assert!(!s.apply("mmdvm-host", msg, "now2"));
+    }
+
+    #[test]
+    fn broker_target_debug_redacts_password() {
+        let secret = "super-secret-mqtt-pass-9876";
+        let target = BrokerTarget::from_config(&Mqtt::Embedded, 1883, Some(secret.into()));
+        let dbg = format!("{target:?}");
+        assert!(!dbg.contains(secret), "password leaked in Debug: {dbg}");
+        assert!(dbg.contains("<redacted>"));
+        assert!(dbg.contains("fsp-internal"));
+
+        let anon = BrokerTarget::from_config(&Mqtt::Embedded, 1883, None);
+        let anon_dbg = format!("{anon:?}");
+        assert!(anon_dbg.contains("credentials: None"));
+    }
+
+    #[test]
+    fn client_id_has_random_16_hex_suffix() {
+        let a = client_id();
+        let b = client_id();
+        assert_ne!(a, b);
+        for id in [&a, &b] {
+            let suffix = id.strip_prefix("ferrospot-feed-").unwrap();
+            assert_eq!(suffix.len(), 16);
+            assert!(
+                suffix
+                    .bytes()
+                    .all(|ch| matches!(ch, b'0'..=b'9' | b'a'..=b'f')),
+                "expected lowercase hex suffix, got {suffix}"
+            );
+        }
+    }
+
+    #[test]
+    fn mqtt_options_align_max_packet_size() {
+        let target = BrokerTarget::from_config(&Mqtt::Embedded, 1883, None);
+        let opts = mqtt_options(&target);
+        assert_eq!(opts.max_packet_size(), MAX_PACKET_SIZE);
     }
 }
