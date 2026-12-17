@@ -14,9 +14,28 @@ host.
    `cmdline.txt`, or use `raspi-config` → Interface → Serial: login shell *no*,
    hardware *yes*).
 3. Reboot, then check `/dev/ttyAMA0` exists and is owned by group `dialout`.
-4. Install rootless Podman (or rootless Docker) and run the container as a
-   normal user who is in `dialout` (and `gpio` for the future firmware tool).
-5. Start it with `compose.example.yaml`.
+4. Install rootless Podman (or rootless Docker) and create a dedicated
+   unprivileged host user (for example `ferrospot`) whose **only**
+   supplementary group is `dialout` (do not add `sudo`, `adm`, `docker`, or
+   `wheel`, and defer `gpio` access to the explicit opt-in firmware flashing
+   mode rather than granting it to the always-on runtime user):
+   ```sh
+   sudo useradd --create-home --groups dialout --shell /bin/bash ferrospot
+   ```
+5. As that user, prepare the persistent directories with restrictive
+   permissions before starting the container (and protect the config file once
+   created, since it may contain network credentials or API keys):
+   ```sh
+   mkdir -m 0700 config data backup
+   # After creating config/ferrospot.toml:
+   chmod 0600 config/ferrospot.toml
+   ```
+6. Check the numeric GID of `dialout` on the host (`getent group dialout`) and
+   confirm it matches `group_add` in `compose.example.yaml` (Debian / Raspberry
+   Pi OS defaults to `20`). If you use Podman's `keep-groups` instead, only run
+   it as the dedicated `ferrospot` account above—never as an interactive user
+   with administrative groups.
+7. Start the appliance with `compose.example.yaml`.
 
 ## Later phases
 

@@ -22,6 +22,11 @@ fail() {
 # Host networking, as in production, on non-default ports so a broker or API
 # already running on the test machine can't collide with the container's.
 "$engine" run -d --name "$name" --network host \
+	--cap-drop=ALL \
+	--security-opt=no-new-privileges:true \
+	--read-only \
+	--tmpfs /run:rw,exec,nosuid,nodev,uid=1000,gid=1000,size=64m \
+	--tmpfs /tmp:rw,noexec,nosuid,nodev,uid=1000,gid=1000,size=64m \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
 	"$image" >/dev/null
 
@@ -43,6 +48,10 @@ echo "ok: web UI"
 uid=$("$engine" exec "$name" id -u)
 [ "$uid" != "0" ] || fail "container runs as root"
 echo "ok: non-root (uid ${uid})"
+
+suid=$("$engine" exec "$name" sh -c 'find / -xdev -perm /6000 2>/dev/null || true')
+[ -z "$suid" ] || fail "unexpected SUID/SGID entries in runtime image: ${suid}"
+echo "ok: no SUID/SGID entries"
 
 sleep 3 # let a crash-looping service show itself
 for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway; do
@@ -69,6 +78,11 @@ echo "ok: clean stop"
 # the live status API through the embedded broker and the feed.
 "$engine" rm -f "$name" >/dev/null 2>&1 || true
 "$engine" run -d --name "$name" --network host \
+	--cap-drop=ALL \
+	--security-opt=no-new-privileges:true \
+	--read-only \
+	--tmpfs /run:rw,exec,nosuid,nodev,uid=1000,gid=1000,size=64m \
+	--tmpfs /tmp:rw,noexec,nosuid,nodev,uid=1000,gid=1000,size=64m \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
 	-e FSP_SIMULATOR=1 -e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml \
 	"$image" >/dev/null
