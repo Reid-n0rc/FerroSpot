@@ -308,6 +308,10 @@ jobs:
         with:
           image: ferrospot:scan
           fail-build: false
+          # Same policy as above, so this run doesn't warn about findings the
+          # gate ignores.
+          severity-cutoff: high
+          only-fixed: true
           output-format: cyclonedx-json
           output-file: grype.cdx.json
       - name: Check that the scan sees the Rust crates
@@ -323,6 +327,7 @@ jobs:
             cat cargo-crates.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "Grype lists ${count} Rust crates"
           if [ "$status" -ne 0 ]; then
             echo "::error::Grype does not list the Rust crates; are the binaries built with cargo-auditable?"
           fi
