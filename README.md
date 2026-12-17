@@ -43,6 +43,32 @@ Current UI, captured from the image with the example config
 
 <img src="img/screenshots/dashboard-desktop.png" alt="Dashboard, desktop" width="480">
 
+## Simulator
+
+No radio needed for UI work or tests. Run the image with the simulator on and the
+null-modem example config:
+
+```sh
+podman run -d --network host -e FSP_SIMULATOR=1 \
+  -e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml \
+  -e FSP_LISTEN=127.0.0.1:8080 ghcr.io/gx1400/ferrospot:main
+```
+
+`ferrospot-sim` (decision 8, layer 1) then publishes realistic DMR and YSF traffic
+(calls, modem state, RSSI/BER, YSF reflector link) on the embedded broker, and
+the dashboard's live feed picks it up. The same tool replays and validates captures:
+
+```sh
+ferrospot-sim generate --seed 7 --seconds 600 scenario.jsonl
+ferrospot-sim replay --password-file /data/secrets/mqtt-internal.pass capture.jsonl
+ferrospot-sim check capture.jsonl \
+  --schema mmdvm-host=upstream/MMDVMHost/schema.json \
+  --schema ysf-gateway=upstream/YSFClients/YSFGateway/schema.json
+```
+
+Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`.
+Recordings from real hardware use the same format and double as test fixtures.
+
 ## MQTT
 
 Status and logs flow over MQTT. Topics are `<service>/<topic>`, e.g.

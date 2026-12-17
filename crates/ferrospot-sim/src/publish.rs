@@ -1,0 +1,171 @@
+//! Publish capture records to an MQTT broker in real time.
+
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use rumqttc::{AsyncClient, MqttOptions, QoS};
+use serde_json::Value;
+
+use crate::capture::{Event, Record};
+
+/// Where and how to publish.
+#[derive(Clone)]
+pub struct Target {
+    pub host: String,
+    pub port: u16,
+    pub credentials: Option<(String, String)>,
+    /// Topic prefix without the trailing `/` (empty for none).
+    pub prefix: String,
+    /// Playback speed (2.0 = twice as fast).
+    pub speed: f64,
+}
+
+impl std::fmt::Debug for Target {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Target")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("user", &self.credentials.as_ref().map(|c| &c.0))
+            .field("prefix", &self.prefix)
+            .field("speed", &self.speed)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Full topic for a capture topic.
+#[must_use]
+pub fn full_topic(prefix: &str, topic: &str) -> String {
+    if prefix.is_empty() {
+        topic.to_owned()
+    } else {
+        format!("{prefix}/{topic}")
+    }
+}
+
+/// Replace every message-level `timestamp` with `now`, as the real service
+/// would have stamped it at publish time.
+pub fn restamp(payload: &mut Value, now: &str) {
+    if let Some(obj) = payload.as_object_mut() {
+        for body in obj.values_mut() {
+            if let Some(ts) = body.get_mut("timestamp") {
+                *ts = Value::String(now.to_owned());
+            }
+        }
+    }
+}
+
+/// YSFGateway/DMRGateway publish link state retained (`WriteJSON(.., true)`).
+fn retained(payload: &Value) -> bool {
+    payload.get("link").is_some()
+}
+
+/// `YYYY-MM-DDTHH:MM:SS.mmmZ`, the format of MMDVM-Host's `createTimestamp`.
+#[must_use]
+pub fn timestamp(t: SystemTime) -> String {
+    let d = t.duration_since(UNIX_EPOCH).unwrap_or_default();
+    let secs = d.as_secs();
+    let (days, rem) = (secs / 86_400, secs % 86_400);
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = i64::try_from(days).unwrap_or(0) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        rem / 3600,
+        (rem / 60) % 60,
+        rem % 60,
+        d.subsec_millis()
+    )
+}
+
+/// Publish `records` (any iterator, possibly endless) in real time.
+pub async fn run(target: &Target, records: impl Iterator<Item = Record>) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        target.speed.is_finite() && target.speed > 0.0,
+        "speed must be > 0"
+    );
+    let mut opts = MqttOptions::new(
+        format!("ferrospot-sim-{}", std::process::id()),
+        target.host.clone(),
+        target.port,
+    );
+    opts.set_keep_alive(Duration::from_secs(30));
+    if let Some((user, pass)) = &target.credentials {
+        opts.set_credentials(user, pass);
+    }
+    let (client, mut events) = AsyncClient::new(opts, 256);
+    // The event loop must be polled for anything to be sent; it reconnects
+    // on its own after errors.
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = events.poll().await {
+                tracing::warn!(error = %e, "mqtt connection error; retrying");
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        }
+    });
+
+    let start = Instant::now();
+    let mut sent = 0_u64;
+    for rec in records {
+        let due = start + Duration::from_secs_f64(rec.t / target.speed);
+        tokio::time::sleep_until(due.into()).await;
+        match rec.event {
+            Event::Mqtt { topic, mut payload } => {
+                restamp(&mut payload, &timestamp(SystemTime::now()));
+                let retain = retained(&payload);
+                client
+                    .publish(
+                        full_topic(&target.prefix, &topic),
+                        QoS::AtLeastOnce,
+                        retain,
+                        serde_json::to_vec(&payload)?,
+                    )
+                    .await?;
+            }
+        }
+        sent += 1;
+        if sent.is_multiple_of(100) {
+            tracing::info!(sent, "published");
+        }
+    }
+    // Let the last messages go out before the client is dropped.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    client.disconnect().await.ok();
+    tracing::info!(sent, "done");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn timestamps_match_mmdvm_format() {
+        assert_eq!(timestamp(UNIX_EPOCH), "1970-01-01T00:00:00.000Z");
+        let t = UNIX_EPOCH + Duration::from_millis(1_797_430_728_123);
+        assert_eq!(timestamp(t), "2026-12-16T14:18:48.123Z");
+        let leap = UNIX_EPOCH + Duration::from_hours(264_384); // 2000-02-29
+        assert_eq!(timestamp(leap), "2000-02-29T00:00:00.000Z");
+    }
+
+    #[test]
+    fn restamps_and_prefixes() {
+        let mut p = json!({"DMR": {"timestamp": "old", "slot": 2}});
+        restamp(&mut p, "new");
+        assert_eq!(p["DMR"]["timestamp"], "new");
+        assert_eq!(full_topic("", "mmdvm-host/json"), "mmdvm-host/json");
+        assert_eq!(
+            full_topic("fsp/N0CALL", "mmdvm-host/json"),
+            "fsp/N0CALL/mmdvm-host/json"
+        );
+        assert!(retained(&json!({"link": {}})));
+        assert!(!retained(&json!({"DMR": {}})));
+    }
+}

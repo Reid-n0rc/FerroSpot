@@ -103,9 +103,11 @@ impl Snapshot {
                 }
                 "DMR" => self.dmr(body, &ts),
                 "YSF" => self.ysf(body, &ts),
+                // YSFGateway's link actions (schema.json): linking, relinking,
+                // unlinked, failed. There is no separate "linked" event.
                 "link" if service == "ysf-gateway" => match str_of(body, "action").as_deref() {
-                    Some("linked" | "linking") => self.ysf_link = str_of(body, "reflector"),
-                    Some("unlinked") => self.ysf_link = None,
+                    Some("linking" | "relinking") => self.ysf_link = str_of(body, "reflector"),
+                    Some("unlinked" | "failed") => self.ysf_link = None,
                     _ => {}
                 },
                 _ => {}
@@ -432,6 +434,18 @@ mod tests {
         assert_eq!(s.last_heard[0].from, "N0CALL");
         assert_eq!(s.last_heard[0].to, "DG-ID 0");
         assert_eq!(s.ysf_link.as_deref(), Some("FCS00120"));
+        s.apply(
+            "ysf-gateway",
+            br#"{"link":{"action":"failed","reflector":"FCS00120","timestamp":"t4"}}"#,
+            "now",
+        );
+        assert_eq!(s.ysf_link, None, "a failed link is not shown as linked");
+        s.apply(
+            "ysf-gateway",
+            br#"{"link":{"action":"relinking","protocol":"fcs","reflector":"FCS00290","timestamp":"t5"}}"#,
+            "now",
+        );
+        assert_eq!(s.ysf_link.as_deref(), Some("FCS00290"));
     }
 
     #[test]

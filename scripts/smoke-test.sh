@@ -54,7 +54,7 @@ for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway; do
 done
 echo "ok: s6 services up and stable"
 
-for bin in MMDVM-Host DMRGateway YSFGateway ferrospot mosquitto; do
+for bin in MMDVM-Host DMRGateway YSFGateway ferrospot ferrospot-sim mosquitto; do
 	"$engine" exec "$name" sh -c "command -v ${bin}" >/dev/null || fail "missing ${bin}"
 done
 echo "ok: binaries present"
@@ -64,4 +64,21 @@ ENGINE=$engine sh "$(dirname "$0")/mqtt-acl-test.sh" "$name" "${MQTT_PORT:-18830
 
 "$engine" stop -t 20 "$name" >/dev/null || fail "container did not stop cleanly"
 echo "ok: clean stop"
+
+# Simulator: null-modem config + FSP_SIMULATOR=1. Simulated calls must reach
+# the live status API through the embedded broker and the feed.
+"$engine" rm -f "$name" >/dev/null 2>&1 || true
+"$engine" run -d --name "$name" --network host \
+	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
+	-e FSP_SIMULATOR=1 -e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml \
+	"$image" >/dev/null
+i=0
+until curl -fsS "http://127.0.0.1:${port}/api/v1/status" 2>/dev/null |
+	grep -q '"last_heard":\[{'; do
+	i=$((i + 1))
+	[ "$i" -lt 45 ] || fail "no simulated calls in /api/v1/status after 45 s"
+	sleep 1
+done
+echo "ok: simulated traffic reaches the live status feed"
+"$engine" stop -t 20 "$name" >/dev/null || fail "simulator container did not stop cleanly"
 echo "SMOKE TEST PASSED"
