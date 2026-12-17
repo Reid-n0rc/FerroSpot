@@ -192,3 +192,9 @@ pinned G4KLX submodules.
 FerroSpot is licensed under the GNU General Public License v3.0 or later
 (`LICENSE`). The image also contains the G4KLX programs, licensed GPL-2.0-or-later;
 their exact source is the commit pinned under `upstream/`.
+
+Reflector data in the image (`/usr/share/ferrospot/hostfiles/`) is provided by
+[DVRef](https://dvref.com/) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reformatted by
+FerroSpot (see `ATTRIBUTION.txt` there). Use of DVRef's API is subject to its
+[acceptable use policy](https://dvref.com/aup/).

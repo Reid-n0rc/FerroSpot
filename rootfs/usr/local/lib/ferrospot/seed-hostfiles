@@ -1,0 +1,26 @@
+#!/bin/sh
+# Copy the host-file snapshot bundled in the image into /data/hostfiles when
+# /data has none, or an older one (decision 12). The updater (#11) refreshes
+# /data/hostfiles from DVRef afterwards; a newer copy there is never replaced.
+set -eu
+src=/usr/share/ferrospot/hostfiles
+dst=/data/hostfiles
+
+if [ ! -f "$src/GENERATED_AT" ]; then
+	echo "seed-hostfiles: no snapshot bundled in this image"
+	exit 0
+fi
+new=$(cat "$src/GENERATED_AT")
+old=$(cat "$dst/GENERATED_AT" 2>/dev/null || true)
+# RFC 3339 UTC timestamps compare correctly as strings.
+if [ -n "$old" ] && ! expr "$new" \> "$old" >/dev/null; then
+	echo "seed-hostfiles: /data has snapshot $old, bundled is $new; keeping /data"
+	exit 0
+fi
+mkdir -p "$dst"
+for f in reflectors.json YSFHosts.json ATTRIBUTION.txt GENERATED_AT; do
+	[ -f "$src/$f" ] || continue
+	cp "$src/$f" "$dst/.$f.tmp"
+	mv "$dst/.$f.tmp" "$dst/$f"
+done
+echo "seed-hostfiles: installed bundled snapshot $new${old:+ (was $old)}"

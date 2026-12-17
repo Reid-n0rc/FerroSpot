@@ -99,6 +99,8 @@ COPY --from=rust /out/ /
 COPY rootfs/ /
 # Example configs (simulator.toml = null modem, for FSP_SIMULATOR=1).
 COPY examples/ /usr/share/ferrospot/examples/
+# DVRef host-file snapshot (filled by the image workflow; may be just README).
+COPY hostfiles/ /usr/share/ferrospot/hostfiles/
 # s6-overlay as non-root needs to own /run.
 RUN chown -R ferrospot:ferrospot /run
 
