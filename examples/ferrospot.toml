@@ -48,3 +48,17 @@ enabled = true
 # username = "hotspot"
 # password = "change-me"
 # topic_prefix = "ferrospot/N0CALL"
+
+# HTTPS for the web UI and API (off by default; usually switched on from the
+# UI). HTTP keeps serving unless redirect_http = true. See README "HTTPS".
+# [web.https]
+# mode = "self_signed"          # off, self_signed, files or acme
+# port = 8443
+# redirect_http = false
+# extra_names = ["hotspot.lan"] # more names for the self-signed certificate
+# cert_file = "/config/tls/cert.pem"   # mode = "files"
+# key_file = "/config/tls/key.pem"
+# [web.https.acme]              # mode = "acme" (Let's Encrypt)
+# domains = ["hotspot.example.org"]
+# accept_terms = true
+# challenge = "http-01"         # or "dns-01" with [web.https.acme.dns]

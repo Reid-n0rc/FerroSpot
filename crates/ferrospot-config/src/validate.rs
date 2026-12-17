@@ -4,7 +4,9 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::model::{Config, DmrNetwork, Modem, Mqtt, Ysf};
+use crate::model::{
+    Acme, AcmeChallenge, Config, DmrNetwork, DnsProvider, Https, HttpsMode, Modem, Mqtt, Ysf,
+};
 
 const DMR_ID_MAX: u32 = 16_777_215;
 const MAX_FREQUENCY_HZ: u64 = 2_000_000_000;
@@ -130,8 +132,217 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     }
     validate_ysf(&config.ysf, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
+    errors.extend(validate_https(&config.web.https));
 
     errors
+}
+
+const MAX_EXTRA_NAMES: usize = 16;
+const MAX_ACME_DOMAINS: usize = 10;
+const MAX_PATH_BYTES: usize = 4096;
+const MAX_URL_BYTES: usize = 2048;
+const MAX_EMAIL_BYTES: usize = 254;
+const MAX_PROPAGATION_SECS: u32 = 600;
+
+/// Validate `[web.https]` on its own (also used for the settings after
+/// environment overrides). Paths start with `web.https`.
+#[must_use]
+pub fn validate_https(https: &Https) -> Vec<ValidationError> {
+    let mut errors = Vec::new();
+    if https.port == 0 {
+        errors.push(ValidationError::new(
+            "web.https.port",
+            "must be between 1 and 65535",
+        ));
+    }
+    if https.extra_names.len() > MAX_EXTRA_NAMES {
+        errors.push(ValidationError::new(
+            "web.https.extra_names",
+            format!("must have at most {MAX_EXTRA_NAMES} names"),
+        ));
+    }
+    for (i, name) in https.extra_names.iter().enumerate() {
+        if !is_host(name) {
+            errors.push(ValidationError::new(
+                &format!("web.https.extra_names[{i}]"),
+                "must be a hostname (RFC 1123) or an IP address",
+            ));
+        }
+    }
+    for (path, value) in [
+        ("web.https.cert_file", &https.cert_file),
+        ("web.https.key_file", &https.key_file),
+    ] {
+        match value {
+            Some(p) if !is_absolute_path(p) => errors.push(ValidationError::new(
+                path,
+                "must be an absolute path without control characters (at most 4096 bytes)",
+            )),
+            None if https.mode == HttpsMode::Files => errors.push(ValidationError::new(
+                path,
+                "is required when mode is \"files\"",
+            )),
+            _ => {}
+        }
+    }
+    match (&https.acme, https.mode) {
+        (Some(acme), _) => validate_acme(acme, &mut errors),
+        (None, HttpsMode::Acme) => errors.push(ValidationError::new(
+            "web.https.acme",
+            "is required when mode is \"acme\"",
+        )),
+        (None, _) => {}
+    }
+    errors
+}
+
+fn is_absolute_path(p: &str) -> bool {
+    p.starts_with('/') && p.len() <= MAX_PATH_BYTES && !has_control_chars(p)
+}
+
+fn validate_acme(acme: &Acme, errors: &mut Vec<ValidationError>) {
+    if acme.domains.is_empty() || acme.domains.len() > MAX_ACME_DOMAINS {
+        errors.push(ValidationError::new(
+            "web.https.acme.domains",
+            format!("must have 1 to {MAX_ACME_DOMAINS} domain names"),
+        ));
+    }
+    for (i, domain) in acme.domains.iter().enumerate() {
+        let path = format!("web.https.acme.domains[{i}]");
+        let (wildcard, name) = match domain.strip_prefix("*.") {
+            Some(rest) => (true, rest),
+            None => (false, domain.as_str()),
+        };
+        if name.parse::<std::net::IpAddr>().is_ok()
+            || !name.contains('.')
+            || name.ends_with('.')
+            || !is_host(name)
+        {
+            errors.push(ValidationError::new(
+                &path,
+                "must be a fully qualified domain name such as hotspot.example.org",
+            ));
+        } else if wildcard && acme.challenge != AcmeChallenge::Dns01 {
+            errors.push(ValidationError::new(
+                &path,
+                "a wildcard name needs the dns-01 challenge",
+            ));
+        }
+    }
+    if let Some(email) = &acme.contact_email {
+        let ok = email.len() <= MAX_EMAIL_BYTES
+            && !has_control_chars(email)
+            && !email.contains([' ', ',', '<', '>'])
+            && email.split_once('@').is_some_and(|(user, host)| {
+                !user.is_empty() && is_host(host) && host.contains('.')
+            });
+        if !ok {
+            errors.push(ValidationError::new(
+                "web.https.acme.contact_email",
+                "must be an email address such as you@example.org",
+            ));
+        }
+    }
+    let url_ok = acme.directory_url.len() <= MAX_URL_BYTES
+        && !has_control_chars(&acme.directory_url)
+        && !acme.directory_url.contains(char::is_whitespace)
+        && acme
+            .directory_url
+            .strip_prefix("https://")
+            .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'));
+    if !url_ok {
+        errors.push(ValidationError::new(
+            "web.https.acme.directory_url",
+            "must be an https:// URL (at most 2048 bytes)",
+        ));
+    }
+    if let Some(ca) = &acme.ca_file
+        && !is_absolute_path(ca)
+    {
+        errors.push(ValidationError::new(
+            "web.https.acme.ca_file",
+            "must be an absolute path without control characters (at most 4096 bytes)",
+        ));
+    }
+    if !acme.accept_terms {
+        errors.push(ValidationError::new(
+            "web.https.acme.accept_terms",
+            "must be true: the ACME server requires you to accept its terms of service",
+        ));
+    }
+    if !(1..=60).contains(&acme.renew_days_before) {
+        errors.push(ValidationError::new(
+            "web.https.acme.renew_days_before",
+            "must be between 1 and 60",
+        ));
+    }
+    match (&acme.dns, acme.challenge) {
+        (None, AcmeChallenge::Dns01) => errors.push(ValidationError::new(
+            "web.https.acme.dns",
+            "is required for the dns-01 challenge",
+        )),
+        (Some(dns), _) => validate_dns(dns, errors),
+        (None, AcmeChallenge::Http01) => {}
+    }
+    if let (Some(DnsProvider::Rfc2136 { zone, .. }), AcmeChallenge::Dns01) =
+        (&acme.dns, acme.challenge)
+    {
+        let zone = zone.strip_suffix('.').unwrap_or(zone).to_ascii_lowercase();
+        for (i, domain) in acme.domains.iter().enumerate() {
+            let name = domain
+                .strip_prefix("*.")
+                .unwrap_or(domain)
+                .to_ascii_lowercase();
+            if name != zone && !name.ends_with(&format!(".{zone}")) {
+                errors.push(ValidationError::new(
+                    &format!("web.https.acme.domains[{i}]"),
+                    "must be inside the DNS zone set in web.https.acme.dns.zone",
+                ));
+            }
+        }
+    }
+}
+
+fn validate_dns(dns: &DnsProvider, errors: &mut Vec<ValidationError>) {
+    let DnsProvider::Rfc2136 {
+        server,
+        port,
+        zone,
+        tsig_key_name,
+        tsig_algorithm: _,
+        propagation_secs,
+    } = dns;
+    if !is_host(server) {
+        errors.push(ValidationError::new(
+            "web.https.acme.dns.server",
+            "must be a hostname (RFC 1123) or an IP address, without a port",
+        ));
+    }
+    if *port == 0 {
+        errors.push(ValidationError::new(
+            "web.https.acme.dns.port",
+            "must be between 1 and 65535",
+        ));
+    }
+    let zone_name = zone.strip_suffix('.').unwrap_or(zone);
+    if zone_name.parse::<std::net::IpAddr>().is_ok() || !is_host(zone) {
+        errors.push(ValidationError::new(
+            "web.https.acme.dns.zone",
+            "must be a DNS zone name such as example.org",
+        ));
+    }
+    if !is_host(tsig_key_name) || tsig_key_name.parse::<std::net::IpAddr>().is_ok() {
+        errors.push(ValidationError::new(
+            "web.https.acme.dns.tsig_key_name",
+            "must be a TSIG key name: letters, digits, `-`, `_` and dots",
+        ));
+    }
+    if *propagation_secs > MAX_PROPAGATION_SECS {
+        errors.push(ValidationError::new(
+            "web.https.acme.dns.propagation_secs",
+            format!("must be between 0 and {MAX_PROPAGATION_SECS}"),
+        ));
+    }
 }
 
 /// Free text the networks display; it ends up in INI values.
@@ -540,6 +751,7 @@ mod tests {
             },
             ysf: Ysf::default(),
             mqtt: Mqtt::Embedded,
+            web: crate::model::Web::default(),
         }
     }
 
@@ -1085,6 +1297,243 @@ mod tests {
                 "dmr.networks[0].tg_rewrite",
                 "dmr.networks[0].id_rewrite",
             ]
+        );
+    }
+
+    fn acme(challenge: AcmeChallenge) -> Acme {
+        Acme {
+            domains: vec!["hotspot.example.org".into()],
+            contact_email: Some("op@example.org".into()),
+            directory_url: "https://acme.example/dir".into(),
+            ca_file: None,
+            accept_terms: true,
+            challenge,
+            renew_days_before: 30,
+            dns: None,
+        }
+    }
+
+    fn rfc2136(zone: &str) -> DnsProvider {
+        DnsProvider::Rfc2136 {
+            server: "ns1.example.org".into(),
+            port: 53,
+            zone: zone.into(),
+            tsig_key_name: "ferrospot-acme".into(),
+            tsig_algorithm: crate::model::TsigAlgorithm::HmacSha256,
+            propagation_secs: 30,
+        }
+    }
+
+    fn https_paths(h: &Https) -> Vec<String> {
+        validate_https(h).into_iter().map(|e| e.path).collect()
+    }
+
+    #[test]
+    fn https_defaults_are_off_and_valid() {
+        let h = Https::default();
+        assert_eq!(h.mode, HttpsMode::Off);
+        assert_eq!(h.port, 8443);
+        assert!(!h.redirect_http);
+        assert_eq!(validate_https(&h), []);
+        let mut c = valid();
+        c.web.https.port = 0;
+        assert_eq!(paths(&c), ["web.https.port"]);
+    }
+
+    #[test]
+    fn https_extra_names_are_checked() {
+        let mut h = Https {
+            extra_names: vec![
+                "hotspot.lan".into(),
+                "192.168.1.5".into(),
+                "bad name".into(),
+            ],
+            ..Https::default()
+        };
+        assert_eq!(https_paths(&h), ["web.https.extra_names[2]"]);
+        h.extra_names = (0..17).map(|i| format!("h{i}.lan")).collect();
+        assert_eq!(https_paths(&h), ["web.https.extra_names"]);
+    }
+
+    #[test]
+    fn https_files_mode_needs_absolute_paths() {
+        let mut h = Https {
+            mode: HttpsMode::Files,
+            ..Https::default()
+        };
+        assert_eq!(
+            https_paths(&h),
+            ["web.https.cert_file", "web.https.key_file"]
+        );
+        h.cert_file = Some("cert.pem".into());
+        h.key_file = Some("/config/tls/key\n.pem".into());
+        assert_eq!(
+            https_paths(&h),
+            ["web.https.cert_file", "web.https.key_file"]
+        );
+        h.cert_file = Some(format!("/{}", "a".repeat(4096)));
+        h.key_file = Some("/config/tls/key.pem".into());
+        assert_eq!(https_paths(&h), ["web.https.cert_file"]);
+        h.cert_file = Some("/config/tls/cert.pem".into());
+        assert_eq!(https_paths(&h), [] as [String; 0]);
+        // Paths without files mode are still checked when present.
+        h.mode = HttpsMode::Off;
+        h.cert_file = Some("relative".into());
+        assert_eq!(https_paths(&h), ["web.https.cert_file"]);
+    }
+
+    #[test]
+    fn https_acme_mode_needs_settings() {
+        let mut h = Https {
+            mode: HttpsMode::Acme,
+            ..Https::default()
+        };
+        assert_eq!(https_paths(&h), ["web.https.acme"]);
+        h.acme = Some(acme(AcmeChallenge::Http01));
+        assert_eq!(https_paths(&h), [] as [String; 0]);
+        // ACME settings kept while another mode is chosen are still checked.
+        h.mode = HttpsMode::SelfSigned;
+        h.acme.as_mut().unwrap().accept_terms = false;
+        assert_eq!(https_paths(&h), ["web.https.acme.accept_terms"]);
+    }
+
+    #[test]
+    fn acme_fields_are_checked() {
+        let check = |f: &dyn Fn(&mut Acme)| {
+            let mut a = acme(AcmeChallenge::Http01);
+            f(&mut a);
+            let h = Https {
+                mode: HttpsMode::Acme,
+                acme: Some(a),
+                ..Https::default()
+            };
+            https_paths(&h)
+        };
+        assert_eq!(check(&|a| a.domains.clear()), ["web.https.acme.domains"]);
+        assert_eq!(
+            check(&|a| a.domains = (0..11).map(|i| format!("h{i}.example.org")).collect()),
+            ["web.https.acme.domains"]
+        );
+        for bad in [
+            "localhost",
+            "192.168.1.5",
+            "bad name.org",
+            "hotspot.example.org.",
+            "*.lan",
+        ] {
+            assert_eq!(
+                check(&|a| a.domains = vec![bad.into()]),
+                ["web.https.acme.domains[0]"],
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            check(&|a| a.domains = vec!["*.example.org".into()]),
+            ["web.https.acme.domains[0]"]
+        );
+        for bad in [
+            "op",
+            "@example.org",
+            "op@lan",
+            "op@example.org, x@y.org",
+            "a@b\n.org",
+        ] {
+            assert_eq!(
+                check(&|a| a.contact_email = Some(bad.into())),
+                ["web.https.acme.contact_email"],
+                "{bad}"
+            );
+        }
+        assert_eq!(check(&|a| a.contact_email = None), [] as [String; 0]);
+        for bad in [
+            "http://acme.example/dir",
+            "https://",
+            "https:///dir",
+            "https://acme.example/a b",
+            "ftp://x",
+        ] {
+            assert_eq!(
+                check(&|a| a.directory_url = bad.into()),
+                ["web.https.acme.directory_url"],
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            check(&|a| a.directory_url = format!("https://a.example/{}", "x".repeat(2048))),
+            ["web.https.acme.directory_url"]
+        );
+        assert_eq!(
+            check(&|a| a.ca_file = Some("ca.pem".into())),
+            ["web.https.acme.ca_file"]
+        );
+        assert_eq!(
+            check(&|a| a.ca_file = Some("/config/ca.pem".into())),
+            [] as [String; 0]
+        );
+        for days in [0, 61] {
+            assert_eq!(
+                check(&|a| a.renew_days_before = days),
+                ["web.https.acme.renew_days_before"]
+            );
+        }
+        assert_eq!(
+            check(&|a| a.challenge = AcmeChallenge::Dns01),
+            ["web.https.acme.dns"]
+        );
+    }
+
+    #[test]
+    fn acme_dns01_settings_are_checked() {
+        let check = |dns: DnsProvider, domains: &[&str]| {
+            let mut a = acme(AcmeChallenge::Dns01);
+            a.domains = domains.iter().map(|d| (*d).to_owned()).collect();
+            a.dns = Some(dns);
+            https_paths(&Https {
+                mode: HttpsMode::Acme,
+                acme: Some(a),
+                ..Https::default()
+            })
+        };
+        let ok = &["hotspot.example.org", "*.example.org", "example.org"];
+        assert_eq!(check(rfc2136("example.org"), ok), [] as [String; 0]);
+        assert_eq!(check(rfc2136("Example.org."), ok), [] as [String; 0]);
+        assert_eq!(
+            check(
+                rfc2136("other.org"),
+                &["hotspot.example.org", "x.other.org"]
+            ),
+            ["web.https.acme.domains[0]"]
+        );
+        let DnsProvider::Rfc2136 { tsig_algorithm, .. } = rfc2136("x");
+        let bad = DnsProvider::Rfc2136 {
+            server: "ns1:53".into(),
+            port: 0,
+            zone: "10.0.0.1".into(),
+            tsig_key_name: "bad key".into(),
+            tsig_algorithm,
+            propagation_secs: 601,
+        };
+        assert_eq!(
+            check(bad, &[]),
+            [
+                "web.https.acme.domains",
+                "web.https.acme.dns.server",
+                "web.https.acme.dns.port",
+                "web.https.acme.dns.zone",
+                "web.https.acme.dns.tsig_key_name",
+                "web.https.acme.dns.propagation_secs",
+            ]
+        );
+        // The zone check only applies to dns-01.
+        let mut a = acme(AcmeChallenge::Http01);
+        a.dns = Some(rfc2136("other.org"));
+        assert_eq!(
+            https_paths(&Https {
+                mode: HttpsMode::Acme,
+                acme: Some(a),
+                ..Https::default()
+            }),
+            [] as [String; 0]
         );
     }
 }
