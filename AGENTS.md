@@ -9,7 +9,7 @@
 - **Decisions** live in `docs/decisions.md`. Change one only with the maintainer's agreement, and record the new decision and its reason there.
 - **Gates before every push:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and in `web/`: `npm run lint`, `npm run typecheck`, `npm test`. Run `gitleaks dir .` and confirm it is clean.
 - **Upstream pins** are the git submodules under `upstream/`. Bump them in their own PR and summarise the upstream diff in it (config-key renames break the INI renderers). Regenerate the golden INI files with `UPDATE_GOLDEN=1 cargo test` and review the diff.
-- **Security:** no secrets in git, rendered INI files, logs or exports. Every INI value goes through `ferrospot_config::ini`, which rejects control characters (prevents key injection). Keep the image non-root and free of `--privileged`; anything that needs more (stm32flash, RT scheduling) is an explicit opt-in mode.
+- **Security:** no secrets in git, logs or exports. The G4KLX programs need passwords in their INI files, so rendered INI files exist only in memory (`/run/ferrospot/rendered` on a tmpfs, mode 0600) and never in `/data`, backups or exports. Every INI value goes through `ferrospot_config::ini`, which rejects control characters (prevents key injection). Keep the image non-root and free of `--privileged`; anything that needs more (stm32flash, RT scheduling) is an explicit opt-in mode.
 - Pin every base image by tag and digest, and every GitHub Action by commit SHA with the version in a comment.
 
 ## Multi-contributor & multi-agent coordination (Decision 15)

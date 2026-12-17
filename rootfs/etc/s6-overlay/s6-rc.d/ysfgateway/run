@@ -1,2 +1,2 @@
 #!/command/with-contenv sh
-exec /usr/local/lib/ferrospot/run-when-configured /data/rendered/YSFGateway.ini YSFGateway
+exec /usr/local/lib/ferrospot/run-when-configured "${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/YSFGateway.ini" YSFGateway

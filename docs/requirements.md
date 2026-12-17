@@ -43,7 +43,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | NFR-1 | **Light on SBCs**: low, predictable memory; no Node.js at runtime (UI is static files embedded in the Rust binary). |
 | NFR-2 | **Rootless**: runs under rootless Podman/Docker and as a non-root user in the image. No `--privileged`; anything needing more (stm32flash, real-time scheduling for the IQ path) is an explicit opt-in mode. |
 | NFR-3 | **No vendor proxy, no phone-home**: every external source is fetched from its upstream, with the URL in config. No account required. Reflector data: DVRef's anonymous tier, fetched by each hotspot (decision 12). |
-| NFR-4 | **Secrets** never appear in git, rendered INI files, logs or exports. INI values reject control characters (no key injection). |
+| NFR-4 | **Secrets** never appear in git, logs or exports. Rendered INI files, which must hold passwords for the G4KLX programs, exist only in memory (mode 0600), never in `/data`, backups or exports (decision 16). INI values reject control characters (no key injection). |
 | NFR-5 | **Reproducible upstreams**: G4KLX programs built from pinned submodule commits; bumps are deliberate PRs with an upstream diff summary. |
 | NFR-6 | **Supply chain**: base images pinned by tag + digest, Actions by commit SHA; cargo-deny, npm audit, gitleaks and an image scan in CI. |
 | NFR-7 | **Licensing**: GPL-3.0-or-later for FerroSpot; corresponding-source offer for the bundled GPLv2 G4KLX programs. |

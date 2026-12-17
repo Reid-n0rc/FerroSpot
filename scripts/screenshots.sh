@@ -66,7 +66,7 @@ cp "$root/examples/simulator.toml" "$cfg/ferrospot.toml"
 chmod 755 "$cfg"
 chmod 644 "$cfg/ferrospot.toml"
 
-"$engine" run -d --name "$name" --network host \
+"$engine" run -d --name "$name" --network host --tmpfs /run/ferrospot:mode=1777 \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${mqtt_port}" \
 	-e FSP_SIMULATOR=1 -e FSP_SIM_SPEED=4 -e FSP_SIM_SEED="${FSP_SIM_SEED:-7}" \
 	-v "$cfg:/config:ro" "$image" >/dev/null

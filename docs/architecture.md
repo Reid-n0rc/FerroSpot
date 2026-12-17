@@ -10,7 +10,7 @@ yet; see [requirements](requirements.md) for status and the
 +----------------------------- one container (non-root user `ferrospot`) -----------------------------+
 |  s6-overlay v3                                                                                       |
 |   +-- ferrospot (Rust: REST API + embedded web UI)                                                   |
-|   |     config.toml --validate--> render INI --> /data/rendered/*.ini --> s6-svc restart (planned)   |
+|   |     config.toml --validate--> render INI --> /run/ferrospot/rendered/*.ini --> s6-svc restart    |
 |   |     MQTT --> websocket --> dashboard (planned)                                                   |
 |   +-- mosquitto (embedded, loopback by default; off in external-broker mode)                         |
 |   +-- MMDVM-Host --MQTT--> broker                                                                    |
@@ -31,10 +31,10 @@ yet; see [requirements](requirements.md) for status and the
 | `ferrospot-sim` | `crates/ferrospot-sim` | Simulator (decision 8). Layer 1, MQTT traffic: `run` publishes endless seeded DMR/YSF traffic, `replay` publishes a JSONL capture in real time (timestamps rewritten, optional topic prefix; only `*/json` topics unless `--allow-control-topics` adds the control topics; retained only for link events on the gateway topics; at most 64 KiB per line and 100,000 records), `generate` writes a scenario, `check` validates a capture against upstream `schema.json` files. Simulates DMRGateway's network login and YSFGateway's link too; network YSF calls come from the linked reflector. In the image as the s6 service `ferrospot-sim` (`FSP_SIM_SEED`, `FSP_SIM_SPEED`), idle unless `FSP_SIMULATOR=1` (pair with `/usr/share/ferrospot/examples/simulator.toml`, a null-modem config). Layer 2, fake modem: `modem` speaks the MMDVM serial protocol (versions 1 and 2) on a pseudo-terminal (`--link` gives it a fixed path) or over UDP (`--udp`), so MMDVM-Host runs its real modem path without hardware. `--fault` and `--silent-after` reproduce the modem problems MMDVM-Host reports. It is a command-line tool, not an s6 service, and doesn't simulate RF calls yet. FerroSpot's own config reaches it only through the terminal's `/dev/...` path; UDP needs a hand-written MMDVM-Host INI. |
 | Web UI | `web/` | React + Vite + TypeScript, built to static files at image build time. One dashboard page: Radio (modem, mode, YSF link), Services, Last heard, and System (backend, config, live feed; one "All OK" line while healthy, expanded and moved to the top when degraded). `api.ts` (REST, re-fetched every 30 s and on window focus), `feed.ts` (EventSource on `/api/v1/status/stream`, reconnects on its own), `status.ts`/`format.ts` (pure display mapping, unit-tested). |
 | Public demo | `web/src/demo/`, `web/demo/_headers`, `.github/workflows/demo.yml` | `npm run build:demo` (`vite build --mode demo`) builds the same UI with a browser-side fake of the transport: `fetch` for `/api/v1/*` and the status `EventSource` (decision 21). `scenario.ts` makes the hotspot state a pure function of wall-clock time (a 3-minute loop of DMR/YSF calls, a YSF unlink and a simulated modem dropout), so every visitor sees the same thing. Writes are refused (403) and nothing leaves the browser. `main.tsx` loads it only when `MODE` is `demo`, so normal builds drop it (CI checks `web/dist`). The Demo workflow deploys it on every push to `main` touching `web/` to the Cloudflare Pages project `ferrospot-demo`. |
-| G4KLX programs | `upstream/` submodules | MMDVM-Host, DMRGateway, YSFGateway built at pinned commits. Each runs via `run-when-configured`: it waits until its rendered INI exists in `/data/rendered/`. |
+| G4KLX programs | `upstream/` submodules | MMDVM-Host, DMRGateway, YSFGateway built at pinned commits. Each runs via `run-when-configured`: it waits until its rendered INI exists in `/run/ferrospot/rendered/`. |
 | Mosquitto | image package | Embedded broker; only the internal account `fsp-internal` may publish, others read. See README "MQTT". |
 | Bundled host files | `.github/workflows/image.yml`, `hostfiles/`, `rootfs/usr/local/lib/ferrospot/seed-hostfiles` | The image workflow bundles the `hostfiles-data` branch of [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) (the DVRef generator and public site, split out of this repo; decision 14) into `/usr/share/ferrospot/hostfiles/`: `YSFHosts.json`, `P25Hosts.json`, `NXDNHosts.json`, `M17Hosts.txt`, `reflectors.json`. Hotspots never fetch from that branch or the site. |
-| s6 services | `rootfs/etc/s6-overlay/s6-rc.d/` | `mosquitto` first; `ferrospot`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `ferrospot-sim` depend on it. Oneshot `mqtt-secret-init` (before `mosquitto` and `ferrospot`) creates `/data/secrets/mqtt-internal.pass`, the password of the broker's internal account, if there is none. Oneshot `hostfiles-seed` (before `ysfgateway`) copies the bundled snapshot to `/data/hostfiles` when that has none or an older one. |
+| s6 services | `rootfs/etc/s6-overlay/s6-rc.d/` | Oneshot `mqtt-secret-init` creates `/data/secrets/mqtt-internal.pass`, the password of the broker's internal account, if there is none. Oneshot `render-config` runs after it and renders the files into memory. Then `mosquitto` starts; `ferrospot`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `ferrospot-sim` depend on it. Oneshot `hostfiles-seed` (before `ysfgateway`) copies the bundled snapshot to `/data/hostfiles` when that has none or an older one. |
 
 ## API (current)
 
@@ -57,10 +57,10 @@ endpoints, authentication (required before the API may listen beyond loopback).
 1. **Config.** The user edits config through the UI/API (or the TOML file).
    `PUT /api/v1/config` validates and renders everything in memory first, so
    an invalid config changes nothing. It then writes the config and every
-   changed file in `/data/rendered/` atomically (mode 0600: they hold
+   changed file in `/run/ferrospot/rendered/` atomically (mode 0600: they hold
    passwords), removes INI files of disabled modes, and restarts only the
    services whose file changed (`s6-svc -r`, broker first), so no container
-   restart and no Docker socket are needed. `/data/rendered/mqtt-mode`
+   restart and no Docker socket are needed. `mqtt-mode` in the same directory
    switches the embedded broker on or off. At startup the server reconciles
    the same way from the file on disk, so a hand edit takes effect on restart. That
    reconcile finishes before the API starts listening. If a write fails, the
@@ -68,6 +68,14 @@ endpoints, authentication (required before the API may listen beyond loopback).
    embedded broker, an empty internal broker password fails the apply.
    Restarts call `/command/s6-svc` with a 10 s timeout per service (3 s at
    startup); one that fails or times out is reported, not fatal.
+   The directory is in memory (decision 16), so the `render-config` oneshot
+   (`ferrospot --render-only`) renders all files again at every container start,
+   before the services start. It also deletes the files that older versions left
+   in `/data/rendered`. If `/run/ferrospot` is not in memory (no tmpfs on it or
+   on `/run`), the oneshot links it to a private directory in `/dev/shm`. If the
+   config is invalid, or neither place is in memory, nothing is rendered: the
+   log says why, the radio services idle, and the API stays up.
+   `FSP_RENDERED_DIR` moves the directory, which must be in memory too.
 2. **Status.** MMDVM-Host and the gateways publish to MQTT
    (`<service>/json`, `<service>/log`; prefixed in external mode). The backend
    subscribes to `<prefix>+/json` (embedded broker with the internal account,
@@ -92,7 +100,8 @@ endpoints, authentication (required before the API may listen beyond loopback).
 | Path | Contents |
 |---|---|
 | `/config` | `ferrospot.toml` (source of truth) |
-| `/data` | Rendered INI files, broker secrets, host files, logs, last-heard data |
+| `/run/ferrospot` | In memory (a tmpfs on `/run` or `/run/ferrospot` if mounted, otherwise `/dev/shm`): rendered INI files (`rendered/`) and the broker's runtime files with password hashes (`mosquitto/`). Rebuilt on every start |
+| `/data` | Internal broker password, host files, logs, last-heard data |
 | `/backup` | Backup exports *(planned)* |
 
 Run rootless with `--network host`, the minimal `devices:` for the hardware
