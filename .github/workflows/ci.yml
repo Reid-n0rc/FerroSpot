@@ -82,7 +82,7 @@ jobs:
         run: |
           shellcheck --version
           find scripts container rootfs -type f \
-            \( -name '*.sh' -o -name run -o -name run-when-configured \) -print0 \
+            \( -name '*.sh' -o -name run -o -path 'rootfs/usr/local/lib/ferrospot/*' \) -print0 \
             | xargs -0 shellcheck
 
   gitleaks:

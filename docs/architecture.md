@@ -32,7 +32,9 @@ yet; see [requirements](requirements.md) for status and the
 | Web UI | `web/` | React + Vite + TypeScript, built to static files at image build time. One dashboard page: `api.ts` (REST), `feed.ts` (EventSource on `/api/v1/status/stream`, reconnects on its own), `status.ts`/`format.ts` (pure display mapping, unit-tested). |
 | G4KLX programs | `upstream/` submodules | MMDVM-Host, DMRGateway, YSFGateway built at pinned commits. Each runs via `run-when-configured`: it waits until its rendered INI exists in `/data/rendered/`. |
 | Mosquitto | image package | Embedded broker; only the internal account `fsp-internal` may publish, others read. See README "MQTT". |
-| s6 services | `rootfs/etc/s6-overlay/s6-rc.d/` | `mosquitto` first; `ferrospot`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `ferrospot-sim` depend on it. |
+| `ferrospot-hostfiles` | `crates/ferrospot-hostfiles` | Host files (decision 12): converts DVRef list responses (YSF, P25, NXDN, M17, URF, DMR networks) record by record into one canonical snapshot, `reflectors.json` (versioned; schema in `reflectors.schema.json`, checked by a test), and renders `YSFHosts.json` from it. Gates: per-list entry floors, ≤ 25 % count drop versus the previous snapshot, ≤ 5 % rejected records, licence must stay CC BY 4.0. Bad records are rejected and reported, new upstream fields listed as drift. Only records that pass every typed read in the pinned `YSFReflectors.cpp` reach `YSFHosts.json` (one bad record makes YSFGateway reject the whole file). Used by the CI snapshot now and by the hotspot updater (#11) later. |
+| Host-file snapshot | `.github/workflows/hostfiles.yml`, `scripts/dvref-fetch.sh` | Daily: fetches the six lists with the `DVREF_API_TOKEN` secret (requests 30 s apart, `Retry-After` honoured), builds and gates the snapshot, and on change force-pushes it as a single orphan commit to the `hostfiles-data` branch. The image workflow bundles that into `/usr/share/ferrospot/hostfiles/`. Hotspots never fetch from the branch. |
+| s6 services | `rootfs/etc/s6-overlay/s6-rc.d/` | `mosquitto` first; `ferrospot`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `ferrospot-sim` depend on it. Oneshot `hostfiles-seed` (before `ysfgateway`) copies the bundled snapshot to `/data/hostfiles` when that has none or an older one. |
 
 ## API (current)
 
@@ -74,8 +76,11 @@ endpoints, authentication (required before the API may listen beyond loopback).
    every (re)connect the feed publishes `modem` to `mmdvm-host/command` and
    reads the reply on `mmdvm-host/response`, so the modem state survives a
    restart of the server. The simulator answers it the same way.
-4. **Host files.** Scheduled jobs fetch each list from its upstream URL (in
-   config), sanity-check it and swap it in atomically. *(planned)*
+4. **Host files.** Each image bundles a DVRef snapshot built in CI
+   (`hostfiles.yml`), seeded into `/data/hostfiles` on start. The hotspot's own
+   updater, fetching DVRef's anonymous tier and the other upstreams (DMR IDs,
+   talkgroups) on a schedule, is still to come (#11); it reuses
+   `ferrospot-hostfiles` for the same checks.
 
 ## Storage and runtime
 

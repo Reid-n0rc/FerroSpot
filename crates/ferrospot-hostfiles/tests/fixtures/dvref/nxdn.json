@@ -1,0 +1,68 @@
+{
+ "status": "success",
+ "generated_at": "2026-12-17T12:00:00Z",
+ "_dvref_metadata": {
+  "license": {
+   "name": "Creative Commons Attribution 4.0 International",
+   "spdx_id": "CC-BY-4.0",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "attribution": "Reflector data provided by DVRef — https://dvref.com/",
+  "aup_url": "https://dvref.com/aup/"
+ },
+ "data": {
+  "reflectors": [
+   {
+    "designator": 12,
+    "name": "TG12 SPAIN LOCAL",
+    "slug": "nxdn-12",
+    "url": "https://reflector.nxdn.es/",
+    "dns": "reflector.nxdn.es",
+    "ipv4": "217.160.209.125",
+    "ipv6": null,
+    "port": 41400,
+    "sponsor": "xreflector",
+    "country": "ES",
+    "ip_source": "dns",
+    "dns_cache_updated_at": "2026-12-17T04:48:40.383274Z",
+    "last_verified_at": "2026-09-28T11:43:25.411001Z",
+    "network_type": "hosting",
+    "description": ""
+   },
+   {
+    "designator": 14,
+    "name": "(WWW) Spanish NXDN",
+    "slug": "nxdn-14",
+    "url": "http://nxdn.c4fm.es/nxdn14/",
+    "dns": "nxdn.c4fm.es",
+    "ipv4": "57.131.25.19",
+    "ipv6": null,
+    "port": 41401,
+    "sponsor": "NXDN SPAIN",
+    "country": "ES",
+    "ip_source": "dns",
+    "dns_cache_updated_at": "2026-12-17T04:48:40.468742Z",
+    "last_verified_at": "2026-08-17T10:11:51.214584Z",
+    "network_type": "hosting",
+    "description": "<p><strong>(WWW) Spanish NXDN</strong> <strong class=\"Yjhzub\">World Wide Reflector&nbsp; ONLY NXDN&nbsp;</strong></p>"
+   },
+   {
+    "designator": 38,
+    "name": "XLX138 Module B",
+    "slug": "nxdn-38",
+    "url": "https://nxdn38.kozow.com",
+    "dns": null,
+    "ipv4": "103.195.7.20",
+    "ipv6": null,
+    "port": 41401,
+    "sponsor": "NXDN 38 XLX138 Module B Thailand",
+    "country": "TH",
+    "ip_source": "static",
+    "dns_cache_updated_at": "2025-05-24T08:46:00.283916Z",
+    "last_verified_at": "2026-11-18T16:52:51.516613Z",
+    "network_type": "hosting",
+    "description": "<p><span style=\"vertical-align: inherit;\"><span style=\"vertical-align: inherit;\">Interlink XLX138 Module B&nbsp;</span></span><br><a href=\"https://xlx138.freeddns.org/\"><span style=\"vertical-align: inherit;\"><span style=\"vertical-align: inherit;\">https://xlx138.freeddns.org</span></span></a><br><br>Analog Digital Radio Thailand Team</p>"
+   }
+  ]
+ }
+}

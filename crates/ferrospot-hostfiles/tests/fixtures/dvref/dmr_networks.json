@@ -1,0 +1,64 @@
+{
+ "status": "success",
+ "generated_at": "2026-12-17T12:00:00Z",
+ "_dvref_metadata": {
+  "license": {
+   "name": "Creative Commons Attribution 4.0 International",
+   "spdx_id": "CC-BY-4.0",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "attribution": "Reflector data provided by DVRef — https://dvref.com/",
+  "aup_url": "https://dvref.com/aup/"
+ },
+ "data": {
+  "networks": [
+   {
+    "network": "01HAMRADIODX",
+    "slug": "01hamradiodx",
+    "tglist": "https://dvref.com/api/v2/dmr/networks/01hamradiodx/talkgroups/",
+    "url": "http://radiodigitalspain.ddns.net/dashboard",
+    "sponsor": null,
+    "servers": [
+     {
+      "server": "01HAMRADIODX",
+      "slug": "01hamradiodx-server-01hamradiodx",
+      "dns": "radiodigitalspain.ddns.net",
+      "ipv4": null,
+      "ipv6": null,
+      "port": 62031,
+      "country": "ES"
+     }
+    ],
+    "description": ""
+   },
+   {
+    "network": "03407",
+    "slug": "03407",
+    "tglist": "https://dvref.com/api/v2/dmr/networks/03407/talkgroups/",
+    "url": "https://74.207.225.205",
+    "sponsor": "XE2ERA",
+    "servers": [
+     {
+      "server": "BM_3341_Mexico",
+      "slug": "03407-server-bm_3341_mexico",
+      "dns": null,
+      "ipv4": "74.207.225.205",
+      "ipv6": null,
+      "port": 62030,
+      "country": "MX"
+     }
+    ],
+    "description": ""
+   },
+   {
+    "network": "2223.adn.systems",
+    "slug": "2223adnsystems",
+    "tglist": "https://dvref.com/api/v2/dmr/networks/2223adnsystems/talkgroups/",
+    "url": "http://2223.adn-systems",
+    "sponsor": "Lisci Antioco",
+    "servers": [],
+    "description": ""
+   }
+  ]
+ }
+}

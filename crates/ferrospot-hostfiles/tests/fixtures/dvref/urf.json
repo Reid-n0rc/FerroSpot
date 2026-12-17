@@ -1,0 +1,150 @@
+{
+ "status": "success",
+ "generated_at": "2026-12-17T12:00:00Z",
+ "_dvref_metadata": {
+  "license": {
+   "name": "Creative Commons Attribution 4.0 International",
+   "spdx_id": "CC-BY-4.0",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "attribution": "Reflector data provided by DVRef — https://dvref.com/",
+  "aup_url": "https://dvref.com/aup/"
+ },
+ "data": {
+  "reflectors": [
+   {
+    "designator": "000",
+    "name": "XRF00",
+    "slug": "urf000",
+    "url": "http://ycs722.xreflector.net/ref/",
+    "dns": "ycs722.xreflector.net",
+    "ipv4": "113.20.14.84",
+    "ipv6": null,
+    "sponsor": "xreflector",
+    "country": "ES",
+    "enabled_modes": [
+     "D-Star (DExtra)"
+    ],
+    "modules": [],
+    "ip_source": "dns",
+    "dns_cache_updated_at": "2026-12-17T12:36:06.025475Z",
+    "network_type": "business",
+    "description": ""
+   },
+   {
+    "designator": "007",
+    "name": "XRF007 D-STAR SPAIN",
+    "slug": "urf007",
+    "url": "https://ea8ee.c4fm.es/ref/",
+    "dns": "ea8ee.c4fm.es",
+    "ipv4": "80.211.78.17",
+    "ipv6": null,
+    "sponsor": "xreflector.es",
+    "country": "ES",
+    "enabled_modes": [
+     "D-Star (DExtra)"
+    ],
+    "modules": [
+     {
+      "module": "A",
+      "slug": "007-module-a",
+      "mode": "D-Star (DExtra)",
+      "description": "ENG",
+      "transcode": false
+     },
+     {
+      "module": "B",
+      "slug": "007-module-b",
+      "mode": "D-Star (DExtra)",
+      "description": "LOCAL",
+      "transcode": false
+     },
+     {
+      "module": "C",
+      "slug": "007-module-c",
+      "mode": "D-Star (DExtra)",
+      "description": "HISPANO",
+      "transcode": false
+     },
+     {
+      "module": "D",
+      "slug": "007-module-d",
+      "mode": "D-Star (DExtra)",
+      "description": "D-STAR SPAIN",
+      "transcode": false
+     },
+     {
+      "module": "E",
+      "slug": "007-module-e",
+      "mode": "D-Star (DExtra)",
+      "description": "ECHO",
+      "transcode": false
+     }
+    ],
+    "ip_source": "dns",
+    "dns_cache_updated_at": "2026-12-17T12:36:06.290536Z",
+    "network_type": "hosting",
+    "description": ""
+   },
+   {
+    "designator": "018",
+    "name": "REF018",
+    "slug": "urf018",
+    "url": "https://ref018.dstargateway.org",
+    "dns": "ref018.dstargateway.org",
+    "ipv4": "189.44.229.62",
+    "ipv6": null,
+    "sponsor": "PY2PE",
+    "country": "BR",
+    "enabled_modes": [
+     "M17",
+     "D-Star (DPlus)",
+     "D-Star (DExtra)",
+     "D-Star (DCS)",
+     "YSF"
+    ],
+    "modules": [
+     {
+      "module": "A",
+      "slug": "018-module-a",
+      "mode": "D-Star (DCS)",
+      "description": null,
+      "transcode": false
+     },
+     {
+      "module": "B",
+      "slug": "018-module-b",
+      "mode": "All",
+      "description": null,
+      "transcode": true
+     },
+     {
+      "module": "C",
+      "slug": "018-module-c",
+      "mode": "D-Star (DPlus)",
+      "description": null,
+      "transcode": false
+     },
+     {
+      "module": "D",
+      "slug": "018-module-d",
+      "mode": "D-Star (DCS)",
+      "description": null,
+      "transcode": false
+     },
+     {
+      "module": "E",
+      "slug": "018-module-e",
+      "mode": "D-Star (DCS)",
+      "description": null,
+      "transcode": false
+     }
+    ],
+    "ip_source": "dns",
+    "dns_cache_updated_at": "2026-12-17T12:36:06.108027Z",
+    "network_type": "business",
+    "description": ""
+   }
+  ]
+ }
+}

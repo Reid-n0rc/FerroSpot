@@ -41,6 +41,14 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Bundle the host-file snapshot (decision 12)
+        run: |
+          if git fetch --depth=1 origin hostfiles-data 2>/dev/null; then
+            git archive FETCH_HEAD reflectors.json YSFHosts.json ATTRIBUTION.txt GENERATED_AT | tar -x -C hostfiles
+            echo "Bundled host-file snapshot $(cat hostfiles/GENERATED_AT)"
+          else
+            echo "::warning::No hostfiles-data branch yet; image ships without a host-file snapshot."
+          fi
       - name: Submodule refs as build args
         id: refs
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
@@ -81,6 +89,14 @@ jobs:
           submodules: true
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Bundle the host-file snapshot (decision 12)
+        run: |
+          if git fetch --depth=1 origin hostfiles-data 2>/dev/null; then
+            git archive FETCH_HEAD reflectors.json YSFHosts.json ATTRIBUTION.txt GENERATED_AT | tar -x -C hostfiles
+            echo "Bundled host-file snapshot $(cat hostfiles/GENERATED_AT)"
+          else
+            echo "::warning::No hostfiles-data branch yet; image ships without a host-file snapshot."
+          fi
       - name: Submodule refs as build args
         id: refs
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"

@@ -1,0 +1,117 @@
+name: Host files
+
+# Builds the DVRef host-file snapshot that images bundle (decision 12) and
+# publishes it to the `hostfiles-data` branch: one orphan commit, replaced on
+# every change, so the branch never grows. Hotspots do NOT fetch from it; they
+# fetch DVRef's anonymous tier directly (#11).
+
+on:
+  schedule:
+    - cron: "23 5 * * *" # daily, off the hour
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - crates/ferrospot-hostfiles/**
+      - scripts/dvref-fetch.sh
+      - .github/workflows/hostfiles.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hostfiles-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  DATA_BRANCH: hostfiles-data
+
+jobs:
+  # PRs: the same build over the committed fixtures, no secret involved.
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked -p ferrospot-hostfiles
+      - name: Build from fixtures
+        run: |
+          target/release/ferrospot-hostfiles build \
+            --raw crates/ferrospot-hostfiles/tests/fixtures/dvref --out out \
+            --min-entries 1 --max-rejected 1
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+
+  snapshot:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # push the data branch only (main is protected)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked -p ferrospot-hostfiles
+
+      - name: Previous snapshot
+        id: prev
+        run: |
+          if git fetch --depth=1 origin "$DATA_BRANCH" 2>/dev/null; then
+            git show FETCH_HEAD:reflectors.json > previous.json
+            echo "hash=$(jq -r .content_hash previous.json)" >> "$GITHUB_OUTPUT"
+            echo "args=--previous previous.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "No $DATA_BRANCH branch yet; first snapshot."
+          fi
+
+      - name: Fetch DVRef lists
+        env:
+          DVREF_API_TOKEN: ${{ secrets.DVREF_API_TOKEN }}
+        run: |
+          if [ -z "$DVREF_API_TOKEN" ]; then
+            echo "::error::Repository secret DVREF_API_TOKEN is not set."
+            exit 1
+          fi
+          scripts/dvref-fetch.sh raw
+
+      - name: Build and check
+        id: build
+        env:
+          PREV_ARGS: ${{ steps.prev.outputs.args }}
+        run: |
+          # shellcheck disable=SC2086 # PREV_ARGS is intentionally split
+          target/release/ferrospot-hostfiles build --raw raw --out out $PREV_ARGS
+          echo "hash=$(jq -r .content_hash out/reflectors.json)" >> "$GITHUB_OUTPUT"
+      - name: Report
+        if: always()
+        run: if [ -f out/report.md ]; then cat out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Publish to ${{ env.DATA_BRANCH }}
+        if: github.ref == 'refs/heads/main' && steps.build.outputs.hash != steps.prev.outputs.hash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HASH: ${{ steps.build.outputs.hash }}
+        run: |
+          cd out
+          git init -q -b "$DATA_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "DVRef snapshot $(cat GENERATED_AT)" \
+            -m "Built by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} from ${GITHUB_SHA}." \
+            -m "Reflector data provided by DVRef - https://dvref.com/ (CC BY 4.0)."
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraHeader="Authorization: Basic ${auth}" \
+            push --force "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${DATA_BRANCH}"
+          echo "Published snapshot ${HASH} to ${DATA_BRANCH}." >> "$GITHUB_STEP_SUMMARY"
+      - name: Unchanged
+        if: steps.build.outputs.hash == steps.prev.outputs.hash
+        run: echo "Snapshot unchanged; nothing published." >> "$GITHUB_STEP_SUMMARY"
