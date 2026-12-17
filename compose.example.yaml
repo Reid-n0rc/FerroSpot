@@ -1,9 +1,9 @@
 # FerroSpot: GPIO MMDVM hat on a Raspberry Pi 3/4 (Phase 1 profile).
 #
-# Rootless: run this with rootless Podman (`podman compose up -d`) or rootless
-# Docker as a dedicated unprivileged host user (e.g. `ferrospot`) whose only
-# supplementary group is `dialout`. The image itself runs as the non-root user
-# `ferrospot` (uid 1000).
+# Rootless: run this with rootless Podman (`podman compose up -d`) as a dedicated
+# unprivileged host user (e.g. `ferrospot`) whose only supplementary group is
+# `dialout`. The image itself runs as the non-root user `ferrospot` (uid 1000).
+# Docker needs the two changes marked "Docker:" below.
 #
 # Host prep (once, see docs/host-prep.md): free the PL011 UART for the hat
 # (Bluetooth off via the disable-bt overlay, serial console disabled), and
@@ -18,27 +18,29 @@ services:
     restart: unless-stopped
     read_only: true
     tmpfs:
-      # s6-overlay executes service scripts under /run and owns it as uid 1000.
-      - /run:rw,exec,nosuid,nodev,uid=1000,gid=1000,size=64m
-      - /tmp:rw,noexec,nosuid,nodev,uid=1000,gid=1000,size=64m
+      # s6-overlay executes service scripts under /run and must own it (uid 1000).
+      # `U` is Podman's option for that.
+      # Docker: replace `U` with `uid=1000,gid=1000`, which Podman refuses.
+      - /run:rw,exec,nosuid,nodev,size=64m,U
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
     pids_limit: 256
     mem_limit: 512m
     # The gateways use many UDP ports; host networking avoids NAT problems.
     network_mode: host
     devices:
       - /dev/ttyAMA0:/dev/ttyAMA0
-    # Grant access to the host's `dialout` group so the non-root container
-    # process can open the serial modem. Prefer the numeric GID from
-    # `getent group dialout` (portable across rootless Docker and Podman;
-    # typically 20 on Debian/Raspberry Pi OS):
+    # Podman: keep the host user's supplementary groups (dialout) so the non-root
+    # process can open the serial device. `keep-groups` passes on ALL of that
+    # user's groups, so use the dedicated account from docs/host-prep.md, never
+    # one that is in `sudo`, `adm`, `docker` or `wheel`.
+    # Docker: rootful only, use `group_add: ["<numeric gid of dialout on the
+    # host>"]` instead (`getent group dialout`, usually 20 on Debian). A numeric
+    # gid doesn't work rootless: the host's group isn't mapped into the container.
     group_add:
-      - "20"
-    # Podman-only alternative: `keep-groups` forwards ALL supplementary groups
-    # of the invoking host user into the container. Only use `keep-groups`
-    # under a dedicated unprivileged account (see docs/host-prep.md) whose
-    # only supplementary group is `dialout` — NEVER as an interactive user
-    # in `sudo`, `adm`, `docker`, or `wheel`.
+      - keep-groups
     environment:
+      # Tells s6-overlay that the root filesystem is read-only (`read_only` above).
+      S6_READ_ONLY_ROOT: "1"
       # The API has no authentication yet (#10): keep it on loopback until it does.
       FSP_LISTEN: 127.0.0.1:8080
       # WARNING: FSP_ALLOWED_HOSTS is ONLY a DNS-rebinding check (Host header

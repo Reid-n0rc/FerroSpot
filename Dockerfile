@@ -93,7 +93,10 @@ RUN apt-get update \
  && useradd --uid "${FSP_UID}" --gid ferrospot --no-create-home --home-dir /data --shell /usr/sbin/nologin ferrospot \
  && mkdir -p /config /data /backup \
  && chown ferrospot:ferrospot /config /data /backup \
- && chmod 0700 /config /data /backup
+ && chmod 0700 /config /data /backup \
+ && find / -xdev -perm /6000 -exec chmod a-s {} +
+# The step above strips Debian's setuid tools (su, passwd, mount, ...). s6-overlay
+# is copied in after it on purpose: s6-overlay-suexec must stay setuid.
 COPY --from=s6 /out/ /
 COPY --from=g4klx /out/ /
 COPY --from=rust /out/ /
@@ -102,16 +105,14 @@ COPY rootfs/ /
 COPY examples/ /usr/share/ferrospot/examples/
 # DVRef host-file snapshot (filled by the image workflow; may be just README).
 COPY hostfiles/ /usr/share/ferrospot/hostfiles/
-# s6-overlay as non-root needs to own /run; strip any SUID/SGID bits from the runtime rootfs.
-RUN chown -R ferrospot:ferrospot /run \
- && find / -xdev -perm /6000 -exec chmod a-s {} +
+# s6-overlay as non-root needs to own /run.
+RUN chown -R ferrospot:ferrospot /run
 
 LABEL org.opencontainers.image.title="FerroSpot" \
       org.opencontainers.image.description="Containerized MMDVM digital voice hotspot" \
       org.opencontainers.image.licenses="GPL-3.0-or-later AND GPL-2.0-or-later"
 
 ENV S6_BEHAVIOUR_IF_STAGE2_FAILS=2 \
-    S6_READ_ONLY_ROOT=1 \
     S6_VERBOSITY=1 \
     FSP_CONFIG=/config/ferrospot.toml \
     FSP_LISTEN=127.0.0.1:8080

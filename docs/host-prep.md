@@ -14,7 +14,7 @@ host.
    `cmdline.txt`, or use `raspi-config` → Interface → Serial: login shell *no*,
    hardware *yes*).
 3. Reboot, then check `/dev/ttyAMA0` exists and is owned by group `dialout`.
-4. Install rootless Podman (or rootless Docker) and create a dedicated
+4. Install rootless Podman and create a dedicated
    unprivileged host user (for example `ferrospot`) whose **only**
    supplementary group is `dialout` (do not add `sudo`, `adm`, `docker`, or
    `wheel`, and defer `gpio` access to the explicit opt-in firmware flashing
@@ -30,11 +30,12 @@ host.
    # After creating config/ferrospot.toml:
    chmod 0600 config/ferrospot.toml
    ```
-6. Check the numeric GID of `dialout` on the host (`getent group dialout`) and
-   confirm it matches `group_add` in `compose.example.yaml` (Debian / Raspberry
-   Pi OS defaults to `20`). If you use Podman's `keep-groups` instead, only run
-   it as the dedicated `ferrospot` account above—never as an interactive user
-   with administrative groups.
+6. Keep `group_add: [keep-groups]` in `compose.example.yaml`. It passes all of the
+   user's groups into the container, so only run it as the dedicated `ferrospot`
+   account above, never as an interactive user with administrative groups. Only a
+   rootful setup uses the numeric GID of `dialout` instead (`getent group
+   dialout`, usually `20` on Debian and Raspberry Pi OS); rootless, that GID isn't
+   mapped into the container and `/dev/ttyAMA0` can't be opened.
 7. Start the appliance with `compose.example.yaml`.
 
 ## Later phases

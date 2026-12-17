@@ -119,6 +119,12 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: ENGINE=docker scripts/smoke-test.sh ferrospot:ci
+      # Rootless Podman is the main way to run FerroSpot (decision 1), and it
+      # differs from Docker in tmpfs options and setuid handling.
+      - name: Smoke test with rootless Podman
+        run: |
+          docker save ferrospot:ci | podman load
+          ENGINE=podman scripts/smoke-test.sh ferrospot:ci
 
   ci-ok:
     name: CI OK
