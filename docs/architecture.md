@@ -27,7 +27,7 @@ yet; see [requirements](requirements.md) for status and the
 | Component | Where | Role |
 |---|---|---|
 | `ferrospot-config` | `crates/ferrospot-config` | Config model (`model.rs`), TOML loading, validation (`validate.rs`), JSON Schema (schemars), INI writer that rejects control characters (`ini.rs`), INI renderers (`render.rs`: MMDVM-Host, DMRGateway with per-network routing rules, YSFGateway; `render_all` produces only the files for enabled modes). Pure library, golden-file tested. |
-| `ferrospot` | `crates/ferrospot` | Binary: axum HTTP server; `apply.rs` (config apply), `feed.rs` (MQTT status feed). JSON API under `/api/v1`, the built web UI (`web/dist`, embedded with rust-embed) everywhere else. Listens on `FSP_LISTEN` (default `127.0.0.1:8080`). `host.rs` rejects requests whose `Host` header isn't allowlisted (DNS-rebinding defence): loopback names on the listen port, the listen IP if specific, plus `FSP_ALLOWED_HOSTS` (comma-separated; no port = any port; `*` disables). |
+| `ferrospot` | `crates/ferrospot` | Binary: axum HTTP server; `apply.rs` (config apply), `feed.rs` (MQTT status feed). JSON API under `/api/v1`, the built web UI (`web/dist`, embedded with rust-embed) everywhere else. Listens on `FSP_LISTEN` (default `127.0.0.1:8080`, warns if non-loopback while authentication is absent). `host.rs` enforces the `Host` / HTTP/2 `:authority` allowlist (DNS-rebinding defence; rejects duplicate `Host`, mismatched authority, and missing `Host` on HTTP/1.1+): loopback names on the listen port (omitted port matches `:80`), the listen IP if specific, plus `FSP_ALLOWED_HOSTS` (comma-separated; no port = any port; `*` disables). |
 | `ferrospot-sim` | `crates/ferrospot-sim` | Simulator (decision 8). Layer 1, MQTT traffic: `run` publishes endless seeded DMR/YSF traffic, `replay` publishes a JSONL capture in real time (timestamps rewritten, optional topic prefix; only `*/json` topics unless `--allow-control-topics` adds the control topics; retained only for link events on the gateway topics; at most 64 KiB per line and 100,000 records), `generate` writes a scenario, `check` validates a capture against upstream `schema.json` files. Simulates DMRGateway's network login and YSFGateway's link too; network YSF calls come from the linked reflector. In the image as the s6 service `ferrospot-sim` (`FSP_SIM_SEED`, `FSP_SIM_SPEED`), idle unless `FSP_SIMULATOR=1` (pair with `/usr/share/ferrospot/examples/simulator.toml`, a null-modem config). Layer 2, fake modem: `modem` speaks the MMDVM serial protocol (versions 1 and 2) on a pseudo-terminal (`--link` gives it a fixed path) or over UDP (`--udp`), so MMDVM-Host runs its real modem path without hardware. `--fault` and `--silent-after` reproduce the modem problems MMDVM-Host reports. It is a command-line tool, not an s6 service, and doesn't simulate RF calls yet. FerroSpot's own config reaches it only through the terminal's `/dev/...` path; UDP needs a hand-written MMDVM-Host INI. |
 | Web UI | `web/` | React + Vite + TypeScript, built to static files at image build time. One dashboard page: `api.ts` (REST), `feed.ts` (EventSource on `/api/v1/status/stream`, reconnects on its own), `status.ts`/`format.ts` (pure display mapping, unit-tested). |
 | G4KLX programs | `upstream/` submodules | MMDVM-Host, DMRGateway, YSFGateway built at pinned commits. Each runs via `run-when-configured`: it waits until its rendered INI exists in `/data/rendered/`. |
@@ -41,12 +41,24 @@ yet; see [requirements](requirements.md) for status and the
 |---|---|---|
 | GET | `/api/v1/health` | Liveness and version |
 | GET | `/api/v1/config` | The config file (TOML, includes passwords: loopback only until #10) |
-| PUT | `/api/v1/config` | Apply a TOML config: validate, write, render, restart changed services; returns what changed |
+| PUT | `/api/v1/config` | Apply a TOML config (`Content-Type: application/toml`, max 128 KiB): validate, write, render, restart changed services; returns what changed |
 | GET | `/api/v1/status` | Live status snapshot: broker connection, mode, modem, YSF link, per-service last seen, last heard (50) |
-| GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bursts coalesced) |
+| GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bounded burst coalescing, max 32 concurrent subscribers, closes on graceful shutdown) |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
-| POST | `/api/v1/config/validate` | Validate a TOML document without applying it (422 with per-field errors) |
-| GET | `/api/v1/config/status` | Whether the config file exists and is valid |
+| POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (422 with per-field errors) |
+| GET | `/api/v1/config/status` | Whether the config file exists and is valid (errors redacted; never echoes config contents) |
+
+HTTP hardening: every response carries `X-Frame-Options: DENY`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a strict
+`Content-Security-Policy` (`default-src 'self'`, `frame-ancestors 'none'`).
+API responses under `/api/v1/*` set `Cache-Control: no-store` and
+`Pragma: no-cache` (`Cache-Control: no-cache, no-transform` for SSE). Requests
+to `/api/*` enforce browser-origin CSRF checks when `Sec-Fetch-Site` (requiring
+`same-origin` or `none`) or `Origin` (rejecting `null` and host/port mismatches
+against the validated `Host`) headers are present, and config write/validate
+endpoints require `Content-Type: application/toml` (`415` otherwise) with a
+128 KiB body cap (`413`). Internal I/O, render, and service-restart error
+details are logged server-side and redacted from API responses.
 
 Planned: host-file and backup
 endpoints, authentication (required before the API may listen beyond loopback).
