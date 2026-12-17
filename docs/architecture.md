@@ -115,7 +115,14 @@ profile, `--group-add keep-groups` (dialout/gpio/audio), `cap_drop: ALL` and
 - `Dockerfile`: cross-compiling stages on the build host (`tonistiigi/xx`)
   for the web UI, the Rust binary, the G4KLX programs and checksum-pinned
   s6-overlay; a small Debian runtime stage. Multi-arch amd64/arm64/armv7.
+  The Rust binaries are built with `cargo-auditable` (pinned version), which
+  embeds their crate list, so the image scan sees the Rust dependencies.
 - CI (`.github/workflows/ci.yml`): rust, cargo-deny, web, lint-misc, gitleaks,
   image smoke test; `CI OK` is the single required check.
-- Images (`image.yml`): built by GitHub Actions and pushed to GHCR, then
-  scanned.
+- Images (`image.yml`): every run builds an amd64 image and scans it with
+  Grype (fixed High or Critical findings fail the run); the job summary lists
+  the Rust crates Grype found, and the run fails if they are missing. From
+  `main` and `v*` tags the publish job pushes the multi-arch image to GHCR by
+  digest only, scans each platform image of that exact digest with the same
+  policy, attests its provenance, and only then tags it. A digest that fails
+  the scan stays untagged in GHCR.
