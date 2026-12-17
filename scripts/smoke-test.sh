@@ -23,6 +23,15 @@ trap cleanup EXIT
 fail() {
 	echo "FAIL: $*" >&2
 	"$engine" logs "$name" 2>&1 | tail -40 >&2 || true
+	# Who runs what, who owns the broker's files, and any AppArmor confinement.
+	"$engine" exec "$name" sh -c '
+		id
+		ls -lan /run/ferrospot /run/ferrospot/mosquitto
+		for p in /proc/[0-9]*; do
+			printf "%s uid=%s apparmor=%s %s\n" "${p#/proc/}" \
+				"$(awk "/^Uid:/ { print \$2 }" "$p/status")" \
+				"$(cat "$p/attr/current" 2>/dev/null)" "$(tr "\0" " " <"$p/cmdline")"
+		done' >&2 2>&1 || true
 	exit 1
 }
 
@@ -85,6 +94,21 @@ ENGINE=$engine sh "$(dirname "$0")/mqtt-acl-test.sh" "$name" "${MQTT_PORT:-18830
 
 "$engine" stop -t 20 "$name" >/dev/null || fail "container did not stop cleanly"
 echo "ok: clean stop"
+
+# Compose files written before the read-only root existed must still start.
+"$engine" rm -f "$name" >/dev/null 2>&1 || true
+"$engine" run -d --name "$name" --network host \
+	--cap-drop=ALL --security-opt=no-new-privileges:true \
+	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
+	"$image" >/dev/null
+i=0
+until curl -fsS "http://127.0.0.1:${port}/api/v1/health" >/dev/null 2>&1; do
+	i=$((i + 1))
+	[ "$i" -lt 30 ] || fail "API did not answer without the read-only options"
+	sleep 1
+done
+echo "ok: starts without the read-only and tmpfs options"
+"$engine" stop -t 20 "$name" >/dev/null || fail "container did not stop cleanly"
 
 # Simulator: null-modem config + FSP_SIMULATOR=1. Simulated calls must reach
 # the live status API through the embedded broker and the feed. This run has no

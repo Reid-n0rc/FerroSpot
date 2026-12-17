@@ -125,6 +125,11 @@ jobs:
         run: |
           docker save ferrospot:ci | podman load
           ENGINE=podman scripts/smoke-test.sh ferrospot:ci
+      - name: AppArmor denials (after a failure)
+        if: failure()
+        run: |
+          grep -rl mosquitto /etc/apparmor.d || true
+          sudo dmesg | grep -i 'apparmor="DENIED"' | tail -20 || true
 
   ci-ok:
     name: CI OK
