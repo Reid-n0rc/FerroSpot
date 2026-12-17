@@ -36,9 +36,10 @@ When tackling multi-area audits, large features, or batches of issues with subag
 
 ## Adversarial PR review
 
-Every PR review performed by an agent MUST include an **adversarial security and reliability review**, not just style or happy-path checks:
+Every PR review performed by an agent MUST include a broad **adversarial review across all aspects of the code**—not just security, style, or happy-path checks:
 
-- **Assume untrusted inputs at every boundary:** check HTTP headers (`Host`, `Origin`, `Sec-Fetch-Site`, `Content-Type`), TOML/INI rendering (control chars, line lengths, parser differentials with `upstream/` G4KLX C++ code), file paths (traversal, symlinks, `O_EXCL`/TOCTOU), MQTT topics/payloads, shell variable quoting, and browser DOM/SSE rendering.
-- **Check invariants & blast radius:** verify no secrets leak into git, logs, error messages, `Debug` output, CLI argv (`/proc/<pid>/cmdline`), or persistent backups; verify resource/DoS bounds, concurrency/shutdown behavior, non-root/least-privilege containment, and digest/SHA pinning.
-- **Separate FerroSpot vs. upstream defects:** trace interactions across `upstream/` submodules and clearly identify whether a flaw is in FerroSpot, upstream, or the boundary between them.
-- **Require regression tests:** verify the PR adds targeted regression tests covering the failure/abuse paths introduced or fixed.
+- **Correctness, edge cases & state machines:** probe boundary values, empty/missing/malformed inputs, off-by-one/overflow/float-to-duration bugs, startup/shutdown ordering, partial-failure/rollback behavior, backwards compatibility, and upgrades/migrations.
+- **Concurrency, reliability & performance:** check for lock/channel deadlocks, race conditions (TOCTOU, concurrent writers, stale overwrites), unbounded maps/queues/buffers, O(N) fan-out amplification, timeouts, reconnection storms, and graceful `SIGTERM` teardown.
+- **Security, inputs & blast radius:** assume untrusted inputs at every boundary (HTTP headers, TOML/INI vs. `upstream/` G4KLX C++ parsers, file paths/symlinks, MQTT topics/payloads, shell quoting, browser DOM/SSE); verify no secrets leak via git, logs, errors, `Debug`, CLI argv, or backups; verify least-privilege containment and digest/SHA pinning.
+- **Operational ergonomics, UX & maintainability:** check error actionability, operator truthfulness (no stale "live" UI indicators or silent failures), docs/config alignment, unnecessary complexity/dependencies, and clean separation of FerroSpot vs. `upstream/` defects.
+- **Require regression tests:** verify the PR adds targeted regression tests covering the failure modes, edge cases, and abuse paths introduced or fixed.

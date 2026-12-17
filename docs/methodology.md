@@ -107,20 +107,25 @@ across helper subagents, follow four practices:
 
 ### Adversarial PR reviews
 
-Reviewing a pull request is not only a style or happy-path check. Agents
-reviewing a PR must actively probe it adversarially:
+Reviewing a pull request is not only a style, security, or happy-path check.
+Agents reviewing a PR must actively try to break it across **all aspects of the
+change**:
 
-- **Input & parser boundaries:** HTTP headers (`Host`, `Origin`, `Content-Type`),
-  TOML/INI length and escaping differentials against `upstream/` G4KLX C++
-  parsers, path traversal/symlinks/TOCTOU races, untrusted MQTT payloads/topics,
-  shell quoting, and browser DOM/SSE handling.
-- **Secrets, privileges & DoS:** confirm secrets cannot leak via error strings,
-  `Debug` formatting, CLI argv, or persistent backups; check memory/connection
-  bounds, graceful shutdown, container least-privilege flags, and SHA/digest
+- **Correctness & edge cases:** boundary values, malformed or unexpected states,
+  numeric/float edge cases, startup ordering, partial failures, rollback, and
+  backwards compatibility.
+- **Concurrency, reliability & performance:** races, deadlocks, unbounded memory
+  or connection growth, amplification loops, missing timeouts, and clean
+  `SIGTERM` shutdown.
+- **Security & parser boundaries:** untrusted inputs (HTTP headers, TOML/INI
+  differentials against `upstream/` G4KLX C++ parsers, paths/symlinks/TOCTOU,
+  MQTT payloads/topics, shell quoting, browser DOM/SSE), secret redaction across
+  errors/`Debug`/argv/backups, least-privilege containment, and SHA/digest
   pinning.
-- **Origin attribution & tests:** distinguish FerroSpot bugs from upstream bugs
-  (and ensure FerroSpot defends the boundary even when an upstream fix is also
-  needed), and require regression tests for the abuse/edge paths.
+- **Operations, UX & maintainability:** truthful UI/status reporting (no stale
+  indicators or silent stalls), actionable diagnostics, doc alignment, minimal
+  dependencies, clear FerroSpot-vs-upstream attribution, and targeted regression
+  tests for every failure mode and edge case.
 
 ## Branches and reviews
 
