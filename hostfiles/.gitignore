@@ -1,4 +1,4 @@
-# Filled by the image workflow from the hostfiles-data branch.
+# Filled by the image workflow from dvHostFileGeneration's hostfiles-data branch.
 *
 !.gitignore
 !README.md
