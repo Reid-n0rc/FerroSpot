@@ -172,10 +172,6 @@ fn read_problem(what: &str, path: &Path, e: &std::io::Error) -> Problem {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by self-signed certificates (next commit)")
-)]
 /// Create `dir` (and parents) with mode 0700, and tighten it if it exists.
 pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::DirBuilder::new()
@@ -185,10 +181,6 @@ pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by self-signed certificates (next commit)")
-)]
 /// Write a file atomically with mode 0600: a new temporary file in the same
 /// directory (`O_EXCL`), fsync, rename.
 pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -213,10 +205,6 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by self-signed certificates (next commit)")
-)]
 fn temp_name(path: &Path) -> PathBuf {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

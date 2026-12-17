@@ -48,6 +48,7 @@ impl Harness {
             dir: dir.join("tls"),
             env,
             files_poll: Duration::from_millis(50),
+            proc_root: crate::tls::self_signed::tests::fake_proc(&dir, "hotspot", "192.0.2.10"),
         };
         let https = Https::new(opts, Arc::clone(&allow));
         let (tx, rx) = watch::channel(settings);
@@ -476,4 +477,49 @@ fn files_mode_without_paths_waits() {
     );
     assert!(matches!(o.cert, Ok(None)));
     assert_eq!(o.next, Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn self_signed_mode_generates_serves_and_survives_restart() {
+    let port = free_port();
+    let h = Harness::new("selfsigned-run", None);
+    h.tx.send_replace(Some(HttpsSettings {
+        mode: HttpsMode::SelfSigned,
+        port,
+        ..HttpsSettings::default()
+    }));
+    let s = h.until("serving", |s| s.state == State::Serving).await;
+    let info = s.certificate.unwrap();
+    assert!(info.self_signed);
+    assert!(info.names.contains(&"hotspot.local".to_owned()));
+    assert!(s.next_renewal.unwrap() < info.not_after);
+    let cert = std::fs::read_to_string(h.dir.join("tls/self-signed/cert.pem")).unwrap();
+    let res = https_get(addr(port), &cert, "localhost", "/hello")
+        .await
+        .unwrap();
+    assert!(res.starts_with("HTTP/1.1 200"), "{res}");
+    assert!(h.allow.allows("hotspot.local:8080"));
+    assert!(h.allow.allows("192.0.2.10"));
+    h.https.shutdown().await;
+    assert!(tokio::net::TcpStream::connect(addr(port)).await.is_err());
+
+    // A new process on the same /data serves the same certificate.
+    let h2 = Harness::new("selfsigned-run2", None);
+    std::fs::create_dir_all(h2.dir.join("tls")).unwrap();
+    std::fs::rename(
+        h.dir.join("tls/self-signed"),
+        h2.dir.join("tls/self-signed"),
+    )
+    .unwrap();
+    h2.tx.send_replace(Some(HttpsSettings {
+        mode: HttpsMode::SelfSigned,
+        port,
+        ..HttpsSettings::default()
+    }));
+    let s2 = h2.until("serving", |s| s.state == State::Serving).await;
+    assert_eq!(
+        s2.certificate.unwrap().fingerprint_sha256,
+        info.fingerprint_sha256
+    );
+    h2.https.shutdown().await;
 }

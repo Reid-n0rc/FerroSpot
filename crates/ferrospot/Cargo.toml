@@ -12,6 +12,7 @@ axum = "0.8.9"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 mime_guess = "2.0.5"
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
 ring = "0.17.14"
 ferrospot-config = { version = "0.1.0", path = "../ferrospot-config" }
 rumqttc = { version = "0.25.1", default-features = false }
@@ -30,5 +31,4 @@ workspace = true
 
 [dev-dependencies]
 http-body-util = "0.1.5"
-rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
 tower = { version = "0.5.3", features = ["util"] }

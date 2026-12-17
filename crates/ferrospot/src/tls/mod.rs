@@ -17,6 +17,7 @@ pub mod cert;
 mod files;
 pub mod listener;
 pub mod redirect;
+mod self_signed;
 pub mod settings;
 
 use std::net::SocketAddr;
@@ -60,11 +61,12 @@ pub struct Options {
     pub listen: SocketAddr,
     /// Private state: generated and issued certificates, ACME account, DNS
     /// secret (`/data/tls`, mode 0700, files 0600).
-    #[expect(dead_code, reason = "used by self-signed certificates (next commit)")]
     pub dir: PathBuf,
     pub env: settings::Env,
     /// How often own certificate files are checked for changes.
     pub files_poll: Duration,
+    /// Where the hostname and the host's addresses are read (`/proc`).
+    pub proc_root: PathBuf,
 }
 
 impl Options {
@@ -75,6 +77,7 @@ impl Options {
             dir,
             env: settings::Env::from_process(),
             files_poll: Duration::from_secs(30),
+            proc_root: PathBuf::from("/proc"),
         }
     }
 }
@@ -275,31 +278,23 @@ impl Run {
                 return Self::publish(inner, status, IDLE_RECHECK);
             }
             HttpsMode::Files => self.files.refresh(https, inner.opts.files_poll),
-            HttpsMode::SelfSigned | HttpsMode::Acme => Outcome {
+            HttpsMode::SelfSigned => self_signed::refresh(
+                https,
+                &inner.opts.dir,
+                &inner.opts.proc_root,
+                self.current.as_ref(),
+            ),
+            HttpsMode::Acme => Outcome {
                 cert: Err(Problem::new(
                     "This certificate source isn't available yet.",
-                    "Choose your own certificate files for now.",
+                    "Choose a self-signed certificate or your own files for now.",
                 )),
                 next: IDLE_RECHECK,
                 next_renewal: None,
             },
         };
-        match outcome.cert {
-            Ok(Some(loaded)) => {
-                tracing::info!(
-                    mode = ?https.mode,
-                    names = ?loaded.info.names,
-                    fingerprint = %loaded.info.fingerprint_sha256,
-                    "HTTPS certificate loaded"
-                );
-                inner.resolver.set(Some(loaded.key));
-                self.current = Some(loaded.info);
-            }
-            Ok(None) => {}
-            Err(problem) => {
-                tracing::warn!(error = %problem.message, "HTTPS certificate problem");
-                status.last_error = Some(problem);
-            }
+        if let Some(problem) = self.take(inner, https.mode, outcome.cert) {
+            status.last_error = Some(problem);
         }
         status.next_renewal = outcome.next_renewal;
         status.certificate.clone_from(&self.current);
@@ -339,6 +334,33 @@ impl Run {
             self.current.as_ref(),
         ));
         Self::publish(inner, status, outcome.next)
+    }
+
+    /// Serve a new certificate; returns the problem if there is one.
+    fn take(
+        &mut self,
+        inner: &Inner,
+        mode: HttpsMode,
+        cert: Result<Option<Loaded>, Problem>,
+    ) -> Option<Problem> {
+        match cert {
+            Ok(Some(loaded)) => {
+                tracing::info!(
+                    ?mode,
+                    names = ?loaded.info.names,
+                    fingerprint = %loaded.info.fingerprint_sha256,
+                    "HTTPS certificate loaded"
+                );
+                inner.resolver.set(Some(loaded.key));
+                self.current = Some(loaded.info);
+                None
+            }
+            Ok(None) => None,
+            Err(problem) => {
+                tracing::warn!(error = %problem.message, "HTTPS certificate problem");
+                Some(problem)
+            }
+        }
     }
 
     fn publish(inner: &Inner, mut status: Status, next: Duration) -> Duration {
