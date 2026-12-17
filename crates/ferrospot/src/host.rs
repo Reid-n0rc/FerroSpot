@@ -8,16 +8,18 @@
 //! authentication exists, as cheap defence in depth.
 //!
 //! Allowed by default: `127.0.0.1`, `localhost` and `[::1]` on the listen
-//! port (with omitted port also matching listen port 80), plus the listen
+//! port (an omitted port matching port 80 or 443), plus the listen
 //! address itself when it is a specific IP. More names come from
 //! `FSP_ALLOWED_HOSTS` (comma-separated; an entry without a port matches any
 //! port, e.g. a reverse-proxy hostname). `*` disables the allowlist check.
 //! Duplicate `Host` headers and a `Host` that differs from the URI
 //! `:authority` are rejected with `400 Bad Request`.
+//! With HTTPS on (#100), the HTTPS port's loopback names and the
+//! certificate's names are added at runtime ([`Allowlist::set_runtime`]).
 //! Requests without a `Host` header pass: browsers always send one.
 
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use axum::extract::{Request, State};
 use axum::http::{StatusCode, header};
@@ -35,12 +37,17 @@ pub struct Authority {
     pub port: Option<u16>,
 }
 
+/// (lowercase host, optional port). `None` matches any port. A host
+/// starting with `*.` matches exactly one more label.
+pub type Entry = (String, Option<u16>);
+
 /// Hosts the server answers to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub struct Allowlist {
     any: bool,
-    /// (lowercase host, optional port). `None` matches any port.
-    entries: Vec<(String, Option<u16>)>,
+    entries: Vec<Entry>,
+    /// Entries that change while running (HTTPS port and certificate names).
+    runtime: RwLock<Vec<Entry>>,
 }
 
 impl Allowlist {
@@ -67,7 +74,32 @@ impl Allowlist {
                 tracing::warn!(entry = item, "ignoring invalid FSP_ALLOWED_HOSTS entry");
             }
         }
-        Self { any, entries }
+        Self {
+            any,
+            entries,
+            runtime: RwLock::default(),
+        }
+    }
+
+    /// Replace the entries added while running.
+    pub fn set_runtime(&self, entries: Vec<Entry>) {
+        if let Ok(mut r) = self.runtime.write() {
+            *r = entries;
+        }
+    }
+
+    /// An entry for a hostname or IP address (IPv6 without brackets), or
+    /// `None` if it is neither.
+    #[must_use]
+    pub fn entry(name: &str, port: Option<u16>) -> Option<Entry> {
+        let host = match name.parse::<IpAddr>() {
+            Ok(ip) => format_ip(ip),
+            Err(_) => name.to_ascii_lowercase(),
+        };
+        let bare = host.strip_prefix("*.").unwrap_or(&host);
+        split_host(bare)
+            .filter(|(_, p)| p.is_none())
+            .map(|_| (host, port))
     }
 
     /// Whether the check is disabled (`*`).
@@ -85,14 +117,26 @@ impl Allowlist {
         let Some((host, port)) = split_host(host_header) else {
             return false;
         };
-        self.entries.iter().any(|(h, p)| {
-            *h == host
-                && match (*p, port) {
-                    (None, _) | (Some(80), None) => true,
-                    (Some(expected), Some(actual)) => expected == actual,
-                    (Some(_), None) => false,
-                }
-        })
+        let matches = |(h, p): &Entry| host_matches(h, &host) && port_matches(*p, port);
+        self.entries.iter().any(matches) || self.runtime.read().is_ok_and(|r| r.iter().any(matches))
+    }
+}
+
+/// An omitted port is the scheme's default: 80 for HTTP, 443 for HTTPS.
+fn port_matches(expected: Option<u16>, actual: Option<u16>) -> bool {
+    match (expected, actual) {
+        (None, _) | (Some(80 | 443), None) => true,
+        (Some(expected), Some(actual)) => expected == actual,
+        (Some(_), None) => false,
+    }
+}
+
+fn host_matches(pattern: &str, host: &str) -> bool {
+    match pattern.strip_prefix("*.") {
+        Some(base) => host
+            .split_once('.')
+            .is_some_and(|(label, rest)| !label.is_empty() && rest == base),
+        None => pattern == host,
     }
 }
 
@@ -419,6 +463,40 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         assert_eq!(status_for(mismatch).await, StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn runtime_entries_are_added_and_replaced() {
+        let a = Allowlist::new(listen("127.0.0.1:8080"), "");
+        assert!(!a.allows("127.0.0.1:8443"));
+        a.set_runtime(vec![
+            Allowlist::entry("127.0.0.1", Some(8443)).unwrap(),
+            Allowlist::entry("Hotspot.Example.org", None).unwrap(),
+            Allowlist::entry("fd00::5", Some(8443)).unwrap(),
+            Allowlist::entry("*.example.net", None).unwrap(),
+        ]);
+        assert!(a.allows("127.0.0.1:8443"));
+        assert!(a.allows("hotspot.example.org"));
+        assert!(a.allows("hotspot.example.org:8443"));
+        assert!(a.allows("[fd00::5]:8443"));
+        assert!(a.allows("a.example.net:8443"));
+        assert!(!a.allows("example.net"));
+        assert!(!a.allows("a.b.example.net"));
+        assert!(!a.allows(".example.net"));
+        a.set_runtime(Vec::new());
+        assert!(!a.allows("hotspot.example.org"));
+        assert!(a.allows("localhost:8080"));
+    }
+
+    #[test]
+    fn entry_refuses_things_that_are_not_names() {
+        for bad in ["", "a b", "x:80", "user@x", "a/b"] {
+            assert_eq!(Allowlist::entry(bad, None), None, "{bad}");
+        }
+        assert_eq!(
+            Allowlist::entry("10.0.0.1", Some(1)),
+            Some(("10.0.0.1".into(), Some(1)))
+        );
     }
 }
 

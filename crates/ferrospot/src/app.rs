@@ -59,6 +59,8 @@ pub struct State {
     shutdown_guard: Option<watch::Sender<bool>>,
     /// Bounds concurrent SSE subscribers.
     pub sse_permits: Arc<Semaphore>,
+    /// `[web.https]` of the applied config, for the HTTPS manager (#100).
+    pub https: watch::Sender<Option<ferrospot_config::model::Https>>,
 }
 
 impl State {
@@ -76,6 +78,7 @@ impl State {
         shutdown: watch::Receiver<bool>,
     ) -> Self {
         let broker = watch::Sender::new(apply::broker_target(&paths));
+        let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -87,6 +90,7 @@ impl State {
             #[cfg(test)]
             shutdown_guard: None,
             sse_permits: Arc::new(Semaphore::new(MAX_SSE_SUBSCRIBERS)),
+            https,
         }
     }
 }
@@ -105,6 +109,10 @@ pub fn router(state: State) -> Router {
         .route("/api/v1/status", get(status))
         .route("/api/v1/status/stream", get(status_stream))
         .route("/api/v1/config/status", get(config_status))
+        .route(
+            "/api/v1/https/settings",
+            axum::routing::put(https_settings_put),
+        )
         .fallback(static_asset)
         .layer(middleware::from_fn(api_origin_guard))
         .layer(middleware::from_fn(security_headers))
@@ -349,7 +357,47 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
         return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
     }
     let _guard = state.apply_lock.lock().await;
-    let st = Arc::clone(&state);
+    apply_text(&state, body).await
+}
+
+/// Switch HTTPS settings (JSON `[web.https]`) from the UI: the rest of the
+/// config file, comments included, stays as it is.
+async fn https_settings_put(
+    AxState(state): AxState<Arc<State>>,
+    Json(https): Json<ferrospot_config::model::Https>,
+) -> Response {
+    let _guard = state.apply_lock.lock().await;
+    let Ok(text) = tokio::fs::read_to_string(&state.config_path).await else {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "applied": false,
+                "error": "there is no valid config yet: save the station settings first"
+            })),
+        )
+            .into_response();
+    };
+    match ferrospot_config::set_https(&text, &https) {
+        Ok(new_text) => apply_text(&state, Bytes::from(new_text)).await,
+        Err(ferrospot_config::LoadError::Invalid(errors)) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "applied": false, "errors": errors })),
+        )
+            .into_response(),
+        Err(e @ ferrospot_config::LoadError::Parse(_)) => (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "applied": false,
+                "error": format!("the config file on disk can't be read: {e}")
+            })),
+        )
+            .into_response(),
+    }
+}
+
+/// Validate, write, render and restart; the caller holds `apply_lock`.
+async fn apply_text(state: &Arc<State>, body: Bytes) -> Response {
+    let st = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
         apply::apply(text, &st.paths, st.services.as_ref())
@@ -362,6 +410,12 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
                 let new = apply::broker_target(&state.paths);
                 let changed = *t != new;
                 *t = new;
+                changed
+            });
+            state.https.send_if_modified(|h| {
+                let new = crate::tls::settings_on_disk(&state.paths.config);
+                let changed = *h != new;
+                *h = new;
                 changed
             });
             for e in &report.restart_errors {
@@ -1155,6 +1209,73 @@ mod tests {
             serve_static("/api/v1/nope", lookup).status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    fn put_https(json: &str) -> Request<Body> {
+        Request::put("/api/v1/https/settings")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json.to_owned()))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn https_settings_need_a_config_first() {
+        let t = TempLayout::new("https409");
+        let (status, body) = call(app_in(&t), put_https(r#"{"mode":"self_signed"}"#)).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(body["error"].as_str().unwrap().contains("station settings"));
+    }
+
+    #[tokio::test]
+    async fn https_settings_are_applied_and_announced() {
+        let t = TempLayout::new("httpsput");
+        let state = State::new(t.paths.clone(), Arc::new(Recorder::default()));
+        let mut rx = state.https.subscribe();
+        assert_eq!(*rx.borrow_and_update(), None);
+        let app = router(state);
+        let req = Request::put("/api/v1/config")
+            .body(Body::from(EXAMPLE))
+            .unwrap();
+        assert_eq!(call(app.clone(), req).await.0, StatusCode::OK);
+        assert_eq!(
+            rx.borrow_and_update().as_ref().map(|h| h.mode),
+            Some(ferrospot_config::model::HttpsMode::Off)
+        );
+
+        let (status, body) = call(
+            app.clone(),
+            put_https(r#"{"mode":"self_signed","port":9443,"redirect_http":true}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], true);
+        let https = rx.borrow_and_update().clone().unwrap();
+        assert_eq!(https.mode, ferrospot_config::model::HttpsMode::SelfSigned);
+        assert_eq!(https.port, 9443);
+        assert!(https.redirect_http);
+        let text = std::fs::read_to_string(&t.paths.config).unwrap();
+        assert!(text.contains("[web.https]"));
+        assert!(
+            text.contains("# MQTT: the embedded broker"),
+            "comments kept"
+        );
+
+        let (status, body) = call(app.clone(), put_https(r#"{"port":0}"#)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["errors"][0]["path"], "web.https.port");
+
+        let (status, _) = call(app, put_https(r#"{"mode":"sometimes"}"#)).await;
+        assert!(status.is_client_error());
+    }
+
+    #[tokio::test]
+    async fn https_settings_refuse_a_broken_config_file() {
+        let t = TempLayout::new("httpsbroken");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, "not toml [").unwrap();
+        let (status, body) = call(app_in(&t), put_https(r#"{"mode":"off"}"#)).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(body["error"].as_str().unwrap().contains("can't be read"));
     }
 }
 
