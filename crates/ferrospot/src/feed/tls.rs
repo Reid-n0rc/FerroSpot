@@ -140,13 +140,31 @@ async fn forward(local: &mut UnixStream, endpoint: &Endpoint) -> Result<(), Stri
     // Stop when either side closes. Waiting for both could hang on a broker
     // that keeps its side open, and block the next connection.
     let result = tokio::select! {
-        r = tokio::io::copy(&mut local_read, &mut remote_write) => r,
-        r = tokio::io::copy(&mut remote_read, &mut local_write) => r,
+        r = pump(&mut local_read, &mut remote_write) => r,
+        r = pump(&mut remote_read, &mut local_write) => r,
     };
     let _ = tokio::time::timeout(Duration::from_secs(1), remote_write.shutdown()).await;
-    result
-        .map(|_| ())
-        .map_err(|e| format!("TLS connection: {e}"))
+    result.map_err(|e| format!("TLS connection: {e}"))
+}
+
+/// Copy until end of file, passing on each chunk before reading the next.
+/// `tokio::io::copy` reads ahead and drops what it holds when a read fails, so
+/// a broker's last packet (such as a refused login) followed by a connection
+/// closed without TLS `close_notify` would never reach `rumqttc`.
+async fn pump<R, W>(reader: &mut R, writer: &mut W) -> std::io::Result<()>
+where
+    R: tokio::io::AsyncRead + Unpin + ?Sized,
+    W: tokio::io::AsyncWrite + Unpin + ?Sized,
+{
+    let mut buf = vec![0; 8 * 1024];
+    loop {
+        let n = reader.read(&mut buf).await?;
+        if n == 0 {
+            return Ok(());
+        }
+        writer.write_all(&buf[..n]).await?;
+        writer.flush().await?;
+    }
 }
 
 async fn dial(endpoint: &Endpoint) -> Result<TlsStream<TcpStream>, String> {

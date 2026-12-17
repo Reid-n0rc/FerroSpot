@@ -60,6 +60,16 @@ impl Ca {
 
     /// A broker whose certificate is valid for `name` only. Returns its port.
     async fn broker(&self, name: &str) -> u16 {
+        self.serve(name, "127.0.0.1:0", mqtt_session).await
+    }
+
+    /// A TLS listener on `bind` with a certificate for `name`, running
+    /// `session` for each connection. Returns its port.
+    async fn serve<F, Fut>(&self, name: &str, bind: &str, session: F) -> u16
+    where
+        F: Fn(tokio_rustls::server::TlsStream<tokio::net::TcpStream>) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = ()> + Send + 'static,
+    {
         let key = KeyPair::generate().unwrap();
         let cert = CertificateParams::new(vec![name.to_owned()])
             .unwrap()
@@ -75,12 +85,12 @@ impl Ca {
             )
             .unwrap();
         let acceptor = TlsAcceptor::from(Arc::new(config));
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = TcpListener::bind(bind).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
             while let Ok((tcp, _)) = listener.accept().await {
                 if let Ok(stream) = acceptor.accept(tcp).await {
-                    tokio::spawn(mqtt_session(stream));
+                    tokio::spawn(session(stream));
                 }
             }
         });
@@ -89,7 +99,10 @@ impl Ca {
 }
 
 /// Accept the login, acknowledge the subscription and publish one message.
-async fn mqtt_session(mut stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>) {
+async fn mqtt_session<S>(mut stream: S)
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
     let mut buf = [0; 1024];
     let n = stream.read(&mut buf).await.unwrap_or(0);
     assert!(buf[..n].ends_with(PASSWORD.as_bytes()), "login expected");
@@ -307,4 +320,164 @@ fn repeated_errors_are_not_logged_again() {
         entry.0 = at;
         assert!(log.is_due("b"));
     }
+}
+
+#[tokio::test]
+async fn a_plain_broker_needs_no_tunnel() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            tokio::spawn(mqtt_session(tcp));
+        }
+    });
+    let plain = BrokerTarget {
+        tls: None,
+        ..target("127.0.0.1", port, PathBuf::new())
+    };
+    assert!(open(&plain).unwrap().0.is_none());
+    let feed = Arc::new(Feed::default());
+    let (_tx, rx) = watch::channel(Some(plain));
+    let task = tokio::spawn(run(Arc::clone(&feed), rx));
+    until("a message without TLS", Duration::from_secs(10), || {
+        let s = feed.snapshot();
+        s.connected && s.mode.as_deref() == Some("DMR")
+    })
+    .await;
+    task.abort();
+}
+
+/// An IPv6 address works, written plain or in brackets.
+#[tokio::test]
+async fn connects_to_an_ipv6_address() {
+    if std::net::TcpListener::bind("[::1]:0").is_err() {
+        eprintln!("skipped: no IPv6 loopback here");
+        return;
+    }
+    let ca = Ca::new();
+    let file = CaFile::new(&ca.pem);
+    let port = ca.serve("::1", "[::1]:0", mqtt_session).await;
+    for host in ["::1", "[::1]"] {
+        let feed = Arc::new(Feed::default());
+        let (_tx, rx) = watch::channel(Some(target(host, port, file.0.clone())));
+        let task = tokio::spawn(run(Arc::clone(&feed), rx));
+        until(host, Duration::from_secs(10), || feed.snapshot().connected).await;
+        task.abort();
+    }
+}
+
+#[tokio::test]
+async fn reports_a_host_no_certificate_can_match() {
+    let file = CaFile::new(&Ca::new().pem);
+    let error = failure(&target("not a host", 1, file.0.clone())).await;
+    assert!(error.contains("not a name or address"), "{error}");
+}
+
+#[tokio::test]
+async fn reports_a_closed_port() {
+    let port = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let file = CaFile::new(&Ca::new().pem);
+    let error = failure(&target("127.0.0.1", port, file.0.clone())).await;
+    assert!(error.starts_with("connecting: "), "{error}");
+}
+
+#[tokio::test]
+async fn refuses_an_oversized_or_unreadable_ca_file() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let file = CaFile::new("");
+    std::fs::File::options()
+        .write(true)
+        .open(&file.0)
+        .unwrap()
+        .set_len(4 * 1024 * 1024 + 1)
+        .unwrap();
+    let error = failure(&target("localhost", 1, file.0.clone())).await;
+    assert!(error.contains("too large"), "{error}");
+
+    let file = CaFile::new(&Ca::new().pem);
+    std::fs::set_permissions(&file.0, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // Root reads it anyway, so there is nothing to test there.
+    if std::fs::read(&file.0).is_err() {
+        let error = failure(&target("localhost", 1, file.0.clone())).await;
+        assert!(error.contains(file.0.to_str().unwrap()), "{error}");
+        assert!(!error.contains("no usable"), "{error}");
+    }
+}
+
+/// A broker that refuses the login and drops the connection without a TLS
+/// `close_notify`, so the tunnel has an error of its own: the operator still
+/// sees the broker's refusal.
+#[tokio::test]
+async fn reports_the_broker_refusing_the_login() {
+    async fn refuse(mut stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>) {
+        let mut buf = [0; 1024];
+        let _ = stream.read(&mut buf).await;
+        // CONNACK, return code 5: not authorised.
+        let _ = stream.write_all(&[0x20, 2, 0, 5]).await;
+        let _ = stream.flush().await;
+    }
+    let ca = Ca::new();
+    let port = ca.serve("localhost", "127.0.0.1:0", refuse).await;
+    let file = CaFile::new(&ca.pem);
+    let (tunnel, _client, mut events) = open(&target("localhost", port, file.0.clone())).unwrap();
+    let tunnel = tunnel.unwrap();
+    let error = events.poll().await.expect_err("must not connect");
+    // Give the tunnel time to see the dropped connection.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let shown = super::connection_error(&error, Some(&tunnel));
+    assert!(shown.to_lowercase().contains("refused"), "{shown}");
+    assert!(
+        tunnel.take_error().is_some(),
+        "the tunnel had an error that the refusal took precedence over"
+    );
+}
+
+/// A connection ends when the broker closes its side, and the tunnel then
+/// serves the next one.
+#[tokio::test]
+async fn the_tunnel_serves_one_connection_after_another() {
+    async fn hello(mut stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>) {
+        let _ = stream.write_all(b"hello").await;
+        let _ = stream.shutdown().await;
+    }
+    let ca = Ca::new();
+    let port = ca.serve("localhost", "127.0.0.1:0", hello).await;
+    let file = CaFile::new(&ca.pem);
+    let tunnel = Tunnel::start(tls::Endpoint {
+        host: "localhost".into(),
+        port,
+        ca_file: Some(file.0.clone()),
+    })
+    .unwrap();
+    for _ in 0..2 {
+        let mut local = tokio::net::UnixStream::connect(tunnel.socket())
+            .await
+            .unwrap();
+        let mut got = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), local.read_to_end(&mut got))
+            .await
+            .expect("the tunnel closes when the broker does")
+            .unwrap();
+        assert_eq!(got, b"hello");
+    }
+    assert_eq!(tunnel.take_error(), None);
+}
+
+#[tokio::test]
+async fn closing_the_config_channel_during_the_backoff_ends_the_feed() {
+    let feed = Arc::new(Feed::default());
+    let bad = target("localhost", 1, "/nonexistent/ca.pem".into());
+    let (tx, rx) = watch::channel(Some(bad));
+    let task = tokio::spawn(run(Arc::clone(&feed), rx));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    drop(tx);
+    tokio::time::timeout(Duration::from_secs(2), task)
+        .await
+        .expect("the feed ends")
+        .unwrap();
 }
