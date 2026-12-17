@@ -71,6 +71,28 @@ ferrospot-sim check capture.jsonl \
 Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`.
 Recordings from real hardware use the same format and double as test fixtures.
 
+## Configuration
+
+Everything is in `/config/ferrospot.toml`; `examples/ferrospot.toml` is a
+commented starting point. The JSON Schema at `GET /api/v1/config/schema`
+describes every field. FerroSpot refuses a config outside these limits, most of
+which come from fixed-size buffers in the G4KLX programs:
+
+| Setting | Limit |
+|---|---|
+| `mqtt.topic_prefix` | 64 ASCII bytes; no wildcards, spaces or empty levels |
+| `mqtt.username`, `mqtt.password`, `dmr.networks.password` | 1 to 256 bytes |
+| `mqtt.host`, `dmr.networks.address` | IP address or RFC 1123 hostname: letters, digits, `-` and dots (a trailing dot is fine, `_` isn't) |
+| `dmr.networks` | 16 networks |
+| `tg_rewrite`, `id_rewrite` and the other routing fields of a network | 128 entries each |
+| `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
+| `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
+| `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
+
+Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
+programs treat it as the start of a comment, so FerroSpot puts such values in
+double quotes in the rendered INI files.
+
 ## MQTT
 
 Status and logs flow over MQTT. Topics are `<service>/<topic>`, e.g.

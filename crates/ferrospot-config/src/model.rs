@@ -4,6 +4,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Top-level FerroSpot configuration.
+///
+/// Text values must not hold control characters. A value with `#`, a quote at
+/// either end or a trailing space is put in double quotes in the rendered INI
+/// files, because the G4KLX programs would otherwise cut it short.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -33,16 +37,22 @@ pub enum Mqtt {
     #[default]
     Embedded,
     External {
+        /// Hostname (RFC 1123: letters, digits, `-` and dots, optionally with
+        /// a trailing dot) or IP address, without a port.
         host: String,
         #[serde(default = "default_mqtt_port")]
         port: u16,
+        /// 1 to 256 bytes; set it together with `password`.
         #[serde(default)]
         username: Option<String>,
-        /// Stored in plain text in this file and in the rendered INI files.
+        /// 1 to 256 bytes. Stored in plain text in this file and in the
+        /// rendered INI files.
         #[serde(default)]
         password: Option<String>,
         /// Topic prefix, e.g. `ferrospot/N0CALL`; topics become
-        /// `<prefix>/<service>/<topic>`.
+        /// `<prefix>/<service>/<topic>`. At most 64 ASCII bytes, without
+        /// wildcards, spaces or empty levels: the G4KLX programs build topics
+        /// in a 100-byte buffer.
         #[serde(default)]
         topic_prefix: Option<String>,
     },
@@ -86,13 +96,15 @@ pub struct Station {
     /// Duplex hotspot (separate RX and TX frequencies).
     #[serde(default)]
     pub duplex: bool,
-    /// Town or grid shown by networks, e.g. `Springfield, IL`.
+    /// Town or grid shown by networks, e.g. `Springfield, IL` (at most 64
+    /// characters).
     #[serde(default)]
     pub location: String,
-    /// Free-text description shown by networks.
+    /// Free-text description shown by networks (at most 64 characters).
     #[serde(default)]
     pub description: String,
-    /// Web page for the station (optional).
+    /// Web page for the station (optional, at most 64 characters). The scheme
+    /// may be left out; `javascript:` and `data:` are refused.
     #[serde(default)]
     pub url: String,
     /// Latitude in decimal degrees (-90..=90).
@@ -112,6 +124,8 @@ pub struct Station {
 pub enum Modem {
     /// UART modem: GPIO hat (`/dev/ttyAMA0`) or USB (`/dev/serial/by-id/...`).
     Serial {
+        /// Device path under `/dev/`, at most 256 bytes. Each part may hold
+        /// letters, digits and `-`, `_`, `.`, `:`, `+`; no `..`.
         port: String,
         #[serde(default = "default_uart_speed")]
         speed: u32,
@@ -128,7 +142,10 @@ const fn default_uart_speed() -> u32 {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rf {
+    /// Receive frequency, from 1 Hz to 2 GHz (2000000000).
     pub rx_frequency_hz: u64,
+    /// Transmit frequency, from 1 Hz to 2 GHz (2000000000). Must equal the
+    /// receive frequency on a simplex hotspot.
     pub tx_frequency_hz: u64,
 }
 
@@ -142,7 +159,8 @@ pub struct Dmr {
     #[serde(default = "default_color_code")]
     pub color_code: u8,
     /// Networks `DMRGateway` connects to (`[[dmr.networks]]`), in routing
-    /// order: the first network whose rules match a call gets it.
+    /// order: the first network whose rules match a call gets it. At most
+    /// 16 networks.
     #[serde(default)]
     pub networks: Vec<DmrNetwork>,
 }
@@ -158,7 +176,8 @@ impl Default for Dmr {
 }
 
 /// One `DMRGateway` network (`[DMR Network N]`). Routing fields map 1:1 to
-/// `DMRGateway`'s rewrite keys; see its sample `DMRGateway.ini`.
+/// `DMRGateway`'s rewrite keys; see its sample `DMRGateway.ini`. Each routing
+/// field may hold at most 128 entries.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DmrNetwork {
@@ -166,18 +185,20 @@ pub struct DmrNetwork {
     pub name: String,
     #[serde(default = "default_true")]
     pub enabled: bool,
-    /// Master server hostname or IP address.
+    /// Master server hostname (RFC 1123, optionally with a trailing dot) or IP
+    /// address, without a port.
     pub address: String,
     #[serde(default = "default_dmr_network_port")]
     pub port: u16,
-    /// Hotspot password for this network. Stored in plain text here and in
+    /// Hotspot password for this network, 1 to 256 bytes. Stored in plain text here and in
     /// the rendered `DMRGateway.ini` (`DMRGateway` needs it); never logged.
     #[serde(default)]
     pub password: Option<String>,
     /// Network-specific ID (e.g. a 9-digit ESSID); defaults to `station.dmr_id`.
     #[serde(default)]
     pub id: Option<u32>,
-    /// Network options string (e.g. TGIF/BrandMeister static talkgroups).
+    /// Network options string (e.g. TGIF/BrandMeister static talkgroups), 1 to
+    /// 300 bytes.
     #[serde(default)]
     pub options: Option<String>,
     /// Send the station position to this network.
@@ -202,7 +223,7 @@ pub struct DmrNetwork {
     #[serde(default)]
     pub src_rewrite: Vec<[u32; 5]>,
     /// `TGDynRewrite`: slot, from TG, disconnect PC, status PC, to TG, range,
-    /// then any talkgroups to exclude.
+    /// then any talkgroups to exclude (at most 42 numbers per entry).
     #[serde(default)]
     pub tg_dyn_rewrite: Vec<Vec<u32>>,
     /// `IdRewrite`: RF ID, network ID.
@@ -258,7 +279,7 @@ pub struct Ysf {
     /// Callsign suffix `YSFGateway` reports (`RPT` or `ND`).
     #[serde(default = "default_ysf_suffix")]
     pub suffix: String,
-    /// DG-ID bookings sent to the reflector, e.g. `20;21;`.
+    /// DG-ID bookings sent to the reflector, e.g. `20;21;` (at most 256 bytes).
     #[serde(default)]
     pub options: Option<String>,
     /// Minutes without traffic before unlinking (0 = never).

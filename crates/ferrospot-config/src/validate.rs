@@ -149,13 +149,10 @@ fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
             "station.url",
             "must be at most 64 characters without control characters",
         ));
-    } else if !st.url.is_empty()
-        && (!(st.url.starts_with("http://") || st.url.starts_with("https://"))
-            || st.url.chars().any(char::is_whitespace))
-    {
+    } else if has_script_scheme(&st.url) {
         errors.push(ValidationError::new(
             "station.url",
-            "must start with http:// or https:// and contain no whitespace",
+            "must not use the javascript: or data: scheme",
         ));
     }
     if !(st.latitude.is_finite() && (-90.0..=90.0).contains(&st.latitude)) {
@@ -170,6 +167,17 @@ fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
             "must be between -180 and 180",
         ));
     }
+}
+
+/// Schemes that run or embed content when a page shows the URL as a link.
+/// Anything else is accepted, including a bare `www.example.com`: the G4KLX
+/// programs pass the text on unchanged.
+fn has_script_scheme(url: &str) -> bool {
+    let url = url.trim_start();
+    ["javascript:", "data:"].iter().any(|scheme| {
+        url.get(..scheme.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+    })
 }
 
 fn is_valid_device_port(port: &str) -> bool {
@@ -189,13 +197,12 @@ fn is_valid_device_port(port: &str) -> bool {
 }
 
 fn is_host(s: &str) -> bool {
-    if s.is_empty() || s.len() > 253 {
-        return false;
-    }
     if s.parse::<std::net::IpAddr>().is_ok() {
         return true;
     }
-    is_rfc1123_hostname(s)
+    // One trailing dot marks a fully qualified name; it isn't a label.
+    let name = s.strip_suffix('.').unwrap_or(s);
+    name.len() <= 253 && is_rfc1123_hostname(name)
 }
 
 fn is_rfc1123_hostname(s: &str) -> bool {
@@ -729,6 +736,7 @@ mod tests {
             "broker.lan",
             "3102.master.brandmeister.network",
             "a-b.c1.example",
+            "broker.example.net.",
         ] {
             let mut c = valid();
             c.dmr.networks[0].address = good.into();
@@ -755,7 +763,9 @@ mod tests {
             "trailing-.example",
             "empty..label",
             ".leadingdot",
-            "trailingdot.",
+            ".",
+            "two-trailing-dots..",
+            "under_score.example",
             long_label.as_str(),
         ] {
             let mut c = valid();
@@ -776,17 +786,26 @@ mod tests {
     }
 
     #[test]
-    fn station_url_requires_http_or_https_and_no_whitespace() {
-        for good in ["", "http://example.com", "https://example.com/station"] {
+    fn station_url_needs_no_scheme_but_refuses_script_schemes() {
+        for good in [
+            "",
+            "www.google.co.uk",
+            "example.com/station",
+            "http://example.com",
+            "https://example.com/station",
+            "data.example.com",
+            "é",
+        ] {
             let mut c = valid();
             c.station.url = good.into();
             assert_eq!(validate(&c), Vec::new(), "url {good:?}");
         }
         for bad in [
             "javascript:alert(1)",
-            "ftp://example.com",
-            "example.com",
-            "https://example.com/has space",
+            "JavaScript:alert(1)",
+            "  javascript:alert(1)",
+            "data:text/html,x",
+            "https://example.com/\nx",
         ] {
             let mut c = valid();
             c.station.url = bad.into();

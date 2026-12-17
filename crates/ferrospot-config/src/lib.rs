@@ -7,6 +7,8 @@ pub mod model;
 pub mod render;
 pub mod validate;
 
+use std::borrow::Cow;
+
 pub use model::Config;
 pub use validate::{ValidationError, validate};
 
@@ -34,9 +36,29 @@ impl std::fmt::Debug for LoadError {
 }
 
 fn format_parse_error(err: &toml::de::Error) -> String {
+    let message = without_value(err.message());
     match err.span() {
-        Some(span) => format!("{} (at bytes {}..{})", err.message(), span.start, span.end),
-        None => err.message().to_owned(),
+        Some(span) => format!("{message} (at bytes {}..{})", span.start, span.end),
+        None => message.into_owned(),
+    }
+}
+
+/// Drop the offending value from serde's "wrong type/value/variant" messages:
+/// `password = 12345` would otherwise be quoted back. The part after the last
+/// ", expected " describes our own types, never the input.
+fn without_value(message: &str) -> Cow<'_, str> {
+    const QUOTES_VALUE: [&str; 4] = [
+        "invalid type:",
+        "invalid value:",
+        "invalid length",
+        "unknown variant",
+    ];
+    if !QUOTES_VALUE.iter().any(|start| message.starts_with(start)) {
+        return Cow::Borrowed(message);
+    }
+    match message.rsplit_once(", expected ") {
+        Some((_, expected)) => Cow::Owned(format!("invalid value, expected {expected}")),
+        None => Cow::Borrowed("invalid value"),
     }
 }
 
@@ -111,6 +133,68 @@ mod tests {
                 !format!("{err:?}").contains(secret),
                 "Debug leaked secret: {err:?}"
             );
+        }
+    }
+
+    #[test]
+    fn parse_error_never_echoes_a_mistyped_password() {
+        let base = include_str!("../../../examples/ferrospot.toml");
+        let external = "[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n";
+        for (password, secret) in [
+            ("98765432", "98765432"),
+            ("98765.25", "98765.25"),
+            ("[\"fixture-secret\"]", "fixture-secret"),
+            ("{ a = \"fixture-secret\" }", "fixture-secret"),
+            ("2026-12-17", "2026-12-17"),
+        ] {
+            for text in [
+                format!("{base}\n{external}password = {password}\n"),
+                format!(
+                    "{base}\n[[dmr.networks]]\nname = \"X\"\naddress = \"x.example\"\npassword = {password}\n"
+                ),
+            ] {
+                let err = load_toml(&text).unwrap_err();
+                assert!(matches!(err, LoadError::Parse(_)), "{password}: {err:?}");
+                for shown in [err.to_string(), format!("{err:?}")] {
+                    assert!(!shown.contains(secret), "leaked {password}: {shown}");
+                }
+            }
+        }
+        // The message still says what was expected.
+        let err = load_toml(&format!("{base}\n{external}password = 98765432\n")).unwrap_err();
+        assert!(err.to_string().contains("expected a string"), "{err}");
+    }
+
+    #[test]
+    fn values_are_dropped_from_serde_messages() {
+        for (message, want) in [
+            (
+                "invalid type: string \"a, expected b\", expected u16",
+                "invalid value, expected u16",
+            ),
+            ("invalid value: integer `5`", "invalid value"),
+            (
+                "unknown variant `s3cret`, expected `embedded` or `external`",
+                "invalid value, expected `embedded` or `external`",
+            ),
+            ("missing field `callsign`", "missing field `callsign`"),
+        ] {
+            assert_eq!(without_value(message), want);
+        }
+    }
+
+    #[test]
+    fn schema_documents_the_limits() {
+        let schema = json_schema().to_string();
+        for limit in [
+            "64 ASCII bytes",
+            "256 bytes",
+            "16 networks",
+            "128 entries",
+            "2 GHz",
+            "RFC 1123",
+        ] {
+            assert!(schema.contains(limit), "schema doesn't mention {limit:?}");
         }
     }
 
