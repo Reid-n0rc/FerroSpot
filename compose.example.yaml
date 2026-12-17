@@ -24,7 +24,10 @@ services:
       - /run:rw,exec,nosuid,nodev,size=64m,U
       - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
     pids_limit: 256
-    mem_limit: 512m
+    # Optional memory limit. Raspberry Pi OS turns the kernel's memory cgroup off
+    # by default, and Podman then refuses to start a container that has a limit.
+    # First add `cgroup_enable=memory` to /boot/firmware/cmdline.txt and reboot.
+    # mem_limit: 512m
     # The gateways use many UDP ports; host networking avoids NAT problems.
     network_mode: host
     devices:
