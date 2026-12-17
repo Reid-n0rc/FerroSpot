@@ -1,7 +1,8 @@
 name: Image
 
-# Multi-arch build. Pushes to GHCR from main and version tags; PRs that touch
-# the image build all architectures without pushing.
+# Multi-arch build. Vulnerability scanning gates every build; GHCR publishing
+# and build provenance attestation run only from main and v* tags (never PRs
+# or workflow_dispatch on feature branches).
 on:
   push:
     branches: [main]
@@ -9,6 +10,10 @@ on:
   pull_request:
     paths:
       - Dockerfile
+      - Cargo.toml
+      - Cargo.lock
+      - crates/**
+      - web/**
       - container/**
       - rootfs/**
       - upstream/**
@@ -29,29 +34,282 @@ env:
   IMAGE: ghcr.io/gx1400/ferrospot
 
 jobs:
-  build:
+  prepare:
+    name: Prepare build inputs
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+    outputs:
+      build_args: ${{ steps.refs.outputs.build_args }}
+      hostfiles_bundled: ${{ steps.hostfiles.outputs.bundled }}
+      hostfiles_sha: ${{ steps.hostfiles.outputs.sha }}
+      hostfiles_generated_at: ${{ steps.hostfiles.outputs.generated_at }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Bundle the host-file snapshot (decision 12)
-        run: |
-          if git fetch --depth=1 https://github.com/gx1400/dvHostFileGeneration.git hostfiles-data 2>/dev/null; then
-            git archive FETCH_HEAD | tar -x -C hostfiles
-            echo "Bundled host-file snapshot $(cat hostfiles/GENERATED_AT)"
-          else
-            echo "::warning::Could not fetch dvHostFileGeneration's hostfiles-data; image ships without a host-file snapshot."
-          fi
       - name: Submodule refs as build args
         id: refs
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
+      - name: Fetch and verify host-file snapshot (decision 12)
+        id: hostfiles
+        env:
+          HOSTFILES_REPO: https://github.com/gx1400/dvHostFileGeneration.git
+          HOSTFILES_BRANCH: hostfiles-data
+          REQUIRE_HOSTFILES: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          stage="$PWD/hostfiles-staging"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+
+          git init -q "$tmp/repo"
+          if ! git -C "$tmp/repo" fetch --depth=1 "$HOSTFILES_REPO" "$HOSTFILES_BRANCH" 2>/dev/null; then
+            if [ "$REQUIRE_HOSTFILES" = "1" ]; then
+              echo "::error::Failed to fetch ${HOSTFILES_BRANCH} from ${HOSTFILES_REPO}; tagged releases require a verified host-file snapshot."
+              exit 1
+            fi
+            echo "::warning::Could not fetch dvHostFileGeneration's hostfiles-data; image ships without a host-file snapshot."
+            {
+              echo "bundled=false"
+              echo "sha=none"
+              echo "generated_at=none"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          sha=$(git -C "$tmp/repo" rev-parse FETCH_HEAD)
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Unexpected hostfiles-data commit SHA: $sha"
+            exit 1
+          fi
+
+          git -C "$tmp/repo" archive --format=tar "$sha" > "$tmp/snapshot.tar"
+
+          generated_at=$(python3 - "$tmp/snapshot.tar" "$stage" <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          import re
+          import sys
+          import tarfile
+
+          tar_path, stage_dir = sys.argv[1], sys.argv[2]
+
+          ALLOWED_FILES = {
+              "YSFHosts.json",
+              "P25Hosts.json",
+              "NXDNHosts.json",
+              "M17Hosts.txt",
+              "reflectors.json",
+              "reflectors.schema.json",
+              "ATTRIBUTION.txt",
+              "GENERATED_AT",
+              "manifest.json",
+          }
+          IGNORED_SITE_FILES = {"index.html", "_headers", "robots.txt"}
+          MAX_FILE_BYTES = 16 * 1024 * 1024
+          MAX_TOTAL_BYTES = 32 * 1024 * 1024
+          RFC3339_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+          def fail(msg: str) -> None:
+              print(f"::error::hostfiles-data verification failed: {msg}", file=sys.stderr)
+              sys.exit(1)
+
+          extracted: dict[str, bytes] = {}
+          total_bytes = 0
+
+          with tarfile.open(tar_path, "r:") as tf:
+              for member in tf.getmembers():
+                  name = member.name
+                  if not member.isfile():
+                      fail(f"non-regular entry rejected: {name!r} (type={member.type!r})")
+                  if "/" in name or "\\" in name or "\x00" in name or name in ("", ".", ".."):
+                      fail(f"invalid entry path rejected: {name!r}")
+                  if name in IGNORED_SITE_FILES:
+                      continue
+                  if name not in ALLOWED_FILES:
+                      fail(f"unexpected file not in allowlist: {name!r}")
+                  if name in extracted:
+                      fail(f"duplicate tar entry: {name!r}")
+                  if member.size <= 0 or member.size > MAX_FILE_BYTES:
+                      fail(f"file {name!r} size {member.size} outside 1..{MAX_FILE_BYTES}")
+                  total_bytes += member.size
+                  if total_bytes > MAX_TOTAL_BYTES:
+                      fail(f"total snapshot size exceeds {MAX_TOTAL_BYTES} bytes")
+                  fh = tf.extractfile(member)
+                  if fh is None:
+                      fail(f"could not read file {name!r}")
+                  data = fh.read(MAX_FILE_BYTES + 1)
+                  if len(data) != member.size:
+                      fail(f"size mismatch reading {name!r}")
+                  extracted[name] = data
+
+          if "manifest.json" not in extracted or "GENERATED_AT" not in extracted:
+              fail("manifest.json and GENERATED_AT are required")
+
+          try:
+              manifest = json.loads(extracted["manifest.json"].decode("utf-8"))
+          except Exception as exc:
+              fail(f"invalid manifest.json: {exc}")
+
+          if not isinstance(manifest, dict) or manifest.get("format") != 1:
+              fail(f"unsupported manifest format: {manifest.get('format') if isinstance(manifest, dict) else type(manifest)}")
+
+          gen_manifest = manifest.get("generated_at")
+          if not isinstance(gen_manifest, str) or not RFC3339_UTC.match(gen_manifest):
+              fail(f"invalid manifest generated_at: {gen_manifest!r}")
+          try:
+              datetime.datetime.strptime(gen_manifest, "%Y-%m-%dT%H:%M:%SZ")
+          except ValueError as exc:
+              fail(f"invalid calendar timestamp in generated_at: {exc}")
+
+          try:
+              gen_file = extracted["GENERATED_AT"].decode("utf-8").strip()
+          except UnicodeDecodeError as exc:
+              fail(f"GENERATED_AT is not valid UTF-8: {exc}")
+          if gen_file != gen_manifest:
+              fail(f"GENERATED_AT ({gen_file!r}) does not match manifest.json ({gen_manifest!r})")
+
+          entries = manifest.get("files")
+          if not isinstance(entries, list) or not entries:
+              fail("manifest.json files list is missing or empty")
+
+          verified_names: set[str] = set()
+          for entry in entries:
+              if not isinstance(entry, dict):
+                  fail("manifest entry is not an object")
+              name = entry.get("name")
+              expected_bytes = entry.get("bytes")
+              expected_sha = entry.get("sha256")
+              if not isinstance(name, str) or name not in ALLOWED_FILES or name == "manifest.json":
+                  fail(f"manifest references disallowed file: {name!r}")
+              if name in verified_names:
+                  fail(f"duplicate manifest entry: {name!r}")
+              if name not in extracted:
+                  fail(f"manifest file missing from archive: {name!r}")
+              if not isinstance(expected_bytes, int) or expected_bytes <= 0:
+                  fail(f"invalid byte size in manifest for {name!r}")
+              if not isinstance(expected_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
+                  fail(f"invalid sha256 in manifest for {name!r}")
+              raw = extracted[name]
+              if len(raw) != expected_bytes:
+                  fail(f"{name}: byte size {len(raw)} != manifest {expected_bytes}")
+              actual_sha = hashlib.sha256(raw).hexdigest()
+              if actual_sha != expected_sha:
+                  fail(f"{name}: sha256 {actual_sha} != manifest {expected_sha}")
+              verified_names.add(name)
+
+          unlisted = set(extracted.keys()) - verified_names - {"manifest.json"}
+          if unlisted:
+              fail(f"files extracted without manifest checksums: {sorted(unlisted)}")
+
+          for name, raw in extracted.items():
+              if name.endswith(".json"):
+                  try:
+                      json.loads(raw.decode("utf-8"))
+                  except Exception as exc:
+                      fail(f"{name}: invalid JSON: {exc}")
+
+          for name, raw in sorted(extracted.items()):
+              dest = os.path.join(stage_dir, name)
+              with open(dest, "wb") as out:
+                  out.write(raw)
+              os.chmod(dest, 0o644)
+
+          print(gen_file)
+          PY
+          )
+
+          echo "Verified host-file snapshot ${generated_at} at commit ${sha}"
+          {
+            echo "bundled=true"
+            echo "sha=${sha}"
+            echo "generated_at=${generated_at}"
+          } >> "$GITHUB_OUTPUT"
+      - name: Upload verified host-file snapshot artifact
+        if: steps.hostfiles.outputs.bundled == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hostfiles-snapshot
+          path: hostfiles-staging/
+          if-no-files-found: error
+          retention-days: 1
+
+  scan:
+    name: Vulnerability scan (amd64)
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Download verified host-file snapshot
+        if: needs.prepare.outputs.hostfiles_bundled == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hostfiles-snapshot
+          path: hostfiles
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Note: cargo-auditable in Dockerfile (so Grype can also inspect stripped Rust
+      # binaries) is coordinated with #63 to avoid Dockerfile merge conflicts.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: ferrospot:scan
+          build-args: ${{ needs.prepare.outputs.build_args }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Scan image with Grype
+        id: grype
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ferrospot:scan
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+          output-format: sarif
+          output-file: grype.sarif
+      - name: Upload vulnerability scan SARIF
+        if: >-
+          (success() || failure()) &&
+          hashFiles('grype.sarif') != '' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: grype.sarif
+
+  build-pr:
+    name: Multi-arch dry-run (PR)
+    if: github.event_name == 'pull_request'
+    needs: [prepare, scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Download verified host-file snapshot
+        if: needs.prepare.outputs.hostfiles_bundled == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hostfiles-snapshot
+          path: hostfiles
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -60,59 +318,80 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
             type=sha
-      - if: github.event_name != 'pull_request'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile
           platforms: linux/amd64,linux/arm64,linux/arm/v7
-          push: ${{ github.event_name != 'pull_request' }}
+          push: false
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: ${{ steps.refs.outputs.build_args }}
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            io.ferrospot.hostfiles.commit=${{ needs.prepare.outputs.hostfiles_sha }}
+            io.ferrospot.hostfiles.generated-at=${{ needs.prepare.outputs.hostfiles_generated_at }}
+          build-args: ${{ needs.prepare.outputs.build_args }}
           provenance: mode=max
           sbom: true
           cache-from: type=gha
-          cache-to: type=gha,mode=max
 
-  scan:
-    name: Vulnerability scan (amd64)
+  publish:
+    name: Build, push, and attest (multi-arch)
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) ||
+      ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main')
+    needs: [prepare, scan]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
+      - name: Download verified host-file snapshot
+        if: needs.prepare.outputs.hostfiles_bundled == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hostfiles-snapshot
+          path: hostfiles
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Bundle the host-file snapshot (decision 12)
-        run: |
-          if git fetch --depth=1 https://github.com/gx1400/dvHostFileGeneration.git hostfiles-data 2>/dev/null; then
-            git archive FETCH_HEAD | tar -x -C hostfiles
-            echo "Bundled host-file snapshot $(cat hostfiles/GENERATED_AT)"
-          else
-            echo "::warning::Could not fetch dvHostFileGeneration's hostfiles-data; image ships without a host-file snapshot."
-          fi
-      - name: Submodule refs as build args
-        id: refs
-        run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=sha
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile
-          platforms: linux/amd64
-          load: true
-          tags: ferrospot:scan
-          build-args: ${{ steps.refs.outputs.build_args }}
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            io.ferrospot.hostfiles.commit=${{ needs.prepare.outputs.hostfiles_sha }}
+            io.ferrospot.hostfiles.generated-at=${{ needs.prepare.outputs.hostfiles_generated_at }}
+          build-args: ${{ needs.prepare.outputs.build_args }}
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha
-      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+          cache-to: type=gha,mode=max
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          image: ferrospot:scan
-          severity-cutoff: high
-          only-fixed: true
-          fail-build: true
-          output-format: table
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true

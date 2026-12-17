@@ -47,6 +47,7 @@ impl Ini {
     /// # Panics
     /// If called before any `section`, which is a programming error.
     #[allow(clippy::needless_pass_by_value)] // by value so literals and numbers read naturally
+    #[allow(clippy::expect_used)] // documented programmer-error panic when called before section()
     pub fn set(&mut self, key: &str, value: impl ToString) -> &mut Self {
         let section = self
             .sections
