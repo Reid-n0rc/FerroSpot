@@ -129,6 +129,41 @@ done
 echo "ok: starts without the read-only and tmpfs options"
 "$engine" stop -t 20 "$name" >/dev/null || fail "container did not stop cleanly"
 
+# A non-loopback FSP_LISTEN without the override: the server refuses it once
+# (exit 78) and its finish script keeps it down instead of restarting it every
+# second, while the broker and the radio services keep running.
+"$engine" rm -f "$name" >/dev/null 2>&1 || true
+"$engine" run -d --name "$name" --network host \
+	--cap-drop=ALL --security-opt=no-new-privileges:true \
+	-e FSP_LISTEN="0.0.0.0:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
+	"$image" >/dev/null
+i=0
+until "$engine" logs "$name" 2>&1 | grep -q 'staying down until'; do
+	i=$((i + 1))
+	[ "$i" -lt 30 ] || fail "ferrospot did not stay down on a refused FSP_LISTEN"
+	sleep 1
+done
+sleep 5 # s6 restarts a service after 1 s: give a restart loop time to show
+logs=$("$engine" logs "$name" 2>&1)
+n=$(printf '%s\n' "$logs" | grep -c 'refusing to listen on 0.0.0.0' || true)
+[ "$n" = 1 ] || fail "refusal logged ${n} times, expected once"
+n=$(printf '%s\n' "$logs" | grep -c 'staying down until' || true)
+[ "$n" = 1 ] || fail "stay-down message logged ${n} times, expected once"
+st=$("$engine" exec "$name" /command/s6-svstat -o up,exitcode /run/service/ferrospot) ||
+	fail "no status for ferrospot"
+[ "$st" = "false 78" ] || fail "ferrospot not down with exit code 78 (${st})"
+for svc in mosquitto mmdvm-host dmrgateway ysfgateway; do
+	st=$("$engine" exec "$name" /command/s6-svstat -o up,updownfor "/run/service/${svc}") ||
+		fail "no status for ${svc}"
+	# shellcheck disable=SC2086 # split "up updownfor" into $1 $2
+	set -- $st
+	[ "$1" = true ] && [ "$2" -ge 5 ] || fail "service ${svc} not stable (up=$1, ${2}s)"
+done
+! curl -fsS "http://127.0.0.1:${port}/api/v1/health" >/dev/null 2>&1 ||
+	fail "API answers on a refused FSP_LISTEN"
+echo "ok: refused FSP_LISTEN logged once, server stays down, radio services run"
+"$engine" stop -t 20 "$name" >/dev/null || fail "container did not stop cleanly"
+
 # Simulator: null-modem config + FSP_SIMULATOR=1. Simulated calls must reach
 # the live status API through the embedded broker and the feed. This run has no
 # hardening options, so it also checks that a plain `run` of the image starts.

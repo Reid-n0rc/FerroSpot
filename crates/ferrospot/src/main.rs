@@ -66,6 +66,13 @@ struct Args {
     allow_unauthenticated_network: bool,
 }
 
+/// Exit code for a refused `FSP_LISTEN` (`EX_CONFIG` from sysexits.h). The s6
+/// `finish` script of the `ferrospot` service keeps the service down on this
+/// code: the value comes from the environment, so only a container restart
+/// with a fixed value can help, and restarting every second would only fill
+/// the log.
+const EX_CONFIG: i32 = 78;
+
 /// Refuse to expose the API to a network while it has no authentication
 /// (decision 16): it returns stored passwords and can change the config.
 fn check_listen(listen: SocketAddr, allow_network: bool) -> anyhow::Result<()> {
@@ -95,7 +102,10 @@ async fn main() -> anyhow::Result<()> {
 
     let args = Args::parse();
     // Before anything is rendered or bound.
-    check_listen(args.listen, args.allow_unauthenticated_network)?;
+    if let Err(e) = check_listen(args.listen, args.allow_unauthenticated_network) {
+        tracing::error!("{e:#}");
+        std::process::exit(EX_CONFIG);
+    }
     let paths = apply::Paths {
         config: args.config.clone(),
         rendered_dir: args.rendered_dir,

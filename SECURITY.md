@@ -4,7 +4,9 @@ FerroSpot is pre-release. Until the first tagged release, the API has **no
 authentication**: it binds to `127.0.0.1` by default, and must not be exposed
 to a network.
 
-- With any other address in `FSP_LISTEN`, the server refuses to start. Setting
+- With any other address in `FSP_LISTEN`, the server refuses to start and stays
+  down until the container restarts with a fixed value (the radio services keep
+  running). Setting
   `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1` overrides that. Use it only behind a
   proxy that does its own authentication, and make sure nothing can reach
   FerroSpot's port without going through that proxy.

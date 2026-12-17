@@ -36,9 +36,13 @@ fn server(tag: &str, listen: &str) -> (Command, PathBuf) {
     (cmd, rendered)
 }
 
+/// `EX_CONFIG`: the s6 `finish` script keeps the service down on this code.
+const REFUSED: i32 = 78;
+
 /// Run until the server exits by itself or logs that it is listening. Returns
-/// whether it started, and everything it printed.
-fn run(mut cmd: Command) -> (bool, String) {
+/// whether it started, its exit code if it exited by itself, and everything
+/// it printed.
+fn run(mut cmd: Command) -> (bool, Option<i32>, String) {
     let mut child = cmd.spawn().unwrap();
     let mut output = String::new();
     let mut started = false;
@@ -58,7 +62,8 @@ fn run(mut cmd: Command) -> (bool, String) {
     assert!(!status.success());
     let mut stderr = child.stderr.take().unwrap();
     stderr.read_to_string(&mut output).unwrap();
-    (started, output)
+    let code = if started { None } else { status.code() };
+    (started, code, output)
 }
 
 #[test]
@@ -72,8 +77,14 @@ fn refuses_a_network_address_before_rendering_anything() {
         if let Some(value) = value {
             cmd.env(ALLOW, value);
         }
-        let (started, output) = run(cmd);
+        let (started, code, output) = run(cmd);
         assert!(!started, "{tag}: {output}");
+        assert_eq!(code, Some(REFUSED), "{tag}: {output}");
+        assert_eq!(
+            output.matches("refusing to listen").count(),
+            1,
+            "{tag}: logged more than once: {output}"
+        );
         for part in [
             "refusing to listen",
             "FSP_ALLOW_UNAUTHENTICATED_NETWORK=1",
@@ -91,14 +102,14 @@ fn the_override_allows_it_with_a_warning() {
     for (tag, value) in [("one", "1"), ("true", "true")] {
         let (mut cmd, _) = server(tag, NETWORK);
         cmd.env(ALLOW, value);
-        let (started, output) = run(cmd);
+        let (started, _, output) = run(cmd);
         assert!(started, "{tag}: {output}");
         assert!(output.contains("WARN"), "{tag}: {output}");
         assert!(output.contains(ALLOW), "{tag}: {output}");
     }
     let (mut cmd, _) = server("flag", NETWORK);
     cmd.arg("--allow-unauthenticated-network");
-    let (started, output) = run(cmd);
+    let (started, _, output) = run(cmd);
     assert!(started, "{output}");
 }
 
@@ -107,8 +118,10 @@ fn an_unclear_override_stops_the_server_with_an_error() {
     for (tag, value) in [("garbage", "maybe"), ("empty", "")] {
         let (mut cmd, _) = server(tag, NETWORK);
         cmd.env(ALLOW, value);
-        let (started, output) = run(cmd);
+        let (started, code, output) = run(cmd);
         assert!(!started, "{tag}: {output}");
+        // A usage error from clap, not the refusal.
+        assert_ne!(code, Some(REFUSED), "{tag}: {output}");
         assert!(
             output.contains("--allow-unauthenticated-network"),
             "{tag}: {output}"
@@ -119,7 +132,7 @@ fn an_unclear_override_stops_the_server_with_an_error() {
 #[test]
 fn loopback_needs_no_override() {
     let (cmd, _) = server("loopback", "127.0.0.1:0");
-    let (started, output) = run(cmd);
+    let (started, _, output) = run(cmd);
     assert!(started, "{output}");
     assert!(!output.contains(ALLOW), "{output}");
 }
