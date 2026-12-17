@@ -127,6 +127,10 @@ other user can take over that name. If you bind beyond loopback, securing the
 broker (users, ACL) is up to you: without a login, anyone who can reach the port
 can read telemetry and logs (the broker logs a warning), though not publish.
 
+MMDVM-Host and the gateways wait up to `FSP_BROKER_WAIT` seconds (default 15)
+for the broker in their config before they start: they connect only once, so a
+program started before the broker listens would never report.
+
 The embedded broker accepts packets of up to 64 KiB and 64 connections per
 listener, and queues at most 1000 messages or 1 MiB for a slow client. Its own
 `$SYS` statistics topics aren't readable with the default ACL.

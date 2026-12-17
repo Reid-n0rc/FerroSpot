@@ -15,4 +15,6 @@ export const GAPS = {
   logs: 28,
   /** Restart a service from the dashboard (#112). */
   restart: 112,
+  /** Show whether each service is running, from the supervisor (#115). */
+  serviceState: 115,
 } as const

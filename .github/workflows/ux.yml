@@ -13,6 +13,7 @@ on:
       - Dockerfile
       - examples/simulator.toml
       - scripts/ux-test.sh
+      - scripts/run-when-configured-test.sh
       - .github/workflows/ux.yml
   # Weekly 10-minute page-memory soak: a leak in a dashboard left open for
   # days only shows over a long run, which is too slow for every PR (PRs run
@@ -53,6 +54,8 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: npm ci --no-fund --no-audit
+      - name: Shell tests for run-when-configured
+        run: scripts/run-when-configured-test.sh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Submodule refs as build args
         id: refs
@@ -79,6 +82,7 @@ jobs:
           name: playwright-report
           path: |
             web/playwright-report/
+            web/playwright-results.json
             web/test-results/
           retention-days: 14
           if-no-files-found: warn

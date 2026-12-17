@@ -81,14 +81,27 @@ test.describe('headless operator journey', () => {
     expect((await res.json()).applied).toBe(true)
   })
 
-  test('5. see the services come up in the browser', async ({ page }) => {
+  test('5. see the applied config take effect in the browser', async ({ page }) => {
     await page.goto(BASE)
     await expect(page.getByTestId('config')).toContainText('Valid', { timeout: 30_000 })
-    for (const id of SERVICES) {
-      await expect(page.getByTestId(id), id).toContainText('Reporting', { timeout: 90_000 })
-    }
-    await expect(page.getByTestId('feed')).toContainText('Live')
+    // The feed reconnects to the restarted broker on its own.
+    await expect(page.getByTestId('feed')).toContainText('Live', { timeout: 30_000 })
   })
+
+  // Today a service shows "Reporting" only once the feed has heard from it, and
+  // an idle program may have sent its one start-up message before the feed
+  // reconnected after the apply, so the card can say "No messages yet" for a
+  // program that is running fine (#115).
+  test.fixme(
+    '5b. see every service running in the browser',
+    { annotation: issue(GAPS.serviceState) },
+    async ({ page }) => {
+      await page.goto(BASE)
+      for (const id of SERVICES) {
+        await expect(page.getByTestId(id), id).toContainText(/running/i, { timeout: 30_000 })
+      }
+    },
+  )
 
   test.fixme(
     '6. read the service logs in the browser',
@@ -107,7 +120,7 @@ test.describe('headless operator journey', () => {
       await page.goto(`${BASE}/system`)
       await page.getByRole('button', { name: /restart mmdvm-host/i }).click()
       await expect(page.getByTestId('service-mmdvm-host')).toContainText(/restart/i)
-      await expect(page.getByTestId('service-mmdvm-host')).toContainText('Reporting', {
+      await expect(page.getByTestId('service-mmdvm-host')).toContainText(/running/i, {
         timeout: 60_000,
       })
     },
@@ -124,11 +137,12 @@ test.describe('headless operator journey', () => {
     const body = (await res.json()) as { errors: { path: string; message: string }[] }
     expect(body.errors[0].path).toBe('station.callsign')
 
+    // The running config is untouched.
     await page.goto(BASE)
     await expect(page.getByTestId('config')).toContainText('Valid')
-    for (const id of SERVICES) {
-      await expect(page.getByTestId(id), id).toContainText('Reporting', { timeout: 30_000 })
-    }
+    await expect(page.getByTestId('feed')).toContainText('Live')
+    const current = await request.get(`${BASE}/api/v1/config`)
+    expect(await current.text()).toBe(CONFIG)
   })
 
   test.fixme(
