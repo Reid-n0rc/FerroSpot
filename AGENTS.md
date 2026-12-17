@@ -4,7 +4,8 @@
 - **Clean room.** The WPSD Palisade reverse-engineering notes (`gx1400/hamradio_dashboard_re`) may be used for facts, workflows and feature ideas only. Never copy, paraphrase or translate its code or decompiled output. Classic WPSD sources (GPLv2/v3) may be read for data sources, file formats and network API shapes, but don't copy their code either.
 - **No vendor proxy.** Every external data source (host files, ID databases, network APIs) is fetched directly from its upstream, with the URL in config and user-overridable. No phone-home.
 - **Tracking:** features, bugs and tasks are GitHub issues with a phase milestone and labels; reference them in PRs (`Closes #N`). Don't track work in side notes. See `docs/methodology.md`.
-- **Docs:** `docs/` (requirements, architecture, decisions, methodology, host prep) is updated in the same PR as the change it describes.
+- **Style:** follow `docs/style-guide.md` for Rust, Web, Shell/Dockerfile, CI, commit, and documentation conventions so all human and agent contributions stay consistent.
+- **Docs:** `docs/` (requirements, architecture, decisions, methodology, style guide, host prep) is updated in the same PR as the change it describes.
 - **Screenshots:** any PR that changes the UI refreshes `img/screenshots/` with `scripts/screenshots.sh <image>`.
 - **Decisions** live in `docs/decisions.md`. Change one only with the maintainer's agreement, and record the new decision and its reason there.
 - **Gates before every push:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and in `web/`: `npm run lint`, `npm run typecheck`, `npm test`. Run `gitleaks dir .` and confirm it is clean.
