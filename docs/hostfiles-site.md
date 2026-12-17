@@ -34,9 +34,12 @@ DStarGateway ships its own `DStar_Hosts.json`.
    Tokens → Create Token → Custom token*, with permission **Account →
    Cloudflare Pages → Edit** for the account that holds `nzop.com`. Nothing
    else.
-2. **GitHub secrets** (*Settings → Secrets and variables → Actions*):
-   `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID` (from the
-   dashboard's account overview). `DVREF_API_TOKEN` is already set.
+2. **GitHub settings** (*Settings → Secrets and variables → Actions*):
+   secret `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID`
+   (from the dashboard URL or a domain's overview page) as a **variable**
+   (it isn't sensitive; a secret of that name works too). The token has no
+   *Memberships: Read*, so wrangler needs the account ID. `DVREF_API_TOKEN`
+   is already set.
 3. **Optional repository variables:** `HOSTFILES_SITE_URL` (default
    `https://hostfiles.nzop.com`) and `HOSTFILES_PAGES_PROJECT` (default
    `ferrospot-hostfiles`).
