@@ -105,6 +105,23 @@ across helper subagents, follow four practices:
   upstream bugs are clearly distinguished—and verify every quality gate before
   pushing or opening PRs.
 
+### Adversarial PR reviews
+
+Reviewing a pull request is not only a style or happy-path check. Agents
+reviewing a PR must actively probe it adversarially:
+
+- **Input & parser boundaries:** HTTP headers (`Host`, `Origin`, `Content-Type`),
+  TOML/INI length and escaping differentials against `upstream/` G4KLX C++
+  parsers, path traversal/symlinks/TOCTOU races, untrusted MQTT payloads/topics,
+  shell quoting, and browser DOM/SSE handling.
+- **Secrets, privileges & DoS:** confirm secrets cannot leak via error strings,
+  `Debug` formatting, CLI argv, or persistent backups; check memory/connection
+  bounds, graceful shutdown, container least-privilege flags, and SHA/digest
+  pinning.
+- **Origin attribution & tests:** distinguish FerroSpot bugs from upstream bugs
+  (and ensure FerroSpot defends the boundary even when an upstream fix is also
+  needed), and require regression tests for the abuse/edge paths.
+
 ## Branches and reviews
 
 - Work on a branch, open a PR against `main`. The maintainer merges, or

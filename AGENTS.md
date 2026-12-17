@@ -33,3 +33,12 @@ When tackling multi-area audits, large features, or batches of issues with subag
 2. **Assign narrow domain specialists:** Give each subagent a distinct role (e.g., Config/INI, HTTP API, MQTT/Feed, Web UI, Container/Runtime, CI/Supply Chain) and concrete acceptance criteria. Use read-only subagents for reviews/research and isolated branches/worktrees for parallel implementation.
 3. **Sequence into collision-free waves:** Run file-disjoint tasks in parallel; sequence tasks that touch shared files (`main.rs`, `docs/`, `Cargo.toml`, `web/src`) into later waves or hold them behind open PRs.
 4. **Actively monitor, verify, and gate:** Check subagent progress during execution and send course-correcting feedback early. Cross-verify findings against source (including pinned `upstream/` submodules, distinguishing FerroSpot bugs from upstream bugs) and confirm all quality gates pass before pushing branches or opening PRs.
+
+## Adversarial PR review
+
+Every PR review performed by an agent MUST include an **adversarial security and reliability review**, not just style or happy-path checks:
+
+- **Assume untrusted inputs at every boundary:** check HTTP headers (`Host`, `Origin`, `Sec-Fetch-Site`, `Content-Type`), TOML/INI rendering (control chars, line lengths, parser differentials with `upstream/` G4KLX C++ code), file paths (traversal, symlinks, `O_EXCL`/TOCTOU), MQTT topics/payloads, shell variable quoting, and browser DOM/SSE rendering.
+- **Check invariants & blast radius:** verify no secrets leak into git, logs, error messages, `Debug` output, CLI argv (`/proc/<pid>/cmdline`), or persistent backups; verify resource/DoS bounds, concurrency/shutdown behavior, non-root/least-privilege containment, and digest/SHA pinning.
+- **Separate FerroSpot vs. upstream defects:** trace interactions across `upstream/` submodules and clearly identify whether a flaw is in FerroSpot, upstream, or the boundary between them.
+- **Require regression tests:** verify the PR adds targeted regression tests covering the failure/abuse paths introduced or fixed.
