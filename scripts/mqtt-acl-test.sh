@@ -1,7 +1,7 @@
 #!/bin/sh
 # Check the embedded broker's default ACL on a running container (host
-# networking): anonymous clients can read +/json only (not +/log, $SYS/#, or
-# publish to control topics), and the internal service account can publish.
+# networking): anonymous clients can read every service topic but not $SYS/#,
+# and can't publish; the internal service account can publish.
 # Usage: scripts/mqtt-acl-test.sh <container-name> <mqtt-port>
 # Env: ENGINE=docker|podman
 set -eu
@@ -16,8 +16,10 @@ fail() {
 	exit 1
 }
 
+# The clients run as the image's mosquitto user: as root its entrypoint tries to
+# chown its data directory, which fails noisily without capabilities.
 run_client() {
-	"$engine" run --rm --network host \
+	"$engine" run --rm --network host --user 1883:1883 \
 		--cap-drop=ALL --security-opt=no-new-privileges:true \
 		"$clients" "$@"
 }
@@ -28,7 +30,7 @@ internal_pub() {
 	topic=$1
 	shift
 	# shellcheck disable=SC2016 # variables expand inside the container's sh
-	printf '%s\n' "$secret" | "$engine" run -i --rm --network host \
+	printf '%s\n' "$secret" | "$engine" run -i --rm --network host --user 1883:1883 \
 		--cap-drop=ALL --security-opt=no-new-privileges:true \
 		"$clients" sh -eu -c '
 			IFS= read -r pw
@@ -37,19 +39,6 @@ internal_pub() {
 			shift 2
 			exec mosquitto_pub -V 5 -q 1 -h 127.0.0.1 -p "$port" -t "$topic" -u fsp-internal -P "$pw" "$@"
 		' -- "$port" "$topic" "$@"
-}
-
-internal_sub_one() {
-	topic=$1
-	# shellcheck disable=SC2016 # variables expand inside the container's sh
-	printf '%s\n' "$secret" | "$engine" run -i --rm --network host \
-		--cap-drop=ALL --security-opt=no-new-privileges:true \
-		"$clients" sh -eu -c '
-			IFS= read -r pw
-			port=$1
-			topic=$2
-			exec mosquitto_sub -V 5 -h 127.0.0.1 -p "$port" -t "$topic" -u fsp-internal -P "$pw" -C 1 -W 10
-		' -- "$port" "$topic"
 }
 
 secret=""
@@ -77,22 +66,19 @@ internal_pub mmdvm-host/log -r -m 'probe-log' ||
 	fail "internal account could not publish to mmdvm-host/log"
 echo "ok: internal account can publish"
 
-got=$(run_client mosquitto_sub -V 5 \
-	-h 127.0.0.1 -p "$port" -t smoke/json -C 1 -W 10) ||
-	fail "anonymous subscribe to smoke/json failed"
-[ "$got" = '{"smoke":true}' ] ||
-	fail "anonymous subscriber on smoke/json got '$got', expected '{\"smoke\":true}'"
-echo "ok: anonymous clients can read +/json"
-
-got=$(internal_sub_one mmdvm-host/log) ||
-	fail "internal account could not read mmdvm-host/log"
-[ "$got" = 'probe-log' ] ||
-	fail "internal subscriber on mmdvm-host/log got '$got', expected 'probe-log'"
+for probe in 'smoke/json {"smoke":true}' 'mmdvm-host/log probe-log'; do
+	topic=${probe%% *}
+	want=${probe#* }
+	got=$(run_client mosquitto_sub -V 5 \
+		-h 127.0.0.1 -p "$port" -t "$topic" -C 1 -W 10) ||
+		fail "anonymous subscribe to ${topic} failed"
+	[ "$got" = "$want" ] ||
+		fail "anonymous subscriber on ${topic} got '$got', expected '$want'"
+	echo "ok: anonymous clients can read ${topic}"
+done
 
 # shellcheck disable=SC2016 # $SYS/# is a literal MQTT topic filter
-for topic in mmdvm-host/log '$SYS/#'; do
-	got=$(run_client mosquitto_sub -V 5 \
-		-h 127.0.0.1 -p "$port" -t "$topic" -C 1 -W 2 2>/dev/null || true)
-	[ -z "$got" ] || fail "anonymous read on ${topic} was not refused (got: $got)"
-	echo "ok: anonymous read on ${topic} refused"
-done
+got=$(run_client mosquitto_sub -V 5 \
+	-h 127.0.0.1 -p "$port" -t '$SYS/#' -C 1 -W 2 2>/dev/null || true)
+[ -z "$got" ] || fail "anonymous read on \$SYS/# was not refused (got: $got)"
+echo "ok: anonymous read on \$SYS/# refused"
