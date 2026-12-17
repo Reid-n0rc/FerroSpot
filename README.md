@@ -115,7 +115,12 @@ read-only. Environment overrides:
 `fsp-internal` is always added to the password file and appended to the ACL
 with full access, so a custom ACL can't lock out the hotspot's services and no
 other user can take over that name. If you bind beyond loopback, securing the
-broker (users, ACL) is up to you.
+broker (users, ACL) is up to you: without a login, anyone who can reach the port
+can read telemetry and logs (the broker logs a warning), though not publish.
+
+The embedded broker accepts packets of up to 64 KiB and 64 connections per
+listener, and queues at most 1000 messages or 1 MiB for a slow client. Its own
+`$SYS` statistics topics aren't readable with the default ACL.
 
 **External broker (opt-in).** Set `[mqtt] mode = "external"` in the config
 (see `examples/ferrospot.toml`) to have every service connect directly to
