@@ -104,6 +104,41 @@ there are your responsibility. MMDVM-Host's remote commands stay off with an
 external broker (decision 11), so the dashboard shows the modem only once
 MMDVM-Host reports it (when it opens the modem).
 
+### External broker: protect these topics
+
+The embedded broker is the default, and its ACL already lets only the hotspot's own account publish. On your own
+broker that is your job. With `topic_prefix = "P"` (topics are `P/<service>/<topic>`; without a prefix drop the
+`P/`), the G4KLX programs at the pinned commits use these topics.
+
+**Control: only the hotspot's own MQTT user may publish here.**
+
+| Topic | Subscriber | Effect of a message |
+|---|---|---|
+| `P/mmdvm-host/display-in` | MMDVM-Host (always) | Written unchanged to the modem's serial port (display pass-through) |
+| `P/mmdvm-host/qso-info` | MMDVM-Host (always) | Sent to the modem as QSO info for its display |
+| `P/dmr-gateway/dynamic` | DMRGateway (Dynamic TG Control, which FerroSpot enables) | Links and unlinks talkgroups on the DMR networks |
+| `P/+/command` | MMDVM-Host, DMRGateway, YSFGateway | Remote control (mode changes, reflector links, reload). FerroSpot turns these off with an external broker (decision 11); restrict them anyway |
+
+**Information: decide who may read it.**
+
+| Topic | Content |
+|---|---|
+| `P/+/json` | Calls (callsigns, DMR IDs, talkgroups, reflectors), modem state, RSSI/BER, link state: what Home Assistant and dashboards need |
+| `P/+/log` | Log lines: network host names and addresses, callsigns, errors. No passwords at the pinned commits, but keep it to trusted readers |
+| `P/+/response`, `P/mmdvm-host/display-out` | Command replies and display data |
+
+The hotspot's broker username and password are stored in plain text in `ferrospot.toml` and the rendered INI
+files, and the G4KLX programs can't use TLS: give the hotspot its own broker account and keep the broker on a
+trusted network. Mosquitto example (`hotspot` = the account in `[mqtt]`, `homeassistant` = a reader):
+
+```text
+user hotspot
+topic readwrite P/#
+
+user homeassistant
+topic read P/+/json
+```
+
 ## Layout
 
 | Path | What |

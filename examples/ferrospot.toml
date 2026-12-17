@@ -39,7 +39,8 @@ enabled = true
 
 # MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
 # To publish straight to your own broker instead (no TLS; you manage its
-# auth and ACLs, and its users can reach the <service>/command topics):
+# auth and ACLs). Some topics control the hotspot (display-in, qso-info,
+# dynamic, command): see README "External broker: protect these topics".
 # [mqtt]
 # mode = "external"
 # host = "broker.lan"
