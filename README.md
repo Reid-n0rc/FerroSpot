@@ -39,6 +39,8 @@ with one milestone per roadmap phase.
 
 ## Screenshots
 
+**Try it:** [ferrospot-demo.nz0p.com](https://ferrospot-demo.nz0p.com/) runs the current UI from `main` in your browser with simulated data (no radio, no server; decision 21).
+
 Current UI, captured from the image in simulator mode (`scripts/screenshots.sh`)
 ([all screenshots](img/screenshots/)):
 
