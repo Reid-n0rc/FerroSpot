@@ -4,7 +4,7 @@
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read as _, Write as _};
-use std::net::UdpSocket;
+use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
@@ -83,11 +83,55 @@ impl Pty {
     }
 }
 
+/// The only host a UDP modem answers: an address, with or without a port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Peer {
+    ip: IpAddr,
+    port: Option<u16>,
+}
+
+impl Peer {
+    /// Whether a datagram from `from` comes from this host. An IPv4 address
+    /// matches its IPv4-mapped IPv6 form, as a dual-stack socket reports it.
+    #[must_use]
+    pub fn matches(&self, from: SocketAddr) -> bool {
+        from.ip().to_canonical() == self.ip.to_canonical()
+            && self.port.is_none_or(|port| port == from.port())
+    }
+}
+
+impl std::str::FromStr for Peer {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if let Ok(addr) = s.parse::<SocketAddr>() {
+            return Ok(Self {
+                ip: addr.ip(),
+                port: Some(addr.port()),
+            });
+        }
+        s.parse::<IpAddr>()
+            .map(|ip| Self { ip, port: None })
+            .map_err(|_| "expected an IP address, or ADDR:PORT".to_owned())
+    }
+}
+
+impl std::fmt::Display for Peer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.port {
+            Some(port) => SocketAddr::new(self.ip, port).fmt(f),
+            None => self.ip.fmt(f),
+        }
+    }
+}
+
 /// Answer frames arriving on a UDP socket until reading fails. Each reply
-/// goes to the address its request came from.
-pub fn serve_udp(socket: &UdpSocket, device: Device) -> io::Result<()> {
+/// goes to the address its request came from. With `only`, datagrams from
+/// any other sender are dropped unread.
+pub fn serve_udp(socket: &UdpSocket, device: Device, only: Option<Peer>) -> io::Result<()> {
     let mut session = Session::new(device);
     let mut buf = [0; 2048];
+    let mut warned = false;
     loop {
         let (n, peer) = match socket.recv_from(&mut buf) {
             Ok(received) => received,
@@ -104,6 +148,16 @@ pub fn serve_udp(socket: &UdpSocket, device: Device) -> io::Result<()> {
             }
             Err(e) => return Err(e),
         };
+        if only.is_some_and(|p| !p.matches(peer)) {
+            // Once at warn, so a flood from elsewhere can't flood the log.
+            if warned {
+                tracing::debug!(%peer, "datagram from another host dropped");
+            } else {
+                tracing::warn!(%peer, "datagram from a host other than --peer dropped");
+                warned = true;
+            }
+            continue;
+        }
         for reply in session.receive(&buf[..n]) {
             if let Err(error) = socket.send_to(&reply, peer) {
                 tracing::warn!(%peer, %error, "reply not sent");
@@ -176,7 +230,7 @@ mod tests {
     fn answers_over_udp() {
         let modem = UdpSocket::bind("127.0.0.1:0").unwrap();
         let addr = modem.local_addr().unwrap();
-        std::thread::spawn(move || serve_udp(&modem, device()));
+        std::thread::spawn(move || serve_udp(&modem, device(), None));
 
         // Two hosts: each gets its own reply.
         for _ in 0..2 {
@@ -187,6 +241,56 @@ mod tests {
             let mut buf = [0; 64];
             let (n, from) = host.recv_from(&mut buf).unwrap();
             assert_eq!((&buf[..n], from), (&VERSION[..], addr));
+        }
+    }
+
+    #[test]
+    fn peer_filter_drops_other_senders() {
+        let host = UdpSocket::bind("127.0.0.1:0").unwrap();
+        host.set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
+        let stranger = UdpSocket::bind("127.0.0.1:0").unwrap();
+        stranger
+            .set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
+
+        let modem = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = modem.local_addr().unwrap();
+        let only: Peer = host.local_addr().unwrap().to_string().parse().unwrap();
+        std::thread::spawn(move || serve_udp(&modem, device(), Some(only)));
+
+        let mut buf = [0; 64];
+        stranger.send_to(&GET_VERSION, addr).unwrap();
+        let err = stranger.recv_from(&mut buf).unwrap_err();
+        assert!(
+            matches!(err.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
+            "{err:?}"
+        );
+
+        host.set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        host.send_to(&GET_VERSION, addr).unwrap();
+        let (n, from) = host.recv_from(&mut buf).unwrap();
+        assert_eq!((&buf[..n], from), (&VERSION[..], addr));
+    }
+
+    #[test]
+    fn peer_parses_and_matches() {
+        let from: SocketAddr = "192.0.2.7:3335".parse().unwrap();
+        let any_port: Peer = "192.0.2.7".parse().unwrap();
+        assert!(any_port.matches(from));
+        assert!(any_port.matches("[::ffff:192.0.2.7]:1".parse().unwrap()));
+        assert!(!any_port.matches("192.0.2.8:3335".parse().unwrap()));
+
+        let exact: Peer = "192.0.2.7:3335".parse().unwrap();
+        assert!(exact.matches(from));
+        assert!(!exact.matches("192.0.2.7:3336".parse().unwrap()));
+        assert_eq!(exact.to_string(), "192.0.2.7:3335");
+
+        let v6: Peer = "[::1]:3335".parse().unwrap();
+        assert!(v6.matches("[::1]:3335".parse().unwrap()));
+        for bad in ["", "localhost", "192.0.2.7:", "192.0.2.300"] {
+            assert!(bad.parse::<Peer>().is_err(), "{bad:?}");
         }
     }
 
