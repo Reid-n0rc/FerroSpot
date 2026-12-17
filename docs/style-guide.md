@@ -14,6 +14,36 @@ Conventions for keeping code, scripts, configuration, commits, and documentation
 
 ---
 
+## Formatting & whitespace
+
+These rules describe how the tree is already formatted. `cargo fmt` enforces the Rust rules; nothing checks the rest automatically yet, so check them by eye in the diff.
+
+**All text files:** UTF-8 without a BOM, LF line endings, no trailing whitespace, exactly one newline at the end of the file, and never tabs and spaces mixed in one file's indentation.
+
+| Files | Indent | Line length |
+| --- | --- | --- |
+| Rust (`*.rs`) | 4 spaces (`rustfmt`) | 100 (`rustfmt`; long string literals may exceed it) |
+| TypeScript, TSX, CSS, HTML, JSON (`web/`) | 2 spaces | 100 |
+| Shell (`*.sh`, s6 `run` scripts, `rootfs/usr/local/lib/ferrospot/`) | 1 tab | about 100 |
+| YAML (workflows, compose, issue forms) | 2 spaces, list items indented under their key | about 100 |
+| TOML | 4 spaces inside multi-line arrays; keys under a `[table]` are not indented | about 100 |
+| Dockerfile | 4 spaces for continuation lines; 1 space before a leading `&&` | no limit |
+| Markdown | `-` bullets; indent nested content to the parent's text | see below |
+
+Do not split URLs, digests, or commands just to meet a line length.
+
+- **TypeScript/TSX:** no semicolons; single quotes in code and double quotes in JSX attributes; trailing commas in multi-line lists; parentheses around arrow function parameters (`(x) => ...`). Include the extension in relative imports (`./status.ts`) and mark type imports with `type`.
+- **Shell:** put `then` and `do` on the same line as `if`, `for`, `while`, or `until`; align `case` patterns with `case`; write functions as `name() {`; use `$(...)`, not backticks. End a line with `|` or `||` to continue a pipeline or list, and use `\` only to split a single command.
+- **Dockerfile:** chain simple commands with `&&` at the start of each line. Use `RUN set -e; \` with `;` at the end of each line when the step contains loops or `case`.
+- **Imports (Rust):** group as `std`, then external and workspace crates, then `crate::`, with a blank line between groups. `rustfmt` sorts within a group but does not create the groups.
+- **Naming:** Rust follows the standard conventions (`snake_case` items, `CamelCase` types, `SCREAMING_SNAKE_CASE` constants). In TypeScript use `camelCase` for functions and variables, `PascalCase` for components and types, and `SCREAMING_SNAKE_CASE` for module-level constant data. Fields that mirror the API keep its `snake_case` names. FerroSpot's own runtime environment variables start with `FSP_`.
+- **Comments:** explain why, not what. Comments and docs use British spelling (`colour`, `behaviour`, `labelled`); identifiers and external APIs keep their own spelling.
+- **Markdown:** use `#` headings and fenced code blocks with a language tag (`text` for diagrams and plain output). Some docs wrap at about 80 columns and others use one line per paragraph: match the file you are editing and do not rewrap text you are not changing.
+- **Generated and third-party files:** never hand-format `Cargo.lock`, `web/package-lock.json`, the golden INI files, or anything under `upstream/`.
+- **Formatting-only changes:** keep them in their own commit, separate from behaviour changes.
+
+---
+
 ## Rust (`crates/`)
 
 - **Formatting & toolchain:** Use the pinned toolchain in [`rust-toolchain.toml`](../rust-toolchain.toml) and default `cargo fmt --all` formatting (no custom overrides).
@@ -88,7 +118,7 @@ Conventions for keeping code, scripts, configuration, commits, and documentation
 
 ## Git, PRs & documentation
 
-- **Branches:** Branch from `main` using descriptive prefixes (`feat/...`, `fix/...`, `docs/...`, `chore/...`). Never push to `main` and never merge unless delegated.
+- **Branches:** Branch from `main` using descriptive prefixes (`feat/...`, `fix/...`, `docs/...`, `chore/...`). Never push to `main` and never merge unless delegated. Delete the branch once its PR is merged (see [`methodology.md`](methodology.md#branches-and-reviews)).
 - **Commits:** Short, imperative subject line scoped to the area (`area: what changed` or `type(scope): what changed`, e.g., `fix(config): cap INI line length below 500 bytes`), with a concise body explaining *why* when non-obvious and `Closes #N` when resolving an issue.
-- **Pull requests:** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md), include `Closes #N`, verify all quality gates honestly, and label any hardware-untested behavior `untested`.
+- **Pull requests:** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md), include `Closes #N`, verify all quality gates honestly, and label any hardware-untested behaviour `untested`.
 - **Documentation prose:** Keep `docs/` direct, concise, and factual — state what exists vs. what is *(planned)*, reference requirement IDs (`FR-N`, `NFR-N`) and decision numbers, and update the relevant doc in the same PR as the code change.
