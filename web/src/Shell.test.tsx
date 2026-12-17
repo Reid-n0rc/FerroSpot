@@ -1,5 +1,7 @@
+/// <reference types="node" />
 // App shell: routing, not-found page, landmarks, keyboard-reachable nav,
 // focus on navigation, header indicator and theme toggle.
+import { readFileSync } from 'node:fs'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
@@ -291,5 +293,22 @@ describe('theme toggle', () => {
     render(<Header />)
     fireEvent.click(screen.getByTestId('theme-toggle'))
     expect(document.documentElement.dataset.theme).toBe('light')
+  })
+})
+
+describe('shell.css (phone first)', () => {
+  // Vitest stubs CSS imports, so read the file (tests run from web/).
+  const css = readFileSync('src/shell.css', 'utf8')
+
+  it('gives nav links and the theme toggle 44 px touch targets by default', () => {
+    expect(css).toMatch(/\n\.site-nav a \{[^}]*min-height: 2\.75rem;/)
+    expect(css).toMatch(/\n\.theme-toggle \{[^}]*min-height: 2\.75rem;/)
+    // Only a fine pointer on a wide screen gets smaller targets.
+    expect(css).toMatch(/@media \(min-width: 48rem\) and \(pointer: fine\)/)
+  })
+
+  it('lays the nav out for 360 px first and widens with min-width queries only', () => {
+    expect(css).toMatch(/\n\.site-nav ul \{[^}]*grid-template-columns: repeat\(3, 1fr\);/)
+    expect(css).not.toMatch(/@media[^{]*max-width/)
   })
 })
