@@ -202,18 +202,19 @@ fn is_host(s: &str) -> bool {
     }
     // One trailing dot marks a fully qualified name; it isn't a label.
     let name = s.strip_suffix('.').unwrap_or(s);
-    name.len() <= 253 && is_rfc1123_hostname(name)
+    name.len() <= 253 && is_hostname(name)
 }
 
-fn is_rfc1123_hostname(s: &str) -> bool {
+/// RFC 1123, plus `_`: names such as `my_broker` are common on home networks
+/// and resolve fine, so refusing them would stop working hotspots on upgrade.
+fn is_hostname(s: &str) -> bool {
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
     s.split('.').all(|label| {
         let bytes = label.as_bytes();
         (1..=63).contains(&bytes.len())
-            && bytes[0].is_ascii_alphanumeric()
-            && bytes[bytes.len() - 1].is_ascii_alphanumeric()
-            && bytes
-                .iter()
-                .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+            && word(bytes[0])
+            && word(bytes[bytes.len() - 1])
+            && bytes.iter().all(|b| word(*b) || *b == b'-')
     })
 }
 
@@ -737,6 +738,8 @@ mod tests {
             "3102.master.brandmeister.network",
             "a-b.c1.example",
             "broker.example.net.",
+            "my_broker",
+            "_mqtt.home_server.lan",
         ] {
             let mut c = valid();
             c.dmr.networks[0].address = good.into();
@@ -765,7 +768,6 @@ mod tests {
             ".leadingdot",
             ".",
             "two-trailing-dots..",
-            "under_score.example",
             long_label.as_str(),
         ] {
             let mut c = valid();

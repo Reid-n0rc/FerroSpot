@@ -82,7 +82,7 @@ which come from fixed-size buffers in the G4KLX programs:
 |---|---|
 | `mqtt.topic_prefix` | 64 ASCII bytes; no wildcards, spaces or empty levels |
 | `mqtt.username`, `mqtt.password`, `dmr.networks.password` | 1 to 256 bytes |
-| `mqtt.host`, `dmr.networks.address` | IP address or RFC 1123 hostname: letters, digits, `-` and dots (a trailing dot is fine, `_` isn't) |
+| `mqtt.host`, `dmr.networks.address` | IP address or hostname (RFC 1123 plus `_`): letters, digits, `-`, `_` and dots (a trailing dot is fine) |
 | `dmr.networks` | 16 networks |
 | `tg_rewrite`, `id_rewrite` and the other routing fields of a network | 128 entries each |
 | `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |

@@ -37,7 +37,7 @@ pub enum Mqtt {
     #[default]
     Embedded,
     External {
-        /// Hostname (RFC 1123: letters, digits, `-` and dots, optionally with
+        /// Hostname (RFC 1123 plus `_`: letters, digits, `-`, `_` and dots, optionally with
         /// a trailing dot) or IP address, without a port.
         host: String,
         #[serde(default = "default_mqtt_port")]
@@ -185,7 +185,7 @@ pub struct DmrNetwork {
     pub name: String,
     #[serde(default = "default_true")]
     pub enabled: bool,
-    /// Master server hostname (RFC 1123, optionally with a trailing dot) or IP
+    /// Master server hostname (RFC 1123 plus `_`, optionally with a trailing dot) or IP
     /// address, without a port.
     pub address: String,
     #[serde(default = "default_dmr_network_port")]
