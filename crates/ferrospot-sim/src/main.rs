@@ -10,7 +10,7 @@ use clap::{Args, Parser, Subcommand};
 use ferrospot_sim::capture::{self, Event};
 use ferrospot_sim::modem;
 use ferrospot_sim::publish::{self, Target};
-use ferrospot_sim::scenario::{self, Scenario};
+use ferrospot_sim::scenario::{self, Scenario, Variant};
 use ferrospot_sim::schema::Schema;
 use tracing_subscriber::EnvFilter;
 
@@ -33,6 +33,9 @@ enum Cmd {
         /// Random seed (same seed = same traffic).
         #[arg(long, default_value_t = 1)]
         seed: u64,
+        /// Faults to add to the traffic.
+        #[arg(long, env = "FSP_SIM_SCENARIO", value_enum, default_value_t = Variant::Normal)]
+        scenario: Variant,
         /// Seconds to wait before the first message, so subscribers that
         /// start alongside (the dashboard feed) see the startup messages,
         /// which the real services publish only once.
@@ -56,6 +59,9 @@ enum Cmd {
     Generate {
         #[arg(long, default_value_t = 1)]
         seed: u64,
+        /// Faults to add to the traffic.
+        #[arg(long, value_enum, default_value_t = Variant::Normal)]
+        scenario: Variant,
         /// Length in seconds.
         #[arg(long, default_value_t = 600.0)]
         seconds: f64,
@@ -160,6 +166,7 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Run {
             broker,
             seed,
+            scenario,
             start_delay,
         } => {
             let delay = parse_start_delay(start_delay)?;
@@ -167,8 +174,8 @@ async fn main() -> anyhow::Result<()> {
             // Answer the dashboard's `modem` command like MMDVM-Host does.
             target.modem_info = Some(scenario::modem_info());
             tokio::time::sleep(delay).await;
-            tracing::info!(?target, seed, "simulating hotspot traffic");
-            publish::run(&target, Scenario::new(seed)).await
+            tracing::info!(?target, seed, ?scenario, "simulating hotspot traffic");
+            publish::run(&target, Scenario::with_variant(seed, scenario)).await
         }
         Cmd::Replay {
             broker,
@@ -196,9 +203,14 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        Cmd::Generate { seed, seconds, out } => {
+        Cmd::Generate {
+            seed,
+            scenario,
+            seconds,
+            out,
+        } => {
             let seconds = validate_generate_seconds(seconds)?;
-            let records = scenario::generate(seed, seconds);
+            let records = scenario::generate_variant(seed, scenario, seconds);
             if out.as_os_str() == "-" {
                 capture::write(std::io::stdout().lock(), &records)?;
             } else {
@@ -262,6 +274,24 @@ mod tests {
         assert!(validate_generate_seconds(f64::NAN).is_err());
         assert!(validate_generate_seconds(f64::INFINITY).is_err());
         assert!(validate_generate_seconds(MAX_GENERATE_SECONDS + 1.0).is_err());
+    }
+
+    #[test]
+    fn scenario_option_selects_the_variant() {
+        let run = |args: &[&str]| match Cli::try_parse_from(args).unwrap().cmd {
+            Cmd::Run { scenario, .. } | Cmd::Generate { scenario, .. } => scenario,
+            other => panic!("unexpected {other:?}"),
+        };
+        assert_eq!(run(&["ferrospot-sim", "generate"]), Variant::Normal);
+        assert_eq!(
+            run(&["ferrospot-sim", "generate", "--scenario", "modem-fault"]),
+            Variant::ModemFault
+        );
+        assert_eq!(
+            run(&["ferrospot-sim", "run", "--scenario", "network-auth-failure"]),
+            Variant::NetworkAuthFailure
+        );
+        assert!(Cli::try_parse_from(["ferrospot-sim", "run", "--scenario", "nope"]).is_err());
     }
 
     #[test]

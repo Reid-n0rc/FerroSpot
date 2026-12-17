@@ -11,7 +11,16 @@ import type {
   ServiceState,
   ServicesReply,
 } from './api.ts'
-import type { Call, Snapshot } from './feed.ts'
+import type {
+  Call,
+  ModeState,
+  ModemInfo,
+  NetworkLink,
+  Overflows,
+  Radio,
+  Snapshot,
+  YsfGatewayLink,
+} from './feed.ts'
 import { SERVICES } from './format.ts'
 
 /** Why a payload was rejected (for the console, never shown to users). */
@@ -168,12 +177,74 @@ const callDecoder = object<Call>({
   state: text(),
 })
 
+/** Most DMR networks kept (the server's `MAX_NETWORKS`, `feed/station.rs`). */
+export const MAX_NETWORKS = 16
+/** Most modes kept from the modem's list (the server's `MAX_MODEM_MODES`). */
+export const MAX_MODEM_MODES = 8
+/** Most per-mode states kept: the server sends only the modes FerroSpot
+ * configures (two today); the cap guards against a flood all the same. */
+export const MAX_MODES = 16
+
+const overflowsDecoder = object<Overflows>({
+  adc: count,
+  dac: count,
+  rx: count,
+  tx: count,
+  polls: optional(count),
+  at: text(),
+})
+
+const modemDecoder = object<ModemInfo>({
+  protocol: optional(count),
+  firmware: optional(text()),
+  cpu: optional(text()),
+  modes: optional(array(text(), MAX_MODEM_MODES)),
+  connection: optional(text()),
+  port: optional(text()),
+  speed: optional(count),
+  address: optional(text()),
+  unknown_protocol: optional(count),
+  overflows: optional(overflowsDecoder),
+})
+
+const networkLinkDecoder = object<NetworkLink>({
+  action: text(),
+  reason: optional(text()),
+  module: optional(text()),
+  since: text(),
+})
+
+const ysfGatewayDecoder = object<YsfGatewayLink>({
+  action: text(),
+  reason: optional(text()),
+  reflector: optional(text()),
+  protocol: optional(text()),
+  since: text(),
+})
+
+const radioDecoder = object<Radio>({
+  rx_frequency_hz: count,
+  tx_frequency_hz: count,
+  duplex: bool,
+})
+
+const modeStateDecoder = object<ModeState>({
+  enabled: bool,
+  supported: optional(bool),
+  fault: optional(text()),
+})
+
 const snapshotDecoder = object<Snapshot>({
   connected: bool,
   mode: optional(text()),
   modem_open: optional(bool),
   modem_problem: optional(text()),
   ysf_link: optional(text()),
+  modem: optional(modemDecoder),
+  dmr_networks: optional(record(networkLinkDecoder, MAX_NETWORKS)),
+  ysf_gateway: optional(ysfGatewayDecoder),
+  radio: optional(radioDecoder),
+  modes: optional(record(modeStateDecoder, MAX_MODES)),
   services: record(
     text(),
     MAX_SERVICES,

@@ -1,0 +1,765 @@
+//! Station state in the snapshot (issue #37): what the modem reports about
+//! itself, each network's login state, the radio settings and each mode's
+//! state.
+//!
+//! MQTT shapes follow the pinned upstream `schema.json` files:
+//! - `Modem` (`upstream/MMDVMHost/schema.json`): `open`, `protocol`,
+//!   `description`, `cpu`, `modes`, `connection`, `port`, `speed`,
+//!   `address`, `problem`, `unknown_protocol`, `overflows`, `polls`.
+//! - `link` (`upstream/DMRGateway/schema.json`): `action` (`linking`,
+//!   `unlinked`, `failed`), `reason`, `network`, `module`. `DMRGateway` sends
+//!   `linking` once the network is logged in and `failed` with the reason
+//!   (`auth` is a wrong password) when the master refuses it.
+//! - `link` (`upstream/YSFClients/YSFGateway/schema.json`): `action`
+//!   (`linking`, `relinking`, `unlinked`, `failed`), `reason`, `reflector`,
+//!   `protocol`.
+//!
+//! MMDVM-Host publishes neither the frequencies, duplex nor which modes are
+//! enabled, so those come from the applied config ([`Radio`],
+//! [`ModeState::enabled`]). It doesn't publish the TCXO frequency either.
+
+use std::collections::BTreeMap;
+
+use ferrospot_config::model::Config;
+use serde::Serialize;
+use serde_json::Value;
+
+use super::{Snapshot, sanitize_str, str_of};
+
+/// Most `DMRGateway` networks kept; messages naming more are dropped.
+pub const MAX_NETWORKS: usize = 16;
+
+/// Most entries kept from the modem's `modes` list.
+const MAX_MODEM_MODES: usize = 8;
+
+/// The modem, as MMDVM-Host's `Modem` message describes it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ModemInfo {
+    /// MMDVM protocol version (1 or 2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<u64>,
+    /// Firmware description, as the modem answers `GET_VERSION`
+    /// (upstream field `description`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub firmware: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<String>,
+    /// Modes the modem's firmware supports. `None` until a full report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modes: Option<Vec<String>>,
+    /// How MMDVM-Host reaches it: `uart`, `udp`, `i2c` or `null`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connection: Option<String>,
+    /// Device path (UART), bus number (I2C) or UDP port.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<String>,
+    /// UART speed in baud.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed: Option<u64>,
+    /// UDP address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// Protocol version the modem answered with that MMDVM-Host doesn't
+    /// know (with `modem_problem` = `protocol`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unknown_protocol: Option<u64>,
+    /// The latest overflow report, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overflows: Option<Overflows>,
+}
+
+/// How many of the modem's status replies flagged each overflow, out of
+/// `polls` (MMDVM-Host reports at most every 10 s, only when there were any).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Overflows {
+    pub adc: u64,
+    pub dac: u64,
+    pub rx: u64,
+    pub tx: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub polls: Option<u64>,
+    /// Timestamp of the report.
+    pub at: String,
+}
+
+/// One `DMRGateway` network's link, from its latest `link` message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NetworkLink {
+    /// `linking` (logged in), `unlinked` or `failed`.
+    pub action: String,
+    /// Why: `network`, or for `failed` `login`, `auth` (wrong password),
+    /// `config`, `session`, `closed`, `timeout`, `socket`, `lookup`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// XLX module linked, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// Timestamp of the message.
+    pub since: String,
+}
+
+/// `YSFGateway`'s link, from its latest `link` message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct YsfGatewayLink {
+    /// `linking`, `relinking`, `unlinked` or `failed`.
+    pub action: String,
+    /// `user`, `timer`, `remote`, `startup` or `established`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reflector: Option<String>,
+    /// `fcs` or `ysf`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    /// Timestamp of the message.
+    pub since: String,
+}
+
+/// Radio settings from the applied config.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Radio {
+    pub rx_frequency_hz: u64,
+    pub tx_frequency_hz: u64,
+    pub duplex: bool,
+}
+
+/// One mode's state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ModeState {
+    /// Enabled in the applied config.
+    pub enabled: bool,
+    /// Whether the modem's firmware supports it; `None` until it says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supported: Option<bool>,
+    /// Why an enabled mode can't work, from MMDVM-Host: the modem's
+    /// `problem` (`no_version`, `protocol`, `config`, `freq`),
+    /// `modem_closed`, `unsupported` (the firmware lacks it) or `error`
+    /// (MMDVM-Host's error mode).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fault: Option<String>,
+}
+
+/// What the snapshot takes from the applied config.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StationConfig {
+    pub radio: Radio,
+    /// MMDVM mode name → enabled.
+    pub modes: BTreeMap<String, bool>,
+}
+
+impl StationConfig {
+    #[must_use]
+    pub fn from_config(config: &Config) -> Self {
+        Self {
+            radio: Radio {
+                rx_frequency_hz: config.rf.rx_frequency_hz,
+                tx_frequency_hz: config.rf.tx_frequency_hz,
+                duplex: config.station.duplex,
+            },
+            // The modes FerroSpot configures, by MMDVM-Host's name for them.
+            modes: [
+                ("DMR".to_owned(), config.dmr.enabled),
+                ("YSF".to_owned(), config.ysf.enabled),
+            ]
+            .into(),
+        }
+    }
+}
+
+fn u64_of(v: &Value, key: &str) -> Option<u64> {
+    v.get(key).and_then(Value::as_u64)
+}
+
+impl Snapshot {
+    /// Set (or clear, without a valid config) what comes from the config.
+    /// Returns whether anything changed.
+    pub fn set_config(&mut self, config: Option<&StationConfig>) -> bool {
+        let radio = config.map(|c| c.radio.clone());
+        let mut changed = self.radio != radio;
+        self.radio = radio;
+        let enabled: BTreeMap<String, bool> = config.map_or_default(|c| c.modes.clone());
+        let before = self.modes.len();
+        self.modes.retain(|m, _| enabled.contains_key(m));
+        changed |= self.modes.len() != before;
+        for (mode, on) in enabled {
+            match self.modes.get_mut(&mode) {
+                Some(state) if state.enabled == on => {}
+                Some(state) => {
+                    state.enabled = on;
+                    changed = true;
+                }
+                None => {
+                    self.modes.insert(
+                        mode,
+                        ModeState {
+                            enabled: on,
+                            supported: None,
+                            fault: None,
+                        },
+                    );
+                    changed = true;
+                }
+            }
+        }
+        self.refresh_modes() || changed
+    }
+
+    /// Fold the station-state parts of a `Modem` message body (the open
+    /// state and problem are folded by the caller).
+    pub(super) fn modem_info(&mut self, body: &Value, ts: &str) -> bool {
+        let before = self.modem.clone();
+        if body.get("description").is_some() || body.get("protocol").is_some() {
+            // A full report (modem opened, or the reply to `modem`).
+            let modes = body.get("modes").and_then(Value::as_array).map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .take(MAX_MODEM_MODES)
+                    .map(sanitize_str)
+                    .collect()
+            });
+            let port = match body.get("port") {
+                Some(Value::String(s)) => Some(sanitize_str(s)),
+                Some(Value::Number(n)) => n.as_u64().map(|p| p.to_string()),
+                _ => None,
+            };
+            self.modem = Some(ModemInfo {
+                protocol: u64_of(body, "protocol"),
+                firmware: str_of(body, "description"),
+                cpu: str_of(body, "cpu"),
+                modes,
+                connection: str_of(body, "connection"),
+                port,
+                speed: u64_of(body, "speed"),
+                address: str_of(body, "address"),
+                unknown_protocol: None,
+                overflows: None,
+            });
+        }
+        if body.get("problem").is_some() {
+            self.modem.get_or_insert_default().unknown_protocol = u64_of(body, "unknown_protocol");
+        }
+        if let Some(o) = body.get("overflows") {
+            self.modem.get_or_insert_default().overflows = Some(Overflows {
+                adc: u64_of(o, "adc").unwrap_or_default(),
+                dac: u64_of(o, "dac").unwrap_or_default(),
+                rx: u64_of(o, "rx").unwrap_or_default(),
+                tx: u64_of(o, "tx").unwrap_or_default(),
+                polls: u64_of(body, "polls"),
+                at: ts.to_owned(),
+            });
+        }
+        let changed = self.modem != before;
+        self.refresh_modes() || changed
+    }
+
+    /// Fold a `DMRGateway` `link` message.
+    pub(super) fn dmr_link(&mut self, body: &Value, ts: &str) -> bool {
+        let (Some(action), Some(network)) = (str_of(body, "action"), str_of(body, "network"))
+        else {
+            return false;
+        };
+        if network.is_empty()
+            || (!self.dmr_networks.contains_key(&network)
+                && self.dmr_networks.len() >= MAX_NETWORKS)
+        {
+            return false;
+        }
+        let next = NetworkLink {
+            action,
+            reason: str_of(body, "reason"),
+            module: str_of(body, "module"),
+            since: ts.to_owned(),
+        };
+        if self.dmr_networks.get(&network) == Some(&next) {
+            return false;
+        }
+        self.dmr_networks.insert(network, next);
+        true
+    }
+
+    /// Fold a `YSFGateway` `link` message.
+    pub(super) fn ysf_gateway_link(&mut self, body: &Value, ts: &str) -> bool {
+        let Some(action) = str_of(body, "action") else {
+            return false;
+        };
+        let next = Some(YsfGatewayLink {
+            action,
+            reason: str_of(body, "reason"),
+            reflector: str_of(body, "reflector"),
+            protocol: str_of(body, "protocol"),
+            since: ts.to_owned(),
+        });
+        if self.ysf_gateway == next {
+            return false;
+        }
+        self.ysf_gateway = next;
+        true
+    }
+
+    /// Recompute each mode's `supported` and `fault` from the modem state
+    /// and MMDVM-Host's mode.
+    pub(super) fn refresh_modes(&mut self) -> bool {
+        let supported_modes = self.modem.as_ref().and_then(|m| m.modes.as_ref());
+        let modem_fault = match (self.modem_open, self.modem_problem.as_deref()) {
+            (_, Some(problem)) => Some(problem.to_owned()),
+            (Some(false), None) => Some("modem_closed".to_owned()),
+            _ => None,
+        };
+        let host_error = self.mode.as_deref() == Some("error");
+        let mut changed = false;
+        for (name, state) in &mut self.modes {
+            let supported = supported_modes.map(|m| m.iter().any(|x| x == name));
+            let fault = if state.enabled {
+                modem_fault
+                    .clone()
+                    .or_else(|| (supported == Some(false)).then(|| "unsupported".to_owned()))
+                    .or_else(|| host_error.then(|| "error".to_owned()))
+            } else {
+                None
+            };
+            if state.supported != supported || state.fault != fault {
+                state.supported = supported;
+                state.fault = fault;
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use ferrospot_sim::schema::Schema;
+    use serde_json::json;
+
+    use super::*;
+
+    /// The pinned upstream schema for a service's `<service>/json` topic.
+    fn schema(service: &str) -> Schema {
+        let rel = match service {
+            "mmdvm-host" => "MMDVMHost/schema.json",
+            "dmr-gateway" => "DMRGateway/schema.json",
+            "ysf-gateway" => "YSFClients/YSFGateway/schema.json",
+            other => panic!("no schema for {other}"),
+        };
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../upstream")
+            .join(rel);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            panic!(
+                "{}: {e} (initialise submodules: git submodule update --init)",
+                path.display()
+            )
+        });
+        Schema::parse(&text).unwrap()
+    }
+
+    /// Apply a message after checking it against the pinned upstream schema,
+    /// so every fixture here is a shape upstream really publishes.
+    fn apply(s: &mut Snapshot, service: &str, msg: &Value) -> bool {
+        let errs = schema(service).check(msg);
+        assert!(
+            errs.is_empty(),
+            "{msg} does not match {service}'s schema: {errs:?}"
+        );
+        s.apply(service, &serde_json::to_vec(msg).unwrap(), "now")
+    }
+
+    fn config(dmr: bool, ysf: bool, duplex: bool) -> StationConfig {
+        StationConfig {
+            radio: Radio {
+                rx_frequency_hz: 438_800_000,
+                tx_frequency_hz: if duplex { 431_200_000 } else { 438_800_000 },
+                duplex,
+            },
+            modes: [("DMR".to_owned(), dmr), ("YSF".to_owned(), ysf)].into(),
+        }
+    }
+
+    fn uart_report() -> Value {
+        json!({"Modem": {"timestamp": "t1", "open": true, "protocol": 2,
+            "description": "MMDVM_HS_Hat-v1.6.1 (simulated)", "cpu": "STM32",
+            "modes": ["DMR", "YSF"], "connection": "uart",
+            "port": "/dev/ttyAMA0", "speed": 115_200}})
+    }
+
+    #[test]
+    fn full_modem_report_fills_modem_info() {
+        let mut s = Snapshot::default();
+        assert!(apply(&mut s, "mmdvm-host", &uart_report()));
+        let m = s.modem.clone().unwrap();
+        assert_eq!(m.protocol, Some(2));
+        assert_eq!(
+            m.firmware.as_deref(),
+            Some("MMDVM_HS_Hat-v1.6.1 (simulated)")
+        );
+        assert_eq!(m.cpu.as_deref(), Some("STM32"));
+        assert_eq!(m.modes, Some(vec!["DMR".to_owned(), "YSF".to_owned()]));
+        assert_eq!(m.connection.as_deref(), Some("uart"));
+        assert_eq!(m.port.as_deref(), Some("/dev/ttyAMA0"));
+        assert_eq!(m.speed, Some(115_200));
+        // The same report again changes nothing.
+        assert!(!apply(&mut s, "mmdvm-host", &uart_report()));
+    }
+
+    #[test]
+    fn udp_modem_port_is_an_integer_upstream() {
+        let mut s = Snapshot::default();
+        let msg = json!({"Modem": {"timestamp": "t1", "open": true, "protocol": 1,
+            "description": "MMDVM", "modes": ["DMR"], "connection": "udp",
+            "address": "127.0.0.1", "port": 3335}});
+        apply(&mut s, "mmdvm-host", &msg);
+        let m = s.modem.unwrap();
+        assert_eq!(m.port.as_deref(), Some("3335"));
+        assert_eq!(m.address.as_deref(), Some("127.0.0.1"));
+    }
+
+    #[test]
+    fn null_modem_report_has_no_port() {
+        let mut s = Snapshot::default();
+        // The simulator's modem, as MMDVM-Host reports a null modem.
+        let mut msg = json!({"Modem": ferrospot_sim::scenario::modem_info()});
+        apply(&mut s, "mmdvm-host", &msg);
+        let m = s.modem.clone().unwrap();
+        assert_eq!(m.connection.as_deref(), Some("null"));
+        assert_eq!(
+            (m.port, m.speed, m.address, m.cpu),
+            (None, None, None, None)
+        );
+        // A report without `modes` leaves support unknown; a port that is
+        // neither a string nor a positive integer is dropped.
+        msg["Modem"].as_object_mut().unwrap().remove("modes");
+        msg["Modem"]["port"] = json!(-1);
+        s.apply("mmdvm-host", &serde_json::to_vec(&msg).unwrap(), "now");
+        let m = s.modem.unwrap();
+        assert_eq!(m.modes, None);
+        assert_eq!(m.port, None);
+    }
+
+    #[test]
+    fn incomplete_or_repeated_link_messages_change_nothing() {
+        let mut s = Snapshot::default();
+        for msg in [
+            br#"{"link":{"timestamp":"t","network":"BrandMeister"}}"#.as_slice(),
+            br#"{"link":{"timestamp":"t","action":"linking"}}"#,
+            br#"{"link":{"timestamp":"t","action":"linking","network":""}}"#,
+        ] {
+            s.apply("dmr-gateway", msg, "now");
+        }
+        assert!(s.dmr_networks.is_empty());
+        let ok = json!({"link": {"timestamp": "t", "action": "linking", "network": "TGIF"}});
+        assert!(apply(&mut s, "dmr-gateway", &ok));
+        assert!(!apply(&mut s, "dmr-gateway", &ok), "same state again");
+
+        s.apply("ysf-gateway", br#"{"link":{"timestamp":"t"}}"#, "now");
+        assert_eq!(s.ysf_gateway, None);
+        let y = json!({"link": {"timestamp": "t", "action": "unlinked", "reason": "user"}});
+        assert!(apply(&mut s, "ysf-gateway", &y));
+        assert!(!apply(&mut s, "ysf-gateway", &y), "same state again");
+    }
+
+    #[test]
+    fn modem_drop_keeps_firmware_and_overflows_are_kept() {
+        let mut s = Snapshot::default();
+        apply(&mut s, "mmdvm-host", &uart_report());
+        // A modem that stops answering: `open` false only.
+        assert!(apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"Modem": {"timestamp": "t2", "open": false}})
+        ));
+        assert_eq!(s.modem_open, Some(false));
+        assert!(s.modem.as_ref().unwrap().firmware.is_some());
+        apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"Modem": {"timestamp": "t3", "open": true}}),
+        );
+        assert!(apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"Modem": {"timestamp": "t4", "open": true,
+                "overflows": {"adc": 3, "dac": 0, "rx": 1, "tx": 0}, "polls": 40}})
+        ));
+        let o = s.modem.as_ref().unwrap().overflows.clone().unwrap();
+        assert_eq!((o.adc, o.dac, o.rx, o.tx, o.polls), (3, 0, 1, 0, Some(40)));
+        assert_eq!(o.at, "t4");
+        assert_eq!(s.modem_open, Some(true));
+        assert!(s.modem.as_ref().unwrap().firmware.is_some());
+    }
+
+    #[test]
+    fn modes_follow_config_modem_and_host() {
+        let mut s = Snapshot::default();
+        assert!(s.set_config(Some(&config(true, false, true))));
+        assert!(!s.set_config(Some(&config(true, false, true))), "no change");
+        assert_eq!(s.radio.as_ref().unwrap().tx_frequency_hz, 431_200_000);
+        assert!(s.radio.as_ref().unwrap().duplex);
+        assert_eq!(
+            s.modes["DMR"],
+            ModeState {
+                enabled: true,
+                supported: None,
+                fault: None
+            }
+        );
+        // The firmware only does DMR.
+        let mut report = uart_report();
+        report["Modem"]["modes"] = json!(["DMR"]);
+        apply(&mut s, "mmdvm-host", &report);
+        assert_eq!(s.modes["DMR"].supported, Some(true));
+        assert_eq!(s.modes["YSF"].supported, Some(false));
+        assert_eq!(s.modes["YSF"].fault, None, "disabled modes have no fault");
+        assert!(s.set_config(Some(&config(true, true, true))));
+        assert_eq!(s.modes["YSF"].fault.as_deref(), Some("unsupported"));
+
+        // MMDVM-Host's error mode.
+        apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"MMDVM": {"timestamp": "t2", "mode": "error"}}),
+        );
+        assert_eq!(s.modes["DMR"].fault.as_deref(), Some("error"));
+        apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"MMDVM": {"timestamp": "t3", "mode": "idle"}}),
+        );
+        assert_eq!(s.modes["DMR"].fault, None);
+
+        // The modem can't be set up: every enabled mode is faulted.
+        apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"Modem": {"timestamp": "t4", "open": false, "problem": "freq"}}),
+        );
+        assert_eq!(s.modes["DMR"].fault.as_deref(), Some("freq"));
+        apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"Modem": {"timestamp": "t5", "open": false}}),
+        );
+        assert_eq!(s.modes["DMR"].fault.as_deref(), Some("modem_closed"));
+
+        // Without a config the config-derived state goes.
+        assert!(s.set_config(None));
+        assert_eq!(s.radio, None);
+        assert!(s.modes.is_empty());
+    }
+
+    #[test]
+    fn unknown_protocol_is_reported() {
+        let mut s = Snapshot::default();
+        s.set_config(Some(&config(true, true, false)));
+        apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"Modem": {"timestamp": "t1", "open": false, "problem": "protocol",
+                "unknown_protocol": 3}}),
+        );
+        assert_eq!(s.modem_problem.as_deref(), Some("protocol"));
+        assert_eq!(s.modem.as_ref().unwrap().unknown_protocol, Some(3));
+        assert_eq!(s.modes["YSF"].fault.as_deref(), Some("protocol"));
+    }
+
+    #[test]
+    fn dmr_network_auth_failure_then_login() {
+        let mut s = Snapshot::default();
+        let failed = json!({"link": {"timestamp": "t1", "action": "failed", "reason": "auth",
+            "network": "BrandMeister"}});
+        assert!(apply(&mut s, "dmr-gateway", &failed));
+        let n = &s.dmr_networks["BrandMeister"];
+        assert_eq!(n.action, "failed");
+        assert_eq!(n.reason.as_deref(), Some("auth"));
+        assert_eq!(n.since, "t1");
+        // DMRGateway sends `linking` once the master accepts the login.
+        assert!(apply(
+            &mut s,
+            "dmr-gateway",
+            &json!({"link": {"timestamp": "t2", "action": "linking", "reason": "network",
+                "network": "BrandMeister"}})
+        ));
+        assert_eq!(s.dmr_networks["BrandMeister"].action, "linking");
+        // XLX names the reflector and module.
+        apply(
+            &mut s,
+            "dmr-gateway",
+            &json!({"link": {"timestamp": "t3", "action": "linking", "reason": "network",
+                "network": "XLX950", "module": "D"}}),
+        );
+        assert_eq!(s.dmr_networks["XLX950"].module.as_deref(), Some("D"));
+        assert_eq!(s.dmr_networks.len(), 2);
+        // A free-text status message doesn't change the link state.
+        apply(
+            &mut s,
+            "dmr-gateway",
+            &json!({"status": {"timestamp": "t4",
+                "message": "Failed login into DMR Network: BrandMeister"}}),
+        );
+        assert_eq!(s.dmr_networks["BrandMeister"].action, "linking");
+    }
+
+    #[test]
+    fn dmr_networks_are_bounded_and_origin_checked() {
+        let mut s = Snapshot::default();
+        for i in 0..(MAX_NETWORKS + 4) {
+            let msg = json!({"link": {"timestamp": "t", "action": "linking",
+                "network": format!("Net{i}")}});
+            apply(&mut s, "dmr-gateway", &msg);
+        }
+        assert_eq!(s.dmr_networks.len(), MAX_NETWORKS);
+        // A known network is still updated at the cap.
+        apply(
+            &mut s,
+            "dmr-gateway",
+            &json!({"link": {"timestamp": "t", "action": "unlinked", "network": "Net0"}}),
+        );
+        assert_eq!(s.dmr_networks["Net0"].action, "unlinked");
+        // Only DMRGateway's messages are DMR network state.
+        let mut s = Snapshot::default();
+        let spoof = br#"{"link":{"timestamp":"t","action":"failed","network":"BrandMeister"}}"#;
+        s.apply("mmdvm-host", spoof, "now");
+        s.apply("ysf-gateway", spoof, "now");
+        assert!(s.dmr_networks.is_empty());
+        // And only YSFGateway's are YSF link state.
+        let mut s = Snapshot::default();
+        s.apply(
+            "dmr-gateway",
+            br#"{"link":{"timestamp":"t","action":"linking","reflector":"FCS00120"}}"#,
+            "now",
+        );
+        assert_eq!(s.ysf_gateway, None);
+    }
+
+    #[test]
+    fn ysf_gateway_link_state() {
+        let mut s = Snapshot::default();
+        apply(
+            &mut s,
+            "ysf-gateway",
+            &json!({"link": {"timestamp": "t1", "action": "linking", "reason": "startup",
+                "reflector": "FCS00120", "protocol": "fcs"}}),
+        );
+        let y = s.ysf_gateway.clone().unwrap();
+        assert_eq!(y.action, "linking");
+        assert_eq!(y.reason.as_deref(), Some("startup"));
+        assert_eq!(y.protocol.as_deref(), Some("fcs"));
+        assert!(apply(
+            &mut s,
+            "ysf-gateway",
+            &json!({"link": {"timestamp": "t2", "action": "failed", "reflector": "FCS00120"}})
+        ));
+        assert_eq!(s.ysf_gateway.as_ref().unwrap().action, "failed");
+        assert_eq!(s.ysf_link, None);
+    }
+
+    #[test]
+    fn strings_are_clamped() {
+        let long = format!("\x1b[31m{}", "A".repeat(500));
+        let mut s = Snapshot::default();
+        let msg = json!({"Modem": {"timestamp": "t", "open": true, "protocol": 2,
+            "description": long, "port": long, "modes": [long, "DMR"]}});
+        s.apply("mmdvm-host", &serde_json::to_vec(&msg).unwrap(), "now");
+        let link = json!({"link": {"timestamp": "t", "action": "failed", "network": long,
+            "reason": long}});
+        s.apply("dmr-gateway", &serde_json::to_vec(&link).unwrap(), "now");
+        let m = s.modem.unwrap();
+        let (name, net) = s.dmr_networks.iter().next().unwrap();
+        for v in [
+            m.firmware.as_deref().unwrap(),
+            m.port.as_deref().unwrap(),
+            m.modes.as_ref().unwrap()[0].as_str(),
+            name.as_str(),
+            net.reason.as_deref().unwrap(),
+        ] {
+            assert!(v.chars().count() <= super::super::MAX_FIELD_LEN);
+            assert!(!v.chars().any(char::is_control));
+        }
+    }
+
+    /// Fold a simulator scenario into a snapshot, as the feed does.
+    fn replay(variant: ferrospot_sim::scenario::Variant, seconds: f64) -> Snapshot {
+        use ferrospot_sim::capture::Event;
+        let mut s = Snapshot::default();
+        s.set_config(Some(&config(true, true, false)));
+        for rec in ferrospot_sim::scenario::generate_variant(9, variant, seconds) {
+            let Event::Mqtt { topic, payload } = rec.event;
+            let service = topic.strip_suffix("/json").unwrap();
+            s.apply(service, &serde_json::to_vec(&payload).unwrap(), "now");
+        }
+        s
+    }
+
+    #[test]
+    fn simulated_network_auth_failure_shows_in_the_snapshot() {
+        use ferrospot_sim::scenario::Variant;
+        let s = replay(Variant::NetworkAuthFailure, 120.0);
+        let bm = &s.dmr_networks["BrandMeister"];
+        assert_eq!(
+            (bm.action.as_str(), bm.reason.as_deref()),
+            ("failed", Some("auth"))
+        );
+        let ok = replay(Variant::Normal, 120.0);
+        assert_eq!(ok.dmr_networks["BrandMeister"].action, "linking");
+    }
+
+    #[test]
+    fn simulated_modem_fault_shows_in_the_snapshot() {
+        use ferrospot_sim::scenario::Variant;
+        // 30 s in: overflows reported, the modem is closed for 20 s.
+        let down = replay(Variant::ModemFault, 40.0);
+        assert_eq!(down.modem_open, Some(false));
+        assert_eq!(down.modes["DMR"].fault.as_deref(), Some("modem_closed"));
+        assert!(down.modem.as_ref().unwrap().overflows.is_some());
+        assert!(down.modem.as_ref().unwrap().firmware.is_some());
+        let back = replay(Variant::ModemFault, 60.0);
+        assert_eq!(back.modem_open, Some(true));
+        assert_eq!(back.modes["DMR"].fault, None);
+    }
+
+    /// The JSON the server sends, shared with the web `Snapshot` type's test
+    /// (`web/src/feed.test.ts`), so both sides agree on the field names.
+    /// Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
+    #[test]
+    fn snapshot_json_matches_the_web_fixture() {
+        let mut s = Snapshot::default();
+        s.set_config(Some(&config(true, true, true)));
+        apply(&mut s, "mmdvm-host", &uart_report());
+        apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"Modem": {"timestamp": "2026-12-16T16:40:10.000Z", "open": true,
+                "overflows": {"adc": 2, "dac": 0, "rx": 0, "tx": 1}, "polls": 40}}),
+        );
+        apply(
+            &mut s,
+            "mmdvm-host",
+            &json!({"MMDVM": {"timestamp": "2026-12-16T16:40:00.000Z", "mode": "idle"}}),
+        );
+        apply(
+            &mut s,
+            "dmr-gateway",
+            &json!({"link": {"timestamp": "2026-12-16T16:39:58.000Z", "action": "failed",
+                "reason": "auth", "network": "BrandMeister"}}),
+        );
+        apply(
+            &mut s,
+            "ysf-gateway",
+            &json!({"link": {"timestamp": "2026-12-16T16:39:59.000Z", "action": "linking",
+                "reason": "startup", "reflector": "FCS00120", "protocol": "fcs"}}),
+        );
+        s.connected = true;
+        let mut text = serde_json::to_string_pretty(&s).unwrap();
+        text.push('\n');
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../web/src/fixtures/station-snapshot.json");
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &text).unwrap();
+        }
+        let want = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
+    }
+}

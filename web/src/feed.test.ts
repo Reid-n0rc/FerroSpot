@@ -1,7 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStatusFeed } from './connection.ts'
-import { STREAM_URL } from './feed.ts'
+import { decodeSnapshot } from './decode.ts'
+import { STREAM_URL, type Snapshot } from './feed.ts'
+import fixture from './fixtures/station-snapshot.json'
 
 /** Minimal EventSource stand-in (jsdom has none). */
 class FakeEventSource {
@@ -60,5 +62,55 @@ describe('useStatusFeed', () => {
 
     unmount()
     expect(source().closed).toBe(true)
+  })
+})
+
+// The web `Snapshot` type against the JSON the server really sends: the
+// fixture is written by `snapshot_json_matches_the_web_fixture` in
+// `crates/ferrospot/src/feed/station.rs`.
+
+// Every key of `Snapshot`; `satisfies` fails the typecheck if one isn't a key.
+const SNAPSHOT_KEYS = [
+  'connected',
+  'mode',
+  'modem_open',
+  'modem_problem',
+  'ysf_link',
+  'modem',
+  'dmr_networks',
+  'ysf_gateway',
+  'radio',
+  'modes',
+  'services',
+  'last_heard',
+] as const satisfies readonly (keyof Snapshot)[]
+
+describe('Snapshot type', () => {
+  it('has a field for every key the server sends', () => {
+    const keys = Object.keys(fixture)
+    for (const k of keys) expect(SNAPSHOT_KEYS).toContain(k)
+  })
+
+  it('reads the station state the server sends', () => {
+    // The fixture fits the type as it is, and the live feed's checks keep it.
+    const typed: Snapshot = fixture
+    const s = decodeSnapshot(fixture)
+    expect(s).toEqual(typed)
+    expect(s.modem?.firmware).toBe('MMDVM_HS_Hat-v1.6.1 (simulated)')
+    expect(s.modem?.connection).toBe('uart')
+    expect(s.modem?.port).toBe('/dev/ttyAMA0')
+    expect(s.modem?.overflows?.adc).toBe(2)
+    expect(s.dmr_networks?.BrandMeister).toEqual({
+      action: 'failed',
+      reason: 'auth',
+      since: '2026-12-16T16:39:58.000Z',
+    })
+    expect(s.ysf_gateway?.reflector).toBe('FCS00120')
+    expect(s.radio).toEqual({
+      rx_frequency_hz: 438_800_000,
+      tx_frequency_hz: 431_200_000,
+      duplex: true,
+    })
+    expect(s.modes?.DMR).toEqual({ enabled: true, supported: true })
   })
 })
