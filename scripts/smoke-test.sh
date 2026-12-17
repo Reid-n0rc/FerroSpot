@@ -24,6 +24,7 @@ fail() {
 	echo "FAIL: $*" >&2
 	"$engine" logs "$name" 2>&1 | tail -40 >&2 || true
 	# Who runs what, who owns the broker's files, and any AppArmor confinement.
+	# shellcheck disable=SC2016 # variables expand inside the container's sh
 	"$engine" exec "$name" sh -c '
 		id
 		ls -lan /run/ferrospot /run/ferrospot/mosquitto
@@ -84,7 +85,8 @@ for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway; do
 done
 echo "ok: s6 services up and stable"
 
-for bin in MMDVM-Host DMRGateway YSFGateway ferrospot ferrospot-sim mosquitto; do
+for bin in MMDVM-Host DMRGateway YSFGateway ferrospot ferrospot-sim mosquitto_passwd \
+	/usr/local/lib/ferrospot/mosquitto; do
 	"$engine" exec "$name" sh -c "command -v ${bin}" >/dev/null || fail "missing ${bin}"
 done
 echo "ok: binaries present"

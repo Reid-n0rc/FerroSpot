@@ -104,4 +104,5 @@ EOF
 } >"$run/mosquitto.conf"
 
 echo "mosquitto: listening on ${bind}:${port} (anonymous=${anonymous}, acl=${FSP_MQTT_ACL_FILE:-default})"
-exec mosquitto -c "$run/mosquitto.conf"
+# Not /usr/sbin/mosquitto: see the Dockerfile.
+exec /usr/local/lib/ferrospot/mosquitto -c "$run/mosquitto.conf"
