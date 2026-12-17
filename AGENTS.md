@@ -34,6 +34,7 @@ When tackling multi-area audits, large features, or batches of issues with subag
 2. **Assign narrow domain specialists:** Give each subagent a distinct role (e.g., Config/INI, HTTP API, MQTT/Feed, Web UI, Container/Runtime, CI/Supply Chain) and concrete acceptance criteria. Use read-only subagents for reviews/research and isolated branches/worktrees for parallel implementation.
 3. **Sequence into collision-free waves:** Run file-disjoint tasks in parallel; sequence tasks that touch shared files (`main.rs`, `docs/`, `Cargo.toml`, `web/src`) into later waves or hold them behind open PRs.
 4. **Actively monitor, verify, and gate:** Check subagent progress during execution and send course-correcting feedback early. Cross-verify findings against source (including pinned `upstream/` submodules, distinguishing FerroSpot bugs from upstream bugs) and confirm all quality gates pass before pushing branches or opening PRs.
+5. **Watchdog and status reports:** Every long-running task (subagent, background command, CI or merge watcher) must have a watchdog that detects stalls, failures and timeouts, and must report its status regularly. See `docs/methodology.md`.
 
 ## Adversarial PR review
 
