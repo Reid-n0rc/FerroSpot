@@ -17,14 +17,14 @@ export default defineConfig({
       exclude: ['src/**/*.test.{ts,tsx}', 'src/test-setup.ts'],
       reporter: ['text-summary', 'text', 'lcov'],
       reportsDirectory: './coverage',
-      // Floors a little below the coverage of main when they were set
-      // (docs/methodology.md, "Coverage"). Raise them as tests are added;
-      // never lower them to make a PR pass.
+      // Floors a little below the coverage when they were set (100 % on
+      // every measure, December 2026; docs/methodology.md, "Coverage").
+      // Never lower them to make a PR pass.
       thresholds: {
-        statements: 95,
-        branches: 92,
-        functions: 92,
-        lines: 97,
+        statements: 98,
+        branches: 96,
+        functions: 98,
+        lines: 98,
       },
     },
   },

@@ -213,11 +213,11 @@ the run as the `rust-lcov` and `web-lcov` artifacts (14 days).
 
 | What | Command | Floor (fails below) |
 |---|---|---|
-| Rust | `cargo llvm-cov --workspace --locked --lcov --output-path lcov.info` (cargo-llvm-cov 0.9.4, needs the `llvm-tools-preview` component) | 87 % of lines |
-| Web | `npm run coverage` in `web/` (`@vitest/coverage-v8`) | statements 95 %, branches 92 %, functions 92 %, lines 97 % |
+| Rust | `cargo llvm-cov --workspace --locked --lcov --output-path lcov.info` (cargo-llvm-cov 0.9.4, needs the `llvm-tools-preview` component) | 90 % of lines (91.2 % when set) |
+| Web | `npm run coverage` in `web/` (`@vitest/coverage-v8`) | statements 98 %, branches 96 %, functions 98 %, lines 98 % (all 100 % when set) |
 | Changed lines | `node scripts/diff-coverage.mjs --lcov lcov.info --lcov web/coverage/lcov.info=web` | every changed coverable line |
 
-- **Floors** sit a little below main's coverage when they were set, so they
+- **Floors** sit a little below the coverage when they were set, so they
   catch a drop without failing on noise. Raise them as coverage grows; never
   lower one to make a PR pass. The Rust floor is in `.github/workflows/ci.yml`,
   the web floors in `web/vite.config.ts`.
@@ -240,6 +240,11 @@ the run as the `rust-lcov` and `web-lcov` artifacts (14 days).
   A marker without a reason, an unclosed or nested block, or a block longer
   than 30 lines fails the job. Prefer a test, or a refactor that makes the
   code testable, over a marker.
+- **Known untested code** (outside the floors' reach, listed so nobody
+  mistakes it for an oversight): `crates/ferrospot/src/main.rs` (process
+  wiring, run by `scripts/smoke-test.sh`), and in the dev-only simulator
+  `ferrospot-sim` its `main.rs`, the MQTT publish loop in `publish.rs` and the
+  serial-port opening in `modem/mod.rs`.
 - **Shell scripts** have no line coverage; `scripts/shell-tests.sh` runs each
   script on sandboxed copies (its `/data`, `/run/ferrospot` and
   `/usr/share/ferrospot` paths rewritten into a temporary directory, external

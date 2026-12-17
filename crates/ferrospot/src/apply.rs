@@ -959,3 +959,6 @@ pub(crate) mod tests {
         assert_eq!(startup.scan_dir, s6.scan_dir);
     }
 }
+
+#[cfg(test)]
+mod coverage_tests;

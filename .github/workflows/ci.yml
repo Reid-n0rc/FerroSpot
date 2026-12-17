@@ -41,12 +41,12 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Runs the whole test suite with coverage. The floor sits a little below
-      # main's line coverage (docs/methodology.md, "Coverage").
+      # the line coverage when it was set (91.2 %; docs/methodology.md, "Coverage").
       - name: cargo test with coverage
         run: >-
           cargo llvm-cov --workspace --locked
           --lcov --output-path lcov.info
-          --fail-under-lines 87
+          --fail-under-lines 90
       - name: Coverage summary
         if: always()
         run: cargo llvm-cov report --summary-only || true

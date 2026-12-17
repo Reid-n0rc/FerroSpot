@@ -111,8 +111,9 @@ bundle 2026-03-01T00:00:00Z
 run "$s"
 expect "exits 0" status_is 0
 expect "reports install" has "$out" "installed bundled snapshot 2026-03-01T00:00:00Z"
-expect "copies GENERATED_AT" cmp -s "$sb/share/hostfiles/GENERATED_AT" "$sb/data/hostfiles/GENERATED_AT"
-expect "copies reflectors.json" cmp -s "$sb/share/hostfiles/reflectors.json" "$sb/data/hostfiles/reflectors.json"
+for f in GENERATED_AT reflectors.json; do
+	expect "copies $f" cmp -s "$sb/share/hostfiles/$f" "$sb/data/hostfiles/$f"
+done
 expect "files stay writable (0644)" mode_is "$sb/data/hostfiles/YSFHosts.json" "-rw-r--r--"
 expect "skips files not bundled" [ ! -e "$sb/data/hostfiles/P25Hosts.json" ]
 expect "leaves no temp files" [ -z "$(find "$sb/data/hostfiles" -name '.*' -type f)" ]
@@ -429,8 +430,12 @@ printf "%s" "$GIT_STATUS"'
 
 begin "upstream-refs: prints build args for every prefix"
 s=$(refs)
-status=$(printf ' %s upstream/MMDVMHost (heads/master)\n+%s upstream/DMRGateway\n-%s upstream/YSFClients\nU%s upstream/p25_gw\n' \
-	"$sha1" "$sha2" "$sha1" "$sha2")
+status=$(
+	printf ' %s upstream/MMDVMHost (heads/master)\n' "$sha1"
+	printf '+%s upstream/DMRGateway\n' "$sha2"
+	printf -- '-%s upstream/YSFClients\n' "$sha1"
+	printf 'U%s upstream/p25_gw\n' "$sha2"
+)
 run env GIT_STATUS="$status" "$s"
 expect "exits 0" status_is 0
 expect "MMDVMHOST" has "$out" "MMDVMHOST_REF=$sha1"
