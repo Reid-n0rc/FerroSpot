@@ -1,50 +1,16 @@
-:root {
-  font-family: system-ui, sans-serif;
-  color-scheme: light dark;
-  --fg: light-dark(#1b1f24, #e6e8eb);
-  --muted: light-dark(#59636e, #9aa4ae);
-  --surface: light-dark(#ffffff, #161b22);
-  --page: light-dark(#f4f6f8, #0d1117);
-  --border: light-dark(#d1d9e0, #30363d);
-  /* Status tones: text/background pairs with at least 4.5:1 contrast. */
-  --ok-fg: light-dark(#116329, #7ee2a0);
-  --ok-bg: light-dark(#dafbe1, #12301d);
-  --warn-fg: light-dark(#7d4e00, #f2cc60);
-  --warn-bg: light-dark(#fff8c5, #3a2d05);
-  --error-fg: light-dark(#a40e26, #ffa198);
-  --error-bg: light-dark(#ffebe9, #3c1218);
-  --pending-fg: var(--muted);
-  --pending-bg: light-dark(#eef1f4, #21262d);
-}
-
-body {
-  margin: 0;
-  background: var(--page);
-  color: var(--fg);
-}
+/* Dashboard (`/`) and shared card styles. Tokens are in tokens.css. */
 
 main {
-  max-width: 72rem;
+  max-width: var(--content-width);
   margin: 0 auto;
   padding: max(1.5rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
     max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
 
-header h1 {
-  margin: 0;
-  font-size: 1.75rem;
-  font-weight: 700;
-}
-
-.subtitle {
-  margin: 0.25rem 0 1.25rem;
-  color: var(--muted);
-}
-
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-card);
   padding: 1rem 1.25rem;
 }
 
@@ -207,7 +173,7 @@ header h1 {
 
 .heard .callsign {
   font-weight: 700;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .heard td .badge {
