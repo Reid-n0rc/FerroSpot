@@ -100,7 +100,9 @@ your broker with your credentials and an optional `topic_prefix` (topics
 become `<prefix>/<service>/<topic>`). The embedded broker then stays off. The
 G4KLX programs don't support TLS, and anyone allowed to publish to
 `<prefix>/+/command` on that broker can control the hotspot: auth and ACLs
-there are your responsibility.
+there are your responsibility. MMDVM-Host's remote commands stay off with an
+external broker (decision 11), so the dashboard shows the modem only once
+MMDVM-Host reports it (when it opens the modem).
 
 ## Layout
 

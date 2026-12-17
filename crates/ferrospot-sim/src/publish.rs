@@ -17,6 +17,10 @@ pub struct Target {
     pub prefix: String,
     /// Playback speed (2.0 = twice as fast).
     pub speed: f64,
+    /// Answer MMDVM-Host's `modem` remote command with this body (on
+    /// `mmdvm-host/response`), as the real MMDVM-Host does with
+    /// `[Remote Control] Enable=1`. `None` = don't answer.
+    pub modem_info: Option<Value>,
 }
 
 impl std::fmt::Debug for Target {
@@ -118,11 +122,50 @@ pub async fn run(target: &Target, records: impl Iterator<Item = Record>) -> anyh
     let (client, mut events) = AsyncClient::new(opts, 256);
     // The event loop must be polled for anything to be sent; it reconnects
     // on its own after errors.
+    let responder = target.modem_info.clone().map(|info| {
+        (
+            full_topic(&target.prefix, "mmdvm-host/command"),
+            full_topic(&target.prefix, "mmdvm-host/response"),
+            info,
+        )
+    });
+    let replies = client.clone();
     tokio::spawn(async move {
+        use rumqttc::{Event, Packet};
         loop {
-            if let Err(e) = events.poll().await {
-                tracing::warn!(error = %e, "mqtt connection error; retrying");
-                tokio::time::sleep(Duration::from_secs(2)).await;
+            match events.poll().await {
+                // Subscriptions don't survive a reconnect: (re)subscribe on every ConnAck.
+                Ok(Event::Incoming(Packet::ConnAck(_))) => {
+                    if let Some((command, _, _)) = &responder
+                        && let Err(e) = replies.subscribe(command, QoS::AtMostOnce).await
+                    {
+                        tracing::warn!(error = %e, "subscribe failed");
+                    }
+                }
+                Ok(Event::Incoming(Packet::Publish(p))) => {
+                    if let Some((command, response, info)) = &responder
+                        && p.topic == *command
+                        && p.payload.as_ref() == b"modem"
+                    {
+                        let mut body = info.clone();
+                        if let Some(ts) = body.get_mut("timestamp") {
+                            *ts = Value::String(timestamp(SystemTime::now()));
+                        }
+                        let bytes = serde_json::to_vec(&body).unwrap_or_default();
+                        if let Err(e) = replies
+                            .publish(response, QoS::AtMostOnce, false, bytes)
+                            .await
+                        {
+                            tracing::warn!(error = %e, "modem reply failed");
+                        }
+                        tracing::info!("answered the modem command");
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "mqtt connection error; retrying");
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
             }
         }
     });
