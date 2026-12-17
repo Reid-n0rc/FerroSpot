@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail};
 use clap::{Args, Parser, Subcommand};
@@ -13,6 +13,9 @@ use ferrospot_sim::publish::{self, Target};
 use ferrospot_sim::scenario::{self, Scenario};
 use ferrospot_sim::schema::Schema;
 use tracing_subscriber::EnvFilter;
+
+const MAX_START_DELAY_SECS: f64 = 86_400.0;
+const MAX_GENERATE_SECONDS: f64 = 86_400.0;
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -44,6 +47,10 @@ enum Cmd {
         /// Start over at the end, forever.
         #[arg(long = "loop")]
         repeat: bool,
+        /// Allow replaying control topics (`*/command`, `*/display-in`,
+        /// `*/qso-info`, `*/dynamic`) in addition to telemetry (`*/json`).
+        #[arg(long, default_value_t = false)]
+        allow_control_topics: bool,
     },
     /// Write a generated scenario to a capture file (or stdout with `-`).
     Generate {
@@ -86,7 +93,12 @@ struct Broker {
 }
 
 impl Broker {
-    async fn target(&self) -> anyhow::Result<Target> {
+    async fn target(&self, allow_control_topics: bool) -> anyhow::Result<Target> {
+        publish::validate_speed(self.speed)?;
+        let prefix = self.prefix.trim_end_matches('/').to_owned();
+        if !prefix.is_empty() {
+            capture::validate_topic_syntax(&prefix).context("invalid --prefix")?;
+        }
         let credentials = match &self.password_file {
             Some(path) => Some((self.user.clone(), wait_for_password(path).await?)),
             None => None,
@@ -95,11 +107,28 @@ impl Broker {
             host: self.host.clone(),
             port: self.port,
             credentials,
-            prefix: self.prefix.trim_end_matches('/').to_owned(),
+            prefix,
             speed: self.speed,
             modem_info: None,
+            allow_control_topics,
         })
     }
+}
+
+fn parse_start_delay(secs: f64) -> anyhow::Result<Duration> {
+    anyhow::ensure!(
+        secs.is_finite() && (0.0..=MAX_START_DELAY_SECS).contains(&secs),
+        "--start-delay must be a finite number between 0 and {MAX_START_DELAY_SECS} s"
+    );
+    Duration::try_from_secs_f64(secs).map_err(|e| anyhow::anyhow!("invalid --start-delay: {e}"))
+}
+
+fn validate_generate_seconds(seconds: f64) -> anyhow::Result<f64> {
+    anyhow::ensure!(
+        seconds.is_finite() && (0.0..=MAX_GENERATE_SECONDS).contains(&seconds),
+        "--seconds must be a finite number between 0 and {MAX_GENERATE_SECONDS} s"
+    );
+    Ok(seconds)
 }
 
 /// The broker's service starts concurrently and writes the password file.
@@ -133,10 +162,11 @@ async fn main() -> anyhow::Result<()> {
             seed,
             start_delay,
         } => {
-            let mut target = broker.target().await?;
+            let delay = parse_start_delay(start_delay)?;
+            let mut target = broker.target(false).await?;
             // Answer the dashboard's `modem` command like MMDVM-Host does.
             target.modem_info = Some(scenario::modem_info());
-            tokio::time::sleep(Duration::from_secs_f64(start_delay.max(0.0))).await;
+            tokio::time::sleep(delay).await;
             tracing::info!(?target, seed, "simulating hotspot traffic");
             publish::run(&target, Scenario::new(seed)).await
         }
@@ -144,10 +174,20 @@ async fn main() -> anyhow::Result<()> {
             broker,
             capture,
             repeat,
+            allow_control_topics,
         } => {
+            publish::validate_speed(broker.speed)?;
             let records = read_capture(&capture)?;
             anyhow::ensure!(!records.is_empty(), "capture is empty");
-            let target = broker.target().await?;
+            let now = Instant::now();
+            for (i, rec) in records.iter().enumerate() {
+                let Event::Mqtt { topic, .. } = &rec.event;
+                capture::validate_topic(topic, allow_control_topics)
+                    .with_context(|| format!("record {} in {}", i + 1, capture.display()))?;
+                publish::compute_due(now, rec.t, broker.speed)
+                    .with_context(|| format!("record {} in {}", i + 1, capture.display()))?;
+            }
+            let target = broker.target(allow_control_topics).await?;
             tracing::info!(?target, records = records.len(), repeat, "replaying");
             loop {
                 publish::run(&target, records.iter().cloned()).await?;
@@ -157,6 +197,7 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         Cmd::Generate { seed, seconds, out } => {
+            let seconds = validate_generate_seconds(seconds)?;
             let records = scenario::generate(seed, seconds);
             if out.as_os_str() == "-" {
                 capture::write(std::io::stdout().lock(), &records)?;
@@ -195,5 +236,60 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn start_delay_rejects_bad_floats() {
+        assert_eq!(parse_start_delay(0.0).unwrap(), Duration::ZERO);
+        assert_eq!(parse_start_delay(3.0).unwrap(), Duration::from_secs(3));
+        assert!(parse_start_delay(-0.1).is_err());
+        assert!(parse_start_delay(f64::NAN).is_err());
+        assert!(parse_start_delay(f64::INFINITY).is_err());
+        assert!(parse_start_delay(f64::MAX).is_err());
+        assert!(parse_start_delay(MAX_START_DELAY_SECS + 1.0).is_err());
+    }
+
+    #[test]
+    fn generate_seconds_rejects_bad_floats() {
+        assert!(validate_generate_seconds(0.0).is_ok());
+        assert!(validate_generate_seconds(600.0).is_ok());
+        assert!(validate_generate_seconds(-1.0).is_err());
+        assert!(validate_generate_seconds(f64::NAN).is_err());
+        assert!(validate_generate_seconds(f64::INFINITY).is_err());
+        assert!(validate_generate_seconds(MAX_GENERATE_SECONDS + 1.0).is_err());
+    }
+
+    #[test]
+    fn replay_allow_control_topics_defaults_false() {
+        let cli = Cli::try_parse_from(["ferrospot-sim", "replay", "cap.jsonl"]).unwrap();
+        let Cmd::Replay {
+            allow_control_topics,
+            ..
+        } = cli.cmd
+        else {
+            panic!("expected Replay subcommand");
+        };
+        assert!(!allow_control_topics);
+
+        let cli = Cli::try_parse_from([
+            "ferrospot-sim",
+            "replay",
+            "--allow-control-topics",
+            "cap.jsonl",
+        ])
+        .unwrap();
+        let Cmd::Replay {
+            allow_control_topics,
+            ..
+        } = cli.cmd
+        else {
+            panic!("expected Replay subcommand");
+        };
+        assert!(allow_control_topics);
     }
 }
