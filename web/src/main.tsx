@@ -3,8 +3,18 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+async function start() {
+  // Public demo (decision 21): fake the API in the browser. `MODE` is a
+  // build-time constant, so normal builds drop this branch and its chunk.
+  if (import.meta.env.MODE === 'demo') {
+    const { installDemo } = await import('./demo/install.ts')
+    installDemo()
+  }
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+}
+
+void start()

@@ -67,6 +67,14 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # The public demo (decision 21) must build, and must never leak into
+      # the image's UI bundle.
+      - run: npm run build:demo
+      - name: Normal build has no demo code
+        run: |
+          if grep -rq ferrospot-demo-build dist; then
+            echo "::error::web/dist contains the demo layer"; exit 1
+          fi
       - run: npm audit --audit-level=high
 
   lint-misc:
