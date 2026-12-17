@@ -5,8 +5,11 @@
 all-features = true
 
 [advisories]
-# Fail on any RustSec advisory (vulnerability, unmaintained, yanked, unsound).
+# Fail on any RustSec advisory (vulnerability, unmaintained, yanked, unsound)
+# across both direct and transitive dependencies.
 yanked = "deny"
+unsound = "all"
+unmaintained = "all"
 ignore = []
 
 [licenses]
