@@ -24,6 +24,9 @@ services:
     environment:
       # The API has no authentication yet: keep it on loopback until it does.
       FSP_LISTEN: 127.0.0.1:8080
+      # Behind a reverse proxy, allow its hostname in the Host header
+      # (requests with any other Host are refused, see docs/architecture.md):
+      # FSP_ALLOWED_HOSTS: ferrospot.example.lan
       # Embedded MQTT broker (see README "MQTT"). Loopback by default; the
       # default ACL lets only the hotspot's own services publish.
       # FSP_MQTT_BIND: 192.168.1.50
