@@ -8,6 +8,7 @@ use std::time::Duration;
 use anyhow::{Context as _, bail};
 use clap::{Args, Parser, Subcommand};
 use ferrospot_sim::capture::{self, Event};
+use ferrospot_sim::modem;
 use ferrospot_sim::publish::{self, Target};
 use ferrospot_sim::scenario::{self, Scenario};
 use ferrospot_sim::schema::Schema;
@@ -61,6 +62,8 @@ enum Cmd {
         #[arg(long = "schema", required = true)]
         schemas: Vec<String>,
     },
+    /// Act as an MMDVM modem, for running MMDVM-Host without hardware.
+    Modem(modem::Options),
 }
 
 #[derive(Debug, Args)]
@@ -124,6 +127,7 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
     match Cli::parse().cmd {
+        Cmd::Modem(options) => tokio::task::spawn_blocking(|| modem::run(options)).await?,
         Cmd::Run {
             broker,
             seed,
