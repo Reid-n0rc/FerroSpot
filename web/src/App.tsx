@@ -250,8 +250,13 @@ function System({ rows }: { rows: [string, Status, string][] }) {
   const summary = summaryStatus(rows.map(([, s]) => s))
   const degraded = isDegraded(summary)
   // Open on trouble, fold again when fixed; the user can still toggle in between.
+  // Set during render, not in an effect, so the old state is never painted.
   const [open, setOpen] = useState(degraded)
-  useEffect(() => setOpen(degraded), [degraded])
+  const [wasDegraded, setWasDegraded] = useState(degraded)
+  if (degraded !== wasDegraded) {
+    setWasDegraded(degraded)
+    setOpen(degraded)
+  }
   return (
     <section
       aria-labelledby="system-heading"
