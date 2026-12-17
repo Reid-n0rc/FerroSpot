@@ -11,6 +11,7 @@ use tracing_subscriber::EnvFilter;
 mod app;
 mod apply;
 mod feed;
+mod host;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]
@@ -44,6 +45,12 @@ struct Args {
     /// s6 scan directory holding the supervised services.
     #[arg(long, env = "FSP_SERVICE_DIR", default_value = "/run/service")]
     service_dir: PathBuf,
+
+    /// Extra `Host` header values to accept, comma-separated (e.g. a
+    /// reverse-proxy hostname; no port = any port). Loopback names on the
+    /// listen port are always accepted. `*` disables the check.
+    #[arg(long, env = "FSP_ALLOWED_HOSTS", default_value = "")]
+    allowed_hosts: String,
 }
 
 #[tokio::main]
@@ -81,9 +88,19 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("binding {}", args.listen))?;
     tracing::info!(listen = %args.listen, config = %args.config.display(), "ferrospot starting");
 
+    let allow = Arc::new(host::Allowlist::new(args.listen, &args.allowed_hosts));
+    if allow.allows_any() {
+        tracing::warn!("FSP_ALLOWED_HOSTS=*: Host header check disabled");
+    } else if args.listen.ip().is_unspecified() && args.allowed_hosts.trim().is_empty() {
+        tracing::warn!(
+            "listening on all interfaces but FSP_ALLOWED_HOSTS is empty: only loopback Host names are accepted"
+        );
+    }
+
     let state = app::State::new(paths, services);
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
-    axum::serve(listener, app::router(state))
+    let router = app::router(state).layer(axum::middleware::from_fn_with_state(allow, host::check));
+    axum::serve(listener, router)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("server error")

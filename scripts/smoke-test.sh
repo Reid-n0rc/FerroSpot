@@ -33,6 +33,10 @@ until curl -fsS "http://127.0.0.1:${port}/api/v1/health" >/dev/null 2>&1; do
 done
 echo "ok: API health"
 
+code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.example:80' "http://127.0.0.1:${port}/api/v1/config")
+[ "$code" = 403 ] || fail "foreign Host header not rejected (HTTP ${code})"
+echo "ok: foreign Host header rejected"
+
 curl -fsS "http://127.0.0.1:${port}/" | grep -q '<div id="root">' || fail "web UI not served"
 echo "ok: web UI"
 
