@@ -18,28 +18,47 @@ import {
   feedStatus,
   healthStatus,
   modemStatus,
+  isDegraded,
   modeStatus,
+  summaryStatus,
   ysfLinkStatus,
   type Load,
   type Status,
   type Tone,
 } from './status.ts'
 
+/** How often REST status is re-fetched (also on window focus). */
+export const REFRESH_MS = 30_000
+
+/** Fetch now, every `REFRESH_MS` and when the window regains focus. The last
+ * result stays on screen while a refresh is in flight. */
 function useApi<T>(fetcher: (signal: AbortSignal) => Promise<T>): Load<T> {
   const [result, setResult] = useState<Load<T>>({ state: 'loading' })
   useEffect(() => {
-    const ctrl = new AbortController()
-    fetcher(ctrl.signal)
-      .then((data) => setResult({ state: 'ok', data }))
-      .catch((err: unknown) => {
-        if (!ctrl.signal.aborted) {
-          setResult({
-            state: 'error',
-            message: err instanceof Error ? err.message : String(err),
-          })
-        }
-      })
-    return () => ctrl.abort()
+    let ctrl = new AbortController()
+    const load = () => {
+      ctrl.abort()
+      ctrl = new AbortController()
+      const signal = ctrl.signal
+      fetcher(signal)
+        .then((data) => setResult({ state: 'ok', data }))
+        .catch((err: unknown) => {
+          if (!signal.aborted) {
+            setResult({
+              state: 'error',
+              message: err instanceof Error ? err.message : String(err),
+            })
+          }
+        })
+    }
+    load()
+    const timer = setInterval(load, REFRESH_MS)
+    window.addEventListener('focus', load)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', load)
+      ctrl.abort()
+    }
   }, [fetcher])
   return result
 }
@@ -225,6 +244,39 @@ function LastHeard({ snapshot, now }: { snapshot?: Snapshot; now: number }) {
   )
 }
 
+/** System health: one "All OK" line while healthy; expanded, highlighted and
+ * moved to the top of the page when anything is degraded. */
+function System({ rows }: { rows: [string, Status, string][] }) {
+  const summary = summaryStatus(rows.map(([, s]) => s))
+  const degraded = isDegraded(summary)
+  // Open on trouble, fold again when fixed; the user can still toggle in between.
+  const [open, setOpen] = useState(degraded)
+  useEffect(() => setOpen(degraded), [degraded])
+  return (
+    <section
+      aria-labelledby="system-heading"
+      className="card system"
+      data-degraded={degraded || undefined}
+      data-testid="system"
+    >
+      <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+        <summary>
+          <h2 id="system-heading">System</h2>
+          <span className="badge" data-tone={summary.tone} data-testid="system-summary">
+            <ToneIcon tone={summary.tone} />
+            {summary.text}
+          </span>
+        </summary>
+        <dl className="status-list">
+          {rows.map(([label, status, testId]) => (
+            <StatusRow key={testId} label={label} status={status} testId={testId} />
+          ))}
+        </dl>
+      </details>
+    </section>
+  )
+}
+
 export default function App() {
   const health = useApi<Health>(getHealth)
   const config = useApi<ConfigStatus>(getConfigStatus)
@@ -238,12 +290,9 @@ export default function App() {
         <p className="subtitle">Digital voice hotspot</p>
       </header>
       <div className="grid">
-        <section aria-labelledby="status-heading" className="card">
-          <h2 id="status-heading">Status</h2>
+        <section aria-labelledby="radio-heading" className="card radio">
+          <h2 id="radio-heading">Radio</h2>
           <dl className="status-list">
-            <StatusRow label="Backend" status={healthStatus(health)} testId="health" />
-            <StatusRow label="Configuration" status={configStatus(config)} testId="config" />
-            <StatusRow label="Live feed" status={feedStatus(feed)} testId="feed" />
             <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
             <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
             <StatusRow label="YSF reflector" status={ysfLinkStatus(feed)} testId="ysf-link" />
@@ -251,6 +300,13 @@ export default function App() {
         </section>
         <Services snapshot={feed.snapshot} now={now} />
         <LastHeard snapshot={feed.snapshot} now={now} />
+        <System
+          rows={[
+            ['Backend', healthStatus(health), 'health'],
+            ['Configuration', configStatus(config), 'config'],
+            ['Live feed', feedStatus(feed), 'feed'],
+          ]}
+        />
       </div>
     </main>
   )

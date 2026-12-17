@@ -223,8 +223,12 @@ header h1 {
   background: var(--ok-bg);
 }
 
-/* Phones: radio activity first, status below. */
+/* Phones: radio state (short) first, then radio activity, then the rest. */
 @media (max-width: 54rem) {
+  .card.radio {
+    order: -2;
+  }
+
   .card.wide {
     order: -1;
   }
@@ -271,4 +275,52 @@ header h1 {
   50% {
     opacity: 0.35;
   }
+}
+
+/* --- System card: compact while healthy, first and highlighted when not --- */
+
+.card.system {
+  grid-column: 1 / -1;
+}
+
+.card.system[data-degraded] {
+  order: -3;
+  border-color: var(--warn-fg);
+  box-shadow: 0 0 0 1px var(--warn-fg);
+}
+
+.system summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.system summary::-webkit-details-marker {
+  display: none;
+}
+
+.system summary::after {
+  content: '▸';
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.system details[open] summary::after {
+  content: '▾';
+}
+
+.system summary h2 {
+  margin: 0;
+}
+
+.system summary:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+.system details[open] .status-list {
+  margin-top: 0.5rem;
 }

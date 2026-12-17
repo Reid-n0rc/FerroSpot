@@ -1,8 +1,15 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import type { Snapshot } from './feed.ts'
-import { configStatus, feedStatus, healthStatus, modemStatus, modeStatus } from './status.ts'
+import {
+  configStatus,
+  feedStatus,
+  healthStatus,
+  modemStatus,
+  modeStatus,
+  summaryStatus,
+} from './status.ts'
 
 /** Minimal EventSource stand-in (jsdom has none); tests push events by hand. */
 class FakeEventSource {
@@ -160,7 +167,59 @@ describe('live feed', () => {
   })
 })
 
+describe('radio and system split', () => {
+  const healthy = {
+    '/api/v1/health': { status: 'ok', version: '0.1.0' },
+    '/api/v1/config/status': { present: true, valid: true },
+  }
+
+  it('folds System to one line while everything is healthy', async () => {
+    mockFetch(healthy)
+    render(<App />)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    const summary = await screen.findByText('All OK')
+    expect(summary.closest('[data-testid="system-summary"]')).toHaveAttribute('data-tone', 'ok')
+    const system = screen.getByTestId('system')
+    expect(system).not.toHaveAttribute('data-degraded')
+    expect(system.querySelector('details')).not.toHaveAttribute('open')
+    // Radio state lives in its own card.
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    expect(within(radio).getByTestId('modem')).toBeInTheDocument()
+    expect(within(radio).queryByTestId('health')).toBeNull()
+  })
+
+  it('opens and highlights System when something is degraded', async () => {
+    mockFetch({ '/api/v1/config/status': { present: true, valid: true } })
+    render(<App />)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    expect(await screen.findByText('1 problem')).toBeInTheDocument()
+    const system = screen.getByTestId('system')
+    expect(system).toHaveAttribute('data-degraded', 'true')
+    await waitFor(() => expect(system.querySelector('details')).toHaveAttribute('open'))
+    expect(within(screen.getByTestId('health')).getByText('Unreachable')).toBeInTheDocument()
+  })
+
+  it('re-fetches health and config status when the window regains focus', async () => {
+    mockFetch(healthy)
+    render(<App />)
+    await screen.findByText('Online')
+    const calls = () => vi.mocked(fetch).mock.calls.length
+    const before = calls()
+    fireEvent.focus(window)
+    await waitFor(() => expect(calls()).toBe(before + 2))
+  })
+})
+
 describe('status mapping', () => {
+  it('summarises a group: worst tone wins, problems counted', () => {
+    const ok = { tone: 'ok' as const, text: 'x' }
+    expect(summaryStatus([ok, ok])).toEqual({ tone: 'ok', text: 'All OK' })
+    expect(summaryStatus([ok, { tone: 'pending', text: 'x' }]).text).toBe('Checking')
+    expect(summaryStatus([{ tone: 'warn', text: 'x' }, { tone: 'error', text: 'y' }, ok])).toEqual({
+      tone: 'error',
+      text: '2 problems',
+    })
+  })
   it('maps feed, modem and mode states', () => {
     expect(feedStatus({ stream: 'connecting' }).tone).toBe('pending')
     const snap = { connected: true, services: {}, last_heard: [] }
