@@ -1,0 +1,209 @@
+name: Coordination (Decision 15 labels)
+
+# Keeps `status: ready` / `status: in-progress` labels in sync for fork-based
+# contributors who lack triage permission (Decision 15).
+# Security: never checks out PR code, never interpolates untrusted event strings
+# into shell commands, and only manipulates the two hardcoded status labels.
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, reopened, edited, closed]
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: coordination-${{ github.event.issue.number || github.event.pull_request.number || 'sweep' }}
+  cancel-in-progress: false
+
+jobs:
+  sync-status-labels:
+    name: Sync Decision 15 status labels
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Update status labels
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const READY = 'status: ready';
+            const IN_PROGRESS = 'status: in-progress';
+            const BLOCKED = 'status: blocked';
+            const EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
+            const { owner, repo } = context.repo;
+
+            const hasLabel = (issue, name) =>
+              (issue.labels || []).some((l) => (typeof l === 'string' ? l : l.name) === name);
+
+            const removeLabelIfPresent = async (issueNumber, name) => {
+              try {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name });
+              } catch (err) {
+                if (err.status !== 404) throw err;
+              }
+            };
+
+            const markInProgress = async (issue) => {
+              if (issue.state !== 'open' || issue.pull_request) return;
+              if (hasLabel(issue, BLOCKED) || hasLabel(issue, IN_PROGRESS)) return;
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: issue.number,
+                labels: [IN_PROGRESS],
+              });
+              if (hasLabel(issue, READY)) {
+                await removeLabelIfPresent(issue.number, READY);
+              }
+            };
+
+            const markReady = async (issue) => {
+              if (issue.state !== 'open' || issue.pull_request) return;
+              if (hasLabel(issue, BLOCKED) || !hasLabel(issue, IN_PROGRESS)) return;
+              await removeLabelIfPresent(issue.number, IN_PROGRESS);
+              if (!hasLabel(issue, READY)) {
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  labels: [READY],
+                });
+              }
+            };
+
+            const linkedIssueNumbers = (body) => {
+              const found = new Set();
+              const re = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
+              for (const m of String(body || '').matchAll(re)) {
+                const n = Number.parseInt(m[1], 10);
+                if (Number.isSafeInteger(n) && n > 0) {
+                  found.add(n);
+                  if (found.size >= 10) break;
+                }
+              }
+              return [...found];
+            };
+
+            const listOpenLinkedPrs = async (issueNumber, excludePrNumber = null) => {
+              const prs = await github.paginate(github.rest.pulls.list, {
+                owner,
+                repo,
+                state: 'open',
+                per_page: 100,
+              });
+              return prs.filter(
+                (pr) => pr.number !== excludePrNumber && linkedIssueNumbers(pr.body).includes(issueNumber)
+              );
+            };
+
+            const isMaintainer = (association) =>
+              ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(association);
+
+            if (context.eventName === 'issue_comment') {
+              const { issue, comment, sender } = context.payload;
+              if (!issue || !comment || issue.pull_request || issue.state !== 'open') return;
+              if (sender && sender.type === 'Bot') return;
+
+              const body = String(comment.body || '');
+              const isClaim = /^###\s+Claim\b/m.test(body);
+              const isHandoff = /^###\s+Handoff\b/m.test(body);
+
+              if (isClaim && !isHandoff) {
+                await markInProgress(issue);
+                return;
+              }
+
+              if (isHandoff && hasLabel(issue, IN_PROGRESS)) {
+                const comments = await github.paginate(github.rest.issues.listComments, {
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  per_page: 100,
+                });
+                const lastClaim = [...comments]
+                  .reverse()
+                  .find((c) => c.id !== comment.id && /^###\s+Claim\b/m.test(String(c.body || '')));
+                const actor = sender ? sender.login : '';
+                const isClaimant = lastClaim && lastClaim.user && lastClaim.user.login === actor;
+                const claimExpired =
+                  lastClaim && Date.now() - Date.parse(lastClaim.updated_at || lastClaim.created_at) > EXPIRY_MS;
+                const authorized = isClaimant || claimExpired || isMaintainer(comment.author_association);
+                if (!authorized) {
+                  core.info(`Ignoring handoff on #${issue.number} from non-claimant ${actor}`);
+                  return;
+                }
+                const openPrs = await listOpenLinkedPrs(issue.number);
+                if (openPrs.length > 0 && !isClaim) {
+                  core.info(`Keeping #${issue.number} in-progress because open PR(s) remain`);
+                  return;
+                }
+                if (isClaim) {
+                  // Takeover after expired claim (Rule 6): keep `status: in-progress`.
+                  await markInProgress(issue);
+                } else {
+                  await markReady(issue);
+                }
+              }
+              return;
+            }
+
+            if (context.eventName === 'pull_request_target') {
+              const pr = context.payload.pull_request;
+              if (!pr) return;
+              const numbers = linkedIssueNumbers(pr.body);
+              for (const num of numbers) {
+                let issue;
+                try {
+                  ({ data: issue } = await github.rest.issues.get({ owner, repo, issue_number: num }));
+                } catch (err) {
+                  if (err.status === 404) continue;
+                  throw err;
+                }
+                if (pr.state === 'open') {
+                  await markInProgress(issue);
+                } else if (context.payload.action === 'closed' && !pr.merged) {
+                  const otherOpen = await listOpenLinkedPrs(num, pr.number);
+                  if (otherOpen.length === 0) {
+                    await markReady(issue);
+                  }
+                }
+              }
+              return;
+            }
+
+            // Daily schedule or manual sweep: expire stale claims (>7 days inactive, no active open PR).
+            const inProgressIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              labels: IN_PROGRESS,
+              per_page: 100,
+            });
+            const openPrs = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const now = Date.now();
+            for (const issue of inProgressIssues) {
+              if (issue.pull_request || hasLabel(issue, BLOCKED)) continue;
+              const issueAge = now - Date.parse(issue.updated_at);
+              if (issueAge <= EXPIRY_MS) continue;
+              const linked = openPrs.filter((pr) => linkedIssueNumbers(pr.body).includes(issue.number));
+              const hasActivePr = linked.some((pr) => now - Date.parse(pr.updated_at) <= EXPIRY_MS);
+              if (hasActivePr) continue;
+              await markReady(issue);
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issue.number,
+                body: 'Claim expired after 7 days with no commit, comment, or PR activity (Decision 15); returning to `status: ready`.',
+              });
+            }
