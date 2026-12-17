@@ -66,21 +66,27 @@ async fn main() -> anyhow::Result<()> {
         mqtt_internal_pass: args.mqtt_internal_pass,
         embedded_mqtt_port: args.mqtt_port,
     };
-    let services: Arc<dyn apply::Services> = Arc::new(apply::S6 {
-        scan_dir: args.service_dir,
-    });
+    let services: Arc<dyn apply::Services> = Arc::new(apply::S6::new(args.service_dir));
 
     // Render from the config on disk, so a hand-edited file (or a fresh
     // container on existing /config) takes effect without an API call.
+    // Run to completion before constructing State or accepting HTTP requests
+    // so startup cannot race with PUT /api/v1/config or read a stale
+    // broker_target.
     {
         let (paths, services) = (paths.clone(), Arc::clone(&services));
-        tokio::task::spawn_blocking(move || match apply::reconcile(&paths, services.as_ref()) {
-            Ok(None) => tracing::info!("no config file yet; services wait for one"),
-            Ok(Some(r)) => {
+        match tokio::task::spawn_blocking(move || apply::reconcile(&paths, services.as_ref())).await
+        {
+            Ok(Ok(None)) => tracing::info!("no config file yet; services wait for one"),
+            Ok(Ok(Some(r))) => {
                 tracing::info!(changed = ?r.changed, restarted = ?r.restarted, "reconciled rendered files");
+                for e in &r.restart_errors {
+                    tracing::warn!(error = %e, "restart failed during startup reconcile");
+                }
             }
-            Err(e) => tracing::warn!(error = %e, "config on disk not applied"),
-        });
+            Ok(Err(e)) => tracing::warn!(error = %e, "config on disk not applied"),
+            Err(e) => tracing::warn!(error = %e, "startup reconcile task failed"),
+        }
     }
 
     let listener = tokio::net::TcpListener::bind(args.listen)
