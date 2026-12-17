@@ -37,7 +37,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   DATA_BRANCH: hostfiles-data
-  SITE_URL: ${{ vars.HOSTFILES_SITE_URL || 'https://hostfiles.nzop.com' }}
+  SITE_URL: ${{ vars.HOSTFILES_SITE_URL || 'https://hostfiles.nz0p.com' }}
   PAGES_PROJECT: ${{ vars.HOSTFILES_PAGES_PROJECT || 'ferrospot-hostfiles' }}
   WRANGLER_VERSION: 4.175.0
 
