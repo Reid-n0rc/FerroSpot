@@ -1,0 +1,146 @@
+// Headless operator journey (NFR-1, NFR-11): everything a ham does from first
+// start to recovery, from another device on the network, with nothing but a
+// browser. The Pi has no screen, keyboard or browser, and this suite has no
+// shell or container access on it, so a step that needs one cannot be written
+// here and stays a fixme until the UI can do it.
+//
+// Steps the UI cannot do yet are `test.fixme` with their issue. Where the HTTP
+// API can already do a step, a "bridge" test does it that way so the later
+// steps still run; the browser version of the step remains the requirement.
+import { expect, test } from '@playwright/test'
+import { GAPS } from './gaps.ts'
+import { issue, TARGETS } from './targets.ts'
+
+const BASE = TARGETS.journey
+
+/** What a ham would enter on first start: simulator-safe settings. */
+const CONFIG = `[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = false
+
+[modem]
+kind = "null"
+
+[rf]
+rx_frequency_hz = 438800000
+tx_frequency_hz = 438800000
+
+[dmr]
+enabled = true
+color_code = 1
+
+[ysf]
+enabled = true
+`
+
+const SERVICES = ['service-mmdvm-host', 'service-dmr-gateway', 'service-ysf-gateway']
+
+test.describe.configure({ mode: 'serial' })
+
+test.describe('headless operator journey', () => {
+  test('1. open the dashboard from another device on first start', async ({ page }) => {
+    await page.goto(BASE)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.getByTestId('config')).toContainText(/not configured/i)
+  })
+
+  test.fixme(
+    '2. the dashboard says what to do next',
+    { annotation: issue(GAPS.firstStart) },
+    async ({ page }) => {
+      await page.goto(BASE)
+      await page.getByRole('link', { name: /set up|get started|configure/i }).click()
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/configuration|set up/i)
+    },
+  )
+
+  test.fixme(
+    '3. enter the callsign and settings in the browser',
+    { annotation: issue(GAPS.configEditor) },
+    async ({ page }) => {
+      await page.goto(`${BASE}/config`)
+      await page.getByLabel(/callsign/i).fill('N0CALL')
+      await page.getByLabel(/dmr id/i).fill('1234567')
+    },
+  )
+
+  test.fixme(
+    '4. apply in the browser and see progress and the result',
+    { annotation: issue(GAPS.configEditor) },
+    async ({ page }) => {
+      await page.goto(`${BASE}/config`)
+      await page.getByRole('button', { name: /apply/i }).click()
+      await expect(page.getByRole('status')).toContainText(/applied/i, { timeout: 60_000 })
+    },
+  )
+
+  test('4b. bridge: apply the settings over HTTP from another device', async ({ request }) => {
+    const res = await request.put(`${BASE}/api/v1/config`, { data: CONFIG })
+    expect(res.status(), await res.text()).toBe(200)
+    expect((await res.json()).applied).toBe(true)
+  })
+
+  test('5. see the services come up in the browser', async ({ page }) => {
+    await page.goto(BASE)
+    await expect(page.getByTestId('config')).toContainText('Valid', { timeout: 30_000 })
+    for (const id of SERVICES) {
+      await expect(page.getByTestId(id), id).toContainText('Reporting', { timeout: 90_000 })
+    }
+    await expect(page.getByTestId('feed')).toContainText('Live')
+  })
+
+  test.fixme(
+    '6. read the service logs in the browser',
+    { annotation: issue(GAPS.logs) },
+    async ({ page }) => {
+      await page.goto(`${BASE}/system`)
+      const logs = page.getByRole('region', { name: /logs/i })
+      await expect(logs).toContainText(/MMDVM/i, { timeout: 30_000 })
+    },
+  )
+
+  test.fixme(
+    '7. restart a service from the browser',
+    { annotation: issue(GAPS.restart) },
+    async ({ page }) => {
+      await page.goto(`${BASE}/system`)
+      await page.getByRole('button', { name: /restart mmdvm-host/i }).click()
+      await expect(page.getByTestId('service-mmdvm-host')).toContainText(/restart/i)
+      await expect(page.getByTestId('service-mmdvm-host')).toContainText('Reporting', {
+        timeout: 60_000,
+      })
+    },
+  )
+
+  test('8. a broken config is refused and the station keeps running', async ({
+    page,
+    request,
+  }) => {
+    const res = await request.put(`${BASE}/api/v1/config`, {
+      data: CONFIG.replace('N0CALL', 'not a callsign'),
+    })
+    expect(res.status()).toBe(422)
+    const body = (await res.json()) as { errors: { path: string; message: string }[] }
+    expect(body.errors[0].path).toBe('station.callsign')
+
+    await page.goto(BASE)
+    await expect(page.getByTestId('config')).toContainText('Valid')
+    for (const id of SERVICES) {
+      await expect(page.getByTestId(id), id).toContainText('Reporting', { timeout: 30_000 })
+    }
+  })
+
+  test.fixme(
+    '9. recover from a config mistake in the browser',
+    { annotation: [issue(GAPS.configEditor), issue(GAPS.lineColumn)] },
+    async ({ page }) => {
+      await page.goto(`${BASE}/config`)
+      await page.getByLabel(/callsign/i).fill('not a callsign')
+      await expect(page.getByText(/callsign/i).and(page.getByRole('alert'))).toBeVisible()
+      await page.getByLabel(/callsign/i).fill('N0CALL')
+      await page.getByRole('button', { name: /apply/i }).click()
+      await expect(page.getByRole('status')).toContainText(/applied/i, { timeout: 60_000 })
+    },
+  )
+})

@@ -134,6 +134,7 @@ loop:
 | Shell | Container helpers, the mosquitto run script, `upstream-refs.sh` and `screenshots.sh` argument checks, run in a sandbox with stubbed commands | `scripts/shell-tests.sh` |
 | Image | Starts, API answers, UI served, services run as non-root, clean stop | `scripts/smoke-test.sh` |
 | Resources | Memory, idle CPU, SD-card writes, a load phase, image and bundle size, headless image (NFR-1) | `scripts/resource-check.sh`, `scripts/size-check.sh`, `scripts/headless-check.sh`; tests in `scripts/resource-tests.sh` |
+| UX (end to end) | Load budgets on a low-end phone, smooth updates, page memory, accessibility, keyboard, key flows, headless operator journey | `web/e2e`, `scripts/ux-test.sh` |
 | Simulation | MQTT replay, fake modem, audio; real-hardware captures as fixtures *(planned, decision 8)* | — |
 | Hardware | Manual runs on the target board; results recorded in the issue. Untested hardware is labelled "untested". | — |
 
@@ -253,6 +254,51 @@ the run as the `rust-lcov` and `web-lcov` artifacts (14 days).
   script on sandboxed copies (its `/data`, `/run/ferrospot` and
   `/usr/share/ferrospot` paths rewritten into a temporary directory, external
   commands stubbed on `PATH`). Add a case to it when a script changes.
+
+## UX checks
+
+The end-to-end UX suite (#95; NFR-1, NFR-11) runs the real image with the
+simulator and drives it with headless Chromium (Playwright). CI runs it on
+every PR that touches `web/`, `crates/`, `rootfs/` or the `Dockerfile`
+(`.github/workflows/ux.yml`), and a 10-minute memory run weekly; the
+Playwright report is uploaded as the `playwright-report` artifact.
+
+Run it locally (Docker or Podman; Node only for `npm ci`):
+
+```sh
+docker build -t ferrospot:dev .
+(cd web && npm ci)
+scripts/ux-test.sh ferrospot:dev                       # everything, about 5 minutes
+scripts/ux-test.sh ferrospot:dev e2e/a11y.e2e.ts       # one file
+scripts/ux-test.sh ferrospot:dev -g 'operator journey' # by title
+UX_SOAK_SECONDS=600 scripts/ux-test.sh ferrospot:dev e2e/smooth.e2e.ts
+```
+
+Open `web/playwright-report/index.html` for the results; each test lists its
+measurements (LCP, time to interactive, bytes, frame gaps, heap, axe findings).
+
+- **The Pi is headless.** Nobody browses on it; people use a phone, tablet or
+  laptop on the same network. The CPU throttle (6x) and the weak-Wi-Fi network
+  profile stand in for a low-end phone, not for the Pi. The Pi's own budgets
+  (#93) are checked separately.
+- **Budgets** live in one file, `web/e2e/budgets.ts`. Change a number only with
+  the maintainer's agreement, recorded in [decisions](decisions.md).
+- **Routes** are listed in `web/e2e/routes.ts`. A planned route is skipped with
+  a note until its page shows its own heading, then checked on every PR.
+- **The operator journey** (`web/e2e/journey.e2e.ts`) does everything from
+  first start to recovery with only a browser and HTTP. The test runner has no
+  shell or container access to the instances, so nothing in it can depend on
+  one.
+- **Gaps:** a flow the UI cannot do yet is `test.fixme` with its issue
+  (`web/e2e/gaps.ts`), so it shows as a gap in every report. Remove the fixme in
+  the PR that closes the issue. Messages that fail the wording check are rows
+  marked `gap` in `web/src/messages.test.ts`.
+- **Browsers** come only from the pinned Playwright image
+  (`mcr.microsoft.com/playwright`, the tag `scripts/screenshots.sh` uses,
+  pinned by its multi-arch digest so arm64 machines run it natively). Its
+  version must match `@playwright/test` in `web/package.json`; bump both
+  together. Timings on a fast desktop are lower than in CI; CI is the
+  reference.
 
 ## UI screenshots for review
 

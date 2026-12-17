@@ -3,3 +3,5 @@ web/node_modules/
 web/dist/
 *.swp
 .env
+web/playwright-report/
+web/test-results/
