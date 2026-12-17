@@ -120,3 +120,20 @@ export function ysfLinkStatus(feed: Feed): Status {
   if (s.ysf_link) return { tone: 'ok', text: `Linked to ${s.ysf_link}` }
   return { tone: 'pending', text: 'Not linked' }
 }
+
+const TONE_RANK: Record<Tone, number> = { ok: 0, pending: 1, warn: 2, error: 3 }
+
+/** One line for a group of statuses: "All OK", "Checking", or how many need a look (worst tone wins). */
+export function summaryStatus(statuses: Status[]): Status {
+  const worst = statuses.reduce<Tone>(
+    (w, s) => (TONE_RANK[s.tone] > TONE_RANK[w] ? s.tone : w),
+    'ok',
+  )
+  if (worst === 'ok') return { tone: 'ok', text: 'All OK' }
+  if (worst === 'pending') return { tone: 'pending', text: 'Checking' }
+  const n = statuses.filter((s) => s.tone === 'warn' || s.tone === 'error').length
+  return { tone: worst, text: n === 1 ? '1 problem' : `${n} problems` }
+}
+
+/** Whether a group needs attention (shown expanded and first). */
+export const isDegraded = (s: Status) => s.tone === 'warn' || s.tone === 'error'
