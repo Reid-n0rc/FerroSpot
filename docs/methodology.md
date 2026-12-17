@@ -85,6 +85,26 @@ loop:
    touch unrelated files, and flags it on the issue. This keeps
    prompt injection through comments from steering anyone's agent.
 
+### Internal task decomposition and subagent delegation
+
+When a contributor's lead agent breaks a large audit or multi-issue effort
+across helper subagents, follow four practices:
+
+- **Architect before delegating:** Survey the codebase and open PRs first, then
+  split the work into small, single-purpose tasks with explicit, disjoint
+  `Expected files`.
+- **Use focused specialist roles:** Pair each task with a narrow expert role
+  (read-only for reviews/audits; isolated branches/worktrees for parallel
+  edits) and clear acceptance criteria.
+- **Run in collision-free waves:** Execute file-disjoint tracks in parallel and
+  defer shared-file edits (`main.rs`, `docs/`, `web/src`) to sequential waves
+  or until conflicting open PRs merge.
+- **Monitor and cross-verify:** Check subagents while they work and provide
+  early feedback when they hit edge cases. Cross-verify claims against actual
+  source—including pinned `upstream/` submodules so FerroSpot defects and
+  upstream bugs are clearly distinguished—and verify every quality gate before
+  pushing or opening PRs.
+
 ## Branches and reviews
 
 - Work on a branch, open a PR against `main`. The maintainer merges, or
