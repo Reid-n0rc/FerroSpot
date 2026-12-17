@@ -7,6 +7,7 @@
 pub mod dvref;
 pub mod model;
 pub mod render;
+pub mod site;
 pub mod snapshot;
 
 use std::time::{SystemTime, UNIX_EPOCH};

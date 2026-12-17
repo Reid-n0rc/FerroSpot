@@ -2,6 +2,8 @@
 # Copy the host-file snapshot bundled in the image into /data/hostfiles when
 # /data has none, or an older one (decision 12). The updater (#11) refreshes
 # /data/hostfiles from DVRef afterwards; a newer copy there is never replaced.
+# Files stay writable: P25Gateway and NXDNGateway open them read-write
+# (std::fstream default mode) and fail to load a read-only file.
 set -eu
 src=/usr/share/ferrospot/hostfiles
 dst=/data/hostfiles
@@ -18,7 +20,7 @@ if [ -n "$old" ] && ! expr "$new" \> "$old" >/dev/null; then
 	exit 0
 fi
 mkdir -p "$dst"
-for f in reflectors.json YSFHosts.json ATTRIBUTION.txt GENERATED_AT; do
+for f in reflectors.json YSFHosts.json P25Hosts.json NXDNHosts.json M17Hosts.txt ATTRIBUTION.txt GENERATED_AT; do
 	[ -f "$src/$f" ] || continue
 	cp "$src/$f" "$dst/.$f.tmp"
 	mv "$dst/.$f.tmp" "$dst/$f"

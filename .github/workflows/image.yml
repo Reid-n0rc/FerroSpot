@@ -44,7 +44,7 @@ jobs:
       - name: Bundle the host-file snapshot (decision 12)
         run: |
           if git fetch --depth=1 origin hostfiles-data 2>/dev/null; then
-            git archive FETCH_HEAD reflectors.json YSFHosts.json ATTRIBUTION.txt GENERATED_AT | tar -x -C hostfiles
+            git archive FETCH_HEAD | tar -x -C hostfiles
             echo "Bundled host-file snapshot $(cat hostfiles/GENERATED_AT)"
           else
             echo "::warning::No hostfiles-data branch yet; image ships without a host-file snapshot."
@@ -92,7 +92,7 @@ jobs:
       - name: Bundle the host-file snapshot (decision 12)
         run: |
           if git fetch --depth=1 origin hostfiles-data 2>/dev/null; then
-            git archive FETCH_HEAD reflectors.json YSFHosts.json ATTRIBUTION.txt GENERATED_AT | tar -x -C hostfiles
+            git archive FETCH_HEAD | tar -x -C hostfiles
             echo "Bundled host-file snapshot $(cat hostfiles/GENERATED_AT)"
           else
             echo "::warning::No hostfiles-data branch yet; image ships without a host-file snapshot."

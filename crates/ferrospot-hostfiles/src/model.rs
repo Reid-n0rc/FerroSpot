@@ -203,12 +203,9 @@ impl Lists {
         .collect()
     }
 
-    /// Hex SHA-256 over the lists with volatile fields cleared.
-    ///
-    /// # Panics
-    /// Never: serialising plain data structures cannot fail.
+    /// Copy with volatile fields (`last_verified_at`, upstream timestamps) cleared.
     #[must_use]
-    pub fn content_hash(&self) -> String {
+    pub fn stable(&self) -> Self {
         let mut stable = self.clone();
         for list in [
             &mut stable.ysf,
@@ -228,6 +225,16 @@ impl Lists {
         if let Some(n) = &mut stable.dmr_networks {
             n.upstream_generated_at.clear();
         }
+        stable
+    }
+
+    /// Hex SHA-256 over the lists with volatile fields cleared.
+    ///
+    /// # Panics
+    /// Never: serialising plain data structures cannot fail.
+    #[must_use]
+    pub fn content_hash(&self) -> String {
+        let stable = self.stable();
         let bytes = serde_json::to_vec(&stable).expect("plain data serialises");
         let digest = Sha256::digest(&bytes);
         digest.iter().fold(String::with_capacity(64), |mut s, b| {
@@ -236,4 +243,29 @@ impl Lists {
             s
         })
     }
+}
+
+impl Snapshot {
+    /// Copy with the build time and volatile list fields cleared, for hashing
+    /// what would be published.
+    #[must_use]
+    pub fn stable(&self) -> Self {
+        Self {
+            generated_at: String::new(),
+            lists: self.lists.stable(),
+            ..self.clone()
+        }
+    }
+}
+
+/// JSON Schema of `reflectors.json`, pretty-printed with a trailing newline.
+///
+/// # Panics
+/// Never: the schema is plain data.
+#[must_use]
+pub fn schema_json() -> String {
+    let mut s =
+        serde_json::to_string_pretty(&schemars::schema_for!(Snapshot)).expect("schema serialises");
+    s.push('\n');
+    s
 }
