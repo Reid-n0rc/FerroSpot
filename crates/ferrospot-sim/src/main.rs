@@ -94,6 +94,7 @@ impl Broker {
             credentials,
             prefix: self.prefix.trim_end_matches('/').to_owned(),
             speed: self.speed,
+            modem_info: None,
         })
     }
 }
@@ -128,7 +129,9 @@ async fn main() -> anyhow::Result<()> {
             seed,
             start_delay,
         } => {
-            let target = broker.target().await?;
+            let mut target = broker.target().await?;
+            // Answer the dashboard's `modem` command like MMDVM-Host does.
+            target.modem_info = Some(scenario::modem_info());
             tokio::time::sleep(Duration::from_secs_f64(start_delay.max(0.0))).await;
             tracing::info!(?target, seed, "simulating hotspot traffic");
             publish::run(&target, Scenario::new(seed)).await

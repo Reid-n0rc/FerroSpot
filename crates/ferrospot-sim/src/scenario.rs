@@ -31,6 +31,15 @@ const STATIONS: &[(&str, u32)] = &[
 const TALKGROUPS: &[u32] = &[91, 93, 3100, 3120, 31_665, 9];
 const YSF_REFLECTORS: &[&str] = &["FCS00290", "FCS00120", "AMERICALNK"];
 
+/// The simulated modem, as in MMDVM-Host's `Modem` message and its reply to
+/// the `modem` remote command.
+#[must_use]
+pub fn modem_info() -> Value {
+    json!({"timestamp": TS, "open": true, "protocol": 2,
+        "description": "MMDVM_HS_Hat (simulated)", "connection": "null",
+        "modes": ["DMR", "YSF"]})
+}
+
 /// SplitMix64: small, deterministic, good enough for traffic shapes.
 #[derive(Debug, Clone)]
 struct Rng(u64);
@@ -102,13 +111,7 @@ impl Scenario {
     }
 
     fn startup(&mut self) {
-        self.push(
-            0.0,
-            MMDVM,
-            json!({"Modem": {"timestamp": TS, "open": true, "protocol": 2,
-                "description": "MMDVM_HS_Hat (simulated)", "connection": "null",
-                "modes": ["DMR", "YSF"]}}),
-        );
+        self.push(0.0, MMDVM, json!({ "Modem": modem_info() }));
         self.push(
             0.1,
             MMDVM,

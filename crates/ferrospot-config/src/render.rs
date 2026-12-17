@@ -337,6 +337,13 @@ pub fn mmdvm_host_ini(config: &Config, rt: &Runtime) -> Result<String, IniError>
         .set("DisplayLevel", 0);
 
     mqtt_section(&mut ini, "Host", "mmdvm-host", config, rt);
+    // Remote commands (`<name>/command`, replies on `<name>/response`) let the
+    // dashboard re-request the modem info after it reconnects (decision 11).
+    // Only on the embedded broker, whose ACL lets just the internal account
+    // publish; on an external broker anyone with publish rights could control
+    // the hotspot.
+    ini.section("Remote Control")
+        .set("Enable", flag(matches!(config.mqtt, Mqtt::Embedded)));
 
     ini.section("DMR Id Lookup")
         .set("File", format!("{}/DMRIds.dat", rt.hostfiles_dir))
@@ -464,6 +471,9 @@ mod tests {
              Password=s3cret\nKeepalive=60\nName=ferrospot/N0CALL/mmdvm-host\n"
         ));
         assert!(!ini.contains("test-internal-password"));
+        // Remote commands stay off: on an external broker anyone allowed to
+        // publish could control the hotspot (decision 11).
+        assert!(ini.contains("[Remote Control]\nEnable=0\n"));
     }
 
     #[test]

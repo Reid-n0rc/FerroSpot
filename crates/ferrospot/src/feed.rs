@@ -265,6 +265,9 @@ pub struct BrokerTarget {
     pub credentials: Option<(String, String)>,
     /// Topic prefix including the trailing `/`, or empty.
     pub prefix: String,
+    /// MMDVM-Host has remote commands enabled (embedded broker only, see
+    /// decision 11), so the feed may ask it for the modem info.
+    pub remote_commands: bool,
 }
 
 impl BrokerTarget {
@@ -276,6 +279,7 @@ impl BrokerTarget {
                 credentials: internal_password
                     .map(|p| (ferrospot_config::render::INTERNAL_MQTT_USER.to_owned(), p)),
                 prefix: String::new(),
+                remote_commands: true,
             },
             Mqtt::External {
                 host,
@@ -290,8 +294,14 @@ impl BrokerTarget {
                 prefix: topic_prefix
                     .as_ref()
                     .map_or_else(String::new, |p| format!("{p}/")),
+                remote_commands: false,
             },
         }
+    }
+
+    /// Topic MMDVM-Host answers remote commands on.
+    fn response_topic(&self) -> String {
+        format!("{}mmdvm-host/response", self.prefix)
     }
 
     /// Service name from a topic like `<prefix>mmdvm-host/json`.
@@ -341,11 +351,29 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                         if let Err(e) = client.subscribe(&topic, QoS::AtMostOnce).await {
                             tracing::warn!(error = %e, "feed: subscribe failed");
                         }
+                        if t.remote_commands {
+                            // MMDVM-Host publishes "Modem" only when it opens the
+                            // modem; ask again so a reconnect doesn't lose it.
+                            let reply = t.response_topic();
+                            let command = format!("{}mmdvm-host/command", t.prefix);
+                            if let Err(e) = client.subscribe(&reply, QoS::AtMostOnce).await {
+                                tracing::warn!(error = %e, "feed: subscribe failed");
+                            } else if let Err(e) =
+                                client.publish(&command, QoS::AtMostOnce, false, "modem").await
+                            {
+                                tracing::warn!(error = %e, "feed: modem info request failed");
+                            }
+                        }
                         tracing::info!(host = %t.host, port = t.port, %topic, "feed: connected");
                         feed.update(|s| !std::mem::replace(&mut s.connected, true));
                     }
                     Ok(Event::Incoming(Packet::Publish(p))) => {
-                        if let Some(service) = t.service_of(&p.topic) {
+                        if p.topic == t.response_topic() {
+                            if let Some(modem) = modem_reply(&p.payload) {
+                                let now = now_rfc3339();
+                                feed.update(|s| s.apply("mmdvm-host", &modem, &now));
+                            }
+                        } else if let Some(service) = t.service_of(&p.topic) {
                             let now = now_rfc3339();
                             feed.update(|s| s.apply(service, &p.payload, &now));
                         }
@@ -363,6 +391,15 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
     }
 }
 
+/// MMDVM-Host's reply to the `modem` remote command is the body of a
+/// `Modem` message (its other replies are plain text such as `OK`/`KO`).
+/// Returns it wrapped as a `Modem` message, or `None` for anything else.
+fn modem_reply(payload: &[u8]) -> Option<Vec<u8>> {
+    let body: Value = serde_json::from_slice(payload).ok()?;
+    body.get("open")?.as_bool()?;
+    serde_json::to_vec(&serde_json::json!({ "Modem": body })).ok()
+}
+
 fn now_rfc3339() -> String {
     let d = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -377,6 +414,37 @@ mod tests {
 
     const DMR_START: &str = r#"{"DMR":{"timestamp":"2026-12-16T16:40:00.000Z","source":"rf","action":"start","slot":2,"src_id":1234567,"dst_id":91,"group":"yes","src_info":"N0CALL"}}"#;
     const DMR_END: &str = r#"{"DMR":{"timestamp":"2026-12-16T16:40:05.000Z","action":"end","slot":2,"duration":5.1,"ber":0.4,"rssi":{"min":-60,"max":-50,"ave":-55}}}"#;
+
+    #[test]
+    fn modem_reply_is_wrapped_and_applied() {
+        let reply = br#"{"timestamp":"t","open":true,"protocol":2,"description":"MMDVM_HS_Hat","modes":["DMR"]}"#;
+        let wrapped = modem_reply(reply).unwrap();
+        let mut s = Snapshot::default();
+        s.apply("mmdvm-host", &wrapped, "now");
+        assert_eq!(s.modem_open, Some(true));
+        assert_eq!(modem_reply(b"OK"), None);
+        assert_eq!(modem_reply(br#"{"timestamp":"t"}"#), None);
+    }
+
+    #[test]
+    fn remote_commands_only_on_the_embedded_broker() {
+        let embedded = BrokerTarget::from_config(&Mqtt::Embedded, 1883, None);
+        assert!(embedded.remote_commands);
+        assert_eq!(embedded.response_topic(), "mmdvm-host/response");
+        let external = BrokerTarget::from_config(
+            &Mqtt::External {
+                host: "broker".into(),
+                port: 1883,
+                username: None,
+                password: None,
+                topic_prefix: Some("fsp/N0CALL".into()),
+            },
+            1883,
+            None,
+        );
+        assert!(!external.remote_commands);
+        assert_eq!(external.response_topic(), "fsp/N0CALL/mmdvm-host/response");
+    }
 
     #[test]
     fn dmr_call_start_and_end() {

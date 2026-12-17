@@ -69,7 +69,11 @@ endpoints, authentication (required before the API may listen beyond loopback).
    events into a snapshot, and pushes it to browsers over Server-Sent Events.
    No log scraping.
 3. **Control.** Commands go to `<service>/command` and `display-in` topics,
-   which only the internal account may publish on the embedded broker.
+   which only the internal account may publish on the embedded broker. With
+   the embedded broker MMDVM-Host's remote commands are on (decision 11): on
+   every (re)connect the feed publishes `modem` to `mmdvm-host/command` and
+   reads the reply on `mmdvm-host/response`, so the modem state survives a
+   restart of the server. The simulator answers it the same way.
 4. **Host files.** Scheduled jobs fetch each list from its upstream URL (in
    config), sanity-check it and swap it in atomically. *(planned)*
 
