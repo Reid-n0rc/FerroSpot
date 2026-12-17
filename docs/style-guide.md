@@ -1,4 +1,4 @@
-# FerroSpot Style Guide
+# FerroSpot style guide
 
 Conventions for keeping code, scripts, configuration, commits, and documentation consistent across human and agent contributions. Follow this guide alongside [`AGENTS.md`](../AGENTS.md) and [`methodology.md`](methodology.md).
 
@@ -16,7 +16,7 @@ Conventions for keeping code, scripts, configuration, commits, and documentation
 
 ## Formatting & whitespace
 
-These rules describe how the tree is already formatted. `cargo fmt` enforces the Rust rules; nothing checks the rest automatically yet, so check them by eye in the diff.
+These rules describe how the tree is already formatted. `cargo fmt` enforces the Rust rules; nothing checks the rest automatically yet, so check them by eye in the diff. Documentation has its own rules [below](#documentation-formatting).
 
 **All text files:** UTF-8 without a BOM, LF line endings, no trailing whitespace, exactly one newline at the end of the file, and never tabs and spaces mixed in one file's indentation.
 
@@ -28,7 +28,7 @@ These rules describe how the tree is already formatted. `cargo fmt` enforces the
 | YAML (workflows, compose, issue forms) | 2 spaces, list items indented under their key | about 100 |
 | TOML | 4 spaces inside multi-line arrays; keys under a `[table]` are not indented | about 100 |
 | Dockerfile | 4 spaces for continuation lines; 1 space before a leading `&&` | no limit |
-| Markdown | `-` bullets; indent nested content to the parent's text | see below |
+| Markdown | `-` bullets; indent nested content to the parent's text | see [Documentation formatting](#documentation-formatting) |
 
 Do not split URLs, digests, or commands just to meet a line length.
 
@@ -38,9 +38,21 @@ Do not split URLs, digests, or commands just to meet a line length.
 - **Imports (Rust):** group as `std`, then external and workspace crates, then `crate::`, with a blank line between groups. `rustfmt` sorts within a group but does not create the groups.
 - **Naming:** Rust follows the standard conventions (`snake_case` items, `CamelCase` types, `SCREAMING_SNAKE_CASE` constants). In TypeScript use `camelCase` for functions and variables, `PascalCase` for components and types, and `SCREAMING_SNAKE_CASE` for module-level constant data. Fields that mirror the API keep its `snake_case` names. FerroSpot's own runtime environment variables start with `FSP_`.
 - **Comments:** explain why, not what. Comments and docs use British spelling (`colour`, `behaviour`, `labelled`); identifiers and external APIs keep their own spelling.
-- **Markdown:** use `#` headings and fenced code blocks with a language tag (`text` for diagrams and plain output). Some docs wrap at about 80 columns and others use one line per paragraph: match the file you are editing and do not rewrap text you are not changing.
 - **Generated and third-party files:** never hand-format `Cargo.lock`, `web/package-lock.json`, the golden INI files, or anything under `upstream/`.
 - **Formatting-only changes:** keep them in their own commit, separate from behaviour changes.
+
+### Documentation formatting
+
+These rules apply to every Markdown file, including `README.md`, `AGENTS.md`, and `docs/`.
+
+- **Headings:** one `#` title at the top of each file (GitHub templates have none), then `##` and `###` without skipping a level. Use sentence case, no trailing punctuation, and a blank line before and after.
+- **Lists:** `-` for bullets and `1.` for steps that must happen in order. Indent wrapped lines and nested items with spaces to line up with the parent's text (2 for `-`, 3 for `1.`), never tabs.
+- **Code:** backticks for file names, commands, config keys, environment variables, and API paths. Use fenced blocks with a language tag (`sh`, `toml`, `rust`; `text` for diagrams and plain output), and indent the code inside them by the rules for that language.
+- **Tables:** for short facts compared across the same columns; use a list when cells need several sentences. Start and end every row with `|`. Do not pad cells to align the columns.
+- **Links:** relative paths for files in this repo (`[Architecture](architecture.md)`), with descriptive link text rather than "here" or a bare URL.
+- **Emphasis:** `**bold**` for key terms and list labels, `*italic*` sparingly. Use `>` block quotes for status notes and warnings. Do not use raw HTML or trailing spaces to force a layout; the one exception is `<img>` with a `width` for screenshots.
+- **Line wrapping:** some docs wrap at about 80 columns and others use one line per paragraph. Match the file you are editing and do not rewrap text you are not changing.
+- **Docs index:** list every new file in `docs/` in [`docs/README.md`](README.md).
 
 ---
 
