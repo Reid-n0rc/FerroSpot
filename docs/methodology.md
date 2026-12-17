@@ -10,15 +10,70 @@ All features, bugs and development tasks are tracked as
 
 - **Milestones = roadmap phases** (`Phase 1` … `Phase 4`, from the README).
   Every feature issue belongs to one.
-- **Labels**: type (`enhancement`, `bug`, `documentation`), area
-  (`area: backend`, `area: web`, `area: container`, `area: ci`), `hardware`
-  for anything needing a real radio, `decision` for open design questions.
+- **Labels**:
+  - Type: `enhancement`, `bug`, `documentation`.
+  - Area: `area: backend`, `area: web`, `area: container`, `area: ci`.
+  - Workflow status (decision 15): `status: ready` (scoped and unblocked), `status: in-progress` (actively claimed), `status: blocked` (waiting on a `decision` issue, another PR, or hardware).
+  - Special: `hardware` for anything needing a real radio, `decision` for open design questions.
 - An issue says what and why, references requirement IDs
-  ([requirements](requirements.md), e.g. FR-7) and lists acceptance criteria.
-- One PR per issue where practical; the PR says `Closes #N`.
+  ([requirements](requirements.md), e.g. FR-7), notes dependencies
+  (`Blocked by #N`), and lists acceptance criteria. Use the structured issue
+  forms under [`.github/ISSUE_TEMPLATE/`](../.github/ISSUE_TEMPLATE/).
+- One PR per issue where practical; the PR uses
+  [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md) and
+  says `Closes #N`.
 - Open design questions are `decision` issues. Once the maintainer agrees, the
   outcome and its reason are recorded in [decisions](decisions.md) and the
   issue closes.
+
+## Multi-contributor and multi-agent coordination
+
+Because different people run independent coding agents (Hermes, Claude Code,
+Codex, Antigravity, etc.) across forks and branches, all coordination stays on
+GitHub Issues and PRs (decision 15) rather than in git-tracked side-note
+ledgers. Any agent using `gh` CLI or the GitHub MCP server follows the same
+loop:
+
+1. **Check readiness.** Before writing code, verify the issue is not labelled
+   `status: in-progress` or `status: blocked`, has no unresolved `decision` or
+   `Blocked by #N` dependency, has no active claim comment, and has no open PR
+   linking it. Prefer `status: ready` issues.
+2. **Claim and plan.** Post a structured claim comment on the issue:
+
+   ```markdown
+   ### Claim
+   - **Operator:** @github-handle
+   - **Agent:** <agent / harness name, or "human">
+   - **Branch:** `<owner>:<branch-name>`
+   - **Plan:** <2–4 bullets describing the approach>
+   - **Expected files:** <paths or areas likely touched>
+   ```
+
+   Maintainers and collaborators also assign the issue and switch its label
+   from `status: ready` to `status: in-progress`.
+3. **Open a Draft PR early.** Fork-based contributors cannot edit labels or
+   assignees, so opening a **Draft PR** referencing `Closes #N` after the first
+   commit serves as a visible, fork-compatible lock and exposes the files being
+   modified.
+4. **Avoid file collisions.** Before editing shared areas (`docs/`,
+   `crates/ferrospot-config`, `web/src`), check open PRs and recent claim
+   comments. If two tasks touch the same files, coordinate sequencing on the
+   issues first.
+5. **Report blockers and hand off.** Post design questions, scope shifts, or
+   blockers on the issue/PR. If a session stops before the PR is ready for
+   review, post a handoff comment and release the claim:
+
+   ```markdown
+   ### Handoff
+   - **Status:** paused / releasing claim
+   - **Branch / PR:** <link>
+   - **Done:** <completed items>
+   - **Remaining:** <unchecked acceptance criteria>
+   - **Blockers / notes:** <anything the next contributor or agent needs>
+   ```
+
+   Maintainers return unclaimed or stale issues (no activity and no active PR)
+   to `status: ready`.
 
 ## Branches and reviews
 

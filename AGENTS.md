@@ -1,4 +1,4 @@
-# AGENTS.md: rules for agents (Hermes, Claude Code, Codex) in this repo
+# AGENTS.md: rules for agents (Hermes, Claude Code, Codex, Antigravity, etc.) in this repo
 
 - **Never push to `main` and never merge.** Work on a branch, open a PR against `main`; the maintainer merges.
 - **Clean room.** The WPSD Palisade reverse-engineering notes (`gx1400/hamradio_dashboard_re`) may be used for facts, workflows and feature ideas only. Never copy, paraphrase or translate its code or decompiled output. Classic WPSD sources (GPLv2/v3) may be read for data sources, file formats and network API shapes, but don't copy their code either.
@@ -11,3 +11,13 @@
 - **Upstream pins** are the git submodules under `upstream/`. Bump them in their own PR and summarise the upstream diff in it (config-key renames break the INI renderers). Regenerate the golden INI files with `UPDATE_GOLDEN=1 cargo test` and review the diff.
 - **Security:** no secrets in git, rendered INI files, logs or exports. Every INI value goes through `ferrospot_config::ini`, which rejects control characters (prevents key injection). Keep the image non-root and free of `--privileged`; anything that needs more (stm32flash, RT scheduling) is an explicit opt-in mode.
 - Pin every base image by tag and digest, and every GitHub Action by commit SHA with the version in a comment.
+
+## Multi-contributor & multi-agent coordination (Decision 15)
+
+Multiple contributors run independent agents against this repo. Coordinate exclusively through GitHub Issues and PRs (`gh` CLI or GitHub MCP); see `docs/methodology.md` for templates and full details.
+
+1. **Check readiness before coding:** Pick an issue that is not labelled `status: in-progress` or `status: blocked`, has no unresolved `decision` or `Blocked by #N` prerequisite, has no active claim comment, and has no open PR referencing it. Prefer issues labelled `status: ready`.
+2. **Claim and plan:** Post a `### Claim` comment on the issue naming `Operator`, `Agent`, `Branch`, `Plan`, and `Expected files`. Collaborators also assign the issue and apply `status: in-progress`.
+3. **Open a Draft PR early:** Once you have a first commit on your branch, open a Draft PR referencing `Closes #N` so contributors working from forks (without triage/label permissions) still create a visible lock and surface touched files.
+4. **Avoid collisions:** Check open PRs and recent claim comments before editing shared areas (`docs/`, `crates/ferrospot-config`, `web/src`). If overlap is unavoidable, coordinate on the issue first.
+5. **Report blockers and hand off:** Comment progress or blockers on the issue/PR. If stopping before the PR is ready, post a `### Handoff` comment (what is done, branch/PR link, remaining acceptance items, blockers) and release the claim.

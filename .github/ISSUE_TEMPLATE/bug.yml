@@ -1,0 +1,42 @@
+name: Bug report
+description: Report a defect in the backend, UI, container, simulator, or CI
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Image tag/commit, runtime (Podman/Docker, rootless/root), hardware or simulator mode (`FSP_SIMULATOR=1`), browser (if UI).
+      placeholder: |
+        - Image / commit:
+        - Runtime: rootless podman / docker
+        - Hardware / simulator:
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Minimal config (redact secrets) or simulator capture/seed that triggers the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output
+      description: Relevant logs or failing test output. Never include passwords, API tokens, or personal credentials.
+      render: text
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - [ ] Root cause fixed
+        - [ ] Regression test added

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Development methodology & coordination protocol
+    url: https://github.com/gx1400/FerroSpot/blob/main/docs/methodology.md
+    about: Read the issue tracking, claiming, and review workflow before starting work.
+  - name: Baseline design decisions
+    url: https://github.com/gx1400/FerroSpot/blob/main/docs/decisions.md
+    about: Check existing decisions before proposing architectural changes.

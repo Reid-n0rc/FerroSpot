@@ -1,0 +1,29 @@
+name: Design decision
+description: Propose an architectural or policy decision for maintainer review
+title: "Decision: "
+labels: ["decision"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What problem or trade-off needs a call? Reference any affected decisions in docs/decisions.md or requirement IDs.
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options and trade-offs
+      description: Compare concrete options (numbered 1, 2, 3...) and indicate a recommendation if you have one.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - [ ] Options compared and maintainer agrees on the call
+        - [ ] Outcome and rationale recorded in `docs/decisions.md`
+        - [ ] Affected `docs/` or follow-up issues updated
+    validations:
+      required: true
