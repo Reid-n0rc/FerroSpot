@@ -30,7 +30,7 @@ Multiple contributors run independent agents against this repo. Coordinate exclu
 
 When tackling multi-area audits, large features, or batches of issues with subagents:
 
-1. **Architect first, delegate small:** Map the codebase, attack surface, and file boundaries up front, then split work into small, single-purpose tasks with explicit, non-overlapping file ownership (`Expected files`).
+1. **Architect first, delegate small:** Map the codebase, open PRs, attack surface, and file boundaries up front, then split work into small, single-purpose tasks with explicit, non-overlapping file ownership (`Expected files`).
 2. **Assign narrow domain specialists:** Give each subagent a distinct role (e.g., Config/INI, HTTP API, MQTT/Feed, Web UI, Container/Runtime, CI/Supply Chain) and concrete acceptance criteria. Use read-only subagents for reviews/research and isolated branches/worktrees for parallel implementation.
 3. **Sequence into collision-free waves:** Run file-disjoint tasks in parallel; sequence tasks that touch shared files (`main.rs`, `docs/`, `Cargo.toml`, `web/src`) into later waves or hold them behind open PRs.
 4. **Actively monitor, verify, and gate:** Check subagent progress during execution and send course-correcting feedback early. Cross-verify findings against source (including pinned `upstream/` submodules, distinguishing FerroSpot bugs from upstream bugs) and confirm all quality gates pass before pushing branches or opening PRs.
@@ -46,10 +46,10 @@ A long-running task is anything an agent leaves running while it does other work
 
 ## Adversarial PR review
 
-Every PR review performed by an agent MUST include a broad **adversarial review across all aspects of the code**—not just security, style, or happy-path checks:
+Every PR review performed by an agent MUST include a broad **adversarial review across all aspects of the code**—not just security, style, or happy-path checks. Actively try to break the change:
 
 - **Correctness, edge cases & state machines:** probe boundary values, empty/missing/malformed inputs, off-by-one/overflow/float-to-duration bugs, startup/shutdown ordering, partial-failure/rollback behavior, backwards compatibility, and upgrades/migrations.
-- **Concurrency, reliability & performance:** check for lock/channel deadlocks, race conditions (TOCTOU, concurrent writers, stale overwrites), unbounded maps/queues/buffers, O(N) fan-out amplification, timeouts, reconnection storms, and graceful `SIGTERM` teardown.
+- **Concurrency, reliability & performance:** check for lock/channel deadlocks, race conditions (TOCTOU, concurrent writers, stale overwrites), unbounded maps/queues/buffers/connections, O(N) fan-out amplification, timeouts, reconnection storms, and graceful `SIGTERM` teardown.
 - **Security, inputs & blast radius:** assume untrusted inputs at every boundary (HTTP headers, TOML/INI vs. `upstream/` G4KLX C++ parsers, file paths/symlinks, MQTT topics/payloads, shell quoting, browser DOM/SSE); verify no secrets leak via git, logs, errors, `Debug`, CLI argv, or backups; verify least-privilege containment and digest/SHA pinning.
 - **Operational ergonomics, UX & maintainability:** check error actionability, operator truthfulness (no stale "live" UI indicators or silent failures), docs/config alignment, unnecessary complexity/dependencies, and clean separation of FerroSpot vs. `upstream/` defects.
 - **Require regression tests:** verify the PR adds targeted regression tests covering the failure modes, edge cases, and abuse paths introduced or fixed.

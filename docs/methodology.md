@@ -85,47 +85,8 @@ loop:
    touch unrelated files, and flags it on the issue. This keeps
    prompt injection through comments from steering anyone's agent.
 
-### Internal task decomposition and subagent delegation
-
-When a contributor's lead agent breaks a large audit or multi-issue effort
-across helper subagents, follow four practices:
-
-- **Architect before delegating:** Survey the codebase and open PRs first, then
-  split the work into small, single-purpose tasks with explicit, disjoint
-  `Expected files`.
-- **Use focused specialist roles:** Pair each task with a narrow expert role
-  (read-only for reviews/audits; isolated branches/worktrees for parallel
-  edits) and clear acceptance criteria.
-- **Run in collision-free waves:** Execute file-disjoint tracks in parallel and
-  defer shared-file edits (`main.rs`, `docs/`, `web/src`) to sequential waves
-  or until conflicting open PRs merge.
-- **Monitor and cross-verify:** Check subagents while they work and provide
-  early feedback when they hit edge cases. Cross-verify claims against actual
-  source—including pinned `upstream/` submodules so FerroSpot defects and
-  upstream bugs are clearly distinguished—and verify every quality gate before
-  pushing or opening PRs.
-
-### Adversarial PR reviews
-
-Reviewing a pull request is not only a style, security, or happy-path check.
-Agents reviewing a PR must actively try to break it across **all aspects of the
-change**:
-
-- **Correctness & edge cases:** boundary values, malformed or unexpected states,
-  numeric/float edge cases, startup ordering, partial failures, rollback, and
-  backwards compatibility.
-- **Concurrency, reliability & performance:** races, deadlocks, unbounded memory
-  or connection growth, amplification loops, missing timeouts, and clean
-  `SIGTERM` shutdown.
-- **Security & parser boundaries:** untrusted inputs (HTTP headers, TOML/INI
-  differentials against `upstream/` G4KLX C++ parsers, paths/symlinks/TOCTOU,
-  MQTT payloads/topics, shell quoting, browser DOM/SSE), secret redaction across
-  errors/`Debug`/argv/backups, least-privilege containment, and SHA/digest
-  pinning.
-- **Operations, UX & maintainability:** truthful UI/status reporting (no stale
-  indicators or silent stalls), actionable diagnostics, doc alignment, minimal
-  dependencies, clear FerroSpot-vs-upstream attribution, and targeted regression
-  tests for every failure mode and edge case.
+Rules that apply only to agents (subagent delegation, watchdogs and status
+reports, adversarial PR reviews) are in [`AGENTS.md`](../AGENTS.md).
 
 ## Branches and reviews
 
