@@ -125,4 +125,8 @@ profile, `--group-add keep-groups` (dialout/gpio/audio), `cap_drop: ALL` and
   `main` and `v*` tags the publish job pushes the multi-arch image to GHCR by
   digest only, scans each platform image of that exact digest with the same
   policy, attests its provenance, and only then tags it. A digest that fails
-  the scan stays untagged in GHCR.
+  the scan stays untagged in GHCR. The logic of those steps lives in
+  `scripts/image-platforms.sh`, `image-scan.sh`, `image-tag.sh` and
+  `check-cargo-crates.sh`; `scripts/test-image-scripts.sh` tests them with
+  stub `docker` and `grype` in every image workflow run, since the publish
+  job itself only runs on `main` and tags.

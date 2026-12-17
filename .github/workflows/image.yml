@@ -18,6 +18,10 @@ on:
       - container/**
       - rootfs/**
       - upstream/**
+      - scripts/image-*.sh
+      - scripts/check-cargo-crates.sh
+      - scripts/test-image-scripts.sh
+      - scripts/testdata/image/**
       - .github/workflows/image.yml
   schedule:
     - cron: "17 6 * * 1" # weekly rebuild picks up Debian security fixes
@@ -257,6 +261,10 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+      # The publish job runs these scripts only on main and tags; test them on
+      # every run so a PR that breaks them fails here.
+      - name: Test the image workflow scripts
+        run: scripts/test-image-scripts.sh
       - name: Download verified host-file snapshot
         if: needs.prepare.outputs.hostfiles_bundled == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -304,10 +312,10 @@ jobs:
           output-file: grype.cdx.json
       - name: Check that the scan sees the Rust crates
         run: |
-          set -euo pipefail
-          jq -r '.components[]? | .purl // empty | select(startswith("pkg:cargo/"))' grype.cdx.json |
-            sort -u > cargo-crates.txt
-          count=$(wc -l < cargo-crates.txt)
+          set +e -uo pipefail
+          scripts/check-cargo-crates.sh grype.cdx.json axum tokio rumqttc > cargo-crates.txt
+          status=$?
+          count=$(grep -c . cargo-crates.txt)
           {
             echo "### Rust crates seen by Grype: ${count}"
             echo
@@ -315,13 +323,10 @@ jobs:
             cat cargo-crates.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          for crate in axum tokio rumqttc; do
-            if ! grep -q "^pkg:cargo/${crate}@" cargo-crates.txt; then
-              echo "::error::Grype does not list the ${crate} crate; are the binaries built with cargo-auditable?"
-              exit 1
-            fi
-          done
-          echo "Grype lists ${count} Rust crates"
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Grype does not list the Rust crates; are the binaries built with cargo-auditable?"
+          fi
+          exit "$status"
 
   build-pr:
     name: Multi-arch dry-run (PR)
@@ -428,30 +433,15 @@ jobs:
           INDEX: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          # Attestation manifests in the index have platform unknown/unknown.
-          docker buildx imagetools inspect --raw "$INDEX" |
-            jq -r '.manifests[]
-              | select(.platform.os == "linux" and .platform.architecture != "unknown")
-              | [.digest, ([.platform.os, .platform.architecture, .platform.variant // empty] | join("/"))]
-              | @tsv' > platforms.tsv
-          cat platforms.tsv
-          if [ "$(wc -l < platforms.tsv)" -ne 3 ]; then
-            echo "::error::expected 3 platform images in $INDEX"
-            exit 1
-          fi
+          docker buildx imagetools inspect --raw "$INDEX" > index.json
+          scripts/image-platforms.sh index.json 3 | tee platforms.tsv
       - id: grype
         uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
       - name: Scan the pushed digests with Grype
         env:
           GRYPE: ${{ steps.grype.outputs.cmd }}
-        run: |
-          set -euo pipefail
-          # Same policy as the scan job. Grype pulls from GHCR with the login above.
-          while IFS=$'\t' read -r digest platform; do
-            echo "::group::${platform} ${digest}"
-            "$GRYPE" "registry:${IMAGE}@${digest}" --platform "$platform" --only-fixed --fail-on high
-            echo "::endgroup::"
-          done < platforms.tsv
+        # Same policy as the scan job. Grype pulls from GHCR with the login above.
+        run: scripts/image-scan.sh "$GRYPE" "$IMAGE" < platforms.tsv
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -462,22 +452,4 @@ jobs:
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          set -euo pipefail
-          args=()
-          while IFS= read -r tag; do
-            if [ -n "$tag" ]; then
-              args+=(-t "$tag")
-            fi
-          done <<< "$TAGS"
-          # With one source and no annotations, imagetools pushes the index
-          # bytes unchanged, so the tags get the digest that was scanned.
-          docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"
-          while IFS= read -r tag; do
-            [ -n "$tag" ] || continue
-            got=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -r .digest)
-            if [ "$got" != "$DIGEST" ]; then
-              echo "::error::${tag} points at ${got}, not the scanned ${DIGEST}"
-              exit 1
-            fi
-          done <<< "$TAGS"
+        run: printf '%s\n' "$TAGS" | scripts/image-tag.sh "$IMAGE" "$DIGEST"
