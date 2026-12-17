@@ -11,12 +11,33 @@ pub use model::Config;
 pub use validate::{ValidationError, validate};
 
 /// Errors raised while loading a configuration file.
-#[derive(Debug, thiserror::Error)]
+#[derive(thiserror::Error)]
 pub enum LoadError {
-    #[error("config is not valid TOML: {0}")]
+    #[error("config is not valid TOML: {}", format_parse_error(.0))]
     Parse(#[from] toml::de::Error),
     #[error("config failed validation: {}", format_errors(.0))]
     Invalid(Vec<ValidationError>),
+}
+
+impl std::fmt::Debug for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never delegate to `toml::de::Error`'s Debug/Display, which include
+        // raw TOML source lines that may contain passwords.
+        match self {
+            Self::Parse(err) => f
+                .debug_tuple("Parse")
+                .field(&format_parse_error(err))
+                .finish(),
+            Self::Invalid(errors) => f.debug_tuple("Invalid").field(errors).finish(),
+        }
+    }
+}
+
+fn format_parse_error(err: &toml::de::Error) -> String {
+    match err.span() {
+        Some(span) => format!("{} (at bytes {}..{})", err.message(), span.start, span.end),
+        None => err.message().to_owned(),
+    }
 }
 
 fn format_errors(errors: &[ValidationError]) -> String {
@@ -59,5 +80,55 @@ mod tests {
     fn schema_describes_station() {
         let schema = json_schema();
         assert!(schema.to_string().contains("callsign"));
+    }
+
+    #[test]
+    fn parse_error_never_echoes_secret_source_lines() {
+        let secret = "fixture-secret-value-99";
+        let base = include_str!("../../../examples/ferrospot.toml");
+        let cases = [
+            // Unterminated string on a password line
+            format!(
+                "{base}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\npassword = \"{secret}\n"
+            ),
+            // Trailing syntax error on the same line as a password
+            format!(
+                "{base}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\npassword = \"{secret}\" junk\n"
+            ),
+            // Unknown field next to a password line
+            format!(
+                "{base}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\npassword = \"{secret}\"\nextra = 1\n"
+            ),
+        ];
+        for text in cases {
+            let err = load_toml(&text).unwrap_err();
+            assert!(matches!(err, LoadError::Parse(_)));
+            assert!(
+                !err.to_string().contains(secret),
+                "Display leaked secret: {err}"
+            );
+            assert!(
+                !format!("{err:?}").contains(secret),
+                "Debug leaked secret: {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn config_debug_redacts_dmr_and_mqtt_passwords() {
+        let mut config = load_toml(include_str!("../tests/fixtures/full.toml")).unwrap();
+        let mqtt_pw = "fixture-mqtt-password";
+        config.mqtt = model::Mqtt::External {
+            host: "broker.lan".into(),
+            port: 1883,
+            username: Some("hotspot".into()),
+            password: Some(mqtt_pw.into()),
+            topic_prefix: Some("ferrospot/N0CALL".into()),
+        };
+        let debug = format!("{config:?}");
+        assert!(!debug.contains("fixture-bm-password"));
+        assert!(!debug.contains("fixture-tgif-password"));
+        assert!(!debug.contains(mqtt_pw));
+        assert!(debug.contains("<redacted>"));
     }
 }

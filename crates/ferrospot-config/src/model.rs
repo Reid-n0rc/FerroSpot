@@ -27,7 +27,7 @@ pub struct Config {
 /// `external` connects every service directly to your own broker. The G4KLX
 /// programs don't support TLS, and they subscribe to `<prefix>/<service>/command`:
 /// authentication and ACLs on that broker are your responsibility.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Mqtt {
     #[default]
@@ -46,6 +46,28 @@ pub enum Mqtt {
         #[serde(default)]
         topic_prefix: Option<String>,
     },
+}
+
+impl std::fmt::Debug for Mqtt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Embedded => f.write_str("Embedded"),
+            Self::External {
+                host,
+                port,
+                username,
+                password,
+                topic_prefix,
+            } => f
+                .debug_struct("External")
+                .field("host", host)
+                .field("port", port)
+                .field("username", username)
+                .field("password", &password.as_ref().map(|_| "<redacted>"))
+                .field("topic_prefix", topic_prefix)
+                .finish(),
+        }
+    }
 }
 
 const fn default_mqtt_port() -> u16 {
@@ -137,7 +159,7 @@ impl Default for Dmr {
 
 /// One `DMRGateway` network (`[DMR Network N]`). Routing fields map 1:1 to
 /// `DMRGateway`'s rewrite keys; see its sample `DMRGateway.ini`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DmrNetwork {
     /// Short name shown in logs and the dashboard, e.g. `BM`.
@@ -186,6 +208,29 @@ pub struct DmrNetwork {
     /// `IdRewrite`: RF ID, network ID.
     #[serde(default)]
     pub id_rewrite: Vec<[u32; 2]>,
+}
+
+impl std::fmt::Debug for DmrNetwork {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DmrNetwork")
+            .field("name", &self.name)
+            .field("enabled", &self.enabled)
+            .field("address", &self.address)
+            .field("port", &self.port)
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
+            .field("id", &self.id)
+            .field("options", &self.options)
+            .field("location", &self.location)
+            .field("pass_all_tg", &self.pass_all_tg)
+            .field("pass_all_pc", &self.pass_all_pc)
+            .field("tg_rewrite", &self.tg_rewrite)
+            .field("pc_rewrite", &self.pc_rewrite)
+            .field("type_rewrite", &self.type_rewrite)
+            .field("src_rewrite", &self.src_rewrite)
+            .field("tg_dyn_rewrite", &self.tg_dyn_rewrite)
+            .field("id_rewrite", &self.id_rewrite)
+            .finish()
+    }
 }
 
 const fn default_true() -> bool {

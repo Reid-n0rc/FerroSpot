@@ -248,7 +248,12 @@ pub fn dmr_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError
     ini.section("GPSD").set("Enable", 0);
     ini.section("APRS").set("Enable", 0);
     mqtt_section(&mut ini, "Address", "dmr-gateway", config, rt);
-    ini.section("Dynamic TG Control").set("Enable", 1);
+    // Dynamic TG control subscribes to `<name>/dynamic` over MQTT. Only enable
+    // it on the embedded broker, whose ACL lets just the internal account
+    // publish; on an external broker anyone with publish rights could steer
+    // dynamic talkgroups (decision 11).
+    ini.section("Dynamic TG Control")
+        .set("Enable", flag(matches!(config.mqtt, Mqtt::Embedded)));
     ini.section("Remote Commands").set("Enable", 0);
 
     ini.render()
@@ -570,8 +575,26 @@ mod tests {
         assert!(dmr.contains(
             "[MQTT]\nAddress=broker.lan\nPort=1883\nAuth=0\nKeepalive=60\nName=fsp/dmr-gateway\n"
         ));
+        assert!(dmr.contains("[Dynamic TG Control]\nEnable=0\n"));
         let ysf = ysf_gateway_ini(&config, &rt()).unwrap();
         assert!(ysf.contains("Name=fsp/ysf-gateway\n"));
+    }
+
+    #[test]
+    fn dynamic_tg_control_only_enabled_on_embedded_broker() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        let embedded = dmr_gateway_ini(&config, &rt()).unwrap();
+        assert!(embedded.contains("[Dynamic TG Control]\nEnable=1\n"));
+
+        config.mqtt = Mqtt::External {
+            host: "broker.lan".into(),
+            port: 1883,
+            username: Some("hotspot".into()),
+            password: Some("fixture-pw".into()),
+            topic_prefix: Some("ferrospot/N0CALL".into()),
+        };
+        let external = dmr_gateway_ini(&config, &rt()).unwrap();
+        assert!(external.contains("[Dynamic TG Control]\nEnable=0\n"));
     }
 
     #[test]

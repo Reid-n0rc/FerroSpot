@@ -7,6 +7,18 @@ use serde::Serialize;
 use crate::model::{Config, DmrNetwork, Modem, Mqtt, Ysf};
 
 const DMR_ID_MAX: u32 = 16_777_215;
+const MAX_FREQUENCY_HZ: u64 = 2_000_000_000;
+const MAX_MODEM_PORT_BYTES: usize = 256;
+const MAX_MQTT_TOPIC_PREFIX_BYTES: usize = 64;
+const MAX_CREDENTIAL_BYTES: usize = 256;
+const MAX_YSF_OPTIONS_BYTES: usize = 256;
+const MAX_DMR_NETWORKS: usize = 16;
+const MAX_REWRITE_RULES: usize = 128;
+/// Maximum elements in a `tg_dyn_rewrite` entry (6 required + up to 36
+/// excluded TGs). Even with `u32::MAX` (10 digits) for every element,
+/// `TGDynRewrite=<42 numbers>\n` is at most 475 bytes, below the 480-byte INI
+/// line limit.
+const MAX_TG_DYN_REWRITE_ELEMENTS: usize = 42;
 
 /// One validation failure, addressed by a dotted path into the config.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -49,10 +61,10 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     }
 
     if let Modem::Serial { port, speed } = &config.modem {
-        if !port.starts_with("/dev/") || has_control_chars(port) {
+        if !is_valid_device_port(port) {
             errors.push(ValidationError::new(
                 "modem.port",
-                "must be a device path under /dev/",
+                "must be a clean device path under /dev/ (at most 256 bytes)",
             ));
         }
         if *speed == 0 {
@@ -67,8 +79,11 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         ("rf.rx_frequency_hz", config.rf.rx_frequency_hz),
         ("rf.tx_frequency_hz", config.rf.tx_frequency_hz),
     ] {
-        if hz == 0 {
-            errors.push(ValidationError::new(path, "must be greater than zero"));
+        if !(1..=MAX_FREQUENCY_HZ).contains(&hz) {
+            errors.push(ValidationError::new(
+                path,
+                format!("must be between 1 and {MAX_FREQUENCY_HZ}"),
+            ));
         }
     }
     if !config.station.duplex && config.rf.rx_frequency_hz != config.rf.tx_frequency_hz {
@@ -89,6 +104,12 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     }
 
     validate_station_info(config, &mut errors);
+    if config.dmr.networks.len() > MAX_DMR_NETWORKS {
+        errors.push(ValidationError::new(
+            "dmr.networks",
+            format!("must have at most {MAX_DMR_NETWORKS} networks"),
+        ));
+    }
     let mut names = std::collections::HashSet::new();
     for (i, net) in config.dmr.networks.iter().enumerate() {
         validate_dmr_network(i, net, &mut errors);
@@ -115,7 +136,6 @@ fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
     for (path, value) in [
         ("station.location", &st.location),
         ("station.description", &st.description),
-        ("station.url", &st.url),
     ] {
         if !is_valid_text(value) {
             errors.push(ValidationError::new(
@@ -123,6 +143,20 @@ fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
                 "must be at most 64 characters without control characters",
             ));
         }
+    }
+    if !is_valid_text(&st.url) {
+        errors.push(ValidationError::new(
+            "station.url",
+            "must be at most 64 characters without control characters",
+        ));
+    } else if !st.url.is_empty()
+        && (!(st.url.starts_with("http://") || st.url.starts_with("https://"))
+            || st.url.chars().any(char::is_whitespace))
+    {
+        errors.push(ValidationError::new(
+            "station.url",
+            "must start with http:// or https:// and contain no whitespace",
+        ));
     }
     if !(st.latitude.is_finite() && (-90.0..=90.0).contains(&st.latitude)) {
         errors.push(ValidationError::new(
@@ -138,8 +172,42 @@ fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
     }
 }
 
+fn is_valid_device_port(port: &str) -> bool {
+    let Some(rest) = port.strip_prefix("/dev/") else {
+        return false;
+    };
+    !rest.is_empty()
+        && port.len() <= MAX_MODEM_PORT_BYTES
+        && rest.split('/').all(|component| {
+            !component.is_empty()
+                && component != "."
+                && component != ".."
+                && component
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '+'))
+        })
+}
+
 fn is_host(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 253 && !s.chars().any(|c| c.is_whitespace() || c.is_control())
+    if s.is_empty() || s.len() > 253 {
+        return false;
+    }
+    if s.parse::<std::net::IpAddr>().is_ok() {
+        return true;
+    }
+    is_rfc1123_hostname(s)
+}
+
+fn is_rfc1123_hostname(s: &str) -> bool {
+    s.split('.').all(|label| {
+        let bytes = label.as_bytes();
+        (1..=63).contains(&bytes.len())
+            && bytes[0].is_ascii_alphanumeric()
+            && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+            && bytes
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+    })
 }
 
 fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationError>) {
@@ -171,11 +239,11 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
     if net
         .password
         .as_deref()
-        .is_some_and(|v| v.is_empty() || has_control_chars(v))
+        .is_some_and(|v| v.is_empty() || v.len() > MAX_CREDENTIAL_BYTES || has_control_chars(v))
     {
         errors.push(ValidationError::new(
             &p("password"),
-            "must be non-empty without control characters",
+            "must be 1-256 bytes without control characters",
         ));
     }
     if let Some(id) = net.id
@@ -196,7 +264,31 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
             "must be 1-300 characters without control characters",
         ));
     }
+    validate_dmr_rewrites(i, net, errors);
+}
+
+fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationError>) {
+    let p = |field: &str| format!("dmr.networks[{i}].{field}");
     let slot_ok = |s: u32| s == 1 || s == 2;
+
+    for (field, len) in [
+        ("pass_all_tg", net.pass_all_tg.len()),
+        ("pass_all_pc", net.pass_all_pc.len()),
+        ("tg_rewrite", net.tg_rewrite.len()),
+        ("pc_rewrite", net.pc_rewrite.len()),
+        ("type_rewrite", net.type_rewrite.len()),
+        ("src_rewrite", net.src_rewrite.len()),
+        ("tg_dyn_rewrite", net.tg_dyn_rewrite.len()),
+        ("id_rewrite", net.id_rewrite.len()),
+    ] {
+        if len > MAX_REWRITE_RULES {
+            errors.push(ValidationError::new(
+                &p(field),
+                format!("must have at most {MAX_REWRITE_RULES} entries"),
+            ));
+        }
+    }
+
     for (field, slots) in [
         ("pass_all_tg", &net.pass_all_tg),
         ("pass_all_pc", &net.pass_all_pc),
@@ -229,11 +321,22 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
         }
     }
     for (j, r) in net.tg_dyn_rewrite.iter().enumerate() {
+        let rule_path = format!("{}[{j}]", p("tg_dyn_rewrite"));
         if r.len() < 6 || !slot_ok(r[0]) {
             errors.push(ValidationError::new(
-                &format!("{}[{j}]", p("tg_dyn_rewrite")),
+                &rule_path,
                 "needs slot (1 or 2), from TG, disconnect PC, status PC, to TG, range, then optional excluded TGs",
             ));
+        } else {
+            if r[5] == 0 {
+                errors.push(ValidationError::new(&rule_path, "range must be at least 1"));
+            }
+            if r.len() > MAX_TG_DYN_REWRITE_ELEMENTS {
+                errors.push(ValidationError::new(
+                    &rule_path,
+                    format!("must have at most {MAX_TG_DYN_REWRITE_ELEMENTS} entries"),
+                ));
+            }
         }
     }
 }
@@ -250,14 +353,14 @@ fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
     if !matches!(ysf.suffix.as_str(), "RPT" | "ND") {
         errors.push(ValidationError::new("ysf.suffix", "must be RPT or ND"));
     }
-    if ysf
-        .options
-        .as_deref()
-        .is_some_and(|o| o.is_empty() || !o.chars().all(|c| c.is_ascii_digit() || c == ';'))
-    {
+    if ysf.options.as_deref().is_some_and(|o| {
+        o.is_empty()
+            || o.len() > MAX_YSF_OPTIONS_BYTES
+            || !o.chars().all(|c| c.is_ascii_digit() || c == ';')
+    }) {
         errors.push(ValidationError::new(
             "ysf.options",
-            "must be DG-IDs separated by semicolons, e.g. 20;21;",
+            "must be at most 256 bytes of DG-IDs separated by semicolons, e.g. 20;21;",
         ));
     }
 }
@@ -273,7 +376,7 @@ fn validate_mqtt(mqtt: &Mqtt, errors: &mut Vec<ValidationError>) {
     else {
         return;
     };
-    if host.is_empty() || host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if !is_host(host) {
         errors.push(ValidationError::new(
             "mqtt.host",
             "must be a hostname or IP address",
@@ -294,11 +397,11 @@ fn validate_mqtt(mqtt: &Mqtt, errors: &mut Vec<ValidationError>) {
     for (path, value) in [("mqtt.username", username), ("mqtt.password", password)] {
         if value
             .as_deref()
-            .is_some_and(|v| v.is_empty() || has_control_chars(v))
+            .is_some_and(|v| v.is_empty() || v.len() > MAX_CREDENTIAL_BYTES || has_control_chars(v))
         {
             errors.push(ValidationError::new(
                 path,
-                "must be non-empty without control characters",
+                "must be 1-256 bytes without control characters",
             ));
         }
     }
@@ -307,14 +410,18 @@ fn validate_mqtt(mqtt: &Mqtt, errors: &mut Vec<ValidationError>) {
     {
         errors.push(ValidationError::new(
             "mqtt.topic_prefix",
-            "must be topic levels separated by '/', without wildcards, spaces or empty levels",
+            "must be at most 64 ASCII bytes of topic levels separated by '/', without wildcards, spaces or empty levels",
         ));
     }
 }
 
-/// An MQTT topic prefix: one or more non-empty levels, no wildcards.
+/// An MQTT topic prefix: one or more non-empty ASCII levels, no wildcards,
+/// capped at 64 bytes so G4KLX's `char topicEx[100U]` `sprintf` buffer cannot
+/// overflow.
 fn is_valid_topic_prefix(prefix: &str) -> bool {
     !prefix.is_empty()
+        && prefix.len() <= MAX_MQTT_TOPIC_PREFIX_BYTES
+        && prefix.is_ascii()
         && prefix.split('/').all(|level| {
             !level.is_empty()
                 && level
@@ -562,5 +669,222 @@ mod tests {
         let mut c = valid();
         c.dmr.enabled = false;
         assert_eq!(validate(&c)[0].message, "enable at least one mode");
+    }
+
+    #[test]
+    fn topic_prefix_enforces_64_ascii_byte_cap() {
+        let mut c = valid();
+        c.mqtt = external(Some(&"a".repeat(64)));
+        assert_eq!(validate(&c), Vec::new());
+
+        c.mqtt = external(Some(&"a".repeat(65)));
+        assert_eq!(paths(&c), ["mqtt.topic_prefix"]);
+
+        c.mqtt = external(Some("ferrospot/café"));
+        assert_eq!(paths(&c), ["mqtt.topic_prefix"]);
+    }
+
+    #[test]
+    fn modem_port_rejects_traversal_and_accepts_valid_dev_paths() {
+        for good in [
+            "/dev/ttyAMA0",
+            "/dev/serial/by-id/usb-Foo_Bar:01-if00",
+            "/dev/serial/by-path/platform-3f980000.usb-usb-0:1+2",
+        ] {
+            let mut c = valid();
+            c.modem = Modem::Serial {
+                port: good.into(),
+                speed: 115_200,
+            };
+            assert_eq!(validate(&c), Vec::new(), "port {good:?}");
+        }
+
+        let too_long = format!("/dev/{}", "a".repeat(252)); // 257 bytes
+        for bad in [
+            "/dev/",
+            "/dev/../config/ferrospot.toml",
+            "/dev/./ttyAMA0",
+            "/dev/ttyAMA0/",
+            "/dev//ttyAMA0",
+            "/dev/tty with space",
+            "/dev/tty#comment",
+            too_long.as_str(),
+        ] {
+            let mut c = valid();
+            c.modem = Modem::Serial {
+                port: bad.into(),
+                speed: 115_200,
+            };
+            assert_eq!(paths(&c), ["modem.port"], "port {bad:?}");
+        }
+    }
+
+    #[test]
+    fn host_validation_for_mqtt_and_dmr_networks() {
+        for good in [
+            "127.0.0.1",
+            "10.0.0.5",
+            "::1",
+            "2001:db8::1",
+            "broker.lan",
+            "3102.master.brandmeister.network",
+            "a-b.c1.example",
+        ] {
+            let mut c = valid();
+            c.dmr.networks[0].address = good.into();
+            c.mqtt = Mqtt::External {
+                host: good.into(),
+                port: 1883,
+                username: None,
+                password: None,
+                topic_prefix: None,
+            };
+            assert_eq!(validate(&c), Vec::new(), "host {good:?}");
+        }
+
+        let long_label = format!("{}.example", "a".repeat(64));
+        for bad in [
+            "",
+            "127.0.0.1#evil",
+            "has space",
+            "foo/bar",
+            "user@host",
+            "host:1883",
+            "host\"quote",
+            "-leading.example",
+            "trailing-.example",
+            "empty..label",
+            ".leadingdot",
+            "trailingdot.",
+            long_label.as_str(),
+        ] {
+            let mut c = valid();
+            c.dmr.networks[0].address = bad.into();
+            c.mqtt = Mqtt::External {
+                host: bad.into(),
+                port: 1883,
+                username: None,
+                password: None,
+                topic_prefix: None,
+            };
+            assert_eq!(
+                paths(&c),
+                ["dmr.networks[0].address", "mqtt.host"],
+                "host {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn station_url_requires_http_or_https_and_no_whitespace() {
+        for good in ["", "http://example.com", "https://example.com/station"] {
+            let mut c = valid();
+            c.station.url = good.into();
+            assert_eq!(validate(&c), Vec::new(), "url {good:?}");
+        }
+        for bad in [
+            "javascript:alert(1)",
+            "ftp://example.com",
+            "example.com",
+            "https://example.com/has space",
+        ] {
+            let mut c = valid();
+            c.station.url = bad.into();
+            assert_eq!(paths(&c), ["station.url"], "url {bad:?}");
+        }
+    }
+
+    #[test]
+    fn rf_frequencies_bounded_to_2_ghz() {
+        let mut c = valid();
+        c.rf.rx_frequency_hz = 2_000_000_000;
+        c.rf.tx_frequency_hz = 2_000_000_000;
+        assert_eq!(validate(&c), Vec::new());
+
+        c.rf.rx_frequency_hz = 2_000_000_001;
+        c.rf.tx_frequency_hz = 2_000_000_001;
+        assert_eq!(paths(&c), ["rf.rx_frequency_hz", "rf.tx_frequency_hz"]);
+
+        c.rf.rx_frequency_hz = 0;
+        c.rf.tx_frequency_hz = 0;
+        assert_eq!(paths(&c), ["rf.rx_frequency_hz", "rf.tx_frequency_hz"]);
+    }
+
+    #[test]
+    fn credential_and_ysf_options_length_caps() {
+        let ok = "a".repeat(256);
+        let too_long = "a".repeat(257);
+        let ysf_ok = "1;".repeat(128); // 256 bytes
+        let ysf_too_long = format!("{ysf_ok}1"); // 257 bytes
+
+        let mut c = valid();
+        c.dmr.networks[0].password = Some(ok.clone());
+        c.ysf.options = Some(ysf_ok);
+        c.mqtt = Mqtt::External {
+            host: "broker.lan".into(),
+            port: 1883,
+            username: Some(ok.clone()),
+            password: Some(ok),
+            topic_prefix: None,
+        };
+        assert_eq!(validate(&c), Vec::new());
+
+        c.dmr.networks[0].password = Some(too_long.clone());
+        c.ysf.options = Some(ysf_too_long);
+        c.mqtt = Mqtt::External {
+            host: "broker.lan".into(),
+            port: 1883,
+            username: Some(too_long.clone()),
+            password: Some(too_long),
+            topic_prefix: None,
+        };
+        assert_eq!(
+            paths(&c),
+            [
+                "dmr.networks[0].password",
+                "ysf.options",
+                "mqtt.username",
+                "mqtt.password",
+            ]
+        );
+    }
+
+    #[test]
+    fn tg_dyn_rewrite_checks_range_and_length() {
+        let mut c = valid();
+        let mut ok_rule = vec![2, 90, 4000, 5000, 9, 1];
+        ok_rule.resize(MAX_TG_DYN_REWRITE_ELEMENTS, 9990);
+        c.dmr.networks[0].tg_dyn_rewrite = vec![ok_rule.clone()];
+        assert_eq!(validate(&c), Vec::new());
+
+        // Range 0 rejected
+        c.dmr.networks[0].tg_dyn_rewrite = vec![vec![2, 90, 4000, 5000, 9, 0]];
+        assert_eq!(paths(&c), ["dmr.networks[0].tg_dyn_rewrite[0]"]);
+
+        // Overlong rule rejected
+        ok_rule.push(9991);
+        c.dmr.networks[0].tg_dyn_rewrite = vec![ok_rule];
+        assert_eq!(paths(&c), ["dmr.networks[0].tg_dyn_rewrite[0]"]);
+    }
+
+    #[test]
+    fn collection_length_caps_are_enforced() {
+        let mut c = valid();
+        c.dmr.networks = (0..16).map(|i| network(&format!("Net{i}"))).collect();
+        c.dmr.networks[0].tg_rewrite = vec![[2, 9, 2, 9, 1]; 128];
+        c.dmr.networks[0].id_rewrite = vec![[1, 2]; 128];
+        assert_eq!(validate(&c), Vec::new());
+
+        c.dmr.networks.push(network("Net16"));
+        c.dmr.networks[0].tg_rewrite.push([2, 9, 2, 9, 1]);
+        c.dmr.networks[0].id_rewrite.push([1, 2]);
+        assert_eq!(
+            paths(&c),
+            [
+                "dmr.networks",
+                "dmr.networks[0].tg_rewrite",
+                "dmr.networks[0].id_rewrite",
+            ]
+        );
     }
 }
