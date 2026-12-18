@@ -76,7 +76,7 @@ export const callNote = (c: Call): string | undefined => END_NOTE.get(c.state)
 
 /** A React key per call. Two calls can match on every field shown (same
  * second, mode, slot and caller), so repeats get a counter. */
-export function callKeys(calls: Call[]): string[] {
+export function callKeys(calls: readonly Call[]): string[] {
   const seen = new Map<string, number>()
   return calls.map((c) => {
     const base = `${c.started}|${c.mode}|${c.slot ?? 0}|${c.from}`
@@ -100,7 +100,7 @@ type ServiceEntry = [id: string, name: string, last: string | undefined]
 
 /** Known services first, then up to `MAX_EXTRA_SERVICES` others by name, and
  * how many more were left out. */
-export function serviceList(snapshot: Snapshot | undefined): {
+export function serviceList(snapshot: Pick<Snapshot, 'services'> | undefined): {
   rows: ServiceEntry[]
   hidden: number
 } {

@@ -72,6 +72,11 @@ describe('serviceStatus', () => {
       'Starts when you save a configuration',
     ])
     expect(text('off')).toEqual(['ok', 'Off', 'Turned off in your configuration'])
+    expect(text('waiting_for_network')).toEqual([
+      'warn',
+      'Waiting for network',
+      'Starts when the hotspot can look up reflector servers (DNS)',
+    ])
     expect(text('restarting')).toEqual(['pending', 'Restarting', 'Starting again in a moment'])
     expect(text('stopping')).toEqual(['pending', 'Stopping', undefined])
     expect(text('stopped')).toEqual([

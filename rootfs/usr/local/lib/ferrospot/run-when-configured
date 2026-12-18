@@ -15,8 +15,11 @@
 set -eu
 ini=$1
 shift
+# Messages name the INI: <program> may be a wrapper such as wait-for-dns.
+name=${ini##*/}
+name=${name%.ini}
 if [ ! -f "$ini" ]; then
-	echo "$1: waiting for $ini (not configured yet)"
+	echo "$name: waiting for $ini (not configured yet)"
 	exec sleep infinity
 fi
 
@@ -47,7 +50,7 @@ if [ -n "$host" ] && [ -n "$port" ] && [ "$wait_s" -gt 0 ]; then
 	until bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$host" "$port" 2>/dev/null; do
 		tries=$((tries - 1))
 		if [ "$tries" -le 0 ]; then
-			echo "$1: MQTT broker ${host}:${port} not reachable after ${wait_s} s; starting anyway"
+			echo "$name: MQTT broker ${host}:${port} not reachable after ${wait_s} s; starting anyway"
 			break
 		fi
 		sleep 0.2

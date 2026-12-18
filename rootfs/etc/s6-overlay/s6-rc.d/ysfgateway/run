@@ -1,2 +1,7 @@
 #!/command/with-contenv sh
-exec /usr/local/lib/ferrospot/run-when-configured /data/rendered/YSFGateway.ini YSFGateway
+# s6-supervise runs this in the service directory. ./dns-wait exists while
+# YSFGateway waits for DNS before it starts (wait-for-dns, #143); the
+# dashboard reads it from there. A stale one from a killed wait goes first.
+rm -f -- dns-wait
+exec /usr/local/lib/ferrospot/run-when-configured /data/rendered/YSFGateway.ini \
+	/usr/local/lib/ferrospot/wait-for-dns "$PWD/dns-wait" YSFGateway

@@ -1,7 +1,6 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useModal } from './dialog.ts'
-import { useStatusFeed } from './connection.ts'
-import { callsOf } from './feed.ts'
+import { useCallHistory } from './activity/history.ts'
 import Icon from './icons.tsx'
 import { navigate } from './location.ts'
 import { callsignItems, filterItems, STATIC_ITEMS, type PaletteItem } from './palette.ts'
@@ -9,7 +8,8 @@ import { callsignItems, filterItems, STATIC_ITEMS, type PaletteItem } from './pa
 /** Command palette (Ctrl/Cmd+K): jump to a section, a settings page or a
  * callsign in the activity. A modal combobox; `onClose` must be stable. */
 export default function Palette({ onClose }: { onClose: () => void }) {
-  const feed = useStatusFeed()
+  // Every callsign the history holds, not only the feed's recent calls.
+  const { calls } = useCallHistory()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const box = useRef<HTMLDivElement>(null)
@@ -18,8 +18,8 @@ export default function Palette({ onClose }: { onClose: () => void }) {
   useModal(box, onClose, input)
 
   const items = useMemo(
-    () => filterItems([...STATIC_ITEMS, ...callsignItems(callsOf(feed.snapshot))], query),
-    [feed.snapshot, query],
+    () => filterItems([...STATIC_ITEMS, ...callsignItems(calls)], query),
+    [calls, query],
   )
   const current = Math.min(active, items.length - 1)
 

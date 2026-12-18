@@ -78,12 +78,14 @@ impl State {
         shutdown: watch::Receiver<bool>,
     ) -> Self {
         let broker = watch::Sender::new(apply::broker_target(&paths));
+        let feed = Arc::new(Feed::default());
+        feed.set_config(apply::station_config(&paths).as_ref());
         Self {
             config_path: paths.config.clone(),
             paths,
             services,
             apply_lock: tokio::sync::Mutex::new(()),
-            feed: Arc::new(Feed::default()),
+            feed,
             broker,
             shutdown,
             #[cfg(test)]
@@ -358,10 +360,11 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
         apply::apply(text, &st.paths, st.services.as_ref())
+            .map(|report| (report, apply::station_config(&st.paths)))
     })
     .await;
     match result {
-        Ok(Ok(report)) => {
+        Ok(Ok((report, station))) => {
             tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
             state.broker.send_if_modified(|t| {
                 let new = apply::broker_target(&state.paths);
@@ -369,6 +372,7 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
                 *t = new;
                 changed
             });
+            state.feed.set_config(station.as_ref());
             for e in &report.restart_errors {
                 tracing::warn!(error = %e, "restart failed");
             }
@@ -833,6 +837,27 @@ mod tests {
         assert_eq!(body["services"][1]["state"], "waiting_for_config");
         assert_eq!(body["services"][2]["state"], "unknown");
         assert!(body["services"][2].get("for_secs").is_none());
+    }
+
+    #[tokio::test]
+    async fn apply_sets_radio_and_modes_in_the_snapshot() {
+        let t = TempLayout::new("station");
+        let state = State::new(t.paths.clone(), Arc::new(Recorder::default()));
+        let feed = Arc::clone(&state.feed);
+        assert_eq!(feed.snapshot().radio, None, "no config yet");
+        let req = Request::put("/api/v1/config")
+            .header(header::CONTENT_TYPE, "application/toml")
+            .body(Body::from(EXAMPLE))
+            .unwrap();
+        let (status, _) = call(router(state), req).await;
+        assert_eq!(status, StatusCode::OK);
+        let s = feed.snapshot();
+        let radio = s.radio.expect("radio from the config");
+        assert_eq!(radio.rx_frequency_hz, 438_800_000);
+        assert_eq!(radio.tx_frequency_hz, 438_800_000);
+        assert!(!radio.duplex);
+        assert!(s.modes["DMR"].enabled);
+        assert!(s.modes["YSF"].enabled);
     }
 
     #[tokio::test]

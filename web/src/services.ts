@@ -1,9 +1,10 @@
 // Run state of the supervised services (`GET /api/v1/services`, #115): is
 // each program running, not only has it sent an MQTT message. Pure mapping
-// plus one polling hook; the Services card shows it.
-import { useEffect, useState } from 'react'
+// plus one polling hook on the shared query cache (query.ts); the Services
+// card shows it.
 import { getServices, type RunState, type ServicesReply } from './api.ts'
 import { age } from './format.ts'
+import { useQuery } from './query.ts'
 import { summaryStatus, type Status } from './status.ts'
 
 export interface ServiceRun {
@@ -70,6 +71,13 @@ export function serviceStatus(
       }
     case 'off':
       return { tone: 'ok', text: 'Off', detail: 'Turned off in your configuration' }
+    case 'waiting_for_network':
+      // wait-for-dns (#143): the gateway can't start until DNS answers.
+      return {
+        tone: 'warn',
+        text: 'Waiting for network',
+        detail: 'Starts when the hotspot can look up reflector servers (DNS)',
+      }
     case 'restarting':
       return { tone: 'pending', text: 'Restarting', detail: 'Starting again in a moment' }
     case 'stopping':
@@ -109,53 +117,26 @@ export const SERVICES_REFRESH_MS = 3_000
  * state it can no longer confirm. */
 export const SERVICES_TIMEOUT_MS = 5_000
 
-/** Poll the run state while the page is visible; refresh on focus. One
- * request at a time: a tick while one is in flight is skipped, not stacked.
- * `[]` until the first answer and after a failed or timed-out one, so a stale
- * "Running" never stays on screen (the card then falls back to the feed). */
+const SERVICES_TIMEOUT_MESSAGE = 'The hotspot did not report its services in time.'
+
+/** The run state as card rows, timed from when the answer came. */
+const fetchRuns = (signal: AbortSignal) =>
+  getServices(signal).then((reply) => serviceRuns(reply, Date.now()))
+
+const NO_RUNS: ServiceRun[] = []
+
+/** Poll the run state while the page is visible; refresh on focus and when
+ * contact comes back (query.ts). One request at a time: a tick while one is
+ * in flight is skipped, not stacked. `[]` until the first answer and after a
+ * failed or timed-out one, so a stale "Running" never stays on screen (the
+ * card then falls back to the feed); not cached once the card is gone, for
+ * the same reason. */
 export function useServiceRuns(): ServiceRun[] {
-  const [runs, setRuns] = useState<ServiceRun[]>([])
-  useEffect(() => {
-    type Request = { ctrl: AbortController; timeout: ReturnType<typeof setTimeout> }
-    let inFlight: Request | undefined
-    const settle = (req: Request, next: ServiceRun[]) => {
-      // Timed out or unmounted meanwhile (unmounting clears `inFlight`).
-      if (inFlight !== req) return
-      clearTimeout(req.timeout)
-      inFlight = undefined
-      setRuns(next)
-    }
-    const load = () => {
-      if (inFlight || document.visibilityState === 'hidden') return
-      const ctrl = new AbortController()
-      const req: Request = {
-        ctrl,
-        // Clears the state even if the request never settles.
-        timeout: setTimeout(() => {
-          settle(req, [])
-          ctrl.abort()
-        }, SERVICES_TIMEOUT_MS),
-      }
-      inFlight = req
-      getServices(ctrl.signal).then(
-        (reply) => settle(req, serviceRuns(reply, Date.now())),
-        () => settle(req, []),
-      )
-    }
-    load()
-    const timer = setInterval(load, SERVICES_REFRESH_MS)
-    window.addEventListener('focus', load)
-    document.addEventListener('visibilitychange', load)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('focus', load)
-      document.removeEventListener('visibilitychange', load)
-      if (inFlight) {
-        clearTimeout(inFlight.timeout)
-        inFlight.ctrl.abort()
-        inFlight = undefined
-      }
-    }
-  }, [])
-  return runs
+  const runs = useQuery('services', fetchRuns, {
+    refetchMs: SERVICES_REFRESH_MS,
+    timeoutMs: SERVICES_TIMEOUT_MS,
+    timeoutMessage: SERVICES_TIMEOUT_MESSAGE,
+    cacheMs: 0,
+  })
+  return runs.state === 'ok' ? runs.data : NO_RUNS
 }

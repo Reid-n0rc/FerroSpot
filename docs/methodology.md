@@ -54,6 +54,7 @@ loop:
    ### Claim
    - **Operator:** @github-handle
    - **Agent:** <agent / harness name, or "human">
+   - **Model:** <model name, or "N/A">
    - **Branch:** `<owner>:<branch-name>`
    - **Plan:** <2–4 bullets describing the approach>
    - **Expected files:** <paths or areas likely touched>
@@ -131,7 +132,7 @@ loop:
 | Golden files | Rendered INI compared to checked-in files; regenerate with `UPDATE_GOLDEN=1 cargo test` and review the diff | `crates/ferrospot-config` |
 | API | Route behaviour (status codes, error shapes) | `crates/ferrospot` |
 | UI | Component tests (vitest + Testing Library) | `web/src` |
-| Shell | Container helpers, the mosquitto run script, `upstream-refs.sh` and `screenshots.sh` argument checks, run in a sandbox with stubbed commands | `scripts/shell-tests.sh` |
+| Shell | Container helpers, the mosquitto run script, `upstream-refs.sh`, and `screenshots.sh` argument and engine handling, run in a sandbox with stubbed commands | `scripts/shell-tests.sh` |
 | Image | Starts, API answers, UI served, services run as non-root, clean stop | `scripts/smoke-test.sh` |
 | Resources | Memory, idle CPU, SD-card writes, a load phase, image and bundle size, headless image (NFR-1) | `scripts/resource-check.sh`, `scripts/size-check.sh`, `scripts/headless-check.sh`; tests in `scripts/resource-tests.sh` |
 | UX (end to end) | Load budgets on a low-end phone, smooth updates, page memory, accessibility, keyboard, key flows, headless operator journey | `web/e2e`, `scripts/ux-test.sh` |
@@ -315,6 +316,12 @@ running it.
 - Refresh them in **every PR that changes the UI**:
   `scripts/screenshots.sh <image>` (build the image first, e.g.
   `podman build -t ferrospot:dev .`). Add new pages to `PAGES` in the script.
+- The script works the same on Linux Docker, rootless Podman and Docker
+  Desktop for Mac: FerroSpot runs in its own network namespace with nothing
+  published on the host, and the Playwright container joins it
+  (`--network container:<name>`). `scripts/shell-tests.sh` tests its
+  argument and engine handling with stub engines; CI also runs the script
+  itself under rootless Podman.
 - They are captured with the example config (`examples/ferrospot.toml`), so
   they show no personal data.
 - The PR diff shows old and new images side by side; feedback goes in the PR or

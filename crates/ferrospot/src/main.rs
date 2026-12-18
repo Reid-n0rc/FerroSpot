@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use anyhow::Context as _;
 use clap::Parser;
+use tokio::signal::unix::{Signal, SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
 mod app;
@@ -99,6 +100,12 @@ async fn main() -> anyhow::Result<()> {
     let listen = listener
         .local_addr()
         .context("reading the listen address")?;
+    // Install the SIGINT/SIGTERM listeners now, before the "ferrospot
+    // starting" line and before serving (#153). `with_graceful_shutdown`
+    // first polls its future once `axum::serve` runs, so listeners created
+    // inside it come too late: a signal in that gap takes the default action
+    // and kills the process instead of shutting it down cleanly.
+    let signals = ShutdownSignals::install().context("installing the SIGINT/SIGTERM handlers")?;
     tracing::info!(listen = %listen, config = %args.config.display(), "ferrospot starting");
 
     if !args.listen.ip().is_loopback() {
@@ -122,25 +129,35 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
     let router = app::router(state).layer(axum::middleware::from_fn_with_state(allow, host::check));
     axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown_signal(shutdown_tx))
+        .with_graceful_shutdown(signals.wait(shutdown_tx))
         .await
         .context("server error")
 }
 
-async fn shutdown_signal(shutdown_tx: tokio::sync::watch::Sender<bool>) {
-    let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    let term = async {
-        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-        {
-            s.recv().await;
-        }
-    };
-    tokio::select! {
-        () = ctrl_c => {},
-        () = term => {},
+/// The SIGINT (Ctrl-C) and SIGTERM (`docker stop`, s6) listeners. Tokio
+/// keeps a signal that arrives after [`ShutdownSignals::install`] for the
+/// next `recv`, so none is lost between installing and waiting.
+struct ShutdownSignals {
+    interrupt: Signal,
+    terminate: Signal,
+}
+
+impl ShutdownSignals {
+    fn install() -> std::io::Result<Self> {
+        Ok(Self {
+            interrupt: signal(SignalKind::interrupt())?,
+            terminate: signal(SignalKind::terminate())?,
+        })
     }
-    tracing::info!("shutting down");
-    let _ = shutdown_tx.send(true);
+
+    /// Resolve on the first SIGINT or SIGTERM, and tell the SSE streams to
+    /// end.
+    async fn wait(mut self, shutdown_tx: tokio::sync::watch::Sender<bool>) {
+        tokio::select! {
+            _ = self.interrupt.recv() => {},
+            _ = self.terminate.recv() => {},
+        }
+        tracing::info!("shutting down");
+        let _ = shutdown_tx.send(true);
+    }
 }
