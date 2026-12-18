@@ -1,8 +1,12 @@
-// Dashboard behaviour added with the tile kit (#34): skeletons while the feed
-// loads and one error boundary per tile. The rest is covered by App.test.tsx.
-import { act, render, screen, within } from '@testing-library/react'
+// Dashboard (docs/ux.md, "Dashboard" and "Small screens: curate, then page"):
+// cards, skeletons and error boundaries, the desktop layout manager, and the
+// curated, paged phone and tablet dashboards.
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
+import { layoutKey, pageKey } from '../dashboard/layout.ts'
+import { deviceClass } from '../deviceClass.ts'
+import type { Call, Snapshot } from '../feed.ts'
 
 class FakeEventSource {
   static last: FakeEventSource | undefined
@@ -21,47 +25,187 @@ class FakeEventSource {
   }
 }
 
+/** Viewport width for `matchMedia` (min-width queries) and reduced motion. */
+const changeListeners = new Set<() => void>()
+let width = 1280
+let reduce = false
+function mockViewport(px: number, reducedMotion = false) {
+  width = px
+  reduce = reducedMotion
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (q: string) => ({
+      matches: q.includes('reduce') ? reduce : width >= Number(/(\d+)px/.exec(q)?.[1]),
+      addEventListener: (_: string, fn: () => void) => changeListeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => changeListeners.delete(fn),
+    }),
+  })
+}
+
+const started = (agoS: number) => new Date(Date.now() - agoS * 1000).toISOString()
+
+const CALLS: Call[] = [
+  { mode: 'DMR', source: 'rf', slot: 2, from: 'N0CALL', from_id: 1234567, to: 'TG 91', started: started(3), ber_pct: 0.4, rssi_dbm: -63, state: 'start' },
+  { mode: 'YSF', source: 'network', from: 'K0DEMO', to: 'DEMO-REFLECTOR', started: started(60), duration_s: 6, ber_pct: 0.1, loss_pct: 0.2, state: 'end' },
+  { mode: 'DMR', source: 'network', slot: 2, from: 'W0SIM', from_id: 3456789, to: 'TG 3100', started: started(120), duration_s: 4, ber_pct: 0, loss_pct: 3.1, state: 'lost' },
+  { mode: 'DMR', source: 'rf', slot: 2, from: 'AB0SIM', to: 'TG 9', started: started(200), duration_s: 5, ber_pct: 6.8, rssi_dbm: -98, state: 'end' },
+]
+
+const SNAP: Snapshot = {
+  connected: true,
+  mode: 'DMR',
+  modem_open: true,
+  ysf_link: 'DEMO-REFLECTOR',
+  services: { 'mmdvm-host': started(1), 'dmr-gateway': started(2) },
+  last_heard: CALLS,
+}
+
 beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource)
   vi.stubGlobal(
     'fetch',
     vi.fn(() => Promise.resolve(new Response('not found', { status: 404 }))),
   )
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  window.localStorage.clear()
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   FakeEventSource.last = undefined
+  // Back to no matchMedia: the desktop layout.
+  delete (window as { matchMedia?: unknown }).matchMedia
+  changeListeners.clear()
 })
 
-const heard = () => screen.getByRole('region', { name: 'Last heard' })
+const activity = () => screen.getByRole('region', { name: 'Activity' })
+const feed = (data: unknown = SNAP) => FakeEventSource.last?.emit('status', data)
 
-describe('Last heard tile', () => {
+describe('device class', () => {
+  it('maps the width to phone, tablet or desktop; desktop without matchMedia', () => {
+    const at = (px: number) => (q: string) => px >= Number(/(\d+)px/.exec(q)?.[1])
+    expect(deviceClass(at(390))).toBe('phone')
+    expect(deviceClass(at(600))).toBe('tablet')
+    expect(deviceClass(at(1023))).toBe('tablet')
+    expect(deviceClass(at(1024))).toBe('desktop')
+    expect(deviceClass(undefined)).toBe('desktop')
+  })
+})
+
+describe('cards (desktop)', () => {
   it('shows a skeleton until the first snapshot, then the calls', () => {
     render(<App />)
-    expect(heard()).toHaveAttribute('aria-busy', 'true')
-    expect(within(heard()).getByText('Loading…')).toBeInTheDocument()
-    FakeEventSource.last?.emit('status', { connected: true, services: {}, last_heard: [] })
-    expect(heard()).not.toHaveAttribute('aria-busy')
-    expect(within(heard()).queryByTestId('skeleton')).toBeNull()
-    expect(within(heard()).getByText('No radio activity yet.')).toBeInTheDocument()
+    expect(activity()).toHaveAttribute('aria-busy', 'true')
+    expect(within(activity()).getByText('Loading…')).toBeInTheDocument()
+    feed({ connected: true, services: {}, last_heard: [] })
+    expect(activity()).not.toHaveAttribute('aria-busy')
+    expect(within(activity()).queryByTestId('skeleton')).toBeNull()
+    expect(within(activity()).getByText('No radio activity yet.')).toBeInTheDocument()
+    expect(within(activity()).getByText('No calls in the last hour')).toBeInTheDocument()
+    expect(screen.getByText('Nobody heard yet. The live caller shows here.')).toBeInTheDocument()
   })
 
   it('says what happens next when the feed fails before any snapshot', () => {
     render(<App />)
     FakeEventSource.last?.emit('error')
-    expect(heard()).not.toHaveAttribute('aria-busy')
-    expect(
-      within(heard()).getByText('Radio activity shows here once the live feed reconnects.'),
-    ).toBeInTheDocument()
+    expect(activity()).not.toHaveAttribute('aria-busy')
+    expect(within(activity()).getByText('Radio activity shows here once the live feed reconnects.')).toBeInTheDocument()
   })
 
   it('keeps the last snapshot on screen when the feed drops later', () => {
     render(<App />)
-    FakeEventSource.last?.emit('status', { connected: true, services: {}, last_heard: [] })
+    feed({ connected: true, services: {}, last_heard: [] })
     FakeEventSource.last?.emit('error')
-    expect(within(heard()).getByText('No radio activity yet.')).toBeInTheDocument()
+    expect(within(activity()).getByText('No radio activity yet.')).toBeInTheDocument()
+  })
+
+  it('lays the cards out in the default order', () => {
+    render(<App />)
+    feed()
+    const titles = [...document.querySelectorAll('.card-slot h2')].map((h) => h.textContent)
+    expect(titles).toEqual(['Now', 'Activity', 'Radio', 'Networks', 'Services', 'System health'])
+  })
+
+  it('shows the live caller large in Now, with on-air time, RSSI and BER', () => {
+    render(<App />)
+    feed()
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('N0CALL')).toBeInTheDocument()
+    expect(within(now).getByText('RX', { exact: false })).toBeInTheDocument()
+    expect(within(now).getByText('On air')).toBeInTheDocument()
+    expect(within(now).getByText('−63 dBm')).toBeInTheDocument()
+    expect(within(now).getByText('0.4 %')).toBeInTheDocument()
+  })
+
+  it('shows the last caller and how long ago when idle', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: CALLS.slice(1) })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('Idle')).toBeInTheDocument()
+    expect(within(now).getByText('K0DEMO')).toBeInTheDocument()
+    expect(within(now).getByTestId('now-last')).toHaveTextContent('1 min ago · 6.0 s')
+  })
+
+  it('filters activity by RF or network and summarises the heartbeat bar', () => {
+    render(<App />)
+    feed()
+    expect(within(activity()).getByTestId('heartbeat')).toHaveTextContent('4 calls in the last hour, 3 DMR, 1 YSF')
+    const rows = () => within(activity()).getAllByRole('listitem')
+    expect(rows()).toHaveLength(4)
+    fireEvent.click(within(activity()).getByRole('button', { name: 'RF' }))
+    expect(within(activity()).getByRole('button', { name: 'RF' })).toHaveAttribute('aria-pressed', 'true')
+    expect(rows()).toHaveLength(2)
+    fireEvent.click(within(activity()).getByRole('button', { name: 'Network' }))
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('K0DEMO'), expect.stringContaining('W0SIM')])
+    feed({ ...SNAP, last_heard: CALLS.slice(3) })
+    expect(within(activity()).getByText('No network calls in the recent list.')).toBeInTheDocument()
+    fireEvent.click(within(activity()).getByRole('button', { name: 'RF' }))
+    feed({ ...SNAP, last_heard: CALLS.slice(1, 3) })
+    expect(within(activity()).getByText('No RF calls in the recent list.')).toBeInTheDocument()
+    expect(within(activity()).getByRole('link', { name: 'Show all' })).toHaveAttribute('href', '/activity')
+  })
+
+  it('opens a call in a detail sheet and closes it with Escape', () => {
+    render(<App />)
+    feed()
+    const row = within(activity()).getByRole('button', { name: /^W0SIM/ })
+    row.focus()
+    fireEvent.click(row)
+    const sheet = screen.getByRole('dialog', { name: 'W0SIM' })
+    expect(within(sheet).getByText('Lost')).toBeInTheDocument()
+    expect(within(sheet).getByText('3.1 %')).toBeInTheDocument()
+    expect(within(sheet).getByText('TX')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(row).toHaveFocus()
+    // An active call's sheet runs its timer; it stays open across snapshots.
+    fireEvent.click(within(activity()).getByRole('button', { name: /^N0CALL/ }))
+    expect(within(screen.getByRole('dialog')).getByText(/^On air/)).toBeInTheDocument()
+    feed({ ...SNAP })
+    expect(screen.getByRole('dialog', { name: 'N0CALL' })).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows radio sparklines, networks and services with drill-downs', () => {
+    render(<App />)
+    feed()
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    expect(within(radio).getByText(/RSSI, recent RF calls: /)).toBeInTheDocument()
+    const nets = screen.getByRole('region', { name: 'Networks' })
+    expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('Gateway reporting')
+    expect(within(nets).getByRole('button', { name: /Change reflector/ })).toBeDisabled()
+    expect(within(nets).getByRole('link', { name: 'Open Networks' })).toHaveAttribute('href', '/networks')
+    const services = screen.getByRole('region', { name: 'Services' })
+    expect(within(services).getByText('2/3 reporting')).toBeInTheDocument()
+    feed({ ...SNAP, services: {} })
+    expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('No report')
+  })
+
+  it('waits in Networks before the first snapshot', () => {
+    render(<App />)
+    expect(within(screen.getByRole('region', { name: 'Networks' })).getByTestId('dmr-link')).toHaveTextContent('Waiting')
   })
 })
 
@@ -70,28 +214,227 @@ describe('per-tile error boundaries', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<App />)
     // `last_heard` should be an array; the feed passes it through unchecked.
-    FakeEventSource.last?.emit('status', {
-      connected: true,
-      mode: 'DMR',
-      services: {},
-      last_heard: 'oops',
-    })
-    const failed = screen.getByTestId('tile-error')
-    expect(failed).toBe(heard())
-    expect(failed).toHaveClass('wide')
+    feed({ connected: true, mode: 'DMR', services: {}, last_heard: 'oops' })
+    const failed = screen.getAllByTestId('tile-error')
+    expect(failed).toEqual([activity()])
     expect(within(screen.getByTestId('mode')).getByText('DMR')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
     expect(screen.getByTestId('system')).toBeInTheDocument()
+    // The status bar copes too.
+    expect(screen.getByTestId('now')).toHaveTextContent('Idle')
   })
 
   it('a failed tile comes back on its own with the next good snapshot', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<App />)
-    const es = FakeEventSource.last
-    es?.emit('status', { connected: true, services: {}, last_heard: 'oops' })
-    expect(screen.getByTestId('tile-error')).toBe(heard())
-    es?.emit('status', { connected: true, services: {}, last_heard: [] })
+    feed({ connected: true, services: {}, last_heard: 'oops' })
+    expect(screen.getByTestId('tile-error')).toBe(activity())
+    feed({ connected: true, services: {}, last_heard: [] })
     expect(screen.queryByTestId('tile-error')).toBeNull()
-    expect(within(heard()).getByText('No radio activity yet.')).toBeInTheDocument()
+    expect(within(activity()).getByText('No radio activity yet.')).toBeInTheDocument()
+  })
+})
+
+describe('desktop layout manager', () => {
+  const titles = () => [...document.querySelectorAll('.card-slot h2')].map((h) => h.textContent)
+  const edit = () => fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+
+  it('moves, hides, restores and resets cards, saving per device', () => {
+    render(<App />)
+    feed()
+    expect(screen.queryByRole('button', { name: 'Move Now down' })).toBeNull()
+    edit()
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Move Now up' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Move System health down' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Move Now down' }))
+    expect(titles().slice(0, 2)).toEqual(['Activity', 'Now'])
+    fireEvent.click(screen.getByRole('button', { name: 'Move Now up' }))
+    expect(titles().slice(0, 2)).toEqual(['Now', 'Activity'])
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
+    expect(titles()).not.toContain('Radio')
+    expect(JSON.parse(window.localStorage.getItem(layoutKey('desktop')) ?? '{}').hidden).toEqual(['radio'])
+    fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
+    expect(titles()).toContain('Radio')
+    fireEvent.click(screen.getByRole('button', { name: 'Move Services up' }))
+    expect(titles()[3]).toBe('Services')
+    fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
+    expect(titles()).toEqual(['Now', 'Activity', 'Radio', 'Networks', 'Services', 'System health'])
+    expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('button', { name: 'Reset layout' })).toBeNull()
+  })
+
+  it('restores a saved layout on load', () => {
+    window.localStorage.setItem(layoutKey('desktop'), JSON.stringify({ order: ['health', 'now'], hidden: ['services'] }))
+    render(<App />)
+    expect(titles()).toEqual(['System health', 'Now', 'Activity', 'Radio', 'Networks'])
+  })
+
+  it('drags a card by its handle with pointer events', () => {
+    render(<App />)
+    feed()
+    edit()
+    const handle = screen.getByRole('button', { name: 'Drag Services' })
+    const target = document.querySelector('[data-card="activity"]') as HTMLElement
+    const at = vi.fn((): Element | null => target)
+    document.elementFromPoint = at
+    // Moving without a drag in progress does nothing.
+    fireEvent.pointerMove(handle, { clientX: 5, clientY: 5 })
+    expect(titles()[4]).toBe('Services')
+    fireEvent.pointerDown(handle, { pointerId: 1 })
+    expect(handle.closest('[data-card]')).toHaveAttribute('data-dragging', 'true')
+    fireEvent.pointerMove(handle, { clientX: 10, clientY: 10 })
+    expect(titles().slice(0, 3)).toEqual(['Now', 'Services', 'Activity'])
+    // Over itself or outside any card: no change.
+    at.mockReturnValue(handle)
+    fireEvent.pointerMove(handle, { clientX: 11, clientY: 11 })
+    at.mockReturnValue(null)
+    fireEvent.pointerMove(handle, { clientX: 12, clientY: 12 })
+    expect(titles().slice(0, 3)).toEqual(['Now', 'Services', 'Activity'])
+    fireEvent.pointerUp(handle)
+    expect(handle.closest('[data-card]')).not.toHaveAttribute('data-dragging')
+    expect(JSON.parse(window.localStorage.getItem(layoutKey('desktop')) ?? '{}').order[1]).toBe('services')
+  })
+})
+
+describe('phone dashboard: curated pages', () => {
+  const tabs = () => screen.getAllByRole('tab')
+
+  it('leaves out Services and System health and pages the rest', () => {
+    mockViewport(390)
+    render(<App />)
+    feed()
+    expect(screen.queryByRole('region', { name: 'Services' })).toBeNull()
+    expect(screen.queryByTestId('system')).toBeNull()
+    expect(screen.getByRole('tablist', { name: 'Dashboard pages' })).toBeInTheDocument()
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual([
+      'Page 1 of 3: Now',
+      'Page 2 of 3: Activity',
+      'Page 3 of 3: Radio & Networks',
+    ])
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true')
+    // The Now page carries the combined health line; compact cards drop extras.
+    expect(screen.getByTestId('health-line')).toHaveTextContent('Healthy')
+    expect(within(activity()).queryByRole('group', { name: 'Source' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Change reflector/ })).toBeNull()
+    expect(screen.queryByText(/RSSI, recent RF calls/)).toBeNull()
+    // Only the shown page is interactive.
+    const panels = screen.getAllByRole('tabpanel', { hidden: true })
+    expect(panels[0]).not.toHaveAttribute('inert')
+    expect(panels[1]).toHaveAttribute('inert')
+  })
+
+  it('lists at most six calls on the Activity page', () => {
+    mockViewport(390)
+    render(<App />)
+    const many = Array.from({ length: 10 }, (_, i) => ({ ...CALLS[1], from: `K${i}DEMO`, started: started(30 + i) }))
+    feed({ ...SNAP, last_heard: many })
+    expect(within(activity()).getAllByRole('listitem')).toHaveLength(6)
+  })
+
+  it('moves between pages with the buttons, the dots and the arrow keys, and remembers the page', () => {
+    mockViewport(390)
+    const scrollTo = vi.fn()
+    HTMLElement.prototype.scrollTo = scrollTo
+    const { unmount } = render(<App />)
+    feed()
+    const next = screen.getByRole('button', { name: 'Next page' })
+    const prev = screen.getByRole('button', { name: 'Previous page' })
+    expect(prev).toBeDisabled()
+    fireEvent.click(next)
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' })
+    expect(window.localStorage.getItem(pageKey('phone'))).toBe('1')
+    fireEvent.keyDown(tabs()[1], { key: 'ArrowRight' })
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs()[2]).toHaveFocus()
+    expect(next).toBeDisabled()
+    fireEvent.keyDown(tabs()[2], { key: 'ArrowRight' })
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(tabs()[2], { key: 'ArrowLeft' })
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(tabs()[1], { key: 'Enter' })
+    fireEvent.click(tabs()[2])
+    unmount()
+    render(<App />)
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(prev.isConnected ? prev : screen.getByRole('button', { name: 'Previous page' }))
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('snaps instantly when the user asks for reduced motion', () => {
+    mockViewport(390, true)
+    const scrollTo = vi.fn()
+    HTMLElement.prototype.scrollTo = scrollTo
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'auto' })
+  })
+
+  it('follows a swipe (the snap container scrolling)', () => {
+    mockViewport(390)
+    render(<App />)
+    const track = screen.getByTestId('pager')
+    // jsdom has no layout: an unmeasured track is ignored.
+    fireEvent.scroll(track)
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true')
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 360 })
+    track.scrollLeft = 720
+    fireEvent.scroll(track)
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+    fireEvent.scroll(track)
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('edits the phone layout: between pages, within a page, hide and show, saved apart from desktop', () => {
+    mockViewport(390)
+    render(<App />)
+    feed()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+    expect(screen.queryByRole('button', { name: /^Drag/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Move Now to the previous page' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Move Networks up' }))
+    expect(JSON.parse(window.localStorage.getItem(layoutKey('phone')) ?? '{}').pages[2]).toEqual(['networks', 'radio'])
+    fireEvent.click(screen.getByRole('button', { name: 'Move Networks down' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move Now to the next page' }))
+    expect(tabs().map((t) => t.getAttribute('aria-label'))[1]).toBe('Page 2 of 3: Now')
+    fireEvent.click(screen.getByRole('button', { name: 'Move Radio to the previous page' }))
+    expect(tabs()).toHaveLength(4)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Activity' }))
+    expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show Activity' }))
+    expect(screen.getByRole('region', { name: 'Activity' })).toBeInTheDocument()
+    expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
+    expect(tabs()).toHaveLength(3)
+    expect(window.localStorage.getItem(layoutKey('phone'))).toBeNull()
+  })
+})
+
+describe('tablet dashboard', () => {
+  it('pages two cards side by side and keeps Services and System health', () => {
+    mockViewport(800)
+    render(<App />)
+    feed()
+    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual([
+      'Page 1 of 3: Now & Activity',
+      'Page 2 of 3: Radio & Networks',
+      'Page 3 of 3: Services & System health',
+    ])
+    expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
+    // Tablet Now is the full card (no health line).
+    expect(screen.queryByTestId('health-line')).toBeNull()
+  })
+
+  it('switches layout when the viewport crosses a breakpoint', () => {
+    mockViewport(800)
+    render(<App />)
+    expect(screen.getByRole('tablist')).toBeInTheDocument()
+    act(() => {
+      width = 1280
+      changeListeners.forEach((fn) => fn())
+    })
+    expect(screen.queryByRole('tablist')).toBeNull()
   })
 })
