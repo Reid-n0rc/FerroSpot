@@ -394,3 +394,12 @@ async fn run_keeps_retrying_an_unreachable_broker_until_the_target_changes() {
         .unwrap();
     assert!(!feed.snapshot().connected);
 }
+
+/// Change the snapshot's mode the way an MQTT message would, announcing the
+/// change to SSE subscribers (#104: tests of the status stream in `app`).
+pub(crate) fn set_mode(feed: &Feed, mode: &str) {
+    feed.update(|s| {
+        s.mode = Some(mode.to_owned());
+        true
+    });
+}
