@@ -147,9 +147,12 @@ are recorded in [decision 24](docs/decisions.md) (Optional HTTPS).
   on the host): the path must stay inside it after symlinks are followed, and
   must be a regular file of at most 1 MB. Any problem with such a file shows
   as one message, "FerroSpot can't use this … file"; the log says what is
-  wrong. The ACME client won't connect to a loopback, private, CGNAT,
-  link-local, site-local or unique-local address, or an IPv6 address that
-  embeds one (IPv4-mapped, NAT64, 6to4). It resolves the server's name once,
+  wrong. The ACME client connects only to public (global unicast)
+  addresses: no loopback, private, CGNAT, link-local, documentation,
+  benchmarking, multicast or other special-purpose address, and no IPv6
+  outside `2000::/3`, nor Teredo, 6to4 or documentation blocks inside it. An
+  IPv6 address that carries an IPv4 one (IPv4-mapped, NAT64) is judged by
+  that IPv4 address. It resolves the server's name once,
   refuses it if any address is one of those, and connects only to the
   addresses it checked, so a DNS answer that changes in between (DNS
   rebinding) can't get around it. This applies to every URL the ACME server

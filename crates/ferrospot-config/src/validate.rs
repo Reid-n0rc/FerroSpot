@@ -189,52 +189,61 @@ pub fn private_directory_allowed() -> bool {
         .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
 }
 
-/// Whether the ACME client must not connect to `ip` without the operator's
-/// opt-in: loopback, unspecified, private, CGNAT, link-local, broadcast,
-/// multicast and reserved IPv4; IPv6 loopback, unspecified, ULA, link-local,
-/// site-local and multicast; and IPv6 forms that embed a forbidden IPv4
-/// address (IPv4-mapped, IPv4-compatible, NAT64 `64:ff9b::/96`, 6to4
-/// `2002::/16`).
+/// Whether `ip` is a global unicast address the ACME client may connect to
+/// without the operator's opt-in. An allowlist: IPv4 outside every IANA
+/// special-purpose block, IPv6 inside `2000::/3` minus its special blocks.
+/// IPv6 forms that carry an IPv4 address (IPv4-mapped, IPv4-compatible,
+/// IPv4-translated, NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`) count as
+/// that IPv4 address.
 #[must_use]
-pub fn is_forbidden_ip(ip: std::net::IpAddr) -> bool {
+pub fn is_public(ip: std::net::IpAddr) -> bool {
     match ip {
-        std::net::IpAddr::V4(v4) => is_forbidden_v4(v4),
+        std::net::IpAddr::V4(v4) => is_public_v4(v4),
         std::net::IpAddr::V6(v6) => {
             let seg = v6.segments();
             let low32 = std::net::Ipv4Addr::from((u32::from(seg[6]) << 16) | u32::from(seg[7]));
-            // IPv4-mapped ::ffff:a.b.c.d, IPv4-compatible ::a.b.c.d, NAT64 64:ff9b::/96.
-            let mapped_or_compat = seg[..5] == [0; 5] && (seg[5] == 0xffff || seg[5] == 0);
-            let nat64 = seg[..6] == [0x64, 0xff9b, 0, 0, 0, 0];
-            let embedded = if mapped_or_compat || nat64 {
-                Some(low32)
-            } else if seg[0] == 0x2002 {
-                Some(std::net::Ipv4Addr::from(
-                    (u32::from(seg[1]) << 16) | u32::from(seg[2]),
-                )) // 6to4 2002:aabb:ccdd::/48
-            } else {
-                None
-            };
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || (seg[0] & 0xfe00) == 0xfc00 // unique local fc00::/7
-                || (seg[0] & 0xffc0) == 0xfe80 // link-local fe80::/10
-                || (seg[0] & 0xffc0) == 0xfec0 // site-local fec0::/10
-                || embedded.is_some_and(is_forbidden_v4)
+            // ::ffff:0:0/96 (IPv4-mapped), ::/96 (IPv4-compatible, also :: and
+            // ::1), ::ffff:0:0:0/96 (IPv4-translated), 64:ff9b::/96 (NAT64).
+            let carries_v4 = matches!(
+                seg[..6],
+                [0, 0, 0, 0, 0, 0 | 0xffff] | [0, 0, 0, 0, 0xffff, 0] | [0x64, 0xff9b, 0, 0, 0, 0]
+            ) || seg[..3] == [0x64, 0xff9b, 1]; // 64:ff9b:1::/48, local-use NAT64
+            if carries_v4 {
+                return is_public_v4(low32);
+            }
+            let in_range = |prefix: u128, len: u32| (u128::from(v6) ^ prefix) >> (128 - len) == 0;
+            in_range(0x2000 << 112, 3)
+                && !in_range(0x2001_0db8 << 96, 32) // documentation
+                && !in_range(0x2001 << 112, 23) // IETF protocol assignments, incl. Teredo
+                && !in_range(0x2002 << 112, 16) // 6to4
+                && !in_range(0x3fff << 112, 20) // documentation
         }
     }
 }
 
-fn is_forbidden_v4(ip: std::net::Ipv4Addr) -> bool {
-    let [a, b, ..] = ip.octets();
-    a == 0 // "this network" 0.0.0.0/8
-        || ip.is_loopback()
-        || ip.is_private()
-        || ip.is_link_local()
-        || ip.is_broadcast()
-        || ip.is_multicast()
-        || a >= 240 // reserved 240.0.0.0/4
-        || (a == 100 && (b & 0xc0) == 64) // CGNAT 100.64.0.0/10
+fn is_public_v4(ip: std::net::Ipv4Addr) -> bool {
+    const SPECIAL: [(u32, u32); 16] = [
+        (0x0000_0000, 8),  // 0.0.0.0/8 "this network"
+        (0x0a00_0000, 8),  // 10.0.0.0/8 private
+        (0x6440_0000, 10), // 100.64.0.0/10 CGNAT
+        (0x7f00_0000, 8),  // 127.0.0.0/8 loopback
+        (0xa9fe_0000, 16), // 169.254.0.0/16 link-local
+        (0xac10_0000, 12), // 172.16.0.0/12 private
+        (0xc000_0000, 24), // 192.0.0.0/24 IETF protocol assignments
+        (0xc000_0200, 24), // 192.0.2.0/24 TEST-NET-1
+        (0xc058_6300, 24), // 192.88.99.0/24 6to4 relay anycast
+        (0xc0a8_0000, 16), // 192.168.0.0/16 private
+        (0xc612_0000, 15), // 198.18.0.0/15 benchmarking
+        (0xc633_6400, 24), // 198.51.100.0/24 TEST-NET-2
+        (0xcb00_7100, 24), // 203.0.113.0/24 TEST-NET-3
+        (0xe000_0000, 4),  // 224.0.0.0/4 multicast
+        (0xf000_0000, 4),  // 240.0.0.0/4 reserved (includes 255.255.255.255)
+        (0xffff_ffff, 32), // 255.255.255.255 broadcast
+    ];
+    let ip = u32::from(ip);
+    !SPECIAL
+        .iter()
+        .any(|&(net, len)| (ip ^ net) >> (32 - len) == 0)
 }
 
 /// [`validate_https`], with the private-directory opt-in given explicitly.
@@ -327,7 +336,7 @@ fn directory_url_problem(url: &str, allow_private: bool) -> Option<&'static str>
 }
 
 /// A fast early check: whether a URL authority's host is `localhost` or a
-/// forbidden IP literal ([`is_forbidden_ip`]). Host names are not resolved
+/// non-public IP literal ([`is_public`]). Host names are not resolved
 /// here; the ACME client checks every resolved address when it connects,
 /// which is the check that counts (it also covers DNS rebinding).
 fn is_private_host(authority: &str) -> bool {
@@ -340,7 +349,8 @@ fn is_private_host(authority: &str) -> bool {
     if host == "localhost" || host.ends_with(".localhost") {
         return true;
     }
-    host.parse::<std::net::IpAddr>().is_ok_and(is_forbidden_ip)
+    host.parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| !is_public(ip))
 }
 
 fn validate_acme(acme: &Acme, allow_private_directory: bool, errors: &mut Vec<ValidationError>) {
@@ -1805,61 +1815,72 @@ mod directory_url_tests {
 }
 
 #[cfg(test)]
-mod forbidden_ip_tests {
-    use super::is_forbidden_ip;
+mod public_ip_tests {
+    use super::is_public;
+
+    /// One address just inside and one just outside each blocked range.
+    const TABLE: &[(&str, &str)] = &[
+        ("0.255.255.255", "1.0.0.0"),
+        ("10.255.255.255", "11.0.0.0"),
+        ("100.64.0.0", "100.63.255.255"),
+        ("100.127.255.255", "100.128.0.0"),
+        ("127.0.0.1", "128.0.0.0"),
+        ("169.254.255.255", "169.255.0.0"),
+        ("172.16.0.0", "172.15.255.255"),
+        ("172.31.255.255", "172.32.0.0"),
+        ("192.0.0.255", "192.0.1.0"),
+        ("192.0.2.0", "192.0.3.0"),
+        ("192.88.99.1", "192.88.98.255"),
+        ("192.168.255.255", "192.169.0.0"),
+        ("198.18.0.0", "198.17.255.255"),
+        ("198.19.255.255", "198.20.0.0"),
+        ("198.51.100.255", "198.51.101.0"),
+        ("203.0.113.0", "203.0.112.255"),
+        ("224.0.0.0", "223.255.255.255"),
+        ("239.255.255.255", "8.8.8.8"),
+        ("240.0.0.0", "223.255.255.254"),
+        ("255.255.255.255", "1.1.1.1"),
+        // IPv6: only 2000::/3, minus its special blocks.
+        ("1fff:ffff::1", "2000::1"),
+        ("4000::", "3ffe:ffff::1"),
+        ("::", "2606:4700::1111"),
+        ("::1", "2a00:1450::1"),
+        ("fc00::1", "2001:4860:4860::8888"),
+        ("fe80::1", "2001:200::1"),
+        ("fec0::1", "2003::1"),
+        ("ff02::1", "2400:cb00::1"),
+        ("2001:db8::1", "2001:db9::1"),
+        ("2001:db8:ffff::1", "2001:db7:ffff::1"),
+        ("2001::1", "2001:200::"),
+        ("2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001:200::1"), // Teredo
+        ("2001:1ff:ffff::1", "2001:200::1"),
+        ("2002:808:808::1", "2003::"),
+        ("3fff::1", "3ffe:ffff:ffff::1"),
+        ("3fff:0fff::1", "3fff:1000::1"),
+        // IPv4 carried in IPv6: the IPv4 rule applies.
+        ("::ffff:127.0.0.1", "::ffff:8.8.8.8"),
+        ("::ffff:10.0.0.1", "::ffff:1.1.1.1"),
+        ("::127.0.0.1", "::8.8.8.8"),
+        ("::ffff:0:192.168.1.1", "::ffff:0:8.8.8.8"),
+        ("64:ff9b::7f00:1", "64:ff9b::808:808"),
+        ("64:ff9b::a9fe:a9fe", "64:ff9b::101:101"),
+        ("64:ff9b:1::c0a8:101", "64:ff9b:1::808:808"),
+        ("64:ff9b:1:ffff::a00:1", "64:ff9b:1:ffff::808:808"),
+    ];
 
     #[test]
-    fn every_forbidden_range_is_refused() {
-        for bad in [
-            "0.0.0.0",
-            "0.1.2.3",
-            "127.0.0.1",
-            "127.255.0.1",
-            "10.0.0.1",
-            "172.16.0.1",
-            "172.31.255.255",
-            "192.168.0.1",
-            "169.254.169.254",
-            "100.64.0.1",
-            "100.127.255.255",
-            "255.255.255.255",
-            "224.0.0.1",
-            "240.0.0.1",
-            "::",
-            "::1",
-            "fc00::1",
-            "fd12:3456::1",
-            "fe80::1",
-            "febf::1",
-            "fec0::1",
-            "feff::1",
-            "ff02::1",
-            "::ffff:127.0.0.1",
-            "::ffff:10.0.0.1",
-            "::127.0.0.1",
-            "::192.168.1.1",
-            "64:ff9b::7f00:1",
-            "64:ff9b::a9fe:a9fe",
-            "2002:7f00:1::",
-            "2002:c0a8:101::1",
-        ] {
-            assert!(is_forbidden_ip(bad.parse().unwrap()), "{bad}");
+    fn only_global_unicast_is_public() {
+        for (inside, outside) in TABLE {
+            assert!(
+                !is_public(inside.parse().unwrap()),
+                "{inside} must be refused"
+            );
+            assert!(
+                is_public(outside.parse().unwrap()),
+                "{outside} must be allowed"
+            );
         }
-        for ok in [
-            "8.8.8.8",
-            "1.1.1.1",
-            "100.63.255.255",
-            "100.128.0.1",
-            "172.32.0.1",
-            "192.169.0.1",
-            "2001:4860:4860::8888",
-            "2606:4700::1111",
-            "::ffff:8.8.8.8",
-            "64:ff9b::808:808",
-            "2002:808:808::1",
-            "fbff::1",
-        ] {
-            assert!(!is_forbidden_ip(ok.parse().unwrap()), "{ok}");
-        }
+        // NAT64 outside both prefixes is not 2000::/3, so not public.
+        assert!(!is_public("64:ff9b:2::808:808".parse().unwrap()));
     }
 }

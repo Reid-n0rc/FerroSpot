@@ -153,7 +153,7 @@ impl HttpClient for Client {
 }
 
 /// Resolve `host` once and return its addresses, refusing them all if any
-/// is forbidden ([`ferrospot_config::is_forbidden_ip`]) without the
+/// is not public ([`ferrospot_config::is_public`]) without the
 /// operator's opt-in. The caller connects only to these addresses (no
 /// second lookup), so a DNS answer that changes between the check and the
 /// connection (DNS rebinding) can't reach a private address. The TLS name
@@ -172,10 +172,7 @@ where
     if addrs.is_empty() {
         return Err(std::io::Error::other(format!("{host} has no address")));
     }
-    if !allow_private
-        && let Some(bad) = addrs
-            .iter()
-            .find(|a| ferrospot_config::is_forbidden_ip(a.ip()))
+    if !allow_private && let Some(bad) = addrs.iter().find(|a| !ferrospot_config::is_public(a.ip()))
     {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
