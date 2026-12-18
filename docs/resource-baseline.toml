@@ -1,0 +1,19 @@
+# Size ratchet baseline (NFR-1), checked by scripts/size-check.sh. A PR whose
+# image or web bundle grows more than size_max_growth_percent over these
+# numbers fails until it updates this file, and its description says why.
+# Shrinking is always fine; lower the numbers when it happens so the ratchet
+# keeps its grip.
+#
+# Measured without the DVRef host-file snapshot (CI's resource job doesn't
+# bundle it). Image: `docker save | gzip -6` of the image built for that
+# architecture. Web: sum of `gzip -9` sizes of the files in web/dist.
+
+size_max_growth_percent = 10
+
+# Measured by the Resources workflow on main at 429da1d plus this check's own
+# PR (#114), 2026-12-17. A local arm64 build on Docker Desktop measured
+# image_gzip_bytes_arm64 = 47647715 (0.3% less) and web_gzip_bytes = 73908.
+image_gzip_bytes_amd64 = 46929003
+image_gzip_bytes_arm64 = 47814394
+image_gzip_bytes_armv7 = 41882710
+web_gzip_bytes = 73897

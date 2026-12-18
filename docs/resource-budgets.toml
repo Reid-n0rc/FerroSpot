@@ -1,0 +1,53 @@
+# FerroSpot resource budgets (NFR-1), checked by scripts/resource-check.sh.
+#
+# Decision 22 (#93, option 3). Change these only with the maintainer's
+# agreement, recorded in docs/decisions.md; the CPU proxy is provisional until
+# #7 measures a real board. Floor board: Raspberry Pi Zero 2 W
+# (512 MiB RAM shared with the OS, 4x Cortex-A53 at 1 GHz, SD card); anything
+# that fits it fits a Pi 3B+.
+#
+# Every number is measured in CI on GitHub's arm64 runners and is untested on a
+# Pi (NFR-10) until the hardware tests (#7) repeat it on a real board.
+#
+# Format: one `key = value` per line, no tables (the scripts read it with awk).
+# "none" means measured and printed, but not enforced.
+
+# Container limits the check runs under, mimicking the board's share of RAM
+# (compose.example.yaml's mem_limit) and one core. No swap.
+limit_memory = "256m"
+limit_cpus = "1"
+limit_pids = 256
+
+# Memory, whole container (cgroup memory.current, highest sample while the
+# simulator drives DMR and YSF traffic).
+memory_steady_mib = 128
+# Memory, whole container, highest point of the run including the load phase
+# (cgroup memory.peak).
+memory_peak_mib = 192
+# Memory, the ferrospot process (VmRSS in /proc/<pid>/status), highest sample.
+ferrospot_rss_mib = 40
+
+# Idle CPU (simulator stopped), whole container, percent of one core over the
+# idle window. 1% of a runner core stands in for 5% of a Zero 2 W core: an A53
+# at 1 GHz is roughly 4-6x slower than a CI core.
+idle_cpu_percent = 1.0
+# CPU with simulated traffic. Includes ferrospot-sim itself, which a real
+# hotspot doesn't run, so it is printed but not enforced.
+steady_cpu_percent = "none"
+
+# SD-card writes: bytes written to /data and /config, extrapolated to 10
+# minutes of steady traffic.
+writes_per_10min_kib = 1024
+
+# Load phase: concurrent SSE clients on /api/v1/status/stream, and the size of
+# the padded config PUT. The run must stay under memory_peak_mib.
+load_sse_clients = 32
+load_put_kib = 128
+
+# Soak run (nightly): memory.current may grow at most this much between the
+# first and the last quarter of the run (leak detection).
+soak_growth_mib = 8
+
+# Phase lengths in seconds (the soak run overrides steady_seconds).
+idle_seconds = 60
+steady_seconds = 120

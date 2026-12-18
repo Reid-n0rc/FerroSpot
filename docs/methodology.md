@@ -130,8 +130,78 @@ loop:
 | API | Route behaviour (status codes, error shapes) | `crates/ferrospot` |
 | UI | Component tests (vitest + Testing Library) | `web/src` |
 | Image | Starts, API answers, UI served, services run as non-root, clean stop | `scripts/smoke-test.sh` |
+| Resources | Memory, idle CPU, SD-card writes, a load phase, image and bundle size, headless image (NFR-1) | `scripts/resource-check.sh`, `scripts/size-check.sh`, `scripts/headless-check.sh`; tests in `scripts/resource-tests.sh` |
 | Simulation | MQTT replay, fake modem, audio; real-hardware captures as fixtures *(planned, decision 8)* | — |
 | Hardware | Manual runs on the target board; results recorded in the issue. Untested hardware is labelled "untested". | — |
+
+## Resource budgets and the headless image
+
+FerroSpot must run smoothly on its floor board, a Raspberry Pi Zero 2 W
+(512 MiB RAM shared with the OS, four Cortex-A53 cores at 1 GHz, an SD card),
+and so on anything bigger, such as a Pi 3B+ ([NFR-1](requirements.md)). The
+budgets are in [`resource-budgets.toml`](resource-budgets.toml) (decision 22);
+CI enforces them, and numbers from Docker Desktop are informational only. The
+CPU proxy is provisional until #7 measures a real Zero 2 W. The `Resources` workflow
+(`.github/workflows/resources.yml`) checks them on every PR that touches the
+image.
+
+> **Measured in CI, untested on a Pi** (NFR-10). The numbers come from
+> GitHub's native arm64 runners or a workstation. Memory there is close to a
+> Pi's; CPU is not (see below). The hardware tests (#7) repeat the
+> measurement on a real Zero 2 W and a 3B+.
+
+Run it locally on a built image (an arm64 machine, such as an Apple silicon
+Mac with Docker Desktop, gives meaningful memory numbers):
+
+```sh
+docker build -t ferrospot:res .
+scripts/headless-check.sh image ferrospot:res
+scripts/resource-check.sh ferrospot:res
+SOAK=1 SOAK_SECONDS=1800 scripts/resource-check.sh ferrospot:res   # leak check
+scripts/size-check.sh image ferrospot:res arm64 >sizes.toml
+scripts/size-check.sh compare sizes.toml
+scripts/resource-tests.sh   # tests for the checks themselves, no container
+```
+
+`resource-check.sh` runs the image hardened like `compose.example.yaml`, with
+the simulator (null modem, simulated DMR and YSF traffic) and the board's
+limits from the budget file (`--memory 256m`, no swap, `--cpus 1`,
+`--pids-limit 256`). HTTP clients run in a separate `curl` container so they
+aren't measured. It prints a table and fails naming each budget exceeded.
+
+| Measure | What it means |
+|---|---|
+| Memory, steady | Highest cgroup `memory.current` of the whole container while traffic runs. It includes page cache the kernel can reclaim, so it errs high. |
+| Memory, peak | cgroup `memory.peak` over the whole run, including the load phase. Must stay below the limit with room to spare, or the kernel kills a service. |
+| ferrospot RSS | `VmRSS` of the `ferrospot` process, highest sample. |
+| Idle CPU | CPU time of the whole container over 60 s with the simulator stopped. A CI core is roughly 4-6x faster than an A53 at 1 GHz, so 1% of a CI core stands in for 5% of a Zero 2 W core. |
+| Steady CPU | The same with traffic. It includes `ferrospot-sim`, which a real hotspot doesn't run, so it is printed but not enforced. |
+| Writes | Bytes of files written to `/data` and `/config` during the steady phase, extrapolated to 10 minutes. SD cards wear out with writes; a hotspot at rest should write almost nothing. The `io.stat` row is the kernel's count of block writes for the whole container, for comparison. |
+| Load | 32 SSE clients on `/api/v1/status/stream`, a config apply that restarts MMDVM-Host and DMRGateway, and a 128 KiB config `PUT`. Every client must get a stream, the services must come back, and memory must stay under the peak budget. |
+| Processes with a terminal | Nothing in the running container may have a controlling terminal or hold a TTY or the console open. |
+| Soak | Nightly, 30 minutes of traffic with two SSE clients attached. The mean memory of the last quarter may exceed the first quarter's (after a 2-minute warm-up) by at most `soak_growth_mib`. |
+
+`scripts/smoke-test.sh` takes `FSP_RUN_OPTS`, so CI also runs the smoke flows
+under the same limits.
+
+**Size ratchet.** `size-check.sh` measures the image per architecture
+(`docker save | gzip`; amd64 and arm64 native, armv7 built under QEMU but
+never run, since that would measure QEMU) and the gzip size of `web/dist`, and
+compares them with [`resource-baseline.toml`](resource-baseline.toml). Growth
+over 10% fails unless the same PR raises the baseline and says why. When a
+size shrinks, lower the baseline so the ratchet keeps its grip.
+
+**Headless.** The Pi runs without a display, keyboard or browser; the web UI is
+used from another device, so no budget counts a browser. `headless-check.sh`
+fails if the image's package database or file tree holds a display or GUI
+stack (X11, Wayland, GTK/Qt, a browser, framebuffer or KMS userland, fonts,
+ALSA, PulseAudio or PipeWire), or if an s6 service or helper script needs a
+terminal (a getty, `stty`, `/dev/tty` or `/dev/console`, a `read` from stdin,
+`[ -t 0 ]`, `-it`). A justified exception, such as a future audio mode, goes
+in [`container/headless-allowlist.txt`](../container/headless-allowlist.txt)
+with its reason; a script line that must stay ends with
+`# headless: ok <reason>`. The requirement is NFR-1's headless clause
+(decision 22).
 
 ## UI screenshots for review
 

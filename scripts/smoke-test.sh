@@ -3,6 +3,8 @@
 # under s6 as non-root, and stops it cleanly.
 # Usage: scripts/smoke-test.sh <image> [port]
 # Env: ENGINE=docker|podman (default: docker if present, else podman)
+#      FSP_RUN_OPTS: extra `run` options, e.g. the floor board's limits:
+#      "--memory 256m --memory-swap 256m --cpus 1 --pids-limit 256"
 set -eu
 
 image=$1
@@ -16,6 +18,11 @@ case $engine in
 *podman*) run_owner=U ;;
 *) run_owner=uid=1000,gid=1000 ;;
 esac
+
+run_c() {
+	# shellcheck disable=SC2086 # FSP_RUN_OPTS holds several options
+	"$engine" run ${FSP_RUN_OPTS:-} "$@"
+}
 
 cleanup() { "$engine" rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
@@ -39,7 +46,7 @@ fail() {
 # Host networking, as in production, on non-default ports so a broker or API
 # already running on the test machine can't collide with the container's.
 # Hardened like compose.example.yaml: read-only root, no capabilities.
-"$engine" run -d --name "$name" --network host \
+run_c -d --name "$name" --network host \
 	--cap-drop=ALL \
 	--security-opt=no-new-privileges:true \
 	--read-only \
@@ -99,7 +106,7 @@ echo "ok: clean stop"
 
 # Compose files written before the read-only root existed must still start.
 "$engine" rm -f "$name" >/dev/null 2>&1 || true
-"$engine" run -d --name "$name" --network host \
+run_c -d --name "$name" --network host \
 	--cap-drop=ALL --security-opt=no-new-privileges:true \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
 	"$image" >/dev/null
@@ -116,7 +123,7 @@ echo "ok: starts without the read-only and tmpfs options"
 # the live status API through the embedded broker and the feed. This run has no
 # hardening options, so it also checks that a plain `run` of the image starts.
 "$engine" rm -f "$name" >/dev/null 2>&1 || true
-"$engine" run -d --name "$name" --network host \
+run_c -d --name "$name" --network host \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
 	-e FSP_SIMULATOR=1 -e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml \
 	"$image" >/dev/null
