@@ -1,8 +1,9 @@
 // The demo transport (decision 21): fake API responses, the fake status
 // stream, and what installDemo changes in the page.
+import { waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STREAM_URL } from '../feed.ts'
-import { DEMO_MARKER, DemoEventSource, demoResponse, installDemo } from './install.ts'
+import { DEMO_MARKER, DemoEventSource, demoResponse, installDemo, markTitle } from './install.ts'
 
 describe('demoResponse', () => {
   it('answers the read endpoints the UI uses', async () => {
@@ -58,6 +59,16 @@ describe('DemoEventSource', () => {
     expect(es.readyState).toBe(es.CLOSED)
     vi.advanceTimersByTime(60_000)
     expect(seen.length).toBe(count)
+  })
+
+  it('ticks every second while open', () => {
+    const es = new DemoEventSource('/api/v1/status/stream')
+    const tick = vi.spyOn(es as unknown as { tick: () => void }, 'tick')
+    vi.advanceTimersByTime(150)
+    expect(tick).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(3000)
+    expect(tick).toHaveBeenCalledTimes(4)
+    es.close()
   })
 
   it('never opens when closed before the first tick', () => {
@@ -146,5 +157,16 @@ describe('installDemo', () => {
     expect(banner?.getAttribute('role')).toBe('note')
     expect(banner?.textContent).toMatch(/simulated data/)
     expect(banner?.querySelector('a')?.href).toBe('https://github.com/gx1400/FerroSpot')
+  })
+
+  it('keeps the demo mark when the app changes the title later', async () => {
+    document.title = 'Configuration · FerroSpot'
+    await waitFor(() => expect(document.title).toBe('Configuration · FerroSpot (demo)'))
+  })
+
+  it('marks the title only once', () => {
+    markTitle()
+    markTitle()
+    expect(document.title).toBe('FerroSpot (demo)')
   })
 })

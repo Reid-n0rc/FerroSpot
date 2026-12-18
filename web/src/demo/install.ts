@@ -136,6 +136,22 @@ export function installDemo() {
     },
   })
 
-  document.title = `${document.title} (demo)`
+  // The app shell sets the title on every navigation (App.tsx), after this
+  // runs, so mark it again whenever it changes.
+  markTitle()
+  new MutationObserver(markTitle).observe(document.head, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+  })
   showBanner()
+}
+
+const TITLE_SUFFIX = ' (demo)'
+
+/** Ends the tab title with "(demo)", once. */
+export function markTitle(): void {
+  if (!document.title.endsWith(TITLE_SUFFIX)) {
+    document.title = `${document.title}${TITLE_SUFFIX}`
+  }
 }
