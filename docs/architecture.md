@@ -103,6 +103,17 @@ for the later lines of a multi-line string) and in the `Debug` output of a
 network. The rendered DMRGateway INI and `GET /api/v1/config` keep the real
 value.
 
+Length of `options` (#136). The G4KLX programs copy `options` into fixed
+buffers without checking its length, so validation caps it at what fits.
+DMRGateway sends a network's options at login from a 300-byte buffer after
+an 8-byte header and with a closing NUL (`CDMRNetwork::writeOptions`), so
+`dmr.networks[].options` is at most 291 bytes. The limit counts bytes, as the
+copy does, so a letter with an accent takes 2 of them; the JSON Schema has no
+`maxLength` for it (that would count characters) and states the byte rule in
+its description. YSFGateway sends 36 bytes of options to a YSF reflector and
+copies the whole string into a 50-byte buffer at offset 12 for an FCS room
+(`CFCSNetwork::writeOptions`), so `ysf.options` is at most 36 bytes.
+
 HTTP hardening: every response carries `X-Frame-Options: DENY`,
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a strict
 `Content-Security-Policy` (`default-src 'self'`, `frame-ancestors 'none'`).

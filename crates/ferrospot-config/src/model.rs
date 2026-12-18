@@ -200,7 +200,9 @@ pub struct DmrNetwork {
     #[serde(default)]
     pub id: Option<u32>,
     /// Network options string (e.g. TGIF/BrandMeister static talkgroups), 1 to
-    /// 300 bytes.
+    /// 291 bytes (`DMRGateway` sends it from a 300-byte buffer). The limit is
+    /// in bytes, not characters: letters with accents and emoji take 2 to 4
+    /// bytes each.
     #[serde(default)]
     pub options: Option<String>,
     /// Send the station position to this network.
@@ -284,7 +286,9 @@ pub struct Ysf {
     /// Callsign suffix `YSFGateway` reports (`RPT` or `ND`).
     #[serde(default = "default_ysf_suffix")]
     pub suffix: String,
-    /// DG-ID bookings sent to the reflector, e.g. `20;21;` (at most 256 bytes).
+    /// DG-ID bookings sent to the reflector, e.g. `20;21;` (at most 36 bytes:
+    /// `YSFGateway` sends no more to a YSF reflector and overruns its buffer
+    /// past 38 for an FCS room).
     #[serde(default)]
     pub options: Option<String>,
     /// Minutes without traffic before unlinking (0 = never).
