@@ -87,6 +87,7 @@ which come from fixed-size buffers in the G4KLX programs:
 | `mqtt.host`, `dmr.networks.address` | IP address or hostname (RFC 1123 plus `_`): letters, digits, `-`, `_` and dots (a trailing dot is fine) |
 | `dmr.networks` | 16 networks |
 | `tg_rewrite`, `id_rewrite` and the other routing fields of a network | 128 entries each |
+| `range` in `tg_rewrite`, `pc_rewrite`, `type_rewrite`, `src_rewrite`, `tg_dyn_rewrite` | at least 1, and the last TG or ID it covers (start + range - 1, on each side the rule spans) at most 16,777,215, the largest DMR ID |
 | `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
 | `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
 | `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
