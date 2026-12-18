@@ -12,6 +12,9 @@
 //! `password`, and everything below one) never carry a value: a change to one
 //! is reported with `secret: true` and `old` and `new` left out. The JSON
 //! Schema marks the same settings `writeOnly`.
+//! In an `options` string only the passphrase items are hidden
+//! ([`crate::options::mask`]), so the talkgroups stay readable; a change to
+//! the passphrase alone shows as `changed` with equal masked values.
 //!
 //! Linear in the size of both configs; at most [`MAX_CHANGES`] changes are
 //! returned and the rest are only counted in `more`.
@@ -164,7 +167,17 @@ impl Walker {
             self.out.more += 1;
             return;
         }
-        let shown = |v: Option<&Value>| if secret { None } else { v.cloned() };
+        let options = path.rsplit('.').next() == Some("options");
+        let shown = |v: Option<&Value>| match v {
+            _ if secret => None,
+            // Hide the passphrase inside a network's options (#134). The
+            // kind was decided on the real values above, so a change to the
+            // passphrase alone is still reported, with equal masked values.
+            Some(Value::String(text)) if options => {
+                Some(Value::String(crate::options::mask(text).into_owned()))
+            }
+            v => v.cloned(),
+        };
         self.out.changes.push(Change {
             path: path.to_owned(),
             kind,
@@ -366,6 +379,74 @@ mod tests {
         ] {
             assert!(!shown.contains(secret), "leaked {secret}: {shown}");
         }
+    }
+
+    #[test]
+    fn passphrases_inside_options_are_masked() {
+        let mut old = full();
+        old.dmr.networks[0].options = Some("TS1=1;PASS=old-pass-phrase;TS2=91".into());
+        let mut new = old.clone();
+        // Only the passphrase changes.
+        new.dmr.networks[0].options = Some("TS1=1;pass=fixture-new-phrase;TS2=91".into());
+        let c = diff(Some(&old), &new);
+        let change = one(&c);
+        assert_eq!(
+            *change,
+            Change {
+                path: "dmr.networks[0].options".into(),
+                kind: ChangeKind::Changed,
+                old: Some(json!("TS1=1;PASS=[hidden];TS2=91")),
+                new: Some(json!("TS1=1;pass=[hidden];TS2=91")),
+                secret: false,
+            }
+        );
+        // Talkgroups and the passphrase change together: both are visible
+        // where they aren't secret.
+        new.dmr.networks[0].options = Some("TS1=2;PASS=old-pass-phrase;TS2=91;".into());
+        let c = diff(Some(&old), &new);
+        assert_eq!(one(&c).new, Some(json!("TS1=2;PASS=[hidden];TS2=91;")));
+        // Added and removed options are masked too, and so is every other
+        // options string (ysf.options).
+        let mut added = full();
+        added.dmr.networks[1].options = Some("KEY=fixture-key;TS2=235".into());
+        added.ysf.options = Some("PASS=fixture-ysf;20".into());
+        let mut removed = added.clone();
+        removed.dmr.networks[1].options = None;
+        removed.ysf.options = None;
+        let mut shown = String::new();
+        for c in [
+            diff(Some(&full()), &added),
+            diff(Some(&added), &removed),
+            diff(None, &added),
+        ] {
+            shown += &serde_json::to_string(&c).unwrap();
+        }
+        assert!(shown.contains("KEY=[hidden];TS2=235"), "{shown}");
+        assert!(shown.contains("PASS=[hidden];20"), "{shown}");
+        for secret in [
+            "old-pass-phrase",
+            "fixture-new-phrase",
+            "fixture-key",
+            "fixture-ysf",
+        ] {
+            assert!(!shown.contains(secret), "leaked {secret}: {shown}");
+        }
+        let c = diff(Some(&old), &new);
+        assert!(!format!("{c:?}").contains("old-pass-phrase"));
+    }
+
+    #[test]
+    fn options_without_a_passphrase_are_shown_as_they_are() {
+        let mut new = full();
+        new.dmr.networks[0].options = Some("TS1=1;TS2=91;PASS=".into());
+        assert_eq!(
+            one(&diff(Some(&full()), &new)).new,
+            Some(json!("TS1=1;TS2=91;PASS="))
+        );
+        // Only a key called `options` is parsed: a value elsewhere is not.
+        let mut w = Walker::default();
+        w.walk(&mut "x.note".into(), None, Some(&json!("PASS=abc")), false);
+        assert_eq!(w.out.changes[0].new, Some(json!("PASS=abc")));
     }
 
     #[test]

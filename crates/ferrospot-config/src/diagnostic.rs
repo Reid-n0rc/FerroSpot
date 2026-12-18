@@ -5,7 +5,9 @@
 //! The API and the config editor (#40) use [`LoadError::diagnostics`]. Nothing
 //! here quotes a value from the source except through [`excerpt`], which
 //! hides the value of any key that looks secret (`password`, `token`, ...),
-//! including values that continue over several lines.
+//! including values that continue over several lines, and the passphrase
+//! items inside a network's `options` string (`PASS=`, see
+//! [`crate::options`]).
 
 use std::fmt::{self, Write as _};
 use std::ops::Range;
@@ -444,7 +446,9 @@ fn render_excerpt(raw: &str, continues_secret: bool, hide: Hide) -> Option<Strin
     } else if let Some(eq) = raw.find('=').filter(|_| hide == Hide::Value) {
         format!("{} {HIDDEN}", &raw[..=eq])
     } else {
-        mask_line(raw)
+        // Passphrases inside an `options` string (`PASS=`), then any
+        // secret-looking key.
+        mask_line(&crate::options::mask_toml_line(raw))
     };
     let clean: String = masked
         .chars()
@@ -1411,6 +1415,54 @@ mod tests {
         // Quotes in a non-secret value don't confuse the key tracking.
         let text = "name = 'it''s'\nkey2 = \"a\\\"b\"\nc = 1\n";
         assert_eq!(excerpt(text, 3).as_deref(), Some("c = 1"));
+    }
+
+    /// Only the passphrase inside an `options` string is hidden (#134), so
+    /// the talkgroups next to it stay readable.
+    #[test]
+    fn options_passphrases_are_masked() {
+        for (line, want) in [
+            (
+                format!("options = \"TS1=1;PASS={SECRET};TS2=91\""),
+                "options = \"TS1=1;PASS=[hidden];TS2=91\"".to_owned(),
+            ),
+            (
+                format!("  options = 'pass={SECRET};'"),
+                "  options = 'pass=[hidden];'".to_owned(),
+            ),
+            // A multi-line string's later line.
+            (
+                format!("TS2=91;PASS={SECRET}\"\"\""),
+                "TS2=91;PASS=[hidden]\"\"\"".to_owned(),
+            ),
+            // `KEY` is also a secret-looking TOML key: everything after it
+            // is hidden, as before.
+            (
+                format!("options = \"TS1=1;KEY={SECRET};TS2=91\""),
+                "options = \"TS1=1;KEY= [hidden]".to_owned(),
+            ),
+        ] {
+            assert_eq!(excerpt(&line, 1), Some(want), "{line}");
+        }
+        assert_eq!(
+            excerpt("options = \"TS1=1;TS2=91\"", 1).as_deref(),
+            Some("options = \"TS1=1;TS2=91\"")
+        );
+        // A validation error on the options line itself: too long.
+        let text = format!(
+            "{BASE}\n[[dmr.networks]]\nname = \"X\"\naddress = \"x.example\"\noptions = \"PASS={SECRET};{}\"\n",
+            "TS2=91;".repeat(50)
+        );
+        let err = load_toml(&text).unwrap_err();
+        let all = err.diagnostics(&text).errors;
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].path, "dmr.networks[0].options");
+        let shown = all[0].excerpt.as_deref().unwrap();
+        assert!(
+            shown.starts_with("options = \"PASS=[hidden];TS2=91;"),
+            "{shown}"
+        );
+        assert!(!serde_json::to_string(&all).unwrap().contains(SECRET));
     }
 
     #[test]

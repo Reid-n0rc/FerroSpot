@@ -242,7 +242,10 @@ impl std::fmt::Debug for DmrNetwork {
             .field("port", &self.port)
             .field("password", &self.password.as_ref().map(|_| "<redacted>"))
             .field("id", &self.id)
-            .field("options", &self.options)
+            .field(
+                "options",
+                &self.options.as_deref().map(crate::options::mask),
+            )
             .field("location", &self.location)
             .field("pass_all_tg", &self.pass_all_tg)
             .field("pass_all_pc", &self.pass_all_pc)
