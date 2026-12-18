@@ -196,13 +196,15 @@ fn read_capture(path: &Path) -> anyhow::Result<Vec<capture::Record>> {
     capture::read(BufReader::new(file)).with_context(|| format!("reading {}", path.display()))
 }
 
+// coverage: ignore-start process entry point, not run by cargo test; dispatch() is tested
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
-    dispatch(Cli::parse().cmd).await // coverage: ignore process entry point; dispatch() is tested
+    dispatch(Cli::parse().cmd).await
 }
+// coverage: ignore-end
 
 async fn dispatch(cmd: Cmd) -> anyhow::Result<()> {
     match cmd {
