@@ -258,6 +258,13 @@ stub Prog 'echo "prog-stub $*"'
 run "$s" "$sb/data/rendered/Prog.ini" Prog --flag
 expect "exits 0" status_is 0
 expect "says it waits" has "$out" "Prog: waiting for $sb/data/rendered/Prog.ini"
+
+begin "run-when-configured: names the INI, not a wrapper"
+s=$(sandbox "$root/rootfs/usr/local/lib/ferrospot/run-when-configured")
+stub sleep 'echo "sleep-stub $*"'
+run "$s" "$sb/data/rendered/YSFGateway.ini" /some/wrapper YSFGateway
+expect "says YSFGateway waits" has "$out" "YSFGateway: waiting for $sb/data/rendered/YSFGateway.ini (not configured yet)"
+expect "not the wrapper" lacks "$out" "wrapper"
 expect "idles with sleep infinity" has "$out" "sleep-stub infinity"
 expect "does not start the program" lacks "$out" "prog-stub"
 
@@ -277,6 +284,104 @@ for svc in dmrgateway mmdvm-host ysfgateway; do
 	expect "$svc run script" has "$root/rootfs/etc/s6-overlay/s6-rc.d/$svc/run" \
 		"/usr/local/lib/ferrospot/run-when-configured /data/rendered/"
 done
+
+# --- wait-for-dns -------------------------------------------------------
+
+# dns <failures>: stubs for a resolver that fails <failures> lookups, then
+# answers. Each lookup is logged with the state file's contents at the time.
+dns() {
+	printf '%s\n' "$1" >"$sb/bin/fail-left"
+	stub timeout '[ "$1" = 10 ] || exit 9
+shift
+exec "$@"'
+	stub getent 'd=$(dirname "$0")
+echo "getent $* state=$(cat "$d/../state" 2>/dev/null || echo none)" >>"$d/getent.log"
+n=$(cat "$d/fail-left")
+[ "$n" -eq 0 ] && exit 0
+echo $((n - 1)) >"$d/fail-left"
+exit 2'
+	stub sleep 'echo "sleep-stub $*"'
+	stub Prog 'echo "prog-stub $*"'
+	sandbox "$root/rootfs/usr/local/lib/ferrospot/wait-for-dns"
+}
+# ysf_ini <fcs-enable>: a YSFGateway INI with the FCS network on or off.
+ysf_ini() {
+	printf '[YSF Network]\nEnable=1\n\n[FCS Network]\nEnable=%s\nPort=42001\n' "$1" >"$sb/YSF.ini"
+}
+glog() { echo "$sb/bin/getent.log"; }
+
+begin "wait-for-dns: FCS off needs no lookup"
+s=$(dns 5)
+ysf_ini 0
+run "$s" "$sb/state" Prog --flag "$sb/YSF.ini"
+expect "exits 0" status_is 0
+expect "execs the program with args and INI" has "$out" "prog-stub --flag $sb/YSF.ini"
+expect "looks nothing up" [ ! -e "$(glog)" ]
+expect "does not wait" lacks "$out" "waiting"
+expect "no state file" [ ! -e "$sb/state" ]
+
+begin "wait-for-dns: DNS already up"
+s=$(dns 0)
+ysf_ini 1
+echo stale >"$sb/state"
+run "$s" "$sb/state" Prog "$sb/YSF.ini"
+expect "exits 0" status_is 0
+expect "looks up FCS999 once" count_is "$(glog)" "getent ahosts fcs999.xreflector.net" 1
+expect "execs the program" has "$out" "prog-stub $sb/YSF.ini"
+expect "does not wait" lacks "$out" "waiting"
+expect "does not sleep" lacks "$out" "sleep-stub"
+expect "removes a stale state file" [ ! -e "$sb/state" ]
+
+begin "wait-for-dns: waits for DNS, then starts"
+s=$(dns 3)
+ysf_ini 1
+run "$s" "$sb/state" Prog "$sb/YSF.ini"
+expect "exits 0" status_is 0
+expect "says what it waits for" has "$out" "Prog: waiting for DNS: fcs999.xreflector.net"
+expect "says it once" count_is "$out" "waiting for DNS" 1
+expect "backs off 1 s" has "$out" "sleep-stub 1"
+expect "then 2 s" has "$out" "sleep-stub 2"
+expect "two pauses" count_is "$out" "sleep-stub" 2
+expect "four lookups" count_is "$(glog)" "getent" 4
+expect "state file names the host while waiting" count_is "$(glog)" "state=fcs999.xreflector.net" 3
+expect "says when DNS is ready" has "$out" "Prog: DNS ready: fcs999.xreflector.net resolves after 3 s"
+expect "then execs the program" has "$out" "prog-stub $sb/YSF.ini"
+expect "removes the state file" [ ! -e "$sb/state" ]
+
+begin "wait-for-dns: backoff is capped and the log reminds"
+s=$(dns 12)
+ysf_ini 1
+run "$s" "$sb/state" Prog "$sb/YSF.ini"
+expect "exits 0" status_is 0
+expect "never sleeps more than 60 s" lacks "$out" "sleep-stub 64"
+expect "sleeps 60 s five times" count_is "$out" "sleep-stub 60$" 5
+expect "reminds after 5 minutes" has "$out" "Prog: still waiting for DNS: fcs999.xreflector.net (303 s)"
+expect "reminds once in 6 minutes" count_is "$out" "still waiting" 1
+expect "starts at the end" has "$out" "prog-stub"
+
+begin "wait-for-dns: a stop from s6 ends the wait"
+s=$(dns 99)
+ysf_ini 1
+# The first pause gets the TERM s6-svc sends to the run script.
+stub sleep 'kill -TERM "$PPID"
+exec /bin/sleep 5'
+run "$s" "$sb/state" Prog "$sb/YSF.ini"
+expect "exits 143" status_is 143
+expect "removes the state file" [ ! -e "$sb/state" ]
+expect "does not start the program" lacks "$out" "prog-stub"
+
+begin "ysfgateway run script: waits for DNS, clears a stale state file"
+s=$(sandbox "$root/rootfs/etc/s6-overlay/s6-rc.d/ysfgateway/run")
+printf '#!/bin/sh\necho "rwc-stub $*"\n' >"$sb/lib/run-when-configured"
+chmod +x "$sb/lib/run-when-configured"
+mkdir "$sb/svc"
+echo stale >"$sb/svc/dns-wait"
+rc=0
+(cd "$sb/svc" && "$s") >"$out" 2>&1 || rc=$?
+expect "exits 0" status_is 0
+expect "chains wait-for-dns with the state file" has "$out" \
+	"rwc-stub $sb/data/rendered/YSFGateway.ini $sb/lib/wait-for-dns $sb/svc/dns-wait YSFGateway"
+expect "removes the stale state file" [ ! -e "$sb/svc/dns-wait" ]
 
 # --- mosquitto run script -----------------------------------------------
 
