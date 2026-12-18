@@ -1,6 +1,7 @@
 // Map API results to display status: a tone (colour + symbol) and text, so
 // status never relies on colour alone.
 import type { ConfigStatus, Health } from './api.ts'
+import { describeConfigErrors } from './configErrors.ts'
 import type { Feed } from './feed.ts'
 
 export type Load<T> =
@@ -55,7 +56,8 @@ export function configStatus(config: Load<ConfigStatus>): Status {
         return {
           tone: 'error',
           text: 'Invalid',
-          detail: config.data.error ?? 'Unknown error',
+          detail:
+            describeConfigErrors(config.data.errors) ?? config.data.error ?? 'Unknown error',
         }
       }
       return { tone: 'ok', text: 'Valid' }
