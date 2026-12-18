@@ -6,7 +6,15 @@ import { expect, test, type Page } from '@playwright/test'
 import { BUDGETS } from './budgets.ts'
 import { AXE_GAPS } from './gaps.ts'
 import { triage } from './lib/axe.ts'
-import { CALL_ROWS, openRoute, report, waitForCalls } from './lib/browser.ts'
+import {
+  ACTIVITY_ROWS,
+  CALL_ROWS,
+  openRoute,
+  report,
+  waitForActivity,
+  waitForCalls,
+  waitForRouteData,
+} from './lib/browser.ts'
 import { ROUTES, type Route } from './routes.ts'
 import { issue, TARGETS } from './targets.ts'
 
@@ -59,7 +67,7 @@ for (const scheme of ['light', 'dark'] as const) {
     for (const route of ROUTES) {
       test(`${route.name} (${route.path})`, async ({ page }) => {
         await openRoute(page, TARGETS.sim, route)
-        if (route.path === '/') await waitForCalls(page, 3)
+        await waitForRouteData(page, route)
         await axe(page)
       })
     }
@@ -89,6 +97,10 @@ async function focusables(page: Page): Promise<{ id: string; html: string }[]> {
       'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
     return [...document.querySelectorAll<HTMLElement>(sel)]
       .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
+      // tabindex="-1" takes a control out of the Tab order on purpose: the
+      // rows of a roving-tabindex list (Activity) are one Tab stop, then the
+      // arrow keys, which their own test covers.
+      .filter((el) => el.tabIndex >= 0)
       .map((el, i) => {
         el.setAttribute(attr, String(i))
         return { id: String(i), html: el.outerHTML.slice(0, 120) }
@@ -153,7 +165,7 @@ test.describe('keyboard', () => {
       page,
     }) => {
       await openRoute(page, TARGETS.sim, route)
-      if (route.path === '/') await waitForCalls(page, 3)
+      await waitForRouteData(page, route)
       await tabThrough(page, route)
     })
   }
@@ -184,6 +196,49 @@ test.describe('keyboard', () => {
     await expect(sheet).toBeHidden()
     // Focus goes back where it was, so a keyboard user keeps their place.
     await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toBe('call-row')
+  })
+
+  test('Activity: one Tab stop for the list, arrow keys move, Enter opens a call', async ({
+    page,
+  }) => {
+    await page.goto(`${TARGETS.sim}/activity`)
+    await waitForActivity(page, 3)
+    // Calls keep arriving at the top while this runs, so a row's index can
+    // change under the test: check the focused row, not an index.
+    const focusedRow = () =>
+      page.evaluate(() => {
+        const b = document.activeElement
+        const li = b?.closest('[data-testid="activity-list"] > li')
+        return li && b?.classList.contains('arow')
+          ? { pos: Number(li.getAttribute('aria-posinset')), size: Number(li.getAttribute('aria-setsize')), text: b.textContent }
+          : undefined
+      })
+    // Roving tabindex: only one row is a Tab stop.
+    await expect(page.locator(`${ACTIVITY_ROWS} button[tabindex="0"]`)).toHaveCount(1)
+    await page.locator(`${ACTIVITY_ROWS} button`).first().focus()
+    const before = await focusedRow()
+    expect(before, 'a call row has focus').toBeDefined()
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(async () => (await focusedRow())?.text, 'ArrowDown moves to another call').not.toBe(before?.text)
+    // End reaches the last call, which the window had not drawn.
+    await page.keyboard.press('End')
+    await expect
+      .poll(async () => {
+        const f = await focusedRow()
+        return f && f.pos === f.size
+      }, 'End focuses the last call')
+      .toBe(true)
+    await page.keyboard.press('Home')
+    await expect.poll(async () => (await focusedRow())?.pos ?? 99, 'Home goes back to the top').toBeLessThanOrEqual(2)
+    await page.keyboard.press('Enter')
+    const sheet = page.getByRole('dialog')
+    await expect(sheet).toBeVisible()
+    await expect(sheet.getByRole('term').first()).toBeVisible()
+    await axe(page)
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    // Focus goes back to a call row, so a keyboard user keeps their place.
+    await expect.poll(focusedRow, 'focus back on the call').toBeDefined()
   })
 
   test('the command palette opens with Ctrl+K and goes to a page with Enter', async ({ page }) => {

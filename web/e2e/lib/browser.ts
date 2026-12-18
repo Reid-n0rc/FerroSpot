@@ -116,6 +116,23 @@ export async function waitForCalls(page: Page, n = 3, timeout = 60_000) {
     .toBeGreaterThanOrEqual(n)
 }
 
+/** The rows the Activity page has drawn (its list is windowed), newest first. */
+export const ACTIVITY_ROWS = '[data-testid="activity-list"] > li'
+
+/** Wait until the Activity page lists at least `n` calls. */
+export async function waitForActivity(page: Page, n = 3, timeout = 60_000) {
+  await expect
+    .poll(() => page.locator(ACTIVITY_ROWS).count(), { timeout })
+    .toBeGreaterThanOrEqual(n)
+}
+
+/** Wait for the live data a route shows (calls on the dashboard and the
+ * Activity page), so checks see the page as people do, not its skeleton. */
+export async function waitForRouteData(page: Page, route: Route) {
+  if (route.path === '/') await waitForCalls(page, 3)
+  else if (route.path === '/activity') await waitForActivity(page, 3)
+}
+
 /** Record a number on the test so it shows in the HTML and JSON reports. */
 export function report(name: string, value: number | string, unit = '') {
   const v = typeof value === 'number' ? Math.round(value) : value
