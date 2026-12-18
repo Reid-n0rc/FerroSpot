@@ -25,4 +25,11 @@ it('installs the demo, then renders the app', async () => {
   await waitFor(() => expect(root.querySelector('h1')).not.toBeNull())
   expect(document.getElementById(DEMO_MARKER)).not.toBeNull()
   expect(document.title).toMatch(/\(demo\)$/)
+
+  // Prototype routes load the demo prototypes instead of the placeholder.
+  window.history.pushState(null, '', '/settings/station')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await waitFor(() => expect(root.textContent).toContain('Prototype'))
+  expect(root.querySelector('[data-testid="page-settings-station"]')).toBeNull()
+  window.history.replaceState(null, '', '/')
 })
