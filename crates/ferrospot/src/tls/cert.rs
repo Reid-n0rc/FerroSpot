@@ -445,10 +445,11 @@ pub(crate) mod tests {
         ] {
             assert_eq!(read(bad).unwrap_err(), generic, "{bad}");
         }
-        // Root reads anything; elsewhere the unreadable file fails the same way.
-        if std::fs::read(&unreadable).is_err() {
-            assert_eq!(read("unreadable.pem").unwrap_err(), generic);
-        }
+        // An unreadable file fails the same way as a missing one (root, as in
+        // CI's container, reads it anyway).
+        let as_root = std::fs::read(&unreadable).is_ok();
+        let r = read("unreadable.pem");
+        assert_eq!(r.as_ref().err(), (!as_root).then_some(&generic), "{r:?}");
         // A missing folder too.
         assert_eq!(
             read_user_pem(&root.join("nope"), "cert.pem", "certificate").unwrap_err(),

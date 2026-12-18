@@ -147,13 +147,16 @@ are recorded in [decision 24](docs/decisions.md) (Optional HTTPS).
   on the host): the path must stay inside it after symlinks are followed, and
   must be a regular file of at most 1 MB. Any problem with such a file shows
   as one message, "FerroSpot can't use this … file"; the log says what is
-  wrong. The ACME directory URL can't name `localhost` or a loopback, private,
-  CGNAT or link-local IP address. For a private ACME server on your LAN, set
-  `FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1` in the container's environment (the API
-  can't set it). A host name that resolves to a private address is not
-  caught (FerroSpot doesn't resolve names to check them, and DNS answers can
-  change), so the limit is a guard against easy mistakes and probing, not a
-  firewall. The RFC 2136 DNS server is usually on your LAN, so its address
+  wrong. The ACME client won't connect to a loopback, private, CGNAT,
+  link-local, site-local or unique-local address, or an IPv6 address that
+  embeds one (IPv4-mapped, NAT64, 6to4). It resolves the server's name once,
+  refuses it if any address is one of those, and connects only to the
+  addresses it checked, so a DNS answer that changes in between (DNS
+  rebinding) can't get around it. This applies to every URL the ACME server
+  sends too. The settings form already refuses `localhost` and such IP
+  addresses in the directory URL. For a private ACME server on your LAN, set
+  `FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1` in the container's environment (the
+  API can't set it). The RFC 2136 DNS server is usually on your LAN, so its address
   isn't limited; FerroSpot only checks that it is a host name or IP address and
   a non-zero port. Errors from the ACME and DNS servers and connection
   errors show without the servers' own words: those go to the log only.

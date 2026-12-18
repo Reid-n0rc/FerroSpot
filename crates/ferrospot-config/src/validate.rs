@@ -179,9 +179,62 @@ pub fn user_tls_name(path: &str) -> Option<&str> {
 /// environment overrides). Paths start with `web.https`.
 #[must_use]
 pub fn validate_https(https: &Https) -> Vec<ValidationError> {
-    let allow_private = std::env::var(ALLOW_PRIVATE_DIRECTORY_ENV)
-        .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"));
-    validate_https_with(https, allow_private)
+    validate_https_with(https, private_directory_allowed())
+}
+
+/// Whether the operator set [`ALLOW_PRIVATE_DIRECTORY_ENV`].
+#[must_use]
+pub fn private_directory_allowed() -> bool {
+    std::env::var(ALLOW_PRIVATE_DIRECTORY_ENV)
+        .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
+}
+
+/// Whether the ACME client must not connect to `ip` without the operator's
+/// opt-in: loopback, unspecified, private, CGNAT, link-local, broadcast,
+/// multicast and reserved IPv4; IPv6 loopback, unspecified, ULA, link-local,
+/// site-local and multicast; and IPv6 forms that embed a forbidden IPv4
+/// address (IPv4-mapped, IPv4-compatible, NAT64 `64:ff9b::/96`, 6to4
+/// `2002::/16`).
+#[must_use]
+pub fn is_forbidden_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => is_forbidden_v4(v4),
+        std::net::IpAddr::V6(v6) => {
+            let seg = v6.segments();
+            let low32 = std::net::Ipv4Addr::from((u32::from(seg[6]) << 16) | u32::from(seg[7]));
+            // IPv4-mapped ::ffff:a.b.c.d, IPv4-compatible ::a.b.c.d, NAT64 64:ff9b::/96.
+            let mapped_or_compat = seg[..5] == [0; 5] && (seg[5] == 0xffff || seg[5] == 0);
+            let nat64 = seg[..6] == [0x64, 0xff9b, 0, 0, 0, 0];
+            let embedded = if mapped_or_compat || nat64 {
+                Some(low32)
+            } else if seg[0] == 0x2002 {
+                Some(std::net::Ipv4Addr::from(
+                    (u32::from(seg[1]) << 16) | u32::from(seg[2]),
+                )) // 6to4 2002:aabb:ccdd::/48
+            } else {
+                None
+            };
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (seg[0] & 0xfe00) == 0xfc00 // unique local fc00::/7
+                || (seg[0] & 0xffc0) == 0xfe80 // link-local fe80::/10
+                || (seg[0] & 0xffc0) == 0xfec0 // site-local fec0::/10
+                || embedded.is_some_and(is_forbidden_v4)
+        }
+    }
+}
+
+fn is_forbidden_v4(ip: std::net::Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    a == 0 // "this network" 0.0.0.0/8
+        || ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || a >= 240 // reserved 240.0.0.0/4
+        || (a == 100 && (b & 0xc0) == 64) // CGNAT 100.64.0.0/10
 }
 
 /// [`validate_https`], with the private-directory opt-in given explicitly.
@@ -273,8 +326,10 @@ fn directory_url_problem(url: &str, allow_private: bool) -> Option<&'static str>
     None
 }
 
-/// Whether a URL authority's host is a loopback, private, link-local or
-/// unspecified IP address, or `localhost`. Host names are not resolved.
+/// A fast early check: whether a URL authority's host is `localhost` or a
+/// forbidden IP literal ([`is_forbidden_ip`]). Host names are not resolved
+/// here; the ACME client checks every resolved address when it connects,
+/// which is the check that counts (it also covers DNS rebinding).
 fn is_private_host(authority: &str) -> bool {
     let host = match authority.strip_prefix('[') {
         Some(v6) => v6.split(']').next().unwrap_or(""),
@@ -285,29 +340,7 @@ fn is_private_host(authority: &str) -> bool {
     if host == "localhost" || host.ends_with(".localhost") {
         return true;
     }
-    match host.parse::<std::net::IpAddr>() {
-        Ok(std::net::IpAddr::V4(v4)) => is_private_v4(v4),
-        Ok(std::net::IpAddr::V6(v6)) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return is_private_v4(v4);
-            }
-            let first = v6.segments()[0];
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || (first & 0xfe00) == 0xfc00 // unique local fc00::/7
-                || (first & 0xffc0) == 0xfe80 // link-local fe80::/10
-        }
-        Err(_) => false,
-    }
-}
-
-fn is_private_v4(ip: std::net::Ipv4Addr) -> bool {
-    ip.is_loopback()
-        || ip.is_private()
-        || ip.is_link_local()
-        || ip.is_unspecified()
-        || ip.is_broadcast()
-        || ip.octets()[0] == 100 && (ip.octets()[1] & 0xc0) == 64 // CGNAT 100.64.0.0/10
+    host.parse::<std::net::IpAddr>().is_ok_and(is_forbidden_ip)
 }
 
 fn validate_acme(acme: &Acme, allow_private_directory: bool, errors: &mut Vec<ValidationError>) {
@@ -1768,5 +1801,65 @@ mod directory_url_tests {
             validate_https(&https("https://127.0.0.1/dir")).is_empty(),
             allowed
         );
+    }
+}
+
+#[cfg(test)]
+mod forbidden_ip_tests {
+    use super::is_forbidden_ip;
+
+    #[test]
+    fn every_forbidden_range_is_refused() {
+        for bad in [
+            "0.0.0.0",
+            "0.1.2.3",
+            "127.0.0.1",
+            "127.255.0.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.0.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "100.127.255.255",
+            "255.255.255.255",
+            "224.0.0.1",
+            "240.0.0.1",
+            "::",
+            "::1",
+            "fc00::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "febf::1",
+            "fec0::1",
+            "feff::1",
+            "ff02::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "::127.0.0.1",
+            "::192.168.1.1",
+            "64:ff9b::7f00:1",
+            "64:ff9b::a9fe:a9fe",
+            "2002:7f00:1::",
+            "2002:c0a8:101::1",
+        ] {
+            assert!(is_forbidden_ip(bad.parse().unwrap()), "{bad}");
+        }
+        for ok in [
+            "8.8.8.8",
+            "1.1.1.1",
+            "100.63.255.255",
+            "100.128.0.1",
+            "172.32.0.1",
+            "192.169.0.1",
+            "2001:4860:4860::8888",
+            "2606:4700::1111",
+            "::ffff:8.8.8.8",
+            "64:ff9b::808:808",
+            "2002:808:808::1",
+            "fbff::1",
+        ] {
+            assert!(!is_forbidden_ip(ok.parse().unwrap()), "{ok}");
+        }
     }
 }

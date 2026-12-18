@@ -3,6 +3,7 @@
 //! as the rest of FerroSpot (no second TLS stack, no platform verifier).
 
 use std::future::Future;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -27,6 +28,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Clone)]
 pub struct Client {
     tls: TlsConnector,
+    /// The operator's `FSP_ACME_ALLOW_PRIVATE_DIRECTORY` opt-in.
+    allow_private: bool,
 }
 
 impl std::fmt::Debug for Client {
@@ -67,11 +70,22 @@ impl Client {
             .with_no_client_auth();
         Ok(Self {
             tls: TlsConnector::from(Arc::new(config)),
+            allow_private: ferrospot_config::private_directory_allowed(),
         })
+    }
+
+    /// Allow (or refuse) loopback, private and link-local servers,
+    /// whatever the environment says.
+    #[cfg(test)]
+    #[must_use]
+    pub fn allowing_private(mut self, allow: bool) -> Self {
+        self.allow_private = allow;
+        self
     }
 
     async fn send(
         tls: TlsConnector,
+        allow_private: bool,
         mut req: hyper::Request<BodyWrapper<Bytes>>,
     ) -> Result<BytesResponse, std::io::Error> {
         let uri = req.uri().clone();
@@ -85,7 +99,13 @@ impl Client {
             .trim_end_matches(']')
             .to_owned();
         let port = uri.port_u16().unwrap_or(443);
-        let tcp = TcpStream::connect((host.as_str(), port)).await?;
+        let addrs = vetted_addrs(&host, port, allow_private, |h, p| async move {
+            tokio::net::lookup_host((h.as_str(), p))
+                .await
+                .map(Iterator::collect)
+        })
+        .await?;
+        let tcp = connect_any(&addrs).await?;
         let name = ServerName::try_from(host.clone()).map_err(std::io::Error::other)?;
         let stream = tls.connect(name, tcp).await?;
         let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
@@ -117,8 +137,9 @@ impl HttpClient for Client {
         req: hyper::Request<BodyWrapper<Bytes>>,
     ) -> Pin<Box<dyn Future<Output = Result<BytesResponse, instant_acme::Error>> + Send>> {
         let tls = self.tls.clone();
+        let allow_private = self.allow_private;
         Box::pin(async move {
-            match tokio::time::timeout(REQUEST_TIMEOUT, Self::send(tls, req)).await {
+            match tokio::time::timeout(REQUEST_TIMEOUT, Self::send(tls, allow_private, req)).await {
                 Ok(Ok(rsp)) => Ok(rsp),
                 Ok(Err(e)) => Err(instant_acme::Error::Other(Box::new(e))),
                 // coverage: ignore-start takes REQUEST_TIMEOUT of a stalled ACME server
@@ -128,5 +149,112 @@ impl HttpClient for Client {
                 // coverage: ignore-end
             }
         })
+    }
+}
+
+/// Resolve `host` once and return its addresses, refusing them all if any
+/// is forbidden ([`ferrospot_config::is_forbidden_ip`]) without the
+/// operator's opt-in. The caller connects only to these addresses (no
+/// second lookup), so a DNS answer that changes between the check and the
+/// connection (DNS rebinding) can't reach a private address. The TLS name
+/// and `Host` header stay the original host name.
+async fn vetted_addrs<F, Fut>(
+    host: &str,
+    port: u16,
+    allow_private: bool,
+    lookup: F,
+) -> std::io::Result<Vec<SocketAddr>>
+where
+    F: FnOnce(String, u16) -> Fut,
+    Fut: Future<Output = std::io::Result<Vec<SocketAddr>>>,
+{
+    let addrs = lookup(host.to_owned(), port).await?;
+    if addrs.is_empty() {
+        return Err(std::io::Error::other(format!("{host} has no address")));
+    }
+    if !allow_private
+        && let Some(bad) = addrs
+            .iter()
+            .find(|a| ferrospot_config::is_forbidden_ip(a.ip()))
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!(
+                "{host} resolves to {}, a loopback, private or link-local address; set {}=1 to allow a private ACME server",
+                bad.ip(),
+                ferrospot_config::ALLOW_PRIVATE_DIRECTORY_ENV
+            ),
+        ));
+    }
+    Ok(addrs)
+}
+
+/// Connect to the first of `addrs` that answers.
+async fn connect_any(addrs: &[SocketAddr]) -> std::io::Result<TcpStream> {
+    let mut last = None;
+    for addr in addrs {
+        match TcpStream::connect(addr).await {
+            Ok(tcp) => return Ok(tcp),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("no address"))) // coverage: ignore vetted_addrs never returns an empty list
+}
+
+#[cfg(test)]
+mod vet_tests {
+    use super::*;
+
+    async fn vet(addrs: &[&str], allow: bool) -> std::io::Result<Vec<SocketAddr>> {
+        let addrs: Vec<SocketAddr> = addrs.iter().map(|a| a.parse().unwrap()).collect();
+        vetted_addrs("acme.example", 443, allow, |_, _| async move { Ok(addrs) }).await
+    }
+
+    #[tokio::test]
+    async fn any_forbidden_address_refuses_the_host() {
+        assert_eq!(vet(&["8.8.8.8:443"], false).await.unwrap().len(), 1);
+        for bad in [
+            &["127.0.0.1:443"][..],
+            &["8.8.8.8:443", "10.0.0.1:443"],
+            &["[::ffff:192.168.1.1]:443"],
+            &["[64:ff9b::7f00:1]:443"],
+            &["[2002:a00:1::]:443"],
+        ] {
+            let e = vet(bad, false).await.unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied, "{bad:?}");
+            assert!(e.to_string().contains("FSP_ACME_ALLOW_PRIVATE_DIRECTORY"));
+            // The operator's opt-in allows them.
+            assert_eq!(vet(bad, true).await.unwrap().len(), bad.len());
+        }
+        assert!(vet(&[], true).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_name_resolving_to_loopback_is_refused_at_connect_time() {
+        // Through the real resolver: `localhost` is 127.0.0.1 and/or ::1.
+        let lookup = |h: String, p: u16| async move {
+            tokio::net::lookup_host((h.as_str(), p))
+                .await
+                .map(Iterator::collect)
+        };
+        let e = vetted_addrs("localhost", 443, false, lookup)
+            .await
+            .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
+        let a = vetted_addrs("localhost", 443, true, lookup).await.unwrap();
+        assert!(a.iter().all(|a| a.ip().is_loopback() && a.port() == 443));
+    }
+
+    #[tokio::test]
+    async fn the_first_answering_address_is_used() {
+        let open = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed_addr = closed.local_addr().unwrap();
+        drop(closed);
+        let tcp = connect_any(&[closed_addr, open.local_addr().unwrap()])
+            .await
+            .unwrap();
+        assert_eq!(tcp.peer_addr().unwrap(), open.local_addr().unwrap());
+        assert!(connect_any(&[closed_addr]).await.is_err());
     }
 }

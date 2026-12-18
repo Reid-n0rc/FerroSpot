@@ -327,6 +327,23 @@ fn http_client_refuses_plain_http_and_bad_hosts() {
         let r = rt.block_on(instant_acme::HttpClient::request(&client, req));
         assert!(r.is_err(), "{url}");
     }
+    // A listening loopback server is refused before any connection unless
+    // the operator opted in.
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    server.set_nonblocking(true).unwrap();
+    let url = format!(
+        "https://localhost:{}/dir",
+        server.local_addr().unwrap().port()
+    );
+    let refused = client.clone().allowing_private(false);
+    let req = hyper::Request::get(url.as_str())
+        .body(instant_acme::BodyWrapper::default())
+        .unwrap();
+    let Err(e) = rt.block_on(instant_acme::HttpClient::request(&refused, req)) else {
+        panic!("a loopback ACME server was allowed");
+    };
+    assert!(format!("{e:?}").contains("PermissionDenied"), "{e:?}");
+    assert!(server.accept().is_err(), "no connection was made");
     let _ = std::fs::remove_dir_all(d);
 }
 
