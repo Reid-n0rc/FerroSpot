@@ -245,12 +245,15 @@ pub(crate) mod tests {
     #[test]
     fn an_invalid_candidate_gets_diagnostics() {
         let t = TempLayout::new("invalid");
-        let Err(PreviewError::Invalid(d)) = preview(&FULL.replace("N0CALL", "nocall"), &t.paths)
-        else {
-            panic!("expected diagnostics");
-        };
-        assert_eq!(d.errors[0].path, "station.callsign");
-        assert!(d.errors[0].line.is_some());
+        let result = preview(&FULL.replace("N0CALL", "nocall"), &t.paths);
+        assert!(
+            matches!(
+                &result,
+                Err(PreviewError::Invalid(d))
+                    if d.errors[0].path == "station.callsign" && d.errors[0].line.is_some()
+            ),
+            "{result:?}"
+        );
     }
 
     #[test]
@@ -266,10 +269,10 @@ pub(crate) mod tests {
         // for the apply.
         let t = TempLayout::new("io-pass");
         std::fs::remove_file(&t.paths.mqtt_internal_pass).unwrap();
-        let Err(PreviewError::Apply(e)) = preview(FULL, &t.paths) else {
-            panic!("expected an I/O error");
-        };
-        assert!(matches!(e, ApplyError::Io(_)));
+        assert!(matches!(
+            preview(FULL, &t.paths),
+            Err(PreviewError::Apply(ApplyError::Io(_)))
+        ));
         assert!(matches!(
             apply(FULL, &t.paths, &Recorder::default()),
             Err(ApplyError::Io(_))

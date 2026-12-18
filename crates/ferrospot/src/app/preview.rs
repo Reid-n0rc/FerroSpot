@@ -17,7 +17,7 @@ use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
 use super::State;
-use crate::apply::preview::{self, PreviewError};
+use crate::apply::preview::{self, Preview, PreviewError};
 
 pub(super) const PATH: &str = "/api/v1/config/preview";
 
@@ -33,6 +33,11 @@ pub(super) async fn config_preview(AxState(state): AxState<Arc<State>>, body: By
         preview::preview(text, &st.paths)
     })
     .await;
+    respond(result)
+}
+
+/// The answer for a finished preview task; a panic in it (`Err`) is a 500.
+fn respond(result: Result<Result<Preview, PreviewError>, tokio::task::JoinError>) -> Response {
     match result {
         Ok(Ok(p)) => Json(json!({
             "valid": true,
@@ -334,6 +339,23 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(json(&body)["report"]["restarted"], restarts);
         assert_eq!(serde_json::json!(s.restarted()), restarts);
+    }
+
+    #[tokio::test]
+    async fn a_panicking_preview_task_is_500_without_details() {
+        let join_error = tokio::task::spawn_blocking(|| {
+            panic!("preview panicked (expected by this test)");
+        })
+        .await
+        .unwrap_err();
+        let res = respond(Err(join_error));
+        assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8(bytes.to_vec()).unwrap();
+        assert_eq!(
+            json(&body),
+            serde_json::json!({ "error": "cannot preview the configuration; see server logs" })
+        );
     }
 
     #[tokio::test]
