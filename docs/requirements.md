@@ -35,6 +35,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | FR-15 | **Multi-channel** via MMDVM-Multi; **displays** (Nextion serial, OLED I2C). | 4 | ⬜ |
 | FR-16 | **External MQTT broker** option (opt-in) with credentials and topic prefix. | 1 | ✅ config + service wiring |
 | FR-17 | **Simulator and captures**: simulate MQTT, the MMDVM serial modem and audio; real-hardware captures double as test fixtures. | 1 | 🟡 MQTT synthesis, replay, schema checks and the fake modem done; serial captures, RF calls and audio to do |
+| FR-18 | **Runs anywhere, one pane for many radios** (decision 32, `docs/fleet.md`): complete on an SBC with a radio HAT and needing nothing else; the same image on a VM, Docker host or Kubernetes; any instance can enroll other instances as nodes and show and configure them in one UI (fleet overview when there are several radios, each radio's own pages when you click in, today's UI when there is one). Nodes stay on the air without the hub. | 4 | ⬜ (today's UI and API keep a radio context, see fleet.md) |
 
 ## Non-functional requirements
 
