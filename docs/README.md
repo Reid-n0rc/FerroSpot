@@ -8,7 +8,7 @@
 | [Methodology](methodology.md) | Issue tracking, branches and reviews, quality gates, testing strategy, UI screenshots |
 | [Style guide](style-guide.md) | Coding, scripting, container, CI, commit, and documentation conventions |
 | [Host preparation](host-prep.md) | One-time host setup per hardware platform |
-| [Resource budgets](resource-budgets.toml) | Memory, CPU and SD-card write budgets for the floor board (NFR-1, proposed in #93), read by `scripts/resource-check.sh` |
+| [Resource budgets](resource-budgets.toml) | Memory, CPU and SD-card write budgets for the floor board (NFR-1, decision 22), read by `scripts/resource-check.sh` |
 | [Size baseline](resource-baseline.toml) | Image and web bundle sizes for the size ratchet, read by `scripts/size-check.sh` |
 | [Agent practices](agent-practices.md) | Optional advice for running AI agents here: splitting work, watchdogs, reviews |
 

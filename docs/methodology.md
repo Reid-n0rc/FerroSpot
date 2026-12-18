@@ -139,9 +139,9 @@ loop:
 FerroSpot must run smoothly on its floor board, a Raspberry Pi Zero 2 W
 (512 MiB RAM shared with the OS, four Cortex-A53 cores at 1 GHz, an SD card),
 and so on anything bigger, such as a Pi 3B+ ([NFR-1](requirements.md)). The
-budgets are in [`resource-budgets.toml`](resource-budgets.toml); the values in
-it are the proposal in #93 until the maintainer decides, and the decision only
-changes numbers there. The `Resources` workflow
+budgets are in [`resource-budgets.toml`](resource-budgets.toml) (decision 22);
+CI enforces them, and numbers from Docker Desktop are informational only. The
+CPU proxy is provisional until #7 measures a real Zero 2 W. The `Resources` workflow
 (`.github/workflows/resources.yml`) checks them on every PR that touches the
 image.
 
@@ -200,8 +200,8 @@ terminal (a getty, `stty`, `/dev/tty` or `/dev/console`, a `read` from stdin,
 `[ -t 0 ]`, `-it`). A justified exception, such as a future audio mode, goes
 in [`container/headless-allowlist.txt`](../container/headless-allowlist.txt)
 with its reason; a script line that must stay ends with
-`# headless: ok <reason>`. The requirement itself is NFR-1's headless clause
-(PR #96).
+`# headless: ok <reason>`. The requirement is NFR-1's headless clause
+(decision 22).
 
 ## UI screenshots for review
 

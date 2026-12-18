@@ -1,7 +1,8 @@
 # FerroSpot resource budgets (NFR-1), checked by scripts/resource-check.sh.
 #
-# PROPOSED values from issue #93, pending the maintainer's decision. The
-# decision changes numbers in this file only. Floor board: Raspberry Pi Zero 2 W
+# Decision 22 (#93, option 3). Change these only with the maintainer's
+# agreement, recorded in docs/decisions.md; the CPU proxy is provisional until
+# #7 measures a real board. Floor board: Raspberry Pi Zero 2 W
 # (512 MiB RAM shared with the OS, 4x Cortex-A53 at 1 GHz, SD card); anything
 # that fits it fits a Pi 3B+.
 #
