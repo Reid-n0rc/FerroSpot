@@ -31,9 +31,10 @@ pub struct Resolver(RwLock<Option<Arc<CertifiedKey>>>);
 
 impl Resolver {
     pub fn set(&self, key: Option<Arc<CertifiedKey>>) {
-        if let Ok(mut k) = self.0.write() {
-            *k = key;
-        }
+        *self
+            .0
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = key;
     }
 
     #[must_use]
@@ -52,7 +53,7 @@ impl ResolvesServerCert for Resolver {
 pub fn server_config(resolver: Arc<Resolver>) -> Result<Arc<ServerConfig>, String> {
     let mut config = ServerConfig::builder_with_provider(Arc::new(crate::tls::crypto()))
         .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())? // coverage: ignore rustls' safe defaults with ring always build
         .with_no_client_auth()
         .with_cert_resolver(resolver);
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
@@ -165,14 +166,16 @@ async fn accept_loop(
     let slots = Arc::new(Semaphore::new(MAX_HANDSHAKES));
     loop {
         let Ok(permit) = Arc::clone(&slots).acquire_owned().await else {
-            return;
+            return; // coverage: ignore the semaphore is never closed
         };
         let (stream, peer) = match tcp.accept().await {
             Ok(c) => c,
             Err(e) => {
+                // coverage: ignore-start needs the OS to fail accept() (e.g. out of file descriptors)
                 tracing::debug!(error = %e, "HTTPS accept failed");
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
+                // coverage: ignore-end
             }
         };
         let acceptor = acceptor.clone();
@@ -184,11 +187,11 @@ async fn accept_loop(
                     let _ = tx.send((tls, peer)).await;
                 }
                 Ok(Err(e)) => tracing::debug!(%peer, error = %e, "TLS handshake failed"),
-                Err(_) => tracing::debug!(%peer, "TLS handshake timed out"),
+                Err(_) => tracing::debug!(%peer, "TLS handshake timed out"), // coverage: ignore takes HANDSHAKE_TIMEOUT (10 s) of a silent client
             }
         });
     }
-}
+} // coverage: ignore the accept loop only ends by `return`
 
 impl axum::serve::Listener for TlsListener {
     type Io = Conn;
@@ -198,7 +201,7 @@ impl axum::serve::Listener for TlsListener {
         match self.rx.recv().await {
             Some((tls, peer)) => (Conn::new(tls, self.kill.clone()), peer),
             // The accept task only ends when this listener is dropped.
-            None => std::future::pending().await,
+            None => std::future::pending().await, // coverage: ignore only after the listener is dropped
         }
     }
 
@@ -211,7 +214,7 @@ impl axum::serve::Listener for TlsListener {
 #[derive(Debug)]
 pub struct Server {
     pub addr: SocketAddr,
-    stop: Option<oneshot::Sender<()>>,
+    stop: oneshot::Sender<()>,
     kill: watch::Sender<bool>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -238,12 +241,12 @@ impl Server {
                 .with_graceful_shutdown(shutdown)
                 .await
             {
-                tracing::warn!(error = %e, "HTTPS server error");
+                tracing::warn!(error = %e, "HTTPS server error"); // coverage: ignore TlsListener never returns an error to axum::serve
             }
         });
         Ok(Self {
             addr,
-            stop: Some(stop),
+            stop,
             kill,
             task,
         })
@@ -252,9 +255,7 @@ impl Server {
     /// Stop accepting, give open connections [`STOP_GRACE`] to finish, then
     /// close the rest (the live feed never finishes on its own).
     pub async fn stop(mut self) {
-        if let Some(stop) = self.stop.take() {
-            let _ = stop.send(());
-        }
+        let _ = self.stop.send(());
         if tokio::time::timeout(STOP_GRACE, &mut self.task)
             .await
             .is_err()
@@ -264,7 +265,7 @@ impl Server {
                 .await
                 .is_err()
             {
-                self.task.abort();
+                self.task.abort(); // coverage: ignore a connection that outlives the kill switch
             }
         }
     }
@@ -335,11 +336,8 @@ pub(crate) mod tests {
         let app = Router::new().route(
             "/tls",
             axum::routing::get(|req: axum::extract::Request| async move {
-                if req.extensions().get::<crate::host::ViaTls>().is_some() {
-                    "marked"
-                } else {
-                    "plain"
-                }
+                let tls = req.extensions().get::<crate::host::ViaTls>();
+                tls.map_or("plain", |_| "marked")
             }),
         );
         let server = Server::start(
@@ -354,6 +352,33 @@ pub(crate) mod tests {
             .unwrap();
         assert!(res.ends_with("marked"), "{res}");
         server.stop().await;
+    }
+
+    #[tokio::test]
+    async fn the_listener_hands_out_connections_and_knows_its_address() {
+        use axum::serve::Listener as _;
+        let (cert, key) = cert::tests::self_signed_pem(&["localhost"]);
+        let resolver = Arc::new(Resolver::default());
+        resolver.set(Some(
+            cert::from_pem(cert.as_bytes(), key.as_bytes()).unwrap().key,
+        ));
+        let (_kill, kill_rx) = watch::channel(false);
+        let mut listener = TlsListener::bind(
+            "127.0.0.1:0".parse().unwrap(),
+            server_config(resolver).unwrap(),
+            kill_rx,
+        )
+        .await
+        .unwrap();
+        let addr = listener.local_addr().unwrap();
+        assert_eq!(addr.ip(), std::net::Ipv4Addr::LOCALHOST);
+        assert_ne!(addr.port(), 0);
+        let client = tokio::spawn(async move { https_get(addr, &cert, "localhost", "/").await });
+        let (conn, peer) = listener.accept().await;
+        assert!(peer.ip().is_loopback());
+        assert!(format!("{conn:?}").starts_with("Conn"));
+        drop(conn);
+        let _ = client.await.unwrap();
     }
 
     #[tokio::test]
@@ -445,10 +470,7 @@ pub(crate) mod tests {
         ));
         let router = Router::new().route(
             "/forever",
-            axum::routing::get(|| async {
-                std::future::pending::<()>().await;
-                ""
-            }),
+            axum::routing::get(std::future::pending::<&'static str>),
         );
         let server = Server::start(
             "127.0.0.1:0".parse().unwrap(),

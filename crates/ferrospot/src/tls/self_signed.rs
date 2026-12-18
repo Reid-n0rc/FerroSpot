@@ -55,11 +55,8 @@ pub fn refresh(https: &Https, dir: &Path, proc_root: &Path, current: Option<&Cer
         cert::from_pem(cert_pem.as_bytes(), key_pem.as_bytes())
     }) {
         Ok(loaded) => {
-            tracing::info!(
-                names = ?loaded.info.names,
-                fingerprint = %loaded.info.fingerprint_sha256,
-                "generated a self-signed HTTPS certificate"
-            );
+            let (names, fingerprint) = (&loaded.info.names, &loaded.info.fingerprint_sha256);
+            tracing::info!(?names, %fingerprint, "generated a self-signed HTTPS certificate");
             let info = loaded.info.clone();
             outcome(Some(loaded), &info)
         }

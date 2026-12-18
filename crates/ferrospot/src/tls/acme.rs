@@ -57,15 +57,17 @@ impl Challenges {
     }
 
     pub(crate) fn set(&self, token: &str, key_auth: &str) {
-        if let Ok(mut m) = self.answers.lock() {
-            m.insert(token.to_owned(), key_auth.to_owned());
-        }
+        self.answers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(token.to_owned(), key_auth.to_owned());
     }
 
     pub(crate) fn clear(&self) {
-        if let Ok(mut m) = self.answers.lock() {
-            m.clear();
-        }
+        self.answers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
     }
 
     /// The challenge listener's port while an order has it open.
@@ -205,11 +207,13 @@ pub async fn refresh(
     );
     let result = match attempt.await {
         Ok(r) => r,
+        // coverage: ignore-start takes ATTEMPT_TIMEOUT (10 minutes) of a stalled ACME server
         Err(_) => Err(Problem::new(
             "The ACME server didn't issue the certificate within 10 minutes.",
             "FerroSpot tries again later on its own. If this keeps happening, check the ACME \
              server's status page.",
         )),
+        // coverage: ignore-end
     };
     env.challenges.clear();
     match result.and_then(|(cert_pem, key_pem)| {
@@ -310,7 +314,7 @@ async fn issue(settings: &AcmeSettings, env: Env<'_>) -> Result<(String, String)
     let mut order = account
         .new_order(&NewOrder::new(&identifiers))
         .await
-        .map_err(|e| acme_problem(settings, &e))?;
+        .map_err(|e| acme_problem(settings, &e))?; // coverage: ignore ACME server failure at this step; acme_problem is unit-tested
 
     let dns = dns_server(settings, env.dir)?;
     let mut published: Vec<(String, String)> = Vec::new();
@@ -338,16 +342,16 @@ async fn issue(settings: &AcmeSettings, env: Env<'_>) -> Result<(String, String)
             AcmeChallenge::Dns01 => check.await?,
         };
         if status != OrderStatus::Ready {
-            return Err(validation_problem(settings, &mut order).await);
+            return Err(validation_problem(settings, &mut order).await); // coverage: ignore Pebble reports failed checks as an order error (acme_problem)
         }
         let key_pem = order
             .finalize()
             .await
-            .map_err(|e| acme_problem(settings, &e))?;
+            .map_err(|e| acme_problem(settings, &e))?; // coverage: ignore ACME server failure at this step; acme_problem is unit-tested
         let chain = order
             .poll_certificate(&RetryPolicy::new().timeout(Duration::from_secs(120)))
             .await
-            .map_err(|e| acme_problem(settings, &e))?;
+            .map_err(|e| acme_problem(settings, &e))?; // coverage: ignore ACME server failure at this step; acme_problem is unit-tested
         Ok((chain, key_pem))
     }
     .await;
@@ -355,7 +359,7 @@ async fn issue(settings: &AcmeSettings, env: Env<'_>) -> Result<(String, String)
     if let Some(server) = &dns {
         for (name, value) in &published {
             if let Err(p) = server.update(Change::Remove, name, value).await {
-                tracing::warn!(record = %name, error = %p.message, "couldn't remove the dns-01 record");
+                tracing::warn!(record = %name, error = %p.message, "couldn't remove the dns-01 record"); // coverage: ignore needs the DNS server to fail between add and remove
             }
         }
     }
@@ -382,6 +386,7 @@ async fn publish_answers(
     let mut authorizations = order.authorizations();
     while let Some(authz) = authorizations.next().await {
         let mut authz = authz.map_err(|e| acme_problem(settings, &e))?;
+        // coverage: ignore-start authorisation states and challenge types Pebble (with reuse off) never sends
         match authz.status {
             AuthorizationStatus::Valid => continue,
             AuthorizationStatus::Pending => {}
@@ -398,15 +403,18 @@ async fn publish_answers(
                 "Choose the other challenge (http-01 or dns-01) in the HTTPS settings.",
             )
         })?;
+        // coverage: ignore-end
         let key_auth = challenge.key_authorization();
         match dns {
             None => env.challenges.set(&challenge.token, key_auth.as_str()),
             Some(server) => {
                 let Identifier::Dns(domain) = challenge.identifier().identifier else {
+                    // coverage: ignore-start FerroSpot only orders DNS identifiers
                     return Err(Problem::new(
                         "The ACME server asked about something that isn't a domain name.",
                         "Report this as a bug.",
                     ));
+                    // coverage: ignore-end
                 };
                 let name = format!("_acme-challenge.{domain}");
                 let value = key_auth.dns_value();
@@ -434,8 +442,8 @@ async fn mark_ready(
             challenge
                 .set_ready()
                 .await
-                .map_err(|e| acme_problem(settings, &e))?;
-        }
+                .map_err(|e| acme_problem(settings, &e))?; // coverage: ignore ACME server failure at this step; acme_problem is unit-tested
+        } // coverage: ignore only for authorisations that were already valid (Pebble's reuse is off)
     }
     Ok(())
 }
@@ -482,7 +490,7 @@ async fn account(settings: &AcmeSettings, dir: &Path, client: Client) -> Result<
         return Account::builder_with_http(Box::new(client))
             .from_credentials(credentials)
             .await
-            .map_err(|e| acme_problem(settings, &e));
+            .map_err(|e| acme_problem(settings, &e)); // coverage: ignore ACME server failure at this step; acme_problem is unit-tested
     }
     let contact = settings
         .contact_email
@@ -502,7 +510,7 @@ async fn account(settings: &AcmeSettings, dir: &Path, client: Client) -> Result<
         .await
         .map_err(|e| acme_problem(settings, &e))?;
     let json = serde_json::to_vec(&credentials)
-        .map_err(|_| Problem::new("The ACME account can't be saved.", "Report this as a bug."))?;
+        .map_err(|_| Problem::new("The ACME account can't be saved.", "Report this as a bug."))?; // coverage: ignore serialising credentials can't fail
     cert::write_private(&path, &json).map_err(|e| storage_problem(&path, &e))?;
     Ok(account)
 }
@@ -516,6 +524,7 @@ fn account_file(directory_url: &str) -> String {
     format!("acme/account-{short}.json")
 }
 
+// coverage: ignore-start Pebble reports a failed check as an order error (acme_problem); other CAs may only mark the order invalid
 /// Why validation failed, from the challenges' own errors.
 async fn validation_problem(settings: &AcmeSettings, order: &mut instant_acme::Order) -> Problem {
     let mut detail = None;
@@ -528,6 +537,7 @@ async fn validation_problem(settings: &AcmeSettings, order: &mut instant_acme::O
     }
     challenge_problem(settings, detail.as_deref())
 }
+// coverage: ignore-end
 
 fn challenge_problem(settings: &AcmeSettings, detail: Option<&str>) -> Problem {
     let detail = detail

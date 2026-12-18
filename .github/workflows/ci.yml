@@ -43,8 +43,17 @@ jobs:
       # Runs the whole test suite with coverage. The floor sits a little below
       # the line coverage when it was set (91.2 %; docs/methodology.md, "Coverage").
       - name: cargo test with coverage
+        run: cargo llvm-cov --workspace --locked --no-report
+      # The ACME tests (#100) need Pebble and a Knot DNS server (Docker, images
+      # pinned in the script); they run here so their lines count for coverage.
+      - name: ACME tests against Pebble and Knot, with coverage
         run: >-
-          cargo llvm-cov --workspace --locked
+          scripts/pebble-test.sh
+          cargo llvm-cov -p ferrospot --locked --no-report
+          -- pebble_ --test-threads=1
+      - name: Coverage report
+        run: >-
+          cargo llvm-cov report
           --lcov --output-path lcov.info
           --fail-under-lines 90
       - name: Coverage summary

@@ -749,38 +749,51 @@ fn status_and_header(res: &str, header: &str) -> (u16, bool) {
     (code, has)
 }
 
-/// #73's Host and Origin checks and security headers on the HTTPS listener,
-/// with the full app router as `main` builds it.
-#[tokio::test]
-async fn https_port_gets_the_host_origin_checks_and_security_headers() {
-    let t = crate::apply::tests::TempLayout::new("tlsstack");
+/// The full app router (as `main` builds it) serving HTTPS with a
+/// certificate for `localhost` and `hotspot.lan`; returns the HTTPS port and
+/// the certificate.
+async fn full_stack(tag: &str) -> (Harness, crate::apply::tests::TempLayout, u16, String) {
+    let t = crate::apply::tests::TempLayout::new(tag);
     let state = crate::app::State::new(
         t.paths.clone(),
         Arc::new(crate::apply::tests::Recorder::default()),
     );
-    let h = Harness::full_stack("stack", state);
+    let h = Harness::full_stack(tag, state);
     let port = free_port();
     let (cert, key) = self_signed_pem(&["localhost", "hotspot.lan"]);
     write_pair(&h, &cert, &key);
     h.tx.send_replace(Some(files(&h, port)));
     h.until("serving", |s| s.state == State::Serving).await;
+    (h, t, port, cert)
+}
 
-    let send = |host: &str, method: &str, path: &str, origin: Option<&str>| {
-        let origin = origin.map_or(String::new(), |o| format!("Origin: {o}\r\n"));
-        let req = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Content-Length: 0\r\nConnection: close\r\n\r\n"
-        );
-        let cert = cert.clone();
-        async move {
-            https_send(addr(port), &cert, "localhost", &req)
-                .await
-                .unwrap()
-        }
-    };
+/// One request over HTTPS; returns the raw response.
+async fn send(
+    port: u16,
+    cert: &str,
+    host: &str,
+    method: &str,
+    path: &str,
+    origin: Option<&str>,
+) -> String {
+    let origin = origin.map_or(String::new(), |o| format!("Origin: {o}\r\n"));
+    let req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Content-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    https_send(addr(port), cert, "localhost", &req)
+        .await
+        .unwrap()
+}
+
+/// #73's security headers and Origin check on the HTTPS listener, the
+/// HTTPS API routes included.
+#[tokio::test]
+async fn https_port_gets_the_origin_check_and_security_headers() {
+    let (h, _t, port, cert) = full_stack("stack-origin").await;
     let local = format!("localhost:{port}");
 
     // Status over HTTPS: allowed, with #73's headers and no caching.
-    let res = send(&local, "GET", "/api/v1/https", None).await;
+    let res = send(port, &cert, &local, "GET", "/api/v1/https", None).await;
     assert_eq!(
         status_and_header(&res, "x-frame-options:"),
         (200, true),
@@ -794,20 +807,30 @@ async fn https_port_gets_the_host_origin_checks_and_security_headers() {
         status_and_header(&res, "cache-control: no-store").1,
         "{res}"
     );
-    // So is the rest of the app (the dashboard, health).
-    let res = send(&local, "GET", "/api/v1/health", None).await;
+    // So is the rest of the app.
+    let res = send(port, &cert, &local, "GET", "/api/v1/health", None).await;
     assert_eq!(
         status_and_header(&res, "x-content-type-options:"),
         (200, true),
         "{res}"
     );
 
-    // Same-origin writes from the HTTPS page pass the Origin check, on the
-    // HTTPS port and on a certificate name (default port 443).
+    // Same-origin writes from the HTTPS page pass, on the HTTPS port and on a
+    // certificate name (default port 443).
     let origin = format!("https://localhost:{port}");
-    let res = send(&local, "POST", "/api/v1/https/retry", Some(&origin)).await;
+    let res = send(
+        port,
+        &cert,
+        &local,
+        "POST",
+        "/api/v1/https/retry",
+        Some(&origin),
+    )
+    .await;
     assert_eq!(status_and_header(&res, "").0, 202, "{res}");
     let res = send(
+        port,
+        &cert,
         "hotspot.lan",
         "POST",
         "/api/v1/https/retry",
@@ -824,41 +847,60 @@ async fn https_port_gets_the_host_origin_checks_and_security_headers() {
         "https://hotspot.lan:444".to_owned(),
         "null".to_owned(),
     ] {
-        let res = send(&local, "POST", "/api/v1/https/retry", Some(&bad)).await;
+        let res = send(
+            port,
+            &cert,
+            &local,
+            "POST",
+            "/api/v1/https/retry",
+            Some(&bad),
+        )
+        .await;
         assert_eq!(status_and_header(&res, "").0, 403, "{bad}: {res}");
         assert!(status_and_header(&res, "x-frame-options:").1, "{res}");
     }
-    let res = send(
-        &local,
-        "DELETE",
-        "/api/v1/https/dns-secret",
-        Some("https://evil.example"),
-    )
-    .await;
-    assert_eq!(status_and_header(&res, "").0, 403, "{res}");
-    let res = send(
-        &local,
-        "PUT",
-        "/api/v1/https/settings",
-        Some("https://evil.example"),
-    )
-    .await;
-    assert_eq!(status_and_header(&res, "").0, 403, "{res}");
+    for (method, path) in [
+        ("DELETE", "/api/v1/https/dns-secret"),
+        ("PUT", "/api/v1/https/settings"),
+    ] {
+        let res = send(
+            port,
+            &cert,
+            &local,
+            method,
+            path,
+            Some("https://evil.example"),
+        )
+        .await;
+        assert_eq!(status_and_header(&res, "").0, 403, "{path}: {res}");
+    }
+    h.https.shutdown().await;
+}
 
-    // Unknown Host names are refused over HTTPS too.
-    let res = send("evil.example", "GET", "/api/v1/https", None).await;
-    assert_eq!(status_and_header(&res, "").0, 403, "{res}");
-    // (Certificate names match any port; the loopback IP only the HTTPS one.)
-    let res = send(&format!("127.0.0.1:{port}"), "GET", "/api/v1/https", None).await;
-    assert_eq!(status_and_header(&res, "").0, 200, "{res}");
-    let res = send(
-        &format!("127.0.0.1:{}", port.wrapping_add(1)),
-        "GET",
-        "/api/v1/https",
-        None,
-    )
-    .await;
-    assert_eq!(status_and_header(&res, "").0, 403, "{res}");
+/// #73's Host check on the HTTPS listener: the HTTPS port and the
+/// certificate's names count over TLS only.
+#[tokio::test]
+async fn https_port_gets_the_host_check() {
+    let (h, _t, port, cert) = full_stack("stack-host").await;
+    let local = format!("localhost:{port}");
+    let get = |host: String| {
+        let cert = cert.clone();
+        async move {
+            status_and_header(
+                &send(port, &cert, &host, "GET", "/api/v1/https", None).await,
+                "",
+            )
+            .0
+        }
+    };
+    assert_eq!(get(local.clone()).await, 200);
+    assert_eq!(get("evil.example".to_owned()).await, 403);
+    // Certificate names match any port; the loopback IP only the HTTPS one.
+    assert_eq!(get(format!("127.0.0.1:{port}")).await, 200);
+    assert_eq!(
+        get(format!("127.0.0.1:{}", port.wrapping_add(1))).await,
+        403
+    );
 
     // On plain HTTP, the HTTPS port and the certificate's names don't count.
     assert_eq!(
@@ -869,11 +911,19 @@ async fn https_port_gets_the_host_origin_checks_and_security_headers() {
         h.http_get("/api/v1/https", "hotspot.lan").await.0,
         StatusCode::FORBIDDEN
     );
-    assert_eq!(
-        h.http_get("/api/v1/https", &format!("localhost:{}", h.http_port))
-            .await
-            .0,
-        StatusCode::OK
-    );
+    let http = format!("localhost:{}", h.http_port);
+    assert_eq!(h.http_get("/api/v1/https", &http).await.0, StatusCode::OK);
     h.https.shutdown().await;
+}
+
+#[test]
+fn production_options() {
+    let listen: SocketAddr = "192.0.2.1:8080".parse().unwrap();
+    let o = Options::new(listen, PathBuf::from("/data/tls"));
+    assert_eq!(o.listen, listen);
+    assert_eq!(o.dir, PathBuf::from("/data/tls"));
+    assert_eq!(o.files_poll, Duration::from_secs(30));
+    assert_eq!(o.proc_root, PathBuf::from("/proc"));
+    assert_eq!(o.system_ca, PathBuf::from(acme::SYSTEM_CA_BUNDLE));
+    assert_eq!(o.acme_retry, Duration::from_mins(15));
 }

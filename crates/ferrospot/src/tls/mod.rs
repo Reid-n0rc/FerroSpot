@@ -187,9 +187,11 @@ impl Https {
     pub fn start(&self, config: watch::Receiver<Option<HttpsSettings>>, router: Router) -> Router {
         let _ = self.inner.router.set(router.clone());
         let task = tokio::spawn(run(Arc::clone(&self.inner), config));
-        if let Ok(mut t) = self.inner.task.lock() {
-            *t = Some(task);
-        }
+        *self
+            .inner
+            .task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
         redirect::layer(router, self.clone())
     }
 
@@ -352,7 +354,7 @@ impl Run {
             status.state = if status.last_error.is_some() {
                 State::Error
             } else {
-                State::Starting
+                State::Starting // coverage: ignore every mode returns a certificate or a problem
             };
             return Self::publish(inner, status, outcome.next);
         }
@@ -379,12 +381,9 @@ impl Run {
     /// Serve a new certificate.
     fn take(&mut self, inner: &Inner, mode: HttpsMode, cert: Option<Loaded>) {
         if let Some(loaded) = cert {
-            tracing::info!(
-                ?mode,
-                names = ?loaded.info.names,
-                fingerprint = %loaded.info.fingerprint_sha256,
-                "HTTPS certificate loaded"
-            );
+            let info = &loaded.info;
+            let (names, fingerprint) = (&info.names, &info.fingerprint_sha256);
+            tracing::info!(?mode, ?names, %fingerprint, "HTTPS certificate loaded");
             inner.resolver.set(Some(loaded.key));
             self.current = Some(loaded.info);
         }
@@ -392,13 +391,14 @@ impl Run {
 
     async fn acme(&mut self, inner: &Inner, https: &HttpsSettings, status: &Status) -> Outcome {
         let Some(settings) = &https.acme else {
-            // Validation requires it in ACME mode.
+            // coverage: ignore-start validation (above) refuses ACME mode without [web.https.acme]
             return Outcome {
                 cert: None,
                 problem: None,
                 next: IDLE_RECHECK,
                 next_renewal: None,
             };
+            // coverage: ignore-end
         };
         let env = acme::Env {
             dir: &inner.opts.dir,
@@ -419,11 +419,13 @@ impl Run {
             s.port = self.server.as_ref().map(|srv| srv.addr.port());
             s.certificate.clone_from(&self.current);
             s.activity = Some("Requesting a certificate from the ACME server…".into());
-            if let Ok(mut cur) = inner.status.lock() {
-                s.last_error = cur.last_error.take();
-                s.last_error_at = cur.last_error_at;
-                *cur = s;
-            }
+            let mut cur = inner
+                .status
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            s.last_error = cur.last_error.take();
+            s.last_error_at = cur.last_error_at;
+            *cur = s;
         };
         let current = self.current.clone();
         acme::refresh(
@@ -443,15 +445,17 @@ impl Run {
             _ => 0,
         };
         inner.redirect_port.store(port, Ordering::Relaxed);
-        if let Ok(mut s) = inner.status.lock() {
-            // Keep the time of an error that is still the same error.
-            status.last_error_at = match (&status.last_error, &s.last_error) {
-                (Some(new), Some(old)) if new == old => s.last_error_at,
-                (Some(_), _) => Some(now()),
-                (None, _) => None,
-            };
-            *s = status;
-        }
+        let mut s = inner
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Keep the time of an error that is still the same error.
+        status.last_error_at = match (&status.last_error, &s.last_error) {
+            (Some(new), Some(old)) if new == old => s.last_error_at,
+            (Some(_), _) => Some(now()),
+            (None, _) => None,
+        };
+        *s = status;
         next
     }
 
@@ -470,7 +474,7 @@ impl Run {
             ));
         }
         let config = listener::server_config(Arc::clone(&inner.resolver))
-            .map_err(|e| Problem::new(format!("TLS can't start: {e}."), "Report this as a bug."))?;
+            .map_err(|e| Problem::new(format!("TLS can't start: {e}."), "Report this as a bug."))?; // coverage: ignore rustls' safe defaults with ring always build
         let router = inner.router.get().cloned().unwrap_or_default();
         match Server::start(addr, config, router).await {
             Ok(server) => {

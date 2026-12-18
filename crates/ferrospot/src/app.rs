@@ -95,6 +95,8 @@ impl State {
     }
 }
 
+/// [`router_with`] without extra routes (tests; `main` adds the HTTPS API).
+#[cfg(test)]
 pub fn router(state: State) -> Router {
     router_with(state, Router::new())
 }

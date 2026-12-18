@@ -95,9 +95,7 @@ pub fn describe(der: &CertificateDer<'_>) -> Result<CertInfo, Problem> {
             match name {
                 GeneralName::DNSName(n) => names.push((*n).to_owned()),
                 GeneralName::IPAddress(b) => {
-                    if let Some(ip) = ip_from_bytes(b) {
-                        names.push(ip.to_string());
-                    }
+                    names.extend(ip_from_bytes(b).map(|ip| ip.to_string()));
                 }
                 _ => {}
             }
@@ -268,6 +266,23 @@ pub(crate) mod tests {
             "PRIVATE KEY"
         );
         assert!(msg(from_pem(cert.as_bytes(), junk_key.as_bytes())).contains("isn't supported"));
+    }
+
+    #[test]
+    fn other_or_no_alt_names_are_skipped() {
+        let key = rcgen::KeyPair::generate().unwrap();
+        let mut params = rcgen::CertificateParams::new(vec!["a.lan".to_owned()]).unwrap();
+        params.subject_alt_names.push(rcgen::SanType::Rfc822Name(
+            "op@example.org".try_into().unwrap(),
+        ));
+        let with_email = params.self_signed(&key).unwrap();
+        let info = describe(with_email.der()).unwrap();
+        assert_eq!(info.names, ["a.lan"]);
+        let bare = rcgen::CertificateParams::new(Vec::<String>::new())
+            .unwrap()
+            .self_signed(&key)
+            .unwrap();
+        assert_eq!(describe(bare.der()).unwrap().names, Vec::<String>::new());
     }
 
     #[test]

@@ -60,7 +60,7 @@ async fn dns_secret_put(State(https): State<Https>, body: axum::body::Bytes) -> 
                 "the secret can't be saved: check that /data is writable",
             )
         }
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(), // coverage: ignore the blocking write task can't panic
     }
 }
 

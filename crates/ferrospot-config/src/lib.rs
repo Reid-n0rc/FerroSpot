@@ -117,11 +117,13 @@ pub fn set_https(text: &str, https: &model::Https) -> Result<String, LoadError> 
     match toml::from_str::<Config>(&out) {
         Ok(parsed) if parsed == want => Ok(out),
         _ => toml::to_string(&want).map_err(|_| {
+            // coverage: ignore-start toml::to_string can't fail for Config (plain structs, string keys)
             LoadError::Invalid(vec![ValidationError {
                 path: String::new(),
                 message: "the config can't be written back as TOML".into(),
             }])
         }),
+        // coverage: ignore-end
     }
 }
 
@@ -346,10 +348,10 @@ mod tests {
             port: 0,
             ..model::Https::default()
         };
-        match set_https(base, &bad) {
-            Err(LoadError::Invalid(e)) => assert_eq!(e[0].path, "web.https.port"),
-            other => panic!("{other:?}"),
-        }
+        assert!(matches!(
+            set_https(base, &bad),
+            Err(LoadError::Invalid(e)) if e[0].path == "web.https.port"
+        ));
     }
 
     #[test]

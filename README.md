@@ -269,9 +269,9 @@ off the DNS-rebinding check.
 CI runs on every PR: rustfmt, clippy (`-D warnings`), tests, cargo-deny,
 oxlint, tsc, vitest, npm audit, actionlint, hadolint, shellcheck, gitleaks, and
 an image build with a smoke test. The `CI OK` job is the single required check.
-The HTTPS workflow runs the ACME tests against Pebble (Let's Encrypt's test
-server) and a Knot DNS server, both pinned by digest; nothing talks to the
-real Let's Encrypt.
+The Rust job also runs the ACME tests against Pebble (Let's Encrypt's test
+server) and a Knot DNS server, both pinned by digest, with coverage; nothing
+talks to the real Let's Encrypt.
 Dependabot updates Rust crates, npm packages, Actions, base images and the
 pinned G4KLX submodules.
 

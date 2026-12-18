@@ -110,7 +110,7 @@ impl Open {
         if let Some(l) = self.listener.take() {
             tracing::info!(listen = %l.addr, "ACME challenge listener closed");
             l.stop().await;
-        }
+        } // coverage: ignore always Some here: only `close` (by value) and Drop take it
     }
 }
 
@@ -171,7 +171,7 @@ impl Listener {
             {
                 return Err(e);
             }
-            Err(_) => TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await?,
+            Err(_) => TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await?, // coverage: ignore hosts without IPv6
         };
         let addr = listener.local_addr()?;
         let (stop, stopped) = oneshot::channel::<()>();
@@ -183,7 +183,7 @@ impl Listener {
                 .with_graceful_shutdown(shutdown)
                 .await
             {
-                tracing::warn!(error = %e, "ACME challenge listener error");
+                tracing::warn!(error = %e, "ACME challenge listener error"); // coverage: ignore axum::serve on a TcpListener doesn't return errors
             }
         });
         Ok(Self {
@@ -196,7 +196,7 @@ impl Listener {
     pub async fn stop(mut self) {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
-        }
+        } // coverage: ignore always Some: only `stop` (by value) takes it
         // `Drop` aborts the task if it is still running after the grace.
         let _ = tokio::time::timeout(STOP_GRACE, &mut self.task).await;
     }
@@ -304,15 +304,17 @@ mod tests {
                 .is_err()
             {
                 return true;
+                // coverage: ignore-start only when the port closes slowly
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         false
+        // coverage: ignore-end
     }
 
     fn free_port() -> u16 {
         std::net::TcpListener::bind("[::]:0")
-            .or_else(|_| std::net::TcpListener::bind("0.0.0.0:0"))
+            .or_else(|_| std::net::TcpListener::bind("0.0.0.0:0")) // coverage: ignore hosts without IPv6
             .unwrap()
             .local_addr()
             .unwrap()
@@ -399,22 +401,26 @@ mod tests {
         let ran = std::sync::atomic::AtomicBool::new(false);
         // The dashboard's own port.
         let e = during(8080, 8080, &challenges, async {
+            // coverage: ignore-start must not run (asserted below)
             ran.store(true, std::sync::atomic::Ordering::Relaxed);
             Ok(())
         })
+        // coverage: ignore-end
         .await
         .unwrap_err();
         assert!(e.message.contains("dashboard's own port"), "{e:?}");
         assert!(e.next_step.contains("never to the dashboard"), "{e:?}");
         // A port another program holds, on the wildcard address it wants.
         let busy = std::net::TcpListener::bind("[::]:0")
-            .or_else(|_| std::net::TcpListener::bind("0.0.0.0:0"))
+            .or_else(|_| std::net::TcpListener::bind("0.0.0.0:0")) // coverage: ignore hosts without IPv6
             .unwrap();
         let port = busy.local_addr().unwrap().port();
         let e = during(port, 1, &challenges, async {
+            // coverage: ignore-start must not run (asserted below)
             ran.store(true, std::sync::atomic::Ordering::Relaxed);
             Ok(())
         })
+        // coverage: ignore-end
         .await
         .unwrap_err();
         assert!(e.message.contains("for ACME checks"), "{e:?}");

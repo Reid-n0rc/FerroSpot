@@ -91,9 +91,10 @@ impl Allowlist {
 
     /// Replace the entries added while running.
     pub fn set_runtime(&self, entries: Vec<Entry>) {
-        if let Ok(mut r) = self.runtime.write() {
-            *r = entries;
-        }
+        *self
+            .runtime
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = entries;
     }
 
     /// An entry for a hostname or IP address (IPv6 without brackets), or

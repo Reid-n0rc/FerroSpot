@@ -53,7 +53,7 @@ impl Client {
         }
         let config = ClientConfig::builder_with_provider(Arc::new(super::crypto()))
             .with_safe_default_protocol_versions()
-            .map_err(|e| Problem::new(format!("TLS can't start: {e}."), "Report this as a bug."))?
+            .map_err(|e| Problem::new(format!("TLS can't start: {e}."), "Report this as a bug."))? // coverage: ignore rustls' safe defaults with ring always build
             .with_root_certificates(roots)
             .with_no_client_auth();
         Ok(Self {
@@ -71,7 +71,7 @@ impl Client {
         }
         let host = uri
             .host()
-            .ok_or_else(|| std::io::Error::other("URL without a host"))?
+            .ok_or_else(|| std::io::Error::other("URL without a host"))? // coverage: ignore an https URI always has a host
             .trim_start_matches('[')
             .trim_end_matches(']')
             .to_owned();
@@ -112,9 +112,11 @@ impl HttpClient for Client {
             match tokio::time::timeout(REQUEST_TIMEOUT, Self::send(tls, req)).await {
                 Ok(Ok(rsp)) => Ok(rsp),
                 Ok(Err(e)) => Err(instant_acme::Error::Other(Box::new(e))),
+                // coverage: ignore-start takes REQUEST_TIMEOUT of a stalled ACME server
                 Err(_) => Err(instant_acme::Error::Other(Box::new(std::io::Error::from(
                     std::io::ErrorKind::TimedOut,
                 )))),
+                // coverage: ignore-end
             }
         })
     }

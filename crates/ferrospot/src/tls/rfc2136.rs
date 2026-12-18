@@ -139,7 +139,7 @@ impl Server {
             .ok_or_else(|| bad_name("TSIG key name"))?;
         let mut signed = m;
         self.push_tsig(&mut signed, id, time_signed, &mac)
-            .ok_or_else(|| bad_name("TSIG key name"))?;
+            .ok_or_else(|| bad_name("TSIG key name"))?; // coverage: ignore sign() above already rejected a bad key name
         signed[10..12].copy_from_slice(&1u16.to_be_bytes());
         Ok((signed, mac))
     }
@@ -599,10 +599,8 @@ pub(crate) mod tests {
         let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut s = s.clone();
         s.port = silent.local_addr().unwrap().port();
-        let keep = tokio::spawn(async move {
-            let (_c, _) = silent.accept().await.unwrap();
-            std::future::pending::<()>().await;
-        });
+        // The accepted connection stays open in the task's output.
+        let keep = tokio::spawn(async move { silent.accept().await.unwrap() });
         let e = s
             .update(Change::Add, "x.example.test", "v")
             .await

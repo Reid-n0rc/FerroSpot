@@ -121,6 +121,7 @@ async fn main() -> anyhow::Result<()> {
     let state = app::State::with_shutdown(paths, services, shutdown_rx);
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
 
+    // coverage: ignore-start process wiring, run by scripts/smoke-test.sh (docs/methodology.md)
     // Optional HTTPS listener (#100); all of its logic is in tls/.
     let https_settings = state.https.subscribe();
     let https = tls::Https::new(
@@ -137,6 +138,7 @@ async fn main() -> anyhow::Result<()> {
         .context("server error");
     https.shutdown().await;
     served
+    // coverage: ignore-end
 }
 
 async fn shutdown_signal(shutdown_tx: tokio::sync::watch::Sender<bool>) {

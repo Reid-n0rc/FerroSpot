@@ -49,7 +49,7 @@ async fn redirect(State(https): State<Https>, req: Request, next: Next) -> Respo
             [(header::LOCATION, location)],
         )
             .into_response(),
-        Err(_) => next.run(req).await,
+        Err(_) => next.run(req).await, // coverage: ignore the Host check and Uri parsing already reject what HeaderValue refuses
     }
 }
 

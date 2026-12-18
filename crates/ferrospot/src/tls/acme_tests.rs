@@ -510,10 +510,13 @@ async fn pebble_dns01_issues_a_wildcard_through_rfc2136() {
     std::fs::create_dir_all(h.dir.join("tls")).unwrap();
     std::fs::write(h.dir.join("tls").join(DNS_SECRET_FILE), &pebble.tsig_secret).unwrap();
     let port = free_port();
-    let acme = pebble.acme(
+    let mut acme = pebble.acme(
         &["dns01.example.test", "*.dns01.example.test"],
         AcmeChallenge::Dns01,
     );
+    // A contact address, and a (short) wait for the record to propagate.
+    acme.contact_email = Some("hostmaster@example.org".into());
+    acme.dns = Some(rfc2136("example.test", pebble.dns.port(), 1));
     h.tx.send_replace(Some(https_settings(port, acme)));
     let s = h
         .until("issued", |s| {

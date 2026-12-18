@@ -208,11 +208,9 @@ mod tests {
         for s in ["0", "false", "no", "off"] {
             assert_eq!(parse_bool(s), Some(false));
         }
-        assert!(
-            Env::from_process()
-                .0
-                .iter()
-                .all(|(k, _)| ENV_KEYS.contains(k))
+        assert_eq!(
+            Env::from_process().0,
+            Env::from_lookup(|k| std::env::var(k).ok()).0
         );
     }
 }
