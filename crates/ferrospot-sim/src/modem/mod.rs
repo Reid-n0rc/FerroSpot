@@ -263,14 +263,14 @@ mod tests {
             .unwrap();
         let mut buf = [0; 300];
         // The modem thread may not have bound yet: ask until it answers.
-        for _ in 0..50 {
-            host.send_to(&[0xE0, 3, device::kind::GET_VERSION], ("127.0.0.1", port))
-                .unwrap();
-            if let Ok((n, _)) = host.recv_from(&mut buf) {
-                return buf[..n].to_vec();
-            }
-        }
-        panic!("no version reply from the UDP modem on port {port}");
+        let n = (0..50)
+            .find_map(|_| {
+                host.send_to(&[0xE0, 3, device::kind::GET_VERSION], ("127.0.0.1", port))
+                    .unwrap();
+                host.recv_from(&mut buf).ok().map(|(n, _)| n)
+            })
+            .expect("a version reply from the UDP modem");
+        buf[..n].to_vec()
     }
 
     #[test]

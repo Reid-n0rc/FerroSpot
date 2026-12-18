@@ -324,6 +324,16 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dispatch_runs_the_modem_and_reports_its_failure() {
+        // 192.0.2.1 (TEST-NET-1) isn't a local address, so the bind fails
+        // and the modem returns instead of serving forever.
+        let cli =
+            Cli::try_parse_from(["ferrospot-sim", "modem", "--udp", "192.0.2.1:3334"]).unwrap();
+        let error = dispatch(cli.cmd).await.unwrap_err();
+        assert!(format!("{error:#}").contains("binding UDP"), "{error:#}");
+    }
+
+    #[tokio::test]
     async fn generate_writes_the_selected_variant() {
         let dir = std::env::temp_dir().join(format!("ferrospot-sim-gen-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
