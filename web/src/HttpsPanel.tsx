@@ -70,10 +70,11 @@ function Details({ s, now }: { s: HttpsStatus; now: number }) {
         </>
       )}
       {s.challenge_port !== null && (
-        <Row label="Challenge port">
-          {s.challenge_port}
+        <Row label="ACME check">
+          <span aria-live="polite">Challenge listener open on :{s.challenge_port}</span>
           <span className="detail">
-            Forward port 80 on your router here. It answers certificate checks only.
+            Open only while the certificate authority checks the domain, then closed again. Forward
+            port 80 on your router here. It answers certificate checks only.
           </span>
         </Row>
       )}

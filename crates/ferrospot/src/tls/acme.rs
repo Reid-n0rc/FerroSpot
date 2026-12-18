@@ -10,7 +10,8 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -21,6 +22,7 @@ use instant_acme::{
 };
 
 use super::cert::{self, CertInfo, Loaded};
+use super::challenge;
 use super::http_client::Client;
 use super::rfc2136::{self, Change};
 use super::{Outcome, Problem, now};
@@ -39,26 +41,44 @@ pub const SYSTEM_CA_BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
 /// The TSIG secret file, under the TLS directory.
 pub const DNS_SECRET_FILE: &str = "rfc2136-tsig.key";
 
-/// HTTP-01 answers being served: token → key authorisation.
+/// HTTP-01 answers being served (token → key authorisation), and the port
+/// of the challenge listener while it is open.
 #[derive(Debug, Default)]
-pub struct Challenges(Mutex<HashMap<String, String>>);
+pub struct Challenges {
+    answers: Mutex<HashMap<String, String>>,
+    /// 0: closed.
+    open_port: AtomicU16,
+}
 
 impl Challenges {
     #[must_use]
     pub fn get(&self, token: &str) -> Option<String> {
-        self.0.lock().ok()?.get(token).cloned()
+        self.answers.lock().ok()?.get(token).cloned()
     }
 
     pub(crate) fn set(&self, token: &str, key_auth: &str) {
-        if let Ok(mut m) = self.0.lock() {
+        if let Ok(mut m) = self.answers.lock() {
             m.insert(token.to_owned(), key_auth.to_owned());
         }
     }
 
     pub(crate) fn clear(&self) {
-        if let Ok(mut m) = self.0.lock() {
+        if let Ok(mut m) = self.answers.lock() {
             m.clear();
         }
+    }
+
+    /// The challenge listener's port while an order has it open.
+    #[must_use]
+    pub fn open_port(&self) -> Option<u16> {
+        match self.open_port.load(Ordering::Relaxed) {
+            0 => None,
+            p => Some(p),
+        }
+    }
+
+    pub(crate) fn set_open(&self, port: Option<u16>) {
+        self.open_port.store(port.unwrap_or(0), Ordering::Relaxed);
     }
 }
 
@@ -67,7 +87,9 @@ impl Challenges {
 pub struct Env<'a> {
     pub dir: &'a Path,
     pub system_ca: &'a Path,
-    pub challenges: &'a Challenges,
+    pub challenges: &'a Arc<Challenges>,
+    /// The dashboard's own (plain HTTP) port: never the challenge port.
+    pub listen_port: u16,
     pub retry_base: Duration,
 }
 
@@ -299,11 +321,22 @@ async fn issue(settings: &AcmeSettings, env: Env<'_>) -> Result<(String, String)
         if !wait.is_zero() {
             tokio::time::sleep(wait).await;
         }
-        mark_ready(&mut order, settings, &ready_urls).await?;
-        let status = order
-            .poll_ready(&RetryPolicy::new().timeout(Duration::from_secs(180)))
-            .await
-            .map_err(|e| acme_problem(settings, &e))?;
+        // The ACME server checks the answers from here until the order is
+        // ready or has failed; only then is the HTTP-01 listener open.
+        let check = async {
+            mark_ready(&mut order, settings, &ready_urls).await?;
+            order
+                .poll_ready(&RetryPolicy::new().timeout(Duration::from_secs(180)))
+                .await
+                .map_err(|e| acme_problem(settings, &e))
+        };
+        let status = match settings.challenge {
+            AcmeChallenge::Http01 => {
+                challenge::during(settings.http01_port, env.listen_port, env.challenges, check)
+                    .await?
+            }
+            AcmeChallenge::Dns01 => check.await?,
+        };
         if status != OrderStatus::Ready {
             return Err(validation_problem(settings, &mut order).await);
         }

@@ -37,11 +37,16 @@ fn rfc2136(zone: &str, port: u16, propagation_secs: u32) -> DnsProvider {
     }
 }
 
-fn env<'a>(dir: &'a std::path::Path, ca: &'a std::path::Path, ch: &'a Challenges) -> Env<'a> {
+fn env<'a>(
+    dir: &'a std::path::Path,
+    ca: &'a std::path::Path,
+    ch: &'a std::sync::Arc<Challenges>,
+) -> Env<'a> {
     Env {
         dir,
         system_ca: ca,
         challenges: ch,
+        listen_port: 1,
         retry_base: Duration::from_secs(60),
     }
 }
@@ -164,7 +169,7 @@ fn dns_settings_need_the_secret() {
 #[tokio::test]
 async fn stored_or_current_certificates_are_kept_until_renewal() {
     let d = temp_dir("acmekeep");
-    let ch = Challenges::default();
+    let ch = std::sync::Arc::new(Challenges::default());
     let ca = d.join("ca.pem");
     let s = settings(AcmeChallenge::Http01);
     let (cert_pem, key_pem) = self_signed_pem(&["hotspot.example.test"]);
@@ -203,7 +208,7 @@ async fn stored_or_current_certificates_are_kept_until_renewal() {
 #[tokio::test]
 async fn failures_keep_the_old_certificate_and_back_off() {
     let d = temp_dir("acmefail");
-    let ch = Challenges::default();
+    let ch = std::sync::Arc::new(Challenges::default());
     let mut s = settings(AcmeChallenge::Http01);
     // Renewal due: the stored certificate (valid ~1 year) is inside 60 days?
     // No: make it due by asking for 60 days and a short-lived certificate.
@@ -396,6 +401,8 @@ async fn pebble_http01_issues_serves_and_renews_without_dropping_connections() {
     // on FerroSpot's own challenge listener (http01_port = httpPort).
     let port = free_port();
     let acme = pebble.acme(&[domain], AcmeChallenge::Http01);
+    assert!(closed(pebble.http_port).await, "closed before the order");
+    let watch = ChallengeWatch::start(&h.https);
     h.tx.send_replace(Some(https_settings(port, acme.clone())));
     let s = h
         .until("issued", |s| {
@@ -403,7 +410,10 @@ async fn pebble_http01_issues_serves_and_renews_without_dropping_connections() {
         })
         .await;
     assert_eq!(s.last_error, None);
-    assert_eq!(s.challenge_port, Some(pebble.http_port));
+    // Open while Pebble checked (the status said so), closed once valid.
+    assert_eq!(watch.stop().await, Some(pebble.http_port));
+    assert_eq!(s.challenge_port, None);
+    assert!(closed(pebble.http_port).await, "closed after the order");
     let first = s.certificate.unwrap();
     assert_eq!(first.names, [domain]);
     assert!(!first.self_signed);
@@ -440,7 +450,53 @@ async fn pebble_http01_issues_serves_and_renews_without_dropping_connections() {
         .await;
     assert_eq!(s.port, Some(port));
     assert!(kept.get("/hello").await.starts_with("HTTP/1.1 200"));
+    // Between renewals the challenge port stays closed.
+    assert_eq!(h.https.status().challenge_port, None);
+    assert!(closed(pebble.http_port).await, "closed after the renewal");
     h.https.shutdown().await;
+}
+
+/// Whether nothing accepts connections on `port` (allowing a moment).
+async fn closed(port: u16) -> bool {
+    for _ in 0..100 {
+        if tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .is_err()
+        {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    false
+}
+
+/// Polls the status during an order and remembers the challenge port it
+/// showed, if any.
+struct ChallengeWatch {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    task: tokio::task::JoinHandle<Option<u16>>,
+}
+
+impl ChallengeWatch {
+    fn start(https: &crate::tls::Https) -> Self {
+        let https = https.clone();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = std::sync::Arc::clone(&stop);
+        let task = tokio::spawn(async move {
+            let mut seen = None;
+            while !flag.load(std::sync::atomic::Ordering::Relaxed) {
+                seen = seen.or(https.status().challenge_port);
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            seen
+        });
+        Self { stop, task }
+    }
+
+    async fn stop(self) -> Option<u16> {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.task.await.unwrap()
+    }
 }
 
 #[tokio::test]
@@ -608,10 +664,15 @@ async fn pebble_failed_http01_check_is_explained() {
     // No DNS record for this name, so Pebble's HTTP check can't succeed.
     let h = Harness::new("pebble-nohttp", None);
     let acme = pebble.acme(&["missing.example.test"], AcmeChallenge::Http01);
+    let watch = ChallengeWatch::start(&h.https);
     h.tx.send_replace(Some(https_settings(free_port(), acme)));
     let s = h
         .until("error", |s| s.state == crate::tls::State::Error)
         .await;
+    // Open while Pebble tried, closed once the order failed.
+    assert_eq!(watch.stop().await, Some(pebble.http_port));
+    assert_eq!(s.challenge_port, None);
+    assert!(closed(pebble.http_port).await, "closed after the failure");
     let e = s.last_error.unwrap();
     assert!(
         e.message.contains("couldn't check the domain over HTTP"),

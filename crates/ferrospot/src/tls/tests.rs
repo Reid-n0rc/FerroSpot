@@ -323,10 +323,14 @@ async fn redirect_is_opt_in_and_skips_health() {
         h.http_get("/", &format!("[::1]:{}", h.http_port)).await.1,
         Some(format!("https://[::1]:{port}/"))
     );
-    assert_eq!(
-        h.http_get("/api/v1/health", &host).await,
-        (StatusCode::OK, None)
-    );
+    // Never the health check (decision 24), whatever the query.
+    for path in ["/api/v1/health", "/api/v1/health?probe=1"] {
+        assert_eq!(
+            h.http_get(path, &host).await,
+            (StatusCode::OK, None),
+            "{path}"
+        );
+    }
     // ACME answers aren't on this listener (see challenge.rs), so their
     // path is redirected like any other.
     assert_eq!(
@@ -543,7 +547,7 @@ fn acme_http01(challenge_port: u16) -> HttpsSettings {
         acme: Some(Acme {
             domains: vec!["hotspot.example.org".into()],
             contact_email: None,
-            // Nothing listens here: issuing fails, the listener still runs.
+            // Nothing listens here: the order never starts.
             directory_url: format!("https://127.0.0.1:{}/dir", free_port()),
             ca_file: None,
             accept_terms: true,
@@ -556,60 +560,40 @@ fn acme_http01(challenge_port: u16) -> HttpsSettings {
     }
 }
 
-/// GET over plain TCP; returns the status line and body.
-async fn raw_get(port: u16, method: &str, path: &str) -> std::io::Result<(String, String)> {
-    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
-    s.write_all(
-        format!(
-            "{method} {path} HTTP/1.1\r\nHost: hotspot.example.org\r\nConnection: close\r\n\r\n"
-        )
-        .as_bytes(),
-    )
-    .await?;
-    let mut out = String::new();
-    s.read_to_string(&mut out).await?;
-    let status = out.lines().next().unwrap_or_default().to_owned();
-    let body = out
-        .split_once("\r\n\r\n")
-        .map_or_else(String::new, |(_, b)| b.to_owned());
-    Ok((status, body))
+/// Whether anything accepts connections on `port` (loopback).
+async fn is_open(port: u16) -> bool {
+    tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .is_ok()
 }
 
 #[tokio::test]
-async fn challenge_listener_runs_only_for_http01_and_serves_only_answers() {
+async fn challenge_listener_is_closed_outside_an_order() {
     let h = Harness::new("challenge", None);
     let cport = free_port();
+    // ACME with http-01, but the order never starts (no ACME server): the
+    // listener must not open, not even briefly.
     h.tx.send_replace(Some(acme_http01(cport)));
-    let s = h
-        .until("challenge port", |s| s.challenge_port.is_some())
-        .await;
-    assert_eq!(s.challenge_port, Some(cport));
-
-    // A pending token is answered; nothing else is, least of all the API.
-    h.https.inner.challenges.set("tok_1", "tok_1.thumb");
-    let (status, body) = raw_get(cport, "GET", "/.well-known/acme-challenge/tok_1")
-        .await
-        .unwrap();
-    assert!(status.starts_with("HTTP/1.1 200"), "{status}");
-    assert_eq!(body, "tok_1.thumb");
-    for (method, path) in [
-        ("GET", "/.well-known/acme-challenge/other"),
-        ("GET", "/"),
-        ("GET", "/hello"),
-        ("GET", "/api/v1/health"),
-        ("GET", "/api/v1/https"),
-        ("POST", "/api/v1/https/retry"),
-        ("PUT", "/api/v1/https/dns-secret"),
-    ] {
-        let (status, body) = raw_get(cport, method, path).await.unwrap();
+    for _ in 0..40 {
         assert!(
-            status.starts_with("HTTP/1.1 404"),
-            "{method} {path}: {status}"
+            !is_open(cport).await,
+            "challenge port open outside an order"
         );
-        assert_eq!(body, "", "{method} {path}");
+        assert_eq!(h.https.status().challenge_port, None);
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    // The attempt fails before any order exists (no CA file, no server).
+    let s = h.until("failed attempt", |s| s.last_error.is_some()).await;
+    assert_eq!(s.challenge_port, None);
+    assert!(!is_open(cport).await);
+    // Retries (backoff) don't open it either.
+    h.https.retry();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!is_open(cport).await);
+    assert_eq!(h.https.status().challenge_port, None);
+
     // The main router has no challenge route, even for a pending token.
+    h.https.inner.challenges.set("tok_1", "tok_1.thumb");
     let res = api::router(h.https.clone())
         .oneshot(
             Request::get("/.well-known/acme-challenge/tok_1")
@@ -619,83 +603,37 @@ async fn challenge_listener_runs_only_for_http01_and_serves_only_answers() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    h.https.inner.challenges.clear();
 
-    // dns-01: the listener stops.
-    let mut dns = acme_http01(cport);
-    if let Some(a) = dns.acme.as_mut() {
-        a.challenge = AcmeChallenge::Dns01;
-        a.dns = Some(ferrospot_config::model::DnsProvider::Rfc2136 {
-            server: "127.0.0.1".into(),
-            port: 53,
-            zone: "example.org".into(),
-            tsig_key_name: "k".into(),
-            tsig_algorithm: ferrospot_config::model::TsigAlgorithm::HmacSha256,
-            propagation_secs: 0,
-        });
-    }
-    h.tx.send_replace(Some(dns));
-    h.until("listener off", |s| {
-        s.challenge_port.is_none() && s.mode == HttpsMode::Acme
-    })
-    .await;
-    assert!(raw_get(cport, "GET", "/").await.is_err(), "port closed");
-
-    // Back on, then other modes: off again.
-    h.tx.send_replace(Some(acme_http01(cport)));
-    h.until("on again", |s| s.challenge_port == Some(cport))
-        .await;
+    // Other modes: closed too.
     let mut other = acme_http01(cport);
     other.mode = HttpsMode::SelfSigned;
     h.tx.send_replace(Some(other));
-    h.until("self-signed", |s| {
-        s.mode == HttpsMode::SelfSigned && s.challenge_port.is_none()
-    })
-    .await;
-    assert!(raw_get(cport, "GET", "/").await.is_err(), "port closed");
+    h.until("self-signed", |s| s.state == State::Serving).await;
+    assert!(!is_open(cport).await);
+    assert_eq!(h.https.status().challenge_port, None);
     h.https.shutdown().await;
 }
 
 #[tokio::test]
-async fn challenge_port_problems_are_explained() {
-    use std::io::{Error, ErrorKind};
-    // The dashboard's own port.
-    let h = Harness::new("challenge-same", None);
-    h.tx.send_replace(Some(acme_http01(h.http_port)));
-    let s = h.until("problem", |s| s.last_error.is_some()).await;
-    let e = s.last_error.unwrap();
-    assert!(e.message.contains("dashboard's own port"), "{e:?}");
-    assert!(e.next_step.contains("never to the dashboard"), "{e:?}");
-    assert_eq!(s.challenge_port, None);
-    h.https.shutdown().await;
-
-    // A port another program holds.
-    // Held on the same wildcard address the listener wants first.
-    let busy = std::net::TcpListener::bind("[::]:0")
-        .or_else(|_| std::net::TcpListener::bind("0.0.0.0:0"))
+async fn status_shows_the_challenge_listener_while_it_is_open() {
+    let h = Harness::new("challenge-status", None);
+    assert_eq!(h.https.status().challenge_port, None);
+    h.https.inner.challenges.set_open(Some(8081));
+    assert_eq!(h.https.status().challenge_port, Some(8081));
+    let res = api::router(h.https.clone())
+        .oneshot(Request::get("/api/v1/https").body(Body::empty()).unwrap())
+        .await
         .unwrap();
-    let port = busy.local_addr().unwrap().port();
-    let h = Harness::new("challenge-busy", None);
-    h.tx.send_replace(Some(acme_http01(port)));
-    let s = h
-        .until("busy", |s| {
-            s.last_error
-                .as_ref()
-                .is_some_and(|e| e.message.contains("for ACME checks"))
-        })
-        .await;
-    assert_eq!(s.challenge_port, None);
+    let body = http_body_util::BodyExt::collect(res.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["challenge_port"], 8081);
+    h.https.inner.challenges.set_open(None);
+    assert_eq!(h.https.status().challenge_port, None);
     h.https.shutdown().await;
-    drop(busy);
-    assert!(
-        challenge_bind_problem(80, &Error::from(ErrorKind::PermissionDenied))
-            .next_step
-            .contains("forward port 80")
-    );
-    assert!(
-        challenge_bind_problem(1, &Error::from(ErrorKind::AddrNotAvailable))
-            .message
-            .contains("can't be opened")
-    );
 }
 
 #[tokio::test]

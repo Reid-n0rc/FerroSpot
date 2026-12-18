@@ -13,7 +13,13 @@ export function useHttps(): [Load<HttpsStatus>, () => void] {
   const [result, setResult] = useState<Load<HttpsStatus>>({ state: 'loading' })
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((t) => t + 1), [])
-  const busy = result.state === 'ok' && result.data.state === 'starting'
+  // Poll faster while a certificate is being requested: the challenge
+  // listener opens and closes inside that window.
+  const busy =
+    result.state === 'ok' &&
+    (result.data.state === 'starting' ||
+      result.data.activity !== null ||
+      result.data.challenge_port !== null)
   useEffect(() => {
     const ctrl = new AbortController()
     getHttps(ctrl.signal)

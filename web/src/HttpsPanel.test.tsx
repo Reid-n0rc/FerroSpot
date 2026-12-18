@@ -221,11 +221,18 @@ describe('HTTPS settings form', () => {
     })
   })
 
-  it('shows the running challenge port', () => {
+  it('shows the challenge listener only while an order has it open', () => {
     show({ ...SERVING, mode: 'acme', challenge_port: 8081 })
     const d = screen.getByTestId('https-details')
-    expect(within(d).getByText('8081')).toBeInTheDocument()
-    expect(within(d).getByText(/Forward port 80 on your router here/)).toBeInTheDocument()
+    expect(within(d).getByText('Challenge listener open on :8081')).toBeInTheDocument()
+    expect(within(d).getByText(/Open only while the certificate authority/)).toBeInTheDocument()
+    expect(within(d).getByText(/Forward\s+port 80 on your router here/)).toBeInTheDocument()
+  })
+
+  it('says nothing about the challenge listener between orders', () => {
+    show({ ...SERVING, mode: 'acme', challenge_port: null })
+    const d = screen.getByTestId('https-details')
+    expect(within(d).queryByText(/Challenge listener open/)).toBeNull()
   })
 
   it('shows the redirect as opt-in and off by default', () => {
@@ -376,6 +383,31 @@ describe('useHttps', () => {
     const before = fetch.mock.calls.length
     fireEvent.focus(window)
     await waitFor(() => expect(fetch.mock.calls.length).toBe(before + 1))
+    unmount()
+  })
+
+  it('polls faster while a renewal runs or the challenge listener is open', async () => {
+    const intervals = (ms: number) => every.mock.calls.filter(([, t]) => t === ms).length
+    const every = vi.spyOn(window, 'setInterval')
+    let reply: HttpsStatus = { ...SERVING, mode: 'acme', challenge_port: 8081 }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(reply)))),
+    )
+    const { result, unmount } = renderHook(() => useHttps())
+    await waitFor(() => expect(result.current[0].state).toBe('ok'))
+    expect(intervals(HTTPS_BUSY_MS)).toBe(1)
+    const slow = intervals(HTTPS_REFRESH_MS)
+    reply = { ...SERVING, mode: 'acme', activity: 'Requesting a certificate…' }
+    act(() => result.current[1]())
+    await waitFor(() => expect(result.current[0]).toMatchObject({ data: { challenge_port: null } }))
+    // Still busy: no new timer.
+    expect(intervals(HTTPS_BUSY_MS)).toBe(1)
+    expect(intervals(HTTPS_REFRESH_MS)).toBe(slow)
+    reply = { ...SERVING, mode: 'acme' }
+    act(() => result.current[1]())
+    await waitFor(() => expect(result.current[0]).toMatchObject({ data: { activity: null } }))
+    expect(intervals(HTTPS_REFRESH_MS)).toBe(slow + 1)
     unmount()
   })
 
