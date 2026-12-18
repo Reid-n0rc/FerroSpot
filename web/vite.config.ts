@@ -11,5 +11,21 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/test-setup.ts'],
+      reporter: ['text-summary', 'text', 'lcov'],
+      reportsDirectory: './coverage',
+      // Floors a little below the coverage when they were set (100 % on
+      // every measure, December 2026; docs/methodology.md, "Coverage").
+      // Never lower them to make a PR pass.
+      thresholds: {
+        statements: 98,
+        branches: 96,
+        functions: 98,
+        lines: 98,
+      },
+    },
   },
 })

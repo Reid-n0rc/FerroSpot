@@ -387,3 +387,6 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 }
+
+#[cfg(test)]
+mod coverage_tests;

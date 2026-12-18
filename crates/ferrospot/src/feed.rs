@@ -864,3 +864,6 @@ mod tests {
         assert_eq!(opts.max_packet_size(), MAX_PACKET_SIZE);
     }
 }
+
+#[cfg(test)]
+pub(crate) mod coverage_tests;

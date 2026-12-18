@@ -1,0 +1,541 @@
+#!/bin/sh
+# Unit tests for the repo's shell scripts: the container helpers in
+# rootfs/usr/local/lib/ferrospot/, the mosquitto s6 run script,
+# scripts/upstream-refs.sh and scripts/screenshots.sh.
+#
+# Each test runs a copy of the script whose absolute container paths (/data,
+# /run/ferrospot, /usr/share/ferrospot, /usr/local/lib/ferrospot) point into
+# a temporary sandbox, with external commands (mosquitto_passwd, sleep, git,
+# curl, the container engine) replaced by stubs on PATH. Nothing outside the
+# sandbox is touched and no container is started.
+#
+# Usage: scripts/shell-tests.sh   (exit status 1 if any check fails)
+# Stub bodies and expected output are single-quoted on purpose: their `$`
+# must reach the stub or the file unexpanded.
+# shellcheck disable=SC2016
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+checks=0
+failures=0
+current=""
+sb=""
+out=""
+rc=0
+
+# begin <name>: start a test with a fresh sandbox and stub directory.
+begin() {
+	current=$1
+	sb=$(mktemp -d "$work/sb.XXXXXX")
+	mkdir -p "$sb/bin" "$sb/lib" "$sb/data" "$sb/share/hostfiles"
+	out="$sb/out"
+}
+
+# expect <description> <command...>: one assertion.
+expect() {
+	desc=$1
+	shift
+	checks=$((checks + 1))
+	if "$@"; then
+		:
+	else
+		failures=$((failures + 1))
+		echo "FAIL: $current: $desc" >&2
+		if [ -f "$out" ]; then
+			sed 's/^/    | /' "$out" >&2
+		fi
+	fi
+}
+
+# run <command...>: run with the stubs first on PATH; output in $out, status in $rc.
+run() {
+	rc=0
+	PATH="$sb/bin:$PATH" "$@" >"$out" 2>&1 </dev/null || rc=$?
+}
+
+status_is() { [ "$rc" -eq "$1" ]; }
+has() { grep -qF -- "$2" "$1"; }
+lacks() { ! grep -qF -- "$2" "$1"; }
+# shellcheck disable=SC2012 # sandbox paths are plain; find -perm can't print modes portably
+mode_is() { [ "$(ls -ld -- "$1" | cut -c1-10)" = "$2" ]; }
+lines_matching() { grep -c -- "$2" "$1" || true; }
+count_is() { [ "$(lines_matching "$1" "$2")" -eq "$3" ]; }
+
+# stub <name> <body>: an executable sh stub on the sandbox PATH.
+stub() {
+	printf '#!/bin/sh\n%s\n' "$2" >"$sb/bin/$1"
+	chmod +x "$sb/bin/$1"
+}
+
+# sandbox <script>: print the path of a copy that uses the sandbox paths.
+sandbox() {
+	copy="$sb/$(basename "$1").under-test"
+	sed -e 's#^\#!/command/with-contenv sh#\#!/bin/sh#' \
+		-e "s#/usr/share/ferrospot/#$sb/share/#g" \
+		-e "s#/usr/local/lib/ferrospot/#$sb/lib/#g" \
+		-e "s#/data/#$sb/data/#g" \
+		-e "s#/run/ferrospot/#$sb/run/#g" \
+		-- "$1" >"$copy"
+	chmod +x "$copy"
+	# A new absolute path the rewrite misses would escape the sandbox.
+	if grep -nE '(^|[ =("'"'"'])/(data|run|usr/share|usr/local)(/|$)' "$copy" >&2; then
+		echo "shell-tests: $1 uses a path the sandbox does not rewrite" >&2
+		exit 1
+	fi
+	echo "$copy"
+}
+
+# --- seed-hostfiles -----------------------------------------------------
+
+seed() { sandbox "$root/rootfs/usr/local/lib/ferrospot/seed-hostfiles"; }
+bundle() {
+	printf '%s\n' "$1" >"$sb/share/hostfiles/GENERATED_AT"
+	echo '{"reflectors":[]}' >"$sb/share/hostfiles/reflectors.json"
+	echo '{"ysf":[]}' >"$sb/share/hostfiles/YSFHosts.json"
+	echo 'attribution' >"$sb/share/hostfiles/ATTRIBUTION.txt"
+}
+
+begin "seed-hostfiles: no bundled snapshot"
+s=$(seed)
+run "$s"
+expect "exits 0" status_is 0
+expect "says so" has "$out" "no snapshot bundled"
+expect "creates nothing" [ ! -e "$sb/data/hostfiles" ]
+
+begin "seed-hostfiles: fresh /data"
+s=$(seed)
+bundle 2026-03-01T00:00:00Z
+run "$s"
+expect "exits 0" status_is 0
+expect "reports install" has "$out" "installed bundled snapshot 2026-03-01T00:00:00Z"
+for f in GENERATED_AT reflectors.json; do
+	expect "copies $f" cmp -s "$sb/share/hostfiles/$f" "$sb/data/hostfiles/$f"
+done
+expect "files stay writable (0644)" mode_is "$sb/data/hostfiles/YSFHosts.json" "-rw-r--r--"
+expect "skips files not bundled" [ ! -e "$sb/data/hostfiles/P25Hosts.json" ]
+expect "leaves no temp files" [ -z "$(find "$sb/data/hostfiles" -name '.*' -type f)" ]
+
+begin "seed-hostfiles: older /data is replaced"
+s=$(seed)
+bundle 2026-03-01T00:00:00Z
+mkdir -p "$sb/data/hostfiles"
+echo 2025-01-01T00:00:00Z >"$sb/data/hostfiles/GENERATED_AT"
+echo old >"$sb/data/hostfiles/reflectors.json"
+run "$s"
+expect "exits 0" status_is 0
+expect "names the old snapshot" has "$out" "(was 2025-01-01T00:00:00Z)"
+expect "replaces the file" has "$sb/data/hostfiles/reflectors.json" "reflectors"
+
+begin "seed-hostfiles: newer or equal /data is kept"
+s=$(seed)
+bundle 2026-03-01T00:00:00Z
+mkdir -p "$sb/data/hostfiles"
+echo 2026-06-01T00:00:00.5Z >"$sb/data/hostfiles/GENERATED_AT"
+echo newer >"$sb/data/hostfiles/reflectors.json"
+run "$s"
+expect "exits 0" status_is 0
+expect "keeps /data" has "$out" "keeping /data"
+expect "file untouched" has "$sb/data/hostfiles/reflectors.json" "newer"
+echo 2026-03-01T00:00:00Z >"$sb/data/hostfiles/GENERATED_AT"
+run "$s"
+expect "equal timestamp keeps /data" has "$out" "keeping /data"
+
+begin "seed-hostfiles: fractional seconds"
+s=$(seed)
+bundle 2026-03-01T00:00:00.123Z
+run "$s"
+expect "accepts digits after the point" has "$out" "installed bundled snapshot"
+begin "seed-hostfiles: bad fractional seconds"
+s=$(seed)
+bundle 2026-03-01T00:00:00.Z
+run "$s"
+expect "rejects an empty fraction" has "$out" "not a UTC timestamp"
+bundle 2026-03-01T00:00:00.1aZ
+run "$s"
+expect "rejects a non-digit fraction" has "$out" "not a UTC timestamp"
+
+begin "seed-hostfiles: invalid bundled timestamp"
+s=$(seed)
+bundle 'yesterday; rm -rf /'
+run "$s"
+expect "exits 0 (a failing oneshot stops the container)" status_is 0
+expect "warns" has "$out" "not a UTC timestamp; not seeding"
+expect "seeds nothing" [ ! -e "$sb/data/hostfiles" ]
+
+begin "seed-hostfiles: invalid /data timestamp is re-seeded"
+s=$(seed)
+bundle 2026-03-01T00:00:00Z
+mkdir -p "$sb/data/hostfiles"
+echo 'garbage' >"$sb/data/hostfiles/GENERATED_AT"
+run "$s"
+expect "exits 0" status_is 0
+expect "says it re-seeds" has "$out" "ignoring invalid /data GENERATED_AT"
+expect "installs" has "$sb/data/hostfiles/GENERATED_AT" "2026-03-01T00:00:00Z"
+
+begin "seed-hostfiles: symlinked /data GENERATED_AT is ignored"
+s=$(seed)
+bundle 2026-03-01T00:00:00Z
+mkdir -p "$sb/data/hostfiles"
+echo 2099-01-01T00:00:00Z >"$sb/elsewhere"
+ln -s "$sb/elsewhere" "$sb/data/hostfiles/GENERATED_AT"
+run "$s"
+expect "installs the bundle" has "$out" "installed bundled snapshot 2026-03-01T00:00:00Z"
+expect "does not write through the link" has "$sb/elsewhere" "2099"
+
+begin "seed-hostfiles: refuses a symlinked /data/hostfiles"
+s=$(seed)
+bundle 2026-03-01T00:00:00Z
+mkdir "$sb/target"
+ln -s "$sb/target" "$sb/data/hostfiles"
+run "$s"
+expect "exits 1" status_is 1
+expect "says why" has "$out" "refusing symlink"
+expect "writes nothing through the link" [ -z "$(ls -A "$sb/target")" ]
+
+begin "seed-hostfiles: refuses a non-directory /data/hostfiles"
+s=$(seed)
+bundle 2026-03-01T00:00:00Z
+echo file >"$sb/data/hostfiles"
+run "$s"
+expect "exits 1" status_is 1
+expect "says why" has "$out" "is not a directory"
+
+begin "seed-hostfiles: skips symlinks in the bundle"
+s=$(seed)
+bundle 2026-03-01T00:00:00Z
+echo secret >"$sb/secret"
+ln -s "$sb/secret" "$sb/share/hostfiles/NXDNHosts.json"
+run "$s"
+expect "exits 0" status_is 0
+expect "does not copy the link target" [ ! -e "$sb/data/hostfiles/NXDNHosts.json" ]
+
+begin "seed-hostfiles: symlinked bundled GENERATED_AT"
+s=$(seed)
+echo 2026-03-01T00:00:00Z >"$sb/ts"
+ln -s "$sb/ts" "$sb/share/hostfiles/GENERATED_AT"
+run "$s"
+expect "treated as no snapshot" has "$out" "no snapshot bundled"
+
+# --- init-mqtt-secret ---------------------------------------------------
+
+secret_init() { sandbox "$root/rootfs/usr/local/lib/ferrospot/init-mqtt-secret"; }
+
+begin "init-mqtt-secret: generates a secret"
+s=$(secret_init)
+run "$s"
+f="$sb/data/secrets/mqtt-internal.pass"
+expect "exits 0" status_is 0
+expect "32 bytes" [ "$(wc -c <"$f" | tr -d ' ')" -eq 32 ]
+expect "alphanumeric only" [ -z "$(LC_ALL=C tr -d 'A-Za-z0-9' <"$f")" ]
+expect "mode 0600" mode_is "$f" "-rw-------"
+expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 1 ]
+
+begin "init-mqtt-secret: keeps an existing secret"
+s=$(secret_init)
+mkdir -p "$sb/data/secrets"
+printf 'keepme' >"$sb/data/secrets/mqtt-internal.pass"
+run "$s"
+expect "exits 0" status_is 0
+expect "unchanged" [ "$(cat "$sb/data/secrets/mqtt-internal.pass")" = keepme ]
+
+begin "init-mqtt-secret: replaces an empty secret"
+s=$(secret_init)
+mkdir -p "$sb/data/secrets"
+: >"$sb/data/secrets/mqtt-internal.pass"
+run "$s"
+expect "exits 0" status_is 0
+expect "now 32 bytes" [ "$(wc -c <"$sb/data/secrets/mqtt-internal.pass" | tr -d ' ')" -eq 32 ]
+
+# --- run-when-configured ------------------------------------------------
+
+begin "run-when-configured: waits without an INI"
+s=$(sandbox "$root/rootfs/usr/local/lib/ferrospot/run-when-configured")
+stub sleep 'echo "sleep-stub $*"'
+stub Prog 'echo "prog-stub $*"'
+run "$s" "$sb/data/rendered/Prog.ini" Prog --flag
+expect "exits 0" status_is 0
+expect "says it waits" has "$out" "Prog: waiting for $sb/data/rendered/Prog.ini"
+expect "idles with sleep infinity" has "$out" "sleep-stub infinity"
+expect "does not start the program" lacks "$out" "prog-stub"
+
+begin "run-when-configured: starts with the INI"
+s=$(sandbox "$root/rootfs/usr/local/lib/ferrospot/run-when-configured")
+stub sleep 'echo "sleep-stub $*"'
+stub Prog 'echo "prog-stub $*"'
+mkdir -p "$sb/data/rendered"
+: >"$sb/data/rendered/Prog.ini"
+run "$s" "$sb/data/rendered/Prog.ini" Prog --flag
+expect "exits 0" status_is 0
+expect "passes args then the INI" has "$out" "prog-stub --flag $sb/data/rendered/Prog.ini"
+expect "does not sleep" lacks "$out" "sleep-stub"
+
+begin "run-when-configured: service run scripts use it"
+for svc in dmrgateway mmdvm-host ysfgateway; do
+	expect "$svc run script" has "$root/rootfs/etc/s6-overlay/s6-rc.d/$svc/run" \
+		"/usr/local/lib/ferrospot/run-when-configured /data/rendered/"
+done
+
+# --- mosquitto run script -----------------------------------------------
+
+mosq() {
+	stub mosquitto_passwd 'printf "%s\n" "$*" >"$(dirname "$0")/passwd-args"
+[ "$1" = -U ] || exit 9
+sed "s/:.*/:\$7\$hashed/" "$2" >"$2.h" && mv "$2.h" "$2"'
+	stub sleep 'echo "sleep-stub $*"'
+	printf '#!/bin/sh\necho "mosquitto-stub $*"\n' >"$sb/lib/mosquitto"
+	chmod +x "$sb/lib/mosquitto"
+	sandbox "$root/rootfs/etc/s6-overlay/s6-rc.d/mosquitto/run"
+}
+conf() { echo "$sb/run/mosquitto/mosquitto.conf"; }
+
+begin "mosquitto: defaults"
+s=$(mosq)
+run env -u FSP_MQTT_BIND -u FSP_MQTT_PORT -u FSP_MQTT_ALLOW_ANONYMOUS \
+	-u FSP_MQTT_ACL_FILE -u FSP_MQTT_PASSWORD_FILE "$s"
+c=$(conf)
+expect "exits 0" status_is 0
+expect "execs the broker with the config" has "$out" "mosquitto-stub -c $c"
+expect "loopback listener" has "$c" "listener 1883 127.0.0.1"
+expect "one listener" count_is "$c" '^listener' 1
+expect "anonymous allowed" has "$c" "allow_anonymous true"
+expect "packet size capped" has "$c" "max_packet_size 65536"
+expect "creates the internal secret" [ -s "$sb/data/secrets/mqtt-internal.pass" ]
+pw=$(cat "$sb/data/secrets/mqtt-internal.pass")
+expect "internal user hashed" has "$sb/run/mosquitto/passwd" 'fsp-internal:$7$hashed'
+expect "no plaintext secret in passwd" lacks "$sb/run/mosquitto/passwd" "$pw"
+expect "no secret in mosquitto_passwd argv" lacks "$sb/bin/passwd-args" "$pw"
+expect "no plaintext file left" [ ! -e "$sb/run/mosquitto/internal.pw" ]
+expect "default ACL is read-only" has "$sb/run/mosquitto/acl" "pattern read #"
+expect "internal user appended" has "$sb/run/mosquitto/acl" "user fsp-internal"
+expect "files are private" mode_is "$sb/run/mosquitto/passwd" "-rw-------"
+
+begin "mosquitto: reuses an existing secret"
+s=$(mosq)
+mkdir -p "$sb/data/secrets"
+printf 'existing-secret' >"$sb/data/secrets/mqtt-internal.pass"
+run "$s"
+expect "exits 0" status_is 0
+expect "keeps it" [ "$(cat "$sb/data/secrets/mqtt-internal.pass")" = existing-secret ]
+
+for bad in abc 0 65536 99999 -1 '1 2'; do
+	begin "mosquitto: rejects FSP_MQTT_PORT='$bad'"
+	s=$(mosq)
+	run env FSP_MQTT_PORT="$bad" "$s"
+	expect "exits 1" status_is 1
+	expect "names the variable" has "$out" "FSP_MQTT_PORT"
+	expect "no broker started" lacks "$out" "mosquitto-stub"
+done
+
+begin "mosquitto: empty values mean the defaults"
+s=$(mosq)
+run env FSP_MQTT_PORT= FSP_MQTT_BIND= FSP_MQTT_ALLOW_ANONYMOUS= "$s"
+expect "exits 0" status_is 0
+expect "default listener" has "$(conf)" "listener 1883 127.0.0.1"
+
+for bad in '1.2.3.4;rm' 'a b' '$(id)' 'host/x'; do
+	begin "mosquitto: rejects FSP_MQTT_BIND='$bad'"
+	s=$(mosq)
+	run env FSP_MQTT_BIND="$bad" "$s"
+	expect "exits 1" status_is 1
+	expect "names the variable" has "$out" "FSP_MQTT_BIND must be"
+done
+
+begin "mosquitto: rejects FSP_MQTT_ALLOW_ANONYMOUS=yes"
+s=$(mosq)
+run env FSP_MQTT_ALLOW_ANONYMOUS=yes "$s"
+expect "exits 1" status_is 1
+expect "says why" has "$out" "must be true or false"
+
+begin "mosquitto: external broker mode idles"
+s=$(mosq)
+mkdir -p "$sb/data/rendered"
+echo external >"$sb/data/rendered/mqtt-mode"
+run "$s"
+expect "exits 0" status_is 0
+expect "says disabled" has "$out" "disabled, services use an external broker"
+expect "sleeps" has "$out" "sleep-stub infinity"
+expect "writes no config" [ ! -e "$(conf)" ]
+
+begin "mosquitto: LAN address adds a second listener and warns"
+s=$(mosq)
+run env FSP_MQTT_BIND=192.168.1.5 FSP_MQTT_PORT=1884 "$s"
+c=$(conf)
+expect "exits 0" status_is 0
+expect "warns about anonymous access" has "$out" "warning: listening on '192.168.1.5' without a login"
+expect "loopback listener" has "$c" "listener 1884 127.0.0.1"
+expect "LAN listener" has "$c" "listener 1884 192.168.1.5"
+expect "two listeners" count_is "$c" '^listener' 2
+
+begin "mosquitto: wildcard address, logins required"
+s=$(mosq)
+printf 'alice:$7$x\n' >"$sb/users"
+run env FSP_MQTT_BIND=0.0.0.0 FSP_MQTT_ALLOW_ANONYMOUS=false FSP_MQTT_PASSWORD_FILE="$sb/users" "$s"
+c=$(conf)
+expect "exits 0" status_is 0
+expect "no warning" lacks "$out" "warning"
+expect "one wildcard listener" has "$c" "listener 1883 0.0.0.0"
+expect "one listener" count_is "$c" '^listener' 1
+expect "anonymous off" has "$c" "allow_anonymous false"
+expect "keeps user entries" has "$sb/run/mosquitto/passwd" 'alice:$7$x'
+
+begin "mosquitto: user file can't replace the internal account"
+s=$(mosq)
+printf 'fsp-internal:$7$evil\nbob:$7$y\n' >"$sb/users"
+run env FSP_MQTT_PASSWORD_FILE="$sb/users" "$s"
+expect "exits 0" status_is 0
+expect "drops the user's internal entry" lacks "$sb/run/mosquitto/passwd" 'evil'
+expect "one internal entry" count_is "$sb/run/mosquitto/passwd" '^fsp-internal:' 1
+expect "keeps bob" has "$sb/run/mosquitto/passwd" 'bob:$7$y'
+
+begin "mosquitto: password file with only the internal account"
+s=$(mosq)
+printf 'fsp-internal:$7$evil\n' >"$sb/users"
+run env FSP_MQTT_PASSWORD_FILE="$sb/users" "$s"
+expect "exits 0 (grep finding nothing is fine)" status_is 0
+expect "one internal entry" count_is "$sb/run/mosquitto/passwd" '^fsp-internal:' 1
+
+begin "mosquitto: unreadable user files"
+s=$(mosq)
+run env FSP_MQTT_PASSWORD_FILE="$sb/missing" "$s"
+expect "password file: exits 1" status_is 1
+expect "password file: says why" has "$out" "cannot read FSP_MQTT_PASSWORD_FILE"
+run env FSP_MQTT_ACL_FILE="$sb/missing" "$s"
+expect "ACL file: exits 1" status_is 1
+expect "ACL file: says why" has "$out" "cannot read FSP_MQTT_ACL_FILE"
+
+begin "mosquitto: custom ACL keeps the internal account"
+s=$(mosq)
+printf 'user alice\ntopic read mmdvm/#\n' >"$sb/acl"
+run env FSP_MQTT_ACL_FILE="$sb/acl" "$s"
+expect "exits 0" status_is 0
+expect "uses the custom ACL" has "$sb/run/mosquitto/acl" "topic read mmdvm/#"
+expect "drops the default ACL" lacks "$sb/run/mosquitto/acl" "pattern read #"
+expect "appends internal access last" [ "$(tail -n 1 "$sb/run/mosquitto/acl")" = "topic readwrite #" ]
+expect "reports the ACL" has "$out" "acl=$sb/acl"
+
+# --- scripts/upstream-refs.sh -------------------------------------------
+
+sha1=0123456789abcdef0123456789abcdef01234567
+sha2=89abcdef0123456789ABCDEF0123456789abcdef
+
+refs() {
+	# git stub: `git submodule status` prints $GIT_STATUS.
+	stub git '[ "$1 $2" = "submodule status" ] || exit 9
+printf "%s" "$GIT_STATUS"'
+	echo "$root/scripts/upstream-refs.sh"
+}
+
+begin "upstream-refs: prints build args for every prefix"
+s=$(refs)
+status=$(
+	printf ' %s upstream/MMDVMHost (heads/master)\n' "$sha1"
+	printf '+%s upstream/DMRGateway\n' "$sha2"
+	printf -- '-%s upstream/YSFClients\n' "$sha1"
+	printf 'U%s upstream/p25_gw\n' "$sha2"
+)
+run env GIT_STATUS="$status" "$s"
+expect "exits 0" status_is 0
+expect "MMDVMHOST" has "$out" "MMDVMHOST_REF=$sha1"
+expect "DMRGATEWAY ('+' prefix)" has "$out" "DMRGATEWAY_REF=$sha2"
+expect "YSFCLIENTS ('-' prefix)" has "$out" "YSFCLIENTS_REF=$sha1"
+expect "P25_GW ('U' prefix)" has "$out" "P25_GW_REF=$sha2"
+expect "four refs" count_is "$out" '_REF=' 4
+first=$(head -n 1 "$out")
+delim=${first#build_args<<}
+expect "heredoc header" [ "$first" != "$delim" ]
+expect "random delimiter" [ "${#delim}" -gt 20 ]
+expect "closing delimiter" [ "$(tail -n 1 "$out")" = "$delim" ]
+
+begin "upstream-refs: no submodules"
+s=$(refs)
+run env GIT_STATUS="" "$s"
+expect "exits 1" status_is 1
+expect "says why" has "$out" "no git submodules found"
+
+begin "upstream-refs: invalid SHA"
+s=$(refs)
+run env GIT_STATUS=" deadbeef upstream/MMDVMHost" "$s"
+expect "exits 1" status_is 1
+expect "says why" has "$out" "invalid submodule SHA 'deadbeef'"
+
+begin "upstream-refs: name that is not a valid variable"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/bad-name" "$s"
+expect "exits 1" status_is 1
+expect "says why" has "$out" "invalid submodule name 'BAD-NAME'"
+run env GIT_STATUS=" $sha1 upstream/x\$(id)" "$s"
+expect "rejects shell syntax" status_is 1
+
+begin "upstream-refs: matches the real submodules"
+if git -C "$root" submodule status >/dev/null 2>&1 && [ -n "$(git -C "$root" submodule status)" ]; then
+	(cd "$root" && scripts/upstream-refs.sh) >"$out" 2>&1 && rc=0 || rc=$?
+	expect "exits 0" status_is 0
+	expect "MMDVMHost ref" has "$out" "MMDVMHOST_REF="
+fi
+
+# --- scripts/screenshots.sh ---------------------------------------------
+
+shots() {
+	mkdir -p "$sb/repo/scripts" "$sb/repo/examples"
+	cp -- "$root/scripts/screenshots.sh" "$sb/repo/scripts/"
+	cp -- "$root/examples/simulator.toml" "$sb/repo/examples/"
+	stub engine 'printf "%s\n" "$*" >>"$(dirname "$0")/engine.log"'
+	stub curl 'case "$*" in
+*/api/v1/health*) echo "{}" ;;
+*/api/v1/status*) i=0; while [ $i -lt 8 ]; do printf "{\"state\":1}"; i=$((i + 1)); done ;;
+*) exit 7 ;;
+esac'
+	echo "$sb/repo/scripts/screenshots.sh"
+}
+
+begin "screenshots: needs an image"
+s=$(shots)
+run env ENGINE="$sb/bin/engine" "$s"
+expect "exits 2" status_is 2
+expect "prints usage" has "$out" "Usage:"
+expect "runs nothing" [ ! -e "$sb/bin/engine.log" ]
+
+for bad in abc 0 080 65536 '1 2' '-5'; do
+	begin "screenshots: rejects port '$bad'"
+	s=$(shots)
+	run env ENGINE="$sb/bin/engine" "$s" img:tag "$bad"
+	expect "exits 2" status_is 2
+	expect "says why" has "$out" "port must be"
+	expect "runs nothing" [ ! -e "$sb/bin/engine.log" ]
+done
+
+for bad in x 0 65536 '08'; do
+	begin "screenshots: rejects MQTT_PORT '$bad'"
+	s=$(shots)
+	run env ENGINE="$sb/bin/engine" MQTT_PORT="$bad" "$s" img:tag
+	expect "exits 2" status_is 2
+	expect "says why" has "$out" "MQTT_PORT must be"
+done
+
+begin "screenshots: captures with stubbed engine and API"
+s=$(shots)
+run env ENGINE="$sb/bin/engine" MQTT_PORT=18831 "$s" 'img:tag' 18081
+log="$sb/bin/engine.log"
+expect "exits 0" status_is 0
+expect "starts the image in simulator mode" has "$log" "-e FSP_SIMULATOR=1"
+expect "uses the requested port" has "$log" "FSP_LISTEN=127.0.0.1:18081"
+expect "uses MQTT_PORT" has "$log" "FSP_MQTT_PORT=18831"
+expect "passes port, path and page as arguments" has "$log" "_ 18081 / dashboard"
+expect "drops capabilities" has "$log" "--cap-drop=ALL"
+expect "removes the container" has "$log" "rm -f fsp-shots-"
+expect "writes CAPTURED.md" has "$sb/repo/img/screenshots/CAPTURED.md" "from image \`img:tag\`"
+
+begin "screenshots: fails when the API never answers"
+s=$(shots)
+stub curl 'exit 7'
+stub sleep ':'
+run env ENGINE="$sb/bin/engine" "$s" img:tag
+expect "exits 1" status_is 1
+expect "says why" has "$out" "API did not answer"
+expect "still cleans up" has "$sb/bin/engine.log" "rm -f fsp-shots-"
+
+echo "shell-tests: $((checks - failures))/$checks checks passed"
+[ "$failures" -eq 0 ]

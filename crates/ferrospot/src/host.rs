@@ -217,3 +217,6 @@ mod tests {
         assert_eq!(status_for(None).await, StatusCode::OK);
     }
 }
+
+#[cfg(test)]
+mod coverage_tests;
