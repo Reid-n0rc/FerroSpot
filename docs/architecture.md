@@ -255,6 +255,12 @@ explicit override, see [`SECURITY.md`](../SECURITY.md)).
    TCXO isn't shown. Each mode's `fault` is the modem's problem,
    `modem_closed`, `unsupported` (the firmware lacks the mode) or `error`
    (MMDVM-Host's error mode). At most 16 DMR networks are kept.
+   With `tls = true` (external mode), the MQTT client talks to a private Unix
+   socket inside the backend, which a small tunnel (`feed/tls.rs`,
+   rustls) forwards to the broker's `tls_port`. `rumqttc`'s own TLS support is
+   not used, because it depends on crates with open RustSec advisories; #88
+   tracks dropping the tunnel once it moves to a current rustls. The G4KLX
+   programs still connect to `port` without encryption.
 3. **Control.** Commands go to `<service>/command` and `display-in` topics,
    which only the internal account may publish on the embedded broker. With
    the embedded broker MMDVM-Host's remote commands are on (decision 11): on

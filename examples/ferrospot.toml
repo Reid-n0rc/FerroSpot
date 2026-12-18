@@ -38,8 +38,9 @@ enabled = true
 # inactivity_timeout_min = 10
 
 # MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
-# To publish straight to your own broker instead (no TLS; you manage its
-# auth and ACLs). Some topics control the hotspot (display-in, qso-info,
+# To publish straight to your own broker instead (you manage its auth and
+# ACLs). The G4KLX programs always connect to `port` without encryption, so
+# keep the broker on a trusted LAN or VPN. Some topics control the hotspot (display-in, qso-info,
 # dynamic, command): see README "External broker: protect these topics".
 # [mqtt]
 # mode = "external"
@@ -48,3 +49,6 @@ enabled = true
 # username = "hotspot"
 # password = "change-me"
 # topic_prefix = "ferrospot/N0CALL"
+# tls = true                             # FerroSpot's own client only
+# tls_port = 8883                        # the broker's TLS listener
+# ca_file = "/config/broker-ca.pem"      # default: the system's CA bundle

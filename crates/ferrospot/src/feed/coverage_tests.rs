@@ -169,6 +169,9 @@ fn external_target_uses_prefix_and_credentials() {
         username: Some("u".into()),
         password: Some("secret-pw".into()),
         topic_prefix: Some("fsp/N0CALL".into()),
+        tls: false,
+        tls_port: None,
+        ca_file: None,
     };
     let t = BrokerTarget::from_config(&mqtt, 1883, Some("ignored".into()));
     assert_eq!(t.prefix, "fsp/N0CALL/");
@@ -180,7 +183,8 @@ fn external_target_uses_prefix_and_credentials() {
     assert_eq!(t.response_topic(), "fsp/N0CALL/mmdvm-host/response");
     assert!(!t.remote_commands);
     assert!(!format!("{t:?}").contains("secret-pw"));
-    let opts = mqtt_options(&t);
+    assert!(t.tls.is_none());
+    let opts = mqtt_options(&t, None);
     assert_eq!(opts.broker_address(), ("broker.lan".to_owned(), 8883));
     assert!(client_id().starts_with("ferrospot-feed-"));
     assert_ne!(client_id(), client_id());
