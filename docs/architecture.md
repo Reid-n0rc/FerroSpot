@@ -143,15 +143,20 @@ endpoints, authentication (required before the API may listen beyond loopback).
    `acme.rs` (instant-acme over a small hyper client on the same rustls;
    DNS-01 through `rfc2136.rs` (recommended: no open port), HTTP-01 through
    `challenge.rs`, a separate listener on `acme.http01_port` (default 8081,
-   every address, running only in ACME mode with `http-01`) whose one
-   handler answers `GET /.well-known/acme-challenge/<token>` for pending
-   tokens and 404s everything else; the operator forwards router port 80 to
-   it, never to the dashboard. `rfc2136.rs` is a
+   every address) that is open only while an `http-01` order is in progress:
+   `challenge::during` opens it just before the challenges are marked ready
+   and closes it once the authorisations are valid or failed (also when the
+   order is abandoned), and `GET /api/v1/https` reports its port only then.
+   Its one handler answers `GET /.well-known/acme-challenge/<token>` for
+   pending tokens and 404s everything else; the operator forwards router
+   port 80 to it, never to the dashboard. `rfc2136.rs` is a
    hand-written RFC 2136 update with RFC 8945 TSIG, HMAC-SHA256/512, over TCP,
    reply MAC verified). ACME renews `renew_days_before` days before expiry
    and backs off from 15 minutes up to 24 hours after a failure, keeping the
    old certificate. Every failure becomes a plain message plus a next step
-   in `GET /api/v1/https`.
+   in `GET /api/v1/https`. The design choices (LAN exposure, RFC 2136 first,
+   port 8443 and the opt-in redirect, the challenge listener's lifecycle)
+   are [decision 24](decisions.md).
 
 ## Storage and runtime
 

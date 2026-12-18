@@ -107,7 +107,8 @@ plain HTTP as before. Turn it on under **System → HTTPS** in the dashboard
 (the `[web.https]` table in the config file; it will move to the settings page
 with #33). When HTTPS is on, plain HTTP keeps serving too; sending plain HTTP
 visitors to HTTPS is a separate opt-in setting (`redirect_http`, default off).
-The health check is never redirected.
+The health check (`/api/v1/health`) is never redirected. The design choices
+are recorded in [decision 24](docs/decisions.md) (Optional HTTPS).
 
 | Mode | What you get | What you need |
 |---|---|---|
@@ -117,8 +118,10 @@ The health check is never redirected.
 
 - **Port:** 8443 by default (`port`), on the same address as `FSP_LISTEN`.
   While `FSP_LISTEN` is loopback (the default), HTTPS is reachable from this
-  machine only, like plain HTTP. HTTPS is not authentication: the rules for
-  exposing the API beyond loopback (#10) are the same for both.
+  machine only, like plain HTTP, and HTTPS never reaches further than plain
+  HTTP does. **HTTPS is not authentication:** it encrypts the connection but
+  lets anyone who reaches the port use the API. The rules for exposing the
+  API beyond loopback (#10) are the same for both.
 - **Names:** the certificate's names are accepted as `Host` headers on the
   HTTPS listener, so no `FSP_ALLOWED_HOSTS` entry is needed for them. The
   plain HTTP listener never accepts them: a public ACME name can't reach the
@@ -126,10 +129,13 @@ The health check is never redirected.
 - **HTTP-01 needs an open port, so prefer DNS-01.** The ACME server checks
   `http://<domain>/.well-known/acme-challenge/...` on port 80. FerroSpot
   answers on a separate challenge listener (`acme.http01_port`, default
-  8081, every address), which runs only in ACME mode with `http-01` and
-  serves nothing but the answers for an order in progress: no dashboard, no
-  API, 404 for everything else. Forward port 80 on your router to that port
-  only. **Never forward the dashboard's port** (`FSP_LISTEN`): its API has no
+  8081, every address). It is open only while a certificate is being
+  requested with `http-01`: it opens just before FerroSpot tells the ACME
+  server the answers are ready and closes as soon as the check has passed or
+  failed, so it is closed in the weeks between renewals. While it is open
+  the HTTPS panel shows "Challenge listener open on :8081". It serves
+  nothing but the answers for that order: no dashboard, no API, 404 for
+  everything else. Forward port 80 on your router to that port only. **Never forward the dashboard's port** (`FSP_LISTEN`): its API has no
   authentication yet (#10). `dns-01` needs no open port at all.
 - **Let's Encrypt** is contacted only in ACME mode. The directory URL is a
   setting (`acme.directory_url`), so Let's Encrypt staging or another ACME CA

@@ -25,6 +25,8 @@ Please report vulnerabilities privately via GitHub's "Report a vulnerability"
   directory) is contacted only in ACME mode.
 - ACME HTTP-01 answers come from a separate challenge listener
   (`acme.http01_port`, default 8081) that serves nothing else, so port 80 can
-  be forwarded to it without exposing the dashboard or API. Never forward a
+  be forwarded to it without exposing the dashboard or API. It is the only
+  listener that ignores `FSP_LISTEN`, so it is open only while an ACME order
+  is in progress and closed between renewals (decision 24). Never forward a
   router port to the dashboard's own port. DNS-01 needs no open port and is
   the recommended challenge.

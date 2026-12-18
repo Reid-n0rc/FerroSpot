@@ -343,8 +343,8 @@ pub struct Https {
     #[serde(default = "default_https_port")]
     pub port: u16,
     /// Redirect plain HTTP requests to HTTPS once HTTPS is serving. Off by
-    /// default: HTTP keeps serving as before. ACME HTTP-01 challenges and
-    /// `/api/v1/health` are never redirected.
+    /// default: HTTP keeps serving as before. `/api/v1/health` is never
+    /// redirected (decision 24).
     #[serde(default)]
     pub redirect_http: bool,
     /// Extra names (hostnames or IP addresses) for the self-signed
@@ -422,9 +422,10 @@ pub struct Acme {
     #[serde(default)]
     pub challenge: AcmeChallenge,
     /// Port of the separate HTTP-01 challenge listener (default 8081). It
-    /// runs only with the `http-01` challenge, on every address, and serves
-    /// nothing but pending `/.well-known/acme-challenge/` answers: forward
-    /// port 80 on your router to this port, never to the dashboard's port.
+    /// opens only while an ACME order with the `http-01` challenge is in
+    /// progress, on every address, and serves nothing but that order's
+    /// `/.well-known/acme-challenge/` answers: forward port 80 on your
+    /// router to this port, never to the dashboard's port (decision 24).
     #[serde(default = "default_http01_port")]
     pub http01_port: u16,
     /// Renew this many days before the certificate expires (1 to 60,

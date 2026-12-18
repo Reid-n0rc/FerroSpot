@@ -64,5 +64,6 @@ enabled = true
 # accept_terms = true
 # challenge = "dns-01"          # recommended: no open port; needs [web.https.acme.dns]
 # Or challenge = "http-01": forward router port 80 to http01_port, a separate
-# listener that answers ACME challenges only (never the dashboard or API).
+# listener that answers ACME challenges only (never the dashboard or API) and
+# is open only while a certificate is being requested.
 # http01_port = 8081
