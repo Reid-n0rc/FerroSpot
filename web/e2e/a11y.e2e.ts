@@ -76,43 +76,72 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-/** Every element a keyboard user should be able to reach, by a stable key. */
-async function focusables(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+const TAB_ID = 'data-ux-tab'
+
+/**
+ * Every element a keyboard user should be able to reach. Each is tagged with
+ * an id, because live content (a call row's name changes when the call ends)
+ * would make its markup a moving key.
+ */
+async function focusables(page: Page): Promise<{ id: string; html: string }[]> {
+  return page.evaluate((attr) => {
     const sel =
       'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
     return [...document.querySelectorAll<HTMLElement>(sel)]
       .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
-      .map((el) => el.outerHTML.slice(0, 120))
-  })
+      .map((el, i) => {
+        el.setAttribute(attr, String(i))
+        return { id: String(i), html: el.outerHTML.slice(0, 120) }
+      })
+  }, TAB_ID)
 }
 
 /** The focused element and whether it shows a visible focus indicator. */
 async function focused(page: Page) {
-  return page.evaluate(() => {
+  return page.evaluate((attr) => {
     const el = document.activeElement as HTMLElement | null
-    if (!el || el === document.body) return { key: '', visible: false }
+    if (!el || el === document.body) return { id: '', html: '', visible: false }
     const s = getComputedStyle(el)
     const outline = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0
     const ring = s.boxShadow !== 'none'
-    return { key: el.outerHTML.slice(0, 120), visible: outline || ring }
-  })
+    return {
+      id: el.getAttribute(attr) ?? '',
+      html: el.outerHTML.slice(0, 120),
+      visible: outline || ring,
+    }
+  }, TAB_ID)
+}
+
+/** Ids of tagged elements still on the page and shown (a call row can drop
+ * off the end of the live list while we tab; it can't be reached then). */
+async function stillShown(page: Page): Promise<Set<string>> {
+  const ids = await page.evaluate(
+    (attr) =>
+      [...document.querySelectorAll<HTMLElement>(`[${attr}]`)]
+        .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
+        .map((el) => el.getAttribute(attr) ?? ''),
+    TAB_ID,
+  )
+  return new Set(ids)
 }
 
 async function tabThrough(page: Page, route: Route) {
   const want = await focusables(page)
   const reached = new Set<string>()
   const invisible: string[] = []
-  for (let i = 0; i < want.length + 5; i++) {
+  // Live content may add tab stops while we go; allow for them, and stop
+  // once everything has been reached.
+  for (let i = 0; i < want.length * 2 + 10 && reached.size < want.length; i++) {
     await page.keyboard.press('Tab')
     const f = await focused(page)
-    if (!f.key) continue
-    if (!f.visible) invisible.push(f.key)
-    reached.add(f.key)
+    if (!f.html) continue
+    if (!f.visible) invisible.push(f.html)
+    if (f.id) reached.add(f.id)
   }
+  const shown = await stillShown(page)
   report(`${route.name}: focusable elements`, want.length)
   expect(
-    want.filter((k) => !reached.has(k)),
+    want.filter((w) => !reached.has(w.id) && shown.has(w.id)).map((w) => w.html),
     'not reachable with Tab',
   ).toEqual([])
   expect(invisible, 'focused without a visible focus indicator').toEqual([])
@@ -229,8 +258,11 @@ test.describe('known axe gaps are still open', () => {
       page,
     }) => {
       if (gap.width) await page.setViewportSize({ width: gap.width, height: 740 })
-      await page.goto(TARGETS.sim + gap.path)
-      if (gap.path === '/') await waitForCalls(page, 1)
+      await page.emulateMedia({ colorScheme: gap.scheme ?? 'light' })
+      const instance = gap.instance ?? 'sim'
+      await page.goto(TARGETS[instance] + gap.path)
+      if (instance === 'sim' && gap.path === '/') await waitForCalls(page, 1)
+      else await expect(page.getByTestId('config')).toHaveAttribute('aria-busy', 'false')
       const { known } = triage(await analyze(page), BUDGETS.a11yFailImpacts, AXE_GAPS)
       expect(known, `#${gap.issue} looks fixed: remove it from AXE_GAPS in e2e/gaps.ts`).toContain(gap)
     })
