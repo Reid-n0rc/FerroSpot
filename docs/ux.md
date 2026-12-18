@@ -52,11 +52,17 @@ Settings instead of taking a top-level slot.
 | 600–1023 px | **Icon rail** (64 px), labels as tooltips. |
 | < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The sidebar is not shown. |
 
+Bottom tabs switch sections; on the dashboard, a horizontal swipe switches
+dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
+
 - **Command palette** (Ctrl/Cmd+K, plus a search button in the status bar):
   jump to any section or settings page, find a callsign in the activity, and
   run actions (link a reflector, restart a service; actions confirm first).
 - Settings has its own second-level list (a left column on desktop, a list
   page on phones), the same split Home Assistant uses.
+- On phones, pages with several sections use **segmented tabs** between them
+  (System: Services | Logs | Versions | Host files | Resources | Modem)
+  instead of one long scroll. Settings stays a list that drills down.
 - Keyboard: every target is reachable by Tab; `aria-current` marks the
   section; after navigation, focus moves to the page heading (as now).
 
@@ -80,8 +86,11 @@ sheet with all the slots.
 
 A grid of **cards** the user can rearrange, hide and restore: "Edit layout"
 toggles drag handles and keyboard Move up/down, and "Reset" restores the
-default. The layout is saved per device in `localStorage`; saving it to the
-hotspot can come later. Columns: 1 on phones, 2 on tablets, 3 or 4 on desktop.
+default. The layout is saved per device in `localStorage`, separately per
+device class (the phone pages and the desktop grid never overwrite each
+other); saving it to the hotspot can come later. On desktop the grid has 3 or
+4 columns; phones and tablets get curated pages instead of the grid squeezed
+into one column (below).
 
 Default order:
 1. **Now:** the live caller, large (callsign, name if known, mode, target,
@@ -95,10 +104,59 @@ Default order:
 5. **Services:** a compact list with status pills; drill down to System.
 6. **System health:** one "All OK" line when healthy, expanded when not (as now).
 
-Card anatomy (the tile kit from #34): a header row with the title, a status
-pill and a menu (drill down, hide); a body; and loading, empty and error
+Each card declares where it appears and in which variant: `phone`
+(`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
+reachable from their section page; nothing is lost on desktop.
+
+| Card | Phone | Tablet | Desktop |
+|---|---|---|---|
+| Now | compact (with the combined health line) | full | full |
+| Activity | compact (about 6 calls and the heartbeat bar) | compact | full |
+| Radio | compact (no sparklines) | compact | full |
+| Networks | compact (no reflector switch) | compact | full |
+| Services | left out (System) | compact | full |
+| System health | left out (the status bar's health pill) | full | full |
+
+Card anatomy (the tile kit from #34): a header row with the title and a
+status pill; a body; a drill-down link in the footer (hiding is in "Edit
+layout", so cards carry no menu); and loading, empty and error
 states for every card. A failing card shows its own error and never takes
 the page down (tile error boundaries).
+
+## Small screens: curate, then page
+
+Phones and tablets never get the desktop dashboard squeezed into one long
+vertical scroll.
+
+1. **Curate per screen size.** Each card declares its variant per device
+   class (table above). Cards that don't make sense on a phone (full charts,
+   the Services list, System health detail) are left out there and stay
+   reachable from their own section page.
+2. **Phone (< 600 px): swipeable pages.** The dashboard is a row of pages,
+   each fitting the viewport between the status bar and the bottom tab bar
+   with no vertical scrolling. Default pages: (1) Now: the live caller and a
+   combined health line; (2) Activity: the last ~6 calls and the heartbeat
+   bar, "Show all" goes to Activity; (3) Radio & Networks: modem, mode, link
+   state and reflector. CSS `scroll-snap-type: x mandatory`, no carousel
+   library.
+   - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
+     `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next
+     buttons so it works without swiping, and ArrowLeft/ArrowRight.
+   - The last page shown is remembered per device. With
+     `prefers-reduced-motion` the snap is instant.
+   - The pages keep a margin from the screen edges so they don't fight the
+     browser's back-swipe gesture. Bottom tabs switch sections; swipe
+     switches dashboard pages only.
+3. **Tablet (600–1023 px):** the same paged model with two cards side by side
+   per page, each page fitting the viewport. Desktop keeps the full
+   rearrangeable grid.
+4. **Layouts per device class.** Phone pages, tablet pages and the desktop
+   grid are saved separately. "Edit layout" on a phone or tablet moves cards
+   between pages and reorders them within a page; a page that overflows
+   pushes its last cards on to the next page.
+5. **Long lists are paginated** (pages of about 20 with page controls) or end
+   in a bounded "Show more". No endless infinite scroll: the Activity page,
+   logs and prototype lists all follow this.
 
 ## Visual language
 

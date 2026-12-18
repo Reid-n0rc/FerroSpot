@@ -5,9 +5,16 @@ running FerroSpot. Refreshed in every PR that changes the UI with
 `scripts/screenshots.sh <image>` (see [methodology](../../docs/methodology.md)).
 When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 
-| Page | Desktop (1280×800) | Phone (Pixel 7) |
+| Page | Desktop (1280×800) | Phone (390×844) |
 |---|---|---|
-| Dashboard (`/`) | ![dashboard, desktop](dashboard-desktop.png) | ![dashboard, phone](dashboard-mobile.png) |
+| Dashboard (`/`) | ![dashboard, desktop](dashboard-desktop.png) | ![dashboard, phone, page 1](dashboard-mobile.png) |
+| Dashboard, phone pages 2 and 3 | | ![Activity page](dashboard-mobile-page2.png) ![Radio & Networks page](dashboard-mobile-page3.png) |
+| Dashboard, tablet (820×1180) | ![dashboard, tablet](dashboard-tablet.png) | |
+| Dashboard, Edit layout | ![edit layout](dashboard-edit-desktop.png) | |
+| Command palette (Ctrl+K) | ![palette](palette-desktop.png) | |
+| System (demo prototype) | ![system prototype](prototype-system-desktop.png) | |
+| Settings › Station (demo prototype) | | ![settings prototype](prototype-settings-mobile.png) |
+| First-run setup (demo prototype) | | ![setup prototype](prototype-setup-mobile.png) |
 
-Captured with `examples/ferrospot.toml`, so no personal data appears.
+Captured with `examples/ferrospot.toml` or the demo build's made-up data, so no personal data appears.
 Comment on a screenshot in the PR that changed it, or open an issue that links it.

@@ -1,1 +1,1 @@
-Captured 2026-12-18T02:41Z from image `ferrospot:pr34` at commit `024513e`.
+Captured 2026-12-18T05:35Z from the demo build (`npm run build:demo`, simulated data) at commit `67c6f3d`, with Playwright 1.66 (Chromium, dark scheme, device scale 2) at 1280×800 (desktop), 820×1180 (tablet) and 390×844 (phone). `scripts/screenshots.sh` was not run for this refresh (it needs a built image); the demo build renders the same UI with the same scenario.
