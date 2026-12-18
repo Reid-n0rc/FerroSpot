@@ -129,12 +129,22 @@ fn ysf_link_changes_only_when_different() {
         format!(r#"{{"link":{{"timestamp":"t","action":"{action}","reflector":"FCS00120"}}}}"#)
     };
     assert!(applied(&mut s, "ysf-gateway", &link("linking")));
+    assert_eq!(s.ysf_link.as_deref(), Some("FCS00120"));
+    // Relinking to the same reflector keeps `ysf_link`; only the gateway's
+    // latest link message (#37) changes, and a repeat changes nothing.
+    assert!(applied(&mut s, "ysf-gateway", &link("relinking")));
+    assert_eq!(s.ysf_link.as_deref(), Some("FCS00120"));
+    assert_eq!(s.ysf_gateway.as_ref().unwrap().action, "relinking");
     assert!(!applied(&mut s, "ysf-gateway", &link("relinking")));
     assert!(applied(&mut s, "ysf-gateway", &link("failed")));
     assert_eq!(s.ysf_link, None);
-    // Unlinked while not linked, or an unknown action: no change.
+    // Unlinked while not linked, or an unknown action: `ysf_link` stays
+    // unset; the gateway's state still records the message once.
+    assert!(applied(&mut s, "ysf-gateway", &link("unlinked")));
     assert!(!applied(&mut s, "ysf-gateway", &link("unlinked")));
-    assert!(!applied(&mut s, "ysf-gateway", &link("linked")));
+    assert!(applied(&mut s, "ysf-gateway", &link("linked")));
+    assert_eq!(s.ysf_link, None);
+    assert_eq!(s.ysf_gateway.as_ref().unwrap().action, "linked");
 }
 
 #[test]

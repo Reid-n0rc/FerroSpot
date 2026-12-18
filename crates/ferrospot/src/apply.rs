@@ -457,6 +457,14 @@ pub fn broker_target(paths: &Paths) -> Option<crate::feed::BrokerTarget> {
     ))
 }
 
+/// What the dashboard snapshot takes from the config on disk (frequencies,
+/// duplex, enabled modes). `None` without a valid config.
+pub fn station_config(paths: &Paths) -> Option<crate::feed::StationConfig> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    Some(crate::feed::StationConfig::from_config(&config))
+}
+
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet.
 pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report>, ApplyError> {
@@ -546,6 +554,19 @@ pub(crate) mod tests {
 
     fn mode(path: &Path) -> u32 {
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn station_config_needs_a_valid_config() {
+        let t = TempLayout::new("station");
+        assert_eq!(station_config(&t.paths), None, "no config file");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, "not = [valid").unwrap();
+        assert_eq!(station_config(&t.paths), None, "invalid config");
+        std::fs::write(&t.paths.config, EXAMPLE).unwrap();
+        let s = station_config(&t.paths).unwrap();
+        assert_eq!(s.radio.rx_frequency_hz, 438_800_000);
+        assert!(s.modes["DMR"]);
     }
 
     #[test]

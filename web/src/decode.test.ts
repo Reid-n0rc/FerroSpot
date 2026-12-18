@@ -8,11 +8,15 @@ import {
   DecodeError,
   MAX_CALLS,
   MAX_DIAGNOSTICS,
+  MAX_MODEM_MODES,
+  MAX_MODES,
+  MAX_NETWORKS,
   MAX_SERVICE_STATES,
   MAX_SERVICES,
   MAX_TEXT,
   RUN_STATES,
 } from './decode.ts'
+import station from './fixtures/station-snapshot.json'
 
 const CALL = {
   mode: 'DMR',
@@ -151,6 +155,87 @@ describe('decodeSnapshot', () => {
     expect(Object.keys(s.services)).toEqual(['evilservice'])
     expect(s.last_heard[0]?.from).toBe('N0CALL')
     expect(s.last_heard[0]?.to).toBe('TG 91')
+  })
+})
+
+describe('decodeSnapshot: station state (#37)', () => {
+  // Written by `snapshot_json_matches_the_web_fixture` in feed/station.rs.
+  it('passes the station state the server sends through unchanged', () => {
+    expect(decodeSnapshot(structuredClone(station))).toEqual(station)
+  })
+
+  it('takes every optional station field, and leaves out absent ones', () => {
+    const full = {
+      ...SNAPSHOT,
+      modem: {
+        protocol: 1,
+        unknown_protocol: 3,
+        address: '0x22',
+        overflows: { adc: 0, dac: 0, rx: 0, tx: 0, at: 't' },
+      },
+      dmr_networks: { XLX: { action: 'linking', module: 'D', since: 't' } },
+      ysf_gateway: { action: 'unlinked', since: 't' },
+      modes: { DMR: { enabled: true, supported: false, fault: 'unsupported' } },
+    }
+    expect(decodeSnapshot(structuredClone(full))).toEqual(full)
+    expect(Object.keys(decodeSnapshot({ ...full, modem: {} }).modem ?? {})).toEqual([])
+  })
+
+  it.each([
+    ['modem as a list', { modem: [] }, 'snapshot.modem: expected an object'],
+    ['a negative protocol', { modem: { protocol: -1 } }, 'snapshot.modem.protocol'],
+    ['modem modes not a list', { modem: { modes: 'DMR' } }, 'snapshot.modem.modes'],
+    [
+      'an overflow count as text',
+      { modem: { overflows: { adc: '1', dac: 0, rx: 0, tx: 0, at: 't' } } },
+      'snapshot.modem.overflows.adc',
+    ],
+    [
+      'a network without its action',
+      { dmr_networks: { BM: { since: 't' } } },
+      'snapshot.dmr_networks.BM.action',
+    ],
+    ['ysf_gateway as text', { ysf_gateway: 'linked' }, 'snapshot.ysf_gateway'],
+    [
+      'a fractional frequency',
+      { radio: { rx_frequency_hz: 1.5, tx_frequency_hz: 1, duplex: false } },
+      'snapshot.radio.rx_frequency_hz',
+    ],
+    [
+      'duplex as text',
+      { radio: { rx_frequency_hz: 1, tx_frequency_hz: 1, duplex: 'no' } },
+      'snapshot.radio.duplex',
+    ],
+    ['a mode without enabled', { modes: { DMR: {} } }, 'snapshot.modes.DMR.enabled'],
+  ])('rejects %s', (_, extra, message) => {
+    expect(() => decodeSnapshot({ ...SNAPSHOT, ...extra })).toThrow(message)
+  })
+
+  it('keeps at most the server’s number of networks, modes and modem modes', () => {
+    const many = (n: number, v: unknown) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`n${i}`, v]))
+    const s = decodeSnapshot({
+      ...SNAPSHOT,
+      modem: { modes: Array.from({ length: MAX_MODEM_MODES + 5 }, (_, i) => `M${i}`) },
+      dmr_networks: many(MAX_NETWORKS + 5, { action: 'linking', since: 't' }),
+      modes: many(MAX_MODES + 5, { enabled: true }),
+    })
+    expect(s.modem?.modes).toHaveLength(MAX_MODEM_MODES)
+    expect(Object.keys(s.dmr_networks ?? {})).toHaveLength(MAX_NETWORKS)
+    expect(Object.keys(s.modes ?? {})).toHaveLength(MAX_MODES)
+  })
+
+  it('cleans text from the air: firmware, network names and reflectors', () => {
+    const s = decodeSnapshot({
+      ...SNAPSHOT,
+      modem: { firmware: 'MMDVM\u202e v1', modes: ['DMR\u0000'] },
+      dmr_networks: { 'Brand\u2066Meister': { action: 'failed', reason: 'auth', since: 't' } },
+      ysf_gateway: { action: 'linking', reflector: 'FCS\n001', since: 't' },
+    })
+    expect(s.modem?.firmware).toBe('MMDVM v1')
+    expect(s.modem?.modes).toEqual(['DMR'])
+    expect(Object.keys(s.dmr_networks ?? {})).toEqual(['BrandMeister'])
+    expect(s.ysf_gateway?.reflector).toBe('FCS 001')
   })
 })
 
