@@ -101,6 +101,29 @@ fn renders_private_files_and_exits() {
     assert!(!log.contains("internal-pw"), "{log}");
 }
 
+/// The render-config oneshot runs with the container's environment, so a
+/// refused `FSP_LISTEN` (#81) must not stop the rendering: the radio services
+/// keep running while the server stays down.
+#[test]
+fn renders_even_with_a_refused_listen_address() {
+    let s = Scratch::new("listen", true);
+    std::fs::write(s.0.join("ferrospot.toml"), EXAMPLE).unwrap();
+    std::fs::write(s.0.join("mqtt-internal.pass"), "internal-pw\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_ferrospot"))
+        .arg("--render-only")
+        .env("FSP_LISTEN", "0.0.0.0:8080")
+        .env_remove("FSP_ALLOW_UNAUTHENTICATED_NETWORK")
+        .env("FSP_CONFIG", s.0.join("ferrospot.toml"))
+        .env("FSP_RENDERED_DIR", s.0.join("rendered"))
+        .env("FSP_MQTT_INTERNAL_PASS", s.0.join("mqtt-internal.pass"))
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned();
+    assert!(out.status.success(), "{log}");
+    assert!(!log.contains("refusing to listen"), "{log}");
+    assert!(s.0.join("rendered/MMDVM-Host.ini").is_file(), "{log}");
+}
+
 #[test]
 fn no_config_yet_is_not_an_error() {
     let s = Scratch::new("none", true);

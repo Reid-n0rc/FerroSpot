@@ -1,0 +1,13 @@
+#!/command/with-contenv sh
+# s6-supervise runs this after `run` exits: $1 is its exit code (256 if a
+# signal killed it), $2 the signal number.
+#
+# 78 (EX_CONFIG) means ferrospot refused FSP_LISTEN. The value comes from the
+# environment, so restarting cannot fix it and would only repeat the error
+# every second. Exit 125 so s6-supervise leaves the service down (as if
+# `s6-svc -O` had been sent); the radio services keep running.
+if [ "${1:-}" = 78 ]; then
+	echo "ferrospot: staying down until the container is restarted with a fixed FSP_LISTEN (see the error above)" >&2
+	exit 125
+fi
+exit 0

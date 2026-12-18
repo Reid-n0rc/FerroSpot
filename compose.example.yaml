@@ -49,12 +49,20 @@ services:
     environment:
       # Tells s6-overlay that the root filesystem is read-only (`read_only` above).
       S6_READ_ONLY_ROOT: "1"
-      # The API has no authentication yet (#10): keep it on loopback until it does.
+      # The API has no authentication yet (#10), so the server refuses to start
+      # on any address other than loopback and stays down until the container
+      # restarts with a fixed value. Local users and other containers with host
+      # networking can still reach it (see SECURITY.md).
       FSP_LISTEN: 127.0.0.1:8080
+      # Allow another address. Only behind a proxy that does its own
+      # authentication and terminates TLS:
+      # FSP_ALLOW_UNAUTHENTICATED_NETWORK: "1"
       # WARNING: FSP_ALLOWED_HOSTS is ONLY a DNS-rebinding check (Host header
       # validation), NOT authentication or access control. Until built-in
       # authentication (#10) lands, any reverse proxy exposing FerroSpot beyond
-      # loopback MUST enforce authentication and terminate TLS. See docs/architecture.md.
+      # loopback MUST enforce authentication and terminate TLS. Behind such a
+      # proxy, allow its hostname in the Host header (requests with any other
+      # Host are refused, see docs/architecture.md):
       # FSP_ALLOWED_HOSTS: ferrospot.example.lan
       # Embedded MQTT broker (see README "MQTT"). Loopback by default; the
       # default ACL lets only the hotspot's own services publish.
