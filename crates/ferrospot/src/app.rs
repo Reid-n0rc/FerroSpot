@@ -19,6 +19,8 @@ use crate::apply::{self, ApplyError, Paths, Services};
 use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
+mod preview;
+
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
 
@@ -95,6 +97,7 @@ pub fn router(state: State) -> Router {
     let config_write_routes = Router::new()
         .route("/api/v1/config", get(config_get).put(config_put))
         .route("/api/v1/config/validate", post(config_validate))
+        .route(preview::PATH, post(preview::config_preview))
         .layer(DefaultBodyLimit::max(CONFIG_BODY_LIMIT))
         .layer(middleware::from_fn(require_toml_content_type));
 
@@ -269,7 +272,8 @@ fn is_toml_content_type(headers: &HeaderMap) -> bool {
 
 async fn require_toml_content_type(req: Request, next: Next) -> Response {
     let needs_toml = (*req.method() == Method::PUT && req.uri().path() == "/api/v1/config")
-        || (*req.method() == Method::POST && req.uri().path() == "/api/v1/config/validate");
+        || (*req.method() == Method::POST
+            && matches!(req.uri().path(), "/api/v1/config/validate" | preview::PATH));
     if needs_toml && !is_toml_content_type(req.headers()) {
         return (
             StatusCode::UNSUPPORTED_MEDIA_TYPE,

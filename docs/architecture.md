@@ -47,6 +47,7 @@ yet; see [requirements](requirements.md) for status and the
 | GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bounded burst coalescing, max 32 concurrent subscribers, closes on graceful shutdown) |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
 | POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (422 with `errors` and `more`, see below) |
+| POST | `/api/v1/config/preview` | What applying a TOML document (`Content-Type: application/toml`, max 128 KiB) would do, without applying it: the changed settings and the services that would restart (see below; 422 with `errors` and `more` like `validate` when invalid). Writes and restarts nothing |
 | GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line), `errors` (see below, without `excerpt`) and `more`. Never echoes config contents |
 
 Each entry of `errors` describes one config mistake (NFR-11). At most 20 are
@@ -62,6 +63,25 @@ fields only when known:
 | `excerpt` | The line, at most 120 characters, with the value of any key that looks secret (`password` and misspellings such as `pasword` or `pw`, `secret`, `token`, `key`, ...) and of any unknown key replaced by `[hidden]`, also on the later lines of a multi-line value. For a syntax error, nothing after the key (the text up to the first `=`, or the first bare token) is shown, and the key only if every part of it is a setting or table name from the schema; otherwise the whole line is `[hidden]` (`pasword "x"`, `<secret>=`). Only from `POST /config/validate`, which echoes text the caller sent |
 | `hint` | One sentence on how to fix it |
 
+`POST /api/v1/config/preview` (#40, FR-7) answers `200` with:
+
+| Field | Meaning |
+|---|---|
+| `valid` | `true` (an invalid document gets `422`, `valid: false`, `errors` and `more` as above) |
+| `current` | What it was compared with: `valid` (the config file), `missing` (no file yet) or `invalid` (the file has mistakes); for the last two every setting is `added` |
+| `changes` | At most 500 changed settings, sorted by name within each table: `{path, kind, old, new, secret}`. `path` as in `errors` (`dmr.networks[0].port`); `kind` is `added`, `removed` or `changed`; `old` and `new` are the values (`null` when absent). Networks are compared by position (their order is the routing order); other arrays are one value. Defaults count as set, so leaving out a default is no change |
+| `more` | Changed settings left out of `changes` |
+| `restarts` | Services the apply would restart, in its order (broker first): those whose rendered file would change |
+
+Secret settings (`writeOnly` in the JSON Schema: `mqtt.password` and
+`dmr.networks[].password`, the keys `diagnostic.rs` treats as secret) never
+carry a value: `secret` is `true` and `old` and `new` are `null`. Other current
+values may appear in `old`, as they do in `GET /api/v1/config`. The preview
+renders the candidate as an apply would and compares it with the rendered files
+on disk, through the same functions the apply uses to decide what to restart
+(`apply/impact.rs`), so the two can't disagree; it waits for a running apply to
+finish. Nothing from the request body is logged.
+
 HTTP hardening: every response carries `X-Frame-Options: DENY`,
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a strict
 `Content-Security-Policy` (`default-src 'self'`, `frame-ancestors 'none'`).
@@ -69,7 +89,7 @@ API responses under `/api/v1/*` set `Cache-Control: no-store` and
 `Pragma: no-cache` (`Cache-Control: no-cache, no-transform` for SSE). Requests
 to `/api/*` enforce browser-origin CSRF checks when `Sec-Fetch-Site` (requiring
 `same-origin` or `none`) or `Origin` (rejecting `null` and host/port mismatches
-against the validated `Host`) headers are present, and config write/validate
+against the validated `Host`) headers are present, and config write/validate/preview
 endpoints require `Content-Type: application/toml` (`415` otherwise) with a
 128 KiB body cap (`413`). Internal I/O, render, and service-restart error
 details are logged server-side and redacted from API responses.
