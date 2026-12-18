@@ -30,7 +30,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | FR-10 | **Host-file updater**: scheduled fetch of DMR IDs and talkgroup lists directly from each upstream, and of reflector lists (YSF/FCS/P25/NXDN/D-Star/M17) from DVRef's anonymous API (decision 12: station callsign + contact headers, at most every 6 h, snapshot bundled in the image); URLs in config and overridable; checksum/size sanity checks; atomic swap; per-gateway files rendered locally from canonical JSON. | 2 | ⬜ |
 | FR-11 | **Calibration and firmware**: MMDVMCal; `stm32flash` for hats behind an opt-in maintenance mode. | 2 | ⬜ |
 | FR-12 | **Backup and restore** of config and state as one file (replaces cloud sync). | 2 | ⬜ |
-| FR-13 | **Authentication** for the dashboard and API; no default open admin. | 2 | ⬜ |
+| FR-13 | **Authentication** for the dashboard and API; no default open admin. Sessions for people, scoped API keys for machines and hubs (decision 33, `docs/auth.md`). | 2 | ⬜ (admin login in v0.1, #10) |
 | FR-14 | **Host prep docs/scripts** per platform: Pi UART + Bluetooth, I2S slave overlay and SPI for SX1255, udev rules for stable device names. | 1, 3 | 🟡 Pi UART draft ([host-prep](host-prep.md)) |
 | FR-15 | **Multi-channel** via MMDVM-Multi; **displays** (Nextion serial, OLED I2C). | 4 | ⬜ |
 | FR-16 | **External MQTT broker** option (opt-in) with credentials and topic prefix. | 1 | ✅ config + service wiring |
