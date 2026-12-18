@@ -211,7 +211,7 @@ impl ParseError {
                 let hide = if matches!(p.kind, Kind::UnknownKey | Kind::UnknownTable) {
                     Hide::Value
                 } else {
-                    Hide::Unsplittable
+                    Hide::Syntax
                 };
                 src.excerpt(l.line, hide)
             }),
@@ -411,31 +411,20 @@ enum Hide {
     /// Everything after the first `=`, whatever the key is called: for
     /// unknown keys, which are often misspelled secret names.
     Value,
-    /// For a syntax error: if the line doesn't split into `key = value`
-    /// (`pasword "x"`), everything after its first bare token, since the
-    /// name can't be trusted to say whether the rest is secret.
-    Unsplittable,
+    /// For a syntax error, where nothing on the line can be trusted: show
+    /// the key (text up to the first `=`, or the first bare token if there
+    /// is no `=`) only when every part of it is a setting or table name
+    /// FerroSpot knows, and hide the rest. Anything else (`pasword "x"`,
+    /// `<secret>=`) is hidden whole.
+    Syntax,
 }
 
 fn render_excerpt(raw: &str, continues_secret: bool, hide: Hide) -> Option<String> {
     let indent = raw.len() - raw.trim_start().len();
     let masked = if continues_secret {
         format!("{}{HIDDEN}", &raw[..indent])
-    } else if hide == Hide::Unsplittable && !splits_as_key_value(raw) {
-        let token_end = raw[indent..]
-            .find(|c: char| {
-                !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '[' | ']'))
-            })
-            .map_or(raw.len(), |i| indent + i);
-        // A lone token could itself be a pasted secret; only a table header
-        // (`[rf`) is shown whole.
-        if raw[indent..].starts_with('[') && raw[token_end..].trim().is_empty() {
-            raw.to_owned()
-        } else if token_end == indent || raw[token_end..].trim().is_empty() {
-            format!("{}{HIDDEN}", &raw[..indent])
-        } else {
-            format!("{} {HIDDEN}", &raw[..token_end])
-        }
+    } else if hide == Hide::Syntax {
+        syntax_excerpt(raw, indent)
     } else if let Some(eq) = raw.find('=').filter(|_| hide == Hide::Value) {
         format!("{} {HIDDEN}", &raw[..=eq])
     } else {
@@ -457,31 +446,65 @@ fn render_excerpt(raw: &str, continues_secret: bool, hide: Hide) -> Option<Strin
     }
 }
 
-/// Whether `line` reads as `key = …`: a non-empty key of bare or quoted
-/// parts joined by dots before the first `=` outside quotes.
-fn splits_as_key_value(line: &str) -> bool {
-    let mut quote = None;
-    let mut key = String::new();
-    for c in line.chars() {
-        match quote {
-            Some(q) if c == q => quote = None,
-            Some(_) => key.push('x'),
-            None if c == '=' => break,
-            None if c == '"' || c == '\'' => quote = Some(c),
-            None => key.push(c),
-        }
+/// See [`Hide::Syntax`].
+fn syntax_excerpt(raw: &str, indent: usize) -> String {
+    let body = &raw[indent..];
+    let (key, shown_end) = if let Some(eq) = body.find('=') {
+        (&body[..eq], indent + eq + 1)
+    } else {
+        let end = body
+            .find(|c: char| {
+                !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '[' | ']'))
+            })
+            .unwrap_or(body.len());
+        (&body[..end], indent + end)
+    };
+    if !is_known_key(key) {
+        return format!("{}{HIDDEN}", &raw[..indent]);
     }
-    if quote.is_some() || !line.contains('=') {
-        return false;
+    if raw[shown_end..].trim().is_empty() {
+        raw.to_owned()
+    } else {
+        format!("{} {HIDDEN}", &raw[..shown_end])
     }
-    // Spaces may only sit around the dots of a dotted key.
-    let parts: Vec<&str> = key.split('.').map(str::trim).collect();
-    let key = key.trim();
+}
+
+/// Whether every dotted part of `key` (brackets of a table header and
+/// quotes around a part allowed) is a setting or table name in the schema.
+fn is_known_key(key: &str) -> bool {
+    let key = key.trim().trim_start_matches('[').trim_end_matches(']');
     !key.is_empty()
-        && parts.iter().all(|p| !p.contains(char::is_whitespace))
-        && key
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ' | '\t'))
+        && key.split('.').all(|part| {
+            let part = part.trim();
+            let part = part
+                .strip_prefix('"')
+                .and_then(|p| p.strip_suffix('"'))
+                .unwrap_or(part);
+            known_names().contains(part)
+        })
+}
+
+/// Every property name in the config's JSON Schema, computed once.
+fn known_names() -> &'static std::collections::HashSet<String> {
+    static NAMES: std::sync::OnceLock<std::collections::HashSet<String>> =
+        std::sync::OnceLock::new();
+    NAMES.get_or_init(|| {
+        fn walk(v: &serde_json::Value, out: &mut std::collections::HashSet<String>) {
+            match v {
+                serde_json::Value::Object(map) => {
+                    if let Some(serde_json::Value::Object(props)) = map.get("properties") {
+                        out.extend(props.keys().cloned());
+                    }
+                    map.values().for_each(|v| walk(v, out));
+                }
+                serde_json::Value::Array(items) => items.iter().for_each(|v| walk(v, out)),
+                _ => {}
+            }
+        }
+        let mut out = std::collections::HashSet::new();
+        walk(&crate::json_schema(), &mut out);
+        out
+    })
 }
 
 fn is_secret_key(key: &str) -> bool {
@@ -993,7 +1016,7 @@ mod tests {
         let d = assert_kind(&text, Kind::UnquotedString, "callsign", "double quotes");
         assert_eq!(d.message, "text values must be in double quotes");
         assert_eq!(d.column, Some(12));
-        assert_eq!(d.excerpt.as_deref(), Some("callsign = N0CALL"));
+        assert_eq!(d.excerpt.as_deref(), Some("callsign = [hidden]"));
         // A bare word toml reports as a bad float or other value.
         let text = BASE.replace("callsign = \"N0CALL\"", "callsign = hello");
         assert_kind(&text, Kind::UnquotedString, "callsign", "double quotes");
@@ -1008,12 +1031,14 @@ mod tests {
         // name; the column still points into the original line.
         assert_eq!(d.excerpt.as_deref(), Some("callsign [hidden]"));
         for (line, want, column) in [
-            ("pasword \"x\"", "pasword [hidden]", 9),
-            ("colour \"red\"", "colour [hidden]", 8),
-            ("colour \"a=b\"", "colour [hidden]", 8),
-            ("foo bar baz", "foo [hidden]", 5),
+            ("pasword \"x\"", "[hidden]", 9),
+            ("colour \"red\"", "[hidden]", 8),
+            ("colour \"a=b\"", "[hidden]", 8),
+            ("foo bar baz", "[hidden]", 5),
             ("lonetoken", "[hidden]", 10),
             ("  \"q k\" red", "  [hidden]", 9),
+            ("duplex true", "duplex [hidden]", 8),
+            ("dmr_id", "dmr_id", 7),
         ] {
             let text = BASE.replace("duplex = false", &format!("duplex = false\n{line}"));
             let d = diag(&text);
@@ -1222,28 +1247,29 @@ mod tests {
     }
 
     #[test]
-    fn key_value_lines_are_recognised() {
-        for line in [
-            "a = 1",
-            "a.b = 1",
-            "a . b=1",
-            "\"q k\" = 1",
-            "'l' = 'x=y'",
-            "  a_b-c = \"x\"",
+    fn syntax_error_excerpts_trust_only_known_names() {
+        for (line, want) in [
+            ("callsign = \"N0CALL", "callsign = [hidden]"),
+            ("station.callsign = x y", "station.callsign = [hidden]"),
+            ("\"callsign\" = x y", "\"callsign\" = [hidden]"),
+            ("callsign =", "callsign ="),
+            ("[rf", "[rf"),
+            ("[rf]]]", "[rf]]]"),
+            ("[stationn", "[hidden]"),
+            ("SECRET=", "[hidden]"),
+            ("SECRET==", "[hidden]"),
+            ("a-SECRET=x", "[hidden]"),
+            ("x = \"abc", "[hidden]"),
+            ("  = 1", "  [hidden]"),
         ] {
-            assert!(splits_as_key_value(line), "{line}");
+            assert_eq!(
+                syntax_excerpt(line, line.len() - line.trim_start().len()),
+                want,
+                "{line}"
+            );
         }
-        for line in [
-            "a 1",
-            "a b = 1",
-            "\"open = 1",
-            "= 1",
-            "colour \"a=b\"",
-            "a!b = 1",
-            "  ",
-        ] {
-            assert!(!splits_as_key_value(line), "{line}");
-        }
+        assert!(known_names().contains("password"));
+        assert!(!is_known_key(""));
     }
 
     #[test]
@@ -1353,6 +1379,12 @@ mod tests {
             format!("{ext}colour {SECRET}\n"),
             format!("{ext}colour \"x={SECRET}\"\n"),
             format!("{ext}{SECRET}\n"),
+            // Syntax errors on lines that look like `key = value`.
+            format!("{ext}{SECRET}=\n"),
+            format!("{ext}{SECRET}==\n"),
+            format!("{ext}a-{SECRET}=x\n"),
+            format!("{ext}x = \"{SECRET}\n"),
+            format!("{ext}colour \"red\" {SECRET}\n"),
             // Validation error on the password itself.
             format!("{ext}password = \"{SECRET}\"\n"),
         ];
