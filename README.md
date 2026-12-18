@@ -38,9 +38,10 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
 > **Status: pre-alpha.** The image builds and its services start. The config
 > schema, validation, INI rendering (MMDVM-Host, DMRGateway, YSFGateway) and
-> applying config with targeted service restarts (`PUT /api/v1/config`) exist.
-> The dashboard feed, host-file updates and authentication are still to come
-> (see the roadmap and issues). Don't expose the API to a network yet.
+> applying config with targeted service restarts (`PUT /api/v1/config`) exist,
+> and the dashboard shows live MQTT data (last heard, modem and service status).
+> Host-file updates and authentication are still to come (see the roadmap and
+> issues). Don't expose the API to a network yet.
 
 ## Design
 
@@ -60,9 +61,15 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 |---|---|
 | [Requirements](docs/requirements.md) | What FerroSpot must do (IDs, status) and what's out of scope |
 | [Architecture](docs/architecture.md) | Components, API, data flows, storage, hardware interfaces |
+| [UX](docs/ux.md) | Page map, navigation and visual language of the web UI |
 | [Decisions](docs/decisions.md) | Design decisions and their reasons |
 | [Methodology](docs/methodology.md) | Issue tracking, reviews, quality gates, testing, screenshots |
+| [Style guide](docs/style-guide.md) | Coding, scripting, container, CI, commit and documentation conventions |
 | [Host preparation](docs/host-prep.md) | One-time host setup per platform |
+| [Resource budgets](docs/resource-budgets.toml) | Memory, CPU and SD-card write budgets for the floor board (NFR-1, decision 22) |
+| [Size baseline](docs/resource-baseline.toml) | Image and web bundle sizes for the size ratchet |
+| [Agent practices](docs/agent-practices.md) | Optional advice for running AI agents on this repo |
+| [Docs index](docs/README.md) | Every file in `docs/` |
 | [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) | Separate repo: the host-file generator and the free site at hostfiles.nz0p.com |
 
 Work is tracked in [GitHub issues](https://github.com/gx1400/FerroSpot/issues),
@@ -213,12 +220,15 @@ topic read P/+/json
 |---|---|
 | `crates/ferrospot-config` | Config model, validation, JSON Schema, INI renderers |
 | `crates/ferrospot` | `ferrospot` binary: REST API, embedded web UI |
+| `crates/ferrospot-sim` | Simulator: realistic hotspot MQTT traffic, capture replay and schema checks |
 | `web/` | React + Vite + TypeScript UI, built into the binary |
 | `upstream/` | G4KLX sources as git submodules (pinned commits) |
 | `Dockerfile` | Multi-arch image (amd64, arm64, armv7), cross-compiled |
 | `rootfs/` | s6-overlay service definitions and runtime config |
 | `examples/` | Example config |
 | `compose.example.yaml` | Rootless run example for a GPIO hat |
+| `scripts/` | Smoke test, resource and size checks, diff coverage, screenshots, image helpers |
+| `docs/` | Requirements, architecture, decisions and the other docs above |
 
 ## Build and run
 
@@ -245,20 +255,38 @@ The dev server forwards the browser's `Host` header, so `ferrospot` must
 allow the dev server's two names. Never use `FSP_ALLOWED_HOSTS=*`: it turns
 off the DNS-rebinding check.
 
-CI runs on every PR: rustfmt, clippy (`-D warnings`), tests, cargo-deny,
+CI runs on every PR: rustfmt, clippy (`-D warnings`), tests, diff coverage, cargo-deny,
 oxlint, tsc, vitest, npm audit, actionlint, hadolint, shellcheck, gitleaks, and
 an image build with a smoke test. The `CI OK` job is the single required check.
 Dependabot updates Rust crates, npm packages, Actions, base images and the
 pinned G4KLX submodules.
 
+PRs that change what goes into the image also run two more workflows.
+**Image** scans the image for vulnerabilities (amd64) and does a multi-arch dry
+run (amd64, arm64, armv7). **Resources** checks memory, idle CPU, SD-card
+writes and a load phase on native arm64 against the floor board's budgets
+(NFR-1, decision 22), measures the image size per architecture and the web
+bundle against the size ratchet, and checks that the image stays headless. A
+30-minute soak runs nightly on `main`. Every push to `main` that changes the UI
+deploys the demo.
+
 ## Roadmap
 
-1. **Phase 1:** serial MMDVM (GPIO hat on a Pi 3/4), DMR + YSF, config apply
-   with targeted service restarts, MQTT dashboard (last heard, status).
-2. **Phase 2:** remaining modes and gateways, host-file updater, MMDVMCal,
-   backup/restore, authentication.
-3. **Phase 3:** SX1255 via MMDVM-IQ on a Pi 4, overlay host prep.
-4. **Phase 4:** M17, multi-channel (MMDVM-Multi), displays.
+Each phase and release is a
+[milestone](https://github.com/gx1400/FerroSpot/milestones).
+
+1. **Phase 1:** serial MMDVM on a GPIO hat, DMR + YSF, config apply with
+   targeted service restarts, MQTT dashboard (last heard, status). The floor
+   board is a Raspberry Pi Zero 2 W (NFR-1, decision 22).
+2. **v0.1: on the air:** the first release. A Raspberry Pi with an MMDVM hat
+   runs DMR (BrandMeister) and YSF (a DVRef reflector) on real RF, set up from
+   the browser, with the dashboard live on real traffic. It adds login (#10)
+   and OLED displays (#148). The test rigs are a Pi 5 with a duplex hat and a
+   Pi Zero 2 W with a simplex hat (#7).
+3. **Phase 2:** remaining modes and gateways, host-file updater, MMDVMCal,
+   backup/restore, Nextion displays (#149).
+4. **Phase 3:** SX1255 via MMDVM-IQ on a Pi 4, overlay host prep.
+5. **Phase 4:** M17, multi-channel (MMDVM-Multi).
 
 ## License
 
