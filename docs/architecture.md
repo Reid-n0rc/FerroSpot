@@ -87,6 +87,33 @@ on disk, through the same functions the apply uses to decide what to restart
 (`apply/impact.rs`), so the two can't disagree; it waits for a running apply to
 finish. Nothing from the request body is logged.
 
+FCS startup room (#139). YSFGateway treats a `Startup` that begins with
+`FCS` (upper case; it compares those 3 bytes exactly) as an FCS room and
+hands it to `CFCSNetwork::writeLink`, which first looks up the first 6 bytes
+as the server's host name (`FCS002` becomes `FCS002.xreflector.net`), then
+splits the name after byte 6 for display and copies 8 bytes of it into the
+ping and data packets, all without checking its length. A name shorter than
+6 bytes never links: xreflector.net has no wildcard record, so the lookup
+fails and the gateway logs "Unknown FCS reflector". Only on a resolver that
+answers every name (an ISP's NXDOMAIN-hijacking DNS, or a wildcard search
+domain) does the lookup succeed, and then the split throws an uncaught
+`std::out_of_range` and aborts YSFGateway at every start. One of 6 or 7
+bytes links to a garbage room, as its closing NUL, or the byte after it,
+becomes part of the room number, and one with letters names a server or
+room no FCS list has. A longer name links to the room in its first 8 bytes
+but is shown and reported with the extra characters. Lower-case `fcs` is
+not FCS to the gateway, but once an FCS rooms file is loaded (#142) it
+matches the upper-cased room entry and goes down the YSF path, a link
+attempt with no address. The FCS room list (`FCSRooms.txt`) names every
+room as `FCS` and 5 digits, so when YSF is on, validation accepts a startup
+that begins with `FCS` in any case only as upper-case `FCS` and 5 digits
+(`FCS00290`: room 90 on FCS002), and tells a wrong-case one to use upper
+case. With YSF off, YSFGateway isn't rendered, so a leftover startup is not
+checked for this (NFR-12: a DMR-only config that loads today keeps loading,
+and with it reconcile and the feed broker). Any other startup is a YSF
+reflector name (at start the gateway only looks a name up; it looks up IDs
+only on reconnect, which FerroSpot renders off) and is checked as before.
+
 Passphrases inside `options` (#134, NFR-4). DMRGateway doesn't parse a
 network's `Options`: it sends the string as it is to the network at login, so
 the format is the network's: `;`-separated `KEY=VALUE` items. Some items carry
