@@ -28,6 +28,8 @@
 > [AI-DECLARATION.md](https://ai-declaration.md) standard (level: `auto`).
 >
 > If you're contributing with an agent, start with [`AGENTS.md`](AGENTS.md).
+>
+> Everyone taking part, and every agent they run, follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ---
 
