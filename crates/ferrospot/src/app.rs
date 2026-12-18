@@ -108,6 +108,7 @@ pub fn router(state: State) -> Router {
         .route("/api/v1/status", get(status))
         .route("/api/v1/status/stream", get(status_stream))
         .route("/api/v1/config/status", get(config_status))
+        .route("/api/v1/services", get(crate::supervise::get))
         .fallback(static_asset)
         .layer(middleware::from_fn(api_origin_guard))
         .layer(middleware::from_fn(security_headers))
@@ -757,6 +758,55 @@ mod tests {
         let target = rx.borrow_and_update().clone().expect("apply set a target");
         assert_eq!(target.host, "127.0.0.1");
         assert_eq!(target.credentials.unwrap().1, "internal-pw");
+    }
+
+    #[tokio::test]
+    async fn services_reports_supervisor_state() {
+        // Not under s6 (the test double has no scan directory): unknown.
+        let t = TempLayout::new("svc");
+        let req = Request::get("/api/v1/services")
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = call(app_in(&t), req).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({ "services": [
+                { "name": "mosquitto", "state": "unknown" },
+                { "name": "mmdvm-host", "state": "unknown" },
+                { "name": "dmrgateway", "state": "unknown" },
+                { "name": "ysfgateway", "state": "unknown" },
+            ]})
+        );
+
+        // Under s6: read from the status files.
+        let scan = t.root.join("service");
+        let up = [
+            &[0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0][..],
+            &[0; 12],
+            &[0, 0, 0, 0, 0, 0, 0, 7],
+            &[0, 0, 4],
+        ]
+        .concat();
+        for svc in ["mosquitto", "mmdvm-host"] {
+            std::fs::create_dir_all(scan.join(svc).join("supervise")).unwrap();
+            std::fs::write(scan.join(svc).join("supervise/status"), &up).unwrap();
+        }
+        let app = router(State::new(
+            t.paths.clone(),
+            Arc::new(crate::apply::S6::new(scan)),
+        ));
+        let req = Request::get("/api/v1/services")
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = call(app, req).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["services"][0]["name"], "mosquitto");
+        assert_eq!(body["services"][0]["state"], "running");
+        assert!(body["services"][0]["for_secs"].as_u64().unwrap() > 1_000_000_000);
+        assert_eq!(body["services"][1]["state"], "waiting_for_config");
+        assert_eq!(body["services"][2]["state"], "unknown");
+        assert!(body["services"][2].get("for_secs").is_none());
     }
 
     #[tokio::test]

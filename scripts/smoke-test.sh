@@ -92,6 +92,16 @@ for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway; do
 done
 echo "ok: s6 services up and stable"
 
+# The API reads the same supervisor state (#115). No config yet: the broker
+# runs, the radio programs idle until one is saved.
+services=$(curl -fsS "http://127.0.0.1:${port}/api/v1/services") || fail "GET /api/v1/services"
+for pair in mosquitto:running mmdvm-host:waiting_for_config dmrgateway:waiting_for_config \
+	ysfgateway:waiting_for_config; do
+	printf '%s' "$services" | grep -q "\"name\":\"${pair%%:*}\",\"state\":\"${pair#*:}\"" ||
+		fail "API reports ${pair%%:*} not ${pair#*:}: ${services}"
+done
+echo "ok: API reports the services' run state"
+
 for bin in MMDVM-Host DMRGateway YSFGateway ferrospot ferrospot-sim mosquitto_passwd \
 	/usr/local/lib/ferrospot/mosquitto; do
 	"$engine" exec "$name" sh -c "command -v ${bin}" >/dev/null || fail "missing ${bin}"

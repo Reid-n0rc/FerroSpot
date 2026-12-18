@@ -65,6 +65,10 @@ describe('demo API', () => {
   it('answers the endpoints the UI reads', async () => {
     expect(await demoResponse('GET', '/api/v1/health').json()).toEqual({ status: 'ok', version: 'demo' })
     expect(await demoResponse('GET', '/api/v1/config/status').json()).toEqual({ present: true, valid: true })
+    const services = (await demoResponse('GET', '/api/v1/services').json()) as {
+      services: { name: string; state: string }[]
+    }
+    expect(services.services.map((s) => s.state)).toEqual(['running', 'running', 'running', 'running'])
     const status = (await demoResponse('GET', '/api/v1/status', at(5)).json()) as { connected: boolean }
     expect(status.connected).toBe(true)
   })

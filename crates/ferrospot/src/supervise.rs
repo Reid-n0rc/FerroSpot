@@ -1,0 +1,454 @@
+//! Run state of the managed services, from the supervisor (#115).
+//!
+//! `s6-supervise` keeps each service's state in a 35-byte file,
+//! `<scan dir>/<service>/supervise/status`, rewritten atomically on every
+//! change. Reading it is a `stat` and a 35-byte read per service; no process
+//! is spawned per request, which matters on a Pi Zero 2 W. Only the services
+//! in [`MANAGED`] are read, never a name from the request.
+//!
+//! Layout (s6 2.10 and later; checked against s6 2.15.1.0 in the image):
+//!
+//! | bytes | field                                                  |
+//! |-------|--------------------------------------------------------|
+//! | 0-11  | TAI64N stamp of the last up/down change                |
+//! | 12-23 | TAI64N stamp of the last readiness change              |
+//! | 24-31 | pid, big-endian (0 = down)                             |
+//! | 32-33 | wait status of the last exit, big-endian               |
+//! | 34    | flags: 1 paused, 2 finishing, 4 want up, 8 ready       |
+//!
+//! Anything else (not running under s6, a missing or odd-sized file, a
+//! stamp that isn't TAI64) reads as "unknown", never as an error.
+
+use std::io::Read as _;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use axum::Json;
+use axum::extract::State as AxState;
+use serde::Serialize;
+
+use crate::apply::MANAGED;
+
+/// `S6_SVSTATUS_SIZE`.
+const STATUS_SIZE: usize = 35;
+/// TAI64 label of the Unix epoch as skalibs writes it: 2^62 plus TAI-UTC,
+/// 37 s since 2017 (no leap second has been added since, and none will be
+/// after 2035). Only used for "up for N minutes", so a future leap second
+/// would at worst make that one second off.
+const TAI64_UNIX_EPOCH: u64 = (1 << 62) + 37;
+
+const FLAG_FINISHING: u8 = 1 << 1;
+const FLAG_WANT_UP: u8 = 1 << 2;
+const FLAG_READY: u8 = 1 << 3;
+
+/// The rendered file that every valid config produces. When it exists but a
+/// gateway's own file doesn't, that mode is switched off in the config.
+const ALWAYS_RENDERED: &str = "MMDVM-Host.ini";
+
+/// One decoded status file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Status {
+    /// TAI64 seconds of the last up/down change.
+    pub stamp: u64,
+    /// Process id; 0 when down.
+    pub pid: u64,
+    pub finishing: bool,
+    pub want_up: bool,
+    pub ready: bool,
+}
+
+fn be64(b: &[u8]) -> u64 {
+    let mut a = [0u8; 8];
+    a.copy_from_slice(&b[..8]);
+    u64::from_be_bytes(a)
+}
+
+/// Decode a status file. `None` unless it is exactly the s6 layout.
+#[must_use]
+pub fn parse(bytes: &[u8]) -> Option<Status> {
+    if bytes.len() != STATUS_SIZE {
+        return None;
+    }
+    let stamp = be64(&bytes[0..8]);
+    let nanos = u32::from_be_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]);
+    // TAI64 labels of real dates have only bit 62 of the top two set.
+    if stamp >> 62 != 1 || nanos >= 1_000_000_000 {
+        return None;
+    }
+    let pid = be64(&bytes[24..32]);
+    if pid > i32::MAX as u64 {
+        return None;
+    }
+    let flags = bytes[34];
+    Some(Status {
+        stamp,
+        pid,
+        finishing: flags & FLAG_FINISHING != 0,
+        want_up: flags & FLAG_WANT_UP != 0,
+        ready: flags & FLAG_READY != 0,
+    })
+}
+
+/// What a service is doing, as the dashboard shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunState {
+    /// Up (and ready, if it reports readiness).
+    Running,
+    /// Up, but hasn't reported ready yet.
+    Starting,
+    /// Up, idling until a config renders its file.
+    WaitingForConfig,
+    /// Up, idling because the config switches it off.
+    Off,
+    /// Down or stopping, and the supervisor is bringing it back.
+    Restarting,
+    /// Stopping, and not wanted up.
+    Stopping,
+    /// Down, and not wanted up.
+    Stopped,
+    /// No supervisor state to read.
+    Unknown,
+}
+
+/// What the rendered files say about a service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Configured {
+    Yes,
+    Waiting,
+    Off,
+}
+
+/// Map a status to a state. `notifies`: the service reports readiness
+/// (has a `notification-fd` file), so "up but not ready" means starting.
+#[must_use]
+pub fn classify(st: &Status, notifies: bool, configured: Configured) -> RunState {
+    match (st.pid != 0, st.finishing, st.want_up) {
+        (true, false, _) if notifies && !st.ready => RunState::Starting,
+        (true, false, _) => match configured {
+            Configured::Yes => RunState::Running,
+            Configured::Waiting => RunState::WaitingForConfig,
+            Configured::Off => RunState::Off,
+        },
+        (true, true, false) => RunState::Stopping,
+        (false, _, false) => RunState::Stopped,
+        (_, _, true) => RunState::Restarting,
+    }
+}
+
+/// One service in `GET /api/v1/services`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Service {
+    /// s6 service name (`mosquitto`, `mmdvm-host`, `dmrgateway`, `ysfgateway`).
+    pub name: &'static str,
+    pub state: RunState,
+    /// Seconds since the last up/down change; absent when unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub for_secs: Option<u64>,
+}
+
+/// Body of `GET /api/v1/services`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Report {
+    pub services: Vec<Service>,
+}
+
+fn read_status(service_dir: &Path) -> Option<Status> {
+    let path = service_dir.join("supervise").join("status");
+    // Only a regular file of the right size: never block on a FIFO or read
+    // a large file.
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() != STATUS_SIZE as u64 {
+        return None;
+    }
+    let mut buf = Vec::with_capacity(STATUS_SIZE + 1);
+    std::fs::File::open(&path)
+        .ok()?
+        .take(STATUS_SIZE as u64 + 1)
+        .read_to_end(&mut buf)
+        .ok()?;
+    parse(&buf)
+}
+
+fn configured(rendered_dir: &Path, file: &str) -> Configured {
+    if file == "mqtt-mode" {
+        // The broker runs unless the config picks an external one.
+        let mode = std::fs::read_to_string(rendered_dir.join(file)).unwrap_or_default();
+        return if mode.trim() == "external" {
+            Configured::Off
+        } else {
+            Configured::Yes
+        };
+    }
+    if rendered_dir.join(file).is_file() {
+        Configured::Yes
+    } else if rendered_dir.join(ALWAYS_RENDERED).is_file() {
+        Configured::Off
+    } else {
+        Configured::Waiting
+    }
+}
+
+/// State of every managed service. `scan_dir` `None` (not under s6) reads
+/// all as unknown.
+#[must_use]
+pub fn read_all(scan_dir: Option<&Path>, rendered_dir: &Path, now_unix: u64) -> Vec<Service> {
+    let now = now_unix.saturating_add(TAI64_UNIX_EPOCH);
+    MANAGED
+        .iter()
+        .map(|&(file, name)| {
+            let dir = scan_dir.map(|d| d.join(name));
+            match dir.as_deref().and_then(read_status) {
+                Some(st) => {
+                    let notifies = dir.is_some_and(|d| d.join("notification-fd").is_file());
+                    Service {
+                        name,
+                        state: classify(&st, notifies, configured(rendered_dir, file)),
+                        for_secs: Some(now.saturating_sub(st.stamp)),
+                    }
+                }
+                None => unknown(name),
+            }
+        })
+        .collect()
+}
+
+fn unknown(name: &'static str) -> Service {
+    Service {
+        name,
+        state: RunState::Unknown,
+        for_secs: None,
+    }
+}
+
+/// One read at a time: requests queue instead of filling the blocking pool.
+static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
+/// `GET /api/v1/services`: each managed service's state from the supervisor.
+pub async fn get(AxState(state): AxState<Arc<crate::app::State>>) -> Json<Report> {
+    let scan_dir = state.services.scan_dir().map(Path::to_path_buf);
+    let rendered_dir = state.paths.rendered_dir.clone();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    // The semaphore is never closed, so this always gets a permit.
+    let _permit = READS.acquire().await.ok();
+    let services =
+        tokio::task::spawn_blocking(move || read_all(scan_dir.as_deref(), &rendered_dir, now))
+            .await
+            .ok();
+    Json(Report {
+        // Only if the read panicked.
+        services: services
+            .unwrap_or_else(|| MANAGED.iter().map(|&(_, name)| unknown(name)).collect()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::apply::tests::{Recorder, TempLayout};
+    use crate::apply::{S6, Services};
+    use std::path::PathBuf;
+
+    /// `/run/service/mosquitto/supervise/status` from the image, 8 s after
+    /// start; `s6-svstat` said `up (pid 85 pgid 85) 8 seconds`.
+    const UP: [u8; 35] = [
+        0x40, 0, 0, 0, 0x6b, 0x24, 0xa4, 0x2a, 0x15, 0xe0, 0x2f, 0x28, 0x40, 0, 0, 0, 0x6b, 0x24,
+        0xa4, 0x2a, 0x15, 0x53, 0x22, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0x55, 0, 0, 0x04,
+    ];
+    /// Unix time when `UP` was read.
+    const UP_NOW: u64 = 1_797_563_405;
+    /// `ysfgateway` after `s6-svc -d`: `down (signal SIGTERM) 2 seconds,
+    /// normally up, ready 2 seconds`.
+    const DOWN: [u8; 35] = [
+        0x40, 0, 0, 0, 0x6b, 0x24, 0xa4, 0x32, 0x18, 0xe5, 0x16, 0x9d, 0x40, 0, 0, 0, 0x6b, 0x24,
+        0xa4, 0x32, 0x18, 0xe7, 0xf9, 0x39, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0f, 0x08,
+    ];
+
+    fn with_flags(mut b: [u8; 35], flags: u8) -> [u8; 35] {
+        b[34] = flags;
+        b
+    }
+
+    #[test]
+    fn parses_real_up_and_down_files() {
+        let up = parse(&UP).unwrap();
+        assert_eq!(up.pid, 85);
+        assert!(up.want_up && !up.ready && !up.finishing);
+        assert_eq!(UP_NOW + TAI64_UNIX_EPOCH - up.stamp, 8, "matches s6-svstat");
+
+        let down = parse(&DOWN).unwrap();
+        assert_eq!(down.pid, 0);
+        assert!(!down.want_up && down.ready);
+        assert_eq!(classify(&down, false, Configured::Yes), RunState::Stopped);
+    }
+
+    #[test]
+    fn classifies_every_state() {
+        let up = parse(&UP).unwrap();
+        assert_eq!(classify(&up, false, Configured::Yes), RunState::Running);
+        assert_eq!(
+            classify(&up, false, Configured::Waiting),
+            RunState::WaitingForConfig
+        );
+        assert_eq!(classify(&up, false, Configured::Off), RunState::Off);
+        // Readiness only counts for services that report it.
+        assert_eq!(classify(&up, true, Configured::Yes), RunState::Starting);
+        let ready = parse(&with_flags(UP, 0x04 | 0x08)).unwrap();
+        assert_eq!(classify(&ready, true, Configured::Yes), RunState::Running);
+        // Down but wanted up: between a crash and the next start.
+        let crashed = parse(&with_flags(DOWN, 0x04)).unwrap();
+        assert_eq!(
+            classify(&crashed, false, Configured::Yes),
+            RunState::Restarting
+        );
+        // Finish script running.
+        let restarting = parse(&with_flags(UP, 0x02 | 0x04)).unwrap();
+        assert_eq!(
+            classify(&restarting, false, Configured::Yes),
+            RunState::Restarting
+        );
+        let stopping = parse(&with_flags(UP, 0x02)).unwrap();
+        assert_eq!(
+            classify(&stopping, false, Configured::Yes),
+            RunState::Stopping
+        );
+    }
+
+    #[test]
+    fn rejects_truncated_padded_and_garbage_files() {
+        assert_eq!(parse(&UP[..34]), None);
+        assert_eq!(parse(&[UP.as_slice(), &[0]].concat()), None);
+        assert_eq!(parse(&[]), None);
+        assert_eq!(parse(&[0xff; 35]), None, "not a TAI64 label");
+        assert_eq!(parse(&[0; 35]), None);
+        let mut bad_nanos = UP;
+        bad_nanos[8..12].copy_from_slice(&1_000_000_000u32.to_be_bytes());
+        assert_eq!(parse(&bad_nanos), None);
+        let mut bad_pid = UP;
+        bad_pid[24..32].copy_from_slice(&u64::MAX.to_be_bytes());
+        assert_eq!(parse(&bad_pid), None);
+    }
+
+    /// A scan directory with the given status file per service.
+    struct Scan {
+        t: TempLayout,
+        scan: PathBuf,
+    }
+
+    impl Scan {
+        fn new(tag: &str) -> Self {
+            let t = TempLayout::new(tag);
+            let scan = t.root.join("service");
+            std::fs::create_dir_all(&t.paths.rendered_dir).unwrap();
+            Self { t, scan }
+        }
+        fn status(&self, svc: &str, bytes: &[u8]) {
+            let dir = self.scan.join(svc).join("supervise");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("status"), bytes).unwrap();
+        }
+        fn rendered(&self, file: &str, contents: &str) {
+            std::fs::write(self.t.paths.rendered_dir.join(file), contents).unwrap();
+        }
+        fn read(&self) -> Vec<(&'static str, RunState, Option<u64>)> {
+            read_all(Some(&self.scan), &self.t.paths.rendered_dir, UP_NOW)
+                .into_iter()
+                .map(|s| (s.name, s.state, s.for_secs))
+                .collect()
+        }
+    }
+
+    #[test]
+    fn reads_each_managed_service_from_its_status_file() {
+        let s = Scan::new("sv-read");
+        for svc in ["mosquitto", "mmdvm-host", "dmrgateway", "ysfgateway"] {
+            s.status(svc, &UP);
+        }
+        s.rendered("MMDVM-Host.ini", "");
+        s.rendered("DMRGateway.ini", "");
+        assert_eq!(
+            s.read(),
+            [
+                ("mosquitto", RunState::Running, Some(8)),
+                ("mmdvm-host", RunState::Running, Some(8)),
+                ("dmrgateway", RunState::Running, Some(8)),
+                // Config valid, YSF switched off: its file is absent.
+                ("ysfgateway", RunState::Off, Some(8)),
+            ]
+        );
+
+        // External broker: mosquitto idles on purpose.
+        s.rendered("mqtt-mode", "external\n");
+        assert_eq!(s.read()[0].1, RunState::Off);
+        s.rendered("mqtt-mode", "embedded\n");
+        assert_eq!(s.read()[0].1, RunState::Running);
+
+        // Readiness reporting service, not yet ready.
+        std::fs::write(s.scan.join("dmrgateway/notification-fd"), "3\n").unwrap();
+        assert_eq!(s.read()[2].1, RunState::Starting);
+    }
+
+    #[test]
+    fn no_config_yet_reads_waiting() {
+        let s = Scan::new("sv-wait");
+        for svc in ["mmdvm-host", "dmrgateway", "ysfgateway"] {
+            s.status(svc, &UP);
+        }
+        let states: Vec<_> = s.read().into_iter().map(|(_, st, _)| st).collect();
+        assert_eq!(
+            states,
+            [
+                RunState::Unknown, // no mosquitto status file
+                RunState::WaitingForConfig,
+                RunState::WaitingForConfig,
+                RunState::WaitingForConfig,
+            ]
+        );
+    }
+
+    #[test]
+    fn unreadable_or_odd_status_files_read_unknown() {
+        let s = Scan::new("sv-odd");
+        s.status("mosquitto", &UP[..20]); // truncated
+        s.status("mmdvm-host", &[0x41; 35]); // garbage
+        // A directory where the file should be.
+        std::fs::create_dir_all(s.scan.join("dmrgateway/supervise/status")).unwrap();
+        // ysfgateway: no service directory at all.
+        for (_, state, for_secs) in s.read() {
+            assert_eq!((state, for_secs), (RunState::Unknown, None));
+        }
+    }
+
+    #[test]
+    fn not_under_s6_reads_unknown() {
+        let t = TempLayout::new("sv-none");
+        let all = read_all(None, &t.paths.rendered_dir, UP_NOW);
+        assert_eq!(all.len(), MANAGED.len());
+        assert!(all.iter().all(|s| s.state == RunState::Unknown));
+    }
+
+    #[test]
+    fn only_fixed_plain_service_names_are_read() {
+        // The names come from this constant only; none can leave the scan
+        // directory.
+        for &(file, name) in MANAGED {
+            assert!(
+                !name.is_empty()
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+                "{name}"
+            );
+            assert!(!file.contains('/') && !file.starts_with('.'), "{file}");
+        }
+        assert!(MANAGED.iter().any(|&(f, _)| f == ALWAYS_RENDERED));
+        // The S6 implementation exposes its scan directory; the test double
+        // (and anything not under s6) has none.
+        let s6 = S6::new(PathBuf::from("/run/service"));
+        assert_eq!(s6.scan_dir(), Some(Path::new("/run/service")));
+        assert_eq!(Recorder::default().scan_dir(), None);
+    }
+}

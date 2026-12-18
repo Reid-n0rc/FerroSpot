@@ -40,7 +40,7 @@ static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Files this module manages in the rendered directory, and the s6 service
 /// that reads each one. Listed in restart order: the broker first.
-const MANAGED: &[(&str, &str)] = &[
+pub(crate) const MANAGED: &[(&str, &str)] = &[
     ("mqtt-mode", "mosquitto"),
     ("MMDVM-Host.ini", "mmdvm-host"),
     ("DMRGateway.ini", "dmrgateway"),
@@ -62,6 +62,13 @@ pub struct Paths {
 /// Restarts supervised services.
 pub trait Services: Send + Sync + std::fmt::Debug {
     fn restart(&self, service: &str) -> Result<(), String>;
+
+    /// The s6 scan directory, to read each service's run state from
+    /// (`crate::supervise`). `None` when not supervised by s6: every state
+    /// then reads "unknown".
+    fn scan_dir(&self) -> Option<&Path> {
+        None
+    }
 }
 
 /// s6-overlay: `s6-svc -r -- <scan dir>/<service>`.
@@ -145,6 +152,10 @@ impl Services for S6 {
             });
             Err(format!("s6-svc -r {}: {stderr}", dir.display()))
         }
+    }
+
+    fn scan_dir(&self) -> Option<&Path> {
+        Some(&self.scan_dir)
     }
 }
 

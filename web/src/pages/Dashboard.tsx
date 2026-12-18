@@ -3,7 +3,6 @@ import { getConfigStatus, getHealth, type ConfigStatus, type Health } from '../a
 import { useConnectionLost, useStatusFeed } from '../connection.ts'
 import type { Call, Feed, Snapshot } from '../feed.ts'
 import {
-  age,
   callBer,
   callDuration,
   callKeys,
@@ -28,6 +27,7 @@ import {
   type Load,
   type Status,
 } from '../status.ts'
+import { S6_NAME, serviceStatus, useServiceRuns, type ServiceRun } from '../services.ts'
 import Callsign from '../tiles/Callsign.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
@@ -87,18 +87,27 @@ function StatusRow({ label, status, testId }: { label: string; status: Status; t
   )
 }
 
-/** One service; re-renders each second for its "last message" age. */
-function ServiceRow({ id, name, last }: { id: string; name: string; last?: string }) {
+/** One service; re-renders each second for its "up" and "last message"
+ * ages. `reports`: the program publishes MQTT status (the broker doesn't). */
+function ServiceRow({
+  id,
+  name,
+  last,
+  run,
+  reports,
+}: {
+  id: string
+  name: string
+  last?: string
+  run?: ServiceRun
+  reports?: boolean
+}) {
   const now = useNow()
   return (
     <StatusRow
       label={name}
       testId={`service-${id}`}
-      status={
-        last
-          ? { tone: 'ok', text: 'Reporting', detail: `Last message ${age(last, now)}` }
-          : { tone: 'pending', text: 'No messages yet' }
-      }
+      status={serviceStatus(run, last, now, reports)}
     />
   )
 }
@@ -112,6 +121,11 @@ const tileClass = (base: string | undefined, stale: boolean) =>
 
 function Services({ snapshot, stale }: { snapshot?: Snapshot; stale: boolean }) {
   const { rows, hidden } = useMemo(() => serviceList(snapshot), [snapshot])
+  const runs = useServiceRuns()
+  // Supervisor state for a card row; services only the feed knows have none.
+  const run = (id: string): ServiceRun | undefined =>
+    Object.hasOwn(S6_NAME, id) ? runs.find((r) => r.name === S6_NAME[id]) : undefined
+  const broker = run('mqtt-broker')
   return (
     <Tile
       id="services"
@@ -120,8 +134,11 @@ function Services({ snapshot, stale }: { snapshot?: Snapshot; stale: boolean }) 
       actions={stale && NOT_LIVE}
     >
       <dl className="status-list">
+        {broker && broker.state !== 'unknown' && (
+          <ServiceRow id="mqtt-broker" name="MQTT broker" run={broker} reports={false} />
+        )}
         {rows.map(([id, name, last]) => (
-          <ServiceRow key={id} id={id} name={name} last={last} />
+          <ServiceRow key={id} id={id} name={name} last={last} run={run(id)} />
         ))}
         {hidden > 0 && (
           <StatusRow
