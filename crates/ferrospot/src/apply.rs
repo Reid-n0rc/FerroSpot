@@ -3,13 +3,14 @@
 //!
 //! Nothing is written unless the whole config validates and renders. Files
 //! are written atomically (temp file + rename) with mode 0600, because the
-//! rendered INI files and the config hold network and broker passwords.
+//! rendered INI files and the config hold network and broker passwords. The
+//! rendered files live in memory, never in `/data` (decision 16).
 
 use std::collections::BTreeSet;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher as _;
 use std::io::{Read as _, Write as _};
-use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -47,6 +48,9 @@ pub(crate) const MANAGED: &[(&str, &str)] = &[
     ("YSFGateway.ini", "ysfgateway"),
 ];
 
+/// Where versions before decision 16 kept the rendered files, on disk.
+pub const LEGACY_RENDERED_DIR: &str = "/data/rendered";
+
 /// Where config and rendered files live, and how to reach the broker.
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -57,6 +61,8 @@ pub struct Paths {
     pub mqtt_internal_pass: PathBuf,
     /// Embedded broker port (`FSP_MQTT_PORT`).
     pub embedded_mqtt_port: u16,
+    /// Refuse to render unless `rendered_dir` is in memory (decision 16).
+    pub require_memory: bool,
 }
 
 /// Restarts supervised services.
@@ -68,6 +74,16 @@ pub trait Services: Send + Sync + std::fmt::Debug {
     /// then reads "unknown".
     fn scan_dir(&self) -> Option<&Path> {
         None
+    }
+}
+
+/// For `--render-only`, which runs before any service has started.
+#[derive(Debug, Clone, Copy)]
+pub struct NoServices;
+
+impl Services for NoServices {
+    fn restart(&self, _service: &str) -> Result<(), String> {
+        Ok(())
     }
 }
 
@@ -244,6 +260,122 @@ fn write_atomic_via_tmp(path: &Path, tmp: &Path, contents: &[u8]) -> Result<(), 
     })
 }
 
+/// Create the rendered directory, readable only by the service user.
+fn ensure_private_dir(dir: &Path) -> Result<(), ApplyError> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .map_err(|e| io_err("creating", dir, &e))?;
+    // An existing directory keeps its mode, so set it explicitly.
+    // coverage: ignore-start the error needs a directory owned by another user, which a test can only create as root
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| {
+        io_err(
+            "FSP_RENDERED_DIR must be a directory of the service user's own; setting permissions on",
+            dir,
+            &e,
+        )
+    })
+    // coverage: ignore-end
+}
+
+/// Whether `name` is a file this module wrote: a managed file, or the temp
+/// file an interrupted write left behind (`.<name>.tmp-<pid>`).
+fn is_managed_name(name: &str) -> bool {
+    MANAGED.iter().any(|(managed, _)| {
+        name == *managed
+            || name
+                .strip_prefix('.')
+                .and_then(|n| n.strip_prefix(managed))
+                .is_some_and(|n| n.starts_with(".tmp-"))
+    })
+}
+
+/// Delete the rendered files an older version left in `legacy`, because they
+/// hold passwords. Only files this module wrote are touched. Does nothing if
+/// `legacy` is still the directory in use, or is a symlink.
+pub fn remove_legacy_rendered(legacy: &Path, current: &Path) {
+    match std::fs::symlink_metadata(legacy) {
+        Ok(m) if m.is_dir() => {}
+        Ok(_) => {
+            tracing::warn!(path = %legacy.display(), "not a directory, so old rendered files there, which hold passwords, are not cleaned up: check it by hand");
+            return;
+        }
+        Err(_) => return,
+    }
+    let same = match (legacy.canonicalize(), current.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => legacy == current,
+    };
+    if same {
+        return;
+    }
+    let entries = match std::fs::read_dir(legacy) {
+        Ok(entries) => entries,
+        Err(e) => {
+            tracing::warn!(dir = %legacy.display(), error = %e, "cannot check for old rendered files, which hold passwords: delete them by hand");
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        if !is_managed_name(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
+        let path = entry.path();
+        match std::fs::remove_file(&path) {
+            Ok(()) => tracing::info!(file = %path.display(), "removed old rendered file"),
+            Err(e) => {
+                tracing::warn!(file = %path.display(), error = %e, "cannot remove an old rendered file, which may hold passwords: delete it by hand");
+            }
+        }
+    }
+    // Fails if the user keeps other files there, which is fine.
+    let _ = std::fs::remove_dir(legacy);
+}
+
+/// Type of the filesystem `path` is on, from the text of `/proc/self/mounts`:
+/// the longest mount point that contains `path`, and the last one mounted if
+/// several are stacked there.
+fn fs_type<'a>(mounts: &'a str, path: &Path) -> Option<&'a str> {
+    let mut best: Option<(usize, &str)> = None;
+    for line in mounts.lines() {
+        let mut fields = line.split(' ');
+        let (Some(_), Some(point), Some(kind)) = (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        let depth = Path::new(point).components().count();
+        if path.starts_with(point) && best.is_none_or(|(d, _)| depth >= d) {
+            best = Some((depth, kind));
+        }
+    }
+    best.map(|(_, kind)| kind)
+}
+
+/// `path` with symlinks resolved in the part of it that exists.
+fn resolve(path: &Path) -> PathBuf {
+    for dir in path.ancestors() {
+        if let (Ok(real), Ok(rest)) = (dir.canonicalize(), path.strip_prefix(dir)) {
+            return real.join(rest);
+        }
+    }
+    path.to_owned()
+}
+
+/// Refuse a rendered directory that isn't in memory, given the text of
+/// `/proc/self/mounts`.
+fn check_in_memory(mounts: &str, dir: &Path) -> Result<(), ApplyError> {
+    match fs_type(mounts, dir) {
+        Some("tmpfs" | "ramfs") => Ok(()),
+        kind => Err(ApplyError::Io(format!(
+            "not writing passwords to disk: {} is on {}, not a tmpfs. Run the container with \
+             --tmpfs /run/ferrospot:mode=1777 (see compose.example.yaml)",
+            dir.display(),
+            kind.unwrap_or("an unknown filesystem")
+        ))),
+    }
+}
+
 fn read_existing(path: &Path) -> Result<Option<Vec<u8>>, ApplyError> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
@@ -292,6 +424,12 @@ impl Rollback {
 /// desired contents of every managed file (`None` = file must not exist).
 fn plan(text: &str, paths: &Paths) -> Result<Vec<(&'static str, Option<String>)>, ApplyError> {
     let config = ferrospot_config::load_toml(text)?;
+    // Only Linux has this file; elsewhere this is a development machine.
+    if paths.require_memory
+        && let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts")
+    {
+        check_in_memory(&mounts, &resolve(&paths.rendered_dir))?;
+    }
     let embedded = render::embedded_broker_enabled(&config);
     let password = if embedded {
         let pass = std::fs::read_to_string(&paths.mqtt_internal_pass)
@@ -411,6 +549,7 @@ where
     let desired = plan(text, paths)?;
     let prev_config = read_existing(&paths.config)?;
     let planned = snapshot_rendered(desired, paths)?;
+    ensure_private_dir(&paths.rendered_dir)?;
 
     let mut report = Report::default();
     let mut rollback = Rollback::default();
@@ -468,6 +607,21 @@ pub fn station_config(paths: &Paths) -> Option<crate::feed::StationConfig> {
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet.
 pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report>, ApplyError> {
+    reconcile_with(paths, services, write_atomic, remove_managed)
+}
+
+/// [`reconcile`] with the file operations passed in, so tests can make a
+/// write fail: the rendered directory is always made writable first.
+fn reconcile_with<W, R>(
+    paths: &Paths,
+    services: &dyn Services,
+    write_fn: W,
+    remove_fn: R,
+) -> Result<Option<Report>, ApplyError>
+where
+    W: FnMut(&Path, &[u8]) -> Result<(), ApplyError>,
+    R: FnMut(&Path) -> Result<(), ApplyError>,
+{
     let text = match std::fs::read_to_string(&paths.config) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -475,27 +629,26 @@ pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report
     };
     let desired = plan(&text, paths)?;
     let planned = snapshot_rendered(desired, paths)?;
+    ensure_private_dir(&paths.rendered_dir)?;
 
     let mut report = Report::default();
     let mut rollback = Rollback::default();
 
-    let to_restart = match apply_rendered_with(
-        planned,
-        &mut rollback,
-        &mut report,
-        write_atomic,
-        remove_managed,
-    ) {
-        Ok(set) => set,
-        Err(e) => {
-            rollback.restore();
-            return Err(e);
-        }
-    };
+    let to_restart =
+        match apply_rendered_with(planned, &mut rollback, &mut report, write_fn, remove_fn) {
+            Ok(set) => set,
+            Err(e) => {
+                rollback.restore();
+                return Err(e);
+            }
+        };
 
     restart_services(&to_restart, services, &mut report);
     Ok(Some(report))
 }
+
+#[cfg(test)]
+mod tmpfs_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -541,6 +694,7 @@ pub(crate) mod tests {
                 rendered_dir: root.join("rendered"),
                 mqtt_internal_pass: root.join("secrets/mqtt-internal.pass"),
                 embedded_mqtt_port: 1883,
+                require_memory: false,
             };
             Self { root, paths }
         }
@@ -589,6 +743,7 @@ pub(crate) mod tests {
             ["mosquitto", "mmdvm-host", "dmrgateway", "ysfgateway"]
         );
         assert_eq!(mode(&t.paths.config), 0o600);
+        assert_eq!(mode(&t.paths.rendered_dir), 0o700);
         let ini = t.paths.rendered_dir.join("MMDVM-Host.ini");
         assert_eq!(mode(&ini), 0o600);
         assert!(
@@ -986,6 +1141,119 @@ pub(crate) mod tests {
         let startup = s6.clone().with_timeout(S6_SVC_STARTUP_TIMEOUT);
         assert_eq!(startup.timeout, S6_SVC_STARTUP_TIMEOUT);
         assert_eq!(startup.scan_dir, s6.scan_dir);
+    }
+
+    #[test]
+    fn tightens_an_existing_rendered_dir() {
+        let t = TempLayout::new("dirmode");
+        std::fs::create_dir_all(&t.paths.rendered_dir).unwrap();
+        std::fs::set_permissions(
+            &t.paths.rendered_dir,
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        apply(EXAMPLE, &t.paths, &Recorder::default()).unwrap();
+        assert_eq!(mode(&t.paths.rendered_dir), 0o700);
+    }
+
+    #[test]
+    fn reconcile_restores_everything_after_the_tmpfs_was_emptied() {
+        let t = TempLayout::new("emptied");
+        apply(EXAMPLE, &t.paths, &Recorder::default()).unwrap();
+        std::fs::remove_dir_all(&t.paths.rendered_dir).unwrap();
+        let svc = Recorder::default();
+        let r = reconcile(&t.paths, &svc).unwrap().unwrap();
+        assert!(r.changed.contains(&"MMDVM-Host.ini".to_owned()));
+        assert!(t.paths.rendered_dir.join("MMDVM-Host.ini").exists());
+        assert_eq!(
+            *svc.restarted.lock().unwrap(),
+            ["mosquitto", "mmdvm-host", "dmrgateway", "ysfgateway"]
+        );
+    }
+
+    #[test]
+    fn removes_old_rendered_files_and_their_directory() {
+        let t = TempLayout::new("legacy");
+        let legacy = t.root.join("old");
+        std::fs::create_dir(&legacy).unwrap();
+        for name in [
+            "mqtt-mode",
+            "MMDVM-Host.ini",
+            "DMRGateway.ini",
+            "YSFGateway.ini",
+            ".DMRGateway.ini.tmp-42",
+        ] {
+            std::fs::write(legacy.join(name), "Password=x").unwrap();
+        }
+        remove_legacy_rendered(&legacy, &t.paths.rendered_dir);
+        assert!(!legacy.exists());
+        // Nothing to do the next time.
+        remove_legacy_rendered(&legacy, &t.paths.rendered_dir);
+    }
+
+    #[test]
+    fn keeps_files_it_did_not_write() {
+        let t = TempLayout::new("legacy-keep");
+        let legacy = t.root.join("old");
+        std::fs::create_dir(&legacy).unwrap();
+        for name in ["MMDVM-Host.ini", "MMDVM-Host.ini.bak", "notes.txt"] {
+            std::fs::write(legacy.join(name), "x").unwrap();
+        }
+        remove_legacy_rendered(&legacy, &t.paths.rendered_dir);
+        assert!(!legacy.join("MMDVM-Host.ini").exists());
+        assert!(legacy.join("MMDVM-Host.ini.bak").exists());
+        assert!(legacy.join("notes.txt").exists());
+    }
+
+    #[test]
+    fn keeps_the_old_directory_if_it_is_in_use_or_a_symlink() {
+        let t = TempLayout::new("legacy-same");
+        apply(EXAMPLE, &t.paths, &Recorder::default()).unwrap();
+        let dir = &t.paths.rendered_dir;
+        remove_legacy_rendered(dir, dir);
+        remove_legacy_rendered(&dir.join("../rendered"), dir);
+        let link = t.root.join("link");
+        std::os::unix::fs::symlink(dir, &link).unwrap();
+        remove_legacy_rendered(&link, &t.root.join("elsewhere"));
+        assert!(dir.join("MMDVM-Host.ini").exists());
+    }
+
+    #[test]
+    fn refuses_to_render_to_disk() {
+        let disk = "overlay / overlay rw 0 0\n";
+        let memory = format!("{disk}tmpfs /run/ferrospot tmpfs rw 0 0\n");
+        let dir = Path::new("/run/ferrospot/rendered");
+        assert!(check_in_memory(&memory, dir).is_ok());
+        for mounts in [disk, ""] {
+            let err = check_in_memory(mounts, dir).unwrap_err().to_string();
+            assert!(err.contains("--tmpfs /run/ferrospot:mode=1777"), "{err}");
+        }
+        // An override back into /data is refused too.
+        assert!(check_in_memory(&memory, Path::new("/data/rendered")).is_err());
+    }
+
+    #[test]
+    fn resolves_symlinks_in_the_existing_part_of_a_path() {
+        let t = TempLayout::new("resolve");
+        let real = t.root.join("secrets").canonicalize().unwrap();
+        let link = t.root.join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert_eq!(resolve(&link.join("not/yet")), real.join("not/yet"));
+    }
+
+    #[test]
+    fn finds_the_filesystem_type_of_the_innermost_mount() {
+        let mounts = "overlay / overlay rw 0 0\n\
+                      tmpfs /run/ferrospot tmpfs rw,mode=1777 0 0\n\
+                      /dev/sda1 /data ext4 rw 0 0\n\
+                      bad-line\n";
+        let kind = |p: &str| fs_type(mounts, Path::new(p));
+        assert_eq!(kind("/run/ferrospot/rendered"), Some("tmpfs"));
+        assert_eq!(kind("/run/ferrospot-other/rendered"), Some("overlay"));
+        assert_eq!(kind("/data/rendered"), Some("ext4"));
+        let stacked = "tmpfs /run tmpfs rw 0 0\n/dev/sda1 /run ext4 rw 0 0\n";
+        assert_eq!(fs_type(stacked, Path::new("/run/x")), Some("ext4"));
+        assert_eq!(fs_type("", Path::new("/run/x")), None);
     }
 }
 

@@ -54,7 +54,16 @@ fn command(dir: &Path, listen: &str, allowed_hosts: &str) -> Command {
         .arg(dir.join("service"))
         .env("RUST_LOG", "info")
         .env("NO_COLOR", "1")
+        .env_remove("FSP_ALLOW_UNAUTHENTICATED_NETWORK")
         .stdin(Stdio::null());
+    // Without the override the server refuses a non-loopback address (#81);
+    // the refusal itself is tested in `listen_policy.rs`.
+    if listen
+        .parse::<SocketAddr>()
+        .is_ok_and(|addr| !addr.ip().is_loopback())
+    {
+        cmd.arg("--allow-unauthenticated-network");
+    }
     cmd
 }
 
@@ -282,12 +291,10 @@ fn a_listen_address_in_use_is_a_startup_error() {
 #[test]
 fn listening_on_all_interfaces_warns_and_still_accepts_loopback_on_the_bound_port() {
     let mut server = Server::start("wildcard", "0.0.0.0:0", "");
+    // The override's warning comes before the bind, so read it first.
+    server.wait_for_line("FSP_ALLOW_UNAUTHENTICATED_NETWORK is set");
     let addr = server.bound_addr();
     assert!(addr.ip().is_unspecified(), "{addr}");
-    server.wait_for_line(
-        "listening on a non-loopback address without API authentication; \
-         do not expose to untrusted networks",
-    );
     server.wait_for_line("listening on all interfaces but FSP_ALLOWED_HOSTS is empty");
 
     let mut conn = request(addr.port(), "/api/v1/health");
