@@ -278,6 +278,7 @@ dependencies = [
  "mime_guess",
  "rumqttc",
  "rust-embed",
+ "rustix",
  "serde",
  "serde_json",
  "thiserror",

@@ -241,8 +241,12 @@ the run as the `rust-lcov` and `web-lcov` artifacts (14 days).
   than 30 lines fails the job. Prefer a test, or a refactor that makes the
   code testable, over a marker.
 - **Known untested code** (outside the floors' reach, listed so nobody
-  mistakes it for an oversight): `crates/ferrospot/src/main.rs` (process
-  wiring, run by `scripts/smoke-test.sh`), and in the dev-only simulator
+  mistakes it for an oversight): parts of `crates/ferrospot/src/main.rs`
+  (process wiring: the startup reconcile results, run by
+  `scripts/smoke-test.sh`; its startup, listen-address warnings and
+  SIGTERM/SIGINT shutdown run in `crates/ferrospot/tests/process_shutdown.rs`),
+  the `spawn_blocking` task-failure branches in `crates/ferrospot/src/app.rs`
+  (need a failed blocking task), and in the dev-only simulator
   `ferrospot-sim` its `main.rs`, the MQTT publish loop in `publish.rs` and the
   serial-port opening in `modem/mod.rs`.
 - **Shell scripts** have no line coverage; `scripts/shell-tests.sh` runs each
