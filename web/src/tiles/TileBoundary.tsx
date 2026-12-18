@@ -6,11 +6,39 @@ interface Props {
   title: string
   /** Layout classes of the tile, so the fallback keeps its place in the grid. */
   className?: string
+  /** The data the tile reads (e.g. the feed snapshot). When it changes, a
+   * failed tile tries again on its own. An array is compared element by
+   * element, so `[a, b]` built during render does not retry on every render. */
+  resetKey?: unknown
   children: ReactNode
 }
 
+interface State {
+  failed: boolean
+  resetKey: unknown
+}
+
+/** Same key: identical, or arrays with identical elements. */
+function sameKey(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  return (
+    Array.isArray(a) &&
+    Array.isArray(b) &&
+    a.length === b.length &&
+    a.every((v, i) => Object.is(v, b[i]))
+  )
+}
+
 /** Shown instead of a tile that crashed while rendering. */
-function Fallback({ title, className, retry }: Omit<Props, 'children'> & { retry: () => void }) {
+function Fallback({
+  title,
+  className,
+  retry,
+}: {
+  title: string
+  className?: string
+  retry: () => void
+}) {
   const heading = useId()
   return (
     <section
@@ -33,12 +61,24 @@ function Fallback({ title, className, retry }: Omit<Props, 'children'> & { retry
   )
 }
 
-/** Error boundary for one tile: a crash replaces that tile only. */
-export default class TileBoundary extends Component<Props, { failed: boolean }> {
-  state = { failed: false }
+/** Error boundary for one tile: a crash replaces that tile only, until the
+ * user tries again or new data arrives (`resetKey`). */
+export default class TileBoundary extends Component<Props, State> {
+  state: State = { failed: false, resetKey: this.props.resetKey }
 
-  static getDerivedStateFromError() {
+  static getDerivedStateFromError(): Partial<State> {
     return { failed: true }
+  }
+
+  static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
+    return sameKey(props.resetKey, state.resetKey)
+      ? null
+      : { failed: false, resetKey: props.resetKey }
+  }
+
+  componentDidCatch(error: Error) {
+    // One line for support reports; never shown on the page.
+    console.error(`FerroSpot: the ${this.props.title} tile failed to draw: ${error.message}`)
   }
 
   retry = () => {

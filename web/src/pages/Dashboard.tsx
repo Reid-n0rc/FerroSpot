@@ -300,16 +300,16 @@ export default function Dashboard() {
       </h1>
       {/* One error boundary per tile: a fault in one leaves the others up. */}
       <div className="grid">
-        <TileBoundary title="Radio" className="radio">
+        <TileBoundary title="Radio" className="radio" resetKey={feed.snapshot}>
           <Radio feed={feed} />
         </TileBoundary>
-        <TileBoundary title="Services">
+        <TileBoundary title="Services" resetKey={feed.snapshot}>
           <Services snapshot={feed.snapshot} now={now} />
         </TileBoundary>
-        <TileBoundary title="Last heard" className="wide">
+        <TileBoundary title="Last heard" className="wide" resetKey={feed.snapshot}>
           <LastHeard feed={feed} now={now} />
         </TileBoundary>
-        <TileBoundary title="System" className="system">
+        <TileBoundary title="System" className="system" resetKey={[health, config, feed]}>
           <SystemTile health={health} config={config} feed={feed} />
         </TileBoundary>
       </div>

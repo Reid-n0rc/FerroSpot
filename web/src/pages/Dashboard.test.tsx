@@ -83,4 +83,15 @@ describe('per-tile error boundaries', () => {
     expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
     expect(screen.getByTestId('system')).toBeInTheDocument()
   })
+
+  it('a failed tile comes back on its own with the next good snapshot', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<App />)
+    const es = FakeEventSource.last
+    es?.emit('status', { connected: true, services: {}, last_heard: 'oops' })
+    expect(screen.getByTestId('tile-error')).toBe(heard())
+    es?.emit('status', { connected: true, services: {}, last_heard: [] })
+    expect(screen.queryByTestId('tile-error')).toBeNull()
+    expect(within(heard()).getByText('No radio activity yet.')).toBeInTheDocument()
+  })
 })

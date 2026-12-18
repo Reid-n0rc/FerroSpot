@@ -239,6 +239,60 @@ describe('TileBoundary', () => {
     expect(screen.getByTestId('tile-error')).toHaveAttribute('class', 'card tile')
   })
 
+  it('logs one line naming the tile and the error', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    explode = true
+    render(
+      <TileBoundary title="Last heard">
+        <Fragile />
+      </TileBoundary>,
+    )
+    expect(log).toHaveBeenCalledWith('FerroSpot: the Last heard tile failed to draw: bad payload')
+  })
+
+  it('tries again on its own when the reset key changes, not when it stays', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    explode = true
+    const tile = (key: unknown) => (
+      <TileBoundary title="X" resetKey={key}>
+        <Fragile />
+      </TileBoundary>
+    )
+    const first = { n: 1 }
+    const { rerender } = render(tile(first))
+    expect(screen.getByTestId('tile-error')).toBeInTheDocument()
+    explode = false
+    rerender(tile(first))
+    expect(screen.getByTestId('tile-error')).toBeInTheDocument()
+    rerender(tile({ n: 2 }))
+    expect(screen.queryByTestId('tile-error')).toBeNull()
+    expect(screen.getByText('Recovered')).toBeInTheDocument()
+  })
+
+  it('compares an array reset key element by element', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    explode = true
+    const a = {}
+    const b = {}
+    const tile = (key: unknown) => (
+      <TileBoundary title="X" resetKey={key}>
+        <Fragile />
+      </TileBoundary>
+    )
+    const { rerender } = render(tile([a, b]))
+    explode = false
+    // A new array with the same elements is the same key.
+    rerender(tile([a, b]))
+    expect(screen.getByTestId('tile-error')).toBeInTheDocument()
+    // A different length, then a different element, are new keys.
+    explode = true
+    rerender(tile([a]))
+    expect(screen.getByTestId('tile-error')).toBeInTheDocument()
+    explode = false
+    rerender(tile([a, {}]))
+    expect(screen.getByText('Recovered')).toBeInTheDocument()
+  })
+
   it('renders its children when nothing fails', () => {
     render(
       <TileBoundary title="X">
