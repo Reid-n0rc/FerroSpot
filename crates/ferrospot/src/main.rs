@@ -96,6 +96,13 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("binding {}", args.listen))?;
     tracing::info!(listen = %args.listen, config = %args.config.display(), "ferrospot starting");
 
+    if !args.listen.ip().is_loopback() {
+        tracing::warn!(
+            listen = %args.listen,
+            "listening on a non-loopback address without API authentication; do not expose to untrusted networks"
+        );
+    }
+
     let allow = Arc::new(host::Allowlist::new(args.listen, &args.allowed_hosts));
     if allow.allows_any() {
         tracing::warn!("FSP_ALLOWED_HOSTS=*: Host header check disabled");
@@ -105,16 +112,17 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    let state = app::State::new(paths, services);
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let state = app::State::with_shutdown(paths, services, shutdown_rx);
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
     let router = app::router(state).layer(axum::middleware::from_fn_with_state(allow, host::check));
     axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(shutdown_signal(shutdown_tx))
         .await
         .context("server error")
 }
 
-async fn shutdown_signal() {
+async fn shutdown_signal(shutdown_tx: tokio::sync::watch::Sender<bool>) {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
     };
@@ -129,4 +137,5 @@ async fn shutdown_signal() {
         () = term => {},
     }
     tracing::info!("shutting down");
+    let _ = shutdown_tx.send(true);
 }
