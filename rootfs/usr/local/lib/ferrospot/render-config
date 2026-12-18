@@ -1,0 +1,40 @@
+#!/command/with-contenv sh
+# Render the INI files before any other service starts: /run/ferrospot is
+# empty on every start (decision 16). Runs after mqtt-secret-init, which
+# creates the broker's internal password.
+# A failure must not stop the container, because the web UI is where the user
+# fixes the config. Services without a rendered file idle.
+set -eu
+umask 077
+
+in_memory() {
+	case $(stat -f -c %T "$1" 2>/dev/null || true) in
+	tmpfs | ramfs) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
+# Mounting a tmpfs at /run/ferrospot is optional, so that updating the image
+# never needs a change to the container's options. Without one, link it to a
+# private directory in /dev/shm, which container engines keep in memory.
+if [ -L /run/ferrospot ]; then
+	old=$(readlink /run/ferrospot)
+	case $old in
+	/dev/shm/ferrospot.*) rm -rf "$old" ;;
+	esac
+	rm /run/ferrospot
+fi
+mkdir -p /run/ferrospot
+if ! in_memory /run/ferrospot && in_memory /dev/shm; then
+	# A random name: with --ipc=host, others use this /dev/shm too.
+	if shm=$(mktemp -d /dev/shm/ferrospot.XXXXXX); then
+		if rmdir /run/ferrospot; then
+			ln -s "$shm" /run/ferrospot
+		else
+			rmdir "$shm"
+		fi
+	fi
+fi
+
+ferrospot --render-only ||
+	echo "render-config: nothing rendered, so the radio services stay idle (reason above)" >&2

@@ -283,7 +283,7 @@ expect "does not sleep" lacks "$out" "sleep-stub"
 begin "run-when-configured: service run scripts use it"
 for svc in dmrgateway mmdvm-host ysfgateway; do
 	expect "$svc run script" has "$root/rootfs/etc/s6-overlay/s6-rc.d/$svc/run" \
-		"/usr/local/lib/ferrospot/run-when-configured /data/rendered/"
+		'/usr/local/lib/ferrospot/run-when-configured "${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/'
 done
 
 # --- wait-for-dns -------------------------------------------------------
@@ -378,10 +378,10 @@ chmod +x "$sb/lib/run-when-configured"
 mkdir "$sb/svc"
 echo stale >"$sb/svc/dns-wait"
 rc=0
-(cd "$sb/svc" && "$s") >"$out" 2>&1 || rc=$?
+(cd "$sb/svc" && env -u FSP_RENDERED_DIR "$s") >"$out" 2>&1 || rc=$?
 expect "exits 0" status_is 0
 expect "chains wait-for-dns with the state file" has "$out" \
-	"rwc-stub $sb/data/rendered/YSFGateway.ini $sb/lib/wait-for-dns $sb/svc/dns-wait YSFGateway"
+	"rwc-stub $sb/run/rendered/YSFGateway.ini $sb/lib/wait-for-dns $sb/svc/dns-wait YSFGateway"
 expect "removes the stale state file" [ ! -e "$sb/svc/dns-wait" ]
 
 # --- mosquitto run script -----------------------------------------------
@@ -391,6 +391,9 @@ mosq() {
 [ "$1" = -U ] || exit 9
 sed "s/:.*/:\$7\$hashed/" "$2" >"$2.h" && mv "$2.h" "$2"'
 	stub sleep 'echo "sleep-stub $*"'
+	# The run directory is in memory in the container (render-config).
+	stub stat '[ "$*" = "-f -c %T '"$sb"'/run/." ] || exit 9
+echo tmpfs'
 	printf '#!/bin/sh\necho "mosquitto-stub $*"\n' >"$sb/lib/mosquitto"
 	chmod +x "$sb/lib/mosquitto"
 	sandbox "$root/rootfs/etc/s6-overlay/s6-rc.d/mosquitto/run"
@@ -457,13 +460,23 @@ expect "says why" has "$out" "must be true or false"
 
 begin "mosquitto: external broker mode idles"
 s=$(mosq)
-mkdir -p "$sb/data/rendered"
-echo external >"$sb/data/rendered/mqtt-mode"
+mkdir -p "$sb/run/rendered"
+echo external >"$sb/run/rendered/mqtt-mode"
 run "$s"
 expect "exits 0" status_is 0
 expect "says disabled" has "$out" "disabled, services use an external broker"
 expect "sleeps" has "$out" "sleep-stub infinity"
 expect "writes no config" [ ! -e "$(conf)" ]
+
+begin "mosquitto: run directory on disk idles"
+s=$(mosq)
+stub stat 'echo ext2/ext3'
+run "$s"
+expect "exits 0" status_is 0
+expect "says why" has "$out" "the run directory is not in memory"
+expect "sleeps" has "$out" "sleep-stub infinity"
+expect "writes no config" [ ! -e "$(conf)" ]
+expect "writes no password hashes" [ ! -e "$sb/run/mosquitto/passwd" ]
 
 begin "mosquitto: LAN address adds a second listener and warns"
 s=$(mosq)
@@ -671,7 +684,7 @@ expect "Playwright: calling user, no capabilities" matches "$capture" \
 	"*\\[--user\\] \\[$(id -u):$(id -g)\\]*\\[--cap-drop=ALL\\]*\\[--security-opt=no-new-privileges:true\\]*"
 expect "Playwright image pinned by digest" has "$sb/bin/engine.log" \
 	'[mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9]'
-expect "port and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[dashboard\] \[/\]'
+expect "port and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[dashboard\] \[/\] \[activity\] \[/activity\]'
 expect "Playwright CLI version, hash and viewports unchanged" matches "$capture" \
 	'*playwright-core-1.66.0.tgz*56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c*--viewport-size=1280,800*--device="Pixel 7"*'
 expect "API and simulator waits run inside Playwright" matches "$capture" '*/api/v1/health*/api/v1/status*'
