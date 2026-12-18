@@ -54,6 +54,7 @@ loop:
    ### Claim
    - **Operator:** @github-handle
    - **Agent:** <agent / harness name, or "human">
+   - **Model:** <model name, or "N/A">
    - **Branch:** `<owner>:<branch-name>`
    - **Plan:** <2–4 bullets describing the approach>
    - **Expected files:** <paths or areas likely touched>

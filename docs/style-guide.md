@@ -133,7 +133,7 @@ Actions are pinned by commit SHA as [`AGENTS.md`](../AGENTS.md) says. *Recommend
 ## Git, PRs & documentation
 
 - **Branches:** Use descriptive prefixes (`feat/...`, `fix/...`, `docs/...`, `chore/...`).
-- **Commits:** Short, imperative subject line scoped to the area (`area: what changed` or `type(scope): what changed`, e.g., `fix(config): cap INI line length below 500 bytes`), with a concise body explaining *why* when non-obvious.
+- **Commits:** Short, imperative subject line scoped to the area (`area: what changed` or `type(scope): what changed`, e.g., `fix(config): cap INI line length below 500 bytes`), with a concise body explaining *why* when non-obvious. When an agent contributes to a commit, include a `Co-authored-by:` trailer as [`AGENTS.md`](../AGENTS.md) says.
 - **Signed commits:** Preferred, not required. Sign commits (GPG or SSH) when your setup supports it, but never block or reject a PR because its commits are unsigned. Agents use the operator's existing signing setup and do not create keys or change signing configuration on their own.
-- **Pull requests:** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md), and label any hardware-untested behaviour `untested`.
+- **Pull requests:** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md) (including agent and model attribution as [`AGENTS.md`](../AGENTS.md) says), and label any hardware-untested behaviour `untested`.
 - **Documentation prose:** Keep `docs/` direct, concise, and factual — state what exists vs. what is *(planned)*, and reference requirement IDs (`FR-N`, `NFR-N`) and decision numbers.
