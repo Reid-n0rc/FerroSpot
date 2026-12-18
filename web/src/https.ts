@@ -1,6 +1,18 @@
 // HTTPS settings and status (#100): API calls, runtime validation of the
 // status JSON, display mapping and the settings form model. Pure functions,
 // unit-tested in https.test.ts; the panel itself is in HttpsPanel.tsx.
+import {
+  DecodeError,
+  MAX_DIAGNOSTICS,
+  array,
+  bool,
+  count,
+  finite,
+  object,
+  optional,
+  text,
+  type Decoder,
+} from './decode.ts'
 import type { Load, Status } from './status.ts'
 
 export type HttpsMode = 'off' | 'self_signed' | 'files' | 'acme'
@@ -75,63 +87,109 @@ export const LETS_ENCRYPT = 'https://acme-v02.api.letsencrypt.org/directory'
 const MODES: readonly HttpsMode[] = ['off', 'self_signed', 'files', 'acme']
 const STATES: readonly HttpsStatus['state'][] = ['off', 'starting', 'serving', 'error']
 
-type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
-const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-const strs = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
-
-function problem(v: unknown): Problem | null {
-  if (!isObj(v)) return null
-  const message = str(v.message)
-  return message === null ? null : { message, next_step: str(v.next_step) ?? '' }
-}
-
-function cert(v: unknown): CertInfo | null {
-  if (!isObj(v)) return null
-  const notBefore = num(v.not_before)
-  const notAfter = num(v.not_after)
-  const fingerprint = str(v.fingerprint_sha256)
-  if (notBefore === null || notAfter === null || fingerprint === null) return null
-  return {
-    names: strs(v.names),
-    not_before: notBefore,
-    not_after: notAfter,
-    fingerprint_sha256: fingerprint,
-    issuer: str(v.issuer) ?? '',
-    self_signed: v.self_signed === true,
+/** One of the listed strings, or the payload is refused. */
+const oneOf =
+  <T extends string>(values: readonly T[]): Decoder<T> =>
+  (v, path) => {
+    const found = values.find((x) => x === v)
+    if (found === undefined) throw new DecodeError(path, `one of ${values.join(', ')}`)
+    return found
   }
-}
 
-/** Check `GET /api/v1/https` at runtime: a malformed reply must never
- * white-screen the dashboard. Settings are passed through (the server
- * validated them) but must at least be an object with a known mode. */
-export function parseHttpsStatus(v: unknown): HttpsStatus {
-  if (!isObj(v)) throw new Error('HTTPS status: not an object')
-  const mode = MODES.find((m) => m === v.mode)
-  const state = STATES.find((s) => s === v.state)
-  if (!mode || !state) throw new Error('HTTPS status: unknown mode or state')
-  const saved =
-    isObj(v.saved) && MODES.some((m) => m === (v.saved as Obj).mode)
-      ? (v.saved as unknown as HttpsSettings)
-      : null
-  return {
-    mode,
-    state,
-    port: num(v.port),
-    redirect_http: v.redirect_http === true,
-    overridden_by_env: strs(v.overridden_by_env),
-    certificate: cert(v.certificate),
-    next_renewal: num(v.next_renewal),
-    last_error: problem(v.last_error),
-    last_error_at: num(v.last_error_at),
-    activity: str(v.activity),
-    dns_secret_set: v.dns_secret_set === true,
-    challenge_port: num(v.challenge_port),
-    saved,
-  }
+/** Absent or `null` → `null`; anything else must pass `d`. */
+const nullable =
+  <T>(d: Decoder<T>): Decoder<T | null> =>
+  (v, path) =>
+    v === undefined || v === null ? null : d(v, path)
+
+/** Longest path or URL the server accepts (`MAX_PATH_BYTES` in validate.rs):
+ * settings text is kept whole, so saving the form never cuts it. */
+const MAX_SETTING = 4096
+/** Most names on a certificate, domains or extra names worth listing. */
+const MAX_NAMES = 100
+const setting = text(MAX_SETTING)
+const name = text(253)
+
+const dnsDecoder = object<DnsSettings>({
+  provider: oneOf(['rfc2136'] as const),
+  server: name,
+  port: count,
+  zone: name,
+  tsig_key_name: name,
+  tsig_algorithm: oneOf(['hmac-sha256', 'hmac-sha512'] as const),
+  propagation_secs: count,
+})
+
+const acmeDecoder = object<AcmeSettings>({
+  domains: array(name, MAX_NAMES),
+  contact_email: optional(text(254)),
+  directory_url: setting,
+  ca_file: optional(setting),
+  accept_terms: bool,
+  challenge: oneOf(['http-01', 'dns-01'] as const),
+  http01_port: count,
+  renew_days_before: count,
+  dns: optional(dnsDecoder),
+})
+
+const settingsDecoder = object<HttpsSettings>({
+  mode: oneOf(MODES),
+  port: count,
+  redirect_http: bool,
+  extra_names: array(name, MAX_NAMES),
+  cert_file: optional(setting),
+  key_file: optional(setting),
+  acme: optional(acmeDecoder),
+})
+
+const certDecoder = object<CertInfo>({
+  names: array(name, MAX_NAMES),
+  not_before: finite,
+  not_after: finite,
+  fingerprint_sha256: text(),
+  issuer: text(300),
+  self_signed: bool,
+})
+
+const problemDecoder = object<Problem>({ message: text(500), next_step: text(500) })
+
+const statusDecoder = object<HttpsStatus>({
+  mode: oneOf(MODES),
+  state: oneOf(STATES),
+  port: nullable(count),
+  redirect_http: bool,
+  overridden_by_env: array(text(), 16),
+  certificate: nullable(certDecoder),
+  next_renewal: nullable(finite),
+  last_error: nullable(problemDecoder),
+  last_error_at: nullable(finite),
+  activity: nullable(text(300)),
+  dns_secret_set: bool,
+  challenge_port: nullable(count),
+  saved: nullable(settingsDecoder),
+})
+
+/** Check `GET /api/v1/https` at runtime with the shared decoders (#62): a
+ * malformed reply is refused as a whole and the panel shows it as
+ * unavailable, never a white screen; text loses control and BiDi
+ * characters. */
+export const parseHttpsStatus = (v: unknown): HttpsStatus => statusDecoder(v, 'HTTPS status')
+
+/** One refusal from a save, as `Diagnostic` in `diagnostic.rs` sends it. */
+interface FieldError {
+  path?: string
+  message: string
+  hint?: string
 }
+const fieldErrorDecoder = object<FieldError>({
+  path: optional(text()),
+  message: text(300),
+  hint: optional(text(300)),
+})
+const errorBodyDecoder = object<{ error?: string; errors?: unknown[] }>({
+  error: optional(text(300)),
+  errors: optional(array((v) => v, MAX_DIAGNOSTICS)),
+})
 
 // --- API ------------------------------------------------------------------
 
@@ -147,26 +205,33 @@ export type SaveResult = { ok: true } | { ok: false; message: string; fields: Fi
 export type FieldErrors = Record<string, string>
 
 async function errorOf(res: Response): Promise<SaveResult> {
-  let body: unknown
+  let raw: unknown
   try {
-    body = await res.json()
+    raw = await res.json()
   } catch {
-    body = undefined
+    raw = undefined
+  }
+  let body: { error?: string; errors?: unknown[] } = {}
+  try {
+    body = errorBodyDecoder(raw, 'reply')
+  } catch {
+    // Not the shape we know: fall back to the HTTP status below.
   }
   const fields: FieldErrors = {}
-  if (isObj(body) && Array.isArray(body.errors)) {
-    for (const e of body.errors) {
-      if (isObj(e) && typeof e.message === 'string') {
-        // A hint that only restates the message ("Change …") adds nothing
-        // under the field; a specific one says how to fix it.
-        const hint = str(e.hint)
-        const text = hint && !hint.startsWith('Change ') ? `${e.message}. ${hint}` : e.message
-        fields[str(e.path) ?? ''] ??= text
-      }
+  for (const [i, entry] of (body.errors ?? []).entries()) {
+    let e: FieldError
+    try {
+      e = fieldErrorDecoder(entry, `errors[${i}]`)
+    } catch {
+      continue // one bad entry doesn't hide the others
     }
+    // A hint that only restates the message ("Change …") adds nothing
+    // under the field; a specific one says how to fix it.
+    const shown = e.hint && !e.hint.startsWith('Change ') ? `${e.message}. ${e.hint}` : e.message
+    fields[e.path ?? ''] ??= shown
   }
   const message =
-    (isObj(body) && str(body.error)) ||
+    body.error ||
     (Object.keys(fields).length > 0
       ? 'Some settings need fixing: see the marked fields.'
       : `The station didn't accept this (HTTP ${res.status}).`)

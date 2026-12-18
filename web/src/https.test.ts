@@ -61,36 +61,71 @@ describe('parseHttpsStatus', () => {
     expect(parseHttpsStatus(JSON.parse(JSON.stringify(STATUS)))).toEqual(STATUS)
   })
 
-  it('refuses what it cannot show and drops malformed parts', () => {
-    expect(() => parseHttpsStatus(null)).toThrow(/not an object/)
-    expect(() => parseHttpsStatus({ mode: 'bogus', state: 'off' })).toThrow(/unknown/)
-    const s = parseHttpsStatus({
+  it('refuses a reply with a wrong field instead of guessing', () => {
+    expect(() => parseHttpsStatus(null)).toThrow(/HTTPS status: expected an object/)
+    expect(() => parseHttpsStatus({ ...STATUS, mode: 'bogus' })).toThrow(/HTTPS status.mode/)
+    expect(() => parseHttpsStatus({ ...STATUS, state: 'maybe' })).toThrow(/state/)
+    expect(() => parseHttpsStatus({ ...STATUS, port: 'x' })).toThrow(/port/)
+    expect(() => parseHttpsStatus({ ...STATUS, certificate: { names: [1] } })).toThrow(
+      /certificate.names\[0\]/,
+    )
+    expect(() => parseHttpsStatus({ ...STATUS, last_error: { message: 'x' } })).toThrow(
+      /last_error.next_step/,
+    )
+    expect(() => parseHttpsStatus({ ...STATUS, saved: { mode: 'nope' } })).toThrow(/saved.mode/)
+    expect(() =>
+      parseHttpsStatus({ ...STATUS, saved: { ...STATUS.saved, acme: { domains: [] } } }),
+    ).toThrow(/saved.acme/)
+  })
+
+  it('cleans text, keeps settings whole and decodes every settings field', () => {
+    const path = `/config/tls/${'a'.repeat(300)}.pem`
+    const saved: HttpsSettings = {
       mode: 'acme',
-      state: 'error',
-      port: 'x',
-      certificate: { names: [1, 'a'] },
-      last_error: { message: 'Broken', next_step: 7 },
-      overridden_by_env: ['FSP_HTTPS_PORT', 3],
-      saved: { mode: 'nope' },
-    })
-    expect(s.port).toBeNull()
-    expect(s.certificate).toBeNull()
-    expect(s.last_error).toEqual({ message: 'Broken', next_step: '' })
-    expect(s.overridden_by_env).toEqual(['FSP_HTTPS_PORT'])
-    expect(s.saved).toBeNull()
-    expect(parseHttpsStatus({ mode: 'off', state: 'off', last_error: {} }).last_error).toBeNull()
-    const c = parseHttpsStatus({
+      port: 8443,
+      redirect_http: true,
+      extra_names: ['hotspot.lan'],
+      cert_file: path,
+      key_file: 'key.pem',
+      acme: {
+        domains: ['hotspot.example.org'],
+        contact_email: 'op@example.org',
+        directory_url: 'https://acme.example/dir',
+        ca_file: 'ca.pem',
+        accept_terms: true,
+        challenge: 'dns-01',
+        http01_port: 8081,
+        renew_days_before: 30,
+        dns: {
+          provider: 'rfc2136',
+          server: '192.168.1.53',
+          port: 53,
+          zone: 'example.org',
+          tsig_key_name: 'acme',
+          tsig_algorithm: 'hmac-sha512',
+          propagation_secs: 30,
+        },
+      },
+    }
+    const s = parseHttpsStatus({
       ...STATUS,
-      certificate: { not_before: 1, not_after: 2, fingerprint_sha256: 'x' },
-    }).certificate
-    expect(c).toEqual({
-      names: [],
-      not_before: 1,
-      not_after: 2,
-      fingerprint_sha256: 'x',
-      issuer: '',
-      self_signed: false,
+      last_error: { message: 'Bro\u202eken\nline', next_step: 'Fix it.' },
+      activity: 'Ordering\u0000',
+      challenge_port: 8081,
+      unknown_field: 1,
+      saved,
     })
+    expect(s.last_error).toEqual({ message: 'Broken line', next_step: 'Fix it.' })
+    expect(s.activity).toBe('Ordering')
+    expect(s.challenge_port).toBe(8081)
+    expect(s.saved).toEqual(saved)
+    expect('unknown_field' in s).toBe(false)
+    // null and absent optional settings are left out.
+    const bare = parseHttpsStatus({
+      ...STATUS,
+      saved: { ...STATUS.saved, cert_file: null, acme: null },
+    })
+    expect(bare.saved).toEqual(STATUS.saved)
   })
 })
 
@@ -305,6 +340,7 @@ describe('API calls', () => {
         { path: 'web.https.cert_file', message: 'must be in /config/tls', hint: 'Put it there.' },
         { message: 'no path' },
         'junk',
+        { path: 'web.https.port', message: 7 },
       ],
     })
     expect(await saveHttpsSettings(STATUS.saved!)).toEqual({
@@ -318,6 +354,13 @@ describe('API calls', () => {
     })
     respond(409, { error: 'save the station settings first' })
     expect(await retryHttps()).toMatchObject({ message: 'save the station settings first' })
+    // A body of the wrong shape is ignored: the HTTP status speaks instead.
+    respond(422, { error: 5, errors: [{ path: 'web.https.port', message: 'x' }] })
+    expect(await retryHttps()).toEqual({
+      ok: false,
+      message: "The station didn't accept this (HTTP 422).",
+      fields: {},
+    })
     respond(500)
     expect(await removeDnsSecret()).toMatchObject({
       message: "The station didn't accept this (HTTP 500).",
