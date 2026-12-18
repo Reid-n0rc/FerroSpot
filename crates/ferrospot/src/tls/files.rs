@@ -44,7 +44,8 @@ impl Watch {
         let (Some(cert_file), Some(key_file)) = (&https.cert_file, &https.key_file) else {
             // Validation requires both in files mode.
             return Outcome {
-                cert: Ok(None),
+                cert: None,
+                problem: None,
                 next: poll,
                 next_renewal: None,
             };
@@ -52,7 +53,8 @@ impl Watch {
         let stamp = Stamp::of(cert_file, key_file);
         if self.last.as_ref() == Some(&stamp) {
             return Outcome {
-                cert: self.problem.clone().map_or(Ok(None), Err),
+                cert: None,
+                problem: self.problem.clone(),
                 next: poll,
                 next_renewal: None,
             };
@@ -65,7 +67,8 @@ impl Watch {
         self.last = Some(stamp);
         self.problem = loaded.as_ref().err().cloned();
         Outcome {
-            cert: loaded.map(Some),
+            cert: loaded.ok(),
+            problem: self.problem.clone(),
             next: poll,
             next_renewal: None,
         }

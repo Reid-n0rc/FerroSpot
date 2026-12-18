@@ -49,6 +49,8 @@ impl Harness {
             env,
             files_poll: Duration::from_millis(50),
             proc_root: crate::tls::self_signed::tests::fake_proc(&dir, "hotspot", "192.0.2.10"),
+            system_ca: dir.join("no-system-ca.pem"),
+            acme_retry: Duration::from_millis(200),
         };
         let https = Https::new(opts, Arc::clone(&allow));
         let (tx, rx) = watch::channel(settings);
@@ -373,6 +375,13 @@ async fn status_and_retry_routes() {
     assert_eq!(json["mode"], "off");
     assert_eq!(json["state"], "off");
     assert_eq!(json["redirect_http"], false);
+    assert_eq!(json["saved"], serde_json::Value::Null, "no config yet");
+    h.tx.send_replace(Some(HttpsSettings {
+        port: 9443,
+        ..HttpsSettings::default()
+    }));
+    let s = h.until("saved", |s| s.saved.is_some()).await;
+    assert_eq!(s.saved.unwrap().port, 9443);
     let res = h
         .http
         .clone()
@@ -475,7 +484,7 @@ fn files_mode_without_paths_waits() {
         },
         Duration::from_secs(1),
     );
-    assert!(matches!(o.cert, Ok(None)));
+    assert!(o.cert.is_none() && o.problem.is_none());
     assert_eq!(o.next, Duration::from_secs(1));
 }
 

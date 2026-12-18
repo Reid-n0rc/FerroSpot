@@ -35,11 +35,12 @@ pub fn refresh(https: &Https, dir: &Path, proc_root: &Path, current: Option<&Cer
     };
     let outcome = |cert, info: &CertInfo| Outcome {
         cert,
+        problem: None,
         next: next_check(info),
         next_renewal: Some(info.not_after - RENEW_BEFORE_DAYS * DAY),
     };
     if let Some(info) = current.filter(|i| fresh(i)) {
-        return outcome(Ok(None), info);
+        return outcome(None, info);
     }
     let cert_path = dir.join("self-signed/cert.pem");
     let key_path = dir.join("self-signed/key.pem");
@@ -47,7 +48,7 @@ pub fn refresh(https: &Https, dir: &Path, proc_root: &Path, current: Option<&Cer
         && fresh(&loaded.info)
     {
         let info = loaded.info.clone();
-        return outcome(Ok(Some(loaded)), &info);
+        return outcome(Some(loaded), &info);
     }
     match generate(&want).and_then(|(cert_pem, key_pem)| {
         store(&cert_path, &key_path, &cert_pem, &key_pem)?;
@@ -60,10 +61,11 @@ pub fn refresh(https: &Https, dir: &Path, proc_root: &Path, current: Option<&Cer
                 "generated a self-signed HTTPS certificate"
             );
             let info = loaded.info.clone();
-            outcome(Ok(Some(loaded)), &info)
+            outcome(Some(loaded), &info)
         }
         Err(problem) => Outcome {
-            cert: Err(problem),
+            cert: None,
+            problem: Some(problem),
             next: RECHECK,
             next_renewal: None,
         },
@@ -337,7 +339,7 @@ zz 02 40 00 00     eth0
         let cfg = settings(&[]);
 
         let first = refresh(&cfg, &tls, &proc_root, None);
-        let gen_a = first.cert.unwrap().unwrap();
+        let gen_a = first.cert.unwrap();
         assert!(gen_a.info.self_signed);
         assert!(gen_a.info.names.contains(&"hotspot.local".to_owned()));
         assert!(gen_a.info.names.contains(&"192.168.1.50".to_owned()));
@@ -355,19 +357,19 @@ zz 02 40 00 00     eth0
         assert!(!format!("{:?}", gen_a.info).contains(key.lines().nth(1).unwrap()));
 
         // Still current: nothing to do.
-        assert!(matches!(
-            refresh(&cfg, &tls, &proc_root, Some(&gen_a.info)).cert,
-            Ok(None)
-        ));
+        assert!(
+            refresh(&cfg, &tls, &proc_root, Some(&gen_a.info))
+                .cert
+                .is_none()
+        );
         // A restart (nothing in memory) reuses the stored one: same fingerprint.
-        let again = refresh(&cfg, &tls, &proc_root, None).cert.unwrap().unwrap();
+        let again = refresh(&cfg, &tls, &proc_root, None).cert.unwrap();
         assert_eq!(again.info.fingerprint_sha256, gen_a.info.fingerprint_sha256);
 
         // The address changes: gen_a new certificate.
         let proc_root = fake_proc(&tmp, "hotspot", "192.168.1.77");
         let gen_b = refresh(&cfg, &tls, &proc_root, Some(&gen_a.info))
             .cert
-            .unwrap()
             .unwrap();
         assert_ne!(gen_b.info.fingerprint_sha256, gen_a.info.fingerprint_sha256);
         assert!(gen_b.info.names.contains(&"192.168.1.77".to_owned()));
@@ -379,7 +381,6 @@ zz 02 40 00 00     eth0
             Some(&gen_b.info),
         )
         .cert
-        .unwrap()
         .unwrap();
         assert!(gen_c.info.names.contains(&"hotspot.lan".to_owned()));
         let _ = std::fs::remove_dir_all(tmp);
@@ -391,16 +392,13 @@ zz 02 40 00 00     eth0
         let proc_root = fake_proc(&tmp, "hotspot", "10.0.0.1");
         let tls = tmp.join("tls");
         let cfg = settings(&[]);
-        let gen_a = refresh(&cfg, &tls, &proc_root, None).cert.unwrap().unwrap();
+        let gen_a = refresh(&cfg, &tls, &proc_root, None).cert.unwrap();
         let mut old = gen_a.info.clone();
         old.not_after = now() + DAY;
         let next = next_check(&old);
         assert_eq!(next, Duration::ZERO);
         // In memory it looks old, but the stored one is still good: reused.
-        let reused = refresh(&cfg, &tls, &proc_root, Some(&old))
-            .cert
-            .unwrap()
-            .unwrap();
+        let reused = refresh(&cfg, &tls, &proc_root, Some(&old)).cert.unwrap();
         assert_eq!(
             reused.info.fingerprint_sha256,
             gen_a.info.fingerprint_sha256
@@ -411,7 +409,7 @@ zz 02 40 00 00     eth0
             rcgen::KeyPair::generate().unwrap().serialize_pem(),
         )
         .unwrap();
-        let gen_b = refresh(&cfg, &tls, &proc_root, None).cert.unwrap().unwrap();
+        let gen_b = refresh(&cfg, &tls, &proc_root, None).cert.unwrap();
         assert_ne!(gen_b.info.fingerprint_sha256, gen_a.info.fingerprint_sha256);
         let _ = std::fs::remove_dir_all(tmp);
     }
@@ -424,7 +422,8 @@ zz 02 40 00 00     eth0
         let tls = d.join("tls");
         std::fs::write(&tls, "").unwrap();
         let o = refresh(&settings(&[]), &tls, &proc_root, None);
-        let e = o.cert.unwrap_err();
+        assert!(o.cert.is_none());
+        let e = o.problem.unwrap();
         assert!(e.message.contains("can't be saved"), "{e:?}");
         assert!(e.next_step.contains("/data"));
         assert_eq!(o.next, RECHECK);

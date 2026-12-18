@@ -12,17 +12,20 @@
 //! connections, rebinds when the port changes, adds the certificate's names
 //! to the `Host` allowlist and reports its state for `GET /api/v1/https`.
 
+mod acme;
 pub mod api;
 pub mod cert;
 mod files;
+mod http_client;
 pub mod listener;
 pub mod redirect;
+mod rfc2136;
 mod self_signed;
 pub mod settings;
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -67,6 +70,10 @@ pub struct Options {
     pub files_poll: Duration,
     /// Where the hostname and the host's addresses are read (`/proc`).
     pub proc_root: PathBuf,
+    /// CA bundle that verifies the ACME server without `ca_file`.
+    pub system_ca: PathBuf,
+    /// First wait after a failed ACME attempt; doubles up to a day.
+    pub acme_retry: Duration,
 }
 
 impl Options {
@@ -78,6 +85,8 @@ impl Options {
             env: settings::Env::from_process(),
             files_poll: Duration::from_secs(30),
             proc_root: PathBuf::from("/proc"),
+            system_ca: PathBuf::from(acme::SYSTEM_CA_BUNDLE),
+            acme_retry: Duration::from_mins(15),
         }
     }
 }
@@ -111,6 +120,13 @@ pub struct Status {
     pub last_error: Option<Problem>,
     /// When `last_error` happened (seconds since 1970).
     pub last_error_at: Option<i64>,
+    /// What is happening now, e.g. while an ACME order runs.
+    pub activity: Option<String>,
+    /// A TSIG secret for DNS-01 is stored (never the secret itself).
+    pub dns_secret_set: bool,
+    /// The `[web.https]` settings in the config file, for the UI's form
+    /// (`None`: no valid config yet). No secrets live there.
+    pub saved: Option<HttpsSettings>,
 }
 
 /// Handle shared by the routes, the redirect layer and the manager task.
@@ -129,6 +145,9 @@ struct Inner {
     redirect_port: AtomicU16,
     /// "Try again now" from the UI.
     kick: Notify,
+    /// Set with `kick`: try ACME again even inside the backoff.
+    force: AtomicBool,
+    challenges: acme::Challenges,
     shutdown: Notify,
     task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     router: OnceLock<Router>,
@@ -145,6 +164,8 @@ impl Https {
                 status: Mutex::default(),
                 redirect_port: AtomicU16::new(0),
                 kick: Notify::new(),
+                force: AtomicBool::new(false),
+                challenges: acme::Challenges::default(),
                 shutdown: Notify::new(),
                 task: Mutex::default(),
                 router: OnceLock::new(),
@@ -187,7 +208,18 @@ impl Https {
 
     /// Ask the manager to try again now (after fixing a problem).
     pub fn retry(&self) {
+        self.inner.force.store(true, Ordering::Relaxed);
         self.inner.kick.notify_one();
+    }
+
+    /// The answer for an HTTP-01 challenge token, while an order runs.
+    #[must_use]
+    pub fn challenge(&self, token: &str) -> Option<String> {
+        self.inner.challenges.get(token)
+    }
+
+    fn dir(&self) -> &Path {
+        &self.inner.opts.dir
     }
 
     fn redirect_port(&self) -> Option<u16> {
@@ -211,8 +243,10 @@ pub fn settings_on_disk(config: &Path) -> Option<HttpsSettings> {
 
 /// What one mode's refresh produced.
 struct Outcome {
-    /// A new certificate to serve, or why there isn't one.
-    cert: Result<Option<Loaded>, Problem>,
+    /// A new certificate to serve (`None`: keep the current one, if any).
+    cert: Option<Loaded>,
+    /// What went wrong, if anything (a certificate may still be served).
+    problem: Option<Problem>,
     /// Look again after this long.
     next: Duration,
     next_renewal: Option<i64>,
@@ -225,6 +259,7 @@ struct Run {
     server: Option<Server>,
     current: Option<CertInfo>,
     files: files::Watch,
+    acme: acme::State,
 }
 
 async fn run(inner: Arc<Inner>, mut config: watch::Receiver<Option<HttpsSettings>>) {
@@ -232,7 +267,11 @@ async fn run(inner: Arc<Inner>, mut config: watch::Receiver<Option<HttpsSettings
     let mut config_open = true;
     loop {
         let eff = settings::effective(config.borrow_and_update().as_ref(), &inner.opts.env);
-        let wait = run.step(&inner, &eff).await;
+        // An ACME order can take minutes: don't let it hold up shutdown.
+        let wait = tokio::select! {
+            wait = run.step(&inner, &eff) => wait,
+            () = inner.shutdown.notified() => break,
+        };
         tokio::select! {
             changed = config.changed(), if config_open => config_open = changed.is_ok(),
             () = tokio::time::sleep(wait) => {}
@@ -249,12 +288,15 @@ impl Run {
         let mut status = Status {
             mode: https.mode,
             overridden_by_env: eff.overridden.clone(),
+            dns_secret_set: acme::dns_secret(&inner.opts.dir).is_some(),
+            saved: eff.saved.clone(),
             ..Status::default()
         };
         if https.mode != self.mode {
             self.mode = https.mode;
             self.current = None;
             self.files = files::Watch::default();
+            self.acme = acme::State::default();
             inner.resolver.set(None);
         }
         if let Some(e) = eff.errors.first() {
@@ -284,16 +326,11 @@ impl Run {
                 &inner.opts.proc_root,
                 self.current.as_ref(),
             ),
-            HttpsMode::Acme => Outcome {
-                cert: Err(Problem::new(
-                    "This certificate source isn't available yet.",
-                    "Choose a self-signed certificate or your own files for now.",
-                )),
-                next: IDLE_RECHECK,
-                next_renewal: None,
-            },
+            HttpsMode::Acme => self.acme(inner, https, &status).await,
         };
-        if let Some(problem) = self.take(inner, https.mode, outcome.cert) {
+        self.take(inner, https.mode, outcome.cert);
+        if let Some(problem) = outcome.problem {
+            tracing::warn!(error = %problem.message, "HTTPS certificate problem");
             status.last_error = Some(problem);
         }
         status.next_renewal = outcome.next_renewal;
@@ -336,31 +373,64 @@ impl Run {
         Self::publish(inner, status, outcome.next)
     }
 
-    /// Serve a new certificate; returns the problem if there is one.
-    fn take(
-        &mut self,
-        inner: &Inner,
-        mode: HttpsMode,
-        cert: Result<Option<Loaded>, Problem>,
-    ) -> Option<Problem> {
-        match cert {
-            Ok(Some(loaded)) => {
-                tracing::info!(
-                    ?mode,
-                    names = ?loaded.info.names,
-                    fingerprint = %loaded.info.fingerprint_sha256,
-                    "HTTPS certificate loaded"
-                );
-                inner.resolver.set(Some(loaded.key));
-                self.current = Some(loaded.info);
-                None
-            }
-            Ok(None) => None,
-            Err(problem) => {
-                tracing::warn!(error = %problem.message, "HTTPS certificate problem");
-                Some(problem)
-            }
+    /// Serve a new certificate.
+    fn take(&mut self, inner: &Inner, mode: HttpsMode, cert: Option<Loaded>) {
+        if let Some(loaded) = cert {
+            tracing::info!(
+                ?mode,
+                names = ?loaded.info.names,
+                fingerprint = %loaded.info.fingerprint_sha256,
+                "HTTPS certificate loaded"
+            );
+            inner.resolver.set(Some(loaded.key));
+            self.current = Some(loaded.info);
         }
+    }
+
+    async fn acme(&mut self, inner: &Inner, https: &HttpsSettings, status: &Status) -> Outcome {
+        let Some(settings) = &https.acme else {
+            // Validation requires it in ACME mode.
+            return Outcome {
+                cert: None,
+                problem: None,
+                next: IDLE_RECHECK,
+                next_renewal: None,
+            };
+        };
+        let env = acme::Env {
+            dir: &inner.opts.dir,
+            system_ca: &inner.opts.system_ca,
+            challenges: &inner.challenges,
+            retry_base: inner.opts.acme_retry,
+        };
+        let force = inner.force.swap(false, Ordering::Relaxed);
+        let serving = self.server.is_some();
+        let issuing = || {
+            let mut s = status.clone();
+            s.state = if serving {
+                State::Serving
+            } else {
+                State::Starting
+            };
+            s.port = self.server.as_ref().map(|srv| srv.addr.port());
+            s.certificate.clone_from(&self.current);
+            s.activity = Some("Requesting a certificate from the ACME server…".into());
+            if let Ok(mut cur) = inner.status.lock() {
+                s.last_error = cur.last_error.take();
+                s.last_error_at = cur.last_error_at;
+                *cur = s;
+            }
+        };
+        let current = self.current.clone();
+        acme::refresh(
+            settings,
+            env,
+            &mut self.acme,
+            current.as_ref(),
+            force,
+            issuing,
+        )
+        .await
     }
 
     fn publish(inner: &Inner, mut status: Status, next: Duration) -> Duration {

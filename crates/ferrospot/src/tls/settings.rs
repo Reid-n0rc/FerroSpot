@@ -44,6 +44,9 @@ impl Env {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Effective {
     pub https: Https,
+    /// The settings in the config file, before the environment (`None`:
+    /// no valid config file). The UI's form starts from these.
+    pub saved: Option<Https>,
     /// The environment variables that changed something.
     pub overridden: Vec<&'static str>,
     pub errors: Vec<ValidationError>,
@@ -81,6 +84,7 @@ pub fn effective(config: Option<&Https>, env: &Env) -> Effective {
     }
     errors.extend(ferrospot_config::validate_https(&https));
     Effective {
+        saved: config.cloned(),
         https,
         overridden,
         errors,
