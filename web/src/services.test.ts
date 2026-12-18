@@ -1,10 +1,10 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  getServices,
   parseServices,
   serviceStatus,
   SERVICES_REFRESH_MS,
+  SERVICES_TIMEOUT_MS,
   useServiceRuns,
   type ServiceRun,
 } from './services.ts'
@@ -120,34 +120,30 @@ describe('serviceStatus', () => {
   })
 })
 
-describe('getServices and useServiceRuns', () => {
+describe('useServiceRuns', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
 
-  /** Let pending fetches settle (timeouts stay real; only intervals are faked). */
-  const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
   const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body)))
-
-  it('rejects on HTTP errors', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('', { status: 503 }))))
-    await expect(getServices()).rejects.toThrow('/api/v1/services: HTTP 503')
-  })
+  const RUNNING = { services: [{ name: 'mosquitto', state: 'running' }] }
+  /** Advance fake time and let settled fetches run their callbacks. */
+  const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
   it('polls while visible, skips while hidden, clears on failure', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    const fetchMock = vi.fn(() => ok({ services: [{ name: 'mosquitto', state: 'running' }] }))
+    vi.useFakeTimers()
+    const fetchMock = vi.fn(() => ok(RUNNING))
     vi.stubGlobal('fetch', fetchMock)
     const { result, unmount } = renderHook(() => useServiceRuns())
     expect(result.current).toEqual([])
-    await flush()
+    await tick(0)
     expect(result.current).toEqual([{ name: 'mosquitto', state: 'running' }])
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
     // Hidden tab: no requests.
     const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-    act(() => vi.advanceTimersByTime(SERVICES_REFRESH_MS))
+    await tick(SERVICES_REFRESH_MS)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     hidden.mockReturnValue('visible')
 
@@ -157,18 +153,63 @@ describe('getServices and useServiceRuns', () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    await flush()
+    await tick(0)
     expect(result.current).toEqual([])
 
-    act(() => vi.advanceTimersByTime(SERVICES_REFRESH_MS))
+    await tick(SERVICES_REFRESH_MS)
     expect(fetchMock).toHaveBeenCalledTimes(3)
     act(() => {
       window.dispatchEvent(new Event('focus'))
     })
     expect(fetchMock).toHaveBeenCalledTimes(4)
     unmount()
-    act(() => vi.advanceTimersByTime(SERVICES_REFRESH_MS * 2))
+    await tick(SERVICES_REFRESH_MS * 2)
     expect(fetchMock).toHaveBeenCalledTimes(4)
     hidden.mockRestore()
+  })
+
+  it('never stacks requests, and clears the state when one hangs', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn(() => ok(RUNNING))
+    vi.stubGlobal('fetch', fetchMock)
+    const { result, unmount } = renderHook(() => useServiceRuns())
+    await tick(0)
+    expect(result.current).toHaveLength(1)
+
+    // A backend that never answers (and ignores the abort).
+    const signals: AbortSignal[] = []
+    fetchMock.mockImplementation(((_: string, init?: RequestInit) => {
+      if (init?.signal) signals.push(init.signal)
+      return new Promise<Response>(() => {})
+    }) as () => Promise<Response>)
+    await tick(SERVICES_REFRESH_MS) // starts the hanging request
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    // Further ticks and focus while it is in flight: skipped, not stacked.
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await tick(SERVICES_TIMEOUT_MS - 1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(result.current).toHaveLength(1)
+    // Timeout: the state clears and the request is aborted.
+    await tick(1)
+    expect(result.current).toEqual([])
+    expect(signals[0]?.aborted).toBe(true)
+
+    // The next tick tries again; a late answer from it still counts.
+    fetchMock.mockImplementation(() => ok(RUNNING))
+    await tick(SERVICES_REFRESH_MS)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(result.current).toHaveLength(1)
+
+    // Unmounting with a request in flight aborts it and sets nothing.
+    fetchMock.mockImplementation(((_: string, init?: RequestInit) => {
+      if (init?.signal) signals.push(init.signal)
+      return new Promise<Response>(() => {})
+    }) as () => Promise<Response>)
+    await tick(SERVICES_REFRESH_MS)
+    unmount()
+    expect(signals[1]?.aborted).toBe(true)
+    await tick(SERVICES_TIMEOUT_MS)
   })
 })

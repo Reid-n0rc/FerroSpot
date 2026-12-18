@@ -2,6 +2,7 @@
 // each program running, not only has it sent an MQTT message. Pure mapping
 // plus one polling hook; the Services card shows it.
 import { useEffect, useState } from 'react'
+import { getServices } from './api.ts'
 import { age } from './format.ts'
 import type { Status } from './status.ts'
 
@@ -123,37 +124,56 @@ export function serviceStatus(
  * request; the server reads four 35-byte files. */
 export const SERVICES_REFRESH_MS = 3_000
 
-export async function getServices(signal?: AbortSignal): Promise<ServiceRun[]> {
-  const res = await fetch('/api/v1/services', { signal, headers: { Accept: 'application/json' } })
-  if (!res.ok) throw new Error(`/api/v1/services: HTTP ${res.status}`)
-  return parseServices(await res.json(), Date.now())
-}
+/** A request slower than this counts as failed: the card stops claiming a
+ * state it can no longer confirm. */
+export const SERVICES_TIMEOUT_MS = 5_000
 
-/** Poll the run state while the page is visible; refresh on focus. `[]`
- * until the first answer and after a failed one, so a stale "Running" never
- * stays on screen (the card then falls back to the feed). */
+/** Poll the run state while the page is visible; refresh on focus. One
+ * request at a time: a tick while one is in flight is skipped, not stacked.
+ * `[]` until the first answer and after a failed or timed-out one, so a stale
+ * "Running" never stays on screen (the card then falls back to the feed). */
 export function useServiceRuns(): ServiceRun[] {
   const [runs, setRuns] = useState<ServiceRun[]>([])
   useEffect(() => {
-    let ctrl = new AbortController()
+    let inFlight: { ctrl: AbortController; timeout: ReturnType<typeof setTimeout> } | undefined
+    let mounted = true
+    const settle = (req: typeof inFlight, next: ServiceRun[]) => {
+      if (!req || inFlight !== req) return // timed out or unmounted meanwhile
+      clearTimeout(req.timeout)
+      inFlight = undefined
+      if (mounted) setRuns(next)
+    }
     const load = () => {
-      if (document.visibilityState === 'hidden') return
-      ctrl.abort()
-      ctrl = new AbortController()
-      const signal = ctrl.signal
-      getServices(signal).then(setRuns, () => {
-        if (!signal.aborted) setRuns([])
-      })
+      if (inFlight || document.visibilityState === 'hidden') return
+      const ctrl = new AbortController()
+      const req = {
+        ctrl,
+        // Clears the state even if the request never settles.
+        timeout: setTimeout(() => {
+          settle(req, [])
+          ctrl.abort()
+        }, SERVICES_TIMEOUT_MS),
+      }
+      inFlight = req
+      getServices(ctrl.signal).then(
+        (body) => settle(req, parseServices(body, Date.now())),
+        () => settle(req, []),
+      )
     }
     load()
     const timer = setInterval(load, SERVICES_REFRESH_MS)
     window.addEventListener('focus', load)
     document.addEventListener('visibilitychange', load)
     return () => {
+      mounted = false
       clearInterval(timer)
       window.removeEventListener('focus', load)
       document.removeEventListener('visibilitychange', load)
-      ctrl.abort()
+      if (inFlight) {
+        clearTimeout(inFlight.timeout)
+        inFlight.ctrl.abort()
+        inFlight = undefined
+      }
     }
   }, [])
   return runs

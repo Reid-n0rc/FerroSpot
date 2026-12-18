@@ -88,3 +88,8 @@ export const getHealth = (signal?: AbortSignal) =>
 
 export const getConfigStatus = (signal?: AbortSignal) =>
   getJson('/api/v1/config/status', decodeConfigStatus, signal)
+
+/** Run state of the managed services; validated by `parseServices` in
+ * `services.ts`. */
+export const getServices = (signal?: AbortSignal) =>
+  getJson('/api/v1/services', (v: unknown) => v, signal)
