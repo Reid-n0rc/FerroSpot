@@ -199,7 +199,13 @@ pub fn dns01_any_port_allowed() -> bool {
 }
 
 fn env_flag(name: &str) -> bool {
-    std::env::var(name).is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
+    std::env::var(name).is_ok_and(|v| is_flag_on(&v))
+}
+
+/// Whether an opt-in variable's value switches it on (`1`, `true`, `yes`, `on`).
+#[must_use]
+pub fn is_flag_on(value: &str) -> bool {
+    matches!(value.trim(), "1" | "true" | "yes" | "on")
 }
 
 /// Whether `ip` can never be a LAN or internet DNS server FerroSpot should

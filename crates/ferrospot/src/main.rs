@@ -123,6 +123,7 @@ async fn main() -> anyhow::Result<()> {
 
     // coverage: ignore-start process wiring, run by scripts/smoke-test.sh (docs/methodology.md)
     // Optional HTTPS listener (#100); all of its logic is in tls/.
+    tls::settings::warn_opt_ins(|k| std::env::var(k).ok());
     let https_settings = state.https.subscribe();
     let https = tls::Https::new(
         tls::Options::new(args.listen, args.tls_dir),

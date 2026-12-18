@@ -117,6 +117,30 @@ fn parse_bool(v: &str) -> Option<bool> {
     }
 }
 
+/// Log one warning at startup for each operator opt-in that lifts an HTTPS
+/// safety limit (decision 24, point 5): they are for labs and tests only.
+/// Returns the variables that are set.
+pub fn warn_opt_ins(lookup: impl Fn(&str) -> Option<String>) -> Vec<&'static str> {
+    let set: Vec<&'static str> = [
+        (
+            ferrospot_config::ALLOW_PRIVATE_DIRECTORY_ENV,
+            "ACME and DNS-01 may reach loopback, private and link-local addresses",
+        ),
+        (
+            ferrospot_config::DNS01_ALLOW_ANY_PORT_ENV,
+            "DNS-01 updates may go to any port, not only 53",
+        ),
+    ]
+    .into_iter()
+    .filter(|(key, _)| lookup(key).is_some_and(|v| ferrospot_config::is_flag_on(&v)))
+    .map(|(key, what)| {
+        tracing::warn!("{key} is set: {what}. Lab use only; unset it on a production hotspot");
+        key
+    })
+    .collect();
+    set
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +160,27 @@ mod tests {
         assert_eq!(e.https, Https::default());
         assert_eq!(e.overridden, [] as [&str; 0]);
         assert_eq!(e.errors, []);
+    }
+
+    #[test]
+    fn opt_ins_warn_only_while_set() {
+        use ferrospot_config::{
+            ALLOW_PRIVATE_DIRECTORY_ENV as PRIV, DNS01_ALLOW_ANY_PORT_ENV as PORT,
+        };
+        let with = |pairs: &'static [(&'static str, &'static str)]| {
+            warn_opt_ins(move |k| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == k)
+                    .map(|(_, v)| (*v).to_owned())
+            })
+        };
+        assert_eq!(with(&[]), [] as [&str; 0]);
+        assert_eq!(with(&[(PRIV, "1")]), [PRIV]);
+        assert_eq!(with(&[(PORT, "yes")]), [PORT]);
+        assert_eq!(with(&[(PRIV, "true"), (PORT, "on")]), [PRIV, PORT]);
+        // Set to anything that doesn't switch it on: no warning.
+        assert_eq!(with(&[(PRIV, "0"), (PORT, "")]), [] as [&str; 0]);
     }
 
     #[test]

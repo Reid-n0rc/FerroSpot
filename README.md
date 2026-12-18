@@ -182,6 +182,13 @@ are recorded in [decision 24](docs/decisions.md) (Optional HTTPS).
   settings they fix): `FSP_HTTPS_MODE` (`off`, `self_signed`, `files`,
   `acme`), `FSP_HTTPS_PORT`, `FSP_HTTPS_REDIRECT_HTTP` (`true`/`false`),
   `FSP_HTTPS_CERT_FILE`, `FSP_HTTPS_KEY_FILE`.
+- **Lab opt-ins** (container environment only; the API can't set them; each
+  logs a warning at startup while set):
+  - `FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1`: lets the ACME client reach a
+    private or loopback ACME server, and the DNS-01 server be loopback or
+    link-local. Lab use only (e.g. a private CA or Pebble).
+  - `FSP_DNS01_ALLOW_ANY_PORT=1`: lets DNS-01 updates go to a port other than
+    53. Lab use only (e.g. a test DNS server on a high port).
 
 ## MQTT
 
