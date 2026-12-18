@@ -2,7 +2,8 @@
 
 //! End to end, running the `ferrospot` binary (issue #104): SIGTERM ends open
 //! status streams so the server exits cleanly instead of hanging, and the
-//! warnings `main` logs about the listen address.
+//! warnings `main` logs about the listen address. SIGINT and SIGTERM shut it
+//! down cleanly from the "ferrospot starting" line on (#153).
 //!
 //! Each server listens on port 0 and reports the port the OS chose in its
 //! "ferrospot starting" log line, so tests never race for a free port.
@@ -220,11 +221,12 @@ fn star_in_allowed_hosts_is_logged_as_disabling_the_host_check() {
     let mut server = Server::start("star", "127.0.0.1:0", "*");
     let addr = server.bound_addr();
     server.wait_for_line("FSP_ALLOWED_HOSTS=*: Host header check disabled");
-    // The signal handlers are installed once the server is serving: wait for
-    // an answer first, or the signal could arrive before them.
+    // The server answers with the check off...
     let mut conn = request(addr.port(), "/api/v1/health");
     read_until(&mut conn, &mut Vec::new(), "\"status\":\"ok\"");
     drop(conn);
+    // ...and a SIGINT right after that answer shuts it down cleanly (#153:
+    // once the answer raced the late handlers and the signal killed it).
     server.signal(Signal::INT);
     let status = server.wait_for_exit();
     assert!(
@@ -233,6 +235,32 @@ fn star_in_allowed_hosts_is_logged_as_disabling_the_host_check() {
         server.log
     );
     server.wait_for_line("shutting down");
+}
+
+/// The handlers are installed before the "ferrospot starting" line (#153):
+/// a signal sent the moment that line appears, before any request, still
+/// shuts the server down cleanly instead of killing it.
+fn signal_right_after_startup_exits_cleanly(tag: &str, signal: Signal) {
+    let mut server = Server::start(tag, "127.0.0.1:0", "");
+    server.bound_addr();
+    server.signal(signal);
+    let status = server.wait_for_exit();
+    assert!(
+        status.success(),
+        "exit status {status} after {signal:?}; log: {:#?}",
+        server.log
+    );
+    server.wait_for_line("shutting down");
+}
+
+#[test]
+fn sigterm_right_after_the_starting_line_shuts_down_cleanly() {
+    signal_right_after_startup_exits_cleanly("early-term", Signal::TERM);
+}
+
+#[test]
+fn sigint_right_after_the_starting_line_shuts_down_cleanly() {
+    signal_right_after_startup_exits_cleanly("early-int", Signal::INT);
 }
 
 #[test]
