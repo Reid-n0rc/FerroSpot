@@ -103,7 +103,8 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
             Ok(Err(e)) => tracing::error!(error = %e, "config on disk not applied"),
-            Err(e) => tracing::error!(error = %e, "startup reconcile task failed"),
+            // Only if the blocking reconcile task panics; apply has no panicking path.
+            Err(e) => tracing::error!(error = %e, "startup reconcile task failed"), // coverage: ignore needs a panicking reconcile
         }
     }
 

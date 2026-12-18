@@ -268,6 +268,7 @@ fn ensure_private_dir(dir: &Path) -> Result<(), ApplyError> {
         .create(dir)
         .map_err(|e| io_err("creating", dir, &e))?;
     // An existing directory keeps its mode, so set it explicitly.
+    // coverage: ignore-start the error needs a directory owned by another user, which a test can only create as root
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| {
         io_err(
             "FSP_RENDERED_DIR must be a directory of the service user's own; setting permissions on",
@@ -275,6 +276,7 @@ fn ensure_private_dir(dir: &Path) -> Result<(), ApplyError> {
             &e,
         )
     })
+    // coverage: ignore-end
 }
 
 /// Whether `name` is a file this module wrote: a managed file, or the temp

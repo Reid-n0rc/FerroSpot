@@ -169,7 +169,7 @@ echo "ok: starts without the read-only and tmpfs options"
 # tmpfs on /run/ferrospot, as older compose files have, it has no hardening
 # options.
 "$engine" rm -f "$name" >/dev/null 2>&1 || true
-"$engine" run -d --name "$name" --network host --tmpfs /run/ferrospot:mode=1777 \
+run_c -d --name "$name" --network host --tmpfs /run/ferrospot:mode=1777 \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
 	-e FSP_SIMULATOR=1 -e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml \
 	"$image" >/dev/null
@@ -226,7 +226,7 @@ echo "ok: works without a tmpfs, also after a restart"
 
 # With no memory at all, nothing with a password is written. The API stays up.
 "$engine" rm -f "$name" >/dev/null 2>&1 || true
-"$engine" run -d --name "$name" --network host --ipc none \
+run_c -d --name "$name" --network host --ipc none \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
 	-e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml "$image" >/dev/null
 wait_api "a start without memory for secrets"

@@ -204,6 +204,16 @@ fn startup_failures_are_logged_as_errors_and_the_server_still_starts() {
                 Err(_) => break,
             }
         }
+        // SIGTERM rather than SIGKILL: a clean exit writes the coverage
+        // profile of the startup lines this test is about.
+        let _ = rustix::process::kill_process(
+            rustix::process::Pid::from_child(&child),
+            rustix::process::Signal::TERM,
+        );
+        let stop = Instant::now() + Duration::from_secs(10);
+        while child.try_wait().unwrap().is_none() && Instant::now() < stop {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let _ = child.kill();
         let _ = child.wait();
         let log = log.join("\n");

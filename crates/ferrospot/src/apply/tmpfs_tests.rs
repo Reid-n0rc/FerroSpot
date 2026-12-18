@@ -87,14 +87,17 @@ fn keeps_going_if_old_files_cannot_be_removed_or_listed() {
     std::fs::create_dir(&legacy).unwrap();
     std::fs::write(legacy.join("MMDVM-Host.ini"), "Password=x").unwrap();
     std::fs::set_permissions(&legacy, std::fs::Permissions::from_mode(0o500)).unwrap();
-    let root = is_root(&legacy);
+    if is_root(&legacy) {
+        // Root ignores the modes: the file and the empty directory go.
+        remove_legacy_rendered(&legacy, &t.paths.rendered_dir);
+        assert!(!legacy.exists());
+        return;
+    }
     for mode in [0o500, 0o000] {
         std::fs::set_permissions(&legacy, std::fs::Permissions::from_mode(mode)).unwrap();
         remove_legacy_rendered(&legacy, &t.paths.rendered_dir);
         std::fs::set_permissions(&legacy, std::fs::Permissions::from_mode(0o700)).unwrap();
-        if !root {
-            assert!(legacy.join("MMDVM-Host.ini").exists(), "{mode:o}");
-        }
+        assert!(legacy.join("MMDVM-Host.ini").exists(), "{mode:o}");
     }
 }
 
