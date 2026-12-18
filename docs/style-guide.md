@@ -71,7 +71,7 @@ These rules apply to every Markdown file, including `README.md`, `AGENTS.md`, an
 - **Serialization & secrets:**
   - Put `#[serde(deny_unknown_fields)]` on every TOML/config struct and enum.
   - Implement `std::fmt::Debug` manually on any struct/enum holding passwords or tokens, printing `"<redacted>"` (and add a unit test asserting secrets never appear in `{:?}`).
-  - Never expose raw `toml::de::Error::to_string()` snippets (which reproduce raw source lines) on status/API responses, nor `err.message()`, which can quote a value of the wrong type. Report the line and column from `err.span()`.
+  - Never expose raw `toml::de::Error::to_string()` snippets (which reproduce raw source lines) on status/API responses, nor `err.message()`, which can quote a value of the wrong type. Report config mistakes through `ferrospot_config::diagnostic` (`LoadError::diagnostics`): line and column, a hint, and only there an excerpt of the line with secret values masked. Responses about the file on disk (`/config/status`) leave the excerpt out.
 - **Config & INI rendering:**
   - Every generated G4KLX INI file must go through `ferrospot_config::ini` (rejecting control characters, invalid sections/keys, and lines approaching G4KLX's 500-byte `fgets` buffer, and quoting values as required by `Conf.cpp`).
   - Keep golden INI fixtures under `crates/ferrospot-config/tests/golden/` in sync (`UPDATE_GOLDEN=1 cargo test`) and review every golden diff line by line.

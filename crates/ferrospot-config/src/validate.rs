@@ -111,7 +111,15 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         ));
     }
     let mut names = std::collections::HashSet::new();
-    for (i, net) in config.dmr.networks.iter().enumerate() {
+    // Past the cap only the count error above is reported, so a huge list
+    // can't make thousands of errors.
+    for (i, net) in config
+        .dmr
+        .networks
+        .iter()
+        .take(MAX_DMR_NETWORKS)
+        .enumerate()
+    {
         validate_dmr_network(i, net, &mut errors);
         if !names.insert(net.name.as_str()) {
             errors.push(ValidationError::new(
@@ -316,7 +324,7 @@ fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<Validation
         ("type_rewrite", &net.type_rewrite, "from TG", Some("to ID")),
         ("src_rewrite", &net.src_rewrite, "from ID", None),
     ] {
-        for (j, r) in rules.iter().enumerate() {
+        for (j, r) in rules.iter().take(MAX_REWRITE_RULES).enumerate() {
             let rule_path = format!("{}[{j}]", p(field));
             if !slot_ok(r[0]) || !slot_ok(r[2]) {
                 errors.push(ValidationError::new(
@@ -333,7 +341,12 @@ fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<Validation
             }
         }
     }
-    for (j, r) in net.tg_dyn_rewrite.iter().enumerate() {
+    for (j, r) in net
+        .tg_dyn_rewrite
+        .iter()
+        .take(MAX_REWRITE_RULES)
+        .enumerate()
+    {
         let rule_path = format!("{}[{j}]", p("tg_dyn_rewrite"));
         if r.len() < 6 || !slot_ok(r[0]) {
             errors.push(ValidationError::new(

@@ -5,10 +5,29 @@ export interface Health {
   version: string
 }
 
+/** One config mistake: where it is and how to fix it (NFR-11). `path` and
+ * `message` are always there; the rest only when known. */
+export interface ConfigDiagnostic {
+  path: string
+  message: string
+  kind?: string
+  /** 1-based. */
+  line?: number
+  /** 1-based, in characters. */
+  column?: number
+  /** The line, secret values masked. Only from `POST /config/validate`. */
+  excerpt?: string
+  /** One sentence on how to fix it. */
+  hint?: string
+}
+
 export interface ConfigStatus {
   present: boolean
   valid: boolean
   error?: string
+  errors?: ConfigDiagnostic[]
+  /** Mistakes left out of `errors` (the server sends at most 20). */
+  more?: number
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
