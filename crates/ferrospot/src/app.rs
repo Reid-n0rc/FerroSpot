@@ -534,25 +534,36 @@ where
     if path == "api" || path.starts_with("api/") {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let requested = if path.is_empty() { "index.html" } else { path };
-    let (served_path, data) = if let Some(data) = lookup(requested) {
-        (requested, data)
-    } else if let Some(data) = lookup("index.html") {
-        ("index.html", data)
-    } else {
-        return (StatusCode::NOT_FOUND, "web UI not built").into_response();
-    };
-    let mime = mime_guess::from_path(served_path).first_or_octet_stream();
-    ([(header::CONTENT_TYPE, mime.as_ref())], data).into_response()
+    let served = served_asset(path, |p| lookup(p).is_some());
+    match lookup(served) {
+        Some(data) => {
+            let mime = mime_guess::from_path(served).first_or_octet_stream();
+            ([(header::CONTENT_TYPE, mime.as_ref())], data).into_response()
+        }
+        None => (StatusCode::NOT_FOUND, "web UI not built").into_response(),
+    }
 }
 
 async fn static_asset(uri: Uri) -> Response {
     serve_static(uri.path(), |p| WebAssets::get(p).map(|f| f.data))
 }
 
+/// The embedded file that answers `path`: the file itself, or `index.html` for
+/// any other path, so the client-side router shows the page (a bookmark or
+/// reload of `/config`). The content type follows the file served, never the
+/// path asked for: `/config` would otherwise go out as a download.
+fn served_asset(path: &str, exists: impl Fn(&str) -> bool) -> &str {
+    if !path.is_empty() && exists(path) {
+        path
+    } else {
+        "index.html"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use axum::body::Body;
     use axum::http::Request;
     use http_body_util::BodyExt as _;
@@ -561,6 +572,21 @@ mod tests {
     const EXAMPLE: &str = include_str!("../../../examples/ferrospot.toml");
 
     use crate::apply::tests::{Recorder, TempLayout};
+
+    #[test]
+    fn deep_links_are_served_as_the_app_page() {
+        let exists = |p: &str| matches!(p, "index.html" | "assets/app.js");
+        assert_eq!(served_asset("", exists), "index.html");
+        assert_eq!(served_asset("assets/app.js", exists), "assets/app.js");
+        // A route without an extension gets the app, typed as HTML.
+        let served = served_asset("config", exists);
+        assert_eq!(served, "index.html");
+        assert_eq!(
+            mime_guess::from_path(served).first_or_octet_stream(),
+            "text/html"
+        );
+        assert_eq!(served_asset("assets/missing.js", exists), "index.html");
+    }
 
     fn app(config_path: &str) -> Router {
         let t = TempLayout::new("app");

@@ -74,17 +74,17 @@ export async function readTimings(page: Page): Promise<PageRecord> {
 }
 
 /**
- * Open `route` on `base` and wait for its heading (see `expectRoute`). Until
- * #73 lands, the server sends a deep link to a path without a file extension
- * as a download, not as the app; that counts as "not built" for a planned
- * route and fails any other.
+ * Open `route` on `base` as a first load (a bookmark, a reload, a typed URL)
+ * and wait for its heading (see `expectRoute`).
  */
 export async function openRoute(page: Page, base: string, route: Route, timeout = 15_000) {
   try {
     await page.goto(base + route.path, { waitUntil: 'load' })
   } catch (err) {
     if (err instanceof Error && /Download is starting/.test(err.message)) {
-      test.skip(!!route.planned, `${plannedNote(route)}; the server sends it as a download (#73)`)
+      throw new Error(`${route.path} was sent as a download instead of the app page`, {
+        cause: err,
+      })
     }
     throw err
   }

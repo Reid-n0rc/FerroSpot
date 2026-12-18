@@ -281,8 +281,8 @@ measurements (LCP, time to interactive, bytes, frame gaps, heap, axe findings).
   laptop on the same network. The CPU throttle (6x) and the weak-Wi-Fi network
   profile stand in for a low-end phone, not for the Pi. The Pi's own budgets
   (#93) are checked separately.
-- **Budgets** live in one file, `web/e2e/budgets.ts`. Change a number only with
-  the maintainer's agreement, recorded in [decisions](decisions.md).
+- **Budgets** live in one file, `web/e2e/budgets.ts` (decision 23). Change a number only with
+  the maintainer's or delegate's agreement, recorded in [decisions](decisions.md).
 - **Routes** are listed in `web/e2e/routes.ts`. A planned route is skipped with
   a note until its page shows its own heading, then checked on every PR.
 - **The operator journey** (`web/e2e/journey.e2e.ts`) does everything from

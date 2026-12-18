@@ -34,6 +34,8 @@ jobs:
   ux:
     name: UX suite (Playwright, simulator)
     runs-on: ubuntu-latest
+    # Forks don't spend minutes on the weekly soak (as resources.yml, decision 22).
+    if: github.event_name != 'schedule' || github.repository == 'gx1400/FerroSpot'
     timeout-minutes: 45
     permissions:
       contents: read

@@ -1,6 +1,6 @@
 // UX budgets checked by the Playwright suite (issue #95, NFR-1, NFR-11).
-// The one place to change a number. Agree changes with the maintainer and
-// record them in docs/decisions.md with #93's hardware budgets.
+// The one place to change a number (decision 23). A change needs the
+// maintainer's or delegate's agreement, recorded in docs/decisions.md.
 //
 // The Pi runs headless: nobody browses on it. People open the dashboard from
 // another device on the network, often an old or cheap phone over home Wi-Fi.

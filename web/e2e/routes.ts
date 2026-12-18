@@ -1,11 +1,11 @@
-// Every route the dashboard has or will have. The performance, accessibility,
-// keyboard and layout checks run on each one. Paths and titles follow the
-// route table of the app shell (#33, web/src/routes.ts once it lands).
+// Every route of the dashboard. The performance, accessibility, keyboard and
+// layout checks run on each one, opened as a first load (bookmark or reload).
+// Paths and titles follow the app shell's route table (web/src/routes.ts, #33).
 //
-// A route counts as built when its page shows its own top-level heading. Until
-// then the server answers its path with the dashboard, and the checks skip it
-// with a note naming the issue that builds it. Routes without `planned` must
-// always be built: a missing one fails.
+// A route counts as built when its page shows its own top-level heading.
+// `planned` names the issue that fills a route in; while a planned route is
+// missing, its checks skip with a note. Routes without `planned` must always
+// be built: a missing one fails. Add a new route here in the PR that adds it.
 
 export interface Route {
   /** URL path. */
