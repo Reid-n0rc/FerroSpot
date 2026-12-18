@@ -300,8 +300,9 @@ describe('API calls', () => {
     respond(422, {
       applied: false,
       errors: [
-        { path: 'web.https.port', message: 'must not be 0' },
+        { path: 'web.https.port', message: 'must not be 0', hint: 'Change `port`: it must not be 0.' },
         { path: 'web.https.port', message: 'second' },
+        { path: 'web.https.cert_file', message: 'must be in /config/tls', hint: 'Put it there.' },
         { message: 'no path' },
         'junk',
       ],
@@ -309,7 +310,11 @@ describe('API calls', () => {
     expect(await saveHttpsSettings(STATUS.saved!)).toEqual({
       ok: false,
       message: 'Some settings need fixing: see the marked fields.',
-      fields: { 'web.https.port': 'must not be 0', '': 'no path' },
+      fields: {
+        'web.https.port': 'must not be 0',
+        'web.https.cert_file': 'must be in /config/tls. Put it there.',
+        '': 'no path',
+      },
     })
     respond(409, { error: 'save the station settings first' })
     expect(await retryHttps()).toMatchObject({ message: 'save the station settings first' })

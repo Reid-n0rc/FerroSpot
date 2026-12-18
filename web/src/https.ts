@@ -157,7 +157,11 @@ async function errorOf(res: Response): Promise<SaveResult> {
   if (isObj(body) && Array.isArray(body.errors)) {
     for (const e of body.errors) {
       if (isObj(e) && typeof e.message === 'string') {
-        fields[str(e.path) ?? ''] ??= e.message
+        // A hint that only restates the message ("Change …") adds nothing
+        // under the field; a specific one says how to fix it.
+        const hint = str(e.hint)
+        const text = hint && !hint.startsWith('Change ') ? `${e.message}. ${hint}` : e.message
+        fields[str(e.path) ?? ''] ??= text
       }
     }
   }

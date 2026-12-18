@@ -49,7 +49,7 @@ yet; see [requirements](requirements.md) for status and the
 | POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (422 with `errors` and `more`, see below) |
 | GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line), `errors` (see below, without `excerpt`) and `more`. Never echoes config contents |
 | GET | `/api/v1/https` | HTTPS status: mode, state, port, certificate (names, validity, issuer, SHA-256 fingerprint), next renewal, last problem with its next step, the saved `[web.https]` settings, whether a TSIG secret is stored. Never a key or secret. |
-| PUT | `/api/v1/https/settings` | Replace `[web.https]` in the config file (JSON body), keeping the rest of the file and its comments; then apply as `PUT /api/v1/config` does |
+| PUT | `/api/v1/https/settings` | Replace `[web.https]` in the config file (JSON body), keeping the rest of the file and its comments; then apply as `PUT /api/v1/config` does. A refusal is 422 with `errors` as below, with `path`, `message`, `kind` and `hint` but no line or excerpt (the body is JSON) |
 | POST | `/api/v1/https/retry` | Try again now (ACME: at most once a minute) |
 | PUT / DELETE | `/api/v1/https/dns-secret` | Store (`{"secret": "<base64>"}`) or remove the DNS-01 TSIG secret; write-only |
 

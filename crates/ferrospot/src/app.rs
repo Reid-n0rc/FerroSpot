@@ -388,11 +388,18 @@ async fn https_settings_put(
     };
     match ferrospot_config::set_https(&text, &https) {
         Ok(new_text) => apply_text(&state, Bytes::from(new_text)).await,
-        Err(ferrospot_config::LoadError::Invalid(errors)) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({ "applied": false, "errors": errors })),
-        )
-            .into_response(),
+        Err(ferrospot_config::LoadError::Invalid(errors)) => {
+            // JSON settings have no lines to point at: kind and hint only.
+            let errors: Vec<_> = errors
+                .iter()
+                .map(ferrospot_config::Diagnostic::of)
+                .collect();
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({ "applied": false, "errors": errors })),
+            )
+                .into_response()
+        }
         Err(e @ ferrospot_config::LoadError::Parse(_)) => {
             // The parser's message can quote the file, passwords included:
             // log it, don't return it.
@@ -1278,6 +1285,21 @@ mod tests {
         let (status, body) = call(app.clone(), put_https(r#"{"port":0}"#)).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(body["errors"][0]["path"], "web.https.port");
+        assert_eq!(body["errors"][0]["kind"], "out_of_range");
+        assert!(body["errors"][0]["hint"].is_string());
+        assert!(body["errors"][0].get("line").is_none());
+        let (_, body) = call(
+            app.clone(),
+            put_https(r#"{"mode":"files","cert_file":"/etc/shadow","key_file":"k.pem"}"#),
+        )
+        .await;
+        assert_eq!(body["errors"][0]["path"], "web.https.cert_file");
+        assert!(
+            body["errors"][0]["hint"]
+                .as_str()
+                .unwrap()
+                .contains("./config/tls")
+        );
 
         let (status, _) = call(app, put_https(r#"{"mode":"sometimes"}"#)).await;
         assert!(status.is_client_error());
