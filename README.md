@@ -91,10 +91,51 @@ which come from fixed-size buffers in the G4KLX programs:
 | `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
 | `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
 | `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
+| `web.https.extra_names` | 16 names or addresses |
+| `web.https.acme.domains` | 1 to 10 domain names (a `*.` wildcard needs `dns-01`); with `dns-01`, each inside `acme.dns.zone` |
+| `web.https.acme.directory_url` | `https://` only, 2048 bytes |
+| `web.https.cert_file`, `key_file`, `acme.ca_file` | Absolute paths, 4096 bytes |
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
 double quotes in the rendered INI files.
+
+## HTTPS
+
+HTTPS is optional and **off by default**: the dashboard and API work over
+plain HTTP as before. Turn it on under **System → HTTPS** in the dashboard
+(the `[web.https]` table in the config file; it will move to the settings page
+with #33). When HTTPS is on, plain HTTP keeps serving too; sending plain HTTP
+visitors to HTTPS is a separate opt-in setting (`redirect_http`, default off).
+The health check and ACME challenges are never redirected.
+
+| Mode | What you get | What you need |
+|---|---|---|
+| Self-signed certificate | Works offline, made and renewed by FerroSpot (397 days, renewed 30 days before expiry) for `localhost`, the host name, `<host>.local`, the station's addresses and any extra names. Browsers warn once: compare the fingerprint shown in the dashboard. | Nothing |
+| My own certificate files | Any certificate and key you have, e.g. from your own CA. Checked every 30 s, so replacing the files is enough. | PEM files the container can read, e.g. under `/data/tls/own/` |
+| Let's Encrypt (ACME) | A certificate every browser trusts, renewed automatically (default 30 days before expiry), with backoff after a failure | A domain name; for `http-01`, port 80 on your public address forwarded to the dashboard port; for `dns-01`, a DNS server that accepts RFC 2136 updates signed with a TSIG key |
+
+- **Port:** 8443 by default (`port`), on the same address as `FSP_LISTEN`.
+  While `FSP_LISTEN` is loopback (the default), HTTPS is reachable from this
+  machine only, like plain HTTP. HTTPS is not authentication: the rules for
+  exposing the API beyond loopback (#10) are the same for both.
+- **Names:** the certificate's names are accepted as `Host` headers on both
+  ports, so no `FSP_ALLOWED_HOSTS` entry is needed for them.
+- **Let's Encrypt** is contacted only in ACME mode. The directory URL is a
+  setting (`acme.directory_url`), so Let's Encrypt staging or another ACME CA
+  works too; `acme.ca_file` trusts a private CA's server certificate.
+- **DNS-01** (RFC 2136): set the server, zone, TSIG key name and algorithm
+  (`hmac-sha256` or `hmac-sha512`) in the form, and paste the TSIG secret
+  into its own field. The secret is stored in `/data/tls/rfc2136-tsig.key`
+  (mode 0600), never in the config file, and is never shown again.
+- **Files:** everything lives in `/data/tls` (`FSP_TLS_DIR`), private keys at
+  mode 0600. Nothing there appears in logs, the API or exports.
+- **Problems** show in the dashboard with what to do next. A failed renewal
+  keeps the current certificate in use; **Try again now** retries at once.
+- **Environment overrides** (for headless setups; the dashboard shows which
+  settings they fix): `FSP_HTTPS_MODE` (`off`, `self_signed`, `files`,
+  `acme`), `FSP_HTTPS_PORT`, `FSP_HTTPS_REDIRECT_HTTP` (`true`/`false`),
+  `FSP_HTTPS_CERT_FILE`, `FSP_HTTPS_KEY_FILE`.
 
 ## MQTT
 

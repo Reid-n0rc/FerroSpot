@@ -17,3 +17,9 @@ Please report vulnerabilities privately via GitHub's "Report a vulnerability"
   unless the backup is encrypted.
 - External data is fetched directly from its upstream over HTTPS where the
   upstream supports it, with size and checksum sanity checks.
+- HTTPS (optional, off by default) encrypts the connection; it is not
+  authentication. Private keys, ACME account keys and the DNS-01 TSIG secret
+  live only in `/data/tls` (mode 0600, directory 0700). They never appear in
+  the config file, logs, the API or exports; the TSIG secret can be replaced
+  or removed but not read back. Let's Encrypt (or the configured ACME
+  directory) is contacted only in ACME mode.
