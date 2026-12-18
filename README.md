@@ -1,5 +1,36 @@
 # FerroSpot
 
+[![AI-DECLARATION: auto](https://img.shields.io/badge/䷼%20AI--DECLARATION-auto-ede9fe?labelColor=ede9fe)](AI-DECLARATION.md)
+
+> [!WARNING]
+> **This project is AI-agent generated. It is "vibe coded" and you should treat it as AI slop.**
+>
+> FerroSpot is written, reviewed and merged almost entirely by AI agents. The people behind it are hams playing
+> with these tools; they are **not** competent in Rust or TypeScript and don't review the code line by line.
+> It's built as a **personal tool** for their own hotspots, **not** a dependable, reliable, secure, scalable or
+> supported product for the public.
+>
+> It's free to use (GPL-3.0), but only if you accept that: no warranty, no support, no promise that it works,
+> that it's secure, or that it won't change or break without notice. Don't put it anywhere you couldn't
+> afford it to fail, and never expose it to the internet.
+
+---
+
+> **Built with AI agents**
+>
+> The requirements, architecture, code, tests and documentation of FerroSpot were produced by AI agents:
+> [Hermes Agent](https://hermes-agent.nousresearch.com) running [Claude](https://claude.ai) by Anthropic for the
+> maintainer, plus the agents contributors bring. The maintainer has delegated design decisions, reviews and merges
+> to his agent, so most changes are reviewed and merged by an AI, not a person. This is disclosed prominently
+> because we believe AI development transparency matters.
+>
+> The level of AI involvement is declared in [`AI-DECLARATION.md`](AI-DECLARATION.md) using the
+> [AI-DECLARATION.md](https://ai-declaration.md) standard (level: `auto`).
+>
+> If you're contributing with an agent, start with [`AGENTS.md`](AGENTS.md).
+
+---
+
 A self-hosted, open-source digital voice hotspot appliance in a single
 container: the G4KLX MMDVM stack (MMDVM-Host, DMRGateway, YSFGateway, …)
 plus a config API, web dashboard and host-file updater. It runs on a Raspberry
