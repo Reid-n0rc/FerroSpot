@@ -14,10 +14,17 @@ function subscribe(onChange: () => void): () => void {
 }
 
 const getPathname = () => window.location.pathname
+const getSearch = () => window.location.search
 
 /** The current path; re-renders on navigation and on back/forward. */
 export function usePathname(): string {
   return useSyncExternalStore(subscribe, getPathname)
+}
+
+/** The query string (`?call=N0CALL`, or `''`); re-renders when it changes,
+ * including through `replace` on the same path. */
+export function useSearch(): string {
+  return useSyncExternalStore(subscribe, getSearch)
 }
 
 /** Go to a same-origin path without reloading the page. Going to the page
