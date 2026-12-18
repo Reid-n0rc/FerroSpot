@@ -1,0 +1,109 @@
+// The dashboard's cards wired to their data (#35). Each one subscribes to its
+// own slice of the live feed (connection.ts) and its own REST queries
+// (queries.ts, services.ts), so a frame that changes one card's fields
+// re-renders that card alone; the page around them never re-renders for
+// data. Each card sits in its own error boundary (TileBoundary): a fault in
+// one card leaves the others up.
+import { feedSlice, useConnectionLost, useFeedSlice } from '../connection.ts'
+import { useConfigStatus, useHealth } from '../queries.ts'
+import TileBoundary from '../tiles/TileBoundary.tsx'
+import { ActivityCard, HealthCard, NetworksCard, NowCard, RadioCard, ServicesCard } from './cards.tsx'
+import {
+  ACTIVITY_FIELDS,
+  HEALTH_FIELDS,
+  NETWORKS_FIELDS,
+  NOW_FIELDS,
+  RADIO_FIELDS,
+  SERVICES_FIELDS,
+} from './fields.ts'
+import type { CardId, Variant } from './layout.ts'
+
+const NOW = feedSlice(...NOW_FIELDS)
+const ACTIVITY = feedSlice(...ACTIVITY_FIELDS)
+const RADIO = feedSlice(...RADIO_FIELDS)
+const NETWORKS = feedSlice(...NETWORKS_FIELDS)
+const SERVICES = feedSlice(...SERVICES_FIELDS)
+const HEALTH = feedSlice(...HEALTH_FIELDS)
+
+/** Cards are marked not live while contact is lost (#111), once there are
+ * values to call stale. */
+const useStale = (hasSnapshot: boolean) => useConnectionLost() && hasSnapshot
+
+function LiveNow({ variant }: { variant: Variant }) {
+  const feed = useFeedSlice(NOW)
+  const stale = useStale(feed.snapshot !== undefined)
+  return (
+    <TileBoundary title="Now" resetKey={feed.snapshot}>
+      <NowCard feed={feed} variant={variant} stale={stale} />
+    </TileBoundary>
+  )
+}
+
+function LiveActivity({ variant }: { variant: Variant }) {
+  const feed = useFeedSlice(ACTIVITY)
+  const stale = useStale(feed.snapshot !== undefined)
+  return (
+    <TileBoundary title="Activity" className="activity" resetKey={feed.snapshot}>
+      <ActivityCard feed={feed} variant={variant} stale={stale} />
+    </TileBoundary>
+  )
+}
+
+function LiveRadio({ variant }: { variant: Variant }) {
+  const feed = useFeedSlice(RADIO)
+  const stale = useStale(feed.snapshot !== undefined)
+  return (
+    <TileBoundary title="Radio" resetKey={feed.snapshot}>
+      <RadioCard feed={feed} variant={variant} stale={stale} />
+    </TileBoundary>
+  )
+}
+
+function LiveNetworks({ variant }: { variant: Variant }) {
+  const feed = useFeedSlice(NETWORKS)
+  const stale = useStale(feed.snapshot !== undefined)
+  return (
+    <TileBoundary title="Networks" resetKey={feed.snapshot}>
+      <NetworksCard feed={feed} variant={variant} stale={stale} />
+    </TileBoundary>
+  )
+}
+
+function LiveServices() {
+  const { snapshot } = useFeedSlice(SERVICES)
+  const stale = useStale(snapshot !== undefined)
+  return (
+    <TileBoundary title="Services" resetKey={snapshot}>
+      <ServicesCard snapshot={snapshot} stale={stale} />
+    </TileBoundary>
+  )
+}
+
+function LiveHealth() {
+  const health = useHealth()
+  const config = useConfigStatus()
+  const feed = useFeedSlice(HEALTH)
+  return (
+    <TileBoundary title="System health" resetKey={[health, config, feed]}>
+      <HealthCard health={health} config={config} feed={feed} />
+    </TileBoundary>
+  )
+}
+
+/** Card `id` in `variant`, with its data. */
+export function LiveCard({ id, variant }: { id: CardId; variant: Variant }) {
+  switch (id) {
+    case 'now':
+      return <LiveNow variant={variant} />
+    case 'activity':
+      return <LiveActivity variant={variant} />
+    case 'radio':
+      return <LiveRadio variant={variant} />
+    case 'networks':
+      return <LiveNetworks variant={variant} />
+    case 'services':
+      return <LiveServices />
+    case 'health':
+      return <LiveHealth />
+  }
+}

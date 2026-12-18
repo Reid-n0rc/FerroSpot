@@ -310,7 +310,7 @@ describe('status mapping', () => {
   })
   it('maps feed, modem and mode states', () => {
     expect(feedStatus({ stream: 'connecting' }).tone).toBe('pending')
-    const snap = { connected: true, services: {}, last_heard: [] }
+    const snap: Snapshot = { connected: true, services: {}, last_heard: [] }
     expect(modemStatus({ stream: 'open', snapshot: snap }).text).toBe('No report yet')
     expect(
       modemStatus({
