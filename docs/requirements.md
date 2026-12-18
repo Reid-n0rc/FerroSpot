@@ -50,6 +50,9 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | NFR-8 | **Timing**: the IQ path must not be CPU-throttled; benchmark on the target board before claiming support. |
 | NFR-9 | **Networking**: `--network host` by default (many gateway UDP ports); API and embedded broker listen on loopback by default. |
 | NFR-10 | **Hardware honesty**: anything not tested on real hardware is labelled "untested". |
+| NFR-11 | **Excellent user experience** for hams who are not software specialists: the Pi is headless and used from another device on the network, so every route loads quickly and updates smoothly on a low-end phone, the API and live feed answer promptly from the floor board (NFR-1), everything from first start to logs and recovery can be done from that device without a screen or keyboard on the Pi, messages are in plain language and say what to do next, applying a config shows progress and the result, there are no dead ends, and the UI works with a keyboard, a screen reader and on a phone. Checked in every PR review; a CI gate is planned in #95. |
+| NFR-12 | **Upgrades without manual steps**: updating the image never requires changing container options, compose files or the host. New options are optional and have safe fallbacks. |
+| NFR-13 | **No test coverage gaps**: every changed code path, including error paths, is exercised by a test. Until the planned CI coverage gate lands (#72), this is checked in review through the PR's path → test table; paths testable only in a container or on hardware are listed in the PR with the reason. |
 
 ## Out of scope (for now)
 
