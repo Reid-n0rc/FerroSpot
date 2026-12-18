@@ -311,3 +311,10 @@ main {
 .system details[open] .status-list {
   margin-top: 0.5rem;
 }
+
+/* --- Not live while contact with the hotspot is lost (#111) -------------- */
+
+.card.stale {
+  border-style: dashed;
+  border-color: var(--warn-fg);
+}

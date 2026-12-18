@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import ConnectionBanner from './ConnectionBanner.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import Header from './Header.tsx'
 import { usePathname } from './location.ts'
@@ -14,7 +15,8 @@ function Page({ route, path }: { route?: Route; path: string }) {
   return route.id === 'dashboard' ? <Dashboard /> : <Placeholder route={route} />
 }
 
-/** App shell: skip link, site header (except on kiosk pages) and the page. */
+/** App shell: skip link, the lost-contact banner, site header (except on
+ * kiosk pages) and the page. */
 export default function App() {
   const path = usePathname()
   const route = matchRoute(path)
@@ -38,13 +40,12 @@ export default function App() {
   return (
     <>
       {!route?.kiosk && (
-        <>
-          <a className="skip-link" href="#main">
-            Skip to content
-          </a>
-          <Header current={route} />
-        </>
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
       )}
+      <ConnectionBanner />
+      {!route?.kiosk && <Header current={route} />}
       <main id="main" ref={main} tabIndex={-1} data-kiosk={route?.kiosk || undefined}>
         <ErrorBoundary resetKey={path}>
           <Page route={route} path={path} />

@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { STREAM_URL, useStatusFeed } from './feed.ts'
+import { useStatusFeed } from './connection.ts'
+import { STREAM_URL } from './feed.ts'
 
 /** Minimal EventSource stand-in (jsdom has none). */
 class FakeEventSource {

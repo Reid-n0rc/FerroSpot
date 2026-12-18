@@ -16,7 +16,8 @@ export interface StreamHandlers {
   state(s: StreamState): void
 }
 
-/** `EventSource.CLOSED`, written out: test doubles may lack the constant. */
+/** `EventSource.OPEN` and `.CLOSED`, written out: test doubles may lack them. */
+const OPEN = 1
 const CLOSED = 2
 
 export const RETRY_MIN_MS = 1_000
@@ -31,8 +32,15 @@ export function retryDelay(attempt: number, random: () => number = Math.random):
   return Math.round(base * (1 - 0.2 * random()))
 }
 
-/** Open the stream at `url`. Returns a function that closes it for good. */
-export function openStatusStream(url: string, on: StreamHandlers): () => void {
+export interface StreamControl {
+  /** Close for good. */
+  close(): void
+  /** Reconnect now instead of waiting (the user pressed "Try now"). */
+  retryNow(): void
+}
+
+/** Open the stream at `url`. */
+export function openStatusStream(url: string, on: StreamHandlers): StreamControl {
   let es: EventSource | undefined
   let attempt = 0
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -68,9 +76,18 @@ export function openStatusStream(url: string, on: StreamHandlers): () => void {
   }
 
   connect()
-  return () => {
-    stopped = true
-    clearTimeout(timer)
-    es?.close()
+  return {
+    close() {
+      stopped = true
+      clearTimeout(timer)
+      es?.close()
+    },
+    retryNow() {
+      if (stopped || es?.readyState === OPEN) return
+      clearTimeout(timer)
+      es?.close()
+      on.state('connecting')
+      connect()
+    },
   }
 }

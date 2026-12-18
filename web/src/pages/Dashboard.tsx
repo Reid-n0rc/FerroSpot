@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState } from 'react'
 import { getConfigStatus, getHealth, type ConfigStatus, type Health } from '../api.ts'
-import { useStatusFeed, type Call, type Feed, type Snapshot } from '../feed.ts'
+import { useConnectionLost, useStatusFeed } from '../connection.ts'
+import type { Call, Feed, Snapshot } from '../feed.ts'
 import {
   age,
   callBer,
@@ -102,10 +103,22 @@ function ServiceRow({ id, name, last }: { id: string; name: string; last?: strin
   )
 }
 
-function Services({ snapshot }: { snapshot?: Snapshot }) {
+/** Next to a live tile's title while contact with the hotspot is lost (#111). */
+const NOT_LIVE = <StatusChip tone="warn" text="Not live: last known values" testId="not-live" />
+
+/** Layout classes plus `stale` (dashed border) while not live. */
+const tileClass = (base: string | undefined, stale: boolean) =>
+  [base, stale && 'stale'].filter(Boolean).join(' ') || undefined
+
+function Services({ snapshot, stale }: { snapshot?: Snapshot; stale: boolean }) {
   const { rows, hidden } = useMemo(() => serviceList(snapshot), [snapshot])
   return (
-    <Tile id="services" title="Services">
+    <Tile
+      id="services"
+      title="Services"
+      className={tileClass(undefined, stale)}
+      actions={stale && NOT_LIVE}
+    >
       <dl className="status-list">
         {rows.map(([id, name, last]) => (
           <ServiceRow key={id} id={id} name={name} last={last} />
@@ -171,7 +184,7 @@ const CallRow = memo(function CallRow({ call, live }: { call: Call; live: boolea
   )
 })
 
-function LastHeard({ feed }: { feed: Feed }) {
+function LastHeard({ feed, stale }: { feed: Feed; stale: boolean }) {
   const snapshot = feed.snapshot
   const live = feed.stream === 'open'
   const heard = snapshot?.last_heard
@@ -181,7 +194,8 @@ function LastHeard({ feed }: { feed: Feed }) {
     <Tile
       id="heard"
       title="Last heard"
-      className="wide"
+      className={tileClass('wide', stale)}
+      actions={stale && NOT_LIVE}
       loading={!snapshot && feed.stream !== 'error'}
       skeletonLines={4}
     >
@@ -228,9 +242,9 @@ function LastHeard({ feed }: { feed: Feed }) {
 }
 
 /** Radio state; memoised so it re-renders only when the feed changes. */
-const Radio = memo(function Radio({ feed }: { feed: Feed }) {
+const Radio = memo(function Radio({ feed, stale }: { feed: Feed; stale: boolean }) {
   return (
-    <Tile id="radio" title="Radio" className="radio">
+    <Tile id="radio" title="Radio" className={tileClass('radio', stale)} actions={stale && NOT_LIVE}>
       <dl className="status-list">
         <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
         <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
@@ -301,6 +315,8 @@ export default function Dashboard() {
   const health = useApi<Health>(getHealth)
   const config = useApi<ConfigStatus>(getConfigStatus)
   const feed = useStatusFeed()
+  // Only once there are values to call stale.
+  const stale = useConnectionLost() && feed.snapshot !== undefined
 
   return (
     <>
@@ -310,13 +326,13 @@ export default function Dashboard() {
       {/* One error boundary per tile: a fault in one leaves the others up. */}
       <div className="grid">
         <TileBoundary title="Radio" className="radio" resetKey={feed.snapshot}>
-          <Radio feed={feed} />
+          <Radio feed={feed} stale={stale} />
         </TileBoundary>
         <TileBoundary title="Services" resetKey={feed.snapshot}>
-          <Services snapshot={feed.snapshot} />
+          <Services snapshot={feed.snapshot} stale={stale} />
         </TileBoundary>
         <TileBoundary title="Last heard" className="wide" resetKey={feed.snapshot}>
-          <LastHeard feed={feed} />
+          <LastHeard feed={feed} stale={stale} />
         </TileBoundary>
         <TileBoundary title="System" className="system" resetKey={[health, config, feed]}>
           <SystemTile health={health} config={config} feed={feed} />

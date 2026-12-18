@@ -1,5 +1,6 @@
 // Typed client for the FerroSpot JSON API (`/api/v1`). Every reply is checked
 // at runtime (decode.ts) before the UI sees it.
+import { isGatewayError, reportContact } from './contact.ts'
 import { decodeConfigStatus, decodeHealth } from './decode.ts'
 
 export interface Health {
@@ -57,6 +58,7 @@ async function getJson<T>(
   }, REQUEST_TIMEOUT_MS)
   try {
     const res = await fetch(path, { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+    reportContact(!isGatewayError(res.status))
     if (!res.ok) {
       throw new Error(`${path}: HTTP ${res.status}`)
     }
@@ -68,7 +70,12 @@ async function getJson<T>(
       throw new Error(UNREADABLE_MESSAGE)
     }
   } catch (err) {
-    if (timedOut) throw new Error(TIMEOUT_MESSAGE)
+    if (timedOut) {
+      reportContact(false)
+      throw new Error(TIMEOUT_MESSAGE)
+    }
+    // No answer at all (not an abort by the caller): the Pi is out of reach.
+    if (err instanceof TypeError && !signal?.aborted) reportContact(false)
     throw err
   } finally {
     clearTimeout(timer)
