@@ -27,21 +27,7 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Publish generated traffic continuously (the dev/test simulator).
-    Run {
-        #[command(flatten)]
-        broker: Broker,
-        /// Random seed (same seed = same traffic).
-        #[arg(long, default_value_t = 1)]
-        seed: u64,
-        /// Faults to add to the traffic.
-        #[arg(long, env = "FSP_SIM_SCENARIO", value_enum, default_value_t = Variant::Normal)]
-        scenario: Variant,
-        /// Seconds to wait before the first message, so subscribers that
-        /// start alongside (the dashboard feed) see the startup messages,
-        /// which the real services publish only once.
-        #[arg(long, default_value_t = 3.0)]
-        start_delay: f64,
-    },
+    Run(RunArgs),
     /// Publish a capture file in real time.
     Replay {
         #[command(flatten)]
@@ -56,18 +42,7 @@ enum Cmd {
         allow_control_topics: bool,
     },
     /// Write a generated scenario to a capture file (or stdout with `-`).
-    Generate {
-        #[arg(long, default_value_t = 1)]
-        seed: u64,
-        /// Faults to add to the traffic.
-        #[arg(long, value_enum, default_value_t = Variant::Normal)]
-        scenario: Variant,
-        /// Length in seconds.
-        #[arg(long, default_value_t = 600.0)]
-        seconds: f64,
-        #[arg(default_value = "-")]
-        out: PathBuf,
-    },
+    Generate(GenerateArgs),
     /// Check every MQTT record of a capture against upstream schema files.
     Check {
         capture: PathBuf,
@@ -77,6 +52,37 @@ enum Cmd {
     },
     /// Act as an MMDVM modem, for running MMDVM-Host without hardware.
     Modem(modem::Options),
+}
+
+#[derive(Debug, Args)]
+struct RunArgs {
+    #[command(flatten)]
+    broker: Broker,
+    /// Random seed (same seed = same traffic).
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// Faults to add to the traffic.
+    #[arg(long, env = "FSP_SIM_SCENARIO", value_enum, default_value_t = Variant::Normal)]
+    scenario: Variant,
+    /// Seconds to wait before the first message, so subscribers that
+    /// start alongside (the dashboard feed) see the startup messages,
+    /// which the real services publish only once.
+    #[arg(long, default_value_t = 3.0)]
+    start_delay: f64,
+}
+
+#[derive(Debug, Args)]
+struct GenerateArgs {
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// Faults to add to the traffic.
+    #[arg(long, value_enum, default_value_t = Variant::Normal)]
+    scenario: Variant,
+    /// Length in seconds.
+    #[arg(long, default_value_t = 600.0)]
+    seconds: f64,
+    #[arg(default_value = "-")]
+    out: PathBuf,
 }
 
 #[derive(Debug, Args)]
@@ -137,8 +143,28 @@ fn validate_generate_seconds(seconds: f64) -> anyhow::Result<f64> {
     Ok(seconds)
 }
 
+/// Publish generated traffic until the process is stopped.
+// coverage: ignore-start needs a live broker; exercised by the image smoke test and the simulator service
+async fn run(args: RunArgs) -> anyhow::Result<()> {
+    let delay = parse_start_delay(args.start_delay)?;
+    let mut target = args.broker.target(false).await?;
+    // Answer the dashboard's `modem` command like MMDVM-Host does.
+    target.modem_info = Some(scenario::modem_info());
+    tokio::time::sleep(delay).await;
+    let (seed, scenario) = (args.seed, args.scenario);
+    tracing::info!(?target, seed, ?scenario, "simulating hotspot traffic");
+    publish::run(&target, Scenario::with_variant(seed, scenario)).await
+}
+// coverage: ignore-end
+
 /// Write `seconds` of a generated scenario to `out` (stdout with `-`).
-fn generate(seed: u64, scenario: Variant, seconds: f64, out: &Path) -> anyhow::Result<()> {
+fn generate(args: &GenerateArgs) -> anyhow::Result<()> {
+    let GenerateArgs {
+        seed,
+        scenario,
+        seconds,
+        ref out,
+    } = *args;
     let seconds = validate_generate_seconds(seconds)?;
     let records = scenario::generate_variant(seed, scenario, seconds);
     if out.as_os_str() == "-" {
@@ -175,24 +201,13 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
-    match Cli::parse().cmd {
+    dispatch(Cli::parse().cmd).await // coverage: ignore process entry point; dispatch() is tested
+}
+
+async fn dispatch(cmd: Cmd) -> anyhow::Result<()> {
+    match cmd {
         Cmd::Modem(options) => tokio::task::spawn_blocking(|| modem::run(options)).await?,
-        Cmd::Run {
-            broker,
-            seed,
-            scenario,
-            start_delay,
-        } => {
-            // coverage: ignore-start needs a live broker; exercised by the image smoke test and the simulator service
-            let delay = parse_start_delay(start_delay)?;
-            let mut target = broker.target(false).await?;
-            // Answer the dashboard's `modem` command like MMDVM-Host does.
-            target.modem_info = Some(scenario::modem_info());
-            tokio::time::sleep(delay).await;
-            tracing::info!(?target, seed, ?scenario, "simulating hotspot traffic");
-            publish::run(&target, Scenario::with_variant(seed, scenario)).await
-            // coverage: ignore-end
-        }
+        Cmd::Run(args) => run(args).await, // coverage: ignore needs a live broker (see run())
         Cmd::Replay {
             broker,
             capture,
@@ -219,12 +234,7 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        Cmd::Generate {
-            seed,
-            scenario,
-            seconds,
-            out,
-        } => generate(seed, scenario, seconds, &out),
+        Cmd::Generate(args) => generate(&args),
         Cmd::Check { capture, schemas } => {
             let mut by_service = std::collections::BTreeMap::new();
             for spec in &schemas {
@@ -285,8 +295,10 @@ mod tests {
     #[test]
     fn scenario_option_selects_the_variant() {
         let run = |args: &[&str]| match Cli::try_parse_from(args).unwrap().cmd {
-            Cmd::Run { scenario, .. } | Cmd::Generate { scenario, .. } => scenario,
-            other => panic!("unexpected {other:?}"),
+            Cmd::Run(RunArgs { scenario, .. }) | Cmd::Generate(GenerateArgs { scenario, .. }) => {
+                scenario
+            }
+            other => panic!("unexpected {other:?}"), // coverage: ignore assertion arm, only reached if parsing picks another subcommand
         };
         assert_eq!(run(&["ferrospot-sim", "generate"]), Variant::Normal);
         assert_eq!(
@@ -300,20 +312,42 @@ mod tests {
         assert!(Cli::try_parse_from(["ferrospot-sim", "run", "--scenario", "nope"]).is_err());
     }
 
-    #[test]
-    fn generate_writes_the_selected_variant() {
+    fn generate_args(seconds: f64, out: &Path) -> GenerateArgs {
+        GenerateArgs {
+            seed: 3,
+            scenario: Variant::Normal,
+            seconds,
+            out: out.to_owned(),
+        }
+    }
+
+    #[tokio::test]
+    async fn generate_writes_the_selected_variant() {
         let dir = std::env::temp_dir().join(format!("ferrospot-sim-gen-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let out = dir.join("fault.jsonl");
-        generate(3, Variant::ModemFault, 120.0, &out).unwrap();
+        let out_arg = out.to_str().unwrap();
+        let cli = Cli::try_parse_from([
+            "ferrospot-sim",
+            "generate",
+            "--seed",
+            "3",
+            "--scenario",
+            "modem-fault",
+            "--seconds",
+            "120",
+            out_arg,
+        ])
+        .unwrap();
+        dispatch(cli.cmd).await.unwrap();
         let records = read_capture(&out).unwrap();
         assert_eq!(
             records,
             scenario::generate_variant(3, Variant::ModemFault, 120.0)
         );
-        assert!(generate(3, Variant::Normal, -1.0, &out).is_err());
-        assert!(generate(3, Variant::Normal, 1.0, &dir.join("missing/x.jsonl")).is_err());
-        generate(3, Variant::Normal, 0.0, Path::new("-")).unwrap();
+        assert!(generate(&generate_args(-1.0, &out)).is_err());
+        assert!(generate(&generate_args(1.0, &dir.join("missing/x.jsonl"))).is_err());
+        generate(&generate_args(0.0, Path::new("-"))).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
