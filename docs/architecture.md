@@ -59,7 +59,7 @@ fields only when known:
 | `message` | What is wrong, never quoting the value |
 | `kind` | `syntax`, `unquoted_string`, `missing_equals`, `unterminated_string`, `unclosed_table`, `duplicate_key`, `duplicate_table`, `unknown_key`, `unknown_table`, `wrong_type`, `out_of_range`, `invalid_choice`, `missing_key`, `invalid_value`, `duplicate_value` |
 | `line`, `column` | 1-based; the column counts characters |
-| `excerpt` | The line, at most 120 characters, with the value of any key that looks secret (`password` and misspellings such as `pasword` or `pw`, `secret`, `token`, `key`, ...) and of any unknown key replaced by `[hidden]`, also on the later lines of a multi-line value. Only from `POST /config/validate`, which echoes text the caller sent |
+| `excerpt` | The line, at most 120 characters, with the value of any key that looks secret (`password` and misspellings such as `pasword` or `pw`, `secret`, `token`, `key`, ...) and of any unknown key replaced by `[hidden]`, also on the later lines of a multi-line value. For a syntax error on a line that isn't `key = value` (`pasword "x"`), only its first bare token is shown, or the whole line if it is a table header. Only from `POST /config/validate`, which echoes text the caller sent |
 | `hint` | One sentence on how to fix it |
 
 HTTP hardening: every response carries `X-Frame-Options: DENY`,

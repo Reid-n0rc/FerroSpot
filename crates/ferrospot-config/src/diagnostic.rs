@@ -208,10 +208,12 @@ impl ParseError {
             line: p.location.map(|l| l.line),
             column: p.location.map(|l| l.column),
             excerpt: p.location.and_then(|l| {
-                src.excerpt(
-                    l.line,
-                    matches!(p.kind, Kind::UnknownKey | Kind::UnknownTable),
-                )
+                let hide = if matches!(p.kind, Kind::UnknownKey | Kind::UnknownTable) {
+                    Hide::Value
+                } else {
+                    Hide::Unsplittable
+                };
+                src.excerpt(l.line, hide)
             }),
             hint: p.hint.clone(),
         }
@@ -328,9 +330,7 @@ impl<'a> Source<'a> {
         Some(self.text[start..end].trim_end_matches('\r'))
     }
 
-    /// `hide_value`: hide everything after the first `=` whatever the key is
-    /// called. For unknown keys, which are often misspelled secret names.
-    fn excerpt(&self, line: usize, hide_value: bool) -> Option<String> {
+    fn excerpt(&self, line: usize, hide: Hide) -> Option<String> {
         let raw = self.line(line)?;
         let continues_secret = self
             .secret
@@ -338,7 +338,7 @@ impl<'a> Source<'a> {
             .get(line - 1)
             .copied()
             .unwrap_or(false);
-        render_excerpt(raw, continues_secret, hide_value)
+        render_excerpt(raw, continues_secret, hide)
     }
 }
 
@@ -357,7 +357,7 @@ fn validation_diagnostic(
         kind,
         line: location.map(|l| l.line),
         column: location.map(|l| l.column),
-        excerpt: location.and_then(|l| src.excerpt(l.line, false)),
+        excerpt: location.and_then(|l| src.excerpt(l.line, Hide::Secrets)),
         hint: Some(hint),
     }
 }
@@ -400,14 +400,43 @@ pub fn location_of(source: &str, offset: usize) -> Location {
 /// `None` for an empty or missing line.
 #[must_use]
 pub fn excerpt(source: &str, line: usize) -> Option<String> {
-    Source::new(source).excerpt(line, false)
+    Source::new(source).excerpt(line, Hide::Secrets)
 }
 
-fn render_excerpt(raw: &str, continues_secret: bool, hide_value: bool) -> Option<String> {
+/// What an excerpt hides besides the values of secret-looking keys.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hide {
+    /// Nothing else (the line parsed).
+    Secrets,
+    /// Everything after the first `=`, whatever the key is called: for
+    /// unknown keys, which are often misspelled secret names.
+    Value,
+    /// For a syntax error: if the line doesn't split into `key = value`
+    /// (`pasword "x"`), everything after its first bare token, since the
+    /// name can't be trusted to say whether the rest is secret.
+    Unsplittable,
+}
+
+fn render_excerpt(raw: &str, continues_secret: bool, hide: Hide) -> Option<String> {
+    let indent = raw.len() - raw.trim_start().len();
     let masked = if continues_secret {
-        let indent = raw.len() - raw.trim_start().len();
         format!("{}{HIDDEN}", &raw[..indent])
-    } else if let Some(eq) = raw.find('=').filter(|_| hide_value) {
+    } else if hide == Hide::Unsplittable && !splits_as_key_value(raw) {
+        let token_end = raw[indent..]
+            .find(|c: char| {
+                !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '[' | ']'))
+            })
+            .map_or(raw.len(), |i| indent + i);
+        // A lone token could itself be a pasted secret; only a table header
+        // (`[rf`) is shown whole.
+        if raw[indent..].starts_with('[') && raw[token_end..].trim().is_empty() {
+            raw.to_owned()
+        } else if token_end == indent || raw[token_end..].trim().is_empty() {
+            format!("{}{HIDDEN}", &raw[..indent])
+        } else {
+            format!("{} {HIDDEN}", &raw[..token_end])
+        }
+    } else if let Some(eq) = raw.find('=').filter(|_| hide == Hide::Value) {
         format!("{} {HIDDEN}", &raw[..=eq])
     } else {
         mask_line(raw)
@@ -426,6 +455,33 @@ fn render_excerpt(raw: &str, continues_secret: bool, hide_value: bool) -> Option
     } else {
         Some(clean.to_owned())
     }
+}
+
+/// Whether `line` reads as `key = …`: a non-empty key of bare or quoted
+/// parts joined by dots before the first `=` outside quotes.
+fn splits_as_key_value(line: &str) -> bool {
+    let mut quote = None;
+    let mut key = String::new();
+    for c in line.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => key.push('x'),
+            None if c == '=' => break,
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None => key.push(c),
+        }
+    }
+    if quote.is_some() || !line.contains('=') {
+        return false;
+    }
+    // Spaces may only sit around the dots of a dotted key.
+    let parts: Vec<&str> = key.split('.').map(str::trim).collect();
+    let key = key.trim();
+    !key.is_empty()
+        && parts.iter().all(|p| !p.contains(char::is_whitespace))
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ' | '\t'))
 }
 
 fn is_secret_key(key: &str) -> bool {
@@ -948,6 +1004,25 @@ mod tests {
         let text = BASE.replace("callsign = \"N0CALL\"", "callsign \"N0CALL\"");
         let d = assert_kind(&text, Kind::MissingEquals, "callsign", "Add `=`");
         assert_eq!(d.column, Some(10));
+        // The rest of a line that isn't `key = value` is hidden, whatever the
+        // name; the column still points into the original line.
+        assert_eq!(d.excerpt.as_deref(), Some("callsign [hidden]"));
+        for (line, want, column) in [
+            ("pasword \"x\"", "pasword [hidden]", 9),
+            ("colour \"red\"", "colour [hidden]", 8),
+            ("colour \"a=b\"", "colour [hidden]", 8),
+            ("foo bar baz", "foo [hidden]", 5),
+            ("lonetoken", "[hidden]", 10),
+            ("  \"q k\" red", "  [hidden]", 9),
+        ] {
+            let text = BASE.replace("duplex = false", &format!("duplex = false\n{line}"));
+            let d = diag(&text);
+            assert_eq!(d.excerpt.as_deref(), Some(want), "{line}: {d:?}");
+            assert_eq!(d.column, Some(column), "{line}: {d:?}");
+        }
+        // A table header keeps its name.
+        let text = BASE.replace("[rf]", "[rf");
+        assert_eq!(diag(&text).excerpt.as_deref(), Some("[rf"));
     }
 
     #[test]
@@ -1147,6 +1222,31 @@ mod tests {
     }
 
     #[test]
+    fn key_value_lines_are_recognised() {
+        for line in [
+            "a = 1",
+            "a.b = 1",
+            "a . b=1",
+            "\"q k\" = 1",
+            "'l' = 'x=y'",
+            "  a_b-c = \"x\"",
+        ] {
+            assert!(splits_as_key_value(line), "{line}");
+        }
+        for line in [
+            "a 1",
+            "a b = 1",
+            "\"open = 1",
+            "= 1",
+            "colour \"a=b\"",
+            "a!b = 1",
+            "  ",
+        ] {
+            assert!(!splits_as_key_value(line), "{line}");
+        }
+    }
+
+    #[test]
     fn locations_count_characters_from_one() {
         let text = "a = 1\n# é ü\nb = 2";
         assert_eq!(location_of(text, 0), Location { line: 1, column: 1 });
@@ -1248,6 +1348,11 @@ mod tests {
             format!("{net}pasword = \"{SECRET}\"\n"),
             format!("{net}pass = {{ word = \"{SECRET}\" }}\n"),
             format!("{ext}pasword = \"\"\"\n{SECRET}\n"),
+            // No `=`: the rest of the line is hidden whatever the name.
+            format!("{ext}colour \"{SECRET}\"\n"),
+            format!("{ext}colour {SECRET}\n"),
+            format!("{ext}colour \"x={SECRET}\"\n"),
+            format!("{ext}{SECRET}\n"),
             // Validation error on the password itself.
             format!("{ext}password = \"{SECRET}\"\n"),
         ];
@@ -1286,7 +1391,7 @@ mod tests {
         assert_eq!(json[0]["kind"], "missing_equals");
         assert_eq!(json[0]["line"], 5);
         assert_eq!(json[0]["column"], 10);
-        assert_eq!(json[0]["excerpt"], "callsign \"N0CALL\"");
+        assert_eq!(json[0]["excerpt"], "callsign [hidden]");
         let lean = serde_json::to_value(err.diagnostics(&text).errors[0].clone().without_excerpt())
             .unwrap();
         assert!(lean.get("excerpt").is_none());
