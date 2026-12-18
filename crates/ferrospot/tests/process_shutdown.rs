@@ -15,6 +15,8 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+use rustix::process::{Pid, Signal, kill_process};
+
 /// Upper bound for each step; a passing run takes milliseconds.
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -111,16 +113,14 @@ impl Server {
     }
 
     fn sigterm(&self) {
-        self.signal("-TERM");
+        self.signal(Signal::TERM);
     }
 
-    fn signal(&self, signal: &str) {
-        let status = Command::new("kill")
-            .arg(signal)
-            .arg(self.child.id().to_string())
-            .status()
-            .unwrap();
-        assert!(status.success(), "kill {signal} failed: {status}");
+    /// Signal the server from this process: no `kill` binary needed (a bare
+    /// toolchain image has no procps).
+    fn signal(&self, signal: Signal) {
+        kill_process(Pid::from_child(&self.child), signal)
+            .unwrap_or_else(|e| panic!("sending {signal:?}: {e}"));
     }
 
     fn wait_for_exit(&mut self) -> ExitStatus {
@@ -218,9 +218,14 @@ fn sigterm_ends_open_status_streams_and_the_server_exits_cleanly() {
 #[test]
 fn star_in_allowed_hosts_is_logged_as_disabling_the_host_check() {
     let mut server = Server::start("star", "127.0.0.1:0", "*");
-    server.bound_addr();
+    let addr = server.bound_addr();
     server.wait_for_line("FSP_ALLOWED_HOSTS=*: Host header check disabled");
-    server.signal("-INT");
+    // The signal handlers are installed once the server is serving: wait for
+    // an answer first, or the signal could arrive before them.
+    let mut conn = request(addr.port(), "/api/v1/health");
+    read_until(&mut conn, &mut Vec::new(), "\"status\":\"ok\"");
+    drop(conn);
+    server.signal(Signal::INT);
     let status = server.wait_for_exit();
     assert!(
         status.success(),
