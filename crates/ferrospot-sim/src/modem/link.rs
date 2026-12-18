@@ -127,7 +127,7 @@ impl std::fmt::Display for Peer {
 
 /// Answer frames arriving on a UDP socket until reading fails. Each reply
 /// goes to the address its request came from. With `only`, datagrams from
-/// any other sender are dropped unread.
+/// any other sender are dropped without an answer.
 pub fn serve_udp(socket: &UdpSocket, device: Device, only: Option<Peer>) -> io::Result<()> {
     let mut session = Session::new(device);
     let mut buf = [0; 2048];
@@ -284,6 +284,7 @@ mod tests {
         assert!(any_port.matches(from));
         assert!(any_port.matches("[::ffff:192.0.2.7]:1".parse().unwrap()));
         assert!(!any_port.matches("192.0.2.8:3335".parse().unwrap()));
+        assert_eq!(any_port.to_string(), "192.0.2.7");
 
         let exact: Peer = "192.0.2.7:3335".parse().unwrap();
         assert!(exact.matches(from));

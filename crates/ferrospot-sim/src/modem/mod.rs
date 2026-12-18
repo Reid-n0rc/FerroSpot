@@ -243,6 +243,49 @@ mod tests {
         assert!(parse(&["--description", "a\tb"]).is_err());
     }
 
+    /// Start `run` with `args` plus `--udp 0.0.0.0:<free port>` and ask the
+    /// modem for its version over loopback.
+    fn version_over_udp(args: &[&str]) -> Vec<u8> {
+        // A free port: bound once, released, then given to the modem.
+        let port = UdpSocket::bind("0.0.0.0:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let udp = format!("0.0.0.0:{port}");
+        let mut all = vec!["--udp", udp.as_str()];
+        all.extend_from_slice(args);
+        let options = parse(&all).unwrap();
+        std::thread::spawn(move || run(&options));
+
+        let host = UdpSocket::bind("127.0.0.1:0").unwrap();
+        host.set_read_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
+        let mut buf = [0; 300];
+        // The modem thread may not have bound yet: ask until it answers.
+        for _ in 0..50 {
+            host.send_to(&[0xE0, 3, device::kind::GET_VERSION], ("127.0.0.1", port))
+                .unwrap();
+            if let Ok((n, _)) = host.recv_from(&mut buf) {
+                return buf[..n].to_vec();
+            }
+        }
+        panic!("no version reply from the UDP modem on port {port}");
+    }
+
+    #[test]
+    fn run_serves_udp_with_and_without_a_peer() {
+        // Beyond loopback without --peer: warns, answers anyone.
+        let reply = version_over_udp(&["--description", "DVMEGA"]);
+        assert!(reply.ends_with(b"DVMEGA (sim)"), "{reply:?}");
+        // With --peer: answers that host only.
+        let reply = version_over_udp(&["--peer", "127.0.0.1"]);
+        assert!(reply.ends_with(DEFAULT_DESCRIPTION.as_bytes()), "{reply:?}");
+        // A bind that fails is reported, not served.
+        let options = parse(&["--udp", "192.0.2.1:3334"]).unwrap();
+        assert!(run(&options).is_err());
+    }
+
     #[test]
     fn peer_needs_udp() {
         assert!(parse(&["--peer", "127.0.0.1"]).is_err());
