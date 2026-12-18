@@ -77,7 +77,10 @@ Recordings from real hardware use the same format and double as test fixtures.
 
 Everything is in `/config/ferrospot.toml`; `examples/ferrospot.toml` is a
 commented starting point. The JSON Schema at `GET /api/v1/config/schema`
-describes every field. FerroSpot refuses a config outside these limits, most of
+describes every field (passwords are marked `writeOnly`).
+`POST /api/v1/config/preview` with a candidate file shows which settings would
+change and which services would restart, without applying it; passwords are
+only reported as changed. FerroSpot refuses a config outside these limits, most of
 which come from fixed-size buffers in the G4KLX programs:
 
 | Setting | Limit |

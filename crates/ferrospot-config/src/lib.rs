@@ -3,6 +3,7 @@
 //! G4KLX programs read.
 
 pub mod diagnostic;
+pub mod diff;
 pub mod ini;
 pub mod model;
 pub mod render;
@@ -11,6 +12,7 @@ pub mod validate;
 use std::borrow::Cow;
 
 pub use diagnostic::{Diagnostic, ParseError};
+pub use diff::{Change, ChangeKind, Changes, diff};
 pub use model::Config;
 pub use validate::{ValidationError, validate};
 

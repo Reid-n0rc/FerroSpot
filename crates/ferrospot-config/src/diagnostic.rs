@@ -523,7 +523,8 @@ fn known_names() -> &'static std::collections::HashSet<String> {
     })
 }
 
-fn is_secret_key(key: &str) -> bool {
+/// Whether a key's value is never shown: here, and in [`crate::diff`].
+pub(crate) fn is_secret_key(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
     SECRET_WORDS.iter().any(|w| key.contains(w))
 }

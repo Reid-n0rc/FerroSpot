@@ -48,6 +48,7 @@ pub enum Mqtt {
         /// 1 to 256 bytes. Stored in plain text in this file and in the
         /// rendered INI files.
         #[serde(default)]
+        #[schemars(extend("writeOnly" = true))]
         password: Option<String>,
         /// Topic prefix, e.g. `ferrospot/N0CALL`; topics become
         /// `<prefix>/<service>/<topic>`. At most 64 ASCII bytes, without
@@ -193,6 +194,7 @@ pub struct DmrNetwork {
     /// Hotspot password for this network, 1 to 256 bytes. Stored in plain text here and in
     /// the rendered `DMRGateway.ini` (`DMRGateway` needs it); never logged.
     #[serde(default)]
+    #[schemars(extend("writeOnly" = true))]
     pub password: Option<String>,
     /// Network-specific ID (e.g. a 9-digit ESSID); defaults to `station.dmr_id`.
     #[serde(default)]

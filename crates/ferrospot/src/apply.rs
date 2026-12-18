@@ -19,6 +19,9 @@ use ferrospot_config::render::{self, Runtime};
 use ferrospot_config::{LoadError, ValidationError};
 use serde::Serialize;
 
+mod impact;
+pub mod preview;
+
 /// Default path to `s6-svc` inside s6-overlay containers.
 const DEFAULT_S6_SVC: &str = "/command/s6-svc";
 /// Maximum time to wait for `s6-svc -r` before killing the subprocess.
@@ -355,18 +358,15 @@ where
 {
     let mut to_restart = BTreeSet::new();
     for file in planned {
-        match (file.previous, file.desired) {
-            (Some(have), Some(want)) if have == want.as_bytes() => continue,
-            (prev, Some(want)) => {
-                write_fn(&file.path, want.as_bytes())?;
-                rollback.record(file.path, prev);
-            }
-            (Some(prev), None) => {
-                remove_fn(&file.path)?;
-                rollback.record(file.path, Some(prev));
-            }
-            (None, None) => continue,
+        if !impact::differs(file.previous.as_deref(), file.desired.as_deref()) {
+            continue;
         }
+        match file.desired {
+            Some(want) => write_fn(&file.path, want.as_bytes())?,
+            // `differs` holds, so the file exists: remove it.
+            None => remove_fn(&file.path)?,
+        }
+        rollback.record(file.path, file.previous);
         report.changed.push(file.name.to_owned());
         to_restart.insert(file.name);
     }
@@ -378,13 +378,10 @@ fn restart_services(
     services: &dyn Services,
     report: &mut Report,
 ) {
-    // Restart in MANAGED order (broker first).
-    for (name, service) in MANAGED {
-        if to_restart.contains(name) {
-            match services.restart(service) {
-                Ok(()) => report.restarted.push((*service).to_owned()),
-                Err(e) => report.restart_errors.push(e),
-            }
+    for service in impact::restart_order(to_restart) {
+        match services.restart(service) {
+            Ok(()) => report.restarted.push(service.to_owned()),
+            Err(e) => report.restart_errors.push(e),
         }
     }
 }
