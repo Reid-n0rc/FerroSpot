@@ -12,6 +12,8 @@ import { GAPS } from './gaps.ts'
 import { issue, TARGETS } from './targets.ts'
 
 const BASE = TARGETS.journey
+/** The config API accepts only TOML bodies (#73). */
+const TOML = { 'Content-Type': 'application/toml' }
 
 /** What a ham would enter on first start: simulator-safe settings. */
 const CONFIG = `[station]
@@ -76,7 +78,7 @@ test.describe('headless operator journey', () => {
   )
 
   test('4b. bridge: apply the settings over HTTP from another device', async ({ request }) => {
-    const res = await request.put(`${BASE}/api/v1/config`, { data: CONFIG })
+    const res = await request.put(`${BASE}/api/v1/config`, { data: CONFIG, headers: TOML })
     expect(res.status(), await res.text()).toBe(200)
     expect((await res.json()).applied).toBe(true)
   })
@@ -132,6 +134,7 @@ test.describe('headless operator journey', () => {
   }) => {
     const res = await request.put(`${BASE}/api/v1/config`, {
       data: CONFIG.replace('N0CALL', 'not a callsign'),
+      headers: TOML,
     })
     expect(res.status()).toBe(422)
     const body = (await res.json()) as { errors: { path: string; message: string }[] }
