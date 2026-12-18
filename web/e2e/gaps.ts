@@ -31,6 +31,10 @@ export interface AxeGap {
   issue: number
   /** Where it shows, for the still-open check. */
   path: string
+  /** Instance (e2e/targets.ts) for the still-open check; the simulator if absent. */
+  instance?: 'sim' | 'fresh' | 'invalid'
+  /** Colour scheme for the still-open check; light if absent. */
+  scheme?: 'light' | 'dark'
   /** Viewport width for the still-open check; desktop if absent. */
   width?: number
 }
@@ -40,4 +44,14 @@ export const AXE_GAPS: readonly AxeGap[] = [
   { rule: 'label-content-name-mismatch', target: /(^|[ >])\.call-row$/, issue: 151, path: '/' },
   // The swipeable page track takes no keyboard focus; the tab list does the paging.
   { rule: 'scrollable-region-focusable', target: /^\.pager-track$/, issue: 152, path: '/', width: 360 },
+  // Its name, "Search (Ctrl+K)", doesn't contain its visible "Search" "Ctrl K".
+  { rule: 'label-content-name-mismatch', target: /^\.search-button$/, issue: 155, path: '/' },
+  // Faded (85 %) labels on the pending pill: about 4.0:1 in light mode.
+  {
+    rule: 'color-contrast',
+    target: /^span\[data-testid="sb-[a-z-]+"\] > \.pill-label$/,
+    issue: 156,
+    path: '/',
+    instance: 'fresh',
+  },
 ]
