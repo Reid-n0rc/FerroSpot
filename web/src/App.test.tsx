@@ -181,6 +181,7 @@ describe('radio and system split', () => {
     last_error_at: null,
     activity: null,
     dns_secret_set: false,
+    challenge_port: null,
     saved: null,
   }
   const healthy = {

@@ -421,6 +421,12 @@ pub struct Acme {
     /// How the ACME server checks that you control the domains.
     #[serde(default)]
     pub challenge: AcmeChallenge,
+    /// Port of the separate HTTP-01 challenge listener (default 8081). It
+    /// runs only with the `http-01` challenge, on every address, and serves
+    /// nothing but pending `/.well-known/acme-challenge/` answers: forward
+    /// port 80 on your router to this port, never to the dashboard's port.
+    #[serde(default = "default_http01_port")]
+    pub http01_port: u16,
     /// Renew this many days before the certificate expires (1 to 60,
     /// default 30).
     #[serde(default = "default_renew_days")]
@@ -432,6 +438,10 @@ pub struct Acme {
 
 fn default_acme_directory() -> String {
     "https://acme-v02.api.letsencrypt.org/directory".into()
+}
+
+const fn default_http01_port() -> u16 {
+    8081
 }
 
 const fn default_renew_days() -> u16 {

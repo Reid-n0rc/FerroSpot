@@ -69,6 +69,14 @@ function Details({ s, now }: { s: HttpsStatus; now: number }) {
           </Row>
         </>
       )}
+      {s.challenge_port !== null && (
+        <Row label="Challenge port">
+          {s.challenge_port}
+          <span className="detail">
+            Forward port 80 on your router here. It answers certificate checks only.
+          </span>
+        </Row>
+      )}
       {s.next_renewal !== null && (
         <Row label="Next renewal">
           {day(s.next_renewal)}
@@ -362,13 +370,14 @@ function SettingsForm({ s, onSaved }: { s: HttpsStatus; onSaved: () => void }) {
               <input
                 type="radio"
                 name="https-challenge"
-                checked={form.challenge === 'http-01'}
-                onChange={() => set('challenge', 'http-01')}
+                checked={form.challenge === 'dns-01'}
+                onChange={() => set('challenge', 'dns-01')}
               />
               <span>
-                <strong>Over the internet (HTTP-01)</strong>
+                <strong>Through your DNS server (DNS-01, recommended)</strong>
                 <span className="hint">
-                  Port 80 on your router must reach this station's dashboard port.
+                  No open ports. Needs a DNS server that accepts signed updates (RFC 2136), e.g.
+                  BIND or Knot. Allows *.wildcard names.
                 </span>
               </span>
             </label>
@@ -376,19 +385,31 @@ function SettingsForm({ s, onSaved }: { s: HttpsStatus; onSaved: () => void }) {
               <input
                 type="radio"
                 name="https-challenge"
-                checked={form.challenge === 'dns-01'}
-                onChange={() => set('challenge', 'dns-01')}
+                checked={form.challenge === 'http-01'}
+                onChange={() => set('challenge', 'http-01')}
               />
               <span>
-                <strong>Through your DNS server (DNS-01)</strong>
+                <strong>Over the internet (HTTP-01)</strong>
                 <span className="hint">
-                  No open ports. Needs a DNS server that accepts signed updates (RFC 2136), e.g.
-                  BIND or Knot. Allows *.wildcard names.
+                  Forward port 80 on your router to the challenge port below. That port answers
+                  certificate checks only; never forward the dashboard's own port.
                 </span>
               </span>
             </label>
             {err('challenge') && <span className="field-error">{err('challenge')}</span>}
           </fieldset>
+
+          {form.challenge === 'http-01' && (
+            <Field
+              label="Challenge port"
+              hint="A separate port that answers the certificate authority's checks and nothing else. Forward port 80 on your router here."
+              error={err('http01_port')}
+            >
+              {(p) => (
+                <input {...p} inputMode="numeric" className="short" {...text('http01_port')} />
+              )}
+            </Field>
+          )}
 
           {form.challenge === 'dns-01' && (
             <fieldset>

@@ -52,7 +52,6 @@ yet; see [requirements](requirements.md) for status and the
 | PUT | `/api/v1/https/settings` | Replace `[web.https]` in the config file (JSON body), keeping the rest of the file and its comments; then apply as `PUT /api/v1/config` does |
 | POST | `/api/v1/https/retry` | Try again now (ACME: at most once a minute) |
 | PUT / DELETE | `/api/v1/https/dns-secret` | Store (`{"secret": "<base64>"}`) or remove the DNS-01 TSIG secret; write-only |
-| GET | `/.well-known/acme-challenge/{token}` | HTTP-01 answers while an ACME order runs; 404 otherwise |
 
 Each entry of `errors` describes one config mistake (NFR-11). At most 20 are
 sent; `more` counts the rest. `path` and `message` are always there; the other
@@ -133,14 +132,21 @@ endpoints, authentication (required before the API may listen beyond loopback).
    router as plain HTTP over rustls (ring, TLS 1.2 and 1.3, HTTP/1.1) on
    `<FSP_LISTEN IP>:<port>`, 8443 by default. Plain HTTP keeps serving; the
    308 redirect to HTTPS is opt-in (`redirect_http`) and skips
-   `/api/v1/health` and `/.well-known/acme-challenge/`. The certificate is
+   `/api/v1/health`. The certificate is
    swapped in place (a rustls `ResolvesServerCert`), so a renewal or a new
    file never drops a connection; a port change rebinds. The certificate's
-   names join the Host allowlist. Sources: `self_signed.rs` (rcgen, ECDSA
+   names join the Host allowlist for requests over TLS only (the HTTPS
+   listener marks its requests with `host::ViaTls`), so a public ACME name
+   never opens the plain listener's API. Sources: `self_signed.rs` (rcgen, ECDSA
    P-256, names from the host name and `/proc/net`), `files.rs` (polled every
    30 s by path, mtime and size; a broken pair keeps the old one serving),
    `acme.rs` (instant-acme over a small hyper client on the same rustls;
-   HTTP-01 answered by the HTTP router, DNS-01 through `rfc2136.rs`, a
+   DNS-01 through `rfc2136.rs` (recommended: no open port), HTTP-01 through
+   `challenge.rs`, a separate listener on `acme.http01_port` (default 8081,
+   every address, running only in ACME mode with `http-01`) whose one
+   handler answers `GET /.well-known/acme-challenge/<token>` for pending
+   tokens and 404s everything else; the operator forwards router port 80 to
+   it, never to the dashboard. `rfc2136.rs` is a
    hand-written RFC 2136 update with RFC 8945 TSIG, HMAC-SHA256/512, over TCP,
    reply MAC verified). ACME renews `renew_days_before` days before expiry
    and backs off from 15 minutes up to 24 hours after a failure, keeping the

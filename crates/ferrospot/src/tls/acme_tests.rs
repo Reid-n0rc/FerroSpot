@@ -20,6 +20,7 @@ fn settings(challenge: AcmeChallenge) -> AcmeSettings {
         ca_file: None,
         accept_terms: true,
         challenge,
+        http01_port: 8081,
         renew_days_before: 30,
         dns: None,
     }
@@ -317,6 +318,8 @@ struct Pebble {
     http_port: u16,
     dns: SocketAddr,
     tsig_secret: String,
+    /// Where Pebble reaches this test's HTTP-01 answers.
+    http01_ip: std::net::Ipv4Addr,
 }
 
 impl Pebble {
@@ -328,6 +331,9 @@ impl Pebble {
             http_port: var("FSP_PEBBLE_HTTP_PORT")?.parse().ok()?,
             dns: var("FSP_TEST_DNS")?.parse().ok()?,
             tsig_secret: var("FSP_TEST_TSIG_SECRET")?,
+            http01_ip: var("FSP_TEST_HTTP01_IP")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(std::net::Ipv4Addr::LOCALHOST),
         })
     }
 
@@ -339,12 +345,13 @@ impl Pebble {
             ca_file: Some(self.ca.display().to_string()),
             accept_terms: true,
             challenge,
+            http01_port: self.http_port,
             renew_days_before: 30,
             dns: Some(rfc2136("example.test", self.dns.port(), 0)),
         }
     }
 
-    /// Point `name` at 127.0.0.1 in the test zone, so Pebble's HTTP-01
+    /// Point `name` at this machine in the test zone, so Pebble's HTTP-01
     /// check reaches this test.
     async fn add_a_record(&self, name: &str) {
         use base64::Engine as _;
@@ -359,7 +366,10 @@ impl Pebble {
             algorithm: TsigAlgorithm::HmacSha256,
             secret,
         };
-        server.add_a_for_tests(name, [127, 0, 0, 1]).await.unwrap();
+        server
+            .add_a_for_tests(name, self.http01_ip.octets())
+            .await
+            .unwrap();
     }
 }
 
@@ -382,15 +392,8 @@ async fn pebble_http01_issues_serves_and_renews_without_dropping_connections() {
     let domain = "http01.example.test";
     pebble.add_a_record(domain).await;
     let h = Harness::new("pebble-http", None);
-    // Pebble checks http://<domain>:<httpPort>/.well-known/acme-challenge/.
-    let challenge_server = tokio::net::TcpListener::bind(("0.0.0.0", pebble.http_port))
-        .await
-        .unwrap();
-    let app = h.https.router();
-    let serve = tokio::spawn(async move {
-        let _ = axum::serve(challenge_server, app).await;
-    });
-
+    // Pebble checks http://<domain>:<httpPort>/.well-known/acme-challenge/
+    // on FerroSpot's own challenge listener (http01_port = httpPort).
     let port = free_port();
     let acme = pebble.acme(&[domain], AcmeChallenge::Http01);
     h.tx.send_replace(Some(https_settings(port, acme.clone())));
@@ -400,6 +403,7 @@ async fn pebble_http01_issues_serves_and_renews_without_dropping_connections() {
         })
         .await;
     assert_eq!(s.last_error, None);
+    assert_eq!(s.challenge_port, Some(pebble.http_port));
     let first = s.certificate.unwrap();
     assert_eq!(first.names, [domain]);
     assert!(!first.self_signed);
@@ -414,8 +418,9 @@ async fn pebble_http01_issues_serves_and_renews_without_dropping_connections() {
         .find(|e| e.file_name().to_string_lossy().starts_with("account-"))
         .unwrap();
     assert_eq!(super::cert::tests::mode(&account.path()), 0o600);
-    // The domain is now an accepted Host name.
-    assert!(h.allow.allows(domain));
+    // The domain is now an accepted Host name, over TLS only.
+    assert!(!h.allow.allows(domain, false));
+    assert!(h.allow.allows(domain, true));
 
     // A connection opened before the renewal keeps working after it.
     let mut kept = KeepAlive::open(port, domain).await;
@@ -436,7 +441,6 @@ async fn pebble_http01_issues_serves_and_renews_without_dropping_connections() {
     assert_eq!(s.port, Some(port));
     assert!(kept.get("/hello").await.starts_with("HTTP/1.1 200"));
     h.https.shutdown().await;
-    serve.abort();
 }
 
 #[tokio::test]
@@ -462,12 +466,13 @@ async fn pebble_dns01_issues_a_wildcard_through_rfc2136() {
         .await;
     assert_eq!(s.last_error, None);
     assert!(s.dns_secret_set);
+    assert_eq!(s.challenge_port, None, "no challenge listener with dns-01");
     let names = s.certificate.unwrap().names;
     assert!(
         names.contains(&"*.dns01.example.test".to_owned()),
         "{names:?}"
     );
-    assert!(h.allow.allows("anything.dns01.example.test"));
+    assert!(h.allow.allows("anything.dns01.example.test", true));
     h.https.shutdown().await;
 }
 

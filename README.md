@@ -107,20 +107,30 @@ plain HTTP as before. Turn it on under **System → HTTPS** in the dashboard
 (the `[web.https]` table in the config file; it will move to the settings page
 with #33). When HTTPS is on, plain HTTP keeps serving too; sending plain HTTP
 visitors to HTTPS is a separate opt-in setting (`redirect_http`, default off).
-The health check and ACME challenges are never redirected.
+The health check is never redirected.
 
 | Mode | What you get | What you need |
 |---|---|---|
 | Self-signed certificate | Works offline, made and renewed by FerroSpot (397 days, renewed 30 days before expiry) for `localhost`, the host name, `<host>.local`, the station's addresses and any extra names. Browsers warn once: compare the fingerprint shown in the dashboard. | Nothing |
 | My own certificate files | Any certificate and key you have, e.g. from your own CA. Checked every 30 s, so replacing the files is enough. | PEM files the container can read, e.g. under `/data/tls/own/` |
-| Let's Encrypt (ACME) | A certificate every browser trusts, renewed automatically (default 30 days before expiry), with backoff after a failure | A domain name; for `http-01`, port 80 on your public address forwarded to the dashboard port; for `dns-01`, a DNS server that accepts RFC 2136 updates signed with a TSIG key |
+| Let's Encrypt (ACME) | A certificate every browser trusts, renewed automatically (default 30 days before expiry), with backoff after a failure | A domain name, and either a DNS server that accepts RFC 2136 updates signed with a TSIG key (`dns-01`, recommended), or port 80 on your public address forwarded to the challenge port (`http-01`, see below) |
 
 - **Port:** 8443 by default (`port`), on the same address as `FSP_LISTEN`.
   While `FSP_LISTEN` is loopback (the default), HTTPS is reachable from this
   machine only, like plain HTTP. HTTPS is not authentication: the rules for
   exposing the API beyond loopback (#10) are the same for both.
-- **Names:** the certificate's names are accepted as `Host` headers on both
-  ports, so no `FSP_ALLOWED_HOSTS` entry is needed for them.
+- **Names:** the certificate's names are accepted as `Host` headers on the
+  HTTPS listener, so no `FSP_ALLOWED_HOSTS` entry is needed for them. The
+  plain HTTP listener never accepts them: a public ACME name can't reach the
+  API over plain HTTP.
+- **HTTP-01 needs an open port, so prefer DNS-01.** The ACME server checks
+  `http://<domain>/.well-known/acme-challenge/...` on port 80. FerroSpot
+  answers on a separate challenge listener (`acme.http01_port`, default
+  8081, every address), which runs only in ACME mode with `http-01` and
+  serves nothing but the answers for an order in progress: no dashboard, no
+  API, 404 for everything else. Forward port 80 on your router to that port
+  only. **Never forward the dashboard's port** (`FSP_LISTEN`): its API has no
+  authentication yet (#10). `dns-01` needs no open port at all.
 - **Let's Encrypt** is contacted only in ACME mode. The directory URL is a
   setting (`acme.directory_url`), so Let's Encrypt staging or another ACME CA
   works too; `acme.ca_file` trusts a private CA's server certificate.

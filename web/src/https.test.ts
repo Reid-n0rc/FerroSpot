@@ -43,6 +43,7 @@ const STATUS: HttpsStatus = {
   last_error_at: null,
   activity: null,
   dns_secret_set: false,
+  challenge_port: null,
   saved: {
     mode: 'self_signed',
     port: 8443,
@@ -173,6 +174,7 @@ describe('settings form', () => {
       ca_file: null,
       accept_terms: true,
       challenge: 'dns-01',
+      http01_port: 8081,
       renew_days_before: 30,
       dns: {
         provider: 'rfc2136',
@@ -194,6 +196,8 @@ describe('settings form', () => {
   it('starts from defaults without settings', () => {
     const f = toForm(null)
     expect(f).toMatchObject({ mode: 'off', port: '8443', redirect_http: false })
+    // DNS-01 is suggested first: it needs no open port.
+    expect(f).toMatchObject({ challenge: 'dns-01', http01_port: '8081' })
     expect(fromForm(f)).toEqual({
       mode: 'off',
       port: 8443,
@@ -209,6 +213,7 @@ describe('settings form', () => {
     const f = {
       ...toForm(null),
       mode: 'acme' as const,
+      challenge: 'http-01' as const,
       domains: ' a.example.org,  b.example.org ',
       extra_names: 'x.lan y.lan',
       directory_url: ' ',

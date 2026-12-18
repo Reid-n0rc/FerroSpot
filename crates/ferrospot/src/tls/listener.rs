@@ -227,6 +227,9 @@ impl Server {
         let listener = TlsListener::bind(addr, config, kill_rx).await?;
         let addr = listener.local;
         let (stop, stopped) = oneshot::channel::<()>();
+        // Marks requests as TLS for the Host check (certificate names count
+        // only here).
+        let router = router.layer(axum::Extension(crate::host::ViaTls));
         let task = tokio::spawn(async move {
             let shutdown = async {
                 let _ = stopped.await;
@@ -309,6 +312,37 @@ pub(crate) mod tests {
 
     fn router() -> Router {
         Router::new().route("/hello", axum::routing::get(|| async { "hello over tls" }))
+    }
+
+    #[tokio::test]
+    async fn requests_over_tls_are_marked_for_the_host_check() {
+        let (cert, key) = cert::tests::self_signed_pem(&["localhost"]);
+        let resolver = Arc::new(Resolver::default());
+        resolver.set(Some(
+            cert::from_pem(cert.as_bytes(), key.as_bytes()).unwrap().key,
+        ));
+        let app = Router::new().route(
+            "/tls",
+            axum::routing::get(|req: axum::extract::Request| async move {
+                if req.extensions().get::<crate::host::ViaTls>().is_some() {
+                    "marked"
+                } else {
+                    "plain"
+                }
+            }),
+        );
+        let server = Server::start(
+            "127.0.0.1:0".parse().unwrap(),
+            server_config(resolver).unwrap(),
+            app,
+        )
+        .await
+        .unwrap();
+        let res = https_get(server.addr, &cert, "localhost", "/tls")
+            .await
+            .unwrap();
+        assert!(res.ends_with("marked"), "{res}");
+        server.stop().await;
     }
 
     #[tokio::test]

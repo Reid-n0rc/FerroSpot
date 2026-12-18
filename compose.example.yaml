@@ -57,6 +57,9 @@ services:
       # (System -> HTTPS). It listens on FSP_LISTEN's address, port 8443 by
       # default; plain HTTP keeps working. These override the dashboard's
       # settings (see README "HTTPS"); keys and certificates go in /data/tls.
+      # ACME http-01 adds a challenge-only listener on port 8081 (all
+      # addresses); forward router port 80 there, never to the dashboard port.
+      # dns-01 (recommended) opens no port.
       # FSP_HTTPS_MODE: self_signed
       # FSP_HTTPS_PORT: "8443"
       # FSP_HTTPS_REDIRECT_HTTP: "false"

@@ -15,6 +15,7 @@
 mod acme;
 pub mod api;
 pub mod cert;
+mod challenge;
 mod files;
 mod http_client;
 pub mod listener;
@@ -30,7 +31,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use axum::Router;
-use ferrospot_config::model::{Https as HttpsSettings, HttpsMode};
+use ferrospot_config::model::{AcmeChallenge, Https as HttpsSettings, HttpsMode};
 use serde::Serialize;
 use tokio::sync::{Notify, watch};
 
@@ -124,6 +125,8 @@ pub struct Status {
     pub activity: Option<String>,
     /// A TSIG secret for DNS-01 is stored (never the secret itself).
     pub dns_secret_set: bool,
+    /// Port of the HTTP-01 challenge listener while it runs.
+    pub challenge_port: Option<u16>,
     /// The `[web.https]` settings in the config file, for the UI's form
     /// (`None`: no valid config yet). No secrets live there.
     pub saved: Option<HttpsSettings>,
@@ -147,7 +150,7 @@ struct Inner {
     kick: Notify,
     /// Set with `kick`: try ACME again even inside the backoff.
     force: AtomicBool,
-    challenges: acme::Challenges,
+    challenges: Arc<acme::Challenges>,
     shutdown: Notify,
     task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     router: OnceLock<Router>,
@@ -165,7 +168,7 @@ impl Https {
                 redirect_port: AtomicU16::new(0),
                 kick: Notify::new(),
                 force: AtomicBool::new(false),
-                challenges: acme::Challenges::default(),
+                challenges: Arc::default(),
                 shutdown: Notify::new(),
                 task: Mutex::default(),
                 router: OnceLock::new(),
@@ -212,12 +215,6 @@ impl Https {
         self.inner.kick.notify_one();
     }
 
-    /// The answer for an HTTP-01 challenge token, while an order runs.
-    #[must_use]
-    pub fn challenge(&self, token: &str) -> Option<String> {
-        self.inner.challenges.get(token)
-    }
-
     fn dir(&self) -> &Path {
         &self.inner.opts.dir
     }
@@ -230,7 +227,8 @@ impl Https {
     }
 
     fn allows_host(&self, host: &str) -> bool {
-        self.inner.allow.allows(host)
+        // The redirect goes to HTTPS, where certificate names count.
+        self.inner.allow.allows(host, true)
     }
 }
 
@@ -260,6 +258,8 @@ struct Run {
     current: Option<CertInfo>,
     files: files::Watch,
     acme: acme::State,
+    /// The HTTP-01 challenge listener (ACME with http-01 only).
+    challenge: Option<challenge::Listener>,
 }
 
 async fn run(inner: Arc<Inner>, mut config: watch::Receiver<Option<HttpsSettings>>) {
@@ -280,6 +280,7 @@ async fn run(inner: Arc<Inner>, mut config: watch::Receiver<Option<HttpsSettings
         }
     }
     run.stop_server(&inner).await;
+    run.stop_challenge().await;
 }
 
 impl Run {
@@ -301,6 +302,7 @@ impl Run {
         }
         if let Some(e) = eff.errors.first() {
             self.stop_server(inner).await;
+            self.stop_challenge().await;
             status.state = State::Error;
             status.last_error = Some(Problem::new(
                 format!(
@@ -311,9 +313,12 @@ impl Run {
             ));
             return Self::publish(inner, status, IDLE_RECHECK);
         }
+        let challenge_problem = self.ensure_challenge(inner, https).await;
+        status.challenge_port = self.challenge.as_ref().map(|c| c.addr.port());
         let outcome = match https.mode {
             HttpsMode::Off => {
                 self.stop_server(inner).await;
+                self.stop_challenge().await;
                 self.current = None;
                 inner.resolver.set(None);
                 inner.allow.set_runtime(Vec::new());
@@ -329,7 +334,9 @@ impl Run {
             HttpsMode::Acme => self.acme(inner, https, &status).await,
         };
         self.take(inner, https.mode, outcome.cert);
-        if let Some(problem) = outcome.problem {
+        // A challenge listener that can't start is the root cause of any
+        // HTTP-01 failure, so it wins.
+        if let Some(problem) = challenge_problem.or(outcome.problem) {
             tracing::warn!(error = %problem.message, "HTTPS certificate problem");
             status.last_error = Some(problem);
         }
@@ -479,12 +486,71 @@ impl Run {
         }
     }
 
+    /// Run the HTTP-01 challenge listener exactly when ACME uses http-01.
+    async fn ensure_challenge(&mut self, inner: &Inner, https: &HttpsSettings) -> Option<Problem> {
+        let want = match (&https.acme, https.mode) {
+            (Some(a), HttpsMode::Acme) if a.challenge == AcmeChallenge::Http01 => {
+                Some(a.http01_port)
+            }
+            _ => None,
+        };
+        if want.is_some() && self.challenge.as_ref().map(|c| c.addr.port()) == want {
+            return None;
+        }
+        self.stop_challenge().await;
+        let port = want?;
+        if port == inner.opts.listen.port() {
+            return Some(Problem::new(
+                format!("Port {port} is the dashboard's own port, so it can't answer ACME checks."),
+                "Choose another challenge port (8081 by default) and forward port 80 on your \
+                 router to it, never to the dashboard.",
+            ));
+        }
+        let router = challenge::router(Arc::clone(&inner.challenges));
+        match challenge::Listener::start(port, router).await {
+            Ok(l) => {
+                tracing::info!(listen = %l.addr, "ACME challenge listener on");
+                self.challenge = Some(l);
+                None
+            }
+            Err(e) => Some(challenge_bind_problem(port, &e)),
+        }
+    }
+
+    async fn stop_challenge(&mut self) {
+        if let Some(l) = self.challenge.take() {
+            tracing::info!(listen = %l.addr, "ACME challenge listener off");
+            l.stop().await;
+        }
+    }
+
     async fn stop_server(&mut self, inner: &Inner) {
         if let Some(server) = self.server.take() {
             tracing::info!(listen = %server.addr, "HTTPS stopping");
             inner.redirect_port.store(0, Ordering::Relaxed);
             server.stop().await;
         }
+    }
+}
+
+fn challenge_bind_problem(port: u16, e: &std::io::Error) -> Problem {
+    match e.kind() {
+        std::io::ErrorKind::AddrInUse => Problem::new(
+            format!("Port {port} for ACME checks is already used by another program."),
+            "Choose another challenge port, or stop the program using it.",
+        ),
+        std::io::ErrorKind::PermissionDenied => Problem::new(
+            format!("FerroSpot isn't allowed to use port {port}."),
+            "Ports below 1024 need a change on the host. Use 8081 instead, and forward port \
+             80 on your router to it.",
+        ),
+        _ => Problem::new(
+            format!(
+                "The ACME challenge port {port} can't be opened ({}).",
+                e.kind()
+            ),
+            "Choose another challenge port, or use the dns-01 challenge.",
+        ),
     }
 }
 
@@ -508,7 +574,8 @@ fn bind_problem(port: u16, e: &std::io::Error) -> Problem {
 
 /// `Host` names to accept while HTTPS is on: loopback names on the HTTPS
 /// port, the listen IP on it, and every certificate or configured name on
-/// any port (a router may forward 443 to it).
+/// any port (a router may forward 443 to it). The Host check applies them
+/// to requests over TLS only.
 fn runtime_hosts(
     listen: SocketAddr,
     port: Option<u16>,

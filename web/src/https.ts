@@ -24,6 +24,7 @@ export interface AcmeSettings {
   ca_file?: string | null
   accept_terms: boolean
   challenge: Challenge
+  http01_port: number
   renew_days_before: number
   dns?: DnsSettings | null
 }
@@ -65,6 +66,7 @@ export interface HttpsStatus {
   last_error_at: number | null
   activity: string | null
   dns_secret_set: boolean
+  challenge_port: number | null
   saved: HttpsSettings | null
 }
 
@@ -126,6 +128,7 @@ export function parseHttpsStatus(v: unknown): HttpsStatus {
     last_error_at: num(v.last_error_at),
     activity: str(v.activity),
     dns_secret_set: v.dns_secret_set === true,
+    challenge_port: num(v.challenge_port),
     saved,
   }
 }
@@ -282,6 +285,7 @@ export interface Form {
   contact_email: string
   accept_terms: boolean
   challenge: Challenge
+  http01_port: string
   directory_url: string
   ca_file: string
   renew_days_before: string
@@ -312,7 +316,9 @@ export function toForm(s: HttpsSettings | null): Form {
     domains: (a?.domains ?? []).join(', '),
     contact_email: a?.contact_email ?? '',
     accept_terms: a?.accept_terms ?? false,
-    challenge: a?.challenge ?? 'http-01',
+    // New setups start with DNS-01: it needs no open port.
+    challenge: a?.challenge ?? 'dns-01',
+    http01_port: String(a?.http01_port ?? 8081),
     directory_url: a?.directory_url ?? LETS_ENCRYPT,
     ca_file: a?.ca_file ?? '',
     renew_days_before: String(a?.renew_days_before ?? 30),
@@ -338,7 +344,7 @@ const hasDns = (f: Form) =>
  * is checked by the server, which knows the rules. */
 export function checkForm(f: Form): Partial<Record<keyof Form, string>> {
   const fields: (keyof Form)[] = ['port']
-  if (hasAcme(f)) fields.push('renew_days_before')
+  if (hasAcme(f)) fields.push('http01_port', 'renew_days_before')
   if (hasDns(f)) fields.push('dns_port', 'propagation_secs')
   const out: Partial<Record<keyof Form, string>> = {}
   for (const k of fields) {
@@ -365,6 +371,7 @@ export function fromForm(f: Form): HttpsSettings {
           ca_file: opt(f.ca_file),
           accept_terms: f.accept_terms,
           challenge: f.challenge,
+          http01_port: int(f.http01_port),
           renew_days_before: int(f.renew_days_before),
           dns: hasDns(f)
             ? {
@@ -396,6 +403,7 @@ export function fieldOf(path: string): keyof Form | 'form' {
     'acme.contact_email': 'contact_email',
     'acme.accept_terms': 'accept_terms',
     'acme.challenge': 'challenge',
+    'acme.http01_port': 'http01_port',
     'acme.directory_url': 'directory_url',
     'acme.ca_file': 'ca_file',
     'acme.renew_days_before': 'renew_days_before',

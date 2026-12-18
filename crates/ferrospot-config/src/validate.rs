@@ -186,7 +186,20 @@ pub fn validate_https(https: &Https) -> Vec<ValidationError> {
         }
     }
     match (&https.acme, https.mode) {
-        (Some(acme), _) => validate_acme(acme, &mut errors),
+        (Some(acme), _) => {
+            validate_acme(acme, &mut errors);
+            if acme.http01_port == 0 {
+                errors.push(ValidationError::new(
+                    "web.https.acme.http01_port",
+                    "must be a port number (1 to 65535)",
+                ));
+            } else if acme.challenge == AcmeChallenge::Http01 && acme.http01_port == https.port {
+                errors.push(ValidationError::new(
+                    "web.https.acme.http01_port",
+                    "must differ from the HTTPS port",
+                ));
+            }
+        }
         (None, HttpsMode::Acme) => errors.push(ValidationError::new(
             "web.https.acme",
             "is required when mode is \"acme\"",
@@ -1308,6 +1321,7 @@ mod tests {
             ca_file: None,
             accept_terms: true,
             challenge,
+            http01_port: 8081,
             renew_days_before: 30,
             dns: None,
         }
@@ -1410,6 +1424,24 @@ mod tests {
             https_paths(&h)
         };
         assert_eq!(check(&|a| a.domains.clear()), ["web.https.acme.domains"]);
+        assert_eq!(
+            check(&|a| a.http01_port = 0),
+            ["web.https.acme.http01_port"]
+        );
+        assert_eq!(
+            check(&|a| a.http01_port = 8443),
+            ["web.https.acme.http01_port"],
+            "the challenge listener can't share the HTTPS port"
+        );
+        assert_eq!(
+            check(&|a| {
+                a.http01_port = 8443;
+                a.challenge = AcmeChallenge::Dns01;
+                a.dns = Some(rfc2136("example.org"));
+            }),
+            [] as [String; 0],
+            "unused with dns-01"
+        );
         assert_eq!(
             check(&|a| a.domains = (0..11).map(|i| format!("h{i}.example.org")).collect()),
             ["web.https.acme.domains"]

@@ -20,6 +20,7 @@ const OFF: HttpsStatus = {
   last_error_at: null,
   activity: null,
   dns_secret_set: false,
+  challenge_port: null,
   saved: { mode: 'off', port: 8443, redirect_http: false, extra_names: [] },
 }
 
@@ -190,9 +191,41 @@ describe('HTTPS settings form', () => {
         contact_email: 'op@example.org',
         accept_terms: true,
         challenge: 'dns-01',
+        http01_port: 8081,
         dns: { server: 'ns.example.org', zone: 'example.org', tsig_algorithm: 'hmac-sha512' },
       },
     })
+  })
+
+  it('asks for a separate challenge port for HTTP-01, never the dashboard port', async () => {
+    const fetch = mockFetch()
+    show(OFF)
+    openForm()
+    fireEvent.click(screen.getByLabelText(/Let's Encrypt \(ACME\)/))
+    // DNS-01 is first and preselected; HTTP-01 needs the challenge port.
+    expect(screen.getByLabelText(/DNS-01, recommended/)).toBeChecked()
+    expect(screen.queryByLabelText('Challenge port')).toBeNull()
+    fireEvent.click(screen.getByLabelText(/Over the internet \(HTTP-01\)/))
+    expect(screen.getByText(/never forward the dashboard's own port/)).toBeInTheDocument()
+    const port = screen.getByLabelText('Challenge port')
+    expect(port).toHaveValue('8081')
+    fireEvent.change(port, { target: { value: '8090' } })
+    fireEvent.change(screen.getByLabelText('Domain names'), {
+      target: { value: 'hotspot.example.org' },
+    })
+    fireEvent.click(screen.getByLabelText(/I accept the certificate authority/))
+    fireEvent.click(screen.getByText('Save HTTPS settings'))
+    await screen.findByText('Saved. HTTPS updates in a moment.')
+    expect(body(fetch, '/api/v1/https/settings')).toMatchObject({
+      acme: { challenge: 'http-01', http01_port: 8090, dns: null },
+    })
+  })
+
+  it('shows the running challenge port', () => {
+    show({ ...SERVING, mode: 'acme', challenge_port: 8081 })
+    const d = screen.getByTestId('https-details')
+    expect(within(d).getByText('8081')).toBeInTheDocument()
+    expect(within(d).getByText(/Forward port 80 on your router here/)).toBeInTheDocument()
   })
 
   it('shows the redirect as opt-in and off by default', () => {
@@ -273,6 +306,7 @@ describe('HTTPS settings form', () => {
         directory_url: 'https://acme.example/dir',
         accept_terms: true,
         challenge: 'dns-01' as const,
+        http01_port: 8081,
         renew_days_before: 30,
       },
     }
@@ -308,6 +342,7 @@ describe('HTTPS settings form', () => {
         directory_url: 'https://acme.example/dir',
         accept_terms: true,
         challenge: 'dns-01' as const,
+        http01_port: 8081,
         renew_days_before: 30,
       },
     }

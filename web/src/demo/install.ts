@@ -28,6 +28,7 @@ const https: HttpsStatus = {
   last_error_at: null,
   activity: null,
   dns_secret_set: false,
+  challenge_port: null,
   saved: { mode: 'off', port: 8443, redirect_http: false, extra_names: [] },
 }
 

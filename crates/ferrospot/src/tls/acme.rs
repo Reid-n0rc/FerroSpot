@@ -49,13 +49,13 @@ impl Challenges {
         self.0.lock().ok()?.get(token).cloned()
     }
 
-    fn set(&self, token: &str, key_auth: &str) {
+    pub(crate) fn set(&self, token: &str, key_auth: &str) {
         if let Ok(mut m) = self.0.lock() {
             m.insert(token.to_owned(), key_auth.to_owned());
         }
     }
 
-    fn clear(&self) {
+    pub(crate) fn clear(&self) {
         if let Ok(mut m) = self.0.lock() {
             m.clear();
         }
@@ -503,10 +503,14 @@ fn challenge_problem(settings: &AcmeSettings, detail: Option<&str>) -> Problem {
     match settings.challenge {
         AcmeChallenge::Http01 => Problem::new(
             format!("The ACME server couldn't check the domain over HTTP.{detail}"),
-            "Port 80 on your public address must reach this hotspot's HTTP port: forward port \
-             80 on your router to it (FSP_LISTEN, default port 8080, must listen on the LAN), \
-             and point the domain's DNS at your public address. Or use the dns-01 challenge, \
-             which needs no open port.",
+            format!(
+                "Forward port 80 on your router to port {} of this station, the challenge \
+                 port, which answers ACME checks and nothing else. Never forward the \
+                 dashboard's port: its API has no password yet. Point the domain's DNS at \
+                 your public address. Better still, use the dns-01 challenge, which needs no \
+                 open port.",
+                settings.http01_port
+            ),
         ),
         AcmeChallenge::Dns01 => Problem::new(
             format!("The ACME server didn't find the DNS TXT record.{detail}"),

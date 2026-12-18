@@ -1,9 +1,10 @@
-//! HTTPS routes: status for the UI, "try again now", the DNS-01 secret
-//! (write-only) and HTTP-01 challenge answers. Never returns a key or secret.
+//! HTTPS routes: status for the UI, "try again now" and the DNS-01 secret
+//! (write-only). Never returns a key or secret. HTTP-01 challenge answers
+//! are not here: they have their own listener (`challenge.rs`).
 
 use axum::Router;
-use axum::extract::{Path, State};
-use axum::http::{StatusCode, header};
+use axum::extract::State;
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use serde::Deserialize;
@@ -19,7 +20,6 @@ pub fn router(https: Https) -> Router {
             "/api/v1/https/dns-secret",
             put(dns_secret_put).delete(dns_secret_delete),
         )
-        .route("/.well-known/acme-challenge/{token}", get(challenge))
         .with_state(https)
 }
 
@@ -30,13 +30,6 @@ async fn status(State(https): State<Https>) -> axum::Json<Status> {
 async fn retry(State(https): State<Https>) -> StatusCode {
     https.retry();
     StatusCode::ACCEPTED
-}
-
-async fn challenge(State(https): State<Https>, Path(token): Path<String>) -> Response {
-    match https.challenge(&token) {
-        Some(key_auth) => ([(header::CONTENT_TYPE, "text/plain")], key_auth).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
-    }
 }
 
 /// `{"secret": "<base64>"}`. The value is never echoed or logged.
