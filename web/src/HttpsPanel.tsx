@@ -22,6 +22,7 @@ import {
   type SaveResult,
 } from './https.ts'
 import type { Load } from './status.ts'
+import StatusChip from './tiles/StatusChip.tsx'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -71,7 +72,13 @@ function Details({ s, now }: { s: HttpsStatus; now: number }) {
       )}
       {s.challenge_port !== null && (
         <Row label="ACME check">
-          <span aria-live="polite">Challenge listener open on :{s.challenge_port}</span>
+          <span aria-live="polite">
+            <StatusChip
+              tone="warn"
+              text={`Challenge listener open on :${s.challenge_port}`}
+              testId="https-challenge"
+            />
+          </span>
           <span className="detail">
             Open only while the certificate authority checks the domain, then closed again. Forward
             port 80 on your router here. It answers certificate checks only.

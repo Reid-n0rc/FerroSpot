@@ -14,7 +14,7 @@ use tower::ServiceExt as _;
 
 use super::*;
 use crate::tls::cert::tests::{self_signed_pem, temp_dir};
-use crate::tls::listener::tests::https_get;
+use crate::tls::listener::tests::{https_get, https_send};
 
 pub(crate) fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
@@ -39,6 +39,31 @@ impl Harness {
     }
 
     pub(crate) fn with_env(tag: &str, settings: Option<HttpsSettings>, env: settings::Env) -> Self {
+        Self::build(tag, settings, env, |https| {
+            Router::new()
+                .route("/hello", axum::routing::get(|| async { "hello" }))
+                .route("/api/v1/health", axum::routing::get(|| async { "ok" }))
+                .merge(https.router())
+        })
+    }
+
+    /// As `main` serves it: the app router with the HTTPS API, origin guard
+    /// and security headers, behind the `Host` check.
+    pub(crate) fn full_stack(tag: &str, state: crate::app::State) -> Self {
+        Self::build(tag, None, settings::Env::default(), |https| {
+            let allow = Arc::clone(&https.inner.allow);
+            crate::app::router_with(state, https.router()).layer(
+                axum::middleware::from_fn_with_state(allow, crate::host::check),
+            )
+        })
+    }
+
+    fn build(
+        tag: &str,
+        settings: Option<HttpsSettings>,
+        env: settings::Env,
+        app: impl FnOnce(&Https) -> Router,
+    ) -> Self {
         let dir = temp_dir(tag);
         let http_port = free_port();
         let listen: SocketAddr = format!("127.0.0.1:{http_port}").parse().unwrap();
@@ -54,10 +79,7 @@ impl Harness {
         };
         let https = Https::new(opts, Arc::clone(&allow));
         let (tx, rx) = watch::channel(settings);
-        let app = Router::new()
-            .route("/hello", axum::routing::get(|| async { "hello" }))
-            .route("/api/v1/health", axum::routing::get(|| async { "ok" }))
-            .merge(https.router());
+        let app = app(&https);
         let http = https.start(rx, app);
         Self {
             https,
@@ -708,5 +730,150 @@ async fn dns_secret_is_write_only_and_kept_private() {
     let (status, body) = call("PUT", &format!(r#"{{"secret": "{secret}"}}"#)).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(body.contains("can't be saved"), "{body}");
+    h.https.shutdown().await;
+}
+
+/// The response's status code and whether it carries `header` (lowercase).
+fn status_and_header(res: &str, header: &str) -> (u16, bool) {
+    let code = res
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
+    let has = res
+        .split("\r\n\r\n")
+        .next()
+        .unwrap_or("")
+        .lines()
+        .any(|l| l.to_ascii_lowercase().starts_with(header));
+    (code, has)
+}
+
+/// #73's Host and Origin checks and security headers on the HTTPS listener,
+/// with the full app router as `main` builds it.
+#[tokio::test]
+async fn https_port_gets_the_host_origin_checks_and_security_headers() {
+    let t = crate::apply::tests::TempLayout::new("tlsstack");
+    let state = crate::app::State::new(
+        t.paths.clone(),
+        Arc::new(crate::apply::tests::Recorder::default()),
+    );
+    let h = Harness::full_stack("stack", state);
+    let port = free_port();
+    let (cert, key) = self_signed_pem(&["localhost", "hotspot.lan"]);
+    write_pair(&h, &cert, &key);
+    h.tx.send_replace(Some(files(&h, port)));
+    h.until("serving", |s| s.state == State::Serving).await;
+
+    let send = |host: &str, method: &str, path: &str, origin: Option<&str>| {
+        let origin = origin.map_or(String::new(), |o| format!("Origin: {o}\r\n"));
+        let req = format!(
+            "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{origin}Content-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let cert = cert.clone();
+        async move {
+            https_send(addr(port), &cert, "localhost", &req)
+                .await
+                .unwrap()
+        }
+    };
+    let local = format!("localhost:{port}");
+
+    // Status over HTTPS: allowed, with #73's headers and no caching.
+    let res = send(&local, "GET", "/api/v1/https", None).await;
+    assert_eq!(
+        status_and_header(&res, "x-frame-options:"),
+        (200, true),
+        "{res}"
+    );
+    assert!(
+        status_and_header(&res, "content-security-policy:").1,
+        "{res}"
+    );
+    assert!(
+        status_and_header(&res, "cache-control: no-store").1,
+        "{res}"
+    );
+    // So is the rest of the app (the dashboard, health).
+    let res = send(&local, "GET", "/api/v1/health", None).await;
+    assert_eq!(
+        status_and_header(&res, "x-content-type-options:"),
+        (200, true),
+        "{res}"
+    );
+
+    // Same-origin writes from the HTTPS page pass the Origin check, on the
+    // HTTPS port and on a certificate name (default port 443).
+    let origin = format!("https://localhost:{port}");
+    let res = send(&local, "POST", "/api/v1/https/retry", Some(&origin)).await;
+    assert_eq!(status_and_header(&res, "").0, 202, "{res}");
+    let res = send(
+        "hotspot.lan",
+        "POST",
+        "/api/v1/https/retry",
+        Some("https://hotspot.lan"),
+    )
+    .await;
+    assert_eq!(status_and_header(&res, "").0, 202, "{res}");
+
+    // Cross-site, wrong-port and opaque origins are refused on HTTPS routes.
+    for bad in [
+        "https://evil.example".to_owned(),
+        format!("https://localhost:{}", h.http_port),
+        format!("http://localhost:{}", h.http_port),
+        "https://hotspot.lan:444".to_owned(),
+        "null".to_owned(),
+    ] {
+        let res = send(&local, "POST", "/api/v1/https/retry", Some(&bad)).await;
+        assert_eq!(status_and_header(&res, "").0, 403, "{bad}: {res}");
+        assert!(status_and_header(&res, "x-frame-options:").1, "{res}");
+    }
+    let res = send(
+        &local,
+        "DELETE",
+        "/api/v1/https/dns-secret",
+        Some("https://evil.example"),
+    )
+    .await;
+    assert_eq!(status_and_header(&res, "").0, 403, "{res}");
+    let res = send(
+        &local,
+        "PUT",
+        "/api/v1/https/settings",
+        Some("https://evil.example"),
+    )
+    .await;
+    assert_eq!(status_and_header(&res, "").0, 403, "{res}");
+
+    // Unknown Host names are refused over HTTPS too.
+    let res = send("evil.example", "GET", "/api/v1/https", None).await;
+    assert_eq!(status_and_header(&res, "").0, 403, "{res}");
+    // (Certificate names match any port; the loopback IP only the HTTPS one.)
+    let res = send(&format!("127.0.0.1:{port}"), "GET", "/api/v1/https", None).await;
+    assert_eq!(status_and_header(&res, "").0, 200, "{res}");
+    let res = send(
+        &format!("127.0.0.1:{}", port.wrapping_add(1)),
+        "GET",
+        "/api/v1/https",
+        None,
+    )
+    .await;
+    assert_eq!(status_and_header(&res, "").0, 403, "{res}");
+
+    // On plain HTTP, the HTTPS port and the certificate's names don't count.
+    assert_eq!(
+        h.http_get("/api/v1/https", &local).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        h.http_get("/api/v1/https", "hotspot.lan").await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        h.http_get("/api/v1/https", &format!("localhost:{}", h.http_port))
+            .await
+            .0,
+        StatusCode::OK
+    );
     h.https.shutdown().await;
 }

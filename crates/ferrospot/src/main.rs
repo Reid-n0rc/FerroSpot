@@ -127,8 +127,7 @@ async fn main() -> anyhow::Result<()> {
         tls::Options::new(args.listen, args.tls_dir),
         Arc::clone(&allow),
     );
-    let router = app::router(state)
-        .merge(https.router())
+    let router = app::router_with(state, https.router())
         .layer(axum::middleware::from_fn_with_state(allow, host::check));
     let router = https.start(https_settings, router);
 

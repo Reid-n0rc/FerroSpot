@@ -287,6 +287,21 @@ pub(crate) mod tests {
         server_name: &str,
         path: &str,
     ) -> std::io::Result<String> {
+        let req = format!(
+            "GET {path} HTTP/1.1\r\nHost: {server_name}:{}\r\nConnection: close\r\n\r\n",
+            addr.port()
+        );
+        https_send(addr, ca_pem, server_name, &req).await
+    }
+
+    /// Send the raw HTTP/1.1 request `req` over TLS (SNI `server_name`),
+    /// trusting `ca_pem`; returns the raw response.
+    pub(crate) async fn https_send(
+        addr: SocketAddr,
+        ca_pem: &str,
+        server_name: &str,
+        req: &str,
+    ) -> std::io::Result<String> {
         let mut roots = RootCertStore::empty();
         for c in CertificateDer::pem_slice_iter(ca_pem.as_bytes()) {
             roots.add(c.unwrap()).unwrap();
@@ -300,10 +315,6 @@ pub(crate) mod tests {
         let tcp = TcpStream::connect(addr).await?;
         let name = ServerName::try_from(server_name.to_owned()).unwrap();
         let mut tls = connector.connect(name, tcp).await?;
-        let req = format!(
-            "GET {path} HTTP/1.1\r\nHost: {server_name}:{}\r\nConnection: close\r\n\r\n",
-            addr.port()
-        );
         tls.write_all(req.as_bytes()).await?;
         let mut out = String::new();
         let _ = tls.read_to_string(&mut out).await;

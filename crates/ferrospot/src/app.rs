@@ -96,6 +96,12 @@ impl State {
 }
 
 pub fn router(state: State) -> Router {
+    router_with(state, Router::new())
+}
+
+/// [`router`] plus `extra` routes (the HTTPS API, #100), all behind the same
+/// origin guard and security headers.
+pub fn router_with(state: State, extra: Router) -> Router {
     let config_write_routes = Router::new()
         .route("/api/v1/config", get(config_get).put(config_put))
         .route("/api/v1/config/validate", post(config_validate))
@@ -114,9 +120,10 @@ pub fn router(state: State) -> Router {
             axum::routing::put(https_settings_put),
         )
         .fallback(static_asset)
+        .with_state(Arc::new(state))
+        .merge(extra)
         .layer(middleware::from_fn(api_origin_guard))
         .layer(middleware::from_fn(security_headers))
-        .with_state(Arc::new(state))
 }
 
 #[derive(Clone, Copy)]
@@ -384,14 +391,19 @@ async fn https_settings_put(
             Json(json!({ "applied": false, "errors": errors })),
         )
             .into_response(),
-        Err(e @ ferrospot_config::LoadError::Parse(_)) => (
-            StatusCode::CONFLICT,
-            Json(json!({
-                "applied": false,
-                "error": format!("the config file on disk can't be read: {e}")
-            })),
-        )
-            .into_response(),
+        Err(e @ ferrospot_config::LoadError::Parse(_)) => {
+            // The parser's message can quote the file, passwords included:
+            // log it, don't return it.
+            tracing::warn!(error = %e, "config on disk can't be parsed for an HTTPS change");
+            (
+                StatusCode::CONFLICT,
+                Json(json!({
+                    "applied": false,
+                    "error": "the config file on disk can't be read: fix it in the config editor first"
+                })),
+            )
+                .into_response()
+        }
     }
 }
 
@@ -1234,6 +1246,7 @@ mod tests {
         assert_eq!(*rx.borrow_and_update(), None);
         let app = router(state);
         let req = Request::put("/api/v1/config")
+            .header(header::CONTENT_TYPE, "application/toml")
             .body(Body::from(EXAMPLE))
             .unwrap();
         assert_eq!(call(app.clone(), req).await.0, StatusCode::OK);
@@ -1272,10 +1285,14 @@ mod tests {
     async fn https_settings_refuse_a_broken_config_file() {
         let t = TempLayout::new("httpsbroken");
         std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
-        std::fs::write(&t.paths.config, "not toml [").unwrap();
+        std::fs::write(&t.paths.config, "password = \"s3cret-value\" [").unwrap();
         let (status, body) = call(app_in(&t), put_https(r#"{"mode":"off"}"#)).await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert!(body["error"].as_str().unwrap().contains("can't be read"));
+        assert!(
+            !body.to_string().contains("s3cret"),
+            "parser output (which quotes the file) is not returned: {body}"
+        );
     }
 }
 

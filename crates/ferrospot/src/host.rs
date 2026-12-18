@@ -319,6 +319,28 @@ mod tests {
     }
 
     #[test]
+    fn omitted_port_means_443_over_tls_and_80_over_http() {
+        let a = Allowlist::new(listen("127.0.0.1:80"), "");
+        assert!(a.allows("localhost", false));
+        assert!(!a.allows("localhost", true), "TLS default is 443, not 80");
+        a.set_runtime(vec![
+            ("localhost".to_owned(), Some(443)),
+            ("hotspot.lan".to_owned(), Some(8443)),
+        ]);
+        assert!(a.allows("localhost", true));
+        assert!(a.allows("localhost:443", true));
+        assert!(a.allows("hotspot.lan:8443", true));
+        assert!(
+            !a.allows("hotspot.lan", true),
+            "omitted port is 443, not 8443"
+        );
+        assert!(
+            !a.allows("hotspot.lan:8443", false),
+            "runtime names need TLS"
+        );
+    }
+
+    #[test]
     fn port_80_allows_omitted_port() {
         let a = Allowlist::new(listen("127.0.0.1:80"), "");
         for ok in [

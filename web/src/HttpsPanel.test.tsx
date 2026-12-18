@@ -206,6 +206,11 @@ describe('HTTPS settings form', () => {
     expect(screen.getByLabelText(/DNS-01, recommended/)).toBeChecked()
     expect(screen.queryByLabelText('Challenge port')).toBeNull()
     fireEvent.click(screen.getByLabelText(/Over the internet \(HTTP-01\)/))
+    // Back to DNS-01 and over again: the choice follows each click.
+    fireEvent.click(screen.getByLabelText(/DNS-01, recommended/))
+    expect(screen.getByLabelText(/DNS-01, recommended/)).toBeChecked()
+    expect(screen.queryByLabelText('Challenge port')).toBeNull()
+    fireEvent.click(screen.getByLabelText(/Over the internet \(HTTP-01\)/))
     expect(screen.getByText(/never forward the dashboard's own port/)).toBeInTheDocument()
     const port = screen.getByLabelText('Challenge port')
     expect(port).toHaveValue('8081')
@@ -224,7 +229,9 @@ describe('HTTPS settings form', () => {
   it('shows the challenge listener only while an order has it open', () => {
     show({ ...SERVING, mode: 'acme', challenge_port: 8081 })
     const d = screen.getByTestId('https-details')
-    expect(within(d).getByText('Challenge listener open on :8081')).toBeInTheDocument()
+    const chip = within(d).getByTestId('https-challenge')
+    expect(chip).toHaveTextContent('Challenge listener open on :8081')
+    expect(chip).toHaveAttribute('data-tone', 'warn')
     expect(within(d).getByText(/Open only while the certificate authority/)).toBeInTheDocument()
     expect(within(d).getByText(/Forward\s+port 80 on your router here/)).toBeInTheDocument()
   })

@@ -76,7 +76,12 @@ to `/api/*` enforce browser-origin CSRF checks when `Sec-Fetch-Site` (requiring
 against the validated `Host`) headers are present, and config write/validate
 endpoints require `Content-Type: application/toml` (`415` otherwise) with a
 128 KiB body cap (`413`). Internal I/O, render, and service-restart error
-details are logged server-side and redacted from API responses.
+details are logged server-side and redacted from API responses. The HTTPS
+listener (#100) serves the same router, so all of this applies there too,
+including the `/api/v1/https*` routes; an `Origin` of `https://<name>:8443`
+matches a request to `<name>:8443` over TLS. No `Strict-Transport-Security`
+header is sent: HTTPS is optional, plain HTTP keeps serving and a self-signed
+certificate is a supported mode.
 
 What this means for deployments and clients:
 
