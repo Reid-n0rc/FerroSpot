@@ -6,6 +6,7 @@ pub mod diagnostic;
 pub mod diff;
 pub mod ini;
 pub mod model;
+pub mod options;
 pub mod render;
 pub mod validate;
 
@@ -216,7 +217,10 @@ mod tests {
             password: Some(mqtt_pw.into()),
             topic_prefix: Some("ferrospot/N0CALL".into()),
         };
+        config.dmr.networks[1].options = Some("TS2=31672;PASS=fixture-options-pass".into());
         let debug = format!("{config:?}");
+        assert!(!debug.contains("fixture-options-pass"));
+        assert!(debug.contains("TS2=31672;PASS=[hidden]"), "{debug}");
         assert!(!debug.contains("fixture-bm-password"));
         assert!(!debug.contains("fixture-tgif-password"));
         assert!(!debug.contains(mqtt_pw));

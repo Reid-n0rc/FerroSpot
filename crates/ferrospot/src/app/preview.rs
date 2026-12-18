@@ -213,6 +213,72 @@ mod tests {
         assert!(v.get("changes").is_none());
     }
 
+    /// #134: a passphrase inside a network's `options` is masked in the
+    /// preview and in the excerpt of a mistake on that line, and a change
+    /// to it alone still shows (and restarts DMRGateway).
+    #[tokio::test]
+    async fn options_passphrases_are_masked() {
+        let s = Setup::applied("api-options");
+        let text = FULL.replace(
+            "options = \"TS2=31672\"",
+            &format!("options = \"TS2=31672;PASS={SECRET}\""),
+        );
+        let (status, body) = call(s.app(), preview_req(text)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!body.contains(SECRET), "{body}");
+        let v = json(&body);
+        assert_eq!(
+            v["changes"],
+            serde_json::json!([{
+                "path": "dmr.networks[1].options",
+                "kind": "changed",
+                "old": "TS2=31672",
+                "new": "TS2=31672;PASS=[hidden]",
+                "secret": false,
+            }])
+        );
+        assert_eq!(v["restarts"], serde_json::json!(["dmrgateway"]));
+
+        // A mistake on the options line: too long.
+        let text = FULL.replace(
+            "options = \"TS2=31672\"",
+            &format!("options = \"PASS={SECRET};{}\"", "TS2=91;".repeat(50)),
+        );
+        let (status, body) = call(s.app(), preview_req(text)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(!body.contains(SECRET), "{body}");
+        let excerpt = json(&body)["errors"][0]["excerpt"].clone();
+        assert!(
+            excerpt
+                .as_str()
+                .unwrap()
+                .starts_with("options = \"PASS=[hidden];TS2=91;"),
+            "{excerpt}"
+        );
+    }
+
+    /// #134: the passphrase is masked only where it is shown. The rendered
+    /// DMRGateway INI gets the real value, and `GET /api/v1/config` returns
+    /// the file as it is (as it does network passwords, loopback only until
+    /// #10), so the editor can save it back unchanged.
+    #[tokio::test]
+    async fn options_passphrase_is_kept_where_it_is_used() {
+        let t = TempLayout::new("api-options-kept");
+        let options = format!("TS2=31672;PASS={SECRET};");
+        let text = FULL.replace(
+            "options = \"TS2=31672\"",
+            &format!("options = \"{options}\""),
+        );
+        crate::apply::apply(&text, &t.paths, &Recorder::default()).unwrap();
+        let ini = std::fs::read_to_string(t.paths.rendered_dir.join("DMRGateway.ini")).unwrap();
+        assert!(ini.contains(&format!("\nOptions={options}\n")), "{ini}");
+        let app = router(State::new(t.paths.clone(), Arc::new(Recorder::default())));
+        let req = Request::get("/api/v1/config").body(Body::empty()).unwrap();
+        let (status, body) = call(app, req).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, text);
+    }
+
     #[tokio::test]
     async fn a_syntax_error_hides_secrets_in_the_excerpt() {
         let s = Setup::applied("api-syntax");

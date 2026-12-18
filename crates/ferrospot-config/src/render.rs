@@ -548,6 +548,18 @@ mod tests {
         }
     }
 
+    /// Only what is shown is masked (#134): DMRGateway needs the real
+    /// passphrase inside `Options`, byte for byte.
+    #[test]
+    fn options_passphrase_reaches_dmr_gateway_unmasked() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        let options = "TS1=1;PASS=fixture-options-pass;TS2=91;";
+        config.dmr.networks[1].options = Some(options.into());
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        assert!(ini.contains(&format!("\nOptions={options}\n")), "{ini}");
+        assert!(!ini.contains(crate::diagnostic::HIDDEN));
+    }
+
     #[test]
     fn network_id_defaults_to_station_id() {
         let config = crate::load_toml(FULL).unwrap();
