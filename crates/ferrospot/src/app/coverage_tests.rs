@@ -16,6 +16,9 @@ use crate::apply::Services;
 use crate::apply::tests::{EXAMPLE, Recorder, TempLayout};
 use crate::feed::coverage_tests::FakeBroker;
 
+/// The media type the config endpoints require (#73).
+const TOML: &str = "application/toml";
+
 const NOT_UTF8: &[u8] = &[0xff, 0xfe, b'x'];
 
 async fn call(app: Router, req: Request<Body>) -> (StatusCode, Vec<u8>) {
@@ -50,8 +53,12 @@ async fn schema_is_served() {
 async fn non_utf8_bodies_are_rejected() {
     let t = TempLayout::new("utf8");
     for req in [
-        Request::post("/api/v1/config/validate").body(Body::from(NOT_UTF8)),
-        Request::put("/api/v1/config").body(Body::from(NOT_UTF8)),
+        Request::post("/api/v1/config/validate")
+            .header(header::CONTENT_TYPE, TOML)
+            .body(Body::from(NOT_UTF8)),
+        Request::put("/api/v1/config")
+            .header(header::CONTENT_TYPE, TOML)
+            .body(Body::from(NOT_UTF8)),
     ] {
         let (status, body) = call(app_with(&t, Recorder::default()), req.unwrap()).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -64,6 +71,7 @@ async fn non_utf8_bodies_are_rejected() {
 async fn validate_reports_toml_syntax_errors_without_echoing_values() {
     let t = TempLayout::new("syntax");
     let req = Request::post("/api/v1/config/validate")
+        .header(header::CONTENT_TYPE, TOML)
         .body(Body::from(
             "[station]\ncallsign = \"N0CALL\"\npassword = hunter2-secret\n",
         ))
@@ -80,6 +88,7 @@ async fn validate_reports_toml_syntax_errors_without_echoing_values() {
 async fn put_with_a_syntax_error_is_422() {
     let t = TempLayout::new("putsyntax");
     let req = Request::put("/api/v1/config")
+        .header(header::CONTENT_TYPE, TOML)
         .body(Body::from("[station"))
         .unwrap();
     let (status, body) = call(app_with(&t, Recorder::default()), req).await;
@@ -123,6 +132,7 @@ async fn apply_io_failure_is_500() {
     let t = TempLayout::new("putio");
     std::fs::remove_file(&t.paths.mqtt_internal_pass).unwrap();
     let req = Request::put("/api/v1/config")
+        .header(header::CONTENT_TYPE, TOML)
         .body(Body::from(EXAMPLE))
         .unwrap();
     let (status, body) = call(app_with(&t, Recorder::default()), req).await;
@@ -139,13 +149,19 @@ async fn restart_failures_are_reported_with_success() {
         ..Recorder::default()
     };
     let req = Request::put("/api/v1/config")
+        .header(header::CONTENT_TYPE, TOML)
         .body(Body::from(EXAMPLE))
         .unwrap();
     let (status, body) = call(app_with(&t, svc), req).await;
     assert_eq!(status, StatusCode::OK);
     let body = json(&body);
     assert_eq!(body["applied"], true);
-    assert_eq!(body["report"]["restart_errors"][0], "dmrgateway: down");
+    // #73 sanitises restart errors: the detail goes to the log, not the API.
+    assert_eq!(
+        body["report"]["restart_errors"][0],
+        "service restart failed; see server logs"
+    );
+    assert!(!body.to_string().contains("dmrgateway: down"), "{body}");
 }
 
 /// Services whose restart panics, as a bug in a real implementation might.
@@ -163,13 +179,19 @@ async fn a_panicking_apply_is_500_and_the_api_keeps_working() {
     let t = TempLayout::new("putpanic");
     let app = app_with(&t, Panics);
     let req = Request::put("/api/v1/config")
+        .header(header::CONTENT_TYPE, TOML)
         .body(Body::from(EXAMPLE))
         .unwrap();
     let (status, body) = call(app.clone(), req).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(body, b"");
+    // #73 answers a panic with a generic error and no panic message.
+    assert_eq!(
+        json(&body),
+        serde_json::json!({ "applied": false, "error": "internal server error" })
+    );
     // The apply lock was released.
     let req = Request::put("/api/v1/config")
+        .header(header::CONTENT_TYPE, TOML)
         .body(Body::from("[station"))
         .unwrap();
     let (status, _) = call(app, req).await;
