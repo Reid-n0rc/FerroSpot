@@ -52,6 +52,20 @@ const DMR_GATEWAY_PORT: u16 = 62031;
 const YSF_HOST_PORT: u16 = 3200;
 const YSF_GATEWAY_PORT: u16 = 4200;
 
+// `[Log]` levels (upstream numbering: 1 Debug, 2 Message, 3 Info, 4 Warning,
+// 5 Error, 6 Fatal; 0 turns the output off). A line goes to `<name>/log`
+// when its level is at least `MQTTLevel`, and to stdout (the s6 log) when it
+// is at least `DisplayLevel`.
+/// Stdout stays off for every program: status and logs go over MQTT.
+const DISPLAY_LEVEL: u8 = 0;
+/// MMDVM-Host and YSFGateway log no secret at any level (with `Debug=0`),
+/// so their `log` topic keeps everything.
+const MQTT_LEVEL: u8 = 1;
+/// DMRGateway logs each network's whole `Options` string, which can carry a
+/// `PASS=`/`KEY=` passphrase, at Info (3). Publish Warning and up only, so
+/// the passphrase never reaches the broker (NFR-4, decision 26, #137).
+const DMR_GATEWAY_MQTT_LEVEL: u8 = 4;
+
 fn flag(b: bool) -> u8 {
     u8::from(b)
 }
@@ -220,8 +234,8 @@ pub fn dmr_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError
         .set("Debug", 0);
 
     ini.section("Log")
-        .set("DisplayLevel", 0)
-        .set("MQTTLevel", 1);
+        .set("DisplayLevel", DISPLAY_LEVEL)
+        .set("MQTTLevel", DMR_GATEWAY_MQTT_LEVEL);
 
     ini.section("Voice").set("Enabled", 0);
 
@@ -284,8 +298,8 @@ pub fn ysf_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError
         .set("Description", &st.description);
 
     ini.section("Log")
-        .set("DisplayLevel", 0)
-        .set("MQTTLevel", 1);
+        .set("DisplayLevel", DISPLAY_LEVEL)
+        .set("MQTTLevel", MQTT_LEVEL);
 
     ini.section("APRS").set("Enable", 0);
     mqtt_section(&mut ini, "Address", "ysf-gateway", config, rt);
@@ -333,8 +347,8 @@ pub fn mmdvm_host_ini(config: &Config, rt: &Runtime) -> Result<String, IniError>
         .set("Daemon", 0);
 
     ini.section("Log")
-        .set("MQTTLevel", 1)
-        .set("DisplayLevel", 0);
+        .set("MQTTLevel", MQTT_LEVEL)
+        .set("DisplayLevel", DISPLAY_LEVEL);
 
     mqtt_section(&mut ini, "Host", "mmdvm-host", config, rt);
     // Remote commands (`<name>/command`, replies on `<name>/response`) let the
@@ -546,6 +560,81 @@ mod tests {
             );
             assert!(!format!("{f:?}").contains("password"));
         }
+    }
+
+    /// Only what is shown is masked (#134): DMRGateway needs the real
+    /// passphrase inside `Options`, byte for byte.
+    #[test]
+    fn options_passphrase_reaches_dmr_gateway_unmasked() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        let options = "TS1=1;PASS=fixture-options-pass;TS2=91;";
+        config.dmr.networks[1].options = Some(options.into());
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        assert!(ini.contains(&format!("\nOptions={options}\n")), "{ini}");
+        assert!(!ini.contains(crate::diagnostic::HIDDEN));
+    }
+
+    /// Value of `key` in `[section]` of a rendered INI.
+    fn ini_value<'a>(ini: &'a str, section: &str, key: &str) -> Option<&'a str> {
+        let header = format!("[{section}]");
+        ini.lines()
+            .skip_while(|l| *l != header)
+            .skip(1)
+            .take_while(|l| !l.starts_with('['))
+            .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+    }
+
+    /// NFR-4, #137: DMRGateway logs a network's whole `Options` (with any
+    /// `PASS=`/`KEY=`) at Info (3), so its MQTT `log` topic must start above
+    /// Info, and stdout (the s6 log) stays off. A Warning (4) threshold keeps
+    /// login failures, timeouts and other errors on the topic.
+    #[test]
+    fn dmr_gateway_log_starts_above_info() {
+        const INFO: u8 = 3;
+        let mut config = crate::load_toml(FULL).unwrap();
+        config.dmr.networks[0].options = Some("PASS=fixture-options-pass;".into());
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        let level: u8 = ini_value(&ini, "Log", "MQTTLevel")
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(level > INFO, "{ini}");
+        assert_eq!(level, 4, "Warning: keeps login failures and errors");
+        assert_eq!(ini_value(&ini, "Log", "DisplayLevel"), Some("0"));
+    }
+
+    /// No program prints log lines to stdout (which s6 keeps), and the
+    /// packet dumps that would carry the passphrase or options (Debug level)
+    /// stay off. MMDVM-Host and YSFGateway publish every level: neither logs
+    /// a secret.
+    #[test]
+    fn log_levels_and_debug_dumps_pinned() {
+        let config = crate::load_toml(FULL).unwrap();
+        let mut config_opts = config.clone();
+        config_opts.ysf.options = Some("fixture-ysf-options".into());
+        for (name, ini, mqtt) in [
+            ("MMDVM-Host", mmdvm_host_ini(&config, &rt()).unwrap(), "1"),
+            (
+                "YSFGateway",
+                ysf_gateway_ini(&config_opts, &rt()).unwrap(),
+                "1",
+            ),
+            ("DMRGateway", dmr_gateway_ini(&config, &rt()).unwrap(), "4"),
+        ] {
+            assert_eq!(ini_value(&ini, "Log", "MQTTLevel"), Some(mqtt), "{name}");
+            assert_eq!(ini_value(&ini, "Log", "DisplayLevel"), Some("0"), "{name}");
+            assert!(!ini.contains("\nFileLevel="), "{name}");
+            for line in ini.lines().filter(|l| l.starts_with("Debug=")) {
+                assert_eq!(line, "Debug=0", "{name}");
+            }
+        }
+        let dmr = dmr_gateway_ini(&config, &rt()).unwrap();
+        for i in 1..=config.dmr.networks.len() {
+            let section = format!("DMR Network {i}");
+            assert_eq!(ini_value(&dmr, &section, "Debug"), Some("0"), "{section}");
+        }
+        let ysf = ysf_gateway_ini(&config_opts, &rt()).unwrap();
+        assert_eq!(ini_value(&ysf, "Network", "Debug"), Some("0"));
     }
 
     #[test]

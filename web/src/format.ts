@@ -1,5 +1,5 @@
 // Display formatting for the live feed. Pure functions, unit-tested.
-import type { Call } from './feed.ts'
+import type { Call, Snapshot } from './feed.ts'
 
 function parse(iso: string): number | undefined {
   const t = Date.parse(iso)
@@ -30,8 +30,9 @@ export function age(iso: string, now: number): string {
   return `${Math.floor(s / 86400)} d ago`
 }
 
-/** `4.2 s`, `1:05`. */
+/** `4.2 s`, `1:05`; `—` for a negative or non-finite time. */
 export function seconds(s: number): string {
+  if (!Number.isFinite(s) || s < 0) return '—'
   if (s < 60) return `${s.toFixed(1)} s`
   const m = Math.floor(s / 60)
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -63,11 +64,54 @@ export const callLoss = (c: Call) => (c.loss_pct === undefined ? '—' : `${c.lo
 
 export const callBer = (c: Call) => (c.ber_pct === undefined ? '—' : `${c.ber_pct.toFixed(1)} %`)
 
-/** End states other than a clean end, as shown to the user. */
-const END_NOTE: Record<string, string> = {
-  lost: 'Lost',
-  timeout: 'Timed out',
-  rejected: 'Rejected',
-  superseded: 'Superseded',
+/** End states other than a clean end, as shown to the user. A `Map`, so a
+ * state such as `constructor` finds nothing instead of an inherited member. */
+const END_NOTE = new Map([
+  ['lost', 'Lost'],
+  ['timeout', 'Timed out'],
+  ['rejected', 'Rejected'],
+  ['superseded', 'Superseded'],
+])
+export const callNote = (c: Call): string | undefined => END_NOTE.get(c.state)
+
+/** A React key per call. Two calls can match on every field shown (same
+ * second, mode, slot and caller), so repeats get a counter. */
+export function callKeys(calls: readonly Call[]): string[] {
+  const seen = new Map<string, number>()
+  return calls.map((c) => {
+    const base = `${c.started}|${c.mode}|${c.slot ?? 0}|${c.from}`
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    return n === 0 ? base : `${base}|${n}`
+  })
 }
-export const callNote = (c: Call): string | undefined => END_NOTE[c.state]
+
+/** Services the image always runs, in display order, with their names. */
+export const SERVICES: [string, string][] = [
+  ['mmdvm-host', 'MMDVM-Host'],
+  ['dmr-gateway', 'DMRGateway'],
+  ['ysf-gateway', 'YSFGateway'],
+]
+
+/** Services beyond the known ones that are listed; the rest are counted. */
+export const MAX_EXTRA_SERVICES = 8
+
+type ServiceEntry = [id: string, name: string, last: string | undefined]
+
+/** Known services first, then up to `MAX_EXTRA_SERVICES` others by name, and
+ * how many more were left out. */
+export function serviceList(snapshot: Pick<Snapshot, 'services'> | undefined): {
+  rows: ServiceEntry[]
+  hidden: number
+} {
+  const seen = new Map(Object.entries(snapshot?.services ?? {}))
+  const known = SERVICES.map(([id, name]): ServiceEntry => [id, name, seen.get(id)])
+  const extra = [...seen.keys()].filter((id) => !SERVICES.some(([k]) => k === id)).sort()
+  return {
+    rows: [
+      ...known,
+      ...extra.slice(0, MAX_EXTRA_SERVICES).map((id): ServiceEntry => [id, id, seen.get(id)]),
+    ],
+    hidden: Math.max(0, extra.length - MAX_EXTRA_SERVICES),
+  }
+}

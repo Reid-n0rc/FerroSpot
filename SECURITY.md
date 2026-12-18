@@ -9,6 +9,21 @@ to a network.
 Please report vulnerabilities privately via GitHub's "Report a vulnerability"
 (Security → Advisories) on this repository rather than in a public issue.
 
+## Listening beyond loopback
+
+Setting `FSP_LISTEN` to an address other than loopback doesn't stop the
+server: it starts and logs a warning. Two checks guard the API from web pages
+in a browser, but neither is access control:
+
+- a `Host` allowlist against DNS rebinding: loopback names, the listen address
+  and the names in `FSP_ALLOWED_HOSTS`;
+- `Origin` and `Sec-Fetch-Site` checks that refuse cross-site requests to
+  `/api/*`.
+
+Anyone who can reach the port can still read the config, passwords included,
+and change it. Keep FerroSpot on loopback, or put it behind a proxy that
+authenticates, until it has a login (#10).
+
 ## Design rules
 
 - The container runs as a non-root user under a rootless engine; no

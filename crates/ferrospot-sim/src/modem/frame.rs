@@ -162,4 +162,20 @@ mod tests {
         d.push(&[START, 3, 0x01]);
         assert_eq!(d.next_frame(), Some(Frame::new(0x01, [])));
     }
+
+    /// Every possible pair of length bytes: the length arithmetic must never
+    /// overflow or slice out of range (tests build with overflow checks).
+    #[test]
+    fn any_length_bytes_decode_or_wait() {
+        for first in 0..=u8::MAX {
+            for second in 0..=u8::MAX {
+                let mut d = Decoder::default();
+                d.push(&[START, first, second]);
+                d.push(&[0; MAX_FRAME]);
+                while let Some(frame) = d.next_frame() {
+                    assert!(frame.payload.len() <= MAX_PAYLOAD);
+                }
+            }
+        }
+    }
 }

@@ -17,6 +17,12 @@ body:
       description: Compare concrete options (numbered 1, 2, 3...) and indicate a recommendation if you have one.
     validations:
       required: true
+  - type: input
+    id: attribution
+    attributes:
+      label: Agent and model (if filed by an agent)
+      description: Include the agent harness name and model used, or leave blank / write "human".
+      placeholder: "Antigravity — Gemini 4 Neon (High)"
   - type: textarea
     id: acceptance
     attributes:

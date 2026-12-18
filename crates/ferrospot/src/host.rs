@@ -3,17 +3,20 @@
 //! A page on an attacker's domain can re-point that domain at `127.0.0.1`;
 //! the victim's browser then treats the API as same-origin and could read
 //! `GET /api/v1/config` (which includes passwords) or apply a new config. The
-//! browser still sends the attacker's hostname in `Host`, so rejecting
-//! unknown hosts closes the hole. Kept after authentication exists, as cheap
-//! defence in depth.
+//! browser still sends the attacker's hostname in `Host` (or HTTP/2
+//! `:authority`), so rejecting unknown hosts closes the hole. Kept after
+//! authentication exists, as cheap defence in depth.
 //!
 //! Allowed by default: `127.0.0.1`, `localhost` and `[::1]` on the listen
-//! port, plus the listen address itself when it is a specific IP. More names
-//! come from `FSP_ALLOWED_HOSTS` (comma-separated; an entry without a port
-//! matches any port, e.g. a reverse-proxy hostname). `*` disables the check.
+//! port (with omitted port also matching listen port 80), plus the listen
+//! address itself when it is a specific IP. More names come from
+//! `FSP_ALLOWED_HOSTS` (comma-separated; an entry without a port matches any
+//! port, e.g. a reverse-proxy hostname). `*` disables the allowlist check.
+//! Duplicate `Host` headers and a `Host` that differs from the URI
+//! `:authority` are rejected with `400 Bad Request`.
 //! Requests without a `Host` header pass: browsers always send one.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -21,6 +24,16 @@ use axum::http::{StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
+
+/// The host a request was sent to, set by [`check`] as a request extension so
+/// that later middleware doesn't parse the headers again. Absent when the
+/// request named no host, or (with `*`) one that can't be parsed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Authority {
+    /// Lowercase host name, or an IP address (IPv6 in brackets).
+    pub host: String,
+    pub port: Option<u16>,
+}
 
 /// Hosts the server answers to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,9 +85,14 @@ impl Allowlist {
         let Some((host, port)) = split_host(host_header) else {
             return false;
         };
-        self.entries
-            .iter()
-            .any(|(h, p)| *h == host && (p.is_none() || *p == port))
+        self.entries.iter().any(|(h, p)| {
+            *h == host
+                && match (*p, port) {
+                    (None, _) | (Some(80), None) => true,
+                    (Some(expected), Some(actual)) => expected == actual,
+                    (Some(_), None) => false,
+                }
+        })
     }
 }
 
@@ -85,43 +103,115 @@ fn format_ip(ip: IpAddr) -> String {
     }
 }
 
-/// Split `host[:port]` / `[v6][:port]`, lowercasing the host. `None` if malformed.
-fn split_host(value: &str) -> Option<(String, Option<u16>)> {
+fn parse_port(p: &str) -> Option<u16> {
+    (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| p.parse().ok())
+        .flatten()
+}
+
+/// Split `host[:port]` / `[v6][:port]`, lowercasing the host and canonicalising
+/// bracketed IPv6 addresses. `None` if malformed.
+pub(crate) fn split_host(value: &str) -> Option<(String, Option<u16>)> {
     let value = value.trim().to_ascii_lowercase();
     if value.is_empty() || value.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return None;
     }
-    let (host, port) = if value.starts_with('[') {
+    if value.starts_with('[') {
         let end = value.find(']')?;
-        let (host, rest) = value.split_at(end + 1);
-        match rest.strip_prefix(':') {
-            Some(p) => (host.to_owned(), Some(p.parse().ok()?)),
-            None if rest.is_empty() => (host.to_owned(), None),
+        let addr: Ipv6Addr = value[1..end].parse().ok()?;
+        let rest = &value[end + 1..];
+        let port = match rest.strip_prefix(':') {
+            Some(p) => Some(parse_port(p)?),
+            None if rest.is_empty() => None,
             None => return None,
-        }
+        };
+        Some((format!("[{addr}]"), port))
     } else {
-        match value.rsplit_once(':') {
-            Some((h, p)) => (h.to_owned(), Some(p.parse().ok()?)),
-            None => (value.clone(), None),
-        }
-    };
-    (!host.is_empty() && !host.contains(['/', '@'])).then_some((host, port))
+        let (host, port) = match value.split_once(':') {
+            Some((h, p)) => (h, Some(parse_port(p)?)),
+            None => (value.as_str(), None),
+        };
+        (!host.is_empty() && !host.contains(['/', '@', ':', '[', ']']))
+            .then(|| (host.to_owned(), port))
+    }
 }
 
-/// Middleware: reject requests whose `Host` isn't allowlisted.
-pub async fn check(State(allow): State<Arc<Allowlist>>, req: Request, next: Next) -> Response {
-    if let Some(value) = req.headers().get(header::HOST) {
-        let ok = value.to_str().is_ok_and(|h| allow.allows(h));
-        if !ok {
-            tracing::warn!(host = ?value, path = %req.uri().path(), "rejected request with unexpected Host header");
+/// Middleware: reject requests with a duplicate, malformed, mismatched or
+/// non-allowlisted `Host` / `:authority`, and pass the accepted one on as
+/// [`Authority`].
+pub async fn check(State(allow): State<Arc<Allowlist>>, mut req: Request, next: Next) -> Response {
+    let mut host_headers = req.headers().get_all(header::HOST).iter();
+    let host_header = host_headers.next();
+    if host_headers.next().is_some() {
+        tracing::warn!(
+            path = %req.uri().path(),
+            "rejected request with duplicate Host headers"
+        );
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(json!({ "error": "duplicate Host header" })),
+        )
+            .into_response();
+    }
+
+    let host_str = if let Some(v) = host_header {
+        let Ok(s) = v.to_str() else {
+            tracing::warn!(
+                path = %req.uri().path(),
+                "rejected request with invalid Host header"
+            );
             return (
-                StatusCode::FORBIDDEN,
-                axum::Json(json!({
-                    "error": "unexpected Host header; add it to FSP_ALLOWED_HOSTS if this is intended"
-                })),
+                StatusCode::BAD_REQUEST,
+                axum::Json(json!({ "error": "invalid Host header" })),
             )
                 .into_response();
-        }
+        };
+        Some(s)
+    } else {
+        None
+    };
+
+    let uri_authority = req
+        .uri()
+        .authority()
+        .map(axum::http::uri::Authority::as_str);
+
+    if let (Some(h), Some(a)) = (host_str, uri_authority)
+        && !h.eq_ignore_ascii_case(a)
+    {
+        tracing::warn!(
+            host = h,
+            authority = a,
+            path = %req.uri().path(),
+            "rejected request with mismatched Host header and URI authority"
+        );
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(json!({ "error": "Host header does not match request authority" })),
+        )
+            .into_response();
+    }
+
+    let authority = host_str.or(uri_authority);
+    if let Some(effective) = authority
+        && !allow.allows(effective)
+    {
+        tracing::warn!(
+            host = effective,
+            path = %req.uri().path(),
+            "rejected request with unexpected Host header"
+        );
+        return (
+            StatusCode::FORBIDDEN,
+            axum::Json(json!({
+                "error": "unexpected Host header; add it to FSP_ALLOWED_HOSTS if this is intended"
+            })),
+        )
+            .into_response();
+    }
+
+    if let Some((host, port)) = authority.and_then(split_host) {
+        req.extensions_mut().insert(Authority { host, port });
     }
     next.run(req).await
 }
@@ -131,6 +221,7 @@ mod tests {
     use super::*;
     use axum::Router;
     use axum::body::Body;
+    use axum::http::Version;
     use axum::routing::get;
     use tower::ServiceExt as _;
 
@@ -157,9 +248,33 @@ mod tests {
             "",
             "localhost:8080/x",
             "user@localhost:8080",
+            "localhost:+8080",
+            "[::1]:+8080",
+            "::1",
+            "2001:db8::1",
+            "[not-ipv6]:8080",
+            "[127.0.0.1]:8080",
+            "[]",
         ] {
             assert!(!a.allows(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn port_80_allows_omitted_port() {
+        let a = Allowlist::new(listen("127.0.0.1:80"), "");
+        for ok in [
+            "127.0.0.1",
+            "127.0.0.1:80",
+            "localhost",
+            "localhost:80",
+            "[::1]",
+            "[::1]:80",
+        ] {
+            assert!(a.allows(ok), "{ok}");
+        }
+        assert!(!a.allows("localhost:8080"));
+        assert!(!a.allows("evil.example"));
     }
 
     #[test]
@@ -175,7 +290,7 @@ mod tests {
     fn extra_entries_with_and_without_port() {
         let a = Allowlist::new(
             listen("127.0.0.1:8080"),
-            " FerroSpot.nas.example , 10.0.0.5:9000,[fd00::1]:8080, bad entry ",
+            " FerroSpot.nas.example , 10.0.0.5:9000,[fd00::1]:8080, bad entry , 2001:db8::1, [not-ipv6]:8080, host:+8080 ",
         );
         assert!(a.allows("ferrospot.nas.example"));
         assert!(a.allows("ferrospot.nas.example:443"));
@@ -183,6 +298,10 @@ mod tests {
         assert!(!a.allows("10.0.0.5:9001"));
         assert!(a.allows("[fd00::1]:8080"));
         assert!(!a.allows("bad"));
+        assert!(!a.allows("2001:db8::1"));
+        assert!(!a.allows("[2001:db8::1]"));
+        assert!(!a.allows("[not-ipv6]:8080"));
+        assert!(!a.allows("host:8080"));
     }
 
     #[test]
@@ -192,28 +311,116 @@ mod tests {
         assert!(a.allows("anything.example"));
     }
 
-    async fn status_for(host: Option<&str>) -> StatusCode {
-        let allow = Arc::new(Allowlist::new(listen("127.0.0.1:8080"), ""));
-        let app = Router::new()
+    fn app_with(extra: &str) -> Router {
+        let allow = Arc::new(Allowlist::new(listen("127.0.0.1:8080"), extra));
+        Router::new()
             .route("/api/v1/health", get(|| async { "ok" }))
-            .layer(axum::middleware::from_fn_with_state(allow, check));
-        let mut req = Request::get("/api/v1/health");
-        if let Some(h) = host {
-            req = req.header(header::HOST, h);
-        }
-        app.oneshot(req.body(Body::empty()).unwrap())
-            .await
-            .unwrap()
-            .status()
+            .layer(axum::middleware::from_fn_with_state(allow, check))
+    }
+
+    async fn status_for(req: Request) -> StatusCode {
+        app_with("").oneshot(req).await.unwrap().status()
     }
 
     #[tokio::test]
     async fn middleware_rejects_foreign_host() {
+        let foreign = Request::get("/api/v1/health")
+            .header(header::HOST, "evil.example:8080")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(status_for(foreign).await, StatusCode::FORBIDDEN);
+
+        let local = Request::get("/api/v1/health")
+            .header(header::HOST, "127.0.0.1:8080")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(status_for(local).await, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn middleware_passes_requests_without_a_host() {
+        for version in [Version::HTTP_10, Version::HTTP_11] {
+            let req = Request::get("/api/v1/health")
+                .version(version)
+                .body(Body::empty())
+                .unwrap();
+            assert_eq!(status_for(req).await, StatusCode::OK, "{version:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn middleware_passes_on_the_parsed_authority() {
+        async fn seen(extra: &str, uri: &str, host: Option<&str>) -> Option<Authority> {
+            let allow = Arc::new(Allowlist::new(listen("127.0.0.1:8080"), extra));
+            let (tx, rx) = std::sync::mpsc::channel();
+            let app = Router::new()
+                .fallback(move |req: Request| async move {
+                    tx.send(req.extensions().get::<Authority>().cloned())
+                        .unwrap();
+                })
+                .layer(axum::middleware::from_fn_with_state(allow, check));
+            let mut req = Request::get(uri);
+            if let Some(host) = host {
+                req = req.header(header::HOST, host);
+            }
+            let res = app.oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            rx.try_recv().unwrap()
+        }
+        let local = Authority {
+            host: "localhost".into(),
+            port: Some(8080),
+        };
         assert_eq!(
-            status_for(Some("evil.example:8080")).await,
-            StatusCode::FORBIDDEN
+            seen("", "/", Some("LOCALHOST:8080")).await,
+            Some(local.clone())
         );
-        assert_eq!(status_for(Some("127.0.0.1:8080")).await, StatusCode::OK);
-        assert_eq!(status_for(None).await, StatusCode::OK);
+        assert_eq!(seen("", "http://localhost:8080/", None).await, Some(local));
+        assert_eq!(seen("", "/", None).await, None);
+        // `*` lets a malformed host through, but never as a parsed authority.
+        assert_eq!(seen("*", "/", Some("a b")).await, None);
+    }
+
+    #[tokio::test]
+    async fn middleware_rejects_duplicate_host_headers() {
+        let dup = Request::get("/api/v1/health")
+            .header(header::HOST, "127.0.0.1:8080")
+            .header(header::HOST, "evil.example:8080")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(status_for(dup).await, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn middleware_validates_uri_authority_and_checks_consistency() {
+        // HTTP/2 style: authority in URI, no Host header.
+        let h2_ok = Request::get("http://127.0.0.1:8080/api/v1/health")
+            .version(Version::HTTP_2)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(status_for(h2_ok).await, StatusCode::OK);
+
+        let h2_foreign = Request::get("http://evil.example:8080/api/v1/health")
+            .version(Version::HTTP_2)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(status_for(h2_foreign).await, StatusCode::FORBIDDEN);
+
+        // Both Host and URI authority present and matching (case-insensitive).
+        let both_match = Request::get("http://localhost:8080/api/v1/health")
+            .header(header::HOST, "LOCALHOST:8080")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(status_for(both_match).await, StatusCode::OK);
+
+        // Both present and disagreeing -> 400.
+        let mismatch = Request::get("http://evil.example:8080/api/v1/health")
+            .header(header::HOST, "127.0.0.1:8080")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(status_for(mismatch).await, StatusCode::BAD_REQUEST);
     }
 }
+
+#[cfg(test)]
+mod coverage_tests;

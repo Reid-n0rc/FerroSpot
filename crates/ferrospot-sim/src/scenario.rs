@@ -4,6 +4,10 @@
 //! Message shapes follow the pinned upstream sources and their `schema.json`
 //! files (checked by the conformance test). Callsigns and IDs are the usual
 //! placeholders (`N0CALL`, `1234567`), never real stations.
+//!
+//! A [`Variant`] adds faults to the traffic so the dashboard can show them
+//! without hardware: a DMR network refusing the password, or a modem that
+//! reports overflows and stops answering for a while.
 
 use serde_json::{Value, json};
 
@@ -30,6 +34,27 @@ const STATIONS: &[(&str, u32)] = &[
 ];
 const TALKGROUPS: &[u32] = &[91, 93, 3100, 3120, 31_665, 9];
 const YSF_REFLECTORS: &[&str] = &["FCS00290", "FCS00120", "AMERICALNK"];
+
+/// What can go wrong in a scenario.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Variant {
+    /// Everything works.
+    Normal,
+    /// The DMR network refuses the login (wrong password): `DMRGateway`
+    /// reports `failed` with reason `auth` and retries; no DMR network calls.
+    NetworkAuthFailure,
+    /// Every few minutes the modem reports overflows, then stops answering
+    /// for 20 s (`Modem` `open` false, then true again).
+    ModemFault,
+}
+
+/// Seconds between `DMRGateway`'s failed login reports.
+const LOGIN_RETRY_S: f64 = 60.0;
+/// Seconds from one modem fault to the next, and to the first.
+const MODEM_FAULT_EVERY_S: f64 = 180.0;
+const MODEM_FIRST_FAULT_S: f64 = 30.0;
+/// How long the modem stays silent in a fault.
+const MODEM_DOWN_S: f64 = 20.0;
 
 /// The simulated modem, as in MMDVM-Host's `Modem` message and its reply to
 /// the `modem` remote command.
@@ -86,18 +111,70 @@ pub struct Scenario {
     started: bool,
     /// Reflector `YSFGateway` is linked to; network YSF calls come from it.
     ysf_link: &'static str,
+    variant: Variant,
+    /// When the next fault (failed login report, modem fault) is due.
+    next_fault: f64,
 }
 
 impl Scenario {
     #[must_use]
     pub fn new(seed: u64) -> Self {
+        Self::with_variant(seed, Variant::Normal)
+    }
+
+    /// A scenario with faults. [`Variant::Normal`] is the same traffic as
+    /// [`Scenario::new`].
+    #[must_use]
+    pub fn with_variant(seed: u64, variant: Variant) -> Self {
         Self {
             rng: Rng(seed),
             t: 0.0,
             pending: std::collections::VecDeque::new(),
             started: false,
             ysf_link: YSF_REFLECTORS[0],
+            variant,
+            next_fault: match variant {
+                Variant::ModemFault => MODEM_FIRST_FAULT_S,
+                _ => LOGIN_RETRY_S,
+            },
         }
+    }
+
+    /// `DMRGateway`'s report of a login the master refused for the password.
+    fn login_failed(&mut self, t: f64) {
+        self.push(
+            t,
+            DMRGW,
+            json!({"status": {"timestamp": TS, "message": format!("Failed login into DMR Network: {DMR_NETWORK}")}}),
+        );
+        self.push(
+            t + 0.01,
+            DMRGW,
+            json!({"link": {"timestamp": TS, "action": "failed", "reason": "auth", "network": DMR_NETWORK}}),
+        );
+    }
+
+    /// Overflows, then a modem that stops answering and comes back.
+    fn modem_fault(&mut self) {
+        let t = self.t;
+        self.push(
+            t,
+            MMDVM,
+            json!({"Modem": {"timestamp": TS, "open": true,
+                "overflows": {"adc": 4, "dac": 0, "rx": 2, "tx": 0}, "polls": 40}}),
+        );
+        self.push(
+            t + 1.0,
+            MMDVM,
+            json!({"Modem": {"timestamp": TS, "open": false}}),
+        );
+        self.push(
+            t + 1.0 + MODEM_DOWN_S,
+            MMDVM,
+            json!({"Modem": {"timestamp": TS, "open": true}}),
+        );
+        self.t = t + 2.0 + MODEM_DOWN_S;
+        self.next_fault = t + MODEM_FAULT_EVERY_S;
     }
 
     fn push(&mut self, t: f64, topic: &str, payload: Value) {
@@ -117,7 +194,7 @@ impl Scenario {
             MMDVM,
             json!({"MMDVM": {"timestamp": TS, "mode": "idle"}}),
         );
-        for (t, body) in [
+        let mut dmrgw = vec![
             (
                 0.2,
                 json!({"status": {"timestamp": TS, "message": "DMRGateway is starting"}}),
@@ -126,16 +203,24 @@ impl Scenario {
                 0.3,
                 json!({"status": {"timestamp": TS, "message": format!("Opening DMR Network: {DMR_NETWORK}")}}),
             ),
-            (
-                0.4,
-                json!({"link": {"timestamp": TS, "action": "linking", "network": DMR_NETWORK}}),
-            ),
-            (
-                1.2,
-                json!({"status": {"timestamp": TS, "message": format!("Logged into DMR Network: {DMR_NETWORK}")}}),
-            ),
-        ] {
+        ];
+        if self.variant != Variant::NetworkAuthFailure {
+            dmrgw.extend([
+                (
+                    0.4,
+                    json!({"link": {"timestamp": TS, "action": "linking", "network": DMR_NETWORK}}),
+                ),
+                (
+                    1.2,
+                    json!({"status": {"timestamp": TS, "message": format!("Logged into DMR Network: {DMR_NETWORK}")}}),
+                ),
+            ]);
+        }
+        for (t, body) in dmrgw {
             self.push(t, DMRGW, body);
+        }
+        if self.variant == Variant::NetworkAuthFailure {
+            self.login_failed(1.2);
         }
         let refl = *self.rng.pick(YSF_REFLECTORS);
         self.ysf_link = refl;
@@ -153,8 +238,25 @@ impl Scenario {
         self.t = 2.0;
     }
 
+    /// Queue the variant's fault before the next call, when one is due.
+    fn fault_due(&mut self) {
+        if self.t < self.next_fault {
+            return;
+        }
+        match self.variant {
+            Variant::Normal => {}
+            Variant::NetworkAuthFailure => {
+                self.login_failed(self.t);
+                self.t += 0.1;
+                self.next_fault = self.t + LOGIN_RETRY_S;
+            }
+            Variant::ModemFault => self.modem_fault(),
+        }
+    }
+
     /// Queue one call (and the idle gap after it).
     fn call(&mut self) {
+        self.fault_due();
         let start = self.t;
         let rf = self.rng.chance(0.4);
         let source = if rf { "rf" } else { "network" };
@@ -170,7 +272,8 @@ impl Scenario {
         #[allow(clippy::cast_possible_truncation)]
         let rssi_ave = self.rng.range(-95.0, -45.0).round() as i64;
 
-        let dmr = self.rng.chance(0.65);
+        // Without a DMR network login, network calls can only be YSF.
+        let dmr = self.rng.chance(0.65) && (rf || self.variant != Variant::NetworkAuthFailure);
         let mode = if dmr { "DMR" } else { "YSF" };
         self.push(
             start,
@@ -270,12 +373,29 @@ impl Iterator for Scenario {
 /// The records of the first `seconds` of a scenario.
 #[must_use]
 pub fn generate(seed: u64, seconds: f64) -> Vec<Record> {
-    Scenario::new(seed).take_while(|r| r.t <= seconds).collect()
+    generate_variant(seed, Variant::Normal, seconds)
+}
+
+/// The records of the first `seconds` of a scenario with faults.
+#[must_use]
+pub fn generate_variant(seed: u64, variant: Variant, seconds: f64) -> Vec<Record> {
+    Scenario::with_variant(seed, variant)
+        .take_while(|r| r.t <= seconds)
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_is_the_normal_variant() {
+        let a: Vec<Record> = Scenario::new(5).take(200).collect();
+        let b: Vec<Record> = Scenario::with_variant(5, Variant::Normal)
+            .take(200)
+            .collect();
+        assert_eq!(a, b);
+    }
 
     #[test]
     fn deterministic_and_ordered() {
@@ -327,6 +447,96 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn payloads(variant: Variant, seconds: f64) -> Vec<(f64, String, Value)> {
+        generate_variant(3, variant, seconds)
+            .into_iter()
+            .map(|r| {
+                let Event::Mqtt { topic, payload } = r.event;
+                (r.t, topic, payload)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn normal_variant_is_the_default_traffic() {
+        assert_eq!(
+            generate(5, 600.0),
+            generate_variant(5, Variant::Normal, 600.0)
+        );
+    }
+
+    #[test]
+    fn network_auth_failure_never_logs_in_and_retries() {
+        let recs = payloads(Variant::NetworkAuthFailure, 3600.0);
+        assert!(recs.windows(2).all(|w| w[0].0 <= w[1].0), "time order");
+        let links: Vec<&Value> = recs
+            .iter()
+            .filter(|(_, topic, _)| topic == DMRGW)
+            .filter_map(|(_, _, p)| p.get("link"))
+            .collect();
+        assert!(
+            links.len() >= 50,
+            "a failed login about every minute ({})",
+            links.len()
+        );
+        for l in &links {
+            assert_eq!(l["action"], "failed");
+            assert_eq!(l["reason"], "auth");
+            assert_eq!(l["network"], DMR_NETWORK);
+        }
+        let first = recs
+            .iter()
+            .find(|(_, _, p)| p.get("link").is_some_and(|l| l.get("network").is_some()));
+        assert!(first.is_some_and(|(t, _, _)| *t <= 2.0), "fails at startup");
+        assert!(
+            !recs.iter().any(|(_, _, p)| p
+                .get("status")
+                .is_some_and(|s| s["message"].as_str().unwrap().starts_with("Logged into"))),
+            "never logged in"
+        );
+        let dmr_network_calls = recs
+            .iter()
+            .filter(|(_, _, p)| p.get("DMR").is_some_and(|d| d["source"] == "network"))
+            .count();
+        assert_eq!(dmr_network_calls, 0);
+        let dmr_rf_calls = recs
+            .iter()
+            .filter(|(_, _, p)| p.get("DMR").is_some_and(|d| d["source"] == "rf"))
+            .count();
+        assert!(dmr_rf_calls > 0, "RF DMR still works");
+    }
+
+    #[test]
+    fn modem_fault_overflows_then_drops_and_recovers() {
+        let recs = payloads(Variant::ModemFault, 3600.0);
+        assert!(recs.windows(2).all(|w| w[0].0 <= w[1].0), "time order");
+        let modem: Vec<(f64, &Value)> = recs
+            .iter()
+            .filter_map(|(t, _, p)| p.get("Modem").map(|m| (*t, m)))
+            .collect();
+        // Startup report, then per fault: overflows, closed, open.
+        assert_eq!(modem[0].1["description"], "MMDVM_HS_Hat (simulated)");
+        let faults = &modem[1..];
+        assert!(
+            faults.len() >= 3 * 15,
+            "a fault every 3 minutes ({})",
+            faults.len()
+        );
+        for f in faults.chunks(3) {
+            assert!(f[0].1["overflows"]["adc"].as_u64().unwrap() > 0);
+            assert_eq!(f[1].1["open"], false);
+            assert_eq!(f[2].1["open"], true);
+            assert!((f[2].0 - f[1].0 - MODEM_DOWN_S).abs() < 1e-6);
+            // MMDVM-Host publishes nothing while it waits for the modem.
+            let silent = recs
+                .iter()
+                .filter(|(t, topic, _)| topic == MMDVM && *t > f[1].0 && *t < f[2].0)
+                .count();
+            assert_eq!(silent, 0);
+        }
+        assert!(faults[0].0 >= MODEM_FIRST_FAULT_S);
     }
 
     #[test]

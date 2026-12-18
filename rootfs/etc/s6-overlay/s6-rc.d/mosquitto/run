@@ -71,10 +71,11 @@ if [ ! -s "$secret" ]; then
 fi
 
 # The password file holds hashes, so it must not reach the disk (decision 16).
-case $(stat -f -c %T /run/ferrospot 2>/dev/null || true) in
+# render-config put the run directory in memory: a tmpfs, else /dev/shm.
+case $(stat -f -c %T /run/ferrospot/. 2>/dev/null || true) in
 tmpfs | ramfs) ;;
 *)
-	echo "mosquitto: disabled, /run/ferrospot is not in memory: run the container with --tmpfs /run/ferrospot:mode=1777" >&2
+	echo "mosquitto: disabled: the run directory is not in memory (no tmpfs on /run and no in-memory /dev/shm), so the broker's password hashes would reach the disk" >&2
 	exec sleep infinity
 	;;
 esac

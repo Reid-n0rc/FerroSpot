@@ -39,6 +39,12 @@ body:
       label: Expected files / areas
       description: Helps contributors and agents avoid overlapping edits.
       placeholder: "crates/ferrospot/src/..., web/src/..., docs/architecture.md"
+  - type: input
+    id: attribution
+    attributes:
+      label: Agent and model (if filed by an agent)
+      description: Include the agent harness name and model used, or leave blank / write "human".
+      placeholder: "Antigravity — Gemini 4 Neon (High)"
   - type: textarea
     id: acceptance
     attributes:

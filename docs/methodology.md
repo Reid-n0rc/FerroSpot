@@ -54,6 +54,7 @@ loop:
    ### Claim
    - **Operator:** @github-handle
    - **Agent:** <agent / harness name, or "human">
+   - **Model:** <model name, or "N/A">
    - **Branch:** `<owner>:<branch-name>`
    - **Plan:** <2–4 bullets describing the approach>
    - **Expected files:** <paths or areas likely touched>
@@ -119,7 +120,9 @@ loop:
 - Web (`web/`): `npm run lint`, `npm run typecheck`, `npm test`.
 - `gitleaks dir .` is clean.
 - CI repeats all of this plus cargo-deny, npm audit, actionlint, hadolint,
-  shellcheck and an image build with `scripts/smoke-test.sh`. `CI OK` must pass.
+  shellcheck, `scripts/shell-tests.sh`, the coverage floors and diff coverage
+  ([below](#coverage)) and an image build with `scripts/smoke-test.sh`.
+  `CI OK` must pass.
 
 ## Testing strategy
 
@@ -129,9 +132,128 @@ loop:
 | Golden files | Rendered INI compared to checked-in files; regenerate with `UPDATE_GOLDEN=1 cargo test` and review the diff | `crates/ferrospot-config` |
 | API | Route behaviour (status codes, error shapes) | `crates/ferrospot` |
 | UI | Component tests (vitest + Testing Library) | `web/src` |
+| Shell | Container helpers, the mosquitto run script, `upstream-refs.sh`, and `screenshots.sh` argument and engine handling, run in a sandbox with stubbed commands | `scripts/shell-tests.sh` |
 | Image | Starts, API answers, UI served, services run as non-root, clean stop | `scripts/smoke-test.sh` |
+| Resources | Memory, idle CPU, SD-card writes, a load phase, image and bundle size, headless image (NFR-1) | `scripts/resource-check.sh`, `scripts/size-check.sh`, `scripts/headless-check.sh`; tests in `scripts/resource-tests.sh` |
 | Simulation | MQTT replay, fake modem, audio; real-hardware captures as fixtures *(planned, decision 8)* | — |
 | Hardware | Manual runs on the target board; results recorded in the issue. Untested hardware is labelled "untested". | — |
+
+## Resource budgets and the headless image
+
+FerroSpot must run smoothly on its floor board, a Raspberry Pi Zero 2 W
+(512 MiB RAM shared with the OS, four Cortex-A53 cores at 1 GHz, an SD card),
+and so on anything bigger, such as a Pi 3B+ ([NFR-1](requirements.md)). The
+budgets are in [`resource-budgets.toml`](resource-budgets.toml) (decision 22);
+CI enforces them, and numbers from Docker Desktop are informational only. The
+CPU proxy is provisional until #7 measures a real Zero 2 W. The `Resources` workflow
+(`.github/workflows/resources.yml`) checks them on every PR that touches the
+image.
+
+> **Measured in CI, untested on a Pi** (NFR-10). The numbers come from
+> GitHub's native arm64 runners or a workstation. Memory there is close to a
+> Pi's; CPU is not (see below). The hardware tests (#7) repeat the
+> measurement on a real Zero 2 W and a 3B+.
+
+Run it locally on a built image (an arm64 machine, such as an Apple silicon
+Mac with Docker Desktop, gives meaningful memory numbers):
+
+```sh
+docker build -t ferrospot:res .
+scripts/headless-check.sh image ferrospot:res
+scripts/resource-check.sh ferrospot:res
+SOAK=1 SOAK_SECONDS=1800 scripts/resource-check.sh ferrospot:res   # leak check
+scripts/size-check.sh image ferrospot:res arm64 >sizes.toml
+scripts/size-check.sh compare sizes.toml
+scripts/resource-tests.sh   # tests for the checks themselves, no container
+```
+
+`resource-check.sh` runs the image hardened like `compose.example.yaml`, with
+the simulator (null modem, simulated DMR and YSF traffic) and the board's
+limits from the budget file (`--memory 256m`, no swap, `--cpus 1`,
+`--pids-limit 256`). HTTP clients run in a separate `curl` container so they
+aren't measured. It prints a table and fails naming each budget exceeded.
+
+| Measure | What it means |
+|---|---|
+| Memory, steady | Highest cgroup `memory.current` of the whole container while traffic runs. It includes page cache the kernel can reclaim, so it errs high. |
+| Memory, peak | cgroup `memory.peak` over the whole run, including the load phase. Must stay below the limit with room to spare, or the kernel kills a service. |
+| ferrospot RSS | `VmRSS` of the `ferrospot` process, highest sample. |
+| Idle CPU | CPU time of the whole container over 60 s with the simulator stopped. A CI core is roughly 4-6x faster than an A53 at 1 GHz, so 1% of a CI core stands in for 5% of a Zero 2 W core. |
+| Steady CPU | The same with traffic. It includes `ferrospot-sim`, which a real hotspot doesn't run, so it is printed but not enforced. |
+| Writes | Bytes of files written to `/data` and `/config` during the steady phase, extrapolated to 10 minutes. SD cards wear out with writes; a hotspot at rest should write almost nothing. The `io.stat` row is the kernel's count of block writes for the whole container, for comparison. |
+| Load | 32 SSE clients on `/api/v1/status/stream`, a config apply that restarts MMDVM-Host and DMRGateway, and a 128 KiB config `PUT`. Every client must get a stream, the services must come back, and memory must stay under the peak budget. |
+| Processes with a terminal | Nothing in the running container may have a controlling terminal or hold a TTY or the console open. |
+| Soak | Nightly, 30 minutes of traffic with two SSE clients attached. The mean memory of the last quarter may exceed the first quarter's (after a 2-minute warm-up) by at most `soak_growth_mib`. |
+
+`scripts/smoke-test.sh` takes `FSP_RUN_OPTS`, so CI also runs the smoke flows
+under the same limits.
+
+**Size ratchet.** `size-check.sh` measures the image per architecture
+(`docker save | gzip`; amd64 and arm64 native, armv7 built under QEMU but
+never run, since that would measure QEMU) and the gzip size of `web/dist`, and
+compares them with [`resource-baseline.toml`](resource-baseline.toml). Growth
+over 10% fails unless the same PR raises the baseline and says why. When a
+size shrinks, lower the baseline so the ratchet keeps its grip.
+
+**Headless.** The Pi runs without a display, keyboard or browser; the web UI is
+used from another device, so no budget counts a browser. `headless-check.sh`
+fails if the image's package database or file tree holds a display or GUI
+stack (X11, Wayland, GTK/Qt, a browser, framebuffer or KMS userland, fonts,
+ALSA, PulseAudio or PipeWire), or if an s6 service or helper script needs a
+terminal (a getty, `stty`, `/dev/tty` or `/dev/console`, a `read` from stdin,
+`[ -t 0 ]`, `-it`). A justified exception, such as a future audio mode, goes
+in [`container/headless-allowlist.txt`](../container/headless-allowlist.txt)
+with its reason; a script line that must stay ends with
+`# headless: ok <reason>`. The requirement is NFR-1's headless clause
+(decision 22).
+
+## Coverage
+
+CI measures test coverage without any outside service: the reports stay in
+the run as the `rust-lcov` and `web-lcov` artifacts (14 days).
+
+| What | Command | Floor (fails below) |
+|---|---|---|
+| Rust | `cargo llvm-cov --workspace --locked --lcov --output-path lcov.info` (cargo-llvm-cov 0.9.4, needs the `llvm-tools-preview` component) | 90 % of lines (91.2 % when set) |
+| Web | `npm run coverage` in `web/` (`@vitest/coverage-v8`) | statements 98 %, branches 96 %, functions 98 %, lines 98 % (all 100 % when set) |
+| Changed lines | `node scripts/diff-coverage.mjs --lcov lcov.info --lcov web/coverage/lcov.info=web` | every changed coverable line |
+
+- **Floors** sit a little below the coverage when they were set, so they
+  catch a drop without failing on noise. Raise them as coverage grows; never
+  lower one to make a PR pass. The Rust floor is in `.github/workflows/ci.yml`,
+  the web floors in `web/vite.config.ts`.
+- **Diff coverage** (`diff-coverage` job): every line a PR adds or changes,
+  compared with its merge base on `main`, that the coverage data counts as
+  executable must run in at least one test. The job lists each uncovered line
+  with its file and number. Its own tests run with `node --test scripts/`.
+- **Escape hatch**, for code no unit test can reasonably reach (a `main`
+  that only wires the runtime together, a path that needs real hardware). A
+  reason is required, the job prints every exempted line with it, and the
+  reviewer decides whether the reason holds:
+
+  ```rust
+  let socket = bind_hardware_port()?; // coverage: ignore needs a real modem (hardware)
+  // coverage: ignore-start covered by scripts/smoke-test.sh
+  ...at most 30 lines...
+  // coverage: ignore-end
+  ```
+
+  A marker without a reason, an unclosed or nested block, or a block longer
+  than 30 lines fails the job. Prefer a test, or a refactor that makes the
+  code testable, over a marker.
+- **Known untested code** (outside the floors' reach, listed so nobody
+  mistakes it for an oversight): parts of `crates/ferrospot/src/main.rs`
+  (process wiring: the startup reconcile results, run by
+  `scripts/smoke-test.sh`; its startup, listen-address warnings and
+  SIGTERM/SIGINT shutdown run in `crates/ferrospot/tests/process_shutdown.rs`),
+  the `spawn_blocking` task-failure branches in `crates/ferrospot/src/app.rs`
+  (need a failed blocking task), and in the dev-only simulator
+  `ferrospot-sim` its `main.rs`, the MQTT publish loop in `publish.rs` and the
+  serial-port opening in `modem/mod.rs`.
+- **Shell scripts** have no line coverage; `scripts/shell-tests.sh` runs each
+  script on sandboxed copies (its `/data`, `/run/ferrospot` and
+  `/usr/share/ferrospot` paths rewritten into a temporary directory, external
+  commands stubbed on `PATH`). Add a case to it when a script changes.
 
 ## UI screenshots for review
 
@@ -142,6 +264,12 @@ running it.
 - Refresh them in **every PR that changes the UI**:
   `scripts/screenshots.sh <image>` (build the image first, e.g.
   `podman build -t ferrospot:dev .`). Add new pages to `PAGES` in the script.
+- The script works the same on Linux Docker, rootless Podman and Docker
+  Desktop for Mac: FerroSpot runs in its own network namespace with nothing
+  published on the host, and the Playwright container joins it
+  (`--network container:<name>`). `scripts/shell-tests.sh` tests its
+  argument and engine handling with stub engines; CI also runs the script
+  itself under rootless Podman.
 - They are captured with the example config (`examples/ferrospot.toml`), so
   they show no personal data.
 - The PR diff shows old and new images side by side; feedback goes in the PR or

@@ -8,7 +8,9 @@ set -eu
 ini=$1
 shift
 if [ ! -f "$ini" ]; then
-	echo "$1: waiting for $ini (not configured yet)"
+	# Named after the INI: <program> may be a wrapper such as wait-for-dns.
+	name=${ini##*/}
+	echo "${name%.ini}: waiting for $ini (not configured yet)"
 	exec sleep infinity
 fi
 exec "$@" "$ini"

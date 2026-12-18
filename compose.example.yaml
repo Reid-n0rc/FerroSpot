@@ -30,7 +30,9 @@ services:
     # Optional memory limit. Raspberry Pi OS turns the kernel's memory cgroup off
     # by default, and Podman then refuses to start a container that has a limit.
     # First add `cgroup_enable=memory` to /boot/firmware/cmdline.txt and reboot.
-    # mem_limit: 512m
+    # 256m is half the RAM of the floor board (Pi Zero 2 W) and above the
+    # 192 MiB peak budget (decision 22, docs/resource-budgets.toml).
+    # mem_limit: 256m
     # The gateways use many UDP ports; host networking avoids NAT problems.
     network_mode: host
     devices:

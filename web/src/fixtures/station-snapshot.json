@@ -1,0 +1,61 @@
+{
+  "connected": true,
+  "mode": "idle",
+  "modem_open": true,
+  "ysf_link": "FCS00120",
+  "modem": {
+    "protocol": 2,
+    "firmware": "MMDVM_HS_Hat-v1.6.1 (simulated)",
+    "cpu": "STM32",
+    "modes": [
+      "DMR",
+      "YSF"
+    ],
+    "connection": "uart",
+    "port": "/dev/ttyAMA0",
+    "speed": 115200,
+    "overflows": {
+      "adc": 2,
+      "dac": 0,
+      "rx": 0,
+      "tx": 1,
+      "polls": 40,
+      "at": "2026-12-16T16:40:10.000Z"
+    }
+  },
+  "dmr_networks": {
+    "BrandMeister": {
+      "action": "failed",
+      "reason": "auth",
+      "since": "2026-12-16T16:39:58.000Z"
+    }
+  },
+  "ysf_gateway": {
+    "action": "linking",
+    "reason": "startup",
+    "reflector": "FCS00120",
+    "protocol": "fcs",
+    "since": "2026-12-16T16:39:59.000Z"
+  },
+  "radio": {
+    "rx_frequency_hz": 438800000,
+    "tx_frequency_hz": 431200000,
+    "duplex": true
+  },
+  "modes": {
+    "DMR": {
+      "enabled": true,
+      "supported": true
+    },
+    "YSF": {
+      "enabled": true,
+      "supported": true
+    }
+  },
+  "services": {
+    "dmr-gateway": "2026-12-16T16:39:58.000Z",
+    "mmdvm-host": "2026-12-16T16:40:00.000Z",
+    "ysf-gateway": "2026-12-16T16:39:59.000Z"
+  },
+  "last_heard": []
+}

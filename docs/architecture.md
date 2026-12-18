@@ -10,14 +10,15 @@ yet; see [requirements](requirements.md) for status and the
 +----------------------------- one container (non-root user `ferrospot`) -----------------------------+
 |  s6-overlay v3                                                                                       |
 |   +-- ferrospot (Rust: REST API + embedded web UI)                                                   |
-|   |     config.toml --validate--> render INI --> /run/ferrospot/rendered/*.ini --> s6-svc restart    |
-|   |     MQTT --> websocket --> dashboard (planned)                                                   |
+|   |     ferrospot.toml --validate--> render --> /run/ferrospot/rendered/*.ini --> s6-svc -r (changed)|
+|   |     MQTT --> status feed --> SSE (/api/v1/status/stream) --> dashboard                           |
 |   +-- mosquitto (embedded, loopback by default; off in external-broker mode)                         |
 |   +-- MMDVM-Host --MQTT--> broker                                                                    |
 |   |     +-- [Modem] serial: /dev/ttyAMA0 | /dev/serial/by-id/...                                     |
 |   |     +-- [Modem] udp:    127.0.0.1:3334 <--> MMDVM-IQ --SoapySDR--> SX1255 (Phase 3)              |
 |   +-- DMRGateway, YSFGateway (Phase 1); P25/NXDN/D-Star/APRS/DAPNET gateways (Phase 2)               |
 |   +-- host-file updater (planned, Phase 2)                                                           |
+|   +-- ferrospot-sim (idle unless FSP_SIMULATOR=1); oneshots mqtt-secret-init, hostfiles-seed         |
 +------------------------------------------------------------------------------------------------------+
   host: overlays (UART / I2S / SPI), udev rules, --network host, device passthrough, rootless engine
 ```
@@ -26,14 +27,14 @@ yet; see [requirements](requirements.md) for status and the
 
 | Component | Where | Role |
 |---|---|---|
-| `ferrospot-config` | `crates/ferrospot-config` | Config model (`model.rs`), TOML loading, validation (`validate.rs`), JSON Schema (schemars), INI writer that rejects control characters (`ini.rs`), INI renderers (`render.rs`: MMDVM-Host, DMRGateway with per-network routing rules, YSFGateway; `render_all` produces only the files for enabled modes). Pure library, golden-file tested. |
-| `ferrospot` | `crates/ferrospot` | Binary: axum HTTP server; `apply.rs` (config apply), `feed.rs` (MQTT status feed). JSON API under `/api/v1`, the built web UI (`web/dist`, embedded with rust-embed) everywhere else. Listens on `FSP_LISTEN` (default `127.0.0.1:8080`). `host.rs` rejects requests whose `Host` header isn't allowlisted (DNS-rebinding defence): loopback names on the listen port, the listen IP if specific, plus `FSP_ALLOWED_HOSTS` (comma-separated; no port = any port; `*` disables). |
-| `ferrospot-sim` | `crates/ferrospot-sim` | Simulator (decision 8). Layer 1, MQTT traffic: `run` publishes endless seeded DMR/YSF traffic, `replay` publishes a JSONL capture in real time (timestamps rewritten, optional topic prefix; only `*/json` topics unless `--allow-control-topics` adds the control topics; retained only for link events on the gateway topics; at most 64 KiB per line and 100,000 records), `generate` writes a scenario, `check` validates a capture against upstream `schema.json` files. Simulates DMRGateway's network login and YSFGateway's link too; network YSF calls come from the linked reflector. In the image as the s6 service `ferrospot-sim` (`FSP_SIM_SEED`, `FSP_SIM_SPEED`), idle unless `FSP_SIMULATOR=1` (pair with `/usr/share/ferrospot/examples/simulator.toml`, a null-modem config). Layer 2, fake modem: `modem` speaks the MMDVM serial protocol (versions 1 and 2) on a pseudo-terminal (`--link` gives it a fixed path) or over UDP (`--udp`), so MMDVM-Host runs its real modem path without hardware. `--fault` and `--silent-after` reproduce the modem problems MMDVM-Host reports. It is a command-line tool, not an s6 service, and doesn't simulate RF calls yet. FerroSpot's own config reaches it only through the terminal's `/dev/...` path; UDP needs a hand-written MMDVM-Host INI. |
-| Web UI | `web/` | React + Vite + TypeScript, built to static files at image build time. One dashboard page: Radio (modem, mode, YSF link), Services, Last heard, and System (backend, config, live feed; one "All OK" line while healthy, expanded and moved to the top when degraded). `api.ts` (REST, re-fetched every 30 s and on window focus), `feed.ts` (EventSource on `/api/v1/status/stream`, reconnects on its own), `status.ts`/`format.ts` (pure display mapping, unit-tested). |
-| Public demo | `web/src/demo/`, `web/demo/_headers`, `.github/workflows/demo.yml` | `npm run build:demo` (`vite build --mode demo`) builds the same UI with a browser-side fake of the transport: `fetch` for `/api/v1/*` and the status `EventSource` (decision 21). `scenario.ts` makes the hotspot state a pure function of wall-clock time (a 3-minute loop of DMR/YSF calls, a YSF unlink and a simulated modem dropout), so every visitor sees the same thing. Writes are refused (403) and nothing leaves the browser. `main.tsx` loads it only when `MODE` is `demo`, so normal builds drop it (CI checks `web/dist`). The Demo workflow deploys it on every push to `main` touching `web/` to the Cloudflare Pages project `ferrospot-demo`. |
-| G4KLX programs | `upstream/` submodules | MMDVM-Host, DMRGateway, YSFGateway built at pinned commits. Each runs via `run-when-configured`: it waits until its rendered INI exists in `/run/ferrospot/rendered/`. |
+| `ferrospot-config` | `crates/ferrospot-config` | Config model (`model.rs`), TOML loading, validation (`validate.rs`), config mistakes by line and column with a masked excerpt and how to fix them (`diagnostic.rs`, NFR-11), the passphrase items inside a network's `options` string masked for display (`options.rs`, #134), the setting-by-setting comparison of two configs behind the preview (`diff.rs`, at most 500 changes, #40), JSON Schema (schemars), INI writer that rejects control characters (`ini.rs`), INI renderers (`render.rs`: MMDVM-Host, DMRGateway with per-network routing rules, YSFGateway; `render_all` produces only the files for enabled modes). Pure library, golden-file tested. |
+| `ferrospot` | `crates/ferrospot` | Binary: axum HTTP server; `apply.rs` (config apply), `feed.rs` (MQTT status feed), `supervise.rs` (each managed service's run state, read from s6's 35-byte `supervise/status` file: no process spawned per request, only the fixed list of managed services, "unknown" when not under s6). JSON API under `/api/v1`, the built web UI (`web/dist`, embedded with rust-embed) everywhere else. Listens on `FSP_LISTEN` (default `127.0.0.1:8080`, warns if non-loopback while authentication is absent). SIGINT and SIGTERM shut it down gracefully: `main` installs both listeners right after binding, before the `ferrospot starting` log line and before `axum::serve` (#153; a signal before then, during the startup reconcile, still kills the process), then the open SSE streams end with their last chunk, the server logs `shutting down` and exits with status 0. No other task listens for signals. `host.rs` enforces the `Host` / HTTP/2 `:authority` allowlist (DNS-rebinding defence; rejects duplicate `Host` and mismatched authority; a request without `Host` passes, because browsers always send one): loopback names on the listen port (omitted port matches `:80`), the listen IP if specific, plus `FSP_ALLOWED_HOSTS` (comma-separated; no port = any port; `*` disables). |
+| `ferrospot-sim` | `crates/ferrospot-sim` | Simulator (decision 8). Layer 1, MQTT traffic: `run` publishes endless seeded DMR/YSF traffic, `replay` publishes a JSONL capture in real time (timestamps rewritten, optional topic prefix; only `*/json` topics unless `--allow-control-topics` adds the control topics; retained only for link events on the gateway topics; at most 64 KiB per line and 100,000 records), `generate` writes a scenario, `check` validates a capture against upstream `schema.json` files. Simulates DMRGateway's network login and YSFGateway's link too; network YSF calls come from the linked reflector. `--scenario` adds faults: `network-auth-failure` (the DMR network refuses the password: `link` `failed`/`auth` every minute, no DMR network calls) or `modem-fault` (every 3 minutes an overflow report, then the modem closed for 20 s). In the image as the s6 service `ferrospot-sim` (`FSP_SIM_SEED`, `FSP_SIM_SPEED`, `FSP_SIM_SCENARIO`), idle unless `FSP_SIMULATOR=1` (pair with `/usr/share/ferrospot/examples/simulator.toml`, a null-modem config). Layer 2, fake modem: `modem` speaks the MMDVM serial protocol (versions 1 and 2) on a pseudo-terminal (`--link` gives it a fixed path) or over UDP (`--udp`), so MMDVM-Host runs its real modem path without hardware. `--fault` and `--silent-after` reproduce the modem problems MMDVM-Host reports. It is a command-line tool, not an s6 service, and doesn't simulate RF calls yet. FerroSpot's own config reaches it only through the terminal's `/dev/...` path; UDP needs a hand-written MMDVM-Host INI. |
+| Web UI | `web/` | React + Vite + TypeScript, built to static files at image build time; the design is `docs/ux.md` (decisions 25 and 27). No router library: `routes.ts` (route table, pure matching, redirects) and `location.ts` (History API, `useSyncExternalStore`) serve the five sections `/` (dashboard), `/activity`, `/networks`, `/system` and `/settings` (with `/settings/<page>`: station, radio, modes, networks, mqtt, hostfiles, profiles, advanced), plus `/simple` (kiosk view, no chrome) and `/setup` (first-run); `/links`, `/config` and `/profiles` redirect with `replaceState`, other paths get a not-found page. Deep links rely on the server answering every non-API path with `index.html`. **Shell** (`App.tsx`): skip link; the lost-contact banner (`ConnectionBanner.tsx`) between the status bar and the page (above the page alone on the kiosk view); `Sidebar.tsx` is one `<nav aria-label="Main">` that CSS lays out as a 220 px sidebar (≥ 1024 px, collapsible to a 64 px icon rail, saved in `localStorage` by `sidebarPrefs.ts`, Settings and the theme toggle at the bottom), an icon rail with tooltips (600–1023 px) or a bottom tab bar (< 600 px); `aria-current` on the section; in-app navigation moves focus to the page's `h1`. The app fills the viewport and scrolls inside `<main>`. **Status bar** (`StatusBar.tsx`, a `banner`, every page but the kiosk view): station callsign slot, Now (idle, or RX green / TX red with mode, caller, target and a running timer that pulses only while active), modem, DMR/YSF link and connection pills (the connection pill reads `connection.ts`: *Live*, *Reconnecting* within the grace period, *Not live* once contact is lost), the service-activity status region (`serviceActivity.ts`) and the palette button; on phones Now plus one health pill that opens a sheet with every slot. Its model is derived by the pure `statusBar.ts` from the one shared feed in `connection.ts` (`useStatusFeed`, `useConnectionLost`). **Data layer** (#35, no runtime dependency): the feed and the connection state live in a small external store (`store.ts`: `createStore`, and `useStore(store, selector, isEqual)` on `useSyncExternalStore`, which returns the previous selection while it is equal). Each frame is structurally shared with the last one (`share`), so parts that did not change (the calls list, the services map) keep their identity. Each dashboard card subscribes to its own slice through `feedSlice(...fields)` / `useFeedSlice` (`connection.ts`): the stream state plus the snapshot fields listed for it in `dashboard/fields.ts`. Its props are typed `FeedOf<fields>`, so a card can't read a field it does not subscribe to. `dashboard/live.tsx` wires each card to its slice and its REST queries, so a frame re-renders only the cards whose fields changed, and `Dashboard` itself never re-renders for data. The palette and the dashboard's heartbeat bar read the call history (below); the status bar, which shows nearly every field and ticks each second, reads the whole feed. REST reads go through `query.ts`, a keyed cache that replaces a query library: TanStack Query would add about 10.6 KB gzipped, past decision 22's 10 % ratchet on its own, while `store.ts`, `query.ts` and the card wiring add about 1 KB. `useQuery(key, fetcher, options)` returns the `Load<T>` the cards already use. Per key: one request in flight at a time, shared by every reader and by `fetchQuery` (the contact probe), so a tick or a focus during a request joins it; the last answer stays on screen during a refresh and is kept for 5 minutes after the last reader leaves (`cacheMs`; 0 for the services run state, which must never show stale); polling every `refetchMs`, paused while the tab is hidden; a refresh on window focus, when the tab becomes visible, on `online` and when `contact.ts` reports the hotspot reachable again; an optional timeout with its own message; an abort when the last reader unmounts, with late answers ignored; and `invalidate(key)` for mutations to call, which refetches a shown key (dropping any request in flight) and forgets one nobody shows. `queries.ts` holds the health and config-status queries, `services.ts` the services query. The decoders in `api.ts`/`decode.ts` stay the trust boundary: the cache stores only decoded replies. **Command palette** (`Palette.tsx`, Ctrl/Cmd+K or the search button): a modal combobox over sections, settings pages and last-heard callsigns, ranked by `palette.ts`; actions show as "coming soon". Modal surfaces (`Sheet.tsx`, the palette) share `dialog.ts` (Escape, Tab trap, focus restore). Icons are inline SVG adapted from Lucide (ISC, notice in `icons.tsx`). **Dashboard** (`pages/Dashboard.tsx`, cards in `dashboard/cards.tsx`): Now, Activity (recent calls with RF/network filters, a 60-minute heartbeat bar from the pure `dashboard/heartbeat.ts` with a text summary, a detail sheet per call), Radio (modem, mode, RSSI/BER sparklines), Networks, Services (run state from `/api/v1/services` with the last MQTT message as detail, and an *n/m running* header chip; see below), System health (one "All OK" line while healthy, expanded and moved first when degraded). `dashboard/layout.ts` declares each card's variant per device class (`deviceClass.ts`, `matchMedia` at 600/1024 px): desktop is a rearrangeable grid ("Edit layout": pointer-event drag handles, Move up/down, Hide, Reset); phones and tablets get curated, CSS scroll-snap pages that fit the viewport (tab-list dots, previous/next buttons, arrow keys; the last page remembered), with cards left out or compact on phones. Layouts are validated on read and saved per device class in `localStorage`. **Activity** (`pages/Activity.tsx`, #39, docs/ux.md "Activity page"): the call history with callsign/DMR ID search, mode, target, time range and RF/network filters kept in the query string (pure `activity/filters.ts`; `location.ts` `useSearch`), a heartbeat bar of the matches, a detail sheet per call (`activity/CallDetail.tsx`, shared with the dashboard) and a windowed list: the pure `activity/virtual.ts` picks the rows in view of `<main>`'s scroll (fixed row height, measured from the drawn rows, a `ResizeObserver` for width changes) plus the focused row, so a few dozen rows are in the DOM whatever the length; no virtualisation library. Rows turn into two-line cards below 40 rem through a CSS container query. **Call history** (`activity/history.ts`): every screen that shows past calls reads a `HistorySource` (`get`/`subscribe` of `{ calls, ready, stream }`) through `useCallHistory`. Today's source keeps the calls that scroll out of the feed's `last_heard`: each snapshot is the whole truth for the time it covers, older kept calls are appended (`mergeHistory`), capped at 500, in memory only, cleared when the last reader leaves; the shell keeps it subscribed on every page (`useKeepHistory`, no re-render). The live stream's in-memory history (#146) is meant to become another `HistorySource`. While contact with the hotspot is lost, the live cards (Now, Activity, Radio, Networks, Services) get a dashed border and a *Not live: last known values* chip in place of their own, and a call that was on air shows *Was on air* with its timer stopped. Design tokens (surfaces page < card < raised, one accent, status tones at 4.5:1, mode hues `--mode-*`, RX/TX, type, motion ≤ 200 ms) are CSS custom properties in `tokens.css`. Dark mode follows `prefers-color-scheme` unless the user picks light or dark: the choice is saved in `localStorage` and set as `data-theme` on `<html>`, and `public/theme-init.js`, a blocking external script (the CSP forbids inline scripts), applies it before the first paint. Cards are built from the tile kit in `web/src/tiles/` (#34), which has no runtime dependencies: `Tile`, `TileBoundary` (one error boundary per card, retries when its `resetKey` changes), `StatusChip`, `Stat`/`StatGroup`, `Sparkline` (geometry in the pure `sparkline.ts`), `Callsign` and `ModeTag` (mode label with its hue). Kit components are memoised, and the 1 s clock (`ticker.ts`) reaches only the leaf components that show a time. `api.ts` (REST, 10 s timeout; health and config status are re-fetched through `query.ts` every 30 s while the tab is visible, on focus and when contact comes back), `feed.ts` and `stream.ts` (EventSource on `/api/v1/status/stream`; when the browser gives up after an error reply, reconnects with backoff from 1 s to 15 s), `connection.ts` (one shared feed for the whole app, opened by the shell on every page, and whether the hotspot can be reached: API requests report contact through `contact.ts`, a network error, timeout or 502/504 counts as lost, and a health probe retries with the same backoff until the hotspot answers, through the query cache, so it joins the System health card's request and updates it; after 2 s without contact, a sticky `role="alert"` banner at the top of every page, kiosk view included, says so with a next step and a *Try now* button, the live dashboard cards are marked *Not live* with a `StatusChip`, and both go away by themselves once the feed opens or sends a frame again, announced in a polite live region), `status.ts`/`format.ts` (pure display mapping, unit-tested). Every REST reply and SSE frame passes a hand-written decoder (`decode.ts`, no schema library) before the UI sees it: wrong types reject the payload (a bad frame keeps the last good snapshot and the Live feed row says so), text from the air or the network loses control and BiDi characters and is cut to 128 characters, the config error is one line, the config mistakes (`errors`, at most 20, as `diagnostic.rs` sends them) and their `more` count are checked field by field, the services map keeps at most 64 entries (the known services always), the station state (#37) keeps at most 16 DMR networks, 16 modes and 8 modem modes like the server, with whole-number frequencies and counts, and the run-state reply of `/api/v1/services` must list at most four services, each with a known `state` and a whole-number `for_secs`, or it is rejected and the Services card falls back to the feed. Remote-station text renders in `<bdi>` with CSS width bounds. Services (`services.ts`) are polled through `query.ts` every 3 s while the Services card is shown and the page is visible, one request at a time with a 5 s timeout, not cached once the card is gone; the feed alone when the state is unknown. An error boundary around the routed page (cleared by navigating) and one around the whole app show what happened with *Try again* and *Reload page* instead of a blank page. Times that tick ("12 s ago", a call on air) come from one shared 1 Hz clock (`ticker.ts`) used only by the leaf components that show them; services beyond the known three are capped at eight plus a count. |
+| Public demo | `web/src/demo/`, `web/demo/_headers`, `.github/workflows/demo.yml` | `npm run build:demo` (`vite build --mode demo`) builds the same UI with a browser-side fake of the transport: `fetch` for `/api/v1/*` and the status `EventSource` (decision 21). `scenario.ts` makes the hotspot state a pure function of wall-clock time (a 3-minute loop of DMR/YSF calls, replayed so the last-heard list is full at 50 like the server's, a YSF unlink and a simulated modem dropout), so every visitor sees the same thing. Writes are refused (403) and nothing leaves the browser. **Prototypes** (`demo/prototypes/`, docs/ux.md): clickable mocks of screens not built yet, each with a visible "Prototype" marker and a "demo only, nothing was saved" notice on save: Settings (a list that drills down into mock forms per page, credentials masked), System (segmented tabs on phones: services with restart buttons that drive the status bar's activity slot, a paginated log, versions, host files, resources, modem) and the four-step first-run wizard at `/setup`. `main.tsx` loads the demo layer and `App.tsx` lazy-loads the prototypes only when `MODE` is `demo`, so normal builds drop both and keep the placeholder pages (CI checks `web/dist` for the `ferrospot-demo-build` marker). The Demo workflow deploys it on every push to `main` touching `web/` to the Cloudflare Pages project `ferrospot-demo`. |
+| G4KLX programs | `upstream/` submodules | MMDVM-Host, DMRGateway, YSFGateway built at pinned commits. Each runs via `run-when-configured`: it waits until its rendered INI exists in `/run/ferrospot/rendered/`. YSFGateway then goes through `wait-for-dns`, which holds it until the host names it must resolve at start resolve (see YSFGateway and DNS at start below, #143). |
 | Mosquitto | image package | Embedded broker; only the internal account `fsp-internal` may publish, others read. See README "MQTT". |
-| Bundled host files | `.github/workflows/image.yml`, `hostfiles/`, `rootfs/usr/local/lib/ferrospot/seed-hostfiles` | The image workflow bundles the `hostfiles-data` branch of [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) (the DVRef generator and public site, split out of this repo; decision 14) into `/usr/share/ferrospot/hostfiles/`: `YSFHosts.json`, `P25Hosts.json`, `NXDNHosts.json`, `M17Hosts.txt`, `reflectors.json`. Hotspots never fetch from that branch or the site. |
+| Bundled host files | `.github/workflows/image.yml`, `hostfiles/`, `rootfs/usr/local/lib/ferrospot/seed-hostfiles` | The image workflow bundles the `hostfiles-data` branch of [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) (the DVRef generator and public site, split out of this repo; decision 14) into `/usr/share/ferrospot/hostfiles/`: `YSFHosts.json`, `P25Hosts.json`, `NXDNHosts.json`, `M17Hosts.txt`, `reflectors.json`, `reflectors.schema.json`, `manifest.json`, `ATTRIBUTION.txt`, `GENERATED_AT` (the site's `index.html`, `_headers` and `robots.txt` are left out). Hotspots never fetch from that branch or the site. |
 | s6 services | `rootfs/etc/s6-overlay/s6-rc.d/` | Oneshot `mqtt-secret-init` creates `/data/secrets/mqtt-internal.pass`, the password of the broker's internal account, if there is none. Oneshot `render-config` runs after it and renders the files into memory. Then `mosquitto` starts; `ferrospot`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `ferrospot-sim` depend on it. Oneshot `hostfiles-seed` (before `ysfgateway`) copies the bundled snapshot to `/data/hostfiles` when that has none or an older one. |
 
 ## API (current)
@@ -41,16 +42,177 @@ yet; see [requirements](requirements.md) for status and the
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/v1/health` | Liveness and version |
-| GET | `/api/v1/config` | The config file (TOML, includes passwords: loopback only until #10) |
-| PUT | `/api/v1/config` | Apply a TOML config: validate, write, render, restart changed services; returns what changed |
-| GET | `/api/v1/status` | Live status snapshot: broker connection, mode, modem, YSF link, per-service last seen, last heard (50) |
-| GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bursts coalesced) |
+| GET | `/api/v1/config` | The config file as it is (TOML, includes passwords and any passphrase inside `options`: keep the API on loopback, the default, until #10; nothing is masked, so the editor can save it back unchanged) |
+| PUT | `/api/v1/config` | Apply a TOML config (`Content-Type: application/toml`, max 128 KiB): validate, write, render, restart changed services; returns what changed |
+| GET | `/api/v1/status` | Live status snapshot: broker connection, mode, modem (open, problem, firmware, protocol, connection, port, overflows), per-mode state, DMR network login and YSF link state, RX/TX frequency and duplex, per-service last seen, last heard (50) |
+| GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bounded burst coalescing, max 32 concurrent subscribers, closes on graceful shutdown) |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
-| POST | `/api/v1/config/validate` | Validate a TOML document without applying it (422 with per-field errors) |
-| GET | `/api/v1/config/status` | Whether the config file exists and is valid |
+| POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (422 with `errors` and `more`, see below) |
+| POST | `/api/v1/config/preview` | What applying a TOML document (`Content-Type: application/toml`, max 128 KiB) would do, without applying it: the changed settings and the services that would restart (see below; 422 with `errors` and `more` like `validate` when invalid). Writes and restarts nothing |
+| GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line), `errors` (see below, without `excerpt`) and `more`. Never echoes config contents |
+| GET | `/api/v1/services` | Run state of each managed service from the supervisor: `{"services": [{name, state, for_secs}]}`, one entry per managed service (`mosquitto`, `mmdvm-host`, `dmrgateway`, `ysfgateway`); `state` is `running`, `starting`, `waiting_for_config`, `off`, `waiting_for_network` (up, but waiting for DNS before it starts the program: the service directory has a `dns-wait` file, #143), `restarting`, `stopping`, `stopped` or `unknown`; `for_secs`, seconds since the last up/down change, only when known |
+
+Each entry of `errors` describes one config mistake (NFR-11). At most 20 are
+sent; `more` counts the rest. `path` and `message` are always there; the other
+fields only when known:
+
+| Field | Meaning |
+|---|---|
+| `path` | Dotted setting, e.g. `station.callsign` or `dmr.networks[1].name`; empty for a syntax error or the whole file |
+| `message` | What is wrong, never quoting the value. DMR rewrite-rule messages name the rule's IDs and range, which are not secret |
+| `kind` | `syntax`, `unquoted_string`, `missing_equals`, `unterminated_string`, `unclosed_table`, `duplicate_key`, `duplicate_table`, `unknown_key`, `unknown_table`, `wrong_type`, `out_of_range`, `invalid_choice`, `missing_key`, `invalid_value`, `duplicate_value` |
+| `line`, `column` | 1-based; the column counts characters |
+| `excerpt` | The line, at most 120 characters, with the value of any key that looks secret (`password` and misspellings such as `pasword` or `pw`, `secret`, `token`, `key`, ...) and of any unknown key replaced by `[hidden]`, also on the later lines of a multi-line value. Inside strings only the passphrase items of an `options` value are hidden (`options = "TS1=1;PASS=[hidden];TS2=91"`, see below). For a syntax error, nothing after the key (the text up to the first `=`, or the first bare token) is shown, and the key only if every part of it is a setting or table name from the schema; otherwise the whole line is `[hidden]` (`pasword "x"`, `<secret>=`). Only from `POST /config/validate`, which echoes text the caller sent |
+| `hint` | One sentence on how to fix it |
+
+`POST /api/v1/config/preview` (#40, FR-7) answers `200` with:
+
+| Field | Meaning |
+|---|---|
+| `valid` | `true` (an invalid document gets `422`, `valid: false`, `errors` and `more` as above) |
+| `current` | What it was compared with: `valid` (the config file), `missing` (no file yet) or `invalid` (the file has mistakes); for the last two every setting is `added` |
+| `changes` | At most 500 changed settings, sorted by name within each table: `{path, kind, old, new, secret}`. `path` as in `errors` (`dmr.networks[0].port`); `kind` is `added`, `removed` or `changed`; `old` and `new` are the values (`null` when absent). Networks are compared by position (their order is the routing order); other arrays are one value. Defaults count as set, so leaving out a default is no change |
+| `more` | Changed settings left out of `changes` |
+| `restarts` | Services the apply would restart, in its order (broker first): those whose rendered file would change |
+
+Secret settings (`writeOnly` in the JSON Schema: `mqtt.password` and
+`dmr.networks[].password`, the keys `diagnostic.rs` treats as secret) never
+carry a value: `secret` is `true` and `old` and `new` are `null`. In an
+`options` string (`dmr.networks[].options`, `ysf.options`) only the passphrase
+items are hidden, so the talkgroups stay readable: `TS1=1;PASS=abc;TS2=91` is
+shown as `TS1=1;PASS=[hidden];TS2=91`. A change to the passphrase alone is
+still `changed`, with equal masked `old` and `new`. Other current values may
+appear in `old`, as they do in `GET /api/v1/config`. The preview
+renders the candidate as an apply would and compares it with the rendered files
+on disk, through the same functions the apply uses to decide what to restart
+(`apply/impact.rs`), so the two can't disagree; it waits for a running apply to
+finish. Nothing from the request body is logged.
+
+FCS startup room (#139). YSFGateway treats a `Startup` that begins with
+`FCS` (upper case; it compares those 3 bytes exactly) as an FCS room and
+hands it to `CFCSNetwork::writeLink`, which first looks up the first 6 bytes
+as the server's host name (`FCS002` becomes `FCS002.xreflector.net`), then
+splits the name after byte 6 for display and copies 8 bytes of it into the
+ping and data packets, all without checking its length. A name shorter than
+6 bytes never links: xreflector.net has no wildcard record, so the lookup
+fails and the gateway logs "Unknown FCS reflector". Only on a resolver that
+answers every name (an ISP's NXDOMAIN-hijacking DNS, or a wildcard search
+domain) does the lookup succeed, and then the split throws an uncaught
+`std::out_of_range` and aborts YSFGateway at every start. One of 6 or 7
+bytes links to a garbage room, as its closing NUL, or the byte after it,
+becomes part of the room number, and one with letters names a server or
+room no FCS list has. A longer name links to the room in its first 8 bytes
+but is shown and reported with the extra characters. Lower-case `fcs` is
+not FCS to the gateway, but once an FCS rooms file is loaded (#142) it
+matches the upper-cased room entry and goes down the YSF path, a link
+attempt with no address. The FCS room list (`FCSRooms.txt`) names every
+room as `FCS` and 5 digits, so when YSF is on, validation accepts a startup
+that begins with `FCS` in any case only as upper-case `FCS` and 5 digits
+(`FCS00290`: room 90 on FCS002), and tells a wrong-case one to use upper
+case. With YSF off, YSFGateway isn't rendered, so a leftover startup is not
+checked for this (NFR-12: a DMR-only config that loads today keeps loading,
+and with it reconcile and the feed broker). Any other startup is a YSF
+reflector name (at start the gateway only looks a name up; it looks up IDs
+only on reconnect, which FerroSpot renders off) and is checked as before.
+
+YSFGateway and DNS at start (#143, decision 31). At the pinned YSFClients,
+YSFGateway with `[FCS Network] Enable=1` looks up `fcs999.xreflector.net` in
+`CFCSNetwork::open` and exits with status 1 if that fails, before it reads
+anything from the modem side. Every other lookup only fails one link: the
+YSF network resolves each `YSFHosts.json` entry when it loads the list
+(again every `ReloadTime` minutes) and skips the ones that fail, and an FCS
+room's server is looked up when it is linked ("Unknown FCS reflector"). So
+without DNS at boot (Wi-Fi still joining, the router rebooting after a power
+cut, a field day without internet) s6 would restart YSFGateway every second.
+FerroSpot keeps rendering the FCS network on (turning it off would change
+existing configs, and at the pinned commit a DTMF FCS connect, `A` and 2 or
+3 digits from the radio, dereferences the absent FCS network and crashes
+the gateway) and the `ysfgateway` run script chains
+`run-when-configured` → `wait-for-dns` → YSFGateway. `wait-for-dns` reads the
+rendered INI, and when the FCS network is on it checks
+`getent ahosts fcs999.xreflector.net` (glibc's resolver, as the gateway uses;
+10 s per lookup). While the name doesn't resolve it logs
+`YSFGateway: waiting for DNS: <host>` once and `still waiting` every
+5 minutes, retries after 1, 2, 4, ... seconds up to one minute between
+lookups, and writes the host name to `dns-wait` in the service directory,
+which `supervise.rs` reports as `waiting_for_network` and the Services card
+as "Waiting for network". There is no deadline: giving up would exit and
+bring the restart loop back. When the name resolves it logs `DNS ready`,
+removes the file and execs YSFGateway. A config apply restarts the service
+(`s6-svc -r`): the wait handles the TERM at once, removes the file and
+exits, and the run script removes a leftover file before it starts.
+MMDVM-Host, and with it local RF and DMR, doesn't depend on `ysfgateway`
+and never waits.
+
+Passphrases inside `options` (#134, NFR-4). DMRGateway doesn't parse a
+network's `Options`: it sends the string as it is to the network at login, so
+the format is the network's: `;`-separated `KEY=VALUE` items. Some items carry
+a secret: `PASS=` (the hotspot passphrase of FreeDMR-style masters such as ADN
+Systems and QuadNet's self-service) and `KEY=` (FreeDMR's session key, which
+later options must repeat). `ferrospot_config::options::mask` replaces the
+value of each item whose key, trimmed and in any letter case, is `PASS` or
+looks secret to `diagnostic.rs` (`KEY`, `PASSWORD`, `PASSPHRASE`, `TOKEN`,
+...) with `[hidden]`, and keeps separators, empty items, a trailing `;` and
+every other item byte for byte; an empty value has nothing to hide. It is
+linear in the string's length. It is used in the preview's `changes`, in the
+`excerpt` of config mistakes (on every string of the line, and between them
+for the later lines of a multi-line string) and in the `Debug` output of a
+network. The rendered DMRGateway INI and `GET /api/v1/config` keep the real
+value.
+
+Length of `options` (#136). The G4KLX programs copy `options` into fixed
+buffers without checking its length, so validation caps it at what fits.
+DMRGateway sends a network's options at login from a 300-byte buffer after
+an 8-byte header and with a closing NUL (`CDMRNetwork::writeOptions`), so
+`dmr.networks[].options` is at most 291 bytes. The limit counts bytes, as the
+copy does, so a letter with an accent takes 2 of them; the JSON Schema has no
+`maxLength` for it (that would count characters) and states the byte rule in
+its description. YSFGateway sends 36 bytes of options to a YSF reflector and
+copies the whole string into a 50-byte buffer at offset 12 for an FCS room
+(`CFCSNetwork::writeOptions`), so `ysf.options` is at most 36 bytes.
+
+Log levels of the G4KLX programs (#137, NFR-4, decision 26). Each program
+publishes a log line to `<service>/log` when its level (1 Debug, 2 Message,
+3 Info, 4 Warning, 5 Error, 6 Fatal) is at least `[Log] MQTTLevel`, and prints
+it to stdout, which s6 keeps, when it is at least `DisplayLevel`; 0 turns
+either off, and the pinned programs have no log file. FerroSpot renders
+`DisplayLevel=0` for all three. DMRGateway logs each network's whole `Options`
+string at Info, so its `MQTTLevel` is 4: its `log` topic carries warnings and
+errors (login failures, lookup failures, timeouts, socket errors) but not the
+startup parameter dump or "logged in" messages. MMDVM-Host and YSFGateway log
+no secret at any level, so they stay at 1. The only secret-bearing Debug
+output, the packet dumps of DMRGateway and YSFGateway, needs a network's
+`Debug=1`, and FerroSpot renders `Debug=0`. No network, MQTT or XLX password
+is logged at any level. FerroSpot itself reads only `+/json`, so nothing it
+shows depends on the `log` topics; `render.rs` tests pin these levels.
+
+HTTP hardening: every response carries `X-Frame-Options: DENY`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a strict
+`Content-Security-Policy` (`default-src 'self'`, `frame-ancestors 'none'`).
+API responses under `/api/v1/*` set `Cache-Control: no-store` and
+`Pragma: no-cache` (`Cache-Control: no-cache, no-transform` for SSE). Requests
+to `/api/*` enforce browser-origin CSRF checks when `Sec-Fetch-Site` (requiring
+`same-origin` or `none`) or `Origin` (rejecting `null` and host/port mismatches
+against the validated `Host`) headers are present, and config write/validate/preview
+endpoints require `Content-Type: application/toml` (`415` otherwise) with a
+128 KiB body cap (`413`). Internal I/O, render, and service-restart error
+details are logged server-side and redacted from API responses.
+
+What this means for deployments and clients:
+
+- **Reverse proxies** must pass the browser's `Host` header through unchanged
+  (nginx: `proxy_set_header Host $http_host;`). Otherwise `Origin` doesn't match
+  `Host` and the browser's writes are refused with `403`. Add the public name to
+  `FSP_ALLOWED_HOSTS`.
+- **IPv6 addresses** in `FSP_ALLOWED_HOSTS` need brackets: `[2001:db8::1]` or
+  `[2001:db8::1]:8080`. An entry without them is ignored with a warning.
+- **Clients that write config** must send `Content-Type: application/toml`, e.g.
+  `curl -T ferrospot.toml -H 'Content-Type: application/toml' <url>`.
 
 Planned: host-file and backup
-endpoints, authentication (required before the API may listen beyond loopback).
+endpoints, authentication (#10). Until then nothing enforces loopback: a
+non-loopback `FSP_LISTEN` only logs a warning, so keep the API on loopback
+(the default) or behind a reverse proxy that authenticates.
 
 ## Data flows
 
@@ -82,7 +244,18 @@ endpoints, authentication (required before the API may listen beyond loopback).
    or the external broker from the config; it reconnects after an apply that
    changes the broker), folds DMR/YSF call start/end, mode, modem and link
    events into a snapshot, and pushes it to browsers over Server-Sent Events.
-   No log scraping.
+   No log scraping. Field names follow the pinned upstream `schema.json`
+   files, and the tests check every fixture against them. Station state
+   (`feed/station.rs`, #37): the modem's firmware description, protocol,
+   CPU, supported modes, connection, port and latest overflow report from
+   MMDVM-Host's `Modem` message; each DMR network's latest `link` message
+   (`failed` with reason `auth` is a wrong password); YSFGateway's latest
+   `link` message. MMDVM-Host doesn't publish the frequencies, duplex,
+   enabled modes or TCXO, so the frequencies, duplex and enabled modes come
+   from the applied config (set at startup and after each apply), and the
+   TCXO isn't shown. Each mode's `fault` is the modem's problem,
+   `modem_closed`, `unsupported` (the firmware lacks the mode) or `error`
+   (MMDVM-Host's error mode). At most 16 DMR networks are kept.
 3. **Control.** Commands go to `<service>/command` and `display-in` topics,
    which only the internal account may publish on the embedded broker. With
    the embedded broker MMDVM-Host's remote commands are on (decision 11): on
@@ -100,8 +273,8 @@ endpoints, authentication (required before the API may listen beyond loopback).
 | Path | Contents |
 |---|---|
 | `/config` | `ferrospot.toml` (source of truth) |
-| `/run/ferrospot` | In memory (a tmpfs on `/run` or `/run/ferrospot` if mounted, otherwise `/dev/shm`): rendered INI files (`rendered/`) and the broker's runtime files with password hashes (`mosquitto/`). Rebuilt on every start |
-| `/data` | Internal broker password, host files, logs, last-heard data |
+| `/run/ferrospot` | In memory (a tmpfs on `/run` or `/run/ferrospot` if mounted, otherwise `/dev/shm`): rendered INI files and `mqtt-mode` (`rendered/`) and the broker's runtime files with password hashes (`mosquitto/`). Rebuilt on every start |
+| `/data` | The broker's internal password (`secrets/`), host files (`hostfiles/`). Logs go to the container's stdout; last-heard is kept in memory only |
 | `/backup` | Backup exports *(planned)* |
 
 Run rootless with `--network host`, the minimal `devices:` for the hardware
@@ -114,7 +287,8 @@ profile, `--group-add keep-groups` (dialout/gpio/audio), `cap_drop: ALL` and
   frames (`0xE0`, length, command, payload): GET_VERSION, SET_CONFIG, SET_FREQ,
   SET_MODE, GET_STATUS polling, per-mode data, ACK/NAK. The modem does RF and
   the physical layer; MMDVM-Host does protocol logic; gateways do networks.
-  Pi hats need the full PL011 UART (`disable-bt`) and no serial console.
+  On a Pi 3/4 the hat needs the full PL011 UART (`disable-bt`); on a Pi 5,
+  UART0 (`dtparam=uart0=on`). Either way, no serial console on that UART.
 - **SX1255 / IQ (Phase 3)**: MMDVM-IQ runs the MMDVM firmware as a host process
   and talks to MMDVM-Host over UDP; hardware access through SoapySDR; IQ over
   I2S (Pi as I2S slave), chip set up over SPI. Timing-sensitive.
@@ -125,7 +299,25 @@ profile, `--group-add keep-groups` (dialout/gpio/audio), `cap_drop: ALL` and
 - `Dockerfile`: cross-compiling stages on the build host (`tonistiigi/xx`)
   for the web UI, the Rust binary, the G4KLX programs and checksum-pinned
   s6-overlay; a small Debian runtime stage. Multi-arch amd64/arm64/armv7.
-- CI (`.github/workflows/ci.yml`): rust, cargo-deny, web, lint-misc, gitleaks,
-  image smoke test; `CI OK` is the single required check.
-- Images (`image.yml`): built by GitHub Actions and pushed to GHCR, then
-  scanned.
+  The Rust binaries are built with `cargo-auditable` (pinned version), which
+  embeds their crate list, so the image scan sees the Rust dependencies.
+- CI (`.github/workflows/ci.yml`): rust, cargo-deny, web, diff-coverage,
+  lint-misc, gitleaks, image smoke test; `CI OK` is the single required check.
+- Resources (`resources.yml`, decision 22): on pull requests that touch the
+  image or the web UI, a native arm64 runner builds the image, checks memory,
+  CPU and writes against `docs/resource-budgets.toml` and runs the smoke test
+  under the floor board's limits; the image size per architecture and the web
+  bundle may not grow more than 10 % over `docs/resource-baseline.toml` (size
+  ratchet). A nightly run soaks the image for 30 minutes on arm64 and checks
+  that memory stays flat.
+- Images (`image.yml`): every run builds an amd64 image and scans it with
+  Grype (fixed High or Critical findings fail the run); the job summary lists
+  the Rust crates Grype found, and the run fails if they are missing. From
+  `main` and `v*` tags the publish job pushes the multi-arch image to GHCR by
+  digest only, scans each platform image of that exact digest with the same
+  policy, attests its provenance, and only then tags it. A digest that fails
+  the scan stays untagged in GHCR. The logic of those steps lives in
+  `scripts/image-platforms.sh`, `image-scan.sh`, `image-tag.sh` and
+  `check-cargo-crates.sh`; `scripts/test-image-scripts.sh` tests them with
+  stub `docker` and `grype` in every image workflow run, since the publish
+  job itself only runs on `main` and tags.

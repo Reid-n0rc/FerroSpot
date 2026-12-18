@@ -3,6 +3,8 @@
 # under s6 as non-root, and stops it cleanly.
 # Usage: scripts/smoke-test.sh <image> [port]
 # Env: ENGINE=docker|podman (default: docker if present, else podman)
+#      FSP_RUN_OPTS: extra `run` options, e.g. the floor board's limits:
+#      "--memory 256m --memory-swap 256m --cpus 1 --pids-limit 256"
 set -eu
 
 image=$1
@@ -16,6 +18,11 @@ case $engine in
 *podman*) run_owner=U ;;
 *) run_owner=uid=1000,gid=1000 ;;
 esac
+
+run_c() {
+	# shellcheck disable=SC2086 # FSP_RUN_OPTS holds several options
+	"$engine" run ${FSP_RUN_OPTS:-} "$@"
+}
 
 cleanup() { "$engine" rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
@@ -39,7 +46,7 @@ fail() {
 # Host networking, as in production, on non-default ports so a broker or API
 # already running on the test machine can't collide with the container's.
 # Hardened like compose.example.yaml: read-only root, no capabilities.
-"$engine" run -d --name "$name" --network host \
+run_c -d --name "$name" --network host \
 	--cap-drop=ALL \
 	--security-opt=no-new-privileges:true \
 	--read-only \
@@ -84,6 +91,16 @@ for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway; do
 	[ "$1" = true ] && [ "$2" -ge 2 ] || fail "service ${svc} not stable (up=$1, ${2}s)"
 done
 echo "ok: s6 services up and stable"
+
+# The API reads the same supervisor state (#115). No config yet: the broker
+# runs, the radio programs idle until one is saved.
+services=$(curl -fsS "http://127.0.0.1:${port}/api/v1/services") || fail "GET /api/v1/services"
+for pair in mosquitto:running mmdvm-host:waiting_for_config dmrgateway:waiting_for_config \
+	ysfgateway:waiting_for_config; do
+	printf '%s' "$services" | grep -q "\"name\":\"${pair%%:*}\",\"state\":\"${pair#*:}\"" ||
+		fail "API reports ${pair%%:*} not ${pair#*:}: ${services}"
+done
+echo "ok: API reports the services' run state"
 
 for bin in MMDVM-Host DMRGateway YSFGateway ferrospot ferrospot-sim mosquitto_passwd \
 	/usr/local/lib/ferrospot/mosquitto; do
@@ -134,7 +151,7 @@ echo "ok: clean stop"
 
 # Compose files written before the read-only root existed must still start.
 "$engine" rm -f "$name" >/dev/null 2>&1 || true
-"$engine" run -d --name "$name" --network host \
+run_c -d --name "$name" --network host \
 	--cap-drop=ALL --security-opt=no-new-privileges:true \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
 	"$image" >/dev/null
@@ -193,7 +210,7 @@ echo "ok: rendered files stay in memory, and the services recover after a restar
 # Updating the image must not need new container options: without a tmpfs,
 # everything works from the container's /dev/shm.
 "$engine" rm -f "$name" >/dev/null 2>&1 || true
-"$engine" run -d --name "$name" --network host \
+run_c -d --name "$name" --network host \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${MQTT_PORT:-18830}" \
 	-e FSP_SIMULATOR=1 -e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml \
 	"$image" >/dev/null

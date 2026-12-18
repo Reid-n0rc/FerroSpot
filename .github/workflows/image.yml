@@ -2,7 +2,8 @@ name: Image
 
 # Multi-arch build. Vulnerability scanning gates every build; GHCR publishing
 # and build provenance attestation run only from main and v* tags (never PRs
-# or workflow_dispatch on feature branches).
+# or workflow_dispatch on feature branches). Publishing pushes by digest,
+# scans that exact digest for every platform, and only then tags it.
 on:
   push:
     branches: [main]
@@ -17,6 +18,10 @@ on:
       - container/**
       - rootfs/**
       - upstream/**
+      - scripts/image-*.sh
+      - scripts/check-cargo-crates.sh
+      - scripts/test-image-scripts.sh
+      - scripts/testdata/image/**
       - .github/workflows/image.yml
   schedule:
     - cron: "17 6 * * 1" # weekly rebuild picks up Debian security fixes
@@ -256,6 +261,10 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+      # The publish job runs these scripts only on main and tags; test them on
+      # every run so a PR that breaks them fails here.
+      - name: Test the image workflow scripts
+        run: scripts/test-image-scripts.sh
       - name: Download verified host-file snapshot
         if: needs.prepare.outputs.hostfiles_bundled == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -263,8 +272,6 @@ jobs:
           name: hostfiles-snapshot
           path: hostfiles
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Note: cargo-auditable in Dockerfile (so Grype can also inspect stripped Rust
-      # binaries) is coordinated with #63 to avoid Dockerfile merge conflicts.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -293,6 +300,38 @@ jobs:
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: grype.sarif
+      # Same scan again as CycloneDX, which lists every package Grype found (the
+      # SARIF only lists matches), to prove it sees the crates cargo-auditable
+      # embeds in the Rust binaries. The gate is the step above.
+      - name: List packages with Grype (CycloneDX)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ferrospot:scan
+          fail-build: false
+          # Same policy as above, so this run doesn't warn about findings the
+          # gate ignores.
+          severity-cutoff: high
+          only-fixed: true
+          output-format: cyclonedx-json
+          output-file: grype.cdx.json
+      - name: Check that the scan sees the Rust crates
+        run: |
+          set +e -uo pipefail
+          scripts/check-cargo-crates.sh grype.cdx.json axum tokio rumqttc > cargo-crates.txt
+          status=$?
+          count=$(grep -c . cargo-crates.txt)
+          {
+            echo "### Rust crates seen by Grype: ${count}"
+            echo
+            echo '```text'
+            cat cargo-crates.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Grype lists ${count} Rust crates"
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Grype does not list the Rust crates; are the binaries built with cargo-auditable?"
+          fi
+          exit "$status"
 
   build-pr:
     name: Multi-arch dry-run (PR)
@@ -376,14 +415,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Push by digest only: no tag points at the image until the scan of this
+      # exact digest below passes.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile
           platforms: linux/amd64,linux/arm64,linux/arm/v7
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: |
             ${{ steps.meta.outputs.labels }}
             io.ferrospot.hostfiles.commit=${{ needs.prepare.outputs.hostfiles_sha }}
@@ -393,9 +433,28 @@ jobs:
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: List the per-platform digests
+        env:
+          INDEX: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect --raw "$INDEX" > index.json
+          scripts/image-platforms.sh index.json 3 | tee platforms.tsv
+      - id: grype
+        uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+      - name: Scan the pushed digests with Grype
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        # Same policy as the scan job. Grype pulls from GHCR with the login above.
+        run: scripts/image-scan.sh "$GRYPE" "$IMAGE" < platforms.tsv
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      - name: Tag the scanned digest
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: printf '%s\n' "$TAGS" | scripts/image-tag.sh "$IMAGE" "$DIGEST"

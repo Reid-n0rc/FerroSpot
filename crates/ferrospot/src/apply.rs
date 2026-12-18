@@ -20,6 +20,9 @@ use ferrospot_config::render::{self, Runtime};
 use ferrospot_config::{LoadError, ValidationError};
 use serde::Serialize;
 
+mod impact;
+pub mod preview;
+
 /// Default path to `s6-svc` inside s6-overlay containers.
 const DEFAULT_S6_SVC: &str = "/command/s6-svc";
 /// Maximum time to wait for `s6-svc -r` before killing the subprocess.
@@ -38,7 +41,7 @@ static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Files this module manages in the rendered directory, and the s6 service
 /// that reads each one. Listed in restart order: the broker first.
-const MANAGED: &[(&str, &str)] = &[
+pub(crate) const MANAGED: &[(&str, &str)] = &[
     ("mqtt-mode", "mosquitto"),
     ("MMDVM-Host.ini", "mmdvm-host"),
     ("DMRGateway.ini", "dmrgateway"),
@@ -65,6 +68,13 @@ pub struct Paths {
 /// Restarts supervised services.
 pub trait Services: Send + Sync + std::fmt::Debug {
     fn restart(&self, service: &str) -> Result<(), String>;
+
+    /// The s6 scan directory, to read each service's run state from
+    /// (`crate::supervise`). `None` when not supervised by s6: every state
+    /// then reads "unknown".
+    fn scan_dir(&self) -> Option<&Path> {
+        None
+    }
 }
 
 /// For `--render-only`, which runs before any service has started.
@@ -158,6 +168,10 @@ impl Services for S6 {
             });
             Err(format!("s6-svc -r {}: {stderr}", dir.display()))
         }
+    }
+
+    fn scan_dir(&self) -> Option<&Path> {
+        Some(&self.scan_dir)
     }
 }
 
@@ -491,18 +505,15 @@ where
 {
     let mut to_restart = BTreeSet::new();
     for file in planned {
-        match (file.previous, file.desired) {
-            (Some(have), Some(want)) if have == want.as_bytes() => continue,
-            (prev, Some(want)) => {
-                write_fn(&file.path, want.as_bytes())?;
-                rollback.record(file.path, prev);
-            }
-            (Some(prev), None) => {
-                remove_fn(&file.path)?;
-                rollback.record(file.path, Some(prev));
-            }
-            (None, None) => continue,
+        if !impact::differs(file.previous.as_deref(), file.desired.as_deref()) {
+            continue;
         }
+        match file.desired {
+            Some(want) => write_fn(&file.path, want.as_bytes())?,
+            // `differs` holds, so the file exists: remove it.
+            None => remove_fn(&file.path)?,
+        }
+        rollback.record(file.path, file.previous);
         report.changed.push(file.name.to_owned());
         to_restart.insert(file.name);
     }
@@ -514,13 +525,10 @@ fn restart_services(
     services: &dyn Services,
     report: &mut Report,
 ) {
-    // Restart in MANAGED order (broker first).
-    for (name, service) in MANAGED {
-        if to_restart.contains(name) {
-            match services.restart(service) {
-                Ok(()) => report.restarted.push((*service).to_owned()),
-                Err(e) => report.restart_errors.push(e),
-            }
+    for service in impact::restart_order(to_restart) {
+        match services.restart(service) {
+            Ok(()) => report.restarted.push(service.to_owned()),
+            Err(e) => report.restart_errors.push(e),
         }
     }
 }
@@ -584,6 +592,14 @@ pub fn broker_target(paths: &Paths) -> Option<crate::feed::BrokerTarget> {
         paths.embedded_mqtt_port,
         password,
     ))
+}
+
+/// What the dashboard snapshot takes from the config on disk (frequencies,
+/// duplex, enabled modes). `None` without a valid config.
+pub fn station_config(paths: &Paths) -> Option<crate::feed::StationConfig> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    Some(crate::feed::StationConfig::from_config(&config))
 }
 
 /// Re-render from the config file on disk (at startup, or after a hand
@@ -680,6 +696,19 @@ pub(crate) mod tests {
 
     fn mode(path: &Path) -> u32 {
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn station_config_needs_a_valid_config() {
+        let t = TempLayout::new("station");
+        assert_eq!(station_config(&t.paths), None, "no config file");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, "not = [valid").unwrap();
+        assert_eq!(station_config(&t.paths), None, "invalid config");
+        std::fs::write(&t.paths.config, EXAMPLE).unwrap();
+        let s = station_config(&t.paths).unwrap();
+        assert_eq!(s.radio.rx_frequency_hz, 438_800_000);
+        assert!(s.modes["DMR"]);
     }
 
     #[test]
@@ -1215,3 +1244,6 @@ pub(crate) mod tests {
         assert_eq!(fs_type("", Path::new("/run/x")), None);
     }
 }
+
+#[cfg(test)]
+mod coverage_tests;

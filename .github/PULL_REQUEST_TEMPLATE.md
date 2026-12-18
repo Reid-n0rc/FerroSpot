@@ -8,6 +8,7 @@ Closes #
 
 - **Operator:** @
 - **Agent:** <!-- e.g. Claude Code, Codex, Hermes, Antigravity, or human -->
+- **Model:** <!-- e.g. Claude Opus 4.6, Gemini 4 Neon (High), GPT-5, or N/A -->
 
 ## Verification & quality gates
 

@@ -1,5 +1,36 @@
 # FerroSpot
 
+[![AI-DECLARATION: auto](https://img.shields.io/badge/䷼%20AI--DECLARATION-auto-ede9fe?labelColor=ede9fe)](AI-DECLARATION.md)
+
+> [!WARNING]
+> **This project is AI-agent generated. It is "vibe coded" and you should treat it as AI slop.**
+>
+> FerroSpot is written, reviewed and merged almost entirely by AI agents. The people behind it are hams playing
+> with these tools; they are **not** competent in Rust or TypeScript and don't review the code line by line.
+> It's built as a **personal tool** for their own hotspots, **not** a dependable, reliable, secure, scalable or
+> supported product for the public.
+>
+> It's free to use (GPL-3.0), but only if you accept that: no warranty, no support, no promise that it works,
+> that it's secure, or that it won't change or break without notice. Don't put it anywhere you couldn't
+> afford it to fail, and never expose it to the internet.
+
+---
+
+> **Built with AI agents**
+>
+> The requirements, architecture, code, tests and documentation of FerroSpot were produced by AI agents:
+> [Hermes Agent](https://hermes-agent.nousresearch.com) running [Claude](https://claude.ai) by Anthropic for the
+> maintainer, plus the agents contributors bring. The maintainer has delegated design decisions, reviews and merges
+> to his agent, so most changes are reviewed and merged by an AI, not a person. This is disclosed prominently
+> because we believe AI development transparency matters.
+>
+> The level of AI involvement is declared in [`AI-DECLARATION.md`](AI-DECLARATION.md) using the
+> [AI-DECLARATION.md](https://ai-declaration.md) standard (level: `auto`).
+>
+> If you're contributing with an agent, start with [`AGENTS.md`](AGENTS.md).
+
+---
+
 A self-hosted, open-source digital voice hotspot appliance in a single
 container: the G4KLX MMDVM stack (MMDVM-Host, DMRGateway, YSFGateway, …)
 plus a config API, web dashboard and host-file updater. It runs on a Raspberry
@@ -7,9 +38,10 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
 > **Status: pre-alpha.** The image builds and its services start. The config
 > schema, validation, INI rendering (MMDVM-Host, DMRGateway, YSFGateway) and
-> applying config with targeted service restarts (`PUT /api/v1/config`) exist.
-> The dashboard feed, host-file updates and authentication are still to come
-> (see the roadmap and issues). Don't expose the API to a network yet.
+> applying config with targeted service restarts (`PUT /api/v1/config`) exist,
+> and the dashboard shows live MQTT data (last heard, modem and service status).
+> Host-file updates and authentication are still to come (see the roadmap and
+> issues). Don't expose the API to a network yet.
 
 ## Design
 
@@ -29,9 +61,15 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 |---|---|
 | [Requirements](docs/requirements.md) | What FerroSpot must do (IDs, status) and what's out of scope |
 | [Architecture](docs/architecture.md) | Components, API, data flows, storage, hardware interfaces |
+| [UX](docs/ux.md) | Page map, navigation and visual language of the web UI |
 | [Decisions](docs/decisions.md) | Design decisions and their reasons |
 | [Methodology](docs/methodology.md) | Issue tracking, reviews, quality gates, testing, screenshots |
+| [Style guide](docs/style-guide.md) | Coding, scripting, container, CI, commit and documentation conventions |
 | [Host preparation](docs/host-prep.md) | One-time host setup per platform |
+| [Resource budgets](docs/resource-budgets.toml) | Memory, CPU and SD-card write budgets for the floor board (NFR-1, decision 22) |
+| [Size baseline](docs/resource-baseline.toml) | Image and web bundle sizes for the size ratchet |
+| [Agent practices](docs/agent-practices.md) | Optional advice for running AI agents on this repo |
+| [Docs index](docs/README.md) | Every file in `docs/` |
 | [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) | Separate repo: the host-file generator and the free site at hostfiles.nz0p.com |
 
 Work is tracked in [GitHub issues](https://github.com/gx1400/FerroSpot/issues),
@@ -59,7 +97,8 @@ podman run -d --network host \
 ```
 
 `ferrospot-sim` (decision 8, layer 1) then publishes realistic DMR and YSF traffic
-(`FSP_SIM_SEED` picks the pattern, `FSP_SIM_SPEED` speeds it up; call durations scale with it)
+(`FSP_SIM_SEED` picks the pattern, `FSP_SIM_SPEED` speeds it up; call durations scale with it;
+`FSP_SIM_SCENARIO=network-auth-failure` or `modem-fault` adds a fault)
 (calls, modem state, RSSI/BER, YSF reflector link) on the embedded broker, and
 the dashboard's live feed picks it up. The same tool replays and validates captures:
 
@@ -78,23 +117,43 @@ Recordings from real hardware use the same format and double as test fixtures.
 
 Everything is in `/config/ferrospot.toml`; `examples/ferrospot.toml` is a
 commented starting point. The JSON Schema at `GET /api/v1/config/schema`
-describes every field. FerroSpot refuses a config outside these limits, most of
+describes every field (passwords are marked `writeOnly`).
+`POST /api/v1/config/preview` with a candidate file shows which settings would
+change and which services would restart, without applying it; passwords are
+only reported as changed. FerroSpot refuses a config outside these limits, most of
 which come from fixed-size buffers in the G4KLX programs:
 
 | Setting | Limit |
 |---|---|
 | `mqtt.topic_prefix` | 64 ASCII bytes; no wildcards, spaces or empty levels |
 | `mqtt.username`, `mqtt.password`, `dmr.networks.password` | 1 to 256 bytes |
+| `dmr.networks.options` | 1 to 291 bytes (bytes, not characters: letters with accents and emoji take 2 to 4 bytes each) |
+| `ysf.options` | 36 bytes of DG-IDs separated by semicolons, e.g. `20;21;` |
 | `mqtt.host`, `dmr.networks.address` | IP address or hostname (RFC 1123 plus `_`): letters, digits, `-`, `_` and dots (a trailing dot is fine) |
 | `dmr.networks` | 16 networks |
 | `tg_rewrite`, `id_rewrite` and the other routing fields of a network | 128 entries each |
+| `range` in `tg_rewrite`, `pc_rewrite`, `type_rewrite`, `src_rewrite`, `tg_dyn_rewrite` | at least 1, and the last TG or ID it covers (start + range - 1, on each side the rule spans) at most 16,777,215, the largest DMR ID |
 | `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
 | `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
 | `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
+| `ysf.startup` | 1 to 64 characters; when YSF is on, one that starts with `FCS` (any case) is an FCS room and must be `FCS` in upper case followed by 5 digits, e.g. `FCS00290` (any other form never links, and one shorter than 6 can abort YSFGateway on a resolver that answers every name) |
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
 double quotes in the rendered INI files.
+
+### YSF says "Waiting for network"
+
+YSFGateway looks up `fcs999.xreflector.net` when it starts and stops if it
+can't, so FerroSpot holds it back until DNS answers (#143). Until then the
+Services card shows **Waiting for network** for the YSF gateway and the
+container log shows `YSFGateway: waiting for DNS: fcs999.xreflector.net`,
+then `still waiting` every 5 minutes. It retries on its own, at most once a
+minute, and starts YSFGateway as soon as the name resolves; you don't need
+to restart anything. MMDVM-Host doesn't wait, so DMR and the modem keep
+working. If it never clears, check that the hotspot has internet and a
+working DNS server (`podman exec <container> getent ahosts
+fcs999.xreflector.net`).
 
 ## MQTT
 
@@ -155,7 +214,7 @@ broker that is your job. With `topic_prefix = "P"` (topics are `P/<service>/<top
 | Topic | Content |
 |---|---|
 | `P/+/json` | Calls (callsigns, DMR IDs, talkgroups, reflectors), modem state, RSSI/BER, link state: what Home Assistant and dashboards need |
-| `P/+/log` | Log lines: network host names and addresses, callsigns, errors. No passwords at the pinned commits, but keep it to trusted readers |
+| `P/+/log` | Log lines: network host names and addresses, callsigns, errors. DMRGateway publishes only warnings and errors, because its Info lines include each network's options and any passphrase in them (decision 26). No passwords at the pinned commits, but keep it to trusted readers |
 | `P/+/response`, `P/mmdvm-host/display-out` | Command replies and display data |
 
 The hotspot's broker username and password are stored in plain text in `ferrospot.toml` and the rendered INI
@@ -176,12 +235,15 @@ topic read P/+/json
 |---|---|
 | `crates/ferrospot-config` | Config model, validation, JSON Schema, INI renderers |
 | `crates/ferrospot` | `ferrospot` binary: REST API, embedded web UI |
+| `crates/ferrospot-sim` | Simulator: realistic hotspot MQTT traffic, capture replay and schema checks |
 | `web/` | React + Vite + TypeScript UI, built into the binary |
 | `upstream/` | G4KLX sources as git submodules (pinned commits) |
 | `Dockerfile` | Multi-arch image (amd64, arm64, armv7), cross-compiled |
 | `rootfs/` | s6-overlay service definitions and runtime config |
 | `examples/` | Example config |
 | `compose.example.yaml` | Rootless run example for a GPIO hat |
+| `scripts/` | Smoke test, resource and size checks, diff coverage, screenshots, image helpers |
+| `docs/` | Requirements, architecture, decisions and the other docs above |
 
 ## Build and run
 
@@ -199,24 +261,47 @@ Hardware setup: [`docs/host-prep.md`](docs/host-prep.md), then
 
 ```sh
 cargo test --workspace                           # Rust
-cd web && npm ci && npm run dev                  # UI on :5173, proxies /api to :8080
-cargo run -p ferrospot -- --config examples/ferrospot.toml
+cd web && npm ci && npm run dev                  # UI on 127.0.0.1:5173, proxies /api to :8080
+FSP_ALLOWED_HOSTS=localhost:5173,127.0.0.1:5173 \
+  cargo run -p ferrospot -- --config examples/ferrospot.toml
 ```
 
-CI runs on every PR: rustfmt, clippy (`-D warnings`), tests, cargo-deny,
+The dev server forwards the browser's `Host` header, so `ferrospot` must
+allow the dev server's two names. Never use `FSP_ALLOWED_HOSTS=*`: it turns
+off the DNS-rebinding check.
+
+CI runs on every PR: rustfmt, clippy (`-D warnings`), tests, diff coverage, cargo-deny,
 oxlint, tsc, vitest, npm audit, actionlint, hadolint, shellcheck, gitleaks, and
 an image build with a smoke test. The `CI OK` job is the single required check.
 Dependabot updates Rust crates, npm packages, Actions, base images and the
 pinned G4KLX submodules.
 
+PRs that change what goes into the image also run two more workflows.
+**Image** scans the image for vulnerabilities (amd64) and does a multi-arch dry
+run (amd64, arm64, armv7). **Resources** checks memory, idle CPU, SD-card
+writes and a load phase on native arm64 against the floor board's budgets
+(NFR-1, decision 22), measures the image size per architecture and the web
+bundle against the size ratchet, and checks that the image stays headless. A
+30-minute soak runs nightly on `main`. Every push to `main` that changes the UI
+deploys the demo.
+
 ## Roadmap
 
-1. **Phase 1:** serial MMDVM (GPIO hat on a Pi 3/4), DMR + YSF, config apply
-   with targeted service restarts, MQTT dashboard (last heard, status).
-2. **Phase 2:** remaining modes and gateways, host-file updater, MMDVMCal,
-   backup/restore, authentication.
-3. **Phase 3:** SX1255 via MMDVM-IQ on a Pi 4, overlay host prep.
-4. **Phase 4:** M17, multi-channel (MMDVM-Multi), displays.
+Each phase and release is a
+[milestone](https://github.com/gx1400/FerroSpot/milestones).
+
+1. **Phase 1:** serial MMDVM on a GPIO hat, DMR + YSF, config apply with
+   targeted service restarts, MQTT dashboard (last heard, status). The floor
+   board is a Raspberry Pi Zero 2 W (NFR-1, decision 22).
+2. **v0.1: on the air:** the first release. A Raspberry Pi with an MMDVM hat
+   runs DMR (BrandMeister) and YSF (a DVRef reflector) on real RF, set up from
+   the browser, with the dashboard live on real traffic. It adds login (#10)
+   and OLED displays (#148). The test rigs are a Pi 5 with a duplex hat and a
+   Pi Zero 2 W with a simplex hat (#7).
+3. **Phase 2:** remaining modes and gateways, host-file updater, MMDVMCal,
+   backup/restore, Nextion displays (#149).
+4. **Phase 3:** SX1255 via MMDVM-IQ on a Pi 4, overlay host prep.
+5. **Phase 4:** M17, multi-channel (MMDVM-Multi).
 
 ## License
 
