@@ -262,6 +262,10 @@ main[data-kiosk] .page h1 {
   margin: 0;
 }
 
+.connection-banner strong {
+  font-weight: 700;
+}
+
 .connection-banner button {
   font: inherit;
   font-weight: 600;

@@ -116,6 +116,14 @@ describe('lost-contact banner', () => {
     expect(screen.getByTestId('system')).not.toHaveClass('stale')
   })
 
+  it('marks nothing as not live before any values arrived', async () => {
+    render(<App />)
+    es().drop()
+    await advance(GRACE_MS)
+    expect(banner()).not.toBeNull()
+    expect(screen.queryAllByText('Not live: last known values')).toHaveLength(0)
+  })
+
   it('does not flash for a blip shorter than the grace period', async () => {
     render(<App />)
     es().emit('open')
