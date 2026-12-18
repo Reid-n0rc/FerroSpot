@@ -44,7 +44,11 @@ export const SCRIPT: readonly Scripted[] = [
   { at: 168, dur: 8, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, to: 'TG 3100', slot: 2, ber: 0, loss: 0.5, end: 'end' },
 ]
 
-const HISTORY = 20
+/** The server's last-heard list holds 50 calls (`LAST_HEARD_MAX` in
+ * `crates/ferrospot/src/feed.rs`); the demo fills it the same way. */
+export const HISTORY = 50
+/** Loops replayed into the history: enough to fill it. */
+const LOOPS = Math.ceil(HISTORY / SCRIPT.length) + 1
 const SERVICES = ['mmdvm-host', 'dmr-gateway', 'ysf-gateway'] as const
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -79,10 +83,11 @@ export function snapshotAt(nowMs: number): Snapshot {
   const phase = (nowMs - loopStart) / 1000
   const dropout = inWindow(phase, MODEM_DROPOUT)
 
-  // This loop and the previous one, so the list is full from the first second.
-  // Calls that would start during the modem dropout aren't heard.
+  // This loop and enough earlier ones that the list is full from the first
+  // second (and the heartbeat bar has something to show).
   const calls: Call[] = []
-  for (const base of [loopStart - periodMs, loopStart]) {
+  for (let n = LOOPS - 1; n >= 0; n--) {
+    const base = loopStart - n * periodMs
     for (const s of SCRIPT) {
       const start = base + s.at * 1000
       if (start <= nowMs) calls.push(toCall(s, start, nowMs))

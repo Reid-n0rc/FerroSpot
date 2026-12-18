@@ -53,7 +53,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | Section | Path | Purpose | Built by |
 |---|---|---|---|
 | **Dashboard** | `/` | Live overview: rearrangeable cards (below). | #36, #38 |
-| **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call. | #39 |
+| **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
 | **Networks** | `/networks` | DMR networks (login state, talkgroups), the YSF reflector (link and unlink, reflector picker), later P25/NXDN/M17 and a station map. | new |
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Profiles, Advanced (TOML). | #40, #125, #43 |
@@ -199,6 +199,52 @@ the page down (tile error boundaries); a page that fails to draw shows
 *Try again* and *Reload page* (the page error boundary), and the shell keeps
 working.
 
+## Activity page
+
+`/activity` (#39) answers "who was on, and when?" beyond the dashboard's last
+8 calls.
+
+- **History.** Everything the call history holds, newest first. Today that is
+  the status feed's recent calls (50 on the server) plus every call heard
+  while FerroSpot is open in the browser, up to the last 500; a reload starts
+  again from the feed. The page says so under the list. The screens read
+  history through one small interface (`web/src/activity/history.ts`), so the
+  live stream's in-memory history (#146) replaces the source without changing
+  them. The dashboard's heartbeat bar and the command palette's callsigns
+  read the same history.
+- **Filters**, in one row on desktop, wrapping on phones: callsign or DMR ID
+  (part of the callsign in any case, or the start of the ID), mode, target
+  (both listed most heard first), time range (any time, last 15 minutes, last
+  hour, last 24 hours) and source (All / RF / Network chips). *Clear filters*
+  shows while any is on. The filters live in the query string
+  (`/activity?call=N0CALL&source=rf`), so the palette links straight to a
+  callsign, a view can be bookmarked and a reload keeps it; changing one
+  replaces the history entry instead of adding one.
+- **Above the list:** a heartbeat bar of the matching calls (the last 60
+  minutes, as on the dashboard) and a polite status line, "Showing 12 of 50
+  calls".
+- **The list** is windowed: only the rows in view, plus a few either side,
+  are in the DOM, inside the page's own scroll (no nested scroll box). Rows
+  have one fixed height. On desktop it reads as a table (time, callsign and
+  DMR ID, mode, target, RF/Net, duration) under a column header; where the
+  list is narrower than 40 rem (phones, a portrait tablet with the rail) each
+  call is a two-line card: callsign, mode and duration, then time, target and
+  RF/Net, with the DMR ID left to the sheet and the end state shrunk to its
+  icon. Long text is cut with an ellipsis; nothing scrolls sideways.
+- **Keyboard:** the list is one Tab stop (roving tabindex); arrow keys, Page
+  Up/Down, Home and End move between rows, the focused row stays drawn
+  however far the list scrolls, and Enter opens it. Each row's accessible
+  name is its visible text in order, with hidden words where the layout
+  carries the meaning ("to", "on air"), never a separate `aria-label` (#151).
+  Rows carry their position (`aria-posinset`/`aria-setsize`).
+- **Detail sheet** per call, the same one the dashboard opens, with *Show
+  calls from N0CALL* to filter to that station.
+- **States:** a skeleton until the first data, "Calls show here once the live
+  feed reconnects." if the feed fails first, "No radio activity yet." and "No
+  calls match these filters." (with *Clear filters*); while contact is lost,
+  a *Not live: last known values* chip by the heading, and a call that was on
+  air shows *Was on air*.
+
 ## Small screens: curate, then page
 
 Phones and tablets never get the desktop dashboard squeezed into one long
@@ -230,9 +276,11 @@ vertical scroll.
    grid are saved separately. "Edit layout" on a phone or tablet moves cards
    between pages and reorders them within a page; a page that overflows
    pushes its last cards on to the next page.
-5. **Long lists are paginated** (pages of about 20 with page controls) or end
-   in a bounded "Show more". No endless infinite scroll: the Activity page,
-   logs and prototype lists all follow this.
+5. **Long lists are paginated** (pages of about 20 with page controls), end
+   in a bounded "Show more", or are a windowed list with a fixed bound. No
+   endless infinite scroll: logs and prototype lists are paginated, and the
+   Activity page draws only the rows in view of a history that is capped
+   (see [Activity page](#activity-page)), so nothing loads as you scroll.
 
 ## Visual language
 
@@ -312,7 +360,7 @@ Interactions in this page map that `docs/requirements.md` and the open issues do
 9. **Detail sheets need detail data:** a call, service, network or station sheet needs more than the list row shows (for a call: BER and RSSI over the call, talker alias; for a station: name and location from host files, #11).
 10. **Command palette** (Ctrl+K / Cmd+K) over pages, settings sections and recent callsigns. *Built in #129.*
 11. **Station map** (Flightradar24) *(open question)*: needs station locations (#11) and map tiles. Tiles from an outside server would be a new external source, so under the no-phone-home rule they would need a URL in config and an opt-in, or an offline outline map in the bundle within the size budget.
-12. **Activity time ranges** (Grafana): last hour / 24 h / 7 days on Activity needs history beyond the feed's 50 entries (#39).
+12. **Activity time ranges** (Grafana): last hour / 24 h / 7 days on Activity needs history beyond the feed's 50 entries (#39). *Built in #39* for the history the browser holds (15 minutes, 1 hour, 24 hours); longer and complete ranges come with the live stream's server-side history (#146).
 
 ## Design input
 

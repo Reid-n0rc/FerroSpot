@@ -292,6 +292,7 @@ export const RUN_STATES: readonly RunState[] = [
   'starting',
   'waiting_for_config',
   'off',
+  'waiting_for_network',
   'restarting',
   'stopping',
   'stopped',
