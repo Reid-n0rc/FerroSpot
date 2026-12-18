@@ -1,7 +1,7 @@
 // Live status feed: `/api/v1/status/stream` (Server-Sent Events). The server
 // sends the full snapshot first and again after every change, so the client
 // only ever replaces its state. EventSource reconnects on its own.
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 
 /** One call, from its start to its end (`crates/ferrospot/src/feed.rs`). */
 export interface Call {
@@ -61,6 +61,17 @@ export function useStatusFeed(): Feed {
     return () => es.close()
   }, [])
   return feed
+}
+
+/** The app opens one stream (App.tsx) and shares it: the status bar, the
+ * dashboard and the palette all read the same snapshot. */
+export const FeedContext = createContext<Feed>({ stream: 'connecting' })
+
+export const useFeed = () => useContext(FeedContext)
+
+/** The calls in a snapshot, or none if the list is missing or malformed. */
+export function callsOf(snapshot: Snapshot | undefined): Call[] {
+  return Array.isArray(snapshot?.last_heard) ? snapshot.last_heard : []
 }
 
 /** Current time, refreshed every `ms` (for "12 s ago" and live durations). */

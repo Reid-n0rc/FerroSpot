@@ -1,97 +1,147 @@
-// Route table and pure routing helpers. The server answers every non-API path
-// with `index.html`, so the client decides which page a path shows.
+// Route table and pure routing helpers (docs/ux.md, "Page map"). The server
+// answers every non-API path with `index.html`, so the client decides which
+// page a path shows.
+import type { IconName } from './icons.tsx'
 
-export type RouteId =
-  | 'dashboard'
-  | 'activity'
-  | 'links'
-  | 'config'
-  | 'profiles'
-  | 'system'
-  | 'simple'
+/** The five top-level sections of the main navigation. */
+export type SectionId = 'dashboard' | 'activity' | 'networks' | 'system' | 'settings'
 
 export interface Route {
-  id: RouteId
+  /** Unique; settings sub-pages are `settings-<page>`. */
+  id: string
   path: string
   /** Page heading and document title. */
   title: string
-  /** Short label for the main navigation. */
-  navLabel: string
-  /** What the page will hold, shown while it is still a skeleton. */
+  /** What the page will hold, shown while it is still a placeholder. */
   summary: string
-  /** Full-screen view without the site header (kiosk displays). */
+  /** The navigation section it belongs to (`aria-current`). */
+  section?: SectionId
+  /** Full-screen view without navigation or status bar (kiosk displays). */
   kiosk?: boolean
+  /** Has a clickable prototype in the public demo build (decision 21). */
+  prototype?: boolean
 }
 
-// Skeleton pages are filled in by later issues: activity #39, config #40,
-// profiles #43, system #28 and #12, simple #36.
+export interface Section {
+  id: SectionId
+  path: string
+  label: string
+  icon: IconName
+}
+
+export const SECTIONS: readonly Section[] = [
+  { id: 'dashboard', path: '/', label: 'Dashboard', icon: 'dashboard' },
+  { id: 'activity', path: '/activity', label: 'Activity', icon: 'activity' },
+  { id: 'networks', path: '/networks', label: 'Networks', icon: 'networks' },
+  { id: 'system', path: '/system', label: 'System', icon: 'system' },
+  { id: 'settings', path: '/settings', label: 'Settings', icon: 'settings' },
+]
+
+/** Settings sub-pages, in the order of the settings list. */
+export const SETTINGS_PAGES: readonly { page: string; title: string; summary: string }[] = [
+  { page: 'station', title: 'Station', summary: 'Callsign, DMR ID, hotspot name and location.' },
+  { page: 'radio', title: 'Radio', summary: 'Modem, port, frequencies and power.' },
+  { page: 'modes', title: 'Modes', summary: 'Which digital modes the hotspot runs.' },
+  { page: 'networks', title: 'Networks', summary: 'DMR network and YSF reflector logins.' },
+  { page: 'mqtt', title: 'MQTT', summary: 'The broker the services report to.' },
+  { page: 'hostfiles', title: 'Host files', summary: 'Reflector and ID lists: sources, updates.' },
+  { page: 'profiles', title: 'Profiles', summary: 'Saved configurations you can switch between.' },
+  { page: 'advanced', title: 'Advanced', summary: 'The raw configuration as TOML.' },
+]
+
+// Placeholders are filled in by later issues: activity #39, networks (new),
+// system #126/#28, settings #40/#125/#43, simple #36, setup #127.
 export const ROUTES: readonly Route[] = [
   {
     id: 'dashboard',
     path: '/',
     title: 'Dashboard',
-    navLabel: 'Dashboard',
-    summary: 'Radio, services, recent calls and system health.',
+    section: 'dashboard',
+    summary: 'Live overview: now, activity, radio, networks, services and health.',
   },
   {
     id: 'activity',
     path: '/activity',
     title: 'Activity',
-    navLabel: 'Activity',
+    section: 'activity',
     summary: 'The full last-heard history, with filters and callsign search.',
   },
   {
-    id: 'links',
-    path: '/links',
-    title: 'Links',
-    navLabel: 'Links',
+    id: 'networks',
+    path: '/networks',
+    title: 'Networks',
+    section: 'networks',
     summary: 'DMR networks and the YSF reflector: login state and linking.',
-  },
-  {
-    id: 'config',
-    path: '/config',
-    title: 'Configuration',
-    navLabel: 'Config',
-    summary:
-      'Station, modem, RF, DMR, YSF and MQTT settings, checked as you type, with a preview of ' +
-      'what changes and which services restart before you apply.',
-  },
-  {
-    id: 'profiles',
-    path: '/profiles',
-    title: 'Profiles',
-    navLabel: 'Profiles',
-    summary: 'Saved configurations you can switch between.',
   },
   {
     id: 'system',
     path: '/system',
     title: 'System',
-    navLabel: 'System',
-    summary: 'Services, logs, backup and restore.',
+    section: 'system',
+    summary: 'Services, logs, versions, host files, resources and the modem.',
+    prototype: true,
   },
+  {
+    id: 'settings',
+    path: '/settings',
+    title: 'Settings',
+    section: 'settings',
+    summary:
+      'Station, radio, modes, networks, MQTT, host files, profiles and the raw TOML, checked as ' +
+      'you type, with a preview of what changes before you apply.',
+    prototype: true,
+  },
+  ...SETTINGS_PAGES.map(
+    (p): Route => ({
+      id: `settings-${p.page}`,
+      path: `/settings/${p.page}`,
+      title: p.title,
+      section: 'settings',
+      summary: p.summary,
+      prototype: true,
+    }),
+  ),
   {
     id: 'simple',
     path: '/simple',
     title: 'Simple view',
-    navLabel: 'Simple view',
     summary: 'The live caller and recent activity in large type, for a kiosk screen.',
     kiosk: true,
   },
+  {
+    id: 'setup',
+    path: '/setup',
+    title: 'Setup',
+    summary: 'Guided first-run setup: station, modem, modes and network.',
+    prototype: true,
+  },
 ]
+
+/** Old paths and where they went; followed with `replaceState`. */
+export const REDIRECTS: Readonly<Record<string, string>> = {
+  '/links': '/networks',
+  '/config': '/settings',
+  '/profiles': '/settings/profiles',
+}
 
 export const APP_NAME = 'FerroSpot'
 
-/** Drop trailing slashes so `/config/` and `/config` are the same page. */
+/** Drop trailing slashes so `/settings/` and `/settings` are the same page. */
 export function normalisePath(pathname: string): string {
   const trimmed = pathname.replace(/\/+$/, '')
   return trimmed === '' ? '/' : trimmed
 }
 
-/** The route for a path, or `undefined` for the not-found page. Paths are
- * case-sensitive. */
-export function matchRoute(pathname: string): Route | undefined {
+/** Where an old path moved to, or `undefined`. */
+export function redirectFor(pathname: string): string | undefined {
   const path = normalisePath(pathname)
+  return Object.hasOwn(REDIRECTS, path) ? REDIRECTS[path] : undefined
+}
+
+/** The route for a path, or `undefined` for the not-found page. Paths are
+ * case-sensitive; an old path resolves to its new page. */
+export function matchRoute(pathname: string): Route | undefined {
+  const path = redirectFor(pathname) ?? normalisePath(pathname)
   return ROUTES.find((r) => r.path === path)
 }
 
@@ -119,6 +169,3 @@ export function isPlainLeftClick(e: {
     e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.defaultPrevented
   )
 }
-
-/** Routes listed in the main navigation, in order. */
-export const NAV_ROUTES: readonly Route[] = ROUTES.filter((r) => !r.kiosk)

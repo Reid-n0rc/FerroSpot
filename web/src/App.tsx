@@ -1,24 +1,53 @@
-import { useEffect, useRef } from 'react'
-import Header from './Header.tsx'
-import { usePathname } from './location.ts'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { FeedContext, useStatusFeed } from './feed.ts'
+import { replace, usePathname } from './location.ts'
+import Palette from './Palette.tsx'
+import { isPaletteKey } from './palette.ts'
 import Dashboard from './pages/Dashboard.tsx'
 import NotFound from './pages/NotFound.tsx'
 import Placeholder from './pages/Placeholder.tsx'
-import { documentTitle, matchRoute, type Route } from './routes.ts'
+import { documentTitle, matchRoute, redirectFor, type Route } from './routes.ts'
+import Sidebar from './Sidebar.tsx'
+import StatusBar from './StatusBar.tsx'
+
+// Clickable prototypes of screens not built yet (docs/ux.md, decision 21).
+// `MODE` is a build-time constant, so normal builds drop this import and its
+// chunk; their routes keep the placeholder page.
+const Prototype =
+  import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
 
 function Page({ route, path }: { route?: Route; path: string }) {
   if (route === undefined) {
     return <NotFound path={path} />
   }
-  return route.id === 'dashboard' ? <Dashboard /> : <Placeholder route={route} />
+  if (route.id === 'dashboard') return <Dashboard />
+  if (route.prototype && Prototype) {
+    return (
+      <Suspense fallback={<p className="empty">Loading…</p>}>
+        <Prototype route={route} />
+      </Suspense>
+    )
+  }
+  return <Placeholder route={route} />
 }
 
-/** App shell: skip link, site header (except on kiosk pages) and the page. */
+/** App shell: skip link, navigation, status bar, the page and the palette.
+ * The kiosk view gets the page alone. */
 export default function App() {
   const path = usePathname()
   const route = matchRoute(path)
+  const feed = useStatusFeed()
   const main = useRef<HTMLElement>(null)
   const firstRender = useRef(true)
+  const [palette, setPalette] = useState(false)
+  const closePalette = useCallback(() => setPalette(false), [])
+  const openPalette = useCallback(() => setPalette(true), [])
+
+  // Old paths (`/links`, `/config`, `/profiles`) move to their new home.
+  useEffect(() => {
+    const to = redirectFor(path)
+    if (to) replace(to + window.location.search + window.location.hash)
+  }, [path])
 
   useEffect(() => {
     document.title = documentTitle(route)
@@ -32,21 +61,43 @@ export default function App() {
       return
     }
     main.current?.querySelector<HTMLElement>('h1')?.focus()
-  }, [path])
+  }, [route])
+
+  useEffect(() => {
+    if (route?.kiosk) return
+    const onKey = (e: KeyboardEvent) => {
+      if (isPaletteKey(e)) {
+        e.preventDefault()
+        setPalette((open) => !open)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [route?.kiosk])
+
+  const page = (
+    <main id="main" ref={main} tabIndex={-1} data-kiosk={route?.kiosk || undefined}>
+      <Page route={route} path={path} />
+    </main>
+  )
 
   return (
-    <>
-      {!route?.kiosk && (
-        <>
+    <FeedContext value={feed}>
+      {route?.kiosk ? (
+        page
+      ) : (
+        <div className="app">
           <a className="skip-link" href="#main">
             Skip to content
           </a>
-          <Header current={route} />
-        </>
+          <Sidebar current={route} />
+          <div className="app-body">
+            <StatusBar onSearch={openPalette} />
+            {page}
+          </div>
+          {palette && <Palette onClose={closePalette} />}
+        </div>
       )}
-      <main id="main" ref={main} tabIndex={-1} data-kiosk={route?.kiosk || undefined}>
-        <Page route={route} path={path} />
-      </main>
-    </>
+    </FeedContext>
   )
 }
