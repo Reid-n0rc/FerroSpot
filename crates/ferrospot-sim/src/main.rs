@@ -137,6 +137,20 @@ fn validate_generate_seconds(seconds: f64) -> anyhow::Result<f64> {
     Ok(seconds)
 }
 
+/// Write `seconds` of a generated scenario to `out` (stdout with `-`).
+fn generate(seed: u64, scenario: Variant, seconds: f64, out: &Path) -> anyhow::Result<()> {
+    let seconds = validate_generate_seconds(seconds)?;
+    let records = scenario::generate_variant(seed, scenario, seconds);
+    if out.as_os_str() == "-" {
+        capture::write(std::io::stdout().lock(), &records)?;
+    } else {
+        let file = File::create(out).with_context(|| format!("creating {}", out.display()))?;
+        capture::write(file, &records)?;
+        eprintln!("{} records written to {}", records.len(), out.display());
+    }
+    Ok(())
+}
+
 /// The broker's service starts concurrently and writes the password file.
 async fn wait_for_password(path: &Path) -> anyhow::Result<String> {
     for _ in 0..60 {
@@ -169,6 +183,7 @@ async fn main() -> anyhow::Result<()> {
             scenario,
             start_delay,
         } => {
+            // coverage: ignore-start needs a live broker; exercised by the image smoke test and the simulator service
             let delay = parse_start_delay(start_delay)?;
             let mut target = broker.target(false).await?;
             // Answer the dashboard's `modem` command like MMDVM-Host does.
@@ -176,6 +191,7 @@ async fn main() -> anyhow::Result<()> {
             tokio::time::sleep(delay).await;
             tracing::info!(?target, seed, ?scenario, "simulating hotspot traffic");
             publish::run(&target, Scenario::with_variant(seed, scenario)).await
+            // coverage: ignore-end
         }
         Cmd::Replay {
             broker,
@@ -208,17 +224,7 @@ async fn main() -> anyhow::Result<()> {
             scenario,
             seconds,
             out,
-        } => {
-            let seconds = validate_generate_seconds(seconds)?;
-            let records = scenario::generate_variant(seed, scenario, seconds);
-            if out.as_os_str() == "-" {
-                capture::write(std::io::stdout().lock(), &records)?;
-            } else {
-                capture::write(File::create(&out)?, &records)?;
-                eprintln!("{} records written to {}", records.len(), out.display());
-            }
-            Ok(())
-        }
+        } => generate(seed, scenario, seconds, &out),
         Cmd::Check { capture, schemas } => {
             let mut by_service = std::collections::BTreeMap::new();
             for spec in &schemas {
@@ -292,6 +298,23 @@ mod tests {
             Variant::NetworkAuthFailure
         );
         assert!(Cli::try_parse_from(["ferrospot-sim", "run", "--scenario", "nope"]).is_err());
+    }
+
+    #[test]
+    fn generate_writes_the_selected_variant() {
+        let dir = std::env::temp_dir().join(format!("ferrospot-sim-gen-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("fault.jsonl");
+        generate(3, Variant::ModemFault, 120.0, &out).unwrap();
+        let records = read_capture(&out).unwrap();
+        assert_eq!(
+            records,
+            scenario::generate_variant(3, Variant::ModemFault, 120.0)
+        );
+        assert!(generate(3, Variant::Normal, -1.0, &out).is_err());
+        assert!(generate(3, Variant::Normal, 1.0, &dir.join("missing/x.jsonl")).is_err());
+        generate(3, Variant::Normal, 0.0, Path::new("-")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

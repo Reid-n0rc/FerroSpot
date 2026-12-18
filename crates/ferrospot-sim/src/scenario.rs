@@ -389,6 +389,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn new_is_the_normal_variant() {
+        let a: Vec<Record> = Scenario::new(5).take(200).collect();
+        let b: Vec<Record> = Scenario::with_variant(5, Variant::Normal)
+            .take(200)
+            .collect();
+        assert_eq!(a, b);
+    }
+
+    #[test]
     fn deterministic_and_ordered() {
         let a = generate(7, 300.0);
         assert_eq!(a, generate(7, 300.0));

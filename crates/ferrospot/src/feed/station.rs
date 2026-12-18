@@ -342,16 +342,18 @@ mod tests {
             "mmdvm-host" => "MMDVMHost/schema.json",
             "dmr-gateway" => "DMRGateway/schema.json",
             "ysf-gateway" => "YSFClients/YSFGateway/schema.json",
-            other => panic!("no schema for {other}"),
+            other => panic!("no schema for {other}"), // coverage: ignore assertion arm, only reached when a test names an unknown service
         };
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../upstream")
             .join(rel);
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            // coverage: ignore-start assertion arm, only reached when the upstream submodules are missing
             panic!(
                 "{}: {e} (initialise submodules: git submodule update --init)",
                 path.display()
             )
+            // coverage: ignore-end
         });
         Schema::parse(&text).unwrap()
     }
@@ -756,8 +758,10 @@ mod tests {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../web/src/fixtures/station-snapshot.json");
         if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            // coverage: ignore-start runs only with UPDATE_GOLDEN=1, to regenerate the fixture
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, &text).unwrap();
+            // coverage: ignore-end
         }
         let want = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
