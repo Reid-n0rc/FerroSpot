@@ -585,3 +585,45 @@ impl KeepAlive {
         String::from_utf8_lossy(&buf[..n]).into_owned()
     }
 }
+
+#[test]
+fn storage_failures_are_explained() {
+    let d = temp_dir("acmestore");
+    // A directory where the key file should go: the write can't finish.
+    std::fs::create_dir_all(d.join("key.pem/x")).unwrap();
+    let e = store(&d.join("cert.pem"), &d.join("key.pem"), "c", "k").unwrap_err();
+    assert!(e.message.contains("can't save to"), "{e:?}");
+    assert!(e.next_step.contains("/data volume"), "{e:?}");
+    assert!(!d.join("cert.pem").exists());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[tokio::test]
+async fn pebble_failed_http01_check_is_explained() {
+    use crate::tls::tests::{Harness, free_port};
+    let Some(pebble) = Pebble::from_env() else {
+        eprintln!("skipped: FSP_PEBBLE_DIRECTORY not set");
+        return;
+    };
+    // No DNS record for this name, so Pebble's HTTP check can't succeed.
+    let h = Harness::new("pebble-nohttp", None);
+    let acme = pebble.acme(&["missing.example.test"], AcmeChallenge::Http01);
+    h.tx.send_replace(Some(https_settings(free_port(), acme)));
+    let s = h
+        .until("error", |s| s.state == crate::tls::State::Error)
+        .await;
+    let e = s.last_error.unwrap();
+    assert!(
+        e.message.contains("couldn't check the domain over HTTP"),
+        "{e:?}"
+    );
+    assert!(
+        e.next_step.contains(&format!("port {}", pebble.http_port)),
+        "{e:?}"
+    );
+    assert!(
+        e.next_step.contains("Never forward the dashboard's port"),
+        "{e:?}"
+    );
+    h.https.shutdown().await;
+}

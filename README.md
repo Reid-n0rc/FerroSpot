@@ -253,6 +253,7 @@ cargo test --workspace                           # Rust
 cd web && npm ci && npm run dev                  # UI on 127.0.0.1:5173, proxies /api to :8080
 FSP_ALLOWED_HOSTS=localhost:5173,127.0.0.1:5173 \
   cargo run -p ferrospot -- --config examples/ferrospot.toml
+scripts/pebble-test.sh                           # ACME tests against Pebble + Knot (Docker)
 ```
 
 The dev server forwards the browser's `Host` header, so `ferrospot` must
@@ -262,6 +263,9 @@ off the DNS-rebinding check.
 CI runs on every PR: rustfmt, clippy (`-D warnings`), tests, cargo-deny,
 oxlint, tsc, vitest, npm audit, actionlint, hadolint, shellcheck, gitleaks, and
 an image build with a smoke test. The `CI OK` job is the single required check.
+The HTTPS workflow runs the ACME tests against Pebble (Let's Encrypt's test
+server) and a Knot DNS server, both pinned by digest; nothing talks to the
+real Let's Encrypt.
 Dependabot updates Rust crates, npm packages, Actions, base images and the
 pinned G4KLX submodules.
 

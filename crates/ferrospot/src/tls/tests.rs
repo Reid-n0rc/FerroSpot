@@ -697,3 +697,78 @@ async fn challenge_port_problems_are_explained() {
             .contains("can't be opened")
     );
 }
+
+#[tokio::test]
+async fn dns_secret_is_write_only_and_kept_private() {
+    let h = Harness::new("dns-secret", None);
+    let api = api::router(h.https.clone());
+    let call = |method: &str, body: &str| {
+        let req = Request::builder()
+            .method(method)
+            .uri("/api/v1/https/dns-secret")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        let api = api.clone();
+        async move {
+            let res = api.oneshot(req).await.unwrap();
+            let status = res.status();
+            let body = http_body_util::BodyExt::collect(res.into_body())
+                .await
+                .unwrap()
+                .to_bytes();
+            (status, String::from_utf8_lossy(&body).into_owned())
+        }
+    };
+    // Built at run time, so no secret-looking literal sits in the tree.
+    let secret = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, [7u8; 32]);
+    let secret = secret.as_str();
+    let file = h.dir.join("tls").join(acme::DNS_SECRET_FILE);
+
+    assert_eq!(call("PUT", "nope").await.0, StatusCode::BAD_REQUEST);
+    let (status, body) = call("PUT", r#"{"secret": "c2hvcnQ="}"#).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body.contains("16 to 128"), "{body}");
+    assert!(!file.exists());
+
+    let (status, body) = call("PUT", &format!(r#"{{"secret": " {secret} "}}"#)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!body.contains(secret), "never echoed: {body}");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("{secret}\n")
+    );
+    assert_eq!(crate::tls::cert::tests::mode(&file), 0o600);
+    let s = h.until("secret set", |s| s.dns_secret_set).await;
+    assert!(!format!("{s:?}").contains(secret));
+    // The status route never carries it either.
+    let res = api::router(h.https.clone())
+        .oneshot(Request::get("/api/v1/https").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let body = http_body_util::BodyExt::collect(res.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    assert!(!String::from_utf8_lossy(&body).contains(secret));
+
+    assert_eq!(call("DELETE", "").await.0, StatusCode::NO_CONTENT);
+    assert!(!file.exists());
+    assert_eq!(
+        call("DELETE", "").await.0,
+        StatusCode::NO_CONTENT,
+        "idempotent"
+    );
+
+    // Failures are reported, not hidden.
+    std::fs::create_dir_all(&file).unwrap();
+    let (status, body) = call("DELETE", "").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(body.contains("can't be removed"), "{body}");
+    // A directory in the file's place: the final rename fails.
+    std::fs::write(file.join("x"), "").unwrap();
+    let (status, body) = call("PUT", &format!(r#"{{"secret": "{secret}"}}"#)).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(body.contains("can't be saved"), "{body}");
+    h.https.shutdown().await;
+}

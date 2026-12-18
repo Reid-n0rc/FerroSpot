@@ -3,7 +3,9 @@
 # a Knot DNS server that accepts RFC 2136 updates signed with a test TSIG
 # key. Nothing here talks to the real Let's Encrypt.
 #
-# usage: scripts/pebble-test.sh [extra cargo test args]
+# usage: scripts/pebble-test.sh [command...]
+# Without a command it runs the pebble_ tests; with one (e.g. `cargo llvm-cov
+# -p ferrospot --summary-only`) it runs that with the same environment.
 # Needs Docker. On Linux (CI) both containers use host networking; elsewhere
 # (Docker Desktop) they share a private network and publish their ports.
 # Uses ports 5002 (HTTP-01 answers), 5300 (DNS) and 14000 (ACME) on the host.
@@ -75,7 +77,10 @@ export FSP_TEST_TSIG_SECRET="$TSIG_SECRET"
 export FSP_TEST_HTTP01_IP="$http01_ip"
 
 status=0
-cargo test -p ferrospot --locked "$@" pebble_ -- --test-threads=1 --nocapture || status=$?
+if [ "$#" -eq 0 ]; then
+	set -- cargo test -p ferrospot --locked pebble_ -- --test-threads=1 --nocapture
+fi
+"$@" || status=$?
 if [ "$status" != 0 ]; then
 	echo "--- pebble log" >&2
 	docker logs "$name-pebble" 2>&1 | tail -50 >&2
