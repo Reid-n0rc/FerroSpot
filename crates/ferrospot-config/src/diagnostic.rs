@@ -24,10 +24,16 @@ const MAX_EXCERPT_CHARS: usize = 120;
 /// What a masked value is replaced with.
 pub const HIDDEN: &str = "[hidden]";
 /// Key names whose values are never shown (matched anywhere in the key, any
-/// case). Over-matching only hides a little more of an excerpt.
-const SECRET_WORDS: [&str; 9] = [
+/// case). Over-matching only hides a little more of an excerpt. Common
+/// misspellings and short forms are here too (`pasword`, `passwrd`, `pw`);
+/// any other unknown key's value is hidden as well (see [`Source::excerpt`]).
+const SECRET_WORDS: [&str; 13] = [
     "password",
     "passwd",
+    "passw",
+    "pasw",
+    "pw",
+    "passcode",
     "passphrase",
     "secret",
     "token",
@@ -201,7 +207,12 @@ impl ParseError {
             kind: p.kind,
             line: p.location.map(|l| l.line),
             column: p.location.map(|l| l.column),
-            excerpt: p.location.and_then(|l| src.excerpt(l.line)),
+            excerpt: p.location.and_then(|l| {
+                src.excerpt(
+                    l.line,
+                    matches!(p.kind, Kind::UnknownKey | Kind::UnknownTable),
+                )
+            }),
             hint: p.hint.clone(),
         }
     }
@@ -317,7 +328,9 @@ impl<'a> Source<'a> {
         Some(self.text[start..end].trim_end_matches('\r'))
     }
 
-    fn excerpt(&self, line: usize) -> Option<String> {
+    /// `hide_value`: hide everything after the first `=` whatever the key is
+    /// called. For unknown keys, which are often misspelled secret names.
+    fn excerpt(&self, line: usize, hide_value: bool) -> Option<String> {
         let raw = self.line(line)?;
         let continues_secret = self
             .secret
@@ -325,7 +338,7 @@ impl<'a> Source<'a> {
             .get(line - 1)
             .copied()
             .unwrap_or(false);
-        render_excerpt(raw, continues_secret)
+        render_excerpt(raw, continues_secret, hide_value)
     }
 }
 
@@ -344,7 +357,7 @@ fn validation_diagnostic(
         kind,
         line: location.map(|l| l.line),
         column: location.map(|l| l.column),
-        excerpt: location.and_then(|l| src.excerpt(l.line)),
+        excerpt: location.and_then(|l| src.excerpt(l.line, false)),
         hint: Some(hint),
     }
 }
@@ -387,13 +400,15 @@ pub fn location_of(source: &str, offset: usize) -> Location {
 /// `None` for an empty or missing line.
 #[must_use]
 pub fn excerpt(source: &str, line: usize) -> Option<String> {
-    Source::new(source).excerpt(line)
+    Source::new(source).excerpt(line, false)
 }
 
-fn render_excerpt(raw: &str, continues_secret: bool) -> Option<String> {
+fn render_excerpt(raw: &str, continues_secret: bool, hide_value: bool) -> Option<String> {
     let masked = if continues_secret {
         let indent = raw.len() - raw.trim_start().len();
         format!("{}{HIDDEN}", &raw[..indent])
+    } else if let Some(eq) = raw.find('=').filter(|_| hide_value) {
+        format!("{} {HIDDEN}", &raw[..=eq])
     } else {
         mask_line(raw)
     };
@@ -969,7 +984,17 @@ mod tests {
         );
         assert_eq!(d.path, "stationn");
         let text = format!("{BASE}\n[extra]\nfoo = 1\n");
-        assert_kind(&text, Kind::UnknownTable, "[extra]", "Remove this table");
+        let d = assert_kind(&text, Kind::UnknownTable, "[extra]", "Remove this table");
+        assert_eq!(d.excerpt.as_deref(), Some("[extra]"));
+        // An unknown key's value is hidden whatever the key is called.
+        let text = BASE.replace("duplex = false", "duplex = false\ncolour = \"red\"");
+        let d = diag(&text);
+        assert_eq!(d.excerpt.as_deref(), Some("colour = [hidden]"));
+        // Also an unknown top-level key with an inline table.
+        let text = format!("x = {{ a = \"red\" }}\n{BASE}");
+        let d = diag(&text);
+        assert_eq!(d.kind, Kind::UnknownKey);
+        assert_eq!(d.excerpt.as_deref(), Some("x = [hidden]"));
     }
 
     #[test]
@@ -1159,6 +1184,10 @@ mod tests {
             ),
             (format!("password \"{SECRET}\""), "password [hidden]"),
             (format!("api_token = \"{SECRET}\""), "api_token = [hidden]"),
+            (format!("pasword = \"{SECRET}\""), "pasword = [hidden]"),
+            (format!("passwrd = \"{SECRET}\""), "passwrd = [hidden]"),
+            (format!("pw = \"{SECRET}\""), "pw = [hidden]"),
+            (format!("passcode = \"{SECRET}\""), "passcode = [hidden]"),
             (
                 format!("\"secret\" = \"{SECRET}\""),
                 "\"secret\" = [hidden]",
@@ -1211,6 +1240,14 @@ mod tests {
             format!("{ext}password = [\n\"{SECRET}\",\n]\n"),
             format!("{net}password = 98765432\n").replace("98765432", SECRET),
             format!("{net}password = \"{SECRET}\"\npassword = \"{SECRET}\"\n"),
+            // Misspelled or short secret names: unknown keys.
+            format!("{ext}pasword = \"{SECRET}\"\n"),
+            format!("{ext}passwrd = \"{SECRET}\"\n"),
+            format!("{ext}pw = \"{SECRET}\"\n"),
+            format!("{ext}passcode = \"{SECRET}\"\n"),
+            format!("{net}pasword = \"{SECRET}\"\n"),
+            format!("{net}pass = {{ word = \"{SECRET}\" }}\n"),
+            format!("{ext}pasword = \"\"\"\n{SECRET}\n"),
             // Validation error on the password itself.
             format!("{ext}password = \"{SECRET}\"\n"),
         ];
