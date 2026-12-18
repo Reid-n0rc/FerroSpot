@@ -30,3 +30,14 @@ Please report vulnerabilities privately via GitHub's "Report a vulnerability"
   is in progress and closed between renewals (decision 24). Never forward a
   router port to the dashboard's own port. DNS-01 needs no open port and is
   the recommended challenge.
+- Until the API has a login (#10), HTTPS settings are treated as untrusted
+  input (decision 24, point 5). Certificate, key and CA files are read only
+  from `/config/tls` (symlinks resolved, regular files of at most 1 MB). The
+  ACME client connects only to global unicast addresses, checked after one
+  name lookup and pinned for the connection, and reads at most 1 MiB of a
+  response within 30 s. The RFC 2136 DNS server may be a private LAN address
+  but not loopback, link-local (cloud metadata), multicast or broadcast, and
+  only port 53 is used. Errors from files, ACME and DNS servers reach the API
+  as generic messages; the details go to the log. Operator-only environment
+  variables lift these limits for labs and tests:
+  `FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1` and `FSP_DNS01_ALLOW_ANY_PORT=1`.
