@@ -18,10 +18,10 @@ use tokio::sync::{broadcast, watch};
 
 use self::tls::Tunnel;
 
+mod station;
 mod tls;
 #[cfg(test)]
 mod tls_tests;
-mod station;
 
 pub use station::{ModeState, ModemInfo, NetworkLink, Radio, StationConfig, YsfGatewayLink};
 
@@ -598,6 +598,7 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
         };
         let (tunnel, client, mut events) = match open(&t) {
             Ok(connection) => connection,
+            // coverage: ignore-start Tunnel::start fails only when its socket can't be bound (see feed/tls.rs)
             Err(e) => {
                 tracing::warn!(error = %e, "feed: cannot create the local socket for TLS");
                 feed.update(|s| std::mem::replace(&mut s.connected, false));
@@ -605,7 +606,7 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                     return;
                 }
                 continue;
-            }
+            } // coverage: ignore-end
         };
         let topic = format!("{}+/json", t.prefix);
         let mut backoff = Duration::from_secs(1);

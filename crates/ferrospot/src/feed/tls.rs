@@ -60,10 +60,11 @@ impl Tunnel {
         let socket = dir.join("mqtt");
         let listener = match UnixListener::bind(&socket) {
             Ok(l) => l,
+            // coverage: ignore-start binding in a fresh private directory fails only on resource exhaustion or an over-long TMPDIR, which a test can't set in-process
             Err(e) => {
                 let _ = std::fs::remove_dir(&dir);
                 return Err(e);
-            }
+            } // coverage: ignore-end
         };
         let last_error = Arc::default();
         let task = tokio::spawn(serve(listener, endpoint, Arc::clone(&last_error)));
@@ -111,16 +112,17 @@ async fn serve(listener: UnixListener, endpoint: Endpoint, last_error: Arc<Mutex
         let error = error.map(|e| e.chars().filter(|c| !c.is_control()).take(300).collect());
         if let Ok(mut slot) = last_error.lock() {
             *slot = error;
-        }
+        } // coverage: ignore the else side needs a poisoned lock, and nothing panics while holding it
     };
     loop {
         let mut local = match listener.accept().await {
             Ok((stream, _)) => stream,
+            // coverage: ignore-start accept() on a private Unix socket fails only on resource exhaustion (EMFILE, ENOMEM)
             Err(e) => {
                 store(Some(format!("local socket: {e}")));
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 continue;
-            }
+            } // coverage: ignore-end
         };
         store(None);
         if let Err(e) = forward(&mut local, &endpoint).await {
@@ -207,7 +209,7 @@ async fn client_config(ca_file: Option<&Path>) -> Result<ClientConfig, String> {
         .take(MAX_CA_FILE_BYTES)
         .read_to_end(&mut pem)
         .await
-        .map_err(|e| err(&e.to_string()))?;
+        .map_err(|e| err(&e.to_string()))?; // coverage: ignore a read error after a successful open needs I/O fault injection
     let certs = CertificateDer::pem_slice_iter(&pem)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| err("not valid PEM"))?;
@@ -220,7 +222,7 @@ async fn client_config(ca_file: Option<&Path>) -> Result<ClientConfig, String> {
     // An explicit provider: the process-wide default panics if it is ambiguous.
     Ok(ClientConfig::builder_with_provider(Arc::new(crypto()))
         .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())? // coverage: ignore the ring provider supports the default protocol versions
         .with_root_certificates(roots)
         .with_no_client_auth())
 }

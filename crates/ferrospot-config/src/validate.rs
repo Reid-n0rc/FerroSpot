@@ -748,7 +748,7 @@ mod tests {
         match crate::load_toml(&toml) {
             Ok(_) => Vec::new(),
             Err(crate::LoadError::Invalid(errors)) => errors.into_iter().map(|e| e.path).collect(),
-            Err(e) => panic!("{e}"),
+            Err(e) => panic!("{e}"), // coverage: ignore reached only if the example config stops parsing
         }
     }
 
