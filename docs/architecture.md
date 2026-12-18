@@ -87,6 +87,21 @@ on disk, through the same functions the apply uses to decide what to restart
 (`apply/impact.rs`), so the two can't disagree; it waits for a running apply to
 finish. Nothing from the request body is logged.
 
+FCS startup room (#139). YSFGateway treats a `Startup` that begins with
+`FCS` (upper case; it compares those 3 bytes exactly) as an FCS room and
+hands it to `CFCSNetwork::writeLink`, which takes the first 6 bytes as the
+server's host name (`FCS002` becomes `FCS002.xreflector.net`), splits the
+name after byte 6 for display and copies 8 bytes of it into the ping and data
+packets, all without checking its length. A name shorter than 6 bytes aborts
+the gateway at every start; one of 6 or 7 bytes sends its closing NUL, or a
+byte past it, as part of the room number, and one with letters names a
+server or room no FCS list has. A longer name links to the room in its first
+8 bytes but is shown and reported with the extra characters. The FCS room list
+(`FCSRooms.txt`) names every room as `FCS` and 5 digits, so validation
+accepts an `FCS` startup only in that form (`FCS00290`: room 90 on FCS002).
+Any other startup, lower-case `fcs` included, goes to the YSF reflector
+lookup, which cannot crash, and is checked as before.
+
 Passphrases inside `options` (#134, NFR-4). DMRGateway doesn't parse a
 network's `Options`: it sends the string as it is to the network at login, so
 the format is the network's: `;`-separated `KEY=VALUE` items. Some items carry

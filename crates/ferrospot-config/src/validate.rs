@@ -151,6 +151,16 @@ fn is_valid_text(s: &str) -> bool {
     s.chars().count() <= 64 && !has_control_chars(s)
 }
 
+/// An FCS room as `YSFGateway` links to it: `FCS`, the 3-digit server and the
+/// 2-digit room (`FCS00290` is room 90 on FCS002), as in its `FCSRooms.txt`.
+/// A startup that begins with `FCS` (upper case only, as the gateway checks
+/// it) goes to `CFCSNetwork::writeLink`, which splits the name at byte 6 and
+/// copies 8 bytes of it into the ping and data packets without checking its
+/// length: a name under 6 bytes aborts the gateway at every start (#139).
+fn is_fcs_room(s: &str) -> bool {
+    s.len() == 8 && s.starts_with("FCS") && s.bytes().skip(3).all(|b| b.is_ascii_digit())
+}
+
 fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
     let st = &config.station;
     for (path, value) in [
@@ -420,13 +430,18 @@ fn check_rewrite_span(
 }
 
 fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
-    if let Some(startup) = &ysf.startup
-        && (startup.is_empty() || !is_valid_text(startup))
-    {
-        errors.push(ValidationError::new(
-            "ysf.startup",
-            "must be a reflector name or ID without control characters",
-        ));
+    if let Some(startup) = &ysf.startup {
+        if startup.is_empty() || !is_valid_text(startup) {
+            errors.push(ValidationError::new(
+                "ysf.startup",
+                "must be a reflector name or ID without control characters",
+            ));
+        } else if startup.starts_with("FCS") && !is_fcs_room(startup) {
+            errors.push(ValidationError::new(
+                "ysf.startup",
+                "must be FCS followed by 5 digits for an FCS room, e.g. FCS00290",
+            ));
+        }
     }
     if !matches!(ysf.suffix.as_str(), "RPT" | "ND") {
         errors.push(ValidationError::new("ysf.suffix", "must be RPT or ND"));
@@ -1152,6 +1167,91 @@ mod tests {
                 "dmr.networks[0].tg_rewrite",
                 "dmr.networks[0].id_rewrite",
             ]
+        );
+    }
+
+    /// `YSFGateway` treats a startup that begins with `FCS` as an FCS room and
+    /// aborts on one shorter than 6 bytes (#139): only `FCS` and 5 digits pass.
+    #[test]
+    fn fcs_startup_must_be_fcs_and_5_digits() {
+        let fcs_message = "must be FCS followed by 5 digits for an FCS room, e.g. FCS00290";
+        let cases = [
+            // Valid rooms, including the lowest and highest numbers.
+            ("FCS00290", None),
+            ("FCS00100", None),
+            ("FCS00000", None),
+            ("FCS99999", None),
+            // Too short: `FCS12` aborted the gateway; 6 and 7 bytes overread.
+            ("FCS", Some(fcs_message)),
+            ("FCS12", Some(fcs_message)),
+            ("FCS002", Some(fcs_message)),
+            ("FCS0029", Some(fcs_message)),
+            // Too long.
+            ("FCS002900", Some(fcs_message)),
+            ("FCS00290 ", Some(fcs_message)),
+            // Not digits, or a separator people copy from the gateway's log.
+            ("FCS0029A", Some(fcs_message)),
+            ("FCSABCDE", Some(fcs_message)),
+            ("FCS002-90", Some(fcs_message)),
+            ("FCS 00290", Some(fcs_message)),
+            // Non-ASCII digits are not digits to the gateway.
+            ("FCS0029\u{0663}", Some(fcs_message)),
+            // Lower case is not FCS to the gateway (it compares `FCS` exactly)
+            // and goes to the YSF reflector lookup, so it is checked as before.
+            ("fcs00290", None),
+            ("fcs12", None),
+            ("Fcs12", None),
+            // Other startups are unchanged.
+            ("America-Link", None),
+            ("00006", None),
+            ("FC", None),
+            (
+                "",
+                Some("must be a reflector name or ID without control characters"),
+            ),
+        ];
+        for (startup, want) in cases {
+            let mut c = valid();
+            c.ysf.enabled = true;
+            c.ysf.startup = Some(startup.into());
+            let got = validate(&c);
+            match want {
+                None => assert_eq!(got, Vec::new(), "{startup:?}"),
+                Some(message) => assert_eq!(
+                    got,
+                    [ValidationError::new("ysf.startup", message)],
+                    "{startup:?}"
+                ),
+            }
+        }
+    }
+
+    /// The JSON Schema tells editors the FCS room format.
+    #[test]
+    fn schema_documents_the_fcs_room_format() {
+        let schema = crate::json_schema().to_string();
+        assert!(schema.contains("`FCS` followed by 5 digits"), "{schema}");
+        assert!(schema.contains("`FCS00290`"), "{schema}");
+    }
+
+    /// The config mistake for a bad FCS room names the format and an example,
+    /// and doesn't quote the value.
+    #[test]
+    fn fcs_startup_hint_names_the_format() {
+        let example = include_str!("../../../examples/ferrospot.toml");
+        let text = example.replacen("# startup = \"FCS00120\"", "startup = \"FCS12\"", 1);
+        assert_ne!(text, example);
+        let err = crate::load_toml(&text).unwrap_err();
+        let all = err.diagnostics(&text).errors;
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].path, "ysf.startup");
+        assert_eq!(all[0].kind, crate::diagnostic::Kind::InvalidValue);
+        assert!(!all[0].message.contains("FCS12"), "{all:?}");
+        assert_eq!(
+            all[0].hint.as_deref(),
+            Some(
+                "Change `startup`: it must be FCS followed by 5 digits for an FCS room, e.g. FCS00290."
+            )
         );
     }
 }
