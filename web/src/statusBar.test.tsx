@@ -1,0 +1,163 @@
+// Status bar (docs/ux.md, "Status bar"): derivation from the feed, and the bar itself.
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Call, Feed, Snapshot } from './feed.ts'
+import { FeedContext } from './feed.ts'
+import StatusBar from './StatusBar.tsx'
+import { linkPills, modeKey, nowSlot, statusBarModel } from './statusBar.ts'
+
+const NOW = Date.parse('2026-12-17T12:00:00.000Z')
+
+const active = (source: 'rf' | 'network'): Call => ({
+  mode: 'DMR',
+  source,
+  slot: 2,
+  from: 'N0CALL',
+  to: 'TG 91',
+  started: new Date(NOW - 12_000).toISOString(),
+  state: 'start',
+})
+
+const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
+  connected: true,
+  mode: 'idle',
+  modem_open: true,
+  ysf_link: 'DEMO-REFLECTOR',
+  services: { 'dmr-gateway': new Date(NOW).toISOString() },
+  last_heard: [],
+  ...over,
+})
+
+const open = (s: Snapshot): Feed => ({ stream: 'open', snapshot: s })
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('status bar model', () => {
+  it('is idle with nothing on air', () => {
+    const m = statusBarModel(open(snap()), NOW)
+    expect(m.now).toEqual({ active: false, text: 'Idle' })
+    expect(m.modem).toMatchObject({ tone: 'ok', text: 'Open' })
+    expect(m.connection).toMatchObject({ tone: 'ok', text: 'Live' })
+    expect(m.health).toEqual({ tone: 'ok', text: 'Healthy' })
+  })
+
+  it('shows an RF call as RX (green) and a network call as TX (red), with a running timer', () => {
+    expect(nowSlot(open(snap({ last_heard: [active('rf')] })), NOW)).toEqual({
+      active: true,
+      dir: 'RX',
+      mode: 'DMR TS2',
+      modeKey: 'dmr',
+      from: 'N0CALL',
+      to: 'TG 91',
+      timer: '12.0 s',
+    })
+    expect(nowSlot(open(snap({ last_heard: [active('network')] })), NOW)).toMatchObject({ dir: 'TX' })
+  })
+
+  it('reports a modem problem in the health pill', () => {
+    const m = statusBarModel(open(snap({ modem_open: false, modem_problem: 'No reply' })), NOW)
+    expect(m.modem).toEqual({ tone: 'error', text: 'Closed', detail: 'No reply' })
+    expect(m.health).toEqual({ tone: 'error', text: '1 problem' })
+  })
+
+  it('shows an unlinked reflector without calling it a fault', () => {
+    const m = statusBarModel(open(snap({ ysf_link: undefined, services: {} })), NOW)
+    expect(m.links).toEqual([
+      { id: 'dmr', label: 'DMR', status: { tone: 'pending', text: 'No report' } },
+      { id: 'ysf', label: 'YSF', status: { tone: 'pending', text: 'Unlinked' } },
+    ])
+    expect(m.health.tone).toBe('ok')
+  })
+
+  it('waits before the first snapshot and copes with a malformed one', () => {
+    expect(linkPills({ stream: 'connecting' }).map((l) => l.status.text)).toEqual(['Waiting', 'Waiting'])
+    expect(statusBarModel({ stream: 'connecting' }, NOW).health.text).toBe('Checking')
+    const bad = { ...snap(), last_heard: 'oops' } as unknown as Snapshot
+    expect(nowSlot(open(bad), NOW).active).toBe(false)
+    expect(statusBarModel({ stream: 'error' }, NOW).connection.text).toBe('Disconnected')
+  })
+
+  it('keys mode hues by name', () => {
+    expect(modeKey('D-Star')).toBe('dstar')
+    expect(modeKey('M17')).toBe('m17')
+  })
+})
+
+describe('StatusBar', () => {
+  const renderBar = (feed: Feed, props: { callsign?: string } = {}) => {
+    const onSearch = vi.fn()
+    render(
+      <FeedContext value={feed}>
+        <StatusBar onSearch={onSearch} {...props} />
+      </FeedContext>,
+    )
+    return onSearch
+  }
+
+  it('shows the station, Now, modem, links and connection', () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    renderBar(open(snap({ last_heard: [active('network')] })), { callsign: 'N0CALL' })
+    expect(screen.getByTestId('station-callsign')).toHaveTextContent('N0CALL')
+    const now = screen.getByTestId('now')
+    expect(now).toHaveAttribute('data-active', 'TX')
+    expect(now).toHaveTextContent('TX')
+    expect(now).toHaveTextContent('DMR TS2')
+    expect(now).toHaveTextContent('N0CALL')
+    expect(now).toHaveTextContent(/to → TG 91/)
+    expect(screen.getByTestId('sb-modem')).toHaveTextContent('ModemOpen')
+    expect(screen.getByTestId('sb-link-ysf')).toHaveTextContent('YSFDEMO-REFLECTOR')
+    expect(screen.getByTestId('sb-link-dmr')).toHaveTextContent('DMRGateway up')
+    expect(screen.getByTestId('sb-connection')).toHaveTextContent('FeedLive')
+    expect(screen.getByRole('banner')).toBeInTheDocument()
+  })
+
+  it('leaves the station slot out until the callsign is known; idle does not pulse', () => {
+    renderBar(open(snap()))
+    expect(screen.queryByTestId('station')).toBeNull()
+    expect(screen.getByTestId('now')).not.toHaveAttribute('data-active')
+    expect(screen.getByTestId('now')).toHaveTextContent('Idle')
+  })
+
+  it('opens the palette from the search button', () => {
+    const onSearch = renderBar(open(snap()))
+    fireEvent.click(screen.getByRole('button', { name: 'Search (Ctrl+K)' }))
+    expect(onSearch).toHaveBeenCalledOnce()
+  })
+
+  it('opens a sheet with every slot from the combined health pill, and closes it', () => {
+    renderBar(open(snap({ modem_open: false, last_heard: [active('rf')] })))
+    const pill = screen.getByTestId('health-pill')
+    expect(pill).toHaveTextContent('1 problem')
+    expect(pill.firstElementChild).toHaveAttribute('data-tone', 'error')
+    pill.focus()
+    fireEvent.click(pill)
+    const sheet = screen.getByRole('dialog', { name: 'Hotspot status' })
+    expect(sheet).toHaveAttribute('aria-modal', 'true')
+    expect(within(sheet).getByText('Now').nextSibling).toHaveTextContent('RX DMR TS2 N0CALL → TG 91')
+    expect(within(sheet).getByText('Closed')).toBeInTheDocument()
+    expect(within(sheet).getByText('DEMO-REFLECTOR')).toBeInTheDocument()
+    expect(within(sheet).getByTestId('theme-toggle')).toBeInTheDocument()
+    // Focus starts in the sheet and Escape closes it, returning focus.
+    expect(sheet.contains(document.activeElement)).toBe(true)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(pill).toHaveFocus()
+  })
+
+  it('closes the sheet from its backdrop but not from inside', () => {
+    renderBar(open(snap()))
+    fireEvent.click(screen.getByTestId('health-pill'))
+    expect(within(screen.getByRole('dialog')).getByText('Idle')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('dialog'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('sheet-backdrop'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows problem details on the pill as a tooltip', () => {
+    renderBar(open(snap({ modem_open: true, modem_problem: 'TX timeout' })))
+    expect(screen.getByTestId('sb-modem')).toHaveAttribute('title', 'TX timeout')
+  })
+})
