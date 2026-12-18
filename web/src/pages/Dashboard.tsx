@@ -1,13 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { getConfigStatus, getHealth, type ConfigStatus, type Health } from '../api.ts'
-import {
-  ActivityCard,
-  HealthCard,
-  NetworksCard,
-  NowCard,
-  RadioCard,
-  ServicesCard,
-} from '../dashboard/cards.tsx'
+import { LiveCard } from '../dashboard/live.tsx'
 import {
   CARDS,
   defaultLayout,
@@ -33,49 +25,7 @@ import {
   type Variant,
 } from '../dashboard/layout.ts'
 import { reducedMotion, useDeviceClass } from '../deviceClass.ts'
-import { useConnectionLost, useStatusFeed } from '../connection.ts'
 import Icon, { type IconName } from '../icons.tsx'
-import type { Load } from '../status.ts'
-import TileBoundary from '../tiles/TileBoundary.tsx'
-
-/** How often REST status is re-fetched (also on window focus). */
-export const REFRESH_MS = 30_000
-
-/** Fetch now, every `REFRESH_MS` and when the window regains focus. The last
- * result stays on screen while a refresh is in flight. */
-function useApi<T>(fetcher: (signal: AbortSignal) => Promise<T>): Load<T> {
-  const [result, setResult] = useState<Load<T>>({ state: 'loading' })
-  useEffect(() => {
-    let ctrl = new AbortController()
-    const load = () => {
-      ctrl.abort()
-      ctrl = new AbortController()
-      const signal = ctrl.signal
-      fetcher(signal)
-        .then((data) => {
-          // A newer request (or unmount) superseded this one.
-          if (!signal.aborted) setResult({ state: 'ok', data })
-        })
-        .catch((err: unknown) => {
-          if (!signal.aborted) {
-            setResult({
-              state: 'error',
-              message: err instanceof Error ? err.message : String(err),
-            })
-          }
-        })
-    }
-    load()
-    const timer = setInterval(load, REFRESH_MS)
-    window.addEventListener('focus', load)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('focus', load)
-      ctrl.abort()
-    }
-  }, [fetcher])
-  return result
-}
 
 /** Draws one card, each inside its own error boundary (TileBoundary): a fault
  * in one card leaves the others up; the page's ErrorBoundary (App.tsx) is the
@@ -333,57 +283,14 @@ function PagedDashboard({ device, render }: { device: PagedDevice; render: Rende
   )
 }
 
-/** The `/` page: curated per device class (docs/ux.md). */
+/** Draws a card with its data (dashboard/live.tsx). */
+const render: RenderCard = (id, variant) => <LiveCard id={id} variant={variant} />
+
+/** The `/` page: curated per device class (docs/ux.md). It reads no live
+ * data itself: each card subscribes to its own slice (#35), so a feed frame
+ * never re-renders the page or the layout around the cards. */
 export default function Dashboard() {
-  const health = useApi<Health>(getHealth)
-  const config = useApi<ConfigStatus>(getConfigStatus)
-  const feed = useStatusFeed()
-  // Cards are marked not live while contact is lost (#111), once there are
-  // values to call stale.
-  const stale = useConnectionLost() && feed.snapshot !== undefined
   const device = useDeviceClass()
-
-  const render: RenderCard = (id, variant) => {
-    switch (id) {
-      case 'now':
-        return (
-          <TileBoundary title="Now" resetKey={feed.snapshot}>
-            <NowCard feed={feed} variant={variant} stale={stale} />
-          </TileBoundary>
-        )
-      case 'activity':
-        return (
-          <TileBoundary title="Activity" className="activity" resetKey={feed.snapshot}>
-            <ActivityCard feed={feed} variant={variant} stale={stale} />
-          </TileBoundary>
-        )
-      case 'radio':
-        return (
-          <TileBoundary title="Radio" resetKey={feed.snapshot}>
-            <RadioCard feed={feed} variant={variant} stale={stale} />
-          </TileBoundary>
-        )
-      case 'networks':
-        return (
-          <TileBoundary title="Networks" resetKey={feed.snapshot}>
-            <NetworksCard feed={feed} variant={variant} stale={stale} />
-          </TileBoundary>
-        )
-      case 'services':
-        return (
-          <TileBoundary title="Services" resetKey={feed.snapshot}>
-            <ServicesCard snapshot={feed.snapshot} stale={stale} />
-          </TileBoundary>
-        )
-      case 'health':
-        return (
-          <TileBoundary title="System health" resetKey={[health, config, feed]}>
-            <HealthCard health={health} config={config} feed={feed} />
-          </TileBoundary>
-        )
-    }
-  }
-
   return (
     <div className="dashboard" data-device={device}>
       {device === 'desktop' ? (

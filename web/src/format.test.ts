@@ -98,7 +98,7 @@ describe('format hardening (#62)', () => {
     })
     const services: Record<string, string> = { 'ysf-gateway': 't0' }
     for (let i = 0; i < MAX_EXTRA_SERVICES + 5; i++) services[`svc-${String(i).padStart(2, '0')}`] = 't'
-    const { rows, hidden } = serviceList({ connected: true, services, last_heard: [] })
+    const { rows, hidden } = serviceList({ services })
     expect(rows).toHaveLength(3 + MAX_EXTRA_SERVICES)
     expect(rows[2]).toEqual(['ysf-gateway', 'YSFGateway', 't0'])
     expect(rows[3]?.[0]).toBe('svc-00')
@@ -107,10 +107,10 @@ describe('format hardening (#62)', () => {
 
   it('reads services by own key only', () => {
     const services = JSON.parse('{"__proto__":"t1"}') as Record<string, string>
-    const { rows } = serviceList({ connected: true, services, last_heard: [] })
+    const { rows } = serviceList({ services })
     expect(rows.map(([id]) => id)).toContain('__proto__')
     expect(rows.find(([id]) => id === 'mmdvm-host')?.[2]).toBeUndefined()
-    const { rows: plain } = serviceList({ connected: true, services: {}, last_heard: [] })
+    const { rows: plain } = serviceList({ services: {} })
     expect(plain.map(([id]) => id)).not.toContain('constructor')
   })
 })

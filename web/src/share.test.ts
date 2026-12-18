@@ -1,7 +1,7 @@
-// Structural sharing between live-feed frames (#154).
+// Keyed sharing of the calls list between live-feed frames (#154).
 import { describe, expect, it } from 'vitest'
 import type { Call, Snapshot } from './feed.ts'
-import { sameValue, shareCalls, shareSnapshot } from './share.ts'
+import { shareCalls, shareSnapshot } from './share.ts'
 
 const call = (over: Partial<Call> = {}): Call => ({
   mode: 'DMR',
@@ -27,25 +27,6 @@ const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
 /** A fresh copy, as a newly decoded frame would be. */
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
-describe('sameValue', () => {
-  it('compares primitives, arrays and objects by value', () => {
-    expect(sameValue(1, 1)).toBe(true)
-    expect(sameValue(Number.NaN, Number.NaN)).toBe(true)
-    expect(sameValue('a', 'b')).toBe(false)
-    expect(sameValue(null, {})).toBe(false)
-    expect(sameValue({}, null)).toBe(false)
-    expect(sameValue(1, {})).toBe(false)
-    expect(sameValue([1, [2, { a: 3 }]], [1, [2, { a: 3 }]])).toBe(true)
-    expect(sameValue([1, 2], [1, 2, 3])).toBe(false)
-    expect(sameValue([1, 2], [1, 3])).toBe(false)
-    expect(sameValue([], {})).toBe(false)
-    expect(sameValue({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(true)
-    expect(sameValue({ a: 1 }, { a: 1, b: 2 })).toBe(false)
-    expect(sameValue({ a: 1, b: 2 }, { a: 1, c: 2 })).toBe(false)
-    expect(sameValue({ a: 1 }, { a: 2 })).toBe(false)
-  })
-})
-
 describe('shareCalls', () => {
   it('returns the previous list when every call is equal', () => {
     const prev = [call(), call({ from: 'K1ABC', started: '2026-12-18T09:59:00Z' })]
@@ -60,6 +41,17 @@ describe('shareCalls', () => {
     expect(next[0]).toBe(fresh)
     expect(next[1]).toBe(prev[0])
     expect(next[2]).toBe(prev[1])
+  })
+
+  it('keeps calls that share() alone, pairing by position, would copy', () => {
+    const prev = snap({ last_heard: [call(), call({ from: 'K1ABC', started: '2026-12-18T09:59:00Z' })] })
+    const frame = copy(prev)
+    frame.last_heard.unshift(call({ from: 'W1AW', started: '2026-12-18T10:01:00Z' }))
+    const next = shareSnapshot(prev, frame)
+    expect(next.last_heard[1]).toBe(prev.last_heard[0])
+    expect(next.last_heard[2]).toBe(prev.last_heard[1])
+    expect(next.services).toBe(prev.services)
+    expect(next).toEqual(frame)
   })
 
   it('takes the new object for a call that changed', () => {
@@ -105,7 +97,8 @@ describe('shareSnapshot', () => {
     const next = shareSnapshot(prev, frame)
     expect(next).not.toBe(prev)
     expect(next.last_heard).toBe(prev.last_heard)
-    expect(next.services).toBe(frame.services)
+    expect(next.services).not.toBe(prev.services)
+    expect(next.services).toEqual(frame.services)
     expect(next).toEqual(frame)
   })
 

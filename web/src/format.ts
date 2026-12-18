@@ -108,7 +108,7 @@ type ServiceEntry = [id: string, name: string, last: string | undefined]
 
 /** Known services first, then up to `MAX_EXTRA_SERVICES` others by name, and
  * how many more were left out. */
-export function serviceList(snapshot: Snapshot | undefined): {
+export function serviceList(snapshot: Pick<Snapshot, 'services'> | undefined): {
   rows: ServiceEntry[]
   hidden: number
 } {
