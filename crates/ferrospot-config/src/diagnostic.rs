@@ -363,12 +363,17 @@ fn validation_diagnostic(
 }
 
 fn validation_hint(err: &ValidationError) -> (Kind, String) {
-    let leaf = err
-        .path
-        .rsplit('.')
-        .next()
-        .and_then(|s| s.split('[').next())
-        .unwrap_or("");
+    let last = err.path.rsplit('.').next().unwrap_or("");
+    let leaf = last.split('[').next().unwrap_or("");
+    // A path ending in an index, such as `tg_rewrite[1]`, names one entry of a
+    // list: say which, counting from 1 as people do.
+    let entry = last
+        .rsplit_once('[')
+        .and_then(|(_, i)| i.strip_suffix(']')?.parse::<usize>().ok());
+    let subject = match entry {
+        Some(i) => format!("entry {} of `{leaf}`", i + 1),
+        None => format!("`{leaf}`"),
+    };
     let message = err.message.as_str();
     if err.path.is_empty() {
         let hint = if message == "enable at least one mode" {
@@ -378,14 +383,25 @@ fn validation_hint(err: &ValidationError) -> (Kind, String) {
         };
         return (Kind::InvalidValue, hint);
     }
-    let kind = if message.starts_with("must be between") || message == "must be greater than zero" {
+    let kind = if message.starts_with("must be between")
+        || message == "must be greater than zero"
+        || message == "range must be at least 1"
+        || message.contains("past the largest DMR ID")
+    {
         Kind::OutOfRange
     } else if message == "must be unique" {
         Kind::DuplicateValue
     } else {
         Kind::InvalidValue
     };
-    (kind, format!("Change `{leaf}`: it {message}."))
+    // Most messages say what the setting "must be"; the rest (DMR rewrite
+    // rules) name the part of the entry that is wrong.
+    let hint = if message.starts_with("must ") || message.starts_with("needs ") {
+        format!("Change {subject}: it {message}.")
+    } else {
+        format!("Change {subject}: {message}.")
+    };
+    (kind, hint)
 }
 
 /// 1-based line and character column of byte `offset` (clamped to `source`).
@@ -1150,6 +1166,51 @@ mod tests {
             Some("Change `color_code`: it must be between 0 and 15.")
         );
         assert_eq!(d.column, Some(14));
+    }
+
+    #[test]
+    fn dmr_rewrite_range_errors_are_located() {
+        let net = |rules: &str| {
+            format!(
+                "{BASE}\n[[dmr.networks]]\nname = \"BM\"\naddress = \"a\"\ntg_rewrite = [\n  [2, 9, 2, 9, 1],\n  {rules},\n]\n"
+            )
+        };
+        // A range that runs past the largest DMR ID.
+        let text = net("[2, 16777210, 2, 9, 10]");
+        let d = assert_kind(
+            &text,
+            Kind::OutOfRange,
+            "16777210",
+            "Change entry 2 of `tg_rewrite`: range 10 takes from TG 16777210 past the largest DMR ID",
+        );
+        assert_eq!(d.path, "dmr.networks[0].tg_rewrite[1]");
+        assert_eq!(d.column, Some(3));
+        assert_eq!(d.excerpt.as_deref(), Some("  [2, 16777210, 2, 9, 10],"));
+        assert!(d.hint.unwrap().ends_with("use at most 6."));
+
+        // A start past the largest DMR ID, and a zero range.
+        let text = net("[2, 9, 2, 16777216, 1]");
+        let d = assert_kind(
+            &text,
+            Kind::OutOfRange,
+            "16777216",
+            "to TG 16777216 is past",
+        );
+        assert_eq!(d.column, Some(3));
+        let text = net("[2, 9, 2, 9, 0]");
+        let d = assert_kind(&text, Kind::OutOfRange, "9, 0]", "range must be at least 1");
+        assert_eq!(
+            d.hint.as_deref(),
+            Some("Change entry 2 of `tg_rewrite`: range must be at least 1.")
+        );
+
+        // Messages that say what the value "must" be keep "it".
+        let text = net("[3, 9, 2, 9, 1]");
+        let d = assert_kind(&text, Kind::InvalidValue, "[3, 9", "from and to slots");
+        assert_eq!(
+            d.hint.as_deref(),
+            Some("Change entry 2 of `tg_rewrite`: from and to slots must be 1 or 2.")
+        );
     }
 
     #[test]

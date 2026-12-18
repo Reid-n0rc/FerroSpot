@@ -56,7 +56,7 @@ fields only when known:
 | Field | Meaning |
 |---|---|
 | `path` | Dotted setting, e.g. `station.callsign` or `dmr.networks[1].name`; empty for a syntax error or the whole file |
-| `message` | What is wrong, never quoting the value |
+| `message` | What is wrong, never quoting the value. DMR rewrite-rule messages name the rule's IDs and range, which are not secret |
 | `kind` | `syntax`, `unquoted_string`, `missing_equals`, `unterminated_string`, `unclosed_table`, `duplicate_key`, `duplicate_table`, `unknown_key`, `unknown_table`, `wrong_type`, `out_of_range`, `invalid_choice`, `missing_key`, `invalid_value`, `duplicate_value` |
 | `line`, `column` | 1-based; the column counts characters |
 | `excerpt` | The line, at most 120 characters, with the value of any key that looks secret (`password` and misspellings such as `pasword` or `pw`, `secret`, `token`, `key`, ...) and of any unknown key replaced by `[hidden]`, also on the later lines of a multi-line value. For a syntax error, nothing after the key (the text up to the first `=`, or the first bare token) is shown, and the key only if every part of it is a setting or table name from the schema; otherwise the whole line is `[hidden]` (`pasword "x"`, `<secret>=`). Only from `POST /config/validate`, which echoes text the caller sent |
