@@ -44,9 +44,15 @@ export interface Feed {
   unreadable?: boolean
 }
 
+/** The feed with only the snapshot fields `K`: what one card reads
+ * (`useFeedSlice` in connection.ts). A whole `Feed` fits it too. */
+export type FeedOf<K extends keyof Snapshot> = Omit<Feed, 'snapshot'> & {
+  snapshot?: Pick<Snapshot, K>
+}
+
 export const STREAM_URL = '/api/v1/status/stream'
 
 /** The calls in a snapshot, or none before the first one. */
-export function callsOf(snapshot: Snapshot | undefined): Call[] {
+export function callsOf(snapshot: Pick<Snapshot, 'last_heard'> | undefined): Call[] {
   return snapshot?.last_heard ?? []
 }

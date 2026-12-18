@@ -26,4 +26,9 @@ image_gzip_bytes_armv7 = 41882710
 # on top of main's decoders, lost-contact banner and run state (#119, #121,
 # #122). Measured locally with `scripts/size-check.sh web web/dist` after
 # merging main. The demo prototypes are not in web/dist.
-web_gzip_bytes = 95435
+# Raised by the feed store and query layer (#35): store.ts (selectors with
+# structural sharing), query.ts (REST cache, dedupe, refetch on focus and
+# reconnect, abort) and the per-card wiring add about 1 KB, in place of a
+# library (TanStack Query alone is about 10.6 KB). Measured locally with
+# `scripts/size-check.sh web web/dist`: 95438 on main at 02b60c9, 96438 here.
+web_gzip_bytes = 96438

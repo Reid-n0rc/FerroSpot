@@ -1,8 +1,8 @@
 // The dashboard's cards (docs/ux.md, "Dashboard"), built from the tile kit.
 import { memo, useCallback, useMemo, useState } from 'react'
 import type { ConfigStatus, Health } from '../api.ts'
-import { useConnectionLost } from '../connection.ts'
-import { callsOf, type Call, type Feed, type Snapshot } from '../feed.ts'
+import { useConnectionLost, useStatusFeed } from '../connection.ts'
+import { callsOf, type Call, type FeedOf, type Snapshot } from '../feed.ts'
 import {
   age,
   callBer,
@@ -37,6 +37,15 @@ import { S6_NAME, serviceStatus, servicesSummary, useServiceRuns, type ServiceRu
 import { direction, modeKey, statusBarModel } from '../statusBar.ts'
 import { useNow } from '../ticker.ts'
 import type { Variant } from './layout.ts'
+import {
+  ACTIVITY_FIELDS,
+  HEALTH_FIELDS,
+  NETWORKS_FIELDS,
+  NOW_FIELDS,
+  RADIO_FIELDS,
+  SERVICES_FIELDS,
+  type Fields,
+} from './fields.ts'
 import Callsign from '../tiles/Callsign.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
 import Sparkline from '../tiles/Sparkline.tsx'
@@ -96,7 +105,7 @@ export function NowCard({
   variant = 'full',
   stale,
 }: {
-  feed: Feed
+  feed: FeedOf<Fields<typeof NOW_FIELDS>>
   variant?: Variant
   stale?: boolean
 }) {
@@ -126,7 +135,7 @@ export function NowCard({
         )
       }
     >
-      {variant === 'compact' && <HealthLine feed={feed} now={now} />}
+      {variant === 'compact' && <HealthLine now={now} />}
       {!last ? (
         <p className="empty">Nobody heard yet. The live caller shows here.</p>
       ) : (
@@ -179,9 +188,11 @@ export function NowCard({
   )
 }
 
-/** The combined health line of the phone Now page (the status bar's pill, in words). */
-function HealthLine({ feed, now }: { feed: Feed; now: number }) {
-  const m = statusBarModel(feed, now, useConnectionLost())
+/** The combined health line of the phone Now page (the status bar's pill, in
+ * words). It reads the whole feed, like the status bar, so it subscribes on
+ * its own: the Now card around it keeps its narrow slice. */
+function HealthLine({ now }: { now: number }) {
+  const m = statusBarModel(useStatusFeed(), now, useConnectionLost())
   return (
     <p className="health-line" data-testid="health-line">
       <StatusChip tone={m.health.tone} text={m.health.text} />
@@ -271,7 +282,7 @@ export function ActivityCard({
   variant = 'full',
   stale,
 }: {
-  feed: Feed
+  feed: FeedOf<Fields<typeof ACTIVITY_FIELDS>>
   variant?: Variant
   stale?: boolean
 }) {
@@ -411,7 +422,7 @@ export const RadioCard = memo(function RadioCard({
   variant = 'full',
   stale,
 }: {
-  feed: Feed
+  feed: FeedOf<Fields<typeof RADIO_FIELDS>>
   variant?: Variant
   stale?: boolean
 }) {
@@ -455,7 +466,7 @@ export const NetworksCard = memo(function NetworksCard({
   variant = 'full',
   stale,
 }: {
-  feed: Feed
+  feed: FeedOf<Fields<typeof NETWORKS_FIELDS>>
   variant?: Variant
   stale?: boolean
 }) {
@@ -511,7 +522,13 @@ function ServiceRow({
 /** Whether each service is running (the supervisor, #115) and when it last
  * sent a message (the feed). Without the supervisor's answer it falls back to
  * the feed alone. */
-export function ServicesCard({ snapshot, stale }: { snapshot?: Snapshot; stale?: boolean }) {
+export function ServicesCard({
+  snapshot,
+  stale,
+}: {
+  snapshot?: Pick<Snapshot, Fields<typeof SERVICES_FIELDS>>
+  stale?: boolean
+}) {
   const { rows, hidden } = useMemo(() => serviceList(snapshot), [snapshot])
   const runs = useServiceRuns()
   // Supervisor state for a row; services only the feed knows have none.
@@ -593,7 +610,7 @@ export function HealthCard({
 }: {
   health: Load<Health>
   config: Load<ConfigStatus>
-  feed: Feed
+  feed: FeedOf<Fields<typeof HEALTH_FIELDS>>
 }) {
   return (
     <SystemHealth

@@ -214,7 +214,7 @@ describe('time that ticks', () => {
 })
 
 describe('REST refresh', () => {
-  it('ignores a slow reply that a newer request superseded', async () => {
+  it('a focus while a request is in flight joins it instead of stacking a second (#35)', async () => {
     const replies: ((v: Response) => void)[] = []
     vi.stubGlobal(
       'fetch',
@@ -227,15 +227,16 @@ describe('REST refresh', () => {
       ),
     )
     render(<App />)
-    fireEvent.focus(window) // second health request; the first is aborted
-    await waitFor(() => expect(replies).toHaveLength(2))
+    await waitFor(() => expect(replies).toHaveLength(1))
+    fireEvent.focus(window)
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    expect(replies).toHaveLength(1)
     const health = (version: string) =>
       new Response(JSON.stringify({ status: 'ok', version }), { status: 200 })
-    await act(async () => replies[1]?.(health('new')))
+    await act(async () => replies[0]?.(health('new')))
     expect(await within(screen.getByTestId('health')).findByText('Version new')).toBeVisible()
-    // The aborted request's reply arrives late; this fetch ignores the abort.
-    await act(async () => replies[0]?.(health('old')))
-    await act(() => new Promise((r) => setTimeout(r, 0)))
-    expect(within(screen.getByTestId('health')).getByText('Version new')).toBeInTheDocument()
+    // Once it has answered, a focus asks again.
+    fireEvent.focus(window)
+    await waitFor(() => expect(replies).toHaveLength(2))
   })
 })
