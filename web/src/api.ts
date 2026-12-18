@@ -26,6 +26,8 @@ export interface ConfigStatus {
   valid: boolean
   error?: string
   errors?: ConfigDiagnostic[]
+  /** Mistakes left out of `errors` (the server sends at most 20). */
+  more?: number
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {

@@ -61,11 +61,17 @@ pub(crate) fn without_value(message: &str) -> Cow<'_, str> {
 }
 
 fn format_errors(errors: &[ValidationError]) -> String {
-    errors
+    let shown = errors
         .iter()
+        .take(diagnostic::MAX_DIAGNOSTICS)
         .map(ToString::to_string)
         .collect::<Vec<_>>()
-        .join("; ")
+        .join("; ");
+    match errors.len().saturating_sub(diagnostic::MAX_DIAGNOSTICS) {
+        0 => shown,
+        1 => format!("{shown}; and 1 more problem"),
+        more => format!("{shown}; and {more} more problems"),
+    }
 }
 
 /// Parse and validate a TOML configuration document.

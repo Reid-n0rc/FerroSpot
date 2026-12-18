@@ -302,9 +302,9 @@ async fn config_validate(body: Bytes) -> Response {
     .await;
     match result {
         Ok(Ok(_)) => Json(json!({ "valid": true, "errors": [] })).into_response(),
-        Ok(Err(errors)) => (
+        Ok(Err(d)) => (
             StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({ "valid": false, "errors": errors })),
+            Json(json!({ "valid": false, "errors": d.errors, "more": d.more })),
         )
             .into_response(),
         Err(e) => {
@@ -492,20 +492,25 @@ async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::
         Ok(text) => {
             let checked = tokio::task::spawn_blocking(move || {
                 ferrospot_config::load_toml(&text).map_err(|e| {
-                    let errors: Vec<_> = e
-                        .diagnostics(&text)
+                    let d = e.diagnostics(&text);
+                    let errors: Vec<_> = d
+                        .errors
                         .into_iter()
                         .map(ferrospot_config::Diagnostic::without_excerpt)
                         .collect();
-                    (e.to_string(), errors)
+                    (e.to_string(), errors, d.more)
                 })
             })
             .await;
             match checked {
                 Ok(Ok(_)) => json!({ "present": true, "valid": true }),
-                Ok(Err((error, errors))) => {
-                    json!({ "present": true, "valid": false, "error": error, "errors": errors })
-                }
+                Ok(Err((error, errors, more))) => json!({
+                    "present": true,
+                    "valid": false,
+                    "error": error,
+                    "errors": errors,
+                    "more": more,
+                }),
                 Err(e) => {
                     tracing::error!(error = %e, "config_status task failed");
                     json!({ "present": true, "valid": false, "error": "cannot validate config" })
@@ -948,6 +953,7 @@ mod tests {
             (Some(5), Some(12))
         );
         assert_eq!(e["excerpt"], "callsign = \"nocall\"");
+        assert_eq!(body["more"], 0);
     }
 
     #[tokio::test]
@@ -973,6 +979,7 @@ mod tests {
         assert_eq!(e["kind"], "unquoted_string");
         assert!(e["hint"].is_string());
         assert!(e.get("excerpt").is_none());
+        assert_eq!(body["more"], 0);
         assert!(!body.to_string().contains("callsign = N0CALL"));
     }
 

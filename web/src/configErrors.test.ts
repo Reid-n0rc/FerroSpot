@@ -43,9 +43,14 @@ describe('config errors', () => {
 
   it('counts the other mistakes', () => {
     const two = describeConfigErrors([syntax, { path: 'a', message: 'b' }])
-    expect(two).toMatch(/Also 1 more mistake\.$/)
+    expect(two).toMatch(/\. And 1 more problem\.$/)
     const three = describeConfigErrors([syntax, syntax, syntax])
-    expect(three).toMatch(/Also 2 more mistakes\.$/)
+    expect(three).toMatch(/And 2 more problems\.$/)
+    // Those the server left out count too; a bad count is ignored.
+    expect(describeConfigErrors([syntax], 1)).toMatch(/And 1 more problem\.$/)
+    expect(describeConfigErrors([syntax, syntax], 480)).toMatch(/And 481 more problems\.$/)
+    expect(describeConfigErrors([syntax], -3)).toBe(describeDiagnostic(syntax))
+    expect(describeConfigErrors([syntax], 'x')).toBe(describeDiagnostic(syntax))
   })
 
   it('ignores malformed diagnostics', () => {
@@ -71,6 +76,12 @@ describe('config errors', () => {
         data: { present: true, valid: false, error: 'old text', errors: [syntax] },
       }),
     ).toEqual({ tone: 'error', text: 'Invalid', detail: describeDiagnostic(syntax) })
+    expect(
+      configStatus({
+        state: 'ok',
+        data: { present: true, valid: false, errors: [syntax], more: 5 },
+      }).detail,
+    ).toMatch(/And 5 more problems\.$/)
     expect(
       configStatus({
         state: 'ok',

@@ -16,6 +16,9 @@ use toml::de::{DeTable, DeValue};
 use crate::LoadError;
 use crate::validate::ValidationError;
 
+/// Most diagnostics [`LoadError::diagnostics`] returns; the rest are only
+/// counted. Bounds the work for a file with thousands of mistakes.
+pub const MAX_DIAGNOSTICS: usize = 20;
 /// Longest excerpt, in characters, before it is cut with "…".
 const MAX_EXCERPT_CHARS: usize = 120;
 /// What a masked value is replaced with.
@@ -134,8 +137,9 @@ impl ParseError {
     pub fn new(err: &toml::de::Error, source: &str) -> Self {
         let raw = err.message();
         let span = err.span();
-        let location = span.as_ref().map(|s| location_of(source, s.start));
-        let line = location.map_or("", |l| line_text(source, l.line));
+        let src = Source::new(source);
+        let location = span.as_ref().map(|s| src.location(s.start));
+        let line = location.and_then(|l| src.line(l.line)).unwrap_or("");
         let token = span
             .as_ref()
             .and_then(|s| source.get(s.clone()))
@@ -189,7 +193,7 @@ impl ParseError {
         self.0.hint.as_deref()
     }
 
-    fn diagnostic(&self, source: &str) -> Diagnostic {
+    fn diagnostic(&self, src: &Source<'_>) -> Diagnostic {
         let p = &self.0;
         Diagnostic {
             path: p.path.clone(),
@@ -197,7 +201,7 @@ impl ParseError {
             kind: p.kind,
             line: p.location.map(|l| l.line),
             column: p.location.map(|l| l.column),
-            excerpt: p.location.and_then(|l| excerpt(source, l.line)),
+            excerpt: p.location.and_then(|l| src.excerpt(l.line)),
             hint: p.hint.clone(),
         }
     }
@@ -231,34 +235,108 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
+/// The first [`MAX_DIAGNOSTICS`] mistakes, and how many more there are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Diagnostics {
+    pub errors: Vec<Diagnostic>,
+    /// Mistakes left out of `errors`.
+    pub more: usize,
+}
+
 impl LoadError {
-    /// Every mistake in `source` (the text this error came from), located and
-    /// with a hint where there is one.
+    /// The mistakes in `source` (the text this error came from), located and
+    /// with a hint where there is one: at most [`MAX_DIAGNOSTICS`], the rest
+    /// counted in `more`. Linear in the size of `source`: the line index and
+    /// the secret-value table are built once and shared.
     #[must_use]
-    pub fn diagnostics(&self, source: &str) -> Vec<Diagnostic> {
+    pub fn diagnostics(&self, source: &str) -> Diagnostics {
+        let src = Source::new(source);
         match self {
-            Self::Parse(err) => vec![err.diagnostic(source)],
+            Self::Parse(err) => Diagnostics {
+                errors: vec![err.diagnostic(&src)],
+                more: 0,
+            },
             Self::Invalid(errors) => {
                 let doc = DeTable::parse(source).ok();
-                errors
-                    .iter()
-                    .map(|e| {
-                        validation_diagnostic(e, source, doc.as_ref().map(toml::Spanned::get_ref))
-                    })
-                    .collect()
+                let doc = doc.as_ref().map(toml::Spanned::get_ref);
+                Diagnostics {
+                    errors: errors
+                        .iter()
+                        .take(MAX_DIAGNOSTICS)
+                        .map(|e| validation_diagnostic(e, &src, doc))
+                        .collect(),
+                    more: errors.len().saturating_sub(MAX_DIAGNOSTICS),
+                }
             }
         }
     }
 }
 
+/// A source text with its line starts, and (computed on first use) which
+/// lines carry on a secret value, so each diagnostic costs only its own line.
+struct Source<'a> {
+    text: &'a str,
+    line_starts: Vec<usize>,
+    secret: std::cell::OnceCell<Vec<bool>>,
+}
+
+impl<'a> Source<'a> {
+    fn new(text: &'a str) -> Self {
+        let line_starts = std::iter::once(0)
+            .chain(text.match_indices('\n').map(|(i, _)| i + 1))
+            .collect();
+        Self {
+            text,
+            line_starts,
+            secret: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn location(&self, offset: usize) -> Location {
+        let mut offset = offset.min(self.text.len());
+        while !self.text.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        // The last line start at or before `offset`; there is always line 1.
+        let index = self.line_starts.partition_point(|&s| s <= offset).max(1) - 1;
+        let start = self.line_starts.get(index).copied().unwrap_or(0);
+        Location {
+            line: index + 1,
+            column: self.text[start..offset].chars().count() + 1,
+        }
+    }
+
+    /// Line `line` (1-based) without its line ending.
+    fn line(&self, line: usize) -> Option<&'a str> {
+        let index = line.checked_sub(1)?;
+        let start = *self.line_starts.get(index)?;
+        let end = self
+            .line_starts
+            .get(index + 1)
+            .map_or(self.text.len(), |next| next - 1);
+        Some(self.text[start..end].trim_end_matches('\r'))
+    }
+
+    fn excerpt(&self, line: usize) -> Option<String> {
+        let raw = self.line(line)?;
+        let continues_secret = self
+            .secret
+            .get_or_init(|| secret_continuation_lines(self.text))
+            .get(line - 1)
+            .copied()
+            .unwrap_or(false);
+        render_excerpt(raw, continues_secret)
+    }
+}
+
 fn validation_diagnostic(
     err: &ValidationError,
-    source: &str,
+    src: &Source<'_>,
     doc: Option<&DeTable<'_>>,
 ) -> Diagnostic {
     let location = doc
         .and_then(|d| span_of_path(d, &err.path))
-        .map(|offset| location_of(source, offset));
+        .map(|offset| src.location(offset));
     let (kind, hint) = validation_hint(err);
     Diagnostic {
         path: err.path.clone(),
@@ -266,7 +344,7 @@ fn validation_diagnostic(
         kind,
         line: location.map(|l| l.line),
         column: location.map(|l| l.column),
-        excerpt: location.and_then(|l| excerpt(source, l.line)),
+        excerpt: location.and_then(|l| src.excerpt(l.line)),
         hint: Some(hint),
     }
 }
@@ -300,24 +378,7 @@ fn validation_hint(err: &ValidationError) -> (Kind, String) {
 /// 1-based line and character column of byte `offset` (clamped to `source`).
 #[must_use]
 pub fn location_of(source: &str, offset: usize) -> Location {
-    let mut offset = offset.min(source.len());
-    while !source.is_char_boundary(offset) {
-        offset -= 1;
-    }
-    let before = &source[..offset];
-    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
-    Location {
-        line: before.matches('\n').count() + 1,
-        column: before[line_start..].chars().count() + 1,
-    }
-}
-
-fn line_text(source: &str, line: usize) -> &str {
-    source
-        .split('\n')
-        .nth(line.saturating_sub(1))
-        .unwrap_or("")
-        .trim_end_matches('\r')
+    Source::new(source).location(offset)
 }
 
 /// The 1-based `line` of `source` for showing next to a mistake: values of
@@ -326,12 +387,10 @@ fn line_text(source: &str, line: usize) -> &str {
 /// `None` for an empty or missing line.
 #[must_use]
 pub fn excerpt(source: &str, line: usize) -> Option<String> {
-    let index = line.checked_sub(1)?;
-    let raw = source.split('\n').nth(index)?.trim_end_matches('\r');
-    let continues_secret = secret_continuation_lines(source)
-        .get(index)
-        .copied()
-        .unwrap_or(false);
+    Source::new(source).excerpt(line)
+}
+
+fn render_excerpt(raw: &str, continues_secret: bool) -> Option<String> {
     let masked = if continues_secret {
         let indent = raw.len() - raw.trim_start().len();
         format!("{}{HIDDEN}", &raw[..indent])
@@ -827,7 +886,7 @@ mod tests {
     /// The one diagnostic for `text`, which must fail to load.
     fn diag(text: &str) -> Diagnostic {
         let err = load_toml(text).unwrap_err();
-        let mut all = err.diagnostics(text);
+        let mut all = err.diagnostics(text).errors;
         assert_eq!(all.len(), 1, "{all:?}");
         all.remove(0)
     }
@@ -1157,7 +1216,7 @@ mod tests {
         ];
         for text in cases {
             let err = load_toml(&text).unwrap_err();
-            let all = err.diagnostics(&text);
+            let all = err.diagnostics(&text).errors;
             assert_eq!(all.len(), 1, "{all:?}");
             let shown = format!("{err} {err:?} {}", serde_json::to_string(&all).unwrap());
             assert!(!shown.contains(SECRET), "leaked: {shown}");
@@ -1185,14 +1244,14 @@ mod tests {
         assert!(parse.span().is_some());
         assert!(parse.hint().is_some());
         assert_eq!(parse.message(), "key with no value, expected `=`");
-        let json = serde_json::to_value(err.diagnostics(&text)).unwrap();
+        let json = serde_json::to_value(err.diagnostics(&text).errors).unwrap();
         assert_eq!(json[0]["path"], "", "a syntax error has no path");
         assert_eq!(json[0]["kind"], "missing_equals");
         assert_eq!(json[0]["line"], 5);
         assert_eq!(json[0]["column"], 10);
         assert_eq!(json[0]["excerpt"], "callsign \"N0CALL\"");
-        let lean =
-            serde_json::to_value(err.diagnostics(&text)[0].clone().without_excerpt()).unwrap();
+        let lean = serde_json::to_value(err.diagnostics(&text).errors[0].clone().without_excerpt())
+            .unwrap();
         assert!(lean.get("excerpt").is_none());
         assert_eq!(lean["line"], 5);
 
@@ -1269,5 +1328,64 @@ mod tests {
             assert_eq!(kind, Kind::WrongType);
             assert!(hint.unwrap().contains(want), "{raw}");
         }
+    }
+
+    /// A network with `n` rewrite rules that each break two rules.
+    fn bad_rules(n: usize) -> String {
+        let rules = vec!["[0, 9, 0, 9, 0]"; n].join(", ");
+        format!("[[dmr.networks]]\nname = \"N{n}\"\naddress = \"a\"\ntg_rewrite = [{rules}]\n")
+    }
+
+    #[test]
+    fn diagnostics_are_capped_and_counted() {
+        // 10 rules x 2 errors = 20: all shown.
+        let text = format!("{BASE}\n{}", bad_rules(10));
+        let d = load_toml(&text).unwrap_err().diagnostics(&text);
+        assert_eq!((d.errors.len(), d.more), (MAX_DIAGNOSTICS, 0));
+        // 11 rules: 22 errors, 2 counted.
+        let text = format!("{BASE}\n{}", bad_rules(11));
+        let err = load_toml(&text).unwrap_err();
+        let d = err.diagnostics(&text);
+        assert_eq!((d.errors.len(), d.more), (MAX_DIAGNOSTICS, 2));
+        let json = serde_json::to_value(&d).unwrap();
+        assert_eq!(json["more"], 2);
+        assert!(err.to_string().ends_with("; and 2 more problems"), "{err}");
+        let one = vec![
+            ValidationError {
+                path: "a".into(),
+                message: "b".into()
+            };
+            MAX_DIAGNOSTICS + 1
+        ];
+        let err = LoadError::Invalid(one);
+        assert!(
+            err.to_string().ends_with("a: b; and 1 more problem"),
+            "{err}"
+        );
+        assert_eq!(err.diagnostics("").more, 1);
+    }
+
+    #[test]
+    fn worst_case_input_is_fast() {
+        // Close to the 2 MiB request limit: 16 networks of rewrite rules past
+        // every cap, and padding lines, so a scan per error would be slow.
+        let padding = "# padding padding padding padding padding padding padding\n".repeat(16_000);
+        let nets: String = (0..20).map(|_| bad_rules(1_000)).collect();
+        let text = format!("{BASE}\n{padding}{nets}");
+        assert!(text.len() > 1_000_000, "{}", text.len());
+        let start = std::time::Instant::now();
+        let err = load_toml(&text).unwrap_err();
+        let LoadError::Invalid(all) = &err else {
+            unreachable!("{err:?}")
+        };
+        // validate() stops at the caps: 16 networks x 128 rules x 2, plus a
+        // count and a name error per network, not 20 x 1000 x 2.
+        assert!(all.len() <= 16 * (128 * 2 + 2) + 1, "{}", all.len());
+        let d = err.diagnostics(&text);
+        let _ = err.to_string();
+        assert_eq!(d.errors.len(), MAX_DIAGNOSTICS);
+        assert!(d.more > 1_000);
+        let took = start.elapsed();
+        assert!(took < std::time::Duration::from_secs(1), "took {took:?}");
     }
 }

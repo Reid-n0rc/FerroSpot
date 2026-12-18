@@ -46,11 +46,12 @@ yet; see [requirements](requirements.md) for status and the
 | GET | `/api/v1/status` | Live status snapshot: broker connection, mode, modem, YSF link, per-service last seen, last heard (50) |
 | GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bounded burst coalescing, max 32 concurrent subscribers, closes on graceful shutdown) |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
-| POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (422 with `errors`, see below) |
-| GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line) and `errors` (see below, without `excerpt`). Never echoes config contents |
+| POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (422 with `errors` and `more`, see below) |
+| GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line), `errors` (see below, without `excerpt`) and `more`. Never echoes config contents |
 
-Each entry of `errors` describes one config mistake (NFR-11). `path` and
-`message` are always there; the other fields only when known:
+Each entry of `errors` describes one config mistake (NFR-11). At most 20 are
+sent; `more` counts the rest. `path` and `message` are always there; the other
+fields only when known:
 
 | Field | Meaning |
 |---|---|

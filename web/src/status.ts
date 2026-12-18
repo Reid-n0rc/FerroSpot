@@ -57,7 +57,7 @@ export function configStatus(config: Load<ConfigStatus>): Status {
           tone: 'error',
           text: 'Invalid',
           detail:
-            describeConfigErrors(config.data.errors) ?? config.data.error ?? 'Unknown error',
+            describeConfigErrors(config.data.errors, config.data.more) ?? config.data.error ?? 'Unknown error',
         }
       }
       return { tone: 'ok', text: 'Valid' }

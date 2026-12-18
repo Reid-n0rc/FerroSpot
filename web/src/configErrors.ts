@@ -39,15 +39,15 @@ export function describeDiagnostic(d: ConfigDiagnostic): string {
   return parts.join(' ')
 }
 
-/** The first mistake, and how many more there are; `undefined` when the
- * server sent none we can use. */
-export function describeConfigErrors(errors: unknown): string | undefined {
+/** The first mistake, and how many more there are (`more`: those the server
+ * left out); `undefined` when the server sent none we can use. */
+export function describeConfigErrors(errors: unknown, more?: unknown): string | undefined {
   if (!Array.isArray(errors)) return undefined
   const usable = errors.map(asDiagnostic).filter((d) => d !== undefined)
   const [first] = usable
   if (!first) return undefined
-  const more = usable.length - 1
+  const rest = usable.length - 1 + (isCount(more) ? more : 0)
   const tail =
-    more === 0 ? '' : more === 1 ? ' Also 1 more mistake.' : ` Also ${more} more mistakes.`
+    rest === 0 ? '' : rest === 1 ? ' And 1 more problem.' : ` And ${rest} more problems.`
   return describeDiagnostic(first) + tail
 }
