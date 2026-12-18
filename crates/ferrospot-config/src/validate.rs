@@ -185,8 +185,61 @@ pub fn validate_https(https: &Https) -> Vec<ValidationError> {
 /// Whether the operator set [`ALLOW_PRIVATE_DIRECTORY_ENV`].
 #[must_use]
 pub fn private_directory_allowed() -> bool {
-    std::env::var(ALLOW_PRIVATE_DIRECTORY_ENV)
-        .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
+    env_flag(ALLOW_PRIVATE_DIRECTORY_ENV)
+}
+
+/// Environment variable that lets the RFC 2136 DNS server use a port other
+/// than 53. Only the operator can set it, not the API.
+pub const DNS01_ALLOW_ANY_PORT_ENV: &str = "FSP_DNS01_ALLOW_ANY_PORT";
+
+/// Whether the operator set [`DNS01_ALLOW_ANY_PORT_ENV`].
+#[must_use]
+pub fn dns01_any_port_allowed() -> bool {
+    env_flag(DNS01_ALLOW_ANY_PORT_ENV)
+}
+
+fn env_flag(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
+}
+
+/// Whether `ip` can never be a LAN or internet DNS server FerroSpot should
+/// send updates to: loopback, unspecified, link-local (which includes the
+/// 169.254.169.254 cloud metadata address), multicast or broadcast, also as
+/// an IPv4 address carried in IPv6. Private addresses are fine: the zone's
+/// primary server is usually on the LAN.
+#[must_use]
+pub fn is_never_a_dns_server(ip: std::net::IpAddr) -> bool {
+    let v4 = match ip {
+        std::net::IpAddr::V4(v4) => v4,
+        std::net::IpAddr::V6(v6) => match embedded_v4(v6) {
+            Some(v4) if !v6.is_loopback() && !v6.is_unspecified() => v4,
+            _ => {
+                let first = v6.segments()[0];
+                return v6.is_loopback()
+                    || v6.is_unspecified()
+                    || v6.is_multicast()
+                    || (first & 0xffc0) == 0xfe80; // link-local fe80::/10
+            }
+        },
+    };
+    v4.is_loopback()
+        || v4.is_unspecified()
+        || v4.octets()[0] == 0
+        || v4.is_link_local()
+        || v4.is_multicast()
+        || v4.is_broadcast()
+}
+
+/// The IPv4 address an IPv6 address carries: `::ffff:0:0/96` (mapped),
+/// `::/96` (compatible, also `::` and `::1`), `::ffff:0:0:0/96`
+/// (translated), NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`.
+fn embedded_v4(v6: std::net::Ipv6Addr) -> Option<std::net::Ipv4Addr> {
+    let seg = v6.segments();
+    let carries_v4 = matches!(
+        seg[..6],
+        [0, 0, 0, 0, 0, 0 | 0xffff] | [0, 0, 0, 0, 0xffff, 0] | [0x64, 0xff9b, 0, 0, 0, 0]
+    ) || seg[..3] == [0x64, 0xff9b, 1];
+    carries_v4.then(|| std::net::Ipv4Addr::from((u32::from(seg[6]) << 16) | u32::from(seg[7])))
 }
 
 /// Whether `ip` is a global unicast address the ACME client may connect to
@@ -200,16 +253,8 @@ pub fn is_public(ip: std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(v4) => is_public_v4(v4),
         std::net::IpAddr::V6(v6) => {
-            let seg = v6.segments();
-            let low32 = std::net::Ipv4Addr::from((u32::from(seg[6]) << 16) | u32::from(seg[7]));
-            // ::ffff:0:0/96 (IPv4-mapped), ::/96 (IPv4-compatible, also :: and
-            // ::1), ::ffff:0:0:0/96 (IPv4-translated), 64:ff9b::/96 (NAT64).
-            let carries_v4 = matches!(
-                seg[..6],
-                [0, 0, 0, 0, 0, 0 | 0xffff] | [0, 0, 0, 0, 0xffff, 0] | [0x64, 0xff9b, 0, 0, 0, 0]
-            ) || seg[..3] == [0x64, 0xff9b, 1]; // 64:ff9b:1::/48, local-use NAT64
-            if carries_v4 {
-                return is_public_v4(low32);
+            if let Some(v4) = embedded_v4(v6) {
+                return is_public_v4(v4);
             }
             let in_range = |prefix: u128, len: u32| (u128::from(v6) ^ prefix) >> (128 - len) == 0;
             in_range(0x2000 << 112, 3)
@@ -1882,5 +1927,44 @@ mod public_ip_tests {
         }
         // NAT64 outside both prefixes is not 2000::/3, so not public.
         assert!(!is_public("64:ff9b:2::808:808".parse().unwrap()));
+    }
+}
+
+#[cfg(test)]
+mod dns_server_ip_tests {
+    use super::is_never_a_dns_server;
+
+    #[test]
+    fn special_classes_are_refused_and_lan_servers_allowed() {
+        for bad in [
+            "127.0.0.1",
+            "0.0.0.0",
+            "0.1.2.3",
+            "169.254.169.254",
+            "224.0.0.251",
+            "255.255.255.255",
+            "::1",
+            "::",
+            "fe80::1",
+            "ff02::fb",
+            "::ffff:127.0.0.1",
+            "::ffff:169.254.169.254",
+            "64:ff9b::a9fe:a9fe",
+            "::ffff:0:224.0.0.1",
+        ] {
+            assert!(is_never_a_dns_server(bad.parse().unwrap()), "{bad}");
+        }
+        for ok in [
+            "192.168.1.1",
+            "10.0.0.53",
+            "172.16.0.53",
+            "100.64.0.1",
+            "8.8.8.8",
+            "fd00::53",
+            "2001:4860:4860::8888",
+            "::ffff:192.168.1.1",
+        ] {
+            assert!(!is_never_a_dns_server(ok.parse().unwrap()), "{ok}");
+        }
     }
 }

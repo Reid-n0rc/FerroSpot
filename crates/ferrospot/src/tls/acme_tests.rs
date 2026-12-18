@@ -410,6 +410,7 @@ impl Pebble {
             key_name: "ferrospot-test".into(),
             algorithm: TsigAlgorithm::HmacSha256,
             secret,
+            limits: rfc2136::Limits::from_env(),
         };
         server
             .add_a_for_tests(name, self.http01_ip.octets())

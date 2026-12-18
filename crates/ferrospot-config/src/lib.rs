@@ -13,8 +13,9 @@ use std::borrow::Cow;
 pub use diagnostic::{Diagnostic, ParseError};
 pub use model::Config;
 pub use validate::{
-    ALLOW_PRIVATE_DIRECTORY_ENV, USER_TLS_DIR, ValidationError, is_public,
-    private_directory_allowed, user_tls_name, validate, validate_https, validate_https_with,
+    ALLOW_PRIVATE_DIRECTORY_ENV, DNS01_ALLOW_ANY_PORT_ENV, USER_TLS_DIR, ValidationError,
+    dns01_any_port_allowed, is_never_a_dns_server, is_public, private_directory_allowed,
+    user_tls_name, validate, validate_https, validate_https_with,
 };
 
 /// Errors raised while loading a configuration file.

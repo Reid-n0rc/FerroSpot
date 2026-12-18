@@ -159,9 +159,16 @@ are recorded in [decision 24](docs/decisions.md) (Optional HTTPS).
   sends too. The settings form already refuses `localhost` and such IP
   addresses in the directory URL. For a private ACME server on your LAN, set
   `FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1` in the container's environment (the
-  API can't set it). The RFC 2136 DNS server is usually on your LAN, so its address
-  isn't limited; FerroSpot only checks that it is a host name or IP address and
-  a non-zero port. Errors from the ACME and DNS servers and connection
+  API can't set it). The RFC 2136 DNS server is usually on your LAN, so **private
+  addresses are allowed by design**, with no setting to change. FerroSpot
+  resolves the server's name once and refuses loopback, unspecified,
+  link-local (this includes the 169.254.169.254 cloud metadata address),
+  multicast and broadcast addresses (also inside IPv6), then sends the update
+  only to the address it checked. It uses port 53 only, so the setting can't
+  be used to probe other ports; if your server really listens elsewhere, set
+  `FSP_DNS01_ALLOW_ANY_PORT=1` in the container's environment. The ACME
+  client reads at most 1 MB of any response, and the whole response must
+  arrive within 30 seconds. Errors from the ACME and DNS servers and connection
   errors show without the servers' own words: those go to the log only.
 - **DNS-01** (RFC 2136): set the server, zone, TSIG key name and algorithm
   (`hmac-sha256` or `hmac-sha512`) in the form, and paste the TSIG secret

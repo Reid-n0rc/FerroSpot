@@ -3,12 +3,12 @@
 //! message, over TCP to the zone's primary server, and the reply's TSIG is
 //! checked before success is believed.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use ferrospot_config::model::TsigAlgorithm;
 use ring::hmac;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::TcpStream;
 
 use super::Problem;
 
@@ -25,6 +25,33 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// TXT TTL: short, the record only lives for the validation.
 const TTL: u32 = 60;
 
+/// The DNS port; any other needs the operator's opt-in.
+const DNS_PORT: u16 = 53;
+
+/// What the operator's environment lets the DNS server setting reach. The
+/// settings API has no login yet (#10), so without these the server must be
+/// on port 53 and not a loopback, link-local, multicast or broadcast address.
+/// Private LAN addresses are always fine: that's where the zone's primary
+/// usually is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub any_port: bool,
+    pub any_address: bool,
+}
+
+impl Limits {
+    /// `FSP_DNS01_ALLOW_ANY_PORT=1` lifts the port limit;
+    /// `FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1` (labs and tests) lifts both.
+    #[must_use]
+    pub fn from_env() -> Self {
+        let lab = ferrospot_config::private_directory_allowed();
+        Self {
+            any_port: lab || ferrospot_config::dns01_any_port_allowed(),
+            any_address: lab,
+        }
+    }
+}
+
 /// Where and how to send updates. The secret is the decoded TSIG key.
 #[derive(Clone)]
 pub struct Server {
@@ -34,6 +61,7 @@ pub struct Server {
     pub key_name: String,
     pub algorithm: TsigAlgorithm,
     pub secret: Vec<u8>,
+    pub limits: Limits,
 }
 
 impl std::fmt::Debug for Server {
@@ -45,6 +73,7 @@ impl std::fmt::Debug for Server {
             .field("key_name", &self.key_name)
             .field("algorithm", &self.algorithm)
             .field("secret", &"<redacted>")
+            .field("limits", &self.limits)
             .finish()
     }
 }
@@ -82,7 +111,15 @@ impl Server {
         let now = super::now();
         let id = random_id();
         let (msg, mac) = self.message(id, change, name, rtype, rdata, now)?;
-        let reply = tokio::time::timeout(TIMEOUT, self.exchange(&msg))
+        let lookup = |h: String, p: u16| async move {
+            tokio::net::lookup_host((h.as_str(), p))
+                .await
+                .map(Iterator::collect)
+        };
+        let addrs = tokio::time::timeout(TIMEOUT, self.vetted_addrs(lookup))
+            .await
+            .map_err(|_| unreachable_problem(&self.host, self.port))??; // coverage: ignore the timeout needs a resolver that hangs
+        let reply = tokio::time::timeout(TIMEOUT, exchange(&addrs, &msg))
             .await
             .map_err(|_| {
                 tracing::warn!(host = %self.host, port = self.port, "no DNS answer in 10 s");
@@ -95,16 +132,34 @@ impl Server {
         self.check_reply(&reply, id, &mac)
     }
 
-    async fn exchange(&self, msg: &[u8]) -> std::io::Result<Vec<u8>> {
-        let mut tcp = TcpStream::connect((self.host.as_str(), self.port)).await?;
-        let len = u16::try_from(msg.len()).map_err(std::io::Error::other)?;
-        let mut framed = len.to_be_bytes().to_vec();
-        framed.extend_from_slice(msg);
-        tcp.write_all(&framed).await?;
-        let reply_len = tcp.read_u16().await?;
-        let mut reply = vec![0; usize::from(reply_len)];
-        tcp.read_exact(&mut reply).await?;
-        Ok(reply)
+    /// Resolve the server once and check every address and the port, so the
+    /// setting can't aim updates at this machine, the cloud metadata
+    /// address or a port scan. The exchange then uses only these addresses.
+    async fn vetted_addrs<F, Fut>(&self, lookup: F) -> Result<Vec<SocketAddr>, Problem>
+    where
+        F: FnOnce(String, u16) -> Fut,
+        Fut: std::future::Future<Output = std::io::Result<Vec<SocketAddr>>>,
+    {
+        if self.port != DNS_PORT && !self.limits.any_port {
+            tracing::warn!(host = %self.host, port = self.port, "DNS server port refused");
+            return Err(port_problem(self.port));
+        }
+        let addrs = lookup(self.host.clone(), self.port).await.map_err(|e| {
+            tracing::warn!(host = %self.host, error = %e, "DNS server name lookup failed");
+            unreachable_problem(&self.host, self.port)
+        })?;
+        if addrs.is_empty() {
+            tracing::warn!(host = %self.host, "DNS server name has no address");
+            return Err(unreachable_problem(&self.host, self.port));
+        }
+        let refused = addrs
+            .iter()
+            .find(|a| ferrospot_config::is_never_a_dns_server(a.ip()));
+        if let Some(bad) = refused.filter(|_| !self.limits.any_address) {
+            tracing::warn!(host = %self.host, address = %bad.ip(), "DNS server address refused");
+            return Err(address_problem(&self.host));
+        }
+        Ok(addrs)
     }
 
     /// The signed UPDATE message and its MAC (needed to check the reply).
@@ -264,6 +319,37 @@ impl Server {
         }
         Ok(())
     }
+}
+
+/// Send one framed message to the first of `addrs` that answers.
+async fn exchange(addrs: &[SocketAddr], msg: &[u8]) -> std::io::Result<Vec<u8>> {
+    let mut tcp = super::http_client::connect_any(addrs).await?;
+    let len = u16::try_from(msg.len()).map_err(std::io::Error::other)?;
+    let mut framed = len.to_be_bytes().to_vec();
+    framed.extend_from_slice(msg);
+    tcp.write_all(&framed).await?;
+    let reply_len = tcp.read_u16().await?;
+    let mut reply = vec![0; usize::from(reply_len)];
+    tcp.read_exact(&mut reply).await?;
+    Ok(reply)
+}
+
+fn port_problem(port: u16) -> Problem {
+    Problem::new(
+        format!("FerroSpot sends DNS updates to port 53 only, not {port}."),
+        "Use port 53. If your DNS server really listens elsewhere, set \
+         FSP_DNS01_ALLOW_ANY_PORT=1 in the container's environment.",
+    )
+}
+
+fn address_problem(host: &str) -> Problem {
+    Problem::new(
+        format!(
+            "FerroSpot won't send DNS updates to {host}: it is, or its name points at, a \
+             loopback, link-local, multicast or broadcast address."
+        ),
+        "Enter the LAN or internet address of the zone's primary DNS server.",
+    )
 }
 
 fn bad_name(what: &str) -> Problem {
@@ -430,6 +516,11 @@ pub(crate) mod tests {
             key_name: "FerroSpot-Test".into(),
             algorithm,
             secret: secret.to_vec(),
+            // Fake servers listen on loopback at random ports.
+            limits: Limits {
+                any_port: true,
+                any_address: true,
+            },
         }
     }
 
@@ -577,6 +668,94 @@ pub(crate) mod tests {
                 .await;
             assert!(e.unwrap_err().message.contains(want), "{want}");
         }
+    }
+
+    fn strict(port: u16) -> Server {
+        Server {
+            host: "ns1.example.org".into(),
+            port,
+            limits: Limits {
+                any_port: false,
+                any_address: false,
+            },
+            ..server(port, b"k", TsigAlgorithm::HmacSha256)
+        }
+    }
+
+    async fn vet(s: &Server, answer: &[&str]) -> Result<Vec<SocketAddr>, Problem> {
+        let addrs: Vec<SocketAddr> = answer.iter().map(|a| a.parse().unwrap()).collect();
+        s.vetted_addrs(|_, _| async move { Ok(addrs) }).await
+    }
+
+    #[tokio::test]
+    async fn the_dns_server_must_be_a_lan_or_internet_address_on_port_53() {
+        let s = strict(53);
+        // Private LAN servers are the normal case.
+        for ok in [
+            "192.168.1.53:53",
+            "10.0.0.1:53",
+            "[fd00::53]:53",
+            "8.8.8.8:53",
+        ] {
+            assert_eq!(vet(&s, &[ok]).await.unwrap().len(), 1, "{ok}");
+        }
+        for bad in [
+            &["127.0.0.1:53"][..],
+            &["0.0.0.0:53"],
+            &["169.254.169.254:53"],
+            &["224.0.0.251:53"],
+            &["255.255.255.255:53"],
+            &["[::1]:53"],
+            &["[fe80::1]:53"],
+            &["[::ffff:169.254.169.254]:53"],
+            &["192.168.1.53:53", "127.0.0.1:53"],
+        ] {
+            let e = vet(&s, bad).await.unwrap_err();
+            assert!(e.message.contains("won't send DNS updates"), "{bad:?}");
+        }
+        // Another port is refused before any lookup.
+        let e = strict(5353)
+            .vetted_addrs(|_, _| async { panic!("no lookup for a refused port") })
+            .await
+            .unwrap_err();
+        assert!(e.message.contains("port 53 only"), "{e:?}");
+        assert!(e.next_step.contains("FSP_DNS01_ALLOW_ANY_PORT=1"));
+        // The operator's opt-ins.
+        let mut any_port = strict(5353);
+        any_port.limits.any_port = true;
+        assert!(vet(&any_port, &["192.168.1.53:5353"]).await.is_ok());
+        assert!(vet(&any_port, &["127.0.0.1:5353"]).await.is_err());
+        let mut lab = strict(53);
+        lab.limits.any_address = true;
+        assert!(vet(&lab, &["127.0.0.1:53"]).await.is_ok());
+        // Lookup failures and empty answers look like any unreachable server.
+        assert!(
+            vet(&s, &[])
+                .await
+                .unwrap_err()
+                .message
+                .contains("no usable answer")
+        );
+        let e = s
+            .vetted_addrs(|_, _| async { Err(std::io::Error::other("NXDOMAIN")) })
+            .await
+            .unwrap_err();
+        assert_eq!(e, unreachable_problem(&s.host, 53));
+        // Through the real resolver and update(): `localhost` is refused.
+        let mut local = strict(53);
+        local.host = "localhost".into();
+        let e = local
+            .update(Change::Add, "_acme-challenge.example.test", "v")
+            .await
+            .unwrap_err();
+        assert!(e.message.contains("won't send DNS updates"), "{e:?}");
+    }
+
+    #[test]
+    fn limits_follow_the_environment() {
+        let l = Limits::from_env();
+        assert_eq!(l.any_address, ferrospot_config::private_directory_allowed());
+        assert!(l.any_port || !l.any_address);
     }
 
     #[tokio::test]

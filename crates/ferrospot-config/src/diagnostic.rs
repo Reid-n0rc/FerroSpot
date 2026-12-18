@@ -1353,14 +1353,8 @@ mod tests {
              [web.https.acme.dns]\nprovider = \"rfc2136\"\nserver = \"192.0.2.53\"\nzone = \"example.org\"\n\
              tsig_key_name = \"acme-key\"\n"
         );
-        let Err(e) = crate::load_toml(&text) else {
-            panic!("must not load");
-        };
-        let d = e.diagnostics(&text);
-        let by_path = |p: &str| {
-            let found = d.errors.iter().find(|e| e.path == p).cloned();
-            found.unwrap_or_else(|| panic!("no {p} in {:?}", d.errors))
-        };
+        let d = crate::load_toml(&text).unwrap_err().diagnostics(&text);
+        let by_path = |p: &str| d.errors.iter().find(|e| e.path == p).cloned().unwrap();
         let cert = by_path("web.https.cert_file");
         assert_eq!(
             cert.excerpt.as_deref(),

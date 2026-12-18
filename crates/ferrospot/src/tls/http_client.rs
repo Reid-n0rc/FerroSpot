@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use http_body_util::{BodyExt as _, Limited};
 use hyper::body::Bytes;
 use hyper::header::{HOST, HeaderValue};
 use hyper_util::rt::TokioIo;
@@ -22,14 +23,20 @@ use tokio_rustls::rustls::{ClientConfig, RootCertStore};
 use super::Problem;
 use super::cert::read_pem;
 
-/// Limit for one request: connect, handshake, send and read the headers.
+/// Limit for one request: lookup, connect, handshake, send, and read the
+/// whole response, body included.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Largest response body accepted. ACME replies are a few KB (a certificate
+/// chain is the biggest); 1 MiB is plenty, and a broken or hostile server
+/// can't fill the memory of a 512 MB Pi Zero 2 W.
+const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone)]
 pub struct Client {
     tls: TlsConnector,
     /// The operator's `FSP_ACME_ALLOW_PRIVATE_DIRECTORY` opt-in.
     allow_private: bool,
+    timeout: Duration,
 }
 
 impl std::fmt::Debug for Client {
@@ -71,6 +78,7 @@ impl Client {
         Ok(Self {
             tls: TlsConnector::from(Arc::new(config)),
             allow_private: ferrospot_config::private_directory_allowed(),
+            timeout: REQUEST_TIMEOUT,
         })
     }
 
@@ -80,6 +88,14 @@ impl Client {
     #[must_use]
     pub fn allowing_private(mut self, allow: bool) -> Self {
         self.allow_private = allow;
+        self
+    }
+
+    /// A shorter request time limit, for tests.
+    #[cfg(test)]
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
         self
     }
 
@@ -127,7 +143,18 @@ impl Client {
             .send_request(req)
             .await
             .map_err(std::io::Error::other)?;
-        Ok(BytesResponse::from(rsp))
+        // Read the whole body here, inside the request's time limit, and no
+        // more than MAX_RESPONSE_BYTES of it.
+        let (parts, body) = rsp.into_parts();
+        let body = Limited::new(body, MAX_RESPONSE_BYTES)
+            .collect()
+            .await
+            .map_err(std::io::Error::other)?
+            .to_bytes();
+        Ok(BytesResponse {
+            parts,
+            body: Box::new(body),
+        })
     }
 }
 
@@ -138,15 +165,14 @@ impl HttpClient for Client {
     ) -> Pin<Box<dyn Future<Output = Result<BytesResponse, instant_acme::Error>> + Send>> {
         let tls = self.tls.clone();
         let allow_private = self.allow_private;
+        let timeout = self.timeout;
         Box::pin(async move {
-            match tokio::time::timeout(REQUEST_TIMEOUT, Self::send(tls, allow_private, req)).await {
+            match tokio::time::timeout(timeout, Self::send(tls, allow_private, req)).await {
                 Ok(Ok(rsp)) => Ok(rsp),
                 Ok(Err(e)) => Err(instant_acme::Error::Other(Box::new(e))),
-                // coverage: ignore-start takes REQUEST_TIMEOUT of a stalled ACME server
                 Err(_) => Err(instant_acme::Error::Other(Box::new(std::io::Error::from(
                     std::io::ErrorKind::TimedOut,
                 )))),
-                // coverage: ignore-end
             }
         })
     }
@@ -187,7 +213,7 @@ where
 }
 
 /// Connect to the first of `addrs` that answers.
-async fn connect_any(addrs: &[SocketAddr]) -> std::io::Result<TcpStream> {
+pub(super) async fn connect_any(addrs: &[SocketAddr]) -> std::io::Result<TcpStream> {
     let mut last = None;
     for addr in addrs {
         match TcpStream::connect(addr).await {
@@ -253,5 +279,95 @@ mod vet_tests {
             .unwrap();
         assert_eq!(tcp.peer_addr().unwrap(), open.local_addr().unwrap());
         assert!(connect_any(&[closed_addr]).await.is_err());
+    }
+}
+
+#[cfg(test)]
+mod body_tests {
+    use super::*;
+    use crate::tls::cert;
+    use crate::tls::listener::{Resolver, server_config};
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    /// A one-connection HTTPS server for `localhost` that reads the request
+    /// head, then writes `head` and calls `body` with the stream.
+    async fn serve<F, Fut>(head: &'static str, body: F) -> (u16, Client)
+    where
+        F: FnOnce(tokio_rustls::server::TlsStream<TcpStream>) -> Fut + Send + 'static,
+        Fut: Future<Output = ()> + Send,
+    {
+        let (pem, key) = cert::tests::self_signed_pem(&["localhost"]);
+        let resolver = Arc::new(Resolver::default());
+        resolver.set(Some(
+            cert::from_pem(pem.as_bytes(), key.as_bytes()).unwrap().key,
+        ));
+        let acceptor = tokio_rustls::TlsAcceptor::from(server_config(resolver).unwrap());
+        let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = tcp.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (sock, _) = tcp.accept().await.unwrap();
+            let mut tls = acceptor.accept(sock).await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = tls.read(&mut buf).await;
+            tls.write_all(head.as_bytes()).await.unwrap();
+            body(tls).await;
+        });
+        let client = Client::from_pem(pem.as_bytes(), || Problem::new("x", "y"))
+            .unwrap()
+            .allowing_private(true)
+            .with_timeout(Duration::from_millis(500));
+        (port, client)
+    }
+
+    async fn get(client: &Client, port: u16) -> Result<Bytes, String> {
+        let req = hyper::Request::get(format!("https://localhost:{port}/dir"))
+            .body(BodyWrapper::default())
+            .unwrap();
+        match HttpClient::request(client, req).await {
+            Ok(mut rsp) => Ok(rsp.body.into_bytes().await.unwrap()),
+            Err(e) => Err(format!("{e:?}")),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_small_body_is_read_whole() {
+        let (port, client) = serve(
+            "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\nhello",
+            |_| async {},
+        )
+        .await;
+        assert_eq!(get(&client, port).await.unwrap(), "hello");
+    }
+
+    #[tokio::test]
+    async fn an_oversized_body_is_refused() {
+        let (port, client) = serve(
+            "HTTP/1.1 200 OK\r\ncontent-length: 2097152\r\n\r\n",
+            |mut tls| async move {
+                let chunk = vec![b'a'; 64 * 1024];
+                for _ in 0..32 {
+                    if tls.write_all(&chunk).await.is_err() {
+                        break;
+                    }
+                }
+            },
+        )
+        .await;
+        let e = get(&client, port).await.unwrap_err();
+        assert!(e.contains("LengthLimitError"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn a_body_that_outlasts_the_time_limit_fails() {
+        let (port, client) = serve(
+            "HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nslow",
+            |mut tls| async move {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let _ = tls.write_all(b"never!").await;
+            },
+        )
+        .await;
+        let e = get(&client, port).await.unwrap_err();
+        assert!(e.contains("TimedOut"), "{e}");
     }
 }

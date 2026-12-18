@@ -488,6 +488,7 @@ fn dns_server(settings: &AcmeSettings, dir: &Path) -> Result<Option<rfc2136::Ser
         key_name: tsig_key_name.clone(),
         algorithm: *tsig_algorithm,
         secret,
+        limits: rfc2136::Limits::from_env(),
     }))
 }
 
