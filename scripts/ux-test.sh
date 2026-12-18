@@ -75,13 +75,17 @@ chmod 777 "$tmp/journey"
 "$engine" network create "$net" >/dev/null
 
 # start <name> <config dir> <mode> [extra run options...]
+# The runner reaches each instance over the private network, so FerroSpot
+# listens beyond loopback; it refuses that without login unless allowed (#81).
+# Nothing is published on the host, and the network is torn down afterwards.
 start() {
 	n="fsp-ux-$1-$id"
 	dir=$2
 	mode=$3
 	shift 3
 	"$engine" run -d --name "$n" --network "$net" \
-		-e FSP_LISTEN=0.0.0.0:8080 -e FSP_ALLOWED_HOSTS="$n,127.0.0.1" \
+		-e FSP_LISTEN=0.0.0.0:8080 -e FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 \
+		-e FSP_ALLOWED_HOSTS="$n,127.0.0.1" \
 		-v "$dir:/config:$mode" "$@" "$image" >/dev/null
 }
 start sim "$root/examples" ro \
