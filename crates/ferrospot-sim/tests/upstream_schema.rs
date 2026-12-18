@@ -29,8 +29,16 @@ fn generated_traffic_conforms_to_upstream_schemas() {
     let ysfgw = upstream("YSFClients/YSFGateway/schema.json");
     let dmrgw = upstream("DMRGateway/schema.json");
     let mut checked = 0;
-    for seed in [1, 2, 3, 42] {
-        for rec in scenario::generate(seed, 3600.0) {
+    let variants = [
+        scenario::Variant::Normal,
+        scenario::Variant::NetworkAuthFailure,
+        scenario::Variant::ModemFault,
+    ];
+    for (seed, variant) in [1, 2, 3, 42]
+        .into_iter()
+        .flat_map(|s| variants.map(|v| (s, v)))
+    {
+        for rec in scenario::generate_variant(seed, variant, 3600.0) {
             let Event::Mqtt { topic, payload } = &rec.event;
             let schema = match topic.as_str() {
                 "mmdvm-host/json" => &mmdvm,
@@ -41,11 +49,11 @@ fn generated_traffic_conforms_to_upstream_schemas() {
             let errs = schema.check(payload);
             assert!(
                 errs.is_empty(),
-                "seed {seed} t={} {payload}: {errs:?}",
+                "seed {seed} {variant:?} t={} {payload}: {errs:?}",
                 rec.t
             );
             checked += 1;
         }
     }
-    assert!(checked > 1000, "checked {checked} messages");
+    assert!(checked > 3000, "checked {checked} messages");
 }

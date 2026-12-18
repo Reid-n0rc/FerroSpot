@@ -4,6 +4,7 @@
 // re-renders that card alone; the page around them never re-renders for
 // data. Each card sits in its own error boundary (TileBoundary): a fault in
 // one card leaves the others up.
+import { useCallHistory } from '../activity/history.ts'
 import { feedSlice, useConnectionLost, useFeedSlice } from '../connection.ts'
 import { useConfigStatus, useHealth } from '../queries.ts'
 import TileBoundary from '../tiles/TileBoundary.tsx'
@@ -41,10 +42,11 @@ function LiveNow({ variant }: { variant: Variant }) {
 
 function LiveActivity({ variant }: { variant: Variant }) {
   const feed = useFeedSlice(ACTIVITY)
+  const { calls: history } = useCallHistory()
   const stale = useStale(feed.snapshot !== undefined)
   return (
     <TileBoundary title="Activity" className="activity" resetKey={feed.snapshot}>
-      <ActivityCard feed={feed} variant={variant} stale={stale} />
+      <ActivityCard feed={feed} variant={variant} stale={stale} history={history} />
     </TileBoundary>
   )
 }

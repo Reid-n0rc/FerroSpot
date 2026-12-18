@@ -3,12 +3,13 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import type { ConfigStatus, Health } from '../api.ts'
 import { useConnectionLost, useStatusFeed } from '../connection.ts'
 import { callsOf, type Call, type FeedOf, type Snapshot } from '../feed.ts'
+import CallDetail, { DirTag } from '../activity/CallDetail.tsx'
+import HeartbeatBar from '../activity/HeartbeatBar.tsx'
 import {
   age,
   callBer,
   callDuration,
   callKeys,
-  callLoss,
   callMode,
   callNote,
   callRssi,
@@ -34,7 +35,7 @@ import {
   type Status,
 } from '../status.ts'
 import { S6_NAME, serviceStatus, servicesSummary, useServiceRuns, type ServiceRun } from '../services.ts'
-import { direction, modeKey, statusBarModel } from '../statusBar.ts'
+import { direction, statusBarModel } from '../statusBar.ts'
 import { useNow } from '../ticker.ts'
 import type { Variant } from './layout.ts'
 import {
@@ -52,7 +53,6 @@ import Sparkline from '../tiles/Sparkline.tsx'
 import Stat, { StatGroup } from '../tiles/Stat.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
-import { heartbeat } from './heartbeat.ts'
 
 function StatusRow({ label, status, testId }: { label: string; status: Status; testId: string }) {
   return (
@@ -87,13 +87,6 @@ function More({ to, children }: { to: string; children: string }) {
     </Link>
   )
 }
-
-const DirTag = ({ call }: { call: Call }) => (
-  <span className="dir-tag" data-dir={direction(call)}>
-    <span className="live-dot" aria-hidden="true" />
-    {direction(call)}
-  </span>
-)
 
 // --- Now -------------------------------------------------------------------
 
@@ -220,71 +213,18 @@ export const ACTIVITY_ROWS = 8
 /** Rows on a phone or tablet page, which must fit without scrolling. */
 export const ACTIVITY_ROWS_COMPACT = 6
 
-function HeartbeatBar({ calls }: { calls: Call[] }) {
-  // One slot a minute: recompute only when the minute or the calls change.
-  const minute = Math.floor(useNow() / 60_000)
-  const hb = useMemo(() => heartbeat(calls, minute * 60_000 + 59_999), [calls, minute])
-  return (
-    <div className="heartbeat" data-testid="heartbeat">
-      <p className="heartbeat-summary">{hb.summary}</p>
-      <div className="heartbeat-bar" aria-hidden="true">
-        {hb.slots.map((m, i) => (
-          <span key={i} data-mode={m ? modeKey(m) : undefined} />
-        ))}
-      </div>
-      <p className="heartbeat-legend" aria-hidden="true">
-        <span>60 min ago</span>
-        <span>now</span>
-      </p>
-    </div>
-  )
-}
-
-function CallDetail({ call, live }: { call: Call; live: boolean }) {
-  const now = useNow()
-  const note = callNote(call)
-  const active = isActive(call)
-  return (
-    <>
-      <p className="now-meta">
-        <DirTag call={call} />
-        <ModeTag mode={call.mode} label={callMode(call)} />
-        {note && <StatusChip tone="warn" text={note} />}
-      </p>
-      <dl className="status-list">
-        {(
-          [
-            ['Callsign', <Callsign key="c" callsign={call.from} id={call.from_id} />],
-            ['Target', <span key="t" className="mono">{call.to}</span>],
-            ['Source', call.source === 'rf' ? 'RF (heard on the radio)' : 'Network'],
-            ['Started', `${clock(call.started)} (${age(call.started, now)})`],
-            [
-              'Duration',
-              active && !live ? 'Was on air when contact was lost' : active ? `On air ${callDuration(call, now)}` : callDuration(call, now),
-            ],
-            ['BER', callBer(call)],
-            ['RSSI', callRssi(call)],
-            ['Packet loss', callLoss(call)],
-          ] as const
-        ).map(([k, v]) => (
-          <div className="status-row" key={k}>
-            <dt>{k}</dt>
-            <dd className="num">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </>
-  )
-}
-
 export function ActivityCard({
   feed,
   variant = 'full',
   stale,
+  history,
 }: {
   feed: FeedOf<Fields<typeof ACTIVITY_FIELDS>>
   variant?: Variant
   stale?: boolean
+  /** The kept history (activity/history.ts), for a heartbeat bar that
+   * reaches further back than the feed's recent calls. */
+  history?: readonly Call[]
 }) {
   const snapshot = feed.snapshot
   const calls = callsOf(snapshot)
@@ -309,7 +249,7 @@ export function ActivityCard({
         <p className="empty">Radio activity shows here once the live feed reconnects.</p>
       ) : (
         <>
-          <HeartbeatBar calls={calls} />
+          <HeartbeatBar calls={history ?? calls} />
           {variant === 'full' && (
           <div className="chips" role="group" aria-label="Source">
             {FILTERS.map(([id, label]) => (

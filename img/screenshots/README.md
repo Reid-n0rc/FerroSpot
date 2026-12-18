@@ -8,6 +8,8 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Page | Desktop (1280×800) | Phone (390×844) |
 |---|---|---|
 | Dashboard (`/`) | ![dashboard, desktop](dashboard-desktop.png) | ![dashboard, phone, page 1](dashboard-mobile.png) |
+| Activity (`/activity`) | ![activity, desktop](activity-desktop.png) | ![activity, phone (cards)](activity-mobile.png) |
+| Activity, filtered (Network, callsign K0) and a call's detail sheet | ![activity filtered, desktop](activity-filtered-desktop.png) | ![call detail sheet, phone](activity-sheet-mobile.png) |
 | Dashboard, phone pages 2 and 3 | | ![Activity page](dashboard-mobile-page2.png) ![Radio & Networks page](dashboard-mobile-page3.png) |
 | Dashboard, tablet (820×1180) | ![dashboard, tablet](dashboard-tablet.png) | |
 | Dashboard, tablet page 3: Services (run state) and System health | ![services and system health, tablet](dashboard-tablet-page3.png) | |

@@ -206,6 +206,14 @@ jobs:
         run: |
           docker save ferrospot:ci | podman load
           ENGINE=podman scripts/smoke-test.sh ferrospot:ci
+      # The screenshot script joins Playwright to FerroSpot's network namespace;
+      # prove that works under rootless Podman's user namespace (#105).
+      - name: Screenshots with rootless Podman
+        run: |
+          rm -f img/screenshots/*.png
+          ENGINE=podman scripts/screenshots.sh ferrospot:ci
+          test -s img/screenshots/dashboard-desktop.png
+          test -s img/screenshots/dashboard-mobile.png
       - name: AppArmor denials (after a failure)
         if: failure()
         run: |

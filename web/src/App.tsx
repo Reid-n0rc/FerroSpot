@@ -5,6 +5,8 @@ import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
 import Palette from './Palette.tsx'
 import { isPaletteKey } from './palette.ts'
+import { useKeepHistory } from './activity/history.ts'
+import Activity from './pages/Activity.tsx'
 import Dashboard from './pages/Dashboard.tsx'
 import NotFound from './pages/NotFound.tsx'
 import Placeholder from './pages/Placeholder.tsx'
@@ -23,6 +25,7 @@ function Page({ route, path }: { route?: Route; path: string }) {
     return <NotFound path={path} />
   }
   if (route.id === 'dashboard') return <Dashboard />
+  if (route.id === 'activity') return <Activity />
   if (route.prototype && Prototype) {
     return (
       <Suspense fallback={<p className="empty">Loading…</p>}>
@@ -48,6 +51,9 @@ export default function App() {
   // switches between the shell and the kiosk view, which remounts the status
   // bar and the banner. Re-renders only when contact is lost or back.
   useConnectionLost()
+  // Records calls on every page, so the Activity page has what was heard
+  // while another page was shown (activity/history.ts). Never re-renders.
+  useKeepHistory()
 
   // Old paths (`/links`, `/config`, `/profiles`) move to their new home.
   useEffect(() => {

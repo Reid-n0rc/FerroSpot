@@ -84,7 +84,7 @@ export const callNote = (c: Call): string | undefined => END_NOTE.get(c.state)
 
 /** A React key per call. Two calls can match on every field shown (same
  * second, mode, slot and caller), so repeats get a counter. */
-export function callKeys(calls: Call[]): string[] {
+export function callKeys(calls: readonly Call[]): string[] {
   const seen = new Map<string, number>()
   return calls.map((c) => {
     const base = `${c.started}|${c.mode}|${c.slot ?? 0}|${c.from}`

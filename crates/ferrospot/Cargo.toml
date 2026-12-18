@@ -26,6 +26,7 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 workspace = true
 
 [dev-dependencies]
+ferrospot-sim = { version = "0.1.0", path = "../ferrospot-sim" }
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
 

@@ -1,0 +1,262 @@
+// `/activity` (#39): history, filters in the URL, the windowed list and its
+// keyboard model, the detail sheet, and the loading / empty / stale states.
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeEventSource, makeCall, sendCalls, sendHistory } from '../activity/test-feed.ts'
+import App from '../App.tsx'
+import type { Call } from '../feed.ts'
+import { replace } from '../location.ts'
+import Activity from './Activity.tsx'
+
+beforeEach(() => {
+  vi.stubGlobal('EventSource', FakeEventSource)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise(() => {})),
+  )
+  window.history.replaceState(null, '', '/activity')
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  FakeEventSource.last = undefined
+  window.history.replaceState(null, '', '/')
+})
+
+const list = () => screen.getByTestId('activity-list')
+const rows = () => within(list()).getAllByRole('button')
+const count = () => screen.getByTestId('activity-count')
+
+const CALLS: Call[] = [
+  makeCall(20, { from: 'N0CALL', to: 'TG 91' }),
+  makeCall(200, { from: 'K0DEMO', from_id: 2345678, source: 'network', to: 'TG 3100', state: 'lost' }),
+  makeCall(1200, { mode: 'YSF', slot: undefined, from: 'KD0SIM', from_id: undefined, source: 'network', to: 'DEMO' }),
+  makeCall(7200, { from: 'W0SIM', from_id: 3456789 }),
+]
+
+function renderWith(calls: Call[] = CALLS) {
+  const view = render(<Activity />)
+  FakeEventSource.last!.emit('open')
+  sendHistory(calls)
+  return view
+}
+
+describe('Activity page: states', () => {
+  it('shows a skeleton until the first snapshot, then the calls', () => {
+    render(<Activity />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Activity' })).toBeInTheDocument()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    sendCalls(CALLS)
+    expect(screen.queryByText('Loading…')).toBeNull()
+    expect(rows()).toHaveLength(4)
+    expect(count()).toHaveTextContent('Showing all 4 calls')
+    expect(screen.getByTestId('heartbeat')).toHaveTextContent('3 calls in the last hour, 2 DMR, 1 YSF')
+  })
+
+  it('says when the feed is down before any data, and when nothing was heard', () => {
+    render(<Activity />)
+    FakeEventSource.last!.emit('error')
+    expect(screen.getByText('Calls show here once the live feed reconnects.')).toBeInTheDocument()
+    sendCalls([])
+    expect(screen.getByText(/No radio activity yet/)).toBeInTheDocument()
+    expect(screen.queryByTestId('activity-list')).toBeNull()
+  })
+
+  it('marks the page not live after contact is lost, and an active call as was on air', () => {
+    vi.useFakeTimers()
+    const active = makeCall(3, { from: 'N0CALL', state: 'start', duration_s: undefined })
+    renderWith([active, ...CALLS])
+    expect(rows()[0]).toHaveTextContent(/on air/)
+    expect(screen.queryByTestId('not-live')).toBeNull()
+    FakeEventSource.last!.emit('error')
+    act(() => vi.advanceTimersByTime(2_500))
+    expect(screen.getByTestId('not-live')).toHaveTextContent('Not live: last known values')
+    expect(rows()[0]).toHaveTextContent('Was on air')
+  })
+})
+
+describe('Activity page: rows', () => {
+  it('names each row by its visible text, in order (no separate label)', () => {
+    renderWith()
+    const first = rows()[0]!
+    expect(first).not.toHaveAttribute('aria-label')
+    expect(first.textContent).toMatch(/^\d\d:\d\d:\d\dN0CALL 1234567DMR TS2to TG 91RF4\.0 s$/)
+    expect(rows()[1]).toHaveTextContent(/K0DEMO.*Lost.*Net/)
+    const items = within(list()).getAllByRole('listitem')
+    expect(items[1]).toHaveAttribute('aria-posinset', '2')
+    expect(items[1]).toHaveAttribute('aria-setsize', '4')
+  })
+
+  it('draws only the rows in view of a long history', () => {
+    const many = Array.from({ length: 300 }, (_, i) => makeCall(10 + i * 30, { from: `K${i}ABC` }))
+    renderWith(many)
+    expect(count()).toHaveTextContent('Showing all 300 calls')
+    const drawn = rows().length
+    expect(drawn).toBeGreaterThan(10)
+    expect(drawn).toBeLessThan(40)
+  })
+})
+
+describe('Activity page: filters', () => {
+  it('filters by callsign or DMR ID and keeps the filter in the URL', () => {
+    renderWith()
+    const search = screen.getByRole('searchbox', { name: 'Callsign or DMR ID' })
+    fireEvent.change(search, { target: { value: 'sim' } })
+    expect(window.location.search).toBe('?call=sim')
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('KD0SIM'), expect.stringContaining('W0SIM')])
+    expect(count()).toHaveTextContent('Showing 2 of 4 calls')
+    fireEvent.change(search, { target: { value: '2345' } })
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('filters by mode, target, time range and source', () => {
+    renderWith()
+    const form = screen.getByRole('search', { name: 'Filter calls' })
+    fireEvent.change(within(form).getByLabelText('Mode'), { target: { value: 'YSF' } })
+    expect(rows()).toHaveLength(1)
+    fireEvent.change(within(form).getByLabelText('Mode'), { target: { value: '' } })
+    expect(within(form).getByLabelText('Target')).toHaveDisplayValue('All targets')
+    fireEvent.change(within(form).getByLabelText('Target'), { target: { value: 'TG 3100' } })
+    expect(rows()).toHaveLength(1)
+    fireEvent.change(within(form).getByLabelText('Target'), { target: { value: '' } })
+    fireEvent.change(within(form).getByLabelText('Time'), { target: { value: '1h' } })
+    expect(rows()).toHaveLength(3)
+    expect(window.location.search).toBe('?range=1h')
+    const source = within(form).getByRole('group', { name: 'Source' })
+    fireEvent.click(within(source).getByRole('button', { name: 'RF' }))
+    expect(within(source).getByRole('button', { name: 'RF' })).toHaveAttribute('aria-pressed', 'true')
+    expect(rows()).toHaveLength(1)
+    expect(window.location.search).toBe('?source=rf&range=1h')
+    fireEvent.click(within(form).getByRole('button', { name: 'Clear filters' }))
+    expect(window.location.search).toBe('')
+    expect(rows()).toHaveLength(4)
+    expect(within(form).queryByRole('button', { name: 'Clear filters' })).toBeNull()
+  })
+
+  it('opens with the filters in the URL (the palette links to a callsign) and follows changes', () => {
+    window.history.replaceState(null, '', '/activity?call=W0SIM&mode=M17')
+    renderWith()
+    expect(screen.getByRole('searchbox')).toHaveValue('W0SIM')
+    // A mode no kept call has stays selectable, and nothing matches.
+    expect(screen.getByLabelText('Mode')).toHaveDisplayValue('M17')
+    expect(screen.getByText(/No calls match these filters/)).toBeInTheDocument()
+    fireEvent.click(within(screen.getByText(/No calls match/)).getByRole('button', { name: 'Clear filters' }))
+    expect(rows()).toHaveLength(4)
+    act(() => replace('/activity?call=K0DEMO'))
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('never submits the filter form', () => {
+    renderWith()
+    const form = screen.getByRole('search')
+    const submit = new Event('submit', { bubbles: true, cancelable: true })
+    form.dispatchEvent(submit)
+    expect(submit.defaultPrevented).toBe(true)
+  })
+})
+
+describe('Activity page: detail sheet', () => {
+  it('opens a call, follows its updates, and filters to its callsign', () => {
+    const active = makeCall(3, { from: 'N0CALL', state: 'start', duration_s: undefined })
+    renderWith([active, ...CALLS.slice(1)])
+    fireEvent.click(rows()[0]!)
+    const sheet = screen.getByTestId('call-sheet')
+    expect(within(sheet).getByRole('heading', { name: 'N0CALL' })).toBeInTheDocument()
+    expect(within(sheet).getByText(/^On air/)).toBeInTheDocument()
+    sendCalls([{ ...active, state: 'end', duration_s: 7 }, ...CALLS.slice(1)])
+    expect(within(sheet).getByText('7.0 s')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show calls from N0CALL' }))
+    expect(screen.queryByTestId('call-sheet')).toBeNull()
+    expect(window.location.search).toBe('?call=N0CALL')
+    expect(rows()).toHaveLength(1)
+    // Already filtered to it: no button.
+    fireEvent.click(rows()[0]!)
+    expect(within(screen.getByTestId('call-sheet')).queryByRole('button', { name: /Show calls from/ })).toBeNull()
+  })
+
+  it('keeps showing a call that left the history', () => {
+    renderWith()
+    fireEvent.click(rows()[3]!)
+    sendCalls([makeCall(1, { from: 'NEW1' })])
+    // Still kept (older than the new snapshot), so still found…
+    expect(within(screen.getByTestId('call-sheet')).getByRole('heading', { name: 'W0SIM' })).toBeInTheDocument()
+    fireEvent.click(within(screen.getByTestId('call-sheet')).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByTestId('call-sheet')).toBeNull()
+  })
+})
+
+describe('Activity page: keyboard', () => {
+  it('is one Tab stop; arrows, Home and End move between rows', () => {
+    const many = Array.from({ length: 120 }, (_, i) => makeCall(10 + i * 30, { from: `K${i}ABC` }))
+    renderWith(many)
+    const tabbable = () => rows().filter((r) => r.tabIndex === 0)
+    expect(tabbable()).toHaveLength(1)
+    const first = rows()[0]!
+    act(() => first.focus())
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(document.activeElement).toHaveTextContent('K1ABC')
+    expect(tabbable()[0]).toBe(document.activeElement)
+    fireEvent.keyDown(document.activeElement!, { key: 'End' })
+    expect(document.activeElement).toHaveTextContent('K119ABC')
+    expect(document.activeElement!.closest('li')).toHaveAttribute('aria-posinset', '120')
+    fireEvent.keyDown(document.activeElement!, { key: 'PageUp' })
+    expect(document.activeElement!.closest('li')!.getAttribute('aria-posinset')).not.toBe('120')
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' })
+    expect(document.activeElement).toHaveTextContent('K0ABC')
+    // Other keys are left to the browser.
+    const other = fireEvent.keyDown(document.activeElement!, { key: 'a' })
+    expect(other).toBe(true)
+  })
+})
+
+describe('Activity page: windowing in the app shell', () => {
+  it('follows the scroll of <main> and the measured row height', () => {
+    const observed: Element[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(el: Element) {
+          observed.push(el)
+        }
+        disconnect() {}
+      },
+    )
+    // Rows are 40 px tall here; <main> shows 400 px.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'LI' ? 40 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'MAIN' ? 400 : 0
+    })
+    let scrolled = 0
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const top = this.tagName === 'UL' && this.classList.contains('activity-list') ? 100 - scrolled : 0
+      return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) }
+    })
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+
+    render(<App />)
+    FakeEventSource.last!.emit('open')
+    sendHistory(Array.from({ length: 500 }, (_, i) => makeCall(10 + i * 30, { from: `K${i}ABC` })))
+    expect(observed).toHaveLength(1)
+    const main = screen.getByRole('main')
+    // Scroll 4000 px down <main>: rows 97–107 are in view (the list starts 100 px down).
+    scrolled = 4000
+    fireEvent.scroll(main)
+    fireEvent.scroll(main) // one frame for both
+    expect(frames).toHaveLength(1)
+    act(() => frames.shift()!(0))
+    const posinsets = within(list())
+      .getAllByRole('listitem')
+      .map((li) => Number(li.getAttribute('aria-posinset')))
+    expect(Math.min(...posinsets.slice(1))).toBeGreaterThan(80)
+    expect(posinsets).toContain(1) // the focus row (roving tabindex) stays drawn
+    expect(list().style.height).toBe(`${500 * 40}px`)
+    const li = within(list()).getAllByRole('listitem').at(-1)!
+    expect(li.style.top).toBe(`${(Number(li.getAttribute('aria-posinset')) - 1) * 40}px`)
+  })
+})

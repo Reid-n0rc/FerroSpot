@@ -4,7 +4,15 @@ import { expect, test } from '@playwright/test'
 import { plainLanguageProblems } from '../src/plain-language.ts'
 import { BUDGETS } from './budgets.ts'
 import { GAPS } from './gaps.ts'
-import { CALL_ROWS, expectRoute, openRoute, waitForCalls } from './lib/browser.ts'
+import {
+  ACTIVITY_ROWS,
+  CALL_ROWS,
+  expectRoute,
+  openRoute,
+  waitForActivity,
+  waitForCalls,
+  waitForRouteData,
+} from './lib/browser.ts'
 import { startProxy } from './lib/proxy.ts'
 import { OLD_PATHS, ROUTES } from './routes.ts'
 import { hostPort, issue, TARGETS } from './targets.ts'
@@ -111,6 +119,36 @@ test.describe('lost connection to the Pi', () => {
   })
 })
 
+test.describe('Activity page', () => {
+  test('a search is kept in the address, survives a reload and clears', async ({ page }) => {
+    await page.goto(`${TARGETS.sim}/activity`)
+    await waitForActivity(page, 3)
+    await page.getByLabel('Callsign or DMR ID').fill('ZZ9ZZZ')
+    await expect(page).toHaveURL(/[?&]call=ZZ9ZZZ(&|$)/)
+    await expect(page.getByText('No calls match these filters.')).toBeVisible()
+    await expect(page.locator(ACTIVITY_ROWS)).toHaveCount(0)
+    // A bookmark or reload opens the same search.
+    await page.reload()
+    await expect(page.getByLabel('Callsign or DMR ID')).toHaveValue('ZZ9ZZZ')
+    await page.getByRole('button', { name: 'Clear filters' }).first().click()
+    await expect(page).toHaveURL(`${TARGETS.sim}/activity`)
+    await waitForActivity(page, 1)
+  })
+
+  test('a call opened there can filter the list to its caller', async ({ page }) => {
+    await page.goto(`${TARGETS.sim}/activity`)
+    await waitForActivity(page, 3)
+    await page.locator(`${ACTIVITY_ROWS} button`).first().click()
+    const sheet = page.getByRole('dialog')
+    const from = (await sheet.locator('.callsign').first().textContent())?.trim() ?? ''
+    expect(from, 'the sheet names the caller').not.toBe('')
+    await sheet.getByRole('button', { name: /^Show calls from/ }).click()
+    await expect(sheet).toBeHidden()
+    await expect(page.getByLabel('Callsign or DMR ID')).toHaveValue(from)
+    await expect(page.getByTestId('activity-count')).toHaveText(/^Showing \d+ of \d+ calls?$/)
+  })
+})
+
 test.describe('old bookmarks', () => {
   for (const { from, to } of OLD_PATHS) {
     test(`${from} opens ${to}`, async ({ page }) => {
@@ -128,7 +166,7 @@ test.describe(`${BUDGETS.device.narrowWidthPx} px wide phone`, () => {
   for (const route of ROUTES) {
     test(`${route.name} (${route.path}) does not scroll sideways`, async ({ page }) => {
       await openRoute(page, TARGETS.sim, route)
-      if (route.path === '/') await waitForCalls(page, 3)
+      await waitForRouteData(page, route)
       const { scroll, width } = await page.evaluate(() => ({
         scroll: document.documentElement.scrollWidth,
         width: document.documentElement.clientWidth,

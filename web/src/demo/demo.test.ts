@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decodeServices } from '../decode.ts'
 import { demoResponse } from './install.ts'
-import { MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt } from './scenario.ts'
+import { HISTORY, MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt } from './scenario.ts'
 
 const LOOP = PERIOD_S * 1000
 // Start of some loop, well after the epoch.
@@ -20,10 +20,11 @@ describe('demo scenario', () => {
 
   it('has a full, newest-first history from the first second of a loop', () => {
     const s = snapshotAt(at(0))
-    expect(s.last_heard.length).toBe(SCRIPT.length)
+    // As many calls as the server keeps, like a hotspot that has been on a while.
+    expect(s.last_heard.length).toBe(HISTORY)
     const starts = s.last_heard.map((c) => Date.parse(c.started))
     expect([...starts].sort((x, y) => y - x)).toEqual(starts)
-    expect(s.last_heard.length).toBeLessThanOrEqual(20)
+    expect(snapshotAt(at(PERIOD_S - 1)).last_heard.length).toBe(HISTORY)
   })
 
   it('shows an active call with its mode, then the ended call', () => {

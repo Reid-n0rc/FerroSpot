@@ -153,6 +153,13 @@ export function useStatusFeed(): Feed {
   return useStore(store, selectFeed)
 }
 
+/** The live feed for code outside React (activity/history.ts). Subscribing
+ * keeps the shared connection open, as a mounted component does. */
+export const feedSource = {
+  get: (): Feed => store.get().feed,
+  subscribe: (fn: () => void): (() => void) => store.subscribe(fn),
+}
+
 /** Whether contact with the hotspot has been lost (after the grace period). */
 export function useConnectionLost(): boolean {
   return useStore(store, selectLost)
