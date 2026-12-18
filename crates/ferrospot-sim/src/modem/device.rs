@@ -13,6 +13,11 @@ pub mod kind {
     pub const SET_MODE: u8 = 0x03;
     pub const SET_FREQ: u8 = 0x04;
     pub const SEND_CWID: u8 = 0x0A;
+    /// Per-mode RX and TX offsets, sent to firmware whose description says
+    /// ` ModeOffsets`.
+    pub const SET_OFFSETS: u8 = 0x0E;
+    /// Light settings, sent to firmware whose description says ` Lights`.
+    pub const SET_LIGHTS: u8 = 0x0F;
     pub const DSTAR_HEADER: u8 = 0x10;
     pub const DSTAR_DATA: u8 = 0x11;
     pub const DSTAR_EOT: u8 = 0x13;
@@ -255,6 +260,8 @@ impl Device {
             kind::SET_FREQ => Some(answer(frame.kind, self.set_freq(payload))),
             kind::SET_CONFIG => Some(answer(frame.kind, self.set_config(payload))),
             kind::SET_MODE => Some(answer(frame.kind, self.set_mode(payload))),
+            kind::SET_OFFSETS => Some(answer(frame.kind, set_offsets(payload))),
+            kind::SET_LIGHTS => Some(answer(frame.kind, set_lights(payload))),
             kind::FM_PARAMS1..=kind::FM_PARAMS4 => Some(answer(frame.kind, Ok(()))),
             kind::DMR_START => {
                 self.dmr_started = payload.first() == Some(&1);
@@ -394,6 +401,36 @@ impl Device {
     }
 }
 
+/// Entries in `SET_OFFSETS`: an RX and a TX offset each, signed 16-bit
+/// little-endian. The host fills five (D-Star, DMR, YSF, P25, NXDN) and
+/// sends the sixth as zero.
+const OFFSET_ENTRIES: usize = 6;
+
+/// Payload length of `SET_LIGHTS`.
+const LIGHTS_LEN: usize = 9;
+
+fn set_offsets(payload: &[u8]) -> Result<(), Refusal> {
+    if payload.len() != OFFSET_ENTRIES * 4 {
+        return Err(Refusal::BadLength);
+    }
+    let hz: Vec<[i16; 2]> = payload
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&[r0, r1, t0, t1]| [i16::from_le_bytes([r0, r1]), i16::from_le_bytes([t0, t1])])
+        .collect();
+    tracing::info!(rx_tx_hz = ?hz, "per-mode offsets set");
+    Ok(())
+}
+
+fn set_lights(payload: &[u8]) -> Result<(), Refusal> {
+    if payload.len() != LIGHTS_LEN {
+        return Err(Refusal::BadLength);
+    }
+    tracing::info!(bytes = ?payload, "lights set");
+    Ok(())
+}
+
 fn answer(command: u8, result: Result<(), Refusal>) -> Frame {
     match result {
         Ok(()) => Frame::new(kind::ACK, [command]),
@@ -489,6 +526,32 @@ mod tests {
             ask(&mut d, kind::SET_MODE, &[], T0),
             Some(nak(kind::SET_MODE, Refusal::BadLength))
         );
+    }
+
+    #[test]
+    fn offsets_and_lights_are_acked_at_the_length_the_host_sends() {
+        let mut d = device(Protocol::V1);
+        // What the pinned MMDVM-Host sends: six 4-byte offset entries, and
+        // nine light bytes.
+        let mut offsets = [0; 24];
+        offsets[..4].copy_from_slice(&[0x10, 0x27, 0xF0, 0xD8]); // +10000, -10000
+        assert_eq!(
+            ask(&mut d, kind::SET_OFFSETS, &offsets, T0),
+            Some(ack(kind::SET_OFFSETS))
+        );
+        assert_eq!(
+            ask(&mut d, kind::SET_LIGHTS, &[0; 9], T0),
+            Some(ack(kind::SET_LIGHTS))
+        );
+        for (command, len) in [(kind::SET_OFFSETS, 24), (kind::SET_LIGHTS, 9)] {
+            for bad in [0, len - 1, len + 1] {
+                assert_eq!(
+                    ask(&mut d, command, &vec![0; bad], T0),
+                    Some(nak(command, Refusal::BadLength)),
+                    "{command:#04x}, length {bad}"
+                );
+            }
+        }
     }
 
     #[test]
