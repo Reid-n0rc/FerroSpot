@@ -22,9 +22,10 @@ Please report vulnerabilities privately via GitHub's "Report a vulnerability"
 
 ## Listening beyond loopback
 
-Setting `FSP_LISTEN` to an address other than loopback doesn't stop the
-server: it starts and logs a warning. Two checks guard the API from web pages
-in a browser, but neither is access control:
+Without `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1`, the server refuses an
+`FSP_LISTEN` address other than loopback (see above). With the override it
+starts and logs a warning. Two checks guard the API from web pages in a
+browser, but neither is access control:
 
 - a `Host` allowlist against DNS rebinding: loopback names, the listen address
   and the names in `FSP_ALLOWED_HOSTS`;

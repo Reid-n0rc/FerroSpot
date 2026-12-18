@@ -152,13 +152,6 @@ async fn main() -> anyhow::Result<()> {
     let signals = ShutdownSignals::install().context("installing the SIGINT/SIGTERM handlers")?;
     tracing::info!(listen = %listen, config = %args.config.display(), "ferrospot starting");
 
-    if !args.listen.ip().is_loopback() {
-        tracing::warn!(
-            listen = %args.listen,
-            "listening on a non-loopback address without API authentication; do not expose to untrusted networks"
-        );
-    }
-
     let allow = Arc::new(host::Allowlist::new(listen, &args.allowed_hosts));
     if allow.allows_any() {
         tracing::warn!("FSP_ALLOWED_HOSTS=*: Host header check disabled");

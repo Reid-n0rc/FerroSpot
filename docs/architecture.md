@@ -180,9 +180,9 @@ What this means for deployments and clients:
 - **Clients that write config** must send `Content-Type: application/toml`, e.g.
   `curl -T ferrospot.toml -H 'Content-Type: application/toml' <url>`.
 
-Planned: host-file and backup
-endpoints, authentication (until then, listening beyond loopback needs an
-explicit override, see [`SECURITY.md`](../SECURITY.md)).
+Planned: host-file and backup endpoints, authentication (until then,
+listening beyond loopback needs an explicit override, see
+[`SECURITY.md`](../SECURITY.md)).
 
 ## Data flows
 
