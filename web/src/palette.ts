@@ -1,0 +1,99 @@
+// Command palette entries and matching (docs/ux.md, "Navigation"). Pure, unit-tested.
+import type { Call } from './feed.ts'
+import type { IconName } from './icons.tsx'
+import { SECTIONS, SETTINGS_PAGES } from './routes.ts'
+
+export interface PaletteItem {
+  id: string
+  label: string
+  /** Shown after the label: where it lives or what it does. */
+  hint: string
+  group: 'Go to' | 'Settings' | 'Callsigns' | 'Actions'
+  icon: IconName
+  /** Where Enter goes; absent for an action that isn't available yet. */
+  to?: string
+  /** Extra words that match, e.g. old page names. */
+  keywords?: string
+}
+
+/** Sections, settings pages, the kiosk view and the planned actions. */
+export const STATIC_ITEMS: readonly PaletteItem[] = [
+  ...SECTIONS.map(
+    (s): PaletteItem => ({
+      id: `go-${s.id}`,
+      label: s.label,
+      hint: 'Section',
+      group: 'Go to',
+      icon: s.icon,
+      to: s.path,
+      keywords: s.id === 'networks' ? 'links reflector' : s.id === 'settings' ? 'config' : '',
+    }),
+  ),
+  { id: 'go-simple', label: 'Simple view', hint: 'Kiosk', group: 'Go to', icon: 'monitor', to: '/simple' },
+  ...SETTINGS_PAGES.map(
+    (p): PaletteItem => ({
+      id: `settings-${p.page}`,
+      label: p.title,
+      hint: 'Settings',
+      group: 'Settings',
+      icon: 'settings',
+      to: `/settings/${p.page}`,
+      keywords: p.summary,
+    }),
+  ),
+  { id: 'act-link', label: 'Link a YSF reflector', hint: 'Coming soon', group: 'Actions', icon: 'link' },
+  { id: 'act-restart', label: 'Restart a service', hint: 'Coming soon', group: 'Actions', icon: 'action' },
+]
+
+/** One entry per callsign in the activity, newest first. */
+export function callsignItems(calls: readonly Call[]): PaletteItem[] {
+  const seen = new Set<string>()
+  const items: PaletteItem[] = []
+  for (const c of calls) {
+    if (seen.has(c.from)) continue
+    seen.add(c.from)
+    items.push({
+      id: `call-${c.from}`,
+      label: c.from,
+      hint: `${c.mode} · ${c.to}`,
+      group: 'Callsigns',
+      icon: 'user',
+      to: `/activity?call=${encodeURIComponent(c.from)}`,
+    })
+  }
+  return items
+}
+
+/** How well `query` matches `text`: higher is better, 0 is no match.
+ * Prefix > word start > substring > letters in order (fuzzy). */
+export function score(query: string, text: string): number {
+  const q = query.trim().toLowerCase()
+  const t = text.toLowerCase()
+  if (q === '') return 1
+  if (t.startsWith(q)) return 4
+  if (t.includes(` ${q}`)) return 3
+  if (t.includes(q)) return 2
+  let i = 0
+  for (const ch of t) {
+    if (ch === q[i]) i++
+    if (i === q.length) return 1
+  }
+  return 0
+}
+
+/** Matching items, best first; ties keep their order. Callsigns only show
+ * once the user types, so the empty palette lists places to go. */
+export function filterItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
+  const typed = query.trim() !== ''
+  // Keywords are long text: they match whole words only, never letter by letter.
+  const kw = (item: PaletteItem) => (typed && score(query, item.keywords ?? '') >= 2 ? 2 : 0)
+  return items
+    .map((item, i) => ({ item, i, s: Math.max(score(query, item.label), kw(item)) }))
+    .filter(({ item, s }) => s > 0 && (typed || item.group !== 'Callsigns'))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map(({ item }) => item)
+}
+
+/** Whether a key event is the palette shortcut, Ctrl+K or Cmd+K. */
+export const isPaletteKey = (e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'>) =>
+  (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'

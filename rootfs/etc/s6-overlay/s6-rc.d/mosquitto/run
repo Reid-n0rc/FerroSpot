@@ -22,6 +22,7 @@ port=${FSP_MQTT_PORT:-1883}
 anonymous=${FSP_MQTT_ALLOW_ANONYMOUS:-true}
 internal_user=fsp-internal
 secret=/data/secrets/mqtt-internal.pass
+rendered=${FSP_RENDERED_DIR:-/run/ferrospot/rendered}
 run=/run/ferrospot/mosquitto
 
 die() {
@@ -41,7 +42,7 @@ true | false) ;;
 *) die "FSP_MQTT_ALLOW_ANONYMOUS must be true or false, got '$anonymous'" ;;
 esac
 
-if [ "$(cat /data/rendered/mqtt-mode 2>/dev/null || true)" = external ]; then
+if [ "$(cat "$rendered/mqtt-mode" 2>/dev/null || true)" = external ]; then
 	echo "mosquitto: disabled, services use an external broker"
 	exec sleep infinity
 fi
@@ -69,6 +70,18 @@ if [ ! -s "$secret" ]; then
 	mv "$tmp" "$secret"
 fi
 
+# The password file holds hashes, so it must not reach the disk (decision 16).
+# render-config put the run directory in memory: a tmpfs, else /dev/shm.
+case $(stat -f -c %T /run/ferrospot/. 2>/dev/null || true) in
+tmpfs | ramfs) ;;
+*)
+	echo "mosquitto: disabled: the run directory is not in memory (no tmpfs on /run and no in-memory /dev/shm), so the broker's password hashes would reach the disk" >&2
+	exec sleep infinity
+	;;
+esac
+
+# The render-config service created it.
+[ -s "$secret" ] || die "missing $secret"
 mkdir -p "$run"
 
 # Hash the internal password without passing it in argv (`mosquitto_passwd -b`

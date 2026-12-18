@@ -1,0 +1,34 @@
+# Size ratchet baseline (NFR-1), checked by scripts/size-check.sh. A PR whose
+# image or web bundle grows more than size_max_growth_percent over these
+# numbers fails until it updates this file, and its description says why.
+# Shrinking is always fine; lower the numbers when it happens so the ratchet
+# keeps its grip.
+#
+# Measured without the DVRef host-file snapshot (CI's resource job doesn't
+# bundle it). Image: `docker save | gzip -6` of the image built for that
+# architecture. Web: sum of `gzip -9` sizes of the files in web/dist.
+
+size_max_growth_percent = 10
+
+# Measured by the Resources workflow on main at 429da1d plus this check's own
+# PR (#114), 2026-12-17. A local arm64 build on Docker Desktop measured
+# image_gzip_bytes_arm64 = 47647715 (0.3% less) and web_gzip_bytes = 73908.
+image_gzip_bytes_amd64 = 46929003
+image_gzip_bytes_arm64 = 47814394
+image_gzip_bytes_armv7 = 41882710
+# #115 (service run state, PR #122): the services decoder, the run-state
+# words for the Services card and its polling hook add about 0.8 KB gzipped
+# over main (81,238 bytes after #119, #120, #121 and #133), past the 10% over
+# 73,897. Measured by CI's size job on the PR's head 26fc3be: 82002.
+# Raised by the UX pass (#124, PR #129, decision 27): the new shell (sidebar /
+# rail / tab bar, status bar, command palette, sheets), the curated and paged
+# dashboard with its layout manager, inline SVG icons and the refined tokens,
+# on top of main's decoders, lost-contact banner and run state (#119, #121,
+# #122). Measured locally with `scripts/size-check.sh web web/dist` after
+# merging main. The demo prototypes are not in web/dist.
+# Raised by the feed store and query layer (#35): store.ts (selectors with
+# structural sharing), query.ts (REST cache, dedupe, refetch on focus and
+# reconnect, abort) and the per-card wiring add about 1 KB, in place of a
+# library (TanStack Query alone is about 10.6 KB). Measured locally with
+# `scripts/size-check.sh web web/dist`: 95438 on main at 02b60c9, 96438 here.
+web_gzip_bytes = 96438

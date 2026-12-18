@@ -1,0 +1,112 @@
+/* Design tokens (docs/ux.md, "Visual language"): surfaces, tones, mode hues,
+ * spacing, type and motion as CSS custom properties.
+ *
+ * Colours use light-dark(), which follows the used `color-scheme`. That is
+ * the system preference (`prefers-color-scheme`) by default, or the user's
+ * choice when `data-theme` is set on <html> (theme.ts, public/theme-init.js).
+ * Dark is tuned first (shack and kiosk use): deep neutral, never pure black. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces: page < card < raised (sheets, palette), told apart by tone and a 1 px border. */
+  --page: light-dark(#f2f4f7, #0d0f12);
+  --surface: light-dark(#ffffff, #15181d);
+  --raised: light-dark(#ffffff, #1c2027);
+  --sunken: light-dark(#eceff3, #101317);
+  --border: light-dark(#dde2e8, #262b33);
+  --border-strong: light-dark(#c4ccd5, #353c46);
+  --fg: light-dark(#161a1f, #e8eaed);
+  --muted: light-dark(#59636e, #9aa3ad);
+  --hover: light-dark(#eef1f5, #1f242c);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.12);
+  --shadow-raised: 0 12px 40px rgb(0 0 0 / 0.35);
+
+  /* One accent. */
+  --accent: light-dark(#0a58ca, #6cb0ff);
+  --accent-bg: light-dark(#e6f0fd, #13243a);
+  --accent-solid: light-dark(#0a58ca, #2f7de1);
+  --on-accent: #ffffff;
+  --focus: light-dark(#0a58ca, #8cc2ff);
+
+  /* Status tones: text/background pairs with at least 4.5:1 contrast. */
+  --ok-fg: light-dark(#116329, #7ee2a0);
+  --ok-bg: light-dark(#dafbe1, #12301d);
+  --warn-fg: light-dark(#7d4e00, #f2cc60);
+  --warn-bg: light-dark(#fff8c5, #3a2d05);
+  --error-fg: light-dark(#a40e26, #ffa198);
+  --error-bg: light-dark(#ffebe9, #3c1218);
+  --pending-fg: var(--muted);
+  --pending-bg: light-dark(#eef1f4, #21262d);
+
+  /* RX green, TX red (the ham convention); always with the RX/TX label. */
+  --rx-fg: var(--ok-fg);
+  --rx-bg: var(--ok-bg);
+  --tx-fg: var(--error-fg);
+  --tx-bg: var(--error-bg);
+  /* Solid labels for a call on air; white text at 4.5:1 or more. */
+  --rx-solid: light-dark(#1a7f37, #1a7f37);
+  --tx-solid: light-dark(#cf222e, #c9252d);
+  --on-solid: #ffffff;
+
+  /* Mode hues, always shown with the mode label. */
+  --mode-dmr: light-dark(#6d3fd0, #b49cff);
+  --mode-ysf: light-dark(#0369a1, #5cc8f5);
+  --mode-dstar: light-dark(#9a5b00, #f5b94a);
+  --mode-p25: light-dark(#047857, #4fd6a5);
+  --mode-nxdn: light-dark(#be185d, #f58ac0);
+  --mode-m17: light-dark(#c2410c, #ff9a62);
+  --mode-other: var(--muted);
+
+  /* Spacing scale. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Type: system UI; monospace for callsigns, IDs and talkgroups. */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-kiosk: 3rem;
+
+  /* Shape, layout and motion (at most 200 ms). */
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+  --content-width: 100rem;
+  --statusbar-h: 3rem;
+  --sidebar-w: 13.75rem;
+  --rail-w: 4rem;
+  --motion: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A manual choice overrides the system preference. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0ms;
+  }
+}

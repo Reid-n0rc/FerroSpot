@@ -1,7 +1,8 @@
 // Map API results to display status: a tone (colour + symbol) and text, so
 // status never relies on colour alone.
 import type { ConfigStatus, Health } from './api.ts'
-import type { Feed } from './feed.ts'
+import { describeConfigErrors } from './configErrors.ts'
+import type { FeedOf } from './feed.ts'
 
 export type Load<T> =
   | { state: 'loading' }
@@ -55,7 +56,8 @@ export function configStatus(config: Load<ConfigStatus>): Status {
         return {
           tone: 'error',
           text: 'Invalid',
-          detail: config.data.error ?? 'Unknown error',
+          detail:
+            describeConfigErrors(config.data.errors, config.data.more) ?? config.data.error ?? 'Unknown error',
         }
       }
       return { tone: 'ok', text: 'Valid' }
@@ -63,12 +65,21 @@ export function configStatus(config: Load<ConfigStatus>): Status {
 }
 
 /** The live feed: browser ↔ server stream, and server ↔ MQTT broker. */
-export function feedStatus(feed: Feed): Status {
+export function feedStatus(feed: FeedOf<'connected'>): Status {
   if (feed.stream === 'error') {
     return {
       tone: 'error',
       text: 'Disconnected',
       detail: 'Reconnecting to the server…',
+    }
+  }
+  if (feed.unreadable) {
+    return {
+      tone: 'warn',
+      text: 'Unreadable update',
+      detail: feed.snapshot
+        ? 'Showing the last good data. Reload the page; if this keeps happening, update FerroSpot.'
+        : 'Reload the page; if this keeps happening, update FerroSpot.',
     }
   }
   if (!feed.snapshot) return { tone: 'pending', text: 'Connecting' }
@@ -82,7 +93,7 @@ export function feedStatus(feed: Feed): Status {
   return { tone: 'ok', text: 'Live' }
 }
 
-export function modemStatus(feed: Feed): Status {
+export function modemStatus(feed: FeedOf<'modem_open' | 'modem_problem'>): Status {
   const s = feed.snapshot
   if (!s) return { tone: 'pending', text: 'Waiting' }
   if (s.modem_open === undefined) {
@@ -99,7 +110,7 @@ export function modemStatus(feed: Feed): Status {
 }
 
 /** MMDVM-Host's mode: idle, a digital mode in use, or a fault/lockout. */
-export function modeStatus(feed: Feed): Status {
+export function modeStatus(feed: FeedOf<'mode'>): Status {
   const mode = feed.snapshot?.mode
   if (!mode) return { tone: 'pending', text: 'Unknown' }
   switch (mode.toLowerCase()) {
@@ -114,9 +125,26 @@ export function modeStatus(feed: Feed): Status {
   }
 }
 
-export function ysfLinkStatus(feed: Feed): Status {
+export function ysfLinkStatus(feed: FeedOf<'ysf_link'>): Status {
   const s = feed.snapshot
   if (!s) return { tone: 'pending', text: 'Waiting' }
   if (s.ysf_link) return { tone: 'ok', text: `Linked to ${s.ysf_link}` }
   return { tone: 'pending', text: 'Not linked' }
 }
+
+const TONE_RANK: Record<Tone, number> = { ok: 0, pending: 1, warn: 2, error: 3 }
+
+/** One line for a group of statuses: "All OK", "Checking", or how many need a look (worst tone wins). */
+export function summaryStatus(statuses: Status[]): Status {
+  const worst = statuses.reduce<Tone>(
+    (w, s) => (TONE_RANK[s.tone] > TONE_RANK[w] ? s.tone : w),
+    'ok',
+  )
+  if (worst === 'ok') return { tone: 'ok', text: 'All OK' }
+  if (worst === 'pending') return { tone: 'pending', text: 'Checking' }
+  const n = statuses.filter((s) => s.tone === 'warn' || s.tone === 'error').length
+  return { tone: worst, text: n === 1 ? '1 problem' : `${n} problems` }
+}
+
+/** Whether a group needs attention (shown expanded and first). */
+export const isDegraded = (s: Status) => s.tone === 'warn' || s.tone === 'error'

@@ -1,0 +1,72 @@
+# Public demo of the web UI on Cloudflare Pages (decision 21): a static build
+# with simulated data (`npm run build:demo`), never backed by a real FerroSpot.
+# Deploys on every push to main that touches the UI. PRs build the demo in the
+# CI workflow but never deploy, so no secret is exposed to PR code.
+name: Demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-deploy
+  cancel-in-progress: true
+
+env:
+  PAGES_PROJECT: ${{ vars.DEMO_PAGES_PROJECT || 'ferrospot-demo' }}
+  SITE_URL: ${{ vars.DEMO_SITE_URL || 'https://ferrospot-demo.nz0p.com' }}
+  WRANGLER_VERSION: 4.175.0
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: demo
+      url: ${{ vars.DEMO_SITE_URL || 'https://ferrospot-demo.nz0p.com' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Match Dockerfile node stage.
+          node-version: "26.15.0"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the demo
+        working-directory: web
+        run: |
+          npm ci --no-fund
+          npm run build:demo
+          cp demo/_headers dist-demo/_headers
+          grep -rq ferrospot-demo-build dist-demo || { echo "::error::demo build lacks the demo layer"; exit 1; }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # wrangler's supported runtime.
+          node-version: 22
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SHA: ${{ github.sha }}
+        run: |
+          w() { npx --yes "wrangler@${WRANGLER_VERSION}" "$@"; }
+          projects=$(w pages project list 2>/dev/null || true)
+          if ! grep -qw -- "$PAGES_PROJECT" <<<"$projects"; then
+            w pages project create "$PAGES_PROJECT" --production-branch main
+          fi
+          w pages deploy web/dist-demo --project-name "$PAGES_PROJECT" --branch main \
+            --commit-hash "$SHA" --commit-dirty=true
+          {
+            echo "Deployed ${SHA:0:7} to Pages project \`${PAGES_PROJECT}\`."
+            echo "- https://${PAGES_PROJECT}.pages.dev"
+            echo "- ${SITE_URL} (once the custom domain is added in Cloudflare)"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -21,13 +21,18 @@ services:
       # s6-overlay executes service scripts under /run and must own it (uid 1000).
       # `U` is Podman's option for that.
       # Docker: replace `U` with `uid=1000,gid=1000`, which Podman refuses.
+      # This also keeps /run/ferrospot, with the rendered INI files and broker
+      # password hashes, in memory (decision 16). Without it, FerroSpot uses
+      # the container's /dev/shm instead.
       - /run:rw,exec,nosuid,nodev,size=64m,U
       - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
     pids_limit: 256
     # Optional memory limit. Raspberry Pi OS turns the kernel's memory cgroup off
     # by default, and Podman then refuses to start a container that has a limit.
     # First add `cgroup_enable=memory` to /boot/firmware/cmdline.txt and reboot.
-    # mem_limit: 512m
+    # 256m is half the RAM of the floor board (Pi Zero 2 W) and above the
+    # 192 MiB peak budget (decision 22, docs/resource-budgets.toml).
+    # mem_limit: 256m
     # The gateways use many UDP ports; host networking avoids NAT problems.
     network_mode: host
     devices:

@@ -1,257 +1,121 @@
-import { useEffect, useState } from 'react'
-import { getConfigStatus, getHealth, type ConfigStatus, type Health } from './api.ts'
-import { useNow, useStatusFeed, type Call, type Snapshot } from './feed.ts'
-import {
-  age,
-  callBer,
-  callDuration,
-  callMode,
-  callLoss,
-  callNote,
-  callRssi,
-  callSource,
-  clock,
-  isActive,
-} from './format.ts'
-import {
-  configStatus,
-  feedStatus,
-  healthStatus,
-  modemStatus,
-  modeStatus,
-  ysfLinkStatus,
-  type Load,
-  type Status,
-  type Tone,
-} from './status.ts'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import ConnectionBanner from './ConnectionBanner.tsx'
+import { useConnectionLost } from './connection.ts'
+import ErrorBoundary from './ErrorBoundary.tsx'
+import { replace, usePathname } from './location.ts'
+import Palette from './Palette.tsx'
+import { isPaletteKey } from './palette.ts'
+import { useKeepHistory } from './activity/history.ts'
+import Activity from './pages/Activity.tsx'
+import Dashboard from './pages/Dashboard.tsx'
+import NotFound from './pages/NotFound.tsx'
+import Placeholder from './pages/Placeholder.tsx'
+import { documentTitle, matchRoute, redirectFor, type Route } from './routes.ts'
+import Sidebar from './Sidebar.tsx'
+import StatusBar from './StatusBar.tsx'
 
-function useApi<T>(fetcher: (signal: AbortSignal) => Promise<T>): Load<T> {
-  const [result, setResult] = useState<Load<T>>({ state: 'loading' })
+// Clickable prototypes of screens not built yet (docs/ux.md, decision 21).
+// `MODE` is a build-time constant, so normal builds drop this import and its
+// chunk; their routes keep the placeholder page.
+const Prototype =
+  import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
+
+function Page({ route, path }: { route?: Route; path: string }) {
+  if (route === undefined) {
+    return <NotFound path={path} />
+  }
+  if (route.id === 'dashboard') return <Dashboard />
+  if (route.id === 'activity') return <Activity />
+  if (route.prototype && Prototype) {
+    return (
+      <Suspense fallback={<p className="empty">Loading…</p>}>
+        <Prototype route={route} />
+      </Suspense>
+    )
+  }
+  return <Placeholder route={route} />
+}
+
+/** App shell: skip link, navigation, status bar, the lost-contact banner
+ * (#111), the page and the palette. The kiosk view gets the banner and the
+ * page alone. */
+export default function App() {
+  const path = usePathname()
+  const route = matchRoute(path)
+  const main = useRef<HTMLElement>(null)
+  const firstRender = useRef(true)
+  const [palette, setPalette] = useState(false)
+  const closePalette = useCallback(() => setPalette(false), [])
+  const openPalette = useCallback(() => setPalette(true), [])
+  // Keeps the one shared connection (connection.ts) open while the layout
+  // switches between the shell and the kiosk view, which remounts the status
+  // bar and the banner. Re-renders only when contact is lost or back.
+  useConnectionLost()
+  // Records calls on every page, so the Activity page has what was heard
+  // while another page was shown (activity/history.ts). Never re-renders.
+  useKeepHistory()
+
+  // Old paths (`/links`, `/config`, `/profiles`) move to their new home.
   useEffect(() => {
-    const ctrl = new AbortController()
-    fetcher(ctrl.signal)
-      .then((data) => setResult({ state: 'ok', data }))
-      .catch((err: unknown) => {
-        if (!ctrl.signal.aborted) {
-          setResult({
-            state: 'error',
-            message: err instanceof Error ? err.message : String(err),
-          })
-        }
-      })
-    return () => ctrl.abort()
-  }, [fetcher])
-  return result
-}
+    const to = redirectFor(path)
+    if (to) replace(to + window.location.search + window.location.hash)
+  }, [path])
 
-/** One SVG path per tone, so the status never depends on colour alone. */
-const ICON_PATH: Record<Tone, string> = {
-  ok: 'M3.5 8.5l3 3 6-7',
-  warn: 'M8 3.5v6M8 12.5v.01',
-  error: 'M4.5 4.5l7 7M11.5 4.5l-7 7',
-  pending: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
-}
+  useEffect(() => {
+    document.title = documentTitle(route)
+  }, [route])
 
-function ToneIcon({ tone }: { tone: Tone }) {
-  return (
-    <svg className="badge-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-      <path
-        d={ICON_PATH[tone]}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+  // After in-app navigation, move focus to the new page's heading so screen
+  // readers announce it and Tab starts from the page, as on a full load.
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false
+      return
+    }
+    main.current?.querySelector<HTMLElement>('h1')?.focus()
+  }, [route])
+
+  useEffect(() => {
+    if (route?.kiosk) return
+    const onKey = (e: KeyboardEvent) => {
+      if (isPaletteKey(e)) {
+        e.preventDefault()
+        setPalette((open) => !open)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [route?.kiosk])
+
+  const page = (
+    <main id="main" ref={main} tabIndex={-1} data-kiosk={route?.kiosk || undefined}>
+      <ErrorBoundary resetKey={path}>
+        <Page route={route} path={path} />
+      </ErrorBoundary>
+    </main>
   )
-}
 
-function StatusRow({ label, status, testId }: { label: string; status: Status; testId: string }) {
   return (
-    <div className="status-row">
-      <dt>{label}</dt>
-      <dd data-testid={testId} aria-busy={status.tone === 'pending'}>
-        <span className="badge" data-tone={status.tone}>
-          <ToneIcon tone={status.tone} />
-          {status.text}
-        </span>
-        {status.detail && <span className="detail">{status.detail}</span>}
-      </dd>
-    </div>
-  )
-}
-
-/** Services the image always runs, in display order, with their names. */
-const SERVICES: [string, string][] = [
-  ['mmdvm-host', 'MMDVM-Host'],
-  ['dmr-gateway', 'DMRGateway'],
-  ['ysf-gateway', 'YSFGateway'],
-]
-
-function serviceList(snapshot: Snapshot | undefined): [string, string, string | undefined][] {
-  const seen = snapshot?.services ?? {}
-  const known = SERVICES.map(([id, name]): [string, string, string | undefined] => [
-    id,
-    name,
-    seen[id],
-  ])
-  const extra = Object.keys(seen)
-    .filter((id) => !SERVICES.some(([k]) => k === id))
-    .sort()
-    .map((id): [string, string, string | undefined] => [id, id, seen[id]])
-  return [...known, ...extra]
-}
-
-function Services({ snapshot, now }: { snapshot?: Snapshot; now: number }) {
-  return (
-    <section aria-labelledby="services-heading" className="card">
-      <h2 id="services-heading">Services</h2>
-      <dl className="status-list">
-        {serviceList(snapshot).map(([id, name, last]) => (
-          <StatusRow
-            key={id}
-            label={name}
-            testId={`service-${id}`}
-            status={
-              last
-                ? {
-                    tone: 'ok',
-                    text: 'Reporting',
-                    detail: `Last message ${age(last, now)}`,
-                  }
-                : { tone: 'pending', text: 'No messages yet' }
-            }
-          />
-        ))}
-      </dl>
-    </section>
-  )
-}
-
-function CallRow({ call, now }: { call: Call; now: number }) {
-  const active = isActive(call)
-  const note = callNote(call)
-  return (
-    <tr data-active={active || undefined}>
-      <td className="time">{clock(call.started)}</td>
-      <th scope="row">
-        <span className="callsign">{call.from}</span>
-        {call.from_id !== undefined && call.from !== String(call.from_id) && (
-          <span className="detail"> {call.from_id}</span>
-        )}
-      </th>
-      <td>{callMode(call)}</td>
-      <td>{call.to}</td>
-      <td>{callSource(call)}</td>
-      <td className="num">
-        {active ? (
-          <span className="badge" data-tone="ok">
-            <svg
-              className="badge-icon live-dot"
-              viewBox="0 0 16 16"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <circle cx="8" cy="8" r="4.5" fill="currentColor" />
-            </svg>
-            On air {callDuration(call, now)}
-          </span>
-        ) : (
-          <>
-            {callDuration(call, now)}
-            {note && (
-              <span className="badge" data-tone="warn">
-                <ToneIcon tone="warn" />
-                {note}
-              </span>
-            )}
-          </>
-        )}
-      </td>
-      <td className="num">{callBer(call)}</td>
-      <td className="num">{callRssi(call)}</td>
-      <td className="num">{callLoss(call)}</td>
-    </tr>
-  )
-}
-
-function LastHeard({ snapshot, now }: { snapshot?: Snapshot; now: number }) {
-  const calls = snapshot?.last_heard ?? []
-  return (
-    <section aria-labelledby="heard-heading" className="card wide">
-      <h2 id="heard-heading">Last heard</h2>
-      {calls.length === 0 ? (
-        <p className="empty">No radio activity yet.</p>
+    <>
+      {route?.kiosk ? (
+        <>
+          <ConnectionBanner />
+          {page}
+        </>
       ) : (
-        // Scrolls sideways on narrow screens; focusable so keyboards can scroll it.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        <div className="table-scroll" tabIndex={0} role="region" aria-labelledby="heard-heading">
-          <table className="heard" data-testid="last-heard">
-            <thead>
-              <tr>
-                <th scope="col">Time</th>
-                <th scope="col">Callsign</th>
-                <th scope="col">Mode</th>
-                <th scope="col">Target</th>
-                <th scope="col">Source</th>
-                <th scope="col" className="num">
-                  Duration
-                </th>
-                <th scope="col" className="num">
-                  BER
-                </th>
-                <th scope="col" className="num">
-                  RSSI
-                </th>
-                <th scope="col" className="num">
-                  Loss
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {calls.map((c) => (
-                <CallRow
-                  key={`${c.started}-${c.mode}-${c.slot ?? 0}-${c.from}`}
-                  call={c}
-                  now={now}
-                />
-              ))}
-            </tbody>
-          </table>
+        <div className="app">
+          <a className="skip-link" href="#main">
+            Skip to content
+          </a>
+          <Sidebar current={route} />
+          <div className="app-body">
+            <StatusBar onSearch={openPalette} />
+            <ConnectionBanner />
+            {page}
+          </div>
+          {palette && <Palette onClose={closePalette} />}
         </div>
       )}
-    </section>
-  )
-}
-
-export default function App() {
-  const health = useApi<Health>(getHealth)
-  const config = useApi<ConfigStatus>(getConfigStatus)
-  const feed = useStatusFeed()
-  const now = useNow()
-
-  return (
-    <main>
-      <header>
-        <h1>FerroSpot</h1>
-        <p className="subtitle">Digital voice hotspot</p>
-      </header>
-      <div className="grid">
-        <section aria-labelledby="status-heading" className="card">
-          <h2 id="status-heading">Status</h2>
-          <dl className="status-list">
-            <StatusRow label="Backend" status={healthStatus(health)} testId="health" />
-            <StatusRow label="Configuration" status={configStatus(config)} testId="config" />
-            <StatusRow label="Live feed" status={feedStatus(feed)} testId="feed" />
-            <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
-            <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
-            <StatusRow label="YSF reflector" status={ysfLinkStatus(feed)} testId="ysf-link" />
-          </dl>
-        </section>
-        <Services snapshot={feed.snapshot} now={now} />
-        <LastHeard snapshot={feed.snapshot} now={now} />
-      </div>
-    </main>
+    </>
   )
 }

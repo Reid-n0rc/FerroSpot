@@ -26,3 +26,6 @@ lto = "thin"
 codegen-units = 1
 strip = true
 panic = "abort"
+# Integer overflow aborts instead of wrapping silently; s6 restarts the daemon.
+# See decision 20 in docs/decisions.md.
+overflow-checks = true

@@ -1,8 +1,15 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import type { Snapshot } from './feed.ts'
-import { configStatus, feedStatus, healthStatus, modemStatus, modeStatus } from './status.ts'
+import {
+  configStatus,
+  feedStatus,
+  healthStatus,
+  modemStatus,
+  modeStatus,
+  summaryStatus,
+} from './status.ts'
 
 /** Minimal EventSource stand-in (jsdom has none); tests push events by hand. */
 class FakeEventSource {
@@ -79,6 +86,7 @@ function mockFetch(routes: Record<string, unknown>) {
 afterEach(() => {
   vi.unstubAllGlobals()
   FakeEventSource.last = undefined
+  vi.useRealTimers()
 })
 
 describe('App', () => {
@@ -128,16 +136,21 @@ describe('live feed', () => {
       within(screen.getByTestId('service-ysf-gateway')).getByText('No messages yet'),
     ).toBeInTheDocument()
 
-    const rows = within(screen.getByTestId('last-heard')).getAllByRole('row')
-    expect(rows).toHaveLength(3) // header + 2 calls
-    expect(rows[1]).toHaveAttribute('data-active', 'true')
-    expect(within(rows[1]).getByText('N0CALL')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('DMR TS2')).toBeInTheDocument()
-    expect(within(rows[1]).getByText(/On air/)).toBeInTheDocument()
-    expect(within(rows[2]).getByText('Net')).toBeInTheDocument()
-    expect(within(rows[2]).getByText('6.9 s')).toBeInTheDocument()
-    expect(within(rows[2]).getByText('Lost')).toBeInTheDocument()
-    expect(within(rows[2]).getByText('0.4 %')).toBeInTheDocument()
+    const rows = within(screen.getByTestId('last-heard')).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveAttribute('data-active', 'true')
+    expect(within(rows[0]!).getByText('N0CALL')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText('DMR TS2')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText(/On air/)).toBeInTheDocument()
+    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^N0CALL, DMR TS2 to TG 91, RF, on air/)
+    expect(within(rows[1]!).getByText('Net')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('6.9 s')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('Lost')).toBeInTheDocument()
+    // Loss and BER are in the call's detail sheet.
+    fireEvent.click(within(rows[1]!).getByRole('button'))
+    const sheet = screen.getByRole('dialog', { name: 'N1CALL' })
+    expect(within(sheet).getByText('0.4 %')).toBeInTheDocument()
+    expect(within(sheet).getByText('Network')).toBeInTheDocument()
   })
 
   it('shows a lost stream and an empty last-heard list', () => {
@@ -160,10 +173,144 @@ describe('live feed', () => {
   })
 })
 
+describe('services card', () => {
+  it('shows each service\'s run state, with the last message as detail', async () => {
+    // A still clock on a whole second: the shared ticker's "now" (whole
+    // seconds) and the reply's fetch time agree, so "Up 10 min" never reads
+    // "Up 9 min" for a fraction of a second.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.UTC(2026, 11, 18, 12))
+    mockFetch({
+      '/api/v1/services': {
+        services: [
+          { name: 'mosquitto', state: 'running', for_secs: 600 },
+          { name: 'mmdvm-host', state: 'running', for_secs: 120 },
+          { name: 'dmrgateway', state: 'restarting', for_secs: 0 },
+          { name: 'ysfgateway', state: 'stopped', for_secs: 30 },
+        ],
+      },
+    })
+    render(<App />)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    const row = (id: string) => screen.getByTestId(`service-${id}`)
+    expect(
+      await within(await screen.findByTestId('service-mqtt-broker')).findByText('Running'),
+    ).toBeInTheDocument()
+    expect(within(row('mqtt-broker')).getByText('Up 10 min')).toBeInTheDocument()
+    expect(within(row('mmdvm-host')).getByText('Running')).toBeInTheDocument()
+    expect(within(row('mmdvm-host')).getByText(/^Up 2 min · Last message/)).toBeInTheDocument()
+    expect(within(row('dmr-gateway')).getByText('Restarting')).toBeInTheDocument()
+    expect(within(row('ysf-gateway')).getByText('Stopped')).toBeInTheDocument()
+    expect(row('ysf-gateway').querySelector('.badge')).toHaveAttribute('data-tone', 'error')
+  })
+
+  it('shows services waiting for a config, and hides an unknown broker', async () => {
+    mockFetch({
+      '/api/v1/services': {
+        services: [
+          { name: 'mosquitto', state: 'unknown' },
+          { name: 'mmdvm-host', state: 'waiting_for_config', for_secs: 5 },
+          { name: 'dmrgateway', state: 'off', for_secs: 5 },
+          { name: 'ysfgateway', state: 'starting', for_secs: 1 },
+        ],
+      },
+    })
+    render(<App />)
+    const row = (id: string) => screen.getByTestId(`service-${id}`)
+    expect(await within(row('mmdvm-host')).findByText('Waiting for setup')).toBeInTheDocument()
+    expect(within(row('dmr-gateway')).getByText('Off')).toBeInTheDocument()
+    expect(within(row('ysf-gateway')).getByText('Starting')).toBeInTheDocument()
+    expect(screen.queryByTestId('service-mqtt-broker')).not.toBeInTheDocument()
+  })
+})
+
+describe('radio and system split', () => {
+  const healthy = {
+    '/api/v1/health': { status: 'ok', version: '0.1.0' },
+    '/api/v1/config/status': { present: true, valid: true },
+  }
+
+  it('folds System to one line while everything is healthy', async () => {
+    mockFetch(healthy)
+    render(<App />)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    const summary = await screen.findByText('All OK')
+    expect(summary.closest('[data-testid="system-summary"]')).toHaveAttribute('data-tone', 'ok')
+    const system = screen.getByTestId('system')
+    expect(system).not.toHaveAttribute('data-degraded')
+    expect(system.querySelector('details')).not.toHaveAttribute('open')
+    // Radio state lives in its own card.
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    expect(within(radio).getByTestId('modem')).toBeInTheDocument()
+    expect(within(radio).queryByTestId('health')).toBeNull()
+  })
+
+  it('opens and highlights System when something is degraded', async () => {
+    mockFetch({ '/api/v1/config/status': { present: true, valid: true } })
+    render(<App />)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    expect(await screen.findByText('1 problem')).toBeInTheDocument()
+    const system = screen.getByTestId('system')
+    expect(system).toHaveAttribute('data-degraded', 'true')
+    await waitFor(() => expect(system.querySelector('details')).toHaveAttribute('open'))
+    expect(within(screen.getByTestId('health')).getByText('Unreachable')).toBeInTheDocument()
+  })
+
+  it('keeps a manual fold until the degraded state changes', async () => {
+    mockFetch(healthy)
+    render(<App />)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    await screen.findByText('All OK')
+    const details = screen.getByTestId('system').querySelector('details')
+    if (!details) throw new Error('System has no <details>')
+    const toggle = (open: boolean) => {
+      details.open = open
+      fireEvent(details, new Event('toggle'))
+    }
+    expect(details.open).toBe(false)
+
+    FakeEventSource.last?.emit('status', { ...SNAPSHOT, connected: false })
+    expect(details.open).toBe(true)
+
+    // Still degraded: a new event must not undo the user's choice.
+    toggle(false)
+    FakeEventSource.last?.emit('status', { ...SNAPSHOT, connected: false, mode: 'YSF' })
+    expect(details.open).toBe(false)
+
+    toggle(true)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    expect(details.open).toBe(false)
+
+    FakeEventSource.last?.emit('status', { ...SNAPSHOT, connected: false })
+    expect(details.open).toBe(true)
+  })
+
+  it('re-fetches health and config status when the window regains focus', async () => {
+    mockFetch(healthy)
+    render(<App />)
+    await screen.findByText('Online')
+    // Health and config status (the services poll has its own test).
+    const calls = () =>
+      vi.mocked(fetch).mock.calls.filter(([path]) => path !== '/api/v1/services').length
+    const before = calls()
+    fireEvent.focus(window)
+    await waitFor(() => expect(calls()).toBe(before + 2))
+  })
+})
+
 describe('status mapping', () => {
+  it('summarises a group: worst tone wins, problems counted', () => {
+    const ok = { tone: 'ok' as const, text: 'x' }
+    expect(summaryStatus([ok, ok])).toEqual({ tone: 'ok', text: 'All OK' })
+    expect(summaryStatus([ok, { tone: 'pending', text: 'x' }]).text).toBe('Checking')
+    expect(summaryStatus([{ tone: 'warn', text: 'x' }, { tone: 'error', text: 'y' }, ok])).toEqual({
+      tone: 'error',
+      text: '2 problems',
+    })
+  })
   it('maps feed, modem and mode states', () => {
     expect(feedStatus({ stream: 'connecting' }).tone).toBe('pending')
-    const snap = { connected: true, services: {}, last_heard: [] }
+    const snap: Snapshot = { connected: true, services: {}, last_heard: [] }
     expect(modemStatus({ stream: 'open', snapshot: snap }).text).toBe('No report yet')
     expect(
       modemStatus({

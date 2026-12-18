@@ -27,6 +27,11 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 workspace = true
 
 [dev-dependencies]
+ferrospot-sim = { version = "0.1.0", path = "../ferrospot-sim" }
 http-body-util = "0.1.5"
 rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
 tower = { version = "0.5.3", features = ["util"] }
+
+# Sends SIGTERM/SIGINT to the server in tests/process_shutdown.rs.
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1.1.6", features = ["process"] }

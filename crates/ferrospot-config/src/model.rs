@@ -54,6 +54,7 @@ pub enum Mqtt {
         /// 1 to 256 bytes. Stored in plain text in this file and in the
         /// rendered INI files.
         #[serde(default)]
+        #[schemars(extend("writeOnly" = true))]
         password: Option<String>,
         /// Topic prefix, e.g. `ferrospot/N0CALL`; topics become
         /// `<prefix>/<service>/<topic>`. At most 64 ASCII bytes, without
@@ -215,12 +216,15 @@ pub struct DmrNetwork {
     /// Hotspot password for this network, 1 to 256 bytes. Stored in plain text here and in
     /// the rendered `DMRGateway.ini` (`DMRGateway` needs it); never logged.
     #[serde(default)]
+    #[schemars(extend("writeOnly" = true))]
     pub password: Option<String>,
     /// Network-specific ID (e.g. a 9-digit ESSID); defaults to `station.dmr_id`.
     #[serde(default)]
     pub id: Option<u32>,
     /// Network options string (e.g. TGIF/BrandMeister static talkgroups), 1 to
-    /// 300 bytes.
+    /// 291 bytes (`DMRGateway` sends it from a 300-byte buffer). The limit is
+    /// in bytes, not characters: letters with accents and emoji take 2 to 4
+    /// bytes each.
     #[serde(default)]
     pub options: Option<String>,
     /// Send the station position to this network.
@@ -262,7 +266,10 @@ impl std::fmt::Debug for DmrNetwork {
             .field("port", &self.port)
             .field("password", &self.password.as_ref().map(|_| "<redacted>"))
             .field("id", &self.id)
-            .field("options", &self.options)
+            .field(
+                "options",
+                &self.options.as_deref().map(crate::options::mask),
+            )
             .field("location", &self.location)
             .field("pass_all_tg", &self.pass_all_tg)
             .field("pass_all_pc", &self.pass_all_pc)
@@ -294,14 +301,17 @@ const fn default_color_code() -> u8 {
 pub struct Ysf {
     #[serde(default)]
     pub enabled: bool,
-    /// Reflector to link at start: a YSF reflector name or ID from
-    /// `YSFHosts.json`, or an FCS room such as `FCS00120`.
+    /// Reflector to link at start: a YSF reflector name from `YSFHosts.json`,
+    /// or an FCS room: `FCS` (upper case) followed by 5 digits, the server
+    /// and the room, such as `FCS00290` (room 90 on FCS002).
     #[serde(default)]
     pub startup: Option<String>,
     /// Callsign suffix `YSFGateway` reports (`RPT` or `ND`).
     #[serde(default = "default_ysf_suffix")]
     pub suffix: String,
-    /// DG-ID bookings sent to the reflector, e.g. `20;21;` (at most 256 bytes).
+    /// DG-ID bookings sent to the reflector, e.g. `20;21;` (at most 36 bytes:
+    /// `YSFGateway` sends no more to a YSF reflector and overruns its buffer
+    /// past 38 for an FCS room).
     #[serde(default)]
     pub options: Option<String>,
     /// Minutes without traffic before unlinking (0 = never).
