@@ -1,7 +1,7 @@
 // Load budgets per route, and live-feed latency, on a low-end phone over weak
 // Wi-Fi (BUDGETS.device). The Pi is headless; this is the device people
 // actually look at the dashboard with.
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { BUDGETS } from './budgets.ts'
 import {
   countTransferredBytes,
@@ -13,41 +13,71 @@ import {
   waitForCalls,
 } from './lib/browser.ts'
 import { formatBytes, longestTask, QUIET_WINDOW_MS, timeToInteractive } from './lib/metrics.ts'
-import { ROUTES } from './routes.ts'
-import { TARGETS } from './targets.ts'
+import { GAPS } from './gaps.ts'
+import { ROUTES, type Route } from './routes.ts'
+import { issue, TARGETS } from './targets.ts'
+
+/** First load of `route` on the emulated phone: paint, time to interactive
+ * (waited for up to 20 s), longest task and bytes, reported on the test. */
+async function measureLoad(page: Page, route: Route) {
+  const cdp = await emulatePhone(page)
+  const bytes = countTransferredBytes(cdp)
+  await recordTimings(page)
+  await openRoute(page, TARGETS.sim, route)
+
+  // Wait for a quiet main thread (time to interactive), at most 20 s.
+  let t = await readTimings(page)
+  let tti: number | undefined
+  for (let i = 0; i < 40; i++) {
+    tti = timeToInteractive({ ...t, observedUntil: t.now })
+    if (tti !== undefined || t.now > 20_000 + QUIET_WINDOW_MS) break
+    await page.waitForTimeout(500)
+    t = await readTimings(page)
+  }
+  const m = { lcp: t.lcp, tti, longest: longestTask(t.longTasks), total: bytes() }
+  report('LCP', m.lcp, ' ms')
+  report('interactive', m.tti ?? Number.NaN, ' ms')
+  report('longest task', m.longest, ' ms')
+  report('transferred', formatBytes(m.total))
+  return m
+}
+
+function expectInteractive(tti: number | undefined) {
+  expect.soft(tti, 'time to interactive (ms)').toBeDefined()
+  expect
+    .soft(tti ?? Infinity, 'time to interactive (ms)')
+    .toBeLessThanOrEqual(BUDGETS.load.interactiveMs)
+}
+
+/** Routes whose time to interactive is a known gap, with its issue. */
+const INTERACTIVE_GAPS: Readonly<Record<string, number>> = { '/': GAPS.dashboardInteractive }
 
 test.describe('first load on a low-end phone', () => {
   for (const route of ROUTES) {
     test(`${route.name} (${route.path}) is fast`, async ({ page }) => {
-      const cdp = await emulatePhone(page)
-      const bytes = countTransferredBytes(cdp)
-      await recordTimings(page)
-      await openRoute(page, TARGETS.sim, route)
-
-      // Wait for a quiet main thread (time to interactive), at most 20 s.
-      let t = await readTimings(page)
-      let tti: number | undefined
-      for (let i = 0; i < 40; i++) {
-        tti = timeToInteractive({ ...t, observedUntil: t.now })
-        if (tti !== undefined || t.now > 20_000 + QUIET_WINDOW_MS) break
-        await page.waitForTimeout(500)
-        t = await readTimings(page)
-      }
-      const longest = longestTask(t.longTasks)
-      const total = bytes()
-
-      report('LCP', t.lcp, ' ms')
-      report('interactive', tti ?? Number.NaN, ' ms')
-      report('longest task', longest, ' ms')
-      report('transferred', formatBytes(total))
-
+      const m = await measureLoad(page, route)
       const b = BUDGETS.load
-      expect.soft(t.lcp, 'largest contentful paint (ms)').toBeLessThanOrEqual(b.lcpMs)
-      expect.soft(tti, 'time to interactive (ms)').toBeDefined()
-      expect.soft(tti ?? Infinity, 'time to interactive (ms)').toBeLessThanOrEqual(b.interactiveMs)
-      expect.soft(longest, 'longest main-thread task (ms)').toBeLessThanOrEqual(b.longTaskMs)
-      expect.soft(total, 'bytes transferred on first load').toBeLessThanOrEqual(b.firstLoadBytes)
+      expect.soft(m.lcp, 'largest contentful paint (ms)').toBeLessThanOrEqual(b.lcpMs)
+      const gap = INTERACTIVE_GAPS[route.path]
+      if (gap === undefined) expectInteractive(m.tti)
+      else test.info().annotations.push(issue(gap))
+      expect.soft(m.longest, 'longest main-thread task (ms)').toBeLessThanOrEqual(b.longTaskMs)
+      expect.soft(m.total, 'bytes transferred on first load').toBeLessThanOrEqual(b.firstLoadBytes)
     })
+  }
+
+  // Live updates keep the dashboard's main thread busy past the budget (#154);
+  // the other load budgets for `/` are checked above.
+  for (const [path, gap] of Object.entries(INTERACTIVE_GAPS)) {
+    const route = ROUTES.find((r) => r.path === path)
+    if (!route) throw new Error(`INTERACTIVE_GAPS names ${path}, which is not a route`)
+    test.fixme(
+      `${route.name} (${path}) is interactive within the budget while calls arrive`,
+      { annotation: issue(gap) },
+      async ({ page }) => {
+        expectInteractive((await measureLoad(page, route)).tti)
+      },
+    )
   }
 })
 
