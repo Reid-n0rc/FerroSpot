@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { getConfigStatus, getHealth, type ConfigStatus, type Health } from '../api.ts'
-import { useNow, useStatusFeed, type Call, type Snapshot } from '../feed.ts'
+import { useNow, useStatusFeed, type Call, type Feed, type Snapshot } from '../feed.ts'
 import {
   age,
   callBer,
@@ -25,7 +25,10 @@ import {
   type Load,
   type Status,
 } from '../status.ts'
-import ToneIcon from '../ToneIcon.tsx'
+import Callsign from '../tiles/Callsign.tsx'
+import StatusChip from '../tiles/StatusChip.tsx'
+import Tile from '../tiles/Tile.tsx'
+import TileBoundary from '../tiles/TileBoundary.tsx'
 
 /** How often REST status is re-fetched (also on window focus). */
 export const REFRESH_MS = 30_000
@@ -68,10 +71,7 @@ function StatusRow({ label, status, testId }: { label: string; status: Status; t
     <div className="status-row">
       <dt>{label}</dt>
       <dd data-testid={testId} aria-busy={status.tone === 'pending'}>
-        <span className="badge" data-tone={status.tone}>
-          <ToneIcon tone={status.tone} />
-          {status.text}
-        </span>
+        <StatusChip tone={status.tone} text={status.text} />
         {status.detail && <span className="detail">{status.detail}</span>}
       </dd>
     </div>
@@ -101,8 +101,7 @@ function serviceList(snapshot: Snapshot | undefined): [string, string, string | 
 
 function Services({ snapshot, now }: { snapshot?: Snapshot; now: number }) {
   return (
-    <section aria-labelledby="services-heading" className="card">
-      <h2 id="services-heading">Services</h2>
+    <Tile id="services" title="Services">
       <dl className="status-list">
         {serviceList(snapshot).map(([id, name, last]) => (
           <StatusRow
@@ -121,9 +120,16 @@ function Services({ snapshot, now }: { snapshot?: Snapshot; now: number }) {
           />
         ))}
       </dl>
-    </section>
+    </Tile>
   )
 }
+
+/** The live dot of a call in progress (pulses unless reduced motion is set). */
+const LIVE_DOT = (
+  <svg className="badge-icon live-dot" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <circle cx="8" cy="8" r="4.5" fill="currentColor" />
+  </svg>
+)
 
 function CallRow({ call, now }: { call: Call; now: number }) {
   const active = isActive(call)
@@ -132,36 +138,18 @@ function CallRow({ call, now }: { call: Call; now: number }) {
     <tr data-active={active || undefined}>
       <td className="time">{clock(call.started)}</td>
       <th scope="row">
-        <span className="callsign">{call.from}</span>
-        {call.from_id !== undefined && call.from !== String(call.from_id) && (
-          <span className="detail"> {call.from_id}</span>
-        )}
+        <Callsign callsign={call.from} id={call.from_id} />
       </th>
       <td>{callMode(call)}</td>
       <td>{call.to}</td>
       <td>{callSource(call)}</td>
       <td className="num">
         {active ? (
-          <span className="badge" data-tone="ok">
-            <svg
-              className="badge-icon live-dot"
-              viewBox="0 0 16 16"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <circle cx="8" cy="8" r="4.5" fill="currentColor" />
-            </svg>
-            On air {callDuration(call, now)}
-          </span>
+          <StatusChip tone="ok" icon={LIVE_DOT} text={`On air ${callDuration(call, now)}`} />
         ) : (
           <>
             {callDuration(call, now)}
-            {note && (
-              <span className="badge" data-tone="warn">
-                <ToneIcon tone="warn" />
-                {note}
-              </span>
-            )}
+            {note && <StatusChip tone="warn" text={note} />}
           </>
         )}
       </td>
@@ -172,12 +160,20 @@ function CallRow({ call, now }: { call: Call; now: number }) {
   )
 }
 
-function LastHeard({ snapshot, now }: { snapshot?: Snapshot; now: number }) {
+function LastHeard({ feed, now }: { feed: Feed; now: number }) {
+  const snapshot = feed.snapshot
   const calls = snapshot?.last_heard ?? []
   return (
-    <section aria-labelledby="heard-heading" className="card wide">
-      <h2 id="heard-heading">Last heard</h2>
-      {calls.length === 0 ? (
+    <Tile
+      id="heard"
+      title="Last heard"
+      className="wide"
+      loading={!snapshot && feed.stream !== 'error'}
+      skeletonLines={4}
+    >
+      {!snapshot && feed.stream === 'error' ? (
+        <p className="empty">Radio activity shows here once the live feed reconnects.</p>
+      ) : calls.length === 0 ? (
         <p className="empty">No radio activity yet.</p>
       ) : (
         // Scrolls sideways on narrow screens; focusable so keyboards can scroll it.
@@ -217,9 +213,22 @@ function LastHeard({ snapshot, now }: { snapshot?: Snapshot; now: number }) {
           </table>
         </div>
       )}
-    </section>
+    </Tile>
   )
 }
+
+/** Radio state; memoised because it does not change with the 1 s clock. */
+const Radio = memo(function Radio({ feed }: { feed: Feed }) {
+  return (
+    <Tile id="radio" title="Radio" className="radio">
+      <dl className="status-list">
+        <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
+        <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
+        <StatusRow label="YSF reflector" status={ysfLinkStatus(feed)} testId="ysf-link" />
+      </dl>
+    </Tile>
+  )
+})
 
 /** System health: one "All OK" line while healthy; expanded, highlighted and
  * moved to the top of the page when anything is degraded. */
@@ -244,10 +253,7 @@ function System({ rows }: { rows: [string, Status, string][] }) {
       <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
         <summary>
           <h2 id="system-heading">System</h2>
-          <span className="badge" data-tone={summary.tone} data-testid="system-summary">
-            <ToneIcon tone={summary.tone} />
-            {summary.text}
-          </span>
+          <StatusChip tone={summary.tone} text={summary.text} testId="system-summary" />
         </summary>
         <dl className="status-list">
           {rows.map(([label, status, testId]) => (
@@ -256,6 +262,27 @@ function System({ rows }: { rows: [string, Status, string][] }) {
         </dl>
       </details>
     </section>
+  )
+}
+
+/** The System card's rows, computed inside its boundary. */
+function SystemTile({
+  health,
+  config,
+  feed,
+}: {
+  health: Load<Health>
+  config: Load<ConfigStatus>
+  feed: Feed
+}) {
+  return (
+    <System
+      rows={[
+        ['Backend', healthStatus(health), 'health'],
+        ['Configuration', configStatus(config), 'config'],
+        ['Live feed', feedStatus(feed), 'feed'],
+      ]}
+    />
   )
 }
 
@@ -271,24 +298,20 @@ export default function Dashboard() {
       <h1 className="visually-hidden" tabIndex={-1}>
         Dashboard
       </h1>
+      {/* One error boundary per tile: a fault in one leaves the others up. */}
       <div className="grid">
-        <section aria-labelledby="radio-heading" className="card radio">
-          <h2 id="radio-heading">Radio</h2>
-          <dl className="status-list">
-            <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
-            <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
-            <StatusRow label="YSF reflector" status={ysfLinkStatus(feed)} testId="ysf-link" />
-          </dl>
-        </section>
-        <Services snapshot={feed.snapshot} now={now} />
-        <LastHeard snapshot={feed.snapshot} now={now} />
-        <System
-          rows={[
-            ['Backend', healthStatus(health), 'health'],
-            ['Configuration', configStatus(config), 'config'],
-            ['Live feed', feedStatus(feed), 'feed'],
-          ]}
-        />
+        <TileBoundary title="Radio" className="radio" resetKey={feed.snapshot}>
+          <Radio feed={feed} />
+        </TileBoundary>
+        <TileBoundary title="Services" resetKey={feed.snapshot}>
+          <Services snapshot={feed.snapshot} now={now} />
+        </TileBoundary>
+        <TileBoundary title="Last heard" className="wide" resetKey={feed.snapshot}>
+          <LastHeard feed={feed} now={now} />
+        </TileBoundary>
+        <TileBoundary title="System" className="system" resetKey={[health, config, feed]}>
+          <SystemTile health={health} config={config} feed={feed} />
+        </TileBoundary>
       </div>
     </>
   )
