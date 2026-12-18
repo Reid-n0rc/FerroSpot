@@ -682,6 +682,10 @@ pub(crate) mod tests {
         }
     }
 
+    async fn no_such_host(_: String, _: u16) -> std::io::Result<Vec<SocketAddr>> {
+        Err(std::io::Error::other("NXDOMAIN"))
+    }
+
     async fn vet(s: &Server, answer: &[&str]) -> Result<Vec<SocketAddr>, Problem> {
         let addrs: Vec<SocketAddr> = answer.iter().map(|a| a.parse().unwrap()).collect();
         s.vetted_addrs(|_, _| async move { Ok(addrs) }).await
@@ -713,11 +717,9 @@ pub(crate) mod tests {
             let e = vet(&s, bad).await.unwrap_err();
             assert!(e.message.contains("won't send DNS updates"), "{bad:?}");
         }
-        // Another port is refused before any lookup.
-        let e = strict(5353)
-            .vetted_addrs(|_, _| async { panic!("no lookup for a refused port") })
-            .await
-            .unwrap_err();
+        // Another port is refused before any lookup (a lookup would fail
+        // with "no usable answer" instead).
+        let e = strict(5353).vetted_addrs(no_such_host).await.unwrap_err();
         assert!(e.message.contains("port 53 only"), "{e:?}");
         assert!(e.next_step.contains("FSP_DNS01_ALLOW_ANY_PORT=1"));
         // The operator's opt-ins.
@@ -736,10 +738,7 @@ pub(crate) mod tests {
                 .message
                 .contains("no usable answer")
         );
-        let e = s
-            .vetted_addrs(|_, _| async { Err(std::io::Error::other("NXDOMAIN")) })
-            .await
-            .unwrap_err();
+        let e = s.vetted_addrs(no_such_host).await.unwrap_err();
         assert_eq!(e, unreachable_problem(&s.host, 53));
         // Through the real resolver and update(): `localhost` is refused.
         let mut local = strict(53);

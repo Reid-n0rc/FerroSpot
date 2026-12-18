@@ -343,14 +343,8 @@ mod body_tests {
     async fn an_oversized_body_is_refused() {
         let (port, client) = serve(
             "HTTP/1.1 200 OK\r\ncontent-length: 2097152\r\n\r\n",
-            |mut tls| async move {
-                let chunk = vec![b'a'; 64 * 1024];
-                for _ in 0..32 {
-                    if tls.write_all(&chunk).await.is_err() {
-                        break;
-                    }
-                }
-            },
+            // The client hangs up after 1 MiB, so this write may fail.
+            |mut tls| async move { drop(tls.write_all(&vec![b'a'; 2 * 1024 * 1024]).await) },
         )
         .await;
         let e = get(&client, port).await.unwrap_err();
@@ -361,10 +355,8 @@ mod body_tests {
     async fn a_body_that_outlasts_the_time_limit_fails() {
         let (port, client) = serve(
             "HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nslow",
-            |mut tls| async move {
-                tokio::time::sleep(Duration::from_secs(2)).await;
-                let _ = tls.write_all(b"never!").await;
-            },
+            // Never sends the rest: waits until the client gives up.
+            |mut tls| async move { drop(tls.read(&mut [0u8; 1]).await) },
         )
         .await;
         let e = get(&client, port).await.unwrap_err();
