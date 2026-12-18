@@ -1,7 +1,8 @@
 #!/bin/sh
 # Unit tests for the repo's shell scripts: the container helpers in
 # rootfs/usr/local/lib/ferrospot/, the mosquitto s6 run script,
-# scripts/upstream-refs.sh and scripts/screenshots.sh.
+# scripts/upstream-refs.sh and scripts/screenshots.sh (its argument checks and
+# container-engine handling, with stub docker and podman).
 #
 # Each test runs a copy of the script whose absolute container paths (/data,
 # /run/ferrospot, /usr/share/ferrospot, /usr/local/lib/ferrospot) point into
@@ -582,65 +583,159 @@ if git -C "$root" submodule status >/dev/null 2>&1 && [ -n "$(git -C "$root" sub
 fi
 
 # --- scripts/screenshots.sh ---------------------------------------------
+# Stub `docker` and `podman` log one line per call to $sb/bin/engine.log:
+# "<engine> [arg]..." (newlines in an argument turned into spaces). The
+# Playwright run (`run --rm`) fails with status 3 when STUB_FAIL_CAPTURE is set.
 
 shots() {
-	mkdir -p "$sb/repo/scripts" "$sb/repo/examples"
+	mkdir -p "$sb/repo/scripts" "$sb/repo/examples" "$sb/tmp"
 	cp -- "$root/scripts/screenshots.sh" "$sb/repo/scripts/"
 	cp -- "$root/examples/simulator.toml" "$sb/repo/examples/"
-	stub engine 'printf "%s\n" "$*" >>"$(dirname "$0")/engine.log"'
-	stub curl 'case "$*" in
-*/api/v1/health*) echo "{}" ;;
-*/api/v1/status*) i=0; while [ $i -lt 8 ]; do printf "{\"state\":1}"; i=$((i + 1)); done ;;
-*) exit 7 ;;
-esac'
+	for e in docker podman; do
+		stub "$e" 'log="$(dirname "$0")/engine.log"
+printf "%s" "$(basename "$0")" >>"$log"
+for a in "$@"; do printf " [%s]" "$(printf "%s" "$a" | tr "\n" " ")" >>"$log"; done
+echo >>"$log"
+case "$1 $2" in "run --rm") [ -z "${STUB_FAIL_CAPTURE:-}" ] || exit 3 ;; esac
+exit 0'
+	done
 	echo "$sb/repo/scripts/screenshots.sh"
+}
+# shots_run <env assignments...> <script> <args...>: run with a private TMPDIR
+# and none of the caller's settings.
+shots_run() {
+	run env -u ENGINE -u MQTT_PORT -u FSP_SIM_SEED -u STUB_FAIL_CAPTURE TMPDIR="$sb/tmp" "$@"
+}
+log_line() { grep -F -- "$1" "$sb/bin/engine.log" || true; }
+tmp_empty() { [ -z "$(ls -A "$sb/tmp")" ]; }
+no_log() { [ ! -s "$sb/bin/engine.log" ]; }
+# matches <value> <glob>: the value matches the glob (unquoted on purpose).
+# shellcheck disable=SC2254
+matches() { case $1 in $2) return 0 ;; esac; return 1; }
+lacks_any() {
+	v=$1
+	shift
+	for p in "$@"; do
+		case $v in *"$p"*) return 1 ;; esac
+	done
 }
 
 begin "screenshots: needs an image"
 s=$(shots)
-run env ENGINE="$sb/bin/engine" "$s"
+shots_run ENGINE=docker "$s"
 expect "exits 2" status_is 2
 expect "prints usage" has "$out" "Usage:"
-expect "runs nothing" [ ! -e "$sb/bin/engine.log" ]
+expect "runs nothing" no_log
 
-for bad in abc 0 080 65536 '1 2' '-5'; do
+for bad in abc 0 080 0123 65536 70000 12a '1 2' '-5'; do
 	begin "screenshots: rejects port '$bad'"
 	s=$(shots)
-	run env ENGINE="$sb/bin/engine" "$s" img:tag "$bad"
+	shots_run ENGINE=docker "$s" img:tag "$bad"
 	expect "exits 2" status_is 2
 	expect "says why" has "$out" "port must be"
-	expect "runs nothing" [ ! -e "$sb/bin/engine.log" ]
+	expect "runs nothing" no_log
 done
 
 for bad in x 0 65536 '08'; do
 	begin "screenshots: rejects MQTT_PORT '$bad'"
 	s=$(shots)
-	run env ENGINE="$sb/bin/engine" MQTT_PORT="$bad" "$s" img:tag
+	shots_run ENGINE=docker MQTT_PORT="$bad" "$s" img:tag
 	expect "exits 2" status_is 2
 	expect "says why" has "$out" "MQTT_PORT must be"
+	expect "runs nothing" no_log
 done
 
-begin "screenshots: captures with stubbed engine and API"
-s=$(shots)
-run env ENGINE="$sb/bin/engine" MQTT_PORT=18831 "$s" 'img:tag' 18081
-log="$sb/bin/engine.log"
-expect "exits 0" status_is 0
-expect "starts the image in simulator mode" has "$log" "-e FSP_SIMULATOR=1"
-expect "uses the requested port" has "$log" "FSP_LISTEN=127.0.0.1:18081"
-expect "uses MQTT_PORT" has "$log" "FSP_MQTT_PORT=18831"
-expect "passes port, path and page as arguments" has "$log" "_ 18081 / dashboard"
-expect "drops capabilities" has "$log" "--cap-drop=ALL"
-expect "removes the container" has "$log" "rm -f fsp-shots-"
-expect "writes CAPTURED.md" has "$sb/repo/img/screenshots/CAPTURED.md" "from image \`img:tag\`"
+for p in 1 65535; do
+	begin "screenshots: accepts port $p"
+	s=$(shots)
+	shots_run ENGINE=docker "$s" img:tag "$p"
+	expect "exits 0" status_is 0
+	expect "listens on it" has "$sb/bin/engine.log" "[FSP_LISTEN=127.0.0.1:$p]"
+done
 
-begin "screenshots: fails when the API never answers"
+begin "screenshots: docker run, own network namespace"
 s=$(shots)
-stub curl 'exit 7'
-stub sleep ':'
-run env ENGINE="$sb/bin/engine" "$s" img:tag
-expect "exits 1" status_is 1
-expect "says why" has "$out" "API did not answer"
-expect "still cleans up" has "$sb/bin/engine.log" "rm -f fsp-shots-"
+shots_run ENGINE=docker MQTT_PORT=18831 "$s" ferrospot:test 18181
+start=$(log_line '[run] [-d]')
+capture=$(log_line '[run] [--rm]')
+name=$(printf '%s\n' "$start" | sed -n 's/.*\[--name\] \[\([^]]*\)\].*/\1/p')
+expect "exits 0" status_is 0
+expect "uses docker" matches "$start" 'docker *'
+expect "container name fsp-shots-<pid>" matches "$name" 'fsp-shots-[0-9]*'
+expect "FerroSpot: no host network, nothing published" lacks_any "$start" --network '[-p]' --publish '[-P]'
+expect "FerroSpot: port, MQTT port, simulator, speed, seed 7, image" matches "$start" \
+	'*\[FSP_LISTEN=127.0.0.1:18181\]*\[FSP_MQTT_PORT=18831\]*\[FSP_SIMULATOR=1\]*\[FSP_SIM_SPEED=4\]*\[FSP_SIM_SEED=7\]*\[ferrospot:test\]*'
+expect "Playwright joins FerroSpot's network" matches "$capture" "*\\[--network\\] \\[container:$name\\]*"
+expect "Playwright: nothing published, no host network, no userns" lacks_any "$capture" '[-p]' --publish '[host]' --userns
+expect "Playwright: calling user, no capabilities" matches "$capture" \
+	"*\\[--user\\] \\[$(id -u):$(id -g)\\]*\\[--cap-drop=ALL\\]*\\[--security-opt=no-new-privileges:true\\]*"
+expect "Playwright image pinned by digest" has "$sb/bin/engine.log" \
+	'[mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9]'
+expect "port and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[dashboard\] \[/\]'
+expect "Playwright CLI version, hash and viewports unchanged" matches "$capture" \
+	'*playwright-core-1.66.0.tgz*56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c*--viewport-size=1280,800*--device="Pixel 7"*'
+expect "API and simulator waits run inside Playwright" matches "$capture" '*/api/v1/health*/api/v1/status*'
+expect "removes its container" has "$sb/bin/engine.log" "docker [rm] [-f] [$name]"
+expect "exactly three engine calls (start, capture, remove)" count_is "$sb/bin/engine.log" '' 3
+expect "removes the temp config" tmp_empty
+expect "writes CAPTURED.md" has "$sb/repo/img/screenshots/CAPTURED.md" "from image \`ferrospot:test\`"
+
+begin "screenshots: FSP_SIM_SEED and MQTT_PORT overrides"
+s=$(shots)
+shots_run ENGINE=docker FSP_SIM_SEED=42 MQTT_PORT=19999 "$s" img:tag
+expect "exits 0" status_is 0
+expect "passes the seed" has "$sb/bin/engine.log" "[FSP_SIM_SEED=42]"
+expect "passes the MQTT port" has "$sb/bin/engine.log" "[FSP_MQTT_PORT=19999]"
+
+begin "screenshots: podman"
+s=$(shots)
+shots_run ENGINE=podman "$s" img:tag
+capture=$(log_line '[run] [--rm]')
+expect "exits 0" status_is 0
+expect "uses podman" matches "$capture" 'podman *'
+if [ "$(id -u)" -eq 0 ]; then
+	expect "as root: no keep-id" lacks_any "$capture" --userns
+else
+	expect "rootless: Playwright keeps the user id" matches "$capture" '*\[--userns=keep-id\]*'
+fi
+expect "Playwright joins FerroSpot's network" matches "$capture" '*\[--network\] \[container:fsp-shots-*'
+expect "FerroSpot not on the host network" lacks_any "$(log_line '[run] [-d]')" --network
+
+# Default engine: a PATH with the script's tools but no real engine, so the
+# choice is tested the same on hosts with Docker or Podman installed.
+shots_path() {
+	mkdir -p "$sb/path"
+	for t in sh env cat cp chmod date dirname basename git id mkdir mktemp rm tr; do
+		p=$(command -v "$t" 2>/dev/null) || continue
+		case $p in /*) ln -sf "$p" "$sb/path/$t" ;; esac
+	done
+	for e in "$@"; do
+		printf '#!/bin/sh\nexec "%s" "$@"\n' "$sb/bin/$e" >"$sb/path/$e"
+		chmod +x "$sb/path/$e"
+	done
+}
+
+begin "screenshots: default engine is docker when present"
+s=$(shots)
+shots_path docker podman
+run env -u ENGINE TMPDIR="$sb/tmp" PATH="$sb/path" sh "$s" img:tag
+expect "exits 0" status_is 0
+expect "starts with docker" matches "$(log_line '[run] [-d]')" 'docker *'
+
+begin "screenshots: default engine is podman without docker"
+s=$(shots)
+shots_path podman
+run env -u ENGINE TMPDIR="$sb/tmp" PATH="$sb/path" sh "$s" img:tag
+expect "exits 0" status_is 0
+expect "starts with podman" matches "$(log_line '[run] [-d]')" 'podman *'
+
+begin "screenshots: capture failure cleans up"
+s=$(shots)
+shots_run ENGINE=docker STUB_FAIL_CAPTURE=1 "$s" img:tag
+expect "keeps the exit status" status_is 3
+expect "removes its container" has "$sb/bin/engine.log" "[rm] [-f] [fsp-shots-"
+expect "removes the temp config" tmp_empty
+expect "writes no CAPTURED.md" [ ! -e "$sb/repo/img/screenshots/CAPTURED.md" ]
 
 echo "shell-tests: $((checks - failures))/$checks checks passed"
 [ "$failures" -eq 0 ]
