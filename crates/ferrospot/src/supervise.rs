@@ -162,13 +162,18 @@ fn read_status(service_dir: &Path) -> Option<Status> {
     if !meta.is_file() || meta.len() != STATUS_SIZE as u64 {
         return None;
     }
+    parse(&read_capped(std::fs::File::open(&path).ok()?)?)
+}
+
+/// At most one byte more than a status file, so a file that grew after the
+/// size check is rejected by `parse` instead of read whole. `None` on a read
+/// error.
+fn read_capped(file: impl std::io::Read) -> Option<Vec<u8>> {
     let mut buf = Vec::with_capacity(STATUS_SIZE + 1);
-    std::fs::File::open(&path)
-        .ok()?
-        .take(STATUS_SIZE as u64 + 1)
+    file.take(STATUS_SIZE as u64 + 1)
         .read_to_end(&mut buf)
         .ok()?;
-    parse(&buf)
+    Some(buf)
 }
 
 fn configured(rendered_dir: &Path, file: &str) -> Configured {
@@ -238,11 +243,15 @@ pub async fn get(AxState(state): AxState<Arc<crate::app::State>>) -> Json<Report
         tokio::task::spawn_blocking(move || read_all(scan_dir.as_deref(), &rendered_dir, now))
             .await
             .ok();
-    Json(Report {
-        // Only if the read panicked.
+    Json(report(services))
+}
+
+/// The answer for a read that finished, or all unknown if it panicked.
+fn report(services: Option<Vec<Service>>) -> Report {
+    Report {
         services: services
             .unwrap_or_else(|| MANAGED.iter().map(|&(_, name)| unknown(name)).collect()),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -420,6 +429,36 @@ mod tests {
         for (_, state, for_secs) in s.read() {
             assert_eq!((state, for_secs), (RunState::Unknown, None));
         }
+    }
+
+    #[test]
+    fn a_read_error_reads_unknown() {
+        struct Failing;
+        impl std::io::Read for Failing {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("EIO"))
+            }
+        }
+        assert_eq!(read_capped(Failing), None);
+        // A file that grew past the size check is cut one byte over, so
+        // `parse` rejects it instead of reading it whole.
+        let big = vec![0u8; 4096];
+        assert_eq!(
+            read_capped(&big[..]).map(|b| b.len()),
+            Some(STATUS_SIZE + 1)
+        );
+    }
+
+    #[test]
+    fn a_panicked_read_answers_all_unknown() {
+        let all = report(None).services;
+        assert_eq!(all.len(), MANAGED.len());
+        assert!(
+            all.iter()
+                .all(|s| s.state == RunState::Unknown && s.for_secs.is_none())
+        );
+        let one = vec![unknown("mosquitto")];
+        assert_eq!(report(Some(one.clone())).services, one);
     }
 
     #[test]
