@@ -16,4 +16,9 @@ size_max_growth_percent = 10
 image_gzip_bytes_amd64 = 46929003
 image_gzip_bytes_arm64 = 47814394
 image_gzip_bytes_armv7 = 41882710
-web_gzip_bytes = 73897
+# #115 (service run state, PR #122): the services decoder, the run-state
+# words for the Services card and its polling hook add about 0.8 KB gzipped
+# over main (81,238 bytes after #119, #120, #121 and #133), past the 10% over
+# 73,897. No easy shrink: most of it is the state wording. Value measured by
+# CI's size job (Resources, "Measure sizes") on the PR's head 26fc3be.
+web_gzip_bytes = 82002
