@@ -334,6 +334,10 @@ if [ "$soak" != 1 ]; then
 	while [ "$(wc -c <"$work/big.toml")" -lt "$target" ]; do
 		printf '%s\n' "$pad" "$pad" "$pad" "$pad" "$pad" "$pad" "$pad" "$pad" >>"$work/big.toml"
 	done
+	# The loop overshoots by up to 8 lines; the API refuses bodies over its
+	# 128 KiB limit (#73), so cut the padding back to exactly the target size.
+	# Only comment lines are cut, and a comment may end without a newline.
+	head -c "$target" "$work/big.toml" >"$work/big.cut" && mv "$work/big.cut" "$work/big.toml"
 	put_config "$work/big.toml"
 	echo "ok: $(($(wc -c <"$work/big.toml") / 1024)) KiB PUT applied"
 	: >"$work/load"
