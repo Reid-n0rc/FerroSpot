@@ -177,6 +177,51 @@ describe('lost-contact banner', () => {
     expect(FakeEventSource.all).toHaveLength(before + 1)
   })
 
+  it('Try now keeps the banner while the hotspot is still down', async () => {
+    render(<App />)
+    es().emit('open')
+    es().fail()
+    await advance(GRACE_MS)
+    fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+    expect(screen.getByTestId('connection-status')).not.toHaveTextContent(BACK_TEXT)
+    expect(banner()).not.toBeNull()
+  })
+
+  it('after Try now, the stream opening clears the banner and announces it once', async () => {
+    render(<App />)
+    es().emit('open')
+    es().fail()
+    await advance(GRACE_MS)
+    const status = screen.getByTestId('connection-status')
+    const seen: string[] = []
+    const observer = new MutationObserver(() => seen.push(status.textContent ?? ''))
+    observer.observe(status, { childList: true, characterData: true, subtree: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+    await advance(GRACE_MS * 2) // still down: the banner stays, nothing announced
+    expect(banner()).not.toBeNull()
+    es().emit('open')
+    await advance(GRACE_MS * 2)
+    observer.disconnect()
+    expect(banner()).toBeNull()
+    expect(status).toHaveTextContent(BACK_TEXT)
+    expect(seen.filter((t) => t === BACK_TEXT)).toHaveLength(1)
+  })
+
+  it('Try now on a page with no API requests keeps the banner until the feed opens', async () => {
+    window.history.replaceState(null, '', '/activity')
+    render(<App />)
+    es().emit('open')
+    es().drop()
+    await advance(GRACE_MS)
+    fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+    await advance(GRACE_MS * 2)
+    expect(banner()).not.toBeNull()
+    expect(screen.getByTestId('connection-status')).not.toHaveTextContent(BACK_TEXT)
+    es().emit('status', SNAPSHOT)
+    expect(banner()).toBeNull()
+    expect(screen.getByTestId('connection-status')).toHaveTextContent(BACK_TEXT)
+  })
+
   it('shows on every page, including the kiosk view, with one shared stream', async () => {
     render(<App />)
     expect(FakeEventSource.all).toHaveLength(1)

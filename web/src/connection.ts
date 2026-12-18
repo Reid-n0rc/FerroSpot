@@ -28,13 +28,16 @@ let graceTimer: ReturnType<typeof setTimeout> | undefined
 let probeTimer: ReturnType<typeof setTimeout> | undefined
 let probing = false
 let probeAttempt = 0
+/** The feed failed and has not opened since. A reconnect attempt
+ * (`connecting`) does not clear it: only `open` or a frame does. */
+let feedDown = false
 
 function set(next: Partial<State>) {
   state = { ...state, ...next }
   listeners.forEach((fn) => fn())
 }
 
-const contactLost = () => state.feed.stream === 'error' || !isReachable()
+const contactLost = () => feedDown || !isReachable()
 
 /** Show the banner once contact has been lost for `GRACE_MS`; hide it as
  * soon as contact is back. */
@@ -85,13 +88,18 @@ function start() {
   stopContact = subscribeContact(update)
   stream = openStatusStream(STREAM_URL, {
     snapshot: (snapshot) => {
+      feedDown = false
       reportContact(true)
       set({ feed: { stream: 'open', snapshot } })
       update()
     },
     unreadable: () => set({ feed: { ...state.feed, unreadable: true } }),
     state: (s) => {
-      if (s === 'open') reportContact(true)
+      if (s === 'error') feedDown = true
+      if (s === 'open') {
+        feedDown = false
+        reportContact(true)
+      }
       set({ feed: { ...state.feed, stream: s } })
       update()
     },
@@ -107,6 +115,7 @@ function stop() {
   graceTimer = probeTimer = undefined
   probing = false
   probeAttempt = 0
+  feedDown = false
   state = INITIAL
 }
 
