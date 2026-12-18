@@ -19,6 +19,11 @@ image_gzip_bytes_armv7 = 41882710
 # #115 (service run state, PR #122): the services decoder, the run-state
 # words for the Services card and its polling hook add about 0.8 KB gzipped
 # over main (81,238 bytes after #119, #120, #121 and #133), past the 10% over
-# 73,897. No easy shrink: most of it is the state wording. Value measured by
-# CI's size job (Resources, "Measure sizes") on the PR's head 26fc3be.
-web_gzip_bytes = 82002
+# 73,897. Measured by CI's size job on the PR's head 26fc3be: 82002.
+# Raised by the UX pass (#124, PR #129, decision 27): the new shell (sidebar /
+# rail / tab bar, status bar, command palette, sheets), the curated and paged
+# dashboard with its layout manager, inline SVG icons and the refined tokens,
+# on top of main's decoders, lost-contact banner and run state (#119, #121,
+# #122). Measured locally with `scripts/size-check.sh web web/dist` after
+# merging main. The demo prototypes are not in web/dist.
+web_gzip_bytes = 95435

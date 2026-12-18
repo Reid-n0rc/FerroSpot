@@ -97,9 +97,13 @@ describe('lost-contact banner', () => {
     expect(alert).toHaveTextContent(`${LOST_TITLE} ${LOST_TEXT}`)
     expect(LOST_TEXT).toMatch(/\. Check /)
     expect(within(alert).getByRole('button', { name: 'Try now' })).toBeInTheDocument()
-    // At the top of the page: before the header and the page content.
+    // Right under the status bar, above the page content (docs/ux.md).
     const header = screen.getByRole('banner')
-    expect(alert.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(alert.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    const main = screen.getByRole('main')
+    expect(alert.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The status bar's connection pill says the same.
+    expect(screen.getByTestId('sb-connection')).toHaveTextContent('Not live')
   })
 
   it('marks the live cards as not live while it shows', async () => {
@@ -108,7 +112,7 @@ describe('lost-contact banner', () => {
     expect(screen.queryAllByText('Not live: last known values')).toHaveLength(0)
     es().drop()
     await advance(GRACE_MS)
-    for (const name of ['Radio', 'Services', 'Last heard']) {
+    for (const name of ['Now', 'Activity', 'Radio', 'Networks', 'Services']) {
       const card = screen.getByRole('region', { name })
       expect(card).toHaveClass('stale')
       expect(within(card).getByTestId('not-live')).toHaveTextContent('Not live: last known values')

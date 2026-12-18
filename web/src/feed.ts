@@ -45,3 +45,8 @@ export interface Feed {
 }
 
 export const STREAM_URL = '/api/v1/status/stream'
+
+/** The calls in a snapshot, or none before the first one. */
+export function callsOf(snapshot: Snapshot | undefined): Call[] {
+  return snapshot?.last_heard ?? []
+}

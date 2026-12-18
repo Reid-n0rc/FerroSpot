@@ -136,17 +136,21 @@ describe('live feed', () => {
       within(screen.getByTestId('service-ysf-gateway')).getByText('No messages yet'),
     ).toBeInTheDocument()
 
-    const rows = within(screen.getByTestId('last-heard')).getAllByRole('row')
-    expect(rows).toHaveLength(3) // header + 2 calls
-    const [, active, ended] = rows as [HTMLElement, HTMLElement, HTMLElement]
-    expect(active).toHaveAttribute('data-active', 'true')
-    expect(within(active).getByText('N0CALL')).toBeInTheDocument()
-    expect(within(active).getByText('DMR TS2')).toBeInTheDocument()
-    expect(within(active).getByText(/On air/)).toBeInTheDocument()
-    expect(within(ended).getByText('Net')).toBeInTheDocument()
-    expect(within(ended).getByText('6.9 s')).toBeInTheDocument()
-    expect(within(ended).getByText('Lost')).toBeInTheDocument()
-    expect(within(ended).getByText('0.4 %')).toBeInTheDocument()
+    const rows = within(screen.getByTestId('last-heard')).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveAttribute('data-active', 'true')
+    expect(within(rows[0]!).getByText('N0CALL')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText('DMR TS2')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText(/On air/)).toBeInTheDocument()
+    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^N0CALL, DMR TS2 to TG 91, RF, on air/)
+    expect(within(rows[1]!).getByText('Net')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('6.9 s')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('Lost')).toBeInTheDocument()
+    // Loss and BER are in the call's detail sheet.
+    fireEvent.click(within(rows[1]!).getByRole('button'))
+    const sheet = screen.getByRole('dialog', { name: 'N1CALL' })
+    expect(within(sheet).getByText('0.4 %')).toBeInTheDocument()
+    expect(within(sheet).getByText('Network')).toBeInTheDocument()
   })
 
   it('shows a lost stream and an empty last-heard list', () => {

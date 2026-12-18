@@ -1,8 +1,39 @@
 # UX: page map, navigation and visual language
 
-How the FerroSpot web UI is organised and how it looks: the pages and what each is for, how people move between them, the elements every page shares, the layout per screen size, and the visual and component conventions. It is the reference for every UI issue (#36–#40, #125–#127, #28) and for reviews against NFR-11. The reasons for the main choices are recorded as [decision 25](decisions.md). It applies the maintainer's design input on #124 (reference products and five patterns, listed under [Design input](#design-input)).
+Decisions 25 and 27. This is the design the web UI follows: what the pages
+are, how you move between them, and what they look like. Screens built for
+#36–#40, #125–#127 and later follow it, and a change to it is a change to
+decision 27. Decision 25 (#128) set the page map, navigation and visual
+language; decision 27 (the UX pass, #129) builds on it and changes three
+things that building the shell showed: the runtime page is **Networks**
+(`/links` redirects), screens of 1024 px and wider get a labelled **sidebar**
+(collapsible to the icon rail), and phones and tablets get a **curated, paged
+dashboard** instead of one column. Sections below from decision 25 keep its
+wording where it still holds.
 
-> **Status:** design. The shell restyle and clickable prototypes of the pages not built yet follow in the PR after this one (#124); the prototypes live only in the [public demo](decisions.md) (decision 21). Each section says what exists today and what is *(planned)*.
+**References** (the maintainer's design input on #124): Mainsail/Fluidd
+(rearrangeable cards, slim sidebar), UniFi (dashboard first, drill down, icon
+sidebar, status badges), Home Assistant (operate vs configure), Victron
+(phone-readable live state, online/offline), Grafana and Netdata (dense live
+data that stays calm), Uptime Kuma (heartbeat bar), Flightradar24 (detail
+sheet), Linear (command palette), Tailscale admin (few top-level sections).
+
+## Principles
+
+1. **Operate first, configure second.** The dashboard is the root and answers
+   "is my hotspot working, and who is talking?" in one glance. Settings are one
+   section, out of the way.
+2. **Few top-level sections.** Five in the main navigation. Everything else
+   is a drill-down, a sub-page or a sheet.
+3. **What always matters is always visible.** A persistent status bar shows
+   connection, mode, TX/RX and links on every page.
+4. **Live, but calm.** Values update in place without layout shift. Motion
+   only means "something is happening now" (an active call). Numbers use
+   tabular figures so they don't jitter.
+5. **Never colour alone.** Every status has an icon and text (as today).
+   Modes have a label as well as a hue.
+6. **Phone-first.** Every page works one-handed on a phone. Details open in
+   a sheet that slides up, not on a new page.
 
 ## Who uses it, and where
 
@@ -19,48 +50,19 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 
 ## Page map
 
-```text
-                      ┌──────────────┐
-  first start ──────► │ Setup        │ /setup  (no nav; 4 steps; also from Settings)
-  (no or bad config)  └──────┬───────┘
-                             ▼
-┌───────────┬───────────┬───────────┬───────────────────────┬────────────────┐
-│ Dashboard │ Activity  │ Links     │ Settings              │ System         │
-│ /         │ /activity │ /links    │ /settings             │ /system        │
-│           │           │           │  ├ Station            │  ├ Services    │
-│           │           │           │  ├ Radio              │  ├ Logs        │
-│           │           │           │  ├ Modes              │  ├ Versions    │
-│           │           │           │  ├ Networks           │  ├ Host files  │
-│           │           │           │  ├ MQTT               │  ├ Resources   │
-│           │           │           │  ├ Host files         │  ├ Modem       │
-│           │           │           │  ├ Display            │  └ Backup (#12)│
-│           │           │           │  ├ Profiles (#43)     │                │
-│           │           │           │  ├ Run setup again    │                │
-│           │           │           │  └ Advanced (TOML)    │                │
-└───────────┴───────────┴───────────┴───────────────────────┴────────────────┘
-  /simple  kiosk view: live caller + recent activity, no navigation
-```
+| Section | Path | Purpose | Built by |
+|---|---|---|---|
+| **Dashboard** | `/` | Live overview: rearrangeable cards (below). | #36, #38 |
+| **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call. | #39 |
+| **Networks** | `/networks` | DMR networks (login state, talkgroups), the YSF reflector (link and unlink, reflector picker), later P25/NXDN/M17 and a station map. | new |
+| **System** | `/system` | Services, logs, versions, host files, resources, modem. | #126, #28 |
+| **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Profiles, Advanced (TOML). | #40, #125, #43 |
+| Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
+| First-run setup | `/setup` | Guided setup, opened automatically when no valid config exists. | #127 |
 
-Five top-level destinations, each a noun a ham would use, ordered by how often they are needed. Everything else is one level below them; nothing is deeper than two levels.
-
-| Page | Route | Purpose | Primary tasks | Built |
-| --- | --- | --- | --- | --- |
-| **Dashboard** | `/` | Is the hotspot working, and who is on air? Operate, don't configure. | Phone: glance at the live caller and the health summary, scroll the live activity feed and filter it (RF/Net, mode). Kiosk: watch it. Desktop: overview before changing anything; rearrange and hide cards. | Partly: Radio, Services, Last heard, System (#33, #34); live caller #36, Modes/Networks/Radio/DMR tiles #38 |
-| **Activity** | `/activity` | Who has been heard, on what, how well | Search a callsign, filter by mode, target or RF/Net, check BER and RSSI of a contact | Skeleton; #39 |
-| **Links** | `/links` | What the hotspot is connected to right now | See network login and reflector link state; link or unlink a reflector, change dynamic talkgroups *(needs a runtime API, see [Requirements found](#requirements-found))* | Skeleton; tiles in #38 |
-| **Settings** | `/settings` (today `/config`) | What the hotspot is set up to do, saved to `ferrospot.toml` | Change one thing (frequency, network password, startup reflector) with validation and a restart preview; rerun setup | Skeleton; engine #40, pages #125 |
-| **System** | `/system` | Is the box healthy, and how do I fix it without a shell? | Restart one service, read its log, check versions and host-file freshness, download a support log, back up | Skeleton; #126, #28, #112, #12 |
-| **Setup** | `/setup` | Get a fresh hotspot on the air in five minutes | Station, modem, modes and network, review and apply | Not yet; #127 |
-| **Simple view** | `/simple` | A kiosk screen readable across the room | None; it updates by itself | Skeleton; #36 |
-| **Profiles** | `/settings/profiles` | Switch between saved configurations | Save the current setup, switch to another | Later; #42, #43 |
-
-Notes on the map:
-
-- **Links vs Settings → Networks.** Links is *runtime*: what is logged in and linked now, and changes that last until the next restart. Settings → Networks is *configuration*: which networks exist, their credentials and the startup reflector, saved to disk. Each page links to the other where the user might have meant it ("To change the startup reflector, go to Settings → Networks").
-- **Settings, not Configuration.** "Settings" is the plainer word and matches phones and tablets. `/config` keeps working and redirects to `/settings` *(planned)*.
-- **Profiles under Settings.** A profile is a saved set of settings and is switched rarely, so it does not earn a top-level slot. That keeps the phone tab bar at five.
-- **Setup is a mode, not a page in the nav.** It replaces the shell (no tab bar or rail) because a half-configured hotspot has nothing useful on the other pages. It opens by itself when `GET /api/v1/config/status` reports no config or an invalid one (#127), and from Settings → Run setup again. Every step can be skipped, and leaving setup lands on the dashboard, which says what is still missing.
-- **No dead ends (NFR-11).** Every empty state, error and skeleton page says what to do next and links there.
+`/links` redirects to `/networks`, `/config` to `/settings`, and `/profiles`
+to `/settings/profiles`. Profiles are configuration, so they live under
+Settings instead of taking a top-level slot.
 
 ### Settings sub-pages
 
@@ -82,7 +84,7 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 
 From #126, one page with sections in this order (most urgent first), each a tile with its own loading, empty and error state. On a phone the sections are collapsible and the first unhealthy one opens by itself.
 
-1. **Services**: each service's state and uptime (#115, #122), its last message, a *Restart* button (#112) and a link to its log.
+1. **Services**: each service's state and uptime (#115, #122), its last message, a *Restart* button (#112) and a link to its log. The dashboard's Services card already shows the run state (#122).
 2. **Logs**: per-service live log with filter, pause and a download that leaves out secrets (#28).
 3. **Modem**: firmware, protocol version, TCXO, recent modem problems.
 4. **Host files**: age of each list, last refresh result, *Refresh now* within decision 12's limits.
@@ -92,67 +94,50 @@ From #126, one page with sections in this order (most urgent first), each a tile
 
 ## Navigation
 
-### The pattern
+| Width | Pattern |
+|---|---|
+| ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections, with the theme toggle. |
+| 600–1023 px | **Icon rail** (64 px), labels as tooltips. |
+| < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The sidebar is not shown. |
 
-**Bottom tab bar on phones; a slim icon rail with short labels on tablets, the 7" kiosk and desktops.** One navigation list in the DOM, laid out by CSS, so the landmark order, `aria-current` and keyboard path are the same everywhere. A **status bar** sits above the content on every page (see [Global elements](#global-elements)); on desktop a **command palette** (Ctrl+K / Cmd+K) jumps to any page, setting or callsign *(planned)*.
+Bottom tabs switch sections; on the dashboard, a horizontal swipe switches
+dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
 
-```text
-Phone (< 768 px)          7" kiosk / tablet / desktop (≥ 768 px)
-┌───────────────────────┐  ┌──────┬──────────────────────────────────────────┐
-│N0CALL ●Live DMR RX K0D│  │  ◉   │ N0CALL  ● Live  DMR  RX K0DEMO TG 91 0:07 │  ← status bar
-├───────────────────────┤  │ Dash ├──────────────────────────────────────────┤
-│                       │  │  ≡   │                                          │
-│    page content       │  │ Act. │   page content                           │
-│    (1 column)         │  │  ⇄   │   (2 columns on tablet and kiosk,        │
-│                       │  │ Links│    12-column grid on desktop, max 72 rem)│
-│  ┌─────────────────┐  │  │  ⚙   │                                          │
-│  │ detail sheet    │  │  │ Set. │                     ┌──────────────────┐ │
-├──┴─────────────────┴──┤  │  ▣   │                     │ detail panel     │ │
-│  ◉   ≡    ⇄    ⚙   ▣  │  │ Sys. │                     │ (desktop: right) │ │
-│Dash Act Links Set Sys │  │      │                     └──────────────────┘ │
-└───────────────────────┘  └──────┴──────────────────────────────────────────┘
-```
+- **Command palette** (Ctrl/Cmd+K, plus a search button in the status bar):
+  jump to any section or settings page, find a callsign in the activity, and
+  run actions (link a reflector, restart a service; actions confirm first).
+- Settings has its own second-level list (a left column on desktop, a list
+  page on phones), the same split Home Assistant uses.
+- On phones, pages with several sections use **segmented tabs** between them
+  (System: Services | Logs | Versions | Host files | Resources | Modem)
+  instead of one long scroll. Settings stays a list that drills down.
+- Keyboard: every target is reachable by Tab; `aria-current` marks the
+  section; after navigation, focus moves to the page heading (as now).
 
-### Why
+## Status bar
 
-| Option | For | Against | Verdict |
-| --- | --- | --- | --- |
-| **Bottom tabs** (phone) | In thumb reach for one-handed use; every destination visible and one tap away; the current page is always shown; no overlay, focus trap or animation to run on a slow phone | Five items at most; costs about 60 px of height | **Chosen for phones** (maintainer's pattern 5). Five destinations fit 360 px at 72 px each with labels. |
-| **Drawer / hamburger** (phone) | Unlimited items; frees the bottom edge | Hides the destinations, so fewer people find System or Links; two taps per change; needs a modal with focus trap and scroll lock; top-left corner is out of thumb reach | Rejected. |
-| **Top nav grid** (phone, today's shell) | No fixed bars | Pushes every page down by about 110 px on a 360 px phone and is at the top, out of thumb reach | Replaced. |
-| **Slim icon rail with labels** (≥ 768 px) | Uses width, which these screens have, instead of height, which an 800 × 480 screen does not; calm, like UniFi, Mainsail and Fluidd; leaves the most room for cards | Labels must be short (one word) | **Chosen for tablets, the kiosk and desktops.** |
-| **Wide labelled sidebar** (desktop) | Room for a hierarchy | Takes 13–14 rem from the cards for five items; the hierarchy lives in Settings and System, not the top level | Rejected for now; revisit with multi-radio (#46). |
-| **Top bar with tabs** (desktop) | Familiar from Pi-Star | Runs out of room as pages grow; competes with the status bar | Rejected. |
+Always at the top of every page except the kiosk view, 48 px:
 
-Labels are always shown, at every size: icon-only navigation fails people who don't know the icons, and screen readers read the label, not the icon. Five top-level destinations sit within the maintainer's five to seven (pattern 1); a sixth (Profiles or a fleet view, #46) fits the rail and would replace one phone tab with *More*.
+| Slot | Shows |
+|---|---|
+| Station | Callsign (and hotspot name if set). |
+| Now | Idle, or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. |
+| Modem | Open / closed / problem pill. |
+| Links | Pills per network: DMR logged in or not, YSF linked to *reflector* or unlinked. |
+| Connection | *Live* (ok), *Reconnecting* (warn, within the 2 s grace period) or *Not live* (error, contact lost), from the shared connection (`connection.ts`, #111). The chip is for glancing; the lost-contact banner is the message. |
+| Applying | The service-activity slot that already exists (#33). |
 
-### Rules
+On phones the bar shows Now and one combined health pill; tapping it opens a
+sheet with all the slots.
 
-- **Landmarks:** skip link → `header` (banner) → `nav aria-label="Main"` → `main#main`. On phones the nav is fixed to the bottom by CSS but stays before `main` in the DOM, so screen-reader and Tab order match the other layouts. The skip link jumps over it.
-- **Current page:** `aria-current="page"` on the active item, shown by the accent colour *and* a filled background bar, never colour alone. A sub-page marks its parent tab current (`/settings/radio` → Settings).
-- **Focus:** after in-app navigation, focus moves to the new page's `h1` (as today), so screen readers announce the page and Tab starts from the content. Back and forward do the same.
-- **Keyboard:** the nav is a plain list of links in Tab order; no roving tabindex or arrow-key menus to learn. Enter follows the link. Every action has a visible focus ring (`--focus`).
-- **Sub-navigation:** Settings and System have their own `nav` (`aria-label="Settings"`, `"System sections"`). Phone: a list page, then a drill-in page with a "‹ Settings" back link at the top. Tablet and desktop: the list on the left of the content and the page on the right.
-- **Kiosk (`/simple`):** no header, no nav. One small *Exit* link in a corner (keyboard reachable, 4.5:1 contrast), and the lost-contact banner (#111) still appears, so a frozen screen is never mistaken for a quiet band.
-- **Setup (`/setup`):** no nav; a step indicator ("Step 2 of 4: Modem"), *Back*, *Skip* and *Next*, and *Exit setup*.
-- **Details in a sheet, not a new page** (pattern 5): tapping a call, a service, a network or a station opens its details in a sheet that slides up on phones and a panel on the right on tablets and desktops. Built on the native `<dialog>` (`showModal()`), so focus moves into it, Tab stays inside, Esc and a visible *Close* button close it, and focus returns to the row that opened it. The sheet adds `?detail=…` to the URL, so Back closes it and the link can be shared. Settings sections stay pages: they are forms with their own review step, not details.
-- **Command palette** *(planned, desktop first)*: Ctrl+K / Cmd+K opens a search over pages, settings sections and recent callsigns (Linear). It is a shortcut only; everything in it is also reachable by the nav.
-- **Deep links:** every page and sub-page has its own path, so a bookmark or a link in a bug report opens the same view.
-
-## Global elements
-
-Every page has a **status bar** at the top for what always matters (pattern 2): it stays in place while the page scrolls. `/setup` shows only the connection state; `/simple` shows it in large type.
-
-| Element | What it shows | Behaviour | Today |
-| --- | --- | --- | --- |
-| **Station identity** | The callsign from the config, in monospace (`Callsign`) | Tapping it goes to the dashboard. No callsign yet: "Not set up" linking to `/setup`. Also in the tab title (`documentTitle`). | Slot exists in `Header`, not wired to data yet |
-| **Connection** | *Live* (ok), *Reconnecting* (warn), *Not live* (error) | Mirrors the shared connection from #121. The chip is for glancing; the lost-contact banner is the message. | Planned with the restyle |
-| **Current mode** | The mode the modem is in: *DMR*, *YSF*, *Idle*, or *Modem lost* | From the status snapshot (#37). | Planned |
-| **TX/RX activity** | *RX* or *TX* with the caller, target and a running duration while a call is on air; empty when idle | Updates with the feed; announced politely and rate-limited, like the live caller (#36). Tapping it opens the call's detail sheet. On a phone it shows the callsign only. | Planned |
-| **Lost-contact banner** (#111, PR #121) | After 2 s without contact: what happened and a next step, with *Try now* | Below the status bar on every page, kiosk included, `role="alert"`; goes away by itself and announces "Back in contact" | In PR #121 |
-| **Applying changes** | "Applying settings…" / "Restarting DMRGateway…" | `role="status"` region in the status bar (`serviceActivity.ts`). While it runs, Settings forms are read-only and *Apply* shows progress; when it ends, the page that started it shows the result inline. | Indicator exists |
-| **Attention** | A dot and the words "needs attention" on the System nav item when any service, the modem or the host files are unhealthy | Read as part of the link ("System, needs attention"). The dashboard's System card also expands and moves to the top (today). | Planned |
-| **Theme** | System, light or dark | Settings → Display; until Settings exists it stays in the status bar on wide screens. | Toggle exists |
+**Lost-contact banner** (#111): after 2 s without contact with the hotspot, a
+`role="alert"` banner sits directly under the status bar, above the page (on
+the kiosk view, at the top), on every page and every screen size. It says
+what happened and what to do next, has *Try now*, goes away by itself and
+announces "Back in contact". While it shows, the live dashboard cards (Now,
+Activity, Radio, Networks, Services) keep their last values, get a dashed
+border and a *Not live: last known values* chip in place of their own, and a
+call that was on air shows *Was on air* with its timer stopped.
 
 **Alerts, in order of precedence.** Only one thing shouts at a time:
 
@@ -163,80 +148,110 @@ Every page has a **status bar** at the top for what always matters (pattern 2): 
 
 **No toasts.** Messages that vanish by themselves are missed on a phone and hard for screen readers; results stay where the user acted until they act again or leave the page.
 
-## Layout grid
+## Dashboard
 
-Mobile-first: the base CSS is the 360 px phone; wider screens are layered on with `min-width` queries in `rem`, so browser zoom moves between layouts. A short-screen query handles the 7" kiosk.
+A grid of **cards** the user can rearrange, hide and restore: "Edit layout"
+toggles drag handles and keyboard Move up/down, and "Reset" restores the
+default. The layout is saved per device in `localStorage`, separately per
+device class (the phone pages and the desktop grid never overwrite each
+other); saving it to the hotspot can come later. On desktop the grid has 3 or
+4 columns; phones and tablets get curated pages instead of the grid squeezed
+into one column (below).
 
-**Order matters.** The rules apply in this order in the CSS: phone base, then tablet (`min-width: 48rem`), then the short-landscape kiosk query (`min-width: 48rem` and `max-height: 32rem`), then desktop (`min-width: 75rem`). An 800 × 480 kiosk is 50 rem wide, inside the tablet range, so it matches the tablet rules too; the kiosk query comes after them so its compact density wins.
+Default order:
+1. **Now:** the live caller, large (callsign, name if known, mode, target,
+   RSSI/BER live), or the last caller and how long ago.
+2. **Activity:** the most recent calls with mode and RF/network filters, plus
+   a **heartbeat bar**: the last 60 minutes as thin slots, coloured by mode,
+   empty when quiet (the Uptime Kuma idea). Tapping a call opens its detail
+   sheet. "Show all" goes to Activity.
+3. **Radio:** modem, mode, frequency, and a BER/RSSI sparkline.
+4. **Networks:** each network's login or link state, with a reflector quick switch.
+5. **Services:** a compact list with status pills; drill down to System.
+6. **System health:** one "All OK" line when healthy, expanded when not (as now).
 
-| Breakpoint | Width | Navigation | Content columns | Gutter / page padding | Density |
-| --- | --- | --- | --- | --- | --- |
-| Phone | < 48 rem (768 px) | Bottom tabs, 56 px + safe area | 1 | `--space-3` gap, `--space-3`–`--space-4` padding | Touch: 44 px targets |
-| Tablet | 48–75 rem | Icon rail with labels, 5.5 rem | 2 (`auto-fit`, min 22 rem) | `--space-4` | Touch: 44 px targets |
-| 7" kiosk | 800 × 480, matched by `max-height: 32rem` and landscape | Icon rail; one-line status bar | 2 | `--space-3` | Compact: tighter card padding and row spacing, same type size |
-| Desktop | ≥ 75 rem (1200 px) | Icon rail with labels, 5.5 rem; detail panel on the right | 12-column grid, content max `--content-width` (72 rem); tiles span 4, 6 or 12 | `--space-5` | Comfortable; 32 px targets with a fine pointer |
+Each card declares where it appears and in which variant: `phone`
+(`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
+reachable from their section page; nothing is lost on desktop.
 
-Default dashboard on the desktop grid *(planned, with #36, #38 and #39)*: live caller 8 and System 4 (12 and first when degraded), **live activity feed** 12 with filter chips (All / RF / Net, and by mode) and a heartbeat strip of the last calls coloured by quality (Uptime Kuma), then Radio 6, Networks 6, Modes 6, Services 6. On phones the same order in one column. The full history, search and time ranges stay on Activity (pattern 3).
+| Card | Phone | Tablet | Desktop |
+|---|---|---|---|
+| Now | compact (with the combined health line) | full | full |
+| Activity | compact (about 6 calls and the heartbeat bar) | compact | full |
+| Radio | compact (no sparklines) | compact | full |
+| Networks | compact (no reflector switch) | compact | full |
+| Services | left out (System) | compact | full |
+| System health | left out (the status bar's health pill) | full | full |
 
-**Rearrangeable cards** (pattern 4) *(planned)*: *Edit dashboard* lets the operator move cards up or down and hide or show them, with buttons (*Move up*, *Move down*, *Hide*), not drag alone, so it works by keyboard, screen reader and touch; dragging is an extra on desktop. The layout is saved per browser or on the hotspot (requirement 8 below, for the maintainer to choose), with *Reset to default*. Card spans stay fixed by the grid; only order and visibility change. A hidden card that turns unhealthy still raises the System dot.
+Card anatomy (the tile kit from #34): a header row with the title and a
+status pill; a body; a drill-down link in the footer (hiding is in "Edit
+layout", so cards carry no menu); and loading, empty and error
+states for every card. A failing card shows its own error and never takes
+the page down (tile error boundaries); a page that fails to draw shows
+*Try again* and *Reload page* (the page error boundary), and the shell keeps
+working.
 
-Rules:
+## Small screens: curate, then page
 
-- **No sideways scrolling of the page** at 360 px or at 200 % zoom. Wide tables become card rows on phones (#39); only a table inside a labelled, focusable region may scroll by itself.
-- **Fixed bars never cover content:** `main` gets bottom padding equal to the tab bar plus `env(safe-area-inset-bottom)`, and sticky action bars (Settings' *Review changes*) sit above the tab bar, and sheets open above it.
-- **`/simple`** ignores the grid: one column, `--text-kiosk` callsign, the recent list below, fills the viewport without scrolling at 800 × 480.
+Phones and tablets never get the desktop dashboard squeezed into one long
+vertical scroll.
+
+1. **Curate per screen size.** Each card declares its variant per device
+   class (table above). Cards that don't make sense on a phone (full charts,
+   the Services list, System health detail) are left out there and stay
+   reachable from their own section page.
+2. **Phone (< 600 px): swipeable pages.** The dashboard is a row of pages,
+   each fitting the viewport between the status bar and the bottom tab bar
+   with no vertical scrolling. Default pages: (1) Now: the live caller and a
+   combined health line; (2) Activity: the last ~6 calls and the heartbeat
+   bar, "Show all" goes to Activity; (3) Radio & Networks: modem, mode, link
+   state and reflector. CSS `scroll-snap-type: x mandatory`, no carousel
+   library.
+   - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
+     `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next
+     buttons so it works without swiping, and ArrowLeft/ArrowRight.
+   - The last page shown is remembered per device. With
+     `prefers-reduced-motion` the snap is instant.
+   - The pages keep a margin from the screen edges so they don't fight the
+     browser's back-swipe gesture. Bottom tabs switch sections; swipe
+     switches dashboard pages only.
+3. **Tablet (600–1023 px):** the same paged model with two cards side by side
+   per page, each page fitting the viewport. Desktop keeps the full
+   rearrangeable grid.
+4. **Layouts per device class.** Phone pages, tablet pages and the desktop
+   grid are saved separately. "Edit layout" on a phone or tablet moves cards
+   between pages and reorders them within a page; a page that overflows
+   pushes its last cards on to the next page.
+5. **Long lists are paginated** (pages of about 20 with page controls) or end
+   in a bounded "Show more". No endless infinite scroll: the Activity page,
+   logs and prototype lists all follow this.
 
 ## Visual language
 
-The goal is an appliance dashboard: calm surfaces, a few large figures, status colour only where something has a state, and nothing that costs paint time on a slow phone. Everything builds on `web/src/tokens.css`; new tokens are added there, never as literals in component CSS.
+- **Theme:** follows the system, with the manual toggle kept. Dark mode is
+  tuned first for shack and kiosk use: deep neutral surfaces, not pure black.
+- **Surfaces:** page < card < raised (sheets, palette), separated by tone and
+  a 1 px border, with little shadow.
+- **Type:** system UI font. Big numbers in Stat tiles; tabular figures
+  everywhere numbers update; monospace for callsigns, IDs and talkgroups.
+- **Colour:** neutral UI with one accent. Status tones stay as defined in
+  `tokens.css` (4.5:1). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
+  with the mode label. RX green, TX red.
+- **Icons:** one consistent line icon set, bundled as SVG with no web font or
+  CDN (the CSP allows only `self`).
+- **Density:** comfortable on desktop, compact on phones; the kiosk view
+  scales type up.
+- **Motion:** at most 200 ms, only for sheets, the palette and an active call.
+  Respect `prefers-reduced-motion`.
 
-### Type
+## Prototypes and requirements discovery
 
-| Token | Size | Use |
-| --- | --- | --- |
-| `--text-xs` | 0.75 rem | Tab-bar labels, units, captions |
-| `--text-sm` | 0.875 rem | Details, help text, table cells on phones |
-| `--text-md` | 1 rem | Body, form fields (never smaller, or iOS zooms on focus) |
-| `--text-lg` | 1.25 rem | Station identity, sub-page headings |
-| `--text-xl` | 1.75 rem | Page `h1`, big figures in tiles (`Stat`) |
-| `--text-hero` *(new, 2.5 rem)* | 2.5 rem | Live caller callsign on the dashboard (#36) |
-| `--text-kiosk` | 3 rem | `/simple` callsign |
-
-- System fonts only (`--font-sans`, `--font-mono`); no web fonts.
-- Callsigns, IDs, frequencies and talkgroups in `--font-mono`; every figure uses `font-variant-numeric: tabular-nums` so changing numbers don't jiggle.
-- Tile headings (`h2`) stay small, semibold and uppercase, as today: they label, the data speaks.
-- Units are smaller and muted next to the value (`438.800 MHz`, `-63 dBm`).
-
-### Spacing and shape
-
-The 4 px-based scale `--space-1` to `--space-6` is used for every gap, padding and margin. Cards use `--radius-card`, controls `--radius-control`. No shadows, gradients or blur: separation comes from the surface colour and one 1 px border.
-
-### Colour and status tones
-
-| Tone | Means | Examples |
-| --- | --- | --- |
-| `ok` | Working as intended | Live, Logged in, Linked, Running, On air |
-| `warn` | Working, but degraded or needs a look | Reconnecting, high BER, host files old, a call ended by timeout |
-| `error` | Not working; the user needs to act | Modem not found, login failed, service stopped, Not live |
-| `pending` | Unknown, waiting or not set up | Loading, No messages yet, Not configured, Idle |
-| accent | Interactive and selected things only | Links, the current nav item, primary buttons |
-
-- **Never colour alone:** every tone has its icon (`ToneIcon`) and the state in words (`StatusChip`). Accent is never used to mean a status.
-- Text/background pairs keep at least 4.5:1 in light and dark (`tokens.css`).
-- One status per element: a tile header carries at most one chip, the worst state in it.
-
-### Density per form factor
-
-| | Phone | 7" kiosk | Tablet | Desktop |
-| --- | --- | --- | --- | --- |
-| Touch target | 44 px | 44 px | 44 px | 32 px (fine pointer) |
-| Card padding | `--space-3`/`--space-4` | `--space-3` | `--space-4` | `--space-4`/`--space-5` |
-| Status row spacing | `--space-3` | `--space-2` | `--space-3` | `--space-3` |
-| Last-heard rows shown on the dashboard | 5 cards | 6 rows | 10 rows | 10 rows |
-
-### Motion
-
-Only opacity and only where it means something: the live dot, skeleton pulse. Both stop under `prefers-reduced-motion`. No layout animations, no transitions on navigation.
+Screens not built yet get **clickable prototypes in the public demo**
+(decision 21): Settings, System and first-run setup, on mock data, each with a
+visible "Prototype" marker. They exist only in `vite build --mode demo`; the
+image keeps its placeholders until the real screen lands. Each interaction a
+prototype exposes that isn't in [requirements](requirements.md) becomes a
+requirement line or an issue, listed on #124.
 
 ## Tile states: loading, empty, error
 
@@ -269,7 +284,7 @@ Copy for the current and planned tiles:
 - **Forms:** label above the field, help text below it, the error below that with the error icon and what to do ("Enter a 7-digit DMR ID, e.g. 3100000"). Validate when a field loses focus, then live while the user fixes it. Errors from the server map onto fields (#110, #120). Secrets are write-only: the field shows "Saved (hidden)" and a *Change* button, never the value.
 - **Saving settings:** edits collect into a sticky *Review changes* bar ("3 changes · restarts DMRGateway"). Review shows the diff (secrets masked) and the services that restart, then *Apply*. Leaving with unsaved changes asks first.
 - **Live figures:** `Stat` for a number, `Sparkline` for its recent trend (Grafana, Netdata). Charts update at most once a second, without animation, and never reflow the card.
-- **Sheets and panels:** see [Rules](#rules); one sheet at a time, never a sheet on a sheet.
+- **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 10; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
 - **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10).
 - **Prototype marker (demo only):** prototype pages carry a warn-tone "Prototype" chip next to the `h1` and a line saying "Not built yet. Nothing here is saved; this shows the planned page for feedback.", linking to the issue that builds it.
@@ -278,7 +293,7 @@ Copy for the current and planned tiles:
 
 Interactions in this page map that `docs/requirements.md` and the open issues don't cover yet. They are listed for the maintainer to accept, turn into issues or reject; none is built by #124.
 
-1. **Change links at runtime** (Links page): link or unlink the YSF reflector and add or drop dynamic DMR talkgroups without a config apply, through the gateways' existing remote-command interfaces over the local MQTT bus (decisions 6 and 11), with no new listener. No issue covers it; #41 covers only pausing modes.
+1. **Change links at runtime** (Networks page): link or unlink the YSF reflector and add or drop dynamic DMR talkgroups without a config apply, through the gateways' existing remote-command interfaces over the local MQTT bus (decisions 6 and 11), with no new listener. No issue covers it; #41 covers only pausing modes.
 2. **Station identity from the API:** the header and tab title need the callsign (and DMR ID) without reading the whole config, which returns secrets (#10, #65). Proposed: add them to `GET /api/v1/config/status` or the status snapshot.
 3. **`/settings` replaces `/config`**, with a redirect from the old path so bookmarks keep working.
 4. **UTC or local time:** hams log in UTC; the UI should show times in either, chosen per browser in Settings → Display.
@@ -311,7 +326,7 @@ The maintainer's input on #124, which this document applies. The products are re
 | Pattern | How it is applied |
 | --- | --- |
 | 1. Dashboard at the root, five to seven sections, settings behind them | Five destinations; Settings and System hold the detail |
-| 2. Persistent status bar: connection, mode, TX/RX | [Global elements](#global-elements) |
-| 3. Live activity feed with filters on the dashboard | Default dashboard, [Layout grid](#layout-grid) |
-| 4. Rearrangeable cards | Rearrangeable cards, [Layout grid](#layout-grid) |
+| 2. Persistent status bar: connection, mode, TX/RX | [Status bar](#status-bar) |
+| 3. Live activity feed with filters on the dashboard | [Dashboard](#dashboard) |
+| 4. Rearrangeable cards | [Dashboard](#dashboard) |
 | 5. Phones: bottom tabs, details in a slide-up sheet | [Navigation](#navigation) |

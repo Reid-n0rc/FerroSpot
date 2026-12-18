@@ -31,3 +31,9 @@ export function navigate(to: string): void {
   window.scrollTo(0, 0)
   window.dispatchEvent(new Event(NAVIGATE_EVENT))
 }
+
+/** Swap the current history entry for `to` (redirects: Back skips the old path). */
+export function replace(to: string): void {
+  window.history.replaceState(null, '', to)
+  window.dispatchEvent(new Event(NAVIGATE_EVENT))
+}

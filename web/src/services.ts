@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { getServices, type RunState, type ServicesReply } from './api.ts'
 import { age } from './format.ts'
-import type { Status } from './status.ts'
+import { summaryStatus, type Status } from './status.ts'
 
 export interface ServiceRun {
   /** s6 service name. */
@@ -87,6 +87,18 @@ export function serviceStatus(
         ? { tone: 'ok', text: 'Reporting', detail: lastMessage(last, now) }
         : { tone: 'pending', text: 'No messages yet' }
   }
+}
+
+/** The Services header: how many run once the supervisor has answered (the
+ * worst state sets the tone); until then how many report over MQTT. */
+export function servicesSummary(rows: readonly (readonly [string, string, string | undefined])[], runs: ServiceRun[]): Status {
+  if (runs.length > 0) {
+    const up = runs.filter((r) => r.state === 'running' || r.state === 'off').length
+    const worst = summaryStatus(runs.map((r) => serviceStatus(r, undefined, 0)))
+    return { tone: worst.tone, text: `${up}/${runs.length} running` }
+  }
+  const reporting = rows.filter(([, , last]) => last).length
+  return { tone: reporting === rows.length ? 'ok' : 'pending', text: `${reporting}/${rows.length} reporting` }
 }
 
 /** How often the run state is re-read while the page is visible. One small

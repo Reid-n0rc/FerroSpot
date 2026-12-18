@@ -1,27 +1,59 @@
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import ConnectionBanner from './ConnectionBanner.tsx'
+import { useConnectionLost } from './connection.ts'
 import ErrorBoundary from './ErrorBoundary.tsx'
-import Header from './Header.tsx'
-import { usePathname } from './location.ts'
+import { replace, usePathname } from './location.ts'
+import Palette from './Palette.tsx'
+import { isPaletteKey } from './palette.ts'
 import Dashboard from './pages/Dashboard.tsx'
 import NotFound from './pages/NotFound.tsx'
 import Placeholder from './pages/Placeholder.tsx'
-import { documentTitle, matchRoute, type Route } from './routes.ts'
+import { documentTitle, matchRoute, redirectFor, type Route } from './routes.ts'
+import Sidebar from './Sidebar.tsx'
+import StatusBar from './StatusBar.tsx'
+
+// Clickable prototypes of screens not built yet (docs/ux.md, decision 21).
+// `MODE` is a build-time constant, so normal builds drop this import and its
+// chunk; their routes keep the placeholder page.
+const Prototype =
+  import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
 
 function Page({ route, path }: { route?: Route; path: string }) {
   if (route === undefined) {
     return <NotFound path={path} />
   }
-  return route.id === 'dashboard' ? <Dashboard /> : <Placeholder route={route} />
+  if (route.id === 'dashboard') return <Dashboard />
+  if (route.prototype && Prototype) {
+    return (
+      <Suspense fallback={<p className="empty">Loading…</p>}>
+        <Prototype route={route} />
+      </Suspense>
+    )
+  }
+  return <Placeholder route={route} />
 }
 
-/** App shell: skip link, the lost-contact banner, site header (except on
- * kiosk pages) and the page. */
+/** App shell: skip link, navigation, status bar, the lost-contact banner
+ * (#111), the page and the palette. The kiosk view gets the banner and the
+ * page alone. */
 export default function App() {
   const path = usePathname()
   const route = matchRoute(path)
   const main = useRef<HTMLElement>(null)
   const firstRender = useRef(true)
+  const [palette, setPalette] = useState(false)
+  const closePalette = useCallback(() => setPalette(false), [])
+  const openPalette = useCallback(() => setPalette(true), [])
+  // Keeps the one shared connection (connection.ts) open while the layout
+  // switches between the shell and the kiosk view, which remounts the status
+  // bar and the banner. Re-renders only when contact is lost or back.
+  useConnectionLost()
+
+  // Old paths (`/links`, `/config`, `/profiles`) move to their new home.
+  useEffect(() => {
+    const to = redirectFor(path)
+    if (to) replace(to + window.location.search + window.location.hash)
+  }, [path])
 
   useEffect(() => {
     document.title = documentTitle(route)
@@ -35,22 +67,49 @@ export default function App() {
       return
     }
     main.current?.querySelector<HTMLElement>('h1')?.focus()
-  }, [path])
+  }, [route])
+
+  useEffect(() => {
+    if (route?.kiosk) return
+    const onKey = (e: KeyboardEvent) => {
+      if (isPaletteKey(e)) {
+        e.preventDefault()
+        setPalette((open) => !open)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [route?.kiosk])
+
+  const page = (
+    <main id="main" ref={main} tabIndex={-1} data-kiosk={route?.kiosk || undefined}>
+      <ErrorBoundary resetKey={path}>
+        <Page route={route} path={path} />
+      </ErrorBoundary>
+    </main>
+  )
 
   return (
     <>
-      {!route?.kiosk && (
-        <a className="skip-link" href="#main">
-          Skip to content
-        </a>
+      {route?.kiosk ? (
+        <>
+          <ConnectionBanner />
+          {page}
+        </>
+      ) : (
+        <div className="app">
+          <a className="skip-link" href="#main">
+            Skip to content
+          </a>
+          <Sidebar current={route} />
+          <div className="app-body">
+            <StatusBar onSearch={openPalette} />
+            <ConnectionBanner />
+            {page}
+          </div>
+          {palette && <Palette onClose={closePalette} />}
+        </div>
       )}
-      <ConnectionBanner />
-      {!route?.kiosk && <Header current={route} />}
-      <main id="main" ref={main} tabIndex={-1} data-kiosk={route?.kiosk || undefined}>
-        <ErrorBoundary resetKey={path}>
-          <Page route={route} path={path} />
-        </ErrorBoundary>
-      </main>
     </>
   )
 }

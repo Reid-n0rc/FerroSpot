@@ -1,38 +1,42 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { getConfigStatus, getHealth, type ConfigStatus, type Health } from '../api.ts'
+import {
+  ActivityCard,
+  HealthCard,
+  NetworksCard,
+  NowCard,
+  RadioCard,
+  ServicesCard,
+} from '../dashboard/cards.tsx'
+import {
+  CARDS,
+  defaultLayout,
+  defaultPaged,
+  hidePaged,
+  loadLayout,
+  loadPage,
+  loadPaged,
+  moveBy,
+  moveInPage,
+  moveTo,
+  moveToPage,
+  pageLabel,
+  saveLayout,
+  savePage,
+  savePaged,
+  showPaged,
+  variantOf,
+  type CardId,
+  type Layout,
+  type PagedDevice,
+  type PagedLayout,
+  type Variant,
+} from '../dashboard/layout.ts'
+import { reducedMotion, useDeviceClass } from '../deviceClass.ts'
 import { useConnectionLost, useStatusFeed } from '../connection.ts'
-import type { Call, Feed, Snapshot } from '../feed.ts'
-import {
-  callBer,
-  callDuration,
-  callKeys,
-  callMode,
-  callLoss,
-  callNote,
-  callRssi,
-  callSource,
-  clock,
-  isActive,
-  serviceList,
-} from '../format.ts'
-import {
-  configStatus,
-  feedStatus,
-  healthStatus,
-  modemStatus,
-  isDegraded,
-  modeStatus,
-  summaryStatus,
-  ysfLinkStatus,
-  type Load,
-  type Status,
-} from '../status.ts'
-import { S6_NAME, serviceStatus, useServiceRuns, type ServiceRun } from '../services.ts'
-import Callsign from '../tiles/Callsign.tsx'
-import StatusChip from '../tiles/StatusChip.tsx'
-import Tile from '../tiles/Tile.tsx'
+import Icon, { type IconName } from '../icons.tsx'
+import type { Load } from '../status.ts'
 import TileBoundary from '../tiles/TileBoundary.tsx'
-import { useNow } from '../ticker.ts'
 
 /** How often REST status is re-fetched (also on window focus). */
 export const REFRESH_MS = 30_000
@@ -73,288 +77,320 @@ function useApi<T>(fetcher: (signal: AbortSignal) => Promise<T>): Load<T> {
   return result
 }
 
-function StatusRow({ label, status, testId }: { label: string; status: Status; testId: string }) {
+/** Draws one card, each inside its own error boundary (TileBoundary): a fault
+ * in one card leaves the others up; the page's ErrorBoundary (App.tsx) is the
+ * fallback above them. */
+type RenderCard = (id: CardId, variant: Variant) => React.ReactNode
+
+function IconButton({ icon, label, onClick, disabled }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <div className="status-row">
-      <dt>
-        <bdi>{label}</bdi>
-      </dt>
-      <dd data-testid={testId} aria-busy={status.tone === 'pending'}>
-        <StatusChip tone={status.tone} text={status.text} />
-        {status.detail && <bdi className="detail">{status.detail}</bdi>}
-      </dd>
+    <button type="button" className="icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
+      <Icon name={icon} />
+    </button>
+  )
+}
+
+/** Edit layout, Reset and the hidden cards to restore. */
+function Toolbar({
+  editing,
+  setEditing,
+  hidden,
+  onShow,
+  onReset,
+}: {
+  editing: boolean
+  setEditing: (on: boolean) => void
+  hidden: CardId[]
+  onShow: (id: CardId) => void
+  onReset: () => void
+}) {
+  return (
+    <div className="dash-toolbar">
+      <h1 tabIndex={-1}>Dashboard</h1>
+      {editing && hidden.length > 0 && (
+        <div className="chips" role="group" aria-label="Hidden cards">
+          {hidden.map((id) => (
+            <button key={id} type="button" className="chip" onClick={() => onShow(id)}>
+              <Icon name="show" />
+              Show {CARDS[id].title}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="dash-actions">
+        {editing && (
+          <button type="button" className="button ghost" onClick={onReset}>
+            <Icon name="reset" />
+            Reset layout
+          </button>
+        )}
+        <button type="button" className="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>
+          <Icon name="layout" />
+          {editing ? 'Done' : 'Edit layout'}
+        </button>
+      </div>
     </div>
   )
 }
 
-/** One service; re-renders each second for its "up" and "last message"
- * ages. `reports`: the program publishes MQTT status (the broker doesn't). */
-function ServiceRow({
-  id,
-  name,
-  last,
-  run,
-  reports,
-}: {
-  id: string
-  name: string
-  last?: string
-  run?: ServiceRun
-  reports?: boolean
-}) {
-  const now = useNow()
+// --- Desktop: the rearrangeable grid ------------------------------------------
+
+function DesktopGrid({ render }: { render: RenderCard }) {
+  const [layout, setLayoutState] = useState<Layout>(() => loadLayout(window.localStorage))
+  const [editing, setEditing] = useState(false)
+  const [dragging, setDragging] = useState<CardId | null>(null)
+  const setLayout = (next: Layout) => {
+    saveLayout(window.localStorage, next)
+    setLayoutState(next)
+  }
+  const visible = layout.order.filter((id) => !layout.hidden.includes(id))
+
+  const onPointerDown = (id: CardId) => (e: PointerEvent<HTMLElement>) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    setDragging(id)
+  }
+  const onPointerMove = (e: PointerEvent<HTMLElement>) => {
+    if (!dragging) return
+    const over = document.elementFromPoint?.(e.clientX, e.clientY)?.closest<HTMLElement>('[data-card]')
+    const target = over?.dataset.card as CardId | undefined
+    if (target && target !== dragging) {
+      setLayout({ ...layout, order: moveTo(layout.order, dragging, layout.order.indexOf(target)) })
+    }
+  }
+  const endDrag = () => setDragging(null)
+
   return (
-    <StatusRow
-      label={name}
-      testId={`service-${id}`}
-      status={serviceStatus(run, last, now, reports)}
-    />
-  )
-}
-
-/** Next to a live tile's title while contact with the hotspot is lost (#111). */
-const NOT_LIVE = <StatusChip tone="warn" text="Not live: last known values" testId="not-live" />
-
-/** Layout classes plus `stale` (dashed border) while not live. */
-const tileClass = (base: string | undefined, stale: boolean) =>
-  [base, stale && 'stale'].filter(Boolean).join(' ') || undefined
-
-function Services({ snapshot, stale }: { snapshot?: Snapshot; stale: boolean }) {
-  const { rows, hidden } = useMemo(() => serviceList(snapshot), [snapshot])
-  const runs = useServiceRuns()
-  // Supervisor state for a card row; services only the feed knows have none.
-  const run = (id: string): ServiceRun | undefined =>
-    Object.hasOwn(S6_NAME, id) ? runs.find((r) => r.name === S6_NAME[id]) : undefined
-  const broker = run('mqtt-broker')
-  return (
-    <Tile
-      id="services"
-      title="Services"
-      className={tileClass(undefined, stale)}
-      actions={stale && NOT_LIVE}
-    >
-      <dl className="status-list">
-        {broker && broker.state !== 'unknown' && (
-          <ServiceRow id="mqtt-broker" name="MQTT broker" run={broker} reports={false} />
-        )}
-        {rows.map(([id, name, last]) => (
-          <ServiceRow key={id} id={id} name={name} last={last} run={run(id)} />
+    <>
+      <Toolbar
+        editing={editing}
+        setEditing={setEditing}
+        hidden={layout.hidden}
+        onShow={(id) => setLayout({ ...layout, hidden: layout.hidden.filter((c) => c !== id) })}
+        onReset={() => setLayout(defaultLayout())}
+      />
+      <div className="grid" data-editing={editing || undefined}>
+        {visible.map((id, i) => (
+          <div key={id} className={`card-slot slot-${id}`} data-card={id} data-dragging={dragging === id || undefined}>
+            {editing && (
+              <div className="edit-bar">
+                <button
+                  type="button"
+                  className="icon-button drag-handle"
+                  aria-label={`Drag ${CARDS[id].title}`}
+                  title="Drag to move"
+                  onPointerDown={onPointerDown(id)}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                >
+                  <Icon name="grip" />
+                </button>
+                <span className="edit-title">{CARDS[id].title}</span>
+                <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => setLayout({ ...layout, order: moveBy(layout, id, -1) })} />
+                <IconButton
+                  icon="down"
+                  label={`Move ${CARDS[id].title} down`}
+                  disabled={i === visible.length - 1}
+                  onClick={() => setLayout({ ...layout, order: moveBy(layout, id, 1) })}
+                />
+                <IconButton icon="hide" label={`Hide ${CARDS[id].title}`} onClick={() => setLayout({ ...layout, hidden: [...layout.hidden, id] })} />
+              </div>
+            )}
+            {render(id, 'full')}
+          </div>
         ))}
-        {hidden > 0 && (
-          <StatusRow
-            label="Other services"
-            testId="service-hidden"
-            status={{ tone: 'pending', text: `${hidden} more not shown` }}
-          />
-        )}
-      </dl>
-    </Tile>
+      </div>
+    </>
   )
 }
 
-/** The live dot of a call in progress (pulses unless reduced motion is set). */
-const LIVE_DOT = (
-  <svg className="badge-icon live-dot" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-    <circle cx="8" cy="8" r="4.5" fill="currentColor" />
-  </svg>
-)
+// --- Phone and tablet: swipeable pages ----------------------------------------
 
-/** A call on air with its running time; the only part of a row that ticks. */
-function OnAir({ call }: { call: Call }) {
-  return <StatusChip tone="ok" icon={LIVE_DOT} text={`On air ${callDuration(call, useNow())}`} />
-}
+function Pager({
+  device,
+  layout,
+  editing,
+  render,
+  edit,
+}: {
+  device: PagedDevice
+  layout: PagedLayout
+  editing: boolean
+  render: RenderCard
+  edit: (next: PagedLayout) => void
+}) {
+  const { pages } = layout
+  const track = useRef<HTMLDivElement>(null)
+  const tabs = useRef<(HTMLButtonElement | null)[]>([])
+  const [current, setCurrent] = useState(() => loadPage(window.localStorage, device, pages.length))
+  const cur = Math.max(0, Math.min(current, pages.length - 1))
 
-/** One call. `live`: the feed is connected, so an active call is still on
- * air; otherwise it is marked as not known and its timer stops. */
-const CallRow = memo(function CallRow({ call, live }: { call: Call; live: boolean }) {
-  const active = isActive(call)
-  const note = callNote(call)
+  const show = (i: number) => {
+    setCurrent(i)
+    savePage(window.localStorage, device, i)
+  }
+  const go = (i: number, focusTab = false) => {
+    const to = Math.max(0, Math.min(pages.length - 1, i))
+    show(to)
+    const el = track.current
+    el?.scrollTo?.({ left: to * el.clientWidth, behavior: reducedMotion() ? 'auto' : 'smooth' })
+    if (focusTab) tabs.current[to]?.focus()
+  }
+  // Open on the remembered page, without animation.
+  useEffect(() => {
+    const el = track.current
+    if (el) el.scrollLeft = cur * el.clientWidth
+    // Only on mount: later moves come from swipes or `go`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const onScroll = () => {
+    const el = track.current
+    if (!el || el.clientWidth === 0) return
+    const i = Math.round(el.scrollLeft / el.clientWidth)
+    if (i !== cur) show(i)
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault()
+      go(cur + (e.key === 'ArrowRight' ? 1 : -1), true)
+    }
+  }
+
   return (
-    <tr data-active={(active && live) || undefined}>
-      <td className="time">{clock(call.started)}</td>
-      <th scope="row">
-        <Callsign callsign={call.from} id={call.from_id} />
-      </th>
-      <td>
-        <bdi>{callMode(call)}</bdi>
-      </td>
-      <td>
-        <bdi className="target">{call.to}</bdi>
-      </td>
-      <td>{callSource(call)}</td>
-      <td className="num">
-        {active && !live ? (
-          <StatusChip tone="pending" text="Was on air" testId="stale-call" />
-        ) : active ? (
-          <OnAir call={call} />
-        ) : (
-          <>
-            {callDuration(call, 0)}
-            {note && <StatusChip tone="warn" text={note} />}
-          </>
-        )}
-      </td>
-      <td className="num">{callBer(call)}</td>
-      <td className="num">{callRssi(call)}</td>
-      <td className="num">{callLoss(call)}</td>
-    </tr>
-  )
-})
-
-function LastHeard({ feed, stale }: { feed: Feed; stale: boolean }) {
-  const snapshot = feed.snapshot
-  const live = feed.stream === 'open'
-  const heard = snapshot?.last_heard
-  const keys = useMemo(() => callKeys(heard ?? []), [heard])
-  const calls = heard ?? []
-  return (
-    <Tile
-      id="heard"
-      title="Last heard"
-      className={tileClass('wide', stale)}
-      actions={stale && NOT_LIVE}
-      loading={!snapshot && feed.stream !== 'error'}
-      skeletonLines={4}
-    >
-      {!snapshot && feed.stream === 'error' ? (
-        <p className="empty">Radio activity shows here once the live feed reconnects.</p>
-      ) : calls.length === 0 ? (
-        <p className="empty">No radio activity yet.</p>
-      ) : (
-        // Scrolls sideways on narrow screens; focusable so keyboards can scroll it.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        <div className="table-scroll" tabIndex={0} role="region" aria-labelledby="heard-heading">
-          <table className="heard" data-testid="last-heard">
-            <thead>
-              <tr>
-                <th scope="col">Time</th>
-                <th scope="col">Callsign</th>
-                <th scope="col">Mode</th>
-                <th scope="col">Target</th>
-                <th scope="col">Source</th>
-                <th scope="col" className="num">
-                  Duration
-                </th>
-                <th scope="col" className="num">
-                  BER
-                </th>
-                <th scope="col" className="num">
-                  RSSI
-                </th>
-                <th scope="col" className="num">
-                  Loss
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {calls.map((c, i) => (
-                <CallRow key={keys[i]} call={c} live={live} />
-              ))}
-            </tbody>
-          </table>
+    <div className="pager" data-device={device}>
+      <div className="pager-track" ref={track} onScroll={onScroll} data-testid="pager">
+        {pages.map((page, p) => (
+          <div
+            key={page.join('-')}
+            id={`dash-page-${p}`}
+            className="pager-page"
+            role="tabpanel"
+            aria-labelledby={`dash-tab-${p}`}
+            inert={p !== cur}
+          >
+            {page.map((id, i) => (
+              <div key={id} className={`card-slot slot-${id}`} data-card={id}>
+                {editing && (
+                  <div className="edit-bar">
+                    <span className="edit-title">{CARDS[id].title}</span>
+                    <IconButton icon="left" label={`Move ${CARDS[id].title} to the previous page`} disabled={p === 0} onClick={() => edit(moveToPage(layout, id, -1, device))} />
+                    <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => edit(moveInPage(layout, id, -1))} />
+                    <IconButton icon="down" label={`Move ${CARDS[id].title} down`} disabled={i === page.length - 1} onClick={() => edit(moveInPage(layout, id, 1))} />
+                    <IconButton icon="right" label={`Move ${CARDS[id].title} to the next page`} onClick={() => edit(moveToPage(layout, id, 1, device))} />
+                    <IconButton icon="hide" label={`Hide ${CARDS[id].title}`} onClick={() => edit(hidePaged(layout, id, device))} />
+                  </div>
+                )}
+                {render(id, variantOf(id, device) ?? 'compact')}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="pager-nav">
+        <IconButton icon="left" label="Previous page" disabled={cur === 0} onClick={() => go(cur - 1)} />
+        <div role="tablist" aria-label="Dashboard pages" className="pager-dots" onKeyDown={onKeyDown}>
+          {pages.map((page, p) => (
+            <button
+              key={page.join('-')}
+              ref={(el) => {
+                tabs.current[p] = el
+              }}
+              id={`dash-tab-${p}`}
+              type="button"
+              role="tab"
+              aria-selected={p === cur}
+              aria-controls={`dash-page-${p}`}
+              aria-label={`Page ${p + 1} of ${pages.length}: ${pageLabel(page)}`}
+              tabIndex={p === cur ? 0 : -1}
+              onClick={() => go(p)}
+            />
+          ))}
         </div>
-      )}
-    </Tile>
+        <IconButton icon="right" label="Next page" disabled={cur === pages.length - 1} onClick={() => go(cur + 1)} />
+      </div>
+    </div>
   )
 }
 
-/** Radio state; memoised so it re-renders only when the feed changes. */
-const Radio = memo(function Radio({ feed, stale }: { feed: Feed; stale: boolean }) {
-  return (
-    <Tile id="radio" title="Radio" className={tileClass('radio', stale)} actions={stale && NOT_LIVE}>
-      <dl className="status-list">
-        <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
-        <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
-        <StatusRow label="YSF reflector" status={ysfLinkStatus(feed)} testId="ysf-link" />
-      </dl>
-    </Tile>
-  )
-})
-
-/** System health: one "All OK" line while healthy; expanded, highlighted and
- * moved to the top of the page when anything is degraded. */
-function System({ rows }: { rows: [string, Status, string][] }) {
-  const summary = summaryStatus(rows.map(([, s]) => s))
-  const degraded = isDegraded(summary)
-  // Open on trouble, fold again when fixed; the user can still toggle in between.
-  // Set during render, not in an effect, so the old state is never painted.
-  const [open, setOpen] = useState(degraded)
-  const [wasDegraded, setWasDegraded] = useState(degraded)
-  if (degraded !== wasDegraded) {
-    setWasDegraded(degraded)
-    setOpen(degraded)
+function PagedDashboard({ device, render }: { device: PagedDevice; render: RenderCard }) {
+  const [layout, setLayoutState] = useState<PagedLayout>(() => loadPaged(window.localStorage, device))
+  const [editing, setEditing] = useState(false)
+  const edit = (next: PagedLayout) => {
+    savePaged(window.localStorage, device, next)
+    setLayoutState(next)
   }
   return (
-    <section
-      aria-labelledby="system-heading"
-      className="card system"
-      data-degraded={degraded || undefined}
-      data-testid="system"
-    >
-      <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-        <summary>
-          <h2 id="system-heading">System</h2>
-          <StatusChip tone={summary.tone} text={summary.text} testId="system-summary" />
-        </summary>
-        <dl className="status-list">
-          {rows.map(([label, status, testId]) => (
-            <StatusRow key={testId} label={label} status={status} testId={testId} />
-          ))}
-        </dl>
-      </details>
-    </section>
+    <>
+      <Toolbar
+        editing={editing}
+        setEditing={setEditing}
+        hidden={layout.hidden}
+        onShow={(id) => edit(showPaged(layout, id, device))}
+        onReset={() => edit(defaultPaged(device))}
+      />
+      <Pager device={device} layout={layout} editing={editing} render={render} edit={edit} />
+    </>
   )
 }
 
-/** The System card's rows, computed inside its boundary. */
-function SystemTile({
-  health,
-  config,
-  feed,
-}: {
-  health: Load<Health>
-  config: Load<ConfigStatus>
-  feed: Feed
-}) {
-  return (
-    <System
-      rows={[
-        ['Backend', healthStatus(health), 'health'],
-        ['Configuration', configStatus(config), 'config'],
-        ['Live feed', feedStatus(feed), 'feed'],
-      ]}
-    />
-  )
-}
-
-/** The `/` page: the live dashboard. */
+/** The `/` page: curated per device class (docs/ux.md). */
 export default function Dashboard() {
   const health = useApi<Health>(getHealth)
   const config = useApi<ConfigStatus>(getConfigStatus)
   const feed = useStatusFeed()
-  // Only once there are values to call stale.
+  // Cards are marked not live while contact is lost (#111), once there are
+  // values to call stale.
   const stale = useConnectionLost() && feed.snapshot !== undefined
+  const device = useDeviceClass()
+
+  const render: RenderCard = (id, variant) => {
+    switch (id) {
+      case 'now':
+        return (
+          <TileBoundary title="Now" resetKey={feed.snapshot}>
+            <NowCard feed={feed} variant={variant} stale={stale} />
+          </TileBoundary>
+        )
+      case 'activity':
+        return (
+          <TileBoundary title="Activity" className="activity" resetKey={feed.snapshot}>
+            <ActivityCard feed={feed} variant={variant} stale={stale} />
+          </TileBoundary>
+        )
+      case 'radio':
+        return (
+          <TileBoundary title="Radio" resetKey={feed.snapshot}>
+            <RadioCard feed={feed} variant={variant} stale={stale} />
+          </TileBoundary>
+        )
+      case 'networks':
+        return (
+          <TileBoundary title="Networks" resetKey={feed.snapshot}>
+            <NetworksCard feed={feed} variant={variant} stale={stale} />
+          </TileBoundary>
+        )
+      case 'services':
+        return (
+          <TileBoundary title="Services" resetKey={feed.snapshot}>
+            <ServicesCard snapshot={feed.snapshot} stale={stale} />
+          </TileBoundary>
+        )
+      case 'health':
+        return (
+          <TileBoundary title="System health" resetKey={[health, config, feed]}>
+            <HealthCard health={health} config={config} feed={feed} />
+          </TileBoundary>
+        )
+    }
+  }
 
   return (
-    <>
-      <h1 className="visually-hidden" tabIndex={-1}>
-        Dashboard
-      </h1>
-      {/* One error boundary per tile: a fault in one leaves the others up. */}
-      <div className="grid">
-        <TileBoundary title="Radio" className="radio" resetKey={feed.snapshot}>
-          <Radio feed={feed} stale={stale} />
-        </TileBoundary>
-        <TileBoundary title="Services" resetKey={feed.snapshot}>
-          <Services snapshot={feed.snapshot} stale={stale} />
-        </TileBoundary>
-        <TileBoundary title="Last heard" className="wide" resetKey={feed.snapshot}>
-          <LastHeard feed={feed} stale={stale} />
-        </TileBoundary>
-        <TileBoundary title="System" className="system" resetKey={[health, config, feed]}>
-          <SystemTile health={health} config={config} feed={feed} />
-        </TileBoundary>
-      </div>
-    </>
+    <div className="dashboard" data-device={device}>
+      {device === 'desktop' ? (
+        <DesktopGrid render={render} />
+      ) : (
+        <PagedDashboard key={device} device={device} render={render} />
+      )}
+    </div>
   )
 }

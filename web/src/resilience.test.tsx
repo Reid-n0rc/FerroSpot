@@ -52,7 +52,8 @@ const SNAPSHOT: Snapshot = {
 }
 
 const feedRow = () => screen.getByTestId('feed')
-const heardRows = () => within(screen.getByTestId('last-heard')).getAllByRole('row').slice(1)
+/** The calls in the dashboard's Activity card. */
+const heardRows = () => within(screen.getByTestId('last-heard')).getAllByRole('listitem')
 
 beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource)
@@ -108,7 +109,7 @@ describe('bad live-feed data', () => {
     render(<App />)
     es().emit('status', SNAPSHOT)
     es().emit('status', frame)
-    expect(screen.getByRole('heading', { name: 'Last heard' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument()
     expect(screen.queryByTestId('crash')).toBeNull()
     expect(within(feedRow()).getByText('Unreadable update')).toBeInTheDocument()
     expect(heardRows()).toHaveLength(1)
@@ -206,7 +207,7 @@ describe('time that ticks', () => {
     await act(() => vi.advanceTimersByTimeAsync(5000))
     expect(within(screen.getByTestId('service-mmdvm-host')).getByText('Last message 5 s ago'))
       .toBeInTheDocument()
-    expect(within(heardRows()[0] as HTMLElement).getByText(/On air 5\.0 s/)).toBeInTheDocument()
+    expect(heardRows()[0]).toHaveTextContent(/On air\s*5\.0 s/)
     // No timer per row: start-up one-shots may have gone, nothing was added.
     expect(vi.getTimerCount()).toBeLessThanOrEqual(timers)
   })

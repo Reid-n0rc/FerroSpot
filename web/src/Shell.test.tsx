@@ -1,18 +1,20 @@
 /// <reference types="node" />
-// App shell: routing, not-found page, landmarks, keyboard-reachable nav,
-// focus on navigation, header indicator and theme toggle.
+// App shell (docs/ux.md, "Navigation"): routing and redirects, not-found page,
+// landmarks, the sidebar / tab bar nav, focus on navigation, the theme toggle
+// and the service-activity slot.
 import { readFileSync } from 'node:fs'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
-import Header from './Header.tsx'
 import Link from './Link.tsx'
-import { navigate, usePathname } from './location.ts'
-import { NAV_ROUTES, ROUTES } from './routes.ts'
+import { navigate, replace, usePathname } from './location.ts'
+import { ROUTES, SECTIONS } from './routes.ts'
 import { setServiceActivity } from './serviceActivity.ts'
+import Sidebar, { ThemeToggle } from './Sidebar.tsx'
+import { loadCollapsed, saveCollapsed, SIDEBAR_KEY } from './sidebarPrefs.ts'
 import { THEME_KEY } from './theme.ts'
 
-/** The dashboard opens an EventSource and fetches; keep both inert here. */
+/** The app opens an EventSource and the dashboard fetches; keep both inert. */
 class InertEventSource {
   addEventListener() {}
   close() {}
@@ -40,19 +42,18 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme')
 })
 
-describe('routing', () => {
-  it.each(ROUTES.filter((r) => r.id !== 'dashboard'))(
-    'renders $path with its heading and title',
-    (route) => {
-      go(route.path)
-      render(<App />)
-      expect(screen.getByRole('heading', { level: 1, name: route.title })).toBeInTheDocument()
-      expect(screen.getByTestId(`page-${route.id}`)).toHaveTextContent(route.summary)
-      expect(document.title).toBe(`${route.title} · FerroSpot`)
-    },
-  )
+const nav = () => screen.getByRole('navigation', { name: 'Main' })
 
-  it('renders the dashboard at / unchanged', () => {
+describe('routing', () => {
+  it.each(ROUTES.filter((r) => r.id !== 'dashboard'))('renders $path with its heading and title', (route) => {
+    go(route.path)
+    render(<App />)
+    expect(screen.getByRole('heading', { level: 1, name: route.title })).toBeInTheDocument()
+    expect(screen.getByTestId(`page-${route.id}`)).toHaveTextContent(route.summary)
+    expect(document.title).toBe(`${route.title} · FerroSpot`)
+  })
+
+  it('renders the dashboard at /', () => {
     render(<App />)
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Radio' })).toBeInTheDocument()
@@ -61,9 +62,24 @@ describe('routing', () => {
   })
 
   it('accepts a trailing slash', () => {
-    go('/config/')
+    go('/settings/')
     render(<App />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Configuration' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['/links', '/networks', 'Networks'],
+    ['/config', '/settings', 'Settings'],
+    ['/profiles', '/settings/profiles', 'Profiles'],
+  ])('redirects %s to %s, replacing the history entry', (from, to, title) => {
+    go(`${from}?x=1#y`)
+    const push = vi.spyOn(window.history, 'pushState')
+    render(<App />)
+    expect(window.location.pathname).toBe(to)
+    expect(window.location.search).toBe('?x=1')
+    expect(window.location.hash).toBe('#y')
+    expect(push).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
   })
 
   it('shows a not-found page for unknown paths, with the path escaped', () => {
@@ -73,40 +89,39 @@ describe('routing', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument()
     expect(within(page).getByText('/nope/%3Cb%3Ex%3C/b%3E')).toBeInTheDocument()
     expect(page.querySelector('b')).toBeNull()
-    expect(within(page).getByRole('link', { name: 'Go to the dashboard' })).toHaveAttribute(
-      'href',
-      '/',
-    )
+    expect(within(page).getByRole('link', { name: 'Go to the dashboard' })).toHaveAttribute('href', '/')
     expect(document.title).toBe('Page not found · FerroSpot')
-    // Unknown pages keep the header so the user can find their way.
-    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+    // Unknown pages keep the navigation so the user can find their way.
+    expect(nav()).toBeInTheDocument()
   })
 
-  it('follows back and forward (popstate)', () => {
+  it('follows back and forward (popstate) and replace()', () => {
     render(<App />)
-    act(() => navigate('/links'))
-    expect(screen.getByRole('heading', { level: 1, name: 'Links' })).toBeInTheDocument()
+    act(() => navigate('/networks'))
+    expect(screen.getByRole('heading', { level: 1, name: 'Networks' })).toBeInTheDocument()
     act(() => {
       go('/system')
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     expect(screen.getByRole('heading', { level: 1, name: 'System' })).toBeInTheDocument()
+    act(() => replace('/activity'))
+    expect(screen.getByRole('heading', { level: 1, name: 'Activity' })).toBeInTheDocument()
   })
 })
 
 describe('landmarks and keyboard', () => {
-  it('has banner, main navigation and main on every non-kiosk page', () => {
-    for (const r of NAV_ROUTES) {
-      go(r.path)
+  it('has a banner (status bar), main navigation and main on every non-kiosk page', () => {
+    for (const s of SECTIONS) {
+      go(s.path)
       const { unmount } = render(<App />)
       expect(screen.getByRole('banner')).toBeInTheDocument()
-      expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+      expect(nav()).toBeInTheDocument()
       expect(screen.getByRole('main')).toHaveAttribute('id', 'main')
       unmount()
     }
   })
 
-  it('shows the kiosk view without header or nav, with a way back', () => {
+  it('shows the kiosk view without navigation or status bar, with a way back', () => {
     go('/simple')
     render(<App />)
     expect(screen.queryByRole('banner')).toBeNull()
@@ -114,6 +129,9 @@ describe('landmarks and keyboard', () => {
     expect(screen.queryByText('Skip to content')).toBeNull()
     expect(screen.getByRole('main')).toHaveAttribute('data-kiosk', 'true')
     expect(screen.getByRole('link', { name: 'Back to the dashboard' })).toHaveAttribute('href', '/')
+    // No palette on the kiosk view.
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('starts with a skip link to the main content', () => {
@@ -125,45 +143,81 @@ describe('landmarks and keyboard', () => {
     expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1')
   })
 
-  it('makes every nav item a focusable link in order, marking the current page', () => {
-    go('/config')
+  it('lists the five sections as focusable links with icon and label, marking the current one', () => {
+    go('/settings/radio')
     render(<App />)
-    const nav = screen.getByRole('navigation', { name: 'Main' })
-    const links = within(nav).getAllByRole('link')
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(NAV_ROUTES.map((r) => r.path))
+    const links = within(nav()).getAllByRole('link')
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(SECTIONS.map((s) => s.path))
+    expect(links.map((a) => a.textContent)).toEqual(SECTIONS.map((s) => s.label))
     for (const a of links) {
       expect(a).not.toHaveAttribute('tabindex')
+      expect(a.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
       a.focus()
       expect(a).toHaveFocus()
     }
-    expect(within(nav).getByRole('link', { name: 'Config' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    // A settings sub-page marks Settings.
+    expect(within(nav()).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
     expect(links.filter((a) => a.hasAttribute('aria-current'))).toHaveLength(1)
   })
 
   // Enter on a focused link fires the same click event.
   it('navigates on a nav click and focuses the new heading', () => {
     render(<App />)
-    const nav = screen.getByRole('navigation', { name: 'Main' })
-    fireEvent.click(within(nav).getByRole('link', { name: 'Activity' }))
+    fireEvent.click(within(nav()).getByRole('link', { name: 'Activity' }))
     expect(window.location.pathname).toBe('/activity')
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
     expect(screen.getByRole('heading', { level: 1, name: 'Activity' })).toHaveFocus()
-    expect(within(nav).getByRole('link', { name: 'Activity' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
-    fireEvent.click(screen.getByRole('link', { name: /FerroSpot/ }))
+    expect(within(nav()).getByRole('link', { name: 'Activity' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(screen.getByRole('link', { name: 'FerroSpot' }))
     expect(window.location.pathname).toBe('/')
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toHaveFocus()
   })
 
   it('does not move focus on the first render', () => {
-    go('/links')
+    go('/networks')
     render(<App />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Links' })).not.toHaveFocus()
+    expect(screen.getByRole('heading', { level: 1, name: 'Networks' })).not.toHaveFocus()
+  })
+})
+
+describe('sidebar', () => {
+  it('collapses to the icon rail and remembers it per device', () => {
+    const { unmount } = render(<Sidebar />)
+    const toggle = screen.getByTestId('sidebar-toggle')
+    const aside = toggle.closest('aside')
+    expect(aside).not.toHaveAttribute('data-collapsed')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(toggle)
+    expect(aside).toHaveAttribute('data-collapsed', 'true')
+    expect(window.localStorage.getItem(SIDEBAR_KEY)).toBe('collapsed')
+    unmount()
+    render(<Sidebar />)
+    expect(screen.getByTestId('sidebar-toggle')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('sidebar-toggle'))
+    expect(window.localStorage.getItem(SIDEBAR_KEY)).toBeNull()
+  })
+
+  it('keeps working when storage is unavailable', () => {
+    const broken = {
+      getItem: () => {
+        throw new Error('denied')
+      },
+      setItem: () => {
+        throw new Error('denied')
+      },
+      removeItem: () => {
+        throw new Error('denied')
+      },
+    }
+    expect(loadCollapsed(broken)).toBe(false)
+    expect(() => saveCollapsed(broken, true)).not.toThrow()
+  })
+
+  it('gives every nav item a tooltip for the icon rail', () => {
+    render(<Sidebar />)
+    for (const s of SECTIONS) {
+      expect(within(nav()).getByRole('link', { name: s.label })).toHaveAttribute('title', s.label)
+    }
   })
 })
 
@@ -176,7 +230,7 @@ describe('Link and navigate', () => {
     const onClick = vi.fn()
     render(
       <>
-        <Link to="/links" onClick={onClick}>
+        <Link to="/networks" onClick={onClick}>
           plain
         </Link>
         <Link to="/system" target="_blank">
@@ -200,13 +254,13 @@ describe('Link and navigate', () => {
       fireEvent.click(screen.getByText('plain'))
     })
     expect(onClick).toHaveBeenCalledTimes(5)
-    expect(screen.getByTestId('where')).toHaveTextContent('/links')
+    expect(screen.getByTestId('where')).toHaveTextContent('/networks')
   })
 
   it('does nothing when asked to go to the current page', () => {
-    go('/links')
+    go('/networks')
     const push = vi.spyOn(window.history, 'pushState')
-    navigate('/links')
+    navigate('/networks')
     expect(push).not.toHaveBeenCalled()
     expect(window.scrollTo).not.toHaveBeenCalled()
     navigate('/system')
@@ -214,19 +268,12 @@ describe('Link and navigate', () => {
   })
 })
 
-describe('header', () => {
-  it('shows the station callsign when known', () => {
-    const { rerender } = render(<Header />)
-    expect(screen.queryByTestId('station-callsign')).toBeNull()
-    rerender(<Header callsign="N0CALL" />)
-    expect(screen.getByTestId('station-callsign')).toHaveTextContent('N0CALL')
-    expect(screen.getByRole('link', { name: /FerroSpot N0CALL/ })).toHaveAttribute('href', '/')
-  })
-
+describe('service activity slot', () => {
   it('shows applying / restarting in a status region on every page', () => {
-    go('/profiles')
+    go('/settings/profiles')
     render(<App />)
-    const slot = screen.getByRole('status')
+    const slot = screen.getByTestId('service-activity')
+    expect(slot).toHaveAttribute('role', 'status')
     expect(slot).toBeEmptyDOMElement()
     act(() => setServiceActivity({ state: 'applying' }))
     expect(slot).toHaveTextContent('Applying configuration')
@@ -240,7 +287,7 @@ describe('header', () => {
 
 describe('theme toggle', () => {
   it('starts from the system theme and cycles light → dark → system, persisting it', () => {
-    render(<Header />)
+    render(<ThemeToggle />)
     const root = document.documentElement
     const toggle = screen.getByRole('button', { name: 'Theme: System' })
     expect(root.hasAttribute('data-theme')).toBe(false)
@@ -264,13 +311,13 @@ describe('theme toggle', () => {
 
   it('restores a saved choice on load', () => {
     window.localStorage.setItem(THEME_KEY, 'dark')
-    render(<Header />)
+    render(<ThemeToggle />)
     expect(screen.getByRole('button', { name: 'Theme: Dark' })).toBeInTheDocument()
     expect(document.documentElement.dataset.theme).toBe('dark')
   })
 
   it('follows a change made in another tab, and ignores other keys', () => {
-    render(<Header />)
+    render(<ThemeToggle />)
     const toggle = screen.getByTestId('theme-toggle')
     act(() => {
       window.localStorage.setItem(THEME_KEY, 'light')
@@ -290,25 +337,34 @@ describe('theme toggle', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('denied', 'QuotaExceededError')
     })
-    render(<Header />)
+    render(<ThemeToggle />)
     fireEvent.click(screen.getByTestId('theme-toggle'))
     expect(document.documentElement.dataset.theme).toBe('light')
   })
 })
 
 describe('shell.css (phone first)', () => {
-  // Vitest stubs CSS imports, so read the file (tests run from web/).
-  const css = readFileSync('src/shell.css', 'utf8')
+  // Vitest stubs CSS imports, so read the files (tests run from web/).
+  const css = readFileSync('src/shell.css', 'utf8') + readFileSync('src/index.css', 'utf8')
 
-  it('gives nav links and the theme toggle 44 px touch targets by default', () => {
-    expect(css).toMatch(/\n\.site-nav a \{[^}]*min-height: 2\.75rem;/)
-    expect(css).toMatch(/\n\.theme-toggle \{[^}]*min-height: 2\.75rem;/)
-    // Only a fine pointer on a wide screen gets smaller targets.
-    expect(css).toMatch(/@media \(min-width: 48rem\) and \(pointer: fine\)/)
+  it('widens with min-width queries only, at the 600 and 1024 px breakpoints', () => {
+    expect(css).not.toMatch(/@media[^{]*max-width/)
+    expect(css).toMatch(/@media \(min-width: 600px\)/)
+    expect(css).toMatch(/@media \(min-width: 1024px\)/)
   })
 
-  it('lays the nav out for 360 px first and widens with min-width queries only', () => {
-    expect(css).toMatch(/\n\.site-nav ul \{[^}]*grid-template-columns: repeat\(3, 1fr\);/)
-    expect(css).not.toMatch(/@media[^{]*max-width/)
+  it('gives the bottom tab bar 48 px or more per target, icon above label', () => {
+    expect(css).toMatch(/\n\.site-nav a,\n\.nav-button \{[^}]*flex-direction: column;[^}]*min-height: 3\.5rem;/)
+  })
+
+  it('sizes the sidebar 220 px and the rail 64 px', () => {
+    const tokens = readFileSync('src/tokens.css', 'utf8')
+    expect(tokens).toMatch(/--sidebar-w: 13\.75rem;/)
+    expect(tokens).toMatch(/--rail-w: 4rem;/)
+  })
+
+  it('snaps the phone pages and only animates when motion is allowed', () => {
+    expect(css).toMatch(/scroll-snap-type: x mandatory;/)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.pager-track \{\s*scroll-behavior: smooth;/)
   })
 })
