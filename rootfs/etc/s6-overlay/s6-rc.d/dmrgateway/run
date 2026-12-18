@@ -1,2 +1,2 @@
 #!/command/with-contenv sh
-exec /usr/local/lib/ferrospot/run-when-configured /data/rendered/DMRGateway.ini DMRGateway
+exec /usr/local/lib/ferrospot/run-when-configured "${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/DMRGateway.ini" DMRGateway
