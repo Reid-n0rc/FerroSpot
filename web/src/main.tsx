@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './tokens.css'
 import './shell.css'
 import './index.css'
+import './tiles/tiles.css'
 import App from './App.tsx'
 
 async function start() {

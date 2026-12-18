@@ -171,11 +171,6 @@ main {
   text-align: right;
 }
 
-.heard .callsign {
-  font-weight: 700;
-  font-family: var(--font-mono);
-}
-
 .heard td .badge {
   margin-left: 0.4rem;
   font-size: 0.8rem;
