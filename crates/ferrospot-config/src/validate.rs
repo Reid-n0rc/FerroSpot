@@ -11,7 +11,19 @@ const MAX_FREQUENCY_HZ: u64 = 2_000_000_000;
 const MAX_MODEM_PORT_BYTES: usize = 256;
 const MAX_MQTT_TOPIC_PREFIX_BYTES: usize = 64;
 const MAX_CREDENTIAL_BYTES: usize = 256;
-const MAX_YSF_OPTIONS_BYTES: usize = 256;
+/// `YSFGateway` sends `Options` in a 50-byte packet. To a YSF reflector it
+/// sends 36 bytes after the tag and callsign, padding or cutting the string
+/// (`CYSFNetwork::setOptions`, `YSFNetwork.cpp`); to an FCS room it copies the
+/// whole string to offset 12 of a 50-byte heap buffer with no length check
+/// (`CFCSNetwork::writeOptions`, `FCSNetwork.cpp`), so more than 38 bytes
+/// writes past it. 36 bytes is sent in full by both and can't overflow.
+const MAX_YSF_OPTIONS_BYTES: usize = 36;
+/// `DMRGateway` sends a network's `Options` at login from a 300-byte stack
+/// buffer (`CDMRNetwork::writeOptions`, `DMRNetwork.cpp`): 8 bytes of header
+/// (the `RPTO` or `DTCO` tag and the 4-byte ID), then `strcpy` of the string
+/// and its NUL with no length check. 300 - 8 - 1 = 291. `strcpy` counts bytes,
+/// so this is a byte limit: a non-ASCII character takes 2 to 4 of them.
+const MAX_DMR_OPTIONS_BYTES: usize = 291;
 const MAX_DMR_NETWORKS: usize = 16;
 const MAX_REWRITE_RULES: usize = 128;
 /// Maximum elements in a `tg_dyn_rewrite` entry (6 required + up to 36
@@ -273,11 +285,13 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
     if net
         .options
         .as_deref()
-        .is_some_and(|v| v.is_empty() || v.len() > 300 || has_control_chars(v))
+        .is_some_and(|v| v.is_empty() || v.len() > MAX_DMR_OPTIONS_BYTES || has_control_chars(v))
     {
         errors.push(ValidationError::new(
             &p("options"),
-            "must be 1-300 characters without control characters",
+            format!(
+                "must be 1-{MAX_DMR_OPTIONS_BYTES} bytes without control characters (letters with accents and emoji take 2 to 4 bytes each)"
+            ),
         ));
     }
     validate_dmr_rewrites(i, net, errors);
@@ -424,7 +438,9 @@ fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
     }) {
         errors.push(ValidationError::new(
             "ysf.options",
-            "must be at most 256 bytes of DG-IDs separated by semicolons, e.g. 20;21;",
+            format!(
+                "must be at most {MAX_YSF_OPTIONS_BYTES} bytes of DG-IDs separated by semicolons, e.g. 20;21;"
+            ),
         ));
     }
 }
@@ -891,8 +907,8 @@ mod tests {
     fn credential_and_ysf_options_length_caps() {
         let ok = "a".repeat(256);
         let too_long = "a".repeat(257);
-        let ysf_ok = "1;".repeat(128); // 256 bytes
-        let ysf_too_long = format!("{ysf_ok}1"); // 257 bytes
+        let ysf_ok = "1;".repeat(MAX_YSF_OPTIONS_BYTES / 2); // 36 bytes
+        let ysf_too_long = format!("{ysf_ok}1"); // 37 bytes
 
         let mut c = valid();
         c.dmr.networks[0].password = Some(ok.clone());
@@ -923,6 +939,57 @@ mod tests {
                 "mqtt.username",
                 "mqtt.password",
             ]
+        );
+    }
+
+    /// `DMRGateway` copies `options` into a 300-byte buffer after an 8-byte
+    /// header (#136): 291 bytes fit, 292 overflow, and bytes count, not
+    /// characters.
+    #[test]
+    fn dmr_options_cap_is_291_bytes() {
+        let e_acute = "\u{e9}"; // 2 bytes in UTF-8
+        let cases = [
+            ("a".repeat(291), true),
+            ("a".repeat(292), false),
+            // 145 two-byte letters and one ASCII letter: 146 characters, 291 bytes.
+            (format!("{}a", e_acute.repeat(145)), true),
+            // 146 characters, 292 bytes.
+            (e_acute.repeat(146), false),
+            // 291 characters but 582 bytes.
+            (e_acute.repeat(291), false),
+        ];
+        for (options, ok) in cases {
+            let mut c = valid();
+            let bytes = options.len();
+            c.dmr.networks[0].options = Some(options);
+            let errors = validate(&c);
+            if ok {
+                assert_eq!(errors, Vec::new(), "{bytes} bytes");
+            } else {
+                assert_eq!(errors.len(), 1, "{bytes} bytes: {errors:?}");
+                assert_eq!(errors[0].path, "dmr.networks[0].options");
+                assert!(errors[0].message.contains("1-291 bytes"), "{errors:?}");
+            }
+        }
+    }
+
+    /// The hint for too-long options names the limit and says what to do.
+    #[test]
+    fn dmr_options_hint_names_the_limit() {
+        let text = format!(
+            "{}\n[[dmr.networks]]\nname = \"X\"\naddress = \"x.example\"\noptions = \"{}\"\n",
+            include_str!("../../../examples/ferrospot.toml"),
+            "a".repeat(292)
+        );
+        let err = crate::load_toml(&text).unwrap_err();
+        let all = err.diagnostics(&text).errors;
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].path, "dmr.networks[0].options");
+        assert_eq!(
+            all[0].hint.as_deref(),
+            Some(
+                "Change `options`: it must be 1-291 bytes without control characters (letters with accents and emoji take 2 to 4 bytes each)."
+            )
         );
     }
 

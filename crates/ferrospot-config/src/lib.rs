@@ -197,6 +197,9 @@ mod tests {
         for limit in [
             "64 ASCII bytes",
             "256 bytes",
+            "291 bytes",
+            "bytes, not characters",
+            "36 bytes",
             "16 networks",
             "128 entries",
             "2 GHz",
