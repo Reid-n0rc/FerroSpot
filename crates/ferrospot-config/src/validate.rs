@@ -449,7 +449,7 @@ fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
         if startup.is_empty() || !is_valid_text(startup) {
             errors.push(ValidationError::new(
                 "ysf.startup",
-                "must be a reflector name or ID without control characters",
+                "must be a YSF reflector name or an FCS room, without control characters",
             ));
         } else if ysf.enabled && has_fcs_prefix(startup) {
             // Checked only when YSF is on: YSFGateway isn't rendered
@@ -1237,7 +1237,7 @@ mod tests {
             ("FC", None),
             (
                 "",
-                Some("must be a reflector name or ID without control characters"),
+                Some("must be a YSF reflector name or an FCS room, without control characters"),
             ),
         ];
         for (startup, want) in cases {
@@ -1273,7 +1273,7 @@ mod tests {
             validate(&c),
             [ValidationError::new(
                 "ysf.startup",
-                "must be a reflector name or ID without control characters"
+                "must be a YSF reflector name or an FCS room, without control characters"
             )]
         );
     }
