@@ -607,6 +607,21 @@ pub fn station_config(paths: &Paths) -> Option<crate::feed::StationConfig> {
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet.
 pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report>, ApplyError> {
+    reconcile_with(paths, services, write_atomic, remove_managed)
+}
+
+/// [`reconcile`] with the file operations passed in, so tests can make a
+/// write fail: the rendered directory is always made writable first.
+fn reconcile_with<W, R>(
+    paths: &Paths,
+    services: &dyn Services,
+    write_fn: W,
+    remove_fn: R,
+) -> Result<Option<Report>, ApplyError>
+where
+    W: FnMut(&Path, &[u8]) -> Result<(), ApplyError>,
+    R: FnMut(&Path) -> Result<(), ApplyError>,
+{
     let text = match std::fs::read_to_string(&paths.config) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -619,19 +634,14 @@ pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report
     let mut report = Report::default();
     let mut rollback = Rollback::default();
 
-    let to_restart = match apply_rendered_with(
-        planned,
-        &mut rollback,
-        &mut report,
-        write_atomic,
-        remove_managed,
-    ) {
-        Ok(set) => set,
-        Err(e) => {
-            rollback.restore();
-            return Err(e);
-        }
-    };
+    let to_restart =
+        match apply_rendered_with(planned, &mut rollback, &mut report, write_fn, remove_fn) {
+            Ok(set) => set,
+            Err(e) => {
+                rollback.restore();
+                return Err(e);
+            }
+        };
 
     restart_services(&to_restart, services, &mut report);
     Ok(Some(report))
