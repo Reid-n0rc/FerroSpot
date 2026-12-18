@@ -1,10 +1,27 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import './tokens.css'
+import './shell.css'
 import './index.css'
+import './tiles/tiles.css'
 import App from './App.tsx'
+import ErrorBoundary from './ErrorBoundary.tsx'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+async function start() {
+  // Public demo (decision 21): fake the API in the browser. `MODE` is a
+  // build-time constant, so normal builds drop this branch and its chunk.
+  if (import.meta.env.MODE === 'demo') {
+    const { installDemo } = await import('./demo/install.ts')
+    installDemo()
+  }
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      {/* Last resort if the shell itself fails; pages have their own (App.tsx). */}
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </StrictMode>,
+  )
+}
+
+void start()

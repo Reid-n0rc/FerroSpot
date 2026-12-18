@@ -1,0 +1,358 @@
+// The lost-contact banner and the shared connection behind it (#111).
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App.tsx'
+import { BACK_TEXT, LOST_TEXT, LOST_TITLE } from './ConnectionBanner.tsx'
+import { GRACE_MS } from './connection.ts'
+import { isReachable, reportContact, subscribeContact } from './contact.ts'
+import { navigate } from './location.ts'
+
+class FakeEventSource {
+  static all: FakeEventSource[] = []
+  readonly listeners = new Map<string, ((ev: Event) => void)[]>()
+  readyState = 0
+  closed = false
+  readonly url: string
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.all.push(this)
+  }
+  addEventListener(type: string, fn: (ev: Event) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn])
+  }
+  close() {
+    this.closed = true
+    this.readyState = 2
+  }
+  emit(type: string, data?: unknown) {
+    if (type === 'open') this.readyState = 1
+    const ev =
+      data === undefined ? new Event(type) : new MessageEvent(type, { data: JSON.stringify(data) })
+    act(() => this.listeners.get(type)?.forEach((fn) => fn(ev)))
+  }
+  /** The network dropped; the browser keeps retrying by itself. */
+  drop() {
+    this.readyState = 0
+    this.emit('error')
+  }
+  /** An error reply: the browser gives up, our own reconnect takes over. */
+  fail() {
+    this.readyState = 2
+    this.emit('error')
+  }
+}
+
+const es = () => {
+  const last = FakeEventSource.all[FakeEventSource.all.length - 1]
+  if (!last) throw new Error('no EventSource')
+  return last
+}
+
+const SNAPSHOT = { connected: true, mode: 'DMR', services: {}, last_heard: [] }
+
+/** What the API does: answer, fail like a dead network, or 502 from a proxy. */
+let health: 'ok' | 'offline' | 'gateway' = 'ok'
+const apiFetch = (path: string): Promise<Response> => {
+  if (health === 'offline') return Promise.reject(new TypeError('Failed to fetch'))
+  if (health === 'gateway') return Promise.resolve(new Response('bad gateway', { status: 502 }))
+  const body =
+    path === '/api/v1/health' ? { status: 'ok', version: '0.1.0' } : { present: true, valid: true }
+  return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
+}
+const fetchMock = vi.fn(apiFetch)
+const healthCalls = () => fetchMock.mock.calls.filter(([p]) => p === '/api/v1/health').length
+
+const banner = () => screen.queryByTestId('connection-banner')
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+beforeEach(() => {
+  FakeEventSource.all = []
+  health = 'ok'
+  fetchMock.mockClear()
+  fetchMock.mockImplementation(apiFetch)
+  vi.stubGlobal('EventSource', FakeEventSource)
+  vi.stubGlobal('fetch', fetchMock)
+  vi.useFakeTimers()
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  window.history.replaceState(null, '', '/')
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('lost-contact banner', () => {
+  it('appears after the grace period with plain words and a next step', async () => {
+    render(<App />)
+    es().emit('open')
+    es().emit('status', SNAPSHOT)
+    es().drop()
+    await advance(GRACE_MS - 1)
+    expect(banner()).toBeNull()
+    await advance(1)
+    const alert = screen.getByRole('alert')
+    expect(alert).toBe(banner())
+    expect(alert).toHaveTextContent(`${LOST_TITLE} ${LOST_TEXT}`)
+    expect(LOST_TEXT).toMatch(/\. Check /)
+    expect(within(alert).getByRole('button', { name: 'Try now' })).toBeInTheDocument()
+    // Right under the status bar, above the page content (docs/ux.md).
+    const header = screen.getByRole('banner')
+    expect(alert.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    const main = screen.getByRole('main')
+    expect(alert.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The status bar's connection pill says the same.
+    expect(screen.getByTestId('sb-connection')).toHaveTextContent('Not live')
+  })
+
+  it('marks the live cards as not live while it shows', async () => {
+    render(<App />)
+    es().emit('status', SNAPSHOT)
+    expect(screen.queryAllByText('Not live: last known values')).toHaveLength(0)
+    es().drop()
+    await advance(GRACE_MS)
+    for (const name of ['Now', 'Activity', 'Radio', 'Networks', 'Services']) {
+      const card = screen.getByRole('region', { name })
+      expect(card).toHaveClass('stale')
+      expect(within(card).getByTestId('not-live')).toHaveTextContent('Not live: last known values')
+    }
+    expect(screen.getByTestId('system')).not.toHaveClass('stale')
+  })
+
+  it('marks nothing as not live before any values arrived', async () => {
+    render(<App />)
+    es().drop()
+    await advance(GRACE_MS)
+    expect(banner()).not.toBeNull()
+    expect(screen.queryAllByText('Not live: last known values')).toHaveLength(0)
+  })
+
+  it('does not flash for a blip shorter than the grace period', async () => {
+    render(<App />)
+    es().emit('open')
+    es().drop()
+    await advance(GRACE_MS - 500)
+    es().emit('open')
+    await advance(GRACE_MS * 2)
+    expect(banner()).toBeNull()
+  })
+
+  it('goes away by itself when the feed is back, and says so to screen readers', async () => {
+    render(<App />)
+    es().emit('open')
+    es().drop()
+    await advance(GRACE_MS)
+    expect(banner()).not.toBeNull()
+    expect(screen.getByTestId('connection-status')).toHaveTextContent('')
+    es().emit('open')
+    expect(banner()).toBeNull()
+    expect(screen.getByTestId('connection-status')).toHaveTextContent(BACK_TEXT)
+    expect(screen.queryAllByText('Not live: last known values')).toHaveLength(0)
+    // Lost again: the old announcement is cleared so the next one is heard.
+    es().drop()
+    await advance(GRACE_MS)
+    expect(screen.getByTestId('connection-status')).toHaveTextContent('')
+  })
+
+  it('reconnects with backoff after the browser gives up, then clears', async () => {
+    render(<App />)
+    es().emit('open')
+    es().fail()
+    await advance(GRACE_MS)
+    expect(banner()).not.toBeNull()
+    expect(FakeEventSource.all.length).toBeGreaterThanOrEqual(2)
+    const before = FakeEventSource.all.length
+    es().fail()
+    await advance(2000)
+    expect(FakeEventSource.all).toHaveLength(before + 1)
+    es().emit('open')
+    expect(banner()).toBeNull()
+  })
+
+  it('Try now reconnects at once', async () => {
+    render(<App />)
+    es().emit('open')
+    es().fail()
+    await advance(GRACE_MS)
+    es().fail()
+    const before = FakeEventSource.all.length
+    fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+    expect(FakeEventSource.all).toHaveLength(before + 1)
+  })
+
+  it('Try now keeps the banner while the hotspot is still down', async () => {
+    render(<App />)
+    es().emit('open')
+    es().fail()
+    await advance(GRACE_MS)
+    fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+    expect(screen.getByTestId('connection-status')).not.toHaveTextContent(BACK_TEXT)
+    expect(banner()).not.toBeNull()
+  })
+
+  it('after Try now, the stream opening clears the banner and announces it once', async () => {
+    render(<App />)
+    es().emit('open')
+    es().fail()
+    await advance(GRACE_MS)
+    const status = screen.getByTestId('connection-status')
+    const seen: string[] = []
+    const observer = new MutationObserver(() => seen.push(status.textContent ?? ''))
+    observer.observe(status, { childList: true, characterData: true, subtree: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+    await advance(GRACE_MS * 2) // still down: the banner stays, nothing announced
+    expect(banner()).not.toBeNull()
+    es().emit('open')
+    await advance(GRACE_MS * 2)
+    observer.disconnect()
+    expect(banner()).toBeNull()
+    expect(status).toHaveTextContent(BACK_TEXT)
+    expect(seen.filter((t) => t === BACK_TEXT)).toHaveLength(1)
+  })
+
+  it('Try now on a page with no API requests keeps the banner until the feed opens', async () => {
+    window.history.replaceState(null, '', '/activity')
+    render(<App />)
+    es().emit('open')
+    es().drop()
+    await advance(GRACE_MS)
+    fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+    await advance(GRACE_MS * 2)
+    expect(banner()).not.toBeNull()
+    expect(screen.getByTestId('connection-status')).not.toHaveTextContent(BACK_TEXT)
+    es().emit('status', SNAPSHOT)
+    expect(banner()).toBeNull()
+    expect(screen.getByTestId('connection-status')).toHaveTextContent(BACK_TEXT)
+  })
+
+  it('shows on every page, including the kiosk view, with one shared stream', async () => {
+    render(<App />)
+    expect(FakeEventSource.all).toHaveLength(1)
+    act(() => navigate('/activity'))
+    act(() => navigate('/simple'))
+    expect(FakeEventSource.all).toHaveLength(1)
+    es().emit('open')
+    es().drop()
+    await advance(GRACE_MS)
+    expect(screen.getByRole('alert')).toHaveTextContent(LOST_TITLE)
+    expect(screen.queryByRole('banner')).toBeNull() // no site header in kiosk view
+  })
+
+  it('closes the shared stream and starts fresh after the app unmounts', async () => {
+    const { unmount } = render(<App />)
+    const first = es()
+    first.emit('open')
+    first.drop()
+    await advance(GRACE_MS)
+    unmount()
+    expect(first.closed).toBe(true)
+    render(<App />)
+    expect(es()).not.toBe(first)
+    expect(banner()).toBeNull()
+    expect(within(screen.getByTestId('feed')).getByText('Connecting')).toBeInTheDocument()
+  })
+})
+
+describe('API contact', () => {
+  it('shows the banner when requests cannot reach the Pi, and probes with backoff', async () => {
+    health = 'offline'
+    render(<App />)
+    es().emit('open')
+    await advance(0)
+    expect(isReachable()).toBe(false)
+    await advance(GRACE_MS)
+    expect(banner()).not.toBeNull()
+    const n = healthCalls()
+    await advance(1000) // first probe after 1 s (GRACE_MS covered it already)
+    await advance(2000)
+    expect(healthCalls()).toBeGreaterThan(n)
+    health = 'ok'
+    await advance(15_000)
+    expect(isReachable()).toBe(true)
+    expect(banner()).toBeNull()
+    const settled = healthCalls()
+    await advance(5_000)
+    expect(healthCalls()).toBe(settled) // probing stopped (30 s refresh not reached)
+  })
+
+  it('treats a gateway error as no contact, other errors as contact', async () => {
+    health = 'gateway'
+    render(<App />)
+    await advance(0)
+    expect(isReachable()).toBe(false)
+    health = 'ok'
+    await advance(1000)
+    expect(isReachable()).toBe(true)
+  })
+
+  it('a live-feed frame counts as contact', async () => {
+    health = 'offline'
+    render(<App />)
+    await advance(0)
+    expect(isReachable()).toBe(false)
+    es().emit('status', SNAPSHOT)
+    expect(isReachable()).toBe(true)
+  })
+
+  it('Try now probes the API at once', async () => {
+    health = 'offline'
+    render(<App />)
+    es().emit('open')
+    await advance(GRACE_MS)
+    await advance(0)
+    const n = healthCalls()
+    health = 'ok'
+    fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+    await advance(0)
+    expect(healthCalls()).toBe(n + 1)
+    expect(banner()).toBeNull()
+  })
+
+  it('stops probing once the app unmounts, even with a probe in flight', async () => {
+    health = 'offline'
+    let release: (() => void) | undefined
+    fetchMock.mockImplementation((path: string) => {
+      if (path !== '/api/v1/health') return Promise.reject(new TypeError('Failed to fetch'))
+      return new Promise((_, reject) => {
+        release = () => reject(new TypeError('Failed to fetch'))
+      })
+    })
+    const { unmount } = render(<App />)
+    await act(async () => release?.()) // first request fails: contact lost
+    await advance(1000) // the first probe is now in flight
+    const n = healthCalls()
+    await advance(GRACE_MS)
+    // Try now while a probe is in flight starts no second one.
+    fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+    await advance(0)
+    expect(healthCalls()).toBe(n)
+    unmount()
+    await act(async () => release?.())
+    await advance(60_000)
+    expect(healthCalls()).toBe(n)
+    // The late failure was still reported; the next mount starts from "reachable".
+    expect(isReachable()).toBe(false)
+    render(<App />)
+    expect(isReachable()).toBe(true)
+  })
+})
+
+describe('contact store', () => {
+  it('notifies only on a change', () => {
+    reportContact(true)
+    const fn = vi.fn()
+    const stop = subscribeContact(fn)
+    reportContact(true)
+    expect(fn).not.toHaveBeenCalled()
+    reportContact(false)
+    reportContact(false)
+    expect(fn).toHaveBeenCalledOnce()
+    reportContact(true)
+    expect(fn).toHaveBeenCalledTimes(2)
+    stop()
+    reportContact(false)
+    expect(fn).toHaveBeenCalledTimes(2)
+    reportContact(true)
+  })
+})

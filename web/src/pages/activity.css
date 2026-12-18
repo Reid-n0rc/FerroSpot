@@ -1,0 +1,237 @@
+/* `/activity` (#39): filters, the windowed call list and its card layout on
+ * narrow screens. Every row has the same height (activity/virtual.ts); long
+ * text is cut with an ellipsis, so nothing wraps or scrolls sideways. */
+
+.activity-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.activity-title h1 {
+  margin-bottom: 0;
+}
+
+.activity-page .page-summary {
+  margin-top: var(--space-1);
+}
+
+.activity-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.activity-filters .field {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.activity-filters .field-call {
+  flex: 2 1 14rem;
+}
+
+.activity-filters .field:has(.chips) {
+  flex: 0 1 auto;
+}
+
+.activity-filters label,
+.activity-filters .field-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.activity-filters input,
+.activity-filters select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--fg);
+  font: inherit;
+}
+
+/* As tall as the inputs beside them, so the row lines up. */
+.activity-filters .chip,
+.activity-clear {
+  min-height: 2.75rem;
+}
+
+.activity-count {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.activity-end {
+  margin-top: var(--space-3);
+}
+
+.activity-calls {
+  container-type: inline-size;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.activity-list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-list li {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.activity-head,
+.arow {
+  display: grid;
+  grid-template-columns: 5rem minmax(8rem, 16rem) 6.5rem minmax(6rem, 1fr) 3.5rem 5.5rem;
+  grid-template-areas: 'time who mode to src dur';
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+}
+
+.activity-head {
+  min-height: 2.25rem;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.activity-head-dur {
+  text-align: right;
+}
+
+.arow {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.arow:hover,
+.activity-list li[data-active] .arow {
+  background: var(--hover);
+}
+
+.arow:focus-visible {
+  outline-offset: -2px;
+}
+
+.arow > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arow-time {
+  grid-area: time;
+  color: var(--muted);
+}
+
+.arow-who {
+  grid-area: who;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.arow-who .badge {
+  flex: none;
+}
+
+.arow-mode {
+  grid-area: mode;
+}
+
+.arow-to {
+  grid-area: to;
+  color: var(--muted);
+}
+
+.arow-src {
+  grid-area: src;
+  color: var(--muted);
+}
+
+.arow-dur {
+  grid-area: dur;
+  justify-self: end;
+}
+
+/* Narrow (phones, a tablet in portrait with the rail): each call is a
+ * two-line card, callsign, mode and duration first. */
+@container (max-width: 40rem) {
+  .activity-head {
+    display: none;
+  }
+
+  .activity-list li {
+    height: 4.25rem;
+  }
+
+  /* Fixed side columns, so the mode tags line up from card to card. */
+  .arow {
+    grid-template-columns: 4.5rem minmax(0, 1fr) 5.5rem 5.5rem;
+    grid-template-areas:
+      'who who mode dur'
+      'time to to src';
+    align-content: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .arow-who {
+    font-size: var(--text-md);
+  }
+
+  /* Fewer fields on a card: the DMR ID is in the detail sheet. */
+  .arow-who .detail {
+    display: none;
+  }
+
+  /* The end state shrinks to its icon; the row's text and the sheet still
+   * say it in words. */
+  .arow .call-note {
+    padding: 0.2rem;
+  }
+
+  .arow-note-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .arow-src {
+    justify-self: end;
+  }
+}

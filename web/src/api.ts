@@ -1,25 +1,120 @@
-// Typed client for the FerroSpot JSON API (`/api/v1`).
+// Typed client for the FerroSpot JSON API (`/api/v1`). Every reply is checked
+// at runtime (decode.ts) before the UI sees it.
+import { isGatewayError, reportContact } from './contact.ts'
+import { decodeConfigStatus, decodeHealth, decodeServices } from './decode.ts'
 
 export interface Health {
   status: string
   version: string
 }
 
+/** One config mistake: where it is and how to fix it (NFR-11). `path` and
+ * `message` are always there; the rest only when known. */
+export interface ConfigDiagnostic {
+  path: string
+  message: string
+  kind?: string
+  /** 1-based. */
+  line?: number
+  /** 1-based, in characters. */
+  column?: number
+  /** The line, secret values masked. Only from `POST /config/validate`. */
+  excerpt?: string
+  /** One sentence on how to fix it. */
+  hint?: string
+}
+
 export interface ConfigStatus {
   present: boolean
   valid: boolean
   error?: string
+  errors?: ConfigDiagnostic[]
+  /** Mistakes left out of `errors` (the server sends at most 20). */
+  more?: number
 }
 
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(path, { signal, headers: { Accept: 'application/json' } })
-  if (!res.ok) {
-    throw new Error(`${path}: HTTP ${res.status}`)
+/** What a managed service is doing, as `RunState` in `supervise.rs`
+ * serialises it (#115). */
+export type RunState =
+  | 'running'
+  | 'starting'
+  | 'waiting_for_config'
+  | 'off'
+  | 'waiting_for_network'
+  | 'restarting'
+  | 'stopping'
+  | 'stopped'
+  | 'unknown'
+
+/** One entry of `GET /api/v1/services` (`Service` in `supervise.rs`). */
+export interface ServiceState {
+  /** s6 service name. */
+  name: string
+  state: RunState
+  /** Seconds since the last up/down change; absent when unknown. */
+  for_secs?: number
+}
+
+/** Body of `GET /api/v1/services` (`Report` in `supervise.rs`). */
+export interface ServicesReply {
+  services: ServiceState[]
+}
+
+/** How long a request may take before it counts as failed. A weak phone link
+ * to the Pi can be slow, but a page should never wait forever. */
+export const REQUEST_TIMEOUT_MS = 10_000
+
+export const TIMEOUT_MESSAGE =
+  'The hotspot did not answer in time. Check it is powered and on the network.'
+export const UNREADABLE_MESSAGE =
+  'The hotspot sent a reply this page could not read. Reload the page; if this keeps happening, update FerroSpot.'
+
+async function getJson<T>(
+  path: string,
+  decode: (v: unknown) => T,
+  signal?: AbortSignal,
+): Promise<T> {
+  const ctrl = new AbortController()
+  const abort = () => ctrl.abort()
+  if (signal?.aborted) abort()
+  signal?.addEventListener('abort', abort, { once: true })
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    abort()
+  }, REQUEST_TIMEOUT_MS)
+  try {
+    const res = await fetch(path, { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+    reportContact(!isGatewayError(res.status))
+    if (!res.ok) {
+      throw new Error(`${path}: HTTP ${res.status}`)
+    }
+    try {
+      return decode(await res.json())
+    } catch (err) {
+      if (ctrl.signal.aborted) throw err
+      console.warn(`${path}: unreadable reply`, err)
+      throw new Error(UNREADABLE_MESSAGE)
+    }
+  } catch (err) {
+    if (timedOut) {
+      reportContact(false)
+      throw new Error(TIMEOUT_MESSAGE)
+    }
+    // No answer at all (not an abort by the caller): the Pi is out of reach.
+    if (err instanceof TypeError && !signal?.aborted) reportContact(false)
+    throw err
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
   }
-  return (await res.json()) as T
 }
 
-export const getHealth = (signal?: AbortSignal) => getJson<Health>('/api/v1/health', signal)
+export const getHealth = (signal?: AbortSignal) =>
+  getJson('/api/v1/health', decodeHealth, signal)
 
 export const getConfigStatus = (signal?: AbortSignal) =>
-  getJson<ConfigStatus>('/api/v1/config/status', signal)
+  getJson('/api/v1/config/status', decodeConfigStatus, signal)
+
+export const getServices = (signal?: AbortSignal) =>
+  getJson('/api/v1/services', decodeServices, signal)

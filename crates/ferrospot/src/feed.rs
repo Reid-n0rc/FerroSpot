@@ -15,6 +15,10 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 
+mod station;
+
+pub use station::{ModeState, ModemInfo, NetworkLink, Radio, StationConfig, YsfGatewayLink};
+
 /// Entries kept in the last-heard list.
 pub const LAST_HEARD_MAX: usize = 50;
 
@@ -78,6 +82,21 @@ pub struct Snapshot {
     /// Reflector `YSFGateway` is linked to, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ysf_link: Option<String>,
+    /// What MMDVM-Host reports about the modem (see `feed/station.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modem: Option<ModemInfo>,
+    /// `DMRGateway` network name → its link (login) state.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub dmr_networks: BTreeMap<String, NetworkLink>,
+    /// `YSFGateway`'s latest link message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ysf_gateway: Option<YsfGatewayLink>,
+    /// Frequencies and duplex, from the applied config.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radio: Option<Radio>,
+    /// MMDVM mode name (`DMR`, `YSF`) → its state; from the applied config.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub modes: BTreeMap<String, ModeState>,
     /// Timestamp of the last message from each service.
     pub services: BTreeMap<String, String>,
     /// Newest first.
@@ -145,6 +164,7 @@ impl Snapshot {
                         && self.mode.as_deref() != Some(mode.as_str())
                     {
                         self.mode = Some(mode);
+                        self.refresh_modes();
                         changed = true;
                     }
                 }
@@ -154,6 +174,9 @@ impl Snapshot {
                         if self.modem_open != Some(open) || self.modem_problem != problem {
                             self.modem_open = Some(open);
                             self.modem_problem = problem;
+                            changed = true;
+                        }
+                        if self.modem_info(body, &ts) {
                             changed = true;
                         }
                     }
@@ -168,21 +191,31 @@ impl Snapshot {
                         changed = true;
                     }
                 }
-                // YSFGateway's link actions (schema.json): linking, relinking,
-                // unlinked, failed. There is no separate "linked" event.
-                "link" if service == "ysf-gateway" => match raw_str_of(body, "action") {
-                    Some("linking" | "relinking") => {
-                        let next = str_of(body, "reflector");
-                        if self.ysf_link != next {
-                            self.ysf_link = next;
-                            changed = true;
-                        }
-                    }
-                    Some("unlinked" | "failed") if self.ysf_link.take().is_some() => {
+                "link" if service == "dmr-gateway" => {
+                    if self.dmr_link(body, &ts) {
                         changed = true;
                     }
-                    _ => {}
-                },
+                }
+                // YSFGateway's link actions (schema.json): linking, relinking,
+                // unlinked, failed. There is no separate "linked" event.
+                "link" if service == "ysf-gateway" => {
+                    if self.ysf_gateway_link(body, &ts) {
+                        changed = true;
+                    }
+                    match raw_str_of(body, "action") {
+                        Some("linking" | "relinking") => {
+                            let next = str_of(body, "reflector");
+                            if self.ysf_link != next {
+                                self.ysf_link = next;
+                                changed = true;
+                            }
+                        }
+                        Some("unlinked" | "failed") if self.ysf_link.take().is_some() => {
+                            changed = true;
+                        }
+                        _ => {}
+                    }
+                }
                 _ => {}
             }
         }
@@ -321,6 +354,11 @@ impl Feed {
 
     pub fn subscribe(&self) -> broadcast::Receiver<()> {
         self.changes.subscribe()
+    }
+
+    /// Set what the snapshot takes from the applied config.
+    pub fn set_config(&self, config: Option<&StationConfig>) {
+        self.update(|s| s.set_config(config));
     }
 
     fn update(&self, f: impl FnOnce(&mut Snapshot) -> bool) {
@@ -864,3 +902,6 @@ mod tests {
         assert_eq!(opts.max_packet_size(), MAX_PACKET_SIZE);
     }
 }
+
+#[cfg(test)]
+pub(crate) mod coverage_tests;

@@ -2,51 +2,52 @@
 //! validation, and the renderers that turn it into the INI files the
 //! G4KLX programs read.
 
+pub mod diagnostic;
+pub mod diff;
 pub mod ini;
 pub mod model;
+pub mod options;
 pub mod render;
 pub mod validate;
 
 use std::borrow::Cow;
 
+pub use diagnostic::{Diagnostic, ParseError};
+pub use diff::{Change, ChangeKind, Changes, diff};
 pub use model::Config;
 pub use validate::{ValidationError, validate};
 
 /// Errors raised while loading a configuration file.
 #[derive(thiserror::Error)]
 pub enum LoadError {
-    #[error("config is not valid TOML: {}", format_parse_error(.0))]
-    Parse(#[from] toml::de::Error),
+    #[error("config is not valid TOML: {0}")]
+    Parse(#[from] ParseError),
     #[error("config failed validation: {}", format_errors(.0))]
     Invalid(Vec<ValidationError>),
 }
 
 impl std::fmt::Debug for LoadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Never delegate to `toml::de::Error`'s Debug/Display, which include
-        // raw TOML source lines that may contain passwords.
+        // `ParseError` keeps no source text and no value from it, unlike
+        // `toml::de::Error`'s Debug/Display, which quote raw source lines.
         match self {
-            Self::Parse(err) => f
-                .debug_tuple("Parse")
-                .field(&format_parse_error(err))
-                .finish(),
+            Self::Parse(err) => f.debug_tuple("Parse").field(&err.to_string()).finish(),
             Self::Invalid(errors) => f.debug_tuple("Invalid").field(errors).finish(),
         }
     }
 }
 
-fn format_parse_error(err: &toml::de::Error) -> String {
-    let message = without_value(err.message());
-    match err.span() {
-        Some(span) => format!("{message} (at bytes {}..{})", span.start, span.end),
-        None => message.into_owned(),
+/// Without the source text the location is unknown; [`load_toml`] resolves it.
+impl From<toml::de::Error> for LoadError {
+    fn from(err: toml::de::Error) -> Self {
+        Self::Parse(err.into())
     }
 }
 
 /// Drop the offending value from serde's "wrong type/value/variant" messages:
 /// `password = 12345` would otherwise be quoted back. The part after the last
 /// ", expected " describes our own types, never the input.
-fn without_value(message: &str) -> Cow<'_, str> {
+pub(crate) fn without_value(message: &str) -> Cow<'_, str> {
     const QUOTES_VALUE: [&str; 4] = [
         "invalid type:",
         "invalid value:",
@@ -63,16 +64,23 @@ fn without_value(message: &str) -> Cow<'_, str> {
 }
 
 fn format_errors(errors: &[ValidationError]) -> String {
-    errors
+    let shown = errors
         .iter()
+        .take(diagnostic::MAX_DIAGNOSTICS)
         .map(ToString::to_string)
         .collect::<Vec<_>>()
-        .join("; ")
+        .join("; ");
+    match errors.len().saturating_sub(diagnostic::MAX_DIAGNOSTICS) {
+        0 => shown,
+        1 => format!("{shown}; and 1 more problem"),
+        more => format!("{shown}; and {more} more problems"),
+    }
 }
 
 /// Parse and validate a TOML configuration document.
 pub fn load_toml(text: &str) -> Result<Config, LoadError> {
-    let config: Config = toml::from_str(text)?;
+    let config: Config =
+        toml::from_str(text).map_err(|e| LoadError::Parse(ParseError::new(&e, text)))?;
     let errors = validate(&config);
     if errors.is_empty() {
         Ok(config)
@@ -189,6 +197,9 @@ mod tests {
         for limit in [
             "64 ASCII bytes",
             "256 bytes",
+            "291 bytes",
+            "bytes, not characters",
+            "36 bytes",
             "16 networks",
             "128 entries",
             "2 GHz",
@@ -209,7 +220,10 @@ mod tests {
             password: Some(mqtt_pw.into()),
             topic_prefix: Some("ferrospot/N0CALL".into()),
         };
+        config.dmr.networks[1].options = Some("TS2=31672;PASS=fixture-options-pass".into());
         let debug = format!("{config:?}");
+        assert!(!debug.contains("fixture-options-pass"));
+        assert!(debug.contains("TS2=31672;PASS=[hidden]"), "{debug}");
         assert!(!debug.contains("fixture-bm-password"));
         assert!(!debug.contains("fixture-tgif-password"));
         assert!(!debug.contains(mqtt_pw));

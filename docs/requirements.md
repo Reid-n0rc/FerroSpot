@@ -24,23 +24,24 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | FR-4 | CC1200 / M17 via m17-gateway. | 4 | ⬜ |
 | FR-5 | **One schema-validated config file** (`/config/ferrospot.toml`) as the only source of truth; JSON Schema served by the API. | 1 | ✅ |
 | FR-6 | **Render every INI file** from that config (MMDVM-Host, DMRGateway, YSFGateway, then P25/NXDN/D-Star/APRS/DAPNET gateways, MMDVM-IQ). | 1–3 | 🟡 MMDVM-Host, DMRGateway, YSFGateway |
-| FR-7 | **Apply config**: validate first, render, then restart only the affected services. | 1 | ✅ API (`PUT /api/v1/config`); UI editor still to come |
+| FR-7 | **Apply config**: validate first, render, then restart only the affected services. | 1 | ✅ API (`PUT /api/v1/config`, preview with `POST /api/v1/config/preview`); UI editor still to come |
 | FR-8 | **Modes**: DMR + YSF first; then D-Star, P25, NXDN, POCSAG, FM; M17 later. | 1–4 | 🟡 DMR/YSF services present |
-| FR-9 | **Dashboard**: last heard, talkgroup/reflector activity, modem state, RSSI/BER, service health, fed from MQTT and pushed to the browser (Server-Sent Events). | 1 | ✅ against the simulator: status (feed, modem, mode, YSF link), per-service last message, last heard with live duration, BER and RSSI/loss; untested on hardware |
+| FR-9 | **Dashboard**: last heard, talkgroup/reflector activity, modem state, RSSI/BER, service health, fed from MQTT and pushed to the browser (Server-Sent Events). | 1 | ✅ against the simulator: status (feed, modem, mode, YSF link), per-service last message, last heard with live duration, BER and RSSI/loss; the snapshot also carries firmware, modem connection/port, overflows, per-mode state, DMR network login state and RX/TX frequency (#37, shown by #38); untested on hardware |
 | FR-10 | **Host-file updater**: scheduled fetch of DMR IDs and talkgroup lists directly from each upstream, and of reflector lists (YSF/FCS/P25/NXDN/D-Star/M17) from DVRef's anonymous API (decision 12: station callsign + contact headers, at most every 6 h, snapshot bundled in the image); URLs in config and overridable; checksum/size sanity checks; atomic swap; per-gateway files rendered locally from canonical JSON. | 2 | ⬜ |
 | FR-11 | **Calibration and firmware**: MMDVMCal; `stm32flash` for hats behind an opt-in maintenance mode. | 2 | ⬜ |
 | FR-12 | **Backup and restore** of config and state as one file (replaces cloud sync). | 2 | ⬜ |
-| FR-13 | **Authentication** for the dashboard and API; no default open admin. | 2 | ⬜ |
+| FR-13 | **Authentication** for the dashboard and API; no default open admin. Sessions for people, scoped API keys for machines and hubs (decision 33, `docs/auth.md`). | 2 | ⬜ (admin login in v0.1, #10) |
 | FR-14 | **Host prep docs/scripts** per platform: Pi UART + Bluetooth, I2S slave overlay and SPI for SX1255, udev rules for stable device names. | 1, 3 | 🟡 Pi UART draft ([host-prep](host-prep.md)) |
 | FR-15 | **Multi-channel** via MMDVM-Multi; **displays** (Nextion serial, OLED I2C). | 4 | ⬜ |
 | FR-16 | **External MQTT broker** option (opt-in) with credentials and topic prefix. | 1 | ✅ config + service wiring |
 | FR-17 | **Simulator and captures**: simulate MQTT, the MMDVM serial modem and audio; real-hardware captures double as test fixtures. | 1 | 🟡 MQTT synthesis, replay, schema checks and the fake modem done; serial captures, RF calls and audio to do |
+| FR-18 | **Runs anywhere, one pane for many radios** (decision 32, `docs/fleet.md`): complete on an SBC with a radio HAT and needing nothing else; the same image on a VM, Docker host or Kubernetes; any instance can enroll other instances as nodes and show and configure them in one UI (fleet overview when there are several radios, each radio's own pages when you click in, today's UI when there is one). Nodes stay on the air without the hub. | 4 | ⬜ (today's UI and API keep a radio context, see fleet.md) |
 
 ## Non-functional requirements
 
 | ID | Requirement |
 |---|---|
-| NFR-1 | **Light on SBCs**: low, predictable memory; no Node.js at runtime (UI is static files embedded in the Rust binary). |
+| NFR-1 | **Light on SBCs**: runs smoothly on the floor board, the less capable of the Raspberry Pi 3B+ and the Pi Zero 2 W, which is the Zero 2 W (512 MB RAM shared with the OS, four Cortex-A53 cores at 1 GHz, SD card). Memory, CPU, image size, web bundle size and SD-card writes stay low and predictable, within budgets the `Resources` workflow checks (decision 22, [`resource-budgets.toml`](resource-budgets.toml)): whole container ≤ 128 MiB steady and ≤ 192 MiB peak under load (32 SSE clients, a config apply with restarts, a 128 KiB PUT); `ferrospot` RSS ≤ 40 MiB; ≤ 1 MiB written to `/data` and `/config` per 10 minutes; compressed image per architecture and gzipped web bundle at most 10% over [the baseline](resource-baseline.toml); idle CPU ≤ 1% of one GitHub `ubuntu-24.04-arm` core, a provisional proxy for 5% of a Zero 2 W core until #7 measures one. All numbers are measured in CI, untested on a Pi (NFR-10). The Pi runs headless: no display, keyboard or browser on it, so its budgets cover the server side only, and the image carries no display, GUI, font or sound stack and no service that needs a terminal (exceptions only in [`container/headless-allowlist.txt`](../container/headless-allowlist.txt)). No Node.js at runtime (UI is static files embedded in the Rust binary). |
 | NFR-2 | **Rootless**: runs under rootless Podman/Docker and as a non-root user in the image. No `--privileged`; anything needing more (stm32flash, real-time scheduling for the IQ path) is an explicit opt-in mode. |
 | NFR-3 | **No vendor proxy, no phone-home**: every external source is fetched from its upstream, with the URL in config. No account required. Reflector data: DVRef's anonymous tier, fetched by each hotspot (decision 12). |
 | NFR-4 | **Secrets** never appear in git, rendered INI files, logs or exports. INI values reject control characters (no key injection). |
@@ -50,6 +51,9 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | NFR-8 | **Timing**: the IQ path must not be CPU-throttled; benchmark on the target board before claiming support. |
 | NFR-9 | **Networking**: `--network host` by default (many gateway UDP ports); API and embedded broker listen on loopback by default. |
 | NFR-10 | **Hardware honesty**: anything not tested on real hardware is labelled "untested". |
+| NFR-11 | **Excellent user experience** for hams who are not software specialists: the Pi is headless and used from another device on the network, so every route loads quickly and updates smoothly on a low-end phone, the API and live feed answer promptly from the floor board (NFR-1), everything from first start to logs and recovery can be done from that device without a screen or keyboard on the Pi, messages are in plain language and say what to do next, applying a config shows progress and the result, there are no dead ends, and the UI works with a keyboard, a screen reader and on a phone. Checked in every PR review; a CI gate is planned in #95. |
+| NFR-12 | **Upgrades without manual steps**: updating the image never requires changing container options, compose files or the host. New options are optional and have safe fallbacks. |
+| NFR-13 | **No test coverage gaps**: every changed code path, including error paths, is exercised by a test. Enforced in CI (#72): coverage floors for Rust and the web UI, and a diff-coverage check that every changed coverable line is covered (see [methodology](methodology.md#coverage)), and the PR's path → test table is checked in review; paths testable only in a container or on hardware are listed in the PR with the reason. |
 
 ## Out of scope (for now)
 

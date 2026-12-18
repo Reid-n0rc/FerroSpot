@@ -24,6 +24,14 @@ COPY --from=xx / /
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang lld \
  && rm -rf /var/lib/apt/lists/*
+# cargo-auditable writes the crate list into each binary (a linker section that
+# survives `strip`), so the image scan can see the Rust dependencies. Built for
+# the build host, before TARGETPLATFORM, so all platforms share the layer.
+# Pinned version; --locked uses its own Cargo.lock, and cargo checks every
+# downloaded crate against the crates.io index checksum.
+ARG CARGO_AUDITABLE_VERSION=0.7.8
+RUN cargo install --locked --version "${CARGO_AUDITABLE_VERSION}" cargo-auditable \
+ && rm -rf /usr/local/cargo/registry
 ARG TARGETPLATFORM
 RUN xx-apt-get install -y --no-install-recommends gcc libc6-dev
 WORKDIR /src
@@ -32,7 +40,7 @@ COPY crates crates
 COPY examples examples
 COPY --from=web /src/web/dist web/dist
 RUN set -e; \
-    xx-cargo build --release --locked -p ferrospot -p ferrospot-sim; \
+    xx-cargo auditable build --release --locked -p ferrospot -p ferrospot-sim; \
     for b in ferrospot ferrospot-sim; do \
       xx-verify "target/$(xx-cargo --print-target-triple)/release/$b"; \
       install -D -m 0755 "target/$(xx-cargo --print-target-triple)/release/$b" "/out/usr/local/bin/$b"; \

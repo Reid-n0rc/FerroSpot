@@ -71,7 +71,7 @@ These rules apply to every Markdown file, including `README.md`, `AGENTS.md`, an
 - **Serialization & secrets:**
   - Put `#[serde(deny_unknown_fields)]` on every TOML/config struct and enum.
   - Implement `std::fmt::Debug` manually on any struct/enum holding passwords or tokens, printing `"<redacted>"` (and add a unit test asserting secrets never appear in `{:?}`).
-  - Never expose raw `toml::de::Error::to_string()` snippets (which reproduce raw source lines) on status/API responses, nor `err.message()`, which can quote a value of the wrong type. Report the line and column from `err.span()`.
+  - Never expose raw `toml::de::Error::to_string()` snippets (which reproduce raw source lines) on status/API responses, nor `err.message()`, which can quote a value of the wrong type. Report config mistakes through `ferrospot_config::diagnostic` (`LoadError::diagnostics`): line and column, a hint, and only there an excerpt of the line with secret values masked. Responses about the file on disk (`/config/status`) leave the excerpt out.
 - **Config & INI rendering:**
   - Every generated G4KLX INI file must go through `ferrospot_config::ini` (rejecting control characters, invalid sections/keys, and lines approaching G4KLX's 500-byte `fgets` buffer, and quoting values as required by `Conf.cpp`).
   - Keep golden INI fixtures under `crates/ferrospot-config/tests/golden/` in sync (`UPDATE_GOLDEN=1 cargo test`) and review every golden diff line by line.
@@ -133,7 +133,7 @@ Actions are pinned by commit SHA as [`AGENTS.md`](../AGENTS.md) says. *Recommend
 ## Git, PRs & documentation
 
 - **Branches:** Use descriptive prefixes (`feat/...`, `fix/...`, `docs/...`, `chore/...`).
-- **Commits:** Short, imperative subject line scoped to the area (`area: what changed` or `type(scope): what changed`, e.g., `fix(config): cap INI line length below 500 bytes`), with a concise body explaining *why* when non-obvious.
+- **Commits:** Short, imperative subject line scoped to the area (`area: what changed` or `type(scope): what changed`, e.g., `fix(config): cap INI line length below 500 bytes`), with a concise body explaining *why* when non-obvious. When an agent contributes to a commit, include a `Co-authored-by:` trailer as [`AGENTS.md`](../AGENTS.md) says.
 - **Signed commits:** Preferred, not required. Sign commits (GPG or SSH) when your setup supports it, but never block or reject a PR because its commits are unsigned. Agents use the operator's existing signing setup and do not create keys or change signing configuration on their own.
-- **Pull requests:** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md), and label any hardware-untested behaviour `untested`.
+- **Pull requests:** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md) (including agent and model attribution as [`AGENTS.md`](../AGENTS.md) says), and label any hardware-untested behaviour `untested`.
 - **Documentation prose:** Keep `docs/` direct, concise, and factual — state what exists vs. what is *(planned)*, and reference requirement IDs (`FR-N`, `NFR-N`) and decision numbers.

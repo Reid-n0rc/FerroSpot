@@ -695,4 +695,55 @@ mod tests {
         };
         assert!(forever.covers(Duration::MAX));
     }
+
+    /// Arbitrary host input must never trip the buffer arithmetic (tests
+    /// build with overflow checks, so an overflow panics here). The status
+    /// reply's buffer space must stay within each buffer's capacity.
+    #[test]
+    fn arbitrary_frames_keep_the_buffers_consistent() {
+        const KINDS: &[u8] = &[
+            kind::GET_STATUS,
+            kind::SET_CONFIG,
+            kind::SET_MODE,
+            kind::DSTAR_HEADER,
+            kind::DSTAR_DATA,
+            kind::DMR_DATA1,
+            kind::DMR_DATA2,
+            kind::DMR_START,
+            kind::DMR_ABORT,
+            kind::YSF_DATA,
+            kind::P25_LDU,
+            kind::NXDN_DATA,
+            kind::POCSAG_DATA,
+            kind::FM_DATA,
+        ];
+        // Deterministic LCG, so a failure reproduces.
+        let mut state: u32 = 0x5EED;
+        let mut next = move || {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            state.to_be_bytes()[1]
+        };
+        for protocol in [Protocol::V1, Protocol::V2] {
+            let mut d = device(protocol);
+            let mut now = T0;
+            for _ in 0..20_000 {
+                let frame_kind = if next() % 4 == 0 {
+                    next()
+                } else {
+                    KINDS[usize::from(next()) % KINDS.len()]
+                };
+                let len = if frame_kind == kind::SET_CONFIG {
+                    protocol.config_len()
+                } else {
+                    usize::from(next() % 12)
+                };
+                let payload: Vec<u8> = (0..len).map(|_| next()).collect();
+                now += Duration::from_millis(u64::from(next() % 40));
+                ask(&mut d, frame_kind, &payload, now);
+            }
+            for buffer in d.tx.all() {
+                assert!(buffer.queued <= buffer.capacity);
+            }
+        }
+    }
 }
