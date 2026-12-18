@@ -16,9 +16,10 @@ struct Stamp {
 }
 
 impl Stamp {
-    fn of(cert: &str, key: &str) -> Self {
+    fn of(dir: &Path, cert: &str, key: &str) -> Self {
         let meta = |p: &str| {
-            std::fs::metadata(p)
+            let name = ferrospot_config::user_tls_name(p)?;
+            std::fs::metadata(dir.join(name))
                 .ok()
                 .map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()))
         };
@@ -40,7 +41,7 @@ pub struct Watch {
 impl Watch {
     /// Load the files if they changed since the last call. A problem leaves
     /// the certificate already being served in place.
-    pub fn refresh(&mut self, https: &Https, poll: Duration) -> Outcome {
+    pub fn refresh(&mut self, https: &Https, poll: Duration, dir: &Path) -> Outcome {
         let (Some(cert_file), Some(key_file)) = (&https.cert_file, &https.key_file) else {
             // Validation requires both in files mode.
             return Outcome {
@@ -50,7 +51,7 @@ impl Watch {
                 next_renewal: None,
             };
         };
-        let stamp = Stamp::of(cert_file, key_file);
+        let stamp = Stamp::of(dir, cert_file, key_file);
         if self.last.as_ref() == Some(&stamp) {
             return Outcome {
                 cert: None,
@@ -59,8 +60,8 @@ impl Watch {
                 next_renewal: None,
             };
         }
-        let loaded = cert::read_pem(Path::new(cert_file), "certificate").and_then(|c| {
-            cert::read_pem(Path::new(key_file), "key").and_then(|k| cert::from_pem(&c, &k))
+        let loaded = cert::read_user_pem(dir, cert_file, "certificate").and_then(|c| {
+            cert::read_user_pem(dir, key_file, "key").and_then(|k| cert::from_pem(&c, &k))
         });
         // Remember failures too: the same broken files aren't re-read every
         // poll, but fixing them (a new mtime or size) is noticed.

@@ -70,6 +70,8 @@ done
 curl -fsS --cacert "$work/pebble-ca.pem" https://127.0.0.1:14000/dir >/dev/null
 
 export FSP_PEBBLE_DIRECTORY=https://127.0.0.1:14000/dir
+# Pebble runs on loopback, which directory_url refuses without this opt-in.
+export FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1
 export FSP_PEBBLE_CA="$work/pebble-ca.pem"
 export FSP_PEBBLE_HTTP_PORT=5002
 export FSP_TEST_DNS=127.0.0.1:5300

@@ -57,8 +57,8 @@ enabled = true
 # port = 8443
 # redirect_http = false
 # extra_names = ["hotspot.lan"] # more names for the self-signed certificate
-# cert_file = "/config/tls/cert.pem"   # mode = "files"
-# key_file = "/config/tls/key.pem"
+# cert_file = "cert.pem"        # mode = "files": a file in /config/tls
+# key_file = "key.pem"         # (./config/tls on the host)
 # [web.https.acme]              # mode = "acme" (Let's Encrypt)
 # domains = ["hotspot.example.org"]
 # accept_terms = true

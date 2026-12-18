@@ -150,8 +150,8 @@ mod tests {
                 ("FSP_HTTPS_MODE", " Files "),
                 ("FSP_HTTPS_PORT", "9443"),
                 ("FSP_HTTPS_REDIRECT_HTTP", "yes"),
-                ("FSP_HTTPS_CERT_FILE", "/config/c.pem"),
-                ("FSP_HTTPS_KEY_FILE", "/config/k.pem"),
+                ("FSP_HTTPS_CERT_FILE", "/config/tls/c.pem"),
+                ("FSP_HTTPS_KEY_FILE", "k.pem"),
             ]),
         );
         assert_eq!(e.errors, []);
@@ -159,8 +159,8 @@ mod tests {
         assert_eq!(e.https.mode, HttpsMode::Files);
         assert_eq!(e.https.port, 9443);
         assert!(e.https.redirect_http);
-        assert_eq!(e.https.cert_file.as_deref(), Some("/config/c.pem"));
-        assert_eq!(e.https.key_file.as_deref(), Some("/config/k.pem"));
+        assert_eq!(e.https.cert_file.as_deref(), Some("/config/tls/c.pem"));
+        assert_eq!(e.https.key_file.as_deref(), Some("k.pem"));
     }
 
     #[test]

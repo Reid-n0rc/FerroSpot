@@ -36,20 +36,29 @@ impl std::fmt::Debug for Client {
 }
 
 impl Client {
-    /// Trust the CA certificates in `ca_file` (PEM bundle).
+    /// Trust the CA certificates in `ca_file` (PEM bundle), a file
+    /// FerroSpot chose (the system bundle).
     pub fn new(ca_file: &Path) -> Result<Self, Problem> {
         let pem = read_pem(ca_file, "CA")?;
-        let mut roots = RootCertStore::empty();
-        let certs = CertificateDer::pem_slice_iter(&pem).filter_map(Result::ok);
-        let (added, _) = roots.add_parsable_certificates(certs);
-        if added == 0 {
-            return Err(Problem::new(
+        Self::from_pem(&pem, || {
+            Problem::new(
                 format!(
                     "The CA file {} contains no usable certificate.",
                     ca_file.display()
                 ),
                 "Choose a PEM file with the CA certificate(s) that sign the ACME server.",
-            ));
+            )
+        })
+    }
+
+    /// Trust the CA certificates in `pem`; `none_usable` explains a bundle
+    /// without any.
+    pub fn from_pem(pem: &[u8], none_usable: impl FnOnce() -> Problem) -> Result<Self, Problem> {
+        let mut roots = RootCertStore::empty();
+        let certs = CertificateDer::pem_slice_iter(pem).filter_map(Result::ok);
+        let (added, _) = roots.add_parsable_certificates(certs);
+        if added == 0 {
+            return Err(none_usable());
         }
         let config = ClientConfig::builder_with_provider(Arc::new(super::crypto()))
             .with_safe_default_protocol_versions()

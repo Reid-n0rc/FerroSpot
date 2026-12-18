@@ -144,10 +144,49 @@ const MAX_URL_BYTES: usize = 2048;
 const MAX_EMAIL_BYTES: usize = 254;
 const MAX_PROPAGATION_SECS: u32 = 600;
 
+/// Where certificate, key and CA files for HTTPS must be (inside the
+/// container). Fixed, not configurable: the settings API has no login yet
+/// (#10), so it must not be able to make FerroSpot read other files.
+pub const USER_TLS_DIR: &str = "/config/tls";
+
+/// Environment variable that lets `web.https.acme.directory_url` name a
+/// loopback, private or link-local address (a private ACME server on the
+/// LAN, or Pebble in tests). Only the operator can set it, not the API.
+pub const ALLOW_PRIVATE_DIRECTORY_ENV: &str = "FSP_ACME_ALLOW_PRIVATE_DIRECTORY";
+
+/// The file name inside [`USER_TLS_DIR`] that a configured path refers to:
+/// a relative name (`cert.pem`, `site/cert.pem`) or an absolute path under
+/// the directory (`/config/tls/cert.pem`). `None` for anything else,
+/// including `..`, `.` and empty components.
+#[must_use]
+pub fn user_tls_name(path: &str) -> Option<&str> {
+    let name = match path.strip_prefix(USER_TLS_DIR) {
+        Some(rest) => rest.strip_prefix('/')?,
+        None if path.starts_with('/') => return None,
+        None => path,
+    };
+    let ok = !name.is_empty()
+        && path.len() <= MAX_PATH_BYTES
+        && !has_control_chars(name)
+        && !name.contains('\\')
+        && name
+            .split('/')
+            .all(|c| !c.is_empty() && c != "." && c != "..");
+    ok.then_some(name)
+}
+
 /// Validate `[web.https]` on its own (also used for the settings after
 /// environment overrides). Paths start with `web.https`.
 #[must_use]
 pub fn validate_https(https: &Https) -> Vec<ValidationError> {
+    let allow_private = std::env::var(ALLOW_PRIVATE_DIRECTORY_ENV)
+        .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"));
+    validate_https_with(https, allow_private)
+}
+
+/// [`validate_https`], with the private-directory opt-in given explicitly.
+#[must_use]
+pub fn validate_https_with(https: &Https, allow_private_directory: bool) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     if https.port == 0 {
         errors.push(ValidationError::new(
@@ -174,10 +213,9 @@ pub fn validate_https(https: &Https) -> Vec<ValidationError> {
         ("web.https.key_file", &https.key_file),
     ] {
         match value {
-            Some(p) if !is_absolute_path(p) => errors.push(ValidationError::new(
-                path,
-                "must be an absolute path without control characters (at most 4096 bytes)",
-            )),
+            Some(p) if user_tls_name(p).is_none() => {
+                errors.push(ValidationError::new(path, USER_FILE_MESSAGE));
+            }
             None if https.mode == HttpsMode::Files => errors.push(ValidationError::new(
                 path,
                 "is required when mode is \"files\"",
@@ -187,7 +225,7 @@ pub fn validate_https(https: &Https) -> Vec<ValidationError> {
     }
     match (&https.acme, https.mode) {
         (Some(acme), _) => {
-            validate_acme(acme, &mut errors);
+            validate_acme(acme, allow_private_directory, &mut errors);
             if acme.http01_port == 0 {
                 errors.push(ValidationError::new(
                     "web.https.acme.http01_port",
@@ -209,11 +247,70 @@ pub fn validate_https(https: &Https) -> Vec<ValidationError> {
     errors
 }
 
-fn is_absolute_path(p: &str) -> bool {
-    p.starts_with('/') && p.len() <= MAX_PATH_BYTES && !has_control_chars(p)
+const USER_FILE_MESSAGE: &str = "must be a file in /config/tls, e.g. cert.pem or \
+     /config/tls/cert.pem (no .., at most 4096 bytes)";
+
+/// What is wrong with an ACME directory URL, if anything.
+fn directory_url_problem(url: &str, allow_private: bool) -> Option<&'static str> {
+    let rest = url
+        .strip_prefix("https://")
+        .filter(|rest| !rest.is_empty() && !rest.starts_with('/'));
+    let Some(rest) = rest.filter(|_| {
+        url.len() <= MAX_URL_BYTES && !has_control_chars(url) && !url.contains(char::is_whitespace)
+    }) else {
+        return Some("must be an https:// URL (at most 2048 bytes)");
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
+        return Some("must not contain a user name or password");
+    }
+    if !allow_private && is_private_host(authority) {
+        return Some(
+            "must not point at localhost or a private, loopback or link-local address \
+             (the operator can allow that with FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1)",
+        );
+    }
+    None
 }
 
-fn validate_acme(acme: &Acme, errors: &mut Vec<ValidationError>) {
+/// Whether a URL authority's host is a loopback, private, link-local or
+/// unspecified IP address, or `localhost`. Host names are not resolved.
+fn is_private_host(authority: &str) -> bool {
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(""),
+        None => authority.rsplit_once(':').map_or(authority, |(h, _)| h),
+    };
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_suffix('.').unwrap_or(&host);
+    if host == "localhost" || host.ends_with(".localhost") {
+        return true;
+    }
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(v4)) => is_private_v4(v4),
+        Ok(std::net::IpAddr::V6(v6)) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_private_v4(v4);
+            }
+            let first = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (first & 0xfe00) == 0xfc00 // unique local fc00::/7
+                || (first & 0xffc0) == 0xfe80 // link-local fe80::/10
+        }
+        Err(_) => false,
+    }
+}
+
+fn is_private_v4(ip: std::net::Ipv4Addr) -> bool {
+    ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_broadcast()
+        || ip.octets()[0] == 100 && (ip.octets()[1] & 0xc0) == 64 // CGNAT 100.64.0.0/10
+}
+
+fn validate_acme(acme: &Acme, allow_private_directory: bool, errors: &mut Vec<ValidationError>) {
     if acme.domains.is_empty() || acme.domains.len() > MAX_ACME_DOMAINS {
         errors.push(ValidationError::new(
             "web.https.acme.domains",
@@ -256,25 +353,18 @@ fn validate_acme(acme: &Acme, errors: &mut Vec<ValidationError>) {
             ));
         }
     }
-    let url_ok = acme.directory_url.len() <= MAX_URL_BYTES
-        && !has_control_chars(&acme.directory_url)
-        && !acme.directory_url.contains(char::is_whitespace)
-        && acme
-            .directory_url
-            .strip_prefix("https://")
-            .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'));
-    if !url_ok {
+    if let Some(problem) = directory_url_problem(&acme.directory_url, allow_private_directory) {
         errors.push(ValidationError::new(
             "web.https.acme.directory_url",
-            "must be an https:// URL (at most 2048 bytes)",
+            problem,
         ));
     }
     if let Some(ca) = &acme.ca_file
-        && !is_absolute_path(ca)
+        && user_tls_name(ca).is_none()
     {
         errors.push(ValidationError::new(
             "web.https.acme.ca_file",
-            "must be an absolute path without control characters (at most 4096 bytes)",
+            USER_FILE_MESSAGE,
         ));
     }
     if !acme.accept_terms {
@@ -1379,21 +1469,51 @@ mod tests {
             https_paths(&h),
             ["web.https.cert_file", "web.https.key_file"]
         );
-        h.cert_file = Some("cert.pem".into());
+        h.cert_file = Some("/etc/ssl/cert.pem".into());
         h.key_file = Some("/config/tls/key\n.pem".into());
         assert_eq!(
             https_paths(&h),
             ["web.https.cert_file", "web.https.key_file"]
         );
-        h.cert_file = Some(format!("/{}", "a".repeat(4096)));
+        h.cert_file = Some(format!("/config/tls/{}", "a".repeat(4096)));
         h.key_file = Some("/config/tls/key.pem".into());
         assert_eq!(https_paths(&h), ["web.https.cert_file"]);
-        h.cert_file = Some("/config/tls/cert.pem".into());
+        h.cert_file = Some("cert.pem".into());
         assert_eq!(https_paths(&h), [] as [String; 0]);
         // Paths without files mode are still checked when present.
         h.mode = HttpsMode::Off;
-        h.cert_file = Some("relative".into());
+        h.cert_file = Some("../secrets/x.pem".into());
         assert_eq!(https_paths(&h), ["web.https.cert_file"]);
+    }
+
+    #[test]
+    fn user_tls_files_stay_in_their_directory() {
+        for ok in [
+            "cert.pem",
+            "site/cert.pem",
+            "/config/tls/cert.pem",
+            "/config/tls/a/b.pem",
+        ] {
+            assert!(user_tls_name(ok).is_some(), "{ok}");
+        }
+        assert_eq!(user_tls_name("/config/tls/cert.pem"), Some("cert.pem"));
+        for bad in [
+            "",
+            "/config/tls",
+            "/config/tls/",
+            "/config/tlsx/cert.pem",
+            "/config/tls/../ferrospot.toml",
+            "../ferrospot.toml",
+            "a/../../b",
+            "./cert.pem",
+            "a//b",
+            "/etc/passwd",
+            "/data/tls/key.pem",
+            "a\\b",
+            "a\nb",
+        ] {
+            assert_eq!(user_tls_name(bad), None, "{bad:?}");
+        }
     }
 
     #[test]
@@ -1495,11 +1615,11 @@ mod tests {
             ["web.https.acme.directory_url"]
         );
         assert_eq!(
-            check(&|a| a.ca_file = Some("ca.pem".into())),
+            check(&|a| a.ca_file = Some("/config/ca.pem".into())),
             ["web.https.acme.ca_file"]
         );
         assert_eq!(
-            check(&|a| a.ca_file = Some("/config/ca.pem".into())),
+            check(&|a| a.ca_file = Some("ca.pem".into())),
             [] as [String; 0]
         );
         for days in [0, 61] {
@@ -1566,6 +1686,87 @@ mod tests {
                 ..Https::default()
             }),
             [] as [String; 0]
+        );
+    }
+}
+
+#[cfg(test)]
+mod directory_url_tests {
+    use super::*;
+    use crate::model::{Acme, AcmeChallenge};
+
+    fn https(url: &str) -> Https {
+        Https {
+            acme: Some(Acme {
+                domains: vec!["hotspot.example.org".into()],
+                contact_email: None,
+                directory_url: url.into(),
+                ca_file: None,
+                accept_terms: true,
+                challenge: AcmeChallenge::Http01,
+                http01_port: 8081,
+                renew_days_before: 30,
+                dns: None,
+            }),
+            ..Https::default()
+        }
+    }
+
+    fn paths(url: &str, allow: bool) -> Vec<String> {
+        validate_https_with(&https(url), allow)
+            .into_iter()
+            .map(|e| e.path)
+            .collect()
+    }
+
+    #[test]
+    fn private_directory_hosts_need_the_operator_opt_in() {
+        for bad in [
+            "https://127.0.0.1:14000/dir",
+            "https://localhost/dir",
+            "https://LOCALHOST./dir",
+            "https://ca.localhost/dir",
+            "https://10.1.2.3/dir",
+            "https://172.16.0.1/dir",
+            "https://192.168.1.1:8443/dir",
+            "https://169.254.169.254/latest",
+            "https://100.64.0.1/dir",
+            "https://0.0.0.0/dir",
+            "https://[::1]/dir",
+            "https://[::]:443/dir",
+            "https://[fd00::1]/dir",
+            "https://[fe80::1]/dir",
+            "https://[::ffff:127.0.0.1]/dir",
+        ] {
+            assert_eq!(paths(bad, false), ["web.https.acme.directory_url"], "{bad}");
+            assert_eq!(paths(bad, true), [] as [String; 0], "{bad} with the opt-in");
+        }
+        for ok in [
+            "https://acme-v02.api.letsencrypt.org/directory",
+            "https://8.8.8.8/dir",
+            "https://[2001:4860::8888]/dir",
+            "https://ca.internal.example:9000/dir",
+        ] {
+            assert_eq!(paths(ok, false), [] as [String; 0], "{ok}");
+        }
+    }
+
+    #[test]
+    fn directory_urls_with_credentials_are_refused() {
+        for bad in ["https://user:pw@acme.example/dir", "https://u@10.0.0.1?x"] {
+            assert_eq!(paths(bad, true), ["web.https.acme.directory_url"], "{bad}");
+        }
+        // An @ after the host is part of the path, not credentials.
+        assert_eq!(paths("https://acme.example/a@b", false), [] as [String; 0]);
+    }
+
+    #[test]
+    fn the_opt_in_is_read_from_the_environment() {
+        // Not set in the test environment (unless the Pebble suite runs).
+        let allowed = std::env::var(ALLOW_PRIVATE_DIRECTORY_ENV).is_ok_and(|v| v.trim() == "1");
+        assert_eq!(
+            validate_https(&https("https://127.0.0.1/dir")).is_empty(),
+            allowed
         );
     }
 }

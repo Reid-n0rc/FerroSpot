@@ -131,7 +131,72 @@ pub fn fingerprint(der: &[u8]) -> String {
         .join(":")
 }
 
-/// Read a PEM file the user pointed at, with plain-language errors.
+/// Read a PEM file the user named in the HTTPS settings (`cert_file`,
+/// `key_file`, `acme.ca_file`), only from inside `dir` (`/config/tls`).
+///
+/// The settings API has no login yet (#10), so the name is untrusted: it
+/// must resolve (symlinks included) to a regular file of at most 1 MB inside
+/// `dir`. Every failure gives the same message, so the status can't tell
+/// anyone whether some path exists; the reason goes to the log only.
+pub fn read_user_pem(dir: &Path, configured: &str, what: &str) -> Result<Vec<u8>, Problem> {
+    read_inside(dir, configured).map_err(|reason| {
+        tracing::warn!(file = configured, %reason, "the HTTPS {what} file can't be used");
+        user_file_problem(what)
+    })
+}
+
+/// The one message for every unusable user file.
+pub fn user_file_problem(what: &str) -> Problem {
+    Problem::new(
+        format!("FerroSpot can't use this {what} file."),
+        format!(
+            "Put it in {dir} (./config/tls on the host) as a PEM file of at most 1 MB that \
+             the container's user (uid 1000) can read, and give its name in the HTTPS \
+             settings. The log says what is wrong.",
+            dir = ferrospot_config::USER_TLS_DIR
+        ),
+    )
+}
+
+fn read_inside(dir: &Path, configured: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
+    let name = ferrospot_config::user_tls_name(configured)
+        .ok_or_else(|| format!("not a file name inside {}", dir.display()))?;
+    let base = dir
+        .canonicalize()
+        .map_err(|e| format!("folder {}: {}", dir.display(), e.kind()))?;
+    let full = base
+        .join(name)
+        .canonicalize()
+        .map_err(|e| e.kind().to_string())?;
+    if !full.starts_with(&base) {
+        return Err(format!("resolves outside {}", dir.display()));
+    }
+    let check = |meta: &std::fs::Metadata| {
+        if !meta.is_file() {
+            Err("not a regular file".to_owned())
+        } else if meta.len() > MAX_PEM_BYTES {
+            Err("larger than 1 MB".to_owned())
+        } else {
+            Ok(())
+        }
+    };
+    // Checked before opening, so a FIFO or device is never opened.
+    check(&std::fs::metadata(&full).map_err(|e| e.kind().to_string())?)?;
+    let file = std::fs::File::open(&full).map_err(|e| e.kind().to_string())?;
+    check(&file.metadata().map_err(|e| e.kind().to_string())?)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_PEM_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.kind().to_string())?; // coverage: ignore needs the disk to fail mid-read
+    if bytes.len() as u64 > MAX_PEM_BYTES {
+        return Err("larger than 1 MB".to_owned()); // coverage: ignore only if the file grows between the checks and the read
+    }
+    Ok(bytes)
+}
+
+/// Read a PEM file FerroSpot itself chose (the system CA bundle), with
+/// plain-language errors.
 pub fn read_pem(path: &Path, what: &str) -> Result<Vec<u8>, Problem> {
     let shown = path.display();
     let meta = std::fs::metadata(path).map_err(|e| read_problem(what, path, &e))?;
@@ -334,6 +399,64 @@ pub(crate) mod tests {
                 .contains("can't be read")
         );
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn user_files_are_read_only_from_their_folder() {
+        use std::os::unix::fs::symlink;
+        let root = temp_dir("user");
+        let dir = root.join("tls");
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("cert.pem"), "pem").unwrap();
+        std::fs::write(dir.join("sub/c.pem"), "sub").unwrap();
+        std::fs::write(root.join("secret.toml"), "password = 1").unwrap();
+        symlink(dir.join("cert.pem"), dir.join("inside-link.pem")).unwrap();
+        symlink(root.join("secret.toml"), dir.join("escape.pem")).unwrap();
+        symlink("/etc/hosts", dir.join("abs-escape.pem")).unwrap();
+        std::fs::write(dir.join("big.pem"), vec![b'a'; 1024 * 1024 + 1]).unwrap();
+        let fifo = dir.join("fifo.pem");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let unreadable = dir.join("unreadable.pem");
+        std::fs::write(&unreadable, "pem").unwrap();
+        std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+        let read = |name: &str| read_user_pem(&dir, name, "certificate");
+        assert_eq!(read("cert.pem").unwrap(), b"pem");
+        assert_eq!(read("/config/tls/sub/c.pem").unwrap(), b"sub");
+        assert_eq!(read("inside-link.pem").unwrap(), b"pem");
+        let generic = user_file_problem("certificate");
+        for bad in [
+            "../secret.toml",
+            "sub/../../secret.toml",
+            "/etc/hosts",
+            "/config/tls/../secret.toml",
+            "escape.pem",
+            "abs-escape.pem",
+            "sub",
+            "fifo.pem",
+            "big.pem",
+            "missing.pem",
+        ] {
+            assert_eq!(read(bad).unwrap_err(), generic, "{bad}");
+        }
+        // Root reads anything; elsewhere the unreadable file fails the same way.
+        if std::fs::read(&unreadable).is_err() {
+            assert_eq!(read("unreadable.pem").unwrap_err(), generic);
+        }
+        // A missing folder too.
+        assert_eq!(
+            read_user_pem(&root.join("nope"), "cert.pem", "certificate").unwrap_err(),
+            generic
+        );
+        assert!(generic.next_step.contains("/config/tls"));
+        assert!(!generic.message.contains("cert.pem"));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

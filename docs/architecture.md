@@ -168,6 +168,7 @@ endpoints, authentication (required before the API may listen beyond loopback).
 | Path | Contents |
 |---|---|
 | `/config` | `ferrospot.toml` (source of truth) |
+| `/config/tls` | The operator's own certificate, key and ACME CA files (`cert_file`, `key_file`, `acme.ca_file`); FerroSpot reads HTTPS files from nowhere else (decision 24, point 5) |
 | `/data` | Rendered INI files, broker secrets, host files, logs, last-heard data |
 | `/data/tls` | HTTPS (`FSP_TLS_DIR`, dir 0700, keys 0600): `self-signed/`, `acme/` (certificate, key, one account key per directory URL), `rfc2136-tsig.key` |
 | `/backup` | Backup exports *(planned)* |

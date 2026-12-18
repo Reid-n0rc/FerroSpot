@@ -339,7 +339,7 @@ function SettingsForm({ s, onSaved }: { s: HttpsStatus; onSaved: () => void }) {
         <>
           <Field
             label="Certificate file"
-            hint="Full path inside the container, e.g. /data/tls/own/fullchain.pem. Checked every 30 s; replace it any time."
+            hint="A file in ./config/tls on the host (/config/tls in the container), e.g. fullchain.pem. Checked every 30 s; replace it any time."
             error={err('cert_file')}
             locked={locked.has('cert_file')}
           >
@@ -347,7 +347,7 @@ function SettingsForm({ s, onSaved }: { s: HttpsStatus; onSaved: () => void }) {
           </Field>
           <Field
             label="Private key file"
-            hint="Full path, e.g. /data/tls/own/privkey.pem. Keep it readable by FerroSpot only."
+            hint="A file in ./config/tls too, e.g. privkey.pem. Keep it readable by FerroSpot only."
             error={err('key_file')}
             locked={locked.has('key_file')}
           >
@@ -487,7 +487,7 @@ function SettingsForm({ s, onSaved }: { s: HttpsStatus; onSaved: () => void }) {
             </Field>
             <Field
               label="CA certificate file (optional)"
-              hint="Only for a private ACME server whose certificate the system doesn't trust."
+              hint="Only for a private ACME server whose certificate the system doesn't trust. A file in ./config/tls, e.g. ca.pem."
               error={err('ca_file')}
             >
               {(p) => <input {...p} spellCheck={false} {...text('ca_file')} />}

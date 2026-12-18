@@ -12,7 +12,10 @@ use std::borrow::Cow;
 
 pub use diagnostic::{Diagnostic, ParseError};
 pub use model::Config;
-pub use validate::{ValidationError, validate, validate_https};
+pub use validate::{
+    ALLOW_PRIVATE_DIRECTORY_ENV, USER_TLS_DIR, ValidationError, user_tls_name, validate,
+    validate_https, validate_https_with,
+};
 
 /// Errors raised while loading a configuration file.
 #[derive(thiserror::Error)]

@@ -71,6 +71,9 @@ pub struct Options {
     pub files_poll: Duration,
     /// Where the hostname and the host's addresses are read (`/proc`).
     pub proc_root: PathBuf,
+    /// Where the user's certificate, key and CA files must be
+    /// ([`ferrospot_config::USER_TLS_DIR`]).
+    pub user_dir: PathBuf,
     /// CA bundle that verifies the ACME server without `ca_file`.
     pub system_ca: PathBuf,
     /// First wait after a failed ACME attempt; doubles up to a day.
@@ -86,6 +89,7 @@ impl Options {
             env: settings::Env::from_process(),
             files_poll: Duration::from_secs(30),
             proc_root: PathBuf::from("/proc"),
+            user_dir: PathBuf::from(ferrospot_config::USER_TLS_DIR),
             system_ca: PathBuf::from(acme::SYSTEM_CA_BUNDLE),
             acme_retry: Duration::from_mins(15),
         }
@@ -324,7 +328,10 @@ impl Run {
                 inner.allow.set_runtime(Vec::new());
                 return Self::publish(inner, status, IDLE_RECHECK);
             }
-            HttpsMode::Files => self.files.refresh(https, inner.opts.files_poll),
+            HttpsMode::Files => {
+                self.files
+                    .refresh(https, inner.opts.files_poll, &inner.opts.user_dir)
+            }
             HttpsMode::SelfSigned => self_signed::refresh(
                 https,
                 &inner.opts.dir,
@@ -403,6 +410,7 @@ impl Run {
         let env = acme::Env {
             dir: &inner.opts.dir,
             system_ca: &inner.opts.system_ca,
+            user_dir: &inner.opts.user_dir,
             challenges: &inner.challenges,
             listen_port: inner.opts.listen.port(),
             retry_base: inner.opts.acme_retry,

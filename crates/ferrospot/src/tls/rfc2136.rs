@@ -84,8 +84,14 @@ impl Server {
         let (msg, mac) = self.message(id, change, name, rtype, rdata, now)?;
         let reply = tokio::time::timeout(TIMEOUT, self.exchange(&msg))
             .await
-            .map_err(|_| unreachable_problem(&self.host, self.port, "no answer in 10 s"))?
-            .map_err(|e| unreachable_problem(&self.host, self.port, &e.to_string()))?;
+            .map_err(|_| {
+                tracing::warn!(host = %self.host, port = self.port, "no DNS answer in 10 s");
+                unreachable_problem(&self.host, self.port)
+            })?
+            .map_err(|e| {
+                tracing::warn!(host = %self.host, port = self.port, error = %e, "DNS exchange failed");
+                unreachable_problem(&self.host, self.port)
+            })?;
         self.check_reply(&reply, id, &mac)
     }
 
@@ -218,14 +224,12 @@ impl Server {
     /// Accept the reply only if it answers our message, says NOERROR and
     /// carries a valid TSIG from the same key.
     fn check_reply(&self, reply: &[u8], id: u16, request_mac: &[u8]) -> Result<(), Problem> {
+        // The same words as "can't reach": the server address comes from the
+        // settings API (no login yet, #10), so the status must not tell an
+        // open port from a closed one.
         let garbled = || {
-            Problem::new(
-                format!(
-                    "The DNS server {} sent a reply FerroSpot can't read.",
-                    self.host
-                ),
-                "Check that the server and port in the DNS settings are the zone's primary DNS server.",
-            )
+            tracing::warn!(host = %self.host, port = self.port, "unreadable DNS reply");
+            unreachable_problem(&self.host, self.port)
         };
         let parsed = parse_reply(reply).ok_or_else(garbled)?;
         if parsed.id != id || !parsed.is_update_response {
@@ -269,11 +273,11 @@ fn bad_name(what: &str) -> Problem {
     )
 }
 
-fn unreachable_problem(host: &str, port: u16, why: &str) -> Problem {
+fn unreachable_problem(host: &str, port: u16) -> Problem {
     Problem::new(
-        format!("FerroSpot can't reach the DNS server {host} on port {port} ({why})."),
-        "Check the server and port in the DNS settings, and that the hotspot can reach it \
-         over TCP.",
+        format!("FerroSpot gets no usable answer from the DNS server {host} on port {port}."),
+        "Check that the server and port in the DNS settings are the zone's primary DNS \
+         server and that the hotspot can reach it over TCP. The log has the details.",
     )
 }
 
@@ -560,9 +564,9 @@ pub(crate) mod tests {
                         r
                     }
                 }),
-                "can't read",
+                "no usable answer",
             ),
-            (Box::new(|_, _| vec![1, 2, 3]), "can't read"),
+            (Box::new(|_, _| vec![1, 2, 3]), "no usable answer"),
         ];
         for (respond, want) in cases {
             let (port, _task) = fake_server(respond, key.clone()).await;
@@ -594,7 +598,8 @@ pub(crate) mod tests {
             .update(Change::Add, "x.example.test", "v")
             .await
             .unwrap_err();
-        assert!(e.message.contains("can't reach"), "{e:?}");
+        assert!(e.message.contains("no usable answer"), "{e:?}");
+        let closed_problem = e;
         // A server that accepts and never answers.
         let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut s = s.clone();
@@ -605,7 +610,9 @@ pub(crate) mod tests {
             .update(Change::Add, "x.example.test", "v")
             .await
             .unwrap_err();
-        assert!(e.message.contains("no answer"), "{e:?}");
+        // Closed, silent and garbled look the same from outside the log.
+        assert_eq!(e, unreachable_problem(&s.host, s.port));
+        assert_eq!(e.next_step, closed_problem.next_step);
         keep.abort();
     }
 

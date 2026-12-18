@@ -45,6 +45,7 @@ fn env<'a>(
     Env {
         dir,
         system_ca: ca,
+        user_dir: dir,
         challenges: ch,
         listen_port: 1,
         retry_base: Duration::from_secs(60),
@@ -267,6 +268,19 @@ async fn failures_keep_the_old_certificate_and_back_off() {
     )
     .await;
     assert!(o.problem.unwrap().message.contains("no usable certificate"));
+    // The same as the user's ca_file (in the user folder): the generic message.
+    let mut user_ca = s.clone();
+    user_ca.ca_file = Some("empty.pem".into());
+    let o = refresh(
+        &user_ca,
+        env(&d, &missing_ca, &ch),
+        &mut State::default(),
+        Some(&info),
+        false,
+        || {},
+    )
+    .await;
+    assert_eq!(o.problem.unwrap(), cert::user_file_problem("CA"));
 
     // A server that isn't there.
     let (ca_pem, _) = self_signed_pem(&["127.0.0.1"]);
@@ -327,6 +341,9 @@ struct Pebble {
     http01_ip: std::net::Ipv4Addr,
 }
 
+/// `ca_file` for Pebble, inside the user TLS folder.
+const PEBBLE_CA: &str = "pebble-ca.pem";
+
 impl Pebble {
     fn from_env() -> Option<Self> {
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
@@ -342,12 +359,18 @@ impl Pebble {
         })
     }
 
+    /// Copy Pebble's CA into the harness's user TLS folder, where
+    /// `ca_file` must be.
+    fn install_ca(&self, h: &crate::tls::tests::Harness) {
+        std::fs::copy(&self.ca, h.dir.join(PEBBLE_CA)).unwrap();
+    }
+
     fn acme(&self, domains: &[&str], challenge: AcmeChallenge) -> AcmeSettings {
         AcmeSettings {
             domains: domains.iter().map(|d| (*d).to_owned()).collect(),
             contact_email: None,
             directory_url: self.directory.clone(),
-            ca_file: Some(self.ca.display().to_string()),
+            ca_file: Some(PEBBLE_CA.into()),
             accept_terms: true,
             challenge,
             http01_port: self.http_port,
@@ -397,6 +420,7 @@ async fn pebble_http01_issues_serves_and_renews_without_dropping_connections() {
     let domain = "http01.example.test";
     pebble.add_a_record(domain).await;
     let h = Harness::new("pebble-http", None);
+    pebble.install_ca(&h);
     // Pebble checks http://<domain>:<httpPort>/.well-known/acme-challenge/
     // on FerroSpot's own challenge listener (http01_port = httpPort).
     let port = free_port();
@@ -507,6 +531,7 @@ async fn pebble_dns01_issues_a_wildcard_through_rfc2136() {
         return;
     };
     let h = Harness::new("pebble-dns", None);
+    pebble.install_ca(&h);
     std::fs::create_dir_all(h.dir.join("tls")).unwrap();
     std::fs::write(h.dir.join("tls").join(DNS_SECRET_FILE), &pebble.tsig_secret).unwrap();
     let port = free_port();
@@ -543,6 +568,7 @@ async fn pebble_wrong_tsig_secret_is_explained() {
         return;
     };
     let h = Harness::new("pebble-badkey", None);
+    pebble.install_ca(&h);
     std::fs::create_dir_all(h.dir.join("tls")).unwrap();
     std::fs::write(
         h.dir.join("tls").join(DNS_SECRET_FILE),
@@ -666,6 +692,7 @@ async fn pebble_failed_http01_check_is_explained() {
     };
     // No DNS record for this name, so Pebble's HTTP check can't succeed.
     let h = Harness::new("pebble-nohttp", None);
+    pebble.install_ca(&h);
     let acme = pebble.acme(&["missing.example.test"], AcmeChallenge::Http01);
     let watch = ChallengeWatch::start(&h.https);
     h.tx.send_replace(Some(https_settings(free_port(), acme)));

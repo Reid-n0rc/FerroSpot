@@ -94,7 +94,8 @@ which come from fixed-size buffers in the G4KLX programs:
 | `web.https.extra_names` | 16 names or addresses |
 | `web.https.acme.domains` | 1 to 10 domain names (a `*.` wildcard needs `dns-01`); with `dns-01`, each inside `acme.dns.zone` |
 | `web.https.acme.directory_url` | `https://` only, 2048 bytes |
-| `web.https.cert_file`, `key_file`, `acme.ca_file` | Absolute paths, 4096 bytes |
+| `web.https.cert_file`, `key_file`, `acme.ca_file` | A file in `/config/tls`: a name such as `cert.pem` (or `site/cert.pem`), or the full path `/config/tls/cert.pem`; no `..`, 4096 bytes |
+| `web.https.acme.directory_url` host | Not `localhost` or a loopback, private, CGNAT, link-local or unspecified IP address, unless `FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1` is set in the container's environment |
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
@@ -113,7 +114,7 @@ are recorded in [decision 24](docs/decisions.md) (Optional HTTPS).
 | Mode | What you get | What you need |
 |---|---|---|
 | Self-signed certificate | Works offline, made and renewed by FerroSpot (397 days, renewed 30 days before expiry) for `localhost`, the host name, `<host>.local`, the station's addresses and any extra names. Browsers warn once: compare the fingerprint shown in the dashboard. | Nothing |
-| My own certificate files | Any certificate and key you have, e.g. from your own CA. Checked every 30 s, so replacing the files is enough. | PEM files the container can read, e.g. under `/data/tls/own/` |
+| My own certificate files | Any certificate and key you have, e.g. from your own CA. Checked every 30 s, so replacing the files is enough. | PEM files in `./config/tls` on the host (`/config/tls` in the container) that uid 1000 can read |
 | Let's Encrypt (ACME) | A certificate every browser trusts, renewed automatically (default 30 days before expiry), with backoff after a failure | A domain name, and either a DNS server that accepts RFC 2136 updates signed with a TSIG key (`dns-01`, recommended), or port 80 on your public address forwarded to the challenge port (`http-01`, see below) |
 
 - **Port:** 8443 by default (`port`), on the same address as `FSP_LISTEN`.
@@ -140,6 +141,22 @@ are recorded in [decision 24](docs/decisions.md) (Optional HTTPS).
 - **Let's Encrypt** is contacted only in ACME mode. The directory URL is a
   setting (`acme.directory_url`), so Let's Encrypt staging or another ACME CA
   works too; `acme.ca_file` trusts a private CA's server certificate.
+- **Restrictions while the API has no login (#10):** anyone who can reach the
+  API can change these settings, so FerroSpot limits what they can make it do.
+  Certificate, key and CA files are read only from `/config/tls` (`./config/tls`
+  on the host): the path must stay inside it after symlinks are followed, and
+  must be a regular file of at most 1 MB. Any problem with such a file shows
+  as one message, "FerroSpot can't use this … file"; the log says what is
+  wrong. The ACME directory URL can't name `localhost` or a loopback, private,
+  CGNAT or link-local IP address. For a private ACME server on your LAN, set
+  `FSP_ACME_ALLOW_PRIVATE_DIRECTORY=1` in the container's environment (the API
+  can't set it). A host name that resolves to a private address is not
+  caught (FerroSpot doesn't resolve names to check them, and DNS answers can
+  change), so the limit is a guard against easy mistakes and probing, not a
+  firewall. The RFC 2136 DNS server is usually on your LAN, so its address
+  isn't limited; FerroSpot only checks that it is a host name or IP address and
+  a non-zero port. Errors from the ACME and DNS servers and connection
+  errors show without the servers' own words: those go to the log only.
 - **DNS-01** (RFC 2136): set the server, zone, TSIG key name and algorithm
   (`hmac-sha256` or `hmac-sha512`) in the form, and paste the TSIG secret
   into its own field. The secret is stored in `/data/tls/rfc2136-tsig.key`

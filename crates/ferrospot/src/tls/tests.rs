@@ -74,6 +74,7 @@ impl Harness {
             env,
             files_poll: Duration::from_millis(50),
             proc_root: crate::tls::self_signed::tests::fake_proc(&dir, "hotspot", "192.0.2.10"),
+            user_dir: dir.clone(),
             system_ca: dir.join("no-system-ca.pem"),
             acme_retry: Duration::from_millis(200),
         };
@@ -129,12 +130,12 @@ impl Drop for Harness {
     }
 }
 
-fn files(h: &Harness, port: u16) -> HttpsSettings {
+fn files(port: u16) -> HttpsSettings {
     HttpsSettings {
         mode: HttpsMode::Files,
         port,
-        cert_file: Some(h.dir.join("cert.pem").display().to_string()),
-        key_file: Some(h.dir.join("key.pem").display().to_string()),
+        cert_file: Some("cert.pem".into()),
+        key_file: Some("/config/tls/key.pem".into()),
         ..HttpsSettings::default()
     }
 }
@@ -172,7 +173,7 @@ async fn own_files_are_served_and_reloaded() {
     let h = Harness::new("files", None);
     let (cert_a, key_a) = self_signed_pem(&["localhost", "hotspot.lan"]);
     write_pair(&h, &cert_a, &key_a);
-    h.tx.send_replace(Some(files(&h, port)));
+    h.tx.send_replace(Some(files(port)));
     let s = h.until("serving", |s| s.state == State::Serving).await;
     assert_eq!(s.port, Some(port));
     let info = s.certificate.unwrap();
@@ -217,10 +218,10 @@ async fn own_files_are_served_and_reloaded() {
 async fn broken_files_are_explained_and_old_pair_keeps_serving() {
     let port = free_port();
     let h = Harness::new("badfiles", None);
-    h.tx.send_replace(Some(files(&h, port)));
+    h.tx.send_replace(Some(files(port)));
     let s = h.until("error", |s| s.state == State::Error).await;
     let e = s.last_error.unwrap();
-    assert!(e.message.contains("doesn't exist"), "{e:?}");
+    assert_eq!(e, cert::user_file_problem("certificate"));
     assert_ne!(e.next_step, "");
     assert!(s.last_error_at.is_some());
     assert!(tokio::net::TcpStream::connect(addr(port)).await.is_err());
@@ -258,7 +259,7 @@ async fn expired_own_certificate_is_flagged() {
     let key = rcgen::KeyPair::generate().unwrap();
     let cert = params.self_signed(&key).unwrap();
     write_pair(&h, &cert.pem(), &key.serialize_pem());
-    h.tx.send_replace(Some(files(&h, port)));
+    h.tx.send_replace(Some(files(port)));
     let s = h.until("serving", |s| s.state == State::Serving).await;
     assert!(s.last_error.unwrap().message.contains("expired"));
     h.https.shutdown().await;
@@ -270,23 +271,23 @@ async fn port_changes_rebind_and_bad_ports_are_explained() {
     let h = Harness::new("ports", None);
     let (cert, key) = self_signed_pem(&["localhost"]);
     write_pair(&h, &cert, &key);
-    h.tx.send_replace(Some(files(&h, port)));
+    h.tx.send_replace(Some(files(port)));
     h.until("serving", |s| s.port == Some(port)).await;
 
     let port2 = free_port();
-    h.tx.send_replace(Some(files(&h, port2)));
+    h.tx.send_replace(Some(files(port2)));
     h.until("moved", |s| s.port == Some(port2)).await;
     assert!(tokio::net::TcpStream::connect(addr(port)).await.is_err());
 
     // A port someone else holds.
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let busy = taken.local_addr().unwrap().port();
-    h.tx.send_replace(Some(files(&h, busy)));
+    h.tx.send_replace(Some(files(busy)));
     let s = h.until("busy", |s| s.state == State::Error).await;
     assert!(s.last_error.unwrap().message.contains("already used"));
 
     // The HTTP port itself.
-    h.tx.send_replace(Some(files(&h, h.http_port)));
+    h.tx.send_replace(Some(files(h.http_port)));
     let s = h
         .until("http port", |s| {
             s.last_error
@@ -325,12 +326,12 @@ async fn redirect_is_opt_in_and_skips_health() {
     let host = format!("127.0.0.1:{}", h.http_port);
 
     // HTTPS on, redirect off (the default): HTTP keeps serving.
-    h.tx.send_replace(Some(files(&h, port)));
+    h.tx.send_replace(Some(files(port)));
     let s = h.until("serving", |s| s.state == State::Serving).await;
     assert!(!s.redirect_http);
     assert_eq!(h.http_get("/hello", &host).await, (StatusCode::OK, None));
 
-    let mut on = files(&h, port);
+    let mut on = files(port);
     on.redirect_http = true;
     h.tx.send_replace(Some(on));
     h.until("redirect", |s| s.redirect_http).await;
@@ -512,6 +513,7 @@ fn files_mode_without_paths_waits() {
             ..HttpsSettings::default()
         },
         Duration::from_secs(1),
+        Path::new("/nonexistent"),
     );
     assert!(o.cert.is_none() && o.problem.is_none());
     assert_eq!(o.next, Duration::from_secs(1));
@@ -569,8 +571,8 @@ fn acme_http01(challenge_port: u16) -> HttpsSettings {
         acme: Some(Acme {
             domains: vec!["hotspot.example.org".into()],
             contact_email: None,
-            // Nothing listens here: the order never starts.
-            directory_url: format!("https://127.0.0.1:{}/dir", free_port()),
+            // Never contacted: the attempt fails on the missing CA bundle.
+            directory_url: "https://acme.invalid/dir".into(),
             ca_file: None,
             accept_terms: true,
             challenge: AcmeChallenge::Http01,
@@ -762,7 +764,7 @@ async fn full_stack(tag: &str) -> (Harness, crate::apply::tests::TempLayout, u16
     let port = free_port();
     let (cert, key) = self_signed_pem(&["localhost", "hotspot.lan"]);
     write_pair(&h, &cert, &key);
-    h.tx.send_replace(Some(files(&h, port)));
+    h.tx.send_replace(Some(files(port)));
     h.until("serving", |s| s.state == State::Serving).await;
     (h, t, port, cert)
 }

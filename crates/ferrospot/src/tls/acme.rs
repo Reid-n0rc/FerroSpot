@@ -89,6 +89,8 @@ impl Challenges {
 pub struct Env<'a> {
     pub dir: &'a Path,
     pub system_ca: &'a Path,
+    /// Where `ca_file` must be (`/config/tls`).
+    pub user_dir: &'a Path,
     pub challenges: &'a Arc<Challenges>,
     /// The dashboard's own (plain HTTP) port: never the challenge port.
     pub listen_port: u16,
@@ -303,8 +305,16 @@ pub fn parse_dns_secret(text: &str) -> Result<Vec<u8>, &'static str> {
 
 /// One full ACME order; returns (certificate chain PEM, key PEM).
 async fn issue(settings: &AcmeSettings, env: Env<'_>) -> Result<(String, String), Problem> {
-    let ca = settings.ca_file.as_deref().map_or(env.system_ca, Path::new);
-    let client = Client::new(ca)?;
+    let client = match settings.ca_file.as_deref() {
+        Some(ca) => {
+            let pem = cert::read_user_pem(env.user_dir, ca, "CA")?;
+            Client::from_pem(&pem, || {
+                tracing::warn!(file = ca, "the ACME CA file has no usable certificate");
+                cert::user_file_problem("CA")
+            })?
+        }
+        None => Client::new(env.system_ca)?,
+    };
     let account = account(settings, env.dir, client).await?;
     let identifiers: Vec<Identifier> = settings
         .domains
@@ -540,12 +550,12 @@ async fn validation_problem(settings: &AcmeSettings, order: &mut instant_acme::O
 // coverage: ignore-end
 
 fn challenge_problem(settings: &AcmeSettings, detail: Option<&str>) -> Problem {
-    let detail = detail
-        .map(short)
-        .map_or(String::new(), |d| format!(" It said: {d}"));
+    if let Some(d) = detail {
+        tracing::warn!(detail = %short(d), "the ACME server's domain check failed");
+    }
     match settings.challenge {
         AcmeChallenge::Http01 => Problem::new(
-            format!("The ACME server couldn't check the domain over HTTP.{detail}"),
+            "The ACME server couldn't check the domain over HTTP.",
             format!(
                 "Forward port 80 on your router to port {} of this station, the challenge \
                  port, which answers ACME checks and nothing else. Never forward the \
@@ -556,14 +566,17 @@ fn challenge_problem(settings: &AcmeSettings, detail: Option<&str>) -> Problem {
             ),
         ),
         AcmeChallenge::Dns01 => Problem::new(
-            format!("The ACME server didn't find the DNS TXT record.{detail}"),
+            "The ACME server didn't find the DNS TXT record.",
             "Check that the zone and DNS server are the ones the domain really uses, and raise \
              the propagation wait if your DNS has secondary servers.",
         ),
     }
 }
 
-/// Plain words for an error from the ACME client.
+/// Plain words for an error from the ACME client. What the server or the
+/// connection said goes to the log only: the directory URL comes from the
+/// settings API, which has no login yet (#10), so the status must not
+/// become a way to probe other servers.
 fn acme_problem(settings: &AcmeSettings, e: &instant_acme::Error) -> Problem {
     let url = &settings.directory_url;
     match e {
@@ -574,35 +587,42 @@ fn acme_problem(settings: &AcmeSettings, e: &instant_acme::Error) -> Problem {
                 .and_then(|t| t.rsplit(':').next())
                 .unwrap_or("");
             let detail = p.detail.as_deref().map_or_else(String::new, short);
+            tracing::warn!(%url, kind, %detail, "the ACME server refused a request");
             match kind {
                 "rateLimited" => Problem::new(
-                    format!("The ACME server's rate limit was reached. It said: {detail}"),
+                    "The ACME server's rate limit was reached.",
                     "Wait: FerroSpot tries again on its own, later each time.",
                 ),
                 "unauthorized" | "incorrectResponse" | "connection" | "dns" | "caa" | "tls" => {
                     challenge_problem(settings, Some(&detail))
                 }
                 "rejectedIdentifier" | "malformed" => Problem::new(
-                    format!("The ACME server refused a domain name. It said: {detail}"),
+                    "The ACME server refused a domain name. The log has its reason.",
                     "Check the domain names in the HTTPS settings.",
                 ),
                 "invalidContact" => Problem::new(
-                    format!("The ACME server refused the contact email. It said: {detail}"),
+                    "The ACME server refused the contact email.",
                     "Correct the email address, or leave it empty.",
                 ),
                 _ => Problem::new(
-                    format!("The ACME server refused the request. It said: {detail}"),
+                    "The ACME server refused the request. The log has its reason.",
                     "Check the HTTPS settings; FerroSpot tries again on its own.",
                 ),
             }
         }
-        instant_acme::Error::Other(inner) => Problem::new(
-            format!("FerroSpot can't reach the ACME server at {url} ({inner})."),
-            "Check the hotspot's internet connection and DNS, and the directory URL. For a \
-             private ACME server, check the CA file.",
-        ),
+        instant_acme::Error::Other(inner) => {
+            tracing::warn!(%url, error = %inner, "can't reach the ACME server");
+            Problem::new(
+                format!("FerroSpot can't reach the ACME server at {url}."),
+                "Check the hotspot's internet connection and DNS, and the directory URL. For a \
+                 private ACME server, check the CA file. The log has the details.",
+            )
+        }
         _ => Problem::new(
-            format!("The ACME request failed ({e})."),
+            {
+                tracing::warn!(%url, error = %e, "ACME request failed");
+                "The ACME request failed. The log has the details."
+            },
             "FerroSpot tries again on its own. If this keeps happening, check the ACME \
              server's status page.",
         ),
