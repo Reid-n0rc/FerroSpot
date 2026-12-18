@@ -137,14 +137,15 @@ describe('live feed', () => {
 
     const rows = within(screen.getByTestId('last-heard')).getAllByRole('row')
     expect(rows).toHaveLength(3) // header + 2 calls
-    expect(rows[1]).toHaveAttribute('data-active', 'true')
-    expect(within(rows[1]).getByText('N0CALL')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('DMR TS2')).toBeInTheDocument()
-    expect(within(rows[1]).getByText(/On air/)).toBeInTheDocument()
-    expect(within(rows[2]).getByText('Net')).toBeInTheDocument()
-    expect(within(rows[2]).getByText('6.9 s')).toBeInTheDocument()
-    expect(within(rows[2]).getByText('Lost')).toBeInTheDocument()
-    expect(within(rows[2]).getByText('0.4 %')).toBeInTheDocument()
+    const [, active, ended] = rows as [HTMLElement, HTMLElement, HTMLElement]
+    expect(active).toHaveAttribute('data-active', 'true')
+    expect(within(active).getByText('N0CALL')).toBeInTheDocument()
+    expect(within(active).getByText('DMR TS2')).toBeInTheDocument()
+    expect(within(active).getByText(/On air/)).toBeInTheDocument()
+    expect(within(ended).getByText('Net')).toBeInTheDocument()
+    expect(within(ended).getByText('6.9 s')).toBeInTheDocument()
+    expect(within(ended).getByText('Lost')).toBeInTheDocument()
+    expect(within(ended).getByText('0.4 %')).toBeInTheDocument()
   })
 
   it('shows a lost stream and an empty last-heard list', () => {

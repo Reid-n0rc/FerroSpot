@@ -5,6 +5,7 @@ import './shell.css'
 import './index.css'
 import './tiles/tiles.css'
 import App from './App.tsx'
+import ErrorBoundary from './ErrorBoundary.tsx'
 
 async function start() {
   // Public demo (decision 21): fake the API in the browser. `MODE` is a
@@ -15,7 +16,10 @@ async function start() {
   }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      {/* Last resort if the shell itself fails; pages have their own (App.tsx). */}
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </StrictMode>,
   )
 }

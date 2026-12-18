@@ -73,6 +73,15 @@ export function feedStatus(feed: Feed): Status {
       detail: 'Reconnecting to the server…',
     }
   }
+  if (feed.unreadable) {
+    return {
+      tone: 'warn',
+      text: 'Unreadable update',
+      detail: feed.snapshot
+        ? 'Showing the last good data. Reload the page; if this keeps happening, update FerroSpot.'
+        : 'Reload the page; if this keeps happening, update FerroSpot.',
+    }
+  }
   if (!feed.snapshot) return { tone: 'pending', text: 'Connecting' }
   if (!feed.snapshot.connected) {
     return {

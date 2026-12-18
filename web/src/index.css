@@ -47,6 +47,11 @@ main {
 
 .status-row dt {
   font-weight: 500;
+  /* Service names come from the network: one line, cut with an ellipsis. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-row dd {
@@ -66,6 +71,16 @@ main {
   font-weight: 600;
   color: var(--pending-fg);
   background: var(--pending-bg);
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Badge text can come off the air (mode, reflector): keep it to one line. */
+.badge-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .badge[data-tone='ok'] {
@@ -169,6 +184,17 @@ main {
 
 .heard .num {
   text-align: right;
+}
+
+/* Callers and targets are sent by remote stations (DMR talker alias, YSF
+ * names): bounded so one long name cannot stretch the table. */
+.heard .callsign,
+.heard .target {
+  display: inline-block;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 
 .heard td .badge {

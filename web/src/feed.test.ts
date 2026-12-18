@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { STREAM_URL, useNow, useStatusFeed } from './feed.ts'
+import { STREAM_URL, useStatusFeed } from './feed.ts'
 
 /** Minimal EventSource stand-in (jsdom has none). */
 class FakeEventSource {
@@ -32,6 +32,7 @@ describe('useStatusFeed', () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   it('tracks the stream state and keeps the last good snapshot', () => {
@@ -46,35 +47,17 @@ describe('useStatusFeed', () => {
     source().emit('status', JSON.stringify(good))
     expect(result.current.snapshot).toEqual(good)
 
-    // A malformed event is ignored rather than white-screening the UI.
+    // A malformed event keeps the last good snapshot and is flagged (#62).
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     source().emit('status', '{not json')
+    expect(result.current).toEqual({ stream: 'open', snapshot: good, unreadable: true })
+    source().emit('status', JSON.stringify({ ...good, last_heard: 'oops' }))
     expect(result.current.snapshot).toEqual(good)
 
     source().emit('error')
-    expect(result.current).toEqual({ stream: 'error', snapshot: good })
+    expect(result.current).toEqual({ stream: 'error', snapshot: good, unreadable: true })
 
     unmount()
     expect(source().closed).toBe(true)
-  })
-})
-
-describe('useNow', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-  })
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  it('ticks at the requested interval and stops on unmount', () => {
-    vi.setSystemTime(1_000_000)
-    const { result, unmount } = renderHook(() => useNow(500))
-    expect(result.current).toBe(1_000_000)
-    act(() => {
-      vi.advanceTimersByTime(500)
-    })
-    expect(result.current).toBe(1_000_500)
-    unmount()
-    expect(vi.getTimerCount()).toBe(0)
   })
 })

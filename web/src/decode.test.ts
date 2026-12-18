@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest'
+import {
+  cleanText,
+  decodeConfigStatus,
+  decodeHealth,
+  decodeSnapshot,
+  DecodeError,
+  MAX_CALLS,
+  MAX_SERVICES,
+  MAX_TEXT,
+} from './decode.ts'
+
+const CALL = {
+  mode: 'DMR',
+  source: 'rf',
+  slot: 2,
+  from: 'N0CALL',
+  from_id: 1234567,
+  to: 'TG 91',
+  started: '2026-12-16T16:40:00.000Z',
+  duration_s: 4.2,
+  ber_pct: 0.1,
+  loss_pct: 0.4,
+  rssi_dbm: -61,
+  state: 'end',
+}
+
+const SNAPSHOT = {
+  connected: true,
+  mode: 'DMR',
+  modem_open: true,
+  modem_problem: 'Firmware is old',
+  ysf_link: 'FCS00290',
+  services: { 'mmdvm-host': '2026-12-16T16:40:00.000Z' },
+  last_heard: [CALL],
+}
+
+describe('decodeSnapshot', () => {
+  it('passes a well-formed snapshot through unchanged', () => {
+    expect(decodeSnapshot(structuredClone(SNAPSHOT))).toEqual(SNAPSHOT)
+  })
+
+  it('leaves out absent and null optional fields and drops unknown ones', () => {
+    const s = decodeSnapshot({
+      connected: false,
+      mode: null,
+      services: {},
+      last_heard: [{ ...CALL, slot: null, duration_s: undefined }],
+      something_new: { nested: true },
+    })
+    expect(s).toEqual({
+      connected: false,
+      services: {},
+      last_heard: [{ ...CALL, slot: undefined, duration_s: undefined }],
+    })
+    expect(Object.keys(s)).toEqual(['connected', 'services', 'last_heard'])
+    expect(Object.keys(s.last_heard[0] ?? {})).not.toContain('slot')
+  })
+
+  it.each([
+    ['not an object', 'nope', 'snapshot: expected an object'],
+    ['an array', [], 'snapshot: expected an object'],
+    ['null', null, 'snapshot: expected an object'],
+    ['connected missing', { ...SNAPSHOT, connected: undefined }, 'snapshot.connected'],
+    ['connected as text', { ...SNAPSHOT, connected: 'yes' }, 'snapshot.connected'],
+    ['mode as a number', { ...SNAPSHOT, mode: 7 }, 'snapshot.mode: expected text'],
+    ['mode as an object', { ...SNAPSHOT, mode: { toString: 'x' } }, 'snapshot.mode'],
+    ['modem_open as text', { ...SNAPSHOT, modem_open: 'true' }, 'snapshot.modem_open'],
+    ['services as a list', { ...SNAPSHOT, services: ['x'] }, 'snapshot.services'],
+    ['a service time as a number', { ...SNAPSHOT, services: { a: 1 } }, 'snapshot.services.a'],
+    ['last_heard not a list', { ...SNAPSHOT, last_heard: {} }, 'snapshot.last_heard'],
+    ['a null call', { ...SNAPSHOT, last_heard: [null] }, 'snapshot.last_heard[0]'],
+    [
+      'duration as text',
+      { ...SNAPSHOT, last_heard: [{ ...CALL, duration_s: '4.2' }] },
+      'snapshot.last_heard[0].duration_s: expected a number',
+    ],
+    [
+      'BER as an object',
+      { ...SNAPSHOT, last_heard: [{ ...CALL, ber_pct: {} }] },
+      'snapshot.last_heard[0].ber_pct',
+    ],
+    [
+      'an infinite RSSI',
+      { ...SNAPSHOT, last_heard: [{ ...CALL, rssi_dbm: Infinity }] },
+      'snapshot.last_heard[0].rssi_dbm',
+    ],
+    [
+      'a caller as an object',
+      { ...SNAPSHOT, last_heard: [{ ...CALL, from: { name: 'x' } }] },
+      'snapshot.last_heard[0].from',
+    ],
+  ])('rejects %s', (_, value, message) => {
+    expect(() => decodeSnapshot(value)).toThrow(DecodeError)
+    expect(() => decodeSnapshot(value)).toThrow(message)
+  })
+
+  it('keeps at most MAX_CALLS calls, newest first', () => {
+    const calls = Array.from({ length: MAX_CALLS + 10 }, (_, i) => ({ ...CALL, from_id: i }))
+    const s = decodeSnapshot({ ...SNAPSHOT, last_heard: calls })
+    expect(s.last_heard).toHaveLength(MAX_CALLS)
+    expect(s.last_heard[0]?.from_id).toBe(0)
+  })
+
+  it('keeps at most MAX_SERVICES services, the known ones always', () => {
+    const services: Record<string, unknown> = {}
+    for (let i = 0; i < 5000; i++) services[`aaa-flood-${i}`] = 't'
+    services['ysf-gateway'] = 'y'
+    services['mmdvm-host'] = 'm'
+    // Past the cap: never read, so a bad value there cannot reject the frame.
+    services['zzz-bad'] = 42
+    const s = decodeSnapshot({ ...SNAPSHOT, services })
+    const keys = Object.keys(s.services)
+    expect(keys).toHaveLength(MAX_SERVICES)
+    expect(keys.slice(0, 2)).toEqual(['mmdvm-host', 'ysf-gateway'])
+    expect(keys[2]).toBe('aaa-flood-0')
+    expect(s.services['mmdvm-host']).toBe('m')
+  })
+
+  it('keeps every service under the cap, in the order sent', () => {
+    const s = decodeSnapshot({ ...SNAPSHOT, services: { b: '1', 'dmr-gateway': '2', a: '3' } })
+    expect(Object.keys(s.services)).toEqual(['dmr-gateway', 'b', 'a'])
+  })
+
+  it('treats prototype names as ordinary keys', () => {
+    const raw = JSON.parse(
+      '{"connected":true,"services":{"__proto__":"t1","constructor":"t2"},"last_heard":[]}',
+    ) as unknown
+    const s = decodeSnapshot(raw)
+    expect(Object.getPrototypeOf(s.services)).toBe(Object.prototype)
+    expect(Object.keys(s.services).sort()).toEqual(['__proto__', 'constructor'])
+    expect(s.services['constructor']).toBe('t2')
+    // Only own keys exist; readers use own-key lookups (format.ts serviceList).
+    expect(Object.hasOwn(decodeSnapshot({ ...SNAPSHOT, services: {} }).services, 'toString')).toBe(
+      false,
+    )
+  })
+
+  it('cleans text from the air: callers, targets, modes and service names', () => {
+    const s = decodeSnapshot({
+      ...SNAPSHOT,
+      mode: 'DMR\u0000',
+      services: { 'evil\u202eservice': 't' },
+      last_heard: [{ ...CALL, from: 'N0\u202eCALL\u2066', to: 'TG\u000a91' }],
+    })
+    expect(s.mode).toBe('DMR')
+    expect(Object.keys(s.services)).toEqual(['evilservice'])
+    expect(s.last_heard[0]?.from).toBe('N0CALL')
+    expect(s.last_heard[0]?.to).toBe('TG 91')
+  })
+})
+
+describe('cleanText', () => {
+  it.each([
+    ['C0 controls', 'a\u0001b\u001fc\u007f', 'abc'],
+    ['C1 controls', 'a\u0085b\u009bc', 'abc'],
+    ['BiDi overrides and embeddings', '\u202aa\u202bb\u202cc\u202dd\u202ee', 'abcde'],
+    ['BiDi isolates', '\u2066a\u2067b\u2068c\u2069', 'abc'],
+    ['marks, zero-width space and BOM', '\u200ea\u200fb\u061cc\u200bd\ufeff\u2060e', 'abcde'],
+    ['line breaks and tabs (one space)', ' line one\r\n\tline two  ', 'line one line two'],
+  ])('removes %s', (_, raw, clean) => {
+    expect(cleanText(raw)).toBe(clean)
+  })
+
+  it('keeps ordinary letters in any script, and joiners some scripts need', () => {
+    expect(cleanText('Ḱ 日本 עברית 👩\u200d💻 क्\u200dष')).toBe('Ḱ 日本 עברית 👩\u200d💻 क्\u200dष')
+  })
+
+  it('cuts long text with an ellipsis, by character not code unit', () => {
+    expect(cleanText('x'.repeat(MAX_TEXT))).toHaveLength(MAX_TEXT)
+    const cut = cleanText('😀'.repeat(MAX_TEXT + 5))
+    expect(Array.from(cut)).toHaveLength(MAX_TEXT)
+    expect(cut.endsWith('…')).toBe(true)
+    expect(cleanText('abcdef', 4)).toBe('abc…')
+  })
+})
+
+describe('REST decoders', () => {
+  it('decodes health', () => {
+    expect(decodeHealth({ status: 'ok', version: '0.1.0', extra: 1 })).toEqual({
+      status: 'ok',
+      version: '0.1.0',
+    })
+    expect(() => decodeHealth({ status: 1, version: '0.1.0' })).toThrow('health.status')
+    expect(() => decodeHealth('ok')).toThrow(DecodeError)
+  })
+
+  it('decodes config status and keeps the error to one short line', () => {
+    expect(decodeConfigStatus({ present: true, valid: true })).toEqual({
+      present: true,
+      valid: true,
+    })
+    const long = `line one\nline two\n${'x'.repeat(400)}`
+    const c = decodeConfigStatus({ present: true, valid: false, error: long })
+    expect(c.error?.startsWith('line one line two x')).toBe(true)
+    expect(c.error).not.toMatch(/\n/)
+    expect(Array.from(c.error ?? '')).toHaveLength(300)
+    expect(() => decodeConfigStatus({ present: 'yes', valid: true })).toThrow(
+      'config status.present',
+    )
+    expect(() => decodeConfigStatus({ present: true, valid: false, error: 5 })).toThrow(
+      'config status.error',
+    )
+  })
+})
+
+describe('the public demo’s data', () => {
+  it('passes the decoders unchanged over a whole loop', async () => {
+    const { PERIOD_S, snapshotAt } = await import('./demo/scenario.ts')
+    for (let s = 0; s < PERIOD_S; s += 5) {
+      const snap = snapshotAt(Date.UTC(2026, 11, 17) + s * 1000)
+      expect(decodeSnapshot(JSON.parse(JSON.stringify(snap)))).toEqual(snap)
+    }
+  })
+})

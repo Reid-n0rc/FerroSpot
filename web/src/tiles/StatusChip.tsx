@@ -16,7 +16,8 @@ function StatusChip({ tone, text, icon, testId }: StatusChipProps) {
   return (
     <span className="badge" data-tone={tone} data-testid={testId}>
       {icon ?? <ToneIcon tone={tone} />}
-      {text}
+      {/* May hold text off the air (mode, reflector): isolated and kept to one line. */}
+      <bdi className="badge-text">{text}</bdi>
     </span>
   )
 }

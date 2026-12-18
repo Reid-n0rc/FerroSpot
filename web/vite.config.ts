@@ -2,10 +2,13 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// Dev server proxies the API to a locally running `ferrospot` binary.
+// Dev server proxies the API to a locally running `ferrospot` binary. It
+// listens on loopback only; run `ferrospot` with
+// FSP_ALLOWED_HOSTS=localhost:5173,127.0.0.1:5173 (README, never `*`).
 export default defineConfig({
   plugins: [react()],
   server: {
+    host: '127.0.0.1',
     proxy: { '/api': 'http://127.0.0.1:8080' },
   },
   test: {

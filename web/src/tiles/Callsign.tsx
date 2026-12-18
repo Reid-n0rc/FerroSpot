@@ -10,9 +10,11 @@ export interface CallsignProps {
 function Callsign({ callsign, id }: CallsignProps) {
   return (
     <>
-      <span className="callsign" translate="no">
+      {/* Sent by the remote station (DMR talker alias): isolated so BiDi
+       * characters cannot reorder the ID next to it; width-bounded in CSS. */}
+      <bdi className="callsign" translate="no">
         {callsign}
-      </span>
+      </bdi>
       {id !== undefined && callsign !== String(id) && <span className="detail"> {id}</span>}
     </>
   )

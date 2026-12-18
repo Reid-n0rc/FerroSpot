@@ -199,9 +199,14 @@ Hardware setup: [`docs/host-prep.md`](docs/host-prep.md), then
 
 ```sh
 cargo test --workspace                           # Rust
-cd web && npm ci && npm run dev                  # UI on :5173, proxies /api to :8080
-cargo run -p ferrospot -- --config examples/ferrospot.toml
+cd web && npm ci && npm run dev                  # UI on 127.0.0.1:5173, proxies /api to :8080
+FSP_ALLOWED_HOSTS=localhost:5173,127.0.0.1:5173 \
+  cargo run -p ferrospot -- --config examples/ferrospot.toml
 ```
+
+The dev server forwards the browser's `Host` header, so `ferrospot` must
+allow the dev server's two names. Never use `FSP_ALLOWED_HOSTS=*`: it turns
+off the DNS-rebinding check.
 
 CI runs on every PR: rustfmt, clippy (`-D warnings`), tests, cargo-deny,
 oxlint, tsc, vitest, npm audit, actionlint, hadolint, shellcheck, gitleaks, and

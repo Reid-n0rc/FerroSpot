@@ -1,4 +1,6 @@
-// Typed client for the FerroSpot JSON API (`/api/v1`).
+// Typed client for the FerroSpot JSON API (`/api/v1`). Every reply is checked
+// at runtime (decode.ts) before the UI sees it.
+import { decodeConfigStatus, decodeHealth } from './decode.ts'
 
 export interface Health {
   status: string
@@ -30,15 +32,52 @@ export interface ConfigStatus {
   more?: number
 }
 
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(path, { signal, headers: { Accept: 'application/json' } })
-  if (!res.ok) {
-    throw new Error(`${path}: HTTP ${res.status}`)
+/** How long a request may take before it counts as failed. A weak phone link
+ * to the Pi can be slow, but a page should never wait forever. */
+export const REQUEST_TIMEOUT_MS = 10_000
+
+export const TIMEOUT_MESSAGE =
+  'The hotspot did not answer in time. Check it is powered and on the network.'
+export const UNREADABLE_MESSAGE =
+  'The hotspot sent a reply this page could not read. Reload the page; if this keeps happening, update FerroSpot.'
+
+async function getJson<T>(
+  path: string,
+  decode: (v: unknown) => T,
+  signal?: AbortSignal,
+): Promise<T> {
+  const ctrl = new AbortController()
+  const abort = () => ctrl.abort()
+  if (signal?.aborted) abort()
+  signal?.addEventListener('abort', abort, { once: true })
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    abort()
+  }, REQUEST_TIMEOUT_MS)
+  try {
+    const res = await fetch(path, { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+    if (!res.ok) {
+      throw new Error(`${path}: HTTP ${res.status}`)
+    }
+    try {
+      return decode(await res.json())
+    } catch (err) {
+      if (ctrl.signal.aborted) throw err
+      console.warn(`${path}: unreadable reply`, err)
+      throw new Error(UNREADABLE_MESSAGE)
+    }
+  } catch (err) {
+    if (timedOut) throw new Error(TIMEOUT_MESSAGE)
+    throw err
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
   }
-  return (await res.json()) as T
 }
 
-export const getHealth = (signal?: AbortSignal) => getJson<Health>('/api/v1/health', signal)
+export const getHealth = (signal?: AbortSignal) =>
+  getJson('/api/v1/health', decodeHealth, signal)
 
 export const getConfigStatus = (signal?: AbortSignal) =>
-  getJson<ConfigStatus>('/api/v1/config/status', signal)
+  getJson('/api/v1/config/status', decodeConfigStatus, signal)
