@@ -1,0 +1,77 @@
+#!/bin/sh
+# Wait until the host names a G4KLX program must resolve at start do
+# resolve, then exec it (#143). YSFGateway with `[FCS Network] Enable=1`
+# looks up fcs999.xreflector.net once at start and exits with status 1 if
+# that fails (CFCSNetwork::open), so on a Pi that boots before Wi-Fi or DNS
+# is up s6 would restart it every second and log only the restarts. Waiting
+# here keeps the service up, says why in the log, and writes the name to
+# <state-file> so the dashboard can show "Waiting for network" (supervise.rs).
+#
+# Only names whose failed lookup stops the program are waited for: every
+# other lookup (YSF reflectors, FCS rooms) only fails that one link.
+# The wait has no deadline on purpose: giving up would exit and bring the
+# restart loop back. Each lookup is capped at LOOKUP_TIMEOUT seconds and the
+# pause between lookups doubles up to MAX_DELAY seconds, so a Pi Zero 2 W
+# that stays offline costs one lookup a minute. A config apply restarts the
+# service (s6-svc -r), which ends the wait.
+#
+# Usage: wait-for-dns <state-file> <program> [args...] <ini>
+# (run-when-configured appends <ini>; it is passed on to the program).
+set -eu
+
+LOOKUP_TIMEOUT=10
+MAX_DELAY=60
+# Repeat the log line about every this many seconds while waiting.
+REMIND_EVERY=300
+
+state=$1
+shift
+for ini; do :; done
+
+# Host names the rendered INI makes the program look up at start, one per
+# line. YSFGateway: the FCS network resolves FCS999 in CFCSNetwork::open.
+needed_hosts() {
+	awk '
+		/^\[/ { fcs = ($0 == "[FCS Network]"); next }
+		fcs && $0 == "Enable=1" { print "fcs999.xreflector.net" }
+	' "$1"
+}
+
+resolves() {
+	timeout "$LOOKUP_TIMEOUT" getent ahosts "$1" >/dev/null 2>&1
+}
+
+pause=""
+stop() {
+	[ -n "$pause" ] && kill "$pause" 2>/dev/null || true
+	rm -f -- "$state"
+	exit 143
+}
+trap stop TERM INT HUP
+
+for host in $(needed_hosts "$ini"); do
+	resolves "$host" && continue
+	echo "$1: waiting for DNS: $host (not resolving yet; retrying)"
+	printf '%s\n' "$host" >"$state"
+	delay=1
+	waited=0
+	since_log=0
+	until resolves "$host"; do
+		# In the background so a TERM from s6 is handled at once.
+		sleep "$delay" &
+		pause=$!
+		wait "$pause" || true
+		pause=""
+		waited=$((waited + delay))
+		since_log=$((since_log + delay))
+		if [ "$since_log" -ge "$REMIND_EVERY" ]; then
+			echo "$1: still waiting for DNS: $host (${waited} s)"
+			since_log=0
+		fi
+		delay=$((delay * 2))
+		[ "$delay" -le "$MAX_DELAY" ] || delay=$MAX_DELAY
+	done
+	echo "$1: DNS ready: $host resolves after ${waited} s"
+done
+rm -f -- "$state"
+exec "$@"

@@ -138,17 +138,19 @@ fn reconcile_write_failure_restarts_nothing() {
     std::fs::write(&t.paths.config, edited).unwrap();
     let dir = &t.paths.rendered_dir;
     let before = std::fs::read(dir.join("YSFGateway.ini")).unwrap();
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o500)).unwrap();
-    // Root ignores directory permissions; nothing to test then.
-    let root = std::fs::write(dir.join("probe"), b"").is_ok();
-    let result = reconcile(&t.paths, &Recorder::default());
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-    if root {
-        return;
-    }
-    match result {
+    // reconcile makes the rendered directory writable for its owner, so a
+    // read-only directory can't make the write fail: inject the failure.
+    let write = |path: &Path, contents: &[u8]| {
+        if path.ends_with("YSFGateway.ini") {
+            return Err(io_err("writing", path, &std::io::Error::other("injected")));
+        }
+        write_atomic(path, contents)
+    };
+    let services = Recorder::default();
+    match reconcile_with(&t.paths, &services, write, remove_managed) {
         Err(ApplyError::Io(msg)) => assert!(msg.contains("YSFGateway.ini"), "{msg}"),
         other => panic!("expected Io, got {other:?}"),
     }
     assert_eq!(std::fs::read(dir.join("YSFGateway.ini")).unwrap(), before);
+    assert!(services.restarted.lock().unwrap().is_empty());
 }

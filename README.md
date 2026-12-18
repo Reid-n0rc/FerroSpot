@@ -90,13 +90,15 @@ No radio needed for UI work or tests. Run the image with the simulator on and th
 null-modem example config:
 
 ```sh
-podman run -d --network host -e FSP_SIMULATOR=1 \
+podman run -d --network host \
+  -e FSP_SIMULATOR=1 \
   -e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml \
   -e FSP_LISTEN=127.0.0.1:8080 ghcr.io/gx1400/ferrospot:main
 ```
 
 `ferrospot-sim` (decision 8, layer 1) then publishes realistic DMR and YSF traffic
-(`FSP_SIM_SEED` picks the pattern, `FSP_SIM_SPEED` speeds it up; call durations scale with it)
+(`FSP_SIM_SEED` picks the pattern, `FSP_SIM_SPEED` speeds it up; call durations scale with it;
+`FSP_SIM_SCENARIO=network-auth-failure` or `modem-fault` adds a fault)
 (calls, modem state, RSSI/BER, YSF reflector link) on the embedded broker, and
 the dashboard's live feed picks it up. The same tool replays and validates captures:
 
@@ -139,6 +141,19 @@ which come from fixed-size buffers in the G4KLX programs:
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
 double quotes in the rendered INI files.
+
+### YSF says "Waiting for network"
+
+YSFGateway looks up `fcs999.xreflector.net` when it starts and stops if it
+can't, so FerroSpot holds it back until DNS answers (#143). Until then the
+Services card shows **Waiting for network** for the YSF gateway and the
+container log shows `YSFGateway: waiting for DNS: fcs999.xreflector.net`,
+then `still waiting` every 5 minutes. It retries on its own, at most once a
+minute, and starts YSFGateway as soon as the name resolves; you don't need
+to restart anything. MMDVM-Host doesn't wait, so DMR and the modem keep
+working. If it never clears, check that the hotspot has internet and a
+working DNS server (`podman exec <container> getent ahosts
+fcs999.xreflector.net`).
 
 ## MQTT
 
@@ -203,7 +218,7 @@ broker that is your job. With `topic_prefix = "P"` (topics are `P/<service>/<top
 | `P/+/response`, `P/mmdvm-host/display-out` | Command replies and display data |
 
 The hotspot's broker username and password are stored in plain text in `ferrospot.toml` and the rendered INI
-files, and the G4KLX programs can't use TLS: give the hotspot its own broker account and keep the broker on a
+files (in memory only), and the G4KLX programs can't use TLS: give the hotspot its own broker account and keep the broker on a
 trusted network. Mosquitto example (`hotspot` = the account in `[mqtt]`, `homeassistant` = a reader):
 
 ```text

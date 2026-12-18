@@ -35,3 +35,11 @@ const getNow = () => {
 export function useNow(): number {
   return useSyncExternalStore(subscribe, getNow)
 }
+
+const getMinute = () => Math.floor(getNow() / 60_000)
+
+/** Whole minutes since the epoch: re-renders once a minute, not every tick
+ * (the heartbeat bar, the Activity page's time range). */
+export function useMinute(): number {
+  return useSyncExternalStore(subscribe, getMinute)
+}

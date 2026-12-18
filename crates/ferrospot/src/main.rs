@@ -29,8 +29,13 @@ struct Args {
     #[arg(long, env = "FSP_CONFIG", default_value = "/config/ferrospot.toml")]
     config: PathBuf,
 
-    /// Directory the services read their rendered INI files from.
-    #[arg(long, env = "FSP_RENDERED_DIR", default_value = "/data/rendered")]
+    /// Directory the services read their rendered INI files from. They hold
+    /// passwords, so it must be on a tmpfs (decision 16).
+    #[arg(
+        long,
+        env = "FSP_RENDERED_DIR",
+        default_value = "/run/ferrospot/rendered"
+    )]
     rendered_dir: PathBuf,
 
     /// Password file of the embedded broker's internal account.
@@ -64,6 +69,10 @@ struct Args {
         value_parser = clap::builder::BoolishValueParser::new()
     )]
     allow_unauthenticated_network: bool,
+    /// Render the files from the config on disk, then exit. The image runs
+    /// this before it starts the services, so each finds its file in place.
+    #[arg(long)]
+    render_only: bool,
 }
 
 /// Exit code for a refused `FSP_LISTEN` (`EX_CONFIG` from sysexits.h). The s6
@@ -102,17 +111,24 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
-    // Before anything is rendered or bound.
-    if let Err(e) = check_listen(args.listen, args.allow_unauthenticated_network) {
-        tracing::error!("{e:#}");
-        std::process::exit(EX_CONFIG);
-    }
     let paths = apply::Paths {
         config: args.config.clone(),
         rendered_dir: args.rendered_dir,
         mqtt_internal_pass: args.mqtt_internal_pass,
         embedded_mqtt_port: args.mqtt_port,
+        require_memory: true,
     };
+    // `--render-only` (the render-config oneshot) runs with the container's
+    // environment too: a refused FSP_LISTEN must not keep the radio services
+    // from getting their files, so it renders before the listen check.
+    if args.render_only {
+        return render_only(&paths);
+    }
+    // Before the server renders anything or binds.
+    if let Err(e) = check_listen(args.listen, args.allow_unauthenticated_network) {
+        tracing::error!("{e:#}");
+        std::process::exit(EX_CONFIG);
+    }
     let s6 = apply::S6::new(args.service_dir);
     let startup_services = s6.clone().with_timeout(apply::S6_SVC_STARTUP_TIMEOUT);
     let services: Arc<dyn apply::Services> = Arc::new(s6);
@@ -130,11 +146,12 @@ async fn main() -> anyhow::Result<()> {
             Ok(Ok(Some(r))) => {
                 tracing::info!(changed = ?r.changed, restarted = ?r.restarted, "reconciled rendered files");
                 for e in &r.restart_errors {
-                    tracing::warn!(error = %e, "restart failed during startup reconcile");
+                    tracing::error!(error = %e, "service not restarted");
                 }
             }
-            Ok(Err(e)) => tracing::warn!(error = %e, "config on disk not applied"),
-            Err(e) => tracing::warn!(error = %e, "startup reconcile task failed"),
+            Ok(Err(e)) => tracing::error!(error = %e, "config on disk not applied"),
+            // Only if the blocking reconcile task panics; apply has no panicking path.
+            Err(e) => tracing::error!(error = %e, "startup reconcile task failed"), // coverage: ignore needs a panicking reconcile
         }
     }
 
@@ -170,6 +187,30 @@ async fn main() -> anyhow::Result<()> {
         .with_graceful_shutdown(signals.wait(shutdown_tx))
         .await
         .context("server error")
+}
+
+/// `--render-only`: clean up after older versions, then render. Nothing has
+/// started yet, so there is nothing to restart.
+fn render_only(paths: &apply::Paths) -> anyhow::Result<()> {
+    apply::remove_legacy_rendered(
+        std::path::Path::new(apply::LEGACY_RENDERED_DIR),
+        &paths.rendered_dir,
+    );
+    match apply::reconcile(paths, &apply::NoServices) {
+        Ok(None) => tracing::info!("no config file yet; nothing to render"),
+        Ok(Some(r)) => tracing::info!(files = ?r.changed, "rendered"),
+        Err(apply::ApplyError::Invalid(errors)) => {
+            for e in &errors {
+                // Only the first line: a multi-line error may quote the
+                // source, which may hold a password.
+                let message = e.message.lines().next().unwrap_or_default();
+                tracing::error!(path = %e.path, message, "invalid config");
+            }
+            anyhow::bail!("the config on disk is invalid");
+        }
+        Err(e) => return Err(e.into()),
+    }
+    Ok(())
 }
 
 /// The SIGINT (Ctrl-C) and SIGTERM (`docker stop`, s6) listeners. Tokio

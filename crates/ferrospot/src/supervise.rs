@@ -46,6 +46,10 @@ const FLAG_READY: u8 = 1 << 3;
 /// gateway's own file doesn't, that mode is switched off in the config.
 const ALWAYS_RENDERED: &str = "MMDVM-Host.ini";
 
+/// Written in a service's directory by `wait-for-dns` while its run script
+/// waits for the host names the program must resolve at start (#143).
+const DNS_WAIT: &str = "dns-wait";
+
 /// One decoded status file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Status {
@@ -102,6 +106,8 @@ pub enum RunState {
     WaitingForConfig,
     /// Up, idling because the config switches it off.
     Off,
+    /// Up, waiting for DNS before it starts the program (#143).
+    WaitingForNetwork,
     /// Down or stopping, and the supervisor is bringing it back.
     Restarting,
     /// Stopping, and not wanted up.
@@ -206,10 +212,17 @@ pub fn read_all(scan_dir: Option<&Path>, rendered_dir: &Path, now_unix: u64) -> 
             let dir = scan_dir.map(|d| d.join(name));
             match dir.as_deref().and_then(read_status) {
                 Some(st) => {
-                    let notifies = dir.is_some_and(|d| d.join("notification-fd").is_file());
+                    let has = |f: &str| dir.as_deref().is_some_and(|d| d.join(f).is_file());
+                    let state =
+                        match classify(&st, has("notification-fd"), configured(rendered_dir, file))
+                        {
+                            // The run script is up, but the program not yet.
+                            RunState::Running if has(DNS_WAIT) => RunState::WaitingForNetwork,
+                            state => state,
+                        };
                     Service {
                         name,
-                        state: classify(&st, notifies, configured(rendered_dir, file)),
+                        state,
                         for_secs: Some(now.saturating_sub(st.stamp)),
                     }
                 }
@@ -398,6 +411,47 @@ mod tests {
         // Readiness reporting service, not yet ready.
         std::fs::write(s.scan.join("dmrgateway/notification-fd"), "3\n").unwrap();
         assert_eq!(s.read()[2].1, RunState::Starting);
+    }
+
+    /// `wait-for-dns` keeps `ysfgateway` up while DNS isn't answering
+    /// (#143): the dashboard says so instead of "Running".
+    #[test]
+    fn a_dns_wait_reads_waiting_for_network() {
+        let s = Scan::new("sv-dns");
+        for svc in ["mmdvm-host", "ysfgateway"] {
+            s.status(svc, &UP);
+        }
+        s.rendered("MMDVM-Host.ini", "");
+        s.rendered("YSFGateway.ini", "");
+        std::fs::write(
+            s.scan.join("ysfgateway").join(DNS_WAIT),
+            "fcs999.xreflector.net\n",
+        )
+        .unwrap();
+        let states: Vec<_> = s.read().into_iter().map(|(n, st, _)| (n, st)).collect();
+        assert_eq!(
+            states[1],
+            ("mmdvm-host", RunState::Running),
+            "local RF not held back"
+        );
+        assert_eq!(states[3], ("ysfgateway", RunState::WaitingForNetwork));
+        assert_eq!(
+            serde_json::to_value(RunState::WaitingForNetwork).unwrap(),
+            "waiting_for_network"
+        );
+
+        // A leftover file never hides the config state: YSF switched off.
+        std::fs::remove_file(s.t.paths.rendered_dir.join("YSFGateway.ini")).unwrap();
+        assert_eq!(s.read()[3].1, RunState::Off);
+        // A restart in progress still reads as restarting.
+        s.status("ysfgateway", &with_flags(DOWN, 0x04));
+        assert_eq!(s.read()[3].1, RunState::Restarting);
+
+        // Wait over: the file is gone and the program runs.
+        s.status("ysfgateway", &UP);
+        s.rendered("YSFGateway.ini", "");
+        std::fs::remove_file(s.scan.join("ysfgateway").join(DNS_WAIT)).unwrap();
+        assert_eq!(s.read()[3].1, RunState::Running);
     }
 
     #[test]
