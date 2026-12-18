@@ -160,7 +160,7 @@ broker that is your job. With `topic_prefix = "P"` (topics are `P/<service>/<top
 | Topic | Content |
 |---|---|
 | `P/+/json` | Calls (callsigns, DMR IDs, talkgroups, reflectors), modem state, RSSI/BER, link state: what Home Assistant and dashboards need |
-| `P/+/log` | Log lines: network host names and addresses, callsigns, errors. No passwords at the pinned commits, but keep it to trusted readers |
+| `P/+/log` | Log lines: network host names and addresses, callsigns, errors. DMRGateway publishes only warnings and errors, because its Info lines include each network's options and any passphrase in them (decision 26). No passwords at the pinned commits, but keep it to trusted readers |
 | `P/+/response`, `P/mmdvm-host/display-out` | Command replies and display data |
 
 The hotspot's broker username and password are stored in plain text in `ferrospot.toml` and the rendered INI

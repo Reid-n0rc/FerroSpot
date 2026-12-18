@@ -114,6 +114,21 @@ its description. YSFGateway sends 36 bytes of options to a YSF reflector and
 copies the whole string into a 50-byte buffer at offset 12 for an FCS room
 (`CFCSNetwork::writeOptions`), so `ysf.options` is at most 36 bytes.
 
+Log levels of the G4KLX programs (#137, NFR-4, decision 26). Each program
+publishes a log line to `<service>/log` when its level (1 Debug, 2 Message,
+3 Info, 4 Warning, 5 Error, 6 Fatal) is at least `[Log] MQTTLevel`, and prints
+it to stdout, which s6 keeps, when it is at least `DisplayLevel`; 0 turns
+either off, and the pinned programs have no log file. FerroSpot renders
+`DisplayLevel=0` for all three. DMRGateway logs each network's whole `Options`
+string at Info, so its `MQTTLevel` is 4: its `log` topic carries warnings and
+errors (login failures, lookup failures, timeouts, socket errors) but not the
+startup parameter dump or "logged in" messages. MMDVM-Host and YSFGateway log
+no secret at any level, so they stay at 1. The only secret-bearing Debug
+output, the packet dumps of DMRGateway and YSFGateway, needs a network's
+`Debug=1`, and FerroSpot renders `Debug=0`. No network, MQTT or XLX password
+is logged at any level. FerroSpot itself reads only `+/json`, so nothing it
+shows depends on the `log` topics; `render.rs` tests pin these levels.
+
 HTTP hardening: every response carries `X-Frame-Options: DENY`,
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a strict
 `Content-Security-Policy` (`default-src 'self'`, `frame-ancestors 'none'`).
