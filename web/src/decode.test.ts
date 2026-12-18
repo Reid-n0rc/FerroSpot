@@ -6,6 +6,7 @@ import {
   decodeSnapshot,
   DecodeError,
   MAX_CALLS,
+  MAX_DIAGNOSTICS,
   MAX_SERVICES,
   MAX_TEXT,
 } from './decode.ts'
@@ -211,5 +212,60 @@ describe('the public demo’s data', () => {
       const snap = snapshotAt(Date.UTC(2026, 11, 17) + s * 1000)
       expect(decodeSnapshot(JSON.parse(JSON.stringify(snap)))).toEqual(snap)
     }
+  })
+})
+
+describe('config status diagnostics (#120)', () => {
+  const DIAG = {
+    path: 'station.callsign',
+    message: 'must be 3-8 letters and digits',
+    kind: 'invalid_value',
+    line: 3,
+    column: 12,
+    excerpt: 'callsign = "N0 CALL"',
+    hint: 'Use letters and digits only.',
+  }
+  const status = (over: Record<string, unknown>) => ({ present: true, valid: false, ...over })
+
+  it('decodes the mistakes and the count of the rest, as diagnostic.rs sends them', () => {
+    const minimal = { path: 'mode', message: 'unknown key', kind: 'unknown_key' }
+    expect(decodeConfigStatus(status({ errors: [DIAG, minimal], more: 3 }))).toEqual(
+      status({ errors: [DIAG, minimal], more: 3 }),
+    )
+    expect(decodeConfigStatus(status({ errors: [], more: 0 }))).toEqual(
+      status({ errors: [], more: 0 }),
+    )
+    // Text in a mistake is cleaned like any other text from the server.
+    const c = decodeConfigStatus(status({ errors: [{ ...DIAG, message: 'bad\u202e\nvalue' }] }))
+    expect(c.errors?.[0]?.message).toBe('bad value')
+  })
+
+  it('takes exactly MAX_DIAGNOSTICS mistakes and rejects more', () => {
+    const full = Array.from({ length: MAX_DIAGNOSTICS }, () => DIAG)
+    expect(decodeConfigStatus(status({ errors: full })).errors).toHaveLength(MAX_DIAGNOSTICS)
+    expect(() => decodeConfigStatus(status({ errors: [...full, DIAG] }))).toThrow(
+      `config status.errors: expected a list of at most ${MAX_DIAGNOSTICS}`,
+    )
+  })
+
+  it.each([
+    ['errors not a list', { errors: {} }, 'config status.errors'],
+    ['a null mistake', { errors: [null] }, 'config status.errors[0]'],
+    ['a mistake without a path', { errors: [{ ...DIAG, path: undefined }] }, '.path'],
+    ['a numeric message', { errors: [{ ...DIAG, message: 7 }] }, '.message: expected text'],
+    ['a kind that is not text', { errors: [{ ...DIAG, kind: { x: 1 } }] }, '.kind'],
+    ['a text line number', { errors: [{ ...DIAG, line: '3' }] }, '.line'],
+    ['a negative column', { errors: [{ ...DIAG, column: -1 }] }, '.column'],
+    ['a fractional line', { errors: [{ ...DIAG, line: 1.5 }] }, '.line'],
+    ['a numeric hint', { errors: [{ ...DIAG, hint: 1 }] }, '.hint'],
+    ['an object excerpt', { errors: [{ ...DIAG, excerpt: {} }] }, '.excerpt'],
+    ['a negative more', { more: -1 }, 'config status.more: expected a whole number'],
+    ['a NaN more', { more: Number.NaN }, 'config status.more'],
+    ['an infinite more', { more: Number.POSITIVE_INFINITY }, 'config status.more'],
+    ['a fractional more', { more: 2.5 }, 'config status.more'],
+    ['a text more', { more: '4' }, 'config status.more'],
+  ])('rejects %s', (_, over, message) => {
+    expect(() => decodeConfigStatus(status(over))).toThrow(DecodeError)
+    expect(() => decodeConfigStatus(status(over))).toThrow(message)
   })
 })

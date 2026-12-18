@@ -3,7 +3,7 @@
 // UI sees it: wrong types are rejected instead of crashing a render, and text
 // that came off the air or the network loses control and BiDi characters.
 // Hand-written rather than a schema library to keep the bundle small (NFR-1).
-import type { ConfigStatus, Health } from './api.ts'
+import type { ConfigDiagnostic, ConfigStatus, Health } from './api.ts'
 import type { Call, Snapshot } from './feed.ts'
 import { SERVICES } from './format.ts'
 
@@ -64,6 +64,14 @@ export const finite: Decoder<number> = (v, path) => {
   return v
 }
 
+/** A count or position: a whole number, zero or more. */
+export const count: Decoder<number> = (v, path) => {
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) {
+    throw new DecodeError(path, 'a whole number, zero or more')
+  }
+  return v
+}
+
 export const bool: Decoder<boolean> = (v, path) => {
   if (typeof v !== 'boolean') throw new DecodeError(path, 'true or false')
   return v
@@ -81,6 +89,17 @@ export const array =
   (v, path) => {
     if (!Array.isArray(v)) throw new DecodeError(path, 'a list')
     return v.slice(0, max).map((item, i) => d(item, `${path}[${i}]`))
+  }
+
+/** An array of at most `max` items; more breaks the server's contract, so the
+ * payload is rejected rather than cut. */
+export const boundedArray =
+  <T>(d: Decoder<T>, max: number): Decoder<T[]> =>
+  (v, path) => {
+    if (Array.isArray(v) && v.length > max) {
+      throw new DecodeError(path, `a list of at most ${max}`)
+    }
+    return array(d, max)(v, path)
   }
 
 /** A map with text keys, at most `max` of them: the keys in `always` first
@@ -148,12 +167,30 @@ const snapshotDecoder = object<Snapshot>({
 
 const healthDecoder = object<Health>({ status: text(), version: text() })
 
+/** Most config mistakes the server lists (`MAX_DIAGNOSTICS` in
+ * `ferrospot-config/src/diagnostic.rs`); the rest are counted in `more`. */
+export const MAX_DIAGNOSTICS = 20
+
+/** One config mistake, as `Diagnostic` in `diagnostic.rs` serialises it:
+ * `path`, `message` and `kind` always; position, excerpt and hint when known. */
+const diagnosticDecoder = object<ConfigDiagnostic>({
+  path: text(),
+  message: text(300),
+  kind: text(),
+  line: optional(count),
+  column: optional(count),
+  excerpt: optional(text()),
+  hint: optional(text(300)),
+})
+
 /** The config error is one line of at most 300 characters, so a long or
  * multi-line diagnostic never floods the status page. */
 const configStatusDecoder = object<ConfigStatus>({
   present: bool,
   valid: bool,
   error: optional(text(300)),
+  errors: optional(boundedArray(diagnosticDecoder, MAX_DIAGNOSTICS)),
+  more: optional(count),
 })
 
 export const decodeSnapshot = (v: unknown): Snapshot => snapshotDecoder(v, 'snapshot')
