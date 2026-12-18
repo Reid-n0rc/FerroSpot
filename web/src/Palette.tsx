@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useModal } from './dialog.ts'
-import { callsOf, useFeed } from './feed.ts'
+import { useStatusFeed } from './connection.ts'
+import { callsOf } from './feed.ts'
 import Icon from './icons.tsx'
 import { navigate } from './location.ts'
 import { callsignItems, filterItems, STATIC_ITEMS, type PaletteItem } from './palette.ts'
@@ -8,7 +9,7 @@ import { callsignItems, filterItems, STATIC_ITEMS, type PaletteItem } from './pa
 /** Command palette (Ctrl/Cmd+K): jump to a section, a settings page or a
  * callsign in the activity. A modal combobox; `onClose` must be stable. */
 export default function Palette({ onClose }: { onClose: () => void }) {
-  const feed = useFeed()
+  const feed = useStatusFeed()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const box = useRef<HTMLDivElement>(null)

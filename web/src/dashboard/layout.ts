@@ -124,7 +124,7 @@ export function moveBy(layout: Layout, id: CardId, delta: number): CardId[] {
   const visible = layout.order.filter((c) => !layout.hidden.includes(c))
   const i = visible.indexOf(id)
   const target = visible[Math.max(0, Math.min(visible.length - 1, i + delta))]
-  return moveTo(layout.order, id, layout.order.indexOf(target))
+  return target === undefined ? layout.order : moveTo(layout.order, id, layout.order.indexOf(target))
 }
 
 // --- Pages (phone and tablet) -------------------------------------------------
@@ -209,14 +209,14 @@ export function savePaged(
 
 const locate = (pages: readonly CardId[][], id: CardId) => {
   const p = pages.findIndex((page) => page.includes(id))
-  return [p, p < 0 ? -1 : pages[p].indexOf(id)] as const
+  return [p, pages[p]?.indexOf(id) ?? -1] as const
 }
 
 /** Reorder `id` within its page. */
 export function moveInPage(layout: PagedLayout, id: CardId, delta: number): PagedLayout {
   const [p, i] = locate(layout.pages, id)
-  if (p < 0) return layout
   const page = layout.pages[p]
+  if (page === undefined) return layout
   const to = Math.max(0, Math.min(page.length - 1, i + delta))
   const next = page.filter((c) => c !== id)
   next.splice(to, 0, id)
@@ -227,26 +227,29 @@ export function moveInPage(layout: PagedLayout, id: CardId, delta: number): Page
  * before, or the start of the page after (a new page past the last); then refit. */
 export function moveToPage(layout: PagedLayout, id: CardId, delta: -1 | 1, device: PagedDevice): PagedLayout {
   const [p] = locate(layout.pages, id)
-  if (p < 0 || (delta < 0 && p === 0)) return layout
+  const own = layout.pages[p]
+  if (own === undefined || (delta < 0 && p === 0)) return layout
   // The only card on its page, moving on: swap the two pages, so the card
   // lands on the next page instead of its old page simply disappearing.
-  if (delta > 0 && layout.pages[p].length === 1 && p + 1 < layout.pages.length) {
+  const after = layout.pages[p + 1]
+  if (delta > 0 && own.length === 1 && after !== undefined) {
     const pages = [...layout.pages]
-    ;[pages[p], pages[p + 1]] = [pages[p + 1], pages[p]]
+    pages[p] = after
+    pages[p + 1] = own
     return { ...layout, pages: fitPages(pages, device) }
   }
   const pages = layout.pages.map((pg) => pg.filter((c) => c !== id))
   const target = p + delta
-  if (target >= pages.length) pages.push([id])
-  else if (delta < 0) pages[target].push(id)
-  else pages[target].unshift(id)
+  const dest = pages[target]
+  if (dest === undefined) pages.push([id])
+  else if (delta < 0) dest.push(id)
+  else dest.unshift(id)
   // A card pushed back onto a full page must not bounce forward again: make
   // room by sending that page's last other card on instead.
-  if (delta < 0) {
-    const page = pages[target]
-    const used = () => page.reduce((n, c) => n + sizeOn(device, c), 0)
-    while (used() > PAGE_CAPACITY && page.length > 1) {
-      const out = page.splice(page.length - 2, 1)[0]
+  if (delta < 0 && dest !== undefined) {
+    const used = () => dest.reduce((n, c) => n + sizeOn(device, c), 0)
+    while (used() > PAGE_CAPACITY && dest.length > 1) {
+      const [out] = dest.splice(dest.length - 2, 1) as [CardId]
       pages[target + 1] = [out, ...(pages[target + 1] ?? [])]
     }
   }

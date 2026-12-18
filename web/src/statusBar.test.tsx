@@ -2,9 +2,16 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Call, Feed, Snapshot } from './feed.ts'
-import { FeedContext } from './feed.ts'
 import StatusBar from './StatusBar.tsx'
 import { linkPills, modeKey, nowSlot, statusBarModel } from './statusBar.ts'
+
+// The shared connection (connection.ts) is replaced by a fixed feed.
+const conn = vi.hoisted(() => ({ feed: { stream: 'connecting' } as Feed, lost: false }))
+vi.mock('./connection.ts', () => ({
+  useStatusFeed: () => conn.feed,
+  useConnectionLost: () => conn.lost,
+  retryNow: () => {},
+}))
 
 const NOW = Date.parse('2026-12-17T12:00:00.000Z')
 
@@ -71,12 +78,20 @@ describe('status bar model', () => {
     expect(m.health.tone).toBe('ok')
   })
 
-  it('waits before the first snapshot and copes with a malformed one', () => {
+  it('waits before the first snapshot', () => {
     expect(linkPills({ stream: 'connecting' }).map((l) => l.status.text)).toEqual(['Waiting', 'Waiting'])
     expect(statusBarModel({ stream: 'connecting' }, NOW).health.text).toBe('Checking')
-    const bad = { ...snap(), last_heard: 'oops' } as unknown as Snapshot
-    expect(nowSlot(open(bad), NOW).active).toBe(false)
-    expect(statusBarModel({ stream: 'error' }, NOW).connection.text).toBe('Disconnected')
+    expect(nowSlot({ stream: 'connecting' }, NOW).active).toBe(false)
+  })
+
+  it('takes the connection slot from the shared connection state (#111)', () => {
+    // Within the grace period: reconnecting, not yet lost.
+    expect(statusBarModel({ stream: 'error' }, NOW).connection).toMatchObject({ tone: 'warn', text: 'Reconnecting' })
+    const lost = statusBarModel(open(snap()), NOW, true)
+    expect(lost.connection).toMatchObject({ tone: 'error', text: 'Not live' })
+    expect(lost.health.tone).toBe('error')
+    expect(statusBarModel(open(snap()), NOW).connection.text).toBe('Live')
+    expect(statusBarModel(open(snap({ connected: false })), NOW).connection.text).toBe('Broker unreachable')
   })
 
   it('keys mode hues by name', () => {
@@ -88,11 +103,8 @@ describe('status bar model', () => {
 describe('StatusBar', () => {
   const renderBar = (feed: Feed, props: { callsign?: string } = {}) => {
     const onSearch = vi.fn()
-    render(
-      <FeedContext value={feed}>
-        <StatusBar onSearch={onSearch} {...props} />
-      </FeedContext>,
-    )
+    conn.feed = feed
+    render(<StatusBar onSearch={onSearch} {...props} />)
     return onSearch
   }
 

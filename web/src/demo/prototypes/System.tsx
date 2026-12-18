@@ -1,46 +1,58 @@
 // System prototype: services, logs, versions, host files, resources and the
 // modem. On phones the sections are segmented tabs, not one long scroll.
 import { useMemo, useState } from 'react'
-import { callsOf, useFeed, useNow } from '../../feed.ts'
-import { age } from '../../format.ts'
+import { useStatusFeed } from '../../connection.ts'
+import { callsOf } from '../../feed.ts'
+import { useNow } from '../../ticker.ts'
+import { serviceList } from '../../format.ts'
+import { S6_NAME, serviceStatus, useServiceRuns } from '../../services.ts'
 import { modemStatus } from '../../status.ts'
 import { setServiceActivity } from '../../serviceActivity.ts'
 import StatusChip from '../../tiles/StatusChip.tsx'
-import { serviceList } from '../../dashboard/services.ts'
 import { ProtoFlag } from './common.tsx'
 import { logLines, RESOURCES, RESTART_MS, SECTIONS, VERSIONS, type Section } from './data.ts'
 import { usePages } from './hooks.tsx'
 
 function Services() {
-  const feed = useFeed()
+  const feed = useStatusFeed()
   const now = useNow()
+  // The supervisor's run state (#115), as on the dashboard's Services card.
+  const runs = useServiceRuns()
   const restart = (name: string) => {
     setServiceActivity({ state: 'restarting', services: [name] })
     setTimeout(() => setServiceActivity({ state: 'idle' }), RESTART_MS)
   }
   return (
     <ul className="proto-list">
-      {serviceList(feed.snapshot).map(([id, name, last]) => (
-        <li key={id}>
-          <div>
-            <strong>{name}</strong>
-            <span className="detail">{last ? `Last message ${age(last, now)}` : 'No messages yet'}</span>
-          </div>
-          <StatusChip tone={last ? 'ok' : 'pending'} text={last ? 'Running' : 'Unknown'} />
-          <button type="button" className="button" onClick={() => restart(name)}>
-            Restart
-          </button>
-        </li>
-      ))}
+      {serviceList(feed.snapshot).rows.map(([id, name, last]) => {
+        const status = serviceStatus(
+          runs.find((r) => r.name === S6_NAME[id]),
+          last,
+          now,
+        )
+        return (
+          <li key={id}>
+            <div>
+              <strong>{name}</strong>
+              {status.detail && <span className="detail">{status.detail}</span>}
+            </div>
+            <StatusChip tone={status.tone} text={status.text} />
+            <button type="button" className="button" onClick={() => restart(name)}>
+              Restart
+            </button>
+          </li>
+        )
+      })}
     </ul>
   )
 }
 
 function Logs() {
-  const feed = useFeed()
+  const feed = useStatusFeed()
   const [follow, setFollow] = useState(true)
   const [frozen, setFrozen] = useState(() => Date.now())
-  const now = useNow(2000)
+  // New log lines every 2 s, not on every tick.
+  const now = Math.floor(useNow() / 2000) * 2000
   const t = follow ? now : frozen
   const lines = useMemo(() => logLines(callsOf(feed.snapshot), t), [feed.snapshot, t])
   const { items, controls } = usePages(lines, 20)
@@ -77,7 +89,7 @@ function Table({ rows }: { rows: [string, string][] }) {
 }
 
 function Body({ section }: { section: Section }) {
-  const feed = useFeed()
+  const feed = useStatusFeed()
   switch (section) {
     case 'Services':
       return <Services />

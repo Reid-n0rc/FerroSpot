@@ -108,7 +108,7 @@ describe('palette', () => {
     expect(input()).toHaveAttribute('aria-controls', list.id)
     const options = within(list).getAllByRole('option')
     expect(options[0]).toHaveAttribute('aria-selected', 'true')
-    expect(input()).toHaveAttribute('aria-activedescendant', options[0].id)
+    expect(input()).toHaveAttribute('aria-activedescendant', options[0]!.id)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(search).toHaveFocus()
@@ -170,7 +170,7 @@ describe('palette', () => {
     fireEvent.keyDown(input(), { key: 'Enter' })
     expect(input()).not.toHaveAttribute('aria-activedescendant')
     fireEvent.change(input(), { target: { value: '' } })
-    const second = screen.getAllByRole('option')[1]
+    const second = screen.getAllByRole('option')[1]!
     fireEvent.mouseMove(second)
     expect(second).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(input(), { key: 'a' })

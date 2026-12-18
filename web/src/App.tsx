@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { FeedContext, useStatusFeed } from './feed.ts'
+import ConnectionBanner from './ConnectionBanner.tsx'
+import { useConnectionLost } from './connection.ts'
+import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
 import Palette from './Palette.tsx'
 import { isPaletteKey } from './palette.ts'
@@ -31,17 +33,21 @@ function Page({ route, path }: { route?: Route; path: string }) {
   return <Placeholder route={route} />
 }
 
-/** App shell: skip link, navigation, status bar, the page and the palette.
- * The kiosk view gets the page alone. */
+/** App shell: skip link, navigation, status bar, the lost-contact banner
+ * (#111), the page and the palette. The kiosk view gets the banner and the
+ * page alone. */
 export default function App() {
   const path = usePathname()
   const route = matchRoute(path)
-  const feed = useStatusFeed()
   const main = useRef<HTMLElement>(null)
   const firstRender = useRef(true)
   const [palette, setPalette] = useState(false)
   const closePalette = useCallback(() => setPalette(false), [])
   const openPalette = useCallback(() => setPalette(true), [])
+  // Keeps the one shared connection (connection.ts) open while the layout
+  // switches between the shell and the kiosk view, which remounts the status
+  // bar and the banner. Re-renders only when contact is lost or back.
+  useConnectionLost()
 
   // Old paths (`/links`, `/config`, `/profiles`) move to their new home.
   useEffect(() => {
@@ -77,14 +83,19 @@ export default function App() {
 
   const page = (
     <main id="main" ref={main} tabIndex={-1} data-kiosk={route?.kiosk || undefined}>
-      <Page route={route} path={path} />
+      <ErrorBoundary resetKey={path}>
+        <Page route={route} path={path} />
+      </ErrorBoundary>
     </main>
   )
 
   return (
-    <FeedContext value={feed}>
+    <>
       {route?.kiosk ? (
-        page
+        <>
+          <ConnectionBanner />
+          {page}
+        </>
       ) : (
         <div className="app">
           <a className="skip-link" href="#main">
@@ -93,11 +104,12 @@ export default function App() {
           <Sidebar current={route} />
           <div className="app-body">
             <StatusBar onSearch={openPalette} />
+            <ConnectionBanner />
             {page}
           </div>
           {palette && <Palette onClose={closePalette} />}
         </div>
       )}
-    </FeedContext>
+    </>
   )
 }

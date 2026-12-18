@@ -1,11 +1,13 @@
 // The dashboard's cards (docs/ux.md, "Dashboard"), built from the tile kit.
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import type { ConfigStatus, Health } from '../api.ts'
+import { useConnectionLost } from '../connection.ts'
 import { callsOf, type Call, type Feed, type Snapshot } from '../feed.ts'
 import {
   age,
   callBer,
   callDuration,
+  callKeys,
   callLoss,
   callMode,
   callNote,
@@ -13,6 +15,7 @@ import {
   callSource,
   clock,
   isActive,
+  serviceList,
 } from '../format.ts'
 import Icon from '../icons.tsx'
 import ToneIcon from '../ToneIcon.tsx'
@@ -30,7 +33,9 @@ import {
   type Load,
   type Status,
 } from '../status.ts'
+import { S6_NAME, serviceStatus, servicesSummary, useServiceRuns, type ServiceRun } from '../services.ts'
 import { direction, modeKey, statusBarModel } from '../statusBar.ts'
+import { useNow } from '../ticker.ts'
 import type { Variant } from './layout.ts'
 import Callsign from '../tiles/Callsign.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
@@ -39,19 +44,30 @@ import Stat, { StatGroup } from '../tiles/Stat.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
 import { heartbeat } from './heartbeat.ts'
-import { serviceList } from './services.ts'
 
 function StatusRow({ label, status, testId }: { label: string; status: Status; testId: string }) {
   return (
     <div className="status-row">
-      <dt>{label}</dt>
+      <dt>
+        <bdi>{label}</bdi>
+      </dt>
       <dd data-testid={testId} aria-busy={status.tone === 'pending'}>
         <StatusChip tone={status.tone} text={status.text} />
-        {status.detail && <span className="detail">{status.detail}</span>}
+        {status.detail && <bdi className="detail">{status.detail}</bdi>}
       </dd>
     </div>
   )
 }
+
+/** In a live card's header while contact with the hotspot is lost (#111):
+ * the values are the last known ones. Replaces the card's own chip. */
+const NOT_LIVE = <StatusChip tone="warn" text="Not live: last known values" testId="not-live" />
+
+/** Layout classes plus `stale` (dashed border) while not live. */
+const cardClass = (base: string, stale: boolean | undefined) => (stale ? `${base} stale` : base)
+
+/** A call that was on air when the feed dropped: whether it still is isn't known. */
+const WAS_ON_AIR = <StatusChip tone="pending" text="Was on air" testId="stale-call" />
 
 /** A drill-down link in a card's footer. */
 function More({ to, children }: { to: string; children: string }) {
@@ -75,20 +91,40 @@ const DirTag = ({ call }: { call: Call }) => (
 /** Calls listed under the live or last caller: more on the phone's Now page, which has the room. */
 const EARLIER_ROWS = { full: 3, compact: 5 }
 
-export function NowCard({ feed, now, variant = 'full' }: { feed: Feed; now: number; variant?: Variant }) {
+export function NowCard({
+  feed,
+  variant = 'full',
+  stale,
+}: {
+  feed: Feed
+  variant?: Variant
+  stale?: boolean
+}) {
+  const now = useNow()
   const calls = callsOf(feed.snapshot)
   const active = calls.find(isActive)
+  // An active call is only known to be on air while the feed is open.
+  const live = feed.stream === 'open'
   const last = active ?? calls[0]
   /** The few calls before the one shown, so the card answers "who was on". */
   const earlier = calls.filter((c) => c !== last).slice(0, EARLIER_ROWS[variant])
+  const earlierKeys = callKeys(earlier)
   return (
     <Tile
       id="now"
       title="Now"
-      className="now"
+      className={cardClass('now', stale)}
       loading={!feed.snapshot && feed.stream !== 'error'}
       skeletonLines={2}
-      actions={active ? <DirTag call={active} /> : <StatusChip tone="pending" text="Idle" />}
+      actions={
+        stale ? (
+          NOT_LIVE
+        ) : active && live ? (
+          <DirTag call={active} />
+        ) : (
+          <StatusChip tone="pending" text="Idle" />
+        )
+      }
     >
       {variant === 'compact' && <HealthLine feed={feed} now={now} />}
       {!last ? (
@@ -104,11 +140,13 @@ export function NowCard({ feed, now, variant = 'full' }: { feed: Feed; now: numb
             <span>
               <span className="visually-hidden">to </span>
               <span aria-hidden="true">→ </span>
-              <span className="mono">{last.to}</span>
+              <bdi className="mono">{last.to}</bdi>
             </span>
             <span className="detail">{callSource(last) === 'RF' ? 'RF' : 'Network'}</span>
           </p>
-          {active ? (
+          {active && !live ? (
+            WAS_ON_AIR
+          ) : active ? (
             <StatGroup>
               <Stat label="On air" value={callDuration(active, now)} />
               <Stat label="RSSI" value={active.rssi_dbm === undefined ? undefined : callRssi(active)} />
@@ -123,8 +161,8 @@ export function NowCard({ feed, now, variant = 'full' }: { feed: Feed; now: numb
             <>
               <h3 className="now-earlier-title">Before that</h3>
               <ul className="now-earlier">
-                {earlier.map((c) => (
-                  <li key={`${c.started}-${c.from}`}>
+                {earlier.map((c, i) => (
+                  <li key={earlierKeys[i]}>
                     <span className="callsign" translate="no">
                       {c.from}
                     </span>
@@ -143,7 +181,7 @@ export function NowCard({ feed, now, variant = 'full' }: { feed: Feed; now: numb
 
 /** The combined health line of the phone Now page (the status bar's pill, in words). */
 function HealthLine({ feed, now }: { feed: Feed; now: number }) {
-  const m = statusBarModel(feed, now)
+  const m = statusBarModel(feed, now, useConnectionLost())
   return (
     <p className="health-line" data-testid="health-line">
       <StatusChip tone={m.health.tone} text={m.health.text} />
@@ -171,9 +209,10 @@ export const ACTIVITY_ROWS = 8
 /** Rows on a phone or tablet page, which must fit without scrolling. */
 export const ACTIVITY_ROWS_COMPACT = 6
 
-function HeartbeatBar({ calls, now }: { calls: Call[]; now: number }) {
-  // One slot a minute: recompute when the minute or the calls change.
-  const hb = heartbeat(calls, Math.floor(now / 60_000) * 60_000 + 59_999)
+function HeartbeatBar({ calls }: { calls: Call[] }) {
+  // One slot a minute: recompute only when the minute or the calls change.
+  const minute = Math.floor(useNow() / 60_000)
+  const hb = useMemo(() => heartbeat(calls, minute * 60_000 + 59_999), [calls, minute])
   return (
     <div className="heartbeat" data-testid="heartbeat">
       <p className="heartbeat-summary">{hb.summary}</p>
@@ -190,8 +229,10 @@ function HeartbeatBar({ calls, now }: { calls: Call[]; now: number }) {
   )
 }
 
-function CallDetail({ call, now }: { call: Call; now: number }) {
+function CallDetail({ call, live }: { call: Call; live: boolean }) {
+  const now = useNow()
   const note = callNote(call)
+  const active = isActive(call)
   return (
     <>
       <p className="now-meta">
@@ -206,7 +247,10 @@ function CallDetail({ call, now }: { call: Call; now: number }) {
             ['Target', <span key="t" className="mono">{call.to}</span>],
             ['Source', call.source === 'rf' ? 'RF (heard on the radio)' : 'Network'],
             ['Started', `${clock(call.started)} (${age(call.started, now)})`],
-            ['Duration', isActive(call) ? `On air ${callDuration(call, now)}` : callDuration(call, now)],
+            [
+              'Duration',
+              active && !live ? 'Was on air when contact was lost' : active ? `On air ${callDuration(call, now)}` : callDuration(call, now),
+            ],
             ['BER', callBer(call)],
             ['RSSI', callRssi(call)],
             ['Packet loss', callLoss(call)],
@@ -222,23 +266,30 @@ function CallDetail({ call, now }: { call: Call; now: number }) {
   )
 }
 
-export function ActivityCard({ feed, now, variant = 'full' }: { feed: Feed; now: number; variant?: Variant }) {
+export function ActivityCard({
+  feed,
+  variant = 'full',
+  stale,
+}: {
+  feed: Feed
+  variant?: Variant
+  stale?: boolean
+}) {
   const snapshot = feed.snapshot
   const calls = callsOf(snapshot)
+  const live = feed.stream === 'open'
   const [filter, setFilter] = useState<SourceFilter>('all')
   const [open, setOpen] = useState<Call | null>(null)
   const close = useCallback(() => setOpen(null), [])
-  // A malformed list fails this card only (its TileBoundary), not the page.
-  if (snapshot && !Array.isArray(snapshot.last_heard)) {
-    throw new Error('last_heard is not a list')
-  }
   const rows = variant === 'compact' ? ACTIVITY_ROWS_COMPACT : ACTIVITY_ROWS
   const shown = calls.filter((c) => filter === 'all' || c.source === filter).slice(0, rows)
+  const keys = callKeys(shown)
   return (
     <Tile
       id="heard"
       title="Activity"
-      className="activity"
+      className={cardClass('activity', stale)}
+      actions={stale && NOT_LIVE}
       loading={!snapshot && feed.stream !== 'error'}
       skeletonLines={4}
       footer={<More to="/activity">Show all</More>}
@@ -247,7 +298,7 @@ export function ActivityCard({ feed, now, variant = 'full' }: { feed: Feed; now:
         <p className="empty">Radio activity shows here once the live feed reconnects.</p>
       ) : (
         <>
-          <HeartbeatBar calls={calls} now={now} />
+          <HeartbeatBar calls={calls} />
           {variant === 'full' && (
           <div className="chips" role="group" aria-label="Source">
             {FILTERS.map(([id, label]) => (
@@ -269,8 +320,8 @@ export function ActivityCard({ feed, now, variant = 'full' }: { feed: Feed; now:
             <p className="empty">No {filter === 'rf' ? 'RF' : 'network'} calls in the recent list.</p>
           ) : (
             <ul className="calls" data-testid="last-heard">
-              {shown.map((c) => (
-                <CallRow key={`${c.started}-${c.mode}-${c.slot ?? 0}-${c.from}`} call={c} now={now} onOpen={setOpen} />
+              {shown.map((c, i) => (
+                <CallRow key={keys[i]} call={c} live={live} onOpen={setOpen} />
               ))}
             </ul>
           )}
@@ -278,23 +329,43 @@ export function ActivityCard({ feed, now, variant = 'full' }: { feed: Feed; now:
       )}
       {open && (
         <Sheet title={<Callsign callsign={open.from} />} onClose={close} testId="call-sheet">
-          <CallDetail call={calls.find((c) => c.started === open.started && c.from === open.from) ?? open} now={now} />
+          <CallDetail
+            call={calls.find((c) => c.started === open.started && c.from === open.from) ?? open}
+            live={live}
+          />
         </Sheet>
       )}
     </Tile>
   )
 }
 
-function CallRow({ call, now, onOpen }: { call: Call; now: number; onOpen: (c: Call) => void }) {
+/** A call on air with its running time: the only part of a row that ticks. */
+function OnAirTimer({ call }: { call: Call }) {
+  return <>{callDuration(call, useNow())}</>
+}
+
+/** One call. `live`: the feed is open, so an active call is still on air;
+ * otherwise it is marked "Was on air" and its timer stops (#111). */
+const CallRow = memo(function CallRow({
+  call,
+  live,
+  onOpen,
+}: {
+  call: Call
+  live: boolean
+  onOpen: (c: Call) => void
+}) {
   const active = isActive(call)
+  const onAir = active && live
   const note = callNote(call)
+  const when = onAir ? 'on air' : active ? 'was on air' : callDuration(call, 0)
   return (
-    <li data-active={active || undefined}>
+    <li data-active={onAir || undefined}>
       <button
         type="button"
         className="call-row"
         onClick={() => onOpen(call)}
-        aria-label={`${call.from}, ${callMode(call)} to ${call.to}, ${callSource(call)}, ${active ? `on air ${callDuration(call, now)}` : callDuration(call, now)}${note ? `, ${note}` : ''}, at ${clock(call.started)}`}
+        aria-label={`${call.from}, ${callMode(call)} to ${call.to}, ${callSource(call)}, ${when}${note ? `, ${note}` : ''}, at ${clock(call.started)}`}
       >
         <span className="call-time">{clock(call.started)}</span>
         <span className="call-who">
@@ -309,23 +380,25 @@ function CallRow({ call, now, onOpen }: { call: Call; now: number; onOpen: (c: C
         <span className="call-mode">
           <ModeTag mode={call.mode} label={callMode(call)} />
         </span>
-        <span className="call-to mono">{call.to}</span>
+        <bdi className="call-to mono">{call.to}</bdi>
         <span className="call-src">{callSource(call)}</span>
         <span className="call-dur">
-          {active ? (
+          {onAir ? (
             <span className="dir-tag" data-dir={direction(call)}>
               <span className="live-dot" aria-hidden="true" />
               <span className="visually-hidden">On air </span>
-              {callDuration(call, now)}
+              <OnAirTimer call={call} />
             </span>
+          ) : active ? (
+            WAS_ON_AIR
           ) : (
-            callDuration(call, now)
+            callDuration(call, 0)
           )}
         </span>
       </button>
     </li>
   )
-}
+})
 
 // --- Radio -----------------------------------------------------------------
 
@@ -333,7 +406,15 @@ const fmtDbm = (n: number) => `${String(n).replace('-', '\u2212')} dBm`
 const fmtPct = (n: number) => `${n.toFixed(1)} %`
 
 /** Radio state: modem, mode and the signal of recent calls. */
-export const RadioCard = memo(function RadioCard({ feed, variant = 'full' }: { feed: Feed; variant?: Variant }) {
+export const RadioCard = memo(function RadioCard({
+  feed,
+  variant = 'full',
+  stale,
+}: {
+  feed: Feed
+  variant?: Variant
+  stale?: boolean
+}) {
   const calls = callsOf(feed.snapshot).filter((c) => !isActive(c))
   const rssi = calls
     .filter((c) => c.rssi_dbm !== undefined)
@@ -346,7 +427,7 @@ export const RadioCard = memo(function RadioCard({ feed, variant = 'full' }: { f
     .map((c) => c.ber_pct as number)
     .reverse()
   return (
-    <Tile id="radio" title="Radio" className="radio">
+    <Tile id="radio" title="Radio" className={cardClass('radio', stale)} actions={stale && NOT_LIVE}>
       <dl className="status-list">
         <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
         <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
@@ -369,14 +450,28 @@ export const RadioCard = memo(function RadioCard({ feed, variant = 'full' }: { f
 
 // --- Networks --------------------------------------------------------------
 
-export const NetworksCard = memo(function NetworksCard({ feed, variant = 'full' }: { feed: Feed; variant?: Variant }) {
+export const NetworksCard = memo(function NetworksCard({
+  feed,
+  variant = 'full',
+  stale,
+}: {
+  feed: Feed
+  variant?: Variant
+  stale?: boolean
+}) {
   const dmr: Status = !feed.snapshot
     ? { tone: 'pending', text: 'Waiting' }
     : feed.snapshot.services?.['dmr-gateway']
       ? { tone: 'ok', text: 'Gateway reporting', detail: 'Login state not reported yet' }
       : { tone: 'pending', text: 'No report' }
   return (
-    <Tile id="networks" title="Networks" className="networks" footer={<More to="/networks">Open Networks</More>}>
+    <Tile
+      id="networks"
+      title="Networks"
+      className={cardClass('networks', stale)}
+      actions={stale && NOT_LIVE}
+      footer={<More to="/networks">Open Networks</More>}
+    >
       <dl className="status-list">
         <StatusRow label="DMR" status={dmr} testId="dmr-link" />
         <StatusRow label="YSF reflector" status={ysfLinkStatus(feed)} testId="ysf-link" />
@@ -394,35 +489,62 @@ export const NetworksCard = memo(function NetworksCard({ feed, variant = 'full' 
 
 // --- Services --------------------------------------------------------------
 
-export function ServicesCard({ snapshot, now }: { snapshot?: Snapshot; now: number }) {
-  const list = serviceList(snapshot)
-  const reporting = list.filter(([, , last]) => last).length
+/** One service; ticks each second for its "up" and "last message" ages.
+ * `reports`: the program publishes MQTT status (the broker doesn't). */
+function ServiceRow({
+  id,
+  name,
+  last,
+  run,
+  reports,
+}: {
+  id: string
+  name: string
+  last?: string
+  run?: ServiceRun
+  reports?: boolean
+}) {
+  const now = useNow()
+  return <StatusRow label={name} testId={`service-${id}`} status={serviceStatus(run, last, now, reports)} />
+}
+
+/** Whether each service is running (the supervisor, #115) and when it last
+ * sent a message (the feed). Without the supervisor's answer it falls back to
+ * the feed alone. */
+export function ServicesCard({ snapshot, stale }: { snapshot?: Snapshot; stale?: boolean }) {
+  const { rows, hidden } = useMemo(() => serviceList(snapshot), [snapshot])
+  const runs = useServiceRuns()
+  // Supervisor state for a row; services only the feed knows have none.
+  const run = (id: string): ServiceRun | undefined =>
+    Object.hasOwn(S6_NAME, id) ? runs.find((r) => r.name === S6_NAME[id]) : undefined
+  const broker = run('mqtt-broker')
+  const showBroker = broker !== undefined && broker.state !== 'unknown'
+  const summary = servicesSummary(
+    rows,
+    [...(showBroker ? [broker] : []), ...rows.map(([id]) => run(id))].filter(
+      (r): r is ServiceRun => r !== undefined,
+    ),
+  )
   return (
     <Tile
       id="services"
       title="Services"
-      className="services"
-      actions={
-        <StatusChip
-          tone={reporting === list.length ? 'ok' : 'pending'}
-          text={`${reporting}/${list.length} reporting`}
-        />
-      }
+      className={cardClass('services', stale)}
+      actions={stale ? NOT_LIVE : <StatusChip tone={summary.tone} text={summary.text} />}
       footer={<More to="/system">Open System</More>}
     >
       <dl className="status-list compact">
-        {list.map(([id, name, last]) => (
-          <StatusRow
-            key={id}
-            label={name}
-            testId={`service-${id}`}
-            status={
-              last
-                ? { tone: 'ok', text: 'Reporting', detail: age(last, now) }
-                : { tone: 'pending', text: 'No messages yet' }
-            }
-          />
+        {showBroker && <ServiceRow id="mqtt-broker" name="MQTT broker" run={broker} reports={false} />}
+        {rows.map(([id, name, last]) => (
+          <ServiceRow key={id} id={id} name={name} last={last} run={run(id)} />
         ))}
+        {hidden > 0 && (
+          <StatusRow
+            label="Other services"
+            testId="service-hidden"
+            status={{ tone: 'pending', text: `${hidden} more not shown` }}
+          />
+        )}
       </dl>
     </Tile>
   )

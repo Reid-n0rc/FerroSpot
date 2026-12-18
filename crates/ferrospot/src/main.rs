@@ -12,6 +12,7 @@ mod app;
 mod apply;
 mod feed;
 mod host;
+mod supervise;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]
@@ -94,7 +95,11 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(args.listen)
         .await
         .with_context(|| format!("binding {}", args.listen))?;
-    tracing::info!(listen = %args.listen, config = %args.config.display(), "ferrospot starting");
+    // The bound address: differs from `args.listen` with port 0 (tests).
+    let listen = listener
+        .local_addr()
+        .context("reading the listen address")?;
+    tracing::info!(listen = %listen, config = %args.config.display(), "ferrospot starting");
 
     if !args.listen.ip().is_loopback() {
         tracing::warn!(
@@ -103,7 +108,7 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    let allow = Arc::new(host::Allowlist::new(args.listen, &args.allowed_hosts));
+    let allow = Arc::new(host::Allowlist::new(listen, &args.allowed_hosts));
     if allow.allows_any() {
         tracing::warn!("FSP_ALLOWED_HOSTS=*: Host header check disabled");
     } else if args.listen.ip().is_unspecified() && args.allowed_hosts.trim().is_empty() {

@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
-import { useFeed, useNow } from './feed.ts'
+import { useConnectionLost, useStatusFeed } from './connection.ts'
 import Icon from './icons.tsx'
 import Sheet from './Sheet.tsx'
+import { useNow } from './ticker.ts'
 import { ThemeToggle } from './Sidebar.tsx'
 import { activityStatus, useServiceActivity } from './serviceActivity.ts'
 import type { Status } from './status.ts'
@@ -69,8 +70,8 @@ function Pill({ label, status, testId }: { label: string; status: Status; testId
 
 /** The persistent bar above every page but the kiosk view (docs/ux.md). */
 export default function StatusBar({ callsign, onSearch }: { callsign?: string; onSearch: () => void }) {
-  const feed = useFeed()
-  const model = statusBarModel(feed, useNow())
+  const feed = useStatusFeed()
+  const model = statusBarModel(feed, useNow(), useConnectionLost())
   const [sheet, setSheet] = useState(false)
   const close = useCallback(() => setSheet(false), [])
   const pills = (prefix: string) => (

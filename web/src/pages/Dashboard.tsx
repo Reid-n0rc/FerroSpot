@@ -33,7 +33,7 @@ import {
   type Variant,
 } from '../dashboard/layout.ts'
 import { reducedMotion, useDeviceClass } from '../deviceClass.ts'
-import { useFeed, useNow } from '../feed.ts'
+import { useConnectionLost, useStatusFeed } from '../connection.ts'
 import Icon, { type IconName } from '../icons.tsx'
 import type { Load } from '../status.ts'
 import TileBoundary from '../tiles/TileBoundary.tsx'
@@ -52,7 +52,10 @@ function useApi<T>(fetcher: (signal: AbortSignal) => Promise<T>): Load<T> {
       ctrl = new AbortController()
       const signal = ctrl.signal
       fetcher(signal)
-        .then((data) => setResult({ state: 'ok', data }))
+        .then((data) => {
+          // A newer request (or unmount) superseded this one.
+          if (!signal.aborted) setResult({ state: 'ok', data })
+        })
         .catch((err: unknown) => {
           if (!signal.aborted) {
             setResult({
@@ -74,7 +77,9 @@ function useApi<T>(fetcher: (signal: AbortSignal) => Promise<T>): Load<T> {
   return result
 }
 
-/** Draws one card, each inside its own error boundary. */
+/** Draws one card, each inside its own error boundary (TileBoundary): a fault
+ * in one card leaves the others up; the page's ErrorBoundary (App.tsx) is the
+ * fallback above them. */
 type RenderCard = (id: CardId, variant: Variant) => React.ReactNode
 
 function IconButton({ icon, label, onClick, disabled }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean }) {
@@ -332,8 +337,10 @@ function PagedDashboard({ device, render }: { device: PagedDevice; render: Rende
 export default function Dashboard() {
   const health = useApi<Health>(getHealth)
   const config = useApi<ConfigStatus>(getConfigStatus)
-  const feed = useFeed()
-  const now = useNow()
+  const feed = useStatusFeed()
+  // Cards are marked not live while contact is lost (#111), once there are
+  // values to call stale.
+  const stale = useConnectionLost() && feed.snapshot !== undefined
   const device = useDeviceClass()
 
   const render: RenderCard = (id, variant) => {
@@ -341,31 +348,31 @@ export default function Dashboard() {
       case 'now':
         return (
           <TileBoundary title="Now" resetKey={feed.snapshot}>
-            <NowCard feed={feed} now={now} variant={variant} />
+            <NowCard feed={feed} variant={variant} stale={stale} />
           </TileBoundary>
         )
       case 'activity':
         return (
           <TileBoundary title="Activity" className="activity" resetKey={feed.snapshot}>
-            <ActivityCard feed={feed} now={now} variant={variant} />
+            <ActivityCard feed={feed} variant={variant} stale={stale} />
           </TileBoundary>
         )
       case 'radio':
         return (
           <TileBoundary title="Radio" resetKey={feed.snapshot}>
-            <RadioCard feed={feed} variant={variant} />
+            <RadioCard feed={feed} variant={variant} stale={stale} />
           </TileBoundary>
         )
       case 'networks':
         return (
           <TileBoundary title="Networks" resetKey={feed.snapshot}>
-            <NetworksCard feed={feed} variant={variant} />
+            <NetworksCard feed={feed} variant={variant} stale={stale} />
           </TileBoundary>
         )
       case 'services':
         return (
           <TileBoundary title="Services" resetKey={feed.snapshot}>
-            <ServicesCard snapshot={feed.snapshot} now={now} />
+            <ServicesCard snapshot={feed.snapshot} stale={stale} />
           </TileBoundary>
         )
       case 'health':

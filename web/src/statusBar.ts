@@ -78,10 +78,27 @@ export function linkPills(feed: Feed): LinkPill[] {
   ]
 }
 
-export function statusBarModel(feed: Feed, now: number): StatusBarModel {
+/** The connection slot: the app's shared connection state (connection.ts,
+ * #111). `lost`: contact has been lost past the grace period, so the
+ * lost-contact banner is up and every value on screen is the last known one. */
+export function connectionStatus(feed: Feed, lost: boolean): Status {
+  if (lost) {
+    return {
+      tone: 'error',
+      text: 'Not live',
+      detail: 'Lost contact with the hotspot. Retrying by itself.',
+    }
+  }
+  if (feed.stream === 'error') {
+    return { tone: 'warn', text: 'Reconnecting', detail: 'Reconnecting to the hotspot…' }
+  }
+  return feedStatus(feed)
+}
+
+export function statusBarModel(feed: Feed, now: number, lost = false): StatusBarModel {
   const modem = modemStatus(feed)
   const links = linkPills(feed)
-  const connection = feedStatus(feed)
+  const connection = connectionStatus(feed, lost)
   // Not being linked is a choice, not a fault: links only count when they warn.
   const linkFaults = links.map((l) => l.status).filter((st) => st.tone !== 'pending')
   const summary = summaryStatus([modem, connection, ...linkFaults])

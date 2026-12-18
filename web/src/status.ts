@@ -1,6 +1,7 @@
 // Map API results to display status: a tone (colour + symbol) and text, so
 // status never relies on colour alone.
 import type { ConfigStatus, Health } from './api.ts'
+import { describeConfigErrors } from './configErrors.ts'
 import type { Feed } from './feed.ts'
 
 export type Load<T> =
@@ -55,7 +56,8 @@ export function configStatus(config: Load<ConfigStatus>): Status {
         return {
           tone: 'error',
           text: 'Invalid',
-          detail: config.data.error ?? 'Unknown error',
+          detail:
+            describeConfigErrors(config.data.errors, config.data.more) ?? config.data.error ?? 'Unknown error',
         }
       }
       return { tone: 'ok', text: 'Valid' }
@@ -69,6 +71,15 @@ export function feedStatus(feed: Feed): Status {
       tone: 'error',
       text: 'Disconnected',
       detail: 'Reconnecting to the server…',
+    }
+  }
+  if (feed.unreadable) {
+    return {
+      tone: 'warn',
+      text: 'Unreadable update',
+      detail: feed.snapshot
+        ? 'Showing the last good data. Reload the page; if this keeps happening, update FerroSpot.'
+        : 'Reload the page; if this keeps happening, update FerroSpot.',
     }
   }
   if (!feed.snapshot) return { tone: 'pending', text: 'Connecting' }

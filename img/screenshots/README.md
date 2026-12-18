@@ -10,6 +10,8 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Dashboard (`/`) | ![dashboard, desktop](dashboard-desktop.png) | ![dashboard, phone, page 1](dashboard-mobile.png) |
 | Dashboard, phone pages 2 and 3 | | ![Activity page](dashboard-mobile-page2.png) ![Radio & Networks page](dashboard-mobile-page3.png) |
 | Dashboard, tablet (820×1180) | ![dashboard, tablet](dashboard-tablet.png) | |
+| Dashboard, tablet page 3: Services (run state) and System health | ![services and system health, tablet](dashboard-tablet-page3.png) | |
+| Lost contact with the hotspot (banner under the status bar) | | ![lost-contact banner, phone](lost-contact-mobile.png) |
 | Dashboard, Edit layout | ![edit layout](dashboard-edit-desktop.png) | |
 | Command palette (Ctrl+K) | ![palette](palette-desktop.png) | |
 | System (demo prototype) | ![system prototype](prototype-system-desktop.png) | |

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { decodeServices } from '../decode.ts'
 import { demoResponse } from './install.ts'
 import { MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt } from './scenario.ts'
 
@@ -65,6 +66,9 @@ describe('demo API', () => {
   it('answers the endpoints the UI reads', async () => {
     expect(await demoResponse('GET', '/api/v1/health').json()).toEqual({ status: 'ok', version: 'demo' })
     expect(await demoResponse('GET', '/api/v1/config/status').json()).toEqual({ present: true, valid: true })
+    // The fake passes the same decoder as the real reply.
+    const services = decodeServices(await demoResponse('GET', '/api/v1/services').json())
+    expect(services.services.map((s) => s.state)).toEqual(['running', 'running', 'running', 'running'])
     const status = (await demoResponse('GET', '/api/v1/status', at(5)).json()) as { connected: boolean }
     expect(status.connected).toBe(true)
   })

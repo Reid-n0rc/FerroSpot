@@ -77,13 +77,18 @@ Recordings from real hardware use the same format and double as test fixtures.
 
 Everything is in `/config/ferrospot.toml`; `examples/ferrospot.toml` is a
 commented starting point. The JSON Schema at `GET /api/v1/config/schema`
-describes every field. FerroSpot refuses a config outside these limits, most of
+describes every field (passwords are marked `writeOnly`).
+`POST /api/v1/config/preview` with a candidate file shows which settings would
+change and which services would restart, without applying it; passwords are
+only reported as changed. FerroSpot refuses a config outside these limits, most of
 which come from fixed-size buffers in the G4KLX programs:
 
 | Setting | Limit |
 |---|---|
 | `mqtt.topic_prefix` | 64 ASCII bytes; no wildcards, spaces or empty levels |
 | `mqtt.username`, `mqtt.password`, `dmr.networks.password` | 1 to 256 bytes |
+| `dmr.networks.options` | 1 to 291 bytes (bytes, not characters: letters with accents and emoji take 2 to 4 bytes each) |
+| `ysf.options` | 36 bytes of DG-IDs separated by semicolons, e.g. `20;21;` |
 | `mqtt.host`, `dmr.networks.address` | IP address or hostname (RFC 1123 plus `_`): letters, digits, `-`, `_` and dots (a trailing dot is fine) |
 | `dmr.networks` | 16 networks |
 | `tg_rewrite`, `id_rewrite` and the other routing fields of a network | 128 entries each |
@@ -91,6 +96,7 @@ which come from fixed-size buffers in the G4KLX programs:
 | `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
 | `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
 | `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
+| `ysf.startup` | 1 to 64 characters; when YSF is on, one that starts with `FCS` (any case) is an FCS room and must be `FCS` in upper case followed by 5 digits, e.g. `FCS00290` (any other form never links, and one shorter than 6 can abort YSFGateway on a resolver that answers every name) |
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
@@ -155,7 +161,7 @@ broker that is your job. With `topic_prefix = "P"` (topics are `P/<service>/<top
 | Topic | Content |
 |---|---|
 | `P/+/json` | Calls (callsigns, DMR IDs, talkgroups, reflectors), modem state, RSSI/BER, link state: what Home Assistant and dashboards need |
-| `P/+/log` | Log lines: network host names and addresses, callsigns, errors. No passwords at the pinned commits, but keep it to trusted readers |
+| `P/+/log` | Log lines: network host names and addresses, callsigns, errors. DMRGateway publishes only warnings and errors, because its Info lines include each network's options and any passphrase in them (decision 26). No passwords at the pinned commits, but keep it to trusted readers |
 | `P/+/response`, `P/mmdvm-host/display-out` | Command replies and display data |
 
 The hotspot's broker username and password are stored in plain text in `ferrospot.toml` and the rendered INI
@@ -199,9 +205,14 @@ Hardware setup: [`docs/host-prep.md`](docs/host-prep.md), then
 
 ```sh
 cargo test --workspace                           # Rust
-cd web && npm ci && npm run dev                  # UI on :5173, proxies /api to :8080
-cargo run -p ferrospot -- --config examples/ferrospot.toml
+cd web && npm ci && npm run dev                  # UI on 127.0.0.1:5173, proxies /api to :8080
+FSP_ALLOWED_HOSTS=localhost:5173,127.0.0.1:5173 \
+  cargo run -p ferrospot -- --config examples/ferrospot.toml
 ```
+
+The dev server forwards the browser's `Host` header, so `ferrospot` must
+allow the dev server's two names. Never use `FSP_ALLOWED_HOSTS=*`: it turns
+off the DNS-rebinding check.
 
 CI runs on every PR: rustfmt, clippy (`-D warnings`), tests, cargo-deny,
 oxlint, tsc, vitest, npm audit, actionlint, hadolint, shellcheck, gitleaks, and

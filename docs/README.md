@@ -4,8 +4,9 @@
 |---|---|
 | [Requirements](requirements.md) | Goal, functional and non-functional requirements (with IDs and status), out of scope |
 | [Architecture](architecture.md) | Components, API, data flows, storage, hardware interfaces, build and delivery |
-| [UX](ux.md) | Page map, navigation, status bar, dashboard cards and visual language (decision 23) |
+| [UX](ux.md) | Page map, navigation, status bar, dashboard cards and visual language (decisions 25 and 27) |
 | [Decisions](decisions.md) | Design decisions and their reasons |
+| [UX](ux.md) | Page map, navigation, global elements, layout grid, visual language and component conventions of the web UI |
 | [Methodology](methodology.md) | Issue tracking, branches and reviews, quality gates, testing strategy, UI screenshots |
 | [Style guide](style-guide.md) | Coding, scripting, container, CI, commit, and documentation conventions |
 | [Host preparation](host-prep.md) | One-time host setup per hardware platform |

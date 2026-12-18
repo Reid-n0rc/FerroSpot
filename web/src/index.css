@@ -42,6 +42,11 @@
 .status-row dt {
   font-weight: 500;
   font-size: var(--text-sm);
+  /* Service names come from the network: one line, cut with an ellipsis. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-row dd {
@@ -58,6 +63,16 @@
   padding: 0.45rem 0;
 }
 
+/* Services: the run state's detail ("Up 1 d · Last message 2 s ago") on its
+ * own line under the chip, so every row has the same shape. */
+.services .status-row {
+  grid-template-columns: minmax(6rem, 34%) 1fr;
+}
+
+.services .status-row dd .detail {
+  flex-basis: 100%;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -69,6 +84,16 @@
   white-space: nowrap;
   color: var(--pending-fg);
   background: var(--pending-bg);
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Badge text can come off the air (mode, reflector): keep it to one line. */
+.badge-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .badge[data-tone='ok'] {
@@ -415,6 +440,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Callers and targets are sent by remote stations (DMR talker alias, YSF
+ * names): bounded so one long name cannot stretch a card. */
+.now-earlier .callsign,
+.now-meta .mono {
+  min-width: 0;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .health-items {
   display: flex;
   flex-wrap: wrap;
@@ -599,6 +635,10 @@
 
   .grid .call-to {
     grid-area: to;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .grid .call-src {
@@ -687,4 +727,11 @@
 
 .system details[open] .status-list {
   margin-top: 0.5rem;
+}
+
+/* --- Not live while contact with the hotspot is lost (#111) -------------- */
+
+.card.stale {
+  border-style: dashed;
+  border-color: var(--warn-fg);
 }

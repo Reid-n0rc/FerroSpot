@@ -24,7 +24,8 @@ export function heartbeat(calls: readonly Call[], now: number, minutes = 60): He
   for (const c of calls) {
     const age = now - Date.parse(c.started)
     if (!(age >= 0 && age < minutes * MINUTE)) continue
-    const slot = perSlot[minutes - 1 - Math.floor(age / MINUTE)]
+    // In range by the check above.
+    const slot = perSlot[minutes - 1 - Math.floor(age / MINUTE)]!
     slot.set(c.mode, (slot.get(c.mode) ?? 0) + 1)
     byMode.set(c.mode, (byMode.get(c.mode) ?? 0) + 1)
     total++

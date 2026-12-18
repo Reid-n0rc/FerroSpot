@@ -2,11 +2,19 @@
 // every page carries the Prototype marker and saves nothing.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FeedContext, type Feed } from '../../feed.ts'
+import type { Feed } from '../../feed.ts'
 import { matchRoute, ROUTES, SETTINGS_PAGES } from '../../routes.ts'
 import { setServiceActivity, useServiceActivity } from '../../serviceActivity.ts'
 import { STEPS, validCallsign, logLines } from './data.ts'
 import Prototype from './index.tsx'
+
+// The shared connection (connection.ts) is replaced by a fixed feed.
+const conn = vi.hoisted(() => ({ feed: { stream: 'connecting' } as Feed, lost: false }))
+vi.mock('../../connection.ts', () => ({
+  useStatusFeed: () => conn.feed,
+  useConnectionLost: () => conn.lost,
+  retryNow: () => {},
+}))
 
 const FEED: Feed = {
   stream: 'open',
@@ -30,11 +38,12 @@ function Activity() {
 function show(path: string, feed: Feed = FEED) {
   const route = matchRoute(path)
   if (!route) throw new Error(path)
+  conn.feed = feed
   return render(
-    <FeedContext value={feed}>
+    <>
       <Prototype route={route} />
       <Activity />
-    </FeedContext>,
+    </>,
   )
 }
 
@@ -44,6 +53,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   act(() => setServiceActivity({ state: 'idle' }))
 })
@@ -110,7 +120,7 @@ describe('settings prototype', () => {
   it('switches profiles without saving', () => {
     show('/settings/profiles')
     expect(screen.getByText('Active')).toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Activate' })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Activate' })[0]!)
     expect(screen.getByRole('status')).toHaveTextContent('Switched to Portable: demo only')
   })
 })
@@ -121,7 +131,7 @@ describe('system prototype', () => {
     const tabs = within(screen.getByRole('tablist', { name: 'System sections' })).getAllByRole('tab')
     expect(tabs.map((t) => t.textContent)).toEqual(['Services', 'Logs', 'Versions', 'Host files', 'Resources', 'Modem'])
     expect(screen.getByRole('region', { name: 'Services' })).toHaveAttribute('data-active', 'true')
-    fireEvent.click(tabs[2])
+    fireEvent.click(tabs[2]!)
     expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('region', { name: 'Versions' })).toHaveAttribute('data-active', 'true')
     expect(screen.getByRole('region', { name: 'Services' })).not.toHaveAttribute('data-active')
@@ -130,13 +140,30 @@ describe('system prototype', () => {
     expect(screen.getByRole('region', { name: 'Modem' })).toHaveTextContent('Open')
   })
 
+  it('shows the run state of each service from the supervisor (#115)', async () => {
+    const reply = {
+      services: [
+        { name: 'mmdvm-host', state: 'running', for_secs: 60 },
+        { name: 'dmrgateway', state: 'running', for_secs: 60 },
+        { name: 'ysfgateway', state: 'stopped' },
+      ],
+    }
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(reply)))))
+    show('/system')
+    const services = screen.getByRole('region', { name: 'Services' })
+    expect(await within(services).findAllByText('Running')).toHaveLength(2)
+    expect(within(services).getByText('Stopped')).toBeInTheDocument()
+    expect(within(services).getAllByText(/^Up \d+ (s|min)/)).toHaveLength(2)
+  })
+
   it('restarts a service: the status bar slot shows it, then clears', () => {
     vi.useFakeTimers()
     show('/system')
     const services = screen.getByRole('region', { name: 'Services' })
-    expect(within(services).getByText('Running')).toBeInTheDocument()
-    expect(within(services).getAllByText('Unknown')).toHaveLength(2)
-    fireEvent.click(within(services).getAllByRole('button', { name: 'Restart' })[1])
+    // Without the supervisor's answer, the feed alone.
+    expect(within(services).getByText('Reporting')).toBeInTheDocument()
+    expect(within(services).getAllByText('No messages yet')).toHaveLength(2)
+    fireEvent.click(within(services).getAllByRole('button', { name: 'Restart' })[1]!)
     expect(screen.getByTestId('activity')).toHaveTextContent('DMRGateway')
     act(() => vi.advanceTimersByTime(3000))
     expect(screen.getByTestId('activity')).toHaveTextContent('idle')

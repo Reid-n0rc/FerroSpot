@@ -11,7 +11,19 @@ const MAX_FREQUENCY_HZ: u64 = 2_000_000_000;
 const MAX_MODEM_PORT_BYTES: usize = 256;
 const MAX_MQTT_TOPIC_PREFIX_BYTES: usize = 64;
 const MAX_CREDENTIAL_BYTES: usize = 256;
-const MAX_YSF_OPTIONS_BYTES: usize = 256;
+/// `YSFGateway` sends `Options` in a 50-byte packet. To a YSF reflector it
+/// sends 36 bytes after the tag and callsign, padding or cutting the string
+/// (`CYSFNetwork::setOptions`, `YSFNetwork.cpp`); to an FCS room it copies the
+/// whole string to offset 12 of a 50-byte heap buffer with no length check
+/// (`CFCSNetwork::writeOptions`, `FCSNetwork.cpp`), so more than 38 bytes
+/// writes past it. 36 bytes is sent in full by both and can't overflow.
+const MAX_YSF_OPTIONS_BYTES: usize = 36;
+/// `DMRGateway` sends a network's `Options` at login from a 300-byte stack
+/// buffer (`CDMRNetwork::writeOptions`, `DMRNetwork.cpp`): 8 bytes of header
+/// (the `RPTO` or `DTCO` tag and the 4-byte ID), then `strcpy` of the string
+/// and its NUL with no length check. 300 - 8 - 1 = 291. `strcpy` counts bytes,
+/// so this is a byte limit: a non-ASCII character takes 2 to 4 of them.
+const MAX_DMR_OPTIONS_BYTES: usize = 291;
 const MAX_DMR_NETWORKS: usize = 16;
 const MAX_REWRITE_RULES: usize = 128;
 /// Maximum elements in a `tg_dyn_rewrite` entry (6 required + up to 36
@@ -111,7 +123,15 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         ));
     }
     let mut names = std::collections::HashSet::new();
-    for (i, net) in config.dmr.networks.iter().enumerate() {
+    // Past the cap only the count error above is reported, so a huge list
+    // can't make thousands of errors.
+    for (i, net) in config
+        .dmr
+        .networks
+        .iter()
+        .take(MAX_DMR_NETWORKS)
+        .enumerate()
+    {
         validate_dmr_network(i, net, &mut errors);
         if !names.insert(net.name.as_str()) {
             errors.push(ValidationError::new(
@@ -129,6 +149,31 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
 /// Free text the networks display; it ends up in INI values.
 fn is_valid_text(s: &str) -> bool {
     s.chars().count() <= 64 && !has_control_chars(s)
+}
+
+/// An FCS room as `YSFGateway` links to it: `FCS`, the 3-digit server and the
+/// 2-digit room (`FCS00290` is room 90 on FCS002), as in its `FCSRooms.txt`.
+/// A startup that begins with `FCS` (upper case, as the gateway compares it)
+/// goes to `CFCSNetwork::writeLink`, which looks up its first 6 bytes under
+/// `xreflector.net`, then splits the name at byte 6 and copies 8 bytes of it
+/// into the ping and data packets without checking its length (#139). A name
+/// under 6 bytes never links: xreflector.net has no wildcard record, so the
+/// lookup fails ("Unknown FCS reflector"); on a resolver that answers every
+/// name (NXDOMAIN-hijacking DNS, a wildcard search domain) the split throws
+/// and aborts the gateway. A name of 6 or 7 bytes links to a garbage room, as
+/// its closing NUL or the byte after it becomes part of the room number.
+fn is_fcs_room(s: &str) -> bool {
+    s.len() == 8 && s.starts_with("FCS") && s.bytes().skip(3).all(|b| b.is_ascii_digit())
+}
+
+/// A startup that begins with `FCS` in any case. Only upper case is FCS to
+/// `YSFGateway`, but with an FCS rooms file loaded (#142) a lower-case name
+/// matches the upper-cased room entry and is tried as a YSF reflector with no
+/// address, so a wrong-case name never links either.
+fn has_fcs_prefix(s: &str) -> bool {
+    s.as_bytes()
+        .get(..3)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"FCS"))
 }
 
 fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
@@ -265,11 +310,13 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
     if net
         .options
         .as_deref()
-        .is_some_and(|v| v.is_empty() || v.len() > 300 || has_control_chars(v))
+        .is_some_and(|v| v.is_empty() || v.len() > MAX_DMR_OPTIONS_BYTES || has_control_chars(v))
     {
         errors.push(ValidationError::new(
             &p("options"),
-            "must be 1-300 characters without control characters",
+            format!(
+                "must be 1-{MAX_DMR_OPTIONS_BYTES} bytes without control characters (letters with accents and emoji take 2 to 4 bytes each)"
+            ),
         ));
     }
     validate_dmr_rewrites(i, net, errors);
@@ -316,7 +363,7 @@ fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<Validation
         ("type_rewrite", &net.type_rewrite, "from TG", Some("to ID")),
         ("src_rewrite", &net.src_rewrite, "from ID", None),
     ] {
-        for (j, r) in rules.iter().enumerate() {
+        for (j, r) in rules.iter().take(MAX_REWRITE_RULES).enumerate() {
             let rule_path = format!("{}[{j}]", p(field));
             if !slot_ok(r[0]) || !slot_ok(r[2]) {
                 errors.push(ValidationError::new(
@@ -333,7 +380,12 @@ fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<Validation
             }
         }
     }
-    for (j, r) in net.tg_dyn_rewrite.iter().enumerate() {
+    for (j, r) in net
+        .tg_dyn_rewrite
+        .iter()
+        .take(MAX_REWRITE_RULES)
+        .enumerate()
+    {
         let rule_path = format!("{}[{j}]", p("tg_dyn_rewrite"));
         if r.len() < 6 || !slot_ok(r[0]) {
             errors.push(ValidationError::new(
@@ -393,13 +445,27 @@ fn check_rewrite_span(
 }
 
 fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
-    if let Some(startup) = &ysf.startup
-        && (startup.is_empty() || !is_valid_text(startup))
-    {
-        errors.push(ValidationError::new(
-            "ysf.startup",
-            "must be a reflector name or ID without control characters",
-        ));
+    if let Some(startup) = &ysf.startup {
+        if startup.is_empty() || !is_valid_text(startup) {
+            errors.push(ValidationError::new(
+                "ysf.startup",
+                "must be a YSF reflector name or an FCS room, without control characters",
+            ));
+        } else if ysf.enabled && has_fcs_prefix(startup) {
+            // Checked only when YSF is on: YSFGateway isn't rendered
+            // otherwise, and a leftover name must not block the config.
+            if !startup.starts_with("FCS") {
+                errors.push(ValidationError::new(
+                    "ysf.startup",
+                    "must start with FCS in upper case for an FCS room, e.g. FCS00290",
+                ));
+            } else if !is_fcs_room(startup) {
+                errors.push(ValidationError::new(
+                    "ysf.startup",
+                    "must be FCS followed by 5 digits for an FCS room, e.g. FCS00290",
+                ));
+            }
+        }
     }
     if !matches!(ysf.suffix.as_str(), "RPT" | "ND") {
         errors.push(ValidationError::new("ysf.suffix", "must be RPT or ND"));
@@ -411,7 +477,9 @@ fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
     }) {
         errors.push(ValidationError::new(
             "ysf.options",
-            "must be at most 256 bytes of DG-IDs separated by semicolons, e.g. 20;21;",
+            format!(
+                "must be at most {MAX_YSF_OPTIONS_BYTES} bytes of DG-IDs separated by semicolons, e.g. 20;21;"
+            ),
         ));
     }
 }
@@ -878,8 +946,8 @@ mod tests {
     fn credential_and_ysf_options_length_caps() {
         let ok = "a".repeat(256);
         let too_long = "a".repeat(257);
-        let ysf_ok = "1;".repeat(128); // 256 bytes
-        let ysf_too_long = format!("{ysf_ok}1"); // 257 bytes
+        let ysf_ok = "1;".repeat(MAX_YSF_OPTIONS_BYTES / 2); // 36 bytes
+        let ysf_too_long = format!("{ysf_ok}1"); // 37 bytes
 
         let mut c = valid();
         c.dmr.networks[0].password = Some(ok.clone());
@@ -910,6 +978,57 @@ mod tests {
                 "mqtt.username",
                 "mqtt.password",
             ]
+        );
+    }
+
+    /// `DMRGateway` copies `options` into a 300-byte buffer after an 8-byte
+    /// header (#136): 291 bytes fit, 292 overflow, and bytes count, not
+    /// characters.
+    #[test]
+    fn dmr_options_cap_is_291_bytes() {
+        let e_acute = "\u{e9}"; // 2 bytes in UTF-8
+        let cases = [
+            ("a".repeat(291), true),
+            ("a".repeat(292), false),
+            // 145 two-byte letters and one ASCII letter: 146 characters, 291 bytes.
+            (format!("{}a", e_acute.repeat(145)), true),
+            // 146 characters, 292 bytes.
+            (e_acute.repeat(146), false),
+            // 291 characters but 582 bytes.
+            (e_acute.repeat(291), false),
+        ];
+        for (options, ok) in cases {
+            let mut c = valid();
+            let bytes = options.len();
+            c.dmr.networks[0].options = Some(options);
+            let errors = validate(&c);
+            if ok {
+                assert_eq!(errors, Vec::new(), "{bytes} bytes");
+            } else {
+                assert_eq!(errors.len(), 1, "{bytes} bytes: {errors:?}");
+                assert_eq!(errors[0].path, "dmr.networks[0].options");
+                assert!(errors[0].message.contains("1-291 bytes"), "{errors:?}");
+            }
+        }
+    }
+
+    /// The hint for too-long options names the limit and says what to do.
+    #[test]
+    fn dmr_options_hint_names_the_limit() {
+        let text = format!(
+            "{}\n[[dmr.networks]]\nname = \"X\"\naddress = \"x.example\"\noptions = \"{}\"\n",
+            include_str!("../../../examples/ferrospot.toml"),
+            "a".repeat(292)
+        );
+        let err = crate::load_toml(&text).unwrap_err();
+        let all = err.diagnostics(&text).errors;
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].path, "dmr.networks[0].options");
+        assert_eq!(
+            all[0].hint.as_deref(),
+            Some(
+                "Change `options`: it must be 1-291 bytes without control characters (letters with accents and emoji take 2 to 4 bytes each)."
+            )
         );
     }
 
@@ -1073,5 +1192,165 @@ mod tests {
                 "dmr.networks[0].id_rewrite",
             ]
         );
+    }
+
+    /// `YSFGateway` treats a startup that begins with `FCS` as an FCS room, and
+    /// one in another form never links (#139): only `FCS` and 5 digits pass.
+    #[test]
+    fn fcs_startup_must_be_fcs_and_5_digits() {
+        let fcs_message = "must be FCS followed by 5 digits for an FCS room, e.g. FCS00290";
+        let case_message = "must start with FCS in upper case for an FCS room, e.g. FCS00290";
+        let cases = [
+            // Valid rooms, including the lowest and highest numbers.
+            ("FCS00290", None),
+            ("FCS00100", None),
+            ("FCS00000", None),
+            ("FCS99999", None),
+            // Too short: `FCS12` never links (or aborts the gateway on a
+            // resolver that answers every name); 6 and 7 bytes overread.
+            ("FCS", Some(fcs_message)),
+            ("FCS12", Some(fcs_message)),
+            ("FCS002", Some(fcs_message)),
+            ("FCS0029", Some(fcs_message)),
+            // Too long.
+            ("FCS002900", Some(fcs_message)),
+            ("FCS00290 ", Some(fcs_message)),
+            // Not digits, or a separator people copy from the gateway's log.
+            ("FCS0029A", Some(fcs_message)),
+            ("FCSABCDE", Some(fcs_message)),
+            ("FCS002-90", Some(fcs_message)),
+            ("FCS 00290", Some(fcs_message)),
+            // Non-ASCII digits are not digits to the gateway: 8 bytes, so
+            // the digit check refuses it, and 9 bytes, refused for length.
+            ("FCS000\u{0663}", Some(fcs_message)),
+            ("FCS0029\u{0663}", Some(fcs_message)),
+            // Another case never links (with a rooms file loaded it is tried
+            // as a YSF reflector with no address): write it in upper case.
+            ("fcs00290", Some(case_message)),
+            ("Fcs12", Some(case_message)),
+            ("fcs12", Some(case_message)),
+            ("fCS00290", Some(case_message)),
+            ("fcs", Some(case_message)),
+            // Other startups are unchanged.
+            ("America-Link", None),
+            ("00006", None),
+            ("FC", None),
+            (
+                "",
+                Some("must be a YSF reflector name or an FCS room, without control characters"),
+            ),
+        ];
+        for (startup, want) in cases {
+            let mut c = valid();
+            c.ysf.enabled = true;
+            c.ysf.startup = Some(startup.into());
+            let got = validate(&c);
+            match want {
+                None => assert_eq!(got, Vec::new(), "{startup:?}"),
+                Some(message) => assert_eq!(
+                    got,
+                    [ValidationError::new("ysf.startup", message)],
+                    "{startup:?}"
+                ),
+            }
+        }
+    }
+
+    /// With YSF off, YSFGateway isn't rendered, so a leftover FCS startup in
+    /// any form doesn't block the config (NFR-12); the old checks still run.
+    #[test]
+    fn fcs_startup_is_not_checked_when_ysf_is_off() {
+        for startup in ["FCS12", "fcs00290", "FCS002900"] {
+            let mut c = valid();
+            c.ysf.enabled = false;
+            c.ysf.startup = Some(startup.into());
+            assert_eq!(validate(&c), Vec::new(), "{startup:?}");
+        }
+        let mut c = valid();
+        c.ysf.enabled = false;
+        c.ysf.startup = Some(String::new());
+        assert_eq!(
+            validate(&c),
+            [ValidationError::new(
+                "ysf.startup",
+                "must be a YSF reflector name or an FCS room, without control characters"
+            )]
+        );
+    }
+
+    /// The JSON Schema tells editors the FCS room format, and that the
+    /// startup is a reflector name.
+    #[test]
+    fn schema_documents_the_fcs_room_format() {
+        let schema = crate::json_schema().to_string();
+        assert!(
+            schema.contains("`FCS` (upper case) followed by 5 digits"),
+            "{schema}"
+        );
+        assert!(schema.contains("`FCS00290`"), "{schema}");
+        // At start YSFGateway looks the startup up by name only.
+        assert!(
+            schema.contains("a YSF reflector name from `YSFHosts.json`"),
+            "{schema}"
+        );
+        assert!(!schema.contains("name or ID from"), "{schema}");
+    }
+
+    /// The config mistake for a bad FCS room names the format and an example,
+    /// and doesn't quote the value.
+    #[test]
+    fn fcs_startup_hint_names_the_format() {
+        let example = include_str!("../../../examples/ferrospot.toml");
+        let text = example.replacen("# startup = \"FCS00120\"", "startup = \"FCS12\"", 1);
+        assert_ne!(text, example);
+        let err = crate::load_toml(&text).unwrap_err();
+        let all = err.diagnostics(&text).errors;
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].path, "ysf.startup");
+        assert_eq!(all[0].kind, crate::diagnostic::Kind::InvalidValue);
+        assert!(!all[0].message.contains("FCS12"), "{all:?}");
+        assert_eq!(
+            all[0].hint.as_deref(),
+            Some(
+                "Change `startup`: it must be FCS followed by 5 digits for an FCS room, e.g. FCS00290."
+            )
+        );
+    }
+
+    /// A wrong-case FCS room gets a hint to write it in upper case, without
+    /// quoting the value.
+    #[test]
+    fn fcs_startup_hint_asks_for_upper_case() {
+        let example = include_str!("../../../examples/ferrospot.toml");
+        let text = example.replacen("# startup = \"FCS00120\"", "startup = \"fcs00290\"", 1);
+        assert_ne!(text, example);
+        let err = crate::load_toml(&text).unwrap_err();
+        let all = err.diagnostics(&text).errors;
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].path, "ysf.startup");
+        assert_eq!(all[0].kind, crate::diagnostic::Kind::InvalidValue);
+        assert!(!all[0].message.contains("fcs00290"), "{all:?}");
+        assert_eq!(
+            all[0].hint.as_deref(),
+            Some(
+                "Change `startup`: it must start with FCS in upper case for an FCS room, e.g. FCS00290."
+            )
+        );
+    }
+
+    /// A DMR-only config with a leftover bad FCS startup still loads, so
+    /// reconcile and the feed broker keep working (NFR-12).
+    #[test]
+    fn fcs_startup_left_over_with_ysf_off_still_loads() {
+        let example = include_str!("../../../examples/ferrospot.toml");
+        let text = example
+            .replacen("[ysf]\nenabled = true", "[ysf]\nenabled = false", 1)
+            .replacen("# startup = \"FCS00120\"", "startup = \"FCS12\"", 1);
+        assert!(
+            text.contains("enabled = false\nstartup = \"FCS12\""),
+            "{text}"
+        );
+        let config = crate::load_toml(&text).expect("loads");
+        assert_eq!(config.ysf.startup.as_deref(), Some("FCS12"));
     }
 }

@@ -86,6 +86,7 @@ function mockFetch(routes: Record<string, unknown>) {
 afterEach(() => {
   vi.unstubAllGlobals()
   FakeEventSource.last = undefined
+  vi.useRealTimers()
 })
 
 describe('App', () => {
@@ -138,15 +139,15 @@ describe('live feed', () => {
     const rows = within(screen.getByTestId('last-heard')).getAllByRole('listitem')
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveAttribute('data-active', 'true')
-    expect(within(rows[0]).getByText('N0CALL')).toBeInTheDocument()
-    expect(within(rows[0]).getByText('DMR TS2')).toBeInTheDocument()
-    expect(within(rows[0]).getByText(/On air/)).toBeInTheDocument()
-    expect(within(rows[0]).getByRole('button')).toHaveAccessibleName(/^N0CALL, DMR TS2 to TG 91, RF, on air/)
-    expect(within(rows[1]).getByText('Net')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('6.9 s')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('Lost')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText('N0CALL')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText('DMR TS2')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText(/On air/)).toBeInTheDocument()
+    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^N0CALL, DMR TS2 to TG 91, RF, on air/)
+    expect(within(rows[1]!).getByText('Net')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('6.9 s')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('Lost')).toBeInTheDocument()
     // Loss and BER are in the call's detail sheet.
-    fireEvent.click(within(rows[1]).getByRole('button'))
+    fireEvent.click(within(rows[1]!).getByRole('button'))
     const sheet = screen.getByRole('dialog', { name: 'N1CALL' })
     expect(within(sheet).getByText('0.4 %')).toBeInTheDocument()
     expect(within(sheet).getByText('Network')).toBeInTheDocument()
@@ -169,6 +170,57 @@ describe('live feed', () => {
     const es = FakeEventSource.last
     unmount()
     expect(es?.closed).toBe(true)
+  })
+})
+
+describe('services card', () => {
+  it('shows each service\'s run state, with the last message as detail', async () => {
+    // A still clock on a whole second: the shared ticker's "now" (whole
+    // seconds) and the reply's fetch time agree, so "Up 10 min" never reads
+    // "Up 9 min" for a fraction of a second.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.UTC(2026, 11, 18, 12))
+    mockFetch({
+      '/api/v1/services': {
+        services: [
+          { name: 'mosquitto', state: 'running', for_secs: 600 },
+          { name: 'mmdvm-host', state: 'running', for_secs: 120 },
+          { name: 'dmrgateway', state: 'restarting', for_secs: 0 },
+          { name: 'ysfgateway', state: 'stopped', for_secs: 30 },
+        ],
+      },
+    })
+    render(<App />)
+    FakeEventSource.last?.emit('status', SNAPSHOT)
+    const row = (id: string) => screen.getByTestId(`service-${id}`)
+    expect(
+      await within(await screen.findByTestId('service-mqtt-broker')).findByText('Running'),
+    ).toBeInTheDocument()
+    expect(within(row('mqtt-broker')).getByText('Up 10 min')).toBeInTheDocument()
+    expect(within(row('mmdvm-host')).getByText('Running')).toBeInTheDocument()
+    expect(within(row('mmdvm-host')).getByText(/^Up 2 min · Last message/)).toBeInTheDocument()
+    expect(within(row('dmr-gateway')).getByText('Restarting')).toBeInTheDocument()
+    expect(within(row('ysf-gateway')).getByText('Stopped')).toBeInTheDocument()
+    expect(row('ysf-gateway').querySelector('.badge')).toHaveAttribute('data-tone', 'error')
+  })
+
+  it('shows services waiting for a config, and hides an unknown broker', async () => {
+    mockFetch({
+      '/api/v1/services': {
+        services: [
+          { name: 'mosquitto', state: 'unknown' },
+          { name: 'mmdvm-host', state: 'waiting_for_config', for_secs: 5 },
+          { name: 'dmrgateway', state: 'off', for_secs: 5 },
+          { name: 'ysfgateway', state: 'starting', for_secs: 1 },
+        ],
+      },
+    })
+    render(<App />)
+    const row = (id: string) => screen.getByTestId(`service-${id}`)
+    expect(await within(row('mmdvm-host')).findByText('Waiting for setup')).toBeInTheDocument()
+    expect(within(row('dmr-gateway')).getByText('Off')).toBeInTheDocument()
+    expect(within(row('ysf-gateway')).getByText('Starting')).toBeInTheDocument()
+    expect(screen.queryByTestId('service-mqtt-broker')).not.toBeInTheDocument()
   })
 })
 
@@ -237,7 +289,9 @@ describe('radio and system split', () => {
     mockFetch(healthy)
     render(<App />)
     await screen.findByText('Online')
-    const calls = () => vi.mocked(fetch).mock.calls.length
+    // Health and config status (the services poll has its own test).
+    const calls = () =>
+      vi.mocked(fetch).mock.calls.filter(([path]) => path !== '/api/v1/services').length
     const before = calls()
     fireEvent.focus(window)
     await waitFor(() => expect(calls()).toBe(before + 2))

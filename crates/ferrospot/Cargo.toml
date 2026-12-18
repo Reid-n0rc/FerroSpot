@@ -28,3 +28,7 @@ workspace = true
 [dev-dependencies]
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
+
+# Sends SIGTERM/SIGINT to the server in tests/process_shutdown.rs.
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1.1.6", features = ["process"] }

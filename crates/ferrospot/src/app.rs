@@ -19,6 +19,8 @@ use crate::apply::{self, ApplyError, Paths, Services};
 use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
+mod preview;
+
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
 
@@ -95,6 +97,7 @@ pub fn router(state: State) -> Router {
     let config_write_routes = Router::new()
         .route("/api/v1/config", get(config_get).put(config_put))
         .route("/api/v1/config/validate", post(config_validate))
+        .route(preview::PATH, post(preview::config_preview))
         .layer(DefaultBodyLimit::max(CONFIG_BODY_LIMIT))
         .layer(middleware::from_fn(require_toml_content_type));
 
@@ -105,6 +108,7 @@ pub fn router(state: State) -> Router {
         .route("/api/v1/status", get(status))
         .route("/api/v1/status/stream", get(status_stream))
         .route("/api/v1/config/status", get(config_status))
+        .route("/api/v1/services", get(crate::supervise::get))
         .fallback(static_asset)
         .layer(middleware::from_fn(api_origin_guard))
         .layer(middleware::from_fn(security_headers))
@@ -269,7 +273,8 @@ fn is_toml_content_type(headers: &HeaderMap) -> bool {
 
 async fn require_toml_content_type(req: Request, next: Next) -> Response {
     let needs_toml = (*req.method() == Method::PUT && req.uri().path() == "/api/v1/config")
-        || (*req.method() == Method::POST && req.uri().path() == "/api/v1/config/validate");
+        || (*req.method() == Method::POST
+            && matches!(req.uri().path(), "/api/v1/config/validate" | preview::PATH));
     if needs_toml && !is_toml_content_type(req.headers()) {
         return (
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -288,26 +293,23 @@ async fn config_schema() -> Json<serde_json::Value> {
     Json(ferrospot_config::json_schema())
 }
 
-/// Validate a TOML config document without applying it.
+/// Validate a TOML config document without applying it. Each error has the
+/// line, column and a masked excerpt of the line (the caller sent the text),
+/// plus how to fix it.
 async fn config_validate(body: Bytes) -> Response {
     if std::str::from_utf8(&body).is_err() {
         return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
     }
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
-        ferrospot_config::load_toml(text)
+        ferrospot_config::load_toml(text).map_err(|e| e.diagnostics(text))
     })
     .await;
     match result {
         Ok(Ok(_)) => Json(json!({ "valid": true, "errors": [] })).into_response(),
-        Ok(Err(ferrospot_config::LoadError::Invalid(errors))) => (
+        Ok(Err(d)) => (
             StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({ "valid": false, "errors": errors })),
-        )
-            .into_response(),
-        Ok(Err(e @ ferrospot_config::LoadError::Parse(_))) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({ "valid": false, "errors": [{ "path": "", "message": e.to_string() }] })),
+            Json(json!({ "valid": false, "errors": d.errors, "more": d.more })),
         )
             .into_response(),
         Err(e) => {
@@ -487,59 +489,33 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
         .into_response()
 }
 
-/// Describe a TOML error by its position only. The parser's own message can
-/// quote a value, such as a password of the wrong type.
-fn parse_error_summary(text: &str, span: Option<std::ops::Range<usize>>) -> String {
-    let what = "config is not valid TOML or has a missing, unknown or mistyped field";
-    let Some(before) = span.and_then(|span| text.get(..span.start)) else {
-        return what.to_owned();
-    };
-    let line = before.matches('\n').count() + 1;
-    let column = before
-        .rsplit('\n')
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .count()
-        + 1;
-    format!("{what} (line {line}, column {column})")
-}
-
-/// Name the invalid fields without repeating their values.
-fn validation_summary(errors: &[ferrospot_config::ValidationError]) -> String {
-    let fields: Vec<&str> = errors
-        .iter()
-        .map(|e| match e.path.as_str() {
-            "" => "<root>",
-            path => path,
-        })
-        .collect();
-    format!(
-        "config failed validation ({} error(s): {})",
-        errors.len(),
-        fields.join(", ")
-    )
-}
-
-/// Whether the on-disk config exists and is valid. Never echoes its contents.
+/// Whether the on-disk config exists and is valid. Never echoes its contents:
+/// `errors` says where each mistake is and how to fix it, without excerpts.
 async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::Value> {
     let result = match tokio::fs::read_to_string(&state.config_path).await {
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
             let checked = tokio::task::spawn_blocking(move || {
-                ferrospot_config::load_toml(&text).map_err(|e| match e {
-                    ferrospot_config::LoadError::Parse(err) => {
-                        parse_error_summary(&text, err.span())
-                    }
-                    ferrospot_config::LoadError::Invalid(errs) => validation_summary(&errs),
+                ferrospot_config::load_toml(&text).map_err(|e| {
+                    let d = e.diagnostics(&text);
+                    let errors: Vec<_> = d
+                        .errors
+                        .into_iter()
+                        .map(ferrospot_config::Diagnostic::without_excerpt)
+                        .collect();
+                    (e.to_string(), errors, d.more)
                 })
             })
             .await;
             match checked {
                 Ok(Ok(_)) => json!({ "present": true, "valid": true }),
-                Ok(Err(summary)) => {
-                    json!({ "present": true, "valid": false, "error": summary })
-                }
+                Ok(Err((error, errors, more))) => json!({
+                    "present": true,
+                    "valid": false,
+                    "error": error,
+                    "errors": errors,
+                    "more": more,
+                }),
                 Err(e) => {
                     tracing::error!(error = %e, "config_status task failed");
                     json!({ "present": true, "valid": false, "error": "cannot validate config" })
@@ -785,6 +761,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn services_reports_supervisor_state() {
+        // Not under s6 (the test double has no scan directory): unknown.
+        let t = TempLayout::new("svc");
+        let req = Request::get("/api/v1/services")
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = call(app_in(&t), req).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({ "services": [
+                { "name": "mosquitto", "state": "unknown" },
+                { "name": "mmdvm-host", "state": "unknown" },
+                { "name": "dmrgateway", "state": "unknown" },
+                { "name": "ysfgateway", "state": "unknown" },
+            ]})
+        );
+
+        // Under s6: read from the status files.
+        let scan = t.root.join("service");
+        let up = [
+            &[0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0][..],
+            &[0; 12],
+            &[0, 0, 0, 0, 0, 0, 0, 7],
+            &[0, 0, 4],
+        ]
+        .concat();
+        for svc in ["mosquitto", "mmdvm-host"] {
+            std::fs::create_dir_all(scan.join(svc).join("supervise")).unwrap();
+            std::fs::write(scan.join(svc).join("supervise/status"), &up).unwrap();
+        }
+        let app = router(State::new(
+            t.paths.clone(),
+            Arc::new(crate::apply::S6::new(scan)),
+        ));
+        let req = Request::get("/api/v1/services")
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = call(app, req).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["services"][0]["name"], "mosquitto");
+        assert_eq!(body["services"][0]["state"], "running");
+        assert!(body["services"][0]["for_secs"].as_u64().unwrap() > 1_000_000_000);
+        assert_eq!(body["services"][1]["state"], "waiting_for_config");
+        assert_eq!(body["services"][2]["state"], "unknown");
+        assert!(body["services"][2].get("for_secs").is_none());
+    }
+
+    #[tokio::test]
     async fn get_without_config_is_404() {
         let t = TempLayout::new("get404");
         let req = Request::get("/api/v1/config").body(Body::empty()).unwrap();
@@ -957,6 +982,62 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn validate_locates_syntax_errors_and_masks_secrets() {
+        let bad = format!(
+            "{EXAMPLE}\n[mqtt]\nmode = \"external\"\nhost = \"b\"\npassword \"fixture-pw\"\n"
+        );
+        let (status, body) = call(app("/nonexistent"), post_validate_toml(bad.clone())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        let e = &body["errors"][0];
+        assert_eq!(e["line"], bad.lines().count());
+        assert_eq!(e["column"], 10);
+        assert_eq!(e["kind"], "missing_equals");
+        assert_eq!(e["excerpt"], "password [hidden]");
+        assert!(e["hint"].as_str().unwrap().starts_with("Add `=`"));
+        assert!(!body.to_string().contains("fixture-pw"));
+    }
+
+    #[tokio::test]
+    async fn validate_locates_validation_errors() {
+        let bad = EXAMPLE.replace("N0CALL", "nocall");
+        let (_, body) = call(app("/nonexistent"), post_validate_toml(bad)).await;
+        let e = &body["errors"][0];
+        assert_eq!(
+            (e["line"].as_u64(), e["column"].as_u64()),
+            (Some(5), Some(12))
+        );
+        assert_eq!(e["excerpt"], "callsign = \"nocall\"");
+        assert_eq!(body["more"], 0);
+    }
+
+    #[tokio::test]
+    async fn status_locates_errors_without_quoting_the_file() {
+        let dir = TempLayout::new("status-invalid");
+        let path = dir.root.join("bad.toml");
+        let text = EXAMPLE.replace("callsign = \"N0CALL\"", "callsign = N0CALL");
+        std::fs::write(&path, &text).unwrap();
+        let req = Request::get("/api/v1/config/status")
+            .body(Body::empty())
+            .unwrap();
+        let (_, body) = call(app(path.to_str().unwrap()), req).await;
+        assert_eq!(body["valid"], false);
+        assert_eq!(
+            body["error"],
+            "config is not valid TOML: line 5, column 12: text values must be in double quotes"
+        );
+        let e = &body["errors"][0];
+        assert_eq!(
+            (e["line"].as_u64(), e["column"].as_u64()),
+            (Some(5), Some(12))
+        );
+        assert_eq!(e["kind"], "unquoted_string");
+        assert!(e["hint"].is_string());
+        assert!(e.get("excerpt").is_none());
+        assert_eq!(body["more"], 0);
+        assert!(!body.to_string().contains("callsign = N0CALL"));
+    }
+
+    #[tokio::test]
     async fn status_reports_missing_config() {
         let req = Request::get("/api/v1/config/status")
             .body(Body::empty())
@@ -991,7 +1072,7 @@ mod tests {
         assert_ne!(err, "");
         assert!(!err.contains(secret), "parse error leaked secret: {err}");
 
-        assert!(err.contains("(line 2, column "), "{err}");
+        assert!(err.contains("line 2, column "), "{err}");
 
         // A password of the wrong type, which serde's own message would quote.
         let mistyped = "98765432";
@@ -1035,16 +1116,16 @@ mod tests {
     #[test]
     fn parse_error_position_counts_lines_and_characters() {
         for (text, position) in [
-            ("= 1", "(line 1, column 1)"),
-            ("a = 1\nb = ?\n", "(line 2, column 5)"),
-            ("a = 1\r\n\"é\" = ?\n", "(line 2, column 7)"),
+            ("= 1", "line 1, column 1:"),
+            ("a = 1\nb = ?\n", "line 2, column 5:"),
+            ("a = 1\r\n\"é\" = ?\n", "line 2, column 7:"),
         ] {
             let Err(ferrospot_config::LoadError::Parse(err)) = ferrospot_config::load_toml(text)
             else {
                 panic!("{text:?} should not parse");
             };
-            let summary = parse_error_summary(text, err.span());
-            assert!(summary.ends_with(position), "{text:?}: {summary}");
+            let summary = ferrospot_config::LoadError::Parse(err).to_string();
+            assert!(summary.contains(position), "{text:?}: {summary}");
         }
     }
 
@@ -1133,3 +1214,6 @@ mod tests {
 
 #[cfg(test)]
 mod coverage_tests;
+
+#[cfg(test)]
+mod security_tests;

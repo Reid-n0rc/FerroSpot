@@ -8,6 +8,18 @@ import { layoutKey, pageKey } from '../dashboard/layout.ts'
 import { deviceClass } from '../deviceClass.ts'
 import type { Call, Snapshot } from '../feed.ts'
 
+// A tile that crashes while drawing: the feed's decoders stop bad data before
+// it reaches a tile (#62), so a component that throws stands in for a bug.
+vi.mock('../tiles/Callsign.tsx', async (importOriginal) => {
+  const { default: Real } = await importOriginal<typeof import('../tiles/Callsign.tsx')>()
+  return {
+    default: (props: { callsign: string; id?: number }) => {
+      if (props.callsign === 'BOOM') throw new Error('tile bug')
+      return <Real {...props} />
+    },
+  }
+})
+
 class FakeEventSource {
   static last: FakeEventSource | undefined
   readonly listeners = new Map<string, ((ev: Event) => void)[]>()
@@ -46,7 +58,7 @@ const started = (agoS: number) => new Date(Date.now() - agoS * 1000).toISOString
 
 const CALLS: Call[] = [
   { mode: 'DMR', source: 'rf', slot: 2, from: 'N0CALL', from_id: 1234567, to: 'TG 91', started: started(3), ber_pct: 0.4, rssi_dbm: -63, state: 'start' },
-  { mode: 'YSF', source: 'network', from: 'K0DEMO', to: 'DEMO-REFLECTOR', started: started(60), duration_s: 6, ber_pct: 0.1, loss_pct: 0.2, state: 'end' },
+  { mode: 'YSF', source: 'network', from: 'K0DEMO', to: 'DEMO-REFLECTOR', started: started(90), duration_s: 6, ber_pct: 0.1, loss_pct: 0.2, state: 'end' },
   { mode: 'DMR', source: 'network', slot: 2, from: 'W0SIM', from_id: 3456789, to: 'TG 3100', started: started(120), duration_s: 4, ber_pct: 0, loss_pct: 3.1, state: 'lost' },
   { mode: 'DMR', source: 'rf', slot: 2, from: 'AB0SIM', to: 'TG 9', started: started(200), duration_s: 5, ber_pct: 6.8, rssi_dbm: -98, state: 'end' },
 ]
@@ -212,22 +224,39 @@ describe('cards (desktop)', () => {
 describe('per-tile error boundaries', () => {
   it('a malformed snapshot takes down only the tile that cannot show it', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     render(<App />)
-    // `last_heard` should be an array; the feed passes it through unchecked.
-    feed({ connected: true, mode: 'DMR', services: {}, last_heard: 'oops' })
+    // A caller whose row throws (Callsign mock above). Now shows the newest
+    // call, so BOOM is second: only the Activity card draws it with Callsign.
+    const boom = { ...CALLS[1]!, from: 'BOOM' }
+    feed({ ...SNAP, last_heard: [CALLS[3], boom] })
     const failed = screen.getAllByTestId('tile-error')
     expect(failed).toEqual([activity()])
+    expect(failed[0]).toHaveClass('activity')
     expect(within(screen.getByTestId('mode')).getByText('DMR')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
     expect(screen.getByTestId('system')).toBeInTheDocument()
     // The status bar copes too.
     expect(screen.getByTestId('now')).toHaveTextContent('Idle')
+
+    // Other callsigns still draw through the real component.
+    feed({ ...SNAP, last_heard: [CALLS[3], CALLS[1]] })
+    expect(within(screen.getByTestId('last-heard')).getByText('K0DEMO')).toBeInTheDocument()
+    feed({ ...SNAP, last_heard: [CALLS[3], boom] })
+    expect(screen.getByTestId('tile-error')).toBe(activity())
+
+    // Data of the wrong shape no longer reaches a card: the decoder rejects
+    // the frame, the last good snapshot stays and the Live feed row says so.
+    feed({ connected: true, services: {}, last_heard: 'oops' })
+    expect(within(screen.getByTestId('feed')).getByText('Unreadable update')).toBeInTheDocument()
+    expect(screen.getAllByTestId('tile-error')).toHaveLength(1)
   })
 
   it('a failed tile comes back on its own with the next good snapshot', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<App />)
-    feed({ connected: true, services: {}, last_heard: 'oops' })
+    const boom = { ...CALLS[1]!, from: 'BOOM' }
+    feed({ connected: true, services: {}, last_heard: [CALLS[3], boom] })
     expect(screen.getByTestId('tile-error')).toBe(activity())
     feed({ connected: true, services: {}, last_heard: [] })
     expect(screen.queryByTestId('tile-error')).toBeNull()
@@ -346,16 +375,16 @@ describe('phone dashboard: curated pages', () => {
     expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
     expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' })
     expect(window.localStorage.getItem(pageKey('phone'))).toBe('1')
-    fireEvent.keyDown(tabs()[1], { key: 'ArrowRight' })
+    fireEvent.keyDown(tabs()[1]!, { key: 'ArrowRight' })
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
     expect(tabs()[2]).toHaveFocus()
     expect(next).toBeDisabled()
-    fireEvent.keyDown(tabs()[2], { key: 'ArrowRight' })
+    fireEvent.keyDown(tabs()[2]!, { key: 'ArrowRight' })
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
-    fireEvent.keyDown(tabs()[2], { key: 'ArrowLeft' })
+    fireEvent.keyDown(tabs()[2]!, { key: 'ArrowLeft' })
     expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
-    fireEvent.keyDown(tabs()[1], { key: 'Enter' })
-    fireEvent.click(tabs()[2])
+    fireEvent.keyDown(tabs()[1]!, { key: 'Enter' })
+    fireEvent.click(tabs()[2]!)
     unmount()
     render(<App />)
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')

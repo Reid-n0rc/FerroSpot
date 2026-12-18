@@ -66,8 +66,9 @@ export function sparkSummary(
   format: (n: number) => string = String,
 ): string {
   const seen = values.filter(finite)
-  if (seen.length === 0) return 'no readings yet'
-  const latest = format(seen[seen.length - 1])
+  const last = seen[seen.length - 1]
+  if (last === undefined) return 'no readings yet'
+  const latest = format(last)
   if (seen.length === 1) return `1 reading, ${latest}`
   const low = format(Math.min(...seen))
   const high = format(Math.max(...seen))

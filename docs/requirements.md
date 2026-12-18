@@ -24,7 +24,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | FR-4 | CC1200 / M17 via m17-gateway. | 4 | ⬜ |
 | FR-5 | **One schema-validated config file** (`/config/ferrospot.toml`) as the only source of truth; JSON Schema served by the API. | 1 | ✅ |
 | FR-6 | **Render every INI file** from that config (MMDVM-Host, DMRGateway, YSFGateway, then P25/NXDN/D-Star/APRS/DAPNET gateways, MMDVM-IQ). | 1–3 | 🟡 MMDVM-Host, DMRGateway, YSFGateway |
-| FR-7 | **Apply config**: validate first, render, then restart only the affected services. | 1 | ✅ API (`PUT /api/v1/config`); UI editor still to come |
+| FR-7 | **Apply config**: validate first, render, then restart only the affected services. | 1 | ✅ API (`PUT /api/v1/config`, preview with `POST /api/v1/config/preview`); UI editor still to come |
 | FR-8 | **Modes**: DMR + YSF first; then D-Star, P25, NXDN, POCSAG, FM; M17 later. | 1–4 | 🟡 DMR/YSF services present |
 | FR-9 | **Dashboard**: last heard, talkgroup/reflector activity, modem state, RSSI/BER, service health, fed from MQTT and pushed to the browser (Server-Sent Events). | 1 | ✅ against the simulator: status (feed, modem, mode, YSF link), per-service last message, last heard with live duration, BER and RSSI/loss; untested on hardware |
 | FR-10 | **Host-file updater**: scheduled fetch of DMR IDs and talkgroup lists directly from each upstream, and of reflector lists (YSF/FCS/P25/NXDN/D-Star/M17) from DVRef's anonymous API (decision 12: station callsign + contact headers, at most every 6 h, snapshot bundled in the image); URLs in config and overridable; checksum/size sanity checks; atomic swap; per-gateway files rendered locally from canonical JSON. | 2 | ⬜ |
@@ -50,6 +50,9 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | NFR-8 | **Timing**: the IQ path must not be CPU-throttled; benchmark on the target board before claiming support. |
 | NFR-9 | **Networking**: `--network host` by default (many gateway UDP ports); API and embedded broker listen on loopback by default. |
 | NFR-10 | **Hardware honesty**: anything not tested on real hardware is labelled "untested". |
+| NFR-11 | **Excellent user experience** for hams who are not software specialists: the Pi is headless and used from another device on the network, so every route loads quickly and updates smoothly on a low-end phone, the API and live feed answer promptly from the floor board (NFR-1), everything from first start to logs and recovery can be done from that device without a screen or keyboard on the Pi, messages are in plain language and say what to do next, applying a config shows progress and the result, there are no dead ends, and the UI works with a keyboard, a screen reader and on a phone. Checked in every PR review; a CI gate is planned in #95. |
+| NFR-12 | **Upgrades without manual steps**: updating the image never requires changing container options, compose files or the host. New options are optional and have safe fallbacks. |
+| NFR-13 | **No test coverage gaps**: every changed code path, including error paths, is exercised by a test. Until the planned CI coverage gate lands (#72), this is checked in review through the PR's path → test table; paths testable only in a container or on hardware are listed in the PR with the reason. |
 
 ## Out of scope (for now)
 
