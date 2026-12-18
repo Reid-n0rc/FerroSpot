@@ -15,7 +15,7 @@ test('the activity list updates without dropped frames on a low-end phone', asyn
   const { frames, updates } = await page.evaluate(async (ms) => {
     const frames: number[] = []
     let updates = 0
-    const body = document.querySelector('[data-testid="last-heard"] tbody')
+    const body = document.querySelector('[data-testid="last-heard"]')
     const mo = new MutationObserver(() => updates++)
     if (body) mo.observe(body, { childList: true, subtree: true, characterData: true })
     await new Promise<void>((resolve) => {

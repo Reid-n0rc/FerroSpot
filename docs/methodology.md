@@ -283,8 +283,10 @@ measurements (LCP, time to interactive, bytes, frame gaps, heap, axe findings).
   (#93) are checked separately.
 - **Budgets** live in one file, `web/e2e/budgets.ts` (decision 23). Change a number only with
   the maintainer's or delegate's agreement, recorded in [decisions](decisions.md).
-- **Routes** are listed in `web/e2e/routes.ts`. A planned route is skipped with
-  a note until its page shows its own heading, then checked on every PR.
+- **Routes** come from the app's own route table (`web/src/routes.ts`, the page
+  map of decision 27), read by `web/e2e/routes.ts`, so a new page is checked on
+  every PR without a change to the suite. Old paths (`/links`, `/config`,
+  `/profiles`) are checked to land on their new page.
 - **The operator journey** (`web/e2e/journey.e2e.ts`) does everything from
   first start to recovery with only a browser and HTTP. The test runner has no
   shell or container access to the instances, so nothing in it can depend on
@@ -292,7 +294,11 @@ measurements (LCP, time to interactive, bytes, frame gaps, heap, axe findings).
 - **Gaps:** a flow the UI cannot do yet is `test.fixme` with its issue
   (`web/e2e/gaps.ts`), so it shows as a gap in every report. Remove the fixme in
   the PR that closes the issue. Messages that fail the wording check are rows
-  marked `gap` in `web/src/messages.test.ts`.
+  marked `gap` in `web/src/messages.test.ts`. An accessibility finding that
+  needs a UX decision is an `AXE_GAPS` entry in `web/e2e/gaps.ts`: its issue, the
+  axe rule and the exact elements, so every other finding on that page still
+  fails, and a check fails once the gap is fixed so the entry gets removed.
+  Fix small findings instead; add an entry only with an issue.
 - **Browsers** come only from the pinned Playwright image
   (`mcr.microsoft.com/playwright`, the tag `scripts/screenshots.sh` uses,
   pinned by its multi-arch digest so arm64 machines run it natively). Its

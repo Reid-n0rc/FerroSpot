@@ -53,7 +53,7 @@ test.describe('headless operator journey', () => {
     async ({ page }) => {
       await page.goto(BASE)
       await page.getByRole('link', { name: /set up|get started|configure/i }).click()
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/configuration|set up/i)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/settings|set ?up/i)
     },
   )
 
@@ -61,7 +61,7 @@ test.describe('headless operator journey', () => {
     '3. enter the callsign and settings in the browser',
     { annotation: issue(GAPS.configEditor) },
     async ({ page }) => {
-      await page.goto(`${BASE}/config`)
+      await page.goto(`${BASE}/settings`)
       await page.getByLabel(/callsign/i).fill('N0CALL')
       await page.getByLabel(/dmr id/i).fill('1234567')
     },
@@ -71,7 +71,7 @@ test.describe('headless operator journey', () => {
     '4. apply in the browser and see progress and the result',
     { annotation: issue(GAPS.configEditor) },
     async ({ page }) => {
-      await page.goto(`${BASE}/config`)
+      await page.goto(`${BASE}/settings`)
       await page.getByRole('button', { name: /apply/i }).click()
       await expect(page.getByRole('status')).toContainText(/applied/i, { timeout: 60_000 })
     },
@@ -90,20 +90,15 @@ test.describe('headless operator journey', () => {
     await expect(page.getByTestId('feed')).toContainText('Live', { timeout: 30_000 })
   })
 
-  // Today a service shows "Reporting" only once the feed has heard from it, and
-  // an idle program may have sent its one start-up message before the feed
-  // reconnected after the apply, so the card can say "No messages yet" for a
-  // program that is running fine (#115).
-  test.fixme(
-    '5b. see every service running in the browser',
-    { annotation: issue(GAPS.serviceState) },
-    async ({ page }) => {
-      await page.goto(BASE)
-      for (const id of SERVICES) {
-        await expect(page.getByTestId(id), id).toContainText(/running/i, { timeout: 30_000 })
-      }
-    },
-  )
+  // From the supervisor (#115), not from whether the program has sent a
+  // message yet: an idle program that spoke once before the feed reconnected
+  // after the apply still shows as running.
+  test('5b. see every service running in the browser', async ({ page }) => {
+    await page.goto(BASE)
+    for (const id of SERVICES) {
+      await expect(page.getByTestId(id), id).toContainText(/running/i, { timeout: 30_000 })
+    }
+  })
 
   test.fixme(
     '6. read the service logs in the browser',
@@ -150,9 +145,9 @@ test.describe('headless operator journey', () => {
 
   test.fixme(
     '9. recover from a config mistake in the browser',
-    { annotation: [issue(GAPS.configEditor), issue(GAPS.lineColumn)] },
+    { annotation: issue(GAPS.configEditor) },
     async ({ page }) => {
-      await page.goto(`${BASE}/config`)
+      await page.goto(`${BASE}/settings`)
       await page.getByLabel(/callsign/i).fill('not a callsign')
       await expect(page.getByText(/callsign/i).and(page.getByRole('alert'))).toBeVisible()
       await page.getByLabel(/callsign/i).fill('N0CALL')

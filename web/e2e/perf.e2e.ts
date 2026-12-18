@@ -78,11 +78,13 @@ test('a new simulated call is on screen within the budget', async ({ page }) => 
     }
     let last = ''
     new MutationObserver(() => {
-      const row = document.querySelector('[data-testid="last-heard"] tbody tr')
-      const key = row?.textContent ?? ''
-      if (key === last || !row) return
-      last = key
+      const row = document.querySelector('[data-testid="last-heard"] > li')
+      if (!row) return
+      // Caller and start time: a new call, not the on-air timer ticking.
       const from = row.querySelector('.callsign')?.textContent ?? ''
+      const key = `${from} ${row.querySelector('.call-time')?.textContent ?? ''}`
+      if (key === last) return
+      last = key
       // The row is painted in the next frame.
       requestAnimationFrame(() => w.__rows.push({ t: Date.now(), from }))
     }).observe(document, { subtree: true, childList: true, characterData: true })

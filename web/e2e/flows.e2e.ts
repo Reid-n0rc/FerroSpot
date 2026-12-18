@@ -4,9 +4,9 @@ import { expect, test } from '@playwright/test'
 import { plainLanguageProblems } from '../src/plain-language.ts'
 import { BUDGETS } from './budgets.ts'
 import { GAPS } from './gaps.ts'
-import { openRoute, waitForCalls } from './lib/browser.ts'
+import { CALL_ROWS, expectRoute, openRoute, waitForCalls } from './lib/browser.ts'
 import { startProxy } from './lib/proxy.ts'
-import { ROUTES } from './routes.ts'
+import { OLD_PATHS, ROUTES } from './routes.ts'
 import { hostPort, issue, TARGETS } from './targets.ts'
 
 test.describe('first start with no config', () => {
@@ -35,7 +35,7 @@ test.describe('applying a config', () => {
     'shows progress and then the result',
     { annotation: issue(GAPS.configEditor) },
     async ({ page }) => {
-      await page.goto(`${TARGETS.journey}/config`)
+      await page.goto(`${TARGETS.journey}/settings`)
       await page.getByRole('button', { name: /apply/i }).click()
       await expect(page.getByRole('status')).toContainText(/applying|restarting/i)
       await expect(page.getByRole('status')).toContainText(/applied|done|running/i, {
@@ -51,19 +51,13 @@ test.describe('invalid config', () => {
     await expect(page.getByTestId('config')).toContainText(/invalid/i)
   })
 
-  test.fixme(
-    'shows the line and column of the mistake and how to fix it',
-    { annotation: issue(GAPS.lineColumn) },
-    async ({ page }) => {
-      await page.goto(TARGETS.invalid)
-      const row = page.getByTestId('config')
-      await expect(row).toContainText(/line \d+.*column \d+/i)
-      const text = (await row.textContent()) ?? ''
-      expect(plainLanguageProblems({ text: 'Invalid', detail: text }, { problem: true })).toEqual(
-        [],
-      )
-    },
-  )
+  test('shows the line and column of the mistake and how to fix it', async ({ page }) => {
+    await page.goto(TARGETS.invalid)
+    const row = page.getByTestId('config')
+    await expect(row).toContainText(/line \d+, column \d+/i)
+    const text = (await row.textContent()) ?? ''
+    expect(plainLanguageProblems({ text: 'Invalid', detail: text }, { problem: true })).toEqual([])
+  })
 })
 
 test.describe('lost connection to the Pi', () => {
@@ -75,42 +69,58 @@ test.describe('lost connection to the Pi', () => {
       await expect(page.getByTestId('feed')).toContainText('Live')
       proxy.cut()
       await expect(page.getByTestId('feed')).not.toContainText('Live', { timeout: 15_000 })
-      const rowsBefore = await page
-        .locator('[data-testid="last-heard"] tbody tr:first-child')
-        .textContent()
+      const rowsBefore = await page.locator(`${CALL_ROWS}:first-child`).textContent()
       proxy.restore()
       await expect(page.getByTestId('feed')).toContainText('Live', { timeout: 30_000 })
       await expect(page.getByTestId('system-summary')).toContainText('All OK')
       // New calls flow again.
-      await expect(
-        page.locator('[data-testid="last-heard"] tbody tr:first-child'),
-      ).not.toHaveText(rowsBefore ?? '', { timeout: 30_000 })
+      await expect(page.locator(`${CALL_ROWS}:first-child`)).not.toHaveText(rowsBefore ?? '', {
+        timeout: 30_000,
+      })
     } finally {
       await proxy.close()
     }
   })
 
-  test.fixme(
-    'shows a clear banner at the top of the page while the Pi is unreachable',
-    { annotation: issue(GAPS.lostBanner) },
-    async ({ page }) => {
-      const proxy = await startProxy(hostPort(TARGETS.sim))
-      try {
-        await page.goto(`http://127.0.0.1:${proxy.port}/`)
-        await waitForCalls(page, 1)
-        proxy.cut()
-        const banner = page.getByRole('alert')
-        await expect(banner).toBeVisible({ timeout: 10_000 })
-        await expect(banner).toBeInViewport()
-        const text = (await banner.textContent()) ?? ''
-        expect(plainLanguageProblems({ text }, { problem: true })).toEqual([])
-        proxy.restore()
-        await expect(banner).toBeHidden({ timeout: 30_000 })
-      } finally {
-        await proxy.close()
-      }
-    },
-  )
+  test('shows a clear banner at the top of the page while the Pi is unreachable', async ({
+    page,
+  }) => {
+    const proxy = await startProxy(hostPort(TARGETS.sim))
+    try {
+      await page.goto(`http://127.0.0.1:${proxy.port}/`)
+      await waitForCalls(page, 1)
+      const banner = page.getByRole('alert').filter({ hasText: /lost contact/i })
+      await expect(banner).toHaveCount(0)
+      proxy.cut()
+      await expect(banner).toBeVisible({ timeout: 10_000 })
+      await expect(banner).toBeInViewport()
+      const text = (await banner.textContent()) ?? ''
+      expect(plainLanguageProblems({ text }, { problem: true })).toEqual([])
+      // The live cards say their values are old, and the status bar agrees.
+      await expect(page.getByTestId('not-live').first()).toBeVisible()
+      await expect(page.getByTestId('sb-connection')).toContainText(/not live/i)
+      // "Try now" is there for the impatient; it must not break anything.
+      await banner.getByRole('button', { name: 'Try now' }).click()
+      proxy.restore()
+      await expect(banner).toBeHidden({ timeout: 30_000 })
+      await expect(page.getByTestId('not-live')).toHaveCount(0)
+      await expect(page.getByTestId('connection-status')).toHaveText(/back in contact/i)
+    } finally {
+      await proxy.close()
+    }
+  })
+})
+
+test.describe('old bookmarks', () => {
+  for (const { from, to } of OLD_PATHS) {
+    test(`${from} opens ${to}`, async ({ page }) => {
+      await page.goto(TARGETS.sim + from)
+      await expect(page).toHaveURL(TARGETS.sim + to)
+      const route = ROUTES.find((r) => r.path === to)
+      expect(route, `${to} is a route`).toBeDefined()
+      if (route) await expectRoute(page, route)
+    })
+  }
 })
 
 test.describe(`${BUDGETS.device.narrowWidthPx} px wide phone`, () => {

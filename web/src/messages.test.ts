@@ -8,8 +8,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getConfigStatus, getHealth } from './api.ts'
 import type { Feed, Snapshot } from './feed.ts'
+import { BACK_TEXT, LOST_TEXT, LOST_TITLE } from './ConnectionBanner.tsx'
 import { callNote } from './format.ts'
 import { plainLanguageProblems, type Message } from './plain-language.ts'
+import { serviceStatus } from './services.ts'
 import {
   configStatus,
   feedStatus,
@@ -20,11 +22,10 @@ import {
   ysfLinkStatus,
   type Load,
 } from './status.ts'
+import { connectionStatus } from './statusBar.ts'
 
 /** Issue that rewrites the dashboard's problem messages. */
 const WORDING = '#108'
-/** Issue that reports config mistakes by line and column with a fix. */
-const LINE_COLUMN = '#110'
 
 /** The message a failed API call leaves on screen (what `useApi` stores). */
 async function apiError(
@@ -104,7 +105,54 @@ const ROWS: Row[] = [
     gap: WORDING,
   },
   {
-    name: 'config is not valid TOML',
+    // What the server sends since #110: where the mistake is and how to fix it.
+    name: 'config syntax mistake by line and column',
+    message: () =>
+      configStatus({
+        state: 'ok',
+        data: {
+          present: true,
+          valid: false,
+          error: 'config is not valid TOML: expected `=` (at bytes 12..13)',
+          errors: [
+            {
+              path: '',
+              kind: 'syntax',
+              line: 3,
+              column: 8,
+              message: 'expected `=` after the key',
+              hint: 'Add `=` between the key and its value, for example `dmr_id = 1234567`.',
+            },
+          ],
+        },
+      }),
+    problem: true,
+  },
+  {
+    name: 'config value mistake by line and column',
+    message: () =>
+      configStatus({
+        state: 'ok',
+        data: {
+          present: true,
+          valid: false,
+          errors: [
+            {
+              path: 'station.callsign',
+              line: 2,
+              column: 12,
+              message: 'must be 3-8 uppercase letters and digits',
+              hint: 'Change `callsign`: it must be 3-8 uppercase letters and digits.',
+            },
+          ],
+          more: 2,
+        },
+      }),
+    problem: true,
+  },
+  {
+    // A server from before #110 sends only the parser's own text.
+    name: 'config is not valid TOML, parser text only',
     message: () =>
       configStatus({
         state: 'ok',
@@ -115,7 +163,7 @@ const ROWS: Row[] = [
         },
       }),
     problem: true,
-    gap: LINE_COLUMN,
+    gap: WORDING,
   },
   {
     name: 'config invalid without a reason',
@@ -173,6 +221,38 @@ const ROWS: Row[] = [
     gap: WORDING,
   },
   { name: 'reflector not linked', message: () => ysfLinkStatus(feed({})), problem: false },
+  // Lost contact (#111): the banner on every page and the status bar's slot.
+  {
+    name: 'lost-contact banner',
+    message: () => ({ text: LOST_TITLE, detail: LOST_TEXT }),
+    problem: true,
+  },
+  { name: 'back in contact', message: () => ({ text: BACK_TEXT }), problem: false },
+  {
+    // Shown only with the banner above, which carries the next step (as the
+    // summary line below points at its rows).
+    name: 'status bar: not live',
+    message: () => connectionStatus({ stream: 'error' }, true),
+    problem: false,
+  },
+  {
+    name: 'status bar: reconnecting',
+    message: () => connectionStatus({ stream: 'error' }, false),
+    problem: false,
+  },
+  // Services card: run state from the supervisor (#115).
+  ...(['waiting_for_config', 'off', 'restarting', 'starting', 'stopping'] as const).map(
+    (state): Row => ({
+      name: `service ${state}`,
+      message: () => serviceStatus({ name: 'mmdvm-host', state }, undefined, 0),
+      problem: false,
+    }),
+  ),
+  {
+    name: 'service stopped',
+    message: () => serviceStatus({ name: 'mmdvm-host', state: 'stopped' }, undefined, 0),
+    problem: true,
+  },
   // Summary line: points at the rows above, which carry the next step.
   {
     name: 'summary with problems',

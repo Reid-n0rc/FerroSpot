@@ -105,11 +105,14 @@ export async function expectRoute(page: Page, route: Route, timeout = 15_000) {
   }
 }
 
+/** The calls in the dashboard's Activity card, newest first. */
+export const CALL_ROWS = '[data-testid="last-heard"] > li'
+
 /** Wait until the live feed has put at least `n` calls on the dashboard. */
 export async function waitForCalls(page: Page, n = 3, timeout = 60_000) {
-  await expect(page.locator('[data-testid="last-heard"] tbody tr')).not.toHaveCount(0, { timeout })
+  await expect(page.locator(CALL_ROWS)).not.toHaveCount(0, { timeout })
   await expect
-    .poll(() => page.locator('[data-testid="last-heard"] tbody tr').count(), { timeout })
+    .poll(() => page.locator(CALL_ROWS).count(), { timeout })
     .toBeGreaterThanOrEqual(n)
 }
 
