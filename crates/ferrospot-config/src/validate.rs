@@ -153,12 +153,27 @@ fn is_valid_text(s: &str) -> bool {
 
 /// An FCS room as `YSFGateway` links to it: `FCS`, the 3-digit server and the
 /// 2-digit room (`FCS00290` is room 90 on FCS002), as in its `FCSRooms.txt`.
-/// A startup that begins with `FCS` (upper case only, as the gateway checks
-/// it) goes to `CFCSNetwork::writeLink`, which splits the name at byte 6 and
-/// copies 8 bytes of it into the ping and data packets without checking its
-/// length: a name under 6 bytes aborts the gateway at every start (#139).
+/// A startup that begins with `FCS` (upper case, as the gateway compares it)
+/// goes to `CFCSNetwork::writeLink`, which looks up its first 6 bytes under
+/// `xreflector.net`, then splits the name at byte 6 and copies 8 bytes of it
+/// into the ping and data packets without checking its length (#139). A name
+/// under 6 bytes never links: xreflector.net has no wildcard record, so the
+/// lookup fails ("Unknown FCS reflector"); on a resolver that answers every
+/// name (NXDOMAIN-hijacking DNS, a wildcard search domain) the split throws
+/// and aborts the gateway. A name of 6 or 7 bytes links to a garbage room, as
+/// its closing NUL or the byte after it becomes part of the room number.
 fn is_fcs_room(s: &str) -> bool {
     s.len() == 8 && s.starts_with("FCS") && s.bytes().skip(3).all(|b| b.is_ascii_digit())
+}
+
+/// A startup that begins with `FCS` in any case. Only upper case is FCS to
+/// `YSFGateway`, but with an FCS rooms file loaded (#142) a lower-case name
+/// matches the upper-cased room entry and is tried as a YSF reflector with no
+/// address, so a wrong-case name never links either.
+fn has_fcs_prefix(s: &str) -> bool {
+    s.as_bytes()
+        .get(..3)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"FCS"))
 }
 
 fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
@@ -436,11 +451,20 @@ fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
                 "ysf.startup",
                 "must be a reflector name or ID without control characters",
             ));
-        } else if startup.starts_with("FCS") && !is_fcs_room(startup) {
-            errors.push(ValidationError::new(
-                "ysf.startup",
-                "must be FCS followed by 5 digits for an FCS room, e.g. FCS00290",
-            ));
+        } else if ysf.enabled && has_fcs_prefix(startup) {
+            // Checked only when YSF is on: YSFGateway isn't rendered
+            // otherwise, and a leftover name must not block the config.
+            if !startup.starts_with("FCS") {
+                errors.push(ValidationError::new(
+                    "ysf.startup",
+                    "must start with FCS in upper case for an FCS room, e.g. FCS00290",
+                ));
+            } else if !is_fcs_room(startup) {
+                errors.push(ValidationError::new(
+                    "ysf.startup",
+                    "must be FCS followed by 5 digits for an FCS room, e.g. FCS00290",
+                ));
+            }
         }
     }
     if !matches!(ysf.suffix.as_str(), "RPT" | "ND") {
@@ -1170,18 +1194,20 @@ mod tests {
         );
     }
 
-    /// `YSFGateway` treats a startup that begins with `FCS` as an FCS room and
-    /// aborts on one shorter than 6 bytes (#139): only `FCS` and 5 digits pass.
+    /// `YSFGateway` treats a startup that begins with `FCS` as an FCS room, and
+    /// one in another form never links (#139): only `FCS` and 5 digits pass.
     #[test]
     fn fcs_startup_must_be_fcs_and_5_digits() {
         let fcs_message = "must be FCS followed by 5 digits for an FCS room, e.g. FCS00290";
+        let case_message = "must start with FCS in upper case for an FCS room, e.g. FCS00290";
         let cases = [
             // Valid rooms, including the lowest and highest numbers.
             ("FCS00290", None),
             ("FCS00100", None),
             ("FCS00000", None),
             ("FCS99999", None),
-            // Too short: `FCS12` aborted the gateway; 6 and 7 bytes overread.
+            // Too short: `FCS12` never links (or aborts the gateway on a
+            // resolver that answers every name); 6 and 7 bytes overread.
             ("FCS", Some(fcs_message)),
             ("FCS12", Some(fcs_message)),
             ("FCS002", Some(fcs_message)),
@@ -1194,13 +1220,17 @@ mod tests {
             ("FCSABCDE", Some(fcs_message)),
             ("FCS002-90", Some(fcs_message)),
             ("FCS 00290", Some(fcs_message)),
-            // Non-ASCII digits are not digits to the gateway.
+            // Non-ASCII digits are not digits to the gateway: 8 bytes, so
+            // the digit check refuses it, and 9 bytes, refused for length.
+            ("FCS000\u{0663}", Some(fcs_message)),
             ("FCS0029\u{0663}", Some(fcs_message)),
-            // Lower case is not FCS to the gateway (it compares `FCS` exactly)
-            // and goes to the YSF reflector lookup, so it is checked as before.
-            ("fcs00290", None),
-            ("fcs12", None),
-            ("Fcs12", None),
+            // Another case never links (with a rooms file loaded it is tried
+            // as a YSF reflector with no address): write it in upper case.
+            ("fcs00290", Some(case_message)),
+            ("Fcs12", Some(case_message)),
+            ("fcs12", Some(case_message)),
+            ("fCS00290", Some(case_message)),
+            ("fcs", Some(case_message)),
             // Other startups are unchanged.
             ("America-Link", None),
             ("00006", None),
@@ -1226,12 +1256,44 @@ mod tests {
         }
     }
 
-    /// The JSON Schema tells editors the FCS room format.
+    /// With YSF off, YSFGateway isn't rendered, so a leftover FCS startup in
+    /// any form doesn't block the config (NFR-12); the old checks still run.
+    #[test]
+    fn fcs_startup_is_not_checked_when_ysf_is_off() {
+        for startup in ["FCS12", "fcs00290", "FCS002900"] {
+            let mut c = valid();
+            c.ysf.enabled = false;
+            c.ysf.startup = Some(startup.into());
+            assert_eq!(validate(&c), Vec::new(), "{startup:?}");
+        }
+        let mut c = valid();
+        c.ysf.enabled = false;
+        c.ysf.startup = Some(String::new());
+        assert_eq!(
+            validate(&c),
+            [ValidationError::new(
+                "ysf.startup",
+                "must be a reflector name or ID without control characters"
+            )]
+        );
+    }
+
+    /// The JSON Schema tells editors the FCS room format, and that the
+    /// startup is a reflector name.
     #[test]
     fn schema_documents_the_fcs_room_format() {
         let schema = crate::json_schema().to_string();
-        assert!(schema.contains("`FCS` followed by 5 digits"), "{schema}");
+        assert!(
+            schema.contains("`FCS` (upper case) followed by 5 digits"),
+            "{schema}"
+        );
         assert!(schema.contains("`FCS00290`"), "{schema}");
+        // At start YSFGateway looks the startup up by name only.
+        assert!(
+            schema.contains("a YSF reflector name from `YSFHosts.json`"),
+            "{schema}"
+        );
+        assert!(!schema.contains("name or ID from"), "{schema}");
     }
 
     /// The config mistake for a bad FCS room names the format and an example,
@@ -1253,5 +1315,42 @@ mod tests {
                 "Change `startup`: it must be FCS followed by 5 digits for an FCS room, e.g. FCS00290."
             )
         );
+    }
+
+    /// A wrong-case FCS room gets a hint to write it in upper case, without
+    /// quoting the value.
+    #[test]
+    fn fcs_startup_hint_asks_for_upper_case() {
+        let example = include_str!("../../../examples/ferrospot.toml");
+        let text = example.replacen("# startup = \"FCS00120\"", "startup = \"fcs00290\"", 1);
+        assert_ne!(text, example);
+        let err = crate::load_toml(&text).unwrap_err();
+        let all = err.diagnostics(&text).errors;
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].path, "ysf.startup");
+        assert_eq!(all[0].kind, crate::diagnostic::Kind::InvalidValue);
+        assert!(!all[0].message.contains("fcs00290"), "{all:?}");
+        assert_eq!(
+            all[0].hint.as_deref(),
+            Some(
+                "Change `startup`: it must start with FCS in upper case for an FCS room, e.g. FCS00290."
+            )
+        );
+    }
+
+    /// A DMR-only config with a leftover bad FCS startup still loads, so
+    /// reconcile and the feed broker keep working (NFR-12).
+    #[test]
+    fn fcs_startup_left_over_with_ysf_off_still_loads() {
+        let example = include_str!("../../../examples/ferrospot.toml");
+        let text = example
+            .replacen("[ysf]\nenabled = true", "[ysf]\nenabled = false", 1)
+            .replacen("# startup = \"FCS00120\"", "startup = \"FCS12\"", 1);
+        assert!(
+            text.contains("enabled = false\nstartup = \"FCS12\""),
+            "{text}"
+        );
+        let config = crate::load_toml(&text).expect("loads");
+        assert_eq!(config.ysf.startup.as_deref(), Some("FCS12"));
     }
 }
