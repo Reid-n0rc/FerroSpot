@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react'
 import { getHealth } from './api.ts'
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { STREAM_URL, type Feed } from './feed.ts'
+import { shareSnapshot } from './share.ts'
 import { openStatusStream, retryDelay, type StreamControl } from './stream.ts'
 
 /** How long contact must be lost before the banner shows, so a blip on the
@@ -87,10 +88,16 @@ function start() {
   reportContact(true)
   stopContact = subscribeContact(update)
   stream = openStatusStream(STREAM_URL, {
-    snapshot: (snapshot) => {
+    snapshot: (frame) => {
       feedDown = false
       reportContact(true)
-      set({ feed: { stream: 'open', snapshot } })
+      // Keep the last frame's objects for unchanged parts, so unchanged cards
+      // and rows skip their render (share.ts, #154).
+      const prev = state.feed
+      const snapshot = shareSnapshot(prev.snapshot, frame)
+      if (prev.stream !== 'open' || prev.snapshot !== snapshot || prev.unreadable) {
+        set({ feed: { stream: 'open', snapshot } })
+      }
       update()
     },
     unreadable: () => set({ feed: { ...state.feed, unreadable: true } }),

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Call } from './feed.ts'
 import {
   age,
@@ -10,6 +10,7 @@ import {
   callNote,
   callRssi,
   clock,
+  CLOCK_OPTIONS,
   MAX_EXTRA_SERVICES,
   seconds,
   serviceList,
@@ -111,5 +112,21 @@ describe('format hardening (#62)', () => {
     expect(rows.find(([id]) => id === 'mmdvm-host')?.[2]).toBeUndefined()
     const { rows: plain } = serviceList({ connected: true, services: {}, last_heard: [] })
     expect(plain.map(([id]) => id)).not.toContain('constructor')
+  })
+})
+
+describe('clock (#154)', () => {
+  it('shows the same text as toLocaleTimeString', () => {
+    for (const iso of ['2026-12-18T00:00:00Z', '2026-12-18T09:05:07Z', '2026-12-18T23:59:59.900Z']) {
+      expect(clock(iso)).toBe(new Date(iso).toLocaleTimeString([], CLOCK_OPTIONS))
+    }
+  })
+
+  it('reuses one formatter instead of making one per call', () => {
+    clock('2026-12-18T09:05:07Z')
+    const made = vi.spyOn(Intl, 'DateTimeFormat')
+    for (let i = 0; i < 10; i++) clock(`2026-12-18T09:05:0${i}Z`)
+    expect(made).not.toHaveBeenCalled()
+    made.mockRestore()
   })
 })
