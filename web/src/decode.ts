@@ -3,7 +3,14 @@
 // UI sees it: wrong types are rejected instead of crashing a render, and text
 // that came off the air or the network loses control and BiDi characters.
 // Hand-written rather than a schema library to keep the bundle small (NFR-1).
-import type { ConfigDiagnostic, ConfigStatus, Health } from './api.ts'
+import type {
+  ConfigDiagnostic,
+  ConfigStatus,
+  Health,
+  RunState,
+  ServiceState,
+  ServicesReply,
+} from './api.ts'
 import type { Call, Snapshot } from './feed.ts'
 import { SERVICES } from './format.ts'
 
@@ -122,6 +129,16 @@ export const record =
     )
   }
 
+/** One of a fixed set of words; anything else rejects the payload. */
+export const oneOf =
+  <T extends string>(values: readonly T[]): Decoder<T> =>
+  (v, path) => {
+    if (typeof v !== 'string' || !(values as readonly string[]).includes(v)) {
+      throw new DecodeError(path, `one of ${values.join(', ')}`)
+    }
+    return v as T
+  }
+
 /** An object with exactly the fields of `schema`; unknown fields are dropped,
  * absent optional ones left out. */
 export const object =
@@ -197,3 +214,33 @@ export const decodeSnapshot = (v: unknown): Snapshot => snapshotDecoder(v, 'snap
 export const decodeHealth = (v: unknown): Health => healthDecoder(v, 'health')
 export const decodeConfigStatus = (v: unknown): ConfigStatus =>
   configStatusDecoder(v, 'config status')
+
+/** Every `RunState` the server sends (`supervise.rs`). */
+export const RUN_STATES: readonly RunState[] = [
+  'running',
+  'starting',
+  'waiting_for_config',
+  'off',
+  'restarting',
+  'stopping',
+  'stopped',
+  'unknown',
+]
+
+/** The server lists exactly its managed services (`MANAGED` in `apply.rs`:
+ * four); a longer list breaks the contract and is rejected. */
+export const MAX_SERVICE_STATES = 4
+
+/** `GET /api/v1/services` (#115): `name` and `state` always, `for_secs` (a
+ * whole number of seconds) only when the supervisor's timestamp is known. */
+const serviceStateDecoder = object<ServiceState>({
+  name: text(),
+  state: oneOf(RUN_STATES),
+  for_secs: optional(count),
+})
+
+const servicesDecoder = object<ServicesReply>({
+  services: boundedArray(serviceStateDecoder, MAX_SERVICE_STATES),
+})
+
+export const decodeServices = (v: unknown): ServicesReply => servicesDecoder(v, 'services')

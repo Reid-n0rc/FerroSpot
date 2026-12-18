@@ -1,1 +1,1 @@
-Captured 2026-12-18T04:12Z from image `ferrospot:pr119` at commit `217cd23`.
+Captured 2026-12-18T07:44Z from image `ferrospot:pr122-rebase` at commit `288374d`.

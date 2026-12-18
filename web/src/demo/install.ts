@@ -22,6 +22,15 @@ function json(body: unknown, status = 200): Response {
   })
 }
 
+/** Every service up for a day (the demo has no supervisor to read). */
+const demoServices = {
+  services: ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway'].map((name) => ({
+    name,
+    state: 'running',
+    for_secs: 86_400,
+  })),
+}
+
 /** The demo API: the read endpoints the UI uses, and harmless writes. */
 export function demoResponse(method: string, path: string, now = Date.now()): Response {
   const m = method.toUpperCase()
@@ -33,6 +42,8 @@ export function demoResponse(method: string, path: string, now = Date.now()): Re
         return json(configStatus)
       case '/api/v1/status':
         return json(snapshotAt(now))
+      case '/api/v1/services':
+        return json(demoServices)
     }
   }
   if (m === 'POST' && path === '/api/v1/config/validate') {

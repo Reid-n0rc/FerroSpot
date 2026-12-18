@@ -12,6 +12,7 @@ mod app;
 mod apply;
 mod feed;
 mod host;
+mod supervise;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]

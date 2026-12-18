@@ -188,7 +188,7 @@ describe('a dropped feed', () => {
 })
 
 describe('time that ticks', () => {
-  it('updates "last message" each second without a page-wide timer per row', () => {
+  it('updates "last message" each second without a page-wide timer per row', async () => {
     vi.useFakeTimers()
     const start = Date.now()
     render(<App />)
@@ -200,12 +200,15 @@ describe('time that ticks', () => {
       },
       last_heard: [{ ...CALL, started: new Date(start).toISOString() }],
     })
+    // Let the first REST requests settle: their timeouts are not per-row timers.
+    await act(() => vi.advanceTimersByTimeAsync(0))
     const timers = vi.getTimerCount()
-    act(() => vi.advanceTimersByTime(5000))
+    await act(() => vi.advanceTimersByTimeAsync(5000))
     expect(within(screen.getByTestId('service-mmdvm-host')).getByText('Last message 5 s ago'))
       .toBeInTheDocument()
     expect(within(heardRows()[0] as HTMLElement).getByText(/On air 5\.0 s/)).toBeInTheDocument()
-    expect(vi.getTimerCount()).toBe(timers)
+    // No timer per row: start-up one-shots may have gone, nothing was added.
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(timers)
   })
 })
 
