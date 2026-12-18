@@ -1610,13 +1610,12 @@ mod tests {
         assert!(text.len() > 1_000_000, "{}", text.len());
         let start = std::time::Instant::now();
         let err = load_toml(&text).unwrap_err();
-        let LoadError::Invalid(all) = &err else {
-            unreachable!("{err:?}")
-        };
+        assert!(matches!(err, LoadError::Invalid(_)), "{err:?}");
+        let d = err.diagnostics(&text);
         // validate() stops at the caps: 16 networks x 128 rules x 2, plus a
         // count and a name error per network, not 20 x 1000 x 2.
-        assert!(all.len() <= 16 * (128 * 2 + 2) + 1, "{}", all.len());
-        let d = err.diagnostics(&text);
+        let total = d.errors.len() + d.more;
+        assert!(total <= 16 * (128 * 2 + 2) + 1, "{total}");
         let _ = err.to_string();
         assert_eq!(d.errors.len(), MAX_DIAGNOSTICS);
         assert!(d.more > 1_000);
