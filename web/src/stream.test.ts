@@ -134,18 +134,50 @@ describe('openStatusStream', () => {
   })
 
   it('closing stops the stream and any pending reconnect', () => {
-    const close = openStatusStream('/s', handlers())
+    const stream = openStatusStream('/s', handlers())
     last()?.fail()
-    close()
+    stream.close()
     vi.advanceTimersByTime(60_000)
     expect(FakeEventSource.all).toHaveLength(1)
 
-    const close2 = openStatusStream('/s', handlers())
+    const stream2 = openStatusStream('/s', handlers())
     const es = last()
-    close2()
+    stream2.close()
     expect(es?.closed).toBe(true)
     es?.fail()
     vi.advanceTimersByTime(60_000)
     expect(FakeEventSource.all).toHaveLength(2)
+  })
+
+  it('retryNow skips the wait for a pending reconnect', () => {
+    const on = handlers()
+    const stream = openStatusStream('/s', on)
+    last()?.fail()
+    stream.retryNow()
+    expect(FakeEventSource.all).toHaveLength(2)
+    expect(on.state).toHaveBeenLastCalledWith('connecting')
+    // The cancelled timer does not open a third source later.
+    vi.advanceTimersByTime(60_000)
+    expect(FakeEventSource.all).toHaveLength(2)
+  })
+
+  it('retryNow replaces a source the browser is still retrying', () => {
+    const stream = openStatusStream('/s', handlers())
+    const first = last()
+    first?.emit('error') // still CONNECTING
+    stream.retryNow()
+    expect(first?.closed).toBe(true)
+    expect(FakeEventSource.all).toHaveLength(2)
+  })
+
+  it('retryNow does nothing while open or after close', () => {
+    const stream = openStatusStream('/s', handlers())
+    const es = last()
+    if (es) es.readyState = 1
+    stream.retryNow()
+    expect(FakeEventSource.all).toHaveLength(1)
+    stream.close()
+    stream.retryNow()
+    expect(FakeEventSource.all).toHaveLength(1)
   })
 })

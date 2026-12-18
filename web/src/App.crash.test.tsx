@@ -10,12 +10,20 @@ vi.mock('./pages/Dashboard.tsx', () => ({
   },
 }))
 
+class SilentEventSource {
+  readyState = 0
+  addEventListener() {}
+  close() {}
+}
+
 beforeEach(() => {
+  vi.stubGlobal('EventSource', SilentEventSource)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   window.history.replaceState(null, '', '/')
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 

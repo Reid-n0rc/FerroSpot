@@ -1,8 +1,7 @@
 // Live status feed: `/api/v1/status/stream` (Server-Sent Events). The server
 // sends the full snapshot first and again after every change, so the client
-// only ever replaces its state. stream.ts checks each frame and reconnects.
-import { useEffect, useState } from 'react'
-import { openStatusStream } from './stream.ts'
+// only ever replaces its state. stream.ts checks each frame and reconnects;
+// connection.ts shares one stream with the whole app (`useStatusFeed`).
 
 /** One call, from its start to its end (`crates/ferrospot/src/feed.rs`). */
 export interface Call {
@@ -46,17 +45,3 @@ export interface Feed {
 }
 
 export const STREAM_URL = '/api/v1/status/stream'
-
-export function useStatusFeed(): Feed {
-  const [feed, setFeed] = useState<Feed>({ stream: 'connecting' })
-  useEffect(
-    () =>
-      openStatusStream(STREAM_URL, {
-        snapshot: (snapshot) => setFeed({ stream: 'open', snapshot }),
-        unreadable: () => setFeed((f) => ({ ...f, unreadable: true })),
-        state: (stream) => setFeed((f) => ({ ...f, stream })),
-      }),
-    [],
-  )
-  return feed
-}

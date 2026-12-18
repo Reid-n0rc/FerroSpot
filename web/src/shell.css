@@ -233,3 +233,48 @@ main[data-kiosk] .page h1 {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* --- Lost contact with the hotspot (ConnectionBanner.tsx, #111) --------- */
+
+/* Sticky, so it stays in view however far the page is scrolled. */
+.connection-banner {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right)) var(--space-3)
+    max(var(--space-4), env(safe-area-inset-left));
+  color: var(--error-fg);
+  background: var(--error-bg);
+  border-bottom: 2px solid var(--error-fg);
+}
+
+.connection-banner .badge-icon {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.connection-banner p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.connection-banner button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--error-fg);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--error-fg);
+  cursor: pointer;
+}
+
+.connection-banner button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

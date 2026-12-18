@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isReachable, reportContact } from './contact.ts'
 import {
   getConfigStatus,
   getHealth,
@@ -95,5 +96,53 @@ describe('api', () => {
       return res
     })
     await expect(getHealth(ctrl.signal)).rejects.toThrow('aborted')
+  })
+
+  describe('reports whether the hotspot answered (#111)', () => {
+    it.each([
+      ['an answer', json({ status: 'ok', version: '1' }), true],
+      ['an HTTP error from the Pi itself', json('x', 500), true],
+      ['a 502 from a proxy', json('x', 502), false],
+      ['a 504 from a proxy', json('x', 504), false],
+    ])('%s', async (_, respond, reachable) => {
+      reportContact(!reachable)
+      stubFetch(respond)
+      await getHealth().catch(() => {})
+      expect(isReachable()).toBe(reachable)
+    })
+
+    it('no answer at all', async () => {
+      reportContact(true)
+      vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))))
+      await expect(getHealth()).rejects.toThrow('Failed to fetch')
+      expect(isReachable()).toBe(false)
+    })
+
+    it('a timeout', async () => {
+      reportContact(true)
+      vi.useFakeTimers()
+      stubFetch()
+      const result = expect(getHealth()).rejects.toThrow(TIMEOUT_MESSAGE)
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+      await result
+      expect(isReachable()).toBe(false)
+    })
+
+    it('not when the caller aborts', async () => {
+      reportContact(true)
+      stubFetch()
+      const ctrl = new AbortController()
+      const result = expect(getHealth(ctrl.signal)).rejects.toThrow('aborted')
+      ctrl.abort()
+      await result
+      expect(isReachable()).toBe(true)
+    })
+
+    it('not for an error that is not about the network', async () => {
+      reportContact(true)
+      vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('something else'))))
+      await expect(getHealth()).rejects.toThrow('something else')
+      expect(isReachable()).toBe(true)
+    })
   })
 })
