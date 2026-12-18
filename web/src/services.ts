@@ -71,6 +71,13 @@ export function serviceStatus(
       }
     case 'off':
       return { tone: 'ok', text: 'Off', detail: 'Turned off in your configuration' }
+    case 'waiting_for_network':
+      // wait-for-dns (#143): the gateway can't start until DNS answers.
+      return {
+        tone: 'warn',
+        text: 'Waiting for network',
+        detail: 'Starts when the hotspot can look up reflector servers (DNS)',
+      }
     case 'restarting':
       return { tone: 'pending', text: 'Restarting', detail: 'Starting again in a moment' }
     case 'stopping':

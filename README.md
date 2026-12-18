@@ -140,6 +140,19 @@ Control characters are refused everywhere. A `#` is safe in a password: the G4KL
 programs treat it as the start of a comment, so FerroSpot puts such values in
 double quotes in the rendered INI files.
 
+### YSF says "Waiting for network"
+
+YSFGateway looks up `fcs999.xreflector.net` when it starts and stops if it
+can't, so FerroSpot holds it back until DNS answers (#143). Until then the
+Services card shows **Waiting for network** for the YSF gateway and the
+container log shows `YSFGateway: waiting for DNS: fcs999.xreflector.net`,
+then `still waiting` every 5 minutes. It retries on its own, at most once a
+minute, and starts YSFGateway as soon as the name resolves; you don't need
+to restart anything. MMDVM-Host doesn't wait, so DMR and the modem keep
+working. If it never clears, check that the hotspot has internet and a
+working DNS server (`podman exec <container> getent ahosts
+fcs999.xreflector.net`).
+
 ## MQTT
 
 Status and logs flow over MQTT. Topics are `<service>/<topic>`, e.g.
