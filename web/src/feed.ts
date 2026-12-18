@@ -1,7 +1,8 @@
 // Live status feed: `/api/v1/status/stream` (Server-Sent Events). The server
 // sends the full snapshot first and again after every change, so the client
-// only ever replaces its state. EventSource reconnects on its own.
+// only ever replaces its state. stream.ts checks each frame and reconnects.
 import { useEffect, useState } from 'react'
+import { openStatusStream } from './stream.ts'
 
 /** One call, from its start to its end (`crates/ferrospot/src/feed.rs`). */
 export interface Call {
@@ -40,35 +41,22 @@ export type StreamState = 'connecting' | 'open' | 'error'
 export interface Feed {
   stream: StreamState
   snapshot?: Snapshot
+  /** The last frame failed the checks; `snapshot` is the last good one. */
+  unreadable?: boolean
 }
 
 export const STREAM_URL = '/api/v1/status/stream'
 
 export function useStatusFeed(): Feed {
   const [feed, setFeed] = useState<Feed>({ stream: 'connecting' })
-  useEffect(() => {
-    const es = new EventSource(STREAM_URL)
-    es.addEventListener('status', (ev) => {
-      try {
-        const snapshot = JSON.parse((ev as MessageEvent<string>).data) as Snapshot
-        setFeed({ stream: 'open', snapshot })
-      } catch {
-        // A malformed event leaves the last good snapshot on screen.
-      }
-    })
-    es.addEventListener('open', () => setFeed((f) => ({ ...f, stream: 'open' })))
-    es.addEventListener('error', () => setFeed((f) => ({ ...f, stream: 'error' })))
-    return () => es.close()
-  }, [])
+  useEffect(
+    () =>
+      openStatusStream(STREAM_URL, {
+        snapshot: (snapshot) => setFeed({ stream: 'open', snapshot }),
+        unreadable: () => setFeed((f) => ({ ...f, unreadable: true })),
+        state: (stream) => setFeed((f) => ({ ...f, stream })),
+      }),
+    [],
+  )
   return feed
-}
-
-/** Current time, refreshed every `ms` (for "12 s ago" and live durations). */
-export function useNow(ms = 1000): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms)
-    return () => clearInterval(id)
-  }, [ms])
-  return now
 }

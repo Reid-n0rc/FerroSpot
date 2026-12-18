@@ -4,11 +4,15 @@ import {
   age,
   callBer,
   callDuration,
+  callKeys,
   callLoss,
   callMode,
   callNote,
   callRssi,
+  clock,
+  MAX_EXTRA_SERVICES,
   seconds,
+  serviceList,
 } from './format.ts'
 
 const T0 = Date.parse('2026-12-16T16:40:00.000Z')
@@ -50,5 +54,62 @@ describe('format', () => {
     expect(callBer(call({ ber_pct: 0.4 }))).toBe('0.4 %')
     expect(callNote(call({ state: 'lost' }))).toBe('Lost')
     expect(callNote(call({ state: 'end' }))).toBeUndefined()
+  })
+})
+
+describe('format hardening (#62)', () => {
+  it('copes with a start time it cannot read', () => {
+    expect(clock('garbage')).toBe('—')
+    expect(callDuration(call({ state: 'start', started: 'garbage' }), T0)).toBe('active')
+  })
+
+  it('shows a dash for a negative or non-finite time', () => {
+    expect(seconds(-5)).toBe('—')
+    expect(seconds(Number.NaN)).toBe('—')
+    expect(seconds(Number.POSITIVE_INFINITY)).toBe('—')
+    expect(seconds(0)).toBe('0.0 s')
+    expect(callDuration(call({ duration_s: -1 }), T0)).toBe('—')
+  })
+
+  it('finds no note for inherited names', () => {
+    for (const state of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(callNote(call({ state }))).toBeUndefined()
+    }
+  })
+
+  it('gives every call a unique key, even for identical calls', () => {
+    const a = call({ slot: 2 })
+    const keys = callKeys([a, { ...a }, call({ slot: 1 }), { ...a }])
+    expect(new Set(keys).size).toBe(4)
+    expect(keys[0]).toBe('2026-12-16T16:40:00.000Z|DMR|2|N0CALL')
+    expect(keys[1]).toBe(`${keys[0]}|1`)
+    expect(keys[3]).toBe(`${keys[0]}|2`)
+  })
+
+  it('lists known services first, then a capped, sorted list of others', () => {
+    expect(serviceList(undefined)).toEqual({
+      rows: [
+        ['mmdvm-host', 'MMDVM-Host', undefined],
+        ['dmr-gateway', 'DMRGateway', undefined],
+        ['ysf-gateway', 'YSFGateway', undefined],
+      ],
+      hidden: 0,
+    })
+    const services: Record<string, string> = { 'ysf-gateway': 't0' }
+    for (let i = 0; i < MAX_EXTRA_SERVICES + 5; i++) services[`svc-${String(i).padStart(2, '0')}`] = 't'
+    const { rows, hidden } = serviceList({ connected: true, services, last_heard: [] })
+    expect(rows).toHaveLength(3 + MAX_EXTRA_SERVICES)
+    expect(rows[2]).toEqual(['ysf-gateway', 'YSFGateway', 't0'])
+    expect(rows[3]?.[0]).toBe('svc-00')
+    expect(hidden).toBe(5)
+  })
+
+  it('reads services by own key only', () => {
+    const services = JSON.parse('{"__proto__":"t1"}') as Record<string, string>
+    const { rows } = serviceList({ connected: true, services, last_heard: [] })
+    expect(rows.map(([id]) => id)).toContain('__proto__')
+    expect(rows.find(([id]) => id === 'mmdvm-host')?.[2]).toBeUndefined()
+    const { rows: plain } = serviceList({ connected: true, services: {}, last_heard: [] })
+    expect(plain.map(([id]) => id)).not.toContain('constructor')
   })
 })

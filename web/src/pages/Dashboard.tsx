@@ -1,10 +1,11 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { getConfigStatus, getHealth, type ConfigStatus, type Health } from '../api.ts'
-import { useNow, useStatusFeed, type Call, type Feed, type Snapshot } from '../feed.ts'
+import { useStatusFeed, type Call, type Feed, type Snapshot } from '../feed.ts'
 import {
   age,
   callBer,
   callDuration,
+  callKeys,
   callMode,
   callLoss,
   callNote,
@@ -12,6 +13,7 @@ import {
   callSource,
   clock,
   isActive,
+  serviceList,
 } from '../format.ts'
 import {
   configStatus,
@@ -29,6 +31,7 @@ import Callsign from '../tiles/Callsign.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
 import TileBoundary from '../tiles/TileBoundary.tsx'
+import { useNow } from '../ticker.ts'
 
 /** How often REST status is re-fetched (also on window focus). */
 export const REFRESH_MS = 30_000
@@ -44,7 +47,10 @@ function useApi<T>(fetcher: (signal: AbortSignal) => Promise<T>): Load<T> {
       ctrl = new AbortController()
       const signal = ctrl.signal
       fetcher(signal)
-        .then((data) => setResult({ state: 'ok', data }))
+        .then((data) => {
+          // A newer request (or unmount) superseded this one.
+          if (!signal.aborted) setResult({ state: 'ok', data })
+        })
         .catch((err: unknown) => {
           if (!signal.aborted) {
             setResult({
@@ -69,56 +75,48 @@ function useApi<T>(fetcher: (signal: AbortSignal) => Promise<T>): Load<T> {
 function StatusRow({ label, status, testId }: { label: string; status: Status; testId: string }) {
   return (
     <div className="status-row">
-      <dt>{label}</dt>
+      <dt>
+        <bdi>{label}</bdi>
+      </dt>
       <dd data-testid={testId} aria-busy={status.tone === 'pending'}>
         <StatusChip tone={status.tone} text={status.text} />
-        {status.detail && <span className="detail">{status.detail}</span>}
+        {status.detail && <bdi className="detail">{status.detail}</bdi>}
       </dd>
     </div>
   )
 }
 
-/** Services the image always runs, in display order, with their names. */
-const SERVICES: [string, string][] = [
-  ['mmdvm-host', 'MMDVM-Host'],
-  ['dmr-gateway', 'DMRGateway'],
-  ['ysf-gateway', 'YSFGateway'],
-]
-
-function serviceList(snapshot: Snapshot | undefined): [string, string, string | undefined][] {
-  const seen = snapshot?.services ?? {}
-  const known = SERVICES.map(([id, name]): [string, string, string | undefined] => [
-    id,
-    name,
-    seen[id],
-  ])
-  const extra = Object.keys(seen)
-    .filter((id) => !SERVICES.some(([k]) => k === id))
-    .sort()
-    .map((id): [string, string, string | undefined] => [id, id, seen[id]])
-  return [...known, ...extra]
+/** One service; re-renders each second for its "last message" age. */
+function ServiceRow({ id, name, last }: { id: string; name: string; last?: string }) {
+  const now = useNow()
+  return (
+    <StatusRow
+      label={name}
+      testId={`service-${id}`}
+      status={
+        last
+          ? { tone: 'ok', text: 'Reporting', detail: `Last message ${age(last, now)}` }
+          : { tone: 'pending', text: 'No messages yet' }
+      }
+    />
+  )
 }
 
-function Services({ snapshot, now }: { snapshot?: Snapshot; now: number }) {
+function Services({ snapshot }: { snapshot?: Snapshot }) {
+  const { rows, hidden } = useMemo(() => serviceList(snapshot), [snapshot])
   return (
     <Tile id="services" title="Services">
       <dl className="status-list">
-        {serviceList(snapshot).map(([id, name, last]) => (
-          <StatusRow
-            key={id}
-            label={name}
-            testId={`service-${id}`}
-            status={
-              last
-                ? {
-                    tone: 'ok',
-                    text: 'Reporting',
-                    detail: `Last message ${age(last, now)}`,
-                  }
-                : { tone: 'pending', text: 'No messages yet' }
-            }
-          />
+        {rows.map(([id, name, last]) => (
+          <ServiceRow key={id} id={id} name={name} last={last} />
         ))}
+        {hidden > 0 && (
+          <StatusRow
+            label="Other services"
+            testId="service-hidden"
+            status={{ tone: 'pending', text: `${hidden} more not shown` }}
+          />
+        )}
       </dl>
     </Tile>
   )
@@ -131,24 +129,37 @@ const LIVE_DOT = (
   </svg>
 )
 
-function CallRow({ call, now }: { call: Call; now: number }) {
+/** A call on air with its running time; the only part of a row that ticks. */
+function OnAir({ call }: { call: Call }) {
+  return <StatusChip tone="ok" icon={LIVE_DOT} text={`On air ${callDuration(call, useNow())}`} />
+}
+
+/** One call. `live`: the feed is connected, so an active call is still on
+ * air; otherwise it is marked as not known and its timer stops. */
+const CallRow = memo(function CallRow({ call, live }: { call: Call; live: boolean }) {
   const active = isActive(call)
   const note = callNote(call)
   return (
-    <tr data-active={active || undefined}>
+    <tr data-active={(active && live) || undefined}>
       <td className="time">{clock(call.started)}</td>
       <th scope="row">
         <Callsign callsign={call.from} id={call.from_id} />
       </th>
-      <td>{callMode(call)}</td>
-      <td>{call.to}</td>
+      <td>
+        <bdi>{callMode(call)}</bdi>
+      </td>
+      <td>
+        <bdi className="target">{call.to}</bdi>
+      </td>
       <td>{callSource(call)}</td>
       <td className="num">
-        {active ? (
-          <StatusChip tone="ok" icon={LIVE_DOT} text={`On air ${callDuration(call, now)}`} />
+        {active && !live ? (
+          <StatusChip tone="pending" text="Was on air" testId="stale-call" />
+        ) : active ? (
+          <OnAir call={call} />
         ) : (
           <>
-            {callDuration(call, now)}
+            {callDuration(call, 0)}
             {note && <StatusChip tone="warn" text={note} />}
           </>
         )}
@@ -158,11 +169,14 @@ function CallRow({ call, now }: { call: Call; now: number }) {
       <td className="num">{callLoss(call)}</td>
     </tr>
   )
-}
+})
 
-function LastHeard({ feed, now }: { feed: Feed; now: number }) {
+function LastHeard({ feed }: { feed: Feed }) {
   const snapshot = feed.snapshot
-  const calls = snapshot?.last_heard ?? []
+  const live = feed.stream === 'open'
+  const heard = snapshot?.last_heard
+  const keys = useMemo(() => callKeys(heard ?? []), [heard])
+  const calls = heard ?? []
   return (
     <Tile
       id="heard"
@@ -202,12 +216,8 @@ function LastHeard({ feed, now }: { feed: Feed; now: number }) {
               </tr>
             </thead>
             <tbody>
-              {calls.map((c) => (
-                <CallRow
-                  key={`${c.started}-${c.mode}-${c.slot ?? 0}-${c.from}`}
-                  call={c}
-                  now={now}
-                />
+              {calls.map((c, i) => (
+                <CallRow key={keys[i]} call={c} live={live} />
               ))}
             </tbody>
           </table>
@@ -217,7 +227,7 @@ function LastHeard({ feed, now }: { feed: Feed; now: number }) {
   )
 }
 
-/** Radio state; memoised because it does not change with the 1 s clock. */
+/** Radio state; memoised so it re-renders only when the feed changes. */
 const Radio = memo(function Radio({ feed }: { feed: Feed }) {
   return (
     <Tile id="radio" title="Radio" className="radio">
@@ -291,7 +301,6 @@ export default function Dashboard() {
   const health = useApi<Health>(getHealth)
   const config = useApi<ConfigStatus>(getConfigStatus)
   const feed = useStatusFeed()
-  const now = useNow()
 
   return (
     <>
@@ -304,10 +313,10 @@ export default function Dashboard() {
           <Radio feed={feed} />
         </TileBoundary>
         <TileBoundary title="Services" resetKey={feed.snapshot}>
-          <Services snapshot={feed.snapshot} now={now} />
+          <Services snapshot={feed.snapshot} />
         </TileBoundary>
         <TileBoundary title="Last heard" className="wide" resetKey={feed.snapshot}>
-          <LastHeard feed={feed} now={now} />
+          <LastHeard feed={feed} />
         </TileBoundary>
         <TileBoundary title="System" className="system" resetKey={[health, config, feed]}>
           <SystemTile health={health} config={config} feed={feed} />

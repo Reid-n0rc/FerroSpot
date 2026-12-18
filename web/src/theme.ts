@@ -9,7 +9,7 @@ export type ThemePref = 'system' | 'light' | 'dark'
 
 export const THEME_KEY = 'ferrospot.theme'
 
-const ORDER: readonly ThemePref[] = ['system', 'light', 'dark']
+const NEXT: Record<ThemePref, ThemePref> = { system: 'light', light: 'dark', dark: 'system' }
 
 const LABEL: Record<ThemePref, string> = {
   system: 'System',
@@ -24,7 +24,7 @@ export function parseThemePref(stored: string | null | undefined): ThemePref {
 
 /** The toggle cycles system → light → dark → system. */
 export function nextThemePref(pref: ThemePref): ThemePref {
-  return ORDER[(ORDER.indexOf(pref) + 1) % ORDER.length]
+  return NEXT[pref]
 }
 
 export function themeLabel(pref: ThemePref): string {

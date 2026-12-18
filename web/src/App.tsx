@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import ErrorBoundary from './ErrorBoundary.tsx'
 import Header from './Header.tsx'
 import { usePathname } from './location.ts'
 import Dashboard from './pages/Dashboard.tsx'
@@ -45,7 +46,9 @@ export default function App() {
         </>
       )}
       <main id="main" ref={main} tabIndex={-1} data-kiosk={route?.kiosk || undefined}>
-        <Page route={route} path={path} />
+        <ErrorBoundary resetKey={path}>
+          <Page route={route} path={path} />
+        </ErrorBoundary>
       </main>
     </>
   )

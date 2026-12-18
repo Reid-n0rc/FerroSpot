@@ -198,3 +198,38 @@ main:focus {
 main[data-kiosk] .page h1 {
   font-size: var(--text-kiosk);
 }
+
+/* --- A page that failed to draw (ErrorBoundary.tsx) ---------------------- */
+
+.crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.crash-actions button {
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.crash-actions button:first-child {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.crash-actions button:hover {
+  background: var(--pending-bg);
+}
+
+.crash-actions button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

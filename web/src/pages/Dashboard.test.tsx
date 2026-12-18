@@ -4,6 +4,18 @@ import { act, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 
+// A tile that crashes while drawing: the feed's decoders stop bad data before
+// it reaches a tile (#62), so a component that throws stands in for a bug.
+vi.mock('../tiles/Callsign.tsx', async (importOriginal) => {
+  const { default: Real } = await importOriginal<typeof import('../tiles/Callsign.tsx')>()
+  return {
+    default: (props: { callsign: string; id?: number }) => {
+      if (props.callsign === 'BOOM') throw new Error('tile bug')
+      return <Real {...props} />
+    },
+  }
+})
+
 class FakeEventSource {
   static last: FakeEventSource | undefined
   readonly listeners = new Map<string, ((ev: Event) => void)[]>()
@@ -68,13 +80,21 @@ describe('Last heard tile', () => {
 describe('per-tile error boundaries', () => {
   it('a malformed snapshot takes down only the tile that cannot show it', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     render(<App />)
-    // `last_heard` should be an array; the feed passes it through unchecked.
+    const call = {
+      mode: 'DMR',
+      source: 'rf',
+      from: 'BOOM',
+      to: 'TG 91',
+      started: '2026-12-16T16:40:00.000Z',
+      state: 'end',
+    }
     FakeEventSource.last?.emit('status', {
       connected: true,
       mode: 'DMR',
       services: {},
-      last_heard: 'oops',
+      last_heard: [call],
     })
     const failed = screen.getByTestId('tile-error')
     expect(failed).toBe(heard())
@@ -82,13 +102,43 @@ describe('per-tile error boundaries', () => {
     expect(within(screen.getByTestId('mode')).getByText('DMR')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
     expect(screen.getByTestId('system')).toBeInTheDocument()
+
+    // Other callsigns still draw through the real component.
+    FakeEventSource.last?.emit('status', {
+      connected: true,
+      mode: 'DMR',
+      services: {},
+      last_heard: [{ ...call, from: 'N0CALL' }],
+    })
+    expect(within(screen.getByTestId('last-heard')).getByText('N0CALL')).toBeInTheDocument()
+    FakeEventSource.last?.emit('status', {
+      connected: true,
+      mode: 'DMR',
+      services: {},
+      last_heard: [call],
+    })
+    expect(screen.getByTestId('tile-error')).toBe(heard())
+
+    // Data of the wrong shape no longer reaches a tile: the decoder rejects
+    // the frame, the last good snapshot stays and the Live feed row says so.
+    FakeEventSource.last?.emit('status', { connected: true, services: {}, last_heard: 'oops' })
+    expect(within(screen.getByTestId('feed')).getByText('Unreadable update')).toBeInTheDocument()
+    expect(screen.getAllByTestId('tile-error')).toHaveLength(1)
   })
 
   it('a failed tile comes back on its own with the next good snapshot', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<App />)
     const es = FakeEventSource.last
-    es?.emit('status', { connected: true, services: {}, last_heard: 'oops' })
+    const call = {
+      mode: 'DMR',
+      source: 'rf',
+      from: 'BOOM',
+      to: 'TG 91',
+      started: '2026-12-16T16:40:00.000Z',
+      state: 'end',
+    }
+    es?.emit('status', { connected: true, services: {}, last_heard: [call] })
     expect(screen.getByTestId('tile-error')).toBe(heard())
     es?.emit('status', { connected: true, services: {}, last_heard: [] })
     expect(screen.queryByTestId('tile-error')).toBeNull()
