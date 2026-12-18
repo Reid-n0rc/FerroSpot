@@ -33,6 +33,11 @@ fn server(tag: &str, listen: &str) -> (Command, PathBuf) {
         .env("FSP_MQTT_PORT", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // `env_clear` would also drop the coverage run's profile path, and the
+    // server's lines would then count as untested (`cargo llvm-cov`).
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+        cmd.env("LLVM_PROFILE_FILE", profile);
+    }
     (cmd, rendered)
 }
 
@@ -56,10 +61,14 @@ fn run(mut cmd: Command) -> (bool, Option<i32>, String) {
         }
     }
     if started {
-        child.kill().unwrap();
+        // SIGTERM, not SIGKILL: the server shuts down cleanly, so a coverage
+        // run still writes its profile for the lines that ran.
+        let pid = rustix::process::Pid::from_child(&child);
+        rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
     }
     let status = child.wait().unwrap();
-    assert!(!status.success());
+    // A started server exits 0 on SIGTERM; one that stopped by itself didn't.
+    assert_eq!(status.success(), started, "{status}");
     let mut stderr = child.stderr.take().unwrap();
     stderr.read_to_string(&mut output).unwrap();
     let code = if started { None } else { status.code() };

@@ -87,12 +87,13 @@ fn check_listen(listen: SocketAddr, allow_network: bool) -> anyhow::Result<()> {
          its own authentication, set FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 (or \
          --allow-unauthenticated-network)."
     );
-    tracing::warn!(
-        %listen,
-        "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set: the API is open to anyone who can reach this address without going through your authenticating proxy"
-    );
+    tracing::warn!(%listen, "{OVERRIDE_WARNING}");
     Ok(())
 }
+
+/// Logged when the override lets the server listen beyond loopback.
+const OVERRIDE_WARNING: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set: the API is open to \
+    anyone who can reach this address without going through your authenticating proxy";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
