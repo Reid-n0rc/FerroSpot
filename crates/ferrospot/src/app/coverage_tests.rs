@@ -265,3 +265,22 @@ async fn status_stream_follows_live_events() {
     assert!(found.starts_with("event: status\ndata: "), "{found}");
     drop(app);
 }
+
+/// The resource check (scripts/resource-check.sh) PUTs a config padded with
+/// comments to exactly the body limit; that size must still be accepted.
+#[tokio::test]
+async fn a_config_of_exactly_the_body_limit_is_accepted() {
+    let t = TempLayout::new("putlimit");
+    let mut body = EXAMPLE.to_owned();
+    while body.len() < CONFIG_BODY_LIMIT {
+        body.push_str("# padding ........................................\n");
+    }
+    body.truncate(CONFIG_BODY_LIMIT);
+    let req = Request::put("/api/v1/config")
+        .header(header::CONTENT_TYPE, TOML)
+        .body(Body::from(body))
+        .unwrap();
+    let (status, body) = call(app_with(&t, Recorder::default()), req).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(json(&body)["applied"], true);
+}
