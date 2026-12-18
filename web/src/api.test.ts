@@ -3,6 +3,7 @@ import { isReachable, reportContact } from './contact.ts'
 import {
   getConfigStatus,
   getHealth,
+  getServices,
   REQUEST_TIMEOUT_MS,
   TIMEOUT_MESSAGE,
   UNREADABLE_MESSAGE,
@@ -42,6 +43,20 @@ describe('api', () => {
     )
     stubFetch(json({ present: true, valid: false, error: 'a\nb' }))
     await expect(getConfigStatus()).resolves.toEqual({ present: true, valid: false, error: 'a b' })
+  })
+
+  it('decodes the services reply (#115)', async () => {
+    const fetch = stubFetch(
+      json({ services: [{ name: 'mosquitto', state: 'running', for_secs: 5, pid: 1 }] }),
+    )
+    await expect(getServices()).resolves.toEqual({
+      services: [{ name: 'mosquitto', state: 'running', for_secs: 5 }],
+    })
+    expect(fetch).toHaveBeenCalledWith('/api/v1/services', expect.anything())
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stubFetch(json({ services: [{ name: 'mosquitto', state: 'up' }] }))
+    await expect(getServices()).rejects.toThrow(UNREADABLE_MESSAGE)
+    expect(warn).toHaveBeenCalledWith('/api/v1/services: unreadable reply', expect.anything())
   })
 
   it('keeps the HTTP error for a failed reply', async () => {

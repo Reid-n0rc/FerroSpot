@@ -1,7 +1,7 @@
 // Typed client for the FerroSpot JSON API (`/api/v1`). Every reply is checked
 // at runtime (decode.ts) before the UI sees it.
 import { isGatewayError, reportContact } from './contact.ts'
-import { decodeConfigStatus, decodeHealth } from './decode.ts'
+import { decodeConfigStatus, decodeHealth, decodeServices } from './decode.ts'
 
 export interface Health {
   status: string
@@ -31,6 +31,32 @@ export interface ConfigStatus {
   errors?: ConfigDiagnostic[]
   /** Mistakes left out of `errors` (the server sends at most 20). */
   more?: number
+}
+
+/** What a managed service is doing, as `RunState` in `supervise.rs`
+ * serialises it (#115). */
+export type RunState =
+  | 'running'
+  | 'starting'
+  | 'waiting_for_config'
+  | 'off'
+  | 'restarting'
+  | 'stopping'
+  | 'stopped'
+  | 'unknown'
+
+/** One entry of `GET /api/v1/services` (`Service` in `supervise.rs`). */
+export interface ServiceState {
+  /** s6 service name. */
+  name: string
+  state: RunState
+  /** Seconds since the last up/down change; absent when unknown. */
+  for_secs?: number
+}
+
+/** Body of `GET /api/v1/services` (`Report` in `supervise.rs`). */
+export interface ServicesReply {
+  services: ServiceState[]
 }
 
 /** How long a request may take before it counts as failed. A weak phone link
@@ -89,7 +115,5 @@ export const getHealth = (signal?: AbortSignal) =>
 export const getConfigStatus = (signal?: AbortSignal) =>
   getJson('/api/v1/config/status', decodeConfigStatus, signal)
 
-/** Run state of the managed services; validated by `parseServices` in
- * `services.ts`. */
 export const getServices = (signal?: AbortSignal) =>
-  getJson('/api/v1/services', (v: unknown) => v, signal)
+  getJson('/api/v1/services', decodeServices, signal)

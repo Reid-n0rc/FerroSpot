@@ -2,30 +2,9 @@
 // each program running, not only has it sent an MQTT message. Pure mapping
 // plus one polling hook; the Services card shows it.
 import { useEffect, useState } from 'react'
-import { getServices } from './api.ts'
+import { getServices, type RunState, type ServicesReply } from './api.ts'
 import { age } from './format.ts'
 import type { Status } from './status.ts'
-
-export type RunState =
-  | 'running'
-  | 'starting'
-  | 'waiting_for_config'
-  | 'off'
-  | 'restarting'
-  | 'stopping'
-  | 'stopped'
-  | 'unknown'
-
-const RUN_STATES: readonly string[] = [
-  'running',
-  'starting',
-  'waiting_for_config',
-  'off',
-  'restarting',
-  'stopping',
-  'stopped',
-  'unknown',
-]
 
 export interface ServiceRun {
   /** s6 service name. */
@@ -43,22 +22,12 @@ export const S6_NAME: Record<string, string> = {
   'ysf-gateway': 'ysfgateway',
 }
 
-/** Validate the API body; anything malformed is dropped, never thrown.
- * `fetchedAt` turns the relative `for_secs` into a point in time. */
-export function parseServices(body: unknown, fetchedAt: number): ServiceRun[] {
-  const list = (body as { services?: unknown } | null)?.services
-  if (!Array.isArray(list)) return []
-  return list.flatMap((item: unknown): ServiceRun[] => {
-    const { name, state, for_secs } = (item ?? {}) as Record<string, unknown>
-    if (typeof name !== 'string' || typeof state !== 'string' || !RUN_STATES.includes(state)) {
-      return []
-    }
-    const run: ServiceRun = { name, state: state as RunState }
-    if (typeof for_secs === 'number' && Number.isFinite(for_secs) && for_secs >= 0) {
-      run.since = fetchedAt - for_secs * 1000
-    }
-    return [run]
-  })
+/** The decoded reply as card rows. `fetchedAt` turns the relative
+ * `for_secs` into a point in time. */
+export function serviceRuns(reply: ServicesReply, fetchedAt: number): ServiceRun[] {
+  return reply.services.map(({ name, state, for_secs }) =>
+    for_secs === undefined ? { name, state } : { name, state, since: fetchedAt - for_secs * 1000 },
+  )
 }
 
 /** `8 s`, `5 min`, `3 h`, `2 d`: `age()` without the "ago". */
@@ -135,18 +104,19 @@ export const SERVICES_TIMEOUT_MS = 5_000
 export function useServiceRuns(): ServiceRun[] {
   const [runs, setRuns] = useState<ServiceRun[]>([])
   useEffect(() => {
-    let inFlight: { ctrl: AbortController; timeout: ReturnType<typeof setTimeout> } | undefined
-    let mounted = true
-    const settle = (req: typeof inFlight, next: ServiceRun[]) => {
-      if (!req || inFlight !== req) return // timed out or unmounted meanwhile
+    type Request = { ctrl: AbortController; timeout: ReturnType<typeof setTimeout> }
+    let inFlight: Request | undefined
+    const settle = (req: Request, next: ServiceRun[]) => {
+      // Timed out or unmounted meanwhile (unmounting clears `inFlight`).
+      if (inFlight !== req) return
       clearTimeout(req.timeout)
       inFlight = undefined
-      if (mounted) setRuns(next)
+      setRuns(next)
     }
     const load = () => {
       if (inFlight || document.visibilityState === 'hidden') return
       const ctrl = new AbortController()
-      const req = {
+      const req: Request = {
         ctrl,
         // Clears the state even if the request never settles.
         timeout: setTimeout(() => {
@@ -156,7 +126,7 @@ export function useServiceRuns(): ServiceRun[] {
       }
       inFlight = req
       getServices(ctrl.signal).then(
-        (body) => settle(req, parseServices(body, Date.now())),
+        (reply) => settle(req, serviceRuns(reply, Date.now())),
         () => settle(req, []),
       )
     }
@@ -165,7 +135,6 @@ export function useServiceRuns(): ServiceRun[] {
     window.addEventListener('focus', load)
     document.addEventListener('visibilitychange', load)
     return () => {
-      mounted = false
       clearInterval(timer)
       window.removeEventListener('focus', load)
       document.removeEventListener('visibilitychange', load)

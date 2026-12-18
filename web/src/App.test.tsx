@@ -86,6 +86,7 @@ function mockFetch(routes: Record<string, unknown>) {
 afterEach(() => {
   vi.unstubAllGlobals()
   FakeEventSource.last = undefined
+  vi.useRealTimers()
 })
 
 describe('App', () => {
@@ -170,6 +171,11 @@ describe('live feed', () => {
 
 describe('services card', () => {
   it('shows each service\'s run state, with the last message as detail', async () => {
+    // A still clock on a whole second: the shared ticker's "now" (whole
+    // seconds) and the reply's fetch time agree, so "Up 10 min" never reads
+    // "Up 9 min" for a fraction of a second.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.UTC(2026, 11, 18, 12))
     mockFetch({
       '/api/v1/services': {
         services: [

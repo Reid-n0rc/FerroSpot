@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  parseServices,
+  serviceRuns,
   serviceStatus,
   SERVICES_REFRESH_MS,
   SERVICES_TIMEOUT_MS,
@@ -12,10 +12,10 @@ import {
 const NOW = Date.parse('2026-12-17T12:00:00Z')
 const LAST = new Date(NOW - 12_000).toISOString()
 
-describe('parseServices', () => {
-  it('keeps valid entries and turns for_secs into a time', () => {
+describe('serviceRuns', () => {
+  it('keeps each entry and turns for_secs into a time', () => {
     expect(
-      parseServices(
+      serviceRuns(
         {
           services: [
             { name: 'mosquitto', state: 'running', for_secs: 300 },
@@ -28,29 +28,7 @@ describe('parseServices', () => {
       { name: 'mosquitto', state: 'running', since: NOW - 300_000 },
       { name: 'mmdvm-host', state: 'waiting_for_config' },
     ])
-  })
-
-  it('drops malformed bodies and entries without throwing', () => {
-    expect(parseServices(null, NOW)).toEqual([])
-    expect(parseServices('x', NOW)).toEqual([])
-    expect(parseServices({ services: 'x' }, NOW)).toEqual([])
-    expect(
-      parseServices(
-        {
-          services: [
-            null,
-            { name: 1, state: 'running' },
-            { name: 'a', state: 'exploded' },
-            { name: 'b', state: 'stopped', for_secs: -1 },
-            { name: 'c', state: 'stopped', for_secs: 'soon' },
-          ],
-        },
-        NOW,
-      ),
-    ).toEqual([
-      { name: 'b', state: 'stopped' },
-      { name: 'c', state: 'stopped' },
-    ])
+    expect(serviceRuns({ services: [] }, NOW)).toEqual([])
   })
 })
 
@@ -166,6 +144,22 @@ describe('useServiceRuns', () => {
     await tick(SERVICES_REFRESH_MS * 2)
     expect(fetchMock).toHaveBeenCalledTimes(4)
     hidden.mockRestore()
+  })
+
+  it('clears the state when the reply does not decode', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchMock = vi.fn(() => ok(RUNNING))
+    vi.stubGlobal('fetch', fetchMock)
+    const { result, unmount } = renderHook(() => useServiceRuns())
+    await tick(0)
+    expect(result.current).toHaveLength(1)
+    fetchMock.mockImplementation(() => ok({ services: [{ name: 'mosquitto', state: 'exploded' }] }))
+    await tick(SERVICES_REFRESH_MS)
+    expect(result.current).toEqual([])
+    expect(warn).toHaveBeenCalledWith('/api/v1/services: unreadable reply', expect.anything())
+    unmount()
+    warn.mockRestore()
   })
 
   it('never stacks requests, and clears the state when one hangs', async () => {

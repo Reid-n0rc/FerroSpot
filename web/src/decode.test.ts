@@ -3,12 +3,15 @@ import {
   cleanText,
   decodeConfigStatus,
   decodeHealth,
+  decodeServices,
   decodeSnapshot,
   DecodeError,
   MAX_CALLS,
   MAX_DIAGNOSTICS,
+  MAX_SERVICE_STATES,
   MAX_SERVICES,
   MAX_TEXT,
+  RUN_STATES,
 } from './decode.ts'
 
 const CALL = {
@@ -267,5 +270,67 @@ describe('config status diagnostics (#120)', () => {
   ])('rejects %s', (_, over, message) => {
     expect(() => decodeConfigStatus(status(over))).toThrow(DecodeError)
     expect(() => decodeConfigStatus(status(over))).toThrow(message)
+  })
+})
+
+describe('decodeServices', () => {
+  // As `GET /api/v1/services` sends it (`supervise.rs`), for_secs only when known.
+  const REPLY = {
+    services: [
+      { name: 'mosquitto', state: 'running', for_secs: 86_400 },
+      { name: 'mmdvm-host', state: 'waiting_for_config', for_secs: 0 },
+      { name: 'dmrgateway', state: 'unknown' },
+      { name: 'ysfgateway', state: 'stopped', for_secs: 12 },
+    ],
+  }
+
+  it('passes a well-formed reply through unchanged', () => {
+    expect(decodeServices(structuredClone(REPLY))).toEqual(REPLY)
+    expect(decodeServices({ services: [] })).toEqual({ services: [] })
+  })
+
+  it('takes every state the server sends', () => {
+    for (const state of RUN_STATES) {
+      expect(decodeServices({ services: [{ name: 'x', state }] }).services[0]?.state).toBe(state)
+    }
+  })
+
+  it('leaves out a null for_secs, drops unknown fields and cleans names', () => {
+    const r = decodeServices({
+      services: [{ name: 'mmdvm\u202e-host\n', state: 'off', for_secs: null, pid: 7 }],
+      extra: true,
+    })
+    expect(r).toEqual({ services: [{ name: 'mmdvm-host', state: 'off' }] })
+    expect(Object.keys(r.services[0] ?? {})).toEqual(['name', 'state'])
+  })
+
+  it('takes exactly MAX_SERVICE_STATES services and rejects more', () => {
+    const full = Array.from({ length: MAX_SERVICE_STATES }, () => ({ name: 'x', state: 'off' }))
+    expect(decodeServices({ services: full }).services).toHaveLength(MAX_SERVICE_STATES)
+    expect(() => decodeServices({ services: [...full, { name: 'y', state: 'off' }] })).toThrow(
+      `services.services: expected a list of at most ${MAX_SERVICE_STATES}`,
+    )
+  })
+
+  const one = (entry: unknown) => ({ services: [entry] })
+  it.each([
+    ['not an object', 'nope', 'services: expected an object'],
+    ['null', null, 'services: expected an object'],
+    ['services missing', {}, 'services.services: expected a list'],
+    ['services as an object', { services: { mosquitto: 'running' } }, 'services.services'],
+    ['a null entry', one(null), 'services.services[0]: expected an object'],
+    ['a name missing', one({ state: 'running' }), 'services.services[0].name: expected text'],
+    ['a numeric name', one({ name: 1, state: 'running' }), '.name: expected text'],
+    ['a state missing', one({ name: 'x' }), 'services.services[0].state: expected one of'],
+    ['a state the server never sends', one({ name: 'x', state: 'exploded' }), '.state'],
+    ['a state in other case', one({ name: 'x', state: 'Running' }), '.state'],
+    ['a numeric state', one({ name: 'x', state: 0 }), '.state'],
+    ['a negative for_secs', one({ name: 'x', state: 'off', for_secs: -1 }), '.for_secs'],
+    ['a fractional for_secs', one({ name: 'x', state: 'off', for_secs: 1.5 }), '.for_secs'],
+    ['a text for_secs', one({ name: 'x', state: 'off', for_secs: '5' }), '.for_secs'],
+    ['an infinite for_secs', one({ name: 'x', state: 'off', for_secs: Infinity }), '.for_secs'],
+  ])('rejects %s', (_, reply, message) => {
+    expect(() => decodeServices(reply)).toThrow(DecodeError)
+    expect(() => decodeServices(reply)).toThrow(message)
   })
 })
