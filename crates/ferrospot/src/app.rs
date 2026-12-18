@@ -1236,6 +1236,18 @@ mod tests {
             StatusCode::NOT_FOUND
         );
     }
+
+    #[test]
+    fn missing_web_ui_is_404_for_every_path() {
+        let nothing = |_: &str| None;
+        for path in ["/", "/config", "/app.js"] {
+            assert_eq!(
+                serve_static(path, nothing).status(),
+                StatusCode::NOT_FOUND,
+                "{path}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
