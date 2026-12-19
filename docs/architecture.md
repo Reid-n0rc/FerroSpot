@@ -67,9 +67,10 @@ fields only when known:
 
 `warnings` lists settings that are allowed but probably not what the operator
 wants, as `{path, message}` (`validate::warnings`); they never stop a config
-from loading or applying. Today there is one: `station.cw_id.enabled` when a
+from loading or applying. Today they are `station.cw_id.enabled` when a
 config with a serial modem has CW ID off ("Station identification is off ...",
-FR-19, decision 34). The dashboard shows the first one on the Configuration
+FR-19, decision 34), and `ysf.startup` when it can't be checked against the
+host file or (for the config on disk) matches no reflector in it (#192). The dashboard shows the first one on the Configuration
 row with a warn tone.
 
 `POST /api/v1/config/preview` (#40, FR-7) answers `200` with:
@@ -131,7 +132,30 @@ case. With YSF off, YSFGateway isn't rendered, so a leftover startup is not
 checked for this (NFR-12: a DMR-only config that loads today keeps loading,
 and with it reconcile and the feed broker). Any other startup is a YSF
 reflector name (at start the gateway only looks a name up; it looks up IDs
-only on reconnect, which FerroSpot renders off) and is checked as before.
+only on reconnect, which FerroSpot renders off).
+
+YSF startup reflector (#192). `CYSFReflectors::load` names each
+`YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`
+is set), upper-cases it and pads or cuts it to 16 bytes; `findByName`
+upper-cases the startup and pads or cuts it the same way before comparing.
+So `us-kcwide` links to `US-KCWide`, while `KCWide` alone, or the
+reflector's ID `32453`, logs "Trying to find non existent YSF reflector"
+and never links. `ferrospot_config::hosts` repeats that comparison. With YSF
+on and a startup that isn't an FCS room, `PUT /api/v1/config`,
+`POST /api/v1/config/validate` and `POST /api/v1/config/preview` refuse a
+name that matches no entry of `/data/hostfiles/YSFHosts.json`, with the name
+to use: the entry whose name without the country matches ("Did you mean
+US-KCWide?", up to 3 when several countries have one), the entry with that
+ID, or else names that contain it. When the host file is missing or can't
+be parsed the startup can't be checked, which is a warning, not an error (a
+first start may come before the host files). The config on disk is never
+refused for this: the startup reconcile renders it as before (NFR-12), and
+`GET /api/v1/config/status` lists the mismatch under `warnings`, so the
+dashboard shows it. The parsed file is cached by path, size and
+modification time (about 0.5 MB, asked for every 30 s by the status page).
+YSFGateway also pads the names it reports in its `link` messages to 16
+characters; the feed trims them, so `ysf_link` and `ysf_gateway.reflector`
+carry `US-KCWIDE`, not `US-KCWIDE       `.
 
 YSFGateway and DNS at start (#143, decision 31). At the pinned YSFClients,
 YSFGateway with `[FCS Network] Enable=1` looks up `fcs999.xreflector.net` in

@@ -117,6 +117,7 @@ async fn main() -> anyhow::Result<()> {
         mqtt_internal_pass: args.mqtt_internal_pass,
         embedded_mqtt_port: args.mqtt_port,
         require_memory: true,
+        hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
     };
     // `--render-only` (the render-config oneshot) runs with the container's
     // environment too: a refused FSP_LISTEN must not keep the radio services

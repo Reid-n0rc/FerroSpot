@@ -317,3 +317,69 @@ async fn station_identification_off_is_a_warning_not_an_error() {
         );
     }
 }
+
+/// #192: `validate` refuses a startup that matches no reflector, like an
+/// apply; `status` only warns about one already on disk (NFR-12), and
+/// either warns when the host file is missing.
+#[tokio::test]
+async fn ysf_startup_is_checked_against_the_host_file() {
+    use crate::apply::coverage_tests::{HOSTS, with_startup, write_hosts};
+    let t = TempLayout::new("ysf-startup-api");
+    let unknown = with_startup("KCWide");
+    std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+    std::fs::write(&t.paths.config, &unknown).unwrap();
+    let validate = |text: String| {
+        Request::post("/api/v1/config/validate")
+            .header(header::CONTENT_TYPE, TOML)
+            .body(Body::from(text))
+            .unwrap()
+    };
+    let status = || {
+        Request::get("/api/v1/config/status")
+            .body(Body::empty())
+            .unwrap()
+    };
+    let app = || app_with(&t, Recorder::default());
+
+    // No host file yet: valid, with a warning that it can't be checked.
+    for req in [validate(unknown.clone()), status()] {
+        let (code, body) = call(app(), req).await;
+        assert_eq!(code, StatusCode::OK);
+        let body = json(&body);
+        assert_eq!(body["warnings"][0]["path"], "ysf.startup");
+        assert!(
+            body["warnings"][0]["message"]
+                .as_str()
+                .unwrap()
+                .contains("can't be checked")
+        );
+    }
+
+    write_hosts(&t, HOSTS);
+    let (code, body) = call(app(), validate(unknown)).await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+    let body = json(&body);
+    assert_eq!(body["errors"][0]["path"], "ysf.startup");
+    assert!(
+        body["errors"][0]["message"]
+            .as_str()
+            .unwrap()
+            .ends_with("Did you mean US-KCWide?")
+    );
+
+    let (code, body) = call(app(), status()).await;
+    assert_eq!(code, StatusCode::OK);
+    let body = json(&body);
+    assert_eq!(body["valid"], true);
+    assert_eq!(body["warnings"][0]["path"], "ysf.startup");
+    assert!(
+        body["warnings"][0]["message"]
+            .as_str()
+            .unwrap()
+            .ends_with("Did you mean US-KCWide?")
+    );
+
+    let (code, body) = call(app(), validate(with_startup("US-KCWide"))).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(json(&body)["warnings"], serde_json::json!([]));
+}
