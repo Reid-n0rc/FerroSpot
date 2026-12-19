@@ -1,9 +1,9 @@
 #!/bin/sh
 # Cross-compile the pinned G4KLX programs inside the Dockerfile `g4klx` stage.
 # Usage: build-g4klx.sh <src-dir> <out-dir>
-# Env: MMDVMHOST_REF, DMRGATEWAY_REF, YSFCLIENTS_REF, MMDVM_DISPLAY_REF,
-#      MMDVM_INFO_REF = submodule commits (the build context has no .git, so
-#      upstream's git-describe step can't run).
+# Env: MMDVMHOST_REF, DMRGATEWAY_REF, YSFCLIENTS_REF, MMDVM_DISPLAY_REF =
+#      submodule commits (the build context has no .git, so upstream's
+#      git-describe step can't run).
 # The script's own directory holds oled/ (the i2c-dev shim for ArduiPi_OLED).
 set -eu
 
@@ -130,7 +130,7 @@ build YSFClients/YSFGateway "${YSFCLIENTS_REF:-unknown}" YSFGateway
 # ArduiPi_OLED (the OLED driver MMDVM-Display uses), as a static library.
 # Its own bcm2835.c maps /dev/mem, which needs root; FerroSpot's shim does the
 # same over /dev/i2c-N instead (decision 28). Upstream's Makefile also forces
-# ARMv6 flags, so the three files are compiled here.
+# ARMv6 flags, so its two files and the shim are compiled here.
 oled=$src/ArduiPi_OLED
 oled_build=$wrap_dir/oled
 mkdir -p "$oled_build"
@@ -146,7 +146,3 @@ llvm-ar rcs "$oled_build/libArduiPi_OLED.a" "$oled_build"/*.o
 build MMDVM-Display "${MMDVM_DISPLAY_REF:-unknown}" MMDVM-Display MMDVM-Display \
 	CFLAGS="-O2 -Wall -std=c++11 -MMD -MD -pthread -DUSE_OLED -DNO_FRAMEBUFFER -I$oled" \
 	LDFLAGS="" LIBS="$oled_build/libArduiPi_OLED.a -lpthread -lutil -lmosquitto"
-
-# MMDVM-Info: CPU temperature/load, IP addresses and the MMDVM-Host config for
-# the display (decision 28).
-build MMDVM-Info "${MMDVM_INFO_REF:-unknown}" MMDVM-Info CFLAGS="-O2 -Wall -MMD -MD"

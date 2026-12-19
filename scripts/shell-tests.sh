@@ -349,10 +349,43 @@ expect "passes args then the INI" has "$out" "prog-stub --flag $sb/data/rendered
 expect "does not sleep" lacks "$out" "sleep-stub"
 
 begin "run-when-configured: service run scripts use it"
-for svc in dmrgateway mmdvm-display mmdvm-host ysfgateway; do
+for svc in dmrgateway mmdvm-host ysfgateway; do
 	expect "$svc run script" has "$root/rootfs/etc/s6-overlay/s6-rc.d/$svc/run" \
 		'/usr/local/lib/ferrospot/run-when-configured "${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/'
 done
+
+# --- mmdvm-display run script --------------------------------------------
+
+display_run() {
+	stub sleep 'echo "sleep-stub $*"'
+	printf '#!/bin/sh\necho "rwc-stub $*"\n' >"$sb/lib/run-when-configured"
+	chmod +x "$sb/lib/run-when-configured"
+	mkdir -p "$sb/run/rendered"
+	sandbox "$root/rootfs/etc/s6-overlay/s6-rc.d/mmdvm-display/run"
+}
+
+begin "mmdvm-display run script: no display idles in run-when-configured"
+s=$(display_run)
+run env -u FSP_RENDERED_DIR -u FSP_I2C_DEVICE "$s"
+expect "exits 0" status_is 0
+expect "hands the INI to run-when-configured" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
+
+begin "mmdvm-display run script: an OLED without its device idles"
+s=$(display_run)
+printf '[General]\nDisplay=OLED\n' >"$sb/run/rendered/MMDVM-Display.ini"
+run env -u FSP_RENDERED_DIR FSP_I2C_DEVICE="$sb/no-such-i2c" "$s"
+expect "exits 0" status_is 0
+expect "says why" has "$out" "cannot use $sb/no-such-i2c, so the OLED stays dark"
+expect "sleeps instead of crash-looping" has "$out" "sleep-stub infinity"
+expect "does not start it" lacks "$out" "rwc-stub"
+
+begin "mmdvm-display run script: an OLED with its device starts"
+s=$(display_run)
+printf '[General]\nDisplay=OLED\n' >"$sb/run/rendered/MMDVM-Display.ini"
+: >"$sb/i2c"
+run env -u FSP_RENDERED_DIR FSP_I2C_DEVICE="$sb/i2c" "$s"
+expect "exits 0" status_is 0
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
 
 # --- wait-for-dns -------------------------------------------------------
 

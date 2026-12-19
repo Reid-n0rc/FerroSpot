@@ -62,10 +62,9 @@ ARG MMDVMHOST_REF=unknown
 ARG DMRGATEWAY_REF=unknown
 ARG YSFCLIENTS_REF=unknown
 ARG MMDVM_DISPLAY_REF=unknown
-ARG MMDVM_INFO_REF=unknown
 RUN MMDVMHOST_REF="${MMDVMHOST_REF}" DMRGATEWAY_REF="${DMRGATEWAY_REF}" \
     YSFCLIENTS_REF="${YSFCLIENTS_REF}" MMDVM_DISPLAY_REF="${MMDVM_DISPLAY_REF}" \
-    MMDVM_INFO_REF="${MMDVM_INFO_REF}" sh /usr/local/lib/g4klx/build-g4klx.sh /src /out
+    sh /usr/local/lib/g4klx/build-g4klx.sh /src /out
 
 # --- s6-overlay, checksum-pinned --------------------------------------------
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS s6
@@ -131,7 +130,7 @@ RUN chown -R ferrospot:ferrospot /run \
 
 LABEL org.opencontainers.image.title="FerroSpot" \
       org.opencontainers.image.description="Containerized MMDVM digital voice hotspot" \
-      org.opencontainers.image.licenses="GPL-3.0-or-later AND GPL-2.0-or-later"
+      org.opencontainers.image.licenses="GPL-3.0-or-later AND GPL-2.0-or-later AND BSD-3-Clause"
 
 ENV S6_BEHAVIOUR_IF_STAGE2_FAILS=2 \
     S6_VERBOSITY=1 \
