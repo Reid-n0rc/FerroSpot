@@ -6,9 +6,9 @@ use serde::Serialize;
 
 use crate::band_plan::{self, NoStandard};
 use crate::model::{
-    BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Modem,
-    Mqtt, NEXTION_LAYOUTS, NEXTION_PORT_MODEM, NEXTION_SPEEDS, OLED_TYPE_SH1106, OLED_TYPE_SSD1306,
-    OffsetMode, Region, Ysf,
+    BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Https,
+    Modem, Mqtt, NEXTION_LAYOUTS, NEXTION_PORT_MODEM, NEXTION_SPEEDS, OLED_TYPE_SH1106,
+    OLED_TYPE_SSD1306, OffsetMode, Region, Ysf,
 };
 use crate::source_url::HttpUrl;
 
@@ -154,7 +154,79 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         errors.push(ValidationError::new("hostfiles.dmr_ids.url", why));
     }
     validate_display(&config.display, &config.modem, &mut errors);
+    errors.extend(validate_https(&config.web.tls));
 
+    errors
+}
+
+const MAX_EXTRA_NAMES: usize = 16;
+const MAX_PATH_BYTES: usize = 4096;
+
+/// Whether a configured certificate or key path is usable: absolute, at
+/// most 4096 bytes, no control characters and no `.`, `..` or empty parts.
+#[must_use]
+pub fn is_tls_path(path: &str) -> bool {
+    path.len() <= MAX_PATH_BYTES
+        && !has_control_chars(path)
+        && path.strip_prefix('/').is_some_and(|rest| {
+            rest.split('/')
+                .all(|c| !c.is_empty() && c != "." && c != "..")
+        })
+}
+
+const TLS_PATH_MESSAGE: &str = "must be a path inside the container, such as \
+     /certs/fullchain.pem (starting with /, no .., at most 4096 bytes)";
+
+/// Validate `[web.tls]` on its own (also used for the settings after
+/// environment overrides). Paths start with `web.tls`.
+#[must_use]
+pub fn validate_https(https: &Https) -> Vec<ValidationError> {
+    let mut errors = Vec::new();
+    if https.port == 0 {
+        errors.push(ValidationError::new(
+            "web.tls.port",
+            "must be between 1 and 65535",
+        ));
+    }
+    if https.extra_names.len() > MAX_EXTRA_NAMES {
+        errors.push(ValidationError::new(
+            "web.tls.extra_names",
+            format!("must have at most {MAX_EXTRA_NAMES} names"),
+        ));
+    }
+    for (i, name) in https.extra_names.iter().enumerate() {
+        if !is_host(name) {
+            errors.push(ValidationError::new(
+                &format!("web.tls.extra_names[{i}]"),
+                "must be a hostname (RFC 1123) or an IP address",
+            ));
+        }
+    }
+    for (path, value, other, other_set) in [
+        (
+            "web.tls.cert_file",
+            &https.cert_file,
+            "key_file",
+            https.key_file.is_some(),
+        ),
+        (
+            "web.tls.key_file",
+            &https.key_file,
+            "cert_file",
+            https.cert_file.is_some(),
+        ),
+    ] {
+        match value {
+            Some(p) if !is_tls_path(p) => {
+                errors.push(ValidationError::new(path, TLS_PATH_MESSAGE));
+            }
+            None if other_set => errors.push(ValidationError::new(
+                path,
+                format!("is needed too when {other} is set (HTTPS needs both files)"),
+            )),
+            _ => {}
+        }
+    }
     errors
 }
 
@@ -924,6 +996,7 @@ mod tests {
             mqtt: Mqtt::Embedded,
             hostfiles: crate::model::Hostfiles::default(),
             display: Display::None,
+            web: crate::model::Web::default(),
         }
     }
 
@@ -1024,6 +1097,80 @@ mod tests {
             src_rewrite: vec![],
             tg_dyn_rewrite: vec![],
             id_rewrite: vec![],
+        }
+    }
+
+    fn https_paths(h: &Https) -> Vec<String> {
+        validate_https(h).into_iter().map(|e| e.path).collect()
+    }
+
+    #[test]
+    fn https_defaults_are_off_and_valid() {
+        let h = Https::default();
+        assert!(!h.enabled());
+        assert_eq!(h.port, 8443);
+        assert!(!h.redirect_http);
+        assert_eq!(validate_https(&h), []);
+        let mut c = valid();
+        c.web.tls.port = 0;
+        assert_eq!(paths(&c), ["web.tls.port"]);
+    }
+
+    #[test]
+    fn https_extra_names_are_checked() {
+        let mut h = Https {
+            extra_names: vec![
+                "hotspot.lan".into(),
+                "192.168.1.5".into(),
+                "bad name".into(),
+            ],
+            ..Https::default()
+        };
+        assert_eq!(https_paths(&h), ["web.tls.extra_names[2]"]);
+        h.extra_names = (0..17).map(|i| format!("h{i}.lan")).collect();
+        assert_eq!(https_paths(&h), ["web.tls.extra_names"]);
+    }
+
+    #[test]
+    fn https_needs_both_files_as_paths() {
+        let mut h = Https {
+            cert_file: Some("/certs/fullchain.pem".into()),
+            ..Https::default()
+        };
+        assert!(!h.enabled());
+        assert_eq!(https_paths(&h), ["web.tls.key_file"]);
+        assert!(validate_https(&h)[0].message.contains("cert_file is set"));
+        h.cert_file = None;
+        h.key_file = Some("/certs/key.pem".into());
+        assert_eq!(https_paths(&h), ["web.tls.cert_file"]);
+        h.cert_file = Some("cert.pem".into());
+        h.key_file = Some("/config/tls/key\n.pem".into());
+        assert_eq!(https_paths(&h), ["web.tls.cert_file", "web.tls.key_file"]);
+        h.cert_file = Some("/config/tls/fullchain.pem".into());
+        h.key_file = Some("/config/tls/key.pem".into());
+        assert!(h.enabled());
+        assert_eq!(https_paths(&h), [] as [String; 0]);
+    }
+
+    #[test]
+    fn tls_paths_are_absolute_and_plain() {
+        for ok in ["/config/tls/cert.pem", "/certs/a/b.pem", "/x"] {
+            assert!(is_tls_path(ok), "{ok}");
+        }
+        let long = format!("/config/tls/{}", "a".repeat(4096));
+        for bad in [
+            "",
+            "/",
+            "cert.pem",
+            "certs/cert.pem",
+            "/config/tls/",
+            "/config/tls/../ferrospot.toml",
+            "/config/./cert.pem",
+            "/a//b",
+            "/a\nb",
+            long.as_str(),
+        ] {
+            assert!(!is_tls_path(bad), "{bad:?}");
         }
     }
 

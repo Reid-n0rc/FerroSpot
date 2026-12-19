@@ -377,6 +377,9 @@ fn validation_hint(err: &ValidationError) -> (Kind, String) {
         None => format!("`{leaf}`"),
     };
     let message = err.message.as_str();
+    if let Some(hint) = https_hint(leaf, message) {
+        return (Kind::InvalidValue, hint.to_owned());
+    }
     if err.path.is_empty() {
         let hint = if message == "enable at least one mode" {
             "Set `enabled = true` under [dmr] or [ysf].".to_owned()
@@ -404,6 +407,18 @@ fn validation_hint(err: &ValidationError) -> (Kind, String) {
         format!("Change {subject}: {message}.")
     };
     (kind, hint)
+}
+
+/// Hints for the HTTPS settings whose fix isn't just "change the value".
+fn https_hint(leaf: &str, message: &str) -> Option<&'static str> {
+    match leaf {
+        "cert_file" | "key_file" if message.contains("path inside the container") => Some(
+            "Mount the folder with your certificate into the container (for example \
+             `./certs:/certs:ro`) and enter the full path as the container sees it, such \
+             as `/certs/fullchain.pem`.",
+        ),
+        _ => None,
+    }
 }
 
 /// 1-based line and character column of byte `offset` (clamped to `source`).
@@ -1310,6 +1325,35 @@ mod tests {
             .1,
             "Change the config: it is odd."
         );
+    }
+
+    #[test]
+    fn https_file_mistakes_say_where_the_file_goes() {
+        let text = format!(
+            "{BASE}\n[web.tls]\ncert_file = \"fullchain.pem\"\n\
+             key_file = \"../key.pem\"\nport = 0\n"
+        );
+        let d = crate::load_toml(&text).unwrap_err().diagnostics(&text);
+        let by_path = |p: &str| d.errors.iter().find(|e| e.path == p).cloned().unwrap();
+        let cert = by_path("web.tls.cert_file");
+        assert_eq!(
+            cert.excerpt.as_deref(),
+            Some("cert_file = \"fullchain.pem\"")
+        );
+        assert!(cert.line.is_some() && cert.column.is_some());
+        assert_eq!(cert.kind, Kind::InvalidValue);
+        assert!(
+            cert.hint
+                .as_deref()
+                .unwrap()
+                .starts_with("Mount the folder with your certificate")
+        );
+        // `key_file` looks secret: its value is hidden in the excerpt.
+        let key = by_path("web.tls.key_file");
+        assert_eq!(key.excerpt.as_deref(), Some("key_file = [hidden]"));
+        // Other HTTPS mistakes get the usual hint.
+        let port = by_path("web.tls.port");
+        assert_eq!(port.kind, Kind::OutOfRange);
     }
 
     #[test]

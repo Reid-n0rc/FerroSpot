@@ -19,7 +19,7 @@ use std::borrow::Cow;
 pub use diagnostic::{Diagnostic, ParseError};
 pub use diff::{Change, ChangeKind, Changes, diff};
 pub use model::Config;
-pub use validate::{ValidationError, validate, warnings};
+pub use validate::{ValidationError, is_tls_path, validate, validate_https, warnings};
 
 /// Errors raised while loading a configuration file.
 #[derive(thiserror::Error)]

@@ -72,8 +72,11 @@ services:
       # For the LAN, e.g. 0.0.0.0:8080. Before the admin account exists, a
       # non-loopback address also needs this, because the setup page is then
       # open to the network; once the admin exists it can go (decision 41).
-      # Without TLS (#100) passwords travel unencrypted: on anything but a
-      # trusted LAN, use a reverse proxy that terminates TLS.
+      # Over plain HTTP passwords travel unencrypted: on anything but a
+      # trusted LAN, turn on HTTPS with your own certificate (README "HTTPS")
+      # or use a reverse proxy that terminates TLS.
+      # FSP_TLS_CERT_FILE: /certs/fullchain.pem
+      # FSP_TLS_KEY_FILE: /certs/key.pem
       # FSP_ALLOW_UNAUTHENTICATED_NETWORK: "1"
       # WARNING: FSP_ALLOWED_HOSTS is ONLY a DNS-rebinding check (Host header
       # validation), NOT access control (that is the login). Behind a reverse
@@ -94,6 +97,8 @@ services:
       - ./config:/config
       - ./data:/data
       - ./backup:/backup
+      # Your certificate and key for HTTPS (README "HTTPS"), readable by uid 1000.
+      # - ./certs:/certs:ro
     security_opt:
       - no-new-privileges:true
     cap_drop:
