@@ -348,6 +348,30 @@ async fn https_sessions_get_secure_cookies() {
     assert!(set.ends_with("; Secure"), "{set}");
 }
 
+/// FerroSpot's own HTTPS listener marks its requests with `ViaTls`; that
+/// alone makes the cookie `Secure`. Without it (plain HTTP), it isn't.
+#[tokio::test]
+async fn own_tls_sessions_get_secure_cookies() {
+    for (tag, tls) in [("auth-viatls", true), ("auth-plain", false)] {
+        let t = TempLayout::new(tag);
+        let auth = auth();
+        auth.ensure_setup_code();
+        let app = app_with(&t, &auth);
+        let code = auth.current_setup_code().unwrap();
+        let mut req = json_req(
+            "/api/v1/auth/setup",
+            &json!({ "setup_code": code, "username": "admin", "password": PW }),
+        );
+        if tls {
+            req.extensions_mut().insert(crate::host::ViaTls);
+        }
+        let r = send(&app, req).await;
+        assert_eq!(r.status, StatusCode::CREATED);
+        let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+        assert_eq!(set.ends_with("; Secure"), tls, "{set}");
+    }
+}
+
 #[tokio::test]
 async fn failed_logins_are_rate_limited_per_address_and_account() {
     let t = TempLayout::new("auth-limit");

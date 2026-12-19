@@ -29,13 +29,15 @@ tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "s
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+# Names, validity and issuer of the user's HTTPS certificate (#100).
+x509-parser = { version = "0.18.1", default-features = false }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
 ferrospot-sim = { version = "0.1.0", path = "../ferrospot-sim" }
-rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
 tower = { version = "0.5.3", features = ["util"] }
 
 # Sends SIGTERM/SIGINT to the server in tests/process_shutdown.rs.

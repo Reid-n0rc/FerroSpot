@@ -627,7 +627,7 @@ mod tests {
         }
         let (mut masked, mut write_only) = (Vec::new(), Vec::new());
         walk(&crate::json_schema(), &mut masked, &mut write_only);
-        assert_eq!(masked, ["password", "password"]);
+        assert_eq!(masked, ["password", "key_file", "password"]);
         assert_eq!(write_only, masked);
     }
 }

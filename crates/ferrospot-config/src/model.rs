@@ -25,6 +25,9 @@ pub struct Config {
     /// A status display driven by MMDVM-Display (`[display]`), off by default.
     #[serde(default)]
     pub display: Display,
+    /// The web UI and API server (`[web]`).
+    #[serde(default)]
+    pub web: Web,
 }
 
 /// Lists the hotspot downloads from their upstreams (FR-10, NFR-3).
@@ -660,4 +663,72 @@ fn default_ysf_suffix() -> String {
 
 const fn default_ysf_inactivity() -> u32 {
     10
+}
+
+/// The web UI and API server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Web {
+    #[serde(default)]
+    pub tls: Https,
+}
+
+/// Optional HTTPS for the web UI and API (`[web.tls]`, decision 24), with
+/// your own certificate and key files, for example renewed by acme.sh,
+/// certbot, lego or a reverse proxy. Off until both files are set; plain
+/// HTTP keeps working when it is on. HTTPS listens on the same address as
+/// `FSP_LISTEN`, so it is reachable from the network only when HTTP is.
+/// `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_PORT` and
+/// `FSP_TLS_REDIRECT_HTTP` override these settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Https {
+    /// The PEM certificate (with its chain), as a path inside the
+    /// container, e.g. `/certs/fullchain.pem`. Re-read when it changes.
+    #[serde(default)]
+    pub cert_file: Option<String>,
+    /// The PEM private key, as a path inside the container. Only the path
+    /// is stored here, never the key; it is still write-only like every
+    /// secret-looking setting (decision 36).
+    #[serde(default)]
+    #[schemars(extend("writeOnly" = true))]
+    pub key_file: Option<String>,
+    /// HTTPS port (1 to 65535, default 8443). A non-root process can't use
+    /// 443 without a change on the host.
+    #[serde(default = "default_https_port")]
+    pub port: u16,
+    /// Redirect plain HTTP requests to HTTPS once HTTPS is serving. Off by
+    /// default: HTTP keeps serving as before. `/api/v1/health` is never
+    /// redirected (decision 24).
+    #[serde(default)]
+    pub redirect_http: bool,
+    /// Extra names (hostnames or IP addresses) the `Host` check accepts
+    /// over HTTPS, at most 16, e.g. a name your router forwards to this
+    /// hotspot. The certificate's own names are accepted automatically.
+    #[serde(default)]
+    pub extra_names: Vec<String>,
+}
+
+impl Https {
+    /// HTTPS is on: both files are set.
+    #[must_use]
+    pub const fn enabled(&self) -> bool {
+        self.cert_file.is_some() && self.key_file.is_some()
+    }
+}
+
+impl Default for Https {
+    fn default() -> Self {
+        Self {
+            cert_file: None,
+            key_file: None,
+            port: default_https_port(),
+            redirect_http: false,
+            extra_names: Vec::new(),
+        }
+    }
+}
+
+const fn default_https_port() -> u16 {
+    8443
 }
