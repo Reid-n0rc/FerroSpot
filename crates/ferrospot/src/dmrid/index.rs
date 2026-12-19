@@ -638,7 +638,7 @@ impl Index {
         })?;
         let mut table = vec![0u8; usize::try_from(regions_len).unwrap_or(0)];
         file.read_exact_at(&mut table, regions_off)
-            .map_err(|_| invalid("truncated region table"))?;
+            .map_err(|_| invalid("truncated region table"))?; // coverage: ignore the sizes were checked against the file's length above
         let mut fields = Fields(&table);
         let mut regions = Vec::with_capacity(region_count);
         for _ in 0..region_count {
@@ -800,7 +800,7 @@ fn read_section(
     while done < len {
         let n = usize::try_from((len - done).min(CHUNK)).unwrap_or(0);
         file.read_exact_at(&mut buf[..n], off + done)
-            .map_err(|_| invalid("truncated section"))?;
+            .map_err(|_| invalid("truncated section"))?; // coverage: ignore the sizes were checked against the file's length first
         f(&buf[..n])?;
         done += n as u64;
     }

@@ -483,7 +483,7 @@ impl Feed {
     pub fn set_callers(&self, ids: Option<Arc<dyn Lookup>>) {
         if let Ok(mut slot) = self.callers.write() {
             slot.clone_from(&ids);
-        }
+        } // coverage: ignore the else side needs a poisoned lock, and nothing panics while holding it
         if let Some(ids) = ids {
             self.update(|s| s.resolve_callers(ids.as_ref()));
         }

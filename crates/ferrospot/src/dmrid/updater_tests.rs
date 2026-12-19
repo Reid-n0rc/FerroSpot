@@ -218,6 +218,24 @@ async fn a_missing_dmrids_dat_is_written_again() {
             assert!(rig.restarts().is_empty(), "DMR is off");
         }
     }
+    // The restart that should load it fails: logged, not retried.
+    let dir = TempDir::new("redat-fail");
+    seed(&dir.0, 3, &Meta::default());
+    std::fs::remove_file(dir.0.join(DAT_FILE)).unwrap();
+    let rig = Rig::start_in(
+        dir,
+        Some(Source {
+            enabled: false,
+            ..source("https://radioid.net/")
+        }),
+        Recorder {
+            fail: Some("mmdvm-host"),
+            ..Recorder::default()
+        },
+    );
+    eventually("DMRIds.dat", || rig.dir.0.join(DAT_FILE).is_file()).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(rig.restarts().is_empty(), "the restart failed");
     // Without meta data the banner names RadioID.net.
     let dir = TempDir::new("redat-nometa");
     seed(&dir.0, 3, &Meta::default());

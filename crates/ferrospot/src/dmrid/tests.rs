@@ -92,10 +92,17 @@ fn builds_and_reads_the_radioid_format() {
         1023010,N0CALL,Tab\tand\u{7},,,,United States\r\n\
         3212661,W1AW,,,,,\r\n\
         3212662,4X1BY,Second,,,,\r\n\
-        7340054,YY4CGE,Eleazar,,\"La Victoria Aragua\",,Venezuela";
+        7340054,YY4CGE,Eleazar,,\"La Victoria Aragua\",,Venezuela\n\
+        7340055,ABCDEFGHIJ,Long,,,,\"Ends quoted\"";
     let (index, built) = install(&d.0, csv.as_bytes());
-    assert_eq!((built.entries, built.skipped), (7, 0));
-    assert_eq!(index.len(), 7);
+    assert_eq!((built.entries, built.skipped), (8, 0));
+    assert_eq!(index.len(), 8);
+    // A quoted last field; a callsign too long for a key is found by ID only.
+    assert_eq!(
+        index.by_id(7_340_055).unwrap().unwrap().country,
+        "Ends quoted"
+    );
+    assert_eq!(index.by_callsign("ABCDEFGHIJ").unwrap(), None);
     let id = |n| index.by_id(n).unwrap();
     assert_eq!(
         id(1_023_007),
@@ -343,6 +350,7 @@ fn open_checks_the_whole_file() {
     // Region table: a length past its end, or bytes left over.
     assert!(damaged(&|b| put(b, regions, &[200])).contains("truncated record"));
     assert!(damaged(&|b| put(b, 16, &1u32.to_le_bytes())).contains("trailing bytes"));
+    assert!(damaged(&|b| put(b, 16, &99u32.to_le_bytes())).contains("truncated record"));
     assert!(damaged(&|b| put(b, 64, &(1u64 << 25).to_le_bytes())).contains("section sizes"));
     // A region name that isn't UTF-8.
     assert!(damaged(&|b| put(b, regions + 1, &[0xff])).contains("not UTF-8"));
@@ -439,6 +447,50 @@ fn lookup_cli_prints_results_and_timings() {
         format!("{err:#}").contains("no usable DMR ID database"),
         "{err:#}"
     );
+}
+
+/// A writer that takes `0` more bytes, then fails.
+struct Budget(usize);
+
+impl std::io::Write for Budget {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if buf.len() > self.0 {
+            return Err(std::io::Error::other("full"));
+        }
+        self.0 -= buf.len();
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn lookup_cli_reports_write_and_read_errors() {
+    let d = TempDir::new("cli-errors");
+    let _ = install(&d.0, csv_rows(100).as_bytes());
+    let header = {
+        let mut out = Vec::new();
+        lookup_cli(&d.0, &[], &mut out).unwrap();
+        out.len()
+    };
+    for (budget, query) in [
+        (0, "1"),
+        (header, "1000003"),
+        (header, "42"),
+        (header, "bench"),
+    ] {
+        let e = lookup_cli(&d.0, &[query.into()], &mut Budget(budget)).unwrap_err();
+        assert_eq!(e.to_string(), "full", "{query}");
+    }
+    // A record that can't be read after the index opened.
+    let path = d.0.join(INDEX_FILE);
+    let mut b = std::fs::read(&path).unwrap();
+    b[72] = 250;
+    std::fs::write(&path, &b).unwrap();
+    let e = lookup_cli(&d.0, &["1000000".into()], &mut Vec::new()).unwrap_err();
+    assert!(e.to_string().contains("truncated record"), "{e}");
 }
 
 /// Measures the real `user.csv` (set `FSP_DMRID_CSV` to its path):

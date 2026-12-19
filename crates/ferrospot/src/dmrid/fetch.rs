@@ -211,7 +211,7 @@ async fn send(
         TcpStream::connect((url.host.as_str(), url.port)),
     )
     .await
-    .map_err(|_| FetchError::Network(format!("connecting to {}: timed out", url.host)))?
+    .map_err(|_| FetchError::Network(format!("connecting to {}: timed out", url.host)))? // coverage: ignore needs an address that drops SYNs, which a test machine can't promise
     .map_err(|e| FetchError::Network(format!("connecting to {}: {e}", url.host)))?;
     if let Some((config, name)) = tls {
         let tls = tokio::time::timeout(
@@ -326,8 +326,7 @@ async fn consume<C: Consumer>(
     }
     match worker.await {
         Ok(result) => result.map_err(FetchError::Consumer),
-        // coverage: ignore the consumer runs no code that panics
-        Err(e) => Err(FetchError::Consumer(e.to_string())),
+        Err(e) => Err(FetchError::Consumer(e.to_string())), // coverage: ignore the consumer runs no code that panics
     }
 }
 

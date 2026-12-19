@@ -175,9 +175,11 @@ fn write_dat(dir: &Path, index: &Index, host: &str) -> io::Result<()> {
     let (tmp, file) = TempFile::create(dir, DAT_FILE)?;
     let mut out = io::BufWriter::new(file);
     index.write_dat(&mut out, &banner(host))?;
+    // coverage: ignore-start flushing and fsync fail only on I/O errors a test can't cause in-process
     out.into_inner()
         .map_err(io::IntoInnerError::into_error)?
         .sync_all()?;
+    // coverage: ignore-end
     tmp.install(&dir.join(DAT_FILE))
 }
 
@@ -368,8 +370,7 @@ impl Updater {
             Ok(Err(e)) => {
                 tracing::warn!(error = %e, "DMR ID database: MMDVM-Host not restarted; it loads {DAT_FILE} within a day");
             }
-            // coverage: ignore restart() doesn't panic
-            Err(e) => tracing::warn!(error = %e, "DMR ID database: restart task failed"),
+            Err(e) => tracing::warn!(error = %e, "DMR ID database: restart task failed"), // coverage: ignore restart() doesn't panic
         }
     }
 
@@ -473,7 +474,7 @@ impl Updater {
             Ok((Index::open(&dir.join(INDEX_FILE))?, had_dat))
         })
         .await
-        .map_err(|e| FetchError::Consumer(e.to_string()))?
+        .map_err(|e| FetchError::Consumer(e.to_string()))? // coverage: ignore the install task doesn't panic
         .map_err(|e| FetchError::Consumer(format!("installing the new copy: {e}")))?;
         let (index, had_dat) = installed;
         self.feed
