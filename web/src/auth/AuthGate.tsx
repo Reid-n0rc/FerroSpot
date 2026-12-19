@@ -19,14 +19,53 @@ import {
 } from './session.ts'
 import './auth.css'
 
+/** localStorage key: set while this browser was last signed out, so the
+ * next load waits for the session check instead of showing the app. */
+export const SIGNED_OUT_HINT = 'ferrospot-signed-out'
+
+function readHint(): boolean {
+  try {
+    return window.localStorage.getItem(SIGNED_OUT_HINT) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeHint(signedOut: boolean) {
+  try {
+    if (signedOut) window.localStorage.setItem(SIGNED_OUT_HINT, '1')
+    else window.localStorage.removeItem(SIGNED_OUT_HINT)
+  } catch {
+    // Storage blocked: every load just waits for the check.
+  }
+}
+
 export default function AuthGate({ children }: { children: ReactNode }) {
   const auth = useAuth()
+  // Read once: whether this browser was signed out when it last looked.
+  const [wasSignedOut] = useState(readHint)
   useEffect(() => {
     void checkSession()
   }, [])
+  useEffect(() => {
+    if (auth.status === 'signed-in') writeHint(false)
+    else if (auth.status === 'signed-out' || auth.status === 'setup') writeHint(true)
+  }, [auth.status])
   switch (auth.status) {
     case 'signed-in':
       return <>{children}</>
+    case 'checking':
+      // Most loads are signed in: show the app at once instead of waiting a
+      // round trip for the session check (first paint on a slow phone link,
+      // NFR-11). If the check says otherwise, the sign-in page replaces it;
+      // the app's requests meanwhile get 401 and change nothing.
+      return wasSignedOut ? (
+        <p className="auth-wait" role="status">
+          Loading…
+        </p>
+      ) : (
+        <>{children}</>
+      )
     case 'setup':
       return <SetupPage />
     case 'signed-out':
@@ -42,12 +81,6 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             Try again
           </button>
         </AuthCard>
-      )
-    default:
-      return (
-        <p className="auth-wait" role="status">
-          Loading…
-        </p>
       )
   }
 }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getHealth, SIGNED_OUT_MESSAGE } from '../api.ts'
 import { SignOutButton } from '../Sidebar.tsx'
 import { STATIC_ITEMS } from '../palette.ts'
-import AuthGate from './AuthGate.tsx'
+import AuthGate, { SIGNED_OUT_HINT } from './AuthGate.tsx'
 import { authState, resetAuth } from './session.ts'
 
 const SIGNED_IN = { authenticated: true, user: { username: 'admin', role: 'admin' }, csrf_token: 'tok' }
@@ -16,6 +16,7 @@ let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   resetAuth()
+  localStorage.clear()
   fetchMock = vi.fn()
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -35,13 +36,40 @@ const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 describe('AuthGate', () => {
-  it('shows the app once signed in, and loading before', async () => {
+  it('shows the app while checking, unless this browser was signed out', async () => {
     let answer: (r: Response) => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)))
+    const view = gate()
+    // No round trip before the first paint (NFR-11).
+    expect(screen.getByText('the app')).toBeInTheDocument()
+    answer(reply({ authenticated: false, setup_required: false }))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(localStorage.getItem(SIGNED_OUT_HINT)).toBe('1')
+    view.unmount()
+
+    // Signed out last time: wait for the check.
+    resetAuth()
     fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)))
     gate()
     expect(screen.getByRole('status')).toHaveTextContent('Loading…')
+    expect(screen.queryByText('the app')).toBeNull()
     answer(reply(SIGNED_IN))
     expect(await screen.findByText('the app')).toBeInTheDocument()
+    await waitFor(() => expect(localStorage.getItem(SIGNED_OUT_HINT)).toBeNull())
+  })
+
+  it('works without storage', async () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    fetchMock.mockResolvedValueOnce(reply({ authenticated: false, setup_required: true }))
+    gate()
+    expect(await screen.findByRole('heading', { name: 'Create the admin account' })).toBeInTheDocument()
+    get.mockRestore()
+    set.mockRestore()
   })
 
   it('signs in from the sign-in page', async () => {
