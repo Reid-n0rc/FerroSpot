@@ -56,8 +56,11 @@ export interface ModemInfo {
 
 /** A `DMRGateway` network's latest `link` message. */
 export interface NetworkLink {
-  /** `linking` (logged in), `unlinked` or `failed`. */
+  /** Upstream's action: `linking` (logged in), `unlinked` or `failed`. */
   action: string
+  /** The login state (#193): `logged_in`, `unlinked`, `failed` or `unknown`.
+   * Read it through `networkState`, which also covers a server without it. */
+  state?: string
   /** For `failed`: `login`, `auth` (wrong password), `config`, `session`, `closed`, `timeout`… */
   reason?: string
   /** XLX module, if linked. */

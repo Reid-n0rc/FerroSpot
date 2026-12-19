@@ -9,7 +9,12 @@
 //! - `link` (`upstream/DMRGateway/schema.json`): `action` (`linking`,
 //!   `unlinked`, `failed`), `reason`, `network`, `module`. `DMRGateway` sends
 //!   `linking` once the network is logged in and `failed` with the reason
-//!   (`auth` is a wrong password) when the master refuses it.
+//!   (`auth` is a wrong password) when the master refuses it. There is no
+//!   separate "linked" action: `linking` is the logged-in state, and stays
+//!   the retained message for as long as the login lasts (#193). The
+//!   `status` text `Logged into DMR Network: <name>` says the same.
+//!   [`NetworkLink::state`] gives the plain state (`logged_in`, `unlinked`,
+//!   `failed`), so clients never show upstream's `linking` as "in progress".
 //! - `link` (`upstream/YSFClients/YSFGateway/schema.json`): `action`
 //!   (`linking`, `relinking`, `unlinked`, `failed`), `reason`, `reflector`,
 //!   `protocol`.
@@ -24,7 +29,7 @@ use ferrospot_config::model::Config;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{Snapshot, sanitize_str, str_of, trimmed_str_of};
+use super::{Snapshot, raw_str_of, sanitize_str, str_of, trimmed_str_of};
 
 /// Most `DMRGateway` networks kept; messages naming more are dropped.
 pub const MAX_NETWORKS: usize = 16;
@@ -82,11 +87,15 @@ pub struct Overflows {
     pub at: String,
 }
 
-/// One `DMRGateway` network's link, from its latest `link` message.
+/// One `DMRGateway` network's link, from its latest `link` message (or the
+/// `Logged into DMR Network` status text).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NetworkLink {
-    /// `linking` (logged in), `unlinked` or `failed`.
+    /// Upstream's action: `linking` (logged in), `unlinked` or `failed`.
     pub action: String,
+    /// The login state: `logged_in`, `unlinked`, `failed`, or `unknown`
+    /// for an action the pinned schema doesn't list.
+    pub state: String,
     /// Why: `network`, or for `failed` `login`, `auth` (wrong password),
     /// `config`, `session`, `closed`, `timeout`, `socket`, `lookup`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -164,6 +173,25 @@ impl StationConfig {
             .into(),
         }
     }
+}
+
+/// [`NetworkLink::state`] of a logged-in network.
+const LOGGED_IN: &str = "logged_in";
+
+/// `DMRGateway`'s status text once a network has accepted the login.
+const LOGGED_IN_PREFIX: &str = "Logged into DMR Network: ";
+
+/// The login state for an upstream `link` action: `linking` is what
+/// `DMRGateway` sends once logged in (`writeJSONLink(name, true)`).
+/// An action the pinned schema doesn't list reads `unknown`.
+fn login_state(action: &str) -> String {
+    match action {
+        "linking" => LOGGED_IN,
+        "unlinked" => "unlinked",
+        "failed" => "failed",
+        _ => "unknown",
+    }
+    .to_owned()
 }
 
 fn u64_of(v: &Value, key: &str) -> Option<u64> {
@@ -252,19 +280,23 @@ impl Snapshot {
         self.refresh_modes() || changed
     }
 
+    /// Whether a network may be (or already is) in [`Snapshot::dmr_networks`].
+    fn dmr_network_fits(&self, network: &str) -> bool {
+        !network.is_empty()
+            && (self.dmr_networks.contains_key(network) || self.dmr_networks.len() < MAX_NETWORKS)
+    }
+
     /// Fold a `DMRGateway` `link` message.
     pub(super) fn dmr_link(&mut self, body: &Value, ts: &str) -> bool {
         let (Some(action), Some(network)) = (str_of(body, "action"), str_of(body, "network"))
         else {
             return false;
         };
-        if network.is_empty()
-            || (!self.dmr_networks.contains_key(&network)
-                && self.dmr_networks.len() >= MAX_NETWORKS)
-        {
+        if !self.dmr_network_fits(&network) {
             return false;
         }
         let next = NetworkLink {
+            state: login_state(&action),
             action,
             reason: str_of(body, "reason"),
             module: str_of(body, "module"),
@@ -274,6 +306,68 @@ impl Snapshot {
             return false;
         }
         self.dmr_networks.insert(network, next);
+        true
+    }
+
+    /// Fold a `DMRGateway` `status` message. `Logged into DMR Network:
+    /// <name>` marks that network logged in, also when its `link` message
+    /// hasn't arrived (or never will, from a build without it).
+    /// `DMRGateway is stopping` / `is starting` mark every network
+    /// `unlinked` (reason `stopped` / `starting`): the gateway sends no
+    /// `link` message when it stops, so its retained `linking` would
+    /// otherwise claim a login that is gone. The failure texts are left to
+    /// the `link` messages, which carry the reason.
+    pub(super) fn dmr_status(&mut self, body: &Value, ts: &str) -> bool {
+        let Some(message) = raw_str_of(body, "message") else {
+            return false;
+        };
+        let restart = match message {
+            "DMRGateway is stopping" => Some("stopped"),
+            "DMRGateway is starting" => Some("starting"),
+            _ => None,
+        };
+        if let Some(reason) = restart {
+            let mut changed = false;
+            for link in self.dmr_networks.values_mut() {
+                if link.state != "unlinked" || link.reason.as_deref() != Some(reason) {
+                    *link = NetworkLink {
+                        action: "unlinked".to_owned(),
+                        state: "unlinked".to_owned(),
+                        reason: Some(reason.to_owned()),
+                        module: None,
+                        since: ts.to_owned(),
+                    };
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+        let Some(network) = message
+            .strip_prefix(LOGGED_IN_PREFIX)
+            .map(super::sanitize_trimmed)
+        else {
+            return false;
+        };
+        if !self.dmr_network_fits(&network) {
+            return false;
+        }
+        if self
+            .dmr_networks
+            .get(&network)
+            .is_some_and(|n| n.state == LOGGED_IN)
+        {
+            return false;
+        }
+        self.dmr_networks.insert(
+            network,
+            NetworkLink {
+                action: "linking".to_owned(),
+                state: LOGGED_IN.to_owned(),
+                reason: Some("network".to_owned()),
+                module: None,
+                since: ts.to_owned(),
+            },
+        );
         true
     }
 
@@ -452,6 +546,12 @@ mod tests {
             s.apply("dmr-gateway", msg, "now");
         }
         assert!(s.dmr_networks.is_empty());
+        s.apply(
+            "dmr-gateway",
+            br#"{"link":{"timestamp":"t","action":"rebooting","network":"TGIF"}}"#,
+            "now",
+        );
+        assert_eq!(s.dmr_networks["TGIF"].state, "unknown");
         let ok = json!({"link": {"timestamp": "t", "action": "linking", "network": "TGIF"}});
         assert!(apply(&mut s, "dmr-gateway", &ok));
         assert!(!apply(&mut s, "dmr-gateway", &ok), "same state again");
@@ -575,6 +675,7 @@ mod tests {
         assert!(apply(&mut s, "dmr-gateway", &failed));
         let n = &s.dmr_networks["BrandMeister"];
         assert_eq!(n.action, "failed");
+        assert_eq!(n.state, "failed");
         assert_eq!(n.reason.as_deref(), Some("auth"));
         assert_eq!(n.since, "t1");
         // DMRGateway sends `linking` once the master accepts the login.
@@ -585,6 +686,7 @@ mod tests {
                 "network": "BrandMeister"}})
         ));
         assert_eq!(s.dmr_networks["BrandMeister"].action, "linking");
+        assert_eq!(s.dmr_networks["BrandMeister"].state, "logged_in");
         // XLX names the reflector and module.
         apply(
             &mut s,
@@ -602,6 +704,94 @@ mod tests {
                 "message": "Failed login into DMR Network: BrandMeister"}}),
         );
         assert_eq!(s.dmr_networks["BrandMeister"].action, "linking");
+    }
+
+    /// `dmr-gateway/json` messages as the Pi 5 test bed's `DMRGateway`
+    /// published them on 2026-12-19 (`BrandMeister`, network name `BM`): a
+    /// login, a restart, and the login after it (#193).
+    const TEST_BED_LOGIN: &[&str] = &[
+        r#"{"status":{"message":"Logged into DMR Network: BM","timestamp":"2026-12-19T04:30:34.623Z"}}"#,
+        r#"{"link":{"action":"linking","network":"BM","reason":"network","timestamp":"2026-12-19T04:30:34.623Z"}}"#,
+        r#"{"status":{"message":"DMRGateway is stopping","timestamp":"2026-12-19T05:43:19.684Z"}}"#,
+        r#"{"status":{"message":"Logged into DMR Network: BM","timestamp":"2026-12-19T05:43:34.322Z"}}"#,
+        r#"{"link":{"action":"linking","network":"BM","reason":"network","timestamp":"2026-12-19T05:43:34.322Z"}}"#,
+    ];
+
+    fn test_bed(i: usize) -> Value {
+        serde_json::from_str(TEST_BED_LOGIN[i]).unwrap()
+    }
+
+    #[test]
+    fn brandmeister_login_from_the_test_bed_reads_logged_in() {
+        let mut s = Snapshot::default();
+        assert!(apply(&mut s, "dmr-gateway", &test_bed(0)));
+        let bm = s.dmr_networks["BM"].clone();
+        assert_eq!(bm.state, "logged_in");
+        assert_eq!(bm.action, "linking");
+        assert_eq!(bm.since, "2026-12-19T04:30:34.623Z");
+        // The `link` message right after it says the same: no change.
+        assert!(!s.dmr_link(&test_bed(1)["link"], "2026-12-19T04:30:34.623Z"));
+        apply(&mut s, "dmr-gateway", &test_bed(1));
+        assert_eq!(s.dmr_networks["BM"], bm);
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["dmr_networks"]["BM"]["state"], "logged_in");
+
+        // The gateway stops without a `link` message: no longer logged in.
+        assert!(apply(&mut s, "dmr-gateway", &test_bed(2)));
+        let bm = &s.dmr_networks["BM"];
+        assert_eq!(
+            (bm.state.as_str(), bm.reason.as_deref()),
+            ("unlinked", Some("stopped"))
+        );
+        assert!(!apply(&mut s, "dmr-gateway", &test_bed(2)), "already down");
+        let starting = json!({"status": {"timestamp": "t", "message": "DMRGateway is starting"}});
+        assert!(apply(&mut s, "dmr-gateway", &starting));
+        assert_eq!(s.dmr_networks["BM"].reason.as_deref(), Some("starting"));
+
+        // And logs in again after the restart.
+        assert!(apply(&mut s, "dmr-gateway", &test_bed(3)));
+        assert_eq!(s.dmr_networks["BM"].state, "logged_in");
+        apply(&mut s, "dmr-gateway", &test_bed(4));
+        assert_eq!(s.dmr_networks["BM"].state, "logged_in");
+        assert_eq!(s.dmr_networks["BM"].since, "2026-12-19T05:43:34.322Z");
+
+        // FerroSpot starting later sees only the retained `link` message.
+        let mut later = Snapshot::default();
+        assert!(apply(&mut later, "dmr-gateway", &test_bed(4)));
+        assert_eq!(later.dmr_networks["BM"].state, "logged_in");
+    }
+
+    #[test]
+    fn other_dmr_gateway_status_texts_change_no_login_state() {
+        let mut s = Snapshot::default();
+        // A restart with no network known yet changes nothing.
+        assert!(!s.dmr_status(&test_bed(2)["status"], "t"));
+        for message in [
+            "Opening DMR Network: BM",
+            "Failed login into DMR Network: BM",
+            "Logged into DMR Network: ",
+            "Logged into DMR Network:  \u{1b} ",
+        ] {
+            let msg = json!({"status": {"timestamp": "t", "message": message}});
+            assert!(!s.dmr_status(&msg["status"], "t"), "{message}");
+        }
+        assert!(!s.dmr_status(&json!({"timestamp": "t"}), "t"), "no message");
+        assert!(s.dmr_networks.is_empty());
+        // Only DMRGateway's status counts.
+        s.apply("mmdvm-host", TEST_BED_LOGIN[0].as_bytes(), "now");
+        assert!(s.dmr_networks.is_empty());
+        // At the cap, a login of a network not yet known is dropped, one of
+        // a known network is not.
+        for i in 0..MAX_NETWORKS {
+            let msg = json!({"link": {"timestamp": "t", "action": "failed",
+                "network": format!("Net{i}")}});
+            apply(&mut s, "dmr-gateway", &msg);
+        }
+        let login = |n: &str| json!({"timestamp": "t2", "message": format!("Logged into DMR Network: {n}")});
+        assert!(!s.dmr_status(&login("BM"), "t2"));
+        assert!(s.dmr_status(&login("Net3"), "t2"));
+        assert_eq!(s.dmr_networks["Net3"].state, "logged_in");
+        assert_eq!(s.dmr_networks.len(), MAX_NETWORKS);
     }
 
     #[test]
@@ -724,6 +914,7 @@ mod tests {
         );
         let ok = replay(Variant::Normal, 120.0);
         assert_eq!(ok.dmr_networks["BrandMeister"].action, "linking");
+        assert_eq!(ok.dmr_networks["BrandMeister"].state, "logged_in");
     }
 
     #[test]

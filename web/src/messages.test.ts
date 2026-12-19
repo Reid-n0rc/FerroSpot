@@ -14,6 +14,7 @@ import { plainLanguageProblems, type Message } from './plain-language.ts'
 import { serviceStatus } from './services.ts'
 import {
   configStatus,
+  dmrNetworkStatus,
   feedStatus,
   healthStatus,
   modemStatus,
@@ -221,6 +222,17 @@ const ROWS: Row[] = [
     gap: WORDING,
   },
   { name: 'reflector not linked', message: () => ysfLinkStatus(feed({})), problem: false },
+  // DMR network login (#193): every reason DMRGateway gives, and none.
+  ...(['auth', 'login', 'config', 'session', 'closed', 'timeout', 'socket', 'lookup', 'stopped', 'starting', undefined] as const).map(
+    (reason): Row => ({
+      name: `DMR network not logged in (${reason ?? 'no reason'})`,
+      message: () =>
+        dmrNetworkStatus(
+          feed({ dmr_networks: { BM: { action: 'failed', state: 'failed', since: 't', ...(reason && { reason }) } } }),
+        ),
+      problem: true,
+    }),
+  ),
   // Lost contact (#111): the banner on every page and the status bar's slot.
   {
     name: 'lost-contact banner',

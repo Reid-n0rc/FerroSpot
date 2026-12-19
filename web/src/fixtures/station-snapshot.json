@@ -26,6 +26,7 @@
   "dmr_networks": {
     "BrandMeister": {
       "action": "failed",
+      "state": "failed",
       "reason": "auth",
       "since": "2026-12-16T16:39:58.000Z"
     }

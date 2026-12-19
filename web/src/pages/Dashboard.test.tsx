@@ -213,6 +213,9 @@ describe('cards (desktop)', () => {
     expect(within(services).getByText('2/3 reporting')).toBeInTheDocument()
     feed({ ...SNAP, services: {} })
     expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('No report')
+    // The network login (#193): upstream's `linking` reads as logged in.
+    feed({ ...SNAP, dmr_networks: { BM: { action: 'linking', state: 'logged_in', reason: 'network', since: 't' } } })
+    expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('Logged inBM')
   })
 
   it('waits in Networks before the first snapshot', () => {

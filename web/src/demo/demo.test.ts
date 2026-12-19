@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decodeServices } from '../decode.ts'
 import { demoResponse } from './install.ts'
-import { HISTORY, MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt } from './scenario.ts'
+import { DMR_NETWORK, HISTORY, MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt } from './scenario.ts'
 
 const LOOP = PERIOD_S * 1000
 // Start of some loop, well after the epoch.
@@ -47,6 +47,10 @@ describe('demo scenario', () => {
     const up = snapshotAt(at(MODEM_DROPOUT.to + 1))
     expect(up.modem_open).toBe(true)
     expect(up.modem_problem).toBeUndefined()
+  })
+
+  it('is logged in to its DMR network (#193)', () => {
+    expect(snapshotAt(at(10)).dmr_networks?.[DMR_NETWORK]).toMatchObject({ action: 'linking', state: 'logged_in' })
   })
 
   it('unlinks YSF for a while and relinks', () => {

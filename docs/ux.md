@@ -124,7 +124,7 @@ Always at the top of every page except the kiosk view, 48 px:
 | Station | Callsign (and hotspot name if set). Not shown yet: the API doesn't provide the callsign (see [Requirements found](#requirements-found), item 2). |
 | Now | Idle, or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. |
 | Modem | Open / closed / problem pill. |
-| Links | Pills per network: DMR *Gateway up* or *No report* (the status snapshot has no login state yet), YSF the linked *reflector* or *Unlinked*. |
+| Links | Pills per network: DMR the logged-in network's name (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts), with the reason and a next step in the detail; *Gateway up* or *No report* before DMRGateway names a network (#193). YSF the linked *reflector* or *Unlinked*. |
 | Connection | Labelled *Feed*: *Live* (ok), *Reconnecting* (warn, within the 2 s grace period) or *Not live* (error, contact lost), from the shared connection (`connection.ts`, #111); also *Connecting*, *Broker unreachable* and *Unreadable update*. The chip is for glancing; the lost-contact banner is the message. |
 | Applying | The service-activity slot that already exists (#33). |
 
@@ -171,7 +171,7 @@ Default order:
    empty when quiet (the Uptime Kuma idea). Tapping a call opens its detail
    sheet. "Show all" goes to Activity.
 3. **Radio:** Modem and Mode rows, and RSSI and BER sparklines on desktop.
-4. **Networks:** DMR (*Gateway reporting* until the login state is reported)
+4. **Networks:** DMR (*Logged in* with the network's name, *Login failed* or *Not logged in* with the network, the reason and what to do; *Gateway reporting* until DMRGateway names a network, #193)
    and the YSF reflector; the reflector quick switch is shown disabled (*Soon*)
    until the link API lands.
 5. **Services:** a compact list with status pills; drill down to System.

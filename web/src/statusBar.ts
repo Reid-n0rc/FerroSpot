@@ -2,7 +2,7 @@
 // feed snapshot. Pure, unit-tested; StatusBar.tsx only draws it.
 import { callsOf, type Call, type Feed } from './feed.ts'
 import { callDuration, callMode, isActive } from './format.ts'
-import { feedStatus, modemStatus, summaryStatus, type Status } from './status.ts'
+import { dmrNetworkStatus, feedStatus, modemStatus, summaryStatus, type Status } from './status.ts'
 
 /** RX: the hotspot hears a station on RF. TX: it transmits a network call on
  * RF (the ham convention: TX red, RX green). */
@@ -55,8 +55,8 @@ export function nowSlot(feed: Feed, now: number): NowSlot {
   }
 }
 
-/** DMR: the snapshot has no network login state yet, so the pill reports
- * whether DMRGateway is talking at all. YSF: the linked reflector. */
+/** DMR: the network login state (#193), or whether DMRGateway is talking
+ * at all before it reports one. YSF: the linked reflector. */
 export function linkPills(feed: Feed): LinkPill[] {
   const s = feed.snapshot
   if (!s) {
@@ -66,9 +66,7 @@ export function linkPills(feed: Feed): LinkPill[] {
       { id: 'ysf', label: 'YSF', status: waiting },
     ]
   }
-  const dmr: Status = s.services?.['dmr-gateway']
-    ? { tone: 'ok', text: 'Gateway up' }
-    : { tone: 'pending', text: 'No report' }
+  const dmr = dmrNetworkStatus(feed, true)
   const ysf: Status = s.ysf_link
     ? { tone: 'ok', text: s.ysf_link }
     : { tone: 'pending', text: 'Unlinked' }
