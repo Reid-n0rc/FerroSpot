@@ -44,6 +44,7 @@ describe('routes (docs/ux.md page map)', () => {
       'networks',
       'mqtt',
       'hostfiles',
+      'screen',
       'profiles',
       'advanced',
       'security',

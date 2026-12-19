@@ -75,6 +75,22 @@ On the DMR page, 15 minutes of BrandMeister traffic on TG 313136 (TS2, about
 for network calls) and `t0` (`1 Listening`), and answered `1a` to `t8`, `t9`
 and `t13`-`t17`: the 3.5" screen shows no talkgroup name or caller details.
 
+**A talkgroup number as the caller (#235).** Now and then the DMR page shows
+`2 N 313136`, the talkgroup's number, where the caller belongs. That is what
+BrandMeister sends, not MMDVM-Display or layout 3. Captured on the Pi 5 rig on
+2026-12-19 (`mmdvm-host/log`, `mmdvm-host/json` and `display-in`, about 20
+minutes of TG 313136): 6 of 14 calls came with source ID 313136. MMDVM-Host
+logs `received network voice header from 313136 to TG 313136` and publishes
+`"src_id":313136,"src_info":"313136"`; MMDVM-Display sends exactly that
+(`t2.txt="2 N 313136"`, `t13` `313136`, and `t17` `United States` from the
+ID's prefix). The real callers (AI7WB, VA3ZYG) arrived only in the embedded
+talker alias, and only part of it (6 of 10 announced characters), so
+MMDVM-Host logged it at debug level but never published it as `Text`, which
+is the only way a display (layout 2's talker alias) or FerroSpot could show
+it. Calls from callers with a DMR ID on the same talkgroup (WO5LFY,
+KE7EES and VE3LNU) showed their callsigns as usual. FerroSpot's dashboard
+gets the same source ID. Nothing to fix on our side.
+
 So layout 3 is the default. The 3.5" WPSD screen has no `t4`, `t5`, `t21`,
 `t22`, `t23`, `cpuload`, `A1`-`A6`, `N0`-`N6` or `S0` on its MMDVM page: those
 instructions get `1a`/`02` and change nothing (MMDVM-Display logs each `02`

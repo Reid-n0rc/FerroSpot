@@ -12,6 +12,12 @@ viewer reaches it, with *Back to the dashboard*; phones 360×640 as for #259),
 and the new `settings-security-desktop` and `settings-security-mobile`
 (Settings → Security, signed in). The others are unchanged.
 
+Added for #217 (the *Screen* settings prototype) on 2026-12-19 from `npm run
+build:demo` (simulated data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels: the new `prototype-settings-screen-desktop` (1280×800) and
+`prototype-settings-screen-mobile` (390×844). The other images are unchanged.
+
 Refreshed for the status bar callsign ellipsis (phones: Now drops the mode tag
 and the caller ends in `…` when it doesn't fit) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
