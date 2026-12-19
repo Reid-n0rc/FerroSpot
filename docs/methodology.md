@@ -292,7 +292,7 @@ measurements (LCP, time to interactive, bytes, frame gaps, heap, axe findings).
   interactive and longest task are checked, so one slow runner sample doesn't
   fail a PR. Bytes transferred don't depend on the runner and are checked on
   every load. The test reports every sample (`LCP #1`, ...) and the median
-  (`LCP`, ...), and attaches the trace of any load that missed a budget.
+  (`LCP`, ...); a failed test keeps the trace of every load.
 - **Routes** come from the app's own route table (`web/src/routes.ts`, the page
   map of decision 27), read by `web/e2e/routes.ts`, so a new page is checked on
   every PR without a change to the suite. Old paths (`/links`, `/config`,

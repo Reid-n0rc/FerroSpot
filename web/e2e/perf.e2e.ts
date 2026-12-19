@@ -53,37 +53,17 @@ async function measureLoad(page: Page, route: Route): Promise<LoadSample> {
   return { lcp: t.lcp, tti, longest: longestTask(t.longTasks), total: bytes() }
 }
 
-/** Whether one load stayed inside every load budget. */
-function withinBudgets(m: LoadSample): boolean {
-  const b = BUDGETS.load
-  return (
-    m.lcp <= b.lcpMs &&
-    m.tti !== undefined &&
-    m.tti <= b.interactiveMs &&
-    m.longest <= b.longTaskMs &&
-    m.total <= b.firstLoadBytes
-  )
-}
-
 /** One load in a fresh context (no cache, storage or scripts left from the
- * last), reported as sample `n`. Its trace is attached when it misses a
- * budget: the config's `retain-on-failure` covers only fixture contexts. */
+ * last), reported as sample `n`. The config's `trace: 'retain-on-failure'`
+ * traces this context too, so a failed test keeps every load's trace. */
 async function sampleLoad(browser: Browser, route: Route, n: number): Promise<LoadSample> {
   const context = await browser.newContext(contextOptions())
-  await context.tracing.start({ screenshots: true, snapshots: true })
   try {
     const m = await measureLoad(await context.newPage(), route)
     report(`LCP #${n}`, m.lcp, ' ms')
     report(`interactive #${n}`, m.tti ?? Number.NaN, ' ms')
     report(`longest task #${n}`, m.longest, ' ms')
     report(`transferred #${n}`, formatBytes(m.total))
-    if (withinBudgets(m)) {
-      await context.tracing.stop()
-    } else {
-      const path = test.info().outputPath(`trace-load-${n}.zip`)
-      await context.tracing.stop({ path })
-      await test.info().attach(`trace, load ${n}`, { path, contentType: 'application/zip' })
-    }
     return m
   } finally {
     await context.close()
