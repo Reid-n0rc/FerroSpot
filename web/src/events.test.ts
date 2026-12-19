@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_CALLS } from './decode.ts'
 import { applyEvent, isStatusEvent, sameCall } from './events.ts'
+import type { Call, Snapshot } from './feed.ts'
 
-const CALL = { mode: 'DMR', slot: 2, from: 'N0CALL', to: 'TG 91', started: 'T1', state: 'start' }
-const STATUS = { connected: true, services: {}, last_heard: [] as unknown[] }
+const CALL: Call = { mode: 'DMR', slot: 2, from: 'N0CALL', to: 'TG 91', started: 'T1', state: 'start', source: 'rf' }
+const STATUS: Snapshot = { connected: true, services: {}, last_heard: [] }
 
 describe('sameCall', () => {
   it('matches mode, slot, start and caller only', () => {
@@ -26,26 +27,35 @@ describe('applyEvent', () => {
     const c = applyEvent(b, 'call', { action: 'end', call: ended })
     expect(c.last_heard).toEqual([other, ended])
     expect(b.last_heard).toEqual([other, CALL])
+    // The calls that didn't change keep their identity.
+    expect(c.last_heard[0]).toBe(b.last_heard[0])
   })
 
   it('keeps at most as many calls as the server', () => {
-    let s = { ...STATUS, last_heard: undefined as unknown }
+    let s = STATUS
     for (let i = 0; i < MAX_CALLS + 3; i++) {
-      s = applyEvent(s, 'call', { action: 'end', call: { ...CALL, started: `T${i}` } }) as typeof s
+      s = applyEvent(s, 'call', { action: 'end', call: { ...CALL, started: `T${i}` } })
     }
-    const list = s.last_heard as { started: string }[]
-    expect(list).toHaveLength(MAX_CALLS)
-    expect(list[0]?.started).toBe(`T${MAX_CALLS + 2}`)
+    expect(s.last_heard).toHaveLength(MAX_CALLS)
+    expect(s.last_heard[0]?.started).toBe(`T${MAX_CALLS + 2}`)
   })
 
-  it('merges modem and link fields, a null removing one', () => {
-    const s = applyEvent({ ...STATUS, mode: 'YSF', radio: { x: 1 } }, 'modem', {
+  it('checks a call as the snapshot decoder does: text from the air is cleaned', () => {
+    const s = applyEvent(STATUS, 'call', { action: 'start', call: { ...CALL, from: 'N0\u001bCALL', extra: 1 } })
+    expect(s.last_heard[0]).toEqual(CALL)
+  })
+
+  it('merges modem and link fields, a null removing one, other fields ignored', () => {
+    const before: Snapshot = { ...STATUS, mode: 'YSF', radio: { tx_hz: 1 } as unknown as Snapshot['radio'] }
+    const s = applyEvent(before, 'modem', {
       mode: 'DMR',
       radio: null,
       modem_open: true,
+      connected: false,
+      last_heard: 'not for a modem event',
     })
     expect(s).toEqual({ ...STATUS, mode: 'DMR', modem_open: true })
-    expect(applyEvent(s, 'link', { ysf_link: 'FCS00290' }).ysf_link).toBe('FCS00290')
+    expect(applyEvent(s, 'link', { ysf_link: 'FCS00290', mode: 'YSF' })).toEqual({ ...s, ysf_link: 'FCS00290' })
   })
 
   it('takes the broker connection from health', () => {
@@ -53,10 +63,11 @@ describe('applyEvent', () => {
     expect(applyEvent(STATUS, 'health', { broker_connected: false }).connected).toBe(false)
   })
 
-  it('takes the last-seen times from service, if any', () => {
+  it('takes the checked last-seen times from service, if any', () => {
     const seen = { 'mmdvm-host': '2026-12-19T10:00:00Z' }
-    expect(applyEvent(STATUS, 'service', { run: [], last_seen: seen }).services).toBe(seen)
+    expect(applyEvent(STATUS, 'service', { run: [], last_seen: seen }).services).toEqual(seen)
     expect(applyEvent(STATUS, 'service', { run: [] })).toBe(STATUS)
+    expect(() => applyEvent(STATUS, 'service', { last_seen: { 'mmdvm-host': 5 } })).toThrow()
   })
 
   it('leaves the status alone for other events', () => {
@@ -66,9 +77,11 @@ describe('applyEvent', () => {
     }
   })
 
-  it('rejects data of the wrong shape', () => {
+  it('rejects data that fails the decoders', () => {
     expect(() => applyEvent(STATUS, 'call', 'x')).toThrow(TypeError)
     expect(() => applyEvent(STATUS, 'call', { action: 'start' })).toThrow(/call/)
+    expect(() => applyEvent(STATUS, 'call', { call: { ...CALL, from: 42 } })).toThrow()
+    expect(() => applyEvent(STATUS, 'modem', { modem_open: 'yes' })).toThrow()
     expect(() => applyEvent(STATUS, 'health', { status: 'ok' })).toThrow(/broker_connected/)
   })
 })

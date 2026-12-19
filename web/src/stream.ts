@@ -4,8 +4,10 @@
 //
 // The server sends a `snapshot` first, then only what changed (`call`,
 // `modem`, `link`, `health`, `service`, `config`, `apply`) and a `heartbeat`
-// every 5 s. Changes are applied as they come and decoded once per animation
-// frame, so a burst of RSSI updates costs one render. When the browser
+// every 5 s. Each change is decoded on its own as it comes (only its fields,
+// events.ts) and applied to the last checked status; the page gets the
+// result once per batch of about a frame, in a task of its own, so a burst
+// of RSSI updates costs one render and no full decode (#234). When the browser
 // reconnects by itself it sends the last event id back (`Last-Event-ID`) and
 // the server replays what was missed, or sends a fresh snapshot.
 //
@@ -21,7 +23,7 @@ import {
   decodeHistoryCalls,
   decodeSnapshot,
 } from './decode.ts'
-import { applyEvent, STATUS_EVENTS, type RawStatus } from './events.ts'
+import { applyEvent, STATUS_EVENTS } from './events.ts'
 import type { Call, Heartbeat, Snapshot, StreamState } from './feed.ts'
 
 export interface StreamHandlers {
@@ -60,12 +62,17 @@ export function retryDelay(attempt: number, random: () => number = Math.random):
   return Math.round(base * (1 - 0.2 * random()))
 }
 
-/** Run `fn` before the next paint; a hidden tab runs it when shown again. */
-export type FrameScheduler = (fn: () => void) => void
+/** Run `fn` a little later, once for every change that came meanwhile. */
+export type BatchScheduler = (fn: () => void) => void
 
-const nextFrame: FrameScheduler = (fn) => {
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fn)
-  else setTimeout(fn, 16)
+/** How long changes are gathered before they go to the page: about a frame. */
+export const BATCH_MS = 16
+
+/** A task of its own, not `requestAnimationFrame`: a render there would join
+ * the frame's own rendering work (the layout of a page that just loaded) in
+ * one long task (#234). */
+const nextBatch: BatchScheduler = (fn) => {
+  setTimeout(fn, BATCH_MS)
 }
 
 export interface StreamControl {
@@ -85,20 +92,21 @@ export interface StreamControl {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** Open the stream at `url`, read again on each connect. `frame` batches
+/** Open the stream at `url`, read again on each connect. `batch` gathers
  * changes (tests pass their own). */
 export function openStatusStream(
   url: string | (() => string),
   on: StreamHandlers,
-  frame: FrameScheduler = nextFrame,
+  batch: BatchScheduler = nextBatch,
 ): StreamControl {
   let es: EventSource | undefined
   let attempt = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
-  /** The status as last checked, and with the changes since. */
-  let good: RawStatus | undefined
-  let latest: RawStatus | undefined
+  /** The status as last handed on, and with the changes since. Both are
+   * checked: each event is decoded as it comes (events.ts). */
+  let shown: Snapshot | undefined
+  let latest: Snapshot | undefined
   let scheduled = false
 
   const unreadable = (what: string, err: unknown) => {
@@ -106,28 +114,19 @@ export function openStatusStream(
     on.unreadable()
   }
 
-  /** Decode the status with this frame's changes; on failure keep the last
-   * good one and drop the changes. */
+  /** Hand on the status with this batch's changes. */
   const flush = () => {
     scheduled = false
-    if (stopped || latest === undefined || latest === good) return
-    let snapshot: Snapshot
-    try {
-      snapshot = decodeSnapshot(latest)
-    } catch (err) {
-      latest = good
-      unreadable('event', err)
-      return
-    }
-    good = latest
-    on.snapshot(snapshot)
+    if (stopped || latest === undefined || latest === shown) return
+    shown = latest
+    on.snapshot(latest)
   }
 
   const onSnapshot = (data: unknown) => {
     if (!isObject(data)) throw new TypeError('snapshot: expected an object')
     const snapshot = decodeSnapshot(data.status)
-    // Checked: from now on events apply to this.
-    good = latest = data.status as RawStatus
+    // From now on events apply to this.
+    shown = latest = snapshot
     attempt = 0
     on.snapshot(snapshot)
     const history = isObject(data.history) ? data.history.calls : undefined
@@ -155,11 +154,13 @@ export function openStatusStream(
         // Before the first snapshot there is nothing to apply it to; the
         // server always sends one first.
         if (latest === undefined) return
+        // A change that fails the decoders throws here: dropped, and the
+        // status stays as it was (listen reports it unreadable).
         latest = applyEvent(latest, name, data)
         if (name === 'health' && isObject(data)) on.health?.(decodeHealth(data))
-        if (!scheduled && latest !== good) {
+        if (!scheduled && latest !== shown) {
           scheduled = true
-          frame(flush)
+          batch(flush)
         }
       })
     }

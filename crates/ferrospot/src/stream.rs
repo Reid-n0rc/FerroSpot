@@ -100,6 +100,8 @@ impl Kind {
         }
     }
 
+    /// Every event type. A new one also goes in `HISTORY_STREAM_URL`'s topic
+    /// list (web/src/feed.ts), or the Activity page's stream won't get it.
     const ALL: [Self; 8] = [
         Self::Call,
         Self::Modem,

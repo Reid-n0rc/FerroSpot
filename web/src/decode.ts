@@ -333,6 +333,10 @@ const configStatusDecoder = object<ConfigStatus>({
 })
 
 export const decodeSnapshot = (v: unknown): Snapshot => snapshotDecoder(v, 'snapshot')
+/** Some fields of a status, checked as `decodeSnapshot` checks them, at the
+ * cost of those fields alone: what a typed stream event changes (#234). */
+export const decodeStatusPart = (fields: Readonly<Record<string, unknown>>): Snapshot =>
+  snapshotDecoder({ connected: true, services: {}, last_heard: [], ...fields }, 'event')
 /** Most calls of the stream's history the browser keeps (`HISTORY_CAP` in
  * activity/history.ts); the server sends up to an hour's worth (#146). */
 export const MAX_HISTORY_CALLS = 500

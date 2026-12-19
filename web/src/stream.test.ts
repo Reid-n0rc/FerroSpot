@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openStatusStream, retryDelay, RETRY_MAX_MS, RETRY_MIN_MS } from './stream.ts'
+import { BATCH_MS, openStatusStream, retryDelay, RETRY_MAX_MS, RETRY_MIN_MS } from './stream.ts'
 
 /** EventSource double with a settable `readyState` (0 connecting, 1 open, 2 closed). */
 class FakeEventSource {
@@ -361,29 +361,19 @@ describe('typed events (#146)', () => {
     expect(on.unreadable).toHaveBeenCalledTimes(1)
   })
 
-  it('batches with the next animation frame by default', () => {
-    const raf = vi.fn((fn: FrameRequestCallback) => {
-      fn(0)
-      return 1
-    })
+  it('batches on a timer task of its own by default, not in a frame (#234)', () => {
+    const raf = vi.fn()
     vi.stubGlobal('requestAnimationFrame', raf)
     const on = handlers()
     openStatusStream('/s', on)
     last()?.emit('snapshot', GOOD)
     send(last(), 'call', { action: 'start', call: CALL })
-    expect(raf).toHaveBeenCalledTimes(1)
-    expect(on.snapshot).toHaveBeenCalledTimes(2)
-  })
-
-  it('falls back to a timer without requestAnimationFrame', () => {
-    vi.stubGlobal('requestAnimationFrame', undefined)
-    const on = handlers()
-    openStatusStream('/s', on)
-    last()?.emit('snapshot', GOOD)
-    send(last(), 'call', { action: 'start', call: CALL })
+    send(last(), 'call', { action: 'update', call: { ...CALL, rssi_dbm: -70 } })
     expect(on.snapshot).toHaveBeenCalledTimes(1)
-    vi.advanceTimersByTime(16)
+    vi.advanceTimersByTime(BATCH_MS)
     expect(on.snapshot).toHaveBeenCalledTimes(2)
+    expect(on.snapshot).toHaveBeenLastCalledWith({ ...STATUS, last_heard: [{ ...CALL, rssi_dbm: -70 }] })
+    expect(raf).not.toHaveBeenCalled()
   })
 })
 
