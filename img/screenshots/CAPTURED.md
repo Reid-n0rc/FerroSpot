@@ -1,5 +1,16 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #260 (collapsible cards: a chevron on every card, folded cards
+with summary pills, the packed desktop grid) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image), dark scheme, 2× pixels, the clock
+fixed in the demo loop as for #247: every `dashboard-*` image (all cards show
+their chevron, System health folded), `display-settings-desktop` (the new
+*Dashboard cards* section, scrolled into view), `palette-desktop` (the
+*Expand/Collapse all cards* actions), and the new `dashboard-collapsed-desktop`,
+`dashboard-collapsed-desktop-light`, `dashboard-collapsed-tablet` and
+`dashboard-collapsed-mobile`. The others are unchanged.
+
 Refreshed for #247 (brand: the rust duck tile in the sidebar and sign-in card)
 on 2026-12-19: `setup-*` and `login-*` with `scripts/screenshots.sh
 localhost/ferrospot:brand` at commit `d68b191` (run through a `podman` wrapper

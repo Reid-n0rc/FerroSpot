@@ -203,8 +203,11 @@ default. The layout is saved per device in `localStorage`, separately per
 device class (the phone pages and the desktop grid never overwrite each
 other); saving it to the hotspot can come later. On desktop the grid fills as
 many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
-columns and two rows; phones and tablets get curated pages instead of the
-grid squeezed into one column (below).
+columns. Cards keep their own height and the grid is **packed** (masonry):
+each card goes, in order, into the column that is free highest up, so a
+folded card frees its space and the cards under it move up, with no row as
+tall as its tallest card (`web/src/dashboard/masonry.ts`). Phones and tablets
+get curated pages instead of the grid squeezed into one column (below).
 
 Default order:
 1. **Now:** the live caller, large (callsign, then the name and location
@@ -244,8 +247,9 @@ Default order:
    that is off has no rows. The reflector quick switch is shown disabled
    (*Soon*) until the link API lands.
 6. **Services:** a compact list with status pills; drill down to System.
-7. **System health:** one "All OK" line when healthy, expanded and moved
-   first when degraded; it folds again by itself once healthy.
+7. **System health:** folded to its header (an *OK* pill) when healthy,
+   opened and moved first when degraded; it folds again by itself once
+   healthy (*Open on problems*, below).
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -261,14 +265,62 @@ reachable from their section page; nothing is lost on desktop.
 | Services | left out (System) | compact | full |
 | System health | left out (the status bar's health pill) | full | full |
 
-Card anatomy (the tile kit from #34): a header row with the title and, where
-the card has one, a status pill; a body; a drill-down link in the footer of
-Activity, Networks and Services (hiding is in "Edit layout", so cards carry
-no menu); and loading, empty and error
-states for every card. A failing card shows its own error and never takes
-the page down (tile error boundaries); a page that fails to draw shows
-*Try again* and *Reload page* (the page error boundary), and the shell keeps
-working.
+### Card anatomy
+
+The tile kit (#34, `web/src/tiles/Tile.tsx`):
+
+- **Header row:** the title; where the card has one, a status pill
+  (*2/3 running*, *1 fault*, *Not live*); and a **chevron** that folds the
+  card (#260). The chevron is a button with `aria-expanded` and
+  `aria-controls` (the body), named "*Card* details", keyboard operable
+  (Enter, Space) with the focus ring, 44 px on touch screens (36 px with a
+  mouse, like every icon button).
+- **Body**, then a drill-down link in the footer of Activity, Networks and
+  Services (hiding is in "Edit layout", so cards carry no menu).
+- **Folded** (collapsed): the header row only, about one line high (in a
+  narrow column the pills may wrap to a second row), with **summary pills**
+  in place of the status pill. They are drawn from the same values as the
+  open card, so they follow the live stream while folded:
+
+  | Card | Folded header |
+  |---|---|
+  | Now, Activity | the live or last caller and when: *W0RLM · 2 min ago*; on air the RX/TX tag and the running time |
+  | Radio | `438.650/433.650 · duplex` (RX/TX; `438.800 · simplex`), the TRX state (*Listening*, or the RX/TX tag), and the modem when it is not open |
+  | Modes | one pill per mode that is on: *DMR*, *YSF*, in the state's tone (fault, paused) |
+  | Networks | one pill per network: *BM*, *YSF US-KCWide* once linked, the state in words when it needs a look (*BM Auth failed*) |
+  | Services | one tiny pill per service with a short name: *mqtt host dmrgw ysfgw* (`display` once it is listed) |
+  | System health | *OK*, *Checking*, or the number of rows that need a look (⚠ *2*) |
+
+  Pills use the status bar's pill style and tones (`.pill`, `status.ts`,
+  #186) through `tiles/Pill.tsx`: a per-tone symbol and text, never colour
+  alone (WCAG 1.4.1), contrast checked by axe in both themes. Each pill's
+  full state (*DMRGateway: Stopped*) is its hover text and what a screen
+  reader reads. A tap on the pills opens the card (the chevron is the
+  keyboard's way, so the pills add no Tab stop). While contact is lost a
+  folded header starts with a *Not live* pill.
+- **Fold and open** with a short height transition (160 ms), none with
+  `prefers-reduced-motion`. The folded body stays mounted but `inert`, so
+  it leaves the Tab order and the screen reader, and the card keeps its
+  state (the Activity filter, an open call sheet).
+- **Remembered per browser and per card** in the prefs store (#178,
+  `ferrospot.dashboard.cards`): System health starts folded, the others open.
+  The same state applies on every device class.
+- **Open on problems:** a folded card that shows a problem (a fault, a
+  failed login, a stopped service, a degraded health row) opens by itself
+  and folds again once it clears; folding it while the problem lasts is
+  kept for that problem only. On by default for System health and Services;
+  Radio, Modes and Networks can be turned on in [Display
+  settings](#display-settings). Now and Activity have no problem state.
+- **Expand all / Collapse all** in Display settings and the command palette
+  (*Expand all cards*, *Collapse all cards*).
+- **Layout:** on desktop the packed grid closes up under a folded card; on
+  phone and tablet pages a folded card is a compact row and the next card
+  on the page moves up (pages keep their cards; nothing moves between pages).
+
+Every card has loading, empty and error states. A failing card shows its own
+error and never takes the page down (tile error boundaries); a page that
+fails to draw shows *Try again* and *Reload page* (the page error boundary),
+and the shell keeps working.
 
 ## Activity page
 
@@ -379,6 +431,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
+| Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
 `localStorage` key, checked on read (a missing, old or hand-edited value falls
