@@ -26,5 +26,5 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Settings › Station (demo prototype) | | ![settings prototype](prototype-settings-mobile.png) |
 | First-run setup (demo prototype) | | ![setup prototype](prototype-setup-mobile.png) |
 
-Captured with `examples/ferrospot.toml` or the demo build's made-up data, so no personal data appears.
+Captured in simulator mode with `examples/simulator.toml` or from the demo build, both with made-up data, so no personal data appears.
 Comment on a screenshot in the PR that changed it, or open an issue that links it.
