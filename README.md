@@ -43,6 +43,10 @@ container: the G4KLX MMDVM stack (MMDVM-Host, DMRGateway, YSFGateway, …)
 plus a config API, web dashboard and host-file updater. It runs on a Raspberry
 Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
+**New here? Start with the [quick start](docs/quick-start.md):** from a
+blank SD card to a first call on the air with a Raspberry Pi and an MMDVM
+hat.
+
 > **Status: pre-alpha.** The image builds and its services start. The config
 > schema, validation, INI rendering (MMDVM-Host, DMRGateway, YSFGateway) and
 > applying config with targeted service restarts (`PUT /api/v1/config`) exist,
@@ -70,6 +74,7 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
 | | |
 |---|---|
+| [Quick start](docs/quick-start.md) | Raspberry Pi + MMDVM hat from a blank SD card to a first call: install, first login, commissioning, troubleshooting |
 | [Requirements](docs/requirements.md) | What FerroSpot must do (IDs, status) and what's out of scope |
 | [Architecture](docs/architecture.md) | Components, API, data flows, storage, hardware interfaces |
 | [UX](docs/ux.md) | Page map, navigation and visual language of the web UI |
