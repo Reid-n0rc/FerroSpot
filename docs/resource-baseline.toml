@@ -31,4 +31,9 @@ image_gzip_bytes_armv7 = 41882710
 # reconnect, abort) and the per-card wiring add about 1 KB, in place of a
 # library (TanStack Query alone is about 10.6 KB). Measured locally with
 # `scripts/size-check.sh web web/dist`: 95438 on main at 02b60c9, 96438 here.
-web_gzip_bytes = 96438
+# Raised by login (#10, decision 33): the sign-in and first-run admin pages,
+# the session store, the 401 and expiry handling and the sign-out button add
+# about 2.5 KB over main, which had grown to 105438 (9 % over) with the
+# dashboard tiles and activity filters since the last raise. Measured locally
+# with `scripts/size-check.sh web web/dist` after merging main: 107993.
+web_gzip_bytes = 107993
