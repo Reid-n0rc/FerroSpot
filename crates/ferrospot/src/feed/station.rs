@@ -21,11 +21,15 @@
 //!
 //! MMDVM-Host publishes neither the frequencies, duplex nor which modes are
 //! enabled, so those come from the applied config ([`Radio`],
-//! [`ModeState::enabled`]). It doesn't publish the TCXO frequency either.
+//! [`ModeState::enabled`]), and so do the station facts the dashboard's
+//! Radio card lists ([`StationSettings`]: DMR ID, the configured modem,
+//! colour code, timeslots and each DMR network's master). It doesn't publish
+//! the TCXO frequency either: `MMDVM_HS` firmware names it in its description
+//! (`14.7456MHz`), which the web UI reads.
 
 use std::collections::BTreeMap;
 
-use ferrospot_config::model::Config;
+use ferrospot_config::model::{Config, Modem};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -148,12 +152,92 @@ pub struct ModeState {
     pub fault: Option<String>,
 }
 
+/// Station facts from the applied config, for the dashboard's Radio card
+/// (#38). Public facts only: never a password or a network's options.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StationSettings {
+    pub dmr_id: u32,
+    /// The configured modem: `serial` or `null` (no modem).
+    pub modem: String,
+    /// The configured serial port.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modem_port: Option<String>,
+    /// DMR settings, while DMR is enabled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dmr: Option<DmrSettings>,
+}
+
+/// DMR settings from the applied config.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DmrSettings {
+    pub color_code: u8,
+    /// Timeslots the hotspot carries: both on a duplex hotspot, only TS2 on
+    /// a simplex one (a simplex modem works one slot, which radios use as
+    /// TS2).
+    pub slots: Vec<u8>,
+    /// The networks `DMRGateway` logs in to, in routing order.
+    pub networks: Vec<DmrMaster>,
+}
+
+/// One DMR network and its master server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DmrMaster {
+    /// The name `DMRGateway` reports it by (the key in `dmr_networks`).
+    pub name: String,
+    pub enabled: bool,
+    /// Master server host name or address.
+    pub address: String,
+    pub port: u16,
+    /// The ID it logs in with when not the station's DMR ID (an ESSID, e.g.
+    /// `313713601`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<u32>,
+}
+
+impl StationSettings {
+    #[must_use]
+    pub fn from_config(config: &Config) -> Self {
+        let dmr_id = config.station.dmr_id;
+        let (modem, modem_port) = match &config.modem {
+            Modem::Serial { port, .. } => ("serial", Some(port.clone())),
+            Modem::Null => ("null", None),
+        };
+        let dmr = config.dmr.enabled.then(|| DmrSettings {
+            color_code: config.dmr.color_code,
+            slots: if config.station.duplex {
+                vec![1, 2]
+            } else {
+                vec![2]
+            },
+            networks: config
+                .dmr
+                .networks
+                .iter()
+                .map(|n| DmrMaster {
+                    name: n.name.clone(),
+                    enabled: n.enabled,
+                    address: n.address.clone(),
+                    port: n.port,
+                    id: n.id.filter(|&id| id != dmr_id),
+                })
+                .collect(),
+        });
+        Self {
+            dmr_id,
+            modem: modem.to_owned(),
+            modem_port,
+            dmr,
+        }
+    }
+}
+
 /// What the snapshot takes from the applied config.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StationConfig {
     pub radio: Radio,
     /// MMDVM mode name → enabled.
     pub modes: BTreeMap<String, bool>,
+    pub station: StationSettings,
 }
 
 impl StationConfig {
@@ -171,6 +255,7 @@ impl StationConfig {
                 ("YSF".to_owned(), config.ysf.enabled),
             ]
             .into(),
+            station: StationSettings::from_config(config),
         }
     }
 }
@@ -205,6 +290,9 @@ impl Snapshot {
         let radio = config.map(|c| c.radio.clone());
         let mut changed = self.radio != radio;
         self.radio = radio;
+        let station = config.map(|c| c.station.clone());
+        changed |= self.station != station;
+        self.station = station;
         let enabled: BTreeMap<String, bool> = config.map_or_default(|c| c.modes.clone());
         let before = self.modes.len();
         self.modes.retain(|m, _| enabled.contains_key(m));
@@ -472,6 +560,22 @@ mod tests {
                 duplex,
             },
             modes: [("DMR".to_owned(), dmr), ("YSF".to_owned(), ysf)].into(),
+            station: StationSettings {
+                dmr_id: 3_137_136,
+                modem: "serial".to_owned(),
+                modem_port: Some("/dev/ttyAMA0".to_owned()),
+                dmr: dmr.then(|| DmrSettings {
+                    color_code: 1,
+                    slots: if duplex { vec![1, 2] } else { vec![2] },
+                    networks: vec![DmrMaster {
+                        name: "BrandMeister".to_owned(),
+                        enabled: true,
+                        address: "3104.master.brandmeister.network".to_owned(),
+                        port: 62031,
+                        id: Some(313_713_601),
+                    }],
+                }),
+            },
         }
     }
 
@@ -591,6 +695,82 @@ mod tests {
         assert_eq!(o.at, "t4");
         assert_eq!(s.modem_open, Some(true));
         assert!(s.modem.as_ref().unwrap().firmware.is_some());
+    }
+
+    const STATION: &str = r#"
+[station]
+callsign = "N0CALL"
+dmr_id = 3137136
+duplex = true
+[modem]
+kind = "serial"
+port = "/dev/ttyAMA0"
+[rf]
+rx_frequency_hz = 438650000
+tx_frequency_hz = 433650000
+[dmr]
+enabled = true
+color_code = 3
+[[dmr.networks]]
+name = "BM"
+address = "3104.master.brandmeister.network"
+password = "secret-not-in-snapshot"
+id = 313713601
+options = "TS2=91"
+[[dmr.networks]]
+name = "TGIF"
+enabled = false
+address = "tgif.network"
+port = 62031
+id = 3137136
+[ysf]
+enabled = false
+"#;
+
+    #[test]
+    fn station_settings_come_from_the_config_without_secrets() {
+        let config = ferrospot_config::load_toml(STATION).unwrap();
+        let st = StationSettings::from_config(&config);
+        assert_eq!(st.dmr_id, 3_137_136);
+        assert_eq!(st.modem, "serial");
+        assert_eq!(st.modem_port.as_deref(), Some("/dev/ttyAMA0"));
+        let dmr = st.dmr.clone().unwrap();
+        assert_eq!(dmr.color_code, 3);
+        assert_eq!(dmr.slots, [1, 2], "duplex carries both slots");
+        assert_eq!(dmr.networks.len(), 2);
+        assert_eq!(dmr.networks[0].name, "BM");
+        assert_eq!(dmr.networks[0].id, Some(313_713_601), "ESSID kept");
+        assert!(dmr.networks[0].enabled);
+        assert_eq!(
+            dmr.networks[1].id, None,
+            "the station's own ID is not repeated"
+        );
+        assert!(!dmr.networks[1].enabled);
+        let json = serde_json::to_string(&st).unwrap();
+        assert!(!json.contains("secret"), "{json}");
+        assert!(!json.contains("TS2=91"), "{json}");
+
+        // Simplex, no modem, DMR off.
+        let simplex = STATION
+            .replace("duplex = true", "duplex = false")
+            .replace("tx_frequency_hz = 433650000", "tx_frequency_hz = 438650000")
+            .replace(
+                "kind = \"serial\"\nport = \"/dev/ttyAMA0\"",
+                "kind = \"null\"",
+            );
+        let mut config = ferrospot_config::load_toml(&simplex).unwrap();
+        let st = StationSettings::from_config(&config);
+        assert_eq!((st.modem.as_str(), st.modem_port), ("null", None));
+        assert_eq!(st.dmr.unwrap().slots, [2], "a simplex hotspot carries TS2");
+        config.dmr.enabled = false;
+        assert_eq!(StationSettings::from_config(&config).dmr, None);
+
+        // The snapshot follows the config.
+        let mut s = Snapshot::default();
+        assert!(s.set_config(Some(&StationConfig::from_config(&config))));
+        assert_eq!(s.station.as_ref().unwrap().dmr_id, 3_137_136);
+        assert!(s.set_config(None));
+        assert_eq!(s.station, None);
     }
 
     #[test]
@@ -991,6 +1171,25 @@ mod tests {
                 duplex: true,
             },
             modes: [("DMR".to_owned(), true), ("YSF".to_owned(), true)].into(),
+            station: StationSettings {
+                dmr_id: u32::MAX,
+                modem: "serial".to_owned(),
+                // At the validator's caps: port 256 bytes, name 32, host 253.
+                modem_port: Some(long[..256].to_owned()),
+                dmr: Some(DmrSettings {
+                    color_code: 15,
+                    slots: vec![1, 2],
+                    networks: (0..16)
+                        .map(|i| DmrMaster {
+                            name: format!("{i:02}{}", &long[..30]),
+                            enabled: true,
+                            address: long[..253].to_owned(),
+                            port: u16::MAX,
+                            id: Some(u32::MAX),
+                        })
+                        .collect(),
+                }),
+            },
         }));
         let modem = json!({"Modem": {"timestamp": long, "open": false, "protocol": u64::MAX,
             "description": long, "cpu": long, "modes": vec![long.clone(); 50],
@@ -1013,7 +1212,13 @@ mod tests {
             MAX_MODEM_MODES
         );
         let size = serde_json::to_vec(&s).unwrap().len();
-        eprintln!("snapshot without calls: empty {base} B, worst case {size} B");
-        assert!(size <= 16 * 1024, "{size} B");
+        // The config's station facts are bounded by the validator; the rest
+        // comes off the bus and is bounded here.
+        let station = serde_json::to_vec(&s.station).unwrap().len();
+        eprintln!(
+            "snapshot without calls: empty {base} B, worst case {size} B ({station} B station facts)"
+        );
+        assert!(size - station <= 16 * 1024, "{size} B");
+        assert!(station <= 8 * 1024, "{station} B");
     }
 }
