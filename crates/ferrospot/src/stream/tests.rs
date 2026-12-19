@@ -35,16 +35,23 @@ fn drain(rx: &mut broadcast::Receiver<Arc<Event>>) -> Vec<(Kind, Value)> {
 }
 
 #[test]
-fn topics_default_to_everything_but_log() {
+fn topics_default_to_everything_but_log_and_history() {
     let all = Topics::parse(None).unwrap();
     assert_eq!(all, Topics::DEFAULT);
     assert_eq!(Topics::parse(Some(" ")).unwrap(), Topics::DEFAULT);
+    assert!(!all.history());
     for kind in Kind::ALL {
         assert_eq!(all.has(kind), kind != Kind::Log, "{kind:?}");
         let one = Topics::parse(Some(kind.topic())).unwrap();
-        assert!(one.has(kind));
+        assert!(one.has(kind) && !one.history());
         assert_eq!(Kind::ALL.iter().filter(|k| one.has(**k)).count(), 1);
     }
+    // `history` is no event type: alone, it asks for no events.
+    let history = Topics::parse(Some("history")).unwrap();
+    assert!(history.history());
+    assert!(!Kind::ALL.iter().any(|k| history.has(*k)));
+    let both = Topics::parse(Some("calls,history")).unwrap();
+    assert!(both.history() && both.has(Kind::Call) && !both.has(Kind::Modem));
     let some = Topics::parse(Some("calls, modem,,log")).unwrap();
     assert!(some.has(Kind::Call) && some.has(Kind::Modem) && some.has(Kind::Log));
     assert!(!some.has(Kind::Config));
@@ -53,6 +60,7 @@ fn topics_default_to_everything_but_log() {
         err.starts_with("Unknown topic \"bogus\". Use any of: calls, modem"),
         "{err}"
     );
+    assert!(err.ends_with(", log, history."), "{err}");
 }
 
 #[test]
@@ -181,7 +189,7 @@ fn rssi_and_ber_updates_are_limited_to_four_a_second_per_call() {
     assert_eq!(events[0].1["call"]["ber_pct"], 1.5);
     // The ending call starts the next one's live values afresh.
     feed.apply("mmdvm-host", DMR_END, "now");
-    let (_, data) = feed.snapshot_event(false);
+    let (_, data) = feed.snapshot_event(Topics::parse(Some("history")).unwrap());
     let data: Value = serde_json::from_str(&data).unwrap();
     assert_eq!(data["history"]["samples"].as_array().unwrap().len(), 4);
     assert_eq!(data["history"]["calls"][0]["state"], "end");
@@ -241,34 +249,51 @@ fn replay_needs_this_boot_and_an_id_still_in_the_ring() {
         Start::Replay(events) => events.iter().map(|e| e.seq).collect::<Vec<_>>(),
         Start::Snapshot { .. } => panic!("expected a replay"),
     };
-    assert_eq!(replay(hub.start(&snap, Some(&hub.id(1)), false)), [2, 3]);
-    assert_eq!(replay(hub.start(&snap, Some(&hub.id(0)), false)), [1, 2, 3]);
-    assert_eq!(replay(hub.start(&snap, Some(&hub.id(3)), false)), [0u64; 0]);
-    assert!(is_snapshot(hub.start(&snap, None, false)));
+    assert_eq!(
+        replay(hub.start(&snap, Some(&hub.id(1)), Topics::DEFAULT)),
+        [2, 3]
+    );
+    assert_eq!(
+        replay(hub.start(&snap, Some(&hub.id(0)), Topics::DEFAULT)),
+        [1, 2, 3]
+    );
+    assert_eq!(
+        replay(hub.start(&snap, Some(&hub.id(3)), Topics::DEFAULT)),
+        [0u64; 0]
+    );
+    assert!(is_snapshot(hub.start(&snap, None, Topics::DEFAULT)));
     assert!(
-        is_snapshot(hub.start(&snap, Some(&hub.id(4)), false)),
+        is_snapshot(hub.start(&snap, Some(&hub.id(4)), Topics::DEFAULT)),
         "from the future"
     );
     assert!(
-        is_snapshot(hub.start(&snap, Some("00000000-1"), false)),
+        is_snapshot(hub.start(&snap, Some("00000000-1"), Topics::DEFAULT)),
         "another boot"
     );
-    assert!(is_snapshot(hub.start(&snap, Some("garbage"), false)));
-    assert!(is_snapshot(hub.start(&snap, Some("x-y"), false)));
+    assert!(is_snapshot(hub.start(
+        &snap,
+        Some("garbage"),
+        Topics::DEFAULT
+    )));
+    assert!(is_snapshot(hub.start(&snap, Some("x-y"), Topics::DEFAULT)));
     // Once the ring has dropped events, older ids get a snapshot.
     for i in 0..RING_MAX {
         hub.apply(&json!({ "n": i }));
     }
-    assert!(is_snapshot(hub.start(&snap, Some(&hub.id(1)), false)));
+    assert!(is_snapshot(hub.start(
+        &snap,
+        Some(&hub.id(1)),
+        Topics::DEFAULT
+    )));
     // 3 + RING_MAX events: the ring starts at 4, so id 3 is the oldest it serves.
     assert_eq!(
-        replay(hub.start(&snap, Some(&hub.id(3)), false)).len(),
+        replay(hub.start(&snap, Some(&hub.id(3)), Topics::DEFAULT)).len(),
         RING_MAX
     );
     // An empty hub replays nothing for its current id.
     let empty = Hub::default();
     assert_eq!(
-        replay(empty.start(&snap, Some(&empty.id(0)), false)),
+        replay(empty.start(&snap, Some(&empty.id(0)), Topics::DEFAULT)),
         [0u64; 0]
     );
 }
@@ -291,31 +316,35 @@ fn the_ring_is_capped_by_bytes_too() {
 
 /// The memory the stream can hold at its caps, for the decision 22 budget.
 /// Prints the numbers the PR reports.
-#[test]
-fn memory_at_the_caps_stays_within_budget() {
-    let hub = Hub::default();
+/// A call with every text field at the decoders' 128-character cap.
+fn long_call(i: usize) -> crate::feed::Call {
     let long = "X".repeat(128);
+    crate::feed::Call {
+        mode: "DMR".into(),
+        source: "network".into(),
+        slot: Some(2),
+        from: format!("{i}{long}"),
+        from_id: Some(1),
+        name: Some(long.clone()),
+        location: Some(long.clone()),
+        lookup: None,
+        to: long.clone(),
+        started: format!("2026-12-19T10:00:00.{i:03}Z"),
+        duration_s: Some(9.9),
+        ber_pct: Some(1.0),
+        loss_pct: Some(1.0),
+        rssi_dbm: Some(-50),
+        state: "end".into(),
+        late_entry: false,
+    }
+}
+
+/// Fill `hub`'s history to its caps with long calls and samples.
+fn fill_history(hub: &Hub) {
     {
         let mut inner = hub.lock();
         for i in 0..history::CALLS_MAX {
-            let call = crate::feed::Call {
-                mode: "DMR".into(),
-                source: "network".into(),
-                slot: Some(2),
-                from: format!("{i}{long}"),
-                from_id: Some(1),
-                name: Some(long.clone()),
-                location: Some(long.clone()),
-                lookup: None,
-                to: long.clone(),
-                started: format!("2026-12-19T10:00:00.{i:03}Z"),
-                duration_s: Some(9.9),
-                ber_pct: Some(1.0),
-                loss_pct: Some(1.0),
-                rssi_dbm: Some(-50),
-                state: "end".into(),
-                late_entry: false,
-            };
+            let call = long_call(i);
             inner
                 .history
                 .call(CallAction::Start, &call, 3_600 + i as u64 / 40);
@@ -330,17 +359,63 @@ fn memory_at_the_caps_stays_within_budget() {
             });
         }
     }
+}
+
+#[test]
+fn memory_at_the_caps_stays_within_budget() {
+    let hub = Hub::default();
+    fill_history(&hub);
     for i in 0..RING_MAX {
         hub.apply(&json!({ "n": i, "pad": "y".repeat(1024) }));
     }
     let bytes = hub.approx_bytes();
-    let (_, snapshot) = hub.snapshot(&Snapshot::default(), false);
+    let history = Topics::parse(Some("history")).unwrap();
+    let (_, snapshot) = hub.snapshot(&Snapshot::default(), history);
     println!(
         "stream memory at the caps: {bytes} bytes held, snapshot event {} bytes",
         snapshot.len()
     );
     assert!(bytes < 2 * 1024 * 1024, "{bytes}");
     assert!(snapshot.len() < 1024 * 1024, "{}", snapshot.len());
+}
+
+/// The most bytes the default `snapshot` may take with the history at its
+/// caps and a full last-heard list of 128-character fields: what the
+/// dashboard's first paint waits for on decision 23's phone (#234). It was
+/// 42234 bytes when set (599723 with the `history` topic); raise it only
+/// with a reason in the PR.
+const DEFAULT_SNAPSHOT_MAX: usize = 48 * 1024;
+
+#[test]
+fn the_default_snapshot_stays_small_with_a_full_history() {
+    let hub = Hub::default();
+    fill_history(&hub);
+    let history = Topics::parse(Some("history")).unwrap();
+    let mut status = Snapshot::default();
+    let (_, full) = hub.snapshot(&status, history);
+    let (_, small) = hub.snapshot(&status, Topics::DEFAULT);
+    let full_v: Value = serde_json::from_str(&full).unwrap();
+    let small_v: Value = serde_json::from_str(&small).unwrap();
+    let len = |v: &Value, k: &str| v["history"][k].as_array().unwrap().len();
+    assert!(len(&full_v, "calls") > history::DASHBOARD_CALLS);
+    assert_eq!(len(&small_v, "calls"), history::DASHBOARD_CALLS);
+    assert_eq!(
+        small_v["history"]["calls"][0],
+        full_v["history"]["calls"][0]
+    );
+    assert_eq!(len(&small_v, "minutes"), len(&full_v, "minutes"));
+    assert_eq!(len(&small_v, "samples"), 0);
+    assert_eq!(len(&full_v, "samples"), history::SAMPLES_MAX);
+    // With the status's own last-heard list full as well.
+    status.last_heard = (0..crate::feed::LAST_HEARD_MAX).map(long_call).collect();
+    let (_, small) = hub.snapshot(&status, Topics::DEFAULT);
+    let (_, full) = hub.snapshot(&status, history);
+    println!(
+        "snapshot at the caps: {} bytes by default, {} bytes with the history topic",
+        small.len(),
+        full.len()
+    );
+    assert!(small.len() <= DEFAULT_SNAPSHOT_MAX, "{}", small.len());
 }
 
 // --- The endpoint ----------------------------------------------------------
@@ -436,6 +511,40 @@ async fn the_stream_starts_with_a_snapshot_of_everything() {
 }
 
 #[tokio::test]
+async fn the_whole_history_only_with_the_history_topic() {
+    let t = TempLayout::new("stream-history");
+    let st = state(&t);
+    fill_history(st.feed.hub());
+    let app = router(st);
+    let calls = |f: &Frame| f.data["history"]["calls"].as_array().unwrap().len();
+    let samples = |f: &Frame| f.data["history"]["samples"].as_array().unwrap().len();
+
+    let mut body = open(&app, get(PATH)).await;
+    let f = next(&mut body).await.unwrap();
+    assert_eq!((calls(&f), samples(&f)), (history::DASHBOARD_CALLS, 0));
+    assert_ne!(f.data["history"]["minutes"].as_array().unwrap().len(), 0);
+    drop(body);
+
+    let mut body = open(&app, get(&format!("{PATH}?topics=calls,history"))).await;
+    let f = next(&mut body).await.unwrap();
+    assert!(calls(&f) > history::DASHBOARD_CALLS);
+    assert_eq!(samples(&f), history::SAMPLES_MAX);
+    drop(body);
+
+    // A fresh snapshot after a reconnect follows the same topics.
+    for (topics, whole) in [("", false), ("?topics=calls,history", true)] {
+        let req = Request::get(format!("{PATH}{topics}"))
+            .header("last-event-id", "00000000-2")
+            .body(Body::empty())
+            .unwrap();
+        let mut body = open(&app, req).await;
+        let f = next(&mut body).await.unwrap();
+        assert_eq!(f.event, "snapshot");
+        assert_eq!(calls(&f) > history::DASHBOARD_CALLS, whole, "{topics}");
+    }
+}
+
+#[tokio::test]
 async fn an_unknown_topic_is_a_bad_request() {
     let t = TempLayout::new("stream-400");
     let res = router(state(&t))
@@ -513,14 +622,18 @@ async fn a_client_that_falls_behind_gets_a_fresh_snapshot() {
     let t = TempLayout::new("stream-lag");
     let st = state(&t);
     let feed = Arc::clone(&st.feed);
+    fill_history(feed.hub());
     let app = router(st);
-    let mut body = open(&app, get(PATH)).await;
+    let mut body = open(&app, get(&format!("{PATH}?topics=apply,history"))).await;
     assert_eq!(next(&mut body).await.unwrap().event, "snapshot");
     for i in 0..CHANNEL_CAPACITY + 10 {
         feed.hub().apply(&json!({ "n": i }));
     }
     let f = next(&mut body).await.unwrap();
     assert_eq!(f.event, "snapshot");
+    // With the client's topics: the whole history.
+    let calls = f.data["history"]["calls"].as_array().unwrap().len();
+    assert!(calls > history::DASHBOARD_CALLS, "{calls}");
     let seq = seq_of(&f.id.unwrap()).unwrap();
     // Events already in that snapshot aren't sent again: the next one is new.
     feed.hub().apply(&json!({ "n": "after" }));

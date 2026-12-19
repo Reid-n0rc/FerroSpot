@@ -98,6 +98,8 @@ describe('App health checks', () => {
       vi.fn(() => Promise.reject('offline (string rejection)')),
     )
     render(<App />)
+    // The REST fallback, once the stream has failed.
+    FakeEventSource.last?.emit('error', null)
     expect((await screen.findAllByText(/offline \(string rejection\)/)).length).toBeGreaterThan(0)
   })
 })

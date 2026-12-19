@@ -231,6 +231,8 @@ describe('REST refresh', () => {
       ),
     )
     render(<App />)
+    // The REST fallback, once the stream has failed.
+    es().emitRaw('error')
     await waitFor(() => expect(replies).toHaveLength(1))
     fireEvent.focus(window)
     await act(() => new Promise((r) => setTimeout(r, 0)))

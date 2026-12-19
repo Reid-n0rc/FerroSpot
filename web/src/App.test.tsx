@@ -90,12 +90,31 @@ afterEach(() => {
 })
 
 describe('App', () => {
-  it('shows backend health and config status', async () => {
+  it('shows health and config status from the stream, without asking REST (#234)', async () => {
+    mockFetch({})
+    render(<App />)
+    FakeEventSource.last?.emit('snapshot', {
+      status: SNAPSHOT,
+      health: { status: 'ok', version: '0.2.0', broker_connected: true },
+      config: { present: true, valid: true },
+    })
+    const health = screen.getByTestId('health')
+    expect(await within(health).findByText('Online')).toBeInTheDocument()
+    expect(within(health).getByText('Version 0.2.0')).toBeInTheDocument()
+    expect(within(screen.getByTestId('config')).getByText('Valid')).toBeInTheDocument()
+    const rest = vi
+      .mocked(fetch)
+      .mock.calls.filter(([p]) => p === '/api/v1/health' || p === '/api/v1/config/status')
+    expect(rest).toHaveLength(0)
+  })
+
+  it('shows backend health and config status over REST when the stream fails', async () => {
     mockFetch({
       '/api/v1/health': { status: 'ok', version: '0.1.0' },
       '/api/v1/config/status': { present: true, valid: true },
     })
     render(<App />)
+    FakeEventSource.last?.emit('error')
     const health = screen.getByTestId('health')
     expect(await within(health).findByText('Online')).toBeInTheDocument()
     expect(within(health).getByText('Version 0.1.0')).toBeInTheDocument()
@@ -107,6 +126,7 @@ describe('App', () => {
   it('reports an unreachable backend as an error', async () => {
     mockFetch({})
     render(<App />)
+    FakeEventSource.last?.emit('error')
     const health = screen.getByTestId('health')
     expect(await within(health).findByText('Unreachable')).toBeInTheDocument()
     expect(within(health).getByText(/HTTP 404/)).toBeInTheDocument()
@@ -229,11 +249,17 @@ describe('radio and system split', () => {
     '/api/v1/health': { status: 'ok', version: '0.1.0' },
     '/api/v1/config/status': { present: true, valid: true },
   }
+  /** A snapshot as the server sends it: health and config status too. */
+  const full = (status: Snapshot, config: object = { present: true, valid: true }) => ({
+    status,
+    health: { status: 'ok', version: '0.1.0', broker_connected: status.connected },
+    config,
+  })
 
   it('folds System to one line while everything is healthy', async () => {
-    mockFetch(healthy)
+    mockFetch({})
     render(<App />)
-    FakeEventSource.last?.emit('snapshot', { status: SNAPSHOT })
+    FakeEventSource.last?.emit('snapshot', full(SNAPSHOT))
     const summary = await screen.findByText('All OK')
     expect(summary.closest('[data-testid="system-summary"]')).toHaveAttribute('data-tone', 'ok')
     const system = screen.getByTestId('system')
@@ -246,20 +272,20 @@ describe('radio and system split', () => {
   })
 
   it('opens and highlights System when something is degraded', async () => {
-    mockFetch({ '/api/v1/config/status': { present: true, valid: true } })
+    mockFetch({})
     render(<App />)
-    FakeEventSource.last?.emit('snapshot', { status: SNAPSHOT })
+    FakeEventSource.last?.emit('snapshot', full(SNAPSHOT, { present: true, valid: false, error: 'bad' }))
     expect(await screen.findByText('1 problem')).toBeInTheDocument()
     const system = screen.getByTestId('system')
     expect(system).toHaveAttribute('data-degraded', 'true')
     await waitFor(() => expect(system.querySelector('details')).toHaveAttribute('open'))
-    expect(within(screen.getByTestId('health')).getByText('Unreachable')).toBeInTheDocument()
+    expect(within(screen.getByTestId('config')).getByText('Invalid')).toBeInTheDocument()
   })
 
   it('keeps a manual fold until the degraded state changes', async () => {
-    mockFetch(healthy)
+    mockFetch({})
     render(<App />)
-    FakeEventSource.last?.emit('snapshot', { status: SNAPSHOT })
+    FakeEventSource.last?.emit('snapshot', full(SNAPSHOT))
     await screen.findByText('All OK')
     const details = screen.getByTestId('system').querySelector('details')
     if (!details) throw new Error('System has no <details>')
@@ -285,16 +311,27 @@ describe('radio and system split', () => {
     expect(details.open).toBe(true)
   })
 
-  it('re-fetches health and config status when the window regains focus', async () => {
+  it('re-fetches health and config status on focus only while the stream is down (#234)', async () => {
     mockFetch(healthy)
     render(<App />)
+    FakeEventSource.last?.emit('snapshot', full(SNAPSHOT))
     await screen.findByText('Online')
     // Health and config status (the services poll has its own test).
     const calls = () =>
       vi.mocked(fetch).mock.calls.filter(([path]) => path !== '/api/v1/services').length
-    const before = calls()
     fireEvent.focus(window)
-    await waitFor(() => expect(calls()).toBe(before + 2))
+    await act(async () => {})
+    expect(calls()).toBe(0)
+    // The stream fails: REST takes over at once, and on focus.
+    FakeEventSource.last?.emit('error')
+    await waitFor(() => expect(calls()).toBe(2))
+    fireEvent.focus(window)
+    await waitFor(() => expect(calls()).toBe(4))
+    // Back up: the stream sends them again.
+    FakeEventSource.last?.emit('open')
+    fireEvent.focus(window)
+    await act(async () => {})
+    expect(calls()).toBe(4)
   })
 })
 

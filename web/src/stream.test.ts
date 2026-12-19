@@ -386,3 +386,40 @@ describe('typed events (#146)', () => {
     expect(on.snapshot).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('reopen (#234)', () => {
+  it('reconnects at once to the URL as it is now, without saying connecting', () => {
+    let url = '/a'
+    const on = handlers()
+    const stream = openStatusStream(() => url, on)
+    const first = last()
+    expect(first?.url).toBe('/a')
+    url = '/b'
+    stream.reopen()
+    expect(first?.readyState).toBe(2)
+    expect(FakeEventSource.all).toHaveLength(2)
+    expect(last()?.url).toBe('/b')
+    expect(on.state).not.toHaveBeenCalledWith('connecting')
+    // Frames from the closed source are ignored.
+    first?.emit('snapshot', GOOD)
+    expect(on.snapshot).not.toHaveBeenCalled()
+    last()?.emit('snapshot', GOOD)
+    expect(on.snapshot).toHaveBeenCalledOnce()
+    // After close, nothing reopens.
+    stream.close()
+    stream.reopen()
+    expect(FakeEventSource.all).toHaveLength(2)
+  })
+
+  it('reopens at once while a reconnect waits for its backoff', () => {
+    const on = handlers()
+    const stream = openStatusStream('/s', on)
+    last()?.fail()
+    expect(FakeEventSource.all).toHaveLength(1)
+    stream.reopen()
+    expect(FakeEventSource.all).toHaveLength(2)
+    // The pending retry was cancelled: no third source later.
+    vi.advanceTimersByTime(60_000)
+    expect(FakeEventSource.all).toHaveLength(2)
+  })
+})

@@ -77,14 +77,18 @@ export interface StreamControl {
   /** The stream is open but has gone silent (#187): close it and reconnect
    * with backoff, as after an error reply. */
   stall(): void
+  /** Reconnect now to the URL as it is now (other topics), without saying
+   * `connecting`: the page goes on showing what it has meanwhile. */
+  reopen(): void
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** Open the stream at `url`. `frame` batches changes (tests pass their own). */
+/** Open the stream at `url`, read again on each connect. `frame` batches
+ * changes (tests pass their own). */
 export function openStatusStream(
-  url: string,
+  url: string | (() => string),
   on: StreamHandlers,
   frame: FrameScheduler = nextFrame,
 ): StreamControl {
@@ -134,7 +138,7 @@ export function openStatusStream(
 
   const connect = () => {
     timer = undefined
-    const source = new EventSource(url)
+    const source = new EventSource(typeof url === 'function' ? url() : url)
     es = source
     const listen = (name: string, handle: (data: unknown) => void) =>
       source.addEventListener(name, (ev) => {
@@ -203,6 +207,12 @@ export function openStatusStream(
       es?.close()
       on.state('error')
       timer = setTimeout(connect, retryDelay(attempt++))
+    },
+    reopen() {
+      if (stopped) return
+      clearTimeout(timer)
+      es?.close()
+      connect()
     },
   }
 }

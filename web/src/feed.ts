@@ -190,6 +190,11 @@ export type FeedOf<K extends keyof Snapshot> = Omit<Feed, 'snapshot'> & {
 }
 
 export const STREAM_URL = '/api/v1/stream'
+/** The same events plus the whole last hour of calls in the `snapshot`
+ * (decision 44's `history` topic, #234), for the Activity page. Without it
+ * the snapshot carries only what the dashboard draws, so its first paint
+ * doesn't wait for the history. */
+export const HISTORY_STREAM_URL = `${STREAM_URL}?topics=calls,modem,links,services,health,config,apply,history`
 
 /** The calls in a snapshot, or none before the first one. */
 export function callsOf(snapshot: Pick<Snapshot, 'last_heard'> | undefined): Call[] {

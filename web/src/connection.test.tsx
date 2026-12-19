@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import { BACK_TEXT, LOST_TEXT, LOST_TITLE } from './ConnectionBanner.tsx'
-import { feedSource, GRACE_MS } from './connection.ts'
+import { feedSource, GRACE_MS, useLink, type Link } from './connection.ts'
+import { HISTORY_STREAM_URL, STREAM_URL } from './feed.ts'
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { navigate } from './location.ts'
 
@@ -229,7 +230,7 @@ describe('lost-contact banner', () => {
   it('shows on every page, including the kiosk view, with one shared stream', async () => {
     render(<App />)
     expect(FakeEventSource.all).toHaveLength(1)
-    act(() => navigate('/activity'))
+    act(() => navigate('/networks'))
     act(() => navigate('/simple'))
     expect(FakeEventSource.all).toHaveLength(1)
     es().emit('open')
@@ -469,11 +470,16 @@ describe('typed stream extras (#146)', () => {
     state: 'end',
   }
 
-  it('keeps the history, and shows pushed health and config status without polling', async () => {
+  it('keeps the history, and shows pushed health and config status without asking REST', async () => {
     render(<App />)
     es().emit('open')
     await advance(0)
     const asked = fetchMock.mock.calls.length
+    // The stream is up from the start: no REST request for either (#234).
+    const polled = () =>
+      fetchMock.mock.calls.filter(([p]) => p === '/api/v1/health' || p === '/api/v1/config/status')
+        .length
+    expect(polled()).toBe(0)
     es().emit('snapshot', {
       status: SNAPSHOT,
       history: { calls: [CALL] },
@@ -486,15 +492,88 @@ describe('typed stream extras (#146)', () => {
     // A later status keeps the history it doesn't carry.
     es().emit('snapshot', { status: { ...SNAPSHOT, mode: 'YSF' } })
     expect(feedSource.get().history).toEqual([CALL])
-    // Health and config status aren't polled: no request for them in the
-    // next minutes (the services' run state still is, every 3 s).
-    const polled = () =>
-      fetchMock.mock.calls.filter(([p]) => p === '/api/v1/health' || p === '/api/v1/config/status')
-        .length
-    const before = polled()
-    await advance(120_000)
-    expect(polled()).toBe(before)
+    // Nor any in the next minutes, a focus included, while heartbeats come
+    // (the services' run state is still polled, every 3 s).
+    for (let i = 0; i < 24; i++) {
+      await advance(5_000)
+      es().emit('heartbeat', { interval_ms: 5_000, server_ms: Date.now(), version: '9.9.9' })
+    }
+    fireEvent.focus(window)
+    await advance(0)
+    expect(polled()).toBe(0)
     expect(fetchMock.mock.calls.length).toBeGreaterThan(asked)
+    // The stream fails: REST asks for both at once, once.
+    es().fail()
+    await advance(0)
+    expect(polled()).toBe(2)
+    es().fail()
+    await advance(0)
+    expect(polled()).toBe(2)
+  })
+
+  /** The link as the Live pill reads it. */
+  let link: Link | undefined
+  function LinkProbe() {
+    link = useLink()
+    return null
+  }
+
+  it('reopens the stream with the whole history for the Activity page, once (#234)', async () => {
+    render(
+      <>
+        <App />
+        <LinkProbe />
+      </>,
+    )
+    expect(es().url).toBe(STREAM_URL)
+    es().emit('open')
+    es().emit('snapshot', { status: SNAPSHOT })
+    const since = link?.since
+    const live = screen.getByTestId('sb-live').textContent
+    await advance(10)
+    act(() => navigate('/activity'))
+    expect(FakeEventSource.all).toHaveLength(2)
+    expect(FakeEventSource.all[0]?.closed).toBe(true)
+    expect(es().url).toBe(HISTORY_STREAM_URL)
+    // Not a reconnect: the page stays live meanwhile and counts none.
+    expect(screen.getByTestId('sb-live').textContent).toBe(live)
+    es().emit('open')
+    expect(link).toMatchObject({ since, reconnects: 0 })
+    es().emit('snapshot', { status: SNAPSHOT, history: { calls: [CALL] } })
+    expect(feedSource.get().history).toEqual([CALL])
+    act(() => navigate('/'))
+    act(() => navigate('/activity'))
+    expect(FakeEventSource.all).toHaveLength(2)
+    // A reconnect later keeps the topics.
+    es().fail()
+    await advance(1_000)
+    expect(FakeEventSource.all).toHaveLength(3)
+    expect(es().url).toBe(HISTORY_STREAM_URL)
+  })
+
+  it('asks for the whole history at once on a page opened on Activity (#234)', () => {
+    window.history.replaceState(null, '', '/activity?view=stations')
+    render(<App />)
+    expect(FakeEventSource.all).toHaveLength(1)
+    expect(es().url).toBe(HISTORY_STREAM_URL)
+  })
+
+  it('asks for the history while still connecting, as the first open', () => {
+    render(
+      <>
+        <App />
+        <LinkProbe />
+      </>,
+    )
+    act(() => navigate('/activity'))
+    expect(FakeEventSource.all).toHaveLength(2)
+    es().emit('open')
+    expect(link?.since).toBeDefined()
+    expect(link?.reconnects).toBe(0)
+    // A real reconnect after that still counts.
+    es().fail()
+    es().emit('open')
+    expect(link?.reconnects).toBe(1)
   })
 
   it('refreshes the run state when an apply finishes', async () => {

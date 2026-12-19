@@ -8,9 +8,9 @@
 // it reads change (`useFeedSlice`), not on every frame.
 import { recheckSession } from './auth/session.ts'
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
-import { CONFIG_STATUS_KEY, fetchHealth, HEALTH_KEY, SERVICES_KEY } from './queries.ts'
+import { CONFIG_STATUS_KEY, fetchHealth, HEALTH_KEY, SERVICES_KEY, setStreamUp } from './queries.ts'
 import { invalidate, setQueryData } from './query.ts'
-import { STREAM_URL, type Feed, type FeedOf, type Heartbeat, type Snapshot } from './feed.ts'
+import { HISTORY_STREAM_URL, STREAM_URL, type Feed, type FeedOf, type Heartbeat, type Snapshot } from './feed.ts'
 import { shareSnapshot } from './share.ts'
 import { createStore, useStore } from './store.ts'
 import { openStatusStream, retryDelay, type StreamControl } from './stream.ts'
@@ -18,6 +18,8 @@ import { openStatusStream, retryDelay, type StreamControl } from './stream.ts'
 /** How long contact must be lost before the banner shows, so a blip on the
  * Wi-Fi doesn't flash it. */
 export const GRACE_MS = 2_000
+/** The page that shows the whole history (routes.ts). */
+const ACTIVITY_PATH = '/activity'
 
 /** The server's heartbeat interval until its first heartbeat says (#187). */
 export const DEFAULT_INTERVAL_MS = 5_000
@@ -79,6 +81,11 @@ let staleTimer: ReturnType<typeof setTimeout> | undefined
 let offlineTimer: ReturnType<typeof setTimeout> | undefined
 let probing = false
 let probeAttempt = 0
+/** Someone wants the whole history in the snapshot (the Activity page,
+ * #234); the dashboard alone doesn't. */
+let fullHistory = false
+/** The next `open` is a planned reopen, not a reconnect. */
+let reopening = false
 /** The feed failed and has not opened since. A reconnect attempt
  * (`connecting`) does not clear it: only `open` or a frame does. */
 let feedDown = false
@@ -170,11 +177,25 @@ function probe() {
   })
 }
 
+/** The stream is up, or still opening for the first time: it sends health
+ * and config status, so REST needn't ask (#234). */
+const streamUp = () => stream !== undefined && !feedDown
+
+/** The stream failed: the REST fallback fetches health and config status
+ * again for whoever shows them. */
+function streamDown() {
+  invalidate(HEALTH_KEY)
+  invalidate(CONFIG_STATUS_KEY)
+}
+
 function start() {
   // A late reply from before the last stop may have left this false.
   reportContact(true)
   stopContact = subscribeContact(update)
-  stream = openStatusStream(STREAM_URL, {
+  // A page opened on the Activity page asks for the history at once.
+  fullHistory ||= window.location.pathname.startsWith(ACTIVITY_PATH)
+  setStreamUp(streamUp)
+  stream = openStatusStream(() => (fullHistory ? HISTORY_STREAM_URL : STREAM_URL), {
     snapshot: (snapshot) => {
       feedDown = false
       reportContact(true)
@@ -212,7 +233,9 @@ function start() {
     unreadable: () => set({ feed: { ...store.get().feed, unreadable: true } }),
     state: (s) => {
       if (s === 'error') {
+        const wasDown = feedDown
         feedDown = true
+        if (!wasDown) streamDown()
         // EventSource hides the status: a 401 (session ended, #10) looks
         // like any other failure, so ask the session endpoint.
         void recheckSession()
@@ -222,9 +245,11 @@ function start() {
         reportContact(true)
         const link = store.get().link
         setLink({
-          since: Date.now(),
-          reconnects: link.since === undefined ? link.reconnects : link.reconnects + 1,
+          since: reopening ? link.since : Date.now(),
+          reconnects:
+            link.since === undefined || reopening ? link.reconnects : link.reconnects + 1,
         })
+        reopening = false
         armWatchdog()
       }
       set({ feed: { ...store.get().feed, stream: s } })
@@ -245,8 +270,21 @@ function stop() {
   probing = false
   probeAttempt = 0
   feedDown = false
+  fullHistory = reopening = false
+  setStreamUp(() => false)
   // Nobody is subscribed now, so nobody needs telling.
   store.set(INITIAL)
+}
+
+/** The Activity page needs the whole last hour of calls: reopen the stream
+ * with the `history` topic, once (#234). The page goes on showing what it
+ * has meanwhile; the fresh snapshot brings the rest. */
+export function wantFullHistory(): void {
+  if (fullHistory) return
+  fullHistory = true
+  if (stream === undefined) return
+  reopening = store.get().feed.stream === 'open'
+  stream.reopen()
 }
 
 /** Try to reach the hotspot now instead of waiting for the next retry. */
