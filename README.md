@@ -288,7 +288,8 @@ self_signed = true
 
 FerroSpot makes a certificate for `localhost`, the hotspot's hostname,
 `<hostname>.local`, its addresses and `extra_names`, and keeps it in
-`/data/tls/self-signed/`. Browsers warn the first time; check that the
+`/data/tls/self-signed/`. Browsers warn the first time (and again after each
+new certificate); check that the
 fingerprint they show matches the one in `GET /api/v1/https` or the log, then
 accept it. When the hostname or an address changes, or 30 days before it
 expires, FerroSpot makes a new certificate **with the same key**, so the

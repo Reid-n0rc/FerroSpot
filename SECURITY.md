@@ -52,7 +52,7 @@ address and per account.
 - TLS keys: with own certificate files (`[web.tls]`) the private key stays
   the user's file, mounted into the container (read-only is enough).
   FerroSpot keeps it in memory only, and never copies it, logs it, returns it
-  from the API or puts it in an export; it holds no TLS key of its own. The
+  from the API or puts it in an export. The
   key's path is write-only in the API like other secret-looking settings.
 - The self-signed key (`[web.tls] self_signed`) is FerroSpot's own: it lives
   in `/data/tls/self-signed/key.pem` (folder 0700, file 0600), is never

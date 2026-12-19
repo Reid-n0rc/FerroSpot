@@ -9,7 +9,8 @@
 //! same**: an existing `key.pem` is reused and only the certificate is
 //! re-issued. Its SPKI hash (the pin, [`super::cert::CertInfo::spki_sha256`])
 //! therefore survives renewals, new names and restarts, so pins
-//! (decision 33's hub links) and browser exceptions keep working. Only a
+//! (decision 33's hub links) keep working. Browsers remember an accepted
+//! certificate, not a key, so they warn again after each re-issue. Only a
 //! missing or unreadable key makes a new one.
 //!
 //! Names: `localhost`, the hostname, `<hostname>.local`, `127.0.0.1`, `::1`,
@@ -67,7 +68,13 @@ pub fn refresh(
     let folder = dir.join("self-signed");
     let cert_path = folder.join("cert.pem");
     let key_path = folder.join("key.pem");
-    let stored_key = std::fs::read_to_string(&key_path).ok();
+    // A key that exists but can't be read (not UTF-8, no permission) is
+    // replaced with the warning in `make`, like one that doesn't parse.
+    let stored_key = match std::fs::read_to_string(&key_path) {
+        Ok(pem) => Some(pem),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => Some(String::new()),
+    };
     if let Some(key_pem) = &stored_key
         && let Ok(c) = std::fs::read(&cert_path)
         && let Ok(loaded) = cert::from_pem(&c, key_pem.as_bytes())
@@ -191,9 +198,13 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-/// Keep the key at 0600 in case something loosened it.
+/// Keep the key at 0600 and its folder at 0700 in case something loosened
+/// them.
 fn tighten(key_path: &Path) {
     let _ = std::fs::set_permissions(key_path, std::fs::Permissions::from_mode(0o600));
+    if let Some(folder) = key_path.parent() {
+        let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700));
+    }
 }
 
 fn next_check(info: &CertInfo, now: i64) -> Duration {
@@ -283,9 +294,13 @@ fn addresses(proc_root: &Path) -> BTreeSet<IpAddr> {
     if let Ok(v6) = std::fs::read_to_string(proc_root.join("net/if_inet6")) {
         for line in v6.lines() {
             let f: Vec<&str> = line.split_whitespace().collect();
-            // address, ifindex, prefix length, scope (00 = global), flags, name
+            // address, ifindex, prefix length, scope (00 = global), flags, name.
+            // Temporary (privacy) addresses (IFA_F_TEMPORARY, 0x01) are left
+            // out: they rotate about daily and would re-issue the certificate
+            // each time, so browsers would warn again.
             if f.len() >= 6
                 && f[3] == "00"
+                && u8::from_str_radix(f[4], 16).is_ok_and(|flags| flags & 0x01 == 0)
                 && f[5] != "lo"
                 && let Some(ip) = parse_hex_v6(f[0])
             {
@@ -332,6 +347,7 @@ Local:
     const IF_INET6: &str = "\
 00000000000000000000000000000001 01 80 10 80       lo
 20010db8000000000000000000000050 02 40 00 00     eth0
+20010db80000000000000000000000aa 02 40 00 01     eth0
 fe800000000000000000000000000050 02 40 20 80     eth0
 zz 02 40 00 00     eth0
 ";
@@ -535,6 +551,21 @@ zz 02 40 00 00     eth0
         // The new key is stored and used from then on.
         let gen_c = refresh(&cfg, &tls, &proc_root, None, t).cert.unwrap();
         assert_eq!(gen_c.info.fingerprint_sha256, gen_b.info.fingerprint_sha256);
+        // A key file that can't be read at all (here: not UTF-8) is replaced
+        // with the same warning, never silently.
+        std::fs::write(tls.join("self-signed/key.pem"), [0xff, 0xfe, 0x00]).unwrap();
+        let folder = tls.join("self-signed");
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::app::security_tests::capture_logs();
+        let gen_d = refresh(&cfg, &tls, &proc_root, None, t).cert.unwrap();
+        assert_ne!(gen_d.info.spki_sha256, gen_c.info.spki_sha256);
+        // A loosened folder is tightened again.
+        assert_eq!(mode(&folder), 0o700);
+        let logged = crate::app::security_tests::take_logs();
+        assert!(
+            logged.contains("stored self-signed key can't be read"),
+            "{logged}"
+        );
         let _ = std::fs::remove_dir_all(tmp);
     }
 

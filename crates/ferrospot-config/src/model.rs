@@ -699,7 +699,8 @@ pub struct Https {
     /// you accept it once) when no certificate files are set. Its key is
     /// kept in `/data/tls/self-signed/` and stays the same when the
     /// certificate is made again (new names or addresses, renewal), so
-    /// pins and browser exceptions keep working. Off by default.
+    /// key pins keep working; browsers warn again after each new
+    /// certificate. Off by default.
     #[serde(default)]
     pub self_signed: bool,
     /// HTTPS port (1 to 65535, default 8443). A non-root process can't use
