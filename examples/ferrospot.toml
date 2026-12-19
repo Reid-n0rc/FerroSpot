@@ -103,6 +103,7 @@ enabled = true
 # [web.tls]
 # cert_file = "/certs/fullchain.pem"   # certificate with its chain
 # key_file = "/certs/key.pem"          # the private key; never copied or shown
+# self_signed = false           # true: no files? FerroSpot makes its own (files win)
 # port = 8443
 # redirect_http = false         # true: plain HTTP redirects to HTTPS
 # extra_names = []              # Host names to accept besides the certificate's

@@ -31,13 +31,14 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 # Names, validity and issuer of the user's HTTPS certificate (#100).
 x509-parser = { version = "0.18.1", default-features = false }
+# The self-signed certificate (#102 part B). Same crate the tests already used.
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
 ferrospot-sim = { version = "0.1.0", path = "../ferrospot-sim" }
-rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
 tower = { version = "0.5.3", features = ["util"] }
 
 # Sends SIGTERM/SIGINT to the server in tests/process_shutdown.rs.

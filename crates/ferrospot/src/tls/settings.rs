@@ -5,9 +5,10 @@ use ferrospot_config::ValidationError;
 use ferrospot_config::model::Https;
 
 /// Environment variables that override `[web.tls]`, in the order shown.
-pub const ENV_KEYS: [&str; 4] = [
+pub const ENV_KEYS: [&str; 5] = [
     "FSP_TLS_CERT_FILE",
     "FSP_TLS_KEY_FILE",
+    "FSP_TLS_SELF_SIGNED",
     "FSP_TLS_PORT",
     "FSP_TLS_REDIRECT_HTTP",
 ];
@@ -66,6 +67,7 @@ pub fn effective(config: Option<&Https>, env: &Env) -> Effective {
                 Some(())
             }
             "FSP_TLS_PORT" => value.parse::<u16>().ok().map(|p| https.port = p),
+            "FSP_TLS_SELF_SIGNED" => parse_bool(value).map(|b| https.self_signed = b),
             _ => parse_bool(value).map(|b| https.redirect_http = b),
         };
         if ok.is_some() {
@@ -133,6 +135,7 @@ mod tests {
             &env(&[
                 ("FSP_TLS_CERT_FILE", " /certs/fullchain.pem "),
                 ("FSP_TLS_KEY_FILE", "/certs/key.pem"),
+                ("FSP_TLS_SELF_SIGNED", "on"),
                 ("FSP_TLS_PORT", "9443"),
                 ("FSP_TLS_REDIRECT_HTTP", "yes"),
             ]),
@@ -142,6 +145,7 @@ mod tests {
         assert!(e.https.enabled());
         assert_eq!(e.https.port, 9443);
         assert!(e.https.redirect_http);
+        assert!(e.https.self_signed);
         assert_eq!(e.https.cert_file.as_deref(), Some("/certs/fullchain.pem"));
         assert_eq!(e.https.key_file.as_deref(), Some("/certs/key.pem"));
     }
@@ -157,13 +161,22 @@ mod tests {
         let e = effective(
             None,
             &env(&[
+                ("FSP_TLS_SELF_SIGNED", "maybe"),
                 ("FSP_TLS_PORT", "70000"),
                 ("FSP_TLS_REDIRECT_HTTP", "sometimes"),
             ]),
         );
         let paths: Vec<_> = e.errors.iter().map(|e| e.path.as_str()).collect();
-        assert_eq!(paths, ["FSP_TLS_PORT", "FSP_TLS_REDIRECT_HTTP"]);
-        assert_eq!(e.errors[1].message, "must be true or false");
+        assert_eq!(
+            paths,
+            [
+                "FSP_TLS_SELF_SIGNED",
+                "FSP_TLS_PORT",
+                "FSP_TLS_REDIRECT_HTTP"
+            ]
+        );
+        assert_eq!(e.errors[0].message, "must be true or false");
+        assert_eq!(e.errors[2].message, "must be true or false");
         // Validation of the result runs too.
         let e = effective(None, &env(&[("FSP_TLS_CERT_FILE", "/certs/c.pem")]));
         assert_eq!(e.errors[0].path, "web.tls.key_file");

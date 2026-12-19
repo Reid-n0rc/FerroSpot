@@ -77,6 +77,8 @@ services:
       # or use a reverse proxy that terminates TLS.
       # FSP_TLS_CERT_FILE: /certs/fullchain.pem
       # FSP_TLS_KEY_FILE: /certs/key.pem
+      # Or, without certificate files, a self-signed certificate:
+      # FSP_TLS_SELF_SIGNED: "true"
       # FSP_ALLOW_UNAUTHENTICATED_NETWORK: "1"
       # WARNING: FSP_ALLOWED_HOSTS is ONLY a DNS-rebinding check (Host header
       # validation), NOT access control (that is the login). Behind a reverse

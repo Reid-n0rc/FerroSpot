@@ -1153,6 +1153,27 @@ mod tests {
     }
 
     #[test]
+    fn self_signed_turns_https_on_and_own_files_win() {
+        let mut h = Https {
+            self_signed: true,
+            ..Https::default()
+        };
+        assert!(h.enabled());
+        assert!(!h.own_files());
+        assert_eq!(validate_https(&h), []);
+        h.cert_file = Some("/certs/fullchain.pem".into());
+        h.key_file = Some("/certs/key.pem".into());
+        assert!(h.enabled());
+        assert!(h.own_files());
+        assert_eq!(validate_https(&h), []);
+        // Loaded from TOML, off when left out.
+        let on: crate::model::Web = toml::from_str("[tls]\nself_signed = true\n").unwrap();
+        assert!(on.tls.self_signed);
+        let off: crate::model::Web = toml::from_str("[tls]\nport = 9443\n").unwrap();
+        assert!(!off.tls.self_signed);
+    }
+
+    #[test]
     fn tls_paths_are_absolute_and_plain() {
         for ok in ["/config/tls/cert.pem", "/certs/a/b.pem", "/x"] {
             assert!(is_tls_path(ok), "{ok}");

@@ -675,11 +675,13 @@ pub struct Web {
 
 /// Optional HTTPS for the web UI and API (`[web.tls]`, decision 24), with
 /// your own certificate and key files, for example renewed by acme.sh,
-/// certbot, lego or a reverse proxy. Off until both files are set; plain
+/// certbot, lego or a reverse proxy, or with a self-signed certificate
+/// FerroSpot makes for itself. Off until both files are set or
+/// `self_signed` is on; own files win when both are configured. Plain
 /// HTTP keeps working when it is on. HTTPS listens on the same address as
 /// `FSP_LISTEN`, so it is reachable from the network only when HTTP is.
-/// `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_PORT` and
-/// `FSP_TLS_REDIRECT_HTTP` override these settings.
+/// `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_SELF_SIGNED`,
+/// `FSP_TLS_PORT` and `FSP_TLS_REDIRECT_HTTP` override these settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Https {
@@ -693,6 +695,14 @@ pub struct Https {
     #[serde(default)]
     #[schemars(extend("writeOnly" = true))]
     pub key_file: Option<String>,
+    /// Serve a certificate FerroSpot makes for itself (browsers warn until
+    /// you accept it once) when no certificate files are set. Its key is
+    /// kept in `/data/tls/self-signed/` and stays the same when the
+    /// certificate is made again (new names or addresses, renewal), so
+    /// key pins keep working; browsers warn again after each new
+    /// certificate. Off by default.
+    #[serde(default)]
+    pub self_signed: bool,
     /// HTTPS port (1 to 65535, default 8443). A non-root process can't use
     /// 443 without a change on the host.
     #[serde(default = "default_https_port")]
@@ -710,9 +720,15 @@ pub struct Https {
 }
 
 impl Https {
-    /// HTTPS is on: both files are set.
+    /// HTTPS is on: both files are set, or the self-signed certificate is.
     #[must_use]
     pub const fn enabled(&self) -> bool {
+        self.own_files() || self.self_signed
+    }
+
+    /// Both certificate files are set; they win over `self_signed`.
+    #[must_use]
+    pub const fn own_files(&self) -> bool {
         self.cert_file.is_some() && self.key_file.is_some()
     }
 }
@@ -722,6 +738,7 @@ impl Default for Https {
         Self {
             cert_file: None,
             key_file: None,
+            self_signed: false,
             port: default_https_port(),
             redirect_http: false,
             extra_names: Vec::new(),
