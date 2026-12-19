@@ -139,7 +139,8 @@ what happened and what to do next, has *Try now*, goes away by itself and
 announces "Back in contact". While it shows, the live dashboard cards (Now,
 Activity, Radio, Networks, Services) keep their last values, get a dashed
 border and a *Not live: last known values* chip in place of their own, and a
-call that was on air shows *Was on air* with its timer stopped.
+call that was on air shows *Was on air* with its timer stopped. Modes is a
+live card too and is marked the same way.
 
 **Alerts, in order of precedence.** Only one thing shouts at a time:
 
@@ -170,12 +171,33 @@ Default order:
    minutes as thin slots, coloured by mode,
    empty when quiet (the Uptime Kuma idea). Tapping a call opens its detail
    sheet. "Show all" goes to Activity.
-3. **Radio:** Modem and Mode rows, and RSSI and BER sparklines on desktop.
-4. **Networks:** DMR (*Logged in* with the network's name, *Login failed* or *Not logged in* with the network, the reason and what to do; *Gateway reporting* until DMRGateway names a network, #193)
-   and the YSF reflector; the reflector quick switch is shown disabled (*Soon*)
-   until the link API lands.
-5. **Services:** a compact list with status pills; drill down to System.
-6. **System health:** one "All OK" line when healthy, expanded when not (as now).
+3. **Radio** (#38): Modem, **TRX** (*Listening*; *RX* green or *TX* red,
+   the ham convention, while a call is on; *Off air* without a modem or in
+   MMDVM-Host's error state; *Lockout*) and Mode rows, then the facts: RX and
+   TX frequency, duplex (with the TX split) or simplex, the modem board and
+   its port (UART, baud), firmware, TCXO and, while DMR is on, the DMR ID
+   (with each network's ESSID), colour code, timeslots (*TS1 + TS2* duplex,
+   *TS2* simplex) and the masters. The modem board and the TCXO come from the
+   firmware description; what it doesn't say reads *Not reported*. RSSI and
+   BER sparklines and the facts' details (CPU, protocol, the full firmware
+   text) on desktop only.
+4. **Modes** (#38): one chip per mode with its hue and label: *Enabled*
+   (*In use* while MMDVM-Host is in it, desktop), *Disabled*, *Paused*
+   (runtime pause, #41) or *Fault*, with the reason and what to do on its
+   own line. A header chip counts the faults.
+5. **Networks** (#38): one row per DMR network, the configured ones in
+   routing order (then any other DMRGateway reports): *Logged in*, *Linked*
+   (an XLX module), *Auth failed* (wrong password) or *Login failed* with
+   the reason and what to do, *Not logged in*, *Logging in* while
+   DMRGateway restarts, *Off* for a network turned off, *Waiting* until it
+   reports (#193); and the YSF reflector: *Linked to* the reflector once it
+   answers, *Linking to* it until then (upstream's `linking` means asked
+   for), *Relinking*, *Idle* when unlinked (with why), *Link failed*. A mode
+   that is off has no rows. The reflector quick switch is shown disabled
+   (*Soon*) until the link API lands.
+6. **Services:** a compact list with status pills; drill down to System.
+7. **System health:** one "All OK" line when healthy, expanded and moved
+   first when degraded; it folds again by itself once healthy.
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -185,7 +207,8 @@ reachable from their section page; nothing is lost on desktop.
 |---|---|---|---|
 | Now | compact (with the combined health line) | full | full |
 | Activity | compact (about 6 calls and the heartbeat bar) | compact | full |
-| Radio | compact (no sparklines) | compact | full |
+| Radio | compact (no sparklines or fact details; a page of its own) | compact | full |
+| Modes | compact (no *In use*; shares a page with Networks) | compact | full |
 | Networks | compact (no reflector switch) | compact | full |
 | Services | left out (System) | compact | full |
 | System health | left out (the status bar's health pill) | full | full |
@@ -258,8 +281,9 @@ vertical scroll.
    each fitting the viewport between the status bar and the bottom tab bar
    with no vertical scrolling. Default pages: (1) Now: the live caller and a
    combined health line; (2) Activity: the last ~6 calls and the heartbeat
-   bar, "Show all" goes to Activity; (3) Radio & Networks: modem, mode, link
-   state and reflector. CSS `scroll-snap-type: x mandatory`, no carousel
+   bar, "Show all" goes to Activity; (3) Radio: modem, TRX, mode and the
+   radio's facts; (4) Modes & Networks: the mode chips, the network logins
+   and the reflector. CSS `scroll-snap-type: x mandatory`, no carousel
    library.
    - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
      `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next
@@ -327,8 +351,8 @@ Copy for the current and planned tiles:
 | Now | 2 | "Nobody heard yet. The live caller shows here." |
 | Activity | 4 | "No radio activity yet."; with a filter on, "No RF calls in the recent list." or "No network calls in the recent list." |
 | Radio | none | n/a (always has rows; unknown rows are `pending`) |
-| Modes (#38) *(planned)* | 1 | "No modes are on. Turn one on in Settings → Modes." |
-| Networks | none | n/a (always has the DMR and YSF rows) |
+| Modes | 1 | "No modes are on. Turn one on in Settings → Modes."; before any snapshot, if the feed fails, "The modes show here once the live feed reconnects." |
+| Networks | none | "No networks: DMR and YSF are off. Turn a mode on in Settings → Modes." (a row per network while a mode is on) |
 | Services | none | n/a (the known services are always listed) |
 | System health | none | n/a (always has rows) |
 

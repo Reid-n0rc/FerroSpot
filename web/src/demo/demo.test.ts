@@ -57,6 +57,21 @@ describe('demo scenario', () => {
     const states = Array.from({ length: PERIOD_S }, (_, s) => snapshotAt(at(s)).ysf_link)
     expect(states).toContain(undefined)
     expect(states).toContain(YSF_REFLECTOR)
+    const links = Array.from({ length: PERIOD_S }, (_, s) => snapshotAt(at(s)).ysf_gateway)
+    expect(links).toContainEqual(expect.objectContaining({ action: 'unlinked', reason: 'timer' }))
+    expect(links).toContainEqual(expect.objectContaining({ action: 'linking', reason: 'established', reflector: YSF_REFLECTOR }))
+    // The link's age: since the loop began, or since it came back.
+    expect(snapshotAt(at(10)).ysf_gateway?.since).toBe(new Date(at(0)).toISOString())
+    expect(snapshotAt(at(PERIOD_S - 5)).ysf_gateway?.since).not.toBe(new Date(at(0)).toISOString())
+  })
+
+  it('has the Radio card facts and faults the modes while the modem is gone (#38)', () => {
+    const s = snapshotAt(at(10))
+    expect(s.radio?.duplex).toBe(true)
+    expect(s.modem?.firmware).toMatch(/14\.7456MHz/)
+    expect(s.station?.dmr?.networks[0]?.name).toBe(DMR_NETWORK)
+    expect(s.modes?.DMR).toEqual({ enabled: true, supported: true })
+    expect(snapshotAt(at(MODEM_DROPOUT.from + 1)).modes?.DMR?.fault).toBe('modem_closed')
   })
 
   it('reports every service as recently seen', () => {

@@ -52,7 +52,7 @@ const broken = {
 
 describe('cards per device class', () => {
   it('curates: phones leave out Services and System health, desktop shows everything in full', () => {
-    expect(cardsFor('phone')).toEqual(['now', 'activity', 'radio', 'networks'])
+    expect(cardsFor('phone')).toEqual(['now', 'activity', 'radio', 'modes', 'networks'])
     expect(cardsFor('tablet')).toEqual([...CARD_IDS])
     expect(cardsFor('desktop')).toEqual([...CARD_IDS])
     expect(CARD_IDS.every((id) => variantOf(id, 'desktop') === 'full')).toBe(true)
@@ -79,7 +79,7 @@ describe('desktop layout persistence', () => {
 
   it('validates what it reads: unknown ids dropped, duplicates removed, new cards appended', () => {
     const l = parseLayout(JSON.stringify({ order: ['radio', 'bogus', 'radio', 7, 'now'], hidden: ['x', 'services', 'services'] }))
-    expect(l.order).toEqual(['radio', 'now', 'activity', 'networks', 'services', 'health'])
+    expect(l.order).toEqual(['radio', 'now', 'activity', 'modes', 'networks', 'services', 'health'])
     expect(l.hidden).toEqual(['services'])
   })
 
@@ -98,29 +98,30 @@ describe('desktop layout persistence', () => {
     expect(moveTo(['now', 'activity', 'radio'], 'now', -3)).toEqual(['now', 'activity', 'radio'])
     const l = { order: [...CARD_IDS], hidden: ['activity' as const] }
     // Skips the hidden Activity card.
-    expect(moveBy(l, 'now', 1)).toEqual(['activity', 'radio', 'now', 'networks', 'services', 'health'])
+    expect(moveBy(l, 'now', 1)).toEqual(['activity', 'radio', 'now', 'modes', 'networks', 'services', 'health'])
     expect(moveBy(l, 'now', -1)).toEqual([...CARD_IDS])
     expect(moveBy(l, 'health', 1)).toEqual([...CARD_IDS])
   })
 })
 
 describe('page fit (phone and tablet)', () => {
-  it('fills phone pages by size: Now and Activity alone, Radio with Networks', () => {
-    expect(defaultPaged('phone').pages).toEqual([['now'], ['activity'], ['radio', 'networks']])
-    expect(pageLabel(['radio', 'networks'])).toBe('Radio & Networks')
+  it('fills phone pages by size: Now, Activity and Radio alone, Modes with Networks', () => {
+    expect(defaultPaged('phone').pages).toEqual([['now'], ['activity'], ['radio'], ['modes', 'networks']])
+    expect(pageLabel(['modes', 'networks'])).toBe('Modes & Networks')
   })
 
   it('puts two cards on a tablet page (two columns)', () => {
     expect(defaultPaged('tablet').pages).toEqual([
       ['now', 'activity'],
-      ['radio', 'networks'],
-      ['services', 'health'],
+      ['radio', 'modes'],
+      ['networks', 'services'],
+      ['health'],
     ])
   })
 
   it('pushes overflow to the next page, and drops empty pages', () => {
-    expect(fitPages([['radio', 'now', 'networks'], [], ['activity']], 'phone')).toEqual([
-      ['radio'],
+    expect(fitPages([['modes', 'now', 'networks'], [], ['activity']], 'phone')).toEqual([
+      ['modes'],
       ['now'],
       ['networks'],
       ['activity'],
@@ -133,7 +134,7 @@ describe('page fit (phone and tablet)', () => {
   })
 
   it('never exceeds a page and keeps the order, for every arrangement', () => {
-    const size = { now: 2, activity: 2, radio: 1, networks: 1, services: 2, health: 2 } as const
+    const size = { now: 2, activity: 2, radio: 2, modes: 1, networks: 1, services: 2, health: 2 } as const
     const perms = (xs: (keyof typeof size)[]): (keyof typeof size)[][] =>
       xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r]))
     for (const order of perms(cardsFor('phone'))) {
@@ -149,7 +150,7 @@ describe('page fit (phone and tablet)', () => {
 describe('paged layout persistence and editing', () => {
   it('keeps phone and tablet layouts apart from each other and from desktop', () => {
     const s = memory()
-    const phone = hidePaged(defaultPaged('phone'), 'radio', 'phone')
+    const phone = hidePaged(defaultPaged('phone'), 'modes', 'phone')
     savePaged(s, 'phone', phone)
     expect(loadPaged(s, 'phone')).toEqual(phone)
     expect(loadPaged(s, 'tablet')).toEqual(defaultPaged('tablet'))
@@ -164,7 +165,7 @@ describe('paged layout persistence and editing', () => {
       hidden: ['health', 'activity'],
     })
     expect(parsePaged(raw, 'phone')).toEqual({
-      pages: [['networks'], ['now'], ['radio']],
+      pages: [['networks'], ['now'], ['radio'], ['modes']],
       hidden: ['activity'],
     })
     for (const bad of [null, '{', 'null', '[]']) {
@@ -176,38 +177,41 @@ describe('paged layout persistence and editing', () => {
   })
 
   it('reorders within a page', () => {
-    const l: PagedLayout = { pages: [['radio', 'networks']], hidden: [] }
-    expect(moveInPage(l, 'networks', -1).pages).toEqual([['networks', 'radio']])
-    expect(moveInPage(l, 'radio', -1).pages).toEqual([['radio', 'networks']])
+    const l: PagedLayout = { pages: [['modes', 'networks']], hidden: [] }
+    expect(moveInPage(l, 'networks', -1).pages).toEqual([['networks', 'modes']])
+    expect(moveInPage(l, 'modes', -1).pages).toEqual([['modes', 'networks']])
     expect(moveInPage(l, 'now', 1)).toBe(l)
   })
 
   it('moves cards between pages, refitting', () => {
-    const l = defaultPaged('phone') // [now] [activity] [radio, networks]
-    expect(moveToPage(l, 'radio', -1, 'phone').pages).toEqual([['now'], ['radio'], ['activity'], ['networks']])
-    expect(moveToPage(l, 'now', 1, 'phone').pages).toEqual([['activity'], ['now'], ['radio', 'networks']])
-    expect(moveToPage(l, 'networks', 1, 'phone').pages).toEqual([['now'], ['activity'], ['radio'], ['networks']])
+    const l = defaultPaged('phone') // [now] [activity] [radio] [modes, networks]
+    // Back onto Radio's page: Radio, which no longer fits, moves on instead.
+    expect(moveToPage(l, 'modes', -1, 'phone').pages).toEqual([['now'], ['activity'], ['modes'], ['radio'], ['networks']])
+    expect(moveToPage(l, 'now', 1, 'phone').pages).toEqual([['activity'], ['now'], ['radio'], ['modes', 'networks']])
+    expect(moveToPage(l, 'networks', 1, 'phone').pages).toEqual([['now'], ['activity'], ['radio'], ['modes'], ['networks']])
     expect(moveToPage(l, 'now', -1, 'phone')).toBe(l)
     expect(moveToPage(l, 'services', 1, 'phone')).toBe(l)
     const t = defaultPaged('tablet')
     expect(moveToPage(t, 'now', 1, 'tablet').pages).toEqual([
       ['activity'],
       ['now', 'radio'],
-      ['networks', 'services'],
-      ['health'],
+      ['modes', 'networks'],
+      ['services', 'health'],
     ])
     expect(moveToPage(t, 'radio', -1, 'tablet').pages).toEqual([
       ['now', 'radio'],
-      ['activity', 'networks'],
-      ['services', 'health'],
+      ['activity', 'modes'],
+      ['networks', 'services'],
+      ['health'],
     ])
+
   })
 
   it('hides and shows cards', () => {
     const hidden = hidePaged(defaultPaged('phone'), 'activity', 'phone')
-    expect(hidden).toEqual({ pages: [['now'], ['radio', 'networks']], hidden: ['activity'] })
+    expect(hidden).toEqual({ pages: [['now'], ['radio'], ['modes', 'networks']], hidden: ['activity'] })
     expect(showPaged(hidden, 'activity', 'phone')).toEqual({
-      pages: [['now'], ['radio', 'networks'], ['activity']],
+      pages: [['now'], ['radio'], ['modes', 'networks'], ['activity']],
       hidden: [],
     })
   })

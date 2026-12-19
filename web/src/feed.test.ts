@@ -81,6 +81,7 @@ const SNAPSHOT_KEYS = [
   'ysf_gateway',
   'radio',
   'modes',
+  'station',
   'services',
   'last_heard',
 ] as const satisfies readonly (keyof Snapshot)[]

@@ -1,0 +1,324 @@
+// What the Modes, Networks and Radio cards show (#38), from the live
+// snapshot: pure functions, unit-tested (tiles.test.ts). The cards in
+// cards.tsx only lay these out.
+import { callsOf, type DmrMaster, type NetworkLink, type Snapshot, type YsfGatewayLink } from '../feed.ts'
+import { isActive } from '../format.ts'
+import { dmrNetworkStatus, NETWORK_REASONS, networkState, SEE_NETWORKS, type Status, type Tone } from '../status.ts'
+import { direction, modeKey, type Direction } from '../statusBar.ts'
+
+// --- Modes -------------------------------------------------------------------
+
+export type ModeChipState = 'enabled' | 'disabled' | 'paused' | 'fault'
+
+export interface ModeChip {
+  mode: string
+  /** Lower-case key for the mode's hue (`dmr`). */
+  key: string
+  state: ModeChipState
+  tone: Tone
+  /** The state in words: the chip never relies on colour. */
+  text: string
+  /** Why, for a fault; "In use" while MMDVM-Host is in this mode. */
+  detail?: string
+}
+
+/** Why an enabled mode can't work (`ModeState.fault`), with what to do. */
+const FAULTS: Record<string, string> = {
+  no_version: 'The modem does not answer. Check that it is seated and on the right port.',
+  protocol: 'The modem speaks a protocol MMDVM-Host does not know. Update the modem firmware.',
+  config: 'The modem refused its settings. Check Settings → Radio.',
+  freq: 'The modem refused the frequency. Check Settings → Radio.',
+  modem_closed: 'The modem is closed: nothing goes on the air.',
+  unsupported: 'The modem firmware does not support this mode.',
+  error: 'MMDVM-Host stopped in its error state. Check System → Services.',
+}
+
+/** Modes in the order hams list them; others after, by name. */
+const MODE_ORDER = ['D-Star', 'DMR', 'YSF', 'P25', 'NXDN', 'M17', 'POCSAG']
+
+const rank = (m: string) => {
+  const i = MODE_ORDER.indexOf(m)
+  return i < 0 ? MODE_ORDER.length : i
+}
+
+/** One chip per mode FerroSpot configures: enabled, disabled, paused or fault. */
+export function modeChips(s: Pick<Snapshot, 'modes' | 'mode'> | undefined): ModeChip[] {
+  const modes = Object.entries(s?.modes ?? {})
+  modes.sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+  return modes.map(([mode, m]) => {
+    const key = modeKey(mode)
+    if (m.enabled && m.fault) {
+      return { mode, key, state: 'fault', tone: 'error', text: 'Fault', detail: FAULTS[m.fault] ?? m.fault }
+    }
+    if (!m.enabled) return { mode, key, state: 'disabled', tone: 'pending', text: 'Disabled' }
+    if (m.paused) return { mode, key, state: 'paused', tone: 'warn', text: 'Paused' }
+    const inUse = s?.mode === mode
+    return { mode, key, state: 'enabled', tone: 'ok', text: 'Enabled', ...(inUse && { detail: 'In use' }) }
+  })
+}
+
+// --- Networks ----------------------------------------------------------------
+
+export interface NetworkRow {
+  /** Stable id for tests and keys: `dmr-<name>`, `dmr` or `ysf`. */
+  id: string
+  label: string
+  status: Status
+}
+
+/** A DMR network's row from its latest `link` report (#193). */
+export function dmrRowStatus(link: NetworkLink | undefined, gatewayUp: boolean): Status {
+  if (!link) {
+    return gatewayUp
+      ? { tone: 'pending', text: 'Waiting', detail: 'No login report yet' }
+      : { tone: 'pending', text: 'No report', detail: 'DMRGateway has not reported yet' }
+  }
+  const reason = (link.reason && NETWORK_REASONS[link.reason]) || SEE_NETWORKS
+  switch (networkState(link)) {
+    case 'logged_in':
+      return link.module
+        ? { tone: 'ok', text: 'Linked', detail: `XLX module ${link.module}` }
+        : { tone: 'ok', text: 'Logged in' }
+    case 'failed':
+      return link.reason === 'auth'
+        ? { tone: 'error', text: 'Auth failed', detail: reason }
+        : { tone: 'error', text: 'Login failed', detail: reason }
+    case 'unlinked':
+      // Logging in again after a restart is expected, not a fault.
+      return link.reason === 'starting'
+        ? { tone: 'pending', text: 'Logging in', detail: reason }
+        : { tone: 'warn', text: 'Not logged in', detail: reason }
+    default:
+      return { tone: 'pending', text: 'Unknown', detail: `DMRGateway reports “${link.action}”` }
+  }
+}
+
+const YSF_UNLINK_REASONS: Record<string, string> = {
+  timer: 'Unlinked after a time without traffic.',
+  user: 'Unlinked from a radio.',
+  remote: 'Unlinked by a remote command.',
+}
+
+/** The YSF reflector from `YSFGateway`'s latest `link` report. Upstream's
+ * `linking` means asked for, until the reflector answers (`established`). */
+export function ysfRowStatus(
+  link: YsfGatewayLink | undefined,
+  linked: string | undefined,
+  gatewayUp: boolean,
+): Status {
+  const to = (r?: string) => (r ? ` to ${r}` : '')
+  if (!link) {
+    if (linked) return { tone: 'ok', text: `Linked to ${linked}` }
+    return gatewayUp
+      ? { tone: 'pending', text: 'Idle', detail: 'Not linked to a reflector' }
+      : { tone: 'pending', text: 'No report', detail: 'YSFGateway has not reported yet' }
+  }
+  const protocol = link.protocol ? link.protocol.toUpperCase() : undefined
+  switch (link.action) {
+    case 'linking':
+      return link.reason === 'established'
+        ? { tone: 'ok', text: `Linked${to(link.reflector)}`, ...(protocol && { detail: `${protocol} reflector` }) }
+        : { tone: 'pending', text: `Linking${to(link.reflector)}`, detail: 'Waiting for the reflector to answer' }
+    case 'relinking':
+      return {
+        tone: 'warn',
+        text: `Relinking${to(link.reflector)}`,
+        detail: 'The reflector stopped answering; the gateway links again by itself.',
+      }
+    case 'unlinked':
+      return { tone: 'pending', text: 'Idle', detail: YSF_UNLINK_REASONS[link.reason ?? ''] ?? 'Not linked to a reflector' }
+    case 'failed':
+      return {
+        tone: 'error',
+        text: 'Link failed',
+        detail: `Could not link${to(link.reflector)}. Check the reflector in Settings → Networks.`,
+      }
+    default:
+      return { tone: 'pending', text: 'Unknown', detail: `YSFGateway reports “${link.action}”` }
+  }
+}
+
+export type NetworksSnapshot = Pick<Snapshot, 'dmr_networks' | 'ysf_gateway' | 'ysf_link' | 'station' | 'modes' | 'services'>
+
+/** One row per DMR network (configured ones in routing order, then any
+ * other the gateway reports) and one for the YSF reflector. A mode that is
+ * off has no rows; without the config's network list (no valid config, or an
+ * older server) and no report, DMR is one summary row. */
+export function networkRows(s: NetworksSnapshot | undefined): NetworkRow[] {
+  if (!s) {
+    return [
+      { id: 'dmr', label: 'DMR', status: { tone: 'pending', text: 'Waiting' } },
+      { id: 'ysf', label: 'YSF reflector', status: { tone: 'pending', text: 'Waiting' } },
+    ]
+  }
+  const reports = s.dmr_networks ?? {}
+  const configured = s.station?.dmr?.networks ?? []
+  const dmrUp = Boolean(s.services['dmr-gateway'])
+  const ysfUp = Boolean(s.services['ysf-gateway'])
+  // Without the config's modes (no valid config yet), both rows show.
+  const dmrOn = s.modes?.DMR?.enabled ?? true
+  const ysfOn = s.modes?.YSF?.enabled ?? true
+  const rows: NetworkRow[] = []
+  if (dmrOn) {
+    const names = [...configured.map((n) => n.name), ...Object.keys(reports)]
+    const unique = [...new Set(names)]
+    for (const name of unique) {
+      const net = configured.find((n) => n.name === name)
+      const status: Status =
+        net && !net.enabled
+          ? { tone: 'pending', text: 'Off', detail: 'Turned off in Settings → Networks' }
+          : dmrRowStatus(Object.hasOwn(reports, name) ? reports[name] : undefined, dmrUp)
+      rows.push({ id: `dmr-${name}`, label: name, status })
+    }
+    if (unique.length === 0) rows.push({ id: 'dmr', label: 'DMR', status: dmrNetworkStatus({ stream: 'open', snapshot: s }) })
+  }
+  if (ysfOn) rows.push({ id: 'ysf', label: 'YSF reflector', status: ysfRowStatus(s.ysf_gateway, s.ysf_link, ysfUp) })
+  return rows
+}
+
+// --- Radio -------------------------------------------------------------------
+
+/** What an MMDVM_HS-style firmware description says: `MMDVM_HS_Dual_Hat-v1.6.1
+ * 20231115_WPSD 14.7456MHz dual ADF7021 FW by …`. Unknown parts stay unset. */
+export interface Firmware {
+  board?: string
+  version?: string
+  tcxo?: string
+}
+
+export function parseFirmware(description: string | undefined): Firmware {
+  if (!description) return {}
+  const out: Firmware = {}
+  const head = /^([A-Za-z][\w]*?)[-_ ]v?(\d+(?:\.\d+)+)(?:\s+(\d{8}\S*))?/.exec(description)
+  if (head) {
+    out.board = head[1]
+    out.version = `v${head[2]}${head[3] ? ` (${head[3]})` : ''}`
+  }
+  const tcxo = /(\d{1,2}(?:\.\d+)?)\s?MHz/i.exec(description)
+  if (tcxo) out.tcxo = `${tcxo[1]} MHz`
+  return out
+}
+
+/** A frequency in MHz the way hams write it: `438.650000 MHz`. */
+export const mhz = (hz: number) => `${(hz / 1e6).toFixed(6)} MHz`
+
+/** TX minus RX, signed: `−5.000 MHz`. */
+export function offset(rxHz: number, txHz: number): string {
+  const d = (txHz - rxHz) / 1e6
+  return `${d < 0 ? '\u2212' : '+'}${Math.abs(d).toFixed(3)} MHz`
+}
+
+export interface Trx extends Status {
+  /** On air: receiving (RX) or transmitting (TX). */
+  dir?: Direction
+}
+
+/** Whether the hotspot is listening, receiving or transmitting. */
+export function trxState(s: Pick<Snapshot, 'modem_open' | 'mode' | 'last_heard'> | undefined, live: boolean): Trx {
+  if (!s) return { tone: 'pending', text: 'Waiting' }
+  if (s.modem_open === false) return { tone: 'error', text: 'Off air', detail: 'The modem is closed' }
+  const mode = s.mode?.toLowerCase()
+  if (mode === 'error') return { tone: 'error', text: 'Off air', detail: 'MMDVM-Host is in its error state' }
+  if (mode === 'lockout') return { tone: 'warn', text: 'Lockout', detail: 'MMDVM-Host locked the transmitter out' }
+  const call = live ? callsOf(s).find(isActive) : undefined
+  if (call) {
+    const dir = direction(call)
+    return { tone: 'ok', dir, text: dir, detail: dir === 'RX' ? `Receiving ${call.mode} from a radio` : `Sending ${call.mode} from the network` }
+  }
+  if (s.modem_open === undefined) return { tone: 'pending', text: 'Unknown' }
+  return { tone: 'ok', text: 'Listening' }
+}
+
+export interface Fact {
+  id: string
+  label: string
+  value: string
+  detail?: string
+  /** Monospace: IDs, ports, host names. */
+  mono?: boolean
+}
+
+export type RadioSnapshot = Pick<Snapshot, 'radio' | 'modem' | 'station'>
+
+const NOT_REPORTED = 'Not reported'
+
+/** The configured or reported modem port, with how it is reached. */
+function modemPort(s: RadioSnapshot): Fact {
+  const m = s.modem
+  if (m?.port) {
+    const how = [m.connection?.toUpperCase(), m.speed ? `${m.speed} baud` : undefined].filter(Boolean).join(', ')
+    return { id: 'port', label: 'Modem port', value: m.port, mono: true, ...(how && { detail: how }) }
+  }
+  if (s.station?.modem === 'null') return { id: 'port', label: 'Modem port', value: 'None', detail: 'No modem (test setup)' }
+  if (s.station?.modem_port) return { id: 'port', label: 'Modem port', value: s.station.modem_port, mono: true, detail: 'Configured' }
+  return { id: 'port', label: 'Modem port', value: NOT_REPORTED }
+}
+
+/** The DMR ID and, per network that logs in with another, its ESSID. */
+function dmrId(id: number, networks: readonly DmrMaster[]): Fact {
+  const others = networks
+    .filter((n) => n.id !== undefined)
+    .map((n) => {
+      const nid = n.id as number
+      const essid = Math.floor(nid / 100) === id ? `ESSID ${String(nid % 100).padStart(2, '0')}` : `ID ${nid}`
+      return `${essid} on ${n.name}`
+    })
+  return { id: 'dmr-id', label: 'DMR ID', value: String(id), mono: true, ...(others.length > 0 && { detail: others.join(', ') }) }
+}
+
+/** The Radio card's facts: frequencies, duplex, modem, firmware, TCXO and,
+ * while DMR is on, the DMR ID (and ESSIDs), colour code, timeslots and masters. */
+export function radioFacts(s: RadioSnapshot | undefined): Fact[] {
+  if (!s) return []
+  const facts: Fact[] = []
+  const r = s.radio
+  if (r) {
+    facts.push({ id: 'rx', label: 'RX', value: mhz(r.rx_frequency_hz), mono: true })
+    facts.push({ id: 'tx', label: 'TX', value: mhz(r.tx_frequency_hz), mono: true })
+    facts.push(
+      r.duplex
+        ? { id: 'duplex', label: 'Duplex', value: 'Duplex', detail: `TX ${offset(r.rx_frequency_hz, r.tx_frequency_hz)}` }
+        : { id: 'duplex', label: 'Duplex', value: 'Simplex' },
+    )
+  }
+  const fw = parseFirmware(s.modem?.firmware)
+  const kind = fw.board ?? (s.station?.modem === 'null' ? 'No modem' : s.modem ? 'MMDVM modem' : undefined)
+  facts.push({
+    id: 'modem-kind',
+    label: 'Modem',
+    value: kind ?? NOT_REPORTED,
+    ...(s.modem?.cpu && { detail: s.modem.cpu }),
+  })
+  facts.push(modemPort(s))
+  if (s.modem?.firmware) {
+    const protocol = s.modem.protocol ? `protocol ${s.modem.protocol}` : undefined
+    facts.push({
+      id: 'firmware',
+      label: 'Firmware',
+      value: fw.version ?? s.modem.firmware,
+      ...((fw.version || protocol) && { detail: [protocol, fw.version && s.modem.firmware].filter(Boolean).join(' · ') }),
+    })
+  } else {
+    facts.push({ id: 'firmware', label: 'Firmware', value: NOT_REPORTED })
+  }
+  facts.push({ id: 'tcxo', label: 'TCXO', value: fw.tcxo ?? NOT_REPORTED, ...(fw.tcxo && { mono: true }) })
+  const dmr = s.station?.dmr
+  if (s.station && dmr) {
+    facts.push(dmrId(s.station.dmr_id, dmr.networks))
+    facts.push({ id: 'cc', label: 'Colour code', value: `CC ${dmr.color_code}` })
+    facts.push({
+      id: 'slots',
+      label: 'Timeslots',
+      value: dmr.slots.map((n) => `TS${n}`).join(' + ') || 'None',
+      ...(dmr.slots.length === 1 && { detail: 'Simplex: one slot' }),
+    })
+    const masters = dmr.networks.filter((n) => n.enabled)
+    facts.push({
+      id: 'masters',
+      label: masters.length === 1 ? 'Master' : 'Masters',
+      value: masters.length === 0 ? 'None' : masters.map((n) => `${n.name}: ${n.address}:${n.port}`).join(', '),
+      mono: masters.length > 0,
+    })
+  }
+  return facts
+}
