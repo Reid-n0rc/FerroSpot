@@ -1,4 +1,4 @@
-Captured 2026-12-19T12:11Z from image `localhost/ferrospot:live` at commit `2ff0b2f`.
+Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
 Refreshed for #178 (Activity noise filters, display settings) on 2026-12-19T12:27Z
 from `npm run build:demo` (simulated data), with Playwright 1.66 (Chromium, the

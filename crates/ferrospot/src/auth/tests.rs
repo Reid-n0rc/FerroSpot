@@ -658,3 +658,114 @@ async fn a_setup_that_loses_the_race_is_a_conflict() {
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert!(Racing.verify_password("a", "b").is_none());
 }
+
+const EXAMPLE: &str = include_str!("../../../../examples/ferrospot.toml");
+
+#[tokio::test]
+async fn every_api_route_but_health_and_sign_in_needs_a_session() {
+    let t = TempLayout::new("auth-required");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let app = app_with(&t, &auth);
+
+    for path in [
+        "/api/v1/status",
+        "/api/v1/status/stream",
+        "/api/v1/config",
+        "/api/v1/config/status",
+        "/api/v1/config/schema",
+        "/api/v1/services",
+        "/api/v1/nope",
+        "/api",
+    ] {
+        let r = send(&app, Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(r.body["login_required"], true, "{path}");
+    }
+    let put = |csrf: Option<&str>, cookie: &str| {
+        let mut b = Request::put("/api/v1/config")
+            .header(header::CONTENT_TYPE, "application/toml")
+            .header(header::COOKIE, cookie);
+        if let Some(c) = csrf {
+            b = b.header("x-csrf-token", c);
+        }
+        b.body(Body::from(EXAMPLE)).unwrap()
+    };
+    assert_eq!(
+        send(&app, put(None, "fsp_session=0")).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    // Open: the health check, the sign-in endpoints and the app's files.
+    let r = send(
+        &app,
+        Request::get("/api/v1/health").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(send(&app, session_get(None)).await.status, StatusCode::OK);
+    let r = send(&app, Request::get("/").body(Body::empty()).unwrap()).await;
+    assert_ne!(r.status, StatusCode::UNAUTHORIZED);
+
+    let signed_in = create_admin(&app, &auth).await;
+    let cookie = cookie_of(&signed_in);
+    let csrf = signed_in.body["csrf_token"].as_str().unwrap().to_owned();
+    let r = send(
+        &app,
+        with_cookie(
+            Request::get("/api/v1/status").body(Body::empty()).unwrap(),
+            &cookie,
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["connected"], false);
+
+    // Changes need the CSRF token too.
+    let r = send(&app, put(None, &cookie)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(r.body["error"].as_str().unwrap().contains("CSRF"));
+    let r = send(&app, put(Some("0000"), &cookie)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = send(&app, put(Some(&csrf), &cookie)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["applied"], true);
+}
+
+#[tokio::test]
+async fn the_live_stream_ends_with_its_session() {
+    let t = TempLayout::new("auth-sse");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let mut state = State::with_shutdown(
+        t.paths.clone(),
+        Arc::new(Recorder::default()),
+        rx,
+        Arc::clone(&auth),
+    );
+    state.heartbeat = std::time::Duration::from_millis(20);
+    let app = router(state);
+    let signed_in = create_admin(&app, &auth).await;
+    let cookie = cookie_of(&signed_in);
+    let res = app
+        .clone()
+        .oneshot(with_cookie(
+            Request::get("/api/v1/status/stream")
+                .body(Body::empty())
+                .unwrap(),
+            &cookie,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut body = res.into_body();
+    assert!(body.frame().await.is_some(), "the first snapshot");
+    assert!(body.frame().await.is_some(), "a heartbeat");
+
+    let id = cookie.trim_start_matches("fsp_session=");
+    auth.sessions.remove(id);
+    let end = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame())
+        .await
+        .expect("the stream ends within a heartbeat");
+    assert!(end.is_none());
+}

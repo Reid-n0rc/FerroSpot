@@ -90,6 +90,18 @@ impl Sessions {
         Some(s.clone())
     }
 
+    /// Whether `id` is a live session, without counting this as a use (the
+    /// live stream checks it, and must not keep a session alive by itself).
+    pub fn is_live(&self, id: &str) -> bool {
+        self.is_live_at(id, Instant::now())
+    }
+
+    pub fn is_live_at(&self, id: &str, now: Instant) -> bool {
+        lock(&self.map)
+            .get(&key(id))
+            .is_some_and(|s| self.live(s, now))
+    }
+
     /// End the session (logout).
     pub fn remove(&self, id: &str) {
         lock(&self.map).remove(&key(id));
@@ -137,6 +149,11 @@ mod tests {
             assert_eq!(got.identity, admin());
             assert_eq!(got.csrf_token, created.csrf_token);
         }
+        assert!(s.is_live_at(&id, t0 + Duration::from_secs(24)));
+        assert!(
+            !s.is_live_at(&id, t0 + Duration::from_secs(28)),
+            "peeking doesn't touch"
+        );
         assert!(s.get_at(&id, t0 + Duration::from_secs(25)).is_none());
         assert_eq!(s.len(), 0, "an expired session is dropped");
 
@@ -153,8 +170,10 @@ mod tests {
         let s = Sessions::new(Duration::from_secs(10), Duration::from_secs(25), 8);
         let (id, _) = s.create(admin()).unwrap();
         assert!(s.get(&id).is_some());
+        assert!(s.is_live(&id));
         s.remove(&id);
         assert!(s.get(&id).is_none());
+        assert!(!s.is_live(&id));
     }
 
     #[test]

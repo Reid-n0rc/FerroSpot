@@ -26,6 +26,27 @@ export function setDemoStall(at: number): void {
   stallAt = at
 }
 
+/** Sign-in in the demo (#10): signed in from the start. `?demo-login` opens
+ * on the sign-in page and `?demo-setup` on the first-run admin page; any
+ * user name, password and setup code work there. */
+export type DemoAuth = 'signed-in' | 'signed-out' | 'setup'
+let demoAuth: DemoAuth = 'signed-in'
+
+export function setDemoAuth(state: DemoAuth): void {
+  demoAuth = state
+}
+
+function demoSession(): Response {
+  if (demoAuth === 'signed-in') {
+    return json({
+      authenticated: true,
+      user: { username: 'demo', role: 'admin' },
+      csrf_token: 'demo',
+    })
+  }
+  return json({ authenticated: false, setup_required: demoAuth === 'setup' })
+}
+
 const health: Health = { status: 'ok', version: 'demo' }
 const configStatus: ConfigStatus = { present: true, valid: true }
 
@@ -58,7 +79,17 @@ export function demoResponse(method: string, path: string, now = Date.now()): Re
         return json(snapshotAt(now))
       case '/api/v1/services':
         return json(demoServices)
+      case '/api/v1/auth/session':
+        return demoSession()
     }
+  }
+  if (m === 'POST' && (path === '/api/v1/auth/login' || path === '/api/v1/auth/setup')) {
+    demoAuth = 'signed-in'
+    return demoSession()
+  }
+  if (m === 'POST' && path === '/api/v1/auth/logout') {
+    demoAuth = 'signed-out'
+    return new Response(null, { status: 204 })
   }
   if (m === 'POST' && path === '/api/v1/config/validate') {
     return json({ valid: true, errors: [] })
@@ -153,8 +184,10 @@ function showBanner() {
 }
 
 export function installDemo() {
-  if (new URLSearchParams(window.location.search).has('demo-stall'))
-    setDemoStall(Date.now() + STALL_AFTER_MS)
+  const params = new URLSearchParams(window.location.search)
+  if (params.has('demo-stall')) setDemoStall(Date.now() + STALL_AFTER_MS)
+  if (params.has('demo-login')) setDemoAuth('signed-out')
+  if (params.has('demo-setup')) setDemoAuth('setup')
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : null

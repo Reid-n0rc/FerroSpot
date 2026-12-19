@@ -1,7 +1,7 @@
 //! DMR ID database (#184, first slice of the host-file updater #11): who a
 //! DMR ID belongs to (callsign, first name, city, state, country), from
 //! `RadioID.net`'s daily `user.csv`, fetched directly by the hotspot (NFR-3,
-//! decision 41).
+//! decision 42).
 //!
 //! - [`index`]: the compact on-disk index and its streaming builder, which
 //!   also renders MMDVM-Host's `DMRIds.dat`.
