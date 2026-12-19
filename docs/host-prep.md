@@ -84,7 +84,10 @@ host.
    one unchanged; a later `Environment=` for the same variable wins. Run
    `systemctl --user daemon-reload` and `systemctl --user restart ferrospot`
    after every change. Podman waits for the host's `network-online.target`
-   before it starts the container.
+   before it starts the container. The container takes the host's time zone
+   (`Timezone=local`), so a display's clock shows local time; Raspberry Pi
+   Imager's *Locale* setting sets the host's zone, `sudo timedatectl
+   set-timezone <zone>` changes it. Log timestamps stay UTC.
 
    **Alternative: compose** (`podman compose up -d` with
    `compose.example.yaml`, or Docker). Under rootless Podman,
@@ -180,7 +183,49 @@ modem is open about 37 s after the kernel starts (see
 3. Reboot, then check `/dev/ttyAMA0` exists and belongs to group `dialout`.
 4. Then follow steps 4 to 9 of the Pi 3/4 section above.
 
+## M17 Project SX1255 shield
+
+> Status: **tested for receive only** on 2026-12-19 (#270): rev A shields on a
+> Pi 4, a CM4 and a Pi Zero 2 W, Raspberry Pi OS trixie, m17-gateway v0.11.7
+> in rootless Podman. **TX is untested** (#278). FerroSpot doesn't run
+> m17-gateway yet (#273–#276), so this section is host prep only.
+
+The shield (#268) has no modem MCU: the SX1255 sends I/Q over I2S (the Pi is
+the I2S slave) and is set up over SPI. It does M17 only, in 400–510 MHz
+(decision 51).
+
+1. Build the vendor overlay from
+   [SX1255_HAT-hw](https://github.com/M17-Project/SX1255_HAT-hw)
+   `sw/overlay/sx1255-hat.dts`. Rev A has no ID EEPROM, so the overlay has to
+   be named in `config.txt`. Rev B loads it from its EEPROM.
+   ```sh
+   dtc -@ -I dts -O dtb -o sx1255-hat.dtbo sx1255-hat.dts
+   sudo cp sx1255-hat.dtbo /boot/firmware/overlays/
+   ```
+2. In `/boot/firmware/config.txt`, add the overlay and keep the shield's
+   DIO/reset lines as inputs with pull-downs until a driver claims them.
+   Turn HDMI audio off, so no other card can be picked for TX:
+   ```text
+   dtoverlay=vc4-kms-v3d,noaudio
+   dtoverlay=sx1255-hat
+   gpio=22-25=ip,pd
+   ```
+   The overlay turns on SPI0 (CE0 only) and I2S itself; `dtparam=spi=on` and
+   `dtparam=i2s=on` aren't needed. The M17 installer's
+   `genericstereoaudiocodec` overlay also works, but gives a generic card name
+   and a second `spidev`.
+3. Reboot, then check:
+   - `/dev/spidev0.0` exists (group `spi`) and is the only `spidev`;
+   - `/proc/asound/cards` lists `SX1255` (card 1 on a Pi 4, behind the
+     headphone jack; card 0 on the CM4 and the Zero 2 W);
+   - the SX1255 version register `0x07` reads `0x11` (read-only SPI access).
+4. The container needs `/dev/spidev0.0`, `/dev/gpiochip0` and `/dev/snd`, and
+   the runtime user needs groups `spi`, `gpio` and `audio`.
+
+Measured receiving with m17-gateway (10 min): Pi 4 and CM4 8.3 % of one core,
+Pi Zero 2 W 20.7 %, about 10–11 MiB RSS on each.
+
 ## Later phases
 
-- SX1255 hat: I2S slave overlay, SPI enable (Phase 3).
+- SX1255 shield via MMDVM-IQ for DMR/YSF (#277).
 - udev rules for stable USB modem names (`/dev/serial/by-id/...`).

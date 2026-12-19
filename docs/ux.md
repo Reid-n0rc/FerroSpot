@@ -56,7 +56,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
 | **Networks** | `/networks` | DMR networks (login state, talkgroups), the YSF reflector (link and unlink, reflector picker), later P25/NXDN/M17 and a station map. | new |
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. | #126, #28 |
-| **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Profiles, Advanced (TOML). | #40, #125, #43 |
+| **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Screen, Profiles, Advanced (TOML). | #40, #125, #43, #217 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
 | First-run setup | `/setup` | Guided setup, opened automatically when no valid config exists. | #127 |
 | Sign-in | any path, while signed out | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). | #10 |
@@ -78,7 +78,8 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 | Networks | DMR networks (BrandMeister, TGIF, others) with masked, write-only passwords; DMR rewrite rules in a readable editor; YSF startup reflector picked from the host files | DMRGateway, YSFGateway |
 | MQTT | Embedded or external broker, TLS | Every service |
 | Host files | Sources, refresh interval, last refresh and freshness | None |
-| Display | Not a settings page: how a browser shows things is not hotspot configuration. It is the [Display settings](#display-settings) sheet beside the theme toggle, stored in that browser only (#178). UTC instead of local time is still open | None |
+| Screen | The hotspot's own screen (`[display]`, decision 28/43), in plain words: *Screen type* (none, small OLED, Nextion touch screen), *OLED model* by size and chip (0.96″ SSD1306, 1.3″ SH1106; never MMDVM-Display's type numbers), *Brightness* (1 to 255, 0 keeps the screen's own), *Dark text on white*, *Upside down*, *Scroll the mode banner*, *Logo while idle*; Nextion's port, speed, layout and backlight when that type is picked. Points to host preparation step 10 for an OLED (I2C bus, `i2c` group, `/dev/i2c-1`). Named *Screen* because *Display settings* is the browser's own sheet. Clickable prototype in the demo (#217); the real form comes with #125 | MMDVM-Display |
+| Display | Not a settings page: how a browser shows things is not hotspot configuration (the hotspot's own screen is *Screen*, above). It is the [Display settings](#display-settings) sheet beside the theme toggle, stored in that browser only (#178). UTC instead of local time is still open | None |
 | Profiles | Later (#43) | Depends |
 | Advanced | The raw TOML editor, with the same validation and preview | Depends |
 
@@ -184,7 +185,13 @@ only for now; once anonymous viewing (#228) lands it may be shown to anyone,
 without the update settings.
 
 1. **The tagline lockup**, 28rem wide (the full column on a phone),
-   theme-aware like the sign-in page's.
+   theme-aware like the sign-in page's, centred on the page's column (#271):
+   the lockup and the page share one 48rem column, itself centred in the
+   main area, so on wide screens the lockup sits on the text's centre line
+   rather than at the main area's left edge. The UX suite checks this at
+   1280–2560 px, tablet and phone, both themes, the sidebar expanded and
+   collapsed, together with no sideways scrolling and no status-bar pill cut
+   off at the right.
 2. **Version**: FerroSpot's version, commit (a link to it on GitHub) and
    branch or tag, build time, image (`ghcr.io/gx1400/ferrospot:<tag>`), the
    image's architecture, the commit of each pinned upstream (MMDVM-Host,

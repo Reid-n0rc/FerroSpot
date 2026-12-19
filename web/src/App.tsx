@@ -36,12 +36,14 @@ function Page({ route, path }: { route?: Route; path: string }) {
   if (route.id === 'activity') return <Activity />
   if (route.id === 'about' || route.id === 'attributions') {
     return (
-      <>
+      // One column for the lockup and the page, centred in the main area, so
+      // the lockup sits on the page's centre line (#271).
+      <div className="about-column">
         {/* The About page's lockup, its largest paint: requested at once,
             beside the page's chunk instead of after it (#259). */}
         {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
         <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
-      </>
+      </div>
     )
   }
   if (route.prototype && Prototype) {
