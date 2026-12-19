@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { signOut, useAuth } from './auth/session.ts'
 import Icon, { type IconName } from './icons.tsx'
 import Link from './Link.tsx'
 import { SECTIONS, type Route } from './routes.ts'
@@ -32,6 +33,23 @@ function NavLink({ to, icon, label, current }: { to: string; icon: IconName; lab
         <span className="nav-label">{label}</span>
       </Link>
     </li>
+  )
+}
+
+export function SignOutButton() {
+  const auth = useAuth()
+  const who = auth.status === 'signed-in' ? auth.user.username : undefined
+  return (
+    <button
+      type="button"
+      className="nav-button"
+      onClick={() => void signOut()}
+      title={who ? `Sign out (${who})` : 'Sign out'}
+      data-testid="sign-out"
+    >
+      <Icon name="logout" />
+      <span className="nav-label">Sign out</span>
+    </button>
   )
 }
 
@@ -70,6 +88,7 @@ export default function Sidebar({ current }: { current?: Route }) {
       </nav>
       <div className="sidebar-tools">
         <ThemeToggle />
+        <SignOutButton />
         <button
           type="button"
           className="nav-button collapse-toggle"

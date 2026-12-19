@@ -22,6 +22,10 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=/dev/null # lib/resource-lib.sh, checked on its own
 . "$here/lib/resource-lib.sh"
+# shellcheck source=/dev/null # lib/fsp-auth.sh, checked on its own
+. "$here/lib/fsp-auth.sh"
+# The session cookie, in the client container that runs curl (#10).
+jar=/tmp/fsp-session
 
 [ $# -ge 1 ] || {
 	echo "usage: $0 <image> [port]" >&2
@@ -120,7 +124,7 @@ wait_until() { # <seconds> <what> <command...>
 	done
 }
 
-has_traffic() { hc -fsS "$api/api/v1/status" | grep -q '"last_heard":\[{'; }
+has_traffic() { hc -fsS -b "$jar" "$api/api/v1/status" | grep -q '"last_heard":\[{'; }
 
 services_stable() {
 	for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway; do
@@ -152,9 +156,9 @@ sse_clients() {
 	"$engine" exec -d "$client" sh -c 'n=0
 		while [ "$n" -lt "$1" ]; do
 			n=$((n + 1))
-			curl -sN --max-time "$2" -o /dev/null -w "%{http_code}" "$3" >"/tmp/sse.$n" 2>/dev/null &
+			curl -sN -b "$4" --max-time "$2" -o /dev/null -w "%{http_code}" "$3" >"/tmp/sse.$n" 2>/dev/null &
 		done
-		wait' _ "$1" "$2" "$api/api/v1/status/stream"
+		wait' _ "$1" "$2" "$api/api/v1/status/stream" "$jar"
 }
 
 # sse_ok <count> <timeout>: wait for every client to finish, print how many got 200.
@@ -183,7 +187,7 @@ proc_ticks() {
 }
 
 put_config() { # <file>: PUT it, print the response body; fail unless applied
-	hc -sS -w '\n%{http_code}' -X PUT -H 'Content-Type: application/toml' \
+	hc -sS -b "$jar" -H "X-CSRF-Token: $csrf" -w '\n%{http_code}' -X PUT -H 'Content-Type: application/toml' \
 		--data-binary @- "$api/api/v1/config" <"$1" >"$work/put.raw" || true
 	code=$(tail -n 1 "$work/put.raw")
 	sed '$d' "$work/put.raw" >"$work/put.out"
@@ -216,6 +220,8 @@ put_config() { # <file>: PUT it, print the response body; fail unless applied
 	"$image" >/dev/null
 
 wait_until 45 "API did not answer" hc -fsS "$api/api/v1/health"
+# First-run setup, as a person does it: the code from the log, then sign in.
+csrf=$(FSP_CURL=hc fsp_sign_in "$engine" "$name" "$api" "$jar") || fail "first-run admin setup"
 wait_until 60 "no simulated calls in /api/v1/status" has_traffic
 wait_until 30 "services not stable" services_stable
 fsp_pid=$(pid_of ferrospot)

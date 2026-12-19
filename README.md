@@ -42,8 +42,10 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 > schema, validation, INI rendering (MMDVM-Host, DMRGateway, YSFGateway) and
 > applying config with targeted service restarts (`PUT /api/v1/config`) exist,
 > and the dashboard shows live MQTT data (last heard, modem and service status).
-> Host-file updates and authentication are still to come (see the roadmap and
-> issues). Don't expose the API to a network yet.
+> The web UI and API need a login: on first start the container log shows a
+> setup code (`podman logs ferrospot`) that the web UI asks for to create the
+> admin account. Host-file updates and HTTPS are still to come (see the
+> roadmap and issues).
 
 ## Design
 
@@ -114,6 +116,29 @@ ferrospot-sim check capture.jsonl \
 
 Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`.
 Recordings from real hardware use the same format and double as test fixtures.
+
+## First start and login
+
+There is no default password. On first start FerroSpot prints a one-time setup
+code to the container log:
+
+```sh
+podman logs ferrospot 2>&1 | grep 'Setup code'
+# ... WARN ferrospot::auth::code: Setup code: 7Q4K-M2XD (valid 30 minutes; ...)
+```
+
+Open the web UI, enter the code and choose the admin password (at least 12
+characters). A code is valid for 30 minutes; a new one appears after that,
+after 5 wrong tries and at every restart until the admin exists. Everything
+except `GET /api/v1/health` then needs a login; sessions last 12 hours idle
+and 30 days at most, and a restart signs everyone out. The accounts are kept
+as Argon2id hashes in `/data/secrets/accounts.json` (`FSP_ACCOUNTS`).
+
+To reach the UI from the LAN, set `FSP_LISTEN=0.0.0.0:8080` and
+`FSP_ALLOWED_HOSTS` to the hotspot's address. Until the admin account exists,
+that also needs `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1`; remove it afterwards
+(the log says when). There is no HTTPS yet (#100), so use a TLS-terminating
+reverse proxy beyond a trusted LAN. Details: [`docs/auth.md`](docs/auth.md).
 
 ## Configuration
 

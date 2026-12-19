@@ -59,6 +59,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Profiles, Advanced (TOML). | #40, #125, #43 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
 | First-run setup | `/setup` | Guided setup, opened automatically when no valid config exists. | #127 |
+| Sign-in | any path, while signed out | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). | #10 |
 
 `/links` redirects to `/networks`, `/config` to `/settings`, and `/profiles`
 to `/settings/profiles`. Profiles are configuration, so they live under
@@ -106,7 +107,8 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
 - **Command palette** (Ctrl/Cmd+K, plus a search button in the status bar):
   jump to any section or settings page and find a callsign in the activity.
   Actions (link a reflector, restart a service) are listed as *Coming soon*
-  and disabled until they are built.
+  and disabled until they are built. *Sign out* is an action there too, so
+  phones (no sidebar tools) can sign out.
 - Settings has its own second-level list (a left column on desktop, a list
   page on phones), the same split Home Assistant uses.
 - On phones, pages with several sections use **segmented tabs** between them
@@ -114,6 +116,41 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
   instead of one long scroll. Settings stays a list that drills down.
 - Keyboard: every target is reachable by Tab; `aria-current` marks the
   section; after navigation, focus moves to the page heading (as now).
+
+## Signing in
+
+Decision 33, #10. Nothing of the app shows before sign-in: the page asks the
+server who is signed in (`GET /api/v1/auth/session`) and shows one centred
+card, on any path, so a bookmark or deep link lands on the right page after
+signing in.
+
+- **First run** (no admin account yet): *Create the admin account*. It asks
+  for the **setup code** from the container log, with an open *Where is the
+  setup code?* hint (`podman logs ferrospot` / `docker logs ferrospot`, the
+  `Setup code: XXXX-XXXX` line, valid 30 minutes, renewed after 5 wrong tries
+  and at every restart), a user name (default `admin`), and the password twice
+  (at least 12 characters; mismatches and short passwords are caught before
+  sending). The code field takes any case and dashes. Only the admin step is
+  here; the guided setup of the station is #127.
+- **Sign in**: user name (default `admin`) and password, with
+  `autocomplete` set for password managers. Wrong password and rate-limit
+  messages come from the server in plain words. *Forgot the password?*
+  explains the recovery: delete `accounts.json` in the data volume and
+  restart, which brings back the setup code (a log-based recovery code
+  follows with #204).
+- **Session expiry**: when the server answers `401` (12 h idle, 30 days at
+  most, a restart, or a sign-out in another tab), the app gives way to the
+  sign-in page with *Your session ended. Sign in again to carry on.* A failing
+  live stream makes the page ask the server again (at most every 5 s), since
+  `EventSource` hides the status code.
+- **Sign out**: in the sidebar tools (tooltip *Sign out (admin)*) and in the
+  command palette. It ends the session on the server.
+- **Can't reach the hotspot**: if the session check gets no answer, a card
+  says so with *Try again*.
+
+The demo (decision 21) starts signed in; `?demo-login` opens on the sign-in
+page and `?demo-setup` on the first-run page, where anything is accepted.
+Screenshots: `img/screenshots/login-*.png`, `setup-*.png`.
 
 ## Status bar
 

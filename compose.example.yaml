@@ -62,19 +62,18 @@ services:
     environment:
       # Tells s6-overlay that the root filesystem is read-only (`read_only` above).
       S6_READ_ONLY_ROOT: "1"
-      # The API has no authentication yet (#10), so the server refuses to start
-      # on any address other than loopback and stays down until the container
-      # restarts with a fixed value. Local users and other containers with host
-      # networking can still reach it (see SECURITY.md).
+      # Everything but the health check needs a login (#10). On first start the
+      # log shows a setup code (`docker logs ferrospot`): the web UI asks for it
+      # to create the admin account. Loopback by default.
       FSP_LISTEN: 127.0.0.1:8080
-      # Allow another address (e.g. 0.0.0.0:8080 for the LAN). Only behind a
-      # proxy that does its own authentication and terminates TLS, or on a
-      # network you trust:
+      # For the LAN, e.g. 0.0.0.0:8080. Before the admin account exists, a
+      # non-loopback address also needs this, because the setup page is then
+      # open to the network; once the admin exists it can go (decision 40).
+      # Without TLS (#100) passwords travel unencrypted: on anything but a
+      # trusted LAN, use a reverse proxy that terminates TLS.
       # FSP_ALLOW_UNAUTHENTICATED_NETWORK: "1"
       # WARNING: FSP_ALLOWED_HOSTS is ONLY a DNS-rebinding check (Host header
-      # validation), NOT authentication or access control. Until built-in
-      # authentication (#10) lands, any reverse proxy exposing FerroSpot beyond
-      # loopback MUST enforce authentication and terminate TLS. Behind such a
+      # validation), NOT access control (that is the login). Behind a reverse
       # proxy, allow its hostname in the Host header (requests with any other
       # Host are refused, see docs/architecture.md). A LAN listen needs it too,
       # even when browsers use the hotspot's IP address directly: list that

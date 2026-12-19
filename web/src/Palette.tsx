@@ -24,6 +24,11 @@ export default function Palette({ onClose }: { onClose: () => void }) {
   const current = Math.min(active, items.length - 1)
 
   const choose = (item: PaletteItem | undefined) => {
+    if (item?.run) {
+      onClose()
+      item.run()
+      return
+    }
     if (!item?.to) return
     onClose()
     navigate(item.to)
@@ -84,7 +89,7 @@ export default function Palette({ onClose }: { onClose: () => void }) {
               id={`${id}-${i}`}
               role="option"
               aria-selected={i === current}
-              aria-disabled={item.to ? undefined : true}
+              aria-disabled={item.to || item.run ? undefined : true}
               data-group={item.group}
               onClick={() => choose(item)}
               onMouseMove={() => setActive(i)}

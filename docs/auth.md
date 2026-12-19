@@ -35,7 +35,26 @@ This answers the two questions on #10. Browsers use sessions and machines use AP
 
 ## v0.1 implementation (#10)
 
-Decision 37. The code is `crates/ferrospot/src/auth.rs` and `auth/`.
+Decisions 37 and 40. The code is `crates/ferrospot/src/auth.rs` and `auth/`;
+the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
+
+- **What needs a login.** Every `/api` route except `GET /api/v1/health` and
+  `/api/v1/auth/*` needs a live session (`401 {"login_required": true}`
+  otherwise), and every request other than `GET`, `HEAD` and `OPTIONS` also
+  the session's `X-CSRF-Token` (`403`). The web app's static files load
+  without a session: they hold no data, and the app needs them to show the
+  sign-in page. The live stream ends when its session does (checked at every
+  event, so within one heartbeat of a sign-out or expiry).
+- **Listening (decision 40, #81).** Once an admin account exists, any
+  `FSP_LISTEN` address works without `FSP_ALLOW_UNAUTHENTICATED_NETWORK`; the
+  server then logs that the override can go. Before that, an address other
+  than loopback still needs the override, because the first-run setup page is
+  open to the network (it needs the setup code). Existing installs that set it
+  get the setup page on the first visit and keep working (NFR-12).
+- **Forgotten password.** Until the recovery code (#204): stop the container,
+  delete `accounts.json` in the data volume, start it again; a new setup code
+  appears. With a non-loopback `FSP_LISTEN` and no override, the server then
+  refuses to start and says why.
 
 - **Identity sources.** People's identities come from an `IdentitySource` (`has_admin`, `verify_password`, `create_admin`). Local accounts are the only one today. OIDC (decision 35, #204) becomes another source that ends in the same session, so nothing after sign-in changes.
 - **Account file.** `FSP_ACCOUNTS`, default `/data/secrets/accounts.json`: user name, role and Argon2id PHC hash per account, mode 0600 in a 0700 directory, written atomically. New hashes use OWASP's baseline cost (19 MiB, 2 passes, 1 lane, about 0.2 s on the Pi Zero 2 W); checks use the cost stored in each hash, so a later change needs no migration. One hash runs at a time, so parallel logins can't exhaust the floor board's memory (NFR-1). A file that can't be parsed is renamed to `accounts.json.invalid` and first-run setup runs again with a new setup code: a damaged file can't lock the owner out (NFR-12).

@@ -8,6 +8,7 @@
 // API can already do a step, a "bridge" test does it that way so the later
 // steps still run; the browser version of the step remains the requirement.
 import { expect, test } from '@playwright/test'
+import { authHeaders } from './auth.ts'
 import { GAPS } from './gaps.ts'
 import { issue, TARGETS } from './targets.ts'
 
@@ -78,7 +79,10 @@ test.describe('headless operator journey', () => {
   )
 
   test('4b. bridge: apply the settings over HTTP from another device', async ({ request }) => {
-    const res = await request.put(`${BASE}/api/v1/config`, { data: CONFIG, headers: TOML })
+    const res = await request.put(`${BASE}/api/v1/config`, {
+      data: CONFIG,
+      headers: { ...TOML, ...authHeaders(BASE) },
+    })
     expect(res.status(), await res.text()).toBe(200)
     expect((await res.json()).applied).toBe(true)
   })
@@ -129,7 +133,7 @@ test.describe('headless operator journey', () => {
   }) => {
     const res = await request.put(`${BASE}/api/v1/config`, {
       data: CONFIG.replace('N0CALL', 'not a callsign'),
-      headers: TOML,
+      headers: { ...TOML, ...authHeaders(BASE) },
     })
     expect(res.status()).toBe(422)
     const body = (await res.json()) as { errors: { path: string; message: string }[] }
@@ -140,7 +144,9 @@ test.describe('headless operator journey', () => {
     await expect(page.getByTestId('config')).toContainText('Valid')
     await expect(page.getByTestId('feed')).toContainText('Live')
     // GET returns the settings written out again, not the file (decision 36).
-    const current = await (await request.get(`${BASE}/api/v1/config`)).text()
+    const current = await (
+      await request.get(`${BASE}/api/v1/config`, { headers: authHeaders(BASE) })
+    ).text()
     expect(current).toContain('callsign = "N0CALL"')
     expect(current).not.toContain('not a callsign')
   })

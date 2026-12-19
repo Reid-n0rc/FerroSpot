@@ -29,6 +29,7 @@ fn server(tag: &str, listen: &str) -> (Command, PathBuf) {
         .env("FSP_RENDERED_DIR", &rendered)
         .env("FSP_MQTT_INTERNAL_PASS", root.join("pass"))
         .env("FSP_SERVICE_DIR", root.join("service"))
+        .env("FSP_ACCOUNTS", root.join("accounts.json"))
         // Nothing listens here, so the status feed finds no broker.
         .env("FSP_MQTT_PORT", "1")
         .stdout(Stdio::piped())
@@ -47,7 +48,12 @@ const REFUSED: i32 = 78;
 /// Run until the server exits by itself or logs that it is listening. Returns
 /// whether it started, its exit code if it exited by itself, and everything
 /// it printed.
-fn run(mut cmd: Command) -> (bool, Option<i32>, String) {
+fn run(cmd: Command) -> (bool, Option<i32>, String) {
+    run_until(cmd, "ferrospot starting")
+}
+
+/// [`run`], waiting for a line containing `needle` instead.
+fn run_until(mut cmd: Command, needle: &str) -> (bool, Option<i32>, String) {
     let mut child = cmd.spawn().unwrap();
     let mut output = String::new();
     let mut started = false;
@@ -55,7 +61,7 @@ fn run(mut cmd: Command) -> (bool, Option<i32>, String) {
         let line = line.unwrap();
         output.push_str(&line);
         output.push('\n');
-        if line.contains("ferrospot starting") {
+        if line.contains(needle) {
             started = true;
             break;
         }
@@ -98,7 +104,8 @@ fn refuses_a_network_address_before_rendering_anything() {
             "refusing to listen",
             "FSP_ALLOW_UNAUTHENTICATED_NETWORK=1",
             "--allow-unauthenticated-network",
-            "#10",
+            "no admin account exists yet",
+            "setup code",
         ] {
             assert!(output.contains(part), "{tag}: no {part:?} in {output}");
         }
@@ -144,4 +151,46 @@ fn loopback_needs_no_override() {
     let (started, _, output) = run(cmd);
     assert!(started, "{output}");
     assert!(!output.contains(ALLOW), "{output}");
+}
+
+/// An account file with an admin, as first-run setup leaves it (#10).
+fn with_admin(cmd: &Command) {
+    let accounts = cmd
+        .get_envs()
+        .find(|(k, _)| *k == "FSP_ACCOUNTS")
+        .and_then(|(_, v)| v)
+        .map(PathBuf::from)
+        .unwrap();
+    std::fs::write(
+        accounts,
+        r#"{"version":1,"accounts":[{"username":"admin","role":"admin","password_hash":"$argon2id$v=19$m=64,t=1,p=1$c2FsdHNhbHQ$aGFzaGhhc2g","created_at":0}]}"#,
+    )
+    .unwrap();
+}
+
+#[test]
+fn once_an_admin_exists_no_override_is_needed() {
+    // #81 after #10: login protects every address (decision 40).
+    let (cmd, _) = server("admin", NETWORK);
+    with_admin(&cmd);
+    let (started, _, output) = run(cmd);
+    assert!(started, "{output}");
+    assert!(!output.contains(ALLOW), "{output}");
+    assert!(!output.contains("Setup code"), "{output}");
+
+    // The override still works, and says it can go.
+    let (mut cmd, _) = server("admin-override", NETWORK);
+    with_admin(&cmd);
+    cmd.env(ALLOW, "1");
+    let (started, _, output) = run(cmd);
+    assert!(started, "{output}");
+    assert!(output.contains("is no longer needed"), "{output}");
+}
+
+#[test]
+fn without_an_admin_the_server_prints_a_setup_code() {
+    let (cmd, _) = server("setup-code", "127.0.0.1:0");
+    let (started, _, output) = run_until(cmd, "Setup code: ");
+    assert!(started, "{output}");
+    assert!(output.contains("valid 30 minutes"), "{output}");
 }

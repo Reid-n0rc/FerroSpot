@@ -6,6 +6,7 @@
 // The state lives in a small external store (store.ts, #35): components read
 // it through selectors, so a dashboard card re-renders only when the fields
 // it reads change (`useFeedSlice`), not on every frame.
+import { recheckSession } from './auth/session.ts'
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { fetchHealth } from './queries.ts'
 import { STREAM_URL, type Feed, type FeedOf, type Heartbeat, type Snapshot } from './feed.ts'
@@ -201,7 +202,12 @@ function start() {
     },
     unreadable: () => set({ feed: { ...store.get().feed, unreadable: true } }),
     state: (s) => {
-      if (s === 'error') feedDown = true
+      if (s === 'error') {
+        feedDown = true
+        // EventSource hides the status: a 401 (session ended, #10) looks
+        // like any other failure, so ask the session endpoint.
+        void recheckSession()
+      }
       if (s === 'open') {
         feedDown = false
         reportContact(true)
