@@ -33,6 +33,24 @@ On first start with no accounts, FerroSpot prints a **one-time setup code** to t
 
 This answers the two questions on #10. Browsers use sessions and machines use API keys; the first admin is created in first-run setup, gated by the setup code; no password is generated and shown.
 
+## v0.1 implementation (#10)
+
+Decision 37. The code is `crates/ferrospot/src/auth.rs` and `auth/`.
+
+- **Identity sources.** People's identities come from an `IdentitySource` (`has_admin`, `verify_password`, `create_admin`). Local accounts are the only one today. OIDC (decision 35, #204) becomes another source that ends in the same session, so nothing after sign-in changes.
+- **Account file.** `FSP_ACCOUNTS`, default `/data/secrets/accounts.json`: user name, role and Argon2id PHC hash per account, mode 0600 in a 0700 directory, written atomically. New hashes use OWASP's baseline cost (19 MiB, 2 passes, 1 lane, about 0.2 s on the Pi Zero 2 W); checks use the cost stored in each hash, so a later change needs no migration. One hash runs at a time, so parallel logins can't exhaust the floor board's memory (NFR-1). A file that can't be parsed is renamed to `accounts.json.invalid` and first-run setup runs again with a new setup code: a damaged file can't lock the owner out (NFR-12).
+- **Setup code.** 8 characters of Crockford base 32 (40 bits, no I, L, O or U; typed in any case, with or without the dash), logged at `WARN` as `Setup code: 7Q4K-M2XD (valid 30 minutes; ...)`. A code is replaced, and the new one logged, after 30 minutes or 5 wrong tries, and at every restart while no admin exists. It is never stored or returned by the API. The same `OneTimeCode` type, with the `Recovery` purpose, is the break-glass code of decision 35.
+- **Accounts.** User names are 1 to 32 letters, digits, `.`, `-` or `_` (compared without case at login). Passwords are 12 characters to 256 bytes, without control characters.
+- **Sessions** live in memory (no SD-card writes, #93), so a restart signs everyone out. IDs and CSRF tokens are 32 random bytes in hex; the server keeps only the SHA-256 of each ID. At most 64 sessions; the least recently used goes first. The cookie is `fsp_session=<id>; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`, plus `Secure` when the request came over HTTPS (`X-Forwarded-Proto: https` or `Forwarded: proto=https` from a TLS-terminating proxy; these can only make the cookie stricter, so they are read from anyone until #205 adds trusted proxies).
+- **Rate limits.** At most 10 failures (wrong passwords or setup codes) per source address and 20 wrong passwords per account in 15 minutes; then `429` with `Retry-After`, even for the right password. IPv6 addresses count per /64. Behind a reverse proxy all clients share the proxy's address until #205. A wrong user name costs the same hash as a wrong password.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/auth/session` | `{"authenticated": true, "user": {"username", "role"}, "csrf_token"}`, or `{"authenticated": false, "setup_required": bool}` (logs a new setup code if the old one expired) |
+| `POST /api/v1/auth/setup` | JSON `{"setup_code", "username", "password"}`: creates the first admin and signs in (`201` + cookie). `403` wrong code, `409` an admin exists, `422` a rule broken, `429` |
+| `POST /api/v1/auth/login` | JSON `{"username", "password"}`: `200` + cookie, `401`, `409` no admin yet, `429` |
+| `POST /api/v1/auth/logout` | Ends the session on the server and clears the cookie (`204`). With a live session it needs the `X-CSRF-Token` header (`403` otherwise) |
+
 ## API keys
 
 ### Format and storage

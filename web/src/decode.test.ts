@@ -3,6 +3,7 @@ import {
   cleanText,
   decodeConfigStatus,
   decodeHealth,
+  decodeHeartbeat,
   decodeServices,
   decodeSnapshot,
   DecodeError,
@@ -272,6 +273,16 @@ describe('REST decoders', () => {
     })
     expect(() => decodeHealth({ status: 1, version: '0.1.0' })).toThrow('health.status')
     expect(() => decodeHealth('ok')).toThrow(DecodeError)
+    expect(
+      decodeHeartbeat({ interval_ms: 5000, server_ms: 1797654634623, version: '0.1.0' }),
+    ).toEqual({
+      interval_ms: 5000,
+      server_ms: 1797654634623,
+      version: '0.1.0',
+    })
+    expect(() => decodeHeartbeat({ interval_ms: 5000, server_ms: -1, version: '0.1.0' })).toThrow(
+      'heartbeat.server_ms',
+    )
   })
 
   it('decodes config status and keeps the error to one short line', () => {

@@ -121,15 +121,16 @@ Always at the top of every page except the kiosk view, 48 px:
 
 | Slot | Shows |
 |---|---|
+| Live | First in the bar on every screen size (#187): whether this page is in contact with its hotspot right now, from the stream's `heartbeat` event (every 5 s). **Live** (green dot that pulses once, ~300 ms, on each heartbeat; nothing moves in between or with `prefers-reduced-motion`), **Stale** (amber, no event for two intervals: values may be out of date, the live cards get the *Not live* styling), **Offline** (red, contact lost after the grace period, or no event for 30 s: the page reopens the stream with backoff), **Reconnecting** (within the grace period) and **Connecting**. Always icon + words. Accessible name *Live connection, last update 2 seconds ago*; a polite live region announces only going stale and coming back. Tapping it opens a sheet: last heartbeat, connected since, reconnects, the hotspot's clock against this device's, hotspot version, the interval, and *Retry now* when not live. |
 | Station | Callsign (and hotspot name if set). Not shown yet: the API doesn't provide the callsign (see [Requirements found](#requirements-found), item 2). |
 | Now | Idle, or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. |
 | Modem | Open / closed / problem pill. |
 | Links | Pills per network: DMR the logged-in network's name (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts), with the reason and a next step in the detail; *Gateway up* or *No report* before DMRGateway names a network (#193). YSF the linked *reflector* or *Unlinked*. |
-| Connection | Labelled *Feed*: *Live* (ok), *Reconnecting* (warn, within the 2 s grace period) or *Not live* (error, contact lost), from the shared connection (`connection.ts`, #111); also *Connecting*, *Broker unreachable* and *Unreadable update*. The chip is for glancing; the lost-contact banner is the message. |
+| Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Broker unreachable* or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
 | Applying | The service-activity slot that already exists (#33). |
 
-Below 1024 px (phones and tablets) the bar shows Now and one combined health
-pill; tapping it opens a sheet with Now, the modem, the link pills, the live
+Below 1024 px (phones and tablets) the bar shows the Live pill, Now and one
+combined health pill; tapping it opens a sheet with Now, the modem, the link pills, the live
 feed and the theme toggle.
 
 **Lost-contact banner** (#111): after 2 s without contact with the hotspot, a

@@ -62,6 +62,44 @@ describe('retryDelay', () => {
 })
 
 describe('openStatusStream', () => {
+  it('passes heartbeats on, also unreadable ones (#187)', () => {
+    const on = { ...handlers(), heartbeat: vi.fn() }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    openStatusStream('/s', on)
+    const beat = { interval_ms: 5000, server_ms: 1, version: '0.1.0' }
+    last()?.emit('heartbeat', JSON.stringify(beat))
+    expect(on.heartbeat).toHaveBeenLastCalledWith(beat)
+    last()?.emit('heartbeat', '{"interval_ms":-1}')
+    expect(on.heartbeat).toHaveBeenLastCalledWith(undefined)
+    expect(on.unreadable).not.toHaveBeenCalled()
+    // Handlers without a heartbeat callback ignore them.
+    openStatusStream('/t', handlers())
+    last()?.emit('heartbeat', JSON.stringify(beat))
+  })
+
+  it('stall closes an open stream and reconnects with backoff; Try now can force it', () => {
+    const on = handlers()
+    const ctl = openStatusStream('/s', on)
+    const first = last()!
+    first.readyState = 1
+    ctl.retryNow()
+    expect(FakeEventSource.all).toHaveLength(1)
+    ctl.stall()
+    expect(first.closed).toBe(true)
+    expect(on.state).toHaveBeenLastCalledWith('error')
+    vi.advanceTimersByTime(999)
+    expect(FakeEventSource.all).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    expect(FakeEventSource.all).toHaveLength(2)
+    last()!.readyState = 1
+    ctl.retryNow(true)
+    expect(FakeEventSource.all).toHaveLength(3)
+    ctl.close()
+    ctl.stall()
+    vi.advanceTimersByTime(60_000)
+    expect(FakeEventSource.all).toHaveLength(3)
+  })
+
   it('passes good frames on and reports unreadable ones', () => {
     const on = handlers()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
