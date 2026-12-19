@@ -32,7 +32,8 @@ while IFS= read -r line; do
 		echo "upstream-refs.sh: invalid submodule SHA '$sha' in line '$line'" >&2
 		exit 1
 	fi
-	name=$(basename -- "$path" | tr '[:lower:]' '[:upper:]')
+	# MMDVM-Display -> MMDVM_DISPLAY_REF (a build arg can't contain '-').
+	name=$(basename -- "$path" | tr '[:lower:]-' '[:upper:]_')
 	if ! printf '%s\n' "$name" | grep -Eq '^[A-Z0-9_]+$'; then
 		echo "upstream-refs.sh: invalid submodule name '$name' from '$path'" >&2
 		exit 1

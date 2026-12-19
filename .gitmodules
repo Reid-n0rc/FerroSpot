@@ -7,3 +7,9 @@
 [submodule "upstream/YSFClients"]
 	path = upstream/YSFClients
 	url = https://github.com/g4klx/YSFClients
+[submodule "upstream/MMDVM-Display"]
+	path = upstream/MMDVM-Display
+	url = https://github.com/g4klx/MMDVM-Display
+[submodule "upstream/ArduiPi_OLED"]
+	path = upstream/ArduiPi_OLED
+	url = https://github.com/hallard/ArduiPi_OLED

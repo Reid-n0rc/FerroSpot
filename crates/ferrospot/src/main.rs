@@ -13,6 +13,7 @@ mod app;
 mod apply;
 mod feed;
 mod host;
+mod info;
 mod supervise;
 
 /// FerroSpot config API and dashboard server.
@@ -183,6 +184,10 @@ async fn main() -> anyhow::Result<()> {
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let state = app::State::with_shutdown(paths, services, shutdown_rx);
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
+    tokio::spawn(info::run(
+        state.broker.subscribe(),
+        info::Sources::new(state.paths.rendered_dir.clone()),
+    ));
     let router = app::router(state).layer(axum::middleware::from_fn_with_state(allow, host::check));
     axum::serve(listener, router)
         .with_graceful_shutdown(signals.wait(shutdown_tx))

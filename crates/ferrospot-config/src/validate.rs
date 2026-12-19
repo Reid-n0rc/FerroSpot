@@ -5,7 +5,8 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::model::{
-    BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, DmrBeacons, DmrNetwork, Modem, Mqtt, Ysf,
+    BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Modem, Mqtt,
+    OLED_TYPE_SH1106, OLED_TYPE_SSD1306, Ysf,
 };
 
 const DMR_ID_MAX: u32 = 16_777_215;
@@ -145,8 +146,22 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     }
     validate_ysf(&config.ysf, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
+    validate_display(&config.display, &mut errors);
 
     errors
+}
+
+fn validate_display(display: &Display, errors: &mut Vec<ValidationError>) {
+    if let Display::Oled { oled_type, .. } = display
+        && ![OLED_TYPE_SSD1306, OLED_TYPE_SH1106].contains(oled_type)
+    {
+        errors.push(ValidationError::new(
+            "display.oled_type",
+            format!(
+                "must be {OLED_TYPE_SSD1306} (0.96\" SSD1306) or {OLED_TYPE_SH1106} (1.3\" SH1106)"
+            ),
+        ));
+    }
 }
 
 /// Free text the networks display; it ends up in INI values.
@@ -712,6 +727,38 @@ mod tests {
             },
             ysf: Ysf::default(),
             mqtt: Mqtt::Embedded,
+            display: Display::None,
+        }
+    }
+
+    #[test]
+    fn display_oled_type_must_be_one_that_mmdvm_display_drives() {
+        let mut config = valid();
+        for oled_type in [OLED_TYPE_SSD1306, OLED_TYPE_SH1106] {
+            config.display = Display::Oled {
+                oled_type,
+                brightness: 255,
+                invert: true,
+                rotate: true,
+                scroll: false,
+                logo_screensaver: false,
+            };
+            assert!(validate(&config).is_empty(), "{oled_type}");
+        }
+        // 0 to 2 are SPI or 128x32 types, 4 and 5 Seeed; FerroSpot offers
+        // only the two I2C 128x64 types.
+        for oled_type in [0, 2, 4, 7] {
+            config.display = Display::Oled {
+                oled_type,
+                brightness: 0,
+                invert: false,
+                rotate: false,
+                scroll: true,
+                logo_screensaver: true,
+            };
+            let errors = validate(&config);
+            assert_eq!(errors.len(), 1, "{oled_type}");
+            assert_eq!(errors[0].path, "display.oled_type");
         }
     }
 

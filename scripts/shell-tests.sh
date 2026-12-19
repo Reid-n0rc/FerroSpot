@@ -232,15 +232,30 @@ expect "exits 0" status_is 0
 expect "32 bytes" [ "$(wc -c <"$f" | tr -d ' ')" -eq 32 ]
 expect "alphanumeric only" [ -z "$(LC_ALL=C tr -d 'A-Za-z0-9' <"$f")" ]
 expect "mode 0600" mode_is "$f" "-rw-------"
-expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 1 ]
+d="$sb/data/secrets/mqtt-display.pass"
+expect "display secret: 32 bytes" [ "$(wc -c <"$d" | tr -d ' ')" -eq 32 ]
+expect "display secret: mode 0600" mode_is "$d" "-rw-------"
+expect "display secret differs" [ "$(cat "$d")" != "$(cat "$f")" ]
+expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 2 ]
 
 begin "init-mqtt-secret: keeps an existing secret"
 s=$(secret_init)
 mkdir -p "$sb/data/secrets"
 printf 'keepme' >"$sb/data/secrets/mqtt-internal.pass"
+printf 'keepme-too' >"$sb/data/secrets/mqtt-display.pass"
 run "$s"
 expect "exits 0" status_is 0
 expect "unchanged" [ "$(cat "$sb/data/secrets/mqtt-internal.pass")" = keepme ]
+expect "display secret unchanged" [ "$(cat "$sb/data/secrets/mqtt-display.pass")" = keepme-too ]
+
+begin "init-mqtt-secret: adds the display secret to an older /data"
+s=$(secret_init)
+mkdir -p "$sb/data/secrets"
+printf 'keepme' >"$sb/data/secrets/mqtt-internal.pass"
+run "$s"
+expect "exits 0" status_is 0
+expect "internal secret unchanged" [ "$(cat "$sb/data/secrets/mqtt-internal.pass")" = keepme ]
+expect "display secret created" [ "$(wc -c <"$sb/data/secrets/mqtt-display.pass" | tr -d ' ')" -eq 32 ]
 
 begin "init-mqtt-secret: replaces an empty secret"
 s=$(secret_init)
@@ -334,7 +349,7 @@ expect "passes args then the INI" has "$out" "prog-stub --flag $sb/data/rendered
 expect "does not sleep" lacks "$out" "sleep-stub"
 
 begin "run-when-configured: service run scripts use it"
-for svc in dmrgateway mmdvm-host ysfgateway; do
+for svc in dmrgateway mmdvm-display mmdvm-host ysfgateway; do
 	expect "$svc run script" has "$root/rootfs/etc/s6-overlay/s6-rc.d/$svc/run" \
 		'/usr/local/lib/ferrospot/run-when-configured "${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/'
 done
@@ -473,6 +488,28 @@ expect "no plaintext file left" [ ! -e "$sb/run/mosquitto/internal.pw" ]
 expect "default ACL is read-only" has "$sb/run/mosquitto/acl" "pattern read #"
 expect "internal user appended" has "$sb/run/mosquitto/acl" "user fsp-internal"
 expect "files are private" mode_is "$sb/run/mosquitto/passwd" "-rw-------"
+expect "no display account without its secret" lacks "$sb/run/mosquitto/passwd" "fsp-display"
+
+begin "mosquitto: display account reads and publishes only its own topics"
+s=$(mosq)
+mkdir -p "$sb/data/secrets"
+printf 'display-secret' >"$sb/data/secrets/mqtt-display.pass"
+printf 'fsp-display:$7$evil\n' >"$sb/users"
+run env FSP_MQTT_PASSWORD_FILE="$sb/users" "$s"
+a="$sb/run/mosquitto/acl"
+expect "exits 0" status_is 0
+expect "display user hashed" has "$sb/run/mosquitto/passwd" 'fsp-display:$7$hashed'
+expect "drops the user's display entry" lacks "$sb/run/mosquitto/passwd" 'evil'
+expect "one display entry" count_is "$sb/run/mosquitto/passwd" '^fsp-display:' 1
+expect "no plaintext display secret" lacks "$sb/run/mosquitto/passwd" "display-secret"
+expect "display user in the ACL" has "$a" "user fsp-display"
+expect "reads MMDVM-Host's events" has "$a" "topic read mmdvm-host/json"
+expect "writes its own status" has "$a" "topic write mmdvm-display/json"
+expect "asks for info" has "$a" "topic write mmdvm-info/command"
+display_acl=$(sed -n '/^user fsp-display$/,/^user /p' "$a" | grep '^topic')
+expect "never readwrite" [ "$(printf '%s\n' "$display_acl" | grep -c readwrite)" -eq 0 ]
+expect "no wildcards" [ "$(printf '%s\n' "$display_acl" | grep -c -e '#' -e '+')" -eq 0 ]
+expect "one command topic, info's" [ "$(printf '%s\n' "$display_acl" | grep -c -e '/command$' -e 'display-in')" -eq 1 ]
 
 begin "mosquitto: reuses an existing secret"
 s=$(mosq)
@@ -607,6 +644,7 @@ status=$(
 	printf '+%s upstream/DMRGateway\n' "$sha2"
 	printf -- '-%s upstream/YSFClients\n' "$sha1"
 	printf 'U%s upstream/p25_gw\n' "$sha2"
+	printf ' %s upstream/MMDVM-Display (heads/master)\n' "$sha2"
 )
 run env GIT_STATUS="$status" "$s"
 expect "exits 0" status_is 0
@@ -614,7 +652,8 @@ expect "MMDVMHOST" has "$out" "MMDVMHOST_REF=$sha1"
 expect "DMRGATEWAY ('+' prefix)" has "$out" "DMRGATEWAY_REF=$sha2"
 expect "YSFCLIENTS ('-' prefix)" has "$out" "YSFCLIENTS_REF=$sha1"
 expect "P25_GW ('U' prefix)" has "$out" "P25_GW_REF=$sha2"
-expect "four refs" count_is "$out" '_REF=' 4
+expect "MMDVM_DISPLAY ('-' becomes '_')" has "$out" "MMDVM_DISPLAY_REF=$sha2"
+expect "five refs" count_is "$out" '_REF=' 5
 first=$(head -n 1 "$out")
 delim=${first#build_args<<}
 expect "heredoc header" [ "$first" != "$delim" ]
@@ -635,9 +674,9 @@ expect "says why" has "$out" "invalid submodule SHA 'deadbeef'"
 
 begin "upstream-refs: name that is not a valid variable"
 s=$(refs)
-run env GIT_STATUS=" $sha1 upstream/bad-name" "$s"
+run env GIT_STATUS=" $sha1 upstream/bad.name" "$s"
 expect "exits 1" status_is 1
-expect "says why" has "$out" "invalid submodule name 'BAD-NAME'"
+expect "says why" has "$out" "invalid submodule name 'BAD.NAME'"
 run env GIT_STATUS=" $sha1 upstream/x\$(id)" "$s"
 expect "rejects shell syntax" status_is 1
 

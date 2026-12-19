@@ -1,0 +1,6 @@
+#!/command/with-contenv sh
+# MMDVM-Display (decision 28): shows the idle screen and calls on a display.
+# `[display] type = "none"` renders no MMDVM-Display.ini, so this idles. With
+# an OLED, the container needs /dev/i2c-1 and the host's i2c group
+# (docs/host-prep.md); FSP_I2C_DEVICE names another bus device.
+exec /usr/local/lib/ferrospot/run-when-configured "${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/MMDVM-Display.ini" MMDVM-Display

@@ -118,7 +118,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 8] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 9] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -133,6 +133,10 @@ pub(crate) mod tests {
                 FULL.replace("fixture-bm-password", "fixture-bm-password-2"),
             ),
             ("ysf", FULL.replace("suffix = \"ND\"", "suffix = \"RPT\"")),
+            (
+                "display",
+                FULL.replace("brightness = 128", "brightness = 64"),
+            ),
             (
                 "mqtt",
                 format!("{FULL}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n"),

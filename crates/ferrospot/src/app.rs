@@ -831,6 +831,7 @@ mod tests {
                 { "name": "mmdvm-host", "state": "unknown" },
                 { "name": "dmrgateway", "state": "unknown" },
                 { "name": "ysfgateway", "state": "unknown" },
+                { "name": "mmdvm-display", "state": "unknown" },
             ]})
         );
 

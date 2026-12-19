@@ -55,13 +55,17 @@ RUN apt-get update \
 ARG TARGETPLATFORM
 RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev libgcc-14-dev libmosquitto-dev
 COPY upstream /src
-COPY container/build-g4klx.sh /usr/local/bin/build-g4klx.sh
+COPY container/build-g4klx.sh /usr/local/lib/g4klx/build-g4klx.sh
+COPY container/oled /usr/local/lib/g4klx/oled
 # Submodule commits, passed in by CI (`git submodule status`).
 ARG MMDVMHOST_REF=unknown
 ARG DMRGATEWAY_REF=unknown
 ARG YSFCLIENTS_REF=unknown
+ARG MMDVM_DISPLAY_REF=unknown
+ARG MMDVM_INFO_REF=unknown
 RUN MMDVMHOST_REF="${MMDVMHOST_REF}" DMRGATEWAY_REF="${DMRGATEWAY_REF}" \
-    YSFCLIENTS_REF="${YSFCLIENTS_REF}" sh /usr/local/bin/build-g4klx.sh /src /out
+    YSFCLIENTS_REF="${YSFCLIENTS_REF}" MMDVM_DISPLAY_REF="${MMDVM_DISPLAY_REF}" \
+    MMDVM_INFO_REF="${MMDVM_INFO_REF}" sh /usr/local/lib/g4klx/build-g4klx.sh /src /out
 
 # --- s6-overlay, checksum-pinned --------------------------------------------
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS s6
