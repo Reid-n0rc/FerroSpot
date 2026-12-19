@@ -37,13 +37,4 @@ export interface AxeGap {
   width?: number
 }
 
-export const AXE_GAPS: readonly AxeGap[] = [
-  // Faded (85 %) labels on the pending pill: about 4.0:1 in light mode.
-  {
-    rule: 'color-contrast',
-    target: /^span\[data-testid="sb-[a-z-]+"\] > \.pill-label$/,
-    issue: 156,
-    path: '/',
-    instance: 'fresh',
-  },
-]
+export const AXE_GAPS: readonly AxeGap[] = []
