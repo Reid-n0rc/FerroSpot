@@ -1,11 +1,13 @@
-// Accessibility: axe-core on every route in light and dark mode, plus the
-// first-start and invalid-config states; keyboard reach, operation and
-// visible focus.
+// Accessibility (decision 54): axe-core on every route in light and dark
+// mode, plus the first-start and invalid-config states and the sheets,
+// palette and edit mode; an accessible name on every control; keyboard
+// reach, operation and visible focus.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { BUDGETS } from './budgets.ts'
 import { AXE_GAPS } from './gaps.ts'
 import { triage } from './lib/axe.ts'
+import { unnamed } from './lib/names.ts'
 import {
   ACTIVITY_ROWS,
   CALL_ROWS,
@@ -18,7 +20,12 @@ import {
 import { ROUTES, type Route } from './routes.ts'
 import { issue, TARGETS } from './targets.ts'
 
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+/** Every WCAG 2.0, 2.1 and 2.2 level A and AA rule axe has. */
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
+/** Rules axe ships turned off, switched on here: `target-size` (WCAG 2.5.8,
+ * 24 px targets) is tagged wcag22aa but disabled by default in axe 4.x, so
+ * the tags alone never ran it. */
+const ALSO = { 'target-size': { enabled: true } }
 
 /** Let opening animations (a sheet fading in, ≤ 200 ms) end, so contrast is
  * measured on what people read, not on a half-transparent first frame.
@@ -36,7 +43,8 @@ async function animationsDone(page: Page) {
 
 async function analyze(page: Page) {
   await animationsDone(page)
-  return (await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations
+  // options() replaces the options object, so it goes before withTags().
+  return (await new AxeBuilder({ page }).options({ rules: ALSO }).withTags(WCAG).analyze()).violations
 }
 
 /** Fail on serious or critical axe findings that are not a known gap;
@@ -81,6 +89,94 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByTestId('config')).toHaveAttribute('aria-busy', 'false')
       await axe(page)
     })
+  })
+}
+
+/** Fail on any control, link, field, dialog, image or landmark without a
+ * name, or with a generic one ("button", "icon"), in the page as the
+ * accessibility tree exposes it. */
+async function named(page: Page) {
+  const missing = unnamed(await page.locator('body').ariaSnapshot())
+  report('elements without a name', missing.length)
+  expect(missing.map((m) => m.line), 'elements without a useful accessible name').toEqual([])
+}
+
+test.describe('accessible names', () => {
+  for (const route of ROUTES) {
+    test(`${route.name} (${route.path})`, async ({ page }) => {
+      await openRoute(page, TARGETS.sim, route)
+      await waitForRouteData(page, route)
+      await named(page)
+    })
+  }
+  test('first start and invalid config', async ({ page }) => {
+    for (const target of [TARGETS.fresh, TARGETS.invalid]) {
+      await page.goto(target)
+      await expect(page.getByTestId('config')).toHaveAttribute('aria-busy', 'false')
+      await named(page)
+    }
+  })
+  test('sheets, palette and edit mode', async ({ page }) => {
+    await page.goto(TARGETS.sim)
+    await waitForCalls(page, 2)
+    for (const open of OPEN_STATES) {
+      await test.step(open.name, async () => {
+        await open.open(page)
+        await named(page)
+        await open.close(page)
+      })
+    }
+  })
+})
+
+/** Dashboard states beyond the first paint: each opens and closes itself. */
+const OPEN_STATES: { name: string; open: (p: Page) => Promise<unknown>; close: (p: Page) => Promise<unknown> }[] = [
+  {
+    name: 'call sheet',
+    open: async (p) => {
+      await p.locator(`${CALL_ROWS} button`).first().click()
+      await expect(p.getByRole('dialog')).toBeVisible()
+    },
+    close: (p) => p.keyboard.press('Escape'),
+  },
+  {
+    name: 'command palette',
+    open: async (p) => {
+      await p.keyboard.press('Control+k')
+      await expect(p.getByRole('dialog', { name: 'Command palette' })).toBeVisible()
+    },
+    close: (p) => p.keyboard.press('Escape'),
+  },
+  {
+    name: 'display settings',
+    open: async (p) => {
+      await p.getByRole('button', { name: 'Display settings' }).first().click()
+      await expect(p.getByRole('dialog')).toBeVisible()
+    },
+    close: (p) => p.keyboard.press('Escape'),
+  },
+  {
+    name: 'edit layout',
+    open: async (p) => {
+      await p.getByRole('button', { name: 'Edit layout' }).click()
+      await expect(p.getByRole('button', { name: /^Move .* down$/ }).first()).toBeVisible()
+    },
+    close: (p) => p.getByRole('button', { name: 'Done' }).click(),
+  },
+]
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`axe on the sheets, palette and edit mode, ${scheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.goto(TARGETS.sim)
+    await waitForCalls(page, 2)
+    for (const open of OPEN_STATES) {
+      await test.step(open.name, async () => {
+        await open.open(page)
+        await axe(page, { soft: true })
+        await open.close(page)
+      })
+    }
   })
 }
 
