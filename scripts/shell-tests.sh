@@ -317,6 +317,13 @@ expect "LAN override stays commented out" \
 expect "no privileged mode" lacks "$q" "privileged"
 expect "compose has the same image" has "$root/compose.example.yaml" \
 	"image: $(sed -n 's/^Image=//p' "$q")"
+# The host's time zone for a display's clock (#220), in both, and an image
+# whose /etc/localtime is a plain file for compose's mount to land on.
+expect "quadlet passes the host's time zone" grep -qxF -- 'Timezone=local' "$q"
+expect "compose mounts the host's localtime" \
+	grep -qxF -- '      - /etc/localtime:/etc/localtime:ro' "$root/compose.example.yaml"
+expect "image's /etc/localtime is a plain file" \
+	grep -qF -- 'cp /usr/share/zoneinfo/Etc/UTC /etc/localtime' "$root/Dockerfile"
 
 # --- run-when-configured ------------------------------------------------
 
