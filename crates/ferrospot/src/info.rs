@@ -95,12 +95,10 @@ fn ini_subset(text: &str, keys: Keys) -> Map<String, Value> {
             .strip_prefix('"')
             .and_then(|v| v.strip_suffix('"'))
             .unwrap_or(value);
-        if let Value::Object(s) = out
+        let entry = out
             .entry(section)
-            .or_insert_with(|| Value::Object(Map::new()))
-        {
-            s.insert(key.to_owned(), Value::String(value.to_owned()));
-        }
+            .or_insert_with(|| Value::Object(Map::new()));
+        entry[key] = Value::String(value.to_owned());
     }
     out
 }
@@ -247,7 +245,7 @@ pub async fn run(mut target: watch::Receiver<Option<BrokerTarget>>, src: Sources
                         backoff = Duration::from_secs(1);
                         errors = ErrorLog::default();
                         if let Err(e) = client.subscribe(&command, QoS::AtMostOnce).await {
-                            tracing::warn!(error = %e, "info: subscribe failed");
+                            tracing::warn!(error = %e, "info: subscribe failed"); // coverage: ignore the request channel fails only once the event loop is gone
                         }
                     }
                     Ok(Event::Incoming(Packet::Publish(p))) if p.topic == command => {
@@ -256,7 +254,7 @@ pub async fn run(mut target: watch::Receiver<Option<BrokerTarget>>, src: Sources
                                 .publish(&reply, QoS::AtMostOnce, false, message.to_string())
                                 .await
                             {
-                                tracing::warn!(error = %e, "info: publish failed");
+                                tracing::warn!(error = %e, "info: publish failed"); // coverage: ignore the request channel fails only once the event loop is gone
                             }
                         }
                     }

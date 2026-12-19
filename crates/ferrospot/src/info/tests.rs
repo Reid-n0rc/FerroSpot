@@ -102,6 +102,8 @@ fn cpu_reads_what_exists() {
     );
     write(&src.root.join("proc/loadavg"), "junk\n");
     assert_eq!(cpu(&src), json!({ "CPU": { "frequency": 600.0 } }));
+    write(&src.root.join("proc/loadavg"), "");
+    assert_eq!(read_number(&src.root.join("proc/loadavg")), None);
 }
 
 #[test]
@@ -183,8 +185,18 @@ async fn run_answers_requests_on_the_broker() {
     };
     assert!(String::from_utf8_lossy(&second).starts_with("{\"CPU\":"));
 
-    // No config: it disconnects and waits; dropping the sender ends it.
-    tx.send(None).unwrap();
+    // Dropping the sender while connected ends it.
+    drop(tx);
+    tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn run_without_a_broker_waits_and_ends_with_the_sender() {
+    let (tx, rx) = watch::channel(None);
+    let task = tokio::spawn(run(rx, sources("none")));
     tokio::time::sleep(Duration::from_millis(50)).await;
     drop(tx);
     tokio::time::timeout(Duration::from_secs(5), task)
@@ -200,8 +212,11 @@ async fn run_retries_an_unreachable_broker_until_the_target_changes() {
         l.local_addr().unwrap().port()
     }
     let target = |port| BrokerTarget::from_config(&Mqtt::Embedded, port, None);
-    let (tx, rx) = watch::channel(Some(target(closed_port().await)));
+    // No broker yet; then one that refuses connections.
+    let (tx, rx) = watch::channel(None);
     let task = tokio::spawn(run(rx, sources("retry")));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    tx.send(Some(target(closed_port().await))).unwrap();
     // Past the first 1 s backoff, so a second error is logged quietly.
     tokio::time::sleep(Duration::from_millis(1300)).await;
     tx.send(Some(target(closed_port().await))).unwrap();

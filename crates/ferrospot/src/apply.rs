@@ -1049,10 +1049,11 @@ pub(crate) mod tests {
 
         // Without its password file a display can't be applied.
         std::fs::remove_file(t.paths.mqtt_display_pass()).unwrap();
-        match apply(&with_display, &t.paths, &Recorder::default()) {
-            Err(ApplyError::Io(msg)) => assert!(msg.contains("mqtt-display.pass"), "{msg}"),
-            other => panic!("expected ApplyError::Io, got {other:?}"),
-        }
+        let err = apply(&with_display, &t.paths, &Recorder::default()).unwrap_err();
+        assert!(
+            matches!(&err, ApplyError::Io(msg) if msg.contains("mqtt-display.pass")),
+            "{err:?}"
+        );
     }
 
     #[test]
