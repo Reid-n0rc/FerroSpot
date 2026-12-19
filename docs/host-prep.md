@@ -84,7 +84,10 @@ host.
    one unchanged; a later `Environment=` for the same variable wins. Run
    `systemctl --user daemon-reload` and `systemctl --user restart ferrospot`
    after every change. Podman waits for the host's `network-online.target`
-   before it starts the container.
+   before it starts the container. The container takes the host's time zone
+   (`Timezone=local`), so a display's clock shows local time; Raspberry Pi
+   Imager's *Locale* setting sets the host's zone, `sudo timedatectl
+   set-timezone <zone>` changes it. Log timestamps stay UTC.
 
    **Alternative: compose** (`podman compose up -d` with
    `compose.example.yaml`, or Docker). Under rootless Podman,
