@@ -4,7 +4,9 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::model::{Config, DEFAULT_MQTT_TLS_PORT, DmrNetwork, Modem, Mqtt, Ysf};
+use crate::model::{
+    BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, DmrBeacons, DmrNetwork, Modem, Mqtt, Ysf,
+};
 
 const DMR_ID_MAX: u32 = 16_777_215;
 const MAX_FREQUENCY_HZ: u64 = 2_000_000_000;
@@ -116,6 +118,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     }
 
     validate_station_info(config, &mut errors);
+    validate_station_id(config, &mut errors);
     if config.dmr.networks.len() > MAX_DMR_NETWORKS {
         errors.push(ValidationError::new(
             "dmr.networks",
@@ -212,6 +215,75 @@ fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
             "must be between -180 and 180",
         ));
     }
+}
+
+/// Longest CW ID callsign. MMDVM-Host sends up to 200 characters, but a
+/// station ID that long would tie up the channel.
+const MAX_CW_ID_CALLSIGN: usize = 16;
+
+fn validate_station_id(config: &Config, errors: &mut Vec<ValidationError>) {
+    let cw_id = &config.station.cw_id;
+    if !(1..=60).contains(&cw_id.interval_min) {
+        errors.push(ValidationError::new(
+            "station.cw_id.interval_min",
+            "must be between 1 and 60 minutes",
+        ));
+    }
+    if cw_id.callsign.as_deref().is_some_and(|c| {
+        c.is_empty()
+            || c.len() > MAX_CW_ID_CALLSIGN
+            || !c
+                .chars()
+                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '/')
+    }) {
+        errors.push(ValidationError::new(
+            "station.cw_id.callsign",
+            format!(
+                "must be 1-{MAX_CW_ID_CALLSIGN} upper-case letters, digits and /, e.g. N0CALL/P"
+            ),
+        ));
+    }
+    validate_beacons(&config.dmr.beacons, errors);
+}
+
+fn validate_beacons(beacons: &DmrBeacons, errors: &mut Vec<ValidationError>) {
+    if !(1..=60).contains(&beacons.duration_s) {
+        errors.push(ValidationError::new(
+            "dmr.beacons.duration_s",
+            "must be between 1 and 60 seconds",
+        ));
+    }
+    if beacons.mode != BeaconMode::Timed {
+        return;
+    }
+    if !(10..=3600).contains(&beacons.interval_s) {
+        errors.push(ValidationError::new(
+            "dmr.beacons.interval_s",
+            "must be between 10 and 3600 seconds",
+        ));
+    } else if beacons.duration_s >= beacons.interval_s {
+        errors.push(ValidationError::new(
+            "dmr.beacons.duration_s",
+            "must be shorter than interval_s",
+        ));
+    }
+}
+
+/// Things that are allowed but probably not what the operator wants. Unlike
+/// [`validate`], a warning never stops a config from loading or applying.
+#[must_use]
+pub fn warnings(config: &Config) -> Vec<ValidationError> {
+    let mut warnings = Vec::new();
+    // With no modem nothing is transmitted, so there is nothing to identify.
+    if !config.station.cw_id.enabled && matches!(config.modem, Modem::Serial { .. }) {
+        warnings.push(ValidationError::new(
+            "station.cw_id.enabled",
+            "Station identification is off: the hotspot never sends its callsign. \
+             Most licences require an ID at least every 10 minutes; turn on CW ID \
+             with enabled = true in [station.cw_id].",
+        ));
+    }
+    warnings
 }
 
 /// Schemes that run or embed content when a page shows the URL as a link.
@@ -608,7 +680,7 @@ fn has_control_chars(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Dmr, DmrNetwork, Mqtt, Rf, Station, Ysf};
+    use crate::model::{CwId, Dmr, DmrNetwork, Mqtt, Rf, Station, Ysf};
 
     fn valid() -> Config {
         Config {
@@ -622,6 +694,7 @@ mod tests {
                 latitude: 0.0,
                 longitude: 0.0,
                 height_m: 0,
+                cw_id: CwId::default(),
             },
             modem: Modem::Serial {
                 port: "/dev/ttyAMA0".into(),
@@ -635,6 +708,7 @@ mod tests {
                 enabled: true,
                 color_code: 1,
                 networks: vec![network("BM")],
+                beacons: DmrBeacons::default(),
             },
             ysf: Ysf::default(),
             mqtt: Mqtt::Embedded,
@@ -664,6 +738,73 @@ mod tests {
 
     fn paths(c: &Config) -> Vec<String> {
         validate(c).into_iter().map(|e| e.path).collect()
+    }
+
+    #[test]
+    fn cw_id_fields_are_checked() {
+        let mut c = valid();
+        assert_eq!(paths(&c), Vec::<String>::new());
+        for (minutes, ok) in [(0, false), (1, true), (60, true), (61, false)] {
+            c.station.cw_id.interval_min = minutes;
+            assert_eq!(validate(&c).is_empty(), ok, "{minutes}");
+        }
+        c.station.cw_id.interval_min = 10;
+        for (callsign, ok) in [
+            ("N0CALL/P", true),
+            ("", false),
+            ("n0call", false),
+            ("N0 CALL", false),
+            ("ABCDEFGHIJKLMNOP", true),
+            ("ABCDEFGHIJKLMNOPQ", false),
+        ] {
+            c.station.cw_id.callsign = Some(callsign.into());
+            let p = paths(&c);
+            assert_eq!(p.is_empty(), ok, "{callsign:?}: {p:?}");
+            if !ok {
+                assert_eq!(p, ["station.cw_id.callsign"]);
+            }
+        }
+    }
+
+    #[test]
+    fn dmr_beacon_fields_are_checked() {
+        let mut c = valid();
+        let b = |c: &mut Config, mode, interval_s, duration_s| {
+            c.dmr.beacons = DmrBeacons {
+                mode,
+                interval_s,
+                duration_s,
+            };
+        };
+        // The interval only matters for timed beacons.
+        b(&mut c, BeaconMode::Network, 0, 3);
+        assert_eq!(paths(&c), Vec::<String>::new());
+        b(&mut c, BeaconMode::Off, 0, 0);
+        assert_eq!(paths(&c), ["dmr.beacons.duration_s"]);
+        b(&mut c, BeaconMode::Timed, 9, 3);
+        assert_eq!(paths(&c), ["dmr.beacons.interval_s"]);
+        b(&mut c, BeaconMode::Timed, 3601, 3);
+        assert_eq!(paths(&c), ["dmr.beacons.interval_s"]);
+        b(&mut c, BeaconMode::Timed, 10, 10);
+        assert_eq!(paths(&c), ["dmr.beacons.duration_s"]);
+        b(&mut c, BeaconMode::Timed, 3600, 61);
+        assert_eq!(paths(&c), ["dmr.beacons.duration_s"]);
+        b(&mut c, BeaconMode::Timed, 10, 9);
+        assert_eq!(paths(&c), Vec::<String>::new());
+    }
+
+    #[test]
+    fn warns_when_a_station_that_can_transmit_never_identifies() {
+        let mut c = valid();
+        let w = warnings(&c);
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].path, "station.cw_id.enabled");
+        assert!(w[0].message.starts_with("Station identification is off"));
+        c.station.cw_id.enabled = true;
+        assert_eq!(warnings(&c), Vec::<ValidationError>::new());
+        c.station.cw_id.enabled = false;
+        c.modem = Modem::Null;
+        assert_eq!(warnings(&c), Vec::<ValidationError>::new());
     }
 
     #[test]

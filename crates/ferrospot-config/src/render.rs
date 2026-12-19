@@ -5,7 +5,7 @@
 //! Logging goes to MQTT only: the current programs have no file logging.
 
 use crate::ini::{Ini, IniError};
-use crate::model::{Config, DmrNetwork, Modem, Mqtt};
+use crate::model::{BeaconMode, Config, DmrNetwork, Modem, Mqtt};
 
 /// Username of the internal service account on the embedded broker. The
 /// default ACL lets only this account publish (which includes the
@@ -334,6 +334,33 @@ pub fn ysf_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError
     ini.render()
 }
 
+/// The beacon keys of MMDVM-Host's `[DMR]` section. MMDVM-Host reads them
+/// in file order: `Beacons=1` selects network mode, and a `BeaconInterval`
+/// after it switches to timed mode, so network mode must leave the interval
+/// out. Without DMR, beacons stay off whatever the setting says.
+fn dmr_beacons(ini: &mut Ini, config: &Config) {
+    let beacons = &config.dmr.beacons;
+    let mode = if config.dmr.enabled {
+        beacons.mode
+    } else {
+        BeaconMode::Off
+    };
+    match mode {
+        BeaconMode::Off => {
+            ini.set("Beacons", 0);
+        }
+        BeaconMode::Network => {
+            ini.set("Beacons", 1)
+                .set("BeaconDuration", beacons.duration_s);
+        }
+        BeaconMode::Timed => {
+            ini.set("Beacons", 1)
+                .set("BeaconInterval", beacons.interval_s)
+                .set("BeaconDuration", beacons.duration_s);
+        }
+    }
+}
+
 /// Render `MMDVM-Host.ini`. The config must already be validated.
 pub fn mmdvm_host_ini(config: &Config, rt: &Runtime) -> Result<String, IniError> {
     let mut ini = Ini::new();
@@ -350,6 +377,19 @@ pub fn mmdvm_host_ini(config: &Config, rt: &Runtime) -> Result<String, IniError>
     ini.section("Log")
         .set("MQTTLevel", MQTT_LEVEL)
         .set("DisplayLevel", DISPLAY_LEVEL);
+
+    // Always written, so the file says whether the station identifies.
+    let cw_id = &config.station.cw_id;
+    ini.section("CW Id")
+        .set("Enable", flag(cw_id.enabled))
+        .set("Time", cw_id.interval_min)
+        .set(
+            "Callsign",
+            cw_id
+                .callsign
+                .as_deref()
+                .unwrap_or(&config.station.callsign),
+        );
 
     mqtt_section(&mut ini, "Host", "mmdvm-host", config, rt);
     // Remote commands (`<name>/command`, replies on `<name>/response`) let the
@@ -390,9 +430,9 @@ pub fn mmdvm_host_ini(config: &Config, rt: &Runtime) -> Result<String, IniError>
         .set("Trace", 0)
         .set("Debug", 0);
 
-    ini.section("DMR")
-        .set("Enable", flag(config.dmr.enabled))
-        .set("ColorCode", config.dmr.color_code)
+    ini.section("DMR").set("Enable", flag(config.dmr.enabled));
+    dmr_beacons(&mut ini, config);
+    ini.set("ColorCode", config.dmr.color_code)
         .set("SelfOnly", 0)
         .set("CallHang", 3)
         .set("TXHang", 4);
@@ -672,6 +712,68 @@ mod tests {
         ));
         let ysf = ysf_gateway_ini(&config, &rt()).unwrap();
         assert!(ysf.contains("Name=fsp/ysf-gateway\n"));
+    }
+
+    #[test]
+    fn cw_id_defaults_to_off_with_the_station_callsign() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        config.station.cw_id = crate::model::CwId::default();
+        let ini = mmdvm_host_ini(&config, &rt()).unwrap();
+        assert!(
+            ini.contains("[CW Id]\nEnable=0\nTime=10\nCallsign=N0CALL\n"),
+            "{ini}"
+        );
+    }
+
+    #[test]
+    fn cw_id_renders_interval_and_own_callsign() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        config.station.cw_id = crate::model::CwId {
+            enabled: true,
+            interval_min: 5,
+            callsign: Some("N0CALL/P".into()),
+        };
+        let ini = mmdvm_host_ini(&config, &rt()).unwrap();
+        assert!(
+            ini.contains("[CW Id]\nEnable=1\nTime=5\nCallsign=N0CALL/P\n"),
+            "{ini}"
+        );
+    }
+
+    fn beacons(mode: BeaconMode, dmr: bool) -> String {
+        let mut config = crate::load_toml(FULL).unwrap();
+        config.dmr.enabled = dmr;
+        config.dmr.beacons = crate::model::DmrBeacons {
+            mode,
+            interval_s: 120,
+            duration_s: 4,
+        };
+        let ini = mmdvm_host_ini(&config, &rt()).unwrap();
+        let start = ini.find("[DMR]\n").unwrap();
+        let end = ini.find("ColorCode=").unwrap();
+        ini[start..end].to_owned()
+    }
+
+    /// MMDVM-Host turns `Beacons=1` into timed mode when a `BeaconInterval`
+    /// follows it, so network mode must not write one.
+    #[test]
+    fn dmr_beacon_modes_render_in_the_order_mmdvm_host_reads_them() {
+        assert_eq!(
+            beacons(BeaconMode::Off, true),
+            "[DMR]\nEnable=1\nBeacons=0\n"
+        );
+        assert_eq!(
+            beacons(BeaconMode::Network, true),
+            "[DMR]\nEnable=1\nBeacons=1\nBeaconDuration=4\n"
+        );
+        assert_eq!(
+            beacons(BeaconMode::Timed, true),
+            "[DMR]\nEnable=1\nBeacons=1\nBeaconInterval=120\nBeaconDuration=4\n"
+        );
+        assert_eq!(
+            beacons(BeaconMode::Timed, false),
+            "[DMR]\nEnable=0\nBeacons=0\n"
+        );
     }
 
     #[test]

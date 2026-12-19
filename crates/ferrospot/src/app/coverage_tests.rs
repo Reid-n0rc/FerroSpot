@@ -284,3 +284,36 @@ async fn a_config_of_exactly_the_body_limit_is_accepted() {
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
     assert_eq!(json(&body)["applied"], true);
 }
+
+/// #191: a config that loads but never identifies the station is valid, with
+/// a warning, on both the status and the validate endpoint.
+#[tokio::test]
+async fn station_identification_off_is_a_warning_not_an_error() {
+    let t = TempLayout::new("cw-id-warning");
+    let off = EXAMPLE.replace(
+        "[station.cw_id]\nenabled = true",
+        "[station.cw_id]\nenabled = false",
+    );
+    assert_ne!(off, EXAMPLE);
+    std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+    std::fs::write(&t.paths.config, &off).unwrap();
+    let status = Request::get("/api/v1/config/status")
+        .body(Body::empty())
+        .unwrap();
+    let validate = Request::post("/api/v1/config/validate")
+        .header(header::CONTENT_TYPE, TOML)
+        .body(Body::from(off))
+        .unwrap();
+    for req in [status, validate] {
+        let (code, body) = call(app_with(&t, Recorder::default()), req).await;
+        assert_eq!(code, StatusCode::OK);
+        let body = json(&body);
+        assert_eq!(body["valid"], true);
+        assert_eq!(body["warnings"][0]["path"], "station.cw_id.enabled");
+        let message = body["warnings"][0]["message"].as_str().unwrap();
+        assert!(
+            message.starts_with("Station identification is off"),
+            "{message}"
+        );
+    }
+}

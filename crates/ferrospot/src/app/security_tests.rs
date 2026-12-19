@@ -416,7 +416,7 @@ async fn config_status_of_a_valid_file_is_present_and_valid() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         json(&body),
-        serde_json::json!({ "present": true, "valid": true })
+        serde_json::json!({ "present": true, "valid": true, "warnings": [] })
     );
 }
 
