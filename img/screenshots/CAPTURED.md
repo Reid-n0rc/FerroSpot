@@ -1,5 +1,15 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #186 (status bar pills: host, frequency, DMR/YSF mode pills on
+the shared `tiles/Pill.tsx`; the *Status bar* section in display settings) on
+2026-12-19 from `npm run build:demo` (simulated, made-up data: host
+`demo-hotspot`) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels, clock pinned so an RF call is on air: `dashboard-desktop`,
+`dashboard-tablet`, `dashboard-mobile`, `activity-desktop`, `activity-mobile`,
+`display-settings-desktop` and `display-settings-mobile` (scrolled to the new
+section). The others are unchanged.
+
 Refreshed for #259 (large mark on sign-in, About page) on 2026-12-19 from
 `npm run build:demo` (simulated data; `?demo-login` and `?demo-setup` for the
 sign-in pages) with Playwright 1.66 (Chromium, the pinned

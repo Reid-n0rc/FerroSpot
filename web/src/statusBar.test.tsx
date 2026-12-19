@@ -437,6 +437,24 @@ describe('radio pills (#186)', () => {
     expect(screen.getByTestId('sb-more')).toHaveTextContent('+3')
   })
 
+  it('gives a phone\'s bar to Now while a call is on air, folding the host pill', () => {
+    setWidth(360)
+    show(
+      open(
+        snap({
+          host: 'ferro-pi5',
+          radio,
+          station,
+          last_heard: [active('rf')],
+        }),
+      ),
+    )
+    expect(screen.queryByTestId('sb-host')).toBeNull()
+    expect(screen.getByTestId('now')).toHaveAttribute('data-active', 'RX')
+    // Host, frequency, modem, DMR and YSF.
+    expect(screen.getByTestId('sb-more')).toHaveTextContent('+5')
+  })
+
   it('folds less on a tablet', () => {
     setWidth(800)
     show(full())

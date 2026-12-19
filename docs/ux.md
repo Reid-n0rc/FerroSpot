@@ -227,17 +227,19 @@ Always at the top of every page except the kiosk view, 48 px:
 | Station | Callsign (and hotspot name if set). Not shown yet: the API doesn't provide the callsign (see [Requirements found](#requirements-found), item 2). |
 | Now | Idle, or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. |
 | Host | Which hotspot this is (#186): the snapshot's `host` (the host name; with host networking the Pi's own), later the radio's display name from the current-radio context (decision 32, #181). Neutral styling, accessible name *Hotspot ferro-pi5*; it also leads the page title (`ferro-pi5 · FerroSpot`) so browser tabs and windows of two hotspots differ. Its sheet explains where the name comes from. |
-| Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1024 px the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio (radio RX = hotspot TX, radio TX = hotspot RX) and the radio's offset. |
+| Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio (radio RX = hotspot TX, radio TX = hotspot RX) and the radio's offset. |
 | Modem | Open / closed / problem pill. |
 | Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: the logged-in network's name (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: the linked room or *Unlinked*, the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
 | Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Broker unreachable* or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
 | Applying | The service-activity slot that already exists (#33). |
 
-Below 1024 px (phones and tablets) the bar shows the Live pill, the host
+Below 1280 px (phones, tablets, and desktop windows where the sidebar
+leaves too little room for every pill) the bar shows the Live pill, the host
 pill (and the short frequency pill from 600 px), Now and one combined health
 pill. What doesn't fit folds into a `+N` on the health pill (fixed per
 device class, so nothing is measured and nothing scrolls sideways at
-360 px); tapping it opens a sheet with the host, frequency, Now, the modem,
+360 px); while a call is on air a phone folds the host pill too, so Now
+keeps the room for the direction and the caller; tapping it opens a sheet with the host, frequency, Now, the modem,
 the mode pills, the live feed, the theme toggle, *Display settings* (which
 replaces the status sheet, so two sheets never stack), *About* and
 *Customise status bar*.
@@ -256,7 +258,9 @@ The pills are the shared `tiles/Pill.tsx` at full size (the folded cards use
 it small, #260), so tones, icons and words match everywhere. A pill button's
 accessible name is its visible text (with a word that isn't shown in front
 for the host and frequency pills, "Hotspot ferro-pi5"), never an
-`aria-label` that could drift from what is on screen (WCAG 2.5.3).
+`aria-label` that could drift from what is on screen (WCAG 2.5.3). Up to
+1440 px the *Search* button shows only its icon (same name and shortcut)
+and Now keeps a minimum width, so the full bar fits from 1280 px.
 
 **Lost-contact banner** (#111): after 2 s without contact with the hotspot, a
 `role="alert"` banner sits directly under the status bar, above the page (on

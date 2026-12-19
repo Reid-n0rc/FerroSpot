@@ -166,7 +166,10 @@ export default function StatusBar({
     ...(shown('modem') ? ['modem' as const] : []),
     ...modes.map((m) => m.id),
   ]
-  const folded = foldedCount(present, device)
+  // A phone has room for Now or the host pill, not both: while a call is
+  // on air the host moves to the +N count (the status sheet lists it).
+  const hostInBar = !!host && !(device === 'phone' && model.now.active)
+  const folded = foldedCount(present, device) + (host && !hostInBar ? 1 : 0)
   const customiseButton = (
     <button type="button" className="button" onClick={customise}>
       Customise status bar
@@ -240,7 +243,7 @@ export default function StatusBar({
           </span>
         </div>
       )}
-      {host && <RadioPillButton pill={host} short={false} onOpen={() => setOpen('host')} />}
+      {host && hostInBar && <RadioPillButton pill={host} short={false} onOpen={() => setOpen('host')} />}
       {freq && <RadioPillButton pill={freq} short={device !== 'desktop'} onOpen={() => setOpen('freq')} />}
       <Now now={model.now} />
       <div className="sb-slots">
