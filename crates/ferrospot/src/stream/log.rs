@@ -23,6 +23,12 @@ pub const RECENT_MAX: usize = 50;
 /// Longest line, in characters.
 pub const LINE_MAX: usize = 512;
 
+/// Log targets that never reach the `log` topic: the setup and recovery
+/// codes (`auth::code`) are printed to the container log only, for whoever
+/// can read it. A stream subscriber must not get them: a recovery code
+/// signs in as a local admin (decision 35).
+const CONSOLE_ONLY: [&str; 1] = ["ferrospot::auth::code"];
+
 #[derive(Debug)]
 struct Sink {
     recent: Mutex<VecDeque<Arc<str>>>,
@@ -123,7 +129,7 @@ pub struct LogLayer;
 impl<S: Subscriber> Layer<S> for LogLayer {
     fn on_event(&self, event: &Event<'_>, _ctx: Context<'_, S>) {
         let level = *event.metadata().level();
-        if level > Level::WARN {
+        if level > Level::WARN || CONSOLE_ONLY.contains(&event.metadata().target()) {
             return;
         }
         let mut fields = Fields::default();
@@ -179,6 +185,28 @@ mod tests {
         assert!(!text.chars().any(char::is_control), "{text}");
         assert!(lines.iter().any(|l| l["level"] == "ERROR"));
         assert!(!lines.iter().any(|l| l["message"] == "not kept"));
+    }
+
+    #[test]
+    fn setup_and_recovery_codes_stay_out_of_the_stream() {
+        use crate::auth::{CodePurpose, OneTimeCode};
+        let mut rx = subscribe();
+        let now = std::time::Instant::now();
+        let mut codes = Vec::new();
+        for purpose in [CodePurpose::Setup, CodePurpose::Recovery] {
+            let code = OneTimeCode::issue(purpose, now).unwrap();
+            let subscriber = tracing_subscriber::registry().with(LogLayer);
+            tracing::subscriber::with_default(subscriber, || code.log());
+            codes.push(code.display());
+        }
+        let mut seen: Vec<String> = Vec::new();
+        while let Ok(line) = rx.try_recv() {
+            seen.push(line.to_string());
+        }
+        seen.extend(recent().as_array().unwrap().iter().map(Value::to_string));
+        for code in &codes {
+            assert!(!seen.iter().any(|l| l.contains(code.as_str())), "{code}");
+        }
     }
 
     #[test]
