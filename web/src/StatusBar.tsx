@@ -112,11 +112,17 @@ export default function StatusBar({ callsign, onSearch }: { callsign?: string; o
         </span>
       </button>
       <ServiceActivityIndicator />
-      <button type="button" className="search-button" onClick={onSearch} aria-label="Search (Ctrl+K)">
+      <button
+        type="button"
+        className="search-button"
+        onClick={onSearch}
+        aria-label="Search, Ctrl K"
+        aria-keyshortcuts="Control+K Meta+K"
+      >
         <Icon name="search" />
         <span className="search-label" aria-hidden="true">
           Search
-        </span>
+        </span>{' '}
         <kbd aria-hidden="true">Ctrl K</kbd>
       </button>
       {sheet && (

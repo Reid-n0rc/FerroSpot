@@ -142,7 +142,7 @@ describe('live feed', () => {
     expect(within(rows[0]!).getByText('N0CALL')).toBeInTheDocument()
     expect(within(rows[0]!).getByText('DMR TS2')).toBeInTheDocument()
     expect(within(rows[0]!).getByText(/On air/)).toBeInTheDocument()
-    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^N0CALL, DMR TS2 to TG 91, RF, on air/)
+    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^[\d:]+ N0CALL\s*\d* DMR TS2 to\s*TG 91 RF On air\s*\d/)
     expect(within(rows[1]!).getByText('Net')).toBeInTheDocument()
     expect(within(rows[1]!).getByText('6.9 s')).toBeInTheDocument()
     expect(within(rows[1]!).getByText('Lost')).toBeInTheDocument()
