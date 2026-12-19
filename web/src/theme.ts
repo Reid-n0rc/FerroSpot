@@ -3,7 +3,8 @@
 // `data-theme` on <html>; CSS sets `color-scheme` from it, which every
 // `light-dark()` token follows. `public/theme-init.js` applies the stored
 // choice before the first paint; keep its key and values in step with this file.
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { createPref, usePref } from './prefs/store.ts'
 
 export type ThemePref = 'system' | 'light' | 'dark'
 
@@ -67,26 +68,20 @@ export function saveThemePref(
   }
 }
 
+/** The theme preference as a shared per-browser pref (prefs/store.ts), so
+ * the sidebar toggle, the status sheet and the display settings stay in step. */
+export const themePref = createPref<ThemePref>({
+  key: THEME_KEY,
+  parse: parseThemePref,
+  serialize: (pref) => (pref === 'system' ? null : pref),
+})
+
 /** The theme preference, persisted, applied to <html>, and kept in step
  * with other tabs. */
 export function useThemePref(): [ThemePref, (pref: ThemePref) => void] {
-  const [pref, setPrefState] = useState(() => loadThemePref(window.localStorage))
+  const [pref, setPref] = usePref(themePref)
   useEffect(() => {
     applyTheme(document.documentElement, pref)
   }, [pref])
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      // `key` is null when another tab clears all storage.
-      if (e.key === THEME_KEY || e.key === null) {
-        setPrefState(loadThemePref(window.localStorage))
-      }
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
-  const setPref = useCallback((next: ThemePref) => {
-    saveThemePref(window.localStorage, next)
-    setPrefState(next)
-  }, [])
   return [pref, setPref]
 }

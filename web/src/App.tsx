@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import ConnectionBanner from './ConnectionBanner.tsx'
+import { DisplaySettingsHost } from './DisplaySettings.tsx'
 import { useConnectionLost } from './connection.ts'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
@@ -116,6 +117,7 @@ export default function App() {
           {palette && <Palette onClose={closePalette} />}
         </div>
       )}
+      <DisplaySettingsHost />
     </>
   )
 }

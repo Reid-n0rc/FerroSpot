@@ -5,6 +5,7 @@ import {
   filterOptions,
   filtersQuery,
   isFiltered,
+  isNarrowed,
   matchesCall,
   MAX_FILTER_LENGTH,
   NO_FILTERS,
@@ -31,16 +32,24 @@ const only = (f: Partial<Filters>, now = NOW) => CALLS.filter(callFilter({ ...NO
 
 describe('parseFilters / filtersQuery', () => {
   it('round-trips every filter in a fixed order', () => {
-    const f: Filters = { call: 'n0', mode: 'DMR', to: 'TG 91', source: 'rf', range: '1h' }
+    const f: Filters = {
+      call: 'n0',
+      mode: 'DMR',
+      to: 'TG 91',
+      source: 'rf',
+      range: '1h',
+      kerchunks: true,
+      stations: true,
+    }
     const q = filtersQuery(f)
-    expect(q).toBe('?call=n0&mode=DMR&to=TG+91&source=rf&range=1h')
+    expect(q).toBe('?call=n0&mode=DMR&to=TG+91&source=rf&range=1h&kerchunks=show&view=stations')
     expect(parseFilters(q)).toEqual(f)
   })
 
   it('is empty with nothing filtered, and ignores unknown values', () => {
     expect(filtersQuery(NO_FILTERS)).toBe('')
     expect(parseFilters('')).toEqual(NO_FILTERS)
-    expect(parseFilters('?source=moon&range=week&x=1')).toEqual(NO_FILTERS)
+    expect(parseFilters('?source=moon&range=week&x=1&kerchunks=yes&view=map')).toEqual(NO_FILTERS)
   })
 
   it('cuts overlong text from the URL', () => {
@@ -50,6 +59,15 @@ describe('parseFilters / filtersQuery', () => {
   it('knows whether anything is filtered', () => {
     expect(isFiltered(NO_FILTERS)).toBe(false)
     expect(isFiltered({ ...NO_FILTERS, range: '15m' })).toBe(true)
+    expect(isFiltered({ ...NO_FILTERS, stations: true })).toBe(true)
+  })
+
+  it('tells narrowing filters from view options', () => {
+    expect(isNarrowed(NO_FILTERS)).toBe(false)
+    expect(isNarrowed({ ...NO_FILTERS, kerchunks: true, stations: true })).toBe(false)
+    for (const f of [{ call: 'N0' }, { mode: 'YSF' }, { to: 'TG 9' }, { source: 'rf' }, { range: '1h' }] as const) {
+      expect(isNarrowed({ ...NO_FILTERS, ...f })).toBe(true)
+    }
   })
 })
 
@@ -111,5 +129,12 @@ describe('resultSummary', () => {
     expect(resultSummary(1, 1, false)).toBe('Showing the only call')
     expect(resultSummary(2, 4, true)).toBe('Showing 2 of 4 calls')
     expect(resultSummary(1, 1, true)).toBe('Showing 1 of 1 call')
+  })
+
+  it('counts hidden kerchunks and stations', () => {
+    expect(resultSummary(3, 4, false, { hidden: 1 })).toBe('Showing 3 of 4 calls, 1 short key-up hidden')
+    expect(resultSummary(2, 4, true, { hidden: 2 })).toBe('Showing 2 of 4 calls, 2 short key-ups hidden')
+    expect(resultSummary(4, 4, false, { stations: 2 })).toBe('Showing all 4 calls, from 2 stations')
+    expect(resultSummary(1, 1, false, { stations: 1 })).toBe('Showing the only call, from 1 station')
   })
 })
