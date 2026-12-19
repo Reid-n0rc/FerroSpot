@@ -1,5 +1,11 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #217 (the *Screen* settings prototype) on 2026-12-19 from `npm run
+build:demo` (simulated data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels: the new `prototype-settings-screen-desktop` (1280×800) and
+`prototype-settings-screen-mobile` (390×844). The other images are unchanged.
+
 Refreshed for the status bar callsign ellipsis (phones: Now drops the mode tag
 and the caller ends in `…` when it doesn't fit) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
@@ -17,6 +23,13 @@ scheme), and the new `login-dark-desktop`, `login-dark-mobile`,
 the demo answers "up to date"), `about-mobile`, `about-dark-mobile` and
 `attributions-desktop`. Phones are 360×640 here, the smallest the sign-in page
 must fit. The demo build has no Rust crate list (the image build makes it).
+
+Refreshed for #271 (About lockup centred on the page's column) on 2026-12-19
+from `npm run build:demo` with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image), as for #259: `about-desktop`,
+`about-dark-desktop`, `about-mobile`, `about-dark-mobile`, and the new
+`about-dark-wide` (1920×1080, dark, sidebar expanded) showing the lockup on the
+column's centre line at a wide desktop.
 
 Refreshed for #260 (collapsible cards: a chevron on every card, folded cards
 with summary pills, the packed desktop grid) on 2026-12-19 from `npm run
