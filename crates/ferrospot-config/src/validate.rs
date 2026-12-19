@@ -153,6 +153,9 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     if let Err(why) = HttpUrl::parse(&config.hostfiles.dmr_ids.url) {
         errors.push(ValidationError::new("hostfiles.dmr_ids.url", why));
     }
+    if let Err(why) = HttpUrl::parse(&config.updates.url) {
+        errors.push(ValidationError::new("updates.url", why));
+    }
     validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));
 
@@ -997,6 +1000,7 @@ mod tests {
             hostfiles: crate::model::Hostfiles::default(),
             display: Display::None,
             web: crate::model::Web::default(),
+            updates: crate::model::Updates::default(),
         }
     }
 
@@ -1062,6 +1066,22 @@ mod tests {
             assert_eq!(errors.len(), 1, "{bad}: {errors:?}");
             assert_eq!(errors[0].path, path, "{bad}");
         }
+    }
+
+    #[test]
+    fn updates_url_must_be_fetchable() {
+        let mut c = valid();
+        c.updates.url = "file:///etc/passwd".into();
+        let errors = validate(&c);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].path, "updates.url");
+        let c: Config = toml::from_str(
+            "[station]\ncallsign = \"N0CALL\"\ndmr_id = 1234567\n[modem]\nkind = \"null\"\n\
+             [rf]\nrx_frequency_hz = 438800000\ntx_frequency_hz = 438800000\n",
+        )
+        .unwrap();
+        assert!(!c.updates.check_daily, "the daily check is off by default");
+        assert_eq!(c.updates.url, crate::model::DEFAULT_UPDATES_URL);
     }
 
     #[test]
@@ -1150,6 +1170,27 @@ mod tests {
         h.key_file = Some("/config/tls/key.pem".into());
         assert!(h.enabled());
         assert_eq!(https_paths(&h), [] as [String; 0]);
+    }
+
+    #[test]
+    fn self_signed_turns_https_on_and_own_files_win() {
+        let mut h = Https {
+            self_signed: true,
+            ..Https::default()
+        };
+        assert!(h.enabled());
+        assert!(!h.own_files());
+        assert_eq!(validate_https(&h), []);
+        h.cert_file = Some("/certs/fullchain.pem".into());
+        h.key_file = Some("/certs/key.pem".into());
+        assert!(h.enabled());
+        assert!(h.own_files());
+        assert_eq!(validate_https(&h), []);
+        // Loaded from TOML, off when left out.
+        let on: crate::model::Web = toml::from_str("[tls]\nself_signed = true\n").unwrap();
+        assert!(on.tls.self_signed);
+        let off: crate::model::Web = toml::from_str("[tls]\nport = 9443\n").unwrap();
+        assert!(!off.tls.self_signed);
     }
 
     #[test]

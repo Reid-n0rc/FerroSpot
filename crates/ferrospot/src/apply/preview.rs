@@ -123,7 +123,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 11] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 12] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -153,6 +153,11 @@ pub(crate) mod tests {
             ),
             // HTTPS settings are followed live by the HTTPS manager (#100).
             ("web", format!("{FULL}\n[web.tls]\nport = 9443\n")),
+            // Read by the About page's update check alone (#259).
+            (
+                "updates",
+                format!("{FULL}\n[updates]\ncheck_daily = true\n"),
+            ),
         ]
     }
 
@@ -183,7 +188,7 @@ pub(crate) mod tests {
                 assert!(c.path.starts_with(section), "{section}: {c:?}");
             }
             // Read by the server alone: no service restarts.
-            let live = matches!(*section, "hostfiles" | "web");
+            let live = matches!(*section, "hostfiles" | "web" | "updates");
             assert_eq!(p.restarts.is_empty(), live, "{section}: {:?}", p.restarts);
 
             let svc = Recorder::default();

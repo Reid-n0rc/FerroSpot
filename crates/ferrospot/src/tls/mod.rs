@@ -1,14 +1,18 @@
 //! Optional HTTPS for the web UI and API (#100, decision 24).
 //!
 //! Off by default. When `[web.tls]` (or `FSP_TLS_*`) names a certificate
-//! and key file, a second listener serves the same router over TLS on
+//! and key file, or turns on `self_signed`, a second listener serves the
+//! same router over TLS on
 //! `FSP_LISTEN`'s address and the HTTPS port (default 8443). Plain HTTP
 //! keeps serving; it redirects to HTTPS only when `redirect_http` is set.
 //! HTTPS listens wherever HTTP listens, so the listen policy for HTTP (#81,
 //! decision 41) covers it too.
 //!
 //! The certificate comes from the user's own files, for example renewed by
-//! acme.sh, certbot, lego or a reverse proxy. Nothing here depends on ACME.
+//! acme.sh, certbot, lego or a reverse proxy, or, when no files are set and
+//! `self_signed` is on, from [`self_signed`]: one FerroSpot makes for itself
+//! and re-issues with the same key. Own files win when both are set.
+//! Nothing here depends on ACME.
 //! A manager task follows the config: it loads the files, checks a renewed
 //! pair and swaps it into the running listener without dropping
 //! connections (a bad one leaves the old pair serving), rebinds when the
@@ -25,10 +29,11 @@ pub mod cert;
 mod files;
 pub mod listener;
 pub mod redirect;
+mod self_signed;
 pub mod settings;
 
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -69,6 +74,12 @@ pub struct Options {
     pub env: settings::Env,
     /// How often the certificate files are checked for changes.
     pub files_poll: Duration,
+    /// Where the self-signed certificate and its key are kept
+    /// (`self-signed/` inside it).
+    pub tls_dir: PathBuf,
+    /// `/proc`, for the host's name and addresses in a self-signed
+    /// certificate.
+    pub proc_root: PathBuf,
 }
 
 impl Options {
@@ -78,6 +89,8 @@ impl Options {
             listen,
             env: settings::Env::from_process(),
             files_poll: Duration::from_secs(30),
+            tls_dir: PathBuf::from("/data/tls"),
+            proc_root: PathBuf::from("/proc"),
         }
     }
 }
@@ -95,11 +108,23 @@ pub enum State {
     Error,
 }
 
+/// Where the certificate being served comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    /// The user's own certificate and key files.
+    Files,
+    /// The certificate FerroSpot makes for itself.
+    SelfSigned,
+}
+
 /// `GET /api/v1/https`. Never holds a key or secret.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Status {
-    /// Both certificate files are set.
+    /// Both certificate files are set, or `self_signed` is on.
     pub enabled: bool,
+    /// Which certificate HTTPS uses while enabled.
+    pub source: Option<Source>,
     pub state: State,
     /// The HTTPS port while serving.
     pub port: Option<u16>,
@@ -219,6 +244,8 @@ struct Outcome {
 struct Run {
     server: Option<Server>,
     current: Option<CertInfo>,
+    /// Where `current` came from; a switch starts over.
+    source: Option<Source>,
     files: files::Watch,
 }
 
@@ -259,13 +286,30 @@ impl Run {
         }
         if !https.enabled() {
             self.stop_server(inner).await;
-            self.current = None;
-            self.files = files::Watch::default();
-            inner.resolver.set(None);
+            self.forget(inner, None);
             inner.allow.set_runtime(Vec::new());
             return Self::publish(inner, status, IDLE_RECHECK);
         }
-        let outcome = self.files.refresh(https, inner.opts.files_poll, now());
+        let source = if https.own_files() {
+            Source::Files
+        } else {
+            Source::SelfSigned
+        };
+        if self.source != Some(source) {
+            self.forget(inner, Some(source));
+        }
+        status.source = Some(source);
+        let t = now();
+        let outcome = match source {
+            Source::Files => self.files.refresh(https, inner.opts.files_poll, t),
+            Source::SelfSigned => self_signed::refresh(
+                https,
+                &inner.opts.tls_dir,
+                &inner.opts.proc_root,
+                self.current.as_ref(),
+                t,
+            ),
+        };
         self.take(inner, outcome.cert);
         if let Some(problem) = outcome.problem {
             tracing::warn!(error = %problem.message, "HTTPS certificate problem");
@@ -273,13 +317,9 @@ impl Run {
         }
         status.certificate.clone_from(&self.current);
         if let Some(info) = &self.current
-            && info.not_after < now()
             && status.last_error.is_none()
         {
-            status.last_error = Some(Problem::new(
-                "The certificate has expired, so browsers will refuse it.",
-                "Renew it: FerroSpot picks up the renewed files without a restart.",
-            ));
+            status.last_error = validity_problem(info, t);
         }
         if self.current.is_none() {
             self.stop_server(inner).await;
@@ -314,11 +354,24 @@ impl Run {
     fn take(&mut self, inner: &Inner, cert: Option<Loaded>) {
         if let Some(loaded) = cert {
             let info = &loaded.info;
-            let (names, fingerprint) = (&info.names, &info.fingerprint_sha256);
-            tracing::info!(?names, %fingerprint, "HTTPS certificate loaded");
+            let (names, fingerprint, pin) =
+                (&info.names, &info.fingerprint_sha256, &info.spki_sha256);
+            tracing::info!(?names, %fingerprint, spki_sha256 = %pin, "HTTPS certificate loaded");
+            if let Some(problem) = validity_problem(info, now()) {
+                tracing::warn!(error = %problem.message, "HTTPS certificate problem");
+            }
             inner.resolver.set(Some(loaded.key));
             self.current = Some(loaded.info);
         }
+    }
+
+    /// Drop the certificate and the file watch (HTTPS off, or a switch
+    /// between own files and self-signed).
+    fn forget(&mut self, inner: &Inner, source: Option<Source>) {
+        self.current = None;
+        self.files = files::Watch::default();
+        self.source = source;
+        inner.resolver.set(None);
     }
 
     fn publish(inner: &Inner, mut status: Status, next: Duration) -> Duration {
@@ -376,6 +429,24 @@ impl Run {
             server.stop().await;
         }
     }
+}
+
+/// A certificate being served that browsers will refuse because of its
+/// dates: expired, or not valid yet (usually a clock that is wrong).
+fn validity_problem(info: &CertInfo, now: i64) -> Option<Problem> {
+    if info.not_after < now {
+        return Some(Problem::new(
+            "The certificate has expired, so browsers will refuse it.",
+            "Renew it: FerroSpot picks up the renewed files without a restart.",
+        ));
+    }
+    (info.not_before > now).then(|| {
+        Problem::new(
+            "The certificate isn't valid yet, so browsers will refuse it.",
+            "Check the date and time on the hotspot and on the machine that made the \
+             certificate: one of the clocks is probably wrong.",
+        )
+    })
 }
 
 fn bind_problem(port: u16, e: &std::io::Error) -> Problem {

@@ -62,7 +62,7 @@ These rules apply to every Markdown file, including `README.md`, `AGENTS.md`, an
 - **Formatting & toolchain:** Use the pinned toolchain in [`rust-toolchain.toml`](../rust-toolchain.toml) and default `cargo fmt --all` formatting (no custom overrides).
 - **Safety & lints:**
   - `unsafe_code = "forbid"` workspace-wide — do not introduce `unsafe`.
-  - Pass `cargo clippy --workspace --all-targets -- -D warnings` (workspace enables `clippy::pedantic` and `unwrap_used = "warn"`).
+  - Pass `cargo clippy --workspace --all-targets -- -D warnings` (workspace enables `clippy::pedantic`, `unwrap_used = "warn"` and `expect_used = "warn"`).
   - Never call `.unwrap()` or `.expect()` in production/runtime paths; handle errors explicitly. Both are allowed only in `#[cfg(test)]` (see [`clippy.toml`](../clippy.toml)).
   - Prefer checked arithmetic (`checked_add`, `try_from`, `Duration::try_from_secs_f64`) on external/untrusted numbers and floats.
 - **Error handling:**
@@ -159,5 +159,5 @@ Actions are pinned by commit SHA as [`AGENTS.md`](../AGENTS.md) says. *Recommend
 - **Branches:** Use descriptive prefixes (`feat/...`, `fix/...`, `docs/...`, `chore/...`).
 - **Commits:** Short, imperative subject line scoped to the area (`area: what changed` or `type(scope): what changed`, e.g., `fix(config): cap INI line length below 500 bytes`), with a concise body explaining *why* when non-obvious. When an agent contributes to a commit, include a `Co-authored-by:` trailer as [`AGENTS.md`](../AGENTS.md) says.
 - **Signed commits:** Preferred, not required. Sign commits (GPG or SSH) when your setup supports it, but never block or reject a PR because its commits are unsigned. Agents use the operator's existing signing setup and do not create keys or change signing configuration on their own.
-- **Pull requests:** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md) (including agent and model attribution as [`AGENTS.md`](../AGENTS.md) says), and label any hardware-untested behaviour `untested`.
+- **Pull requests:** Follow [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md) (including agent and model attribution as [`AGENTS.md`](../AGENTS.md) says), and mark any behaviour not tried on real hardware as **untested** in the PR description and the docs (NFR-10; it's a word, not a GitHub label).
 - **Documentation prose:** Keep `docs/` direct, concise, and factual — state what exists vs. what is *(planned)*, and reference requirement IDs (`FR-N`, `NFR-N`) and decision numbers.

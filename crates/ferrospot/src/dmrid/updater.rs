@@ -422,6 +422,7 @@ impl Updater {
         let request = fetch::Request {
             url: url.clone(),
             user_agent: src.user_agent(),
+            accept: fetch::ACCEPT_CSV,
             etag: meta.etag.clone(),
             last_modified: meta.last_modified.clone(),
             ca_file: self.ca_file.clone(),

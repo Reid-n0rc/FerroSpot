@@ -8,7 +8,7 @@ use super::index::{BuildError, Builder, Built, Index, MAX_LINE_BYTES, TempFile, 
 use super::{Caller, INDEX_FILE, lookup_cli};
 
 #[path = "fetch_tests.rs"]
-mod fetch_tests;
+pub(crate) mod fetch_tests;
 #[path = "updater_tests.rs"]
 mod updater_tests;
 

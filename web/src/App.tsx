@@ -21,15 +21,24 @@ import StatusBar from './StatusBar.tsx'
 const Prototype =
   import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
 
+// About and Attributions (#259): one chunk, loaded when first opened.
+const About = lazy(() => import('./pages/About.tsx'))
+const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
+
+const loading = <p className="empty">Loading…</p>
+
 function Page({ route, path }: { route?: Route; path: string }) {
   if (route === undefined) {
     return <NotFound path={path} />
   }
   if (route.id === 'dashboard') return <Dashboard />
   if (route.id === 'activity') return <Activity />
+  if (route.id === 'about' || route.id === 'attributions') {
+    return <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
+  }
   if (route.prototype && Prototype) {
     return (
-      <Suspense fallback={<p className="empty">Loading…</p>}>
+      <Suspense fallback={loading}>
         <Prototype route={route} />
       </Suspense>
     )

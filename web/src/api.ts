@@ -80,7 +80,7 @@ export const SIGNED_OUT_MESSAGE = 'Your session ended. Sign in again.'
 export const UNREADABLE_MESSAGE =
   'The hotspot sent a reply this page could not read. Reload the page; if this keeps happening, update FerroSpot.'
 
-async function getJson<T>(
+export async function getJson<T>(
   path: string,
   decode: (v: unknown) => T,
   signal?: AbortSignal,

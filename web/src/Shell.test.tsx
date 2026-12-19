@@ -45,7 +45,9 @@ afterEach(() => {
 const nav = () => screen.getByRole('navigation', { name: 'Main' })
 
 describe('routing', () => {
-  it.each(ROUTES.filter((r) => r.id !== 'dashboard'))('renders $path with its heading and title', (route) => {
+  // About and Attributions load lazily with their own text (About.test.tsx).
+  const PLAIN = ROUTES.filter((r) => !['dashboard', 'about', 'attributions'].includes(r.id))
+  it.each(PLAIN)('renders $path with its heading and title', (route) => {
     go(route.path)
     render(<App />)
     expect(screen.getByRole('heading', { level: 1, name: route.title })).toBeInTheDocument()
@@ -168,7 +170,10 @@ describe('landmarks and keyboard', () => {
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
     expect(screen.getByRole('heading', { level: 1, name: 'Activity' })).toHaveFocus()
     expect(within(nav()).getByRole('link', { name: 'Activity' })).toHaveAttribute('aria-current', 'page')
-    fireEvent.click(screen.getByRole('link', { name: 'FerroSpot' }))
+    // The brand tile holds the decorative duck (BrandIcon), so the link's name stays "FerroSpot".
+    const brand = screen.getByRole('link', { name: 'FerroSpot' })
+    expect(brand.querySelector('.brand-mark svg')).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.click(brand)
     expect(window.location.pathname).toBe('/')
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toHaveFocus()
   })

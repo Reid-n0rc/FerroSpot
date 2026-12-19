@@ -181,7 +181,16 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   gap: var(--space-4);
-  align-items: stretch;
+  /* Cards keep their own height: a folded card frees its space (#260). */
+  align-items: start;
+}
+
+/* Packed (dashboard/masonry.ts): each card is placed in the column that is
+ * free highest up, spanning as many 4 px rows as it is tall, so cards move
+ * up under a folded one and no row is as tall as its tallest card. */
+.grid[data-masonry] {
+  grid-auto-rows: 4px;
+  row-gap: 0;
 }
 
 .grid .card-slot > .card {
@@ -195,10 +204,9 @@
 }
 
 /* The grid only shows from 1024 px, where it has two columns or more.
- * Activity is wide and tall: the next cards fill in beside it. */
+ * Activity is wide: the next cards fill in beside it. */
 .grid .slot-activity {
   grid-column: span 2;
-  grid-row: span 2;
 }
 
 .grid[data-editing] .card-slot {
@@ -824,7 +832,7 @@
   font-size: var(--text-xs);
 }
 
-/* --- System health: compact while healthy, first and highlighted when not --- */
+/* --- System health: folded while healthy, first and highlighted when not --- */
 
 .grid .slot-health:has([data-degraded]) {
   order: -1;
@@ -833,42 +841,6 @@
 .card.system[data-degraded] {
   border-color: var(--warn-fg);
   box-shadow: 0 0 0 1px var(--warn-fg);
-}
-
-.system summary {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  cursor: pointer;
-  list-style: none;
-}
-
-.system summary::-webkit-details-marker {
-  display: none;
-}
-
-.system summary::after {
-  content: '▸';
-  margin-left: auto;
-  color: var(--muted);
-}
-
-.system details[open] summary::after {
-  content: '▾';
-}
-
-.system summary h2 {
-  margin: 0;
-}
-
-.system summary:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 0.25rem;
-}
-
-.system details[open] .status-list {
-  margin-top: 0.5rem;
 }
 
 /* --- Not live while contact with the hotspot is lost (#111) -------------- */

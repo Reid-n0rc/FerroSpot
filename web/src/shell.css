@@ -185,7 +185,8 @@ main[data-kiosk] {
   color: var(--fg);
 }
 
-.site-nav a[aria-current='page'] {
+.site-nav a[aria-current='page'],
+.nav-button[aria-current='page'] {
   color: var(--accent);
 }
 
@@ -295,14 +296,14 @@ main[data-kiosk] {
     display: grid;
     place-items: center;
     border-radius: 0.55rem;
-    background: linear-gradient(135deg, var(--accent-solid), color-mix(in srgb, var(--accent-solid) 60%, #7c3aed));
-    color: var(--on-accent);
+    /* The app icon's rust tile with a white duck (img/brand/BRAND.md). */
+    background: var(--brand-rust);
+    color: #fff;
   }
 
-  .brand-mark .icon {
-    width: 1.2rem;
-    height: 1.2rem;
-    stroke-width: 2.25;
+  /* Bill and bands in tile ink, as on the app icon. */
+  .brand-mark svg {
+    --brand-rust: var(--brand-tile-ink);
   }
 
   .brand-name {
@@ -707,6 +708,8 @@ main[data-kiosk] {
 
 .sheet-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-top: var(--space-4);
 }
 

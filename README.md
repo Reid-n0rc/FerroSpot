@@ -1,4 +1,9 @@
-# FerroSpot
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/brand/svg/ferrospot-lockup-dark.svg">
+    <img src="img/brand/svg/ferrospot-lockup.svg" alt="FerroSpot" width="420">
+  </picture>
+</h1>
 
 [![AI-DECLARATION: auto](https://img.shields.io/badge/䷼%20AI--DECLARATION-auto-ede9fe?labelColor=ede9fe)](AI-DECLARATION.md)
 
@@ -38,6 +43,10 @@ container: the G4KLX MMDVM stack (MMDVM-Host, DMRGateway, YSFGateway, …)
 plus a config API, web dashboard and host-file updater. It runs on a Raspberry
 Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
+**New here? Start with the [quick start](docs/quick-start.md):** from a
+blank SD card to a first call on the air with a Raspberry Pi and an MMDVM
+hat.
+
 > **Status: pre-alpha.** The image builds and its services start. The config
 > schema, validation, INI rendering (MMDVM-Host, DMRGateway, YSFGateway) and
 > applying config with targeted service restarts (`PUT /api/v1/config`) exist,
@@ -45,9 +54,9 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 > The web UI and API need a login: on first start the container log shows a
 > setup code (`podman logs ferrospot`) that the web UI asks for to create the
 > admin account. Optional HTTPS works with your own certificate files
-> (renewed by acme.sh, certbot or similar, picked up without a restart);
-> self-signed and Let's Encrypt certificates and host-file updates are still
-> to come (see the roadmap and issues).
+> (renewed by acme.sh, certbot or similar, picked up without a restart) or a
+> self-signed certificate; built-in Let's Encrypt and host-file updates are
+> still to come (see the roadmap and issues).
 
 ## Design
 
@@ -65,6 +74,7 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
 | | |
 |---|---|
+| [Quick start](docs/quick-start.md) | Raspberry Pi + MMDVM hat from a blank SD card to a first call: install, first login, commissioning, troubleshooting |
 | [Requirements](docs/requirements.md) | What FerroSpot must do (IDs, status) and what's out of scope |
 | [Architecture](docs/architecture.md) | Components, API, data flows, storage, hardware interfaces |
 | [UX](docs/ux.md) | Page map, navigation and visual language of the web UI |
@@ -241,6 +251,24 @@ until its first download, a minute after it starts. Sources and checks:
 [docs/hostfiles.md](docs/hostfiles.md). `podman exec <container> ferrospot
 --lookup-dmr-id 3212661 W1AW` looks entries up by hand.
 
+**About and update check.** *About* (sidebar, the status sheet on phones,
+or the command palette) shows the version, commit, build time, image tag,
+architecture and pinned upstream commits, with *Copy* for bug reports, and
+links to the source, issues, licence, attributions and contributors. *Check
+for updates* asks GitHub directly from the hotspot (decision 49): the latest
+release and, on a `main` build, `main`'s newest commit. It sends only
+`FerroSpot/<version>` as its `User-Agent` and runs only when pressed, unless
+you turn on the daily check:
+
+```toml
+[updates]
+check_daily = false                                       # the default
+url = "https://api.github.com/repos/gx1400/FerroSpot"     # the default; a fork's API URL works too
+```
+
+The page doesn't install anything; updates arrive through Podman's
+auto-update or a pull ([quick start](docs/quick-start.md), step 8).
+
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
 double quotes in the rendered INI files.
@@ -262,8 +290,9 @@ key_file = "/certs/key.pem"
 # extra_names = ["hotspot.example.org"]   # names besides the certificate's
 ```
 
-or `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_PORT` and
-`FSP_TLS_REDIRECT_HTTP` in the environment, which override the config file.
+or `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_SELF_SIGNED`,
+`FSP_TLS_PORT` and `FSP_TLS_REDIRECT_HTTP` in the environment, which override
+the config file.
 FerroSpot then listens on the same address as `FSP_LISTEN` on port 8443.
 Plain HTTP keeps working; with `redirect_http = true` it redirects to HTTPS,
 except `/api/v1/health`. The certificate's names are accepted as `Host` over
@@ -274,7 +303,26 @@ When they change it loads the new pair, checks that the key belongs to the
 certificate and that the certificate hasn't expired, and swaps it in without
 dropping connections. If the new pair is bad, it keeps serving the old one,
 and `GET /api/v1/https` and the log say what is wrong. Without any usable
-pair the HTTPS port stays closed; FerroSpot never makes up a certificate.
+pair the HTTPS port stays closed; FerroSpot never makes up a certificate in
+place of yours. A certificate that isn't valid yet (usually a wrong clock on
+one of the machines) is served, but flagged in the status and the log.
+
+**No certificate of your own?** Turn on a self-signed one instead:
+
+```toml
+[web.tls]
+self_signed = true
+```
+
+FerroSpot makes a certificate for `localhost`, the hotspot's hostname,
+`<hostname>.local`, its addresses and `extra_names`, and keeps it in
+`/data/tls/self-signed/`. Browsers warn the first time (and again after each
+new certificate); check that the
+fingerprint they show matches the one in `GET /api/v1/https` or the log, then
+accept it. When the hostname or an address changes, or 30 days before it
+expires, FerroSpot makes a new certificate **with the same key**, so the
+key's pin (`spki_sha256` in the status and the log) stays the same. If you set
+`cert_file` and `key_file` as well, your own files win.
 
 Both examples below let the ACME client write files it owns and then copy
 them, owned by the container's user, into the folder the container mounts.
@@ -318,7 +366,8 @@ HTTPS encrypts the connection; it is not a login and doesn't make the UI
 reachable from more places: HTTPS listens only where HTTP does, and the same
 `FSP_LISTEN` rules apply (decision 24). FerroSpot never copies, logs or
 returns your private key; back it up with the rest of your setup and keep
-that backup private. FerroSpot sends no HSTS header, because plain HTTP keeps
+that backup private. The same goes for `/data`, which holds the self-signed
+key. FerroSpot sends no HSTS header, because plain HTTP keeps
 serving.
 
 ### OLED display
@@ -567,3 +616,7 @@ Callsign data from [RadioID.net](https://radioid.net/): each hotspot
 downloads it for its own use under RadioID's
 [API and Data Use Policy](https://radioid.net/api_use_policy); FerroSpot
 does not redistribute it.
+
+Every third-party component, with its licence text, is listed in the web UI
+under *About* → *Attributions* (`/about/attributions`): the list above plus
+the npm packages and Rust crates, generated at build time (decision 49).

@@ -43,6 +43,8 @@ impl Default for Timeouts {
         }
     }
 }
+/// `Accept` for a CSV download such as `user.csv`.
+pub const ACCEPT_CSV: &str = "text/csv, */*;q=0.5";
 /// Far above `user.csv` (17 MB in 2026).
 pub const MAX_BODY_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 3;
@@ -54,6 +56,8 @@ const MAX_RETRY_AFTER: Duration = Duration::from_hours(24);
 pub struct Request {
     pub url: HttpUrl,
     pub user_agent: String,
+    /// The `Accept` header.
+    pub accept: &'static str,
     /// Validators of the copy on disk, if it came from this URL.
     pub etag: Option<String>,
     pub last_modified: Option<String>,
@@ -245,7 +249,7 @@ where
     let mut builder = hyper::Request::get(url.path.as_str())
         .header(header::HOST, url.host_header())
         .header(header::USER_AGENT, req.user_agent.as_str())
-        .header(header::ACCEPT, "text/csv, */*;q=0.5")
+        .header(header::ACCEPT, req.accept)
         .header(header::ACCEPT_ENCODING, "identity");
     if req.url == *url {
         for (name, value) in [
