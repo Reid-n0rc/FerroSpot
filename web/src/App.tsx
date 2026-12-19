@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import BrandLockup from './BrandLockup.tsx'
 import ConnectionBanner from './ConnectionBanner.tsx'
 import { DisplaySettingsHost } from './DisplaySettings.tsx'
 import { useConnectionLost } from './connection.ts'
@@ -34,7 +35,14 @@ function Page({ route, path }: { route?: Route; path: string }) {
   if (route.id === 'dashboard') return <Dashboard />
   if (route.id === 'activity') return <Activity />
   if (route.id === 'about' || route.id === 'attributions') {
-    return <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
+    return (
+      <>
+        {/* The About page's lockup, its largest paint: requested at once,
+            beside the page's chunk instead of after it (#259). */}
+        {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
+        <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
+      </>
+    )
   }
   if (route.prototype && Prototype) {
     return (

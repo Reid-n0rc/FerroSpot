@@ -6,7 +6,6 @@
 // viewing (#228) lands, the build facts may be shown to anyone, the update
 // settings not.
 import { useEffect, useState, type ReactNode } from 'react'
-import BrandLockup from '../BrandLockup.tsx'
 import { feedSlice, useFeedSlice } from '../connection.ts'
 import Icon from '../icons.tsx'
 import Link from '../Link.tsx'
@@ -30,6 +29,26 @@ import { copyText } from '../about/copy.ts'
 import './about.css'
 
 export const ABOUT_KEY = 'about'
+
+/** Icons only these pages use, kept out of the main bundle's icon set
+ * (Lucide `copy` and `external-link`, ISC, as icons.tsx). */
+const LOCAL_ICONS = {
+  copy: [
+    'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z',
+    'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2',
+  ],
+  external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
+}
+
+function LocalIcon({ name, className }: { name: keyof typeof LOCAL_ICONS; className?: string }) {
+  return (
+    <svg className={className ? `icon ${className}` : 'icon'} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {LOCAL_ICONS[name].map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  )
+}
 const modemSlice = feedSlice('modem')
 
 /** A link that leaves FerroSpot: new tab, no referrer, said so. */
@@ -37,7 +56,7 @@ export function Outside({ href, children }: { href: string; children: ReactNode 
   return (
     <a href={href} target="_blank" rel="noreferrer">
       {children}
-      <Icon name="external" className="outside-icon" />
+      <LocalIcon name="external" className="outside-icon" />
       <span className="visually-hidden"> (opens in a new tab)</span>
     </a>
   )
@@ -71,7 +90,7 @@ function CopyButton({ text }: { text: string }) {
         onClick={() => void copyText(text).then((ok) => setState(ok ? 'copied' : 'failed'))}
         data-testid="copy-version"
       >
-        <Icon name="copy" />
+        <LocalIcon name="copy" />
         Copy
       </button>
       <span role="status" className="about-copied">
@@ -216,7 +235,8 @@ export default function About() {
   const build = about.state === 'ok' ? about.data.build : undefined
   return (
     <section className="page about" aria-labelledby="page-title" data-testid="page-about">
-      <BrandLockup className="about-lockup" />
+      {/* The lockup above this page is drawn by App.tsx, outside the lazy
+          chunk, so it loads beside it (the page's largest paint). */}
       <h1 id="page-title" tabIndex={-1}>
         About
       </h1>

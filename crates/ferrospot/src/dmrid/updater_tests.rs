@@ -21,6 +21,7 @@ fn timing() -> Timing {
         retry: Duration::from_millis(40),
         retry_max: Duration::from_millis(120),
         poll: Duration::from_millis(20),
+        hang: Duration::from_millis(30),
         wake: Duration::from_millis(100),
         fetch: Timeouts {
             connect: Duration::from_secs(5),
