@@ -412,9 +412,19 @@ zz 02 40 00 00     eth0
         let cfg = settings(&[]);
         let t = now();
 
+        crate::app::security_tests::capture_logs();
         let first = refresh(&cfg, &tls, &proc_root, None, t);
         assert_eq!(first.problem, None);
         let gen_a = first.cert.unwrap();
+        // The log names the fingerprint and the pin, never the key.
+        let logged = crate::app::security_tests::take_logs();
+        assert!(
+            logged.contains("made a self-signed HTTPS certificate"),
+            "{logged}"
+        );
+        assert!(logged.contains(&gen_a.info.fingerprint_sha256), "{logged}");
+        assert!(logged.contains(&gen_a.info.spki_sha256), "{logged}");
+        assert!(!logged.contains("PRIVATE KEY"), "{logged}");
         assert!(gen_a.info.self_signed);
         assert!(gen_a.info.names.contains(&"hotspot.local".to_owned()));
         assert!(gen_a.info.names.contains(&"192.168.1.50".to_owned()));
@@ -514,8 +524,15 @@ zz 02 40 00 00     eth0
         let t = now();
         let gen_a = refresh(&cfg, &tls, &proc_root, None, t).cert.unwrap();
         std::fs::write(tls.join("self-signed/key.pem"), "not a key").unwrap();
+        crate::app::security_tests::capture_logs();
         let gen_b = refresh(&cfg, &tls, &proc_root, None, t).cert.unwrap();
         assert_ne!(gen_b.info.spki_sha256, gen_a.info.spki_sha256);
+        let logged = crate::app::security_tests::take_logs();
+        assert!(
+            logged.contains("stored self-signed key can't be read"),
+            "{logged}"
+        );
+        assert!(logged.contains("key.pem"), "{logged}");
         // The new key is stored and used from then on.
         let gen_c = refresh(&cfg, &tls, &proc_root, None, t).cert.unwrap();
         assert_eq!(gen_c.info.fingerprint_sha256, gen_b.info.fingerprint_sha256);
