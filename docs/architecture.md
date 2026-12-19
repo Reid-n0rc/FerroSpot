@@ -477,9 +477,18 @@ systemd starts at boot, and `compose.example.yaml`).
   (`disable-bt`); on a Pi 5, UART0 (`dtparam=uart0=on`). Either way, no serial
   console on that UART ([host prep](host-prep.md); Pi 5 and Zero 2 W tested
   2026-12-19).
-- **SX1255 / IQ (Phase 3)**: MMDVM-IQ runs the MMDVM firmware as a host process
-  and talks to MMDVM-Host over UDP; hardware access through SoapySDR; IQ over
-  I2S (Pi as I2S slave), chip set up over SPI. Timing-sensitive.
+- **Radio kinds** (decision 51): `[modem] kind = "mmdvm"` (the serial modems
+  above, every MMDVM mode) or `kind = "sx1255"` (the M17 Project SX1255
+  shield, **M17 only**, 400–510 MHz). The SX1255 shield has no modem MCU: I/Q
+  over I2S (Pi as I2S slave), chip control over SPI (`/dev/spidev0.0`), reset on
+  GPIO25, and the Pi does the modulation. m17-gateway (jancona/m17) drives it
+  directly from `/etc/m17-gateway.ini`, which is rendered from `ferrospot.toml`. It
+  reports over MQTT on `m17-gateway/json` and `m17-gateway/state/#`. Container
+  devices: `/dev/spidev0.0`, `/dev/gpiochip0`, `/dev/snd`. Planned in #273–#276.
+- **SX1255 / IQ via MMDVM-IQ (later, #277)**: MMDVM-IQ runs the MMDVM firmware
+  as a host process and talks to MMDVM-Host over UDP; hardware access through
+  SoapySDR. It would bring DMR/YSF to the same shield, but its Soapy driver
+  targets the SXceiver and it has no M17 (decision 51). Timing-sensitive.
 - **Displays**: I2C OLED (#148) and Nextion screens (#149, [nextion.md](nextion.md)) through MMDVM-Display.
 
 ## Build and delivery

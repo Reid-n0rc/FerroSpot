@@ -63,6 +63,63 @@ for (const size of SIZES) {
   }
 }
 
+// The lockup sits on the About column's centre line, the column is centred in
+// the main area, and nothing scrolls sideways (#271): wide desktops, a
+// tablet and a phone, both themes, the sidebar expanded and collapsed.
+const WIDE = [
+  { width: 1280, height: 800 },
+  { width: 1600, height: 900 },
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
+  { width: 820, height: 1180 },
+  { width: 360, height: 640 },
+] as const
+
+for (const viewport of WIDE) {
+  for (const theme of THEMES) {
+    for (const collapsed of [false, true]) {
+      // The sidebar collapses only at 1024 px and up; below that it is the
+      // icon rail or the tab bar either way.
+      if (collapsed && viewport.width < 1024) continue
+      const nav = viewport.width < 1024 ? 'rail or tab bar' : collapsed ? 'sidebar collapsed' : 'sidebar expanded'
+      const name = `${viewport.width} px, ${theme}, ${nav}`
+      test.describe(name, () => {
+        test.use({ viewport, colorScheme: theme })
+
+        test('About centres the lockup on its column, nothing overflows', { annotation: issue(271) }, async ({ page }) => {
+          if (collapsed) await page.addInitScript(() => localStorage.setItem('ferrospot.sidebar', 'collapsed'))
+          await page.goto(`${TARGETS.sim}/about`)
+          await expect(page.getByRole('heading', { level: 1, name: 'About' })).toBeVisible()
+          const img = await checkLockup(page, '.about-lockup', theme)
+          const centre = (b: { x: number; width: number }) => b.x + b.width / 2
+          const lockup = (await img.boundingBox())!
+          const column = (await page.getByTestId('page-about').boundingBox())!
+          const main = (await page.locator('main').boundingBox())!
+          expect(Math.abs(centre(lockup) - centre(column))).toBeLessThanOrEqual(2)
+          expect(Math.abs(centre(column) - centre(main))).toBeLessThanOrEqual(2)
+          const sideways = await page.evaluate(() => {
+            const doc = document.documentElement
+            const main = document.querySelector('main')!
+            // The status bar's groups and pills end inside the bar (the
+            // now-playing text may ellipsise inside its own box: not checked).
+            const bar = document.querySelector('.status-bar')!.getBoundingClientRect()
+            const cut = [...document.querySelectorAll('.status-bar > *, .status-bar .pill')]
+              .filter((e) => !e.closest('.sb-now') || e.classList.contains('sb-now'))
+              .filter((e) => e.getClientRects().length > 0 && e.getBoundingClientRect().right > bar.right + 1)
+              .map((e) => e.outerHTML.slice(0, 80))
+            return {
+              page: doc.scrollWidth - doc.clientWidth,
+              main: main.scrollWidth - main.clientWidth,
+              cut,
+            }
+          })
+          expect(sideways).toEqual({ page: 0, main: 0, cut: [] })
+        })
+      })
+    }
+  }
+}
+
 test('Attributions lists the components and both package lists', { annotation: issue(259) }, async ({ page }) => {
   await page.goto(`${TARGETS.sim}/about`)
   await page.getByRole('link', { name: 'Attributions' }).click()
