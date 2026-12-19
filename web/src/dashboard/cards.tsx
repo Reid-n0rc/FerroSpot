@@ -381,7 +381,12 @@ function OnAirTimer({ call }: { call: Call }) {
 }
 
 /** One call. `live`: the feed is open, so an active call is still on air;
- * otherwise it is marked "Was on air" and its timer stops (#111). */
+ * otherwise it is marked "Was on air" and its timer stops (#111).
+ *
+ * The row's name is its content, in the order it shows (WCAG 2.5.3, Label in
+ * Name, #151): visually hidden words fill in what the layout says by position
+ * ("to", "on air"), and the target and source columns, hidden on narrow
+ * cards, stay in the name. Spaces between the cells keep the words apart. */
 const CallRow = memo(function CallRow({
   call,
   live,
@@ -396,17 +401,10 @@ const CallRow = memo(function CallRow({
   const note = callNote(call)
   const clock = useClock()
   const duration = callDuration(call, 0)
-  const when = onAir ? 'on air' : active ? 'was on air' : duration === '—' ? 'duration unknown' : duration
-  const late = call.late_entry ? ', late entry' : ''
   return (
     <li data-active={onAir || undefined}>
-      <button
-        type="button"
-        className="call-row"
-        onClick={() => onOpen(call)}
-        aria-label={`${call.from}${call.name ? ` (${call.name})` : ''}, ${callMode(call)} to ${call.to}, ${callSource(call)}, ${when}${late}${note ? `, ${note}` : ''}, at ${clock(call.started)}`}
-      >
-        <span className="call-time">{clock(call.started)}</span>
+      <button type="button" className="call-row" onClick={() => onOpen(call)}>
+        <span className="call-time">{clock(call.started)}</span>{' '}
         <span className="call-who">
           <Callsign callsign={call.from} id={call.from_id} name={call.name} />
           {call.late_entry && <LateEntry />}
@@ -416,14 +414,17 @@ const CallRow = memo(function CallRow({
               <span className="call-note-text">{note}</span>
             </span>
           )}
-        </span>
+        </span>{' '}
         <span className="call-mode">
           <ModeTag mode={call.mode} label={callMode(call)} />
-        </span>
-        <bdi className="call-to mono">{call.to}</bdi>
+        </span>{' '}
+        <span className="call-to">
+          <span className="visually-hidden">to </span>
+          <bdi className="mono">{call.to}</bdi>
+        </span>{' '}
         <span className="call-src">
           <span className="src-chip">{callSource(call)}</span>
-        </span>
+        </span>{' '}
         <span className="call-dur">
           {onAir ? (
             <span className="dir-tag" data-dir={direction(call)}>
@@ -434,7 +435,7 @@ const CallRow = memo(function CallRow({
           ) : active ? (
             WAS_ON_AIR
           ) : duration === '—' ? (
-            ''
+            <span className="visually-hidden">Duration unknown</span>
           ) : (
             duration
           )}
