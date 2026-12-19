@@ -138,7 +138,7 @@ describe('cards (desktop)', () => {
     render(<App />)
     feed()
     const titles = [...document.querySelectorAll('.card-slot h2')].map((h) => h.textContent)
-    expect(titles).toEqual(['Now', 'Activity', 'Radio', 'Networks', 'Services', 'System health'])
+    expect(titles).toEqual(['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health'])
   })
 
   it('shows the live caller large in Now, with on-air time, RSSI and BER', () => {
@@ -217,7 +217,64 @@ describe('cards (desktop)', () => {
     expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('No report')
     // The network login (#193): upstream's `linking` reads as logged in.
     feed({ ...SNAP, dmr_networks: { BM: { action: 'linking', state: 'logged_in', reason: 'network', since: 't' } } })
-    expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('Logged inBM')
+    expect(within(nets).getByTestId('dmr-link-BM')).toHaveTextContent('Logged in')
+  })
+
+  it('shows a chip per mode, faults in the header, and says when none is on (#38)', () => {
+    render(<App />)
+    const modes = () => screen.getByRole('region', { name: 'Modes' })
+    expect(modes()).toHaveAttribute('aria-busy', 'true')
+    feed({ ...SNAP, modes: { DMR: { enabled: true, supported: true }, YSF: { enabled: false } } })
+    expect(within(modes()).getByTestId('mode-dmr')).toHaveTextContent('DMREnabledIn use')
+    expect(within(modes()).getByTestId('mode-ysf')).toHaveTextContent('YSFDisabled')
+    expect(within(modes()).queryByText(/No modes are on/)).toBeNull()
+    feed({ ...SNAP, modes: { DMR: { enabled: true, fault: 'modem_closed' }, YSF: { enabled: true, fault: 'error' } } })
+    expect(within(modes()).getByText('2 faults')).toBeInTheDocument()
+    expect(within(modes()).getByTestId('mode-dmr')).toHaveAttribute('data-state', 'fault')
+    expect(within(modes()).getByText(/The modem is closed/)).toBeInTheDocument()
+    feed({ ...SNAP, modes: { DMR: { enabled: true, fault: 'modem_closed' }, YSF: { enabled: true } } })
+    expect(within(modes()).getByText('1 fault')).toBeInTheDocument()
+    feed({ ...SNAP, modes: { DMR: { enabled: false }, YSF: { enabled: false } } })
+    expect(within(modes()).getByText('No modes are on. Turn one on in Settings → Modes.')).toBeInTheDocument()
+  })
+
+  it('says the modes come back with the feed when it fails first', () => {
+    render(<App />)
+    FakeEventSource.last?.emit('error')
+    expect(within(screen.getByRole('region', { name: 'Modes' })).getByText(/once the live feed reconnects/)).toBeInTheDocument()
+  })
+
+  it('lists the radio facts and the TRX state (#38)', () => {
+    render(<App />)
+    feed({
+      ...SNAP,
+      radio: { rx_frequency_hz: 438_650_000, tx_frequency_hz: 433_650_000, duplex: true },
+      modem: { protocol: 1, firmware: 'MMDVM_HS_Dual_Hat-v1.6.1 20231115 14.7456MHz dual ADF7021', port: '/dev/ttyAMA0', connection: 'uart', speed: 115200 },
+      station: {
+        dmr_id: 3137136,
+        modem: 'serial',
+        dmr: { color_code: 1, slots: [1, 2], networks: [{ name: 'BM', enabled: true, address: '3104.master.brandmeister.network', port: 62031 }] },
+      },
+    })
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    // N0CALL is on air from RF: the hotspot receives.
+    expect(within(radio).getByTestId('trx')).toHaveTextContent('RXDMR from a radio')
+    expect(within(radio).getByTestId('trx').querySelector('.dir-tag')).toHaveAttribute('data-dir', 'RX')
+    expect(within(radio).getByTestId('fact-rx')).toHaveTextContent('438.650000 MHz')
+    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX \u22125.000 MHz')
+    expect(within(radio).getByTestId('fact-modem-kind')).toHaveTextContent('MMDVM_HS_Dual_Hat')
+    expect(within(radio).getByTestId('fact-tcxo')).toHaveTextContent('14.7456 MHz')
+    expect(within(radio).getByTestId('fact-dmr-id')).toHaveTextContent('3137136')
+    expect(within(radio).getByTestId('fact-slots')).toHaveTextContent('TS1 + TS2')
+    expect(within(radio).getByTestId('fact-masters')).toHaveTextContent('BM: 3104.master.brandmeister.network:62031')
+    feed({ ...SNAP, last_heard: CALLS.slice(1) })
+    expect(within(radio).getByTestId('trx')).toHaveTextContent('Listening')
+  })
+
+  it('says when no network row applies', () => {
+    render(<App />)
+    feed({ ...SNAP, modes: { DMR: { enabled: false }, YSF: { enabled: false } } })
+    expect(within(screen.getByRole('region', { name: 'Networks' })).getByText(/No networks: DMR and YSF are off/)).toBeInTheDocument()
   })
 
   it('waits in Networks before the first snapshot', () => {
@@ -349,9 +406,9 @@ describe('desktop layout manager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
     expect(titles()).toContain('Radio')
     fireEvent.click(screen.getByRole('button', { name: 'Move Services up' }))
-    expect(titles()[3]).toBe('Services')
+    expect(titles()[4]).toBe('Services')
     fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
-    expect(titles()).toEqual(['Now', 'Activity', 'Radio', 'Networks', 'Services', 'System health'])
+    expect(titles()).toEqual(['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health'])
     expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('button', { name: 'Reset layout' })).toBeNull()
@@ -360,7 +417,7 @@ describe('desktop layout manager', () => {
   it('restores a saved layout on load', () => {
     window.localStorage.setItem(layoutKey('desktop'), JSON.stringify({ order: ['health', 'now'], hidden: ['services'] }))
     render(<App />)
-    expect(titles()).toEqual(['System health', 'Now', 'Activity', 'Radio', 'Networks'])
+    expect(titles()).toEqual(['System health', 'Now', 'Activity', 'Radio', 'Modes', 'Networks'])
   })
 
   it('drags a card by its handle with pointer events', () => {
@@ -373,7 +430,7 @@ describe('desktop layout manager', () => {
     document.elementFromPoint = at
     // Moving without a drag in progress does nothing.
     fireEvent.pointerMove(handle, { clientX: 5, clientY: 5 })
-    expect(titles()[4]).toBe('Services')
+    expect(titles()[5]).toBe('Services')
     fireEvent.pointerDown(handle, { pointerId: 1 })
     expect(handle.closest('[data-card]')).toHaveAttribute('data-dragging', 'true')
     fireEvent.pointerMove(handle, { clientX: 10, clientY: 10 })
@@ -401,9 +458,10 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.queryByTestId('system')).toBeNull()
     expect(screen.getByRole('tablist', { name: 'Dashboard pages' })).toBeInTheDocument()
     expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual([
-      'Page 1 of 3: Now',
-      'Page 2 of 3: Activity',
-      'Page 3 of 3: Radio & Networks',
+      'Page 1 of 4: Now',
+      'Page 2 of 4: Activity',
+      'Page 3 of 4: Radio',
+      'Page 4 of 4: Modes & Networks',
     ])
     expect(tabs()[0]).toHaveAttribute('aria-selected', 'true')
     // The Now page carries the combined health line; compact cards drop extras.
@@ -441,18 +499,20 @@ describe('phone dashboard: curated pages', () => {
     fireEvent.keyDown(tabs()[1]!, { key: 'ArrowRight' })
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
     expect(tabs()[2]).toHaveFocus()
-    expect(next).toBeDisabled()
     fireEvent.keyDown(tabs()[2]!, { key: 'ArrowRight' })
+    expect(tabs()[3]).toHaveAttribute('aria-selected', 'true')
+    expect(next).toBeDisabled()
+    fireEvent.keyDown(tabs()[3]!, { key: 'ArrowRight' })
+    expect(tabs()[3]).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(tabs()[3]!, { key: 'ArrowLeft' })
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
-    fireEvent.keyDown(tabs()[2]!, { key: 'ArrowLeft' })
-    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
-    fireEvent.keyDown(tabs()[1]!, { key: 'Enter' })
-    fireEvent.click(tabs()[2]!)
+    fireEvent.keyDown(tabs()[2]!, { key: 'Enter' })
+    fireEvent.click(tabs()[3]!)
     unmount()
     render(<App />)
-    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs()[3]).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(prev.isConnected ? prev : screen.getByRole('button', { name: 'Previous page' }))
-    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
   })
 
   it('snaps instantly when the user asks for reduced motion', () => {
@@ -487,10 +547,10 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.queryByRole('button', { name: /^Drag/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Move Now to the previous page' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Move Networks up' }))
-    expect(JSON.parse(window.localStorage.getItem(layoutKey('phone')) ?? '{}').pages[2]).toEqual(['networks', 'radio'])
+    expect(JSON.parse(window.localStorage.getItem(layoutKey('phone')) ?? '{}').pages[3]).toEqual(['networks', 'modes'])
     fireEvent.click(screen.getByRole('button', { name: 'Move Networks down' }))
     fireEvent.click(screen.getByRole('button', { name: 'Move Now to the next page' }))
-    expect(tabs().map((t) => t.getAttribute('aria-label'))[1]).toBe('Page 2 of 3: Now')
+    expect(tabs().map((t) => t.getAttribute('aria-label'))[1]).toBe('Page 2 of 4: Now')
     fireEvent.click(screen.getByRole('button', { name: 'Move Radio to the previous page' }))
     expect(tabs()).toHaveLength(4)
     fireEvent.click(screen.getByRole('button', { name: 'Hide Activity' }))
@@ -499,7 +559,7 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.getByRole('region', { name: 'Activity' })).toBeInTheDocument()
     expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
-    expect(tabs()).toHaveLength(3)
+    expect(tabs()).toHaveLength(4)
     expect(window.localStorage.getItem(layoutKey('phone'))).toBeNull()
   })
 })
@@ -510,9 +570,10 @@ describe('tablet dashboard', () => {
     render(<App />)
     feed()
     expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual([
-      'Page 1 of 3: Now & Activity',
-      'Page 2 of 3: Radio & Networks',
-      'Page 3 of 3: Services & System health',
+      'Page 1 of 4: Now & Activity',
+      'Page 2 of 4: Radio & Modes',
+      'Page 3 of 4: Networks & Services',
+      'Page 4 of 4: System health',
     ])
     expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
     // Tablet Now is the full card (no health line).
