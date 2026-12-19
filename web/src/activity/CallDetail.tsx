@@ -11,6 +11,7 @@ import { useNow } from '../ticker.ts'
 import Callsign from '../tiles/Callsign.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
+import ToneIcon from '../ToneIcon.tsx'
 
 /** RX or TX, with the live dot. */
 export const DirTag = ({ call }: { call: Call }) => (
@@ -24,7 +25,10 @@ export const DirTag = ({ call }: { call: Call }) => (
 export function LateEntry() {
   return (
     <span className="badge late-entry" title="Late entry: heard from the middle, so the duration is short">
-      Late<span className="visually-hidden"> entry</span>
+      <ToneIcon tone="pending" />
+      <span className="late-text">
+        Late<span className="visually-hidden"> entry</span>
+      </span>
     </span>
   )
 }

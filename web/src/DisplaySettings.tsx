@@ -144,7 +144,7 @@ export default function DisplaySettings() {
       update({ [key]: v } as Partial<DisplayPrefs>)
   return (
     <form className="display-settings" onSubmit={(e) => e.preventDefault()}>
-      <p className="detail">Kept in this browser only; other devices keep their own.</p>
+      <p className="detail display-intro">Kept in this browser only; other devices keep their own.</p>
       <Choice legend="Theme" value={theme} options={THEMES} onChange={setTheme} testId="set-theme" />
       <Choice legend="Clock" value={prefs.clock} options={CLOCKS} onChange={set('clock')} testId="set-clock" />
       <Pick
@@ -169,7 +169,7 @@ export default function DisplaySettings() {
         options={WINDOWS}
         onChange={set('window')}
         testId="set-window"
-        hint="How far back the Activity page goes. The station map and messages will use it too."
+        hint="How far back the Activity page goes."
       />
       <Choice
         legend="Units"
@@ -177,12 +177,12 @@ export default function DisplaySettings() {
         options={UNITS}
         onChange={set('units')}
         testId="set-units"
-        hint="For distances, on the station map once it lands."
+        hint="For distances, such as to other stations."
       />
       <p>
         <button
           type="button"
-          className="button ghost"
+          className="button"
           onClick={() => {
             update(DISPLAY_DEFAULTS)
             setTheme('system')

@@ -259,10 +259,12 @@
 
   /* The end state shrinks to its icon; the row's text and the sheet still
    * say it in words. */
-  .arow .call-note {
+  .arow .call-note,
+  .arow .late-entry {
     padding: 0.2rem;
   }
 
+  .arow .late-text,
   .arow-note-text {
     position: absolute;
     width: 1px;

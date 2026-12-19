@@ -574,9 +574,18 @@
   background: var(--accent-bg);
 }
 
+/* A long callsign gives way to the badges beside it, with an ellipsis. */
+.call-who .callsign,
+.arow-who .callsign {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* RF or Net: a small neutral chip (#178). */
 .src-chip {
   display: inline-block;
+  vertical-align: middle;
   padding: 0 0.4rem;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -617,10 +626,12 @@
 
 /* Narrow (paged) cards: the end-state badge shrinks to its icon; the row's
  * label and the detail sheet still say it in words. */
-.pager .call-note {
+.pager .call-note,
+.pager .late-entry {
   padding: 0.2rem;
 }
 
+.pager .late-text,
 .pager .call-note-text {
   position: absolute;
   width: 1px;
@@ -799,6 +810,10 @@
 
 .display-settings .detail {
   margin: var(--space-1) 0 0;
+}
+
+.display-settings .display-intro {
+  margin: 0 0 var(--space-4);
 }
 
 .setting-choices {
