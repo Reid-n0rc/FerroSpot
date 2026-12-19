@@ -60,7 +60,8 @@ the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
 - **Account file.** `FSP_ACCOUNTS`, default `/data/secrets/accounts.json`: user name, role and Argon2id PHC hash per account, mode 0600 in a 0700 directory, written atomically. New hashes use OWASP's baseline cost (19 MiB, 2 passes, 1 lane, about 0.2 s on the Pi Zero 2 W); checks use the cost stored in each hash, so a later change needs no migration. One hash runs at a time, so parallel logins can't exhaust the floor board's memory (NFR-1). A file that can't be parsed is renamed to `accounts.json.invalid` and first-run setup runs again with a new setup code: a damaged file can't lock the owner out (NFR-12).
 - **Setup code.** 8 characters of Crockford base 32 (40 bits, no I, L, O or U; typed in any case, with or without the dash), logged at `WARN` as `Setup code: 7Q4K-M2XD (valid 30 minutes; ...)`. A code is replaced, and the new one logged, after 30 minutes or 5 wrong tries, and at every restart while no admin exists. It is never stored or returned by the API. The same `OneTimeCode` type, with the `Recovery` purpose, is the break-glass code of decision 35.
 - **Accounts.** User names are 1 to 32 letters, digits, `.`, `-` or `_` (compared without case at login). Passwords are 12 characters to 256 bytes, without control characters.
-- **Sessions** live in memory (no SD-card writes, #93), so a restart signs everyone out. IDs and CSRF tokens are 32 random bytes in hex; the server keeps only the SHA-256 of each ID. At most 64 sessions; the least recently used goes first. The cookie is `fsp_session=<id>; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`, plus `Secure` when the request came over HTTPS (`X-Forwarded-Proto: https` or `Forwarded: proto=https` from a TLS-terminating proxy; these can only make the cookie stricter, so they are read from anyone until #205 adds trusted proxies).
+- **Sessions** live in memory (no SD-card writes, #93), so a restart signs everyone out. IDs and CSRF tokens are 32 random bytes in hex; the server keeps only the SHA-256 of each ID. At most 64 sessions; the least recently used goes first. The cookie is `fsp_session=<id>; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`, plus `Secure` when the request came over HTTPS: over FerroSpot's own HTTPS listener (#100), or with `X-Forwarded-Proto: https` or `Forwarded: proto=https` from a TLS-terminating proxy (these can only make the cookie stricter, so they are read from anyone until #205 adds trusted proxies).
+- **Over TLS:** the `host::ViaTls` request extension is the one marker that a request came over FerroSpot's own TLS (decision 24). Only the HTTPS listener (`tls::listener`) sets it, and a test shows requests on the plain listener never carry it. Code that needs to know whether a request was encrypted to FerroSpot reads it, not the port or a header. Whether a trusted proxy (#205) also sets it is #205's decision.
 - **Rate limits.** At most 10 failures (wrong passwords or setup codes) per source address and 20 wrong passwords per account in 15 minutes; then `429` with `Retry-After`, even for the right password. IPv6 addresses count per /64. Behind a reverse proxy all clients share the proxy's address until #205. A wrong user name costs the same hash as a wrong password.
 
 | Endpoint | Does |
@@ -85,7 +86,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 
 | Scope | Allows |
 |---|---|
-| `status:read` | Health detail, snapshot, live stream (no secrets) |
+| `status:read` | Health detail, snapshot, live stream, HTTPS status (`GET /api/v1/https`) (no secrets) |
 | `activity:read` | Call history, last heard, positions and messages (#176, #177) |
 | `logs:read` | Service logs (already sanitised) |
 | `config:read` | `GET /api/v1/config` with secrets masked, preview, diff |
@@ -103,7 +104,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 | ⚠ `backup:restore` | Restore a backup (equal to admin: it replaces everything) |
 | ⚠ `firmware:flash` | Flash modem firmware (#14) |
 | ⚠ `system:update` | Image and system updates, reboot |
-| ⚠ `auth:manage` | Users, API keys, hub links, security settings |
+| ⚠ `auth:manage` | Users, API keys, hub links, security settings, including `[web.tls]` (whoever controls the certificate controls what browsers and hubs trust) |
 
 `config.*:write` scopes are checked **per changed setting**. The config diff (#40) already says which settings a `PUT` changes, so a key with `config.station:write` can change the callsign but gets `403` for a frequency change in the same request. The response lists every setting it refused.
 

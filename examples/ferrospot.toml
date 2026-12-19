@@ -79,3 +79,15 @@ enabled = true
 # tls = true                             # FerroSpot's own client only
 # tls_port = 8883                        # the broker's TLS listener
 # ca_file = "/config/broker-ca.pem"      # default: the system's CA bundle
+
+# HTTPS for the web UI and API with your own certificate, e.g. renewed by
+# acme.sh or certbot on the host (README "HTTPS"). Mount the files read-only
+# into the container, readable by uid 1000, and give their paths as the
+# container sees them. Renewed files are picked up without a restart. HTTPS
+# listens on FSP_LISTEN's address, like HTTP. Leave out for HTTP only.
+# [web.tls]
+# cert_file = "/certs/fullchain.pem"   # certificate with its chain
+# key_file = "/certs/key.pem"          # the private key; never copied or shown
+# port = 8443
+# redirect_http = false         # true: plain HTTP redirects to HTTPS
+# extra_names = []              # Host names to accept besides the certificate's
