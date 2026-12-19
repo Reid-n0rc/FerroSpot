@@ -210,6 +210,7 @@ const modemDecoder = object<ModemInfo>({
 
 const networkLinkDecoder = object<NetworkLink>({
   action: text(),
+  state: optional(text()),
   reason: optional(text()),
   module: optional(text()),
   since: text(),

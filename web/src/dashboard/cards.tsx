@@ -24,6 +24,7 @@ import Link from '../Link.tsx'
 import Sheet from '../Sheet.tsx'
 import {
   configStatus,
+  dmrNetworkStatus,
   feedStatus,
   healthStatus,
   isDegraded,
@@ -410,11 +411,7 @@ export const NetworksCard = memo(function NetworksCard({
   variant?: Variant
   stale?: boolean
 }) {
-  const dmr: Status = !feed.snapshot
-    ? { tone: 'pending', text: 'Waiting' }
-    : feed.snapshot.services?.['dmr-gateway']
-      ? { tone: 'ok', text: 'Gateway reporting', detail: 'Login state not reported yet' }
-      : { tone: 'pending', text: 'No report' }
+  const dmr = dmrNetworkStatus(feed)
   return (
     <Tile
       id="networks"
