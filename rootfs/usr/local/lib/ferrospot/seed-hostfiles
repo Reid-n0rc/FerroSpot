@@ -27,6 +27,17 @@ is_rfc3339_utc() {
 	esac
 }
 
+# /data must be a directory this user can write. Under rootless Podman the
+# container's uid 1000 is a high uid on the host (for example 100999), so a
+# directory the host user created is not writable here, and mkdir would fail
+# with a misleading "cannot create directory '/data'" (#188).
+if [ ! -d /data/. ] || [ ! -w /data/. ] || [ ! -x /data/. ]; then
+	echo "seed-hostfiles: /data is missing or not writable by uid $(id -u). Rootless Podman: run" \
+		"'podman unshare chown -R $(id -u):$(id -g) config data backup' on the host" \
+		"(docs/host-prep.md, step 5)" >&2
+	exit 1
+fi
+
 if [ -L "$dst" ]; then
 	echo "seed-hostfiles: refusing symlink $dst" >&2
 	exit 1

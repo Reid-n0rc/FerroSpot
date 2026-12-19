@@ -146,14 +146,16 @@ FerroSpot must run smoothly on its floor board, a Raspberry Pi Zero 2 W
 and so on anything bigger, such as a Pi 3B+ ([NFR-1](requirements.md)). The
 budgets are in [`resource-budgets.toml`](resource-budgets.toml) (decision 22);
 CI enforces them, and numbers from Docker Desktop are informational only. The
-CPU proxy is provisional until #7 measures a real Zero 2 W. The `Resources` workflow
+CPU proxy held on the first real Zero 2 W measurement (#195). The `Resources` workflow
 (`.github/workflows/resources.yml`) checks them on every PR that touches the
 image.
 
-> **Measured in CI, untested on a Pi** (NFR-10). The numbers come from
-> GitHub's native arm64 runners or a workstation. Memory there is close to a
-> Pi's; CPU is not (see below). The hardware tests (#7) repeat the
-> measurement on a real Zero 2 W and a 3B+.
+> **Enforced in CI, spot-checked on a Pi** (NFR-10). The gate numbers come
+> from GitHub's native arm64 runners or a workstation. Memory there is close
+> to a Pi's; CPU is not (see below). The hardware tests (#7) measured a real
+> Zero 2 W and a Pi 5 on 2026-12-19 (within every budget; numbers in
+> `resource-budgets.toml`); a 3B+, the load phase and the soak are still
+> unmeasured on a board.
 
 Run it locally on a built image (an arm64 machine, such as an Apple silicon
 Mac with Docker Desktop, gives meaningful memory numbers):

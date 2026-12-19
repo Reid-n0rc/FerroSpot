@@ -4,6 +4,7 @@
 
 pub mod diagnostic;
 pub mod diff;
+pub mod hosts;
 pub mod ini;
 pub mod model;
 pub mod options;
@@ -15,7 +16,7 @@ use std::borrow::Cow;
 pub use diagnostic::{Diagnostic, ParseError};
 pub use diff::{Change, ChangeKind, Changes, diff};
 pub use model::Config;
-pub use validate::{ValidationError, validate};
+pub use validate::{ValidationError, validate, warnings};
 
 /// Errors raised while loading a configuration file.
 #[derive(thiserror::Error)]

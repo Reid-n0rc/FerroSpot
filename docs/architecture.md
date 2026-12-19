@@ -47,9 +47,9 @@ yet; see [requirements](requirements.md) for status and the
 | GET | `/api/v1/status` | Live status snapshot: broker connection, mode, modem (open, problem, firmware, protocol, connection, port, overflows), per-mode state, DMR network login (`dmr_networks.<name>.state`: `logged_in`, `unlinked`, `failed` or `unknown`, next to upstream's raw `action`, whose `linking` is the logged-in state; also set from DMRGateway's `Logged into DMR Network` status text, and `unlinked` with reason `stopped`/`starting` while DMRGateway restarts, #193) and YSF link state, RX/TX frequency and duplex, per-service last seen, last heard (50) |
 | GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bounded burst coalescing, max 32 concurrent subscribers, closes on graceful shutdown) |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
-| POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (422 with `errors` and `more`, see below) |
+| POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (200 with `warnings`, or 422 with `errors` and `more`, see below) |
 | POST | `/api/v1/config/preview` | What applying a TOML document (`Content-Type: application/toml`, max 128 KiB) would do, without applying it: the changed settings and the services that would restart (see below; 422 with `errors` and `more` like `validate` when invalid). Writes and restarts nothing |
-| GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line), `errors` (see below, without `excerpt`) and `more`. Never echoes config contents |
+| GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line), `errors` (see below, without `excerpt`) and `more`; if valid, `warnings` (see below). Never echoes config contents |
 | GET | `/api/v1/services` | Run state of each managed service from the supervisor: `{"services": [{name, state, for_secs}]}`, one entry per managed service (`mosquitto`, `mmdvm-host`, `dmrgateway`, `ysfgateway`); `state` is `running`, `starting`, `waiting_for_config`, `off`, `waiting_for_network` (up, but waiting for DNS before it starts the program: the service directory has a `dns-wait` file, #143), `restarting`, `stopping`, `stopped` or `unknown`; `for_secs`, seconds since the last up/down change, only when known |
 
 Each entry of `errors` describes one config mistake (NFR-11). At most 20 are
@@ -64,6 +64,14 @@ fields only when known:
 | `line`, `column` | 1-based; the column counts characters |
 | `excerpt` | The line, at most 120 characters, with the value of any key that looks secret (`password` and misspellings such as `pasword` or `pw`, `secret`, `token`, `key`, ...) and of any unknown key replaced by `[hidden]`, also on the later lines of a multi-line value. Inside strings only the passphrase items of an `options` value are hidden (`options = "TS1=1;PASS=[hidden];TS2=91"`, see below). For a syntax error, nothing after the key (the text up to the first `=`, or the first bare token) is shown, and the key only if every part of it is a setting or table name from the schema; otherwise the whole line is `[hidden]` (`pasword "x"`, `<secret>=`). Only from `POST /config/validate`, which echoes text the caller sent |
 | `hint` | One sentence on how to fix it |
+
+`warnings` lists settings that are allowed but probably not what the operator
+wants, as `{path, message}` (`validate::warnings`); they never stop a config
+from loading or applying. Today they are `station.cw_id.enabled` when a
+config with a serial modem has CW ID off ("Station identification is off ...",
+FR-19, decision 34), and `ysf.startup` when it can't be checked against the
+host file or (for the config on disk) matches no reflector in it (#192). The dashboard shows the first one on the Configuration
+row with a warn tone.
 
 `POST /api/v1/config/preview` (#40, FR-7) answers `200` with:
 
@@ -87,6 +95,17 @@ renders the candidate as an apply would and compares it with the rendered files
 on disk, through the same functions the apply uses to decide what to restart
 (`apply/impact.rs`), so the two can't disagree; it waits for a running apply to
 finish. Nothing from the request body is logged.
+
+Station identification (#191, FR-19). MMDVM-Host.ini always has a
+`[CW Id]` section (`Enable`, `Time` in minutes, `Callsign`, which defaults to
+`station.callsign`; MMDVM-Host upper-cases it and sends the first ID a
+quarter of `Time` after start or after a transmission ends, never while
+transmitting). DMR roaming beacons are `[DMR] Beacons`, `BeaconInterval` and
+`BeaconDuration`. MMDVM-Host reads these in file order: `Beacons=1` alone is
+network mode, and a `BeaconInterval` after it turns that into timed mode, so
+FerroSpot writes `Beacons=1` with `BeaconDuration` only for network mode,
+and adds `BeaconInterval` (after `Beacons`) only for timed mode. With DMR off
+it writes `Beacons=0`.
 
 FCS startup room (#139). YSFGateway treats a `Startup` that begins with
 `FCS` (upper case; it compares those 3 bytes exactly) as an FCS room and
@@ -113,7 +132,30 @@ case. With YSF off, YSFGateway isn't rendered, so a leftover startup is not
 checked for this (NFR-12: a DMR-only config that loads today keeps loading,
 and with it reconcile and the feed broker). Any other startup is a YSF
 reflector name (at start the gateway only looks a name up; it looks up IDs
-only on reconnect, which FerroSpot renders off) and is checked as before.
+only on reconnect, which FerroSpot renders off).
+
+YSF startup reflector (#192). `CYSFReflectors::load` names each
+`YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`
+is set), upper-cases it and pads or cuts it to 16 bytes; `findByName`
+upper-cases the startup and pads or cuts it the same way before comparing.
+So `us-kcwide` links to `US-KCWide`, while `KCWide` alone, or the
+reflector's ID `32453`, logs "Trying to find non existent YSF reflector"
+and never links. `ferrospot_config::hosts` repeats that comparison. With YSF
+on and a startup that isn't an FCS room, `PUT /api/v1/config`,
+`POST /api/v1/config/validate` and `POST /api/v1/config/preview` refuse a
+name that matches no entry of `/data/hostfiles/YSFHosts.json`, with the name
+to use: the entry whose name without the country matches ("Did you mean
+US-KCWide?", up to 3 when several countries have one), the entry with that
+ID, or else names that contain it. When the host file is missing or can't
+be parsed the startup can't be checked, which is a warning, not an error (a
+first start may come before the host files). The config on disk is never
+refused for this: the startup reconcile renders it as before (NFR-12), and
+`GET /api/v1/config/status` lists the mismatch under `warnings`, so the
+dashboard shows it. The parsed file is cached by path, size and
+modification time (about 0.5 MB, asked for every 30 s by the status page).
+YSFGateway also pads the names it reports in its `link` messages to 16
+characters; the feed trims them, so `ysf_link` and `ysf_gateway.reflector`
+carry `US-KCWIDE`, not `US-KCWIDE       `.
 
 YSFGateway and DNS at start (#143, decision 31). At the pinned YSFClients,
 YSFGateway with `[FCS Network] Enable=1` looks up `fcs999.xreflector.net` in
@@ -284,7 +326,8 @@ explicit override, see [`SECURITY.md`](../SECURITY.md)).
 
 Run rootless with `--network host`, the minimal `devices:` for the hardware
 profile, `--group-add keep-groups` (dialout/gpio/audio), `cap_drop: ALL` and
-`no-new-privileges` (see `compose.example.yaml`).
+`no-new-privileges` (see the quadlet `deploy/ferrospot.container`, which
+systemd starts at boot, and `compose.example.yaml`).
 
 ## Hardware interfaces
 
@@ -292,8 +335,10 @@ profile, `--group-add keep-groups` (dialout/gpio/audio), `cap_drop: ALL` and
   frames (`0xE0`, length, command, payload): GET_VERSION, SET_CONFIG, SET_FREQ,
   SET_MODE, GET_STATUS polling, per-mode data, ACK/NAK. The modem does RF and
   the physical layer; MMDVM-Host does protocol logic; gateways do networks.
-  On a Pi 3/4 the hat needs the full PL011 UART (`disable-bt`); on a Pi 5,
-  UART0 (`dtparam=uart0=on`). Either way, no serial console on that UART.
+  On a Pi 3/4 and a Pi Zero 2 W the hat needs the full PL011 UART
+  (`disable-bt`); on a Pi 5, UART0 (`dtparam=uart0=on`). Either way, no serial
+  console on that UART ([host prep](host-prep.md); Pi 5 and Zero 2 W tested
+  2026-12-19).
 - **SX1255 / IQ (Phase 3)**: MMDVM-IQ runs the MMDVM firmware as a host process
   and talks to MMDVM-Host over UDP; hardware access through SoapySDR; IQ over
   I2S (Pi as I2S slave), chip set up over SPI. Timing-sensitive.

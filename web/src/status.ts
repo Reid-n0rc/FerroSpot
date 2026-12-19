@@ -60,6 +60,10 @@ export function configStatus(config: Load<ConfigStatus>): Status {
             describeConfigErrors(config.data.errors, config.data.more) ?? config.data.error ?? 'Unknown error',
         }
       }
+      {
+        const warning = describeConfigErrors(config.data.warnings)
+        if (warning) return { tone: 'warn', text: 'Needs attention', detail: warning }
+      }
       return { tone: 'ok', text: 'Valid' }
   }
 }

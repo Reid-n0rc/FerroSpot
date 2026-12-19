@@ -69,6 +69,16 @@ describe('config errors', () => {
     })
   })
 
+  it('shows warnings of a valid config on the Configuration row (#191)', () => {
+    const warning = { path: 'station.cw_id.enabled', message: 'Station identification is off' }
+    expect(
+      configStatus({ state: 'ok', data: { present: true, valid: true, warnings: [warning] } }),
+    ).toEqual({ tone: 'warn', text: 'Needs attention', detail: 'Station identification is off.' })
+    expect(
+      configStatus({ state: 'ok', data: { present: true, valid: true, warnings: [] } }),
+    ).toEqual({ tone: 'ok', text: 'Valid' })
+  })
+
   it('shows on the Configuration row, falling back to the old error text', () => {
     expect(
       configStatus({

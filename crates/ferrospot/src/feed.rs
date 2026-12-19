@@ -215,7 +215,8 @@ impl Snapshot {
                     }
                     match raw_str_of(body, "action") {
                         Some("linking" | "relinking") => {
-                            let next = str_of(body, "reflector");
+                            // Padded to 16 characters by YSFGateway (#192).
+                            let next = trimmed_str_of(body, "reflector");
                             if self.ysf_link != next {
                                 self.ysf_link = next;
                                 changed = true;
