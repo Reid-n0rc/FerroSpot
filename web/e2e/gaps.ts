@@ -11,8 +11,6 @@ export const GAPS = {
   logs: 28,
   /** Restart a service from the dashboard (#112). */
   restart: 112,
-  /** The dashboard answers input within the budget while calls arrive (#154). */
-  dashboardInteractive: 154,
 } as const
 
 /**

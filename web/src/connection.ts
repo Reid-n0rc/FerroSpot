@@ -9,7 +9,8 @@
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { fetchHealth } from './queries.ts'
 import { STREAM_URL, type Feed, type FeedOf, type Snapshot } from './feed.ts'
-import { createStore, share, useStore } from './store.ts'
+import { shareSnapshot } from './share.ts'
+import { createStore, useStore } from './store.ts'
 import { openStatusStream, retryDelay, type StreamControl } from './stream.ts'
 
 /** How long contact must be lost before the banner shows, so a blip on the
@@ -96,8 +97,14 @@ function start() {
       feedDown = false
       reportContact(true)
       // Keep the identity of every part that did not change, so selectors
-      // over unchanged parts see no change.
-      set({ feed: { stream: 'open', snapshot: share(store.get().feed.snapshot, snapshot) } })
+      // over unchanged parts see no change; calls are matched by start time
+      // and caller, not position (share.ts, #154).
+      const prev = store.get().feed
+      const next = shareSnapshot(prev.snapshot, snapshot)
+      // A frame equal to the last one, on an open feed, changes nothing.
+      if (prev.stream !== 'open' || prev.snapshot !== next || prev.unreadable) {
+        set({ feed: { stream: 'open', snapshot: next } })
+      }
       update()
     },
     unreadable: () => set({ feed: { ...store.get().feed, unreadable: true } }),

@@ -6,16 +6,24 @@ function parse(iso: string): number | undefined {
   return Number.isNaN(t) ? undefined : t
 }
 
+export const CLOCK_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+}
+
+/** One formatter for every `clock()` call, made on first use. The same output
+ * as `toLocaleTimeString([], CLOCK_OPTIONS)`, which builds a new formatter on
+ * each call: on a slow phone that was most of each live update (#154). */
+let clockFormat: Intl.DateTimeFormat | undefined
+
 /** Local wall-clock time, `HH:MM:SS`. */
 export function clock(iso: string): string {
   const t = parse(iso)
   if (t === undefined) return '—'
-  return new Date(t).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  })
+  clockFormat ??= new Intl.DateTimeFormat([], CLOCK_OPTIONS)
+  return clockFormat.format(t)
 }
 
 /** `just now`, `12 s ago`, `3 min ago`, `2 h ago`, `4 d ago`. */

@@ -13,9 +13,8 @@ import {
   waitForCalls,
 } from './lib/browser.ts'
 import { formatBytes, longestTask, QUIET_WINDOW_MS, timeToInteractive } from './lib/metrics.ts'
-import { GAPS } from './gaps.ts'
 import { ROUTES, type Route } from './routes.ts'
-import { issue, TARGETS } from './targets.ts'
+import { TARGETS } from './targets.ts'
 
 /** First load of `route` on the emulated phone: paint, time to interactive
  * (waited for up to 20 s), longest task and bytes, reported on the test. */
@@ -42,42 +41,18 @@ async function measureLoad(page: Page, route: Route) {
   return m
 }
 
-function expectInteractive(tti: number | undefined) {
-  expect.soft(tti, 'time to interactive (ms)').toBeDefined()
-  expect
-    .soft(tti ?? Infinity, 'time to interactive (ms)')
-    .toBeLessThanOrEqual(BUDGETS.load.interactiveMs)
-}
-
-/** Routes whose time to interactive is a known gap, with its issue. */
-const INTERACTIVE_GAPS: Readonly<Record<string, number>> = { '/': GAPS.dashboardInteractive }
-
 test.describe('first load on a low-end phone', () => {
   for (const route of ROUTES) {
     test(`${route.name} (${route.path}) is fast`, async ({ page }) => {
       const m = await measureLoad(page, route)
       const b = BUDGETS.load
       expect.soft(m.lcp, 'largest contentful paint (ms)').toBeLessThanOrEqual(b.lcpMs)
-      const gap = INTERACTIVE_GAPS[route.path]
-      if (gap === undefined) expectInteractive(m.tti)
-      else test.info().annotations.push(issue(gap))
+      // Every route, the dashboard included while calls arrive (#154).
+      expect.soft(m.tti, 'time to interactive (ms)').toBeDefined()
+      expect.soft(m.tti ?? Infinity, 'time to interactive (ms)').toBeLessThanOrEqual(b.interactiveMs)
       expect.soft(m.longest, 'longest main-thread task (ms)').toBeLessThanOrEqual(b.longTaskMs)
       expect.soft(m.total, 'bytes transferred on first load').toBeLessThanOrEqual(b.firstLoadBytes)
     })
-  }
-
-  // Live updates keep the dashboard's main thread busy past the budget (#154);
-  // the other load budgets for `/` are checked above.
-  for (const [path, gap] of Object.entries(INTERACTIVE_GAPS)) {
-    const route = ROUTES.find((r) => r.path === path)
-    if (!route) throw new Error(`INTERACTIVE_GAPS names ${path}, which is not a route`)
-    test.fixme(
-      `${route.name} (${path}) is interactive within the budget while calls arrive`,
-      { annotation: issue(gap) },
-      async ({ page }) => {
-        expectInteractive((await measureLoad(page, route)).tti)
-      },
-    )
   }
 })
 
