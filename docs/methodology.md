@@ -135,6 +135,7 @@ loop:
 | Shell | Container helpers, the mosquitto run script, `upstream-refs.sh`, and `screenshots.sh` argument and engine handling, run in a sandbox with stubbed commands | `scripts/shell-tests.sh` |
 | Image | Starts, API answers, UI served, services run as non-root, clean stop | `scripts/smoke-test.sh` |
 | Resources | Memory, idle CPU, SD-card writes, a load phase, image and bundle size, headless image (NFR-1) | `scripts/resource-check.sh`, `scripts/size-check.sh`, `scripts/headless-check.sh`; tests in `scripts/resource-tests.sh` |
+| UX (end to end) | Load budgets on a low-end phone, smooth updates, page memory, accessibility, keyboard, key flows, headless operator journey | `web/e2e`, `scripts/ux-test.sh` |
 | Simulation | MQTT replay, fake modem, audio; real-hardware captures as fixtures *(planned, decision 8)* | — |
 | Hardware | Manual runs on the target board; results recorded in the issue. Untested hardware is labelled "untested". | — |
 
@@ -254,6 +255,66 @@ the run as the `rust-lcov` and `web-lcov` artifacts (14 days).
   script on sandboxed copies (its `/data`, `/run/ferrospot` and
   `/usr/share/ferrospot` paths rewritten into a temporary directory, external
   commands stubbed on `PATH`). Add a case to it when a script changes.
+
+## UX checks
+
+The end-to-end UX suite (#95; NFR-1, NFR-11) runs the real image with the
+simulator and drives it with headless Chromium (Playwright). CI runs it on
+every PR that touches `web/`, `crates/`, `rootfs/` or the `Dockerfile`
+(`.github/workflows/ux.yml`), and a 10-minute memory run weekly; the
+Playwright report is uploaded as the `playwright-report` artifact.
+
+Run it locally (Docker or Podman; Node only for `npm ci`):
+
+```sh
+docker build -t ferrospot:dev .
+(cd web && npm ci)
+scripts/ux-test.sh ferrospot:dev                       # everything, about 5 minutes
+scripts/ux-test.sh ferrospot:dev e2e/a11y.e2e.ts       # one file
+scripts/ux-test.sh ferrospot:dev -g 'operator journey' # by title
+UX_SOAK_SECONDS=600 scripts/ux-test.sh ferrospot:dev e2e/smooth.e2e.ts
+```
+
+Open `web/playwright-report/index.html` for the results; each test lists its
+measurements (LCP, time to interactive, bytes, frame gaps, heap, axe findings).
+
+- **The Pi is headless.** Nobody browses on it; people use a phone, tablet or
+  laptop on the same network. The CPU throttle (6x) and the weak-Wi-Fi network
+  profile stand in for a low-end phone, not for the Pi. The Pi's own budgets
+  (#93) are checked separately.
+- **Budgets** live in one file, `web/e2e/budgets.ts` (decision 23). Change a number only with
+  the maintainer's or delegate's agreement, recorded in [decisions](decisions.md).
+- **Routes** come from the app's own route table (`web/src/routes.ts`, the page
+  map of decision 27), read by `web/e2e/routes.ts`, so a new page is checked on
+  every PR without a change to the suite. Old paths (`/links`, `/config`,
+  `/profiles`) are checked to land on their new page. Pages with live data (the
+  dashboard and `/activity`) are checked once their calls are on screen.
+- **The Activity page** (#39) has its own checks besides the route checks: the
+  windowed list is one Tab stop, the arrow keys, Home and End move between
+  calls (End reaches the last call, even one the window had not drawn), Enter
+  opens a call and Escape brings focus back to it; a search stays in the
+  address across a reload and clears; *Show calls from* filters the list; and
+  the list updates without frame gaps over budget on the emulated phone. The
+  tab-through check skips controls with `tabindex="-1"` (the list's other
+  rows), which are out of the Tab order on purpose.
+- **The operator journey** (`web/e2e/journey.e2e.ts`) does everything from
+  first start to recovery with only a browser and HTTP. The test runner has no
+  shell or container access to the instances, so nothing in it can depend on
+  one.
+- **Gaps:** a flow the UI cannot do yet is `test.fixme` with its issue
+  (`web/e2e/gaps.ts`), so it shows as a gap in every report. Remove the fixme in
+  the PR that closes the issue. Messages that fail the wording check are rows
+  marked `gap` in `web/src/messages.test.ts`. An accessibility finding that
+  needs a UX decision is an `AXE_GAPS` entry in `web/e2e/gaps.ts`: its issue, the
+  axe rule and the exact elements, so every other finding on that page still
+  fails, and a check fails once the gap is fixed so the entry gets removed.
+  Fix small findings instead; add an entry only with an issue.
+- **Browsers** come only from the pinned Playwright image
+  (`mcr.microsoft.com/playwright`, the tag `scripts/screenshots.sh` uses,
+  pinned by its multi-arch digest so arm64 machines run it natively). Its
+  version must match `@playwright/test` in `web/package.json`; bump both
+  together. Timings on a fast desktop are lower than in CI; CI is the
+  reference.
 
 ## UI screenshots for review
 

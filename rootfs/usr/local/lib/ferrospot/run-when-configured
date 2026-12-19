@@ -3,14 +3,57 @@
 # The config API renders the file and then restarts the service with
 # `s6-svc -r`, so idling here (not crash-looping) is the expected state on a
 # fresh install.
+#
+# Before starting, wait (at most FSP_BROKER_WAIT seconds, default 15) until
+# the MQTT broker named in the INI's [MQTT] section accepts connections. The
+# G4KLX programs try the broker once at start and libmosquitto does not retry
+# a connection that never succeeded, so a program started a moment before the
+# broker listens stays off MQTT until restarted, and the dashboard never hears
+# from it. That happens on every first apply, which restarts the broker and
+# the programs together, and can happen at boot.
 # Usage: run-when-configured <ini-file> <program> [args...]
 set -eu
 ini=$1
 shift
+# Messages name the INI: <program> may be a wrapper such as wait-for-dns.
+name=${ini##*/}
+name=${name%.ini}
 if [ ! -f "$ini" ]; then
-	# Named after the INI: <program> may be a wrapper such as wait-for-dns.
-	name=${ini##*/}
-	echo "${name%.ini}: waiting for $ini (not configured yet)"
+	echo "$name: waiting for $ini (not configured yet)"
 	exec sleep infinity
+fi
+
+# ini_value <section> <key>: the key's value in that section, or nothing.
+ini_value() {
+	awk -F= -v s="[$1]" -v k="$2" '
+		/^\[/ { in_s = ($0 == s); next }
+		in_s && $1 == k { sub(/^[^=]*=/, ""); print; exit }
+	' "$ini"
+}
+
+wait_s=${FSP_BROKER_WAIT:-15}
+case "$wait_s" in
+	'' | *[!0-9]*) wait_s=15 ;;
+esac
+# MMDVM-Host calls it Host; the gateways call it Address.
+host=$(ini_value MQTT Host)
+[ -n "$host" ] || host=$(ini_value MQTT Address)
+port=$(ini_value MQTT Port)
+case "$port" in
+	'' | *[!0-9]*) port= ;;
+esac
+if [ -n "$host" ] && [ -n "$port" ] && [ "$wait_s" -gt 0 ]; then
+	tries=$((wait_s * 5))
+	# bash's /dev/tcp is the only TCP client in the image. Host and port are
+	# arguments, never part of the script text.
+	# shellcheck disable=SC2016
+	until bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$host" "$port" 2>/dev/null; do
+		tries=$((tries - 1))
+		if [ "$tries" -le 0 ]; then
+			echo "$name: MQTT broker ${host}:${port} not reachable after ${wait_s} s; starting anyway"
+			break
+		fi
+		sleep 0.2
+	done
 fi
 exec "$@" "$ini"

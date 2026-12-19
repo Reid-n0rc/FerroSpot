@@ -101,6 +101,30 @@ These rules apply to every Markdown file, including `README.md`, `AGENTS.md`, an
 
 ---
 
+## Writing for users
+
+Most people running FerroSpot are hams, not software people, and they read the
+dashboard on a phone across the room from a headless Pi (NFR-11).
+
+- **Plain words:** "Can't reach the hotspot", not "SSE stream error". No
+  internal paths, status codes, stack traces or protocol names (MQTT, HTTP,
+  JSON); log those on the server instead.
+- **Say what to do next:** every problem message ends with a step the user can
+  take from where they are, starting with a verb: "Check the USB cable",
+  "Open Configuration and enter your callsign". If FerroSpot is already fixing
+  it, say so and say when to act: "Reconnecting… If this lasts more than a
+  minute, check the Pi is powered and on Wi-Fi."
+- **Point at the place:** for config mistakes, name the setting and the line
+  and column, and what a valid value looks like.
+- **No dead ends:** every state, including first start and errors, offers a
+  way forward that works from another device, in the browser.
+- **Short headline, detail below:** a status word or two ("Not set up"), then
+  one sentence with the next step.
+- **Tested:** every message the UI can show has a row in
+  `web/src/messages.test.ts`, checked by `web/src/plain-language.ts`.
+
+---
+
 ## Shell scripts, s6-overlay & Dockerfile (`rootfs/`, `container/`, `scripts/`, `Dockerfile`)
 
 - **POSIX `sh` by default:** Use `#!/bin/sh` with `set -eu` for scripts (`scripts/`, `container/`, `rootfs/usr/local/lib/ferrospot/`) so they work in minimal Debian without Bash. s6 `run` scripts start with `#!/command/with-contenv sh` instead, because s6 clears the environment and they need the container's `FSP_*` variables.
