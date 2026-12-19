@@ -46,7 +46,7 @@ We agree to restrict the following behaviors in our community. Instances, threat
 
 Tensions can occur between community members even when they are trying their best to collaborate. Not every conflict represents a code of conduct violation, and this Code of Conduct reinforces encouraged behaviors and norms that can help avoid conflicts and minimize harm.
 
-When an incident does occur, it is important to report it promptly. To report a possible violation, contact the maintainer at **[contact to be chosen by the maintainer, see #159]**. Please don't report conduct problems in a public issue.
+When an incident does occur, it is important to report it promptly. To report a possible violation, contact the maintainer at **[admin@nz0p.com](mailto:admin@nz0p.com)**. Please don't report conduct problems in a public issue.
 
 FerroSpot's Community Moderator is the maintainer (@gx1400). Reports go to the maintainer, who alone decides outcomes and enforcement: warnings, cooldowns, suspensions and bans are a person's call. Agents, including the maintainer's delegate Hermes, don't receive reports or enforce this Code.
 
