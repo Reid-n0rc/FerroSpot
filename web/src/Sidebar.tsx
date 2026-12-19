@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import Icon, { type IconName } from './icons.tsx'
 import Link from './Link.tsx'
 import { SECTIONS, type Route } from './routes.ts'
@@ -70,6 +71,7 @@ export default function Sidebar({ current }: { current?: Route }) {
       </nav>
       <div className="sidebar-tools">
         <ThemeToggle />
+        <DisplaySettingsButton />
         <button
           type="button"
           className="nav-button collapse-toggle"

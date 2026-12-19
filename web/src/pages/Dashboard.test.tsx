@@ -7,6 +7,7 @@ import App from '../App.tsx'
 import { layoutKey, pageKey } from '../dashboard/layout.ts'
 import { deviceClass } from '../deviceClass.ts'
 import type { Call, Snapshot } from '../feed.ts'
+import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
 
 // A tile that crashes while drawing: the feed's decoders stop bad data before
 // it reaches a tile (#62), so a component that throws stands in for a bug.
@@ -83,6 +84,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  act(() => displayPref.set(DISPLAY_DEFAULTS))
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   FakeEventSource.last = undefined
@@ -221,6 +223,64 @@ describe('cards (desktop)', () => {
   it('waits in Networks before the first snapshot', () => {
     render(<App />)
     expect(within(screen.getByRole('region', { name: 'Networks' })).getByTestId('dmr-link')).toHaveTextContent('Waiting')
+  })
+})
+
+describe('activity noise reduction (#178)', () => {
+  const short = (from: string, agoS: number, over: Partial<Call> = {}): Call => ({
+    ...CALLS[3]!,
+    from,
+    started: started(agoS),
+    duration_s: 0.3,
+    ...over,
+  })
+
+  it('leaves kerchunks out of the card and links to them; a late entry stays', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [...CALLS, short('KER1', 210), short('LATE1', 220, { late_entry: true })] })
+    const rows = () => within(activity()).getAllByRole('listitem')
+    expect(rows()).toHaveLength(5)
+    expect(within(activity()).queryByText('KER1')).toBeNull()
+    expect(within(activity()).getByRole('button', { name: /^LATE1.*late entry/ })).toHaveTextContent('Late entry')
+    const link = within(activity()).getByRole('link', { name: '1 short key-up (under 1.5 s) hidden' })
+    expect(link).toHaveAttribute('href', '/activity?kerchunks=show')
+    expect(within(activity()).getByTestId('heartbeat')).toHaveTextContent('(1 short key-up)')
+    feed({ ...SNAP, last_heard: [short('KER1', 10), short('KER2', 20)] })
+    expect(within(activity()).getByText('Only short key-ups in the recent list.')).toBeInTheDocument()
+    expect(within(activity()).getByTestId('kerchunks-hidden')).toHaveTextContent('2 short key-ups')
+  })
+
+  it('lists the number of calls chosen in the display settings, live call first', () => {
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, rows: 5, clock: '12h' }))
+    render(<App />)
+    const many = Array.from({ length: 10 }, (_, i) => ({ ...CALLS[1]!, from: `K${i}DEMO`, started: started(i) }))
+    feed({ ...SNAP, last_heard: [...many, { ...CALLS[0]!, started: started(60) }] })
+    const rows = within(activity()).getAllByRole('listitem')
+    expect(rows).toHaveLength(5)
+    expect(rows[0]).toHaveAttribute('data-active', 'true')
+    expect(within(rows[0]!).getByRole('button').getAttribute('aria-label')).toMatch(/^N0CALL, .*on air, at .*[AP]M$/i)
+    expect(document.documentElement.dataset.clock).toBe('12h')
+  })
+
+  it('shows BER only for RF calls: Now card, Radio sparkline and the sheet', () => {
+    render(<App />)
+    const net: Call = { ...CALLS[1]!, state: 'start', duration_s: undefined, started: started(2) }
+    feed({ ...SNAP, last_heard: [net, ...CALLS.slice(1)] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).queryByText('BER')).toBeNull()
+    expect(screen.getByText('BER, RF calls')).toBeInTheDocument()
+    fireEvent.click(within(activity()).getByRole('button', { name: /^W0SIM/ }))
+    const sheet = screen.getByRole('dialog', { name: 'W0SIM' })
+    expect(within(sheet).queryByText('BER')).toBeNull()
+    expect(within(sheet).getByText('Packet loss')).toBeInTheDocument()
+  })
+
+  it('leaves the duration empty when it is unknown', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[2]!, duration_s: undefined }] })
+    const row = within(activity()).getByRole('button', { name: /^W0SIM/ })
+    expect(row.getAttribute('aria-label')).toContain('duration unknown')
+    expect(row.querySelector('.call-dur')).toBeEmptyDOMElement()
   })
 })
 

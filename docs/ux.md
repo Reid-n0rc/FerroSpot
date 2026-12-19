@@ -76,7 +76,7 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 | Networks | DMR networks (BrandMeister, TGIF, others) with masked, write-only passwords; DMR rewrite rules in a readable editor; YSF startup reflector picked from the host files | DMRGateway, YSFGateway |
 | MQTT | Embedded or external broker, TLS | Every service |
 | Host files | Sources, refresh interval, last refresh and freshness | None |
-| Display *(planned)* | Clock in UTC or local time; stored in this browser only. The theme (system, light, dark) is not here: its toggle is in the sidebar, and in the status sheet below 1024 px | None |
+| Display | Not a settings page: how a browser shows things is not hotspot configuration. It is the [Display settings](#display-settings) sheet beside the theme toggle, stored in that browser only (#178). UTC instead of local time is still open | None |
 | Profiles | Later (#43) | Depends |
 | Advanced | The raw TOML editor, with the same validation and preview | Depends |
 
@@ -96,7 +96,7 @@ From #126, one page with sections in this order (most urgent first), each a tile
 
 | Width | Pattern |
 |---|---|
-| ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections, with the theme toggle. |
+| ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections, with the theme toggle and the *Display settings* button (sliders icon). |
 | 600–1023 px | **Icon rail** (64 px), labels as tooltips. |
 | < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The sidebar is not shown. |
 
@@ -131,7 +131,8 @@ Always at the top of every page except the kiosk view, 48 px:
 
 Below 1024 px (phones and tablets) the bar shows the Live pill, Now and one
 combined health pill; tapping it opens a sheet with Now, the modem, the link pills, the live
-feed and the theme toggle.
+feed, the theme toggle and *Display settings* (which replaces the status sheet,
+so two sheets never stack).
 
 **Lost-contact banner** (#111): after 2 s without contact with the hotspot, a
 `role="alert"` banner sits directly under the status bar, above the page (on
@@ -166,11 +167,15 @@ grid squeezed into one column (below).
 Default order:
 1. **Now:** the live caller, large (callsign, name if known, mode, target,
    RSSI/BER live), or the last caller and how long ago.
-2. **Activity:** the last 8 calls (6 on phone and tablet pages), with
+2. **Activity:** the last 8 calls (6 on phone and tablet pages; another
+   number in [Display settings](#display-settings)), with
    All/RF/Network filters on desktop, plus a **heartbeat bar**: the last 60
    minutes as thin slots, coloured by mode,
    empty when quiet (the Uptime Kuma idea). Tapping a call opens its detail
-   sheet. "Show all" goes to Activity.
+   sheet. "Show all" goes to Activity. Kerchunks are always left out here,
+   with a link under the list (*3 short key-ups (under 1.5 s) hidden*) to
+   Activity showing them; the call on air is the top row (see
+   [Noise reduction](#noise-reduction)).
 3. **Radio:** Modem and Mode rows, and RSSI and BER sparklines on desktop.
 4. **Networks:** DMR (*Logged in* with the network's name, *Login failed* or *Not logged in* with the network, the reason and what to do; *Gateway reporting* until DMRGateway names a network, #193)
    and the YSF reflector; the reflector quick switch is shown disabled (*Soon*)
@@ -239,12 +244,70 @@ working.
   carries the meaning ("to", "on air"), never a separate `aria-label` (#151).
   Rows carry their position (`aria-posinset`/`aria-setsize`).
 - **Detail sheet** per call, the same one the dashboard opens, with *Show
-  calls from N0CALL* to filter to that station.
+  calls from N0CALL* to filter to that station. It lists only what was
+  measured: BER and RSSI for RF calls (the hotspot measures them itself),
+  packet loss for network calls, and *Heard: from the middle* for a late
+  entry. No row says "N/A".
+- **Noise reduction** (#178), see below: kerchunks hidden, *Latest per
+  station*, the live row on top, late entries marked.
+- **History window:** the page shows calls from the window chosen in
+  [Display settings](#display-settings) (24 hours by default); the note under
+  the list says which.
 - **States:** a skeleton until the first data, "Calls show here once the live
   feed reconnects." if the feed fails first, "No radio activity yet." and "No
   calls match these filters." (with *Clear filters*); while contact is lost,
   a *Not live: last known values* chip by the heading, and a call that was on
   air shows *Was on air*.
+
+### Noise reduction
+
+Busy talkgroups bring many key-ups of a fraction of a second (the test bed
+saw dozens of 0.2–0.4 s ones on TG 313136), which push the real calls off the
+card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
+
+- **Kerchunks:** a finished voice call shorter than the threshold (1.5 s by
+  default, Cygnet's figure; *Show them*, 1, 2 or 3 s in Display settings) is
+  a kerchunk. The dashboard card always leaves them out; `/activity` hides
+  them unless *Hide key-ups under 1.5 s* is unticked (`?kerchunks=show`).
+  The heartbeat bar still counts them: a minute with only kerchunks is drawn
+  shorter and faded, and the summary says "(3 short key-ups)". The status
+  line says how many are hidden.
+- **Late entry:** a call MMDVM-Host heard from the middle (no header, its
+  `late_entry` action; the server's `late_entry: true`) carries a *Late*
+  badge (an icon on narrow rows) and is never a kerchunk, because its
+  duration misses the start.
+- **Latest per station** (`?view=stations`): one row per station per mode,
+  its newest call, with *×5* for the calls it stands for (read as "5
+  calls"). Stations are grouped by callsign without what a radio adds after
+  `-` or `/`, so YSF's `N0CALL-DEREK` from the radio and `N0CALL` from the
+  network are one station; rows show the callsign as sent.
+- **Live row:** a call on air is always the top row, tinted, with a running
+  timer, on the card and the page.
+- **Context columns:** RF and Net are small neutral chips; an unknown
+  duration is an empty cell, not a dash.
+
+## Display settings
+
+How this browser shows things, behind the sliders button beside the theme
+toggle (sidebar; the status sheet below 600 px). Everything is stored in
+`localStorage` and nothing on the hotspot, so a kiosk and a phone can differ.
+The sheet says so. Every choice applies at once, app-wide, and in other open
+tabs; *Reset to defaults* puts all of them back.
+
+| Setting | Choices (default first) | Used by |
+|---|---|---|
+| Theme | System, Light, Dark | Every page (the same preference as the toggle) |
+| Clock | 24-hour, 12-hour | Every call time; the time columns widen for AM/PM |
+| Short key-ups (kerchunks) | Under 1.5 s, Show them, under 1, 2 or 3 s | The Activity card and page, the heartbeat bar |
+| Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
+| History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
+| Units | Metric (km), US (mi), both | Distances (station map) |
+
+The preferences live in a small shared module (`web/src/prefs/`): each is one
+`localStorage` key, checked on read (a missing, old or hand-edited value falls
+back to its default), kept for the page when storage refuses a write, and
+followed across tabs. Other per-browser choices (the status bar's pills,
+#186) use the same module.
 
 ## Small screens: curate, then page
 

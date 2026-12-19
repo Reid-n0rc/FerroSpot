@@ -2,7 +2,9 @@
 // mode, target, RF or network, and a time range. They live in the query
 // string (`/activity?call=N0CALL&mode=DMR`), so the command palette can link
 // to a callsign, a filtered view can be bookmarked, and a reload keeps it.
-// Pure, unit-tested.
+// Two view options live there too (#178): kerchunks are hidden unless
+// `kerchunks=show`, and `view=stations` folds the list to one row per
+// station. Pure, unit-tested.
 import type { Call } from '../feed.ts'
 
 export type SourceFilter = 'all' | 'rf' | 'network'
@@ -17,9 +19,21 @@ export interface Filters {
   to: string
   source: SourceFilter
   range: RangeFilter
+  /** Show kerchunks (hidden by default). */
+  kerchunks: boolean
+  /** Latest call per station, with a count, instead of every call. */
+  stations: boolean
 }
 
-export const NO_FILTERS: Filters = { call: '', mode: '', to: '', source: 'all', range: 'all' }
+export const NO_FILTERS: Filters = {
+  call: '',
+  mode: '',
+  to: '',
+  source: 'all',
+  range: 'all',
+  kerchunks: false,
+  stations: false,
+}
 
 export const SOURCES: readonly [SourceFilter, string][] = [
   ['all', 'All'],
@@ -50,6 +64,8 @@ export function parseFilters(search: string): Filters {
     to: text('to'),
     source: pick(p.get('source'), SOURCES) ?? 'all',
     range: pick(p.get('range'), RANGES) ?? 'all',
+    kerchunks: p.get('kerchunks') === 'show',
+    stations: p.get('view') === 'stations',
   }
 }
 
@@ -61,11 +77,18 @@ export function filtersQuery(f: Filters): string {
   if (f.to !== '') p.set('to', f.to)
   if (f.source !== 'all') p.set('source', f.source)
   if (f.range !== 'all') p.set('range', f.range)
+  if (f.kerchunks) p.set('kerchunks', 'show')
+  if (f.stations) p.set('view', 'stations')
   const q = p.toString()
   return q === '' ? '' : `?${q}`
 }
 
+/** Anything other than the defaults: *Clear filters* shows. */
 export const isFiltered = (f: Filters) => filtersQuery(f) !== ''
+
+/** A filter that leaves out calls by what they are (not the view options). */
+export const isNarrowed = (f: Filters) =>
+  f.call !== '' || f.mode !== '' || f.to !== '' || f.source !== 'all' || f.range !== 'all'
 
 /** Whether `c` matches the typed callsign or DMR ID: part of the callsign,
  * any case, or the start of the ID. Spaces around it don't count. */
@@ -100,8 +123,24 @@ export function filterOptions(calls: readonly Call[], f: Pick<Filters, 'mode' | 
   return { modes: rank(calls.map((c) => c.mode), f.mode), targets: rank(calls.map((c) => c.to), f.to) }
 }
 
-/** The result count in words, for the status line (announced politely). */
-export function resultSummary(shown: number, total: number, filtered: boolean): string {
-  if (!filtered) return total === 1 ? 'Showing the only call' : `Showing all ${total} calls`
-  return `Showing ${shown} of ${total} ${total === 1 ? 'call' : 'calls'}`
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** The result count in words, for the status line (announced politely).
+ * `hidden`: kerchunks left out; `stations`: rows when folded per station. */
+export function resultSummary(
+  shown: number,
+  total: number,
+  filtered: boolean,
+  { hidden = 0, stations }: { hidden?: number; stations?: number } = {},
+): string {
+  const base =
+    !filtered && hidden === 0
+      ? total === 1
+        ? 'Showing the only call'
+        : `Showing all ${total} calls`
+      : `Showing ${shown} of ${plural(total, 'call', 'calls')}`
+  const parts = [base]
+  if (stations !== undefined) parts.push(`from ${plural(stations, 'station', 'stations')}`)
+  if (hidden > 0) parts.push(`${plural(hidden, 'short key-up', 'short key-ups')} hidden`)
+  return parts.join(', ')
 }

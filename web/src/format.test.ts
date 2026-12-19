@@ -116,6 +116,15 @@ describe('format hardening (#62)', () => {
 })
 
 describe('clock (#154)', () => {
+  it('shows a 12-hour clock when asked (#178)', () => {
+    const iso = '2026-12-18T09:05:07Z'
+    expect(clock(iso, true)).toBe(
+      new Date(iso).toLocaleTimeString([], { ...CLOCK_OPTIONS, hour12: true, hour: 'numeric' }),
+    )
+    expect(clock(iso, true)).toMatch(/[AP]M/i)
+    expect(clock('junk', true)).toBe('—')
+  })
+
   it('shows the same text as toLocaleTimeString', () => {
     for (const iso of ['2026-12-18T00:00:00Z', '2026-12-18T09:05:07Z', '2026-12-18T23:59:59.900Z']) {
       expect(clock(iso)).toBe(new Date(iso).toLocaleTimeString([], CLOCK_OPTIONS))
