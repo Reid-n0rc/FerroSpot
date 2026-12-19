@@ -207,8 +207,9 @@ columns and two rows; phones and tablets get curated pages instead of the
 grid squeezed into one column (below).
 
 Default order:
-1. **Now:** the live caller, large (callsign, name if known, mode, target,
-   RSSI/BER live), or the last caller and how long ago.
+1. **Now:** the live caller, large (callsign, then the name and location
+   from the DMR ID database when it knows them, mode, target, RSSI/BER live),
+   or the last caller and how long ago.
 2. **Activity:** the last 8 calls (6 on phone and tablet pages; another
    number in [Display settings](#display-settings)), with
    All/RF/Network filters on desktop, plus a **heartbeat bar**: the last 60
@@ -301,6 +302,16 @@ working.
   call is a two-line card: callsign, mode and duration, then time, target and
   RF/Net, with the DMR ID left to the sheet and the end state shrunk to its
   icon. Long text is cut with an ellipsis; nothing scrolls sideways.
+- **Caller names** (#184, decision 42): when the hotspot's DMR ID database
+  knows a caller, the row shows the callsign, then the first name (muted, the
+  first thing cut when the row is narrow), then the DMR ID; an ID the
+  database doesn't know stays a number. The detail sheet adds *Name* and
+  *Location* rows and a "Callsign data from RadioID.net" link; for a DMR
+  caller with no name it says why instead: "Not in the RadioID.net
+  database", or, before the first download, "Names appear once the hotspot
+  has downloaded the DMR ID database". The dashboard's Activity rows and the
+  Now card show the same (Now: name and location on a line under the
+  callsign). The demo uses made-up names.
 - **Keyboard:** the list is one Tab stop (roving tabindex); arrow keys, Page
   Up/Down, Home and End move between rows, the focused row stays drawn
   however far the list scrolls, and Enter opens it. Each row's accessible
@@ -488,7 +499,7 @@ Interactions in this page map that `docs/requirements.md` and the open issues do
 6. **Unhealthy-state summary for the nav:** one cheap signal (in the status snapshot) that says whether anything on the System page needs attention, so every page can show the System nav dot without loading the System page's data.
 7. **Copy versions for a bug report** (System → Versions): one button that copies FerroSpot's version, image digest, pinned upstream commits and the board, with no secrets.
 8. **Where the dashboard layout is stored** (pattern 4), **for the maintainer to choose:** (a) per browser (no server state; a kiosk and a phone can differ), or (b) on the hotspot through a small API (one layout on every device). Both keep *Reset to default*. Chosen: (a), per browser and per device class in `localStorage` (decision 27, #129).
-9. **Detail sheets need detail data:** a call, service, network or station sheet needs more than the list row shows (for a call: BER and RSSI over the call, talker alias; for a station: name and location from host files, #11).
+9. **Detail sheets need detail data:** a call, service, network or station sheet needs more than the list row shows (for a call: BER and RSSI over the call, talker alias; for a station: name and location from host files, #11). *Name and location built in #184* (DMR ID database, decision 42).
 10. **Command palette** (Ctrl+K / Cmd+K) over pages, settings sections and recent callsigns. *Built in #129.*
 11. **Station map** (Flightradar24) *(open question)*: needs station locations (#11) and map tiles. Tiles from an outside server would be a new external source, so under the no-phone-home rule they would need a URL in config and an opt-in, or an offline outline map in the bundle within the size budget.
 12. **Activity time ranges** (Grafana): last hour / 24 h / 7 days on Activity needs history beyond the feed's 50 entries (#39). *Built in #39* for the history the browser holds (15 minutes, 1 hour, 24 hours); longer and complete ranges come with the live stream's server-side history (#146).

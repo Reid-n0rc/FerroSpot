@@ -88,6 +88,15 @@ const END_NOTE = new Map([
 ])
 export const callNote = (c: Call): string | undefined => END_NOTE.get(c.state)
 
+/** Why a DMR caller has no name: not in the database, or no database yet. */
+export function callerHint(c: Call): string | undefined {
+  if (c.lookup === 'not_found') return 'Not in the RadioID.net database'
+  if (c.lookup === undefined && c.from_id !== undefined) {
+    return 'Names appear once the hotspot has downloaded the DMR ID database'
+  }
+  return undefined
+}
+
 /** A React key per call. Two calls can match on every field shown (same
  * second, mode, slot and caller), so repeats get a counter. */
 export function callKeys(calls: readonly Call[]): string[] {

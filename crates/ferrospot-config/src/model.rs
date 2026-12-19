@@ -20,9 +20,53 @@ pub struct Config {
     pub ysf: Ysf,
     #[serde(default)]
     pub mqtt: Mqtt,
+    #[serde(default)]
+    pub hostfiles: Hostfiles,
     /// A status display driven by MMDVM-Display (`[display]`), off by default.
     #[serde(default)]
     pub display: Display,
+}
+
+/// Lists the hotspot downloads from their upstreams (FR-10, NFR-3).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hostfiles {
+    #[serde(default)]
+    pub dmr_ids: DmrIds,
+}
+
+/// The DMR ID database used to show a caller's callsign, name and location,
+/// and rendered as MMDVM-Host's `DMRIds.dat`. Downloaded from `RadioID.net`
+/// once a day, around 06:00 UTC, only when the file changed; the last good
+/// copy is kept in `/data/hostfiles`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DmrIds {
+    /// Download the database. When off, a copy already downloaded is still
+    /// used.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Where to download it from: an `http://` or `https://` URL of a CSV
+    /// file in `RadioID.net`'s `user.csv` format (a header row with at
+    /// least `RADIO_ID` and `CALLSIGN`). At most 512 bytes.
+    #[serde(default = "default_dmr_ids_url")]
+    pub url: String,
+}
+
+/// `RadioID.net`'s daily user export (`docs/hostfiles.md`).
+pub const DEFAULT_DMR_IDS_URL: &str = "https://radioid.net/static/user.csv";
+
+fn default_dmr_ids_url() -> String {
+    DEFAULT_DMR_IDS_URL.into()
+}
+
+impl Default for DmrIds {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            url: default_dmr_ids_url(),
+        }
+    }
 }
 
 /// OLED controller types MMDVM-Display supports over I2C, as its `[OLED]

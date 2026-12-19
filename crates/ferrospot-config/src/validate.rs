@@ -9,6 +9,7 @@ use crate::model::{
     BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Modem,
     Mqtt, OLED_TYPE_SH1106, OLED_TYPE_SSD1306, OffsetMode, Region, Ysf,
 };
+use crate::source_url::HttpUrl;
 
 const DMR_ID_MAX: u32 = 16_777_215;
 const MAX_FREQUENCY_HZ: u64 = 2_000_000_000;
@@ -148,6 +149,9 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     }
     validate_ysf(&config.ysf, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
+    if let Err(why) = HttpUrl::parse(&config.hostfiles.dmr_ids.url) {
+        errors.push(ValidationError::new("hostfiles.dmr_ids.url", why));
+    }
     validate_display(&config.display, &mut errors);
 
     errors
@@ -853,6 +857,7 @@ mod tests {
             },
             ysf: Ysf::default(),
             mqtt: Mqtt::Embedded,
+            hostfiles: crate::model::Hostfiles::default(),
             display: Display::None,
         }
     }
@@ -886,6 +891,21 @@ mod tests {
             assert_eq!(errors.len(), 1, "{oled_type}");
             assert_eq!(errors[0].path, "display.oled_type");
         }
+    }
+
+    #[test]
+    fn dmr_ids_url_must_be_fetchable() {
+        let mut c = valid();
+        assert_eq!(validate(&c), []);
+        c.hostfiles.dmr_ids.url = "ftp://radioid.net/user.csv".into();
+        let errors = validate(&c);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].path, "hostfiles.dmr_ids.url");
+        assert!(
+            errors[0].message.contains("https://"),
+            "{}",
+            errors[0].message
+        );
     }
 
     fn network(name: &str) -> DmrNetwork {

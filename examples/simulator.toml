@@ -22,3 +22,7 @@ color_code = 1
 
 [ysf]
 enabled = true
+
+# No network connections: the DMR ID database isn't downloaded.
+[hostfiles.dmr_ids]
+enabled = false

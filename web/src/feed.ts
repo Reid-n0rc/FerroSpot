@@ -3,6 +3,9 @@
 // only ever replaces its state. stream.ts checks each frame and reconnects;
 // connection.ts shares one stream with the whole app (`useStatusFeed`).
 
+/** The DMR ID database's answer for a caller. */
+export type CallerLookup = 'found' | 'not_found'
+
 /** One call, from its start to its end (`crates/ferrospot/src/feed.rs`). */
 export interface Call {
   mode: string
@@ -11,6 +14,13 @@ export interface Call {
   slot?: number
   from: string
   from_id?: number
+  /** First name, from the DMR ID database (`crates/ferrospot/src/dmrid.rs`). */
+  name?: string
+  /** City, state and country, from the DMR ID database. */
+  location?: string
+  /** Whether the DMR ID database knows the caller; absent while the
+   * hotspot has no database yet. */
+  lookup?: CallerLookup
   to: string
   started: string
   /** Absent while the call is active. */
