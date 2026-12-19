@@ -118,7 +118,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 8] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 9] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -136,6 +136,11 @@ pub(crate) mod tests {
             (
                 "mqtt",
                 format!("{FULL}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n"),
+            ),
+            // Read by the server alone: no service restarts.
+            (
+                "hostfiles",
+                format!("{FULL}\n[hostfiles.dmr_ids]\nenabled = false\n"),
             ),
         ]
     }
@@ -166,7 +171,12 @@ pub(crate) mod tests {
             for c in &p.changes.changes {
                 assert!(c.path.starts_with(section), "{section}: {c:?}");
             }
-            assert!(!p.restarts.is_empty(), "{section}: nothing would restart");
+            assert_eq!(
+                p.restarts.is_empty(),
+                *section == "hostfiles",
+                "{section}: {:?}",
+                p.restarts
+            );
 
             let svc = Recorder::default();
             let report = apply(text, &t.paths, &svc).unwrap();

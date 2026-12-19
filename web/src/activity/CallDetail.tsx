@@ -1,7 +1,8 @@
 // A call's details, shared by the dashboard's Activity card and the
 // Activity page (docs/ux.md: tapping a call opens its detail sheet).
+import type { ReactNode } from 'react'
 import type { Call } from '../feed.ts'
-import { age, callBer, callDuration, callLoss, callMode, callNote, callRssi, clock, isActive } from '../format.ts'
+import { age, callBer, callDuration, callLoss, callMode, callNote, callRssi, callerHint, clock, isActive } from '../format.ts'
 import { direction } from '../statusBar.ts'
 import { useNow } from '../ticker.ts'
 import Callsign from '../tiles/Callsign.tsx'
@@ -21,6 +22,13 @@ export default function CallDetail({ call, live }: { call: Call; live: boolean }
   const now = useNow()
   const note = callNote(call)
   const active = isActive(call)
+  const hint = callerHint(call)
+  // Name and location only when the database has them; a DMR caller it
+  // doesn't know says why it has no name.
+  const caller: [string, ReactNode][] = []
+  if (call.name) caller.push(['Name', <bdi key="n">{call.name}</bdi>])
+  if (call.location) caller.push(['Location', <bdi key="l">{call.location}</bdi>])
+  if (hint) caller.push(['Name', <span key="h" className="detail">{hint}</span>])
   return (
     <>
       <p className="now-meta">
@@ -32,6 +40,7 @@ export default function CallDetail({ call, live }: { call: Call; live: boolean }
         {(
           [
             ['Callsign', <Callsign key="c" callsign={call.from} id={call.from_id} />],
+            ...caller,
             ['Target', <span key="t" className="mono">{call.to}</span>],
             ['Source', call.source === 'rf' ? 'RF (heard on the radio)' : 'Network'],
             ['Started', `${clock(call.started)} (${age(call.started, now)})`],
@@ -50,6 +59,14 @@ export default function CallDetail({ call, live }: { call: Call; live: boolean }
           </div>
         ))}
       </dl>
+      {call.lookup === 'found' && (
+        <p className="detail caller-source">
+          Callsign data from{' '}
+          <a href="https://radioid.net/" target="_blank" rel="noreferrer noopener">
+            RadioID.net
+          </a>
+        </p>
+      )}
     </>
   )
 }

@@ -394,7 +394,7 @@ const ActivityRow = memo(function ActivityRow({
       >
         <span className="arow-time">{clock(call.started)}</span>
         <span className="arow-who">
-          <Callsign callsign={call.from} id={call.from_id} />
+          <Callsign callsign={call.from} id={call.from_id} name={call.name} />
           {note && (
             <span className="badge call-note" data-tone="warn">
               <ToneIcon tone="warn" />

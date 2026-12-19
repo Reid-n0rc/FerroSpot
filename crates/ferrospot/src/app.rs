@@ -54,6 +54,8 @@ pub struct State {
     pub feed: Arc<Feed>,
     /// Where the feed connects; updated after each apply.
     pub broker: watch::Sender<Option<BrokerTarget>>,
+    /// Where the DMR ID database comes from; updated after each apply.
+    pub dmr_ids: watch::Sender<Option<crate::dmrid::Source>>,
     /// Signals long-lived SSE streams to terminate on graceful shutdown.
     pub shutdown: watch::Receiver<bool>,
     /// Keeps the default shutdown channel open when constructed via [`State::new`].
@@ -78,6 +80,7 @@ impl State {
         shutdown: watch::Receiver<bool>,
     ) -> Self {
         let broker = watch::Sender::new(apply::broker_target(&paths));
+        let dmr_ids = watch::Sender::new(apply::dmr_id_source(&paths));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
         Self {
@@ -87,12 +90,20 @@ impl State {
             apply_lock: tokio::sync::Mutex::new(()),
             feed,
             broker,
+            dmr_ids,
             shutdown,
             #[cfg(test)]
             shutdown_guard: None,
             sse_permits: Arc::new(Semaphore::new(MAX_SSE_SUBSCRIBERS)),
         }
     }
+}
+
+/// Store `new` in `slot`; whether it differed.
+fn replace_if_changed<T: PartialEq>(slot: &mut T, new: T) -> bool {
+    let changed = *slot != new;
+    *slot = new;
+    changed
 }
 
 pub fn router(state: State) -> Router {
@@ -385,6 +396,9 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
                 changed
             });
             state.feed.set_config(station.as_ref());
+            state
+                .dmr_ids
+                .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
             for e in &report.restart_errors {
                 tracing::warn!(error = %e, "restart failed");
             }

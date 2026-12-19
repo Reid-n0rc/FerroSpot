@@ -11,6 +11,7 @@ use tracing_subscriber::EnvFilter;
 
 mod app;
 mod apply;
+mod dmrid;
 mod feed;
 mod host;
 mod supervise;
@@ -73,6 +74,10 @@ struct Args {
     /// this before it starts the services, so each finds its file in place.
     #[arg(long)]
     render_only: bool,
+    /// Look DMR IDs or callsigns up in the DMR ID database on disk, print
+    /// each with the time it took, then exit; `bench` times 10,000 lookups.
+    #[arg(long, value_name = "ID_OR_CALLSIGN", num_args = 1..)]
+    lookup_dmr_id: Vec<String>,
 }
 
 /// Exit code for a refused `FSP_LISTEN` (`EX_CONFIG` from sysexits.h). The s6
@@ -125,6 +130,13 @@ async fn main() -> anyhow::Result<()> {
     if args.render_only {
         return render_only(&paths);
     }
+    if !args.lookup_dmr_id.is_empty() {
+        return dmrid::lookup_cli(
+            &paths.hostfiles_dir,
+            &args.lookup_dmr_id,
+            &mut std::io::stdout(),
+        );
+    }
     // Before the server renders anything or binds.
     if let Err(e) = check_listen(args.listen, args.allow_unauthenticated_network) {
         tracing::error!("{e:#}");
@@ -133,6 +145,7 @@ async fn main() -> anyhow::Result<()> {
     let s6 = apply::S6::new(args.service_dir);
     let startup_services = s6.clone().with_timeout(apply::S6_SVC_STARTUP_TIMEOUT);
     let services: Arc<dyn apply::Services> = Arc::new(s6);
+    let hostfiles_dir = paths.hostfiles_dir.clone();
 
     // Render from the config on disk, so a hand-edited file (or a fresh
     // container on existing /config) takes effect without an API call.
@@ -181,8 +194,12 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let updater_services = Arc::clone(&services);
     let state = app::State::with_shutdown(paths, services, shutdown_rx);
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
+    // The DMR ID database (#184): load the copy on disk, then keep it current.
+    let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services);
+    tokio::spawn(updater.run(state.dmr_ids.subscribe()));
     let router = app::router(state).layer(axum::middleware::from_fn_with_state(allow, host::check));
     axum::serve(listener, router)
         .with_graceful_shutdown(signals.wait(shutdown_tx))

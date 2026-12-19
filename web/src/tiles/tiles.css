@@ -82,6 +82,16 @@
   font-weight: 700;
 }
 
+/* The name comes from the DMR ID database (at most 64 bytes): it gives way
+ * first when the row is narrow. */
+.caller-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--fg) 85%, var(--muted));
+}
+
 /* --- Stat ----------------------------------------------------------------- */
 
 .stat-group {

@@ -27,6 +27,10 @@ interface Scripted {
   source: 'rf' | 'network'
   from: string
   from_id?: number
+  /** Fake DMR ID database entries; no real person's data. */
+  name?: string
+  location?: string
+  lookup?: Call['lookup']
   to: string
   slot?: number
   ber: number
@@ -35,17 +39,25 @@ interface Scripted {
   end: Call['state']
 }
 
+/** A fake DMR ID database entry. */
+function caller(name: string, location: string) {
+  return { name, location, lookup: 'found' as const }
+}
+
+const DEMO_OPERATOR = caller('Demo', 'Kansas City, Missouri, United States')
+
 /** Calls in one loop, by start offset in seconds. */
 export const SCRIPT: readonly Scripted[] = [
-  { at: 4, dur: 9, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, to: 'TG 91', slot: 2, ber: 0.4, rssi: -63, end: 'end' },
-  { at: 17, dur: 14, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, to: 'TG 91', slot: 2, ber: 0, loss: 0.2, end: 'end' },
-  { at: 36, dur: 6, mode: 'DMR', source: 'network', from: 'W0SIM', from_id: 3456789, to: 'TG 3100', slot: 2, ber: 0, loss: 3.1, end: 'lost' },
-  { at: 50, dur: 11, mode: 'YSF', source: 'network', from: 'KD0SIM', to: YSF_REFLECTOR, ber: 0.1, end: 'end' },
-  { at: 66, dur: 7, mode: 'YSF', source: 'rf', from: 'N0CALL', to: YSF_REFLECTOR, ber: 1.2, rssi: -71, end: 'end' },
-  { at: 78, dur: 22, mode: 'DMR', source: 'network', from: 'AB0SIM', from_id: 4567890, to: 'TG 91', slot: 2, ber: 0, loss: 0, end: 'end' },
-  { at: 104, dur: 5, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, to: 'TG 9', slot: 2, ber: 6.8, rssi: -98, end: 'end' },
-  { at: 134, dur: 12, mode: 'YSF', source: 'network', from: 'KC0DEMO', to: YSF_REFLECTOR, ber: 0.3, end: 'end' },
-  { at: 168, dur: 8, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, to: 'TG 3100', slot: 2, ber: 0, loss: 0.5, end: 'end' },
+  { at: 4, dur: 9, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, ...DEMO_OPERATOR, to: 'TG 91', slot: 2, ber: 0.4, rssi: -63, end: 'end' },
+  { at: 17, dur: 14, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, ...caller('Dana', 'Springfield, Missouri, United States'), to: 'TG 91', slot: 2, ber: 0, loss: 0.2, end: 'end' },
+  { at: 36, dur: 6, mode: 'DMR', source: 'network', from: 'W0SIM', from_id: 3456789, ...caller('Sam', 'Topeka, Kansas, United States'), to: 'TG 3100', slot: 2, ber: 0, loss: 3.1, end: 'lost' },
+  { at: 50, dur: 11, mode: 'YSF', source: 'network', from: 'KD0SIM', ...caller('Kim', 'Omaha, Nebraska, United States'), to: YSF_REFLECTOR, ber: 0.1, end: 'end' },
+  { at: 66, dur: 7, mode: 'YSF', source: 'rf', from: 'N0CALL', ...DEMO_OPERATOR, to: YSF_REFLECTOR, ber: 1.2, rssi: -71, end: 'end' },
+  // An ID the database doesn't know stays a number.
+  { at: 78, dur: 22, mode: 'DMR', source: 'network', from: '4567890', from_id: 4567890, lookup: 'not_found', to: 'TG 91', slot: 2, ber: 0, loss: 0, end: 'end' },
+  { at: 104, dur: 5, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, ...DEMO_OPERATOR, to: 'TG 9', slot: 2, ber: 6.8, rssi: -98, end: 'end' },
+  { at: 134, dur: 12, mode: 'YSF', source: 'network', from: 'KC0DEMO', lookup: 'not_found', to: YSF_REFLECTOR, ber: 0.3, end: 'end' },
+  { at: 168, dur: 8, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, ...caller('Dana', 'Springfield, Missouri, United States'), to: 'TG 3100', slot: 2, ber: 0, loss: 0.5, end: 'end' },
 ]
 
 /** The server's last-heard list holds 50 calls (`LAST_HEARD_MAX` in
@@ -70,6 +82,9 @@ function toCall(s: Scripted, startMs: number, nowMs: number): Call {
     ...(s.slot !== undefined && { slot: s.slot }),
     from: s.from,
     ...(s.from_id !== undefined && { from_id: s.from_id }),
+    ...(s.name !== undefined && { name: s.name }),
+    ...(s.location !== undefined && { location: s.location }),
+    ...(s.lookup !== undefined && { lookup: s.lookup }),
     to: s.to,
     started: iso(startMs),
     ...(!active && { duration_s: s.dur }),

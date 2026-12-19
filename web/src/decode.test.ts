@@ -103,6 +103,15 @@ describe('decodeSnapshot', () => {
     expect(() => decodeSnapshot(value)).toThrow(message)
   })
 
+  it('takes the caller from the DMR ID database, and ignores a lookup it does not know', () => {
+    const named = { ...CALL, name: 'Jason\u202e', location: 'Frenchtown, Montana', lookup: 'found' }
+    const s = decodeSnapshot({ ...SNAPSHOT, last_heard: [named, { ...CALL, lookup: 'maybe' }, { ...CALL, lookup: 'not_found' }] })
+    expect(s.last_heard[0]).toMatchObject({ name: 'Jason', location: 'Frenchtown, Montana', lookup: 'found' })
+    expect(s.last_heard[1]).not.toHaveProperty('lookup')
+    expect(s.last_heard[2]?.lookup).toBe('not_found')
+    expect(() => decodeSnapshot({ ...SNAPSHOT, last_heard: [{ ...CALL, name: 7 }] })).toThrow('last_heard[0].name')
+  })
+
   it('keeps at most MAX_CALLS calls, newest first', () => {
     const calls = Array.from({ length: MAX_CALLS + 10 }, (_, i) => ({ ...CALL, from_id: i }))
     const s = decodeSnapshot({ ...SNAPSHOT, last_heard: calls })
