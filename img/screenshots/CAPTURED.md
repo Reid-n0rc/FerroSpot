@@ -1,5 +1,14 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #311 (forced colours) on 2026-12-19 from `npm run build:demo`
+(simulated, made-up data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`) emulating
+`forced-colors: active`, 1280×800, clock from 2026-12-19 12:00Z:
+`forced-colors-dashboard-desktop` (dark: heartbeat bars, mode swatches,
+Live dot, the current page and the pressed *All* chip in the selection
+colour) and `forced-colors-activity-desktop` (light, a call on air: the bar
+at its start, the bordered RX tag). The others are unchanged.
+
 Refreshed for #228 (anonymous read-only view, decision 53) on 2026-12-19 from
 `npm run build:demo` (simulated, made-up data; `?demo-viewer` for the
 anonymous viewer) with Playwright 1.66 (Chromium, the pinned
