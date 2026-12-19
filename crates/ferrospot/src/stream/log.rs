@@ -199,10 +199,21 @@ mod tests {
             tracing::subscriber::with_default(subscriber, || code.log());
             codes.push(code.display());
         }
+        // A control line through the same layer: it must arrive, so an empty
+        // channel can't make the check below pass by accident.
+        let subscriber = tracing_subscriber::registry().with(LogLayer);
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!("control line after the codes");
+        });
         let mut seen: Vec<String> = Vec::new();
         while let Ok(line) = rx.try_recv() {
             seen.push(line.to_string());
         }
+        assert!(
+            seen.iter()
+                .any(|l| l.contains("control line after the codes")),
+            "{seen:?}"
+        );
         seen.extend(recent().as_array().unwrap().iter().map(Value::to_string));
         for code in &codes {
             assert!(!seen.iter().any(|l| l.contains(code.as_str())), "{code}");
