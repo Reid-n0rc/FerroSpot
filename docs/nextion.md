@@ -68,6 +68,13 @@ the instructions on `display-in`, a minute per layout:
 | `t0`, `t1`, `t2`, `t31`, page and `dim` | done | done | done |
 | screen model in the log | no | no | `Nextion model NX4832K035_011R` |
 
+On the DMR page, 15 minutes of BrandMeister traffic on TG 313136 (TS2, about
+20 calls) switched the screen to `page DMR` and back each time; it took `t2`
+(`2 N 3160701`: slot, type, caller; the callsign once MMDVM-Host's
+`DMRIds.dat` exists, #184), `t3` (`TG313136`), `t5`/`t7` (RSSI and BER, empty
+for network calls) and `t0` (`1 Listening`), and answered `1a` to `t8`, `t9`
+and `t13`-`t17`: the 3.5" screen shows no talkgroup name or caller details.
+
 So layout 3 is the default. The 3.5" WPSD screen has no `t4`, `t5`, `t21`,
 `t22`, `t23`, `cpuload`, `A1`-`A6`, `N0`-`N6` or `S0` on its MMDVM page: those
 instructions get `1a`/`02` and change nothing (MMDVM-Display logs each `02`
@@ -126,9 +133,9 @@ FerroSpot's answers to MMDVM-Display's `mmdvm-info/command` requests
 | `t1`, `t3` | slot 1 / slot 2 destination (`TG313136`) | host `DMR` | all | yes |
 | `t4`, `t5` | RSSI per slot | host `DMR` RSSI | all | yes when the modem reports RSSI (the MMDVM_HS hats do) |
 | `t6`, `t7` | BER per slot | host `DMR` BER | all | yes |
-| `t8`, `t9` | talkgroup name (slot 2, slot 1), or `Private <callsign>` | file `groups.txt`, `DMRIds.dat` | 3 | no file yet (#219); private calls once `DMRIds.dat` exists |
-| `t13`-`t17`, `t18`-`t22` | caller's details from the ID list, slot 2 / slot 1 | file `DMRIds.dat` | 3 | once the DMR ID database (#184) writes it |
-| `t10`, `t11` | slot 1/2 TG name (NextionDriver per the WPSD field doc) | — | — | no: MMDVM-Display's layout 3 writes TG names to `t9`/`t8`, as its author found NextionDriver did (#221) |
+| `t8`, `t9` | talkgroup name (slot 2, slot 1), or `Private <callsign>` | file `groups.txt`, `DMRIds.dat` | 3 | sent; not on the WPSD 3.5" screen (no `groups.txt` yet either, #219) |
+| `t13`-`t17`, `t18`-`t22` | caller's details from the ID list, slot 2 / slot 1 (country from the ID without a list) | file `DMRIds.dat` | 3 | sent; not on the WPSD 3.5" screen |
+| `t10`, `t11` | slot 1/2 TG name (NextionDriver, per the WPSD field doc) | — | — | nothing sends them (#221) |
 | `t200`-`t205` | country and flag | the screen itself (PD0DIB's FLAGCODE from the callsign prefix in `t0`/`t2`) | all | yes |
 
 ### YSF page
@@ -158,7 +165,8 @@ buttons: a screen must not be able to restart or power off the hotspot
 - #219: download BrandMeister's talkgroup names to `/data/hostfiles/groups.txt`
   with the host-file updater (#11), so `t8`/`t9` show names.
 - #220: the clock shows UTC unless `TZ` is set by hand; give the container the host's time zone.
-- #221: check on a screen whether the WPSD screens read talkgroup names from
-  `t8`/`t9` (MMDVM-Display) or `t10`/`t11` (WPSD's field doc).
+- #221: the WPSD 3.5" screen has neither `t8`/`t9` (MMDVM-Display's TG name
+  fields) on its DMR page; check `t10`/`t11` (WPSD's field doc) and the 4.3"
+  and 5" screens.
 - #222: decide whether any screen button should do anything (today none
   does).
