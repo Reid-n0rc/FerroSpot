@@ -24,7 +24,7 @@ describe('routes (docs/ux.md page map)', () => {
     expect(SECTIONS.map((s) => s.path)).toEqual(['/', '/activity', '/networks', '/system', '/settings'])
   })
 
-  it('has every page: sections, settings sub-pages, kiosk and setup', () => {
+  it('has every page: sections, settings sub-pages, kiosk, about and setup', () => {
     expect(ROUTES.map((r) => r.path)).toEqual([
       '/',
       '/activity',
@@ -33,6 +33,8 @@ describe('routes (docs/ux.md page map)', () => {
       '/settings',
       ...SETTINGS_PAGES.map((p) => `/settings/${p.page}`),
       '/simple',
+      '/about',
+      '/about/attributions',
       '/setup',
     ])
     expect(SETTINGS_PAGES.map((p) => p.page)).toEqual([

@@ -60,6 +60,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
 | First-run setup | `/setup` | Guided setup, opened automatically when no valid config exists. | #127 |
 | Sign-in | any path, while signed out | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). | #10 |
+| About | `/about`, `/about/attributions` | The large lockup, version and build facts with *Copy*, the update check, the project's links, and the third-party notices ([below](#about-page)). Not a section: reached from the sidebar tools, the phone status sheet and the palette. | #259 |
 
 `/links` redirects to `/networks`, `/config` to `/settings`, and `/profiles`
 to `/settings/profiles`. Profiles are configuration, so they live under
@@ -87,7 +88,7 @@ From #126, one page with sections in this order (most urgent first), each a tile
 
 1. **Services**: each service's state and uptime (#115, #122), its last message, a *Restart* button (#112) and a link to its log. The dashboard's Services card already shows the run state (#122).
 2. **Logs**: per-service live log with filter, pause and a download that leaves out secrets (#28).
-3. **Versions**: FerroSpot, image digest, each G4KLX program's pinned commit, with a *Copy for a bug report* button.
+3. **Versions**: FerroSpot, image digest, each G4KLX program's pinned commit, with a *Copy for a bug report* button. The [About page](#about-page) has them since #259; this section can link there.
 4. **Host files**: age of each list, last refresh result, *Refresh now* within decision 12's limits.
 5. **Resources**: memory and CPU against decision 22's budgets, SD-card write rate.
 6. **Modem**: firmware, protocol version, TCXO, recent modem problems.
@@ -97,7 +98,7 @@ From #126, one page with sections in this order (most urgent first), each a tile
 
 | Width | Pattern |
 |---|---|
-| ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections, with the theme toggle and the *Display settings* button (sliders icon). |
+| ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections, with the theme toggle, the *Display settings* button (sliders icon), *About* (info icon) and *Sign out*. |
 | 600–1023 px | **Icon rail** (64 px), labels as tooltips. |
 | < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The sidebar is not shown. |
 
@@ -108,7 +109,11 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
   jump to any section or settings page and find a callsign in the activity.
   Actions (link a reflector, restart a service) are listed as *Coming soon*
   and disabled until they are built. *Sign out* is an action there too, so
-  phones (no sidebar tools) can sign out.
+  phones (no sidebar tools) can sign out. *About FerroSpot* is a *Go to*
+  entry (it also matches version, update, licence, attributions, credits).
+- **Phone status sheet** (the health pill): the theme toggle, *Display
+  settings* and *About* sit at its foot, as the sidebar tools do on wider
+  screens.
 - Settings has its own second-level list (a left column on desktop, a list
   page on phones), the same split Home Assistant uses.
 - On phones, pages with several sections use **segmented tabs** between them
@@ -127,6 +132,20 @@ nothing is shown that the server didn't send. A browser that was signed out
 last time (a `localStorage` flag, no secret) shows *Loading…* instead. When
 signed out, one centred card replaces the app, on any path, so a bookmark or
 deep link lands on the right page after signing in.
+
+**The large mark** (#259) stands above the card on every one of these pages:
+the tagline lockup (radio with the duck whip, *FerroSpot*, *Digital voice
+hotspot in one container*) 22rem wide on tablets and desktops, and the stacked
+lockup (mark above the wordmark) 6.5rem high on phones (< 600 px), so the
+whole sign-in form stays above the fold at 360×640. Both are the unchanged
+files of `img/brand/svg/`, served as static files from `web/public/brand/`
+(outside the JS bundle, from `'self'` under the CSP), in their light or dark
+version as the theme toggle or the system says (`useDarkTheme`). BRAND.md's
+rules hold: the radio is at least 64 px high (about 92 px in the tagline
+lockup, 73 px in the stacked one), the clear space around it is at least a
+duck head (the gap to the card), and one side is set with the other `auto`,
+so nothing stretches. The small rust tile that used to sit inside the card is
+gone: the large mark replaces it.
 
 - **First run** (no admin account yet): *Create the admin account*. It asks
   for the **setup code** from the container log, with an open *Where is the
@@ -155,6 +174,48 @@ deep link lands on the right page after signing in.
 The demo (decision 21) starts signed in; `?demo-login` opens on the sign-in
 page and `?demo-setup` on the first-run page, where anything is accepted.
 Screenshots: `img/screenshots/login-*.png`, `setup-*.png`.
+
+## About page
+
+`/about` (#259, decision 49), linked from the sidebar tools, the phone status
+sheet and the command palette. It loads as a lazy chunk with
+`/about/attributions`, so the dashboard's bundle hardly grows. Signed-in users
+only for now; once anonymous viewing (#228) lands it may be shown to anyone,
+without the update settings.
+
+1. **The tagline lockup**, 28rem wide (the full column on a phone),
+   theme-aware like the sign-in page's.
+2. **Version**: FerroSpot's version, commit (a link to it on GitHub) and
+   branch or tag, build time, image (`ghcr.io/gx1400/ferrospot:<tag>`), the
+   image's architecture, the commit of each pinned upstream (MMDVM-Host,
+   DMRGateway, YSFGateway, MMDVM-Display) and the modem firmware MMDVM-Host
+   reports. The image digest can't be seen from inside the container, so it
+   isn't there. **Copy** puts all of it on the clipboard as plain text
+   (`navigator.clipboard` over HTTPS or localhost, the older copy command over
+   plain HTTP on the LAN); *Show as text* is there for when both are refused.
+3. **Updates**: *Check for updates* asks the server, which asks GitHub
+   (decision 49), and says *Up to date with main; no release has been
+   published yet.*, *Update available: v0.2.0.* with the release notes, or
+   *Update available: main is at abc1234.* with what changed, or why the check
+   failed. It shows when the last check ran (and whether the daily check ran
+   it), whether the daily check is on, and how updates arrive (Podman
+   auto-update, or a pull and restart); the page never updates anything.
+4. **Project**: source code, *Report a problem* (a new GitHub issue with the
+   version text filled in), the licence (GPL-3.0-or-later, LICENSE),
+   *Attributions*, contributors, the AI declaration and the code of conduct.
+   Links that leave FerroSpot open in a new tab and say so to screen readers.
+
+**Attributions** (`/about/attributions`) lists, from `'self'`: the programs,
+screens, fonts and data FerroSpot ships with or uses (G4KLX programs,
+ArduiPi_OLED, the WPSD Nextion screens, Space Grotesk, s6-overlay, Mosquitto,
+Debian, DVRef data, RadioID.net data; `web/src/about/components.ts`), then the
+npm packages of the web UI and the Rust crates of the server, each with its
+licence and the licence texts (opened one at a time). The package lists are
+made at build time by `scripts/third-party-notices.mjs`: from
+`package-lock.json` in `npm run build`, and from cargo-about's output in the
+image build. Everything on both pages but the update check and the outside
+links works without internet. Screenshots: `img/screenshots/about-*.png`,
+`attributions-desktop.png`.
 
 ## Status bar
 
@@ -493,8 +554,10 @@ vertical scroll.
 - **Brand:** two marks from one drawing (decision 45). The large mark (the
   handheld radio with the duck whip) is for 64 px and up; below that, the
   small mark (the duck whip alone) is used: the favicon, the app icons and the
-  rust tile in the sidebar and sign-in card (`BrandIcon` in
-  `web/src/BrandMark.tsx`). Rust `#C8501E` is a brand colour for the logo,
+  rust tile in the sidebar (`BrandIcon` in `web/src/BrandMark.tsx`). The
+  sign-in pages and the About page show the large tagline lockup (stacked on
+  phones on the sign-in pages), as static files in the theme's version
+  (`web/src/BrandLockup.tsx`, #259). Rust `#C8501E` is a brand colour for the logo,
   app icon and favicon, not the UI accent. Files and usage rules:
   [`img/brand/BRAND.md`](../img/brand/BRAND.md).
 - **Density:** comfortable on desktop, compact on phones; the kiosk view
