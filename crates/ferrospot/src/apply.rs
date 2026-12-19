@@ -235,6 +235,11 @@ fn write_atomic(path: &Path, contents: &[u8]) -> Result<(), ApplyError> {
     write_atomic_via_tmp(path, &tmp, contents)
 }
 
+/// [`write_atomic`] for other modules (the account file, #10).
+pub(crate) fn write_private(path: &Path, contents: &[u8]) -> Result<(), ApplyError> {
+    write_atomic(path, contents)
+}
+
 /// Core atomic write helper given an explicit temp path. Separated so tests
 /// can verify `create_new(true)` (`O_CREAT | O_EXCL`) refuses pre-existing
 /// files and symlinks at `tmp`.

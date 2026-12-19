@@ -251,9 +251,16 @@ What this means for deployments and clients:
 - **Clients that write config** must send `Content-Type: application/toml`, e.g.
   `curl -T ferrospot.toml -H 'Content-Type: application/toml' <url>`.
 
-Planned: host-file and backup endpoints, authentication (#10, designed in
-[auth](auth.md), decision 33; until then, listening beyond loopback needs an
-explicit override, see [`SECURITY.md`](../SECURITY.md)).
+Login (#10, [auth](auth.md), decisions 33 and 37): `auth.rs` holds the
+accounts (`FSP_ACCOUNTS`, Argon2id), the one-time setup code, in-memory
+sessions, CSRF tokens and the login rate limits, and serves
+`/api/v1/auth/{session,setup,login,logout}`. The server answers with the
+client's socket address attached (`ConnectInfo`) for the rate limits.
+Requiring a session on the other routes follows in the next step of #10;
+until then, listening beyond loopback needs an explicit override, see
+[`SECURITY.md`](../SECURITY.md).
+
+Planned: host-file and backup endpoints.
 
 ## Data flows
 

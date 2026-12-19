@@ -16,6 +16,7 @@ use serde_json::json;
 use tokio::sync::{Semaphore, watch};
 
 use crate::apply::{self, ApplyError, Paths, Services};
+use crate::auth::Auth;
 use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
@@ -61,13 +62,15 @@ pub struct State {
     shutdown_guard: Option<watch::Sender<bool>>,
     /// Bounds concurrent SSE subscribers.
     pub sse_permits: Arc<Semaphore>,
+    /// Accounts, sessions and the setup code (#10).
+    pub auth: Arc<Auth>,
 }
 
 impl State {
     #[cfg(test)]
     pub fn new(paths: Paths, services: Arc<dyn Services>) -> Self {
         let (tx, rx) = watch::channel(false);
-        let mut state = Self::with_shutdown(paths, services, rx);
+        let mut state = Self::with_shutdown(paths, services, rx, Auth::for_tests());
         state.shutdown_guard = Some(tx);
         state
     }
@@ -76,6 +79,7 @@ impl State {
         paths: Paths,
         services: Arc<dyn Services>,
         shutdown: watch::Receiver<bool>,
+        auth: Arc<Auth>,
     ) -> Self {
         let broker = watch::Sender::new(apply::broker_target(&paths));
         let feed = Arc::new(Feed::default());
@@ -91,6 +95,7 @@ impl State {
             #[cfg(test)]
             shutdown_guard: None,
             sse_permits: Arc::new(Semaphore::new(MAX_SSE_SUBSCRIBERS)),
+            auth,
         }
     }
 }
@@ -106,6 +111,7 @@ pub fn router(state: State) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
         .merge(config_write_routes)
+        .merge(crate::auth::http::routes())
         .route("/api/v1/config/schema", get(config_schema))
         .route("/api/v1/status", get(status))
         .route("/api/v1/status/stream", get(status_stream))
@@ -721,6 +727,7 @@ mod tests {
             t.paths.clone(),
             Arc::new(Recorder::default()),
             rx,
+            crate::auth::Auth::for_tests(),
         ));
         let res = app
             .clone()
@@ -1304,4 +1311,4 @@ mod tests {
 mod coverage_tests;
 
 #[cfg(test)]
-mod security_tests;
+pub(crate) mod security_tests;
