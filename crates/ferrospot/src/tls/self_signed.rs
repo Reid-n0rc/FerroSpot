@@ -80,7 +80,7 @@ pub fn refresh(
         && let Ok(loaded) = cert::from_pem(&c, key_pem.as_bytes())
         && fresh(&loaded.info)
     {
-        tighten(&key_path);
+        tighten(&folder, &key_path);
         let info = loaded.info.clone();
         return outcome(Some(loaded), &info);
     }
@@ -151,7 +151,7 @@ fn make(
         write_private(key_path, key_pem.as_bytes()).map_err(save)?;
     }
     write_private(cert_path, cert_pem.as_bytes()).map_err(save)?;
-    tighten(key_path);
+    tighten(folder, key_path);
     cert::from_pem(cert_pem.as_bytes(), key_pem.as_bytes())
 }
 
@@ -200,11 +200,9 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Keep the key at 0600 and its folder at 0700 in case something loosened
 /// them.
-fn tighten(key_path: &Path) {
+fn tighten(folder: &Path, key_path: &Path) {
     let _ = std::fs::set_permissions(key_path, std::fs::Permissions::from_mode(0o600));
-    if let Some(folder) = key_path.parent() {
-        let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700));
-    }
+    let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700));
 }
 
 fn next_check(info: &CertInfo, now: i64) -> Duration {
