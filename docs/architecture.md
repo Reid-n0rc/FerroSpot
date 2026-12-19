@@ -284,7 +284,8 @@ explicit override, see [`SECURITY.md`](../SECURITY.md)).
 
 Run rootless with `--network host`, the minimal `devices:` for the hardware
 profile, `--group-add keep-groups` (dialout/gpio/audio), `cap_drop: ALL` and
-`no-new-privileges` (see `compose.example.yaml`).
+`no-new-privileges` (see the quadlet `deploy/ferrospot.container`, which
+systemd starts at boot, and `compose.example.yaml`).
 
 ## Hardware interfaces
 
