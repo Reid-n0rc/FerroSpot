@@ -3,7 +3,16 @@
 import { waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STREAM_URL } from '../feed.ts'
-import { DEMO_MARKER, DemoEventSource, demoResponse, installDemo, markTitle } from './install.ts'
+import {
+  DEMO_MARKER,
+  DemoEventSource,
+  HEARTBEAT_MS,
+  STALL_AFTER_MS,
+  demoResponse,
+  installDemo,
+  markTitle,
+  setDemoStall,
+} from './install.ts'
 
 describe('demoResponse', () => {
   it('answers the read endpoints the UI uses', async () => {
@@ -79,6 +88,28 @@ describe('DemoEventSource', () => {
     vi.advanceTimersByTime(1000)
     expect(onopen).not.toHaveBeenCalled()
     expect(es.readyState).toBe(DemoEventSource.CLOSED)
+  })
+
+  it('sends a heartbeat every 5 s, and nothing once stalled (#187)', () => {
+    const es = new DemoEventSource('/api/v1/status/stream')
+    const beats: string[] = []
+    const frames = vi.fn()
+    es.addEventListener('heartbeat', (ev) => beats.push((ev as MessageEvent<string>).data))
+    es.addEventListener('status', frames)
+    vi.advanceTimersByTime(150 + HEARTBEAT_MS * 2)
+    expect(beats).toHaveLength(2)
+    expect(JSON.parse(beats[0]!)).toMatchObject({ interval_ms: HEARTBEAT_MS, version: 'demo' })
+    setDemoStall(Date.now())
+    const seen = frames.mock.calls.length
+    vi.advanceTimersByTime(HEARTBEAT_MS * 3)
+    expect(beats).toHaveLength(2)
+    expect(frames).toHaveBeenCalledTimes(seen)
+    setDemoStall(Infinity)
+    vi.advanceTimersByTime(HEARTBEAT_MS)
+    expect(beats).toHaveLength(3)
+    es.close()
+    vi.advanceTimersByTime(HEARTBEAT_MS * 3)
+    expect(beats).toHaveLength(3)
   })
 
   it('suppresses repeats of an unchanged snapshot', () => {
@@ -162,6 +193,25 @@ describe('installDemo', () => {
   it('keeps the demo mark when the app changes the title later', async () => {
     document.title = 'Configuration · FerroSpot'
     await waitFor(() => expect(document.title).toBe('Configuration · FerroSpot (demo)'))
+  })
+
+  it('stalls the stream a few seconds after load with ?demo-stall', () => {
+    vi.useFakeTimers({ now: 1_000_000 })
+    window.history.replaceState(null, '', '/?demo-stall')
+    installDemo()
+    const es = new DemoEventSource('/api/v1/status/stream')
+    const frames = vi.fn()
+    es.addEventListener('status', frames)
+    vi.advanceTimersByTime(150)
+    expect(frames).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(STALL_AFTER_MS + 10_000)
+    const seen = frames.mock.calls.length
+    vi.advanceTimersByTime(10_000)
+    expect(frames).toHaveBeenCalledTimes(seen)
+    es.close()
+    setDemoStall(Infinity)
+    window.history.replaceState(null, '', '/')
+    vi.useRealTimers()
   })
 
   it('marks the title only once', () => {

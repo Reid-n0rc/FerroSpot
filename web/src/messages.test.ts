@@ -23,6 +23,7 @@ import {
   ysfLinkStatus,
   type Load,
 } from './status.ts'
+import { liveStatus } from './live.ts'
 import { connectionStatus } from './statusBar.ts'
 
 /** Issue that rewrites the dashboard's problem messages. */
@@ -233,6 +234,10 @@ const ROWS: Row[] = [
       problem: true,
     }),
   ),
+  // The Live pill (#187).
+  { name: 'live pill: stale', message: () => liveStatus('stale', 12_000), problem: true },
+  { name: 'live pill: offline', message: () => liveStatus('offline'), problem: true },
+  { name: 'live pill: reconnecting', message: () => liveStatus('reconnecting'), problem: false },
   // Lost contact (#111): the banner on every page and the status bar's slot.
   {
     name: 'lost-contact banner',

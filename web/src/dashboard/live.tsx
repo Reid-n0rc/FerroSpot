@@ -5,7 +5,7 @@
 // data. Each card sits in its own error boundary (TileBoundary): a fault in
 // one card leaves the others up.
 import { useCallHistory } from '../activity/history.ts'
-import { feedSlice, useConnectionLost, useFeedSlice } from '../connection.ts'
+import { feedSlice, useFeedSlice, useNotLive } from '../connection.ts'
 import { useConfigStatus, useHealth } from '../queries.ts'
 import TileBoundary from '../tiles/TileBoundary.tsx'
 import { ActivityCard, HealthCard, NetworksCard, NowCard, RadioCard, ServicesCard } from './cards.tsx'
@@ -26,9 +26,9 @@ const NETWORKS = feedSlice(...NETWORKS_FIELDS)
 const SERVICES = feedSlice(...SERVICES_FIELDS)
 const HEALTH = feedSlice(...HEALTH_FIELDS)
 
-/** Cards are marked not live while contact is lost (#111), once there are
- * values to call stale. */
-const useStale = (hasSnapshot: boolean) => useConnectionLost() && hasSnapshot
+/** Cards are marked not live while contact is lost (#111) or the stream has
+ * gone quiet past two heartbeats (#187), once there are values to call stale. */
+const useStale = (hasSnapshot: boolean) => useNotLive() && hasSnapshot
 
 function LiveNow({ variant }: { variant: Variant }) {
   const feed = useFeedSlice(NOW)

@@ -1,16 +1,25 @@
 // Status bar (docs/ux.md, "Status bar"): derivation from the feed, and the bar itself.
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Link } from './connection.ts'
 import type { Call, Feed, Snapshot } from './feed.ts'
 import StatusBar from './StatusBar.tsx'
 import { linkPills, modeKey, nowSlot, statusBarModel } from './statusBar.ts'
 
 // The shared connection (connection.ts) is replaced by a fixed feed.
-const conn = vi.hoisted(() => ({ feed: { stream: 'connecting' } as Feed, lost: false }))
+const conn = vi.hoisted(() => ({
+  feed: { stream: 'connecting' } as Feed,
+  lost: false,
+  link: { beats: 0, intervalMs: 5000, reconnects: 0, stale: false, silent: false } as Link,
+  retries: 0,
+}))
 vi.mock('./connection.ts', () => ({
   useStatusFeed: () => conn.feed,
   useConnectionLost: () => conn.lost,
-  retryNow: () => {},
+  useLink: () => conn.link,
+  retryNow: () => {
+    conn.retries++
+  },
 }))
 
 const NOW = Date.parse('2026-12-17T12:00:00.000Z')
@@ -39,6 +48,9 @@ const open = (s: Snapshot): Feed => ({ stream: 'open', snapshot: s })
 
 afterEach(() => {
   vi.useRealTimers()
+  conn.lost = false
+  conn.link = { beats: 0, intervalMs: 5000, reconnects: 0, stale: false, silent: false }
+  conn.retries = 0
 })
 
 describe('status bar model', () => {
@@ -136,7 +148,9 @@ describe('StatusBar', () => {
     expect(screen.getByTestId('sb-modem')).toHaveTextContent('ModemOpen')
     expect(screen.getByTestId('sb-link-ysf')).toHaveTextContent('YSFDEMO-REFLECTOR')
     expect(screen.getByTestId('sb-link-dmr')).toHaveTextContent('DMRGateway up')
-    expect(screen.getByTestId('sb-connection')).toHaveTextContent('FeedLive')
+    expect(screen.getByTestId('sb-live')).toHaveTextContent('Live')
+    // A live stream needs no Feed pill; a broker problem behind it does.
+    expect(screen.queryByTestId('sb-feed')).toBeNull()
     expect(screen.getByRole('banner')).toBeInTheDocument()
   })
 
@@ -183,8 +197,118 @@ describe('StatusBar', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('shows a Feed pill only for a problem behind a live stream', () => {
+    renderBar(open(snap({ connected: false })))
+    expect(screen.getByTestId('sb-feed')).toHaveTextContent('FeedBroker unreachable')
+    expect(statusBarModel({ stream: 'error', snapshot: snap() }, NOW).feedProblem).toBeUndefined()
+    expect(statusBarModel({ stream: 'open', snapshot: snap(), unreadable: true }, NOW).feedProblem?.text).toBe(
+      'Unreadable update',
+    )
+  })
+
   it('shows problem details on the pill as a tooltip', () => {
     renderBar(open(snap({ modem_open: true, modem_problem: 'TX timeout' })))
     expect(screen.getByTestId('sb-modem')).toHaveAttribute('title', 'TX timeout')
+  })
+})
+
+describe('Live pill (#187)', () => {
+  const show = (feed: Feed, link: Partial<Link> = {}, lost = false) => {
+    conn.feed = feed
+    conn.lost = lost
+    conn.link = { ...conn.link, ...link }
+    return render(<StatusBar onSearch={() => {}} />)
+  }
+
+  it('is live with a dot that pulses once per heartbeat, and says how fresh it is', () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const { rerender } = show(open(snap()), { beats: 3, lastEvent: NOW - 2000, lastBeat: NOW - 2000 })
+    const pill = screen.getByTestId('sb-live')
+    expect(pill).toHaveAccessibleName('Live connection, last update 2 seconds ago')
+    expect(pill).toHaveTextContent('Live')
+    expect(pill.firstElementChild).toHaveAttribute('data-state', 'live')
+    const dot = pill.querySelector('.beat-dot')!
+    expect(dot).toHaveAttribute('data-beat')
+    // A frame that isn't a heartbeat keeps the dot (no pulse)...
+    rerender(<StatusBar onSearch={() => {}} />)
+    expect(pill.querySelector('.beat-dot')).toBe(dot)
+    // ...a heartbeat replaces it, so its one-shot CSS pulse plays again.
+    conn.link = { ...conn.link, beats: 4 }
+    rerender(<StatusBar onSearch={() => {}} />)
+    expect(pill.querySelector('.beat-dot')).not.toBe(dot)
+    // Before the first heartbeat nothing pulses.
+    conn.link = { ...conn.link, beats: 0 }
+    rerender(<StatusBar onSearch={() => {}} />)
+    expect(pill.querySelector('.beat-dot')).not.toHaveAttribute('data-beat')
+  })
+
+  it('goes stale, offline and reconnecting with words and icons, and announces only stale and back', () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const { rerender } = show(open(snap()), { beats: 1, lastEvent: NOW - 1000 })
+    const announcement = screen.getByTestId('live-announcement')
+    expect(announcement).toBeEmptyDOMElement()
+    const pill = screen.getByTestId('sb-live')
+    const again = (link: Partial<Link>, feed: Feed = open(snap()), lost = false) => {
+      conn.link = { ...conn.link, ...link }
+      conn.feed = feed
+      conn.lost = lost
+      rerender(<StatusBar onSearch={() => {}} />)
+    }
+    again({ stale: true, lastEvent: NOW - 12_000 })
+    expect(pill).toHaveTextContent('Stale')
+    expect(pill).toHaveAccessibleName('Stale connection, last update 12 seconds ago')
+    expect(pill.querySelector('.beat-dot')).toBeNull()
+    expect(announcement).toHaveTextContent('Connection stale: values may be out of date')
+    again({ stale: false, lastEvent: NOW })
+    expect(announcement).toHaveTextContent('Connection live again')
+    again({ silent: true, stale: true, lastEvent: NOW - 31_000 })
+    expect(pill).toHaveTextContent('Offline')
+    expect(pill).toHaveAccessibleName('Offline, last update 31 seconds ago')
+    expect(announcement).toBeEmptyDOMElement()
+    again({ silent: false, stale: false }, { stream: 'error', snapshot: snap() })
+    expect(pill).toHaveTextContent('Reconnecting')
+    again({}, { stream: 'connecting' })
+    expect(pill).toHaveAccessibleName('Connecting to the hotspot')
+    again({}, open(snap()), true)
+    expect(pill).toHaveTextContent('Offline')
+  })
+
+  it('opens a sheet with the heartbeat details and a Retry now action', () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    show(open(snap()), {
+      beats: 9,
+      lastEvent: NOW - 3000,
+      lastBeat: NOW - 3000,
+      since: NOW - 60_000,
+      reconnects: 2,
+      skewMs: 2500,
+      version: '0.1.0',
+      stale: true,
+    })
+    fireEvent.click(screen.getByTestId('sb-live'))
+    const sheet = screen.getByRole('dialog', { name: 'Connection' })
+    const row = (k: string) => within(sheet).getByText(k).nextSibling
+    expect(row('State')).toHaveTextContent(/^Stale/)
+    expect(row('Last heartbeat')).toHaveTextContent(/^3 seconds ago \(/)
+    expect(row('Connected since')).not.toHaveTextContent('Not connected yet')
+    expect(row('Reconnects')).toHaveTextContent('2')
+    expect(row('Clock')).toHaveTextContent('Hotspot clock 2.5 s ahead of this device')
+    expect(row('Hotspot version')).toHaveTextContent('0.1.0')
+    expect(row('Heartbeat')).toHaveTextContent('Every 5 seconds')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Retry now' }))
+    expect(conn.retries).toBe(1)
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('has no Retry now while live, and says what it does not know yet', () => {
+    show(open(snap()))
+    fireEvent.click(screen.getByTestId('sb-live'))
+    const sheet = screen.getByRole('dialog', { name: 'Connection' })
+    expect(within(sheet).queryByRole('button', { name: 'Retry now' })).toBeNull()
+    expect(within(sheet).getByText('Last heartbeat').nextSibling).toHaveTextContent('None yet')
+    expect(within(sheet).getByText('Connected since').nextSibling).toHaveTextContent('Not connected yet')
+    expect(within(sheet).getByText('Clock').nextSibling).toHaveTextContent('Not known yet')
+    expect(within(sheet).getByText('Hotspot version').nextSibling).toHaveTextContent('Not known yet')
   })
 })

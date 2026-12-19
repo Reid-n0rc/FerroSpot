@@ -119,7 +119,10 @@ Recordings from real hardware use the same format and double as test fixtures.
 
 Everything is in `/config/ferrospot.toml`; `examples/ferrospot.toml` is a
 commented starting point. The JSON Schema at `GET /api/v1/config/schema`
-describes every field (passwords are marked `writeOnly`).
+describes every field. Passwords are marked `writeOnly`, and the API never
+returns them: `GET /api/v1/config` shows `"********"` instead (and
+`PASS=[hidden]` inside `options`), and sending that back keeps the stored
+value; leave a password out to clear it.
 `POST /api/v1/config/preview` with a candidate file shows which settings would
 change and which services would restart, without applying it; passwords are
 only reported as changed. FerroSpot refuses a config outside these limits, most of
