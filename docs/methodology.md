@@ -118,7 +118,14 @@ loop:
 ## Quality gates (before every push)
 
 - Rust: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
-- Web (`web/`): `npm run lint`, `npm run typecheck`, `npm test`.
+- Web (`web/`): `npm run lint`, `npm run typecheck`, `npm test`. `npm run lint`
+  also checks the message catalogues and that `src/i18n/keys.gen.ts` is up to
+  date (`npm run i18n` regenerates it), and runs `ferrospot/no-literal-strings`
+  ([i18n](i18n.md#the-lint-rule)): a literal UI string in JSX text or in
+  `aria-label`, `title`, `placeholder`, `alt` or `label` fails, except in tests,
+  the demo's data, `<code>` and `translate="no"` (callsigns), and in the files
+  still on `web/tools/i18n-allowlist.txt`. That list only shrinks: new files
+  are never added, so every new component uses `t()`.
 - `gitleaks dir .` is clean.
 - CI repeats all of this plus cargo-deny, npm audit, actionlint, hadolint,
   shellcheck, `scripts/shell-tests.sh`, the coverage floors and diff coverage
