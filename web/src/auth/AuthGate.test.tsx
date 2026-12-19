@@ -77,7 +77,13 @@ describe('AuthGate', () => {
     gate()
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(document.title).toBe('Sign in · FerroSpot')
-    expect(document.querySelector('.auth-brand .brand-mark svg')).toHaveAttribute('aria-hidden', 'true')
+    // The large mark (#259): the tagline lockup, and the stacked one on phones.
+    const lockup = screen.getByRole('img', { name: 'FerroSpot' })
+    expect(lockup).toHaveAttribute('src', '/brand/ferrospot-lockup-tagline.svg')
+    expect(document.querySelector('.auth-lockup source')).toHaveAttribute(
+      'srcset',
+      '/brand/ferrospot-lockup-stacked.svg',
+    )
     expect(screen.getByLabelText('User name')).toHaveValue('admin')
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
 

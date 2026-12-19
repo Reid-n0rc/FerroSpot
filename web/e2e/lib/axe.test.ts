@@ -77,7 +77,8 @@ describe('AXE_GAPS', () => {
       expect(g.rule).toMatch(/^[a-z-]+$/)
     }
     expect(knownGap(AXE_GAPS, 'label-content-name-mismatch', 'li[data-active="true"] > .call-row')?.issue).toBe(151)
-    expect(knownGap(AXE_GAPS, 'scrollable-region-focusable', '.pager-track')?.issue).toBe(152)
+    // #152 (the pager) is fixed: every page now holds a card's chevron.
+    expect(knownGap(AXE_GAPS, 'scrollable-region-focusable', '.pager-track')).toBeUndefined()
     expect(knownGap(AXE_GAPS, 'label-content-name-mismatch', '.search-button')?.issue).toBe(155)
     expect(knownGap(AXE_GAPS, 'color-contrast', 'span[data-testid="sb-link-dmr"] > .pill-label')?.issue).toBe(156)
     // Only the pills: other contrast findings still fail.

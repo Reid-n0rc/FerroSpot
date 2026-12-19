@@ -15,6 +15,21 @@ import {
   setDemoStall,
 } from './install.ts'
 
+describe('demo About page (#259)', () => {
+  it('answers the build facts and an up-to-date check', async () => {
+    const about = await demoResponse('GET', '/api/v1/about').json()
+    expect(about.build.ref).toBe('main')
+    expect(about.build.upstream.map((u: { name: string }) => u.name)).toEqual([
+      'MMDVM-Host',
+      'DMRGateway',
+      'YSFGateway',
+      'MMDVM-Display',
+    ])
+    const check = await demoResponse('POST', '/api/v1/about/check-update', 5_000).json()
+    expect(check).toMatchObject({ checked_at: 5, status: 'up_to_date', branch: { newer: false } })
+  })
+})
+
 describe('demo sign-in (#10)', () => {
   afterEach(() => setDemoAuth('signed-in'))
 

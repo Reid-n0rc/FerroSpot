@@ -114,6 +114,8 @@ const ICONS = {
   user: ['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2', c(12, 7, 4)],
   // lock (sign in)
   lock: [rr(3, 11, 18, 11, 2), 'M7 11V7a5 5 0 0 1 10 0v4'],
+  // info (about)
+  info: [c(12, 12, 10), 'M12 16v-4', 'M12 8h.01'],
   // log-out (sign out)
   logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
 } satisfies Record<string, string[]>

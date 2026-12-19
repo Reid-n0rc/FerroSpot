@@ -16,6 +16,8 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY web/ ./
+# Writes the npm notices to dist/third-party/npm.json too (#259).
+COPY scripts/third-party-notices.mjs /src/scripts/
 RUN npm run build
 
 # --- ferrospot (Rust), cross-compiled -------------------------------------
@@ -63,6 +65,39 @@ RUN set -e; \
       xx-verify "target/$(xx-cargo --print-target-triple)/release/$b"; \
       install -D -m 0755 "target/$(xx-cargo --print-target-triple)/release/$b" "/out/usr/local/bin/$b"; \
     done
+
+# --- Third-party notices of the Rust crates (#259, decision 49) -------------
+# cargo-about, pinned by version and checksum (the release binaries for both
+# build hosts; the one for this host is used), lists the crates in the
+# binaries with their licence texts (about.toml). Runs beside the compile.
+FROM --platform=$BUILDPLATFORM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS notices
+ARG CARGO_ABOUT_VERSION=0.9.3
+ADD --checksum=sha256:3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4 \
+    https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/cargo-about-${CARGO_ABOUT_VERSION}-x86_64-unknown-linux-musl.tar.gz /tmp/about/
+ADD --checksum=sha256:eb4d9ff6ebd2518152a8308729431a04b3836e71d2bd5ead7aea69f91a71162e \
+    https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/cargo-about-${CARGO_ABOUT_VERSION}-aarch64-unknown-linux-musl.tar.gz /tmp/about/
+ARG BUILDARCH
+RUN set -eux; \
+    case "${BUILDARCH}" in \
+      amd64) arch=x86_64 ;; \
+      arm64) arch=aarch64 ;; \
+      *) echo "no cargo-about binary for build host ${BUILDARCH}" >&2; exit 1 ;; \
+    esac; \
+    tar -xzf "/tmp/about/cargo-about-${CARGO_ABOUT_VERSION}-${arch}-unknown-linux-musl.tar.gz" \
+      -C /usr/local/bin --strip-components=1 "cargo-about-${CARGO_ABOUT_VERSION}-${arch}-unknown-linux-musl/cargo-about"
+WORKDIR /src
+COPY Cargo.toml Cargo.lock about.toml ./
+COPY crates crates
+RUN cargo fetch --locked \
+ && cargo about generate --locked --fail --format json -o /about.json
+
+# The notices in the format the About page reads (scripts/third-party-notices.mjs).
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS notices-json
+ARG CARGO_ABOUT_VERSION=0.9.3
+COPY scripts/third-party-notices.mjs /src/
+COPY --from=notices /about.json /src/
+RUN CARGO_ABOUT_VERSION="${CARGO_ABOUT_VERSION}" node /src/third-party-notices.mjs cargo /src/about.json \
+      /out/usr/share/ferrospot/third-party/rust.json
 
 # --- G4KLX programs at the pinned submodule commits, cross-compiled ---------
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS g4klx
@@ -139,6 +174,7 @@ RUN echo "upgrade epoch: ${UPGRADE_EPOCH}" \
 COPY --from=s6 /out/ /
 COPY --from=g4klx /out/ /
 COPY --from=rust /out/ /
+COPY --from=notices-json /out/ /
 COPY rootfs/ /
 # Example configs (simulator.toml = null modem, for FSP_SIMULATOR=1).
 COPY examples/ /usr/share/ferrospot/examples/
@@ -163,3 +199,20 @@ ENV S6_BEHAVIOUR_IF_STAGE2_FAILS=2 \
 USER ${FSP_UID}:${FSP_UID}
 VOLUME ["/config", "/data", "/backup"]
 ENTRYPOINT ["/init"]
+
+# What this build is, for the About page (#259): passed in by CI
+# (scripts/upstream-refs.sh). Last, so a new commit changes no earlier layer.
+ARG FERROSPOT_COMMIT=unknown
+ARG FERROSPOT_REFNAME=unknown
+ARG FERROSPOT_BUILD_DATE=unknown
+ARG MMDVMHOST_REF=unknown
+ARG DMRGATEWAY_REF=unknown
+ARG YSFCLIENTS_REF=unknown
+ARG MMDVM_DISPLAY_REF=unknown
+ENV FSP_BUILD_COMMIT=${FERROSPOT_COMMIT} \
+    FSP_BUILD_REF=${FERROSPOT_REFNAME} \
+    FSP_BUILD_DATE=${FERROSPOT_BUILD_DATE} \
+    FSP_BUILD_MMDVMHOST=${MMDVMHOST_REF} \
+    FSP_BUILD_DMRGATEWAY=${DMRGATEWAY_REF} \
+    FSP_BUILD_YSFCLIENTS=${YSFCLIENTS_REF} \
+    FSP_BUILD_MMDVM_DISPLAY=${MMDVM_DISPLAY_REF}

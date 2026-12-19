@@ -1,6 +1,7 @@
 //! `POST /api/v1/config/preview` (#40, FR-7): what applying a candidate
 //! config would change and which services it would restart, without applying
-//! it. Behind the same guards as `PUT /api/v1/config` (`Host`,
+//! it, and which modes those restarts would interrupt right now (`busy`,
+//! #179). Behind the same guards as `PUT /api/v1/config` (`Host`,
 //! `Origin`/`Sec-Fetch-Site`, `Content-Type: application/toml`, 128 KiB).
 //!
 //! Exposes nothing `GET /api/v1/config` doesn't already: current non-secret
@@ -35,17 +36,24 @@ pub(super) async fn config_preview(AxState(state): AxState<Arc<State>>, body: By
         preview::preview(text, &st.paths)
     })
     .await;
-    respond(result)
+    respond(result, |restarts| {
+        crate::apply::idle::affected(state.feed.busy_modes(state.idle.hang), restarts)
+    })
 }
 
 /// The answer for a finished preview task; a panic in it (`Err`) is a 500.
-fn respond(result: Result<Result<Preview, PreviewError>, tokio::task::JoinError>) -> Response {
+/// `busy` names the modes the restarts would interrupt now.
+fn respond(
+    result: Result<Result<Preview, PreviewError>, tokio::task::JoinError>,
+    busy: impl FnOnce(&[&str]) -> Vec<String>,
+) -> Response {
     match result {
         Ok(Ok(p)) => Json(json!({
             "valid": true,
             "current": p.current,
             "changes": p.changes.changes,
             "more": p.changes.more,
+            "busy": busy(&p.restarts),
             "restarts": p.restarts,
         }))
         .into_response(),
@@ -152,9 +160,34 @@ mod tests {
                 "current": "valid",
                 "changes": [],
                 "more": 0,
+                "busy": [],
                 "restarts": [],
             })
         );
+    }
+
+    #[tokio::test]
+    async fn busy_names_the_modes_the_restarts_would_interrupt_now() {
+        const DMR_START: &[u8] = br#"{"DMR":{"timestamp":"t1","source":"rf","action":"start","slot":2,"src_id":1000003,"dst_id":91,"group":"yes"}}"#;
+        let s = Setup::applied("api-busy");
+        let services: Arc<dyn crate::apply::Services> = s.services.clone();
+        let state = State::new(s.t.paths.clone(), services);
+        let feed = Arc::clone(&state.feed);
+        let app = router(state);
+        feed.apply("mmdvm-host", DMR_START, "t1");
+        let busy = |body: &str| json(body)["busy"].clone();
+        // A DMR change restarts DMRGateway and MMDVM-Host: DMR is busy.
+        let dmr = FULL.replace("color_code = 1", "color_code = 2");
+        let (status, body) = call(app.clone(), preview_req(dmr)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(busy(&body), serde_json::json!(["DMR"]));
+        // A YSF-only change restarts YSFGateway, which a DMR call doesn't
+        // need.
+        let ysf = FULL.replace("suffix = \"ND\"", "suffix = \"RPT\"");
+        let (_, body) = call(app.clone(), preview_req(ysf)).await;
+        assert_eq!(json(&body)["restarts"], serde_json::json!(["ysfgateway"]));
+        assert_eq!(busy(&body), serde_json::json!([]));
+        assert_eq!(s.restarted(), Vec::<String>::new());
     }
 
     #[tokio::test]
@@ -443,7 +476,7 @@ mod tests {
         })
         .await
         .unwrap_err();
-        let res = respond(Err(join_error));
+        let res = respond(Err(join_error), |_| Vec::new());
         assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let body = String::from_utf8(bytes.to_vec()).unwrap();

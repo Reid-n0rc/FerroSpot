@@ -1,5 +1,34 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for the status bar callsign ellipsis (phones: Now drops the mode tag
+and the caller ends in `…` when it doesn't fit) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels, clock pinned so an RF call is on air: `dashboard-mobile`
+and `activity-mobile`. The others are unchanged.
+
+Refreshed for #259 (large mark on sign-in, About page) on 2026-12-19 from
+`npm run build:demo` (simulated data; `?demo-login` and `?demo-setup` for the
+sign-in pages) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), 2× pixels on
+phones: `login-desktop`, `login-mobile`, `setup-desktop`, `setup-mobile` (light
+scheme), and the new `login-dark-desktop`, `login-dark-mobile`,
+`about-desktop`, `about-dark-desktop` (full page, after "Check for updates";
+the demo answers "up to date"), `about-mobile`, `about-dark-mobile` and
+`attributions-desktop`. Phones are 360×640 here, the smallest the sign-in page
+must fit. The demo build has no Rust crate list (the image build makes it).
+
+Refreshed for #260 (collapsible cards: a chevron on every card, folded cards
+with summary pills, the packed desktop grid) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image), dark scheme, 2× pixels, the clock
+fixed in the demo loop as for #247: every `dashboard-*` image (all cards show
+their chevron, System health folded), `display-settings-desktop` (the new
+*Dashboard cards* section, scrolled into view), `palette-desktop` (the
+*Expand/Collapse all cards* actions), and the new `dashboard-collapsed-desktop`,
+`dashboard-collapsed-desktop-light`, `dashboard-collapsed-tablet` and
+`dashboard-collapsed-mobile`. The others are unchanged.
+
 Refreshed for #247 (brand: the rust duck tile in the sidebar and sign-in card)
 on 2026-12-19: `setup-*` and `login-*` with `scripts/screenshots.sh
 localhost/ferrospot:brand` at commit `d68b191` (run through a `podman` wrapper
