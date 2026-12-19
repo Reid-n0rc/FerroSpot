@@ -106,7 +106,9 @@ describe('decoders', () => {
   it('accept the server answer and refuse unsafe links', () => {
     const about = decodeAbout({ build: BUILD, updates: { check_daily: false, url: 'https://api', last: null } })
     expect(about.build).toEqual(BUILD)
-    expect(about.updates.last).toBeUndefined()
+    expect(about.updates?.last).toBeUndefined()
+    // An anonymous viewer gets the build alone (decision 53).
+    expect(decodeAbout({ build: BUILD })).toEqual({ build: BUILD })
     expect(() => decodeCheck(check({ release: { tag: 'x', url: 'javascript:alert(1)', newer: true } }))).toThrow(
       /web link/,
     )
@@ -132,7 +134,7 @@ describe('requests', () => {
 
   it('gets the build facts', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply({ build: BUILD, updates: { check_daily: true, url: 'https://x' } })))
-    expect((await getAbout()).updates.check_daily).toBe(true)
+    expect((await getAbout()).updates?.check_daily).toBe(true)
   })
 
   it('runs the check with the CSRF token', async () => {

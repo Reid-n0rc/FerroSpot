@@ -12,6 +12,7 @@ import { lockupUrl } from '../brand.ts'
 import BrandLockup from '../BrandLockup.tsx'
 import { STATIC_ITEMS } from '../palette.ts'
 import { THEME_KEY } from '../theme.ts'
+import { resetAuth } from '../auth/session.ts'
 import About, { Attributions } from './About.tsx'
 
 class InertEventSource {
@@ -47,6 +48,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   window.localStorage.clear()
+  // Signed in: the update settings and the check are for signed-in users.
+  resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
 })
 
 afterEach(() => {
@@ -96,6 +99,16 @@ describe('brand lockup', () => {
 })
 
 describe('About page', () => {
+  it('shows a viewer the build and the links, without the update check', async () => {
+    resetAuth({ status: 'viewer' })
+    routes['GET /api/v1/about'] = () => reply({ build: BUILD })
+    render(<About />)
+    expect(await screen.findByTestId('about-version')).toHaveTextContent('0.1.0')
+    expect(screen.queryByRole('heading', { name: 'Updates' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull()
+    expect(screen.getByRole('link', { name: /Source code on GitHub/ })).toBeInTheDocument()
+  })
+
   it('shows the lockup, the build and the links', async () => {
     render(<About />)
     expect(screen.getByRole('heading', { level: 1, name: 'About' })).toBeInTheDocument()

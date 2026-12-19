@@ -163,4 +163,45 @@ test.describe('headless operator journey', () => {
       await expect(page.getByRole('status')).toContainText(/applied/i, { timeout: 60_000 })
     },
   )
+
+  test(
+    '10. require sign-in to view in Settings → Security, then open the dashboard again',
+    { annotation: issue(228) },
+    async ({ page, browser }) => {
+      const stranger = async () => {
+        const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+        const p = await ctx.newPage()
+        await p.goto(BASE)
+        return { ctx, p }
+      }
+      const security = page.getByRole('checkbox', { name: 'Show the dashboard without signing in' })
+
+      // On by default: a device without a session sees the dashboard.
+      let { ctx, p } = await stranger()
+      await expect(p.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+      await expect(p.getByTestId('sign-in')).toBeVisible()
+      await ctx.close()
+
+      // Off: every page and API read needs a sign-in.
+      await page.goto(`${BASE}/settings/security`)
+      await expect(security).toBeChecked()
+      await security.uncheck()
+      await page.getByRole('button', { name: 'Save' }).click()
+      await expect(page.getByText('Saved. Every page now needs a sign-in.')).toBeVisible()
+      ;({ ctx, p } = await stranger())
+      await expect(p.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+      await expect(p.getByTestId('sign-in')).toHaveCount(0)
+      expect((await p.request.get(`${BASE}/api/v1/status`)).status()).toBe(401)
+      await ctx.close()
+
+      // On again.
+      await page.reload()
+      await security.check()
+      await page.getByRole('button', { name: 'Save' }).click()
+      await expect(page.getByText(/^Saved. Anyone who opens the dashboard/)).toBeVisible()
+      ;({ ctx, p } = await stranger())
+      await expect(p.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+      await ctx.close()
+    },
+  )
 })

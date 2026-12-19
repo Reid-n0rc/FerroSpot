@@ -138,7 +138,7 @@ const OVERRIDE_WARNING: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set and no 
 
 /// Logged when the override is set but no longer needed.
 const OVERRIDE_UNNEEDED: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can \
-    be removed: an admin account exists, and every API route needs a login";
+    be removed: an admin account exists, so settings and every change need a login";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
