@@ -79,6 +79,8 @@ impl Harness {
             listen,
             env,
             files_poll: Duration::from_millis(50),
+            tls_dir: dir.join("tls"),
+            proc_root: crate::tls::self_signed::tests::fake_proc(&dir, "hotspot", "192.168.1.50"),
         };
         let https = Https::new(opts, Arc::clone(&allow));
         let (tx, rx) = watch::channel(settings);
@@ -320,6 +322,81 @@ async fn a_certificate_expiring_while_served_is_flagged() {
             .message
             .contains("browsers will refuse")
     );
+    h.https.shutdown().await;
+}
+
+/// A certificate that isn't valid yet (a wrong clock) is served but flagged.
+#[tokio::test]
+async fn a_certificate_not_valid_yet_is_flagged() {
+    let port = free_port();
+    let h = Harness::new("future", None);
+    let (cert, key) = pair_valid(now() + 3600, now() + 86_400);
+    write_pair(&h, &cert, &key);
+    h.tx.send_replace(Some(h.files(port)));
+    let s = h
+        .until("flagged", |s| {
+            s.state == State::Serving && s.last_error.is_some()
+        })
+        .await;
+    let e = s.last_error.unwrap();
+    assert!(e.message.contains("isn't valid yet"), "{e:?}");
+    assert!(e.next_step.contains("clock"), "{e:?}");
+    h.https.shutdown().await;
+}
+
+/// `self_signed`: FerroSpot makes a certificate, serves it with its pin,
+/// gives way to own files, and comes back with the same key.
+#[tokio::test]
+async fn self_signed_is_served_and_own_files_win() {
+    let port = free_port();
+    let h = Harness::new("selfsigned", None);
+    let self_signed = HttpsSettings {
+        port,
+        self_signed: true,
+        ..HttpsSettings::default()
+    };
+    h.tx.send_replace(Some(self_signed.clone()));
+    let s = h.until("serving", |s| s.state == State::Serving).await;
+    assert!(s.enabled);
+    assert_eq!(s.source, Some(Source::SelfSigned));
+    assert!(s.last_error.is_none());
+    let info = s.certificate.unwrap();
+    assert!(info.self_signed);
+    assert!(info.names.contains(&"hotspot.local".to_owned()));
+    assert_eq!(info.spki_sha256.len(), 32 * 3 - 1);
+    let stored = std::fs::read_to_string(h.dir.join("tls/self-signed/cert.pem")).unwrap();
+    let res = https_get(addr(port), &stored, "localhost", "/hello")
+        .await
+        .unwrap();
+    assert!(res.starts_with("HTTP/1.1 200"), "{res}");
+    assert!(h.allow.allows("hotspot.local", true));
+
+    // Own files set as well: they win.
+    let (cert, key) = self_signed_pem(&["localhost", "own.lan"]);
+    write_pair(&h, &cert, &key);
+    h.tx.send_replace(Some(HttpsSettings {
+        self_signed: true,
+        ..h.files(port)
+    }));
+    let s = h
+        .until("files", |s| {
+            s.source == Some(Source::Files) && s.certificate.is_some()
+        })
+        .await;
+    assert_eq!(s.certificate.unwrap().names, ["localhost", "own.lan"]);
+    let res = https_get(addr(port), &cert, "localhost", "/hello")
+        .await
+        .unwrap();
+    assert!(res.starts_with("HTTP/1.1 200"), "{res}");
+
+    // Back to self-signed only: the same key, so the same pin.
+    h.tx.send_replace(Some(self_signed));
+    let s = h
+        .until("self-signed again", |s| {
+            s.source == Some(Source::SelfSigned) && s.certificate.is_some()
+        })
+        .await;
+    assert_eq!(s.certificate.unwrap().spki_sha256, info.spki_sha256);
     h.https.shutdown().await;
 }
 

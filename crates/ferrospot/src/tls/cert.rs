@@ -32,6 +32,10 @@ pub struct CertInfo {
     pub not_after: i64,
     /// SHA-256 of the certificate (DER), as colon-separated hex.
     pub fingerprint_sha256: String,
+    /// SHA-256 of the public key (`SubjectPublicKeyInfo`, DER), as
+    /// colon-separated hex: the pin. It stays the same while the key does,
+    /// across renewals and new names, unlike the fingerprint.
+    pub spki_sha256: String,
     pub issuer: String,
     /// The certificate signs itself (no CA behind it).
     pub self_signed: bool,
@@ -105,6 +109,7 @@ pub fn describe(der: &CertificateDer<'_>) -> Result<CertInfo, Problem> {
         not_before: validity.not_before.timestamp(),
         not_after: validity.not_after.timestamp(),
         fingerprint_sha256: fingerprint(der.as_ref()),
+        spki_sha256: fingerprint(cert.public_key().raw),
         issuer: cert.issuer().to_string(),
         self_signed: cert.issuer().as_raw() == cert.subject().as_raw(),
     })
@@ -210,6 +215,13 @@ pub(crate) mod tests {
         assert_eq!(info.fingerprint_sha256.len(), 32 * 3 - 1);
         let der = CertificateDer::from_pem_slice(cert.as_bytes()).unwrap();
         assert_eq!(info.fingerprint_sha256, fingerprint(der.as_ref()));
+        // The pin is the hash of the key's SubjectPublicKeyInfo.
+        let key_pair = rcgen::KeyPair::from_pem(&key).unwrap();
+        assert_eq!(
+            info.spki_sha256,
+            fingerprint(&rcgen::PublicKeyData::subject_public_key_info(&key_pair))
+        );
+        assert_ne!(info.spki_sha256, info.fingerprint_sha256);
     }
 
     #[test]
