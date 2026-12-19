@@ -1,0 +1,58 @@
+/* Forced colours (Windows high contrast, #311): the browser swaps every
+ * colour for the user's system palette and paints backgrounds as Canvas. A
+ * mark drawn only as a filled background (heartbeat bars, mode swatches, the
+ * live dot) would vanish, and a state shown only by a tint (pressed chip,
+ * current page, selected entry, the live row) would look like the rest. Here
+ * they get a system colour, a border or a bar instead. Outlines, text and
+ * stroked icons (the focus ring, tone icons, sparklines) survive on their own.
+ * Only inside the media query: nothing changes in the normal themes. The
+ * demo prototypes' styles load after this file, hence `html .switch`. */
+@media (forced-colors: active) {
+  /* Filled marks: drawn in the text colour, or grey when they mean "none". */
+  .heartbeat-bar span[data-mode],
+  .mode-tag::before,
+  .live-dot,
+  .beat-dot,
+  .pager-dots button::after,
+  html .switch::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .heartbeat-bar span:not([data-mode]) {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+
+  /* Labels whose shape was their fill get an edge. */
+  .dir-tag,
+  .badge,
+  html .switch {
+    border: 1px solid CanvasText;
+  }
+
+  /* Selected, pressed and current: the system's selection colours. */
+  .chip[aria-pressed='true'],
+  .button[aria-pressed='true'],
+  .site-nav a[aria-current='page'],
+  .nav-button[aria-current='page'],
+  .palette-list li[aria-selected='true'],
+  .pager-dots button[aria-selected='true']::after,
+  html .switch:checked,
+  html .switch:checked::after {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  html .switch:checked::after {
+    background: HighlightText;
+  }
+
+  /* The call on air: a bar at its start, as the tint is gone. */
+  .calls li[data-active] .call-row,
+  .activity-list li[data-active] .arow {
+    border-inline-start: 0.25rem solid Highlight;
+  }
+}

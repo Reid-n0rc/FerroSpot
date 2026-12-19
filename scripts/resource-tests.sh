@@ -333,6 +333,9 @@ awk 'BEGIN { for (i = 0; i < 2000; i++) print "const a = 1;" }' >"$work/dist/ass
 expect "measures gzip bytes" sz web "$work/dist"
 want=$(($(gzip -9 -c "$work/dist/index.html" | wc -c) + $(gzip -9 -c "$work/dist/assets/app.js" | wc -c)))
 expect "sum of per-file gzip sizes" grep -qx "web_gzip_bytes = $want" "$out"
+gzip -9 -k "$work/dist/assets/app.js"
+expect "measures with precompressed copies" sz web "$work/dist"
+expect "leaves the .gz copies out" grep -qx "web_gzip_bytes = $want" "$out"
 expect "a directory without index.html fails" fails sz web "$work/dist/assets"
 
 begin "size-check image (stub engine)"

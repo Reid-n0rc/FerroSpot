@@ -237,9 +237,11 @@ export class DemoEventSource extends EventTarget {
 }
 
 function showBanner() {
-  const bar = document.createElement('div')
+  // A labelled landmark, so it isn't content outside every landmark (axe
+  // `region`), and screen-reader users can find or skip it like the rest.
+  const bar = document.createElement('aside')
   bar.id = DEMO_MARKER
-  bar.setAttribute('role', 'note')
+  bar.setAttribute('aria-label', 'Demo')
   Object.assign(bar.style, {
     padding: '0.5rem 1rem',
     textAlign: 'center',

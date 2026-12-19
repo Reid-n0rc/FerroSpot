@@ -172,6 +172,9 @@ describe('cards (desktop)', () => {
     fireEvent.click(row)
     let sheet = screen.getByRole('dialog', { name: 'W6IDK' })
     expect(within(sheet).getByText('Frenchtown, Montana, United States')).toBeInTheDocument()
+    // The lookup link sits beside the callsign (#297).
+    const look = within(sheet).getByRole('link', { name: /^Look up on QRZ\s*\(opens in a new tab\)$/ })
+    expect(look).toHaveAttribute('href', 'https://www.qrz.com/db/W6IDK')
     expect(within(sheet).getByRole('link', { name: 'RadioID.net' })).toHaveAttribute('href', 'https://radioid.net/')
     fireEvent.keyDown(sheet, { key: 'Escape' })
     // An ID the database doesn't know stays a number and says so.
@@ -179,6 +182,37 @@ describe('cards (desktop)', () => {
     sheet = screen.getByRole('dialog', { name: '3027335' })
     expect(within(sheet).getByText('Not in the RadioID.net database')).toBeInTheDocument()
     expect(within(sheet).queryByRole('link', { name: 'RadioID.net' })).toBeNull()
+  })
+
+  it('links the caller to their QRZ page from Now, per the display settings (#297)', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[0]!, from: 'NZ0P-DEREK' }, CALLS[1]!] })
+    const now = () => screen.getByRole('region', { name: 'Now' })
+    const link = within(now()).getByRole('link', { name: 'QRZ profile for NZ0P, opens in a new tab' })
+    expect(link).toHaveAttribute('href', 'https://www.qrz.com/db/NZ0P')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(link).toHaveAttribute('title', 'QRZ profile for NZ0P, opens in a new tab')
+    // Not in the card's rows: the detail sheet is one click away.
+    expect(within(activity()).queryByRole('link', { name: /profile for/ })).toBeNull()
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, lookup: 'hamqth' }))
+    expect(within(now()).getByRole('link', { name: /^HamQTH profile for NZ0P/ })).toHaveAttribute(
+      'href',
+      'https://www.hamqth.com/NZ0P',
+    )
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, lookup: 'off' }))
+    expect(within(now()).queryByRole('link')).toBeNull()
+    fireEvent.click(within(activity()).getAllByRole('button', { name: /NZ0P-DEREK/ })[0]!)
+    expect(within(screen.getByRole('dialog', { name: 'NZ0P-DEREK' })).queryByTestId('lookup-link')).toBeNull()
+  })
+
+  it('has no lookup link for a placeholder or a bare DMR ID', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[0]!, from: '3027335', from_id: 3027335, lookup: 'not_found' }] })
+    expect(within(screen.getByRole('region', { name: 'Now' })).queryByTestId('lookup-link')).toBeNull()
+    feed({ ...SNAP, last_heard: [CALLS[0]!] })
+    expect(within(screen.getByRole('region', { name: 'Now' })).getByText('N0CALL')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Now' })).queryByTestId('lookup-link')).toBeNull()
   })
 
   it('says names come with the database while the hotspot has none', () => {

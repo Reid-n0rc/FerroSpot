@@ -159,6 +159,77 @@ before the PR is marked ready if `main` changed files the PR also touches
 conflict). Not after every merge to `main`. A merge queue (proposed in #256)
 would take over that last check.
 
+## CI build speed and caching
+
+Image builds share one build cache (#255, decision 46):
+
+- **Registry cache in GHCR**, `ghcr.io/gx1400/ferrospot-cache`, `mode=max`.
+  `:multiarch` is written only by the publish job on `main` (`image.yml`, which
+  already holds `packages: write`); `:arm64-native` only by the nightly soak
+  on `main` (`resources.yml`). Every image build reads it, forks anonymously
+  (the package is public). It has no size cap, unlike GitHub's 10 GB Actions
+  cache, which had evicted the G4KLX and Rust layers between runs.
+- **Pull requests** from this repo also write a GHA cache for their own later
+  pushes (scopes `pr-amd64`, `pr-multiarch`, `resources-<arch>`); GitHub scopes
+  it to the PR, so `main` never reads a PR's layers. Forks write no cache.
+  `cache-prune.yml` deletes the caches of closed PRs every night
+  (`scripts/gha-cache-prune.sh`, tested in `scripts/shell-tests.sh`).
+- **Rust dependencies** compile in their own layer (cargo-chef, pinned in the
+  Dockerfile): the layer is reused until `Cargo.lock` or a crate manifest
+  changes, and a code change recompiles only the three workspace crates.
+  cargo-auditable still embeds the full crate list.
+- **About page inputs (#259, decision 49):** the build args that change on
+  every commit or run (`FERROSPOT_COMMIT`, `FERROSPOT_REFNAME`,
+  `FERROSPOT_BUILD_DATE`) are declared at the very end of the Dockerfile and
+  only set `ENV`, so they invalidate no cached layer. The cargo-about
+  `notices` stage is a separate stage beside the Rust compile and never
+  touches the cargo-chef layers; it reruns (`cargo fetch` plus
+  `cargo about generate`, no compile) when `crates/` changes.
+- **Runtime upgrade:** `UPGRADE_EPOCH` (the ISO week, from
+  `scripts/upstream-refs.sh`) is part of the cache key of the runtime stage's
+  `apt-get upgrade`, so a cached upgrade layer is at most a week old and the
+  weekly scheduled build always runs it again.
+- **Concurrency:** on pull requests a new push cancels the running workflow;
+  on `main` runs queue (`cancel-in-progress` is false there), so a burst of
+  merges no longer cancels every image build in turn and `:main` follows the
+  newest merge. GitHub keeps one pending run per group, so the newest commit
+  builds next and intermediate commits may get no `sha-` tag.
+
+Measured wall times (GitHub-hosted runners, #255). Before: `main` on
+2026-12-19, when the GHA cache was over its limit. After: PR #257, first run
+with no cache at all (worst case), then a rerun of the same commit (warm PR
+cache; equal to a `main` build whose inputs are all in the registry cache).
+"Build" is the build-push step alone; "cached" counts RUN/COPY steps.
+
+| Job | Before | After, no cache | After, warm |
+|---|---|---|---|
+| `image.yml` publish (multi-arch, `main`) | 558–866 s, 27/72 cached; 7 of 15 runs cancelled | not run on PRs | expected like the dry run below |
+| Multi-arch dry-run (PR) | 48–622 s | 908 s (build 859 s, 0/81) | 32 s (build 11 s, 79/81) |
+| Vulnerability scan (amd64) | 101–321 s | 468 s (build 348 s) | 124 s (build 13 s, 33/35) |
+| Image build + smoke test (amd64) | | 585 s (build 336 s) | 264 s (build 17 s, 33/35) |
+| UX suite | | 600 s (build 273 s) | 378 s (build 18 s, 33/35) |
+| Image size amd64 / armv7 | | 410 s / 355 s | 44 s / 46 s (35/35) |
+| Resources (native arm64) | | 601 s | 354 s (36/36) |
+
+Re-measured after merging main (About page, cargo-about notices, #259) into
+PR #257, commit `185ae86`; "cached" now counts every RUN/COPY/ADD step, 48 per
+amd64 build and 96 for the dry run with the two notices stages. First run, no
+cache: dry run 970 s (build 933 s, 0/96), vulnerability scan 571 s (build
+451 s), build + smoke test 575 s (build 312 s), UX suite 1083 s (build 402 s),
+image size amd64 / armv7 366 s / 279 s, resources 604 s (5/53). On the rerun of
+the same commit only the build + smoke test still found its PR cache: 279 s
+(build 14 s, 44/48). The other jobs had 0/48 or 0/96 again (dry run 940 s,
+vulnerability scan 508 s, UX suite 993 s, resources 686 s), because the GHA
+cache was at 13.3 GB in 646 entries that day, over its 10 GB cap, and evicted
+the PR's layers between runs. A registry cache doesn't evict like that. Until
+`main` has written `:multiarch` and `:arm64-native` once after the merge,
+pull requests build without a cache.
+
+A code change rebuilds only the workspace crates per platform (cargo-chef;
+locally 3 crates instead of 298), the web bundle if `web/` changed, the Rust
+third-party notices, and the layers after them; Debian, G4KLX and the Rust
+dependencies stay cached.
+
 ## Testing strategy
 
 | Level | What | Where |
@@ -327,6 +398,11 @@ measurements (LCP, time to interactive, bytes, frame gaps, heap, axe findings).
   fail a PR. Bytes transferred don't depend on the runner and are checked on
   every load. The test reports every sample (`LCP #1`, ...) and the median
   (`LCP`, ...); a failed test keeps the trace of every load.
+- **Bytes on the wire** are what the phone receives: the image serves the web
+  UI gzip-compressed (decision 58, #267), so the dashboard's first load is
+  about 120 KiB rather than the 380 KiB of raw files. A first load measured
+  against `vite preview` or another server without compression is not
+  comparable.
 - **Routes** come from the app's own route table (`web/src/routes.ts`, the page
   map of decision 27), read by `web/e2e/routes.ts`, so a new page is checked on
   every PR without a change to the suite. Old paths (`/links`, `/config`,

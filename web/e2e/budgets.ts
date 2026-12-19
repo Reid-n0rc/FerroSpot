@@ -55,6 +55,9 @@ export const BUDGETS = {
     maxHeapGrowthBytes: 2 * MiB,
   },
 
-  /** axe-core impacts that fail the build. */
-  a11yFailImpacts: ['serious', 'critical'],
+  /** axe-core impacts that fail the build: all of them, since an
+   * accessibility finding blocks a UI change like a failing test (decision
+   * 54). axe's impact is how much one element hurts, not whether the WCAG
+   * criterion fails, so a "minor" finding is still a failure. */
+  a11yFailImpacts: ['minor', 'moderate', 'serious', 'critical'],
 } as const

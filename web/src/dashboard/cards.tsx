@@ -52,6 +52,7 @@ import {
   type Fields,
 } from './fields.ts'
 import Callsign from '../tiles/Callsign.tsx'
+import LookupLink from '../tiles/LookupLink.tsx'
 import Pill from '../tiles/Pill.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
 import Sparkline from '../tiles/Sparkline.tsx'
@@ -189,6 +190,7 @@ export function NowCard({
           {!active && <p className="now-eyebrow">Last heard</p>}
           <p className="now-call">
             <Callsign callsign={last.from} id={last.from_id} />
+            <LookupLink callsign={last.from} />
           </p>
           {(last.name || last.location) && (
             <p className="now-name">

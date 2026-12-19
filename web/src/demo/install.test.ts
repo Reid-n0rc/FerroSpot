@@ -267,7 +267,8 @@ describe('installDemo', () => {
   it('marks the page as a demo with a link to the project', () => {
     expect(document.title).toBe('FerroSpot (demo)')
     const banner = document.getElementById(DEMO_MARKER)
-    expect(banner?.getAttribute('role')).toBe('note')
+    expect(banner?.tagName).toBe('ASIDE')
+    expect(banner?.getAttribute('aria-label')).toBe('Demo')
     expect(banner?.textContent).toMatch(/simulated data/)
     expect(banner?.querySelector('a')?.href).toBe('https://github.com/gx1400/FerroSpot')
   })
