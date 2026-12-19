@@ -24,8 +24,15 @@ afterEach(() => {
 })
 
 describe('display prefs', () => {
-  it('defaults to a 24-hour clock, metric units, 24 hours of history and 1.5 s kerchunks', () => {
-    expect(parseDisplayPrefs(null)).toEqual({ clock: '24h', units: 'metric', window: '24h', rows: 'auto', kerchunkS: 1.5 })
+  it('defaults to a 24-hour clock, metric units, 24 hours of history, 1.5 s kerchunks and QRZ lookups', () => {
+    expect(parseDisplayPrefs(null)).toEqual({
+      clock: '24h',
+      units: 'metric',
+      window: '24h',
+      rows: 'auto',
+      kerchunkS: 1.5,
+      lookup: 'qrz',
+    })
     expect(KERCHUNK_DEFAULT_S).toBe(1.5)
   })
 
@@ -33,6 +40,8 @@ describe('display prefs', () => {
     const stored = JSON.stringify({ clock: '12h', units: 'parsecs', window: '7d', rows: 12, kerchunkS: 99 })
     expect(parseDisplayPrefs(stored)).toEqual({ ...DISPLAY_DEFAULTS, clock: '12h', window: '7d', rows: 12 })
     expect(parseDisplayPrefs(JSON.stringify({ rows: '12', kerchunkS: '1' }))).toEqual(DISPLAY_DEFAULTS)
+    expect(parseDisplayPrefs(JSON.stringify({ lookup: 'off' }))).toEqual({ ...DISPLAY_DEFAULTS, lookup: 'off' })
+    expect(parseDisplayPrefs(JSON.stringify({ lookup: 'evil.example' }))).toEqual(DISPLAY_DEFAULTS)
   })
 
   it('stores only the changes, under one key', () => {
