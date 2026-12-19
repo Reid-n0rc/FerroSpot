@@ -189,7 +189,7 @@ async fn dial(endpoint: &Endpoint) -> Result<TlsStream<TcpStream>, String> {
 
 /// Read again for every connection, so a corrected file takes effect without a
 /// restart.
-async fn client_config(ca_file: Option<&Path>) -> Result<ClientConfig, String> {
+pub(crate) async fn client_config(ca_file: Option<&Path>) -> Result<ClientConfig, String> {
     let path = ca_file.unwrap_or(Path::new(SYSTEM_CA_BUNDLE));
     let err = |what: &str| format!("CA file {}: {what}", path.display());
     let meta = tokio::fs::metadata(path)

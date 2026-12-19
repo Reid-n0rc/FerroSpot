@@ -7,6 +7,7 @@ import App from '../App.tsx'
 import { layoutKey, pageKey } from '../dashboard/layout.ts'
 import { deviceClass } from '../deviceClass.ts'
 import type { Call, Snapshot } from '../feed.ts'
+import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
 
 // A tile that crashes while drawing: the feed's decoders stop bad data before
 // it reaches a tile (#62), so a component that throws stands in for a bug.
@@ -83,6 +84,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  act(() => displayPref.set(DISPLAY_DEFAULTS))
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   FakeEventSource.last = undefined
@@ -136,7 +138,7 @@ describe('cards (desktop)', () => {
     render(<App />)
     feed()
     const titles = [...document.querySelectorAll('.card-slot h2')].map((h) => h.textContent)
-    expect(titles).toEqual(['Now', 'Activity', 'Radio', 'Networks', 'Services', 'System health'])
+    expect(titles).toEqual(['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health'])
   })
 
   it('shows the live caller large in Now, with on-air time, RSSI and BER', () => {
@@ -148,6 +150,52 @@ describe('cards (desktop)', () => {
     expect(within(now).getByText('On air')).toBeInTheDocument()
     expect(within(now).getByText('−63 dBm')).toBeInTheDocument()
     expect(within(now).getByText('0.4 %')).toBeInTheDocument()
+  })
+
+  it('names the caller from the DMR ID database in Now, the rows and the detail sheet', () => {
+    render(<App />)
+    const named: Call = {
+      ...CALLS[0]!,
+      from: 'W6IDK',
+      from_id: 3212661,
+      name: 'Jason',
+      location: 'Frenchtown, Montana, United States',
+      lookup: 'found',
+    }
+    const unknown: Call = { ...CALLS[2]!, from: '3027335', from_id: 3027335, lookup: 'not_found' }
+    feed({ ...SNAP, last_heard: [named, unknown, CALLS[3]] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('W6IDK')).toBeInTheDocument()
+    expect(now.querySelector('.now-name')).toHaveTextContent('Jason · Frenchtown, Montana, United States')
+    const row = within(activity()).getByRole('button', { name: /^W6IDK \(Jason\), DMR/ })
+    expect(row).toHaveTextContent('W6IDK Jason')
+    fireEvent.click(row)
+    let sheet = screen.getByRole('dialog', { name: 'W6IDK' })
+    expect(within(sheet).getByText('Frenchtown, Montana, United States')).toBeInTheDocument()
+    expect(within(sheet).getByRole('link', { name: 'RadioID.net' })).toHaveAttribute('href', 'https://radioid.net/')
+    fireEvent.keyDown(sheet, { key: 'Escape' })
+    // An ID the database doesn't know stays a number and says so.
+    fireEvent.click(within(activity()).getByRole('button', { name: /^3027335, DMR/ }))
+    sheet = screen.getByRole('dialog', { name: '3027335' })
+    expect(within(sheet).getByText('Not in the RadioID.net database')).toBeInTheDocument()
+    expect(within(sheet).queryByRole('link', { name: 'RadioID.net' })).toBeNull()
+  })
+
+  it('says names come with the database while the hotspot has none', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[0]!, state: 'end', duration_s: 3 }] })
+    expect(screen.getByRole('region', { name: 'Now' }).querySelector('.now-name')).toBeNull()
+    fireEvent.click(within(activity()).getByRole('button', { name: /^N0CALL, DMR/ }))
+    const sheet = screen.getByRole('dialog', { name: 'N0CALL' })
+    expect(within(sheet).getByText(/once the hotspot has downloaded the DMR ID database/)).toBeInTheDocument()
+  })
+
+  it('shows a name without a location, and a location without a name', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[1]!, name: 'Kim', lookup: 'found' }] })
+    expect(screen.getByRole('region', { name: 'Now' }).querySelector('.now-name')).toHaveTextContent(/^Kim$/)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[1]!, location: 'Omaha', lookup: 'found' }] })
+    expect(screen.getByRole('region', { name: 'Now' }).querySelector('.now-name')).toHaveTextContent(/^Omaha$/)
   })
 
   it('shows the last caller and how long ago when idle', () => {
@@ -215,12 +263,127 @@ describe('cards (desktop)', () => {
     expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('No report')
     // The network login (#193): upstream's `linking` reads as logged in.
     feed({ ...SNAP, dmr_networks: { BM: { action: 'linking', state: 'logged_in', reason: 'network', since: 't' } } })
-    expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('Logged inBM')
+    expect(within(nets).getByTestId('dmr-link-BM')).toHaveTextContent('Logged in')
+  })
+
+  it('shows a chip per mode, faults in the header, and says when none is on (#38)', () => {
+    render(<App />)
+    const modes = () => screen.getByRole('region', { name: 'Modes' })
+    expect(modes()).toHaveAttribute('aria-busy', 'true')
+    feed({ ...SNAP, modes: { DMR: { enabled: true, supported: true }, YSF: { enabled: false } } })
+    expect(within(modes()).getByTestId('mode-dmr')).toHaveTextContent('DMREnabledIn use')
+    expect(within(modes()).getByTestId('mode-ysf')).toHaveTextContent('YSFDisabled')
+    expect(within(modes()).queryByText(/No modes are on/)).toBeNull()
+    feed({ ...SNAP, modes: { DMR: { enabled: true, fault: 'modem_closed' }, YSF: { enabled: true, fault: 'error' } } })
+    expect(within(modes()).getByText('2 faults')).toBeInTheDocument()
+    expect(within(modes()).getByTestId('mode-dmr')).toHaveAttribute('data-state', 'fault')
+    expect(within(modes()).getByText(/The modem is closed/)).toBeInTheDocument()
+    feed({ ...SNAP, modes: { DMR: { enabled: true, fault: 'modem_closed' }, YSF: { enabled: true } } })
+    expect(within(modes()).getByText('1 fault')).toBeInTheDocument()
+    feed({ ...SNAP, modes: { DMR: { enabled: false }, YSF: { enabled: false } } })
+    expect(within(modes()).getByText('No modes are on. Turn one on in Settings → Modes.')).toBeInTheDocument()
+  })
+
+  it('says the modes come back with the feed when it fails first', () => {
+    render(<App />)
+    FakeEventSource.last?.emit('error')
+    expect(within(screen.getByRole('region', { name: 'Modes' })).getByText(/once the live feed reconnects/)).toBeInTheDocument()
+  })
+
+  it('lists the radio facts and the TRX state (#38)', () => {
+    render(<App />)
+    feed({
+      ...SNAP,
+      radio: { rx_frequency_hz: 438_650_000, tx_frequency_hz: 433_650_000, duplex: true },
+      modem: { protocol: 1, firmware: 'MMDVM_HS_Dual_Hat-v1.6.1 20231115 14.7456MHz dual ADF7021', port: '/dev/ttyAMA0', connection: 'uart', speed: 115200 },
+      station: {
+        dmr_id: 3137136,
+        modem: 'serial',
+        dmr: { color_code: 1, slots: [1, 2], networks: [{ name: 'BM', enabled: true, address: '3104.master.brandmeister.network', port: 62031 }] },
+      },
+    })
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    // N0CALL is on air from RF: the hotspot receives.
+    expect(within(radio).getByTestId('trx')).toHaveTextContent('RXDMR from a radio')
+    expect(within(radio).getByTestId('trx').querySelector('.dir-tag')).toHaveAttribute('data-dir', 'RX')
+    expect(within(radio).getByTestId('fact-rx')).toHaveTextContent('438.650000 MHz')
+    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX \u22125.000 MHz')
+    expect(within(radio).getByTestId('fact-modem-kind')).toHaveTextContent('MMDVM_HS_Dual_Hat')
+    expect(within(radio).getByTestId('fact-tcxo')).toHaveTextContent('14.7456 MHz')
+    expect(within(radio).getByTestId('fact-dmr-id')).toHaveTextContent('3137136')
+    expect(within(radio).getByTestId('fact-slots')).toHaveTextContent('TS1 + TS2')
+    expect(within(radio).getByTestId('fact-masters')).toHaveTextContent('BM: 3104.master.brandmeister.network:62031')
+    feed({ ...SNAP, last_heard: CALLS.slice(1) })
+    expect(within(radio).getByTestId('trx')).toHaveTextContent('Listening')
+  })
+
+  it('says when no network row applies', () => {
+    render(<App />)
+    feed({ ...SNAP, modes: { DMR: { enabled: false }, YSF: { enabled: false } } })
+    expect(within(screen.getByRole('region', { name: 'Networks' })).getByText(/No networks: DMR and YSF are off/)).toBeInTheDocument()
   })
 
   it('waits in Networks before the first snapshot', () => {
     render(<App />)
     expect(within(screen.getByRole('region', { name: 'Networks' })).getByTestId('dmr-link')).toHaveTextContent('Waiting')
+  })
+})
+
+describe('activity noise reduction (#178)', () => {
+  const short = (from: string, agoS: number, over: Partial<Call> = {}): Call => ({
+    ...CALLS[3]!,
+    from,
+    started: started(agoS),
+    duration_s: 0.3,
+    ...over,
+  })
+
+  it('leaves kerchunks out of the card and links to them; a late entry stays', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [...CALLS, short('KER1', 210), short('LATE1', 220, { late_entry: true })] })
+    const rows = () => within(activity()).getAllByRole('listitem')
+    expect(rows()).toHaveLength(5)
+    expect(within(activity()).queryByText('KER1')).toBeNull()
+    expect(within(activity()).getByRole('button', { name: /^LATE1.*late entry/ })).toHaveTextContent('Late entry')
+    const link = within(activity()).getByRole('link', { name: '1 short key-up (under 1.5 s) hidden' })
+    expect(link).toHaveAttribute('href', '/activity?kerchunks=show')
+    expect(within(activity()).getByTestId('heartbeat')).toHaveTextContent('(1 short key-up)')
+    feed({ ...SNAP, last_heard: [short('KER1', 10), short('KER2', 20)] })
+    expect(within(activity()).getByText('Only short key-ups in the recent list.')).toBeInTheDocument()
+    expect(within(activity()).getByTestId('kerchunks-hidden')).toHaveTextContent('2 short key-ups')
+  })
+
+  it('lists the number of calls chosen in the display settings, live call first', () => {
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, rows: 5, clock: '12h' }))
+    render(<App />)
+    const many = Array.from({ length: 10 }, (_, i) => ({ ...CALLS[1]!, from: `K${i}DEMO`, started: started(i) }))
+    feed({ ...SNAP, last_heard: [...many, { ...CALLS[0]!, started: started(60) }] })
+    const rows = within(activity()).getAllByRole('listitem')
+    expect(rows).toHaveLength(5)
+    expect(rows[0]).toHaveAttribute('data-active', 'true')
+    expect(within(rows[0]!).getByRole('button').getAttribute('aria-label')).toMatch(/^N0CALL, .*on air, at .*[AP]M$/i)
+    expect(document.documentElement.dataset.clock).toBe('12h')
+  })
+
+  it('shows BER only for RF calls: Now card, Radio sparkline and the sheet', () => {
+    render(<App />)
+    const net: Call = { ...CALLS[1]!, state: 'start', duration_s: undefined, started: started(2) }
+    feed({ ...SNAP, last_heard: [net, ...CALLS.slice(1)] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).queryByText('BER')).toBeNull()
+    expect(screen.getByText('BER, RF calls')).toBeInTheDocument()
+    fireEvent.click(within(activity()).getByRole('button', { name: /^W0SIM/ }))
+    const sheet = screen.getByRole('dialog', { name: 'W0SIM' })
+    expect(within(sheet).queryByText('BER')).toBeNull()
+    expect(within(sheet).getByText('Packet loss')).toBeInTheDocument()
+  })
+
+  it('leaves the duration empty when it is unknown', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[2]!, duration_s: undefined }] })
+    const row = within(activity()).getByRole('button', { name: /^W0SIM/ })
+    expect(row.getAttribute('aria-label')).toContain('duration unknown')
+    expect(row.querySelector('.call-dur')).toBeEmptyDOMElement()
   })
 })
 
@@ -289,9 +452,9 @@ describe('desktop layout manager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
     expect(titles()).toContain('Radio')
     fireEvent.click(screen.getByRole('button', { name: 'Move Services up' }))
-    expect(titles()[3]).toBe('Services')
+    expect(titles()[4]).toBe('Services')
     fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
-    expect(titles()).toEqual(['Now', 'Activity', 'Radio', 'Networks', 'Services', 'System health'])
+    expect(titles()).toEqual(['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health'])
     expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('button', { name: 'Reset layout' })).toBeNull()
@@ -300,7 +463,7 @@ describe('desktop layout manager', () => {
   it('restores a saved layout on load', () => {
     window.localStorage.setItem(layoutKey('desktop'), JSON.stringify({ order: ['health', 'now'], hidden: ['services'] }))
     render(<App />)
-    expect(titles()).toEqual(['System health', 'Now', 'Activity', 'Radio', 'Networks'])
+    expect(titles()).toEqual(['System health', 'Now', 'Activity', 'Radio', 'Modes', 'Networks'])
   })
 
   it('drags a card by its handle with pointer events', () => {
@@ -313,7 +476,7 @@ describe('desktop layout manager', () => {
     document.elementFromPoint = at
     // Moving without a drag in progress does nothing.
     fireEvent.pointerMove(handle, { clientX: 5, clientY: 5 })
-    expect(titles()[4]).toBe('Services')
+    expect(titles()[5]).toBe('Services')
     fireEvent.pointerDown(handle, { pointerId: 1 })
     expect(handle.closest('[data-card]')).toHaveAttribute('data-dragging', 'true')
     fireEvent.pointerMove(handle, { clientX: 10, clientY: 10 })
@@ -341,9 +504,10 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.queryByTestId('system')).toBeNull()
     expect(screen.getByRole('tablist', { name: 'Dashboard pages' })).toBeInTheDocument()
     expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual([
-      'Page 1 of 3: Now',
-      'Page 2 of 3: Activity',
-      'Page 3 of 3: Radio & Networks',
+      'Page 1 of 4: Now',
+      'Page 2 of 4: Activity',
+      'Page 3 of 4: Radio',
+      'Page 4 of 4: Modes & Networks',
     ])
     expect(tabs()[0]).toHaveAttribute('aria-selected', 'true')
     // The Now page carries the combined health line; compact cards drop extras.
@@ -381,18 +545,20 @@ describe('phone dashboard: curated pages', () => {
     fireEvent.keyDown(tabs()[1]!, { key: 'ArrowRight' })
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
     expect(tabs()[2]).toHaveFocus()
-    expect(next).toBeDisabled()
     fireEvent.keyDown(tabs()[2]!, { key: 'ArrowRight' })
+    expect(tabs()[3]).toHaveAttribute('aria-selected', 'true')
+    expect(next).toBeDisabled()
+    fireEvent.keyDown(tabs()[3]!, { key: 'ArrowRight' })
+    expect(tabs()[3]).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(tabs()[3]!, { key: 'ArrowLeft' })
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
-    fireEvent.keyDown(tabs()[2]!, { key: 'ArrowLeft' })
-    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
-    fireEvent.keyDown(tabs()[1]!, { key: 'Enter' })
-    fireEvent.click(tabs()[2]!)
+    fireEvent.keyDown(tabs()[2]!, { key: 'Enter' })
+    fireEvent.click(tabs()[3]!)
     unmount()
     render(<App />)
-    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs()[3]).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(prev.isConnected ? prev : screen.getByRole('button', { name: 'Previous page' }))
-    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
   })
 
   it('snaps instantly when the user asks for reduced motion', () => {
@@ -427,10 +593,10 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.queryByRole('button', { name: /^Drag/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Move Now to the previous page' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Move Networks up' }))
-    expect(JSON.parse(window.localStorage.getItem(layoutKey('phone')) ?? '{}').pages[2]).toEqual(['networks', 'radio'])
+    expect(JSON.parse(window.localStorage.getItem(layoutKey('phone')) ?? '{}').pages[3]).toEqual(['networks', 'modes'])
     fireEvent.click(screen.getByRole('button', { name: 'Move Networks down' }))
     fireEvent.click(screen.getByRole('button', { name: 'Move Now to the next page' }))
-    expect(tabs().map((t) => t.getAttribute('aria-label'))[1]).toBe('Page 2 of 3: Now')
+    expect(tabs().map((t) => t.getAttribute('aria-label'))[1]).toBe('Page 2 of 4: Now')
     fireEvent.click(screen.getByRole('button', { name: 'Move Radio to the previous page' }))
     expect(tabs()).toHaveLength(4)
     fireEvent.click(screen.getByRole('button', { name: 'Hide Activity' }))
@@ -439,7 +605,7 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.getByRole('region', { name: 'Activity' })).toBeInTheDocument()
     expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
-    expect(tabs()).toHaveLength(3)
+    expect(tabs()).toHaveLength(4)
     expect(window.localStorage.getItem(layoutKey('phone'))).toBeNull()
   })
 })
@@ -450,9 +616,10 @@ describe('tablet dashboard', () => {
     render(<App />)
     feed()
     expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual([
-      'Page 1 of 3: Now & Activity',
-      'Page 2 of 3: Radio & Networks',
-      'Page 3 of 3: Services & System health',
+      'Page 1 of 4: Now & Activity',
+      'Page 2 of 4: Radio & Modes',
+      'Page 3 of 4: Networks & Services',
+      'Page 4 of 4: System health',
     ])
     expect(screen.getByRole('region', { name: 'Services' })).toBeInTheDocument()
     // Tablet Now is the full card (no health line).

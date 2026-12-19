@@ -82,6 +82,7 @@ const SNAPSHOT_KEYS = [
   'ysf_gateway',
   'radio',
   'modes',
+  'station',
   'services',
   'last_heard',
 ] as const satisfies readonly (keyof Snapshot)[]
@@ -112,7 +113,6 @@ describe('Snapshot type', () => {
       rx_frequency_hz: 438_800_000,
       tx_frequency_hz: 431_200_000,
       duplex: true,
-      dmr_color_code: 1,
     })
     expect(s.host).toBe('ferro-pi5')
     expect(s.modes?.DMR).toEqual({ enabled: true, supported: true })

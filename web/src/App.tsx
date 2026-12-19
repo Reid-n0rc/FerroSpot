@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import ConnectionBanner from './ConnectionBanner.tsx'
 import { feedSlice, useConnectionLost, useFeedSlice } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
+import { DisplaySettingsHost } from './DisplaySettings.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
 import Palette from './Palette.tsx'
@@ -22,6 +23,11 @@ const Prototype =
   import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
 
 const HOST = feedSlice('host')
+// About and Attributions (#259): one chunk, loaded when first opened.
+const About = lazy(() => import('./pages/About.tsx'))
+const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
+
+const loading = <p className="empty">Loading…</p>
 
 function Page({ route, path }: { route?: Route; path: string }) {
   if (route === undefined) {
@@ -29,9 +35,12 @@ function Page({ route, path }: { route?: Route; path: string }) {
   }
   if (route.id === 'dashboard') return <Dashboard />
   if (route.id === 'activity') return <Activity />
+  if (route.id === 'about' || route.id === 'attributions') {
+    return <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
+  }
   if (route.prototype && Prototype) {
     return (
-      <Suspense fallback={<p className="empty">Loading…</p>}>
+      <Suspense fallback={loading}>
         <Prototype route={route} />
       </Suspense>
     )
@@ -122,6 +131,7 @@ export default function App() {
           {palette && <Palette onClose={closePalette} />}
         </div>
       )}
+      <DisplaySettingsHost />
     </>
   )
 }

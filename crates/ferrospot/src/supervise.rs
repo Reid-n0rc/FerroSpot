@@ -386,7 +386,13 @@ mod tests {
     #[test]
     fn reads_each_managed_service_from_its_status_file() {
         let s = Scan::new("sv-read");
-        for svc in ["mosquitto", "mmdvm-host", "dmrgateway", "ysfgateway"] {
+        for svc in [
+            "mosquitto",
+            "mmdvm-host",
+            "dmrgateway",
+            "ysfgateway",
+            "mmdvm-display",
+        ] {
             s.status(svc, &UP);
         }
         s.rendered("MMDVM-Host.ini", "");
@@ -399,8 +405,12 @@ mod tests {
                 ("dmrgateway", RunState::Running, Some(8)),
                 // Config valid, YSF switched off: its file is absent.
                 ("ysfgateway", RunState::Off, Some(8)),
+                // `[display] type = "none"`.
+                ("mmdvm-display", RunState::Off, Some(8)),
             ]
         );
+        s.rendered("MMDVM-Display.ini", "");
+        assert_eq!(s.read()[4].1, RunState::Running);
 
         // External broker: mosquitto idles on purpose.
         s.rendered("mqtt-mode", "external\n");
@@ -457,7 +467,7 @@ mod tests {
     #[test]
     fn no_config_yet_reads_waiting() {
         let s = Scan::new("sv-wait");
-        for svc in ["mmdvm-host", "dmrgateway", "ysfgateway"] {
+        for svc in ["mmdvm-host", "dmrgateway", "ysfgateway", "mmdvm-display"] {
             s.status(svc, &UP);
         }
         let states: Vec<_> = s.read().into_iter().map(|(_, st, _)| st).collect();
@@ -465,6 +475,7 @@ mod tests {
             states,
             [
                 RunState::Unknown, // no mosquitto status file
+                RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
                 RunState::WaitingForConfig,

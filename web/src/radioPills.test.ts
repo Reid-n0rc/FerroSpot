@@ -39,7 +39,7 @@ describe('host pill', () => {
     expect(hostPill('')).toBeUndefined()
     const p = hostPill('ferro-pi5')!
     expect(p.text).toBe('ferro-pi5')
-    expect(p.label).toBe('Hotspot ferro-pi5')
+    expect(p.label).toBe('Hotspot')
     expect(p.rows).toEqual([['Name', 'ferro-pi5']])
   })
 
@@ -62,7 +62,7 @@ describe('frequency pill', () => {
     })!
     expect(p.text).toBe('438.750 MHz')
     expect(p.short).toBe('438.750')
-    expect(p.label).toBe('Frequency 438.750 MHz')
+    expect(p.label).toBe('Frequency')
     expect(p.rows).toContainEqual(['Your radio', '438.750 MHz, no offset'])
   })
 
@@ -74,7 +74,7 @@ describe('frequency pill', () => {
     })!
     expect(p.text).toBe('TX 433.650 · RX 438.650 MHz')
     expect(p.short).toBe('433.650 ↔ 438.650')
-    expect(p.label).toBe('Transmit 433.650 MHz, receive 438.650 MHz')
+    expect(p.label).toBe('Frequency')
     expect(p.rows).toEqual([
       ['Hotspot transmits', '433.650 MHz'],
       ['Hotspot receives', '438.650 MHz'],
@@ -115,7 +115,7 @@ describe('DMR pill', () => {
 
   it('shows the login, colour code and talkgroups', () => {
     const s = snap({
-      radio: { rx_frequency_hz: 1, tx_frequency_hz: 1, duplex: false, dmr_color_code: 1 },
+      station: { dmr_id: 1234567, modem: 'serial', dmr: { color_code: 1, slots: [2], networks: [] } },
       dmr_networks: { BM: { action: 'linking', state: 'logged_in', since: 't' } },
       last_heard: [call(2, 'TG 313136'), call(2, 'TG 3100')],
     })

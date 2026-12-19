@@ -1,1 +1,55 @@
-Captured 2026-12-19T12:22Z from image `localhost/ferrospot:pills` at commit `c6296c2`.
+Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
+
+Refreshed for #259 (large mark on sign-in, About page) on 2026-12-19 from
+`npm run build:demo` (simulated data; `?demo-login` and `?demo-setup` for the
+sign-in pages) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), 2× pixels on
+phones: `login-desktop`, `login-mobile`, `setup-desktop`, `setup-mobile` (light
+scheme), and the new `login-dark-desktop`, `login-dark-mobile`,
+`about-desktop`, `about-dark-desktop` (full page, after "Check for updates";
+the demo answers "up to date"), `about-mobile`, `about-dark-mobile` and
+`attributions-desktop`. Phones are 360×640 here, the smallest the sign-in page
+must fit. The demo build has no Rust crate list (the image build makes it).
+
+Refreshed for #260 (collapsible cards: a chevron on every card, folded cards
+with summary pills, the packed desktop grid) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image), dark scheme, 2× pixels, the clock
+fixed in the demo loop as for #247: every `dashboard-*` image (all cards show
+their chevron, System health folded), `display-settings-desktop` (the new
+*Dashboard cards* section, scrolled into view), `palette-desktop` (the
+*Expand/Collapse all cards* actions), and the new `dashboard-collapsed-desktop`,
+`dashboard-collapsed-desktop-light`, `dashboard-collapsed-tablet` and
+`dashboard-collapsed-mobile`. The others are unchanged.
+
+Refreshed for #247 (brand: the rust duck tile in the sidebar and sign-in card)
+on 2026-12-19: `setup-*` and `login-*` with `scripts/screenshots.sh
+localhost/ferrospot:brand` at commit `d68b191` (run through a `podman` wrapper
+that drops `--shm-size`, which this toolbox's Podman rejects with
+`--network container:`); every desktop and tablet image that shows the sidebar
+from `npm run build:demo` in the states of the earlier captures (dark scheme,
+2× pixels, clock fixed in the demo loop): `dashboard-desktop`,
+`dashboard-edit-desktop`, `dashboard-tablet`, `dashboard-tablet-page2`,
+`dashboard-tablet-page3`, `palette-desktop`, `display-settings-desktop`,
+`activity-desktop`, `activity-filtered-desktop`,
+`activity-sheet-unknown-desktop`, `activity-stations-desktop` and
+`prototype-system-desktop`. Phone images other than sign-in show no brand
+tile and are unchanged.
+
+Refreshed for #178 (Activity noise filters, display settings) on 2026-12-19T12:27Z
+from `npm run build:demo` (simulated data), with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image), dark scheme, 2× pixels:
+`dashboard-desktop`, `dashboard-mobile-page2`, `activity-desktop`,
+`activity-mobile`, `activity-filtered-desktop`, `activity-sheet-mobile`, and the
+new `activity-stations-desktop`, `display-settings-desktop` and
+`display-settings-mobile`. The others are unchanged.
+
+Refreshed for #38 at 2026-12-19T12:44Z: the dashboard images (`dashboard-*.png` except `dashboard-edit-desktop.png`) from the demo build (`npm run build:demo`, clock pinned to a loop's 8th second, an RF call on air) with Playwright 1.66, for #38; the rest from image `localhost/ferrospot:live` at commit `2ff0b2f`. `scripts/screenshots.sh` fails under this toolbox's Podman (`cannot set shmsize when running in the host IPC namespace`).
+
+Refreshed for #184 (caller names from the DMR ID database) on 2026-12-19 from
+`npm run build:demo` (simulated data, made-up names), with Playwright 1.66
+(Chromium, the pinned `mcr.microsoft.com/playwright` image), dark scheme, 2×
+pixels, clock fixed at 2026-12-19 ~12:00Z: `dashboard-desktop`,
+`dashboard-mobile`, `activity-desktop`, `activity-mobile`,
+`activity-filtered-desktop`, `activity-sheet-mobile`, and the new
+`activity-sheet-unknown-desktop`. The others are unchanged.

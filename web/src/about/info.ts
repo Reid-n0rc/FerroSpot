@@ -1,0 +1,78 @@
+// Pure helpers for the About page (#259): the version text for bug reports,
+// the "Report a problem" link and what an update check found, in words.
+import type { Build, Check } from './api.ts'
+
+export const REPO_URL = 'https://github.com/gx1400/FerroSpot'
+export const IMAGE = 'ghcr.io/gx1400/ferrospot'
+
+/** `ghcr.io/gx1400/ferrospot:<tag>`, when the build's ref publishes one. */
+export function imageName(build: Build): string | undefined {
+  return build.image_tag ? `${IMAGE}:${build.image_tag}` : undefined
+}
+
+export const shortCommit = (sha: string) => sha.slice(0, 7)
+
+/** Everything a bug report needs, as plain text (the Copy button). */
+export function versionText(build: Build, firmware?: string): string {
+  const lines = [`FerroSpot ${build.version}`]
+  if (build.commit) lines.push(`Commit: ${build.commit}${build.ref ? ` (${build.ref})` : ''}`)
+  else if (build.ref) lines.push(`Ref: ${build.ref}`)
+  if (build.built) lines.push(`Built: ${build.built}`)
+  const image = imageName(build)
+  if (image) lines.push(`Image: ${image}`)
+  lines.push(`Architecture: ${build.arch}`)
+  for (const u of build.upstream) lines.push(`${u.name}: ${u.commit ?? 'unknown'}`)
+  lines.push(`Modem firmware: ${firmware ?? 'not reported yet'}`)
+  return lines.join('\n')
+}
+
+/** A new issue on GitHub with the version text filled in. */
+export function issueUrl(version: string): string {
+  const body = `**What happened**\n\n\n**What you expected**\n\n\n**Version**\n\n\`\`\`\n${version}\n\`\`\`\n`
+  return `${REPO_URL}/issues/new?body=${encodeURIComponent(body)}`
+}
+
+export interface CheckSummary {
+  tone: 'ok' | 'warn' | 'error'
+  text: string
+  /** Where to read more: the release notes or the changes on the branch. */
+  link?: { href: string; label: string }
+}
+
+/** What an update check found, in one line. */
+export function checkSummary(check: Check): CheckSummary {
+  if (check.status === 'error') {
+    return { tone: 'error', text: `The check failed: ${check.error ?? 'no reason given'}.` }
+  }
+  const { release, branch } = check
+  if (release?.newer) {
+    return {
+      tone: 'warn',
+      text: `Update available: ${release.tag}.`,
+      link: release.url ? { href: release.url, label: 'Release notes' } : undefined,
+    }
+  }
+  if (branch?.newer) {
+    return {
+      tone: 'warn',
+      text: `Update available: ${branch.name} is at ${shortCommit(branch.commit)}.`,
+      link: branch.url ? { href: branch.url, label: 'What changed' } : undefined,
+    }
+  }
+  const latest = release ? `the latest release is ${release.tag}` : 'no release has been published yet'
+  return {
+    tone: 'ok',
+    text: branch ? `Up to date with ${branch.name}; ${latest}.` : `Up to date; ${latest}.`,
+  }
+}
+
+/** "19 Dec 2026, 18:00" in the browser's time zone. */
+export function when(unixSeconds: number): string {
+  return new Date(unixSeconds * 1000).toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}

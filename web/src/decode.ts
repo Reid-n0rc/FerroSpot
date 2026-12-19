@@ -14,6 +14,9 @@ import type {
 } from './api.ts'
 import type {
   Call,
+  CallerLookup,
+  DmrMaster,
+  DmrSettings,
   Heartbeat,
   ModeState,
   ModemInfo,
@@ -21,6 +24,7 @@ import type {
   Overflows,
   Radio,
   Snapshot,
+  StationSettings,
   YsfGatewayLink,
 } from './feed.ts'
 import { SERVICES } from './format.ts'
@@ -164,12 +168,20 @@ export const object =
     return out as T
   }
 
+/** A newer server may answer in a way this UI doesn't know: then it says
+ * nothing about the database rather than rejecting the whole frame. */
+const callerLookup: Decoder<CallerLookup | undefined> = (v) =>
+  v === 'found' || v === 'not_found' ? v : undefined
+
 const callDecoder = object<Call>({
   mode: text(),
   source: text(),
   slot: optional(finite),
   from: text(),
   from_id: optional(finite),
+  name: optional(text()),
+  location: optional(text()),
+  lookup: callerLookup,
   to: text(),
   started: text(),
   duration_s: optional(finite),
@@ -177,6 +189,7 @@ const callDecoder = object<Call>({
   loss_pct: optional(finite),
   rssi_dbm: optional(finite),
   state: text(),
+  late_entry: optional(bool),
 })
 
 /** Most DMR networks kept (the server's `MAX_NETWORKS`, `feed/station.rs`). */
@@ -229,13 +242,37 @@ const radioDecoder = object<Radio>({
   rx_frequency_hz: count,
   tx_frequency_hz: count,
   duplex: bool,
-  dmr_color_code: optional(count),
 })
 
 const modeStateDecoder = object<ModeState>({
   enabled: bool,
   supported: optional(bool),
   fault: optional(text()),
+  paused: optional(bool),
+})
+
+const dmrMasterDecoder = object<DmrMaster>({
+  name: text(),
+  enabled: bool,
+  address: text(),
+  port: count,
+  id: optional(count),
+})
+
+/** Most timeslots: DMR has two. */
+export const MAX_SLOTS = 2
+
+const dmrSettingsDecoder = object<DmrSettings>({
+  color_code: count,
+  slots: array(count, MAX_SLOTS),
+  networks: array(dmrMasterDecoder, MAX_NETWORKS),
+})
+
+const stationDecoder = object<StationSettings>({
+  dmr_id: count,
+  modem: text(),
+  modem_port: optional(text()),
+  dmr: optional(dmrSettingsDecoder),
 })
 
 const snapshotDecoder = object<Snapshot>({
@@ -250,6 +287,7 @@ const snapshotDecoder = object<Snapshot>({
   ysf_gateway: optional(ysfGatewayDecoder),
   radio: optional(radioDecoder),
   modes: optional(record(modeStateDecoder, MAX_MODES)),
+  station: optional(stationDecoder),
   services: record(
     text(),
     MAX_SERVICES,
@@ -315,8 +353,9 @@ export const RUN_STATES: readonly RunState[] = [
 ]
 
 /** The server lists exactly its managed services (`MANAGED` in `apply.rs`:
- * four); a longer list breaks the contract and is rejected. */
-export const MAX_SERVICE_STATES = 4
+ * five, with `mmdvm-display`); a longer list breaks the contract and is
+ * rejected. */
+export const MAX_SERVICE_STATES = 5
 
 /** `GET /api/v1/services` (#115): `name` and `state` always, `for_secs` (a
  * whole number of seconds) only when the supervisor's timestamp is known. */

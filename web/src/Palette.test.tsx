@@ -1,7 +1,8 @@
 // Command palette: matching, keyboard, focus trap (docs/ux.md, "Navigation").
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
+import { authState, resetAuth } from './auth/session.ts'
 import { nextFocus } from './dialog.ts'
 import type { Call } from './feed.ts'
 import { callsignItems, filterItems, isPaletteKey, score, STATIC_ITEMS } from './palette.ts'
@@ -159,6 +160,23 @@ describe('palette', () => {
     fireEvent.keyDown(input(), { key: 'Enter' })
     fireEvent.click(action)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('signs out from the palette (#10)', async () => {
+    resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
+    render(<App />)
+    openWithKeys()
+    fireEvent.change(input(), { target: { value: 'sign out' } })
+    const action = screen.getByRole('option', { name: /Sign out/ })
+    expect(action).not.toHaveAttribute('aria-disabled')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))),
+    )
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(authState().status).toBe('signed-out'))
+    resetAuth()
   })
 
   it('says when nothing matches; the pointer selects; the backdrop closes', () => {

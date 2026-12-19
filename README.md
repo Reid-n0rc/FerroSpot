@@ -1,4 +1,9 @@
-# FerroSpot
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/brand/svg/ferrospot-lockup-dark.svg">
+    <img src="img/brand/svg/ferrospot-lockup.svg" alt="FerroSpot" width="420">
+  </picture>
+</h1>
 
 [![AI-DECLARATION: auto](https://img.shields.io/badge/䷼%20AI--DECLARATION-auto-ede9fe?labelColor=ede9fe)](AI-DECLARATION.md)
 
@@ -38,12 +43,20 @@ container: the G4KLX MMDVM stack (MMDVM-Host, DMRGateway, YSFGateway, …)
 plus a config API, web dashboard and host-file updater. It runs on a Raspberry
 Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
+**New here? Start with the [quick start](docs/quick-start.md):** from a
+blank SD card to a first call on the air with a Raspberry Pi and an MMDVM
+hat.
+
 > **Status: pre-alpha.** The image builds and its services start. The config
 > schema, validation, INI rendering (MMDVM-Host, DMRGateway, YSFGateway) and
 > applying config with targeted service restarts (`PUT /api/v1/config`) exist,
 > and the dashboard shows live MQTT data (last heard, modem and service status).
-> Host-file updates and authentication are still to come (see the roadmap and
-> issues). Don't expose the API to a network yet.
+> The web UI and API need a login: on first start the container log shows a
+> setup code (`podman logs ferrospot`) that the web UI asks for to create the
+> admin account. Optional HTTPS works with your own certificate files
+> (renewed by acme.sh, certbot or similar, picked up without a restart) or a
+> self-signed certificate; built-in Let's Encrypt and host-file updates are
+> still to come (see the roadmap and issues).
 
 ## Design
 
@@ -61,6 +74,7 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
 | | |
 |---|---|
+| [Quick start](docs/quick-start.md) | Raspberry Pi + MMDVM hat from a blank SD card to a first call: install, first login, commissioning, troubleshooting |
 | [Requirements](docs/requirements.md) | What FerroSpot must do (IDs, status) and what's out of scope |
 | [Architecture](docs/architecture.md) | Components, API, data flows, storage, hardware interfaces |
 | [UX](docs/ux.md) | Page map, navigation and visual language of the web UI |
@@ -115,6 +129,31 @@ ferrospot-sim check capture.jsonl \
 Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`.
 Recordings from real hardware use the same format and double as test fixtures.
 
+## First start and login
+
+There is no default password. On first start FerroSpot prints a one-time setup
+code to the container log:
+
+```sh
+podman logs ferrospot 2>&1 | grep 'Setup code'
+# ... WARN ferrospot::auth::code: Setup code: 7Q4K-M2XD (valid 30 minutes; ...)
+```
+
+Open the web UI, enter the code and choose the admin password (at least 12
+characters). A code is valid for 30 minutes; a new one appears after that,
+after 5 wrong tries and at every restart until the admin exists. Everything
+except `GET /api/v1/health` then needs a login; sessions last 12 hours idle
+and 30 days at most, and a restart signs everyone out. The accounts are kept
+as Argon2id hashes in `/data/secrets/accounts.json` (`FSP_ACCOUNTS`).
+
+To reach the UI from the LAN, set `FSP_LISTEN=0.0.0.0:8080` and
+`FSP_ALLOWED_HOSTS` to the hotspot's address. Until the admin account exists,
+that also needs `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1`; remove it afterwards
+(the log says when). Over plain HTTP the password and session cookie cross
+the network unencrypted: turn on HTTPS (see *HTTPS* below) or use a
+TLS-terminating reverse proxy beyond a trusted LAN. Details:
+[`docs/auth.md`](docs/auth.md).
+
 ## Configuration
 
 Everything is in `/config/ferrospot.toml`; `examples/ferrospot.toml` is a
@@ -138,10 +177,15 @@ which come from fixed-size buffers in the G4KLX programs:
 | `dmr.networks` | 16 networks |
 | `tg_rewrite`, `id_rewrite` and the other routing fields of a network | 128 entries each |
 | `range` in `tg_rewrite`, `pc_rewrite`, `type_rewrite`, `src_rewrite`, `tg_dyn_rewrite` | at least 1, and the last TG or ID it covers (start + range - 1, on each side the rule spans) at most 16,777,215, the largest DMR ID |
-| `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
+| `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz; with `rf.region` set, in one amateur band of the region (see *Frequencies and offsets*) |
 | `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
 | `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
 | `station.cw_id.interval_min` | 1 to 60 minutes (10 by default) |
+| `display.oled_type`, `display.brightness` | type 3 (0.96" SSD1306, the default) or 6 (1.3" SH1106); brightness 0 to 255, 0 keeps the controller's own |
+| `display.port`, `display.speed`, `display.screen_layout`, `display.brightness`, `display.idle_brightness` (Nextion) | port `modem` (the default) or a device path as for `modem.port`, not the modem's own; speed a Nextion baud rate (2400 to 921600, 9600 by default); layout 0, 2 or 3 (the default); brightness 0 to 100 % |
+| `web.tls.port` | 1 to 65535 (8443 by default), not the HTTP port |
+| `web.tls.cert_file`, `web.tls.key_file` | both or neither; a path inside the container starting with `/` (no `..`), at most 4096 bytes; the file a regular PEM file of at most 1 MB |
+| `web.tls.extra_names` | 16 host names |
 | `station.cw_id.callsign` | 1 to 16 upper-case letters, digits and `/` (default: `station.callsign`) |
 | `dmr.beacons.duration_s`, `dmr.beacons.interval_s` | duration 1 to 60 s (3 by default); for `mode = "timed"`, interval 10 to 3600 s (60 by default) and longer than the duration |
 | `ysf.startup` | 1 to 64 characters; when YSF is on, one that starts with `FCS` (any case) is an FCS room and must be `FCS` in upper case followed by 5 digits, e.g. `FCS00290` (any other form never links, and one shorter than 6 can abort YSFGateway on a resolver that answers every name). Any other startup is a YSF reflector and must be named as YSFGateway names it, `<country>-<name>` from `YSFHosts.json` (e.g. `US-KCWide`, any case; not `KCWide` alone, and not the 5-digit ID): applying or validating a config refuses a name that isn't in the host file and suggests the right one ("Did you mean US-KCWide?"). Without the host file it is only a warning, and a config already on disk keeps working with a warning on the dashboard |
@@ -157,9 +201,211 @@ roaming beacons: `mode = "off"` (default), `"network"` (when the DMR network
 asks for one) or `"timed"` (every `interval_s` seconds), each lasting
 `duration_s` seconds; they are only sent with DMR on.
 
+**Frequencies and offsets.** `tx_frequency_hz` is what the hotspot
+transmits, the frequency your radio listens on; `rx_frequency_hz` is what
+it listens on, the one your radio transmits on. A simplex hotspot uses one
+frequency for both. Set `region` in `[rf]` to your ITU region (`"itu1"`
+Europe, Africa, the Middle East and northern Asia; `"itu2"` the Americas;
+`"itu3"` the rest of Asia and the Pacific) and FerroSpot checks that both
+frequencies lie in one amateur band there:
+
+| Band | Region 1 | Region 2 | Region 3 |
+|---|---|---|---|
+| 2 m | 144-146 MHz | 144-148 MHz | 144-148 MHz |
+| 1.25 m | - | 220-225 MHz | - |
+| 70 cm | 430-440 MHz | 420-450 MHz | 420-450 MHz |
+| 33 cm | - | 902-928 MHz | - |
+| 23 cm | 1240-1300 MHz | 1240-1300 MHz | 1240-1300 MHz |
+
+These are the ITU Radio Regulations' amateur allocations, including the
+footnotes that add 420-430 and 440-450 MHz in the US, Canada, Jamaica,
+Australia and the Philippines. They are not your licence: check your own
+country's rules. With `offset = "standard"` a duplex hotspot's
+`rx_frequency_hz` must be the band plan's pair for `tx_frequency_hz`, for
+example 600 kHz below on 2 m repeater outputs, 5 MHz above on 70 cm in
+Region 2 (433.650 MHz transmit, 438.650 MHz receive; below if above would
+leave the band), 7.6 MHz below on Region 1's 438.650-439.5875 MHz outputs.
+Where the band plan gives no single offset (all of Region 3, much of 70 and
+23 cm in Region 1) FerroSpot says so, and you set the pair yourself with
+`offset = "custom"`, the default. The sources for every value are in
+`crates/ferrospot-config/src/band_plan.rs`. If your licence allows
+frequencies outside these bands, `band_check = "override"` turns the check
+off: you alone are responsible for transmitting only where your licence
+allows, and the dashboard and the log say the override is on until you set
+`band_check = "enforce"` again. A config without `region` works as before,
+unchecked, and the dashboard's Configuration row asks you to pick a region
+(decision 40).
+
+**Caller names (DMR ID database).** The hotspot downloads RadioID.net's
+DMR user list once a day (around 06:00 UTC, only when it changed) and shows
+each DMR caller's callsign, first name and location on the dashboard and on
+Activity; YSF callers get the name and location by callsign. It also writes
+MMDVM-Host's `DMRIds.dat`, so its log names callers too. Nothing to set up:
+`[hostfiles.dmr_ids]` has `enabled` (default `true`) and `url` (default
+`https://radioid.net/static/user.csv`, any `http(s)` URL of a file in the
+same CSV format; at most 512 bytes, no user name or password in it). The
+last good copy stays in `/data/hostfiles` when a download fails, and an ID
+the list doesn't know stays a number. The image contains no DMR ID data
+(RadioID doesn't allow redistributing it), so a new hotspot shows numbers
+until its first download, a minute after it starts. Sources and checks:
+[docs/hostfiles.md](docs/hostfiles.md). `podman exec <container> ferrospot
+--lookup-dmr-id 3212661 W1AW` looks entries up by hand.
+
+**About and update check.** *About* (sidebar, the status sheet on phones,
+or the command palette) shows the version, commit, build time, image tag,
+architecture and pinned upstream commits, with *Copy* for bug reports, and
+links to the source, issues, licence, attributions and contributors. *Check
+for updates* asks GitHub directly from the hotspot (decision 49): the latest
+release and, on a `main` build, `main`'s newest commit. It sends only
+`FerroSpot/<version>` as its `User-Agent` and runs only when pressed, unless
+you turn on the daily check:
+
+```toml
+[updates]
+check_daily = false                                       # the default
+url = "https://api.github.com/repos/gx1400/FerroSpot"     # the default; a fork's API URL works too
+```
+
+The page doesn't install anything; updates arrive through Podman's
+auto-update or a pull ([quick start](docs/quick-start.md), step 8).
+
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
 double quotes in the rendered INI files.
+
+### HTTPS
+
+HTTPS is off by default. FerroSpot serves the web UI and API over HTTPS with
+your own certificate and key files, for example from acme.sh, certbot, lego
+or a certificate your reverse proxy issues. Make the files readable by the
+container's user (uid 1000), mount them read-only, and name them by their
+path inside the container:
+
+```toml
+[web.tls]
+cert_file = "/certs/fullchain.pem"   # certificate with its chain
+key_file = "/certs/key.pem"
+# port = 8443                 # default
+# redirect_http = false       # true: plain HTTP redirects to HTTPS
+# extra_names = ["hotspot.example.org"]   # names besides the certificate's
+```
+
+or `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_SELF_SIGNED`,
+`FSP_TLS_PORT` and `FSP_TLS_REDIRECT_HTTP` in the environment, which override
+the config file.
+FerroSpot then listens on the same address as `FSP_LISTEN` on port 8443.
+Plain HTTP keeps working; with `redirect_http = true` it redirects to HTTPS,
+except `/api/v1/health`. The certificate's names are accepted as `Host` over
+HTTPS without listing them in `FSP_ALLOWED_HOSTS`.
+
+**Renewals need no restart.** FerroSpot checks both files every 30 seconds.
+When they change it loads the new pair, checks that the key belongs to the
+certificate and that the certificate hasn't expired, and swaps it in without
+dropping connections. If the new pair is bad, it keeps serving the old one,
+and `GET /api/v1/https` and the log say what is wrong. Without any usable
+pair the HTTPS port stays closed; FerroSpot never makes up a certificate in
+place of yours. A certificate that isn't valid yet (usually a wrong clock on
+one of the machines) is served, but flagged in the status and the log.
+
+**No certificate of your own?** Turn on a self-signed one instead:
+
+```toml
+[web.tls]
+self_signed = true
+```
+
+FerroSpot makes a certificate for `localhost`, the hotspot's hostname,
+`<hostname>.local`, its addresses and `extra_names`, and keeps it in
+`/data/tls/self-signed/`. Browsers warn the first time (and again after each
+new certificate); check that the
+fingerprint they show matches the one in `GET /api/v1/https` or the log, then
+accept it. When the hostname or an address changes, or 30 days before it
+expires, FerroSpot makes a new certificate **with the same key**, so the
+key's pin (`spki_sha256` in the status and the log) stays the same. If you set
+`cert_file` and `key_file` as well, your own files win.
+
+Both examples below let the ACME client write files it owns and then copy
+them, owned by the container's user, into the folder the container mounts.
+
+With [acme.sh](https://github.com/acmesh-official/acme.sh) on the host, run
+as the user who runs the rootless Podman container:
+
+```sh
+mkdir -p ~/ferrospot/acme ~/ferrospot/certs
+acme.sh --install-cert -d hotspot.example.org \
+  --fullchain-file ~/ferrospot/acme/fullchain.pem \
+  --key-file ~/ferrospot/acme/key.pem \
+  --reloadcmd 'cd "$HOME/ferrospot" &&
+    podman unshare install -m 0644 -o 1000 -g 1000 acme/fullchain.pem certs/fullchain.pem &&
+    podman unshare install -m 0600 -o 1000 -g 1000 acme/key.pem certs/key.pem'
+```
+
+(`podman unshare` makes uid 1000 the container's uid 1000; with rootful
+Docker leave it out and run as root.) With certbot, a deploy hook does the
+same for each renewal:
+
+```sh
+#!/bin/sh
+# /etc/letsencrypt/renewal-hooks/deploy/ferrospot.sh (chmod +x)
+set -eu
+dest=/srv/ferrospot/certs
+uid=1000   # rootful Docker; rootless Podman: the host uid the container's uid 1000 maps to
+install -d -m 0750 -o "$uid" -g "$uid" "$dest"
+install -m 0644 -o "$uid" -g "$uid" "$RENEWED_LINEAGE/fullchain.pem" "$dest/fullchain.pem"
+install -m 0600 -o "$uid" -g "$uid" "$RENEWED_LINEAGE/privkey.pem" "$dest/key.pem"
+```
+
+(For rootless Podman, `podman unshare cat /proc/self/uid_map` shows the
+mapping: the container's uid 1000 is the second line's host uid plus 999,
+see `docs/host-prep.md`.) Mount the folder read-only in `compose.yaml`
+(`- ./certs:/certs:ro`, or `- /srv/ferrospot/certs:/certs:ro`). FerroSpot
+picks up the new files on its next check, so the container doesn't need a
+restart.
+
+HTTPS encrypts the connection; it is not a login and doesn't make the UI
+reachable from more places: HTTPS listens only where HTTP does, and the same
+`FSP_LISTEN` rules apply (decision 24). FerroSpot never copies, logs or
+returns your private key; back it up with the rest of your setup and keep
+that backup private. The same goes for `/data`, which holds the self-signed
+key. FerroSpot sends no HSTS header, because plain HTTP keeps
+serving.
+
+### OLED display
+
+A 128x64 I2C OLED shows the idle screen (callsign, IP address, temperature)
+and every call, through G4KLX MMDVM-Display (decision 28). Prepare the host
+once ([host-prep](docs/host-prep.md), step 10: I2C on, the `i2c` group,
+`/dev/i2c-1` passed into the container), then:
+
+```toml
+[display]
+type = "oled"     # "none" (the default) leaves the mmdvm-display service idle
+# oled_type = 3   # 3 = 0.96" SSD1306, 6 = 1.3" SH1106
+# brightness = 0  # 1 to 255; 0 keeps the controller's own
+# invert = false
+# rotate = false  # turned by 180 degrees
+# scroll = true
+# logo_screensaver = true
+```
+
+The display logs in to the embedded broker as `fsp-display`, which may read
+what it shows but publish only its own status.
+
+### Nextion display
+
+A Nextion touch screen on the modem's Nextion header (MMDVM_HS hats) or on
+its own USB serial adapter, through MMDVM-Display (decision 43). FerroSpot
+ships WPSD's screens for the 3.5", 4.3" and 5" Enhanced models in
+[`assets/nextion/wpsd/`](assets/nextion/wpsd/) with microSD flashing steps.
+On the modem's header nothing needs passing to the container:
+
+```toml
+[display]
+type = "nextion"   # port = "modem" and screen_layout = 3 by default
+# brightness = 50, idle_brightness = 20, clock = true
+```
+
+Wiring, settings and which field shows what: [docs/nextion.md](docs/nextion.md).
 
 ### YSF says "Waiting for network"
 
@@ -249,9 +495,11 @@ broker that is your job. With `topic_prefix = "P"` (topics are `P/<service>/<top
 
 | Topic | Subscriber | Effect of a message |
 |---|---|---|
-| `P/mmdvm-host/display-in` | MMDVM-Host (always) | Written unchanged to the modem's serial port (display pass-through) |
+| `P/mmdvm-host/display-in` | MMDVM-Host (always) | Written unchanged to the modem's serial pass-through (a Nextion on the modem's header); MMDVM-Display publishes here with `[display] port = "modem"` |
 | `P/mmdvm-host/qso-info` | MMDVM-Host (always) | Sent to the modem as QSO info for its display |
 | `P/dmr-gateway/dynamic` | DMRGateway (Dynamic TG Control, which FerroSpot enables) | Links and unlinks talkgroups on the DMR networks |
+| `P/mmdvm-display/nextion-in` | MMDVM-Display (with a `[display]`) | Sent to a Nextion screen as an instruction; the OLED ignores it |
+| `P/mmdvm-info/command` | FerroSpot (always) | Asks for the display info (`Addresses`, `Config MMDVM-Host`, `Config DMRGateway`); answered on `P/mmdvm-info/json` with the IP address, CPU temperature and load, callsign, ID, frequencies, enabled modes and location. Harmless, but each message costs an answer |
 | `P/+/command` | MMDVM-Host, DMRGateway, YSFGateway | Remote control (mode changes, reflector links, reload). FerroSpot turns these off with an external broker (decision 11); restrict them anyway |
 
 **Information: decide who may read it.**
@@ -343,10 +591,10 @@ Each phase and release is a
 2. **v0.1: on the air:** the first release. A Raspberry Pi with an MMDVM hat
    runs DMR (BrandMeister) and YSF (a DVRef reflector) on real RF, set up from
    the browser, with the dashboard live on real traffic. It adds login (#10)
-   and OLED displays (#148). The test rigs are a Pi 5 with a duplex hat and a
+   and OLED and Nextion displays (#148, #149). The test rigs are a Pi 5 with a duplex hat and a
    Pi Zero 2 W with a simplex hat (#7).
 3. **Phase 2:** remaining modes and gateways, host-file updater, MMDVMCal,
-   backup/restore, Nextion displays (#149).
+   backup/restore.
 4. **Phase 3:** SX1255 via MMDVM-IQ on a Pi 4, overlay host prep.
 5. **Phase 4:** M17, multi-channel (MMDVM-Multi).
 
@@ -363,3 +611,12 @@ public host-file site (<https://hostfiles.nz0p.com>, built by
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reformatted by
 FerroSpot (see `ATTRIBUTION.txt` there). Use of DVRef's API is subject to its
 [acceptable use policy](https://dvref.com/aup/).
+
+Callsign data from [RadioID.net](https://radioid.net/): each hotspot
+downloads it for its own use under RadioID's
+[API and Data Use Policy](https://radioid.net/api_use_policy); FerroSpot
+does not redistribute it.
+
+Every third-party component, with its licence text, is listed in the web UI
+under *About* → *Attributions* (`/about/attributions`): the list above plus
+the npm packages and Rust crates, generated at build time (decision 49).

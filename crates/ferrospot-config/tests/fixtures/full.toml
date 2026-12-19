@@ -55,3 +55,12 @@ suffix = "ND"
 options = "20;21;"
 inactivity_timeout_min = 15
 revert = true
+
+[display]
+type = "oled"
+oled_type = 6
+brightness = 128
+invert = true
+rotate = true
+scroll = false
+logo_screensaver = false

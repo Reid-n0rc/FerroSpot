@@ -4,9 +4,13 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::band_plan::{self, NoStandard};
 use crate::model::{
-    BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, DmrBeacons, DmrNetwork, Modem, Mqtt, Ysf,
+    BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Https,
+    Modem, Mqtt, NEXTION_LAYOUTS, NEXTION_PORT_MODEM, NEXTION_SPEEDS, OLED_TYPE_SH1106,
+    OLED_TYPE_SSD1306, OffsetMode, Region, Ysf,
 };
+use crate::source_url::HttpUrl;
 
 const DMR_ID_MAX: u32 = 16_777_215;
 const MAX_FREQUENCY_HZ: u64 = 2_000_000_000;
@@ -106,6 +110,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
             "must equal rx_frequency_hz on a simplex (non-duplex) hotspot",
         ));
     }
+    validate_band(config, &mut errors);
 
     if config.dmr.color_code > 15 {
         errors.push(ValidationError::new(
@@ -145,8 +150,262 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     }
     validate_ysf(&config.ysf, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
+    if let Err(why) = HttpUrl::parse(&config.hostfiles.dmr_ids.url) {
+        errors.push(ValidationError::new("hostfiles.dmr_ids.url", why));
+    }
+    if let Err(why) = HttpUrl::parse(&config.updates.url) {
+        errors.push(ValidationError::new("updates.url", why));
+    }
+    validate_display(&config.display, &config.modem, &mut errors);
+    errors.extend(validate_https(&config.web.tls));
 
     errors
+}
+
+const MAX_EXTRA_NAMES: usize = 16;
+const MAX_PATH_BYTES: usize = 4096;
+
+/// Whether a configured certificate or key path is usable: absolute, at
+/// most 4096 bytes, no control characters and no `.`, `..` or empty parts.
+#[must_use]
+pub fn is_tls_path(path: &str) -> bool {
+    path.len() <= MAX_PATH_BYTES
+        && !has_control_chars(path)
+        && path.strip_prefix('/').is_some_and(|rest| {
+            rest.split('/')
+                .all(|c| !c.is_empty() && c != "." && c != "..")
+        })
+}
+
+const TLS_PATH_MESSAGE: &str = "must be a path inside the container, such as \
+     /certs/fullchain.pem (starting with /, no .., at most 4096 bytes)";
+
+/// Validate `[web.tls]` on its own (also used for the settings after
+/// environment overrides). Paths start with `web.tls`.
+#[must_use]
+pub fn validate_https(https: &Https) -> Vec<ValidationError> {
+    let mut errors = Vec::new();
+    if https.port == 0 {
+        errors.push(ValidationError::new(
+            "web.tls.port",
+            "must be between 1 and 65535",
+        ));
+    }
+    if https.extra_names.len() > MAX_EXTRA_NAMES {
+        errors.push(ValidationError::new(
+            "web.tls.extra_names",
+            format!("must have at most {MAX_EXTRA_NAMES} names"),
+        ));
+    }
+    for (i, name) in https.extra_names.iter().enumerate() {
+        if !is_host(name) {
+            errors.push(ValidationError::new(
+                &format!("web.tls.extra_names[{i}]"),
+                "must be a hostname (RFC 1123) or an IP address",
+            ));
+        }
+    }
+    for (path, value, other, other_set) in [
+        (
+            "web.tls.cert_file",
+            &https.cert_file,
+            "key_file",
+            https.key_file.is_some(),
+        ),
+        (
+            "web.tls.key_file",
+            &https.key_file,
+            "cert_file",
+            https.cert_file.is_some(),
+        ),
+    ] {
+        match value {
+            Some(p) if !is_tls_path(p) => {
+                errors.push(ValidationError::new(path, TLS_PATH_MESSAGE));
+            }
+            None if other_set => errors.push(ValidationError::new(
+                path,
+                format!("is needed too when {other} is set (HTTPS needs both files)"),
+            )),
+            _ => {}
+        }
+    }
+    errors
+}
+
+fn validate_display(display: &Display, modem: &Modem, errors: &mut Vec<ValidationError>) {
+    match display {
+        Display::None => {}
+        Display::Oled { oled_type, .. } => {
+            if ![OLED_TYPE_SSD1306, OLED_TYPE_SH1106].contains(oled_type) {
+                errors.push(ValidationError::new(
+                    "display.oled_type",
+                    format!(
+                        "must be {OLED_TYPE_SSD1306} (0.96\" SSD1306) or {OLED_TYPE_SH1106} (1.3\" SH1106)"
+                    ),
+                ));
+            }
+        }
+        Display::Nextion {
+            port,
+            speed,
+            screen_layout,
+            brightness,
+            idle_brightness,
+            ..
+        } => validate_nextion(
+            port,
+            *speed,
+            *screen_layout,
+            [
+                ("brightness", *brightness),
+                ("idle_brightness", *idle_brightness),
+            ],
+            modem,
+            errors,
+        ),
+    }
+}
+
+fn validate_nextion(
+    port: &str,
+    speed: u32,
+    screen_layout: u8,
+    levels: [(&str, u8); 2],
+    modem: &Modem,
+    errors: &mut Vec<ValidationError>,
+) {
+    if port != NEXTION_PORT_MODEM {
+        if !is_valid_device_port(port) {
+            errors.push(ValidationError::new(
+                "display.port",
+                "must be \"modem\" or a clean device path under /dev/ (at most 256 bytes)",
+            ));
+        } else if matches!(modem, Modem::Serial { port: modem_port, .. } if modem_port == port) {
+            errors.push(ValidationError::new(
+                "display.port",
+                "is the modem's own port: use \"modem\" for a screen on the modem's Nextion header",
+            ));
+        }
+    }
+    if !NEXTION_SPEEDS.contains(&speed) {
+        errors.push(ValidationError::new(
+            "display.speed",
+            format!("must be a Nextion baud rate: {NEXTION_SPEEDS:?}"),
+        ));
+    }
+    if !NEXTION_LAYOUTS.contains(&screen_layout) {
+        errors.push(ValidationError::new(
+            "display.screen_layout",
+            "must be 0 (G4KLX), 2 (ON7LDS) or 3 (ON7LDS DIY)",
+        ));
+    }
+    for (name, value) in levels {
+        if value > 100 {
+            errors.push(ValidationError::new(
+                &format!("display.{name}"),
+                "must be 0 to 100 (%)",
+            ));
+        }
+    }
+}
+
+/// The band check and the standard offset (#172, decision 40). Without a
+/// region neither applies, so a config from before they existed loads
+/// unchanged (NFR-12). Frequencies already out of range get no band error.
+fn validate_band(config: &Config, errors: &mut Vec<ValidationError>) {
+    let rf = &config.rf;
+    let duplex = config.station.duplex;
+    let standard = duplex && rf.offset == OffsetMode::Standard;
+    let Some(region) = rf.region else {
+        if standard {
+            errors.push(ValidationError::new(
+                "rf.offset",
+                "needs region: the standard offset depends on the ITU region",
+            ));
+        }
+        return;
+    };
+    let in_range = |hz: u64| (1..=MAX_FREQUENCY_HZ).contains(&hz);
+    let tx_band = region.band_at(rf.tx_frequency_hz);
+    let enforce = rf.band_check == BandCheck::Enforce;
+    if enforce && in_range(rf.tx_frequency_hz) && tx_band.is_none() {
+        errors.push(outside_bands("rf.tx_frequency_hz", region));
+    }
+    // On a simplex hotspot the receive frequency must equal the transmit one,
+    // which is checked (and reported) on its own; with the standard offset
+    // it must be the standard pair, which lies in the band.
+    if enforce && duplex && !standard && in_range(rf.rx_frequency_hz) {
+        match (region.band_at(rf.rx_frequency_hz), tx_band) {
+            (None, _) => errors.push(outside_bands("rf.rx_frequency_hz", region)),
+            (Some(rx), Some(tx)) if rx != tx => errors.push(ValidationError::new(
+                "rf.rx_frequency_hz",
+                format!(
+                    "must be in the same band as tx_frequency_hz, {}",
+                    band_plan::band_text(tx)
+                ),
+            )),
+            _ => {}
+        }
+    }
+    if standard && in_range(rf.tx_frequency_hz) && (tx_band.is_some() || !enforce) {
+        validate_standard_offset(region, rf.tx_frequency_hz, rf.rx_frequency_hz, errors);
+    }
+}
+
+fn outside_bands(path: &str, region: Region) -> ValidationError {
+    ValidationError::new(
+        path,
+        format!(
+            "must be inside an amateur band of {}: {}",
+            region.name(),
+            band_plan::bands_text(region)
+        ),
+    )
+}
+
+/// With `offset = "standard"`, the receive frequency must be the band plan's
+/// pair for the transmit frequency.
+fn validate_standard_offset(region: Region, tx: u64, rx: u64, errors: &mut Vec<ValidationError>) {
+    let custom = "set offset = \"custom\" to use another";
+    let tx_text = band_plan::mhz(tx);
+    let (path, message) = match band_plan::standard_rx(region, tx) {
+        Ok(pair) if pair.rx_hz == rx => return,
+        Ok(pair) => (
+            "rf.rx_frequency_hz",
+            format!(
+                "must be {}: the standard offset for {tx_text} in {} is {}{} ({custom})",
+                band_plan::mhz(pair.rx_hz),
+                region.name(),
+                pair.direction.sign(),
+                band_plan::offset_text(pair.offset_hz),
+            ),
+        ),
+        Err(NoStandard::OutsideBands) => (
+            "rf.offset",
+            format!(
+                "must be \"custom\": {tx_text} is outside the amateur bands of {}, which have the standard offsets",
+                region.name()
+            ),
+        ),
+        Err(NoStandard::NoOffset(band)) => (
+            "rf.offset",
+            format!(
+                "must be \"custom\": the {} band plan of {} has no single standard offset for {tx_text}",
+                band.name,
+                region.name()
+            ),
+        ),
+        Err(NoStandard::NoFit(band, offset)) => (
+            "rf.offset",
+            format!(
+                "must be \"custom\": the standard {} offset from {tx_text} leaves {} either way",
+                band_plan::offset_text(offset),
+                band_plan::band_text(band)
+            ),
+        ),
+    };
+    errors.push(ValidationError::new(path, message));
 }
 
 /// Free text the networks display; it ends up in INI values.
@@ -283,8 +542,31 @@ pub fn warnings(config: &Config) -> Vec<ValidationError> {
              with enabled = true in [station.cw_id].",
         ));
     }
+    // A config from before #172 has no region: it still loads (NFR-12), and
+    // this asks for one. A null modem transmits nothing, so it needs none.
+    if config.rf.region.is_none() && matches!(config.modem, Modem::Serial { .. }) {
+        warnings.push(ValidationError::new(
+            "rf.region",
+            "No ITU region is set, so FerroSpot can't check that the frequencies are in an \
+             amateur band. Set region in [rf] to \"itu1\" (Europe, Africa, the Middle East and \
+             northern Asia), \"itu2\" (the Americas) or \"itu3\" (the rest of Asia and the \
+             Pacific).",
+        ));
+    }
+    if config.rf.band_check == BandCheck::Override {
+        warnings.push(ValidationError::new(
+            "rf.band_check",
+            BAND_CHECK_OVERRIDE_WARNING,
+        ));
+    }
     warnings
 }
+
+/// Warned and logged while `band_check = "override"`.
+pub const BAND_CHECK_OVERRIDE_WARNING: &str = "The band check is overridden: FerroSpot doesn't \
+    check that the frequencies are in an amateur band. You alone are responsible for \
+    transmitting only where your licence allows. Set band_check = \"enforce\" in [rf] to check \
+    again.";
 
 /// Schemes that run or embed content when a page shows the URL as a link.
 /// Anything else is accepted, including a bare `www.example.com`: the G4KLX
@@ -703,6 +985,9 @@ mod tests {
             rf: Rf {
                 rx_frequency_hz: 438_800_000,
                 tx_frequency_hz: 438_800_000,
+                region: None,
+                offset: OffsetMode::Custom,
+                band_check: BandCheck::Enforce,
             },
             dmr: Dmr {
                 enabled: true,
@@ -712,7 +997,106 @@ mod tests {
             },
             ysf: Ysf::default(),
             mqtt: Mqtt::Embedded,
+            hostfiles: crate::model::Hostfiles::default(),
+            display: Display::None,
+            web: crate::model::Web::default(),
+            updates: crate::model::Updates::default(),
         }
+    }
+
+    #[test]
+    fn display_oled_type_must_be_one_that_mmdvm_display_drives() {
+        let mut config = valid();
+        for oled_type in [OLED_TYPE_SSD1306, OLED_TYPE_SH1106] {
+            config.display = Display::Oled {
+                oled_type,
+                brightness: 255,
+                invert: true,
+                rotate: true,
+                scroll: false,
+                logo_screensaver: false,
+            };
+            assert!(validate(&config).is_empty(), "{oled_type}");
+        }
+        // 0 to 2 are SPI or 128x32 types, 4 and 5 Seeed; FerroSpot offers
+        // only the two I2C 128x64 types.
+        for oled_type in [0, 2, 4, 7] {
+            config.display = Display::Oled {
+                oled_type,
+                brightness: 0,
+                invert: false,
+                rotate: false,
+                scroll: true,
+                logo_screensaver: true,
+            };
+            let errors = validate(&config);
+            assert_eq!(errors.len(), 1, "{oled_type}");
+            assert_eq!(errors[0].path, "display.oled_type");
+        }
+    }
+
+    #[test]
+    fn display_nextion_settings_must_be_ones_mmdvm_display_takes() {
+        let mut config = valid();
+        let nextion = |extra: &str| -> Display {
+            toml::from_str(&format!("type = \"nextion\"\n{extra}")).unwrap()
+        };
+        for ok in [
+            "",
+            "port = \"/dev/ttyUSB0\"\nspeed = 115200",
+            "screen_layout = 0\nbrightness = 100\nidle_brightness = 0",
+            "screen_layout = 2",
+        ] {
+            config.display = nextion(ok);
+            assert!(validate(&config).is_empty(), "{ok}");
+        }
+        for (bad, path) in [
+            ("port = \"ttyUSB0\"", "display.port"),
+            ("port = \"/dev/../config/x\"", "display.port"),
+            // the modem's own UART (valid() uses /dev/ttyAMA0)
+            ("port = \"/dev/ttyAMA0\"", "display.port"),
+            ("speed = 9601", "display.speed"),
+            ("screen_layout = 1", "display.screen_layout"),
+            ("screen_layout = 4", "display.screen_layout"),
+            ("brightness = 101", "display.brightness"),
+            ("idle_brightness = 255", "display.idle_brightness"),
+        ] {
+            config.display = nextion(bad);
+            let errors = validate(&config);
+            assert_eq!(errors.len(), 1, "{bad}: {errors:?}");
+            assert_eq!(errors[0].path, path, "{bad}");
+        }
+    }
+
+    #[test]
+    fn updates_url_must_be_fetchable() {
+        let mut c = valid();
+        c.updates.url = "file:///etc/passwd".into();
+        let errors = validate(&c);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].path, "updates.url");
+        let c: Config = toml::from_str(
+            "[station]\ncallsign = \"N0CALL\"\ndmr_id = 1234567\n[modem]\nkind = \"null\"\n\
+             [rf]\nrx_frequency_hz = 438800000\ntx_frequency_hz = 438800000\n",
+        )
+        .unwrap();
+        assert!(!c.updates.check_daily, "the daily check is off by default");
+        assert_eq!(c.updates.url, crate::model::DEFAULT_UPDATES_URL);
+    }
+
+    #[test]
+    fn dmr_ids_url_must_be_fetchable() {
+        let mut c = valid();
+        assert_eq!(validate(&c), []);
+        c.hostfiles.dmr_ids.url = "ftp://radioid.net/user.csv".into();
+        let errors = validate(&c);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].path, "hostfiles.dmr_ids.url");
+        assert!(
+            errors[0].message.contains("https://"),
+            "{}",
+            errors[0].message
+        );
     }
 
     fn network(name: &str) -> DmrNetwork {
@@ -733,6 +1117,101 @@ mod tests {
             src_rewrite: vec![],
             tg_dyn_rewrite: vec![],
             id_rewrite: vec![],
+        }
+    }
+
+    fn https_paths(h: &Https) -> Vec<String> {
+        validate_https(h).into_iter().map(|e| e.path).collect()
+    }
+
+    #[test]
+    fn https_defaults_are_off_and_valid() {
+        let h = Https::default();
+        assert!(!h.enabled());
+        assert_eq!(h.port, 8443);
+        assert!(!h.redirect_http);
+        assert_eq!(validate_https(&h), []);
+        let mut c = valid();
+        c.web.tls.port = 0;
+        assert_eq!(paths(&c), ["web.tls.port"]);
+    }
+
+    #[test]
+    fn https_extra_names_are_checked() {
+        let mut h = Https {
+            extra_names: vec![
+                "hotspot.lan".into(),
+                "192.168.1.5".into(),
+                "bad name".into(),
+            ],
+            ..Https::default()
+        };
+        assert_eq!(https_paths(&h), ["web.tls.extra_names[2]"]);
+        h.extra_names = (0..17).map(|i| format!("h{i}.lan")).collect();
+        assert_eq!(https_paths(&h), ["web.tls.extra_names"]);
+    }
+
+    #[test]
+    fn https_needs_both_files_as_paths() {
+        let mut h = Https {
+            cert_file: Some("/certs/fullchain.pem".into()),
+            ..Https::default()
+        };
+        assert!(!h.enabled());
+        assert_eq!(https_paths(&h), ["web.tls.key_file"]);
+        assert!(validate_https(&h)[0].message.contains("cert_file is set"));
+        h.cert_file = None;
+        h.key_file = Some("/certs/key.pem".into());
+        assert_eq!(https_paths(&h), ["web.tls.cert_file"]);
+        h.cert_file = Some("cert.pem".into());
+        h.key_file = Some("/config/tls/key\n.pem".into());
+        assert_eq!(https_paths(&h), ["web.tls.cert_file", "web.tls.key_file"]);
+        h.cert_file = Some("/config/tls/fullchain.pem".into());
+        h.key_file = Some("/config/tls/key.pem".into());
+        assert!(h.enabled());
+        assert_eq!(https_paths(&h), [] as [String; 0]);
+    }
+
+    #[test]
+    fn self_signed_turns_https_on_and_own_files_win() {
+        let mut h = Https {
+            self_signed: true,
+            ..Https::default()
+        };
+        assert!(h.enabled());
+        assert!(!h.own_files());
+        assert_eq!(validate_https(&h), []);
+        h.cert_file = Some("/certs/fullchain.pem".into());
+        h.key_file = Some("/certs/key.pem".into());
+        assert!(h.enabled());
+        assert!(h.own_files());
+        assert_eq!(validate_https(&h), []);
+        // Loaded from TOML, off when left out.
+        let on: crate::model::Web = toml::from_str("[tls]\nself_signed = true\n").unwrap();
+        assert!(on.tls.self_signed);
+        let off: crate::model::Web = toml::from_str("[tls]\nport = 9443\n").unwrap();
+        assert!(!off.tls.self_signed);
+    }
+
+    #[test]
+    fn tls_paths_are_absolute_and_plain() {
+        for ok in ["/config/tls/cert.pem", "/certs/a/b.pem", "/x"] {
+            assert!(is_tls_path(ok), "{ok}");
+        }
+        let long = format!("/config/tls/{}", "a".repeat(4096));
+        for bad in [
+            "",
+            "/",
+            "cert.pem",
+            "certs/cert.pem",
+            "/config/tls/",
+            "/config/tls/../ferrospot.toml",
+            "/config/./cert.pem",
+            "/a//b",
+            "/a\nb",
+            long.as_str(),
+        ] {
+            assert!(!is_tls_path(bad), "{bad:?}");
         }
     }
 
@@ -796,6 +1275,7 @@ mod tests {
     #[test]
     fn warns_when_a_station_that_can_transmit_never_identifies() {
         let mut c = valid();
+        c.rf.region = Some(Region::Itu2);
         let w = warnings(&c);
         assert_eq!(w.len(), 1);
         assert_eq!(w[0].path, "station.cw_id.enabled");
@@ -1008,6 +1488,235 @@ mod tests {
         assert_eq!(validate(&c)[0].path, "rf.tx_frequency_hz");
         c.station.duplex = true;
         assert_eq!(validate(&c), Vec::new());
+    }
+
+    /// A config with these frequencies, region and settings.
+    fn rf(duplex: bool, tx: u64, rx: u64, region: Option<Region>) -> Config {
+        let mut c = valid();
+        c.station.duplex = duplex;
+        c.rf.tx_frequency_hz = tx;
+        c.rf.rx_frequency_hz = rx;
+        c.rf.region = region;
+        c
+    }
+
+    fn errors(c: &Config) -> Vec<(String, String)> {
+        validate(c)
+            .into_iter()
+            .map(|e| (e.path, e.message))
+            .collect()
+    }
+
+    const R2: Option<Region> = Some(Region::Itu2);
+    const R2_BANDS: &str = "must be inside an amateur band of ITU Region 2: 2 m (144-148 MHz), \
+        1.25 m (220-225 MHz), 70 cm (420-450 MHz), 33 cm (902-928 MHz) or 23 cm (1240-1300 MHz)";
+
+    /// A config from before #172 has no region: any frequency in range loads,
+    /// as before, even with the duplex pair in two bands (NFR-12).
+    #[test]
+    fn no_region_skips_the_band_check() {
+        let c = rf(true, 100_000_000, 145_000_000, None);
+        assert_eq!(validate(&c), Vec::new());
+        let c = rf(false, 300_000_000, 300_000_000, None);
+        assert_eq!(validate(&c), Vec::new());
+    }
+
+    /// The test rigs: Pi 5 duplex 433.650 / 438.650 MHz, Zero simplex
+    /// 438.750 MHz, both in Region 2.
+    #[test]
+    fn test_rig_frequencies_pass() {
+        let mut pi5 = rf(true, 433_650_000, 438_650_000, R2);
+        assert_eq!(validate(&pi5), Vec::new());
+        pi5.rf.offset = OffsetMode::Standard;
+        assert_eq!(validate(&pi5), Vec::new());
+        let zero = rf(false, 438_750_000, 438_750_000, R2);
+        assert_eq!(validate(&zero), Vec::new());
+        // A simplex hotspot ignores the offset setting.
+        let mut zero = zero;
+        zero.rf.offset = OffsetMode::Standard;
+        assert_eq!(validate(&zero), Vec::new());
+    }
+
+    #[test]
+    fn band_check_rejects_frequencies_outside_the_region_bands() {
+        // Simplex: only the transmit frequency is named.
+        let c = rf(false, 300_000_000, 300_000_000, R2);
+        assert_eq!(errors(&c), [("rf.tx_frequency_hz".into(), R2_BANDS.into())]);
+        // 446 MHz is amateur in Region 2 (RR 5.270), not in Region 1.
+        let c = rf(false, 446_000_000, 446_000_000, Some(Region::Itu1));
+        assert_eq!(
+            errors(&c),
+            [(
+                "rf.tx_frequency_hz".into(),
+                "must be inside an amateur band of ITU Region 1: 2 m (144-146 MHz), \
+                 70 cm (430-440 MHz) or 23 cm (1240-1300 MHz)"
+                    .into()
+            )]
+        );
+        // Duplex: each side on its own.
+        let c = rf(true, 438_650_000, 460_000_000, R2);
+        assert_eq!(errors(&c), [("rf.rx_frequency_hz".into(), R2_BANDS.into())]);
+        let c = rf(true, 460_000_000, 438_650_000, R2);
+        assert_eq!(errors(&c), [("rf.tx_frequency_hz".into(), R2_BANDS.into())]);
+        // Out of range is reported once, without a band error.
+        let c = rf(true, 0, 3_000_000_000, R2);
+        assert_eq!(paths(&c), ["rf.rx_frequency_hz", "rf.tx_frequency_hz"]);
+    }
+
+    #[test]
+    fn band_check_rejects_cross_band_pairs() {
+        let c = rf(true, 438_650_000, 145_000_000, R2);
+        assert_eq!(
+            errors(&c),
+            [(
+                "rf.rx_frequency_hz".into(),
+                "must be in the same band as tx_frequency_hz, 70 cm (420-450 MHz)".into()
+            )]
+        );
+    }
+
+    #[test]
+    fn standard_offset_must_match_the_band_plan() {
+        let mut c = rf(true, 433_650_000, 438_600_000, R2);
+        c.rf.offset = OffsetMode::Standard;
+        assert_eq!(
+            errors(&c),
+            [(
+                "rf.rx_frequency_hz".into(),
+                "must be 438.650 MHz: the standard offset for 433.650 MHz in ITU Region 2 is \
+                 +5 MHz (set offset = \"custom\" to use another)"
+                    .into()
+            )]
+        );
+        // The receive side is checked against the pair only, not twice.
+        c.rf.rx_frequency_hz = 460_000_000;
+        assert_eq!(paths(&c), ["rf.rx_frequency_hz"]);
+        // A 2 m repeater output in Region 1.
+        let mut c = rf(true, 145_600_000, 145_000_000, Some(Region::Itu1));
+        c.rf.offset = OffsetMode::Standard;
+        assert_eq!(validate(&c), Vec::new());
+        // Custom accepts any pair in the band.
+        c.rf.offset = OffsetMode::Custom;
+        c.rf.rx_frequency_hz = 144_500_000;
+        assert_eq!(validate(&c), Vec::new());
+    }
+
+    #[test]
+    fn standard_offset_needs_a_region_and_a_sourced_offset() {
+        let mut c = rf(true, 433_650_000, 438_650_000, None);
+        c.rf.offset = OffsetMode::Standard;
+        assert_eq!(
+            errors(&c),
+            [(
+                "rf.offset".into(),
+                "needs region: the standard offset depends on the ITU region".into()
+            )]
+        );
+        // Region 3's plan lists no repeater pairs.
+        c.rf.region = Some(Region::Itu3);
+        assert_eq!(
+            errors(&c),
+            [(
+                "rf.offset".into(),
+                "must be \"custom\": the 70 cm band plan of ITU Region 3 has no single standard \
+                 offset for 433.650 MHz"
+                    .into()
+            )]
+        );
+        // 25 MHz fits nowhere from the middle of the 33 cm band.
+        let mut c = rf(true, 915_000_000, 903_000_000, R2);
+        c.rf.offset = OffsetMode::Standard;
+        assert_eq!(
+            errors(&c),
+            [(
+                "rf.offset".into(),
+                "must be \"custom\": the standard 25 MHz offset from 915.000 MHz leaves \
+                 33 cm (902-928 MHz) either way"
+                    .into()
+            )]
+        );
+        // Outside every band the band error says it all.
+        let mut c = rf(true, 460_000_000, 465_000_000, R2);
+        c.rf.offset = OffsetMode::Standard;
+        assert_eq!(paths(&c), ["rf.tx_frequency_hz"]);
+    }
+
+    /// `band_check = "override"` accepts any frequency in range, warns, and
+    /// keeps the standard-offset rule.
+    #[test]
+    fn band_check_override() {
+        let mut c = rf(true, 460_000_000, 145_000_000, R2);
+        c.rf.band_check = BandCheck::Override;
+        assert_eq!(validate(&c), Vec::new());
+        let w = warnings(&c);
+        assert!(
+            w.iter()
+                .any(|w| w.path == "rf.band_check" && w.message == BAND_CHECK_OVERRIDE_WARNING)
+        );
+        c.rf.offset = OffsetMode::Standard;
+        assert_eq!(
+            errors(&c),
+            [(
+                "rf.offset".into(),
+                "must be \"custom\": 460.000 MHz is outside the amateur bands of ITU Region 2, \
+                 which have the standard offsets"
+                    .into()
+            )]
+        );
+        let mut c = rf(false, 300_000_000, 300_000_000, R2);
+        c.rf.band_check = BandCheck::Override;
+        assert_eq!(validate(&c), Vec::new());
+    }
+
+    #[test]
+    fn warns_until_a_region_is_set() {
+        let mut c = valid();
+        c.station.cw_id.enabled = true;
+        let w = warnings(&c);
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert_eq!(w[0].path, "rf.region");
+        assert!(w[0].message.starts_with("No ITU region is set"), "{w:?}");
+        c.rf.region = R2;
+        assert_eq!(warnings(&c), Vec::<ValidationError>::new());
+        // A null modem transmits nothing.
+        c.rf.region = None;
+        c.modem = Modem::Null;
+        assert_eq!(warnings(&c), Vec::<ValidationError>::new());
+    }
+
+    /// The new keys in a TOML file, their hints, and a bad value.
+    #[test]
+    fn rf_keys_load_from_toml() {
+        let example = include_str!("../../../examples/ferrospot.toml");
+        assert!(example.contains("\nregion = \"itu2\"\n"));
+        let with = |lines: &str| example.replacen("region = \"itu2\"", lines, 1);
+        let config = crate::load_toml(&with(
+            "region = \"itu1\"\noffset = \"standard\"\nband_check = \"override\"",
+        ))
+        .expect("loads");
+        assert_eq!(config.rf.region, Some(Region::Itu1));
+        assert_eq!(config.rf.offset, OffsetMode::Standard);
+        assert_eq!(config.rf.band_check, BandCheck::Override);
+        assert!(matches!(
+            crate::load_toml(&with("region = \"itu4\"")),
+            Err(crate::LoadError::Parse(_))
+        ));
+        let text = with("region = \"itu1\"").replacen(
+            "tx_frequency_hz = 438800000",
+            "tx_frequency_hz = 445000000",
+            1,
+        );
+        let err = crate::load_toml(&text).unwrap_err();
+        let all = err.diagnostics(&text).errors;
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert_eq!(all[1].path, "rf.tx_frequency_hz");
+        assert_eq!(
+            all[1].hint.as_deref(),
+            Some(
+                "Change `tx_frequency_hz`: it must be inside an amateur band of ITU Region 1: \
+                 2 m (144-146 MHz), 70 cm (430-440 MHz) or 23 cm (1240-1300 MHz)."
+            )
+        );
     }
 
     #[test]

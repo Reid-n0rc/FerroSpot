@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react'
 import { useConnectionLost, useStatusFeed } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
 import { useDeviceClass } from './deviceClass.ts'
+import { DisplaySettingsButton } from './DisplaySettings.tsx'
+import { openDisplaySettings } from './displaySheet.ts'
 import Icon from './icons.tsx'
 import LivePill from './LivePill.tsx'
 import {
@@ -15,19 +17,12 @@ import {
 } from './radioPills.ts'
 import Sheet from './Sheet.tsx'
 import { useNow } from './ticker.ts'
-import { ThemeToggle } from './Sidebar.tsx'
+import { AboutLink, ThemeToggle } from './Sidebar.tsx'
 import { activityStatus, useServiceActivity } from './serviceActivity.ts'
 import type { Status } from './status.ts'
 import { statusBarModel, type NowSlot } from './statusBar.ts'
-import {
-  foldedCount,
-  PILL_IDS,
-  PILL_NAMES,
-  resetPills,
-  setPillShown,
-  useHiddenPills,
-  type PillId,
-} from './statusBarPrefs.ts'
+import { barClass, foldedCount, useFullBar, useHiddenPills, type PillId } from './statusBarPrefs.ts'
+import Pill from './tiles/Pill.tsx'
 import StatusChip from './tiles/StatusChip.tsx'
 import ToneIcon from './ToneIcon.tsx'
 
@@ -78,68 +73,44 @@ function Now({ now }: { now: NowSlot }) {
   )
 }
 
-/** A labelled pill: "Modem Open". */
-function Pill({ label, status, testId }: { label: string; status: Status; testId: string }) {
-  return (
-    <span className="pill" data-tone={status.tone} data-testid={testId} title={status.detail}>
-      <ToneIcon tone={status.tone} />
-      <span className="pill-label">{label}</span>
-      <span className="pill-text">{status.text}</span>
-    </span>
-  )
+/** A labelled status pill: "Modem Open". */
+function StatusPill({ label, status, testId }: { label: string; status: Status; testId: string }) {
+  return <Pill size="md" tone={status.tone} label={label} text={status.text} hint={status.detail} testId={testId} />
 }
 
-/** The host or frequency pill (#186): neutral, a button that opens its sheet. */
-function RadioPillButton({ pill, onOpen }: { pill: RadioPill; onOpen: () => void }) {
+/** The host or frequency pill (#186): neutral, a button that opens its
+ * sheet. Its name is the visible text after a word that isn't shown
+ * ("Hotspot ferro-pi5"), so it always contains what is on screen. */
+function RadioPillButton({ pill, short, onOpen }: { pill: RadioPill; short: boolean; onOpen: () => void }) {
   return (
     <button
       type="button"
       className={`sb-pill-button sb-${pill.id}`}
       onClick={onOpen}
       aria-haspopup="dialog"
-      aria-label={pill.label}
+      translate="no"
       data-testid={`sb-${pill.id}`}
     >
-      <span className="pill pill-neutral" translate="no">
-        {pill.short === pill.text ? (
-          <span className="pill-text">{pill.text}</span>
-        ) : (
-          <>
-            <span className="pill-text sb-long">{pill.text}</span>
-            <span className="pill-text sb-short">{pill.short}</span>
-          </>
-        )}
-      </span>
+      <span className="visually-hidden">{pill.label}</span>{' '}
+      <Pill size="md" text={short ? pill.short : pill.text} />
     </button>
   )
 }
 
-/** A mode pill (#186): the link state's tone and words, then its values. */
+/** A mode pill (#186): the link state's tone and words, then its values,
+ * all visible and read out as shown. */
 function ModePillButton({ pill, onOpen }: { pill: ModePill; onOpen: () => void }) {
   return (
-    <button
-      type="button"
-      className="sb-pill-button"
-      onClick={onOpen}
-      aria-haspopup="dialog"
-      aria-label={pill.name}
-    >
-      <span
-        className="pill"
-        data-tone={pill.status.tone}
-        data-testid={`sb-link-${pill.id}`}
-        title={pill.status.detail}
-      >
-        <ToneIcon tone={pill.status.tone} />
-        <span className="pill-label">{pill.label}</span>
-        <span className="pill-text">{pill.status.text}</span>
-        {pill.values.map((v) => (
-          <span className="pill-value" key={v}>
-            <span aria-hidden="true">· </span>
-            {v}
-          </span>
-        ))}
-      </span>
+    <button type="button" className="sb-pill-button" onClick={onOpen} aria-haspopup="dialog">
+      <Pill
+        size="md"
+        tone={pill.status.tone}
+        label={pill.label}
+        text={pill.status.text}
+        values={pill.values}
+        hint={pill.status.detail ?? pill.name}
+        testId={`sb-link-${pill.id}`}
+      />
     </button>
   )
 }
@@ -157,32 +128,7 @@ function Rows({ rows }: { rows: readonly DetailRow[] }) {
   )
 }
 
-/** Turn pills on and off on this device (#186). */
-function Customise() {
-  const hidden = useHiddenPills()
-  return (
-    <fieldset className="pill-prefs" data-testid="pill-prefs">
-      <legend>Show in the status bar on this device</legend>
-      {PILL_IDS.map((id) => (
-        <label key={id} className="pill-pref">
-          <input
-            type="checkbox"
-            checked={!hidden.has(id)}
-            onChange={(e) => setPillShown(id, e.target.checked)}
-          />
-          {PILL_NAMES[id]}
-        </label>
-      ))}
-      <div className="sheet-actions">
-        <button type="button" className="button" onClick={resetPills} disabled={hidden.size === 0}>
-          Show all
-        </button>
-      </div>
-    </fieldset>
-  )
-}
-
-type Open = PillId | 'status' | 'customise' | undefined
+type Open = PillId | 'status' | undefined
 
 const WAITING: Status = { tone: 'pending', text: 'Waiting' }
 
@@ -197,11 +143,16 @@ export default function StatusBar({
   const feed = useStatusFeed()
   const model = statusBarModel(feed, useNow(), useConnectionLost())
   const hidden = useHiddenPills()
-  const device = useDeviceClass()
+  const device = barClass(useDeviceClass(), useFullBar())
   const radio = useCurrentRadio()
   const [open, setOpen] = useState<Open>(undefined)
   const close = useCallback(() => setOpen(undefined), [setOpen])
-  const customise = useCallback(() => setOpen('customise'), [setOpen])
+  // Which pills show is a display setting: one sheet for the app, so this
+  // one closes first and the two never stack.
+  const customise = useCallback(() => {
+    setOpen(undefined)
+    openDisplaySettings()
+  }, [setOpen])
   const s = feed.snapshot
   const shown = (id: PillId) => !hidden.has(id)
   const host = shown('host') ? hostPill(radioName(radio, s?.host)) : undefined
@@ -216,15 +167,14 @@ export default function StatusBar({
     ...modes.map((m) => m.id),
   ]
   const folded = foldedCount(present, device)
+  const customiseButton = (
+    <button type="button" className="button" onClick={customise}>
+      Customise status bar
+    </button>
+  )
 
   let sheet
-  if (open === 'customise') {
-    sheet = (
-      <Sheet title="Customise status bar" onClose={close} testId="customise-sheet">
-        <Customise />
-      </Sheet>
-    )
-  } else if (open === 'status') {
+  if (open === 'status') {
     sheet = (
       <Sheet title="Hotspot status" onClose={close} testId="status-sheet">
         <dl className="status-list">
@@ -260,9 +210,9 @@ export default function StatusBar({
         </dl>
         <div className="sheet-actions">
           <ThemeToggle />
-          <button type="button" className="button" onClick={customise}>
-            Customise status bar
-          </button>
+          <DisplaySettingsButton before={close} />
+          <AboutLink onClick={close} />
+          {customiseButton}
         </div>
       </Sheet>
     )
@@ -270,18 +220,10 @@ export default function StatusBar({
     const pill = [host, freq, ...modes].find((p) => p?.id === open)
     if (pill) {
       sheet = (
-        <Sheet
-          title={'title' in pill ? pill.title : pill.label}
-          onClose={close}
-          testId={`${pill.id}-sheet`}
-        >
+        <Sheet title={'title' in pill ? pill.title : pill.label} onClose={close} testId={`${pill.id}-sheet`}>
           <Rows rows={pill.rows} />
           {pill.note && <p className="detail">{pill.note}</p>}
-          <div className="sheet-actions">
-            <button type="button" className="button" onClick={customise}>
-              Customise status bar
-            </button>
-          </div>
+          <div className="sheet-actions">{customiseButton}</div>
         </Sheet>
       )
     }
@@ -298,15 +240,15 @@ export default function StatusBar({
           </span>
         </div>
       )}
-      {host && <RadioPillButton pill={host} onOpen={() => setOpen('host')} />}
-      {freq && <RadioPillButton pill={freq} onOpen={() => setOpen('freq')} />}
+      {host && <RadioPillButton pill={host} short={false} onOpen={() => setOpen('host')} />}
+      {freq && <RadioPillButton pill={freq} short={device !== 'desktop'} onOpen={() => setOpen('freq')} />}
       <Now now={model.now} />
       <div className="sb-slots">
-        {shown('modem') && <Pill label="Modem" status={model.modem} testId="sb-modem" />}
+        {shown('modem') && <StatusPill label="Modem" status={model.modem} testId="sb-modem" />}
         {modes.map((m) => (
           <ModePillButton key={m.id} pill={m} onOpen={() => setOpen(m.id)} />
         ))}
-        {model.feedProblem && <Pill label="Feed" status={model.feedProblem} testId="sb-feed" />}
+        {model.feedProblem && <StatusPill label="Feed" status={model.feedProblem} testId="sb-feed" />}
         <button
           type="button"
           className="sb-customise"
@@ -331,19 +273,14 @@ export default function StatusBar({
           {model.health.text}
         </span>
         {folded > 0 && (
-          <span className="pill pill-neutral sb-more" data-testid="sb-more">
+          <span className="pill sb-more" data-tone="neutral" data-testid="sb-more">
             <span aria-hidden="true">+{folded}</span>
             <span className="visually-hidden">, {folded} more</span>
           </span>
         )}
       </button>
       <ServiceActivityIndicator />
-      <button
-        type="button"
-        className="search-button"
-        onClick={onSearch}
-        aria-label="Search (Ctrl+K)"
-      >
+      <button type="button" className="search-button" onClick={onSearch} aria-label="Search (Ctrl+K)">
         <Icon name="search" />
         <span className="search-label" aria-hidden="true">
           Search

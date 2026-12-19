@@ -33,6 +33,44 @@ On first start with no accounts, FerroSpot prints a **one-time setup code** to t
 
 This answers the two questions on #10. Browsers use sessions and machines use API keys; the first admin is created in first-run setup, gated by the setup code; no password is generated and shown.
 
+## v0.1 implementation (#10)
+
+Decisions 37 and 41. The code is `crates/ferrospot/src/auth.rs` and `auth/`;
+the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
+
+- **What needs a login.** Every `/api` route except `GET /api/v1/health` and
+  `/api/v1/auth/*` needs a live session (`401 {"login_required": true}`
+  otherwise), and every request other than `GET`, `HEAD` and `OPTIONS` also
+  the session's `X-CSRF-Token` (`403`). The web app's static files load
+  without a session: they hold no data, and the app needs them to show the
+  sign-in page. The live stream ends when its session does (checked at every
+  event, so within one heartbeat of a sign-out or expiry).
+- **Listening (decision 41, #81).** Once an admin account exists, any
+  `FSP_LISTEN` address works without `FSP_ALLOW_UNAUTHENTICATED_NETWORK`; the
+  server then logs that the override can go. Before that, an address other
+  than loopback still needs the override, because the first-run setup page is
+  open to the network (it needs the setup code). Existing installs that set it
+  get the setup page on the first visit and keep working (NFR-12).
+- **Forgotten password.** Until the recovery code (#204): stop the container,
+  delete `accounts.json` in the data volume, start it again; a new setup code
+  appears. With a non-loopback `FSP_LISTEN` and no override, the server then
+  refuses to start and says why.
+
+- **Identity sources.** People's identities come from an `IdentitySource` (`has_admin`, `verify_password`, `create_admin`). Local accounts are the only one today. OIDC (decision 35, #204) becomes another source that ends in the same session, so nothing after sign-in changes.
+- **Account file.** `FSP_ACCOUNTS`, default `/data/secrets/accounts.json`: user name, role and Argon2id PHC hash per account, mode 0600 in a 0700 directory, written atomically. New hashes use OWASP's baseline cost (19 MiB, 2 passes, 1 lane, about 0.2 s on the Pi Zero 2 W); checks use the cost stored in each hash, so a later change needs no migration. One hash runs at a time, so parallel logins can't exhaust the floor board's memory (NFR-1). A file that can't be parsed is renamed to `accounts.json.invalid` and first-run setup runs again with a new setup code: a damaged file can't lock the owner out (NFR-12).
+- **Setup code.** 8 characters of Crockford base 32 (40 bits, no I, L, O or U; typed in any case, with or without the dash), logged at `WARN` as `Setup code: 7Q4K-M2XD (valid 30 minutes; ...)`. A code is replaced, and the new one logged, after 30 minutes or 5 wrong tries, and at every restart while no admin exists. It is never stored or returned by the API, and neither it nor the recovery code reaches the live stream's `log` topic (#146): `stream::log` skips `auth::code`'s log lines. The same `OneTimeCode` type, with the `Recovery` purpose, is the break-glass code of decision 35.
+- **Accounts.** User names are 1 to 32 letters, digits, `.`, `-` or `_` (compared without case at login). Passwords are 12 characters to 256 bytes, without control characters.
+- **Sessions** live in memory (no SD-card writes, #93), so a restart signs everyone out. IDs and CSRF tokens are 32 random bytes in hex; the server keeps only the SHA-256 of each ID. At most 64 sessions; the least recently used goes first. The cookie is `fsp_session=<id>; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`, plus `Secure` when the request came over HTTPS: over FerroSpot's own HTTPS listener (#100), or with `X-Forwarded-Proto: https` or `Forwarded: proto=https` from a TLS-terminating proxy (these can only make the cookie stricter, so they are read from anyone until #205 adds trusted proxies).
+- **Over TLS:** the `host::ViaTls` request extension is the one marker that a request came over FerroSpot's own TLS (decision 24). Only the HTTPS listener (`tls::listener`) sets it, and a test shows requests on the plain listener never carry it. Code that needs to know whether a request was encrypted to FerroSpot reads it, not the port or a header. Whether a trusted proxy (#205) also sets it is #205's decision.
+- **Rate limits.** At most 10 failures (wrong passwords or setup codes) per source address and 20 wrong passwords per account in 15 minutes; then `429` with `Retry-After`, even for the right password. IPv6 addresses count per /64. Behind a reverse proxy all clients share the proxy's address until #205. A wrong user name costs the same hash as a wrong password.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/auth/session` | `{"authenticated": true, "user": {"username", "role"}, "csrf_token"}`, or `{"authenticated": false, "setup_required": bool}` (logs a new setup code if the old one expired) |
+| `POST /api/v1/auth/setup` | JSON `{"setup_code", "username", "password"}`: creates the first admin and signs in (`201` + cookie). `403` wrong code, `409` an admin exists, `422` a rule broken, `429` |
+| `POST /api/v1/auth/login` | JSON `{"username", "password"}`: `200` + cookie, `401`, `409` no admin yet, `429` |
+| `POST /api/v1/auth/logout` | Ends the session on the server and clears the cookie (`204`). With a live session it needs the `X-CSRF-Token` header (`403` otherwise) |
+
 ## API keys
 
 ### Format and storage
@@ -48,9 +86,9 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 
 | Scope | Allows |
 |---|---|
-| `status:read` | Health detail, snapshot, live stream (no secrets) |
-| `activity:read` | Call history, last heard, positions and messages (#176, #177) |
-| `logs:read` | Service logs (already sanitised) |
+| `status:read` | Health detail, snapshot, live stream, HTTPS status (`GET /api/v1/https`) (no secrets). On `/api/v1/stream` (decision 44) it covers every topic but `calls`, the history and `log` |
+| `activity:read` | Call history, last heard, positions and messages (#176, #177); on `/api/v1/stream`, the `calls` topic and the snapshot's `history` |
+| `logs:read` | Service logs (already sanitised); on `/api/v1/stream`, the `log` topic |
 | `config:read` | `GET /api/v1/config` with secrets masked, preview, diff |
 | `config.station:write` | Callsign, IDs, location, description |
 | `config.radio:write` | Modem, frequencies, offsets, power (#172) |
@@ -66,7 +104,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 | ⚠ `backup:restore` | Restore a backup (equal to admin: it replaces everything) |
 | ⚠ `firmware:flash` | Flash modem firmware (#14) |
 | ⚠ `system:update` | Image and system updates, reboot |
-| ⚠ `auth:manage` | Users, API keys, hub links, security settings |
+| ⚠ `auth:manage` | Users, API keys, hub links, security settings, including `[web.tls]` and its `self_signed` switch (whoever controls the certificate controls what browsers and hubs trust) |
 
 `config.*:write` scopes are checked **per changed setting**. The config diff (#40) already says which settings a `PUT` changes, so a key with `config.station:write` can change the callsign but gets `403` for a frequency change in the same request. The response lists every setting it refused.
 

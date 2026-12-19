@@ -1,0 +1,24 @@
+#!/command/with-contenv sh
+# MMDVM-Display (decisions 28 and 43): shows the idle screen and calls on a
+# display. `[display] type = "none"` renders no MMDVM-Display.ini, so this
+# idles. With an OLED, the container needs /dev/i2c-1 and the host's i2c group
+# (docs/host-prep.md, step 10); FSP_I2C_DEVICE names another bus device. A
+# Nextion on the modem's header (`Port=modem`) needs nothing more; one on its
+# own serial device needs that device in the container (docs/nextion.md).
+ini=${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/MMDVM-Display.ini
+dev=${FSP_I2C_DEVICE:-/dev/i2c-1}
+# Without the device MMDVM-Display exits at once, and s6 would restart it
+# every second. Passing a device in means recreating the container, so idle.
+if [ -f "$ini" ] && grep -qx 'Display=OLED' "$ini" && { [ ! -r "$dev" ] || [ ! -w "$dev" ]; }; then
+	echo "mmdvm-display: cannot use $dev, so the OLED stays dark: pass it to the container and add the host's i2c group (docs/host-prep.md, step 10)" >&2
+	exec sleep infinity
+fi
+if [ -f "$ini" ] && grep -qx 'Display=Nextion' "$ini"; then
+	# `Port` of the [Nextion] section ([MQTT] has a Port too)
+	port=$(awk '/^\[/ { s = $0 } s == "[Nextion]" && /^Port=/ { print substr($0, 6); exit }' "$ini")
+	if [ "$port" != modem ] && { [ ! -r "$port" ] || [ ! -w "$port" ]; }; then
+		echo "mmdvm-display: cannot use $port, so the Nextion stays dark: pass it to the container (docs/nextion.md), or set port = \"modem\" for a screen on the modem's header" >&2
+		exec sleep infinity
+	fi
+fi
+exec /usr/local/lib/ferrospot/run-when-configured "$ini" MMDVM-Display

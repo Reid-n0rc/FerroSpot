@@ -42,8 +42,7 @@
   "radio": {
     "rx_frequency_hz": 438800000,
     "tx_frequency_hz": 431200000,
-    "duplex": true,
-    "dmr_color_code": 1
+    "duplex": true
   },
   "modes": {
     "DMR": {
@@ -53,6 +52,27 @@
     "YSF": {
       "enabled": true,
       "supported": true
+    }
+  },
+  "station": {
+    "dmr_id": 3137136,
+    "modem": "serial",
+    "modem_port": "/dev/ttyAMA0",
+    "dmr": {
+      "color_code": 1,
+      "slots": [
+        1,
+        2
+      ],
+      "networks": [
+        {
+          "name": "BrandMeister",
+          "enabled": true,
+          "address": "3104.master.brandmeister.network",
+          "port": 62031,
+          "id": 313713601
+        }
+      ]
     }
   },
   "services": {

@@ -1,0 +1,148 @@
+/* Sign-in and first-run admin pages (#10). */
+
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  box-sizing: border-box;
+}
+
+.auth-column {
+  width: 100%;
+  max-width: 26rem;
+  display: grid;
+  justify-items: center;
+  /* BRAND.md clear space: at least a duck head's height (about a fifth of
+     the lockup's) between the lockup and anything else. */
+  gap: var(--space-5);
+}
+
+/* The tagline lockup at 22rem is about 92 px high, its radio well over the
+   64 px floor of the large mark. Never stretched: one side set, one auto. */
+.auth-lockup img {
+  display: block;
+  width: 22rem;
+  max-width: 100%;
+  height: auto;
+}
+
+/* Phones: the stacked lockup, short enough that the sign-in form stays
+   above the fold at 360 x 640 (its radio is about 73 px high). */
+@media (max-width: 599px) {
+  .auth-page {
+    place-items: start center;
+  }
+
+  .auth-column {
+    gap: var(--space-4);
+  }
+
+  .auth-lockup img {
+    width: auto;
+    height: 6.5rem;
+  }
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 26rem;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-5);
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.auth-card h1 {
+  margin: 0;
+  font-size: var(--text-xl);
+  line-height: 1.2;
+}
+
+.auth-card p {
+  margin: 0;
+}
+
+.auth-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.auth-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.auth-field label {
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.auth-field input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  box-sizing: border-box;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--fg);
+  font: inherit;
+  /* 16 px or more: phones don't zoom into the field. */
+  font-size: max(1rem, var(--text-md));
+}
+
+.auth-field input.mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.auth-field input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.auth-error {
+  color: var(--error-fg);
+  font-size: var(--text-sm);
+}
+
+.auth-error:empty {
+  display: none;
+}
+
+.auth-note {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: var(--text-sm);
+}
+
+.auth-help summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.auth-help p {
+  margin-top: var(--space-2);
+}
+
+.auth-help code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.auth-wait {
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--muted);
+}

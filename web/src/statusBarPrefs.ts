@@ -1,13 +1,15 @@
 // Which status bar pills this browser shows (#186, docs/ux.md "Status bar").
-// A display preference, so it lives in localStorage on this device: no server
-// state, no auth scope. All pills are on by default.
-import { useSyncExternalStore } from 'react'
+// A display preference (prefs/store.ts): kept in localStorage on this device,
+// no server state, no auth scope, edited in the display settings sheet. All
+// pills are on by default.
+import { useMemo, useSyncExternalStore } from 'react'
 import type { DeviceClass } from './deviceClass.ts'
+import { createPref, usePref, type PrefStorage } from './prefs/store.ts'
 
 export const STATUS_BAR_KEY = 'ferrospot.statusbar.hidden'
 
 /** The pills a user can turn off, in the bar's order. Problems (the feed
- * pill) always show. */
+ * pill, the lost-contact banner) always show. */
 export const PILL_IDS = ['live', 'host', 'freq', 'modem', 'dmr', 'ysf'] as const
 export type PillId = (typeof PILL_IDS)[number]
 
@@ -32,88 +34,73 @@ export const IN_BAR: Record<DeviceClass, ReadonlySet<PillId>> = {
 export const foldedCount = (present: readonly PillId[], device: DeviceClass): number =>
   present.filter((id) => !IN_BAR[device].has(id)).length
 
+/** The full bar (every pill in a row) needs this much: from 1024 px the
+ * sidebar takes 220 px, so 1024-1279 px lays the bar out as on a tablet. */
+export const FULL_BAR_QUERY = '(min-width: 1280px)'
+
+/** The status bar's size class: the page's, except that a desktop narrower
+ * than `FULL_BAR_QUERY` gets the tablet bar. */
+export const barClass = (device: DeviceClass, full: boolean): DeviceClass =>
+  device === 'desktop' && !full ? 'tablet' : device
+
+const hasMatchMedia = () => typeof window.matchMedia === 'function'
+
+function subscribeFull(onChange: () => void): () => void {
+  if (!hasMatchMedia()) return () => {}
+  const list = window.matchMedia(FULL_BAR_QUERY)
+  list.addEventListener('change', onChange)
+  return () => list.removeEventListener('change', onChange)
+}
+
+/** Without `matchMedia` (old browsers, tests) the full bar is used. */
+const getFull = () => !hasMatchMedia() || window.matchMedia(FULL_BAR_QUERY).matches
+
+/** Whether the window is wide enough for the full bar. */
+export const useFullBar = (): boolean => useSyncExternalStore(subscribeFull, getFull)
+
 const isPill = (v: unknown): v is PillId => (PILL_IDS as readonly unknown[]).includes(v)
 
-/** The hidden pills saved on this device; anything unreadable counts as none. */
-export function loadHidden(storage: Pick<Storage, 'getItem'>): ReadonlySet<PillId> {
+/** `ids` in the bar's order, without repeats. */
+const inBarOrder = (ids: Iterable<unknown>): readonly PillId[] => {
+  const set = new Set(ids)
+  return PILL_IDS.filter((id) => set.has(id))
+}
+
+/** The stored list (a JSON array of pill ids); anything unreadable or
+ * unknown counts as nothing hidden. */
+export function parseHidden(stored: string | null): readonly PillId[] {
+  if (stored === null) return []
   try {
-    const raw: unknown = JSON.parse(storage.getItem(STATUS_BAR_KEY) ?? '[]')
-    return new Set(Array.isArray(raw) ? raw.filter(isPill) : [])
+    const raw: unknown = JSON.parse(stored)
+    return Array.isArray(raw) ? inBarOrder(raw.filter(isPill)) : []
   } catch {
-    return new Set()
+    return []
   }
 }
 
-export function saveHidden(
-  storage: Pick<Storage, 'setItem' | 'removeItem'>,
-  hidden: ReadonlySet<PillId>,
-) {
-  try {
-    if (hidden.size === 0) storage.removeItem(STATUS_BAR_KEY)
-    else storage.setItem(STATUS_BAR_KEY, JSON.stringify(PILL_IDS.filter((id) => hidden.has(id))))
-  } catch {
-    // Not remembered; the choice still applies to this page.
-  }
-}
+/** What to store: the hidden pills in bar order, or nothing (remove the
+ * key) when every pill shows. */
+export const serializeHidden = (hidden: readonly PillId[]): string | null =>
+  hidden.length === 0 ? null : JSON.stringify(inBarOrder(hidden))
 
-// One shared copy for the page, so every reader updates at once; the
-// `storage` event brings in changes from other tabs.
-let current: ReadonlySet<PillId> | undefined
-const listeners = new Set<() => void>()
+/** The hidden-pills pref, for `storage` (tests) or this page's. */
+export const createStatusBarPref = (storage?: () => PrefStorage) =>
+  createPref({ key: STATUS_BAR_KEY, parse: parseHidden, serialize: serializeHidden, storage })
 
-const storage = (): Storage | undefined => {
-  try {
-    return window.localStorage
-  } catch {
-    return undefined
-  }
-}
-
-function get(): ReadonlySet<PillId> {
-  current ??= storage() ? loadHidden(storage()!) : new Set()
-  return current
-}
-
-function onStorage(e: StorageEvent) {
-  if (e.key !== null && e.key !== STATUS_BAR_KEY) return
-  current = undefined
-  listeners.forEach((l) => l())
-}
-
-function subscribe(listener: () => void): () => void {
-  if (listeners.size === 0) window.addEventListener('storage', onStorage)
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-    if (listeners.size === 0) window.removeEventListener('storage', onStorage)
-  }
-}
+export const statusBarPref = createStatusBarPref()
 
 /** Show or hide one pill on this device, at once. */
 export function setPillShown(id: PillId, shown: boolean) {
-  const next = new Set(get())
-  if (shown) next.delete(id)
-  else next.add(id)
-  current = next
-  const s = storage()
-  if (s) saveHidden(s, next)
-  listeners.forEach((l) => l())
+  const current = statusBarPref.get()
+  statusBarPref.set(inBarOrder(shown ? current.filter((p) => p !== id) : [...current, id]))
 }
 
 /** Show every pill again. */
-export function resetPills() {
-  current = new Set()
-  const s = storage()
-  if (s) saveHidden(s, current)
-  listeners.forEach((l) => l())
-}
+export const resetPills = () => statusBarPref.set([])
 
-/** The pills hidden on this device. */
+/** The pills hidden on this device; re-renders when that changes here or
+ * in another tab. */
 export function useHiddenPills(): ReadonlySet<PillId> {
-  return useSyncExternalStore(subscribe, get)
-}
-
-/** For tests: forget the cached copy. */
-export function resetPillCache() {
-  current = undefined
+  const [hidden] = usePref(statusBarPref)
+  return useMemo(() => new Set(hidden), [hidden])
 }

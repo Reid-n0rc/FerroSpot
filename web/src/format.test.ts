@@ -8,6 +8,7 @@ import {
   callLoss,
   callMode,
   callNote,
+  callerHint,
   callRssi,
   clock,
   CLOCK_OPTIONS,
@@ -55,6 +56,15 @@ describe('format', () => {
     expect(callBer(call({ ber_pct: 0.4 }))).toBe('0.4 %')
     expect(callNote(call({ state: 'lost' }))).toBe('Lost')
     expect(callNote(call({ state: 'end' }))).toBeUndefined()
+  })
+})
+
+describe('callerHint (#184)', () => {
+  it('says why a DMR caller has no name', () => {
+    expect(callerHint(call({ from_id: 1, lookup: 'not_found' }))).toBe('Not in the RadioID.net database')
+    expect(callerHint(call({ from_id: 1 }))).toMatch(/once the hotspot has downloaded/)
+    expect(callerHint(call({ from_id: 1, lookup: 'found' }))).toBeUndefined()
+    expect(callerHint(call({}))).toBeUndefined()
   })
 })
 
@@ -116,6 +126,15 @@ describe('format hardening (#62)', () => {
 })
 
 describe('clock (#154)', () => {
+  it('shows a 12-hour clock when asked (#178)', () => {
+    const iso = '2026-12-18T09:05:07Z'
+    expect(clock(iso, true)).toBe(
+      new Date(iso).toLocaleTimeString([], { ...CLOCK_OPTIONS, hour12: true, hour: 'numeric' }),
+    )
+    expect(clock(iso, true)).toMatch(/[AP]M/i)
+    expect(clock('junk', true)).toBe('—')
+  })
+
   it('shows the same text as toLocaleTimeString', () => {
     for (const iso of ['2026-12-18T00:00:00Z', '2026-12-18T09:05:07Z', '2026-12-18T23:59:59.900Z']) {
       expect(clock(iso)).toBe(new Date(iso).toLocaleTimeString([], CLOCK_OPTIONS))

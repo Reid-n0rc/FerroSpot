@@ -41,6 +41,8 @@ fi
 engine=${ENGINE:-$(command -v docker >/dev/null 2>&1 && echo docker || echo podman)}
 playwright=mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
 root=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=/dev/null # lib/fsp-auth.sh, checked on its own
+. "$root/scripts/lib/fsp-auth.sh"
 out="$root/img/screenshots"
 name="fsp-shots-$$"
 cfg=$(mktemp -d)
@@ -61,7 +63,8 @@ trap cleanup EXIT
 
 # Page name and path. Add a line per new page.
 PAGES="dashboard /
-activity /activity"
+activity /activity
+about /about"
 
 cp "$root/examples/simulator.toml" "$cfg/ferrospot.toml"
 chmod 755 "$cfg"
@@ -78,6 +81,17 @@ chmod 644 "$cfg/ferrospot.toml"
 	-v "$cfg:/config:ro" "$image" >/dev/null
 
 mkdir -p "$out"
+# The setup code FerroSpot prints on first start (#10): the capture creates the
+# admin with it, as a person would.
+i=0
+until code=$(fsp_setup_code "$engine" "$name") && [ -n "$code" ]; do
+	i=$((i + 1))
+	[ "$i" -lt 60 ] || {
+		echo "FAIL: no setup code in the log" >&2
+		exit 1
+	}
+	sleep 1
+done
 # Runs in the Playwright container, which shares FerroSpot's network: wait for
 # the API, let the simulator fill the last-heard list (at least 8 calls), then
 # capture each page. The image holds the browsers but not the Playwright command
@@ -87,7 +101,8 @@ mkdir -p "$out"
 # shellcheck disable=SC2016 # variables expand inside the container's sh
 capture='
 	port=$1
-	shift
+	code=$2
+	shift 2
 	base="http://127.0.0.1:$port"
 	i=0
 	until curl -fsS "$base/api/v1/health" >/dev/null 2>&1; do
@@ -98,8 +113,34 @@ capture='
 		}
 		sleep 1
 	done
+	cd /tmp
+	curl -fsSLo pw.tgz https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.0.tgz
+	echo "56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c  pw.tgz" | sha512sum -c - >/dev/null
+	tar -xzf pw.tgz
+	shot() { node package/cli.js screenshot --wait-for-timeout=1500 "$@" >/dev/null; }
+	both() {
+		shot --viewport-size=1280,800 "$@" "/out/$name-desktop.png"
+		shot --device="Pixel 7" "$@" "/out/$name-mobile.png"
+		echo "ok: $name"
+	}
+	# Sign-in pages (#10): first-run admin creation, then sign-in. The
+	# password is random and never leaves this container.
+	name=setup
+	both "$base/"
+	pw=$(od -An -tx1 -N16 /dev/urandom | tr -d " \n")
+	curl -fsS -D /tmp/headers -o /dev/null -H "Content-Type: application/json" \
+		--data "{\"setup_code\":\"$code\",\"username\":\"admin\",\"password\":\"$pw\"}" \
+		"$base/api/v1/auth/setup"
+	sid=$(sed -n "s/^[Ss]et-[Cc]ookie: fsp_session=\([0-9a-f]*\);.*/\1/p" /tmp/headers)
+	[ -n "$sid" ] || {
+		echo "FAIL: no session after first-run setup" >&2
+		exit 1
+	}
+	name=login
+	both "$base/"
+	printf "{\"cookies\":[{\"name\":\"fsp_session\",\"value\":\"%s\",\"domain\":\"127.0.0.1\",\"path\":\"/\",\"expires\":-1,\"httpOnly\":true,\"secure\":false,\"sameSite\":\"Strict\"}],\"origins\":[]}" "$sid" >/tmp/state.json
 	i=0
-	until [ "$(curl -fsS "$base/api/v1/status" 2>/dev/null | grep -o "\"state\":" | wc -l)" -ge 8 ]; do
+	until [ "$(curl -fsS -b "fsp_session=$sid" "$base/api/v1/status" 2>/dev/null | grep -o "\"state\":" | wc -l)" -ge 8 ]; do
 		i=$((i + 1))
 		[ "$i" -lt 90 ] || {
 			echo "FAIL: simulator produced fewer than 8 calls in 90 s" >&2
@@ -107,15 +148,9 @@ capture='
 		}
 		sleep 1
 	done
-	cd /tmp
-	curl -fsSLo pw.tgz https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.0.tgz
-	echo "56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c  pw.tgz" | sha512sum -c - >/dev/null
-	tar -xzf pw.tgz
-	shot() { node package/cli.js screenshot --wait-for-timeout=1500 "$@" >/dev/null; }
 	while [ "$#" -ge 2 ]; do
-		shot --viewport-size=1280,800 "$base$2" "/out/$1-desktop.png"
-		shot --device="Pixel 7" "$base$2" "/out/$1-mobile.png"
-		echo "ok: $1 ($2)"
+		name=$1
+		both --load-storage=/tmp/state.json "$base$2"
 		shift 2
 	done
 '
@@ -125,7 +160,7 @@ set -f
 	$userns --user "${uid}:$(id -g)" \
 	--cap-drop=ALL --security-opt=no-new-privileges:true \
 	-e HOME=/tmp \
-	-v "$out:/out" "$playwright" sh -euc "$capture" _ "$port" $PAGES
+	-v "$out:/out" "$playwright" sh -euc "$capture" _ "$port" "$code" $PAGES
 
 rev=$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo unknown)
 printf '%s\n' "Captured $(date -u +%Y-%m-%dT%H:%MZ) from image \`$image\` at commit \`$rev\`." >"$out/CAPTURED.md"

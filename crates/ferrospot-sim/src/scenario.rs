@@ -235,6 +235,14 @@ impl Scenario {
             json!({"link": {"timestamp": TS, "action": "linking", "reason": "startup",
                 "reflector": refl, "protocol": protocol}}),
         );
+        // The pinned YSFGateway reports the link again once the reflector
+        // answers (`established`); until then it is only asked for.
+        self.push(
+            1.9,
+            YSFGW,
+            json!({"link": {"timestamp": TS, "action": "linking", "reason": "established",
+                "reflector": refl, "protocol": protocol}}),
+        );
         self.t = 2.0;
     }
 

@@ -23,6 +23,8 @@ engine=${ENGINE:-$(command -v docker >/dev/null 2>&1 && echo docker || echo podm
 # @playwright/test in web/package.json, whose version picks the browser build.
 playwright=mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
 root=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=/dev/null # lib/fsp-auth.sh, checked on its own
+. "$root/scripts/lib/fsp-auth.sh"
 speed=${UX_SIM_SPEED:-8}
 case "$speed" in
 	'' | 0* | *[!0-9]*)
@@ -76,7 +78,8 @@ chmod 777 "$tmp/journey"
 
 # start <name> <config dir> <mode> [extra run options...]
 # The runner reaches each instance over the private network, so FerroSpot
-# listens beyond loopback; it refuses that without login unless allowed (#81).
+# listens beyond loopback; before its admin account exists that needs the
+# override (#81, decision 41). The suite creates the accounts (#10).
 # Nothing is published on the host, and the network is torn down afterwards.
 start() {
 	n="fsp-ux-$1-$id"
@@ -103,12 +106,29 @@ start journey "$tmp/journey" rw
 	done' || exit 1
 echo "ok: image has no display stack or browser"
 
+# First-run setup codes (#10): the suite creates each admin account with the
+# code from its log, as a person would, and a random password for this run.
+codes=
+for n in sim fresh invalid journey; do
+	i=0
+	until code=$(fsp_setup_code "$engine" "fsp-ux-$n-$id") && [ -n "$code" ]; do
+		i=$((i + 1))
+		[ "$i" -lt 60 ] || {
+			echo "FAIL: no setup code in the log of $n" >&2
+			exit 1
+		}
+		sleep 1
+	done
+	codes="$codes -e FSP_UX_$(printf '%s' "$n" | tr '[:lower:]' '[:upper:]')_CODE=$code"
+done
+
 status=0
-# shellcheck disable=SC2086 # $userns is one option or nothing
+# shellcheck disable=SC2086 # $userns is one option or nothing; $codes is -e options
 "$engine" run --rm --name "fsp-ux-runner-$id" --network "$net" --shm-size=1g --init \
 	$userns --user "${uid}:$(id -g)" \
 	--cap-drop=ALL --security-opt=no-new-privileges:true \
 	-e HOME=/tmp -e CI="${CI:-}" -e UX_SOAK_SECONDS="$soak" \
+	-e FSP_UX_PASSWORD="$FSP_TEST_PASSWORD" $codes \
 	-e FSP_UX_SIM="http://fsp-ux-sim-$id:8080" \
 	-e FSP_UX_FRESH="http://fsp-ux-fresh-$id:8080" \
 	-e FSP_UX_INVALID="http://fsp-ux-invalid-$id:8080" \

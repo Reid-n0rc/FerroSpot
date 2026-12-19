@@ -123,7 +123,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 8] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 12] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -139,8 +139,24 @@ pub(crate) mod tests {
             ),
             ("ysf", FULL.replace("suffix = \"ND\"", "suffix = \"RPT\"")),
             (
+                "display",
+                FULL.replace("brightness = 128", "brightness = 64"),
+            ),
+            (
                 "mqtt",
                 format!("{FULL}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n"),
+            ),
+            // Read by the server alone: no service restarts.
+            (
+                "hostfiles",
+                format!("{FULL}\n[hostfiles.dmr_ids]\nenabled = false\n"),
+            ),
+            // HTTPS settings are followed live by the HTTPS manager (#100).
+            ("web", format!("{FULL}\n[web.tls]\nport = 9443\n")),
+            // Read by the About page's update check alone (#259).
+            (
+                "updates",
+                format!("{FULL}\n[updates]\ncheck_daily = true\n"),
             ),
         ]
     }
@@ -171,7 +187,9 @@ pub(crate) mod tests {
             for c in &p.changes.changes {
                 assert!(c.path.starts_with(section), "{section}: {c:?}");
             }
-            assert!(!p.restarts.is_empty(), "{section}: nothing would restart");
+            // Read by the server alone: no service restarts.
+            let live = matches!(*section, "hostfiles" | "web" | "updates");
+            assert_eq!(p.restarts.is_empty(), live, "{section}: {:?}", p.restarts);
 
             let svc = Recorder::default();
             let report = apply(text, &t.paths, &svc).unwrap();

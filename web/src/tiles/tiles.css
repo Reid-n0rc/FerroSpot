@@ -22,6 +22,155 @@
   font-size: var(--text-sm);
 }
 
+/* --- Collapsible tiles (#260) ---------------------------------------------
+ * The header row: title, then the status pill (open) or the summary pills
+ * (folded), then the chevron. A folded tile is that one row; the body folds
+ * with a short height transition (none with reduced motion) and stays
+ * mounted, inert, so the tile keeps its state. */
+
+.tile[data-collapsible] > .tile-header {
+  flex-wrap: nowrap;
+  min-height: 1.375rem;
+  margin-bottom: 0;
+}
+
+.tile[data-collapsible] > .tile-header h2 {
+  flex: none;
+  margin-right: auto;
+}
+
+.tile[data-collapsible] > .tile-header > .badge,
+.tile[data-collapsible] > .tile-header > .dir-tag {
+  margin-left: 0;
+}
+
+/* A 44 px target (36 px with a mouse) in a 22 px row: the negative margins
+ * keep the row, and a folded card, low and centred on the chevron. */
+.tile-toggle {
+  margin: -0.6875rem -0.6rem -0.6875rem 0;
+}
+
+@media (pointer: fine) {
+  .tile-toggle {
+    margin-block: -0.4375rem;
+  }
+}
+
+.tile-toggle .icon {
+  transform: rotate(180deg);
+}
+
+.tile[data-collapsed] .tile-toggle .icon {
+  transform: none;
+}
+
+.tile-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.card.tile[data-collapsed] {
+  padding-block: var(--space-3);
+}
+
+/* In a narrow column the pills may wrap to a second row: the title and the
+ * chevron stay with the first. */
+.tile[data-collapsed] > .tile-header {
+  align-items: flex-start;
+}
+
+.tile[data-collapsible] > .tile-header h2 {
+  line-height: 1.375rem;
+}
+
+.tile-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.3rem;
+  min-height: 1.375rem;
+  cursor: pointer;
+}
+
+.tile-summary-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.tile-summary-text.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.tile-summary .detail {
+  font-size: var(--text-xs);
+}
+
+/* Small pills (tiles/Pill.tsx): the status bar's .pill, scaled down. */
+.pill.pill-sm {
+  height: 1.375rem;
+  gap: 0.2rem;
+  padding: 0 0.45rem;
+}
+
+.pill-sm .badge-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.pill[data-tone='neutral'] {
+  color: var(--fg);
+  background: var(--hover);
+}
+
+.tile-body {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.tile[data-collapsed] > .tile-body {
+  grid-template-rows: 0fr;
+}
+
+/* Clips only while folding; focus rings near the edge stay visible. */
+.tile-body-inner {
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 0.25rem;
+}
+
+/* The gap under the header, inside the fold so it folds too. */
+.tile-body-inner::before {
+  content: '';
+  display: block;
+  height: var(--space-2);
+}
+
+.tile[data-collapsed] .tile-body-inner {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tile-body {
+    transition: grid-template-rows 160ms ease-out;
+  }
+
+  .tile-toggle .icon {
+    transition: transform 160ms ease-out;
+  }
+
+  /* Visible while it folds, hidden once folded. */
+  .tile[data-collapsed] .tile-body-inner {
+    transition: visibility 0s 160ms;
+  }
+}
+
 /* --- Error fallback ------------------------------------------------------- */
 
 .tile-error {
@@ -80,6 +229,30 @@
 .callsign {
   font-family: var(--font-mono);
   font-weight: 700;
+}
+
+/* The name comes from the DMR ID database (at most 64 bytes): it gives way
+ * first when the row is narrow. */
+.caller-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--fg) 85%, var(--muted));
+}
+
+/* In a call row (a flex line) the callsign and the DMR ID keep their width;
+ * only the name shrinks. */
+.call-who .callsign,
+.arow-who .callsign,
+.call-who .caller-name ~ .detail,
+.arow-who .caller-name ~ .detail {
+  flex: none;
+}
+
+.call-who .caller-name,
+.arow-who .caller-name {
+  flex: 0 1 auto;
 }
 
 /* --- Stat ----------------------------------------------------------------- */

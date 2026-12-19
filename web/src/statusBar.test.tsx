@@ -1,11 +1,13 @@
 // Status bar (docs/ux.md, "Status bar"): derivation from the feed, and the bar itself.
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Link } from './connection.ts'
 import type { Call, Feed, Snapshot } from './feed.ts'
+import { DisplaySettingsHost } from './DisplaySettings.tsx'
+import { displaySheet } from './displaySheet.ts'
 import StatusBar from './StatusBar.tsx'
 import { linkPills, modeKey, nowSlot, statusBarModel } from './statusBar.ts'
-import { resetPillCache, STATUS_BAR_KEY } from './statusBarPrefs.ts'
+import { barClass, resetPills, STATUS_BAR_KEY } from './statusBarPrefs.ts'
 
 // The shared connection (connection.ts) is replaced by a fixed feed.
 const conn = vi.hoisted(() => ({
@@ -146,9 +148,9 @@ describe('StatusBar', () => {
     expect(now).toHaveTextContent('DMR TS2')
     expect(now).toHaveTextContent('N0CALL')
     expect(now).toHaveTextContent(/to → TG 91/)
-    expect(screen.getByTestId('sb-modem')).toHaveTextContent('ModemOpen')
-    expect(screen.getByTestId('sb-link-ysf')).toHaveTextContent('YSFDEMO-REFLECTOR')
-    expect(screen.getByTestId('sb-link-dmr')).toHaveTextContent('DMRGateway up')
+    expect(screen.getByTestId('sb-modem')).toHaveTextContent('Modem Open')
+    expect(screen.getByTestId('sb-link-ysf')).toHaveTextContent('YSF DEMO-REFLECTOR')
+    expect(screen.getByTestId('sb-link-dmr')).toHaveTextContent('DMR Gateway up')
     expect(screen.getByTestId('sb-live')).toHaveTextContent('Live')
     // A live stream needs no Feed pill; a broker problem behind it does.
     expect(screen.queryByTestId('sb-feed')).toBeNull()
@@ -200,7 +202,7 @@ describe('StatusBar', () => {
 
   it('shows a Feed pill only for a problem behind a live stream', () => {
     renderBar(open(snap({ connected: false })))
-    expect(screen.getByTestId('sb-feed')).toHaveTextContent('FeedBroker unreachable')
+    expect(screen.getByTestId('sb-feed')).toHaveTextContent('Feed Broker unreachable')
     expect(statusBarModel({ stream: 'error', snapshot: snap() }, NOW).feedProblem).toBeUndefined()
     expect(statusBarModel({ stream: 'open', snapshot: snap(), unreadable: true }, NOW).feedProblem?.text).toBe(
       'Unreadable update',
@@ -315,24 +317,31 @@ describe('Live pill (#187)', () => {
 })
 
 describe('radio pills (#186)', () => {
-  const radio = { rx_frequency_hz: 438_650_000, tx_frequency_hz: 433_650_000, duplex: true, dmr_color_code: 1 }
+  const radio = { rx_frequency_hz: 438_650_000, tx_frequency_hz: 433_650_000, duplex: true }
+  const station = { dmr_id: 1234567, modem: 'serial', dmr: { color_code: 1, slots: [1, 2], networks: [] } }
   const full = () =>
     open(
       snap({
         host: 'ferro-pi5',
         radio,
+        station,
         dmr_networks: { BM: { action: 'linking', state: 'logged_in', since: 't' } },
         last_heard: [{ ...active('network'), to: 'TG 313136', state: 'end' }],
       }),
     )
   const show = (feed: Feed) => {
     conn.feed = feed
-    return render(<StatusBar onSearch={() => {}} />)
+    return render(
+      <>
+        <StatusBar onSearch={() => {}} />
+        <DisplaySettingsHost />
+      </>,
+    )
   }
+  const jsdomMatchMedia = window.matchMedia
   const setWidth = (px: number | undefined) => {
     if (px === undefined) {
-      // @ts-expect-error jsdom has no matchMedia; tests add and remove it.
-      delete window.matchMedia
+      window.matchMedia = jsdomMatchMedia
       return
     }
     window.matchMedia = ((q: string) => ({
@@ -343,25 +352,33 @@ describe('radio pills (#186)', () => {
   }
   afterEach(() => {
     setWidth(undefined)
+    act(() => {
+      resetPills()
+      displaySheet.set(false)
+    })
     window.localStorage.clear()
-    resetPillCache()
   })
 
   it('shows host, frequency and mode values, each with a detail sheet', () => {
+    // jsdom's window is 1024 px wide: the full bar needs 1280.
+    setWidth(1440)
     show(full())
     const host = screen.getByRole('button', { name: 'Hotspot ferro-pi5' })
     expect(host).toHaveTextContent('ferro-pi5')
-    const freq = screen.getByRole('button', { name: 'Transmit 433.650 MHz, receive 438.650 MHz' })
+    const freq = screen.getByRole('button', { name: 'Frequency TX 433.650 · RX 438.650 MHz' })
     expect(freq).toHaveTextContent('TX 433.650 · RX 438.650 MHz')
-    expect(screen.getByTestId('sb-link-dmr')).toHaveTextContent('DMRBM· CC1· TS2 313136')
-    expect(screen.getByTestId('sb-link-ysf')).toHaveTextContent('YSFDEMO-REFLECTOR')
+    expect(screen.getByTestId('sb-link-dmr')).toHaveTextContent('DMR BM · CC1 · TS2 313136')
+    expect(screen.getByTestId('sb-link-ysf')).toHaveTextContent('YSF DEMO-REFLECTOR')
     expect(screen.queryByTestId('sb-more')).toBeNull()
 
     fireEvent.click(freq)
     const sheet = screen.getByRole('dialog', { name: 'Frequency' })
     expect(within(sheet).getByText('Your radio transmits').nextSibling).toHaveTextContent('438.650 MHz')
     fireEvent.keyDown(document, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: /^DMR BM, colour code 1/ }))
+    const dmrButton = screen.getByRole('button', { name: /^DMR\s*BM/ })
+    expect(dmrButton).not.toHaveAttribute('aria-label')
+    expect(screen.getByTestId('sb-link-dmr')).toHaveAttribute('title', 'DMR BM, colour code 1, time slot 2 talkgroup 313136')
+    fireEvent.click(dmrButton)
     const dmr = screen.getByRole('dialog', { name: 'DMR' })
     expect(within(dmr).getByText('Time slot 2').nextSibling).toHaveTextContent('TG 313136')
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -377,12 +394,10 @@ describe('radio pills (#186)', () => {
     expect(screen.getByTestId('sb-link-dmr')).toBeInTheDocument()
   })
 
-  it('turns pills off per browser and back on, from the bar and from a pill sheet', () => {
+  it('turns pills off per browser in the display settings, from the bar and from a pill sheet', () => {
     show(full())
     fireEvent.click(screen.getByRole('button', { name: 'Customise status bar' }))
-    const prefs = screen.getByRole('dialog', { name: 'Customise status bar' })
-    const showAll = within(prefs).getByRole('button', { name: 'Show all' })
-    expect(showAll).toBeDisabled()
+    const prefs = screen.getByRole('dialog', { name: 'Display settings' })
     fireEvent.click(within(prefs).getByRole('checkbox', { name: 'Frequency' }))
     fireEvent.click(within(prefs).getByRole('checkbox', { name: 'Live connection' }))
     fireEvent.click(within(prefs).getByRole('checkbox', { name: 'Modem' }))
@@ -390,14 +405,16 @@ describe('radio pills (#186)', () => {
     expect(screen.queryByTestId('sb-live')).toBeNull()
     expect(screen.queryByTestId('sb-modem')).toBeNull()
     expect(window.localStorage.getItem(STATUS_BAR_KEY)).toBe('["live","freq","modem"]')
-    fireEvent.click(showAll)
+    fireEvent.click(within(prefs).getByRole('button', { name: 'Reset to defaults' }))
     expect(screen.getByTestId('sb-freq')).toBeInTheDocument()
     expect(window.localStorage.getItem(STATUS_BAR_KEY)).toBeNull()
     fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
 
-    // A pill's sheet leads to the same place.
+    // A pill's sheet leads to the same place, and closes first.
     fireEvent.click(screen.getByTestId('sb-host'))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Customise status bar' }))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Hotspot name' }))
     expect(screen.queryByTestId('sb-host')).toBeNull()
   })
@@ -424,5 +441,32 @@ describe('radio pills (#186)', () => {
     setWidth(800)
     show(full())
     expect(screen.getByTestId('sb-more')).toHaveTextContent('+3')
+    expect(screen.getByTestId('sb-freq')).toHaveTextContent('433.650 ↔ 438.650')
+  })
+
+  it('keeps the tablet bar on a desktop narrower than 1280 px, where the sidebar takes room', () => {
+    setWidth(1100)
+    show(full())
+    expect(screen.getByTestId('sb-more')).toHaveTextContent('+3')
+    expect(barClass('desktop', false)).toBe('tablet')
+    expect(barClass('phone', false)).toBe('phone')
+    expect(barClass('desktop', true)).toBe('desktop')
+  })
+
+  it('follows the window across the full-bar width', () => {
+    let matches = false
+    const listeners = new Set<() => void>()
+    window.matchMedia = ((q: string) => ({
+      matches: q === '(min-width: 1280px)' ? matches : true,
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    })) as unknown as typeof window.matchMedia
+    const { unmount } = show(full())
+    expect(screen.getByTestId('sb-more')).toHaveTextContent('+3')
+    matches = true
+    act(() => listeners.forEach((fn) => fn()))
+    expect(screen.queryByTestId('sb-more')).toBeNull()
+    unmount()
+    expect(listeners.size).toBe(0)
   })
 })

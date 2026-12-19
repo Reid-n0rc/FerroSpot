@@ -232,15 +232,30 @@ expect "exits 0" status_is 0
 expect "32 bytes" [ "$(wc -c <"$f" | tr -d ' ')" -eq 32 ]
 expect "alphanumeric only" [ -z "$(LC_ALL=C tr -d 'A-Za-z0-9' <"$f")" ]
 expect "mode 0600" mode_is "$f" "-rw-------"
-expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 1 ]
+d="$sb/data/secrets/mqtt-display.pass"
+expect "display secret: 32 bytes" [ "$(wc -c <"$d" | tr -d ' ')" -eq 32 ]
+expect "display secret: mode 0600" mode_is "$d" "-rw-------"
+expect "display secret differs" [ "$(cat "$d")" != "$(cat "$f")" ]
+expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 2 ]
 
 begin "init-mqtt-secret: keeps an existing secret"
 s=$(secret_init)
 mkdir -p "$sb/data/secrets"
 printf 'keepme' >"$sb/data/secrets/mqtt-internal.pass"
+printf 'keepme-too' >"$sb/data/secrets/mqtt-display.pass"
 run "$s"
 expect "exits 0" status_is 0
 expect "unchanged" [ "$(cat "$sb/data/secrets/mqtt-internal.pass")" = keepme ]
+expect "display secret unchanged" [ "$(cat "$sb/data/secrets/mqtt-display.pass")" = keepme-too ]
+
+begin "init-mqtt-secret: adds the display secret to an older /data"
+s=$(secret_init)
+mkdir -p "$sb/data/secrets"
+printf 'keepme' >"$sb/data/secrets/mqtt-internal.pass"
+run "$s"
+expect "exits 0" status_is 0
+expect "internal secret unchanged" [ "$(cat "$sb/data/secrets/mqtt-internal.pass")" = keepme ]
+expect "display secret created" [ "$(wc -c <"$sb/data/secrets/mqtt-display.pass" | tr -d ' ')" -eq 32 ]
 
 begin "init-mqtt-secret: replaces an empty secret"
 s=$(secret_init)
@@ -338,6 +353,64 @@ for svc in dmrgateway mmdvm-host ysfgateway; do
 	expect "$svc run script" has "$root/rootfs/etc/s6-overlay/s6-rc.d/$svc/run" \
 		'/usr/local/lib/ferrospot/run-when-configured "${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/'
 done
+
+# --- mmdvm-display run script --------------------------------------------
+
+display_run() {
+	stub sleep 'echo "sleep-stub $*"'
+	printf '#!/bin/sh\necho "rwc-stub $*"\n' >"$sb/lib/run-when-configured"
+	chmod +x "$sb/lib/run-when-configured"
+	mkdir -p "$sb/run/rendered"
+	sandbox "$root/rootfs/etc/s6-overlay/s6-rc.d/mmdvm-display/run"
+}
+
+begin "mmdvm-display run script: no display idles in run-when-configured"
+s=$(display_run)
+run env -u FSP_RENDERED_DIR -u FSP_I2C_DEVICE "$s"
+expect "exits 0" status_is 0
+expect "hands the INI to run-when-configured" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
+
+begin "mmdvm-display run script: an OLED without its device idles"
+s=$(display_run)
+printf '[General]\nDisplay=OLED\n' >"$sb/run/rendered/MMDVM-Display.ini"
+run env -u FSP_RENDERED_DIR FSP_I2C_DEVICE="$sb/no-such-i2c" "$s"
+expect "exits 0" status_is 0
+expect "says why" has "$out" "cannot use $sb/no-such-i2c, so the OLED stays dark"
+expect "sleeps instead of crash-looping" has "$out" "sleep-stub infinity"
+expect "does not start it" lacks "$out" "rwc-stub"
+
+begin "mmdvm-display run script: an OLED with its device starts"
+s=$(display_run)
+printf '[General]\nDisplay=OLED\n' >"$sb/run/rendered/MMDVM-Display.ini"
+: >"$sb/i2c"
+run env -u FSP_RENDERED_DIR FSP_I2C_DEVICE="$sb/i2c" "$s"
+expect "exits 0" status_is 0
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
+
+begin "mmdvm-display run script: a Nextion on the modem's header starts"
+s=$(display_run)
+printf '[General]\nDisplay=Nextion\n\n[MQTT]\nPort=1883\n\n[Nextion]\nPort=modem\nSpeed=9600\n' >"$sb/run/rendered/MMDVM-Display.ini"
+run env -u FSP_RENDERED_DIR -u FSP_I2C_DEVICE "$s"
+expect "exits 0" status_is 0
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
+expect "does not sleep" lacks "$out" "sleep-stub"
+
+begin "mmdvm-display run script: a Nextion without its serial device idles"
+s=$(display_run)
+printf '[General]\nDisplay=Nextion\n\n[MQTT]\nPort=1883\n\n[Nextion]\nPort=%s\n' "$sb/no-such-tty" >"$sb/run/rendered/MMDVM-Display.ini"
+run env -u FSP_RENDERED_DIR -u FSP_I2C_DEVICE "$s"
+expect "exits 0" status_is 0
+expect "says why" has "$out" "cannot use $sb/no-such-tty, so the Nextion stays dark"
+expect "sleeps instead of crash-looping" has "$out" "sleep-stub infinity"
+expect "does not start it" lacks "$out" "rwc-stub"
+
+begin "mmdvm-display run script: a Nextion with its serial device starts"
+s=$(display_run)
+: >"$sb/tty"
+printf '[General]\nDisplay=Nextion\n\n[MQTT]\nPort=1883\n\n[Nextion]\nPort=%s\n' "$sb/tty" >"$sb/run/rendered/MMDVM-Display.ini"
+run env -u FSP_RENDERED_DIR -u FSP_I2C_DEVICE "$s"
+expect "exits 0" status_is 0
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
 
 # --- wait-for-dns -------------------------------------------------------
 
@@ -473,6 +546,31 @@ expect "no plaintext file left" [ ! -e "$sb/run/mosquitto/internal.pw" ]
 expect "default ACL is read-only" has "$sb/run/mosquitto/acl" "pattern read #"
 expect "internal user appended" has "$sb/run/mosquitto/acl" "user fsp-internal"
 expect "files are private" mode_is "$sb/run/mosquitto/passwd" "-rw-------"
+expect "no display account without its secret" lacks "$sb/run/mosquitto/passwd" "fsp-display"
+
+begin "mosquitto: display account reads and publishes only its own topics"
+s=$(mosq)
+mkdir -p "$sb/data/secrets"
+printf 'display-secret' >"$sb/data/secrets/mqtt-display.pass"
+printf 'fsp-display:$7$evil\n' >"$sb/users"
+run env FSP_MQTT_PASSWORD_FILE="$sb/users" "$s"
+a="$sb/run/mosquitto/acl"
+expect "exits 0" status_is 0
+expect "display user hashed" has "$sb/run/mosquitto/passwd" 'fsp-display:$7$hashed'
+expect "drops the user's display entry" lacks "$sb/run/mosquitto/passwd" 'evil'
+expect "one display entry" count_is "$sb/run/mosquitto/passwd" '^fsp-display:' 1
+expect "no plaintext display secret" lacks "$sb/run/mosquitto/passwd" "display-secret"
+expect "display user in the ACL" has "$a" "user fsp-display"
+expect "reads MMDVM-Host's events" has "$a" "topic read mmdvm-host/json"
+expect "writes its own status" has "$a" "topic write mmdvm-display/json"
+expect "asks for info" has "$a" "topic write mmdvm-info/command"
+display_acl=$(sed -n '/^user fsp-display$/,/^user /p' "$a" | grep '^topic')
+expect "never readwrite" [ "$(printf '%s\n' "$display_acl" | grep -c readwrite)" -eq 0 ]
+expect "no wildcards" [ "$(printf '%s\n' "$display_acl" | grep -c -e '#' -e '+')" -eq 0 ]
+expect "one command topic, info's" [ "$(printf '%s\n' "$display_acl" | grep -c -e '/command$')" -eq 1 ]
+expect "writes the Nextion pass-through" has "$a" "topic write mmdvm-host/display-in"
+expect "reads the screen's replies" has "$a" "topic read mmdvm-host/display-out"
+expect "control topics: info's and the pass-through only" [ "$(printf '%s\n' "$display_acl" | grep -c -e '^topic write mmdvm-host/' -e '^topic write dmr-gateway/' -e '^topic write ysf-gateway/')" -eq 1 ]
 
 begin "mosquitto: reuses an existing secret"
 s=$(mosq)
@@ -594,9 +692,14 @@ sha1=0123456789abcdef0123456789abcdef01234567
 sha2=89abcdef0123456789ABCDEF0123456789abcdef
 
 refs() {
-	# git stub: `git submodule status` prints $GIT_STATUS.
-	stub git '[ "$1 $2" = "submodule status" ] || exit 9
-printf "%s" "$GIT_STATUS"'
+	# git stub: `git submodule status` prints $GIT_STATUS, `git rev-parse
+	# HEAD` $GIT_HEAD and `git rev-parse --abbrev-ref HEAD` $GIT_BRANCH.
+	stub git 'case "$*" in
+"submodule status") printf "%s" "$GIT_STATUS" ;;
+"rev-parse HEAD") printf "%s\\n" "${GIT_HEAD-0123456789abcdef0123456789abcdef01234567}" ;;
+"rev-parse --abbrev-ref HEAD") printf "%s\\n" "${GIT_BRANCH-main}" ;;
+*) exit 9 ;;
+esac'
 	echo "$root/scripts/upstream-refs.sh"
 }
 
@@ -607,19 +710,35 @@ status=$(
 	printf '+%s upstream/DMRGateway\n' "$sha2"
 	printf -- '-%s upstream/YSFClients\n' "$sha1"
 	printf 'U%s upstream/p25_gw\n' "$sha2"
+	printf ' %s upstream/MMDVM-Display (heads/master)\n' "$sha2"
 )
-run env GIT_STATUS="$status" "$s"
+# Outside CI: no GITHUB_REF_NAME, so the branch comes from git.
+run env -u GITHUB_REF_NAME GIT_STATUS="$status" "$s"
 expect "exits 0" status_is 0
 expect "MMDVMHOST" has "$out" "MMDVMHOST_REF=$sha1"
 expect "DMRGATEWAY ('+' prefix)" has "$out" "DMRGATEWAY_REF=$sha2"
 expect "YSFCLIENTS ('-' prefix)" has "$out" "YSFCLIENTS_REF=$sha1"
 expect "P25_GW ('U' prefix)" has "$out" "P25_GW_REF=$sha2"
-expect "four refs" count_is "$out" '_REF=' 4
+expect "MMDVM_DISPLAY ('-' becomes '_')" has "$out" "MMDVM_DISPLAY_REF=$sha2"
+expect "five refs" count_is "$out" '_REF=' 5
+expect "FerroSpot's commit" has "$out" "FERROSPOT_COMMIT=0123456789abcdef0123456789abcdef01234567"
+expect "the branch outside CI" has "$out" "FERROSPOT_REFNAME=main"
+expect "the build time" grep -Eq '^FERROSPOT_BUILD_DATE=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$' "$out"
 first=$(head -n 1 "$out")
 delim=${first#build_args<<}
 expect "heredoc header" [ "$first" != "$delim" ]
 expect "random delimiter" [ "${#delim}" -gt 20 ]
 expect "closing delimiter" [ "$(tail -n 1 "$out")" = "$delim" ]
+
+begin "upstream-refs: FerroSpot's ref name and commit"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" GITHUB_REF_NAME=v0.2.0 "$s"
+expect "CI's ref name wins" has "$out" "FERROSPOT_REFNAME=v0.2.0"
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" GITHUB_REF_NAME='a b$(id)' "$s"
+expect "a strange ref name is unknown" has "$out" "FERROSPOT_REFNAME=unknown"
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" GIT_HEAD=deadbeef "$s"
+expect "exits 1 on a bad HEAD" status_is 1
+expect "says why" has "$out" "invalid HEAD commit 'deadbeef'"
 
 begin "upstream-refs: no submodules"
 s=$(refs)
@@ -635,9 +754,9 @@ expect "says why" has "$out" "invalid submodule SHA 'deadbeef'"
 
 begin "upstream-refs: name that is not a valid variable"
 s=$(refs)
-run env GIT_STATUS=" $sha1 upstream/bad-name" "$s"
+run env GIT_STATUS=" $sha1 upstream/bad.name" "$s"
 expect "exits 1" status_is 1
-expect "says why" has "$out" "invalid submodule name 'BAD-NAME'"
+expect "says why" has "$out" "invalid submodule name 'BAD.NAME'"
 run env GIT_STATUS=" $sha1 upstream/x\$(id)" "$s"
 expect "rejects shell syntax" status_is 1
 
@@ -651,11 +770,13 @@ fi
 # --- scripts/screenshots.sh ---------------------------------------------
 # Stub `docker` and `podman` log one line per call to $sb/bin/engine.log:
 # "<engine> [arg]..." (newlines in an argument turned into spaces). The
-# Playwright run (`run --rm`) fails with status 3 when STUB_FAIL_CAPTURE is set.
+# Playwright run (`run --rm`) fails with status 3 when STUB_FAIL_CAPTURE is set;
+# `logs` prints a setup code line, as FerroSpot does on first start (#10).
 
 shots() {
-	mkdir -p "$sb/repo/scripts" "$sb/repo/examples" "$sb/tmp"
+	mkdir -p "$sb/repo/scripts/lib" "$sb/repo/examples" "$sb/tmp"
 	cp -- "$root/scripts/screenshots.sh" "$sb/repo/scripts/"
+	cp -- "$root/scripts/lib/fsp-auth.sh" "$sb/repo/scripts/lib/"
 	cp -- "$root/examples/simulator.toml" "$sb/repo/examples/"
 	for e in docker podman; do
 		stub "$e" 'log="$(dirname "$0")/engine.log"
@@ -663,6 +784,7 @@ printf "%s" "$(basename "$0")" >>"$log"
 for a in "$@"; do printf " [%s]" "$(printf "%s" "$a" | tr "\n" " ")" >>"$log"; done
 echo >>"$log"
 case "$1 $2" in "run --rm") [ -z "${STUB_FAIL_CAPTURE:-}" ] || exit 3 ;; esac
+[ "$1" != logs ] || echo "WARN ferrospot::auth::code: Setup code: 7Q4K-M2XD (valid 30 minutes)"
 exit 0'
 	done
 	echo "$sb/repo/scripts/screenshots.sh"
@@ -737,12 +859,13 @@ expect "Playwright: calling user, no capabilities" matches "$capture" \
 	"*\\[--user\\] \\[$(id -u):$(id -g)\\]*\\[--cap-drop=ALL\\]*\\[--security-opt=no-new-privileges:true\\]*"
 expect "Playwright image pinned by digest" has "$sb/bin/engine.log" \
 	'[mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9]'
-expect "port and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[dashboard\] \[/\] \[activity\] \[/activity\]'
+expect "port, setup code and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[7Q4K-M2XD\] \[dashboard\] \[/\] \[activity\] \[/activity\] \[about\] \[/about\]'
+expect "reads the setup code from FerroSpot's log" has "$sb/bin/engine.log" "docker [logs] [$name]"
 expect "Playwright CLI version, hash and viewports unchanged" matches "$capture" \
 	'*playwright-core-1.66.0.tgz*56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c*--viewport-size=1280,800*--device="Pixel 7"*'
 expect "API and simulator waits run inside Playwright" matches "$capture" '*/api/v1/health*/api/v1/status*'
 expect "removes its container" has "$sb/bin/engine.log" "docker [rm] [-f] [$name]"
-expect "exactly three engine calls (start, capture, remove)" count_is "$sb/bin/engine.log" '' 3
+expect "exactly four engine calls (start, logs, capture, remove)" count_is "$sb/bin/engine.log" '' 4
 expect "removes the temp config" tmp_empty
 expect "writes CAPTURED.md" has "$sb/repo/img/screenshots/CAPTURED.md" "from image \`ferrospot:test\`"
 
@@ -771,7 +894,7 @@ expect "FerroSpot not on the host network" lacks_any "$(log_line '[run] [-d]')" 
 # choice is tested the same on hosts with Docker or Podman installed.
 shots_path() {
 	mkdir -p "$sb/path"
-	for t in sh env cat cp chmod date dirname basename git id mkdir mktemp rm tr; do
+	for t in sh env cat cp chmod date dirname basename git id mkdir mktemp rm tr sed tail od sleep; do
 		p=$(command -v "$t" 2>/dev/null) || continue
 		case $p in /*) ln -sf "$p" "$sb/path/$t" ;; esac
 	done

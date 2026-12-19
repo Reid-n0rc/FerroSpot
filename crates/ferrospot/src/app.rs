@@ -16,6 +16,7 @@ use serde_json::json;
 use tokio::sync::{Semaphore, watch};
 
 use crate::apply::{self, ApplyError, Paths, Services};
+use crate::auth::Auth;
 use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
@@ -58,6 +59,8 @@ pub struct State {
     pub feed: Arc<Feed>,
     /// Where the feed connects; updated after each apply.
     pub broker: watch::Sender<Option<BrokerTarget>>,
+    /// Where the DMR ID database comes from; updated after each apply.
+    pub dmr_ids: watch::Sender<Option<crate::dmrid::Source>>,
     /// Signals long-lived SSE streams to terminate on graceful shutdown.
     pub shutdown: watch::Receiver<bool>,
     /// Keeps the default shutdown channel open when constructed via [`State::new`].
@@ -65,16 +68,25 @@ pub struct State {
     shutdown_guard: Option<watch::Sender<bool>>,
     /// Bounds concurrent SSE subscribers.
     pub sse_permits: Arc<Semaphore>,
+    /// Accounts, sessions and the setup code (#10).
+    pub auth: Arc<Auth>,
     /// Interval of the status stream's `heartbeat` events
     /// ([`HEARTBEAT_INTERVAL`]; shorter in tests).
     pub heartbeat: std::time::Duration,
+    /// How often the typed stream checks the services and the config file
+    /// ([`crate::stream::CHECK_INTERVAL`]; shorter in tests).
+    pub stream_check: std::time::Duration,
+    /// `[web.tls]` of the applied config, for the HTTPS manager (#100).
+    pub https: watch::Sender<Option<ferrospot_config::model::Https>>,
+    /// Build facts and the update check for the About page (#259).
+    pub about: Arc<crate::about::Checker>,
 }
 
 impl State {
     #[cfg(test)]
     pub fn new(paths: Paths, services: Arc<dyn Services>) -> Self {
         let (tx, rx) = watch::channel(false);
-        let mut state = Self::with_shutdown(paths, services, rx);
+        let mut state = Self::with_shutdown(paths, services, rx, Auth::for_tests());
         state.shutdown_guard = Some(tx);
         state
     }
@@ -83,11 +95,15 @@ impl State {
         paths: Paths,
         services: Arc<dyn Services>,
         shutdown: watch::Receiver<bool>,
+        auth: Arc<Auth>,
     ) -> Self {
         let broker = watch::Sender::new(apply::broker_target(&paths));
+        let dmr_ids = watch::Sender::new(apply::dmr_id_source(&paths));
+        let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
+        let paths_config = paths.config.clone();
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -95,16 +111,40 @@ impl State {
             apply_lock: tokio::sync::Mutex::new(()),
             feed,
             broker,
+            dmr_ids,
             shutdown,
             #[cfg(test)]
             shutdown_guard: None,
             sse_permits: Arc::new(Semaphore::new(MAX_SSE_SUBSCRIBERS)),
+            auth,
             heartbeat: HEARTBEAT_INTERVAL,
+            stream_check: crate::stream::CHECK_INTERVAL,
+            https,
+            about: Arc::new(crate::about::Checker::new(
+                crate::about::Build::from_env(),
+                paths_config,
+            )),
         }
     }
 }
 
+/// Store `new` in `slot`; whether it differed.
+fn replace_if_changed<T: PartialEq>(slot: &mut T, new: T) -> bool {
+    let changed = *slot != new;
+    *slot = new;
+    changed
+}
+
+/// [`router_with`] without extra routes (tests; `main` adds the HTTPS API).
+#[cfg(test)]
 pub fn router(state: State) -> Router {
+    router_with(state, Router::new())
+}
+
+/// The app router plus `extra` routes (the HTTPS status, #100), all behind
+/// the same sign-in, origin guard and security headers.
+pub fn router_with(state: State, extra: Router) -> Router {
+    let state = Arc::new(state);
     let config_write_routes = Router::new()
         .route("/api/v1/config", get(config_get).put(config_put))
         .route("/api/v1/config/validate", post(config_validate))
@@ -115,15 +155,23 @@ pub fn router(state: State) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
         .merge(config_write_routes)
+        .merge(crate::auth::http::routes())
         .route("/api/v1/config/schema", get(config_schema))
         .route("/api/v1/status", get(status))
         .route("/api/v1/status/stream", get(status_stream))
+        .route(crate::stream::PATH, get(crate::stream::handler))
         .route("/api/v1/config/status", get(config_status))
         .route("/api/v1/services", get(crate::supervise::get))
+        .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
+        .with_state(Arc::clone(&state))
+        .merge(extra)
+        .layer(middleware::from_fn_with_state(
+            state,
+            crate::auth::http::require_login,
+        ))
         .layer(middleware::from_fn(api_origin_guard))
         .layer(middleware::from_fn(security_headers))
-        .with_state(Arc::new(state))
 }
 
 #[derive(Clone, Copy)]
@@ -135,7 +183,7 @@ enum CachePolicy {
 
 async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
-    let cache = if path == "/api/v1/status/stream" {
+    let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
@@ -396,6 +444,19 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
             .map(|report| (report, apply::station_config(&st.paths)))
     })
     .await;
+    let response = config_put_response(&state, result);
+    if !response.status().is_success() {
+        crate::stream::apply_failed(&state, response.status());
+    }
+    response
+}
+
+type ApplyResult = Result<
+    Result<(apply::Report, Option<crate::feed::StationConfig>), ApplyError>,
+    tokio::task::JoinError,
+>;
+
+fn config_put_response(state: &Arc<State>, result: ApplyResult) -> Response {
     match result {
         Ok(Ok((report, station))) => {
             tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
@@ -406,6 +467,13 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
                 changed
             });
             state.feed.set_config(station.as_ref());
+            state
+                .dmr_ids
+                .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
+            state.https.send_if_modified(|h| {
+                replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
+            });
+            crate::stream::applied(state, &report);
             for e in &report.restart_errors {
                 tracing::warn!(error = %e, "restart failed");
             }
@@ -464,7 +532,7 @@ async fn status(AxState(state): AxState<Arc<State>>) -> Json<crate::feed::Snapsh
 
 /// The `heartbeat` event's data: the interval, so the page knows when one
 /// is late, the server's clock (for the clock skew) and its version.
-fn heartbeat_data(interval: std::time::Duration) -> String {
+pub(crate) fn heartbeat_data(interval: std::time::Duration) -> String {
     let server_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
@@ -486,7 +554,7 @@ enum StreamEvent {
 /// (coalesced: a burst of MQTT messages sends the latest state once), and a
 /// `heartbeat` event every [`State::heartbeat`] (#187). The heartbeat replaces axum's keep-alive
 /// comment: it keeps proxies from closing an idle stream too.
-async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
+async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) -> Response {
     use axum::response::sse::{Event, Sse};
     use tokio::sync::broadcast::error::RecvError;
     use tokio::time::MissedTickBehavior;
@@ -515,9 +583,13 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
     // one interval later.
     let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
     beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    // The stream ends when its session does (logout or expiry), checked at
+    // every event, so at least once per heartbeat.
+    let session = crate::auth::http::session_id(&headers).map(str::to_owned);
+    let auth = Arc::clone(&state.auth);
     let stream = futures_util::stream::unfold(
-        (rx, feed, shutdown, permit, beat, true),
-        move |(mut rx, feed, mut shutdown, permit, mut beat, first)| async move {
+        (rx, feed, shutdown, permit, beat, true, (session, auth)),
+        move |(mut rx, feed, mut shutdown, permit, mut beat, first, ended)| async move {
             let next = if first {
                 StreamEvent::Status
             } else {
@@ -547,6 +619,13 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
                     _ = beat.tick() => StreamEvent::Heartbeat,
                 }
             };
+            let (session, auth) = &ended;
+            if session
+                .as_deref()
+                .is_some_and(|id| !auth.sessions.is_live(id))
+            {
+                return None;
+            }
             let event = match next {
                 StreamEvent::Status => {
                     let data = serde_json::to_string(&feed.snapshot()).unwrap_or_default();
@@ -558,7 +637,7 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
             };
             Some((
                 Ok::<Event, std::convert::Infallible>(event),
-                (rx, feed, shutdown, permit, beat, false),
+                (rx, feed, shutdown, permit, beat, false, ended),
             ))
         },
     );
@@ -567,7 +646,7 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
 
 /// Whether the on-disk config exists and is valid. Never echoes its contents:
 /// `errors` says where each mistake is and how to fix it, without excerpts.
-async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::Value> {
+pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::Value> {
     let result = match tokio::fs::read_to_string(&state.config_path).await {
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
@@ -857,6 +936,7 @@ mod tests {
             t.paths.clone(),
             Arc::new(Recorder::default()),
             rx,
+            crate::auth::Auth::for_tests(),
         ));
         let res = app
             .clone()
@@ -967,6 +1047,7 @@ mod tests {
                 { "name": "mmdvm-host", "state": "unknown" },
                 { "name": "dmrgateway", "state": "unknown" },
                 { "name": "ysfgateway", "state": "unknown" },
+                { "name": "mmdvm-display", "state": "unknown" },
             ]})
         );
 
@@ -1440,7 +1521,7 @@ mod tests {
 mod coverage_tests;
 
 #[cfg(test)]
-mod security_tests;
+pub(crate) mod security_tests;
 
 #[cfg(test)]
 mod secret_tests;

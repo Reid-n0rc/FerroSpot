@@ -60,6 +60,8 @@ const ICONS = {
   monitor: [rr(2, 3, 20, 14, 2), 'M8 21h8M12 17v4'],
   // panel-left
   panel: [rr(3, 3, 18, 18, 2), 'M9 3v18'],
+  // Display settings (#178): apart from Settings' gear.
+  sliders: ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M2 14h4', 'M10 8h4', 'M18 16h4'],
   // grip-vertical
   grip: [c(9, 5, 1), c(9, 12, 1), c(9, 19, 1), c(15, 5, 1), c(15, 12, 1), c(15, 19, 1)],
   // chevron-up / chevron-down / chevron-right / chevron-left
@@ -110,6 +112,16 @@ const ICONS = {
   action: ['M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z'],
   // user (callsign)
   user: ['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2', c(12, 7, 4)],
+  // lock (sign in)
+  lock: [rr(3, 11, 18, 11, 2), 'M7 11V7a5 5 0 0 1 10 0v4'],
+  // info (about)
+  info: [c(12, 12, 10), 'M12 16v-4', 'M12 8h.01'],
+  // copy
+  copy: [rr(8, 8, 14, 14, 2), 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'],
+  // external-link
+  external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
+  // log-out (sign out)
+  logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
 } satisfies Record<string, string[]>
 
 export type IconName = keyof typeof ICONS

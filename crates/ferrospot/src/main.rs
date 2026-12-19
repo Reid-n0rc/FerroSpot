@@ -9,19 +9,25 @@ use clap::Parser;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
+mod about;
 mod app;
 mod apply;
+mod auth;
+mod dmrid;
 mod feed;
 mod host;
+mod info;
+mod stream;
 mod supervise;
+mod tls;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Args {
-    /// Address to listen on. There is no authentication yet (#10), so any
-    /// address other than loopback is refused unless
-    /// `--allow-unauthenticated-network` is set.
+    /// Address to listen on. Every API route except the health check needs a
+    /// login (#10). Until an admin account exists, an address other than
+    /// loopback is refused unless `--allow-unauthenticated-network` is set.
     #[arg(long, env = "FSP_LISTEN", default_value = "127.0.0.1:8080")]
     listen: SocketAddr,
 
@@ -60,8 +66,9 @@ struct Args {
     #[arg(long, env = "FSP_ALLOWED_HOSTS", default_value = "")]
     allowed_hosts: String,
 
-    /// Listen beyond loopback even though there is no authentication yet. Only
-    /// for deployments behind a proxy that does its own authentication.
+    /// Listen beyond loopback before an admin account exists, for first-run
+    /// setup over the network (with the setup code from the log). Login is
+    /// always required; once an admin exists this isn't needed (decision 41).
     // The default bool parser rejects `1`, the documented value.
     #[arg(
         long,
@@ -73,6 +80,19 @@ struct Args {
     /// this before it starts the services, so each finds its file in place.
     #[arg(long)]
     render_only: bool,
+
+    /// Account file: user names and Argon2id password hashes (#10).
+    #[arg(
+        long,
+        env = "FSP_ACCOUNTS",
+        default_value = "/data/secrets/accounts.json"
+    )]
+    accounts: PathBuf,
+
+    /// Look DMR IDs or callsigns up in the DMR ID database on disk, print
+    /// each with the time it took, then exit; `bench` times 10,000 lookups.
+    #[arg(long, value_name = "ID_OR_CALLSIGN", num_args = 1..)]
+    lookup_dmr_id: Vec<String>,
 }
 
 /// Exit code for a refused `FSP_LISTEN` (`EX_CONFIG` from sysexits.h). The s6
@@ -82,33 +102,55 @@ struct Args {
 /// the log.
 const EX_CONFIG: i32 = 78;
 
-/// Refuse to expose the API to a network while it has no authentication
-/// (decision 16): it returns stored passwords and can change the config.
-fn check_listen(listen: SocketAddr, allow_network: bool) -> anyhow::Result<()> {
+/// Which address the server may listen on (#81, decision 41). Every API route
+/// except the health check needs a login, so once an admin account exists any
+/// address is fine. Before that, beyond loopback the first visitor gets the
+/// first-run setup page: that needs the explicit opt-in, as before #10.
+fn check_listen(listen: SocketAddr, allow_network: bool, has_admin: bool) -> anyhow::Result<()> {
     if listen.ip().is_loopback() {
+        return Ok(());
+    }
+    if has_admin {
+        if allow_network {
+            tracing::info!("{OVERRIDE_UNNEEDED}");
+        }
         return Ok(());
     }
     anyhow::ensure!(
         allow_network,
-        "refusing to listen on {listen}: the API has no authentication yet (#10), so anyone who \
-         can reach this address could read the stored passwords and change the config. Set \
-         FSP_LISTEN to a loopback address such as 127.0.0.1:8080. Only behind a proxy that does \
-         its own authentication, set FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 (or \
-         --allow-unauthenticated-network)."
+        "refusing to listen on {listen}: no admin account exists yet, and beyond loopback the \
+         first-run setup page would be open to the network. Create the admin first with \
+         FSP_LISTEN on loopback (such as 127.0.0.1:8080), or set \
+         FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 (or --allow-unauthenticated-network) to do the \
+         first-run setup over the network. It needs the setup code from this log. Once an admin \
+         exists, any address works without the override."
     );
     tracing::warn!(%listen, "{OVERRIDE_WARNING}");
     Ok(())
 }
 
-/// Logged when the override lets the server listen beyond loopback.
-const OVERRIDE_WARNING: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set: the API is open to \
-    anyone who can reach this address without going through your authenticating proxy";
+/// Logged when the override lets the server listen beyond loopback before an
+/// admin exists.
+const OVERRIDE_WARNING: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set and no admin account \
+    exists yet: anyone who can reach this address sees the first-run setup page, which asks \
+    for the setup code from this log";
+
+/// Logged when the override is set but no longer needed.
+const OVERRIDE_UNNEEDED: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can \
+    be removed: an admin account exists, and every API route needs a login";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        use tracing_subscriber::util::SubscriberInitExt as _;
+        tracing_subscriber::fmt()
+            .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+            .finish()
+            // The typed stream's `log` topic (#146).
+            .with(stream::log::LogLayer)
+            .init();
+    }
 
     let args = Args::parse();
     let paths = apply::Paths {
@@ -125,14 +167,25 @@ async fn main() -> anyhow::Result<()> {
     if args.render_only {
         return render_only(&paths);
     }
+    if !args.lookup_dmr_id.is_empty() {
+        return dmrid::lookup_cli(
+            &paths.hostfiles_dir,
+            &args.lookup_dmr_id,
+            &mut std::io::stdout(),
+        );
+    }
     // Before the server renders anything or binds.
-    if let Err(e) = check_listen(args.listen, args.allow_unauthenticated_network) {
+    let accounts = auth::LocalAccounts::open(&args.accounts, auth::PasswordParams::DEFAULT)
+        .context("opening the account file (FSP_ACCOUNTS)")?;
+    let has_admin = auth::IdentitySource::has_admin(&accounts);
+    if let Err(e) = check_listen(args.listen, args.allow_unauthenticated_network, has_admin) {
         tracing::error!("{e:#}");
         std::process::exit(EX_CONFIG);
     }
     let s6 = apply::S6::new(args.service_dir);
     let startup_services = s6.clone().with_timeout(apply::S6_SVC_STARTUP_TIMEOUT);
     let services: Arc<dyn apply::Services> = Arc::new(s6);
+    let hostfiles_dir = paths.hostfiles_dir.clone();
 
     // Render from the config on disk, so a hand-edited file (or a fresh
     // container on existing /config) takes effect without an API call.
@@ -156,6 +209,8 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
+    let auth = Arc::new(auth::Auth::new(Box::new(accounts)));
+
     let listener = tokio::net::TcpListener::bind(args.listen)
         .await
         .with_context(|| format!("binding {}", args.listen))?;
@@ -170,6 +225,8 @@ async fn main() -> anyhow::Result<()> {
     // and kills the process instead of shutting it down cleanly.
     let signals = ShutdownSignals::install().context("installing the SIGINT/SIGTERM handlers")?;
     tracing::info!(listen = %listen, config = %args.config.display(), "ferrospot starting");
+    // First run: print the setup code once the server is about to answer.
+    auth.ensure_setup_code();
 
     let allow = Arc::new(host::Allowlist::new(listen, &args.allowed_hosts));
     if allow.allows_any() {
@@ -181,13 +238,39 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
-    let state = app::State::with_shutdown(paths, services, shutdown_rx);
+    let updater_services = Arc::clone(&services);
+    let state = app::State::with_shutdown(paths, services, shutdown_rx, auth);
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
-    let router = app::router(state).layer(axum::middleware::from_fn_with_state(allow, host::check));
-    axum::serve(listener, router)
-        .with_graceful_shutdown(signals.wait(shutdown_tx))
-        .await
-        .context("server error")
+    tokio::spawn(info::run(
+        state.broker.subscribe(),
+        info::Sources::new(state.paths.rendered_dir.clone()),
+    ));
+    // The DMR ID database (#184): load the copy on disk, then keep it current.
+    let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services);
+    tokio::spawn(updater.run(state.dmr_ids.subscribe()));
+    // The update check's daily schedule (#259): idle unless `[updates] check_daily`.
+    tokio::spawn(Arc::clone(&state.about).run_daily(std::time::Duration::from_secs(3600)));
+
+    // coverage: ignore-start process wiring, run by scripts/smoke-test.sh (docs/methodology.md)
+    // Optional HTTPS listener (#100, decision 24); all of its logic is in
+    // tls/. It binds FSP_LISTEN's IP, so check_listen above covers it.
+    let https_settings = state.https.subscribe();
+    let https = tls::Https::new(tls::Options::new(listen), Arc::clone(&allow));
+    let router = app::router_with(state, https.router())
+        .layer(axum::middleware::from_fn_with_state(allow, host::check));
+    let router = https.start(https_settings, router);
+
+    // The peer address feeds the login rate limits.
+    let served = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(signals.wait(shutdown_tx))
+    .await
+    .context("server error");
+    https.shutdown().await;
+    served
+    // coverage: ignore-end
 }
 
 /// `--render-only`: clean up after older versions, then render. Nothing has
@@ -247,14 +330,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_loopback_is_allowed_without_the_override() {
+    fn beyond_loopback_needs_an_admin_or_the_override() {
         for a in [
             "127.0.0.1:8080",
             "127.9.9.9:8080",
             "[::1]:8080",
             "127.0.0.1:0",
         ] {
-            assert!(check_listen(a.parse().unwrap(), false).is_ok(), "{a}");
+            assert!(
+                check_listen(a.parse().unwrap(), false, false).is_ok(),
+                "{a}"
+            );
         }
         for a in [
             "0.0.0.0:8080",
@@ -268,8 +354,11 @@ mod tests {
             "[::ffff:192.168.1.50]:8080",
         ] {
             let listen = a.parse().unwrap();
-            assert!(check_listen(listen, false).is_err(), "{a}");
-            assert!(check_listen(listen, true).is_ok(), "{a}");
+            assert!(check_listen(listen, false, false).is_err(), "{a}");
+            assert!(check_listen(listen, true, false).is_ok(), "{a}");
+            // Once an admin exists, login protects every address (#81).
+            assert!(check_listen(listen, false, true).is_ok(), "{a}");
+            assert!(check_listen(listen, true, true).is_ok(), "{a}");
         }
     }
 }

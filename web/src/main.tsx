@@ -5,6 +5,7 @@ import './shell.css'
 import './index.css'
 import './tiles/tiles.css'
 import App from './App.tsx'
+import AuthGate from './auth/AuthGate.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 
 async function start() {
@@ -18,7 +19,10 @@ async function start() {
     <StrictMode>
       {/* Last resort if the shell itself fails; pages have their own (App.tsx). */}
       <ErrorBoundary>
-        <App />
+        {/* Signed in first (#10): the app, its feed and its requests start after. */}
+        <AuthGate>
+          <App />
+        </AuthGate>
       </ErrorBoundary>
     </StrictMode>,
   )

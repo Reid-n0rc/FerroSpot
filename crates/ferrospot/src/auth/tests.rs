@@ -1,0 +1,795 @@
+//! The login endpoints end to end through the router, and the [`Auth`]
+//! bookkeeping around the setup code.
+
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::Instant;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::http::{HeaderMap, HeaderValue, Request, StatusCode, header};
+use http_body_util::BodyExt as _;
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+
+use super::http::{Client, csrf_ok, is_https, session_id};
+use super::*;
+use crate::app::{State, router};
+use crate::apply::tests::{Recorder, TempLayout};
+
+const PW: &str = "correct horse battery";
+
+fn auth() -> Arc<Auth> {
+    Arc::new(Auth::new(Box::new(LocalAccounts::in_memory(
+        PasswordParams::TEST,
+    ))))
+}
+
+fn app_with(t: &TempLayout, auth: &Arc<Auth>) -> Router {
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    router(State::with_shutdown(
+        t.paths.clone(),
+        Arc::new(Recorder::default()),
+        rx,
+        Arc::clone(auth),
+    ))
+}
+
+struct Reply {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Value,
+}
+
+async fn send(app: &Router, req: Request<Body>) -> Reply {
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let headers = res.headers().clone();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    Reply {
+        status,
+        headers,
+        body: serde_json::from_slice(&bytes).unwrap_or_default(),
+    }
+}
+
+fn json_req(path: &str, body: &Value) -> Request<Body> {
+    Request::post(path)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+fn from(addr: &str, mut req: Request<Body>) -> Request<Body> {
+    let addr: SocketAddr = addr.parse().unwrap();
+    req.extensions_mut().insert(ConnectInfo(addr));
+    req
+}
+
+fn with_cookie(mut req: Request<Body>, cookie: &str) -> Request<Body> {
+    req.headers_mut()
+        .insert(header::COOKIE, HeaderValue::from_str(cookie).unwrap());
+    req
+}
+
+/// `fsp_session=<id>` from a `Set-Cookie` header.
+fn cookie_of(r: &Reply) -> String {
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+    set.split(';').next().unwrap().to_owned()
+}
+
+fn session_get(cookie: Option<&str>) -> Request<Body> {
+    let req = Request::get("/api/v1/auth/session")
+        .body(Body::empty())
+        .unwrap();
+    match cookie {
+        Some(c) => with_cookie(req, c),
+        None => req,
+    }
+}
+
+async fn create_admin(app: &Router, auth: &Auth) -> Reply {
+    let code = auth.current_setup_code().expect("a setup code");
+    send(
+        app,
+        json_req(
+            "/api/v1/auth/setup",
+            &json!({ "setup_code": code, "username": "admin", "password": PW }),
+        ),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn first_run_setup_creates_the_admin_and_signs_in() {
+    let t = TempLayout::new("auth-setup");
+    let auth = auth();
+    let app = app_with(&t, &auth);
+
+    // No admin: the session endpoint says so and a code exists.
+    let r = send(&app, session_get(None)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(
+        r.body,
+        json!({ "authenticated": false, "setup_required": true })
+    );
+    let code = auth.current_setup_code().unwrap();
+
+    // Login before setup points at setup.
+    let r = send(
+        &app,
+        json_req(
+            "/api/v1/auth/login",
+            &json!({ "username": "admin", "password": PW }),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["setup_required"], true);
+
+    // A weak password is refused before the code is tried.
+    let r = send(
+        &app,
+        json_req(
+            "/api/v1/auth/setup",
+            &json!({ "setup_code": "AAAA-AAAA", "username": "admin", "password": "short" }),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(r.body["error"].as_str().unwrap().contains("12 characters"));
+    assert_eq!(auth.current_setup_code().unwrap(), code, "not a wrong try");
+
+    // A wrong code.
+    let r = send(
+        &app,
+        json_req(
+            "/api/v1/auth/setup",
+            &json!({ "setup_code": "AAAA-AAAA", "username": "admin", "password": PW }),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(r.body["error"].as_str().unwrap().contains("container log"));
+
+    // Malformed bodies.
+    for body in [json!({ "setup_code": code }), json!({ "x": 1 })] {
+        let r = send(&app, json_req("/api/v1/auth/setup", &body)).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert!(r.body["error"].is_string());
+    }
+    let r = send(
+        &app,
+        Request::post("/api/v1/auth/setup")
+            .body(Body::from("{}"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+
+    // The right code (typed in lowercase).
+    let r = send(
+        &app,
+        json_req(
+            "/api/v1/auth/setup",
+            &json!({ "setup_code": code.to_lowercase(), "username": "admin", "password": PW }),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(r.body["authenticated"], true);
+    assert_eq!(
+        r.body["user"],
+        json!({ "username": "admin", "role": "admin" })
+    );
+    let csrf = r.body["csrf_token"].as_str().unwrap().to_owned();
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap().to_owned();
+    assert!(set.starts_with("fsp_session="), "{set}");
+    for attr in ["Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=2592000"] {
+        assert!(set.contains(attr), "{set}");
+    }
+    assert!(!set.contains("Secure"), "plain HTTP: {set}");
+    assert!(!auth.setup_required());
+    assert!(auth.current_setup_code().is_none(), "the code is used up");
+
+    // The cookie is a session.
+    let cookie = cookie_of(&r);
+    let r = send(&app, session_get(Some(&cookie))).await;
+    assert_eq!(r.body["authenticated"], true);
+    assert_eq!(r.body["csrf_token"], csrf);
+
+    // Setup can't run twice.
+    let r = send(
+        &app,
+        json_req(
+            "/api/v1/auth/setup",
+            &json!({ "setup_code": code, "username": "other", "password": PW }),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // Signed out, the session endpoint no longer asks for setup.
+    let r = send(&app, session_get(None)).await;
+    assert_eq!(
+        r.body,
+        json!({ "authenticated": false, "setup_required": false })
+    );
+}
+
+#[tokio::test]
+async fn login_logout_and_csrf() {
+    let t = TempLayout::new("auth-login");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let app = app_with(&t, &auth);
+    let setup_cookie = cookie_of(&create_admin(&app, &auth).await);
+
+    let r = send(
+        &app,
+        json_req(
+            "/api/v1/auth/login",
+            &json!({ "username": "admin", "password": "wrong password!" }),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(r.body["error"], "Wrong user name or password.");
+    assert!(r.headers.get(header::SET_COOKIE).is_none());
+
+    // Overlong input is refused without hashing.
+    let r = send(
+        &app,
+        json_req(
+            "/api/v1/auth/login",
+            &json!({ "username": "admin", "password": "x".repeat(300) }),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+
+    let r = send(
+        &app,
+        json_req("/api/v1/auth/login", &json!({ "username": "admin" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let r = send(
+        &app,
+        json_req(
+            "/api/v1/auth/login",
+            &json!({ "username": "Admin", "password": PW }),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let cookie = cookie_of(&r);
+    assert_ne!(cookie, setup_cookie, "a new session ID at every login");
+    let csrf = r.body["csrf_token"].as_str().unwrap().to_owned();
+
+    // Logout needs the CSRF token.
+    let r = send(
+        &app,
+        with_cookie(
+            Request::post("/api/v1/auth/logout")
+                .body(Body::empty())
+                .unwrap(),
+            &cookie,
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        send(&app, session_get(Some(&cookie))).await.body["authenticated"],
+        true
+    );
+
+    let r = send(
+        &app,
+        with_cookie(
+            Request::post("/api/v1/auth/logout")
+                .header("x-csrf-token", &csrf)
+                .header("x-forwarded-proto", "https")
+                .body(Body::empty())
+                .unwrap(),
+            &cookie,
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+    assert!(
+        set.starts_with("fsp_session=;") && set.contains("Max-Age=0"),
+        "{set}"
+    );
+    assert!(set.ends_with("; Secure"), "{set}");
+    assert_eq!(
+        send(&app, session_get(Some(&cookie))).await.body["authenticated"],
+        false,
+        "the server ended the session"
+    );
+    // The other session (from setup) is still alive.
+    assert_eq!(
+        send(&app, session_get(Some(&setup_cookie))).await.body["authenticated"],
+        true
+    );
+
+    // Logout without a session just clears the cookie.
+    let r = send(
+        &app,
+        Request::post("/api/v1/auth/logout")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn https_sessions_get_secure_cookies() {
+    let t = TempLayout::new("auth-https");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let app = app_with(&t, &auth);
+    let code = auth.current_setup_code().unwrap();
+    let mut req = json_req(
+        "/api/v1/auth/setup",
+        &json!({ "setup_code": code, "username": "admin", "password": PW }),
+    );
+    req.headers_mut().insert(
+        "forwarded",
+        HeaderValue::from_static("for=10.0.0.1;proto=https;host=hotspot.lan"),
+    );
+    let r = send(&app, req).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+    assert!(set.ends_with("; Secure"), "{set}");
+}
+
+/// FerroSpot's own HTTPS listener marks its requests with `ViaTls`; that
+/// alone makes the cookie `Secure`. Without it (plain HTTP), it isn't.
+#[tokio::test]
+async fn own_tls_sessions_get_secure_cookies() {
+    for (tag, tls) in [("auth-viatls", true), ("auth-plain", false)] {
+        let t = TempLayout::new(tag);
+        let auth = auth();
+        auth.ensure_setup_code();
+        let app = app_with(&t, &auth);
+        let code = auth.current_setup_code().unwrap();
+        let mut req = json_req(
+            "/api/v1/auth/setup",
+            &json!({ "setup_code": code, "username": "admin", "password": PW }),
+        );
+        if tls {
+            req.extensions_mut().insert(crate::host::ViaTls);
+        }
+        let r = send(&app, req).await;
+        assert_eq!(r.status, StatusCode::CREATED);
+        let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+        assert_eq!(set.ends_with("; Secure"), tls, "{set}");
+    }
+}
+
+#[tokio::test]
+async fn failed_logins_are_rate_limited_per_address_and_account() {
+    let t = TempLayout::new("auth-limit");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let app = app_with(&t, &auth);
+    assert_eq!(create_admin(&app, &auth).await.status, StatusCode::CREATED);
+
+    let wrong = json!({ "username": "admin", "password": "wrong password!" });
+    for _ in 0..MAX_FAILS_PER_ADDRESS {
+        let r = send(
+            &app,
+            from("192.0.2.1:5000", json_req("/api/v1/auth/login", &wrong)),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+    let right = json!({ "username": "admin", "password": PW });
+    let r = send(
+        &app,
+        from("192.0.2.1:5001", json_req("/api/v1/auth/login", &right)),
+    )
+    .await;
+    assert_eq!(
+        r.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "even the right password"
+    );
+    let wait: u64 = r.headers[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(wait > 0 && wait <= FAIL_WINDOW.as_secs(), "{wait}");
+
+    // Another address still gets in, and success clears its count.
+    let r = send(
+        &app,
+        from("192.0.2.2:5000", json_req("/api/v1/auth/login", &right)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+
+    // The account limit counts failures from every address.
+    for i in 0..MAX_FAILS_PER_ACCOUNT {
+        let addr = format!("198.51.100.{}:5000", i + 1);
+        let r = send(&app, from(&addr, json_req("/api/v1/auth/login", &wrong))).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{i}");
+    }
+    let r = send(
+        &app,
+        from("203.0.113.9:5000", json_req("/api/v1/auth/login", &right)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn wrong_setup_codes_are_rate_limited_and_burn_the_code() {
+    let t = TempLayout::new("auth-code-limit");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let app = app_with(&t, &auth);
+    let first = auth.current_setup_code().unwrap();
+    let wrong = json!({ "setup_code": "AAAA-AAAA", "username": "admin", "password": PW });
+    for _ in 0..CODE_MAX_FAILURES {
+        let r = send(
+            &app,
+            from(
+                "[2001:db8:1:2::5]:5000",
+                json_req("/api/v1/auth/setup", &wrong),
+            ),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN);
+    }
+    let second = auth.current_setup_code().unwrap();
+    assert_ne!(first, second, "a burned code is replaced");
+
+    for _ in CODE_MAX_FAILURES..u32::try_from(MAX_FAILS_PER_ADDRESS).unwrap() {
+        // Another host in the same /64 shares the limit.
+        let r = send(
+            &app,
+            from(
+                "[2001:db8:1:2::6]:5000",
+                json_req("/api/v1/auth/setup", &wrong),
+            ),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN);
+    }
+    let right = json!({ "setup_code": auth.current_setup_code().unwrap(), "username": "admin", "password": PW });
+    let r = send(
+        &app,
+        from(
+            "[2001:db8:1:2::7]:5000",
+            json_req("/api/v1/auth/setup", &right),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    // From elsewhere, the current code works.
+    let r = send(
+        &app,
+        from(
+            "[2001:db8:9::1]:5000",
+            json_req("/api/v1/auth/setup", &right),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn a_failing_account_store_is_a_server_error() {
+    let t = TempLayout::new("auth-store-fail");
+    // The account file's directory is a regular file.
+    let blocker = t.root.join("blocker");
+    let auth = Arc::new(Auth::new(Box::new(
+        LocalAccounts::open(&blocker.join("accounts.json"), PasswordParams::TEST).unwrap(),
+    )));
+    std::fs::write(&blocker, "").unwrap();
+    auth.ensure_setup_code();
+    let app = app_with(&t, &auth);
+    let r = create_admin(&app, &auth).await;
+    assert_eq!(r.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(auth.setup_required());
+}
+
+#[test]
+fn the_setup_code_is_renewed_when_expired_or_burned_and_dropped_after_setup() {
+    let auth = Auth::new(Box::new(LocalAccounts::in_memory(PasswordParams::TEST)));
+    let t0 = Instant::now();
+    assert!(auth.current_setup_code().is_none());
+    assert!(!auth.check_setup_code_at("AAAA-AAAA", t0), "no code yet");
+    let first = auth
+        .current_setup_code()
+        .expect("a failed check issues one");
+    auth.ensure_setup_code_at(t0);
+    assert_eq!(auth.current_setup_code().unwrap(), first, "still valid");
+    auth.ensure_setup_code_at(t0 + CODE_TTL);
+    let second = auth.current_setup_code().unwrap();
+    assert_ne!(second, first, "expired: replaced");
+    assert!(auth.check_setup_code(&second));
+    assert!(!auth.check_setup_code(&first));
+
+    auth.identities.create_admin("admin", PW).unwrap();
+    auth.finish_setup();
+    auth.ensure_setup_code();
+    assert!(
+        auth.current_setup_code().is_none(),
+        "no code once an admin exists"
+    );
+    assert!(!auth.check_setup_code(&second));
+}
+
+#[test]
+fn request_helpers() {
+    let mut h = HeaderMap::new();
+    assert!(!is_https(&h));
+    h.insert("x-forwarded-proto", HeaderValue::from_static("HTTPS, http"));
+    assert!(is_https(&h));
+    let mut h = HeaderMap::new();
+    h.insert(
+        "forwarded",
+        HeaderValue::from_static("for=1.2.3.4;proto=\"https\""),
+    );
+    assert!(is_https(&h));
+    h.insert(
+        "forwarded",
+        HeaderValue::from_static("proto=http, proto=https"),
+    );
+    assert!(!is_https(&h), "the first (client-side) hop counts");
+
+    let id = "a".repeat(64);
+    let mut h = HeaderMap::new();
+    h.append(header::COOKIE, HeaderValue::from_static("theme=dark"));
+    h.append(
+        header::COOKIE,
+        HeaderValue::from_str(&format!("x=1; fsp_session={id}")).unwrap(),
+    );
+    assert_eq!(session_id(&h), Some(id.as_str()));
+    for bad in ["fsp_session=short", "fsp_session=", "other=1"] {
+        let mut h = HeaderMap::new();
+        h.insert(header::COOKIE, HeaderValue::from_static(bad));
+        assert_eq!(session_id(&h), None, "{bad}");
+    }
+
+    let auth = Auth::new(Box::new(LocalAccounts::in_memory(PasswordParams::TEST)));
+    let (_, session) = auth
+        .sessions
+        .create(Identity {
+            username: "admin".into(),
+            role: Role::Admin,
+            source: "local",
+        })
+        .unwrap();
+    let mut h = HeaderMap::new();
+    assert!(!csrf_ok(&h, &session));
+    h.insert(
+        "x-csrf-token",
+        HeaderValue::from_str(&session.csrf_token).unwrap(),
+    );
+    assert!(csrf_ok(&h, &session));
+    h.append(
+        "x-csrf-token",
+        HeaderValue::from_str(&session.csrf_token).unwrap(),
+    );
+    assert!(!csrf_ok(&h, &session), "two tokens");
+    h.insert("x-csrf-token", HeaderValue::from_static("nope"));
+    assert!(!csrf_ok(&h, &session));
+}
+
+#[test]
+fn rate_limit_keys_group_ipv6_by_64() {
+    let key = |addr: Option<&str>| {
+        Client {
+            addr: addr.map(|a| a.parse::<IpAddr>().unwrap()),
+            https: false,
+        }
+        .key()
+    };
+    assert_eq!(key(Some("192.0.2.1")), "192.0.2.1");
+    assert_eq!(key(Some("2001:db8:a:b:c:d:e:f")), "2001:db8:a:b::/64");
+    assert_eq!(key(Some("::ffff:192.0.2.1")), "192.0.2.1");
+    assert_eq!(key(None), "unknown");
+}
+
+#[test]
+fn credential_rules() {
+    assert!(check_new_credentials("admin", PW).is_ok());
+    assert!(check_new_credentials("n0call.ops-1_x", "ünïcødé pässwörd").is_ok());
+    for (user, pw) in [
+        ("", PW),
+        (&*"a".repeat(33), PW),
+        ("ad min", PW),
+        ("admin", "only11chars"),
+        ("admin", &*"x".repeat(257)),
+        ("admin", "password\nwith newline"),
+    ] {
+        assert!(
+            matches!(check_new_credentials(user, pw), Err(AuthError::Invalid(_))),
+            "{user:?} {pw:?}"
+        );
+    }
+    assert!(check_new_credentials("admin", "twelve chars").is_ok());
+}
+
+#[test]
+fn byte_helpers() {
+    assert_eq!(hex(&[0, 0xab, 0xff]), "00abff");
+    assert!(constant_time_eq(b"abc", b"abc"));
+    assert!(!constant_time_eq(b"abc", b"abd"));
+    assert!(!constant_time_eq(b"abc", b"ab"));
+    let a: [u8; 16] = random_bytes().unwrap();
+    let b: [u8; 16] = random_bytes().unwrap();
+    assert_ne!(a, b);
+    assert_eq!(
+        AuthError::AdminExists.to_string(),
+        "an admin account already exists"
+    );
+}
+
+#[test]
+fn the_setup_code_goes_to_the_log_and_nothing_else_secret_does() {
+    crate::app::security_tests::capture_logs();
+    let auth = Auth::new(Box::new(LocalAccounts::in_memory(PasswordParams::TEST)));
+    auth.ensure_setup_code();
+    let code = auth.current_setup_code().unwrap();
+    let logs = crate::app::security_tests::take_logs();
+    assert!(
+        logs.contains(&format!(
+            "Setup code: {code} (valid 30 minutes; enter it in the web UI"
+        )),
+        "{logs}"
+    );
+    auth.identities.create_admin("admin", PW).unwrap();
+    assert!(auth.identities.verify_password("admin", PW).is_some());
+    let logs = crate::app::security_tests::take_logs();
+    assert!(logs.contains("admin account created"), "{logs}");
+    assert!(!logs.contains(PW) && !logs.contains("argon2"), "{logs}");
+}
+
+/// A source that never shows an admin but refuses to create one, as when a
+/// second setup races the first.
+#[derive(Debug)]
+struct Racing;
+
+impl IdentitySource for Racing {
+    fn has_admin(&self) -> bool {
+        false
+    }
+    fn verify_password(&self, _: &str, _: &str) -> Option<Identity> {
+        None
+    }
+    fn create_admin(&self, _: &str, _: &str) -> Result<Identity, AuthError> {
+        Err(AuthError::AdminExists)
+    }
+}
+
+#[tokio::test]
+async fn a_setup_that_loses_the_race_is_a_conflict() {
+    let t = TempLayout::new("auth-race");
+    let auth = Arc::new(Auth::new(Box::new(Racing)));
+    auth.ensure_setup_code();
+    let app = app_with(&t, &auth);
+    let r = create_admin(&app, &auth).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert!(Racing.verify_password("a", "b").is_none());
+}
+
+const EXAMPLE: &str = include_str!("../../../../examples/ferrospot.toml");
+
+#[tokio::test]
+async fn every_api_route_but_health_and_sign_in_needs_a_session() {
+    let t = TempLayout::new("auth-required");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let app = app_with(&t, &auth);
+
+    for path in [
+        "/api/v1/status",
+        "/api/v1/status/stream",
+        "/api/v1/config",
+        "/api/v1/config/status",
+        "/api/v1/config/schema",
+        "/api/v1/services",
+        "/api/v1/nope",
+        "/api",
+    ] {
+        let r = send(&app, Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(r.body["login_required"], true, "{path}");
+    }
+    let put = |csrf: Option<&str>, cookie: &str| {
+        let mut b = Request::put("/api/v1/config")
+            .header(header::CONTENT_TYPE, "application/toml")
+            .header(header::COOKIE, cookie);
+        if let Some(c) = csrf {
+            b = b.header("x-csrf-token", c);
+        }
+        b.body(Body::from(EXAMPLE)).unwrap()
+    };
+    assert_eq!(
+        send(&app, put(None, "fsp_session=0")).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    // Open: the health check, the sign-in endpoints and the app's files.
+    let r = send(
+        &app,
+        Request::get("/api/v1/health").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(send(&app, session_get(None)).await.status, StatusCode::OK);
+    let r = send(&app, Request::get("/").body(Body::empty()).unwrap()).await;
+    assert_ne!(r.status, StatusCode::UNAUTHORIZED);
+
+    let signed_in = create_admin(&app, &auth).await;
+    let cookie = cookie_of(&signed_in);
+    let csrf = signed_in.body["csrf_token"].as_str().unwrap().to_owned();
+    let r = send(
+        &app,
+        with_cookie(
+            Request::get("/api/v1/status").body(Body::empty()).unwrap(),
+            &cookie,
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["connected"], false);
+
+    // Changes need the CSRF token too.
+    let r = send(&app, put(None, &cookie)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(r.body["error"].as_str().unwrap().contains("CSRF"));
+    let r = send(&app, put(Some("0000"), &cookie)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = send(&app, put(Some(&csrf), &cookie)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["applied"], true);
+}
+
+#[tokio::test]
+async fn the_live_stream_ends_with_its_session() {
+    let t = TempLayout::new("auth-sse");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let mut state = State::with_shutdown(
+        t.paths.clone(),
+        Arc::new(Recorder::default()),
+        rx,
+        Arc::clone(&auth),
+    );
+    state.heartbeat = std::time::Duration::from_millis(20);
+    let app = router(state);
+    let signed_in = create_admin(&app, &auth).await;
+    let cookie = cookie_of(&signed_in);
+    let res = app
+        .clone()
+        .oneshot(with_cookie(
+            Request::get("/api/v1/status/stream")
+                .body(Body::empty())
+                .unwrap(),
+            &cookie,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut body = res.into_body();
+    assert!(body.frame().await.is_some(), "the first snapshot");
+    assert!(body.frame().await.is_some(), "a heartbeat");
+
+    let id = cookie.trim_start_matches("fsp_session=");
+    auth.sessions.remove(id);
+    let end = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame())
+        .await
+        .expect("the stream ends within a heartbeat");
+    assert!(end.is_none());
+}

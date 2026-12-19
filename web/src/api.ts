@@ -1,5 +1,6 @@
 // Typed client for the FerroSpot JSON API (`/api/v1`). Every reply is checked
 // at runtime (decode.ts) before the UI sees it.
+import { sessionEnded } from './auth/session.ts'
 import { isGatewayError, reportContact } from './contact.ts'
 import { decodeConfigStatus, decodeHealth, decodeServices } from './decode.ts'
 
@@ -75,10 +76,11 @@ export const REQUEST_TIMEOUT_MS = 10_000
 
 export const TIMEOUT_MESSAGE =
   'The hotspot did not answer in time. Check it is powered and on the network.'
+export const SIGNED_OUT_MESSAGE = 'Your session ended. Sign in again.'
 export const UNREADABLE_MESSAGE =
   'The hotspot sent a reply this page could not read. Reload the page; if this keeps happening, update FerroSpot.'
 
-async function getJson<T>(
+export async function getJson<T>(
   path: string,
   decode: (v: unknown) => T,
   signal?: AbortSignal,
@@ -95,6 +97,11 @@ async function getJson<T>(
   try {
     const res = await fetch(path, { signal: ctrl.signal, headers: { Accept: 'application/json' } })
     reportContact(!isGatewayError(res.status))
+    if (res.status === 401) {
+      // The session ended (#10): the sign-in page replaces the app.
+      sessionEnded()
+      throw new Error(SIGNED_OUT_MESSAGE)
+    }
     if (!res.ok) {
       throw new Error(`${path}: HTTP ${res.status}`)
     }

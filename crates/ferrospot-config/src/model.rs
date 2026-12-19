@@ -20,6 +20,210 @@ pub struct Config {
     pub ysf: Ysf,
     #[serde(default)]
     pub mqtt: Mqtt,
+    #[serde(default)]
+    pub hostfiles: Hostfiles,
+    /// A status display driven by MMDVM-Display (`[display]`), off by default.
+    #[serde(default)]
+    pub display: Display,
+    /// The web UI and API server (`[web]`).
+    #[serde(default)]
+    pub web: Web,
+    /// The About page's update check (`[updates]`, #259).
+    #[serde(default)]
+    pub updates: Updates,
+}
+
+/// Checking for a newer FerroSpot (#259, decision 49). The check asks the
+/// upstream directly, never a FerroSpot server: the latest release, and for
+/// a build of a branch (such as `main`) that branch's newest commit. It runs
+/// when someone presses "Check for updates" on the About page and, only if
+/// `check_daily` is on, once a day. Nothing is installed: images arrive
+/// through Podman's auto-update or a pull.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Updates {
+    /// Also check once a day by itself. Off by default.
+    #[serde(default)]
+    pub check_daily: bool,
+    /// The GitHub API URL of the repository to check: `/releases/latest`
+    /// and `/branches/<branch>` are asked below it. An `http://` or
+    /// `https://` URL, at most 512 bytes.
+    #[serde(default = "default_updates_url")]
+    pub url: String,
+}
+
+/// FerroSpot's own repository on the GitHub API.
+pub const DEFAULT_UPDATES_URL: &str = "https://api.github.com/repos/gx1400/FerroSpot";
+
+fn default_updates_url() -> String {
+    DEFAULT_UPDATES_URL.into()
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self {
+            check_daily: false,
+            url: default_updates_url(),
+        }
+    }
+}
+
+/// Lists the hotspot downloads from their upstreams (FR-10, NFR-3).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hostfiles {
+    #[serde(default)]
+    pub dmr_ids: DmrIds,
+}
+
+/// The DMR ID database used to show a caller's callsign, name and location,
+/// and rendered as MMDVM-Host's `DMRIds.dat`. Downloaded from `RadioID.net`
+/// once a day, around 06:00 UTC, only when the file changed; the last good
+/// copy is kept in `/data/hostfiles`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DmrIds {
+    /// Download the database. When off, a copy already downloaded is still
+    /// used.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Where to download it from: an `http://` or `https://` URL of a CSV
+    /// file in `RadioID.net`'s `user.csv` format (a header row with at
+    /// least `RADIO_ID` and `CALLSIGN`). At most 512 bytes.
+    #[serde(default = "default_dmr_ids_url")]
+    pub url: String,
+}
+
+/// `RadioID.net`'s daily user export (`docs/hostfiles.md`).
+pub const DEFAULT_DMR_IDS_URL: &str = "https://radioid.net/static/user.csv";
+
+fn default_dmr_ids_url() -> String {
+    DEFAULT_DMR_IDS_URL.into()
+}
+
+impl Default for DmrIds {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            url: default_dmr_ids_url(),
+        }
+    }
+}
+
+/// OLED controller types MMDVM-Display supports over I2C, as its `[OLED]
+/// Type` numbers them.
+pub const OLED_TYPE_SSD1306: u8 = 3;
+/// 1.3" SH1106 128x64 OLED.
+pub const OLED_TYPE_SH1106: u8 = 6;
+
+/// A status display (decision 28): MMDVM-Display shows the idle screen and
+/// every call, reading MMDVM-Host's events from MQTT.
+///
+/// `none` (the default) leaves the `mmdvm-display` service idle. `oled` drives
+/// a 128x64 I2C OLED on `/dev/i2c-1` in the container, at address 0x3C. The
+/// container needs that device and the host's `i2c` group (see
+/// docs/host-prep.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Display {
+    #[default]
+    None,
+    Oled {
+        /// Controller: 3 for the 0.96" SSD1306 (the default), 6 for the 1.3"
+        /// SH1106.
+        #[serde(default = "default_oled_type")]
+        oled_type: u8,
+        /// Contrast from 1 to 255; 0 (the default) keeps the controller's own.
+        #[serde(default)]
+        brightness: u8,
+        /// White background, dark text.
+        #[serde(default)]
+        invert: bool,
+        /// Turn the picture by 180 degrees, for a display mounted upside down.
+        #[serde(default)]
+        rotate: bool,
+        /// Scroll the mode banner (on by default).
+        #[serde(default = "default_true")]
+        scroll: bool,
+        /// Show the MMDVM logo while idle (on by default); with `scroll`, the
+        /// idle screen scrolls, which spares the OLED from burn-in.
+        #[serde(default = "default_true")]
+        logo_screensaver: bool,
+    },
+    /// A Nextion touch screen (decision 43), for example one flashed with the
+    /// WPSD screens in `assets/nextion/wpsd/`.
+    Nextion {
+        /// `modem` (the default): the screen is on the modem's Nextion
+        /// header (`MMDVM_HS` hats), and the data goes through MMDVM-Host to
+        /// the modem. Otherwise the screen's serial device, e.g.
+        /// `/dev/ttyUSB0`, which must be passed to the container.
+        #[serde(default = "default_nextion_port")]
+        port: String,
+        /// Baud rate of a screen on its own serial device (ignored with
+        /// `modem`): 9600 (the default) up to 921600, as set in the screen.
+        #[serde(default = "default_nextion_speed")]
+        speed: u32,
+        /// Which fields are sent: 0 = G4KLX, 2 = ON7LDS, 3 = ON7LDS DIY (the
+        /// default; the WPSD screens' IP address, CPU temperature and
+        /// frequencies need it).
+        #[serde(default = "default_nextion_layout")]
+        screen_layout: u8,
+        /// Backlight during a call, 0 to 100 (%); 50 by default.
+        #[serde(default = "default_nextion_brightness")]
+        brightness: u8,
+        /// Backlight while idle, 0 to 100 (%); 20 by default.
+        #[serde(default = "default_nextion_idle_brightness")]
+        idle_brightness: u8,
+        /// Show the date and time while idle (on by default).
+        #[serde(default = "default_true")]
+        clock: bool,
+        /// Show the clock in UTC instead of the container's local time.
+        #[serde(default)]
+        utc: bool,
+        /// Show the CPU temperature in °F instead of °C.
+        #[serde(default)]
+        fahrenheit: bool,
+        /// Seconds idle before the screen sleeps; 0 (the default) never. A
+        /// call or a touch wakes it. Screen layout 3 only.
+        #[serde(default)]
+        sleep_when_idle: u32,
+    },
+}
+
+/// Screen layouts MMDVM-Display's Nextion driver has, as its `[Nextion]
+/// ScreenLayout` numbers them.
+pub const NEXTION_LAYOUTS: [u8; 3] = [0, 2, 3];
+
+/// Baud rates a Nextion screen can be set to.
+pub const NEXTION_SPEEDS: [u32; 12] = [
+    2400, 4800, 9600, 19200, 38400, 57600, 115_200, 230_400, 250_000, 256_000, 512_000, 921_600,
+];
+
+/// `[display] port` value for a screen on the modem's Nextion header.
+pub const NEXTION_PORT_MODEM: &str = "modem";
+
+fn default_nextion_port() -> String {
+    NEXTION_PORT_MODEM.into()
+}
+
+const fn default_nextion_speed() -> u32 {
+    9600
+}
+
+const fn default_nextion_layout() -> u8 {
+    3
+}
+
+const fn default_nextion_brightness() -> u8 {
+    50
+}
+
+const fn default_nextion_idle_brightness() -> u8 {
+    20
+}
+
+const fn default_oled_type() -> u8 {
+    OLED_TYPE_SSD1306
 }
 
 /// TLS port of an external MQTT broker when `tls_port` is not set.
@@ -205,15 +409,65 @@ const fn default_uart_speed() -> u32 {
     115_200
 }
 
-/// Radio frequencies in hertz.
+/// Radio frequencies in hertz, and the band plan they are checked against.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rf {
-    /// Receive frequency, from 1 Hz to 2 GHz (2000000000).
+    /// Receive frequency, from 1 Hz to 2 GHz (2000000000). On a duplex
+    /// hotspot this is the frequency radios transmit on (the input).
     pub rx_frequency_hz: u64,
-    /// Transmit frequency, from 1 Hz to 2 GHz (2000000000). Must equal the
-    /// receive frequency on a simplex hotspot.
+    /// Transmit frequency, from 1 Hz to 2 GHz (2000000000): the one radios
+    /// listen on (the output). Must equal the receive frequency on a simplex
+    /// hotspot.
     pub tx_frequency_hz: u64,
+    /// ITU region the hotspot is in: `itu1` (Europe, Africa, the Middle East
+    /// and northern Asia), `itu2` (the Americas) or `itu3` (the rest of Asia
+    /// and the Pacific). With a region set, both frequencies must lie in one
+    /// amateur band of that region. Left out, the band check is skipped and
+    /// the dashboard asks for a region.
+    #[serde(default)]
+    pub region: Option<Region>,
+    /// `custom` (the default): `rx_frequency_hz` is used as written.
+    /// `standard`: on a duplex hotspot `rx_frequency_hz` must be the band
+    /// plan's standard pair for `tx_frequency_hz` in `region`.
+    #[serde(default)]
+    pub offset: OffsetMode,
+    /// `enforce` (the default) or `override`, which turns the band check off.
+    /// Only for a licence that allows frequencies outside the band plan: the
+    /// licensee alone is responsible for transmitting only where it allows.
+    #[serde(default)]
+    pub band_check: BandCheck,
+}
+
+/// ITU region (Radio Regulations, Article 5, Section I).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Region {
+    Itu1,
+    Itu2,
+    Itu3,
+}
+
+/// How the receive frequency of a duplex hotspot is chosen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OffsetMode {
+    /// The band plan's standard offset and direction for the transmit
+    /// frequency.
+    Standard,
+    /// Any receive frequency the user sets.
+    #[default]
+    Custom,
+}
+
+/// Whether the frequencies must lie in an amateur band.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BandCheck {
+    #[default]
+    Enforce,
+    /// Accept frequencies outside the band plan (shown as a warning).
+    Override,
 }
 
 /// DMR mode settings.
@@ -447,4 +701,89 @@ fn default_ysf_suffix() -> String {
 
 const fn default_ysf_inactivity() -> u32 {
     10
+}
+
+/// The web UI and API server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Web {
+    #[serde(default)]
+    pub tls: Https,
+}
+
+/// Optional HTTPS for the web UI and API (`[web.tls]`, decision 24), with
+/// your own certificate and key files, for example renewed by acme.sh,
+/// certbot, lego or a reverse proxy, or with a self-signed certificate
+/// FerroSpot makes for itself. Off until both files are set or
+/// `self_signed` is on; own files win when both are configured. Plain
+/// HTTP keeps working when it is on. HTTPS listens on the same address as
+/// `FSP_LISTEN`, so it is reachable from the network only when HTTP is.
+/// `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_SELF_SIGNED`,
+/// `FSP_TLS_PORT` and `FSP_TLS_REDIRECT_HTTP` override these settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Https {
+    /// The PEM certificate (with its chain), as a path inside the
+    /// container, e.g. `/certs/fullchain.pem`. Re-read when it changes.
+    #[serde(default)]
+    pub cert_file: Option<String>,
+    /// The PEM private key, as a path inside the container. Only the path
+    /// is stored here, never the key; it is still write-only like every
+    /// secret-looking setting (decision 36).
+    #[serde(default)]
+    #[schemars(extend("writeOnly" = true))]
+    pub key_file: Option<String>,
+    /// Serve a certificate FerroSpot makes for itself (browsers warn until
+    /// you accept it once) when no certificate files are set. Its key is
+    /// kept in `/data/tls/self-signed/` and stays the same when the
+    /// certificate is made again (new names or addresses, renewal), so
+    /// key pins keep working; browsers warn again after each new
+    /// certificate. Off by default.
+    #[serde(default)]
+    pub self_signed: bool,
+    /// HTTPS port (1 to 65535, default 8443). A non-root process can't use
+    /// 443 without a change on the host.
+    #[serde(default = "default_https_port")]
+    pub port: u16,
+    /// Redirect plain HTTP requests to HTTPS once HTTPS is serving. Off by
+    /// default: HTTP keeps serving as before. `/api/v1/health` is never
+    /// redirected (decision 24).
+    #[serde(default)]
+    pub redirect_http: bool,
+    /// Extra names (hostnames or IP addresses) the `Host` check accepts
+    /// over HTTPS, at most 16, e.g. a name your router forwards to this
+    /// hotspot. The certificate's own names are accepted automatically.
+    #[serde(default)]
+    pub extra_names: Vec<String>,
+}
+
+impl Https {
+    /// HTTPS is on: both files are set, or the self-signed certificate is.
+    #[must_use]
+    pub const fn enabled(&self) -> bool {
+        self.own_files() || self.self_signed
+    }
+
+    /// Both certificate files are set; they win over `self_signed`.
+    #[must_use]
+    pub const fn own_files(&self) -> bool {
+        self.cert_file.is_some() && self.key_file.is_some()
+    }
+}
+
+impl Default for Https {
+    fn default() -> Self {
+        Self {
+            cert_file: None,
+            key_file: None,
+            self_signed: false,
+            port: default_https_port(),
+            redirect_http: false,
+            extra_names: Vec::new(),
+        }
+    }
+}
+
+const fn default_https_port() -> u16 {
+    8443
 }

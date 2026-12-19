@@ -1,57 +1,44 @@
-// Per-browser status bar pill preferences (#186).
+// Per-browser status bar pill preferences (#186), on prefs/store.ts.
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  createStatusBarPref,
   foldedCount,
-  loadHidden,
-  resetPillCache,
+  parseHidden,
   resetPills,
-  saveHidden,
+  serializeHidden,
   setPillShown,
   STATUS_BAR_KEY,
+  statusBarPref,
   useHiddenPills,
 } from './statusBarPrefs.ts'
 
-const memory = () => {
-  const m = new Map<string, string>()
-  return {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => void m.set(k, v),
-    removeItem: (k: string) => void m.delete(k),
-  }
-}
+afterEach(() => {
+  act(() => resetPills())
+  window.localStorage.clear()
+})
 
 describe('stored preferences', () => {
-  it('reads only known pills and survives garbage', () => {
-    const s = memory()
-    expect(loadHidden(s).size).toBe(0)
-    s.setItem(STATUS_BAR_KEY, '["freq","nope",3,"dmr"]')
-    expect([...loadHidden(s)]).toEqual(['freq', 'dmr'])
-    s.setItem(STATUS_BAR_KEY, '{"freq":true}')
-    expect(loadHidden(s).size).toBe(0)
-    s.setItem(STATUS_BAR_KEY, 'not json')
-    expect(loadHidden(s).size).toBe(0)
-    const broken = {
-      getItem: () => {
-        throw new Error('denied')
-      },
-    }
-    expect(loadHidden(broken).size).toBe(0)
+  it('reads only known pills, in bar order, and survives garbage', () => {
+    expect(parseHidden(null)).toEqual([])
+    expect(parseHidden('["dmr","nope",3,"freq","dmr"]')).toEqual(['freq', 'dmr'])
+    expect(parseHidden('{"freq":true}')).toEqual([])
+    expect(parseHidden('not json')).toEqual([])
   })
 
   it('saves in bar order and removes the key when all are shown', () => {
-    const s = memory()
-    saveHidden(s, new Set(['ysf', 'host']))
-    expect(s.getItem(STATUS_BAR_KEY)).toBe('["host","ysf"]')
-    saveHidden(s, new Set())
-    expect(s.getItem(STATUS_BAR_KEY)).toBeNull()
-    const full = {
-      setItem: () => {
-        throw new Error('quota')
-      },
-      removeItem: () => {},
-    }
-    expect(() => saveHidden(full, new Set(['host']))).not.toThrow()
+    expect(serializeHidden(['ysf', 'host'])).toBe('["host","ysf"]')
+    expect(serializeHidden([])).toBeNull()
+    const data = new Map<string, string>()
+    const pref = createStatusBarPref(() => ({
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => void data.set(k, v),
+      removeItem: (k) => void data.delete(k),
+    }))
+    pref.set(['ysf', 'live'])
+    expect(data.get(STATUS_BAR_KEY)).toBe('["live","ysf"]')
+    pref.set([])
+    expect(data.has(STATUS_BAR_KEY)).toBe(false)
   })
 
   it('folds what the bar cannot show into +N per device class', () => {
@@ -63,15 +50,6 @@ describe('stored preferences', () => {
 })
 
 describe('useHiddenPills', () => {
-  beforeEach(() => {
-    window.localStorage.clear()
-    resetPillCache()
-  })
-  afterEach(() => {
-    window.localStorage.clear()
-    resetPillCache()
-  })
-
   it('applies a change at once, remembers it, and follows other tabs', () => {
     const { result, unmount } = renderHook(() => useHiddenPills())
     expect(result.current.size).toBe(0)
@@ -104,9 +82,9 @@ describe('useHiddenPills', () => {
     })
     try {
       const { result } = renderHook(() => useHiddenPills())
-      expect(result.current.size).toBe(0)
       act(() => setPillShown('host', false))
       expect(result.current.has('host')).toBe(true)
+      expect(statusBarPref.get()).toEqual(['host'])
       act(() => resetPills())
       expect(result.current.size).toBe(0)
     } finally {

@@ -8,17 +8,29 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Page | Desktop (1280×800) | Phone (390×844) |
 |---|---|---|
 | Dashboard (`/`) | ![dashboard, desktop](dashboard-desktop.png) | ![dashboard, phone, page 1](dashboard-mobile.png) |
+| Sign in (any page while signed out, #10) | ![sign in, desktop](login-desktop.png) | ![sign in, phone](login-mobile.png) |
+| Create the admin account (first start, setup code from the log) | ![first-run admin, desktop](setup-desktop.png) | ![first-run admin, phone](setup-mobile.png) |
+| Sign in, dark theme (the large mark follows the theme, #259) | ![sign in, dark, desktop](login-dark-desktop.png) | ![sign in, dark, phone](login-dark-mobile.png) |
+| About (`/about`, #259): lockup, version, update check, links | ![about, desktop (full page)](about-desktop.png) | ![about, phone](about-mobile.png) |
+| About, dark theme | ![about, dark, desktop (full page)](about-dark-desktop.png) | ![about, dark, phone](about-dark-mobile.png) |
+| Attributions (`/about/attributions`) | ![attributions, desktop](attributions-desktop.png) | |
 | Activity (`/activity`) | ![activity, desktop](activity-desktop.png) | ![activity, phone (cards)](activity-mobile.png) |
-| Activity, filtered (Network, callsign K0) and a call's detail sheet | ![activity filtered, desktop](activity-filtered-desktop.png) | ![call detail sheet, phone](activity-sheet-mobile.png) |
-| Dashboard, phone pages 2 and 3 | | ![Activity page](dashboard-mobile-page2.png) ![Radio & Networks page](dashboard-mobile-page3.png) |
+| Activity, filtered (Network, callsign K0) and the detail sheet of a named late entry (name and location from the DMR ID database) | ![activity filtered, desktop](activity-filtered-desktop.png) | ![call detail sheet, phone](activity-sheet-mobile.png) |
+| Detail sheet of a DMR ID the database doesn't know | ![unknown caller, desktop](activity-sheet-unknown-desktop.png) | |
+| Activity, latest per station | ![activity per station, desktop](activity-stations-desktop.png) | |
+| Display settings (sidebar; the status sheet on phones) | ![display settings, desktop](display-settings-desktop.png) | ![display settings, phone](display-settings-mobile.png) |
+| Dashboard, phone pages 2 to 4 | | ![Activity page](dashboard-mobile-page2.png) ![Radio page](dashboard-mobile-page3.png) ![Modes & Networks page](dashboard-mobile-page4.png) |
+| Dashboard cards (#38): Radio, Modes, Networks | ![Radio card](dashboard-card-radio.png) ![Modes card](dashboard-card-modes.png) ![Networks card](dashboard-card-networks.png) | |
 | Dashboard, tablet (820×1180) | ![dashboard, tablet](dashboard-tablet.png) | |
-| Dashboard, tablet page 3: Services (run state) and System health | ![services and system health, tablet](dashboard-tablet-page3.png) | |
+| Dashboard, tablet pages 2 and 3: Radio & Modes, Networks & Services | ![radio and modes, tablet](dashboard-tablet-page2.png) ![networks and services, tablet](dashboard-tablet-page3.png) | |
 | Lost contact with the hotspot (banner under the status bar) | | ![lost-contact banner, phone](lost-contact-mobile.png) |
 | Dashboard, Edit layout | ![edit layout](dashboard-edit-desktop.png) | |
+| Dashboard with folded cards (#260): Radio, Modes, Networks, Services and System health folded to their header with summary pills; dark and light | ![folded cards, desktop, dark](dashboard-collapsed-desktop.png) ![folded cards, desktop, light](dashboard-collapsed-desktop-light.png) | ![Modes and Networks folded, phone](dashboard-collapsed-mobile.png) |
+| Dashboard with folded cards, tablet: Modes folded beside Radio | ![folded Modes, tablet](dashboard-collapsed-tablet.png) | |
 | Command palette (Ctrl+K) | ![palette](palette-desktop.png) | |
 | System (demo prototype) | ![system prototype](prototype-system-desktop.png) | |
 | Settings › Station (demo prototype) | | ![settings prototype](prototype-settings-mobile.png) |
 | First-run setup (demo prototype) | | ![setup prototype](prototype-setup-mobile.png) |
 
-Captured with `examples/ferrospot.toml` or the demo build's made-up data, so no personal data appears.
+Captured in simulator mode with `examples/simulator.toml` or from the demo build, both with made-up data, so no personal data appears.
 Comment on a screenshot in the PR that changed it, or open an issue that links it.

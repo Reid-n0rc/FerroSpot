@@ -2,6 +2,7 @@
 //! validation, and the renderers that turn it into the INI files the
 //! G4KLX programs read.
 
+pub mod band_plan;
 pub mod diagnostic;
 pub mod diff;
 pub mod hosts;
@@ -10,6 +11,7 @@ pub mod model;
 pub mod options;
 pub mod render;
 pub mod secrets;
+pub mod source_url;
 pub mod validate;
 
 use std::borrow::Cow;
@@ -17,7 +19,7 @@ use std::borrow::Cow;
 pub use diagnostic::{Diagnostic, ParseError};
 pub use diff::{Change, ChangeKind, Changes, diff};
 pub use model::Config;
-pub use validate::{ValidationError, validate, warnings};
+pub use validate::{ValidationError, is_tls_path, validate, validate_https, warnings};
 
 /// Errors raised while loading a configuration file.
 #[derive(thiserror::Error)]

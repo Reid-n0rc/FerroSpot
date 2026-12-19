@@ -38,6 +38,35 @@
   flex: 0 1 auto;
 }
 
+/* View options (#178): two checkboxes, as tall as the inputs together. */
+.activity-filters .activity-view {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.activity-view legend {
+  width: 100%;
+  padding: 0;
+}
+
+.activity-filters .check {
+  display: inline-flex;
+  margin: 0;
+  font-weight: 400;
+}
+
+.activity-filters .check input {
+  width: 1.1rem;
+  min-height: 0;
+  height: 1.1rem;
+  padding: 0;
+}
+
 .activity-filters label,
 .activity-filters .field-label {
   display: block;
@@ -135,9 +164,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-.arow:hover,
-.activity-list li[data-active] .arow {
+.arow:hover {
   background: var(--hover);
+}
+
+/* The live call: the top row, tinted (#178). */
+.activity-list li[data-active] .arow {
+  background: var(--accent-bg);
+}
+
+:root[data-clock='12h'] .arow {
+  grid-template-columns: 6.25rem minmax(8rem, 16rem) 6.5rem minmax(6rem, 1fr) 3.5rem 5.5rem;
+}
+
+:root[data-clock='12h'] .activity-head {
+  grid-template-columns: 6.25rem minmax(8rem, 16rem) 6.5rem minmax(6rem, 1fr) 3.5rem 5.5rem;
 }
 
 .arow:focus-visible {
@@ -161,6 +202,9 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .arow-who .badge {
@@ -218,10 +262,12 @@
 
   /* The end state shrinks to its icon; the row's text and the sheet still
    * say it in words. */
-  .arow .call-note {
+  .arow .call-note,
+  .arow .late-entry {
     padding: 0.2rem;
   }
 
+  .arow .late-text,
   .arow-note-text {
     position: absolute;
     width: 1px;
@@ -233,5 +279,9 @@
 
   .arow-src {
     justify-self: end;
+  }
+
+  :root[data-clock='12h'] .arow {
+    grid-template-columns: 6rem minmax(0, 1fr) 5.5rem 5.5rem;
   }
 }

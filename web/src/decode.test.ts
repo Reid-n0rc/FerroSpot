@@ -49,6 +49,12 @@ describe('decodeSnapshot', () => {
     expect(decodeSnapshot(structuredClone(SNAPSHOT))).toEqual(SNAPSHOT)
   })
 
+  it('keeps the late-entry flag and rejects one that is not true or false (#178)', () => {
+    const late = { ...CALL, state: 'start', late_entry: true }
+    expect(decodeSnapshot({ ...SNAPSHOT, last_heard: [late] }).last_heard[0]).toEqual(late)
+    expect(() => decodeSnapshot({ ...SNAPSHOT, last_heard: [{ ...CALL, late_entry: 'yes' }] })).toThrow(DecodeError)
+  })
+
   it('leaves out absent and null optional fields and drops unknown ones', () => {
     const s = decodeSnapshot({
       connected: false,
@@ -102,6 +108,15 @@ describe('decodeSnapshot', () => {
   ])('rejects %s', (_, value, message) => {
     expect(() => decodeSnapshot(value)).toThrow(DecodeError)
     expect(() => decodeSnapshot(value)).toThrow(message)
+  })
+
+  it('takes the caller from the DMR ID database, and ignores a lookup it does not know', () => {
+    const named = { ...CALL, name: 'Jason\u202e', location: 'Frenchtown, Montana', lookup: 'found' }
+    const s = decodeSnapshot({ ...SNAPSHOT, last_heard: [named, { ...CALL, lookup: 'maybe' }, { ...CALL, lookup: 'not_found' }] })
+    expect(s.last_heard[0]).toMatchObject({ name: 'Jason', location: 'Frenchtown, Montana', lookup: 'found' })
+    expect(s.last_heard[1]).not.toHaveProperty('lookup')
+    expect(s.last_heard[2]?.lookup).toBe('not_found')
+    expect(() => decodeSnapshot({ ...SNAPSHOT, last_heard: [{ ...CALL, name: 7 }] })).toThrow('last_heard[0].name')
   })
 
   it('keeps at most MAX_CALLS calls, newest first', () => {

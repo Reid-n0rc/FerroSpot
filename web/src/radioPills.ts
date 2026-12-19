@@ -14,7 +14,8 @@ export interface RadioPill {
   text: string
   /** Phone and tablet text (the frequency pill's short form). */
   short: string
-  /** Accessible name: "Hotspot ferro-pi5". */
+  /** A word read out before the visible text (not shown): the accessible
+   * name is "Hotspot ferro-pi5", which contains what is on screen. */
   label: string
   title: string
   rows: DetailRow[]
@@ -36,7 +37,7 @@ export function hostPill(name: string | undefined): RadioPill | undefined {
     id: 'host',
     text: name,
     short: name,
-    label: `Hotspot ${name}`,
+    label: 'Hotspot',
     title: 'This hotspot',
     rows: [['Name', name]],
     note: 'The host name of the computer FerroSpot runs on. The browser tab shows it too.',
@@ -54,7 +55,7 @@ export function freqPill(radio: Radio | undefined): RadioPill | undefined {
       id: 'freq',
       text: `${tx} MHz`,
       short: tx,
-      label: `Frequency ${tx} MHz`,
+      label: 'Frequency',
       title: 'Frequency',
       rows: [
         ['Hotspot', `${tx} MHz (simplex)`],
@@ -69,7 +70,7 @@ export function freqPill(radio: Radio | undefined): RadioPill | undefined {
     id: 'freq',
     text: `TX ${tx} · RX ${rx} MHz`,
     short: `${tx} ↔ ${rx}`,
-    label: `Transmit ${tx} MHz, receive ${rx} MHz`,
+    label: 'Frequency',
     title: 'Frequency',
     rows: [
       ['Hotspot transmits', `${tx} MHz`],
@@ -117,7 +118,7 @@ export interface ModePill {
   status: Status
   /** Values after the state: `CC1 · TS2 313136 +1`. */
   values: string[]
-  /** Accessible name. */
+  /** The whole state in words: the pill's tooltip. */
   name: string
   rows: DetailRow[]
   note?: string
@@ -130,7 +131,7 @@ const enabled = (s: Snapshot | undefined, mode: string) => s?.modes?.[mode]?.ena
 export function dmrPill(snapshot: Snapshot | undefined, waiting: Status): ModePill | undefined {
   if (!enabled(snapshot, 'DMR')) return undefined
   const status = snapshot ? dmrNetworkStatus({ stream: 'open', snapshot }, true) : waiting
-  const cc = snapshot?.radio?.dmr_color_code
+  const cc = snapshot?.station?.dmr?.color_code
   const slots = slotTalkgroups(callsOf(snapshot))
   const values = [
     ...(cc === undefined ? [] : [`CC${cc}`]),

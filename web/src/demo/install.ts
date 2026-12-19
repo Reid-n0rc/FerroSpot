@@ -26,6 +26,27 @@ export function setDemoStall(at: number): void {
   stallAt = at
 }
 
+/** Sign-in in the demo (#10): signed in from the start. `?demo-login` opens
+ * on the sign-in page and `?demo-setup` on the first-run admin page; any
+ * user name, password and setup code work there. */
+export type DemoAuth = 'signed-in' | 'signed-out' | 'setup'
+let demoAuth: DemoAuth = 'signed-in'
+
+export function setDemoAuth(state: DemoAuth): void {
+  demoAuth = state
+}
+
+function demoSession(): Response {
+  if (demoAuth === 'signed-in') {
+    return json({
+      authenticated: true,
+      user: { username: 'demo', role: 'admin' },
+      csrf_token: 'demo',
+    })
+  }
+  return json({ authenticated: false, setup_required: demoAuth === 'setup' })
+}
+
 const health: Health = { status: 'ok', version: 'demo' }
 const configStatus: ConfigStatus = { present: true, valid: true }
 
@@ -34,6 +55,36 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   })
+}
+
+/** The demo's build (#259): the pins of this checkout, as an image would say. */
+const DEMO_COMMIT = '97ac45e6b2a1f0c3d4e5f60718293a4b5c6d7e8f'
+export const demoAbout = {
+  build: {
+    version: '0.1.0',
+    commit: DEMO_COMMIT,
+    ref: 'main',
+    built: '2026-12-19T18:00:00Z',
+    image_tag: 'main',
+    arch: 'arm64',
+    upstream: [
+      ['MMDVM-Host', 'MMDVMHost', '84afb18238186f0e2091f9e4556d020ec5e8fadd'],
+      ['DMRGateway', 'DMRGateway', '45135141068e2f3581806c5c1600237841daa93e'],
+      ['YSFGateway', 'YSFClients', '27c62771328af0283a54346c113bfee9936944a4'],
+      ['MMDVM-Display', 'MMDVM-Display', '478ba9110fbdf4b8dd2598de4b4a0b5c6e61e9f2'],
+    ].map(([name, repo, commit]) => ({ name, repo: `https://github.com/g4klx/${repo}`, commit })),
+  },
+  updates: { check_daily: false, url: 'https://api.github.com/repos/gx1400/FerroSpot' },
+}
+
+/** The update check finds the demo's build current; the demo asks no one. */
+export function demoCheck(now: number) {
+  return {
+    checked_at: Math.floor(now / 1000),
+    automatic: false,
+    status: 'up_to_date',
+    branch: { name: 'main', commit: DEMO_COMMIT, newer: false, url: `${REPO_URL}/commit/${DEMO_COMMIT}` },
+  }
 }
 
 /** Every service up for a day (the demo has no supervisor to read). */
@@ -58,7 +109,22 @@ export function demoResponse(method: string, path: string, now = Date.now()): Re
         return json(snapshotAt(now))
       case '/api/v1/services':
         return json(demoServices)
+      case '/api/v1/auth/session':
+        return demoSession()
+      case '/api/v1/about':
+        return json(demoAbout)
     }
+  }
+  if (m === 'POST' && path === '/api/v1/about/check-update') {
+    return json(demoCheck(now))
+  }
+  if (m === 'POST' && (path === '/api/v1/auth/login' || path === '/api/v1/auth/setup')) {
+    demoAuth = 'signed-in'
+    return demoSession()
+  }
+  if (m === 'POST' && path === '/api/v1/auth/logout') {
+    demoAuth = 'signed-out'
+    return new Response(null, { status: 204 })
   }
   if (m === 'POST' && path === '/api/v1/config/validate') {
     return json({ valid: true, errors: [] })
@@ -153,8 +219,10 @@ function showBanner() {
 }
 
 export function installDemo() {
-  if (new URLSearchParams(window.location.search).has('demo-stall'))
-    setDemoStall(Date.now() + STALL_AFTER_MS)
+  const params = new URLSearchParams(window.location.search)
+  if (params.has('demo-stall')) setDemoStall(Date.now() + STALL_AFTER_MS)
+  if (params.has('demo-login')) setDemoAuth('signed-out')
+  if (params.has('demo-setup')) setDemoAuth('setup')
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : null

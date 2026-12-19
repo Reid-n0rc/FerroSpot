@@ -8,10 +8,17 @@ repository.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
+# Password hashes (#10). No `rand` feature: salts come from `ring`.
+argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "password-hash"] }
 axum = "0.8.9"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["client", "http1"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 mime_guess = "2.0.5"
+# Already in the build through tokio-rustls: secure random and SHA-256 (#10).
+ring = { version = "0.17.14", default-features = false }
 ferrospot-config = { version = "0.1.0", path = "../ferrospot-config" }
 rumqttc = { version = "0.25.1", default-features = false }
 rust-embed = { version = "8.14.0", features = ["include-exclude"] }
@@ -22,14 +29,16 @@ tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "s
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+# Names, validity and issuer of the user's HTTPS certificate (#100).
+x509-parser = { version = "0.18.1", default-features = false }
+# The self-signed certificate (#102 part B). Same crate the tests already used.
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
 ferrospot-sim = { version = "0.1.0", path = "../ferrospot-sim" }
-http-body-util = "0.1.5"
-rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
 tower = { version = "0.5.3", features = ["util"] }
 
 # Sends SIGTERM/SIGINT to the server in tests/process_shutdown.rs.

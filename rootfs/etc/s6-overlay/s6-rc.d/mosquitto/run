@@ -13,7 +13,9 @@
 #
 # The internal account `fsp-internal` is always added to the password file and
 # appended to the ACL with full access, so a custom ACL can't lock the
-# hotspot's own services out (or let another user impersonate them).
+# hotspot's own services out (or let another user impersonate them). The
+# display's account `fsp-display` (decision 28) is added the same way, but
+# may only read what it shows and publish its own status and info requests.
 set -eu
 umask 077
 
@@ -21,7 +23,9 @@ bind=${FSP_MQTT_BIND:-127.0.0.1}
 port=${FSP_MQTT_PORT:-1883}
 anonymous=${FSP_MQTT_ALLOW_ANONYMOUS:-true}
 internal_user=fsp-internal
+display_user=fsp-display
 secret=/data/secrets/mqtt-internal.pass
+display_secret=/data/secrets/mqtt-display.pass
 rendered=${FSP_RENDERED_DIR:-/run/ferrospot/rendered}
 run=/run/ferrospot/mosquitto
 
@@ -89,13 +93,19 @@ mkdir -p "$run"
 internal_pass=$(cat "$secret")
 [ -n "$internal_pass" ] || die "internal secret file is empty: $secret"
 printf '%s:%s\n' "$internal_user" "$internal_pass" >"$run/internal.pw"
+# The display account, when mqtt-secret-init made its password (it always
+# does; an older /data simply has none yet, and then no display can log in).
+display_pass=$(cat "$display_secret" 2>/dev/null || true)
+if [ -n "$display_pass" ]; then
+	printf '%s:%s\n' "$display_user" "$display_pass" >>"$run/internal.pw"
+fi
 mosquitto_passwd -U "$run/internal.pw"
 
 if [ -n "${FSP_MQTT_PASSWORD_FILE:-}" ]; then
 	[ -r "$FSP_MQTT_PASSWORD_FILE" ] || die "cannot read FSP_MQTT_PASSWORD_FILE=$FSP_MQTT_PASSWORD_FILE"
-	# Strip any user-supplied entry for the reserved internal account.
+	# Strip any user-supplied entry for the reserved accounts.
 	rc=0
-	grep -v "^${internal_user}:" "$FSP_MQTT_PASSWORD_FILE" >"$run/passwd" || rc=$?
+	grep -v -e "^${internal_user}:" -e "^${display_user}:" "$FSP_MQTT_PASSWORD_FILE" >"$run/passwd" || rc=$?
 	[ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || die "failed reading FSP_MQTT_PASSWORD_FILE=$FSP_MQTT_PASSWORD_FILE"
 else
 	: >"$run/passwd"
@@ -117,7 +127,22 @@ EOF
 fi
 cat >>"$run/acl" <<EOF
 
-# Appended by FerroSpot: internal services always keep full access.
+# Appended by FerroSpot. The display (MMDVM-Display) reads MMDVM-Host's
+# events and the info replies, and publishes only its own log/status, its
+# requests for info and, for a Nextion on the modem's header, the screen's
+# bytes, which MMDVM-Host passes to the modem's serial pass-through
+# (decision 43); the screen's replies come back on display-out.
+user ${display_user}
+topic read mmdvm-host/json
+topic read mmdvm-host/display-out
+topic write mmdvm-host/display-in
+topic read mmdvm-info/json
+topic read mmdvm-display/nextion-in
+topic write mmdvm-display/log
+topic write mmdvm-display/json
+topic write mmdvm-info/command
+
+# Internal services always keep full access.
 user ${internal_user}
 topic readwrite #
 EOF

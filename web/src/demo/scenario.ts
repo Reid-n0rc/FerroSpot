@@ -17,15 +17,33 @@ const YSF_UNLINKED = { from: 118, to: 132 }
  * #193), logged in since the page's day began. */
 export const DMR_NETWORK = 'BM'
 
-/** The demo hotspot's name and radio (#186): a duplex hotspot on made-up
- * frequencies, DMR colour code 1. */
+/** The demo's modem, as MMDVM-Host reports an MMDVM_HS duplex hat. */
+export const DEMO_MODEM: NonNullable<Snapshot['modem']> = {
+  protocol: 1,
+  firmware: 'MMDVM_HS_Dual_Hat-v1.6.1 20231115 14.7456MHz dual ADF7021 FW by CA6JAU (demo)',
+  modes: ['D-Star', 'DMR', 'YSF', 'P25', 'NXDN', 'POCSAG'],
+  connection: 'uart',
+  port: '/dev/ttyAMA0',
+  speed: 115200,
+}
+
+/** A duplex hotspot, UHF with a 5 MHz split. */
+export const DEMO_RADIO = { rx_frequency_hz: 438_800_000, tx_frequency_hz: 433_800_000, duplex: true }
+
+/** The applied config's station facts (`StationSettings` in feed/station.rs). */
+export const DEMO_STATION: NonNullable<Snapshot['station']> = {
+  dmr_id: 1234567,
+  modem: 'serial',
+  modem_port: '/dev/ttyAMA0',
+  dmr: {
+    color_code: 1,
+    slots: [1, 2],
+    networks: [{ name: DMR_NETWORK, enabled: true, address: 'demo.master.example', port: 62031, id: 123456701 }],
+  },
+}
+
+/** The demo hotspot's name (#186), made up. */
 export const DEMO_HOST = 'demo-hotspot'
-export const DEMO_RADIO = {
-  rx_frequency_hz: 438_650_000,
-  tx_frequency_hz: 433_650_000,
-  duplex: true,
-  dmr_color_code: 1,
-} as const
 
 /** The simulated modem dropout: MMDVM-Host loses its modem, then recovers. */
 export const MODEM_DROPOUT = { from: 150, to: 166 }
@@ -37,25 +55,45 @@ interface Scripted {
   source: 'rf' | 'network'
   from: string
   from_id?: number
+  /** Fake DMR ID database entries; no real person's data. */
+  name?: string
+  location?: string
+  lookup?: Call['lookup']
   to: string
   slot?: number
   ber: number
   loss?: number
   rssi?: number
   end: Call['state']
+  /** Heard from the middle (#178). */
+  late?: true
 }
 
-/** Calls in one loop, by start offset in seconds. */
+/** A fake DMR ID database entry. */
+function caller(name: string, location: string) {
+  return { name, location, lookup: 'found' as const }
+}
+
+const DEMO_OPERATOR = caller('Demo', 'Kansas City, Missouri, United States')
+const DANA = caller('Dana', 'Springfield, Missouri, United States')
+
+/** Calls in one loop, by start offset in seconds. It has what the Activity
+ * noise filters are for (#178): two kerchunks (key-ups under 1.5 s), a late
+ * entry, and one YSF station heard on RF with a suffix (`KC0DEMO-ANN`) and
+ * from the network without (`KC0DEMO`). */
 export const SCRIPT: readonly Scripted[] = [
-  { at: 4, dur: 9, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, to: 'TG 91', slot: 2, ber: 0.4, rssi: -63, end: 'end' },
-  { at: 17, dur: 14, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, to: 'TG 91', slot: 2, ber: 0, loss: 0.2, end: 'end' },
-  { at: 36, dur: 6, mode: 'DMR', source: 'network', from: 'W0SIM', from_id: 3456789, to: 'TG 3100', slot: 2, ber: 0, loss: 3.1, end: 'lost' },
-  { at: 50, dur: 11, mode: 'YSF', source: 'network', from: 'KD0SIM', to: YSF_REFLECTOR, ber: 0.1, end: 'end' },
-  { at: 66, dur: 7, mode: 'YSF', source: 'rf', from: 'N0CALL', to: YSF_REFLECTOR, ber: 1.2, rssi: -71, end: 'end' },
-  { at: 78, dur: 22, mode: 'DMR', source: 'network', from: 'AB0SIM', from_id: 4567890, to: 'TG 91', slot: 2, ber: 0, loss: 0, end: 'end' },
-  { at: 104, dur: 5, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, to: 'TG 9', slot: 2, ber: 6.8, rssi: -98, end: 'end' },
-  { at: 134, dur: 12, mode: 'YSF', source: 'network', from: 'KC0DEMO', to: YSF_REFLECTOR, ber: 0.3, end: 'end' },
-  { at: 168, dur: 8, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, to: 'TG 3100', slot: 2, ber: 0, loss: 0.5, end: 'end' },
+  { at: 4, dur: 9, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, ...DEMO_OPERATOR, to: 'TG 91', slot: 2, ber: 0.4, rssi: -63, end: 'end' },
+  { at: 17, dur: 14, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, ...DANA, to: 'TG 91', slot: 2, ber: 0, loss: 0.2, end: 'end' },
+  { at: 32, dur: 0.4, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, ...DEMO_OPERATOR, to: 'TG 91', slot: 2, ber: 0, rssi: -64, end: 'end' },
+  // An ID the database doesn't know stays a number.
+  { at: 36, dur: 6, mode: 'DMR', source: 'network', from: '3456789', from_id: 3456789, lookup: 'not_found', to: 'TG 3100', slot: 2, ber: 0, loss: 3.1, end: 'lost' },
+  { at: 50, dur: 11, mode: 'YSF', source: 'network', from: 'KD0SIM', ...caller('Kim', 'Omaha, Nebraska, United States'), to: YSF_REFLECTOR, ber: 0.1, end: 'end' },
+  { at: 66, dur: 7, mode: 'YSF', source: 'rf', from: 'KC0DEMO-ANN', lookup: 'not_found', to: YSF_REFLECTOR, ber: 1.2, rssi: -71, end: 'end' },
+  { at: 78, dur: 22, mode: 'DMR', source: 'network', from: 'AB0SIM', from_id: 4567890, ...caller('Alex', 'Wichita, Kansas, United States'), to: 'TG 91', slot: 2, ber: 0, loss: 0, end: 'end', late: true },
+  { at: 104, dur: 5, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, ...DEMO_OPERATOR, to: 'TG 9', slot: 2, ber: 6.8, rssi: -98, end: 'end' },
+  { at: 120, dur: 0.3, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, ...DANA, to: 'TG 3100', slot: 2, ber: 0, loss: 0, end: 'end' },
+  { at: 134, dur: 12, mode: 'YSF', source: 'network', from: 'KC0DEMO', lookup: 'not_found', to: YSF_REFLECTOR, ber: 0.3, end: 'end' },
+  { at: 168, dur: 8, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, ...DANA, to: 'TG 3100', slot: 2, ber: 0, loss: 0.5, end: 'end' },
 ]
 
 /** The server's last-heard list holds 50 calls (`LAST_HEARD_MAX` in
@@ -80,6 +118,9 @@ function toCall(s: Scripted, startMs: number, nowMs: number): Call {
     ...(s.slot !== undefined && { slot: s.slot }),
     from: s.from,
     ...(s.from_id !== undefined && { from_id: s.from_id }),
+    ...(s.name !== undefined && { name: s.name }),
+    ...(s.location !== undefined && { location: s.location }),
+    ...(s.lookup !== undefined && { lookup: s.lookup }),
     to: s.to,
     started: iso(startMs),
     ...(!active && { duration_s: s.dur }),
@@ -87,6 +128,7 @@ function toCall(s: Scripted, startMs: number, nowMs: number): Call {
     ...(s.loss !== undefined && { loss_pct: s.loss }),
     ...(s.rssi !== undefined && { rssi_dbm: s.rssi }),
     state: active ? 'start' : s.end,
+    ...(s.late && { late_entry: true }),
   }
 }
 
@@ -120,13 +162,31 @@ export function snapshotAt(nowMs: number): Snapshot {
     services[name] = iso(nowMs - round1(ageMs))
   }
 
+  const ysfUnlinked = inWindow(phase, YSF_UNLINKED)
+  const loopIso = (s: number) => iso(loopStart + s * 1000)
+  // Each mode is faulted while the modem is gone, as the server reports it.
+  const modeState = { enabled: true, supported: true, ...(dropout && { fault: 'modem_closed' }) }
+
   return {
     connected: true,
     host: DEMO_HOST,
     mode,
     modem_open: !dropout,
     ...(dropout && { modem_problem: 'No reply from the modem (simulated fault)' }),
-    ...(!inWindow(phase, YSF_UNLINKED) && { ysf_link: YSF_REFLECTOR }),
+    ...(!ysfUnlinked && { ysf_link: YSF_REFLECTOR }),
+    modem: DEMO_MODEM,
+    ysf_gateway: ysfUnlinked
+      ? { action: 'unlinked', reason: 'timer', since: loopIso(YSF_UNLINKED.from) }
+      : {
+          action: 'linking',
+          reason: 'established',
+          reflector: YSF_REFLECTOR,
+          protocol: 'ysf',
+          since: phase < YSF_UNLINKED.from ? loopIso(0) : loopIso(YSF_UNLINKED.to),
+        },
+    radio: DEMO_RADIO,
+    modes: { DMR: modeState, YSF: modeState },
+    station: DEMO_STATION,
     dmr_networks: {
       [DMR_NETWORK]: {
         action: 'linking',
@@ -135,14 +195,6 @@ export function snapshotAt(nowMs: number): Snapshot {
         since: iso(Math.floor(nowMs / 86_400_000) * 86_400_000),
       },
     },
-    radio: DEMO_RADIO,
-    // During the dropout every enabled mode is faulted, as the server does.
-    modes: Object.fromEntries(
-      (['DMR', 'YSF'] as const).map((m) => [
-        m,
-        { enabled: true, supported: true, ...(dropout && { fault: 'modem_closed' }) },
-      ]),
-    ),
     services,
     last_heard,
   }

@@ -185,7 +185,8 @@ main[data-kiosk] {
   color: var(--fg);
 }
 
-.site-nav a[aria-current='page'] {
+.site-nav a[aria-current='page'],
+.nav-button[aria-current='page'] {
   color: var(--accent);
 }
 
@@ -295,14 +296,14 @@ main[data-kiosk] {
     display: grid;
     place-items: center;
     border-radius: 0.55rem;
-    background: linear-gradient(135deg, var(--accent-solid), color-mix(in srgb, var(--accent-solid) 60%, #7c3aed));
-    color: var(--on-accent);
+    /* The app icon's rust tile with a white duck (img/brand/BRAND.md). */
+    background: var(--brand-rust);
+    color: #fff;
   }
 
-  .brand-mark .icon {
-    width: 1.2rem;
-    height: 1.2rem;
-    stroke-width: 2.25;
+  /* Bill and bands in tile ink, as on the app icon. */
+  .brand-mark svg {
+    --brand-rust: var(--brand-tile-ink);
   }
 
   .brand-name {
@@ -498,27 +499,22 @@ main[data-kiosk] {
   cursor: pointer;
 }
 
-.pill-neutral {
-  color: var(--fg);
-  background: var(--sunken);
-  border-color: var(--border);
-}
-
 .sb-host {
   flex: 0 1 auto;
+  min-width: 3.5rem;
 }
 
 .sb-host .pill {
-  max-width: 9rem;
+  max-width: min(9rem, 100%);
 }
 
 .sb-host .pill-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.sb-freq,
-.sb-long {
+.sb-freq {
   display: none;
 }
 
@@ -545,34 +541,13 @@ main[data-kiosk] {
   cursor: pointer;
 }
 
-.sb-customise:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
-
-.pill-prefs {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.pill-prefs legend {
-  margin-bottom: var(--space-2);
-  color: var(--muted);
-}
-
-.pill-pref {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 2.75rem;
-}
-
-.pill-pref input {
-  width: 1.25rem;
-  height: 1.25rem;
+/* Touch screens keep :hover on the last tapped element: hover only where
+ * a pointer can hover. */
+@media (hover: hover) {
+  .sb-customise:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
 }
 
 @media (min-width: 600px) {
@@ -582,16 +557,8 @@ main[data-kiosk] {
 }
 
 @media (min-width: 1024px) {
-  .sb-long {
-    display: inline;
-  }
-
-  .sb-short {
-    display: none;
-  }
-
   .sb-host .pill {
-    max-width: 14rem;
+    max-width: min(14rem, 100%);
   }
 }
 
@@ -626,6 +593,8 @@ main[data-kiosk] {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  /* The pills take the room first (#186): Now shrinks, Search never wraps. */
+  flex: none;
   min-width: 2.75rem;
   min-height: 2.75rem;
   padding: 0 var(--space-2);
@@ -634,6 +603,7 @@ main[data-kiosk] {
   background: none;
   color: var(--muted);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -760,6 +730,21 @@ main[data-kiosk] {
     border-right: 1px solid var(--border);
   }
 
+  .search-button {
+    min-height: 2.25rem;
+    border-color: var(--border);
+    background: var(--sunken);
+    padding-inline: var(--space-3);
+  }
+
+}
+
+/* The full bar from 1280 px (FULL_BAR_QUERY in statusBarPrefs.ts): below
+ * that the sidebar leaves too little room for every pill (#186), so
+ * 1024-1279 px keeps the tablet bar with its health pill. Up to 1440 px
+ * Now keeps room for the direction and mode, the host pill shrinks with an
+ * ellipsis, and Search is its icon. */
+@media (min-width: 1280px) {
   .sb-slots {
     display: flex;
   }
@@ -768,13 +753,12 @@ main[data-kiosk] {
     display: none;
   }
 
-  .search-button {
-    min-height: 2.25rem;
-    border-color: var(--border);
-    background: var(--sunken);
-    padding-inline: var(--space-3);
+  .sb-now {
+    min-width: 6rem;
   }
+}
 
+@media (min-width: 1440px) {
   .search-label,
   .search-button kbd {
     display: inline;
@@ -830,6 +814,8 @@ main[data-kiosk] {
 
 .sheet-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-top: var(--space-4);
 }
 

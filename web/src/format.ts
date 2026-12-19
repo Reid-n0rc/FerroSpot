@@ -13,17 +13,23 @@ export const CLOCK_OPTIONS: Intl.DateTimeFormatOptions = {
   hour12: false,
 }
 
-/** One formatter for every `clock()` call, made on first use. The same output
- * as `toLocaleTimeString([], CLOCK_OPTIONS)`, which builds a new formatter on
- * each call: on a slow phone that was most of each live update (#154). */
-let clockFormat: Intl.DateTimeFormat | undefined
+/** One formatter per clock style for every `clock()` call, made on first
+ * use. The same output as `toLocaleTimeString([], CLOCK_OPTIONS)`, which
+ * builds a new formatter on each call: on a slow phone that was most of each
+ * live update (#154). */
+const clockFormats = new Map<boolean, Intl.DateTimeFormat>()
 
-/** Local wall-clock time, `HH:MM:SS`. */
-export function clock(iso: string): string {
+/** Local wall-clock time, `HH:MM:SS`, or `h:MM:SS AM` with `hour12` (the
+ * display settings' 12-hour clock, #178). */
+export function clock(iso: string, hour12 = false): string {
   const t = parse(iso)
   if (t === undefined) return '—'
-  clockFormat ??= new Intl.DateTimeFormat([], CLOCK_OPTIONS)
-  return clockFormat.format(t)
+  let f = clockFormats.get(hour12)
+  if (!f) {
+    f = new Intl.DateTimeFormat([], { ...CLOCK_OPTIONS, hour12, ...(hour12 && { hour: 'numeric' }) })
+    clockFormats.set(hour12, f)
+  }
+  return f.format(t)
 }
 
 /** `just now`, `12 s ago`, `3 min ago`, `2 h ago`, `4 d ago`. */
@@ -81,6 +87,15 @@ const END_NOTE = new Map([
   ['superseded', 'Superseded'],
 ])
 export const callNote = (c: Call): string | undefined => END_NOTE.get(c.state)
+
+/** Why a DMR caller has no name: not in the database, or no database yet. */
+export function callerHint(c: Call): string | undefined {
+  if (c.lookup === 'not_found') return 'Not in the RadioID.net database'
+  if (c.lookup === undefined && c.from_id !== undefined) {
+    return 'Names appear once the hotspot has downloaded the DMR ID database'
+  }
+  return undefined
+}
 
 /** A React key per call. Two calls can match on every field shown (same
  * second, mode, slot and caller), so repeats get a counter. */

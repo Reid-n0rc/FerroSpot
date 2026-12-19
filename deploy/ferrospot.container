@@ -43,16 +43,20 @@ PidsLimit=256
 # The gateways use many UDP ports; host networking avoids NAT problems.
 Network=host
 AddDevice=/dev/ttyAMA0:/dev/ttyAMA0
+# I2C OLED display (`[display] type = "oled"`): the header's I2C bus, and the
+# host user in group `i2c` (docs/host-prep.md, step 10). Put it in a drop-in.
+# AddDevice=/dev/i2c-1:/dev/i2c-1
 # Keep the host user's supplementary groups (dialout) so the non-root process
 # can open the serial device. This passes on ALL of that user's groups, so run
 # it only as the dedicated account from docs/host-prep.md.
 GroupAdd=keep-groups
 # Tells s6-overlay that the root filesystem is read-only (ReadOnly above).
 Environment=S6_READ_ONLY_ROOT=1
-# The API has no authentication yet (#10), so the server refuses to start on
-# any address other than loopback (see compose.example.yaml and SECURITY.md).
+# Everything but the health check needs a login (#10); the first start prints a
+# setup code to the log (`podman logs ferrospot`) for creating the admin.
 Environment=FSP_LISTEN=127.0.0.1:8080
-# LAN access, only on a network you trust or behind an authenticating proxy.
+# LAN access. Before the admin exists, a non-loopback address also needs
+# FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 (decision 41; remove it afterwards).
 # FSP_ALLOWED_HOSTS (the hotspot's address and/or name, comma-separated) is
 # needed even for direct access by IP address: requests with any other Host
 # header get 403 "unexpected Host header".

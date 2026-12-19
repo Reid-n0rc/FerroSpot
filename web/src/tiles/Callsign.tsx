@@ -4,10 +4,13 @@ export interface CallsignProps {
   callsign: string
   /** DMR ID, shown after the callsign unless it is the same text. */
   id?: number
+  /** The caller's first name (DMR ID database), shown after the callsign. */
+  name?: string
 }
 
-/** A callsign in monospace, never machine-translated, with its DMR ID. */
-function Callsign({ callsign, id }: CallsignProps) {
+/** A callsign in monospace, never machine-translated, with the caller's
+ * name and DMR ID. */
+function Callsign({ callsign, id, name }: CallsignProps) {
   return (
     <>
       {/* Sent by the remote station (DMR talker alias): isolated so BiDi
@@ -15,6 +18,12 @@ function Callsign({ callsign, id }: CallsignProps) {
       <bdi className="callsign" translate="no">
         {callsign}
       </bdi>
+      {name && (
+        <span className="caller-name">
+          {' '}
+          <bdi>{name}</bdi>
+        </span>
+      )}
       {id !== undefined && callsign !== String(id) && <span className="detail"> {id}</span>}
     </>
   )
