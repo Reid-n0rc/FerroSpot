@@ -127,6 +127,16 @@ export interface Snapshot {
 
 export type StreamState = 'connecting' | 'open' | 'error'
 
+/** The stream's `heartbeat` event (#187), every `interval_ms` (5 s), so the
+ * page can tell a quiet hotspot from one that has stopped sending. */
+export interface Heartbeat {
+  interval_ms: number
+  /** The hotspot's clock, ms since the epoch. */
+  server_ms: number
+  /** FerroSpot version on the hotspot. */
+  version: string
+}
+
 export interface Feed {
   stream: StreamState
   snapshot?: Snapshot

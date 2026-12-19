@@ -9,6 +9,7 @@ pub mod ini;
 pub mod model;
 pub mod options;
 pub mod render;
+pub mod secrets;
 pub mod source_url;
 pub mod validate;
 

@@ -32,6 +32,9 @@ export interface StatusBarModel {
   modem: Status
   links: LinkPill[]
   connection: Status
+  /** A problem behind a live stream (the broker unreachable, an unreadable
+   * frame), for its own pill next to the Live pill; `undefined` when none. */
+  feedProblem?: Status
   /** One pill for phones: the worst of modem, links and connection. */
   health: Status
 }
@@ -100,11 +103,15 @@ export function statusBarModel(feed: Feed, now: number, lost = false): StatusBar
   // Not being linked is a choice, not a fault: links only count when they warn.
   const linkFaults = links.map((l) => l.status).filter((st) => st.tone !== 'pending')
   const summary = summaryStatus([modem, connection, ...linkFaults])
+  const feedOnly = feedStatus(feed)
+  const feedProblem =
+    feed.stream === 'open' && feed.snapshot && feedOnly.tone !== 'ok' ? feedOnly : undefined
   return {
     now: nowSlot(feed, now),
     modem,
     links,
     connection,
+    ...(feedProblem && { feedProblem }),
     health: summary.tone === 'ok' ? { tone: 'ok', text: 'Healthy' } : summary,
   }
 }

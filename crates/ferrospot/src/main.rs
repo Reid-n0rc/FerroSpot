@@ -11,6 +11,7 @@ use tracing_subscriber::EnvFilter;
 
 mod app;
 mod apply;
+mod auth;
 mod dmrid;
 mod feed;
 mod host;
@@ -74,6 +75,15 @@ struct Args {
     /// this before it starts the services, so each finds its file in place.
     #[arg(long)]
     render_only: bool,
+
+    /// Account file: user names and Argon2id password hashes (#10).
+    #[arg(
+        long,
+        env = "FSP_ACCOUNTS",
+        default_value = "/data/secrets/accounts.json"
+    )]
+    accounts: PathBuf,
+
     /// Look DMR IDs or callsigns up in the DMR ID database on disk, print
     /// each with the time it took, then exit; `bench` times 10,000 lookups.
     #[arg(long, value_name = "ID_OR_CALLSIGN", num_args = 1..)]
@@ -169,6 +179,10 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
+    let accounts = auth::LocalAccounts::open(&args.accounts, auth::PasswordParams::DEFAULT)
+        .context("opening the account file (FSP_ACCOUNTS)")?;
+    let auth = Arc::new(auth::Auth::new(Box::new(accounts)));
+
     let listener = tokio::net::TcpListener::bind(args.listen)
         .await
         .with_context(|| format!("binding {}", args.listen))?;
@@ -183,6 +197,8 @@ async fn main() -> anyhow::Result<()> {
     // and kills the process instead of shutting it down cleanly.
     let signals = ShutdownSignals::install().context("installing the SIGINT/SIGTERM handlers")?;
     tracing::info!(listen = %listen, config = %args.config.display(), "ferrospot starting");
+    // First run: print the setup code once the server is about to answer.
+    auth.ensure_setup_code();
 
     let allow = Arc::new(host::Allowlist::new(listen, &args.allowed_hosts));
     if allow.allows_any() {
@@ -195,16 +211,20 @@ async fn main() -> anyhow::Result<()> {
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let updater_services = Arc::clone(&services);
-    let state = app::State::with_shutdown(paths, services, shutdown_rx);
+    let state = app::State::with_shutdown(paths, services, shutdown_rx, auth);
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
     // The DMR ID database (#184): load the copy on disk, then keep it current.
     let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services);
     tokio::spawn(updater.run(state.dmr_ids.subscribe()));
     let router = app::router(state).layer(axum::middleware::from_fn_with_state(allow, host::check));
-    axum::serve(listener, router)
-        .with_graceful_shutdown(signals.wait(shutdown_tx))
-        .await
-        .context("server error")
+    // The peer address feeds the login rate limits.
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(signals.wait(shutdown_tx))
+    .await
+    .context("server error")
 }
 
 /// `--render-only`: clean up after older versions, then render. Nothing has

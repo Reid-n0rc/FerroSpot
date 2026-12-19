@@ -106,7 +106,7 @@ test.describe('lost connection to the Pi', () => {
       expect(plainLanguageProblems({ text }, { problem: true })).toEqual([])
       // The live cards say their values are old, and the status bar agrees.
       await expect(page.getByTestId('not-live').first()).toBeVisible()
-      await expect(page.getByTestId('sb-connection')).toContainText(/not live/i)
+      await expect(page.getByTestId('sb-live')).toContainText(/offline/i)
       // "Try now" is there for the impatient; it must not break anything.
       await banner.getByRole('button', { name: 'Try now' }).click()
       proxy.restore()
