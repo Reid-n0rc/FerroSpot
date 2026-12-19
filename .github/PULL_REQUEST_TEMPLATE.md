@@ -36,6 +36,17 @@ Closes #
 - **Effect on the floor board (Pi Zero 2 W, 512 MB):** memory, CPU, image size, web bundle size and SD-card writes, measured or estimated, with how
 - [ ] **Headless:** can this be done entirely from another device, in a browser, with no screen, keyboard or shell on the Pi?
 - [ ] New or changed messages are plain language, say what happened and what to do next, and show no internal paths, status codes or stack traces (row added to `web/src/messages.test.ts`)
-- [ ] Works with the keyboard alone, with visible focus; checked with a screen reader; no sideways scrolling at 360 px
+- [ ] No sideways scrolling at 360 px
+
+## Accessibility (critical for any UI change; decision 54)
+
+<!-- N/A only when the PR changes no UI. A failing item blocks the merge like a failing test. -->
+
+- [ ] Every new control, link, landmark and dialog has an accessible name that contains its visible text (icon-only buttons: `aria-label`); form fields have labels and their errors are announced
+- [ ] Every new image or icon has alt text, or is marked decorative (`alt=""` / `aria-hidden="true"`)
+- [ ] Contrast meets WCAG 2.2 AA in **both themes**: 4.5:1 text, 3:1 large text, icons, borders and focus rings; no state shown by colour alone
+- [ ] Works with the keyboard alone (no traps, logical order, visible focus); touch targets at least 24 px (44 px for primary actions)
+- [ ] Live updates are announced politely, not on every tick; motion respects `prefers-reduced-motion`
+- [ ] Checked with a screen reader (which one) and the UX suite's axe tests pass with no new `AXE_GAPS` entry
 - [ ] UX suite passes (`scripts/ux-test.sh <image>`); any budget change agreed with the maintainer and recorded in `docs/decisions.md`
 - [ ] Anything not tried on a real Pi is marked **untested** (NFR-10)
