@@ -250,6 +250,59 @@ run "$s"
 expect "exits 0" status_is 0
 expect "now 32 bytes" [ "$(wc -c <"$sb/data/secrets/mqtt-internal.pass" | tr -d ' ')" -eq 32 ]
 
+# --- /data not writable (rootless Podman ownership, #188) ----------------
+
+# Root can write anywhere, so these checks only mean something as a normal user.
+if [ "$(id -u)" -ne 0 ]; then
+	for script in init-mqtt-secret seed-hostfiles; do
+		for mode in 0500 0000; do
+			begin "$script: /data mode $mode"
+			s=$(sandbox "$root/rootfs/usr/local/lib/ferrospot/$script")
+			bundle 2026-03-01T00:00:00Z
+			chmod "$mode" "$sb/data"
+			run "$s"
+			chmod 0700 "$sb/data"
+			expect "exits 1" status_is 1
+			expect "names the cause" has "$out" "$script: /data is missing or not writable by uid $(id -u)"
+			expect "gives the fix" has "$out" "podman unshare chown -R $(id -u):$(id -g) config data backup"
+			expect "no mkdir error" lacks "$out" "cannot create directory"
+			expect "writes nothing" [ -z "$(ls -A "$sb/data")" ]
+		done
+	done
+	begin "init-mqtt-secret: /data missing"
+	s=$(secret_init)
+	rmdir "$sb/data"
+	run "$s"
+	expect "exits 1" status_is 1
+	expect "names the cause" has "$out" "/data is missing or not writable"
+else
+	echo "shell-tests: running as root, skipping the unwritable /data checks" >&2
+fi
+
+# --- deploy/ferrospot.container -----------------------------------------
+
+# The quadlet is the recommended install: keep it as hardened as
+# compose.example.yaml, loopback by default, and restarted by systemd.
+begin "quadlet: same hardening as compose.example.yaml"
+q="$root/deploy/ferrospot.container"
+for line in 'ReadOnly=true' 'NoNewPrivileges=true' 'DropCapability=ALL' \
+	'PidsLimit=256' 'Network=host' 'GroupAdd=keep-groups' \
+	'Tmpfs=/run:rw,exec,nosuid,nodev,size=64m,U' \
+	'Tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777' \
+	'AddDevice=/dev/ttyAMA0:/dev/ttyAMA0' 'Environment=S6_READ_ONLY_ROOT=1' \
+	'Environment=FSP_LISTEN=127.0.0.1:8080' 'Restart=always' \
+	'WantedBy=default.target'; do
+	expect "has $line" grep -qxF -- "$line" "$q"
+done
+for vol in config data backup; do
+	expect "mounts /$vol" grep -qxF -- "Volume=%h/ferrospot/$vol:/$vol" "$q"
+done
+expect "LAN override stays commented out" \
+	[ -z "$(grep -E '^Environment=FSP_(ALLOW_UNAUTHENTICATED_NETWORK|ALLOWED_HOSTS)' "$q" || true)" ]
+expect "no privileged mode" lacks "$q" "privileged"
+expect "compose has the same image" has "$root/compose.example.yaml" \
+	"image: $(sed -n 's/^Image=//p' "$q")"
+
 # --- run-when-configured ------------------------------------------------
 
 begin "run-when-configured: waits without an INI"

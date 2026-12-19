@@ -283,7 +283,8 @@ topic read P/+/json
 | `Dockerfile` | Multi-arch image (amd64, arm64, armv7), cross-compiled |
 | `rootfs/` | s6-overlay service definitions and runtime config |
 | `examples/` | Example config |
-| `compose.example.yaml` | Rootless run example for a GPIO hat |
+| `deploy/ferrospot.container` | Podman quadlet (systemd unit) for a GPIO hat: the recommended install |
+| `compose.example.yaml` | Compose alternative for a GPIO hat (rootless Podman or Docker) |
 | `scripts/` | Smoke test, resource and size checks, diff coverage, screenshots, image helpers |
 | `docs/` | Requirements, architecture, decisions and the other docs above |
 
@@ -296,8 +297,9 @@ podman build -t ferrospot:dev .      # or: docker buildx build ...
 scripts/smoke-test.sh ferrospot:dev
 ```
 
-Hardware setup: [`docs/host-prep.md`](docs/host-prep.md), then
-`compose.example.yaml`.
+Hardware setup: [`docs/host-prep.md`](docs/host-prep.md), then the Podman
+quadlet [`deploy/ferrospot.container`](deploy/ferrospot.container) (starts at
+boot), or `compose.example.yaml`.
 
 ## Development
 

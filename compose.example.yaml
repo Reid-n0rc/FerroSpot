@@ -5,9 +5,15 @@
 # `dialout`. The image itself runs as the non-root user `ferrospot` (uid 1000).
 # Docker needs the two changes marked "Docker:" below.
 #
+# The recommended install is the Podman quadlet deploy/ferrospot.container,
+# which systemd starts at boot; this file is the alternative (and the way to
+# run it under Docker).
+#
 # Host prep (once, see docs/host-prep.md): free the PL011 UART for the hat
 # (Bluetooth off via the disable-bt overlay, serial console disabled), and
-# create `./config`, `./data`, and `./backup` with mode 0700.
+# create `./config`, `./data`, and `./backup` with mode 0700. Rootless Podman:
+# then `podman unshare chown -R 1000:1000 config data backup`, or the container
+# stops with "/data is missing or not writable by uid 1000".
 
 services:
   ferrospot:
@@ -15,6 +21,11 @@ services:
     # (e.g. ghcr.io/gx1400/ferrospot:<version>@sha256:<digest>) rather than `:main`.
     image: ghcr.io/gx1400/ferrospot:main
     container_name: ferrospot
+    # Rootless Podman has no daemon: this doesn't bring the container back after
+    # a reboot (podman-restart.service only restarts `always` containers, and
+    # podman-compose creates no systemd unit). For a hotspot that must come back
+    # by itself, use the quadlet deploy/ferrospot.container instead (#189,
+    # docs/host-prep.md step 7). Docker's daemon does honour it.
     restart: unless-stopped
     read_only: true
     tmpfs:
