@@ -19,6 +19,7 @@ mod host;
 mod info;
 mod stream;
 mod supervise;
+mod talkgroups;
 mod tls;
 
 /// FerroSpot config API and dashboard server.
@@ -248,6 +249,9 @@ async fn main() -> anyhow::Result<()> {
     // The DMR ID database (#184): load the copy on disk, then keep it current.
     let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services);
     tokio::spawn(updater.run(state.dmr_ids.subscribe()));
+    // Talkgroup names for a layout-3 Nextion (#219).
+    let talkgroups = talkgroups::Updater::new(state.paths.hostfiles_dir.clone());
+    tokio::spawn(talkgroups.run(state.talkgroups.subscribe()));
     // The update check's daily schedule (#259): idle unless `[updates] check_daily`.
     tokio::spawn(Arc::clone(&state.about).run_daily(std::time::Duration::from_secs(3600)));
 

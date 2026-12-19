@@ -153,6 +153,9 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     if let Err(why) = HttpUrl::parse(&config.hostfiles.dmr_ids.url) {
         errors.push(ValidationError::new("hostfiles.dmr_ids.url", why));
     }
+    if let Err(why) = HttpUrl::parse(&config.hostfiles.talkgroups.url) {
+        errors.push(ValidationError::new("hostfiles.talkgroups.url", why));
+    }
     if let Err(why) = HttpUrl::parse(&config.updates.url) {
         errors.push(ValidationError::new("updates.url", why));
     }
@@ -1083,6 +1086,20 @@ mod tests {
         .unwrap();
         assert!(!c.updates.check_daily, "the daily check is off by default");
         assert_eq!(c.updates.url, crate::model::DEFAULT_UPDATES_URL);
+    }
+
+    #[test]
+    fn talkgroups_default_to_brandmeister_and_need_a_fetchable_url() {
+        let mut c = valid();
+        assert!(c.hostfiles.talkgroups.enabled);
+        assert_eq!(
+            c.hostfiles.talkgroups.url,
+            crate::model::DEFAULT_TALKGROUPS_URL
+        );
+        c.hostfiles.talkgroups.url = "file:///etc/passwd".into();
+        let errors = validate(&c);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].path, "hostfiles.talkgroups.url");
     }
 
     #[test]
