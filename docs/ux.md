@@ -385,10 +385,16 @@ away by itself once a config exists. Its texts are in
   config's station facts means no valid config is applied. It says *This
   hotspot isn't on the air yet: it has no working station settings. Its owner
   can sign in to set it up.*, with no link (the header's *Sign in* is the way
-  in). For a viewer, a config with a mistake looks the same.
+  in). For a viewer, a config with a mistake looks the same. The server reads
+  the station facts from the config on disk before it starts listening, so a
+  viewer of a configured hotspot never sees the card, not even right after a
+  restart (`app.rs`, tested).
 - **Fresh install without an admin account:** the app shows *Create the admin
   account* first ([Signing in](#signing-in)); the card appears once that is
   done.
+
+It is not shown on the kiosk view (`/simple`): that view is for an
+unattended screen, where there is nobody to set anything up. Don't add it there.
 
 The demo shows it with `?demo-fresh` (add `&demo-viewer` for the viewer's
 card).
