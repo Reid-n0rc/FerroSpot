@@ -1,5 +1,11 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #217 (the *Screen* settings prototype) on 2026-12-19 from `npm run
+build:demo` (simulated data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels: the new `prototype-settings-screen-desktop` (1280×800) and
+`prototype-settings-screen-mobile` (390×844). The other images are unchanged.
+
 Refreshed for the status bar callsign ellipsis (phones: Now drops the mode tag
 and the caller ends in `…` when it doesn't fit) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the

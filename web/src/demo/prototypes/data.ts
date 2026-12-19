@@ -90,6 +90,37 @@ export const FORMS: Record<string, { fields: Field[]; note?: string }> = {
       { kind: 'select', label: 'Update every', value: '1 day', options: ['6 hours', '1 day', '1 week', 'Never'] },
     ],
   },
+  screen: {
+    note:
+      'An OLED on the hat\'s I2C pins needs the host prepared first: the I2C bus, the i2c group and ' +
+      '/dev/i2c-1 in the container (host preparation, step 10).',
+    fields: [
+      {
+        kind: 'select',
+        label: 'Screen type',
+        value: 'Small OLED (128×64, I2C)',
+        options: ['None', 'Small OLED (128×64, I2C)', 'Nextion touch screen'],
+        hint: 'None turns the screen service off.',
+      },
+      {
+        kind: 'select',
+        label: 'OLED model',
+        value: '0.96″ SSD1306',
+        options: ['0.96″ SSD1306', '1.3″ SH1106'],
+        hint: 'The size and chip are on the board or in its listing.',
+      },
+      { kind: 'number', label: 'Brightness', value: '0', hint: '1 (dim) to 255 (bright); 0 keeps the screen\'s own.' },
+      { kind: 'toggle', label: 'Dark text on white', value: false },
+      { kind: 'toggle', label: 'Upside down', value: false, hint: 'For a screen mounted the other way up.' },
+      { kind: 'toggle', label: 'Scroll the mode banner', value: true },
+      {
+        kind: 'toggle',
+        label: 'Logo while idle',
+        value: true,
+        hint: 'With scrolling on, the idle screen moves, which spares the OLED from burn-in.',
+      },
+    ],
+  },
   advanced: {
     note: 'The whole configuration. Checked as you type on a real hotspot.',
     fields: [{ kind: 'textarea', label: 'ferrospot.toml', value: TOML }],

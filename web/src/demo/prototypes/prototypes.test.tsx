@@ -79,7 +79,7 @@ describe('settings prototype', () => {
     expect(screen.getByRole('heading', { name: 'Pick a page' })).toBeInTheDocument()
   })
 
-  it.each(['station', 'radio', 'modes', 'networks', 'mqtt', 'hostfiles', 'advanced'])(
+  it.each(['station', 'radio', 'modes', 'networks', 'mqtt', 'hostfiles', 'screen', 'advanced'])(
     '%s: a mock form whose Save saves nothing',
     (page) => {
       show(`/settings/${page}`)
@@ -115,6 +115,19 @@ describe('settings prototype', () => {
     show('/settings/hostfiles')
     expect(screen.getByText('Stale')).toBeInTheDocument()
     expect(screen.getByLabelText('Update every')).toHaveValue('1 day')
+  })
+
+  it('shows the screen settings in plain words, with the host preparation', () => {
+    show('/settings/screen')
+    expect(screen.getByRole('heading', { level: 1, name: 'Screen' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Screen type')).toHaveValue('Small OLED (128×64, I2C)')
+    expect(screen.getByLabelText('OLED model')).toHaveValue('0.96″ SSD1306')
+    expect(screen.getByLabelText('Brightness')).toHaveValue('0')
+    expect(screen.getByRole('switch', { name: 'Upside down' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Logo while idle' })).toBeChecked()
+    expect(screen.getByText(/host preparation, step 10/)).toBeInTheDocument()
+    // Plain language: the models by size and chip, not MMDVM-Display's type numbers.
+    expect([...(screen.getByLabelText('OLED model') as HTMLSelectElement).options].map((o) => o.text)).toEqual(['0.96″ SSD1306', '1.3″ SH1106'])
   })
 
   it('switches profiles without saving', () => {
