@@ -37,6 +37,12 @@ const RENEW_BEFORE_DAYS: i64 = 30;
 pub const RECHECK: Duration = Duration::from_secs(600);
 const DAY: i64 = 86_400;
 
+/// Logged when a certificate was made (with its names, fingerprint and pin).
+const MADE: &str = "made a self-signed HTTPS certificate";
+/// Logged when the stored key can't be read and a new one replaces it.
+const KEY_REPLACED: &str = "the stored self-signed key can't be read; making a new one \
+    (pins to the old key stop matching)";
+
 /// Make sure a current certificate for this host's names exists.
 /// `current` is the self-signed certificate being served now, if any.
 pub fn refresh(
@@ -81,14 +87,9 @@ pub fn refresh(
     ) {
         Ok(loaded) => {
             let info = &loaded.info;
-            let (names, fingerprint, pin) =
+            let (names, fingerprint, spki_sha256) =
                 (&info.names, &info.fingerprint_sha256, &info.spki_sha256);
-            tracing::info!(
-                ?names,
-                %fingerprint,
-                spki_sha256 = %pin,
-                "made a self-signed HTTPS certificate"
-            );
+            tracing::info!(?names, %fingerprint, %spki_sha256, "{MADE}");
             let info = loaded.info.clone();
             outcome(Some(loaded), &info)
         }
@@ -128,10 +129,8 @@ fn make(
         .map_err(save)?;
     let kept = stored_key.and_then(|pem| rcgen::KeyPair::from_pem(pem).ok());
     if stored_key.is_some() && kept.is_none() {
-        tracing::warn!(
-            file = %key_path.display(),
-            "the stored self-signed key can't be read; making a new one (pins to the old key stop matching)"
-        );
+        let file = key_path.display();
+        tracing::warn!(%file, "{KEY_REPLACED}");
     }
     let new_key = kept.is_none();
     let key = match kept {
