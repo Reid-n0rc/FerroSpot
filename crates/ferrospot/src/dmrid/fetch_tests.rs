@@ -430,10 +430,13 @@ async fn consumer_errors_stop_the_download() {
     .await
     .unwrap_err();
     assert_eq!(e.to_string(), "finish refused");
-    // A consumer that stops early while more body is coming.
-    let big = "y".repeat(256 * 1024);
+    // A consumer that stops early while more body is coming: far more
+    // chunks than the channel holds.
+    let big = "y".repeat(8 * 1024 * 1024);
     let s = Server::always(ok(&big, "\"e\"")).await;
-    let e = fetch(&request(&s.url("/")), || {
+    let mut req = request(&s.url("/"));
+    req.max_body = 16 * 1024 * 1024;
+    let e = fetch(&req, || {
         Ok(Collect {
             fail_push: true,
             ..Collect::default()
