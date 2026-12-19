@@ -1,1 +1,1 @@
-Captured 2026-12-19T11:34Z from image `localhost/ferrospot:dmrlogin` at commit `3dfa810`.
+Captured 2026-12-19T12:34Z: the dashboard images (`dashboard-*.png` except `dashboard-edit-desktop.png`) from the demo build (`npm run build:demo`, clock pinned to a loop's 8th second, an RF call on air) with Playwright 1.66, for #38; the rest from image `localhost/ferrospot:dmrlogin` at commit `3dfa810`. `scripts/screenshots.sh` fails under this toolbox's Podman (`cannot set shmsize when running in the host IPC namespace`).

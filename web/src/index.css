@@ -678,6 +678,11 @@
   height: 3rem;
 }
 
+/* Network names are short: give the state (the reflector's name) the room. */
+.networks .status-row {
+  grid-template-columns: minmax(4.5rem, 30%) 1fr;
+}
+
 .networks .button {
   margin-top: var(--space-3);
 }
@@ -717,8 +722,24 @@
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2) var(--space-3);
+}
+
+/* Phone and tablet pages: tighter, so the facts fit a page. */
+.facts[data-variant='compact'] {
+  margin-top: var(--space-2);
+  gap: var(--space-1) var(--space-3);
+}
+
+.radio .status-list[data-variant='compact'] .status-row {
+  padding: 0.4rem 0;
+}
+
+/* On a short phone the facts may still not fit: scroll inside the card
+ * rather than cut the last ones off. */
+.pager-page > .card-slot > .card.radio {
+  overflow-y: auto;
 }
 
 .fact {

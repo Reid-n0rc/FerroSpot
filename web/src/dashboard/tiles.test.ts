@@ -99,7 +99,7 @@ describe('YSF reflector row', () => {
   })
 
   it('is linked once the reflector answers, linking until then', () => {
-    expect(ysfRowStatus(ysf('linking', 'established'), 'US-KCWIDE', true)).toEqual({ tone: 'ok', text: 'Linked to US-KCWIDE', detail: 'YSF reflector' })
+    expect(ysfRowStatus(ysf('linking', 'established'), 'US-KCWIDE', true)).toEqual({ tone: 'ok', text: 'Linked to US-KCWIDE', detail: 'Over YSF' })
     expect(ysfRowStatus({ action: 'linking', reason: 'established', since: 't' }, undefined, true)).toEqual({ tone: 'ok', text: 'Linked' })
     expect(ysfRowStatus(ysf('linking', 'startup', 'FCS00120', 'fcs'), 'FCS00120', true)).toMatchObject({ tone: 'pending', text: 'Linking to FCS00120' })
     expect(ysfRowStatus(ysf('relinking'), undefined, true)).toMatchObject({ tone: 'warn', text: 'Relinking to US-KCWIDE' })
@@ -154,11 +154,11 @@ describe('network rows', () => {
       ysf_gateway: { action: 'linking', reason: 'established', reflector: 'US-KCWIDE', since: 't' },
     })
     expect(rows.map((r) => [r.id, r.label, r.status.text])).toEqual([
-      ['dmr-BM', 'BM', 'Auth failed'],
-      ['dmr-TGIF', 'TGIF', 'Off'],
-      ['dmr-FreeDMR', 'FreeDMR', 'Waiting'],
-      ['dmr-XLX', 'XLX', 'Linked'],
-      ['ysf', 'YSF reflector', 'Linked to US-KCWIDE'],
+      ['dmr-BM', 'DMR BM', 'Auth failed'],
+      ['dmr-TGIF', 'DMR TGIF', 'Off'],
+      ['dmr-FreeDMR', 'DMR FreeDMR', 'Waiting'],
+      ['dmr-XLX', 'DMR XLX', 'Linked'],
+      ['ysf', 'YSF', 'Linked to US-KCWIDE'],
     ])
   })
 
@@ -219,7 +219,7 @@ describe('radio facts', () => {
       duplex: ['Duplex', 'TX \u22125.000 MHz'],
       'modem-kind': ['MMDVM_HS_Dual_Hat', 'STM32'],
       port: ['/dev/ttyAMA0', 'UART, 115200 baud'],
-      firmware: ['v1.6.1 (20231115_WPSD)', `protocol 1 · ${DUAL}`],
+      firmware: ['v1.6.1 (20231115_WPSD)', 'Protocol 1'],
       tcxo: ['14.7456 MHz', undefined],
       'dmr-id': ['3137136', 'ESSID 01 on BM, ID 1234 on TGIF'],
       cc: ['CC 1', undefined],
@@ -227,6 +227,7 @@ describe('radio facts', () => {
       masters: ['BM: 3104.master.brandmeister.network:62031', undefined],
     })
     expect(facts.find((f) => f.id === 'masters')!.label).toBe('Master')
+    expect(facts.find((f) => f.id === 'firmware')!.full).toBe(DUAL)
   })
 
   it('lists the simplex YSF test bed (Pi Zero 2 W): no DMR facts', () => {
@@ -265,7 +266,7 @@ describe('radio facts', () => {
     const odd = radioFacts({ modem: { firmware: 'Some modem' } })
     expect(odd.find((f) => f.id === 'modem-kind')!.value).toBe('MMDVM modem')
     expect(odd.find((f) => f.id === 'firmware')).toEqual({ id: 'firmware', label: 'Firmware', value: 'Some modem' })
-    expect(radioFacts({ modem: { firmware: 'Some modem', protocol: 2 } }).find((f) => f.id === 'firmware')!.detail).toBe('protocol 2')
+    expect(radioFacts({ modem: { firmware: 'Some modem', protocol: 2 } }).find((f) => f.id === 'firmware')!.detail).toBe('Protocol 2')
   })
 
   it('lists several masters, a simplex slot and none', () => {
@@ -290,8 +291,8 @@ describe('TRX state', () => {
   it('listens, receives and transmits', () => {
     const s = { modem_open: true, mode: 'idle', last_heard: [] as Call[] }
     expect(trxState(s, true)).toEqual({ tone: 'ok', text: 'Listening' })
-    expect(trxState({ ...s, last_heard: [call('rf')] }, true)).toMatchObject({ dir: 'RX', text: 'RX', detail: 'Receiving DMR from a radio' })
-    expect(trxState({ ...s, last_heard: [call('network')] }, true)).toMatchObject({ dir: 'TX', text: 'TX', detail: 'Sending DMR from the network' })
+    expect(trxState({ ...s, last_heard: [call('rf')] }, true)).toMatchObject({ dir: 'RX', text: 'RX', detail: 'DMR from a radio' })
+    expect(trxState({ ...s, last_heard: [call('network')] }, true)).toMatchObject({ dir: 'TX', text: 'TX', detail: 'DMR from the network' })
     // Not live: an active call may have ended.
     expect(trxState({ ...s, last_heard: [call('rf')] }, false)).toEqual({ tone: 'ok', text: 'Listening' })
     expect(trxState({ ...s, last_heard: [call('rf', 'end')] }, true).dir).toBeUndefined()

@@ -174,23 +174,23 @@ Default order:
 3. **Radio** (#38): Modem, **TRX** (*Listening*; *RX* green or *TX* red,
    the ham convention, while a call is on; *Off air* without a modem or in
    MMDVM-Host's error state; *Lockout*) and Mode rows, then the facts: RX and
-   TX frequency, duplex (with the TX split) or simplex, the modem board and
-   its port (UART, baud), firmware, TCXO and, while DMR is on, the DMR ID
+   TX frequency, operation (duplex with the TX split, or simplex), the modem
+   type (its board) and port (UART, baud), firmware, TCXO and, while DMR is on, the DMR ID
    (with each network's ESSID), colour code, timeslots (*TS1 + TS2* duplex,
    *TS2* simplex) and the masters. The modem board and the TCXO come from the
    firmware description; what it doesn't say reads *Not reported*. RSSI and
-   BER sparklines and the facts' details (CPU, protocol, the full firmware
-   text) on desktop only.
+   BER sparklines and the facts' details (CPU, protocol, baud rate, the TX
+   split) on desktop only; the full firmware text shows on hover.
 4. **Modes** (#38): one chip per mode with its hue and label: *Enabled*
    (*In use* while MMDVM-Host is in it, desktop), *Disabled*, *Paused*
    (runtime pause, #41) or *Fault*, with the reason and what to do on its
    own line. A header chip counts the faults.
-5. **Networks** (#38): one row per DMR network, the configured ones in
-   routing order (then any other DMRGateway reports): *Logged in*, *Linked*
+5. **Networks** (#38): one row per DMR network (*DMR BM*), the configured
+   ones in routing order (then any other DMRGateway reports): *Logged in*, *Linked*
    (an XLX module), *Auth failed* (wrong password) or *Login failed* with
    the reason and what to do, *Not logged in*, *Logging in* while
    DMRGateway restarts, *Off* for a network turned off, *Waiting* until it
-   reports (#193); and the YSF reflector: *Linked to* the reflector once it
+   reports (#193); and the YSF reflector (*YSF*): *Linked to* the reflector once it
    answers, *Linking to* it until then (upstream's `linking` means asked
    for), *Relinking*, *Idle* when unlinked (with why), *Link failed*. A mode
    that is off has no rows. The reflector quick switch is shown disabled

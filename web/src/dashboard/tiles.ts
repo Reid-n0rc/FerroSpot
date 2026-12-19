@@ -117,7 +117,7 @@ export function ysfRowStatus(
   switch (link.action) {
     case 'linking':
       return link.reason === 'established'
-        ? { tone: 'ok', text: `Linked${to(link.reflector)}`, ...(protocol && { detail: `${protocol} reflector` }) }
+        ? { tone: 'ok', text: `Linked${to(link.reflector)}`, ...(protocol && { detail: `Over ${protocol}` }) }
         : { tone: 'pending', text: `Linking${to(link.reflector)}`, detail: 'Waiting for the reflector to answer' }
     case 'relinking':
       return {
@@ -148,7 +148,7 @@ export function networkRows(s: NetworksSnapshot | undefined): NetworkRow[] {
   if (!s) {
     return [
       { id: 'dmr', label: 'DMR', status: { tone: 'pending', text: 'Waiting' } },
-      { id: 'ysf', label: 'YSF reflector', status: { tone: 'pending', text: 'Waiting' } },
+      { id: 'ysf', label: 'YSF', status: { tone: 'pending', text: 'Waiting' } },
     ]
   }
   const reports = s.dmr_networks ?? {}
@@ -168,11 +168,11 @@ export function networkRows(s: NetworksSnapshot | undefined): NetworkRow[] {
         net && !net.enabled
           ? { tone: 'pending', text: 'Off', detail: 'Turned off in Settings → Networks' }
           : dmrRowStatus(Object.hasOwn(reports, name) ? reports[name] : undefined, dmrUp)
-      rows.push({ id: `dmr-${name}`, label: name, status })
+      rows.push({ id: `dmr-${name}`, label: `DMR ${name}`, status })
     }
     if (unique.length === 0) rows.push({ id: 'dmr', label: 'DMR', status: dmrNetworkStatus({ stream: 'open', snapshot: s }) })
   }
-  if (ysfOn) rows.push({ id: 'ysf', label: 'YSF reflector', status: ysfRowStatus(s.ysf_gateway, s.ysf_link, ysfUp) })
+  if (ysfOn) rows.push({ id: 'ysf', label: 'YSF', status: ysfRowStatus(s.ysf_gateway, s.ysf_link, ysfUp) })
   return rows
 }
 
@@ -223,7 +223,7 @@ export function trxState(s: Pick<Snapshot, 'modem_open' | 'mode' | 'last_heard'>
   const call = live ? callsOf(s).find(isActive) : undefined
   if (call) {
     const dir = direction(call)
-    return { tone: 'ok', dir, text: dir, detail: dir === 'RX' ? `Receiving ${call.mode} from a radio` : `Sending ${call.mode} from the network` }
+    return { tone: 'ok', dir, text: dir, detail: dir === 'RX' ? `${call.mode} from a radio` : `${call.mode} from the network` }
   }
   if (s.modem_open === undefined) return { tone: 'pending', text: 'Unknown' }
   return { tone: 'ok', text: 'Listening' }
@@ -236,6 +236,8 @@ export interface Fact {
   detail?: string
   /** Monospace: IDs, ports, host names. */
   mono?: boolean
+  /** The whole text behind a shortened value (hover and focus). */
+  full?: string
 }
 
 export type RadioSnapshot = Pick<Snapshot, 'radio' | 'modem' | 'station'>
@@ -277,26 +279,26 @@ export function radioFacts(s: RadioSnapshot | undefined): Fact[] {
     facts.push({ id: 'tx', label: 'TX', value: mhz(r.tx_frequency_hz), mono: true })
     facts.push(
       r.duplex
-        ? { id: 'duplex', label: 'Duplex', value: 'Duplex', detail: `TX ${offset(r.rx_frequency_hz, r.tx_frequency_hz)}` }
-        : { id: 'duplex', label: 'Duplex', value: 'Simplex' },
+        ? { id: 'duplex', label: 'Operation', value: 'Duplex', detail: `TX ${offset(r.rx_frequency_hz, r.tx_frequency_hz)}` }
+        : { id: 'duplex', label: 'Operation', value: 'Simplex' },
     )
   }
   const fw = parseFirmware(s.modem?.firmware)
   const kind = fw.board ?? (s.station?.modem === 'null' ? 'No modem' : s.modem ? 'MMDVM modem' : undefined)
   facts.push({
     id: 'modem-kind',
-    label: 'Modem',
+    label: 'Modem type',
     value: kind ?? NOT_REPORTED,
     ...(s.modem?.cpu && { detail: s.modem.cpu }),
   })
   facts.push(modemPort(s))
   if (s.modem?.firmware) {
-    const protocol = s.modem.protocol ? `protocol ${s.modem.protocol}` : undefined
     facts.push({
       id: 'firmware',
       label: 'Firmware',
       value: fw.version ?? s.modem.firmware,
-      ...((fw.version || protocol) && { detail: [protocol, fw.version && s.modem.firmware].filter(Boolean).join(' · ') }),
+      ...(s.modem.protocol && { detail: `Protocol ${s.modem.protocol}` }),
+      ...(fw.version && { full: s.modem.firmware }),
     })
   } else {
     facts.push({ id: 'firmware', label: 'Firmware', value: NOT_REPORTED })

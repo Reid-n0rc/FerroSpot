@@ -455,17 +455,17 @@ export const RadioCard = memo(function RadioCard({
   const full = variant === 'full'
   return (
     <Tile id="radio" title="Radio" className={cardClass('radio', stale)} actions={stale && NOT_LIVE}>
-      <dl className="status-list">
+      <dl className="status-list" data-variant={variant}>
         <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
         <TrxRow trx={trxState(feed.snapshot, feed.stream === 'open' && !stale)} />
         <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
       </dl>
       {facts.length > 0 && (
-        <dl className="facts" data-testid="radio-facts">
+        <dl className="facts" data-testid="radio-facts" data-variant={variant}>
           {facts.map((f) => (
             <div key={f.id} className="fact" data-fact={f.id}>
               <dt>{f.label}</dt>
-              <dd data-testid={`fact-${f.id}`}>
+              <dd data-testid={`fact-${f.id}`} title={f.full}>
                 <bdi className={f.mono ? 'mono' : undefined}>{f.value}</bdi>
                 {full && f.detail && <bdi className="detail">{f.detail}</bdi>}
               </dd>

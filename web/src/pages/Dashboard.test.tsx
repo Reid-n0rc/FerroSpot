@@ -256,7 +256,7 @@ describe('cards (desktop)', () => {
     })
     const radio = screen.getByRole('region', { name: 'Radio' })
     // N0CALL is on air from RF: the hotspot receives.
-    expect(within(radio).getByTestId('trx')).toHaveTextContent('RXReceiving DMR from a radio')
+    expect(within(radio).getByTestId('trx')).toHaveTextContent('RXDMR from a radio')
     expect(within(radio).getByTestId('trx').querySelector('.dir-tag')).toHaveAttribute('data-dir', 'RX')
     expect(within(radio).getByTestId('fact-rx')).toHaveTextContent('438.650000 MHz')
     expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX \u22125.000 MHz')
