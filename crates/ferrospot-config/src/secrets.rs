@@ -440,7 +440,10 @@ mod tests {
                     .join(".")
             })
             .collect();
-        assert_eq!(shown, ["dmr.networks.[].password", "mqtt.password"]);
+        assert_eq!(
+            shown,
+            ["dmr.networks.[].password", "mqtt.password", "web.https.key_file"]
+        );
     }
 
     /// Every setting whose name looks secret is `writeOnly`, so a new

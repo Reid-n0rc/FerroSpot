@@ -23,6 +23,9 @@ pub struct Config {
     /// A status display driven by MMDVM-Display (`[display]`), off by default.
     #[serde(default)]
     pub display: Display,
+    /// The web UI and API server (`[web]`).
+    #[serde(default)]
+    pub web: Web,
 }
 
 /// OLED controller types MMDVM-Display supports over I2C, as its `[OLED]
@@ -546,4 +549,78 @@ fn default_ysf_suffix() -> String {
 
 const fn default_ysf_inactivity() -> u32 {
     10
+}
+
+/// The web UI and API server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Web {
+    #[serde(default)]
+    pub https: Https,
+}
+
+/// Optional HTTPS for the web UI and API (`[web.https]`, decision 24). Off
+/// by default; plain HTTP keeps working when it is on. HTTPS listens on the
+/// same address as `FSP_LISTEN`, so it is reachable from the network only
+/// when HTTP is. `FSP_HTTPS_MODE`, `FSP_HTTPS_PORT`,
+/// `FSP_HTTPS_REDIRECT_HTTP`, `FSP_HTTPS_CERT_FILE` and `FSP_HTTPS_KEY_FILE`
+/// override these settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Https {
+    /// Where the certificate comes from: `off` (the default) or `files`
+    /// (your own certificate and key in `/config/tls`, for example renewed
+    /// by an ACME client elsewhere on your network).
+    #[serde(default)]
+    pub mode: HttpsMode,
+    /// HTTPS port (1 to 65535, default 8443). A non-root process can't use
+    /// 443 without a change on the host.
+    #[serde(default = "default_https_port")]
+    pub port: u16,
+    /// Redirect plain HTTP requests to HTTPS once HTTPS is serving. Off by
+    /// default: HTTP keeps serving as before. `/api/v1/health` is never
+    /// redirected (decision 24).
+    #[serde(default)]
+    pub redirect_http: bool,
+    /// Extra names (hostnames or IP addresses) the `Host` check accepts
+    /// over HTTPS, at most 16, e.g. a name your router forwards to this
+    /// hotspot. The certificate's own names are accepted automatically.
+    #[serde(default)]
+    pub extra_names: Vec<String>,
+    /// `files` mode: the PEM certificate (chain), a file in `/config/tls`,
+    /// e.g. `cert.pem` or `/config/tls/cert.pem`. Re-read when it changes.
+    #[serde(default)]
+    pub cert_file: Option<String>,
+    /// `files` mode: the PEM private key, a file in `/config/tls`. Only the
+    /// file's name is stored here, never the key; it is still write-only
+    /// like every secret-looking setting (decision 36).
+    #[serde(default)]
+    #[schemars(extend("writeOnly" = true))]
+    pub key_file: Option<String>,
+}
+
+impl Default for Https {
+    fn default() -> Self {
+        Self {
+            mode: HttpsMode::Off,
+            port: default_https_port(),
+            redirect_http: false,
+            extra_names: Vec::new(),
+            cert_file: None,
+            key_file: None,
+        }
+    }
+}
+
+const fn default_https_port() -> u16 {
+    8443
+}
+
+/// Certificate source for HTTPS.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HttpsMode {
+    #[default]
+    Off,
+    Files,
 }
