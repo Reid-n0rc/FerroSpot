@@ -25,12 +25,36 @@ pub struct Config {
     /// A status display driven by MMDVM-Display (`[display]`), off by default.
     #[serde(default)]
     pub display: Display,
+    /// Sign-in and who may look without it (`[auth]`).
+    #[serde(default)]
+    pub auth: AuthSettings,
     /// The web UI and API server (`[web]`).
     #[serde(default)]
     pub web: Web,
     /// The About page's update check (`[updates]`, #259).
     #[serde(default)]
     pub updates: Updates,
+}
+
+/// Sign-in settings (`[auth]`, decision 53). Signing in is always needed for
+/// settings and for every change; this section only decides who may look.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AuthSettings {
+    /// Show the dashboard, Activity, network and mode status, the live stream
+    /// and the health summary to anyone who opens the web UI, read-only,
+    /// without signing in. Turn it off to require sign-in for every page and
+    /// API call.
+    #[serde(default = "default_true")]
+    pub anonymous_view: bool,
+}
+
+impl Default for AuthSettings {
+    fn default() -> Self {
+        Self {
+            anonymous_view: true,
+        }
+    }
 }
 
 /// Checking for a newer FerroSpot (#259, decision 49). The check asks the
@@ -74,6 +98,8 @@ impl Default for Updates {
 pub struct Hostfiles {
     #[serde(default)]
     pub dmr_ids: DmrIds,
+    #[serde(default)]
+    pub talkgroups: Talkgroups,
 }
 
 /// The DMR ID database used to show a caller's callsign, name and location,
@@ -106,6 +132,40 @@ impl Default for DmrIds {
         Self {
             enabled: true,
             url: default_dmr_ids_url(),
+        }
+    }
+}
+
+/// Talkgroup names for a Nextion screen with layout 3 (#219), written as
+/// `groups.txt` for MMDVM-Display. Downloaded from `BrandMeister`'s public
+/// API once a week, at a time fixed per hotspot, and only while DMR and a
+/// layout-3 Nextion are on; the last good copy is kept in `/data/hostfiles`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Talkgroups {
+    /// Download the names. When off, a copy already downloaded is still
+    /// used.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Where to download them from: an `http://` or `https://` URL of a JSON
+    /// object mapping talkgroup numbers to names (`{"91": "World-wide"}`),
+    /// as `BrandMeister`'s API returns it. At most 512 bytes.
+    #[serde(default = "default_talkgroups_url")]
+    pub url: String,
+}
+
+/// `BrandMeister`'s list of registered talkgroups (`docs/hostfiles.md`).
+pub const DEFAULT_TALKGROUPS_URL: &str = "https://api.brandmeister.network/v2/talkgroup";
+
+fn default_talkgroups_url() -> String {
+    DEFAULT_TALKGROUPS_URL.into()
+}
+
+impl Default for Talkgroups {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            url: default_talkgroups_url(),
         }
     }
 }

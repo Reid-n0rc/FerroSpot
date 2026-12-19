@@ -125,6 +125,33 @@ loop:
   ([below](#coverage)) and an image build with `scripts/smoke-test.sh`.
   `CI OK` must pass.
 
+### Which gates a change needs locally
+
+Run the gates the diff can affect; CI still runs all of them on every push
+(#256). Compare against the merge base: `git diff --name-only origin/main...HEAD`.
+
+| The diff touches | Run before pushing |
+|---|---|
+| `crates/**`, `Cargo.*`, `clippy.toml`, `examples/**` | the Rust gates; `UPDATE_GOLDEN=1 cargo test` and a review when rendered INI changes |
+| `web/**` only | the web gates plus `npm run build` and `npm run build:demo`; skip the Rust gates |
+| `scripts/**`, `container/**`, `rootfs/**` | `shellcheck` and `scripts/shell-tests.sh` |
+| `Dockerfile` | `hadolint Dockerfile` and an image build with `scripts/smoke-test.sh` |
+| `docs/**`, `*.md`, `img/**` only | nothing beyond `gitleaks dir .` |
+
+`gitleaks dir .` runs on every push, docs included. Diff coverage runs on the
+committed code (`scripts/diff-coverage.mjs` compares `HEAD`), so commit
+before measuring it.
+
+### Merging `main` into a branch
+
+`main` doesn't require a branch to be up to date before it merges, so merging
+`main` in only re-runs every workflow on the PR. Merge it when GitHub reports a
+conflict, when the PR needs something that landed on `main`, and once just
+before the PR is marked ready if `main` changed files the PR also touches
+(a rename or a new field on one side can break the other without a textual
+conflict). Not after every merge to `main`. A merge queue (proposed in #256)
+would take over that last check.
+
 ## CI build speed and caching
 
 Image builds share one build cache (#255, decision 46):
@@ -209,6 +236,20 @@ cache; equal to a `main` build whose inputs are all in the registry cache).
 | UX suite | | 600 s (build 273 s) | 378 s (build 18 s, 33/35) |
 | Image size amd64 / armv7 | | 410 s / 355 s | 44 s / 46 s (35/35) |
 | Resources (native arm64) | | 601 s | 354 s (36/36) |
+
+Re-measured after merging main (About page, cargo-about notices, #259) into
+PR #257, commit `185ae86`; "cached" now counts every RUN/COPY/ADD step, 48 per
+amd64 build and 96 for the dry run with the two notices stages. First run, no
+cache: dry run 970 s (build 933 s, 0/96), vulnerability scan 571 s (build
+451 s), build + smoke test 575 s (build 312 s), UX suite 1083 s (build 402 s),
+image size amd64 / armv7 366 s / 279 s, resources 604 s (5/53). On the rerun of
+the same commit only the build + smoke test still found its PR cache: 279 s
+(build 14 s, 44/48). The other jobs had 0/48 or 0/96 again (dry run 940 s,
+vulnerability scan 508 s, UX suite 993 s, resources 686 s), because the GHA
+cache was at 13.3 GB in 646 entries that day, over its 10 GB cap, and evicted
+the PR's layers between runs. A registry cache doesn't evict like that. Until
+`main` has written `:multiarch` and `:arm64-native` once after the merge,
+pull requests build without a cache.
 
 A code change rebuilds only the workspace crates per platform (cargo-chef;
 locally 3 crates instead of 298), the web bundle if `web/` changed, the Rust

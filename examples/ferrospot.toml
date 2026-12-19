@@ -79,6 +79,19 @@ enabled = true
 # enabled = true
 # url = "https://radioid.net/static/user.csv"
 
+# Talkgroup names for a Nextion on screen layout 3 (groups.txt): downloaded
+# from BrandMeister once a week, only while DMR and such a screen are on.
+# These are the defaults; see docs/hostfiles.md.
+# [hostfiles.talkgroups]
+# enabled = true
+# url = "https://api.brandmeister.network/v2/talkgroup"
+
+# Who may look without signing in (decision 53). On (the default), anyone who
+# can reach the web UI sees the dashboard read-only; settings and every change
+# always need a login. false: every page needs one. Also in Settings -> Security.
+# [auth]
+# anonymous_view = true
+
 # Update check on the About page (decision 49): asks GitHub directly, only
 # when you press "Check for updates", or once a day with check_daily. These
 # are the defaults.

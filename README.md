@@ -51,9 +51,10 @@ hat.
 > schema, validation, INI rendering (MMDVM-Host, DMRGateway, YSFGateway) and
 > applying config with targeted service restarts (`PUT /api/v1/config`) exist,
 > and the dashboard shows live MQTT data (last heard, modem and service status).
-> The web UI and API need a login: on first start the container log shows a
-> setup code (`podman logs ferrospot`) that the web UI asks for to create the
-> admin account. Optional HTTPS works with your own certificate files
+> The dashboard is open read-only to anyone who can reach it; settings and
+> every change need a login (`[auth] anonymous_view`, decision 53): on first
+> start the container log shows a setup code (`podman logs ferrospot`) that
+> the web UI asks for to create the admin account. Optional HTTPS works with your own certificate files
 > (renewed by acme.sh, certbot or similar, picked up without a restart) or a
 > self-signed certificate; built-in Let's Encrypt and host-file updates are
 > still to come (see the roadmap and issues).
@@ -141,10 +142,24 @@ podman logs ferrospot 2>&1 | grep 'Setup code'
 
 Open the web UI, enter the code and choose the admin password (at least 12
 characters). A code is valid for 30 minutes; a new one appears after that,
-after 5 wrong tries and at every restart until the admin exists. Everything
-except `GET /api/v1/health` then needs a login; sessions last 12 hours idle
-and 30 days at most, and a restart signs everyone out. The accounts are kept
-as Argon2id hashes in `/data/secrets/accounts.json` (`FSP_ACCOUNTS`).
+after 5 wrong tries and at every restart until the admin exists. Sessions
+last 12 hours idle and 30 days at most, and a restart signs everyone out. The
+accounts are kept as Argon2id hashes in `/data/secrets/accounts.json`
+(`FSP_ACCOUNTS`).
+
+Once the admin exists, anyone who opens the web UI sees the dashboard,
+Activity and network status **read-only**, like a classic hotspot dashboard,
+with a *Sign in* button in the header. Settings, logs and every change need a
+login. To require a login for everything, untick *Settings → Security → Show
+the dashboard without signing in*, or set:
+
+```toml
+[auth]
+anonymous_view = false
+```
+
+The read-only view leaves out device paths and master addresses; which API
+route needs what is one table in [`docs/auth.md`](docs/auth.md#anonymous-read-only-view).
 
 To reach the UI from the LAN, set `FSP_LISTEN=0.0.0.0:8080` and
 `FSP_ALLOWED_HOSTS` to the hotspot's address. Until the admin account exists,
@@ -250,6 +265,13 @@ the list doesn't know stays a number. The image contains no DMR ID data
 until its first download, a minute after it starts. Sources and checks:
 [docs/hostfiles.md](docs/hostfiles.md). `podman exec <container> ferrospot
 --lookup-dmr-id 3212661 W1AW` looks entries up by hand.
+
+**Talkgroup names on a Nextion.** With DMR on and a Nextion on screen layout
+3, FerroSpot downloads BrandMeister's talkgroup names once a week to
+`/data/hostfiles/groups.txt`, which the screen shows next to the number
+(#219). `[hostfiles.talkgroups]` has `enabled` (default `true`) and `url`
+(default `https://api.brandmeister.network/v2/talkgroup`); see
+[docs/hostfiles.md](docs/hostfiles.md).
 
 **About and update check.** *About* (sidebar, the status sheet on phones,
 or the command palette) shows the version, commit, build time, image tag,

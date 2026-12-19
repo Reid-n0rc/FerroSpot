@@ -1,8 +1,11 @@
 import { useCallback, useState } from 'react'
+import { loginUrl, useAuth } from './auth/session.ts'
 import { useConnectionLost, useStatusFeed } from './connection.ts'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import Icon from './icons.tsx'
+import Link from './Link.tsx'
 import LivePill from './LivePill.tsx'
+import { usePathname, useSearch } from './location.ts'
 import Sheet from './Sheet.tsx'
 import { useNow } from './ticker.ts'
 import { AboutLink, ThemeToggle } from './Sidebar.tsx'
@@ -70,6 +73,19 @@ function Pill({ label, status, testId }: { label: string; status: Status; testId
   )
 }
 
+/** "Sign in" for an anonymous viewer (decision 53), back to this page after. */
+function SignInButton() {
+  const viewer = useAuth().status === 'viewer'
+  const to = usePathname() + useSearch()
+  if (!viewer) return null
+  return (
+    <Link to={loginUrl(to)} className="button primary sign-in-button" data-testid="sign-in">
+      <Icon name="lock" />
+      <span className="sign-in-label">Sign in</span>
+    </Link>
+  )
+}
+
 /** The persistent bar above every page but the kiosk view (docs/ux.md). */
 export default function StatusBar({ callsign, onSearch }: { callsign?: string; onSearch: () => void }) {
   const feed = useStatusFeed()
@@ -119,6 +135,7 @@ export default function StatusBar({ callsign, onSearch }: { callsign?: string; o
         </span>
         <kbd aria-hidden="true">Ctrl K</kbd>
       </button>
+      <SignInButton />
       {sheet && (
         <Sheet title="Hotspot status" onClose={close} testId="status-sheet">
           <dl className="status-list">

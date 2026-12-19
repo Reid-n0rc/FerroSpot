@@ -75,6 +75,22 @@ On the DMR page, 15 minutes of BrandMeister traffic on TG 313136 (TS2, about
 for network calls) and `t0` (`1 Listening`), and answered `1a` to `t8`, `t9`
 and `t13`-`t17`: the 3.5" screen shows no talkgroup name or caller details.
 
+**A talkgroup number as the caller (#235).** Now and then the DMR page shows
+`2 N 313136`, the talkgroup's number, where the caller belongs. That is what
+BrandMeister sends, not MMDVM-Display or layout 3. Captured on the Pi 5 rig on
+2026-12-19 (`mmdvm-host/log`, `mmdvm-host/json` and `display-in`, about 20
+minutes of TG 313136): 6 of 14 calls came with source ID 313136. MMDVM-Host
+logs `received network voice header from 313136 to TG 313136` and publishes
+`"src_id":313136,"src_info":"313136"`; MMDVM-Display sends exactly that
+(`t2.txt="2 N 313136"`, `t13` `313136`, and `t17` `United States` from the
+ID's prefix). The real callers (AI7WB, VA3ZYG) arrived only in the embedded
+talker alias, and only part of it (6 of 10 announced characters), so
+MMDVM-Host logged it at debug level but never published it as `Text`, which
+is the only way a display (layout 2's talker alias) or FerroSpot could show
+it. Calls from callers with a DMR ID on the same talkgroup (WO5LFY,
+KE7EES and VE3LNU) showed their callsigns as usual. FerroSpot's dashboard
+gets the same source ID. Nothing to fix on our side.
+
 So layout 3 is the default. The 3.5" WPSD screen has no `t4`, `t5`, `t21`,
 `t22`, `t23`, `cpuload`, `A1`-`A6`, `N0`-`N6` or `S0` on its MMDVM page: those
 instructions get `1a`/`02` and change nothing (MMDVM-Display logs each `02`
@@ -86,14 +102,19 @@ missing file leaves its fields empty):
 - `DMRIds.dat`: callers' callsign, name and location on the DMR page. It is
   MMDVM-Host's own lookup file; the DMR ID database (#184) writes it.
 - `groups.txt`: talkgroup names, BrandMeister's JSON (`{"91": "Worldwide",
-  ...}`) or one `91 Worldwide` line each. Nothing downloads it yet (#219);
-  until then copy one there yourself.
+  ...}`) or one `91 Worldwide` line each. FerroSpot downloads BrandMeister's
+  list once a week while DMR and a layout-3 Nextion are on (#219,
+  `[hostfiles.talkgroups]`, docs/hostfiles.md); MMDVM-Display logs `Read <n>
+  talkgroup names`. Only registered talkgroups have a name (TG 313136 has
+  none). With `enabled = false` you can put your own file there.
 
-The clock shows the container's local time, which is UTC unless you set
-`TZ`: add `Environment=TZ=America/Chicago` (your zone) to the quadlet's
-drop-in, or `TZ` under `environment:` in compose, and restart. The image has
-the zone files; the services' log timestamps stay UTC. Doing this without a
-manual step is #220.
+The clock shows the host's local time (#220): the quadlet passes the host's
+time zone in (`Timezone=local`) and `compose.example.yaml` mounts the host's
+`/etc/localtime` read-only. A quadlet or compose file older than that shows
+UTC; download it again (quick start, "To update the quadlet itself"). To show
+another zone than the host's, set `TZ` (`Environment=TZ=Europe/Berlin` in the
+quadlet's drop-in, `TZ` under `environment:` in compose); `utc = true` shows
+UTC. The services' log timestamps stay UTC either way.
 
 ## Field map
 
@@ -112,7 +133,7 @@ FerroSpot's answers to MMDVM-Display's `mmdvm-info/command` requests
 |---|---|---|---|---|
 | `t0` | callsign/DMR ID | config `[General] Callsign`, `Id` | all | yes |
 | `t1` | status: `MMDVM IDLE`, `ERROR`, `LOCKOUT`, `Sending CW Ident` | host `MMDVM.mode`, CW ID | all | yes |
-| `t2` | date and time | display (container clock, `TZ`) | all, `clock = true` | yes; UTC unless `TZ` is set (#220) |
+| `t2` | date and time | display (the host's time zone, #220; `TZ` overrides) | all, `clock = true` | yes |
 | `t3` | IP address (`eth0:10.10.100.130` with layout 3) | info `Addresses` (default route) | all | yes |
 | `t4`, `t5` | callsign, DMR ID | config | 3 | sent; not on the WPSD 3.5" screen |
 | `t20` | CPU temperature | info `CPU` (`/sys/class/thermal`) | 3 (0/2 send `?`) | yes |
@@ -133,7 +154,7 @@ FerroSpot's answers to MMDVM-Display's `mmdvm-info/command` requests
 | `t1`, `t3` | slot 1 / slot 2 destination (`TG313136`) | host `DMR` | all | yes |
 | `t4`, `t5` | RSSI per slot | host `DMR` RSSI | all | yes when the modem reports RSSI (the MMDVM_HS hats do) |
 | `t6`, `t7` | BER per slot | host `DMR` BER | all | yes |
-| `t8`, `t9` | talkgroup name (slot 2, slot 1), or `Private <callsign>` | file `groups.txt`, `DMRIds.dat` | 3 | sent; not on the WPSD 3.5" screen (no `groups.txt` yet either, #219) |
+| `t8`, `t9` | talkgroup name (slot 2, slot 1), or `Private <callsign>` | file `groups.txt` (BrandMeister's list, #219), `DMRIds.dat` | 3 | sent; not on the WPSD 3.5" screen |
 | `t13`-`t17`, `t18`-`t22` | caller's details from the ID list, slot 2 / slot 1 (country from the ID without a list) | file `DMRIds.dat` | 3 | sent; not on the WPSD 3.5" screen |
 | `t10`, `t11` | slot 1/2 TG name (NextionDriver, per the WPSD field doc) | — | — | nothing sends them (#221) |
 | `t200`-`t205` | country and flag | the screen itself (PD0DIB's FLAGCODE from the callsign prefix in `t0`/`t2`) | all | yes |
@@ -162,9 +183,6 @@ buttons: a screen must not be able to restart or power off the hotspot
 
 ## Follow-ups
 
-- #219: download BrandMeister's talkgroup names to `/data/hostfiles/groups.txt`
-  with the host-file updater (#11), so `t8`/`t9` show names.
-- #220: the clock shows UTC unless `TZ` is set by hand; give the container the host's time zone.
 - #221: the WPSD 3.5" screen has neither `t8`/`t9` (MMDVM-Display's TG name
   fields) on its DMR page; check `t10`/`t11` (WPSD's field doc) and the 4.3"
   and 5" screens.

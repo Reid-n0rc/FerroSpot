@@ -30,6 +30,8 @@ use ferrospot_config::source_url::HttpUrl;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::auth::Principal;
+use crate::auth::policy::RouterExt as _;
 use crate::dmrid::fetch::{self, Consumer, FetchError, Outcome, Timeouts};
 
 /// Build facts and the update settings.
@@ -496,16 +498,22 @@ fn branch(b: &Value, name: &str, built: &str, web: Option<&str>) -> Option<Branc
 /// `/api/v1/about`, `/api/v1/about/check-update` and the crate notices.
 pub fn routes<S: Clone + Send + Sync + 'static>(checker: Arc<Checker>) -> Router<S> {
     Router::new()
-        .route(PATH, get(about))
-        .route(CHECK_PATH, post(check_update))
+        .api_route(PATH, get(about))
+        .api_route(CHECK_PATH, post(check_update))
         .route(NOTICES_PATH, get(notices))
         .with_state(checker)
 }
 
-/// Build facts, the update settings and the last check. Everything a
-/// signed-in user may see; once anonymous viewing (#228) lands, `updates`
-/// is for signed-in users only.
-async fn about(State(checker): State<Arc<Checker>>) -> Json<Value> {
+/// Build facts, the update settings and the last check. An anonymous viewer
+/// gets the build facts alone (decision 53): the update settings and the
+/// check are for signed-in users.
+async fn about(
+    State(checker): State<Arc<Checker>>,
+    principal: Option<axum::Extension<Principal>>,
+) -> Json<Value> {
+    if crate::auth::viewer::is_viewer(principal.as_ref()) {
+        return Json(json!({ "build": checker.build }));
+    }
     let settings = checker.settings();
     Json(json!({
         "build": checker.build,

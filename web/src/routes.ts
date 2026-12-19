@@ -20,6 +20,9 @@ export interface Route {
   kiosk?: boolean
   /** Has a clickable prototype in the public demo build (decision 21). */
   prototype?: boolean
+  /** Needs a sign-in even while the anonymous view is on (decision 53):
+   * a viewer who opens it is sent to the sign-in page and back. */
+  signIn?: boolean
 }
 
 export interface Section {
@@ -45,9 +48,14 @@ export const SETTINGS_PAGES: readonly { page: string; title: string; summary: st
   { page: 'networks', title: 'Networks', summary: 'DMR network and YSF reflector logins.' },
   { page: 'mqtt', title: 'MQTT', summary: 'The broker the services report to.' },
   { page: 'hostfiles', title: 'Host files', summary: 'Reflector and ID lists: sources, updates.' },
+  { page: 'screen', title: 'Screen', summary: 'The OLED or Nextion screen on the hotspot.' },
   { page: 'profiles', title: 'Profiles', summary: 'Saved configurations you can switch between.' },
   { page: 'advanced', title: 'Advanced', summary: 'The raw configuration as TOML.' },
+  { page: 'security', title: 'Security', summary: 'Who may look at the dashboard without signing in.' },
 ]
+
+/** Settings pages that are built, not placeholders or demo prototypes. */
+const BUILT_SETTINGS = new Set(['security'])
 
 // Placeholders are filled in by later issues: networks (new),
 // system #126/#28, settings #40/#125/#43, simple #36, setup #127.
@@ -80,6 +88,7 @@ export const ROUTES: readonly Route[] = [
     section: 'system',
     summary: 'Services, logs, versions, host files, resources and the modem.',
     prototype: true,
+    signIn: true,
   },
   {
     id: 'settings',
@@ -87,9 +96,10 @@ export const ROUTES: readonly Route[] = [
     title: 'Settings',
     section: 'settings',
     summary:
-      'Station, radio, modes, networks, MQTT, host files, profiles and the raw TOML, checked as ' +
+      'Station, radio, modes, networks, MQTT, host files, the screen, profiles and the raw TOML, checked as ' +
       'you type, with a preview of what changes before you apply.',
     prototype: true,
+    signIn: true,
   },
   ...SETTINGS_PAGES.map(
     (p): Route => ({
@@ -98,7 +108,8 @@ export const ROUTES: readonly Route[] = [
       title: p.title,
       section: 'settings',
       summary: p.summary,
-      prototype: true,
+      prototype: !BUILT_SETTINGS.has(p.page),
+      signIn: true,
     }),
   ),
   {
@@ -126,6 +137,7 @@ export const ROUTES: readonly Route[] = [
     title: 'Setup',
     summary: 'Guided first-run setup: station, modem, modes and network.',
     prototype: true,
+    signIn: true,
   },
 ]
 
