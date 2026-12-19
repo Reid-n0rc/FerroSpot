@@ -140,6 +140,7 @@ async fn status_stream_waiting_for_a_change_ends_on_shutdown() {
         t.paths.clone(),
         Arc::new(Recorder::default()),
         rx,
+        crate::auth::Auth::for_tests(),
     ));
     let mut body = app
         .clone()
@@ -168,6 +169,7 @@ async fn status_stream_ends_cleanly_when_the_shutdown_channel_closes() {
         t.paths.clone(),
         Arc::new(Recorder::default()),
         rx,
+        crate::auth::Auth::for_tests(),
     ));
     let mut body = app
         .clone()
@@ -333,7 +335,7 @@ impl std::io::Write for ThreadCapture {
 /// Capture this thread's log output from now on. A process-wide subscriber
 /// writing per thread, not a scoped one: with a scoped subscriber, a test on
 /// another thread that reaches a log call first caches it as disabled.
-fn capture_logs() {
+pub(crate) fn capture_logs() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
         tracing::subscriber::set_global_default(
@@ -350,7 +352,7 @@ fn capture_logs() {
 }
 
 /// This thread's log output since the last call.
-fn take_logs() -> String {
+pub(crate) fn take_logs() -> String {
     let bytes = CAPTURED.with_borrow_mut(|c| c.replace(Vec::new()).unwrap_or_default());
     String::from_utf8(bytes).unwrap()
 }

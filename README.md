@@ -190,7 +190,7 @@ off: you alone are responsible for transmitting only where your licence
 allows, and the dashboard and the log say the override is on until you set
 `band_check = "enforce"` again. A config without `region` works as before,
 unchecked, and the dashboard's Configuration row asks you to pick a region
-(decision 37).
+(decision 38).
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
