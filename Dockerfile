@@ -106,7 +106,11 @@ RUN mkdir -p /out/usr/local/share/ferrospot \
 FROM scratch AS g4klx-artifact
 COPY --from=g4klx-source /out/ /out/
 
+# DL3006: G4KLX_IMAGE carries the tag and digest (see the ARG at the top);
+# g4klx-${G4KLX_FROM} names one of the two stages above.
+# hadolint ignore=DL3006
 FROM ${G4KLX_IMAGE} AS g4klx-prebuilt
+# hadolint ignore=DL3006
 FROM g4klx-${G4KLX_FROM} AS g4klx
 
 # --- s6-overlay, checksum-pinned --------------------------------------------
