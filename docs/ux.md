@@ -349,7 +349,7 @@ The tile kit (#34, `web/src/tiles/Tile.tsx`):
   | Radio | `438.650/433.650 · duplex` (RX/TX; `438.800 · simplex`), the TRX state (*Listening*, or the RX/TX tag), and the modem when it is not open |
   | Modes | one pill per mode that is on: *DMR*, *YSF*, in the state's tone (fault, paused) |
   | Networks | one pill per network: *BM*, *YSF US-KCWide* once linked, the state in words when it needs a look (*BM Auth failed*) |
-  | Services | one tiny pill per service with a short name: *mqtt host dmrgw ysfgw* (`display` once it is listed) |
+  | Services | one tiny pill per service with a short name: *mqtt host dmrgw ysfgw* (`display` once it is listed and not *Off*: a hotspot without a screen keeps four pills, so the folded card stays two lines in a desktop column) |
   | System health | *OK*, *Checking*, or the number of rows that need a look (⚠ *2*) |
 
   Pills use the status bar's pill style and tones (`.pill`, `status.ts`,

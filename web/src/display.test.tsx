@@ -1,5 +1,5 @@
 // Display cases the first coverage report showed untested (issue #72).
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import type { Call, Feed } from './feed.ts'
@@ -149,6 +149,11 @@ describe('Display row (#217)', () => {
     emitStatus()
     await waitFor(async () => expect(await servicesText()).toContain('Display'))
     expect(await servicesText()).toContain('Turned off in your configuration')
+    // Folded, the pills leave the display out: off says nothing about health.
+    fireEvent.click(screen.getByRole('button', { name: 'Services details' }))
+    const pills = await screen.findByTestId('services-pills')
+    expect([...pills.querySelectorAll('.pill-text')].map((p) => p.textContent)).not.toContain('display')
+    expect(pills.textContent).toContain('host')
   })
 })
 

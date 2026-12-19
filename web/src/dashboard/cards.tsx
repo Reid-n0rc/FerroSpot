@@ -17,6 +17,7 @@ import {
   callRssi,
   callSource,
   isActive,
+  OPTIONAL_SERVICES,
   serviceList,
 } from '../format.ts'
 import Icon from '../icons.tsx'
@@ -705,9 +706,13 @@ interface Listed {
   reports?: boolean
 }
 
+/** The folded card's pills. An optional service that is off (no display set
+ * up, #217) is left out: it says nothing about the hotspot's health, and a
+ * sixth pill wraps the folded card to a third line on desktop. */
 function ServicesSummary({ listed, stale }: { listed: readonly Listed[]; stale?: boolean }) {
   const now = useNow()
-  const services = listed.map(({ id, name, last, run, reports }) => ({
+  const shown = listed.filter(({ id, run }) => !(OPTIONAL_SERVICES.has(id) && run?.state === 'off'))
+  const services = shown.map(({ id, name, last, run, reports }) => ({
     id,
     name,
     status: serviceStatus(run, last, now, reports),

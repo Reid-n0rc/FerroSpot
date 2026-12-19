@@ -1,5 +1,14 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #217 (the *Display* row in the Services card) on 2026-12-19 from
+`npm run build:demo` (simulated data; the demo's display is *Off*, as on a
+hotspot without one) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels, clock fixed in the demo loop as for #260: `dashboard-tablet-page3`
+and `prototype-system-desktop`, the two images that show the Services rows. The
+folded Services pills leave an *Off* display out, so the `dashboard-collapsed-*`
+images don't change; nor do the others.
+
 Refreshed for the status bar callsign ellipsis (phones: Now drops the mode tag
 and the caller ends in `…` when it doesn't fit) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
