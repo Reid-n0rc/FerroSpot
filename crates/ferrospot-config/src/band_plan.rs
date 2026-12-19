@@ -37,7 +37,7 @@
 //! service in the region, footnotes that add it in some of its countries
 //! included (70 cm: RR 5.270 and 5.284). The band check catches a typo or a
 //! frequency in the wrong band; whether a licence allows a frequency is a
-//! national matter that only the licensee can answer (decision 36).
+//! national matter that only the licensee can answer (decision 37).
 
 use crate::model::Region;
 
@@ -108,7 +108,7 @@ pub struct DefaultOffset {
     pub offset_hz: u64,
     /// `None` when the plan leaves the direction to local option: then the
     /// receive frequency goes above the transmit one, unless that leaves the
-    /// band (decision 36).
+    /// band (decision 37).
     pub direction: Option<Direction>,
     pub source: &'static str,
 }

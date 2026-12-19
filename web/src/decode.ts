@@ -14,6 +14,7 @@ import type {
 } from './api.ts'
 import type {
   Call,
+  Heartbeat,
   ModeState,
   ModemInfo,
   NetworkLink,
@@ -257,6 +258,8 @@ const snapshotDecoder = object<Snapshot>({
 
 const healthDecoder = object<Health>({ status: text(), version: text() })
 
+const heartbeatDecoder = object<Heartbeat>({ interval_ms: count, server_ms: count, version: text() })
+
 /** Most config mistakes the server lists (`MAX_DIAGNOSTICS` in
  * `ferrospot-config/src/diagnostic.rs`); the rest are counted in `more`. */
 export const MAX_DIAGNOSTICS = 20
@@ -292,6 +295,7 @@ const configStatusDecoder = object<ConfigStatus>({
 
 export const decodeSnapshot = (v: unknown): Snapshot => snapshotDecoder(v, 'snapshot')
 export const decodeHealth = (v: unknown): Health => healthDecoder(v, 'health')
+export const decodeHeartbeat = (v: unknown): Heartbeat => heartbeatDecoder(v, 'heartbeat')
 export const decodeConfigStatus = (v: unknown): ConfigStatus =>
   configStatusDecoder(v, 'config status')
 

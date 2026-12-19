@@ -1,1 +1,1 @@
-Captured 2026-12-19T11:34Z from image `localhost/ferrospot:dmrlogin` at commit `3dfa810`.
+Captured 2026-12-19T12:11Z from image `localhost/ferrospot:live` at commit `2ff0b2f`.

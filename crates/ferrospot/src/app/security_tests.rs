@@ -54,8 +54,8 @@ fn stream_request() -> Request<Body> {
         .unwrap()
 }
 
-/// The next `status` event (skipping keep-alive comments); `None` once the
-/// stream has ended.
+/// The next `status` event (skipping heartbeats); `None` once the stream
+/// has ended.
 async fn next_event(body: &mut Body) -> Option<String> {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
