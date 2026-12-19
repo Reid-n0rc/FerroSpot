@@ -23,6 +23,7 @@ use ferrospot_config::render::{self, Runtime};
 use ferrospot_config::{Config, LoadError, ValidationError};
 use serde::Serialize;
 
+pub mod idle;
 mod impact;
 pub mod preview;
 
