@@ -448,13 +448,15 @@ impl Snapshot {
     }
 }
 
-/// Shared feed state: the snapshot and a channel announcing changes.
+/// Shared feed state: the snapshot, a channel announcing changes, and the
+/// typed stream's events and history (#146).
 #[derive(Debug)]
 pub struct Feed {
     snapshot: Mutex<Snapshot>,
     changes: broadcast::Sender<()>,
     /// The DMR ID database, once one is loaded (`dmrid.rs`).
     callers: RwLock<Option<Arc<dyn Lookup>>>,
+    hub: crate::stream::Hub,
 }
 
 impl Default for Feed {
@@ -463,6 +465,7 @@ impl Default for Feed {
             snapshot: Mutex::new(Snapshot::default()),
             changes: broadcast::channel(64).0,
             callers: RwLock::new(None),
+            hub: crate::stream::Hub::default(),
         }
     }
 }
@@ -506,14 +509,63 @@ impl Feed {
         self.callers.read().ok().and_then(|ids| ids.clone())
     }
 
-    /// Fold one `<service>/json` message into the snapshot.
+    pub fn hub(&self) -> &crate::stream::Hub {
+        &self.hub
+    }
+
+    /// How a typed stream starts after `last_id` (see `stream.rs`).
+    pub fn start_stream(&self, last_id: Option<&str>, logs: bool) -> crate::stream::Start {
+        let snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.hub.start(&snapshot, last_id, logs)
+    }
+
+    /// A fresh `snapshot` event's sequence number and data.
+    pub fn snapshot_event(&self, logs: bool) -> (u64, String) {
+        let snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.hub.snapshot(&snapshot, logs)
+    }
+
+    /// Fold one `<service>/json` message into the snapshot, and keep
+    /// MMDVM-Host's RSSI and BER samples for the typed stream (#146).
     pub(crate) fn apply(&self, service: &str, payload: &[u8], now: &str) {
         let ids = self.callers();
         self.update(|s| s.apply_with(service, payload, now, ids.as_deref()));
+        if service != "mmdvm-host" {
+            return;
+        }
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        if let Some(sample) = crate::stream::parse_sample(payload, now_ms) {
+            let snapshot = self
+                .snapshot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let active = snapshot.last_heard.iter().find(|c| {
+                c.state == "start"
+                    && c.mode == sample.mode
+                    && (c.slot == sample.slot || sample.slot.is_none())
+            });
+            self.hub.sample(sample, active);
+        }
     }
 
     fn update(&self, f: impl FnOnce(&mut Snapshot) -> bool) {
-        let changed = self.snapshot.lock().is_ok_and(|mut s| f(&mut s));
+        let changed = self.snapshot.lock().is_ok_and(|mut s| {
+            let before = s.clone();
+            let changed = f(&mut s);
+            if changed {
+                // With the snapshot still locked: see `Hub::changed`.
+                self.hub.changed(&before, &s);
+            }
+            changed
+        });
         if changed {
             let _ = self.changes.send(());
         }
