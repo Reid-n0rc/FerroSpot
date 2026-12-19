@@ -1,12 +1,17 @@
 // A call's details, shared by the dashboard's Activity card and the
-// Activity page (docs/ux.md: tapping a call opens its detail sheet).
+// Activity page (docs/ux.md: tapping a call opens its detail sheet). Only
+// what was measured is listed (#178): BER and RSSI for RF calls, which the
+// hotspot measures itself, packet loss for network calls; no empty rows.
+import type { ReactNode } from 'react'
 import type { Call } from '../feed.ts'
-import { age, callBer, callDuration, callLoss, callMode, callNote, callRssi, clock, isActive } from '../format.ts'
+import { age, callBer, callDuration, callLoss, callMode, callNote, callRssi, isActive } from '../format.ts'
+import { useClock } from '../prefs/display.ts'
 import { direction } from '../statusBar.ts'
 import { useNow } from '../ticker.ts'
 import Callsign from '../tiles/Callsign.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
+import ToneIcon from '../ToneIcon.tsx'
 
 /** RX or TX, with the live dot. */
 export const DirTag = ({ call }: { call: Call }) => (
@@ -16,34 +21,49 @@ export const DirTag = ({ call }: { call: Call }) => (
   </span>
 )
 
+/** Heard from the middle: the duration misses the start (#178). */
+export function LateEntry() {
+  return (
+    <span className="badge late-entry" title="Late entry: heard from the middle, so the duration is short">
+      <ToneIcon tone="pending" />
+      <span className="late-text">
+        Late<span className="visually-hidden"> entry</span>
+      </span>
+    </span>
+  )
+}
+
 /** `live`: the feed is open, so an active call is still on air. */
 export default function CallDetail({ call, live }: { call: Call; live: boolean }) {
   const now = useNow()
+  const clock = useClock()
   const note = callNote(call)
   const active = isActive(call)
+  const rf = call.source === 'rf'
+  const rows: [string, ReactNode][] = [
+    ['Callsign', <Callsign key="c" callsign={call.from} id={call.from_id} />],
+    ['Target', <span key="t" className="mono">{call.to}</span>],
+    ['Source', rf ? 'RF (heard on the radio)' : 'Network'],
+    ['Started', `${clock(call.started)} (${age(call.started, now)})`],
+    [
+      'Duration',
+      active && !live ? 'Was on air when contact was lost' : active ? `On air ${callDuration(call, now)}` : callDuration(call, now),
+    ],
+  ]
+  if (call.late_entry) rows.push(['Heard', 'From the middle (late entry): the start was missed, so the duration is short'])
+  if (rf && call.ber_pct !== undefined) rows.push(['BER', callBer(call)])
+  if (rf && call.rssi_dbm !== undefined) rows.push(['RSSI', callRssi(call)])
+  if (!rf && call.loss_pct !== undefined) rows.push(['Packet loss', callLoss(call)])
   return (
     <>
       <p className="now-meta">
         <DirTag call={call} />
         <ModeTag mode={call.mode} label={callMode(call)} />
+        {call.late_entry && <LateEntry />}
         {note && <StatusChip tone="warn" text={note} />}
       </p>
       <dl className="status-list">
-        {(
-          [
-            ['Callsign', <Callsign key="c" callsign={call.from} id={call.from_id} />],
-            ['Target', <span key="t" className="mono">{call.to}</span>],
-            ['Source', call.source === 'rf' ? 'RF (heard on the radio)' : 'Network'],
-            ['Started', `${clock(call.started)} (${age(call.started, now)})`],
-            [
-              'Duration',
-              active && !live ? 'Was on air when contact was lost' : active ? `On air ${callDuration(call, now)}` : callDuration(call, now),
-            ],
-            ['BER', callBer(call)],
-            ['RSSI', callRssi(call)],
-            ['Packet loss', callLoss(call)],
-          ] as const
-        ).map(([k, v]) => (
+        {rows.map(([k, v]) => (
           <div className="status-row" key={k}>
             <dt>{k}</dt>
             <dd className="num">{v}</dd>

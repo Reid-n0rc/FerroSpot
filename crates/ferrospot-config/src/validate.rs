@@ -152,7 +152,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     errors
 }
 
-/// The band check and the standard offset (#172, decision 38). Without a
+/// The band check and the standard offset (#172, decision 39). Without a
 /// region neither applies, so a config from before they existed loads
 /// unchanged (NFR-12). Frequencies already out of range get no band error.
 fn validate_band(config: &Config, errors: &mut Vec<ValidationError>) {
