@@ -375,10 +375,7 @@ pub(crate) mod tests {
                     .extensions()
                     .get::<axum::extract::ConnectInfo<SocketAddr>>()
                     .map(|c| c.0.ip().is_loopback());
-                match (tls, peer) {
-                    (Some(_), Some(true)) => "marked",
-                    _ => "plain",
-                }
+                format!("tls={} loopback-peer={peer:?}", tls.is_some())
             }),
         );
         let server = Server::start(
@@ -391,8 +388,19 @@ pub(crate) mod tests {
         let res = https_get(server.addr, &cert, "localhost", "/tls")
             .await
             .unwrap();
-        assert!(res.ends_with("marked"), "{res}");
+        assert!(res.ends_with("tls=true loopback-peer=Some(true)"), "{res}");
         server.stop().await;
+    }
+
+    #[tokio::test]
+    async fn without_a_tls_peer_no_address_is_made_up() {
+        let req = axum::extract::Request::new(axum::body::Body::empty());
+        let req = peer_as_connect_info(req).await;
+        assert!(
+            req.extensions()
+                .get::<axum::extract::ConnectInfo<SocketAddr>>()
+                .is_none()
+        );
     }
 
     #[tokio::test]

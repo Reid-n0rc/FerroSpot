@@ -208,12 +208,12 @@ fn listens(port: u16) -> bool {
     std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
 }
 
-/// HTTPS switched on through the environment (decision 24 point 1).
+/// HTTPS switched on through the environment (decision 24 point 1), with
+/// files that don't exist.
 fn with_https(cmd: &mut Command, port: u16) {
-    cmd.env("FSP_HTTPS_MODE", "files")
-        .env("FSP_HTTPS_PORT", port.to_string())
-        .env("FSP_HTTPS_CERT_FILE", "cert.pem")
-        .env("FSP_HTTPS_KEY_FILE", "key.pem");
+    cmd.env("FSP_TLS_PORT", port.to_string())
+        .env("FSP_TLS_CERT_FILE", "/nonexistent/fullchain.pem")
+        .env("FSP_TLS_KEY_FILE", "/nonexistent/key.pem");
 }
 
 /// HTTPS listens on `FSP_LISTEN`'s address, so the same check refuses it:
@@ -232,7 +232,7 @@ fn https_gets_the_same_refusal_as_http() {
     assert!(!rendered.exists());
 }
 
-/// Files mode without a usable certificate doesn't make one up: it says
+/// Without a usable certificate FerroSpot doesn't make one up: it says
 /// why in the log and leaves the HTTPS port closed, while HTTP serves.
 #[test]
 fn https_without_a_certificate_stays_closed_and_says_why() {
@@ -241,7 +241,10 @@ fn https_without_a_certificate_stays_closed_and_says_why() {
     with_https(&mut cmd, port);
     let (started, _, output) = run_until(cmd, "HTTPS certificate problem");
     assert!(started, "{output}");
-    assert!(output.contains("can't use this certificate file"), "{output}");
+    assert!(
+        output.contains("can't use this certificate file"),
+        "{output}"
+    );
     assert!(!output.contains("HTTPS listening"), "{output}");
     assert!(!listens(port), "HTTPS port opened without a certificate");
 }

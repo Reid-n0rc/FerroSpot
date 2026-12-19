@@ -442,7 +442,11 @@ mod tests {
             .collect();
         assert_eq!(
             shown,
-            ["dmr.networks.[].password", "mqtt.password", "web.https.key_file"]
+            [
+                "dmr.networks.[].password",
+                "mqtt.password",
+                "web.tls.key_file"
+            ]
         );
     }
 

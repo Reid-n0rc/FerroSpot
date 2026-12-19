@@ -1,18 +1,19 @@
 //! Optional HTTPS for the web UI and API (#100, decision 24).
 //!
-//! Off by default. When `[web.https]` (or `FSP_HTTPS_*`) switches it on, a
-//! second listener serves the same router over TLS on `FSP_LISTEN`'s address
-//! and the HTTPS port (default 8443). Plain HTTP keeps serving; it redirects
-//! to HTTPS only when `redirect_http` is set. HTTPS listens wherever HTTP
-//! listens, so the listen policy for HTTP (#81, decision 41) covers it too.
+//! Off by default. When `[web.tls]` (or `FSP_TLS_*`) names a certificate
+//! and key file, a second listener serves the same router over TLS on
+//! `FSP_LISTEN`'s address and the HTTPS port (default 8443). Plain HTTP
+//! keeps serving; it redirects to HTTPS only when `redirect_http` is set.
+//! HTTPS listens wherever HTTP listens, so the listen policy for HTTP (#81,
+//! decision 41) covers it too.
 //!
-//! The certificate comes from the user's own files in `/config/tls`
-//! (`files` mode), for example renewed by an ACME client elsewhere on the
-//! LAN. A manager task follows the config: it loads the files, swaps a new
-//! certificate into the running listener without dropping connections,
-//! rebinds when the port changes, adds the certificate's names to the
-//! `Host` allowlist for requests over TLS, and reports its state for
-//! `GET /api/v1/https`.
+//! The certificate comes from the user's own files, for example renewed by
+//! acme.sh, certbot, lego or a reverse proxy. Nothing here depends on ACME.
+//! A manager task follows the config: it loads the files, checks a renewed
+//! pair and swaps it into the running listener without dropping
+//! connections (a bad one leaves the old pair serving), rebinds when the
+//! port changes, adds the certificate's names to the `Host` allowlist for
+//! requests over TLS, and reports its state for `GET /api/v1/https`.
 //!
 //! Requests the HTTPS listener serves carry [`crate::host::ViaTls`], the one
 //! marker for "this came in over FerroSpot's own TLS" (the `Host` check and
@@ -27,13 +28,13 @@ pub mod redirect;
 pub mod settings;
 
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use axum::Router;
-use ferrospot_config::model::{Https as HttpsSettings, HttpsMode};
+use ferrospot_config::model::Https as HttpsSettings;
 use serde::Serialize;
 use tokio::sync::{Notify, watch};
 
@@ -66,11 +67,8 @@ pub struct Options {
     /// The HTTP listen address; HTTPS binds the same IP.
     pub listen: SocketAddr,
     pub env: settings::Env,
-    /// How often own certificate files are checked for changes.
+    /// How often the certificate files are checked for changes.
     pub files_poll: Duration,
-    /// Where the user's certificate and key must be
-    /// ([`ferrospot_config::USER_TLS_DIR`]).
-    pub user_dir: PathBuf,
 }
 
 impl Options {
@@ -80,7 +78,6 @@ impl Options {
             listen,
             env: settings::Env::from_process(),
             files_poll: Duration::from_secs(30),
-            user_dir: PathBuf::from(ferrospot_config::USER_TLS_DIR),
         }
     }
 }
@@ -101,12 +98,13 @@ pub enum State {
 /// `GET /api/v1/https`. Never holds a key or secret.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Status {
-    pub mode: HttpsMode,
+    /// Both certificate files are set.
+    pub enabled: bool,
     pub state: State,
     /// The HTTPS port while serving.
     pub port: Option<u16>,
     pub redirect_http: bool,
-    /// `FSP_HTTPS_*` variables in effect: the config file can't change
+    /// `FSP_TLS_*` variables in effect: the config file can't change
     /// those settings.
     pub overridden_by_env: Vec<&'static str>,
     pub certificate: Option<CertInfo>,
@@ -199,11 +197,11 @@ impl Https {
     }
 }
 
-/// `[web.https]` from the config file on disk; `None` without a valid file.
+/// `[web.tls]` from the config file on disk; `None` without a valid file.
 #[must_use]
 pub fn settings_on_disk(config: &Path) -> Option<HttpsSettings> {
     let text = std::fs::read_to_string(config).ok()?;
-    ferrospot_config::load_toml(&text).ok().map(|c| c.web.https)
+    ferrospot_config::load_toml(&text).ok().map(|c| c.web.tls)
 }
 
 /// What one refresh produced.
@@ -219,7 +217,6 @@ struct Outcome {
 /// The manager task's own state.
 #[derive(Default)]
 struct Run {
-    mode: HttpsMode,
     server: Option<Server>,
     current: Option<CertInfo>,
     files: files::Watch,
@@ -244,16 +241,10 @@ impl Run {
     async fn step(&mut self, inner: &Inner, eff: &settings::Effective) -> Duration {
         let https = &eff.https;
         let mut status = Status {
-            mode: https.mode,
+            enabled: https.enabled(),
             overridden_by_env: eff.overridden.clone(),
             ..Status::default()
         };
-        if https.mode != self.mode {
-            self.mode = https.mode;
-            self.current = None;
-            self.files = files::Watch::default();
-            inner.resolver.set(None);
-        }
         if let Some(e) = eff.errors.first() {
             self.stop_server(inner).await;
             status.state = State::Error;
@@ -262,23 +253,19 @@ impl Run {
                     "The HTTPS settings can't be used: {}: {}.",
                     e.path, e.message
                 ),
-                "Fix this in [web.https] in the config (or the FSP_HTTPS_* environment variable).",
+                "Fix this in [web.tls] in the config (or the FSP_TLS_* environment variable).",
             ));
             return Self::publish(inner, status, IDLE_RECHECK);
         }
-        let outcome = match https.mode {
-            HttpsMode::Off => {
-                self.stop_server(inner).await;
-                self.current = None;
-                inner.resolver.set(None);
-                inner.allow.set_runtime(Vec::new());
-                return Self::publish(inner, status, IDLE_RECHECK);
-            }
-            HttpsMode::Files => {
-                self.files
-                    .refresh(https, inner.opts.files_poll, &inner.opts.user_dir)
-            }
-        };
+        if !https.enabled() {
+            self.stop_server(inner).await;
+            self.current = None;
+            self.files = files::Watch::default();
+            inner.resolver.set(None);
+            inner.allow.set_runtime(Vec::new());
+            return Self::publish(inner, status, IDLE_RECHECK);
+        }
+        let outcome = self.files.refresh(https, inner.opts.files_poll, now());
         self.take(inner, outcome.cert);
         if let Some(problem) = outcome.problem {
             tracing::warn!(error = %problem.message, "HTTPS certificate problem");
@@ -291,7 +278,7 @@ impl Run {
         {
             status.last_error = Some(Problem::new(
                 "The certificate has expired, so browsers will refuse it.",
-                "Replace the certificate (and key) files with a current pair.",
+                "Renew it: FerroSpot picks up the renewed files without a restart.",
             ));
         }
         if self.current.is_none() {
@@ -299,7 +286,7 @@ impl Run {
             status.state = if status.last_error.is_some() {
                 State::Error
             } else {
-                State::Starting // coverage: ignore files mode returns a certificate or a problem
+                State::Starting // coverage: ignore a first read gives a certificate or a problem
             };
             return Self::publish(inner, status, outcome.next);
         }

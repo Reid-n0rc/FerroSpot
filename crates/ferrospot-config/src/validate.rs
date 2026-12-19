@@ -6,8 +6,8 @@ use serde::Serialize;
 
 use crate::band_plan::{self, NoStandard};
 use crate::model::{
-    BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Modem,
-    Https, HttpsMode, Mqtt, OLED_TYPE_SH1106, OLED_TYPE_SSD1306, OffsetMode, Region, Ysf,
+    BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Https,
+    Modem, Mqtt, OLED_TYPE_SH1106, OLED_TYPE_SSD1306, OffsetMode, Region, Ysf,
 };
 
 const DMR_ID_MAX: u32 = 16_777_215;
@@ -149,7 +149,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     validate_ysf(&config.ysf, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
     validate_display(&config.display, &mut errors);
-    errors.extend(validate_https(&config.web.https));
+    errors.extend(validate_https(&config.web.tls));
 
     errors
 }
@@ -157,71 +157,67 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
 const MAX_EXTRA_NAMES: usize = 16;
 const MAX_PATH_BYTES: usize = 4096;
 
-/// Where certificate and key files for HTTPS must be (inside the container).
-/// Fixed, not configurable (decision 24 point 5a): a settings change must
-/// not be able to make FerroSpot read other files.
-pub const USER_TLS_DIR: &str = "/config/tls";
-
-/// The file name inside [`USER_TLS_DIR`] that a configured path refers to:
-/// a relative name (`cert.pem`, `site/cert.pem`) or an absolute path under
-/// the directory (`/config/tls/cert.pem`). `None` for anything else,
-/// including `..`, `.` and empty components.
+/// Whether a configured certificate or key path is usable: absolute, at
+/// most 4096 bytes, no control characters and no `.`, `..` or empty parts.
 #[must_use]
-pub fn user_tls_name(path: &str) -> Option<&str> {
-    let name = match path.strip_prefix(USER_TLS_DIR) {
-        Some(rest) => rest.strip_prefix('/')?,
-        None if path.starts_with('/') => return None,
-        None => path,
-    };
-    let ok = !name.is_empty()
-        && path.len() <= MAX_PATH_BYTES
-        && !has_control_chars(name)
-        && !name.contains('\\')
-        && name
-            .split('/')
-            .all(|c| !c.is_empty() && c != "." && c != "..");
-    ok.then_some(name)
+pub fn is_tls_path(path: &str) -> bool {
+    path.len() <= MAX_PATH_BYTES
+        && !has_control_chars(path)
+        && path.strip_prefix('/').is_some_and(|rest| {
+            rest.split('/')
+                .all(|c| !c.is_empty() && c != "." && c != "..")
+        })
 }
 
-const USER_FILE_MESSAGE: &str = "must be a file in /config/tls, e.g. cert.pem or \
-     /config/tls/cert.pem (no .., at most 4096 bytes)";
+const TLS_PATH_MESSAGE: &str = "must be a path inside the container, such as \
+     /certs/fullchain.pem (starting with /, no .., at most 4096 bytes)";
 
-/// Validate `[web.https]` on its own (also used for the settings after
-/// environment overrides). Paths start with `web.https`.
+/// Validate `[web.tls]` on its own (also used for the settings after
+/// environment overrides). Paths start with `web.tls`.
 #[must_use]
 pub fn validate_https(https: &Https) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     if https.port == 0 {
         errors.push(ValidationError::new(
-            "web.https.port",
+            "web.tls.port",
             "must be between 1 and 65535",
         ));
     }
     if https.extra_names.len() > MAX_EXTRA_NAMES {
         errors.push(ValidationError::new(
-            "web.https.extra_names",
+            "web.tls.extra_names",
             format!("must have at most {MAX_EXTRA_NAMES} names"),
         ));
     }
     for (i, name) in https.extra_names.iter().enumerate() {
         if !is_host(name) {
             errors.push(ValidationError::new(
-                &format!("web.https.extra_names[{i}]"),
+                &format!("web.tls.extra_names[{i}]"),
                 "must be a hostname (RFC 1123) or an IP address",
             ));
         }
     }
-    for (path, value) in [
-        ("web.https.cert_file", &https.cert_file),
-        ("web.https.key_file", &https.key_file),
+    for (path, value, other, other_set) in [
+        (
+            "web.tls.cert_file",
+            &https.cert_file,
+            "key_file",
+            https.key_file.is_some(),
+        ),
+        (
+            "web.tls.key_file",
+            &https.key_file,
+            "cert_file",
+            https.cert_file.is_some(),
+        ),
     ] {
         match value {
-            Some(p) if user_tls_name(p).is_none() => {
-                errors.push(ValidationError::new(path, USER_FILE_MESSAGE));
+            Some(p) if !is_tls_path(p) => {
+                errors.push(ValidationError::new(path, TLS_PATH_MESSAGE));
             }
-            None if https.mode == HttpsMode::Files => errors.push(ValidationError::new(
+            None if other_set => errors.push(ValidationError::new(
                 path,
-                "is required when mode is \"files\"",
+                format!("is needed too when {other} is set (HTTPS needs both files)"),
             )),
             _ => {}
         }
@@ -993,13 +989,13 @@ mod tests {
     #[test]
     fn https_defaults_are_off_and_valid() {
         let h = Https::default();
-        assert_eq!(h.mode, HttpsMode::Off);
+        assert!(!h.enabled());
         assert_eq!(h.port, 8443);
         assert!(!h.redirect_http);
         assert_eq!(validate_https(&h), []);
         let mut c = valid();
-        c.web.https.port = 0;
-        assert_eq!(paths(&c), ["web.https.port"]);
+        c.web.tls.port = 0;
+        assert_eq!(paths(&c), ["web.tls.port"]);
     }
 
     #[test]
@@ -1012,65 +1008,51 @@ mod tests {
             ],
             ..Https::default()
         };
-        assert_eq!(https_paths(&h), ["web.https.extra_names[2]"]);
+        assert_eq!(https_paths(&h), ["web.tls.extra_names[2]"]);
         h.extra_names = (0..17).map(|i| format!("h{i}.lan")).collect();
-        assert_eq!(https_paths(&h), ["web.https.extra_names"]);
+        assert_eq!(https_paths(&h), ["web.tls.extra_names"]);
     }
 
     #[test]
-    fn https_files_mode_needs_files_in_config_tls() {
+    fn https_needs_both_files_as_paths() {
         let mut h = Https {
-            mode: HttpsMode::Files,
+            cert_file: Some("/certs/fullchain.pem".into()),
             ..Https::default()
         };
-        assert_eq!(
-            https_paths(&h),
-            ["web.https.cert_file", "web.https.key_file"]
-        );
-        h.cert_file = Some("/etc/ssl/cert.pem".into());
-        h.key_file = Some("/config/tls/key\n.pem".into());
-        assert_eq!(
-            https_paths(&h),
-            ["web.https.cert_file", "web.https.key_file"]
-        );
-        h.cert_file = Some(format!("/config/tls/{}", "a".repeat(4096)));
-        h.key_file = Some("/config/tls/key.pem".into());
-        assert_eq!(https_paths(&h), ["web.https.cert_file"]);
+        assert!(!h.enabled());
+        assert_eq!(https_paths(&h), ["web.tls.key_file"]);
+        assert!(validate_https(&h)[0].message.contains("cert_file is set"));
+        h.cert_file = None;
+        h.key_file = Some("/certs/key.pem".into());
+        assert_eq!(https_paths(&h), ["web.tls.cert_file"]);
         h.cert_file = Some("cert.pem".into());
+        h.key_file = Some("/config/tls/key\n.pem".into());
+        assert_eq!(https_paths(&h), ["web.tls.cert_file", "web.tls.key_file"]);
+        h.cert_file = Some("/config/tls/fullchain.pem".into());
+        h.key_file = Some("/config/tls/key.pem".into());
+        assert!(h.enabled());
         assert_eq!(https_paths(&h), [] as [String; 0]);
-        // Paths without files mode are still checked when present.
-        h.mode = HttpsMode::Off;
-        h.cert_file = Some("../secrets/x.pem".into());
-        assert_eq!(https_paths(&h), ["web.https.cert_file"]);
     }
 
     #[test]
-    fn user_tls_files_stay_in_their_directory() {
-        for ok in [
-            "cert.pem",
-            "site/cert.pem",
-            "/config/tls/cert.pem",
-            "/config/tls/a/b.pem",
-        ] {
-            assert!(user_tls_name(ok).is_some(), "{ok}");
+    fn tls_paths_are_absolute_and_plain() {
+        for ok in ["/config/tls/cert.pem", "/certs/a/b.pem", "/x"] {
+            assert!(is_tls_path(ok), "{ok}");
         }
-        assert_eq!(user_tls_name("/config/tls/cert.pem"), Some("cert.pem"));
+        let long = format!("/config/tls/{}", "a".repeat(4096));
         for bad in [
             "",
-            "/config/tls",
+            "/",
+            "cert.pem",
+            "certs/cert.pem",
             "/config/tls/",
-            "/config/tlsx/cert.pem",
             "/config/tls/../ferrospot.toml",
-            "../ferrospot.toml",
-            "a/../../b",
-            "./cert.pem",
-            "a//b",
-            "/etc/passwd",
-            "/data/tls/key.pem",
-            "a\\b",
-            "a\nb",
+            "/config/./cert.pem",
+            "/a//b",
+            "/a\nb",
+            long.as_str(),
         ] {
-            assert_eq!(user_tls_name(bad), None, "{bad:?}");
+            assert!(!is_tls_path(bad), "{bad:?}");
         }
     }
 

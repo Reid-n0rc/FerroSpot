@@ -1,14 +1,17 @@
-//! `files` mode: the user's own certificate and key, re-read when either
-//! file changes on disk.
+//! Own certificate files: the user's certificate and key (renewed by
+//! acme.sh, certbot, lego or a proxy), re-read when either file changes on
+//! disk. A new pair is checked before it is served (it must parse, the key
+//! must belong to the certificate, and the certificate must not have
+//! expired); a bad one leaves the pair already being served in place.
 
-use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use ferrospot_config::model::Https;
 
 use super::{Outcome, Problem, cert};
 
-/// What the files looked like when last read.
+/// What the files looked like when last read: path, and modification time
+/// and size if the file exists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Stamp {
     cert: (String, Option<(SystemTime, u64)>),
@@ -16,10 +19,11 @@ struct Stamp {
 }
 
 impl Stamp {
-    fn of(dir: &Path, cert: &str, key: &str) -> Self {
+    fn of(cert: &str, key: &str) -> Self {
+        // `metadata` follows symlinks, so a renewal that only repoints a
+        // link (certbot's live/ folder) is noticed too.
         let meta = |p: &str| {
-            let name = ferrospot_config::user_tls_name(p)?;
-            std::fs::metadata(dir.join(name))
+            std::fs::metadata(p)
                 .ok()
                 .map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()))
         };
@@ -39,18 +43,17 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// Load the files if they changed since the last call. A problem leaves
-    /// the certificate already being served in place.
-    pub fn refresh(&mut self, https: &Https, poll: Duration, dir: &Path) -> Outcome {
+    /// Load the files if they changed since the last call.
+    pub fn refresh(&mut self, https: &Https, poll: Duration, now: i64) -> Outcome {
         let (Some(cert_file), Some(key_file)) = (&https.cert_file, &https.key_file) else {
-            // Validation requires both in files mode.
+            // The manager only calls this with both files set.
             return Outcome {
                 cert: None,
                 problem: None,
                 next: poll,
             };
         };
-        let stamp = Stamp::of(dir, cert_file, key_file);
+        let stamp = Stamp::of(cert_file, key_file);
         if self.last.as_ref() == Some(&stamp) {
             return Outcome {
                 cert: None,
@@ -58,11 +61,19 @@ impl Watch {
                 next: poll,
             };
         }
-        let loaded = cert::read_user_pem(dir, cert_file, "certificate").and_then(|c| {
-            cert::read_user_pem(dir, key_file, "key").and_then(|k| cert::from_pem(&c, &k))
-        });
+        let loaded = cert::read_user_pem(cert_file, "certificate")
+            .and_then(|c| cert::read_user_pem(key_file, "key").and_then(|k| cert::from_pem(&c, &k)))
+            .and_then(|l| {
+                if l.info.not_after < now {
+                    Err(expired())
+                } else {
+                    Ok(l)
+                }
+            });
         // Remember failures too: the same broken files aren't re-read every
-        // poll, but fixing them (a new mtime or size) is noticed.
+        // poll, but a change (a new mtime or size) is noticed. A renewal
+        // that writes the key and certificate one after the other is caught
+        // on the next poll after the second write.
         self.last = Some(stamp);
         self.problem = loaded.as_ref().err().cloned();
         Outcome {
@@ -71,4 +82,12 @@ impl Watch {
             next: poll,
         }
     }
+}
+
+fn expired() -> Problem {
+    Problem::new(
+        "The certificate in the certificate file has expired.",
+        "Renew it (or check that your ACME client's renewals reach this file). Until then \
+         FerroSpot keeps serving the certificate it already had, if any.",
+    )
 }

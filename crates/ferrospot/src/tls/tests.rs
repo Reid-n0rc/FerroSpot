@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use ferrospot_config::model::{Https as HttpsSettings, HttpsMode};
+use ferrospot_config::model::Https as HttpsSettings;
 use tokio::sync::watch;
 use tower::ServiceExt as _;
 
@@ -43,6 +43,13 @@ impl Harness {
             Router::new()
                 .route("/hello", axum::routing::get(|| async { "hello" }))
                 .route("/api/v1/health", axum::routing::get(|| async { "ok" }))
+                .route(
+                    "/via-tls",
+                    axum::routing::get(|req: axum::extract::Request| async move {
+                        let tls = req.extensions().get::<crate::host::ViaTls>().is_some();
+                        format!("via-tls={tls}")
+                    }),
+                )
                 .merge(https.router())
         })
     }
@@ -72,7 +79,6 @@ impl Harness {
             listen,
             env,
             files_poll: Duration::from_millis(50),
-            user_dir: dir.clone(),
         };
         let https = Https::new(opts, Arc::clone(&allow));
         let (tx, rx) = watch::channel(settings);
@@ -98,6 +104,11 @@ impl Harness {
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
         panic!("timed out waiting for {what}: {:?}", self.https.status());
+    }
+
+    /// Settings naming `cert.pem` and `key.pem` in this harness's folder.
+    pub(crate) fn files(&self, port: u16) -> HttpsSettings {
+        files_in(&self.dir, port)
     }
 
     pub(crate) async fn http_get(&self, path: &str, host: &str) -> (StatusCode, Option<String>) {
@@ -126,12 +137,12 @@ impl Drop for Harness {
     }
 }
 
-fn files(port: u16) -> HttpsSettings {
+/// Settings naming `cert.pem` and `key.pem` in `dir`.
+fn files_in(dir: &Path, port: u16) -> HttpsSettings {
     HttpsSettings {
-        mode: HttpsMode::Files,
         port,
-        cert_file: Some("cert.pem".into()),
-        key_file: Some("/config/tls/key.pem".into()),
+        cert_file: Some(dir.join("cert.pem").to_str().unwrap().to_owned()),
+        key_file: Some(dir.join("key.pem").to_str().unwrap().to_owned()),
         ..HttpsSettings::default()
     }
 }
@@ -149,7 +160,7 @@ fn addr(port: u16) -> SocketAddr {
 async fn off_by_default_and_without_config() {
     let h = Harness::new("off", None);
     let s = h.until("off", |s| s.state == State::Off).await;
-    assert_eq!(s.mode, HttpsMode::Off);
+    assert!(!s.enabled);
     assert_eq!(s.port, None);
     assert!(s.certificate.is_none());
     // Plain HTTP is untouched.
@@ -169,7 +180,7 @@ async fn own_files_are_served_and_reloaded() {
     let h = Harness::new("files", None);
     let (cert_a, key_a) = self_signed_pem(&["localhost", "hotspot.lan"]);
     write_pair(&h, &cert_a, &key_a);
-    h.tx.send_replace(Some(files(port)));
+    h.tx.send_replace(Some(h.files(port)));
     let s = h.until("serving", |s| s.state == State::Serving).await;
     assert_eq!(s.port, Some(port));
     let info = s.certificate.unwrap();
@@ -214,7 +225,7 @@ async fn own_files_are_served_and_reloaded() {
 async fn broken_files_are_explained_and_old_pair_keeps_serving() {
     let port = free_port();
     let h = Harness::new("badfiles", None);
-    h.tx.send_replace(Some(files(port)));
+    h.tx.send_replace(Some(h.files(port)));
     let s = h.until("error", |s| s.state == State::Error).await;
     let e = s.last_error.unwrap();
     assert_eq!(e, cert::user_file_problem("certificate"));
@@ -245,19 +256,70 @@ async fn broken_files_are_explained_and_old_pair_keeps_serving() {
     h.https.shutdown().await;
 }
 
-#[tokio::test]
-async fn expired_own_certificate_is_flagged() {
-    let port = free_port();
-    let h = Harness::new("expired", None);
+/// A PEM pair for `localhost` valid from `from` to `until` (Unix seconds).
+fn pair_valid(from: i64, until: i64) -> (String, String) {
     let mut params = rcgen::CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
-    params.not_before = rcgen::date_time_ymd(2000, 1, 1);
-    params.not_after = rcgen::date_time_ymd(2001, 1, 1);
+    let epoch = rcgen::date_time_ymd(1970, 1, 1);
+    params.not_before = epoch + Duration::from_secs(u64::try_from(from).unwrap());
+    params.not_after = epoch + Duration::from_secs(u64::try_from(until).unwrap());
     let key = rcgen::KeyPair::generate().unwrap();
     let cert = params.self_signed(&key).unwrap();
-    write_pair(&h, &cert.pem(), &key.serialize_pem());
-    h.tx.send_replace(Some(files(port)));
-    let s = h.until("serving", |s| s.state == State::Serving).await;
+    (cert.pem(), key.serialize_pem())
+}
+
+/// An expired pair is refused: at the start the HTTPS port stays closed,
+/// and as a renewal it leaves the old pair serving.
+#[tokio::test]
+async fn expired_files_are_refused() {
+    let port = free_port();
+    let h = Harness::new("expired", None);
+    let (old_cert, old_key) = pair_valid(946_684_800, 978_307_200); // 2000 to 2001
+    write_pair(&h, &old_cert, &old_key);
+    h.tx.send_replace(Some(h.files(port)));
+    let s = h.until("error", |s| s.state == State::Error).await;
     assert!(s.last_error.unwrap().message.contains("expired"));
+    assert!(s.certificate.is_none());
+    assert!(tokio::net::TcpStream::connect(addr(port)).await.is_err());
+
+    let (cert, key) = self_signed_pem(&["localhost"]);
+    write_pair(&h, &cert, &key);
+    let s = h
+        .until("serving", |s| {
+            s.state == State::Serving && s.last_error.is_none()
+        })
+        .await;
+    let good = s.certificate.unwrap().fingerprint_sha256;
+
+    write_pair(&h, &old_cert, &old_key);
+    let s = h.until("refused", |s| s.last_error.is_some()).await;
+    assert_eq!(s.state, State::Serving);
+    assert!(s.last_error.unwrap().message.contains("expired"));
+    assert_eq!(s.certificate.unwrap().fingerprint_sha256, good);
+    let res = https_get(addr(port), &cert, "localhost", "/hello")
+        .await
+        .unwrap();
+    assert!(res.starts_with("HTTP/1.1 200"), "{res}");
+    h.https.shutdown().await;
+}
+
+/// A certificate that expires while it is served is flagged until renewed.
+#[tokio::test]
+async fn a_certificate_expiring_while_served_is_flagged() {
+    let port = free_port();
+    let h = Harness::new("expiring", None);
+    let (cert, key) = pair_valid(now() - 60, now() + 2);
+    write_pair(&h, &cert, &key);
+    h.tx.send_replace(Some(h.files(port)));
+    let s = h.until("serving", |s| s.state == State::Serving).await;
+    assert!(s.last_error.is_none());
+    let s = h.until("flagged", |s| s.last_error.is_some()).await;
+    assert_eq!(s.state, State::Serving);
+    assert!(
+        s.last_error
+            .unwrap()
+            .message
+            .contains("browsers will refuse")
+    );
     h.https.shutdown().await;
 }
 
@@ -267,23 +329,23 @@ async fn port_changes_rebind_and_bad_ports_are_explained() {
     let h = Harness::new("ports", None);
     let (cert, key) = self_signed_pem(&["localhost"]);
     write_pair(&h, &cert, &key);
-    h.tx.send_replace(Some(files(port)));
+    h.tx.send_replace(Some(h.files(port)));
     h.until("serving", |s| s.port == Some(port)).await;
 
     let port2 = free_port();
-    h.tx.send_replace(Some(files(port2)));
+    h.tx.send_replace(Some(h.files(port2)));
     h.until("moved", |s| s.port == Some(port2)).await;
     assert!(tokio::net::TcpStream::connect(addr(port)).await.is_err());
 
     // A port someone else holds.
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let busy = taken.local_addr().unwrap().port();
-    h.tx.send_replace(Some(files(busy)));
+    h.tx.send_replace(Some(h.files(busy)));
     let s = h.until("busy", |s| s.state == State::Error).await;
     assert!(s.last_error.unwrap().message.contains("already used"));
 
     // The HTTP port itself.
-    h.tx.send_replace(Some(files(h.http_port)));
+    h.tx.send_replace(Some(h.files(h.http_port)));
     let s = h
         .until("http port", |s| {
             s.last_error
@@ -297,15 +359,15 @@ async fn port_changes_rebind_and_bad_ports_are_explained() {
 
 #[tokio::test]
 async fn invalid_settings_are_reported_not_served() {
-    let env = settings::Env::from_lookup(|k| (k == "FSP_HTTPS_PORT").then(|| "nope".to_owned()));
+    let env = settings::Env::from_lookup(|k| (k == "FSP_TLS_PORT").then(|| "nope".to_owned()));
     let h = Harness::with_env(
         "envbad",
-        Some(files(free_port())),
+        Some(files_in(Path::new("/nonexistent"), free_port())),
         env,
     );
     let s = h.until("error", |s| s.state == State::Error).await;
     let e = s.last_error.unwrap();
-    assert!(e.message.contains("FSP_HTTPS_PORT"), "{e:?}");
+    assert!(e.message.contains("FSP_TLS_PORT"), "{e:?}");
     assert_eq!(s.overridden_by_env, [] as [&str; 0]);
     h.https.shutdown().await;
 }
@@ -319,12 +381,12 @@ async fn redirect_is_opt_in_and_skips_health() {
     let host = format!("127.0.0.1:{}", h.http_port);
 
     // HTTPS on, redirect off (the default): HTTP keeps serving.
-    h.tx.send_replace(Some(files(port)));
+    h.tx.send_replace(Some(h.files(port)));
     let s = h.until("serving", |s| s.state == State::Serving).await;
     assert!(!s.redirect_http);
     assert_eq!(h.http_get("/hello", &host).await, (StatusCode::OK, None));
 
-    let mut on = files(port);
+    let mut on = h.files(port);
     on.redirect_http = true;
     h.tx.send_replace(Some(on));
     h.until("redirect", |s| s.redirect_http).await;
@@ -377,7 +439,6 @@ async fn redirect_to_port_443_has_no_port() {
     h.https.shutdown().await;
 }
 
-
 #[tokio::test]
 async fn status_route() {
     let h = Harness::new("api", None);
@@ -397,20 +458,23 @@ async fn status_route() {
         serde_json::from_slice::<serde_json::Value>(&body).unwrap()
     };
     let json = get().await;
-    assert_eq!(json["mode"], "off");
+    assert_eq!(json["enabled"], false);
     assert_eq!(json["state"], "off");
     assert_eq!(json["redirect_http"], false);
     assert_eq!(json["certificate"], serde_json::Value::Null);
     let (cert, key) = self_signed_pem(&["localhost"]);
     write_pair(&h, &cert, &key);
-    h.tx.send_replace(Some(files(free_port())));
+    h.tx.send_replace(Some(h.files(free_port())));
     h.until("serving", |s| s.state == State::Serving).await;
     let json = get().await;
-    assert_eq!(json["mode"], "files");
+    assert_eq!(json["enabled"], true);
     assert_eq!(json["certificate"]["names"][0], "localhost");
     // Never the key, not even its file name.
     let text = json.to_string();
-    assert!(!text.contains("PRIVATE KEY") && !text.contains("key.pem"), "{text}");
+    assert!(
+        !text.contains("PRIVATE KEY") && !text.contains("key.pem"),
+        "{text}"
+    );
     h.https.shutdown().await;
 }
 
@@ -435,7 +499,7 @@ fn settings_on_disk_reads_only_valid_configs() {
     std::fs::write(&p, "not toml [").unwrap();
     assert_eq!(settings_on_disk(&p), None);
     let base = include_str!("../../../../examples/ferrospot.toml");
-    std::fs::write(&p, format!("{base}\n[web.https]\nport = 9443\n")).unwrap();
+    std::fs::write(&p, format!("{base}\n[web.tls]\nport = 9443\n")).unwrap();
     assert_eq!(settings_on_disk(&p).unwrap().port, 9443);
     let _ = std::fs::remove_dir_all(d);
 }
@@ -458,12 +522,13 @@ fn bind_problems_are_plain() {
 #[test]
 fn runtime_hosts_cover_names_ports_and_listen_ip() {
     let settings = HttpsSettings {
-        mode: HttpsMode::Files,
         extra_names: vec!["extra.lan".into()],
         ..HttpsSettings::default()
     };
     let (cert, key) = self_signed_pem(&["hotspot.example.org"]);
-    let info = cert::from_pem(cert.as_bytes(), key.as_bytes()).unwrap().info;
+    let info = cert::from_pem(cert.as_bytes(), key.as_bytes())
+        .unwrap()
+        .info;
     let hosts = runtime_hosts(
         "192.168.1.5:8080".parse().unwrap(),
         Some(8443),
@@ -481,16 +546,9 @@ fn runtime_hosts_cover_names_ports_and_listen_ip() {
 }
 
 #[test]
-fn files_mode_without_paths_waits() {
+fn the_watch_waits_without_both_paths() {
     let mut w = files::Watch::default();
-    let o = w.refresh(
-        &HttpsSettings {
-            mode: HttpsMode::Files,
-            ..HttpsSettings::default()
-        },
-        Duration::from_secs(1),
-        Path::new("/nonexistent"),
-    );
+    let o = w.refresh(&HttpsSettings::default(), Duration::from_secs(1), now());
     assert!(o.cert.is_none() && o.problem.is_none());
     assert_eq!(o.next, Duration::from_secs(1));
 }
@@ -523,7 +581,7 @@ async fn full_stack(tag: &str) -> (Harness, crate::apply::tests::TempLayout, u16
     let port = free_port();
     let (cert, key) = self_signed_pem(&["localhost", "hotspot.lan"]);
     write_pair(&h, &cert, &key);
-    h.tx.send_replace(Some(files(port)));
+    h.tx.send_replace(Some(h.files(port)));
     h.until("serving", |s| s.state == State::Serving).await;
     (h, t, port, cert)
 }
@@ -648,12 +706,51 @@ async fn https_port_gets_the_host_check() {
     h.https.shutdown().await;
 }
 
-
 #[test]
 fn production_options() {
     let listen: SocketAddr = "192.0.2.1:8080".parse().unwrap();
     let o = Options::new(listen);
     assert_eq!(o.listen, listen);
     assert_eq!(o.files_poll, Duration::from_secs(30));
-    assert_eq!(o.user_dir, PathBuf::from("/config/tls"));
+}
+
+/// `ViaTls` is the one TLS marker (decision 24): the same router, served on
+/// a real plain listener as `main` does and on the HTTPS listener, sees it
+/// only over TLS.
+#[tokio::test]
+async fn only_the_https_listener_marks_requests() {
+    let h = Harness::new("marker", None);
+    let (cert, key) = self_signed_pem(&["localhost"]);
+    write_pair(&h, &cert, &key);
+    let port = free_port();
+    h.tx.send_replace(Some(h.files(port)));
+    h.until("serving", |s| s.state == State::Serving).await;
+
+    let plain = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let plain_addr = plain.local_addr().unwrap();
+    let app = h
+        .http
+        .clone()
+        .into_make_service_with_connect_info::<SocketAddr>();
+    let server = tokio::spawn(async move { axum::serve(plain, app).await });
+    let mut conn = tokio::net::TcpStream::connect(plain_addr).await.unwrap();
+    let req = format!(
+        "GET /via-tls HTTP/1.1\r\nHost: localhost:{}\r\nConnection: close\r\n\r\n",
+        plain_addr.port()
+    );
+    tokio::io::AsyncWriteExt::write_all(&mut conn, req.as_bytes())
+        .await
+        .unwrap();
+    let mut res = String::new();
+    tokio::io::AsyncReadExt::read_to_string(&mut conn, &mut res)
+        .await
+        .unwrap();
+    assert!(res.ends_with("via-tls=false"), "{res}");
+    server.abort();
+
+    let res = https_get(addr(port), &cert, "localhost", "/via-tls")
+        .await
+        .unwrap();
+    assert!(res.ends_with("via-tls=true"), "{res}");
+    h.https.shutdown().await;
 }

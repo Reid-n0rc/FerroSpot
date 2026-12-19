@@ -50,7 +50,8 @@ pub type Entry = (String, Option<u16>);
 /// else. It is the one marker for "this request came in over TLS to this
 /// server" (decision 24): the `Host` check reads it here, and the session
 /// cookie gets `Secure` from it (`auth::http::Client`). A TLS-terminating
-/// proxy is a different signal (#205); it must not set this marker.
+/// proxy's `X-Forwarded-Proto` doesn't set it; whether a trusted proxy
+/// should is left to #205.
 #[derive(Debug, Clone, Copy)]
 pub struct ViaTls;
 

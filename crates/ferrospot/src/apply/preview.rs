@@ -147,7 +147,7 @@ pub(crate) mod tests {
                 format!("{FULL}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n"),
             ),
             // HTTPS settings are followed live by the HTTPS manager (#100).
-            ("web", format!("{FULL}\n[web.https]\nport = 9443\n")),
+            ("web", format!("{FULL}\n[web.tls]\nport = 9443\n")),
         ]
     }
 

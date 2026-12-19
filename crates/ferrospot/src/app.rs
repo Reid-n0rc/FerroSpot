@@ -71,7 +71,7 @@ pub struct State {
     /// Interval of the status stream's `heartbeat` events
     /// ([`HEARTBEAT_INTERVAL`]; shorter in tests).
     pub heartbeat: std::time::Duration,
-    /// `[web.https]` of the applied config, for the HTTPS manager (#100).
+    /// `[web.tls]` of the applied config, for the HTTPS manager (#100).
     pub https: watch::Sender<Option<ferrospot_config::model::Https>>,
 }
 

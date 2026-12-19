@@ -129,16 +129,14 @@ pub fn fingerprint(der: &[u8]) -> String {
         .join(":")
 }
 
-/// Read a PEM file the user named in the HTTPS settings (`cert_file`,
-/// `key_file`), only from inside `dir` (`/config/tls`).
-///
-/// The name is untrusted input (decision 24 point 5a): it must resolve
-/// (symlinks included) to a regular file of at most 1 MB inside `dir`.
-/// Every failure gives the same message, so the status can't tell anyone
-/// whether some path exists; the reason goes to the log only.
-pub fn read_user_pem(dir: &Path, configured: &str, what: &str) -> Result<Vec<u8>, Problem> {
-    read_inside(dir, configured).map_err(|reason| {
-        tracing::warn!(file = configured, %reason, "the HTTPS {what} file can't be used");
+/// Read a PEM file the HTTPS settings name (`cert_file`, `key_file`), by
+/// its path inside the container. Symlinks are followed (certbot's `live`
+/// folder is made of them), but the target must be a regular file of at
+/// most 1 MB (decision 24 point 5). Every failure gives the same message;
+/// the reason goes to the log only.
+pub fn read_user_pem(path: &str, what: &str) -> Result<Vec<u8>, Problem> {
+    read_file(Path::new(path)).map_err(|reason| {
+        tracing::warn!(file = path, %reason, "the HTTPS {what} file can't be used");
         user_file_problem(what)
     })
 }
@@ -147,29 +145,14 @@ pub fn read_user_pem(dir: &Path, configured: &str, what: &str) -> Result<Vec<u8>
 pub fn user_file_problem(what: &str) -> Problem {
     Problem::new(
         format!("FerroSpot can't use this {what} file."),
-        format!(
-            "Put it in {dir} (./config/tls on the host) as a PEM file of at most 1 MB that \
-             the container's user (uid 1000) can read, and give its name in the HTTPS \
-             settings. The log says what is wrong.",
-            dir = ferrospot_config::USER_TLS_DIR
-        ),
+        "Check the path as the container sees it, that the file is mounted into the \
+         container and readable by its user (uid 1000), and that it is a PEM file of at \
+         most 1 MB. The log says what is wrong.",
     )
 }
 
-fn read_inside(dir: &Path, configured: &str) -> Result<Vec<u8>, String> {
+fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     use std::io::Read as _;
-    let name = ferrospot_config::user_tls_name(configured)
-        .ok_or_else(|| format!("not a file name inside {}", dir.display()))?;
-    let base = dir
-        .canonicalize()
-        .map_err(|e| format!("folder {}: {}", dir.display(), e.kind()))?;
-    let full = base
-        .join(name)
-        .canonicalize()
-        .map_err(|e| e.kind().to_string())?;
-    if !full.starts_with(&base) {
-        return Err(format!("resolves outside {}", dir.display()));
-    }
     let check = |meta: &std::fs::Metadata| {
         if !meta.is_file() {
             Err("not a regular file".to_owned())
@@ -180,8 +163,8 @@ fn read_inside(dir: &Path, configured: &str) -> Result<Vec<u8>, String> {
         }
     };
     // Checked before opening, so a FIFO or device is never opened.
-    check(&std::fs::metadata(&full).map_err(|e| e.kind().to_string())?)?;
-    let file = std::fs::File::open(&full).map_err(|e| e.kind().to_string())?;
+    check(&std::fs::metadata(path).map_err(|e| e.kind().to_string())?)?;
+    let file = std::fs::File::open(path).map_err(|e| e.kind().to_string())?;
     check(&file.metadata().map_err(|e| e.kind().to_string())?)?;
     let mut bytes = Vec::new();
     file.take(MAX_PEM_BYTES + 1)
@@ -276,17 +259,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn user_files_are_read_only_from_their_folder() {
+    fn user_files_must_be_small_regular_readable_files() {
         use std::os::unix::fs::symlink;
-        let root = temp_dir("user");
-        let dir = root.join("tls");
-        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let dir = temp_dir("user");
         std::fs::write(dir.join("cert.pem"), "pem").unwrap();
-        std::fs::write(dir.join("sub/c.pem"), "sub").unwrap();
-        std::fs::write(root.join("secret.toml"), "password = 1").unwrap();
-        symlink(dir.join("cert.pem"), dir.join("inside-link.pem")).unwrap();
-        symlink(root.join("secret.toml"), dir.join("escape.pem")).unwrap();
-        symlink("/etc/hosts", dir.join("abs-escape.pem")).unwrap();
+        std::fs::create_dir_all(dir.join("live")).unwrap();
+        // certbot's layout: live/ holds symlinks into archive/.
+        symlink(dir.join("cert.pem"), dir.join("live/fullchain.pem")).unwrap();
         std::fs::write(dir.join("big.pem"), vec![b'a'; 1024 * 1024 + 1]).unwrap();
         let fifo = dir.join("fifo.pem");
         assert!(
@@ -300,23 +279,11 @@ pub(crate) mod tests {
         std::fs::write(&unreadable, "pem").unwrap();
         std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000)).unwrap();
 
-        let read = |name: &str| read_user_pem(&dir, name, "certificate");
+        let read = |name: &str| read_user_pem(dir.join(name).to_str().unwrap(), "certificate");
         assert_eq!(read("cert.pem").unwrap(), b"pem");
-        assert_eq!(read("/config/tls/sub/c.pem").unwrap(), b"sub");
-        assert_eq!(read("inside-link.pem").unwrap(), b"pem");
+        assert_eq!(read("live/fullchain.pem").unwrap(), b"pem");
         let generic = user_file_problem("certificate");
-        for bad in [
-            "../secret.toml",
-            "sub/../../secret.toml",
-            "/etc/hosts",
-            "/config/tls/../secret.toml",
-            "escape.pem",
-            "abs-escape.pem",
-            "sub",
-            "fifo.pem",
-            "big.pem",
-            "missing.pem",
-        ] {
+        for bad in ["live", "fifo.pem", "big.pem", "missing.pem"] {
             assert_eq!(read(bad).unwrap_err(), generic, "{bad}");
         }
         // An unreadable file fails the same way as a missing one (root, as in
@@ -324,13 +291,6 @@ pub(crate) mod tests {
         let as_root = std::fs::read(&unreadable).is_ok();
         let r = read("unreadable.pem");
         assert_eq!(r.as_ref().err(), (!as_root).then_some(&generic), "{r:?}");
-        // A missing folder too.
-        assert_eq!(
-            read_user_pem(&root.join("nope"), "cert.pem", "certificate").unwrap_err(),
-            generic
-        );
-        assert!(generic.next_step.contains("/config/tls"));
-        assert!(!generic.message.contains("cert.pem"));
-        let _ = std::fs::remove_dir_all(root);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
