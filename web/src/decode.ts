@@ -14,6 +14,8 @@ import type {
 } from './api.ts'
 import type {
   Call,
+  DmrMaster,
+  DmrSettings,
   Heartbeat,
   ModeState,
   ModemInfo,
@@ -21,6 +23,7 @@ import type {
   Overflows,
   Radio,
   Snapshot,
+  StationSettings,
   YsfGatewayLink,
 } from './feed.ts'
 import { SERVICES } from './format.ts'
@@ -236,6 +239,31 @@ const modeStateDecoder = object<ModeState>({
   enabled: bool,
   supported: optional(bool),
   fault: optional(text()),
+  paused: optional(bool),
+})
+
+const dmrMasterDecoder = object<DmrMaster>({
+  name: text(),
+  enabled: bool,
+  address: text(),
+  port: count,
+  id: optional(count),
+})
+
+/** Most timeslots: DMR has two. */
+export const MAX_SLOTS = 2
+
+const dmrSettingsDecoder = object<DmrSettings>({
+  color_code: count,
+  slots: array(count, MAX_SLOTS),
+  networks: array(dmrMasterDecoder, MAX_NETWORKS),
+})
+
+const stationDecoder = object<StationSettings>({
+  dmr_id: count,
+  modem: text(),
+  modem_port: optional(text()),
+  dmr: optional(dmrSettingsDecoder),
 })
 
 const snapshotDecoder = object<Snapshot>({
@@ -249,6 +277,7 @@ const snapshotDecoder = object<Snapshot>({
   ysf_gateway: optional(ysfGatewayDecoder),
   radio: optional(radioDecoder),
   modes: optional(record(modeStateDecoder, MAX_MODES)),
+  station: optional(stationDecoder),
   services: record(
     text(),
     MAX_SERVICES,

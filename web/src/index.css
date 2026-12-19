@@ -721,8 +721,95 @@
   height: 3rem;
 }
 
+/* Network names are short: give the state (the reflector's name) the room. */
+.networks .status-row {
+  grid-template-columns: minmax(4.5rem, 30%) 1fr;
+}
+
 .networks .button {
   margin-top: var(--space-3);
+}
+
+/* --- Modes: one chip per mode (#38) --------------------------------------- */
+
+.mode-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.mode-chips li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+/* A fault's reason is a sentence: its own line under the chip. */
+.mode-chips li[data-state='fault'] {
+  flex-basis: 100%;
+}
+
+.mode-chips li[data-state='fault'] .detail {
+  flex-basis: 100%;
+}
+
+/* --- Radio: the station's facts (#38) -------------------------------------- */
+
+.facts {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Phone and tablet pages: tighter, so the facts fit a page. */
+.facts[data-variant='compact'] {
+  margin-top: var(--space-2);
+  gap: var(--space-1) var(--space-3);
+}
+
+.radio .status-list[data-variant='compact'] .status-row {
+  padding: 0.4rem 0;
+}
+
+/* On a short phone the facts may still not fit: scroll inside the card
+ * rather than cut the last ones off. */
+.pager-page > .card-slot > .card.radio {
+  overflow-y: auto;
+}
+
+.fact {
+  min-width: 0;
+}
+
+.fact dt {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.fact dd {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Masters are long host names: the whole row. */
+.fact[data-fact='masters'] {
+  grid-column: 1 / -1;
+}
+
+.fact .detail {
+  font-size: var(--text-xs);
 }
 
 /* --- System health: compact while healthy, first and highlighted when not --- */

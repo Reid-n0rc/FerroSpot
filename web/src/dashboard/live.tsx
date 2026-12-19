@@ -8,10 +8,11 @@ import { useCallHistory } from '../activity/history.ts'
 import { feedSlice, useFeedSlice, useNotLive } from '../connection.ts'
 import { useConfigStatus, useHealth } from '../queries.ts'
 import TileBoundary from '../tiles/TileBoundary.tsx'
-import { ActivityCard, HealthCard, NetworksCard, NowCard, RadioCard, ServicesCard } from './cards.tsx'
+import { ActivityCard, HealthCard, ModesCard, NetworksCard, NowCard, RadioCard, ServicesCard } from './cards.tsx'
 import {
   ACTIVITY_FIELDS,
   HEALTH_FIELDS,
+  MODES_FIELDS,
   NETWORKS_FIELDS,
   NOW_FIELDS,
   RADIO_FIELDS,
@@ -21,6 +22,7 @@ import type { CardId, Variant } from './layout.ts'
 
 const NOW = feedSlice(...NOW_FIELDS)
 const ACTIVITY = feedSlice(...ACTIVITY_FIELDS)
+const MODES = feedSlice(...MODES_FIELDS)
 const RADIO = feedSlice(...RADIO_FIELDS)
 const NETWORKS = feedSlice(...NETWORKS_FIELDS)
 const SERVICES = feedSlice(...SERVICES_FIELDS)
@@ -47,6 +49,16 @@ function LiveActivity({ variant }: { variant: Variant }) {
   return (
     <TileBoundary title="Activity" className="activity" resetKey={feed.snapshot}>
       <ActivityCard feed={feed} variant={variant} stale={stale} history={history} />
+    </TileBoundary>
+  )
+}
+
+function LiveModes({ variant }: { variant: Variant }) {
+  const feed = useFeedSlice(MODES)
+  const stale = useStale(feed.snapshot !== undefined)
+  return (
+    <TileBoundary title="Modes" resetKey={feed.snapshot}>
+      <ModesCard feed={feed} variant={variant} stale={stale} />
     </TileBoundary>
   )
 }
@@ -99,6 +111,8 @@ export function LiveCard({ id, variant }: { id: CardId; variant: Variant }) {
       return <LiveNow variant={variant} />
     case 'activity':
       return <LiveActivity variant={variant} />
+    case 'modes':
+      return <LiveModes variant={variant} />
     case 'radio':
       return <LiveRadio variant={variant} />
     case 'networks':
