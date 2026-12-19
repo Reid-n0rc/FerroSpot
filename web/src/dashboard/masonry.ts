@@ -27,23 +27,50 @@ export interface Placement {
   rows: number
 }
 
-/** Where each item goes, in order: the leftmost columns that are free highest up. */
+interface Hole {
+  column: number
+  start: number
+  end: number
+}
+
+/** Where each item goes, in order: the leftmost columns that are free
+ * highest up (for a wide item, the place that leaves the least space
+ * unused above it). Space a wide item leaves above it in a shorter column
+ * is filled by a later one-column item that fits there, so System health
+ * moved first, or a short Now card, leaves no hole beside Activity. */
 export function pack(items: readonly PackItem[], columns: number, gap: number, unit = ROW_PX): Placement[] {
   const cols = Math.max(1, Math.floor(columns))
   const tops: number[] = Array.from({ length: cols }, () => 0)
+  const holes: Hole[] = []
   return items.map(({ span, height }) => {
     const s = Math.min(Math.max(1, Math.floor(span)), cols)
-    let column = 0
-    let row = Infinity
-    for (let c = 0; c + s <= cols; c++) {
-      const top = Math.max(...tops.slice(c, c + s))
-      if (top < row) {
-        row = top
-        column = c
+    const rows = Math.max(1, Math.ceil((height + gap) / unit))
+    if (s === 1) {
+      const fits = holes.filter((h) => h.end - h.start >= rows).sort((a, b) => a.start - b.start || a.column - b.column)
+      const hole = fits[0]
+      if (hole) {
+        const placed = { column: hole.column, span: 1, row: hole.start, rows }
+        hole.start += rows
+        return placed
       }
     }
-    const rows = Math.max(1, Math.ceil((height + gap) / unit))
-    for (let c = column; c < column + s; c++) tops[c] = row + rows
+    let column = 0
+    let row = Infinity
+    let waste = Infinity
+    for (let c = 0; c + s <= cols; c++) {
+      const under = tops.slice(c, c + s)
+      const top = Math.max(...under)
+      const unused = under.reduce((n, t) => n + top - t, 0)
+      if (top < row || (top === row && unused < waste)) {
+        row = top
+        column = c
+        waste = unused
+      }
+    }
+    for (let c = column; c < column + s; c++) {
+      if ((tops[c] as number) < row) holes.push({ column: c, start: tops[c] as number, end: row })
+      tops[c] = row + rows
+    }
     return { column, span: s, row, rows }
   })
 }
@@ -73,34 +100,30 @@ export function layoutGrid(grid: HTMLElement): void {
   grid.dataset.masonry = ''
 }
 
-/** Keep `ref`'s grid packed: before the first paint, then whenever a card or
- * the grid changes size (a fold, live data, a window resize) and when cards
- * are added, moved or hidden. */
+/** Keep `ref`'s grid packed: before the first paint, then whenever a card
+ * changes size (a fold, live data, a wider or narrower grid, which resizes
+ * every card) and when cards are added, moved or hidden. It lays out in the
+ * ResizeObserver callback itself, before the frame is painted, so a frame
+ * never shows new heights at old places. Only the cards are observed: they
+ * keep their size when placed (`align-self: start`), so placing them doesn't
+ * report again, while the grid's own height does change. */
 export function useMasonry(ref: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     const grid = ref.current
     if (!grid || typeof ResizeObserver !== 'function') return
-    let frame = 0
-    const run = () => {
-      frame = 0
-      layoutGrid(grid)
-    }
-    const schedule = () => {
-      if (frame === 0) frame = requestAnimationFrame(run)
-    }
-    const sizes = new ResizeObserver(schedule)
+    const run = () => layoutGrid(grid)
+    const sizes = new ResizeObserver(run)
     const observe = () => {
       sizes.disconnect()
-      sizes.observe(grid)
       for (const el of grid.children) sizes.observe(el)
     }
     const children = new MutationObserver(() => {
       observe()
-      schedule()
+      run()
     })
     // System health moves first when it turns degraded (its CSS `order`),
     // which needn't change any size.
-    const degraded = new MutationObserver(schedule)
+    const degraded = new MutationObserver(run)
     observe()
     children.observe(grid, { childList: true })
     degraded.observe(grid, { subtree: true, attributeFilter: ['data-degraded'] })
@@ -109,7 +132,6 @@ export function useMasonry(ref: RefObject<HTMLElement | null>): void {
       sizes.disconnect()
       children.disconnect()
       degraded.disconnect()
-      if (frame !== 0) cancelAnimationFrame(frame)
       delete grid.dataset.masonry
       for (const el of grid.children) {
         if (el instanceof HTMLElement) {

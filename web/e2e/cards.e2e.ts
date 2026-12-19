@@ -24,6 +24,22 @@ async function setFolded(page: Page, scope: ReturnType<Page['locator']>, title: 
   await page.waitForTimeout(300)
 }
 
+/** Space between a desktop card and the next card below it in its columns
+ * (0 when nothing is below it). */
+function spaceBelow(page: Page, card: string): Promise<number> {
+  return page.$$eval(
+    '.grid > .card-slot',
+    (els, id) => {
+      const me = els.find((el) => (el as HTMLElement).dataset.card === id)!.getBoundingClientRect()
+      const below = els
+        .map((el) => el.getBoundingClientRect())
+        .filter((o) => o.top >= me.bottom - 1 && o.left < me.right - 1 && o.right > me.left + 1)
+      return below.length ? Math.min(...below.map((o) => o.top)) - me.bottom : 0
+    },
+    card,
+  )
+}
+
 /** The largest empty space above any desktop card within its columns. */
 function worstGap(page: Page): Promise<number> {
   return page.$$eval('.grid > .card-slot', (els) => {
@@ -60,8 +76,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const folded = (await services.boundingBox())!.height
       expect(folded).toBeLessThan(Math.min(open, FOLDED_MAX))
       await expect(services.getByTestId('services-pills').locator('.pill')).not.toHaveCount(0)
-      // The cards close up under it: no card leaves a hole above another.
-      expect(await worstGap(page)).toBeLessThanOrEqual(20)
+      // The card under it moves up: folding leaves no hole. Polled: live
+      // data keeps changing the other cards' heights.
+      await expect.poll(() => spaceBelow(page, 'services')).toBeLessThanOrEqual(20)
 
       await page.reload()
       await expect(page.getByRole('button', { name: 'Services details' })).toHaveAttribute('aria-expanded', 'false')
@@ -84,7 +101,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(card.locator('.tile-body')).toHaveAttribute('inert', '')
       }
       await expect(page.getByRole('region', { name: 'Radio' }).getByTestId('radio-pills')).toContainText('MHz')
-      expect(await worstGap(page)).toBeLessThanOrEqual(20)
+      await expect.poll(() => worstGap(page)).toBeLessThanOrEqual(20)
     })
 
     test('the chevron works from the keyboard, with a visible focus ring', async ({ page }) => {

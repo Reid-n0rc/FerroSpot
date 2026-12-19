@@ -25,6 +25,30 @@ describe('pack (#260)', () => {
     ])
   })
 
+  it('fills the space a wide card leaves above it in a shorter column', () => {
+    // System health first (degraded), then Now, then Activity: Activity goes
+    // where it leaves the least unused space, and Radio fills what is left.
+    const placed = pack(
+      [
+        { span: 1, height: 84 }, // System health
+        { span: 1, height: 300 }, // Now
+        { span: 2, height: 400 }, // Activity
+        { span: 1, height: 100 }, // Radio: fits under System health
+        { span: 1, height: 500 }, // Modes: too tall for what is left
+      ],
+      3,
+      16,
+    )
+    expect(placed).toEqual([
+      { column: 0, span: 1, row: 0, rows: 25 },
+      { column: 1, span: 1, row: 0, rows: 79 },
+      // Columns 1-2 and 0-1 both start at row 79; 0-1 leaves 54 rows unused, 1-2 leaves 79.
+      { column: 0, span: 2, row: 79, rows: 104 },
+      { column: 0, span: 1, row: 25, rows: 29 },
+      { column: 2, span: 1, row: 0, rows: 129 },
+    ])
+  })
+
   it('clamps a span to the grid and keeps one column without a layout', () => {
     expect(pack([{ span: 2, height: 10 }], 1, 0)).toEqual([{ column: 0, span: 1, row: 0, rows: 3 }])
     expect(pack([{ span: 0, height: 0 }], 0, 0)).toEqual([{ column: 0, span: 1, row: 0, rows: 1 }])
@@ -93,7 +117,7 @@ describe('useMasonry', () => {
     expect(getByTestId('grid')).not.toHaveAttribute('data-masonry')
   })
 
-  it('packs before the first paint, again on a resize or a new card, and undoes it on unmount', async () => {
+  it('packs before the first paint, again when a card resizes or is added, and undoes it on unmount', async () => {
     const observers: { fn: () => void; observed: Element[] }[] = []
     vi.stubGlobal(
       'ResizeObserver',
@@ -112,37 +136,33 @@ describe('useMasonry', () => {
         }
       },
     )
-    const frames: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => frames.push(fn))
-    const cancel = vi.fn()
-    vi.stubGlobal('cancelAnimationFrame', cancel)
     const { getByTestId, rerender, unmount } = render(<Grid n={2} />)
     const el = getByTestId('grid')
     expect(el).toHaveAttribute('data-masonry')
-    expect((el.children[1] as HTMLElement).style.gridColumn).toBe('2 / span 1')
+    const second = el.children[1] as HTMLElement
+    expect(second.style.gridColumn).toBe('2 / span 1')
     const ro = observers[0]!
-    expect(ro.observed).toHaveLength(3)
+    // The cards, not the grid.
+    expect(ro.observed).toEqual([...el.children])
 
-    // A size change: one frame, however many reports.
-    ro.fn()
-    ro.fn()
-    expect(frames).toHaveLength(1)
-    act(() => frames.shift()!(0))
+    // A card grows: laid out again at once.
+    second.style.gridColumn = ''
+    act(() => ro.fn())
+    expect(second.style.gridColumn).toBe('2 / span 1')
 
     // A new card is observed and placed.
     rerender(<Grid n={3} />)
     await act(async () => {})
-    expect(ro.observed).toHaveLength(4)
-    act(() => frames.shift()!(0))
+    expect(ro.observed).toHaveLength(3)
     expect((el.children[2] as HTMLElement).style.gridColumn).toBe('1 / span 1')
 
     // A degraded card moves first without changing size.
+    ;(el.children[2] as HTMLElement).style.gridColumn = ''
     el.children[2]!.setAttribute('data-degraded', 'true')
     await act(async () => {})
-    expect(frames).toHaveLength(1)
+    expect((el.children[2] as HTMLElement).style.gridColumn).toBe('1 / span 1')
 
     unmount()
-    expect(cancel).toHaveBeenCalled()
     expect(el).not.toHaveAttribute('data-masonry')
     expect((el.children[0] as HTMLElement).style.gridColumn).toBe('')
   })
