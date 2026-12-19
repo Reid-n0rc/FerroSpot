@@ -1,10 +1,10 @@
 # Authentication, API keys and permissions
 
-This page covers decision 33 (2026-12-18, Hermes as maintainer delegate for Derek), which builds on decision 32 (`docs/fleet.md`). It describes who can do what on a radio (a node) and on a hub, and how people, scripts and hubs prove who they are. It is the design for FR-13 and #10, plus the follow-up issues listed at the end.
+This page covers decision 33 (2026-12-18, Hermes as maintainer delegate for Derek), as amended by decision 53 (the anonymous read-only view, below), which builds on decision 32 (`docs/fleet.md`). It describes who can do what on a radio (a node) and on a hub, and how people, scripts and hubs prove who they are. It is the design for FR-13 and #10, plus the follow-up issues listed at the end.
 
 ## Principles
 
-1. **No open admin, no default password.** First-run setup creates the first admin account. A one-time setup code gates it, so the first device on the LAN can't claim the hotspot (see below).
+1. **No open admin, no default password.** Looking is open by default (decision 53), changing never is. First-run setup creates the first admin account. A one-time setup code gates it, so the first device on the LAN can't claim the hotspot (see below).
 2. **People log in; machines use keys.** Browsers get sessions. Scripts, integrations and hubs get API keys. There are no shared passwords between machines.
 3. **Least privilege, fine-grained.** Every key carries an explicit list of **scopes**. On a hub, a key is also limited to the radios it lists. A key can never do more than the person who made it.
 4. **Secrets are write-only.** No scope can read a stored secret back: network passwords, the MQTT password, key hashes. This already holds for the config API; it stays true for every key.
@@ -18,7 +18,7 @@ This page covers decision 33 (2026-12-18, Hermes as maintainer delegate for Dere
 | **User** (a person) | Username and password, then a session cookie | The web UI |
 | **API key** | `Authorization: Bearer fsp_…` header | Scripts, Home Assistant, Grafana, monitoring, CI |
 | **Hub link** | An API key the node issued to one hub at pairing, pinned to the hub's TLS identity | Hub ↔ node (decision 32) |
-| **Anonymous** (optional, off by default) | Nothing | A read-only public dashboard on the LAN, if the owner turns it on |
+| **Anonymous viewer** (on by default, decision 53) | Nothing | The read-only dashboard for anyone who can reach the hotspot; the owner can turn it off |
 
 ## Sessions (the web UI)
 
@@ -38,13 +38,14 @@ This answers the two questions on #10. Browsers use sessions and machines use AP
 Decisions 37 and 41. The code is `crates/ferrospot/src/auth.rs` and `auth/`;
 the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
 
-- **What needs a login.** Every `/api` route except `GET /api/v1/health` and
-  `/api/v1/auth/*` needs a live session (`401 {"login_required": true}`
-  otherwise), and every request other than `GET`, `HEAD` and `OPTIONS` also
-  the session's `X-CSRF-Token` (`403`). The web app's static files load
+- **What needs a login.** The route policy table below says (decision 53).
+  A route that needs a session answers `401 {"login_required": true}`
+  without one, and every request other than `GET`, `HEAD` and `OPTIONS` also
+  needs the session's `X-CSRF-Token` (`403`). The web app's static files load
   without a session: they hold no data, and the app needs them to show the
   sign-in page. The live stream ends when its session does (checked at every
-  event, so within one heartbeat of a sign-out or expiry).
+  event, so within one heartbeat of a sign-out or expiry), and an anonymous
+  viewer's when the anonymous view goes off.
 - **Listening (decision 41, #81).** Once an admin account exists, any
   `FSP_LISTEN` address works without `FSP_ALLOW_UNAUTHENTICATED_NETWORK`; the
   server then logs that the override can go. Before that, an address other
@@ -70,6 +71,56 @@ the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
 | `POST /api/v1/auth/setup` | JSON `{"setup_code", "username", "password"}`: creates the first admin and signs in (`201` + cookie). `403` wrong code, `409` an admin exists, `422` a rule broken, `429` |
 | `POST /api/v1/auth/login` | JSON `{"username", "password"}`: `200` + cookie, `401`, `409` no admin yet, `429` |
 | `POST /api/v1/auth/logout` | Ends the session on the server and clears the cookie (`204`). With a live session it needs the `X-CSRF-Token` header (`403` otherwise) |
+
+## Anonymous read-only view
+
+Decision 53 (2026-12-19, Hermes, delegated by Derek, #228), amending 33 and
+35. Opening the web UI shows the dashboard without signing in, like a
+classic hotspot dashboard: Activity, network and link status, modes, the live
+stream and the health summary, **read-only**. Signing in is needed for
+settings and for every change. A *Sign in* button sits in the header; the
+Settings, System and setup pages send a viewer to `/login?next=<page>` and
+back after signing in (same-origin paths only); controls that change
+something are not rendered for a viewer at all.
+
+**The setting.** `[auth] anonymous_view` in `ferrospot.toml`, `true` by
+default, or *Settings → Security → Show the dashboard without signing in*.
+Off, every page and API call needs a session or key (the v0.1 behaviour).
+It is read at startup and after every apply; the Security page writes just
+that line into the config file (comments stay) and applies it at once.
+`GET /api/v1/auth/settings` returns `{"anonymous_view": bool}`; `PUT` with
+the same JSON changes it (session and CSRF token; `409` without a config file
+or with one that isn't TOML, `422` for any other body). The setting **fails
+closed**: a config file that isn't TOML, or an `auth`/`anonymous_view` of the
+wrong type, means off, so a typo can't open a dashboard its owner closed.
+Before the first admin exists there is no anonymous view: the setup page is
+all there is (decision 41). `FSP_ALLOW_UNAUTHENTICATED_NETWORK` stays the
+separate network-exposure switch; this setting is about reads only, never
+writes.
+
+**Route policy.** One table, `auth::policy::ROUTES`, deny by default. Every
+`/api` route is registered with `api_route`, which refuses a path without a
+row, and a request that matches no row needs a session. Tests walk the table
+and the router: every mutating route rejects the anonymous principal, the
+anonymous routes are exactly an explicit allowlist, and every method the
+router answers has a row.
+
+| Route | Who |
+|---|---|
+| `GET /api/v1/health`, `GET /api/v1/auth/session`, `POST /api/v1/auth/setup`, `/login`, `/logout` | Anyone |
+| `GET /api/v1/status`, `/status/stream`, `/stream`, `/services` | Viewers (see below) and signed-in users |
+| `GET /api/v1/about` | Viewers get the build facts only; signed-in users also the update settings and the last check |
+| `GET`/`PUT /api/v1/config`, `GET /api/v1/config/status`, `/config/schema`, `POST /config/validate`, `/config/preview` | Signed in |
+| `POST /api/v1/about/check-update`, `GET`/`PUT /api/v1/auth/settings`, `GET /api/v1/https` | Signed in |
+| Anything else, and every route added later without a row (logs, audit, users and keys, exports) | Signed in |
+
+**What a viewer doesn't get.** The status snapshot (REST and both streams)
+without the modem's device path, bus, UDP port and address, and without each
+DMR network's master address and port; callsigns, talkgroups, frequencies,
+network names and their login states stay. The typed stream sends a viewer no
+`config` (which settings have mistakes), `apply` (what was changed) or `log`
+events; asking for `?topics=log` is `401`. The config's status, and with it
+the health card's *Configuration* row, is for signed-in users.
 
 ## API keys
 
@@ -162,7 +213,7 @@ Decision 35 (2026-12-19, Derek). Instead of FerroSpot's own usernames and passwo
 | `oidc` | The OIDC provider only | Disabled for login. Only the break-glass path below remains |
 | `both` | Either one; the login page shows both | Used |
 
-API keys (machines) and hub links work the same way in every mode. OIDC is for people in a browser.
+API keys (machines) and hub links work the same way in every mode. OIDC is for people in a browser. In every mode `[auth] anonymous_view` (decision 53) decides whether people may look at the dashboard without signing in; the anonymous viewer is not a role and never maps to one.
 
 ### How it works
 
@@ -212,6 +263,6 @@ A hub supports the same OIDC sign-in. That's where most fleet owners will want i
 |---|---|---|
 | v0.1 | Admin account, setup code, sessions, CSRF, Argon2id, rate limiting, logout; everything requires login except `/health` | #10 |
 | Phase 2 | API keys with presets and custom scopes, per-setting config checks, audit log, Security page, gitleaks rule | follow-up issue |
-| Phase 2 | Optional anonymous read-only dashboard | follow-up issue |
+| v0.1 | Anonymous read-only dashboard, on by default, with Settings → Security to turn it off; one deny-by-default route policy table (decision 53) | #228 |
 | Phase 2 | OIDC sign-in (`local`, `oidc`, `both`), group to role mapping, recovery code, test login before switching (decision 35); needs HTTPS (#100) | follow-up issue |
 | Phase 4 | Hub links, pairing, hub scopes, acting-user audit | #44 and the hub issues |

@@ -321,7 +321,7 @@ measurements (LCP, time to interactive, bytes, frame gaps, heap, axe findings).
   every load. The test reports every sample (`LCP #1`, ...) and the median
   (`LCP`, ...); a failed test keeps the trace of every load.
 - **Bytes on the wire** are what the phone receives: the image serves the web
-  UI gzip-compressed (decision 53, #267), so the dashboard's first load is
+  UI gzip-compressed (decision 55, #267), so the dashboard's first load is
   about 120 KiB rather than the 380 KiB of raw files. A first load measured
   against `vite preview` or another server without compression is not
   comparable.

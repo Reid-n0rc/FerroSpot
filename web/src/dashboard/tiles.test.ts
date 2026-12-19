@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Call, Snapshot } from '../feed.ts'
 import {
+  masterText,
   dmrRowStatus,
   mhz,
   modeChips,
@@ -262,11 +263,20 @@ describe('radio facts', () => {
     const none = radioFacts({ station: { dmr_id: 1, modem: 'null' } })
     expect(none.find((f) => f.id === 'modem-kind')!.value).toBe('No modem')
     expect(none.find((f) => f.id === 'port')).toMatchObject({ value: 'None' })
+    // A viewer's snapshot has no port (decision 53): no row, not "Not reported".
+    const viewer = radioFacts({ station: { dmr_id: 1, modem: 'serial' } })
+    expect(viewer.find((f) => f.id === 'port')).toBeUndefined()
     // A firmware text it can't read is shown as it is.
     const odd = radioFacts({ modem: { firmware: 'Some modem' } })
     expect(odd.find((f) => f.id === 'modem-kind')!.value).toBe('MMDVM modem')
     expect(odd.find((f) => f.id === 'firmware')).toEqual({ id: 'firmware', label: 'Firmware', value: 'Some modem' })
     expect(radioFacts({ modem: { firmware: 'Some modem', protocol: 2 } }).find((f) => f.id === 'firmware')!.detail).toBe('Protocol 2')
+  })
+
+  it('names a master alone where the address isn\'t shown (a viewer, decision 53)', () => {
+    expect(masterText({ name: 'BM', enabled: true })).toBe('BM')
+    expect(masterText({ name: 'BM', enabled: true, address: 'a' })).toBe('BM: a')
+    expect(masterText({ name: 'BM', enabled: true, address: 'a', port: 1 })).toBe('BM: a:1')
   })
 
   it('lists several masters, a simplex slot and none', () => {
