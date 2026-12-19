@@ -7,3 +7,11 @@ pinned `mcr.microsoft.com/playwright` image), dark scheme, 2× pixels:
 `activity-mobile`, `activity-filtered-desktop`, `activity-sheet-mobile`, and the
 new `activity-stations-desktop`, `display-settings-desktop` and
 `display-settings-mobile`. The others are unchanged.
+
+Refreshed for #184 (caller names from the DMR ID database) on 2026-12-19 from
+`npm run build:demo` (simulated data, made-up names), with Playwright 1.66
+(Chromium, the pinned `mcr.microsoft.com/playwright` image), dark scheme, 2×
+pixels, clock fixed at 2026-12-19 ~12:00Z: `dashboard-desktop`,
+`dashboard-mobile`, `activity-desktop`, `activity-mobile`,
+`activity-filtered-desktop`, `activity-sheet-mobile`, and the new
+`activity-sheet-unknown-desktop`. The others are unchanged.
