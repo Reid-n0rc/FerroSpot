@@ -16,8 +16,9 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY web/ ./
-# Writes the npm notices to dist/third-party/npm.json too (#259).
-COPY scripts/third-party-notices.mjs /src/scripts/
+# Writes the npm notices to dist/third-party/npm.json too (#259), and the
+# gzip copies the binary sends to browsers that accept them (#267).
+COPY scripts/third-party-notices.mjs scripts/precompress.mjs /src/scripts/
 RUN npm run build
 
 # --- ferrospot (Rust), cross-compiled -------------------------------------

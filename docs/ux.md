@@ -305,7 +305,10 @@ many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
 columns. Cards keep their own height and the grid is **packed** (masonry):
 each card goes, in order, into the column that is free highest up, so a
 folded card frees its space and the cards under it move up, with no row as
-tall as its tallest card (`web/src/dashboard/masonry.ts`). Phones and tablets
+tall as its tallest card (`web/src/dashboard/masonry.ts`). The pack runs in a
+ResizeObserver's reports, the first one included, which comes after the browser
+has laid the cards out and before it paints, so the first frame is already
+packed without a forced layout in React's render (#267). Phones and tablets
 get curated pages instead of the grid squeezed into one column (below).
 
 Default order:
