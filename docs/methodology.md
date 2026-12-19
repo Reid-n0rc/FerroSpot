@@ -356,3 +356,6 @@ running it.
   methodology, the style guide, host prep and the other docs its index lists. Update the relevant doc in the same PR as the
   change it describes (e.g. a new endpoint updates [architecture](architecture.md),
   finishing a requirement updates its status in [requirements](requirements.md)).
+- If the change affects install, first start, config keys, or troubleshooting,
+  update [`docs/quick-start.md`](quick-start.md) in the same PR, and its
+  *Last verified against* line once the steps are checked on a rig.
