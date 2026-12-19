@@ -53,6 +53,27 @@
       "supported": true
     }
   },
+  "station": {
+    "dmr_id": 3137136,
+    "modem": "serial",
+    "modem_port": "/dev/ttyAMA0",
+    "dmr": {
+      "color_code": 1,
+      "slots": [
+        1,
+        2
+      ],
+      "networks": [
+        {
+          "name": "BrandMeister",
+          "enabled": true,
+          "address": "3104.master.brandmeister.network",
+          "port": 62031,
+          "id": 313713601
+        }
+      ]
+    }
+  },
   "services": {
     "dmr-gateway": "2026-12-16T16:39:58.000Z",
     "mmdvm-host": "2026-12-16T16:40:00.000Z",

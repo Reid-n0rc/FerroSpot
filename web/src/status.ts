@@ -135,7 +135,7 @@ export function networkState(link: NetworkLink): string {
 }
 
 /** Why a DMR network isn't logged in, from the `link` reason, with a next step. */
-const NETWORK_REASONS: Record<string, string> = {
+export const NETWORK_REASONS: Record<string, string> = {
   auth: 'The network refused the password. Check the password in Settings → Networks.',
   login: 'The network refused the login. Check the DMR ID and the network in Settings → Networks.',
   config: 'The network refused the hotspot’s settings. Check the network’s options in Settings → Networks.',
@@ -148,7 +148,7 @@ const NETWORK_REASONS: Record<string, string> = {
   starting: 'The DMR gateway is starting. Wait a few seconds for it to log in.',
 }
 
-const SEE_NETWORKS = 'Check the network in Settings → Networks.'
+export const SEE_NETWORKS = 'Check the network in Settings → Networks.'
 
 /** DMR network login (#193), for the Networks card and the status bar.
  * `short`: the status bar's pill text (the network name when logged in). */

@@ -25,14 +25,12 @@ import Link from '../Link.tsx'
 import Sheet from '../Sheet.tsx'
 import {
   configStatus,
-  dmrNetworkStatus,
   feedStatus,
   healthStatus,
   isDegraded,
   modemStatus,
   modeStatus,
   summaryStatus,
-  ysfLinkStatus,
   type Load,
   type Status,
 } from '../status.ts'
@@ -43,6 +41,7 @@ import type { Variant } from './layout.ts'
 import {
   ACTIVITY_FIELDS,
   HEALTH_FIELDS,
+  MODES_FIELDS,
   NETWORKS_FIELDS,
   NOW_FIELDS,
   RADIO_FIELDS,
@@ -55,6 +54,7 @@ import Sparkline from '../tiles/Sparkline.tsx'
 import Stat, { StatGroup } from '../tiles/Stat.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
+import { modeChips, networkRows, radioFacts, trxState, type Trx } from './tiles.ts'
 
 function StatusRow({ label, status, testId }: { label: string; status: Status; testId: string }) {
   return (
@@ -379,12 +379,85 @@ const CallRow = memo(function CallRow({
   )
 })
 
+// --- Modes -----------------------------------------------------------------
+
+/** One chip per mode (#38): enabled, disabled, paused or fault. */
+export const ModesCard = memo(function ModesCard({
+  feed,
+  variant = 'full',
+  stale,
+}: {
+  feed: FeedOf<Fields<typeof MODES_FIELDS>>
+  variant?: Variant
+  stale?: boolean
+}) {
+  const chips = modeChips(feed.snapshot)
+  const faults = chips.filter((c) => c.state === 'fault').length
+  const header = stale
+    ? NOT_LIVE
+    : faults > 0 && <StatusChip tone="error" text={faults === 1 ? '1 fault' : `${faults} faults`} />
+  return (
+    <Tile
+      id="modes"
+      title="Modes"
+      className={cardClass('modes', stale)}
+      actions={header}
+      loading={!feed.snapshot && feed.stream !== 'error'}
+      skeletonLines={1}
+    >
+      {!feed.snapshot ? (
+        <p className="empty">The modes show here once the live feed reconnects.</p>
+      ) : (
+        <>
+          {chips.length > 0 && (
+            <ul className="mode-chips" data-testid="modes">
+              {chips.map((c) => (
+                <li key={c.mode} data-state={c.state} data-testid={`mode-${c.key}`}>
+                  <ModeTag mode={c.mode} />
+                  <StatusChip tone={c.tone} text={c.text} />
+                  {c.detail && (c.state === 'fault' || variant === 'full') && (
+                    <span className="detail">{c.detail}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {chips.every((c) => c.state === 'disabled') && (
+            <p className="empty">No modes are on. Turn one on in Settings → Modes.</p>
+          )}
+        </>
+      )}
+    </Tile>
+  )
+})
+
 // --- Radio -----------------------------------------------------------------
 
 const fmtDbm = (n: number) => `${String(n).replace('-', '\u2212')} dBm`
 const fmtPct = (n: number) => `${n.toFixed(1)} %`
 
-/** Radio state: modem, mode and the signal of recent calls. */
+/** TRX: listening, or RX/TX in the convention's colours while a call is on. */
+function TrxRow({ trx }: { trx: Trx }) {
+  return (
+    <div className="status-row">
+      <dt>TRX</dt>
+      <dd data-testid="trx" aria-busy={trx.tone === 'pending'}>
+        {trx.dir ? (
+          <span className="dir-tag" data-dir={trx.dir}>
+            <span className="live-dot" aria-hidden="true" />
+            {trx.text}
+          </span>
+        ) : (
+          <StatusChip tone={trx.tone} text={trx.text} />
+        )}
+        {trx.detail && <span className="detail">{trx.detail}</span>}
+      </dd>
+    </div>
+  )
+}
+
+/** Radio state (#38): modem, TRX and mode, the radio's settings and, while
+ * DMR is on, the DMR ones; RSSI and BER sparklines on desktop. */
 export const RadioCard = memo(function RadioCard({
   feed,
   variant = 'full',
@@ -406,13 +479,29 @@ export const RadioCard = memo(function RadioCard({
     .slice(0, 12)
     .map((c) => c.ber_pct as number)
     .reverse()
+  const facts = radioFacts(feed.snapshot)
+  const full = variant === 'full'
   return (
     <Tile id="radio" title="Radio" className={cardClass('radio', stale)} actions={stale && NOT_LIVE}>
-      <dl className="status-list">
+      <dl className="status-list" data-variant={variant}>
         <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
+        <TrxRow trx={trxState(feed.snapshot, feed.stream === 'open' && !stale)} />
         <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
       </dl>
-      {variant === 'full' && (
+      {facts.length > 0 && (
+        <dl className="facts" data-testid="radio-facts" data-variant={variant}>
+          {facts.map((f) => (
+            <div key={f.id} className="fact" data-fact={f.id}>
+              <dt>{f.label}</dt>
+              <dd data-testid={`fact-${f.id}`} title={f.full}>
+                <bdi className={f.mono ? 'mono' : undefined}>{f.value}</bdi>
+                {full && f.detail && <bdi className="detail">{f.detail}</bdi>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {full && (
       <div className="spark-row">
         <div>
           <span className="stat-label">RSSI, RF calls</span>
@@ -430,6 +519,10 @@ export const RadioCard = memo(function RadioCard({
 
 // --- Networks --------------------------------------------------------------
 
+/** Test ids kept from the first Networks card: `dmr-link`, `ysf-link`. */
+const rowTestId = (id: string) => (id === 'ysf' ? 'ysf-link' : id === 'dmr' ? 'dmr-link' : `dmr-link-${id.slice(4)}`)
+
+/** One row per DMR network and the YSF reflector (#38). */
 export const NetworksCard = memo(function NetworksCard({
   feed,
   variant = 'full',
@@ -439,7 +532,7 @@ export const NetworksCard = memo(function NetworksCard({
   variant?: Variant
   stale?: boolean
 }) {
-  const dmr = dmrNetworkStatus(feed)
+  const rows = networkRows(feed.snapshot)
   return (
     <Tile
       id="networks"
@@ -448,10 +541,15 @@ export const NetworksCard = memo(function NetworksCard({
       actions={stale && NOT_LIVE}
       footer={<More to="/networks">Open Networks</More>}
     >
-      <dl className="status-list">
-        <StatusRow label="DMR" status={dmr} testId="dmr-link" />
-        <StatusRow label="YSF reflector" status={ysfLinkStatus(feed)} testId="ysf-link" />
-      </dl>
+      {rows.length === 0 ? (
+        <p className="empty">No networks: DMR and YSF are off. Turn a mode on in Settings → Modes.</p>
+      ) : (
+        <dl className="status-list">
+          {rows.map((r) => (
+            <StatusRow key={r.id} label={r.label} status={r.status} testId={rowTestId(r.id)} />
+          ))}
+        </dl>
+      )}
       {variant === 'full' && (
         <button type="button" className="button" disabled title="Coming soon: needs the link API">
           <Icon name="link" />
