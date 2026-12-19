@@ -218,21 +218,80 @@ pub fn render_all(config: &Config, rt: &Runtime) -> Result<Vec<RenderedFile>, In
 /// Render `MMDVM-Display.ini`, or `None` with `[display] type = "none"`.
 /// The config must already be validated.
 pub fn mmdvm_display_ini(config: &Config, rt: &Runtime) -> Result<Option<String>, IniError> {
-    let Display::Oled {
-        oled_type,
-        brightness,
-        invert,
-        rotate,
-        scroll,
-        logo_screensaver,
-    } = &config.display
-    else {
-        return Ok(None);
-    };
     let mut ini = Ini::new();
+    match &config.display {
+        Display::None => return Ok(None),
+        Display::Oled {
+            oled_type,
+            brightness,
+            invert,
+            rotate,
+            scroll,
+            logo_screensaver,
+        } => {
+            display_common(&mut ini, "OLED", false, config, rt);
+            ini.section("OLED")
+                .set("Type", oled_type)
+                .set("Brightness", brightness)
+                .set("Invert", flag(*invert))
+                .set("Scroll", flag(*scroll))
+                .set("Rotate", flag(*rotate))
+                .set("Cast", 0)
+                .set("LogoScreensaver", flag(*logo_screensaver));
+        }
+        Display::Nextion {
+            port,
+            speed,
+            screen_layout,
+            brightness,
+            idle_brightness,
+            clock,
+            utc,
+            fahrenheit,
+            sleep_when_idle,
+        } => {
+            display_common(&mut ini, "Nextion", *fahrenheit, config, rt);
+            // `Port=modem`: MMDVM-Display publishes the screen's bytes on
+            // `<host>/display-in`, which MMDVM-Host writes to the modem
+            // unchanged (MMDVM_SERIAL_DATA) for its Nextion header; the
+            // screen's replies come back on `<host>/display-out`.
+            let section = ini.section("Nextion");
+            section
+                .set("Port", port)
+                .set("Speed", speed)
+                .set("Brightness", brightness)
+                .set("DisplayClock", flag(*clock))
+                .set("UTC", flag(*utc))
+                .set("ScreenLayout", screen_layout)
+                .set("IdleBrightness", idle_brightness);
+            // Layout 3 names callers and talkgroups from these files, read
+            // again when they change; a missing file only leaves the
+            // fields empty. `DMRIds.dat` is MMDVM-Host's own lookup file.
+            if *screen_layout == 3 {
+                section
+                    .set(
+                        "GroupsFile",
+                        format!("{}/{NEXTION_GROUPS_FILE}", rt.hostfiles_dir),
+                    )
+                    .set("DMRIdFile", format!("{}/DMRIds.dat", rt.hostfiles_dir))
+                    .set("SleepWhenIdle", sleep_when_idle);
+            }
+        }
+    }
+    ini.render().map(Some)
+}
+
+/// Talkgroup names for Nextion screen layout 3, in the host-files dir:
+/// `BrandMeister`'s JSON (`{"91": "Worldwide", ...}`) or a `91 Worldwide` line
+/// each, as MMDVM-Display reads them.
+pub const NEXTION_GROUPS_FILE: &str = "groups.txt";
+
+/// `[General]`, `[Log]` and `[MQTT]` of `MMDVM-Display.ini`, the same for
+/// every display type.
+fn display_common(ini: &mut Ini, kind: &str, fahrenheit: bool, config: &Config, rt: &Runtime) {
     ini.section("General")
-        .set("Display", "OLED")
-        .set("TemperatureInF", 0)
+        .set("Display", kind)
+        .set("TemperatureInF", flag(fahrenheit))
         .set("Daemon", 0);
     // Message (2) and up: Debug would echo every message it receives back
     // to `mmdvm-display/log`.
@@ -240,19 +299,10 @@ pub fn mmdvm_display_ini(config: &Config, rt: &Runtime) -> Result<Option<String>
         .set("MQTTLevel", 2)
         .set("DisplayLevel", DISPLAY_LEVEL);
     let account = (DISPLAY_MQTT_USER, rt.display_mqtt_password.as_str());
-    mqtt_section_as(&mut ini, "Host", "mmdvm-display", config, rt, account);
+    mqtt_section_as(ini, "Host", "mmdvm-display", config, rt, account);
     ini.set("HostMQTTName", mqtt_name_of(config, "mmdvm-host"))
         .set("InfoMQTTName", mqtt_name_of(config, INFO_MQTT_NAME))
         .set("HostConfName", "MMDVM-Host");
-    ini.section("OLED")
-        .set("Type", oled_type)
-        .set("Brightness", brightness)
-        .set("Invert", flag(*invert))
-        .set("Scroll", flag(*scroll))
-        .set("Rotate", flag(*rotate))
-        .set("Cast", 0)
-        .set("LogoScreensaver", flag(*logo_screensaver));
-    ini.render().map(Some)
 }
 
 /// The `[Info]` position values, with a fixed number of decimals so the
@@ -674,6 +724,52 @@ mod tests {
             "MMDVM-Display.ini",
             &mmdvm_display_ini(&config, &rt).unwrap().unwrap(),
         );
+    }
+
+    #[test]
+    fn nextion_renders_expected_ini() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        config.display = toml::from_str(
+            "type = \"nextion\"\nport = \"/dev/ttyUSB0\"\nspeed = 115200\n\
+             brightness = 80\nidle_brightness = 5\nclock = false\nutc = true\n\
+             fahrenheit = true\nsleep_when_idle = 600",
+        )
+        .unwrap();
+        assert_eq!(crate::validate(&config), Vec::new());
+        let mut rt = rt();
+        rt.display_mqtt_password = "test-display-password".into();
+        golden(
+            "MMDVM-Display-Nextion.ini",
+            &mmdvm_display_ini(&config, &rt).unwrap().unwrap(),
+        );
+    }
+
+    #[test]
+    fn nextion_defaults_match_wpsd_on_the_modem_header() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        config.display = toml::from_str("type = \"nextion\"").unwrap();
+        assert!(display_enabled(&config));
+        let ini = mmdvm_display_ini(&config, &rt()).unwrap().unwrap();
+        assert!(ini.starts_with("[General]\nDisplay=Nextion\nTemperatureInF=0\n"));
+        assert!(
+            ini.ends_with(
+                "[Nextion]\nPort=modem\nSpeed=9600\nBrightness=50\nDisplayClock=1\nUTC=0\n\
+                 ScreenLayout=3\nIdleBrightness=20\n\
+                 GroupsFile=/data/hostfiles/groups.txt\nDMRIdFile=/data/hostfiles/DMRIds.dat\n\
+                 SleepWhenIdle=0\n"
+            ),
+            "{ini}"
+        );
+        // The G4KLX and ON7LDS layouts read no files.
+        for layout in [0, 2] {
+            config.display =
+                toml::from_str(&format!("type = \"nextion\"\nscreen_layout = {layout}")).unwrap();
+            let ini = mmdvm_display_ini(&config, &rt()).unwrap().unwrap();
+            assert!(
+                ini.ends_with(&format!("ScreenLayout={layout}\nIdleBrightness=20\n")),
+                "{ini}"
+            );
+        }
     }
 
     #[test]
