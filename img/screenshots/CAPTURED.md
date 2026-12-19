@@ -1,5 +1,19 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #247 (brand: the rust duck tile in the sidebar and sign-in card)
+on 2026-12-19: `setup-*` and `login-*` with `scripts/screenshots.sh
+localhost/ferrospot:brand` at commit `d68b191` (run through a `podman` wrapper
+that drops `--shm-size`, which this toolbox's Podman rejects with
+`--network container:`); every desktop and tablet image that shows the sidebar
+from `npm run build:demo` in the states of the earlier captures (dark scheme,
+2× pixels, clock fixed in the demo loop): `dashboard-desktop`,
+`dashboard-edit-desktop`, `dashboard-tablet`, `dashboard-tablet-page2`,
+`dashboard-tablet-page3`, `palette-desktop`, `display-settings-desktop`,
+`activity-desktop`, `activity-filtered-desktop`,
+`activity-sheet-unknown-desktop`, `activity-stations-desktop` and
+`prototype-system-desktop`. Phone images other than sign-in show no brand
+tile and are unchanged.
+
 Refreshed for #178 (Activity noise filters, display settings) on 2026-12-19T12:27Z
 from `npm run build:demo` (simulated data), with Playwright 1.66 (Chromium, the
 pinned `mcr.microsoft.com/playwright` image), dark scheme, 2× pixels:
