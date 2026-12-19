@@ -29,6 +29,10 @@
   --on-accent: #ffffff;
   --focus: light-dark(#0a58ca, #8cc2ff);
 
+  /* Brand (img/brand/BRAND.md): the logo tile only, never the UI accent. */
+  --brand-rust: #c8501e;
+  --brand-tile-ink: #1c1f24;
+
   /* Status tones: text/background pairs with at least 4.5:1 contrast. */
   --ok-fg: light-dark(#116329, #7ee2a0);
   --ok-bg: light-dark(#dafbe1, #12301d);

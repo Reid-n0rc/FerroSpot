@@ -180,12 +180,17 @@ main[data-kiosk] {
   transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease);
 }
 
-.site-nav a:hover,
-.nav-button:hover {
-  color: var(--fg);
+/* Hover styles only where a pointer can hover: a touch screen keeps :hover
+ * on the last tapped element, which then looks stuck. */
+@media (hover: hover) {
+  .site-nav a:hover,
+  .nav-button:hover {
+    color: var(--fg);
+  }
 }
 
-.site-nav a[aria-current='page'] {
+.site-nav a[aria-current='page'],
+.nav-button[aria-current='page'] {
   color: var(--accent);
 }
 
@@ -250,9 +255,11 @@ main[data-kiosk] {
     font-size: var(--text-sm);
   }
 
-  .site-nav a:hover,
-  .nav-button:hover {
-    background: var(--hover);
+  @media (hover: hover) {
+    .site-nav a:hover,
+    .nav-button:hover {
+      background: var(--hover);
+    }
   }
 
   .site-nav a[aria-current='page'] {
@@ -295,14 +302,14 @@ main[data-kiosk] {
     display: grid;
     place-items: center;
     border-radius: 0.55rem;
-    background: linear-gradient(135deg, var(--accent-solid), color-mix(in srgb, var(--accent-solid) 60%, #7c3aed));
-    color: var(--on-accent);
+    /* The app icon's rust tile with a white duck (img/brand/BRAND.md). */
+    background: var(--brand-rust);
+    color: #fff;
   }
 
-  .brand-mark .icon {
-    width: 1.2rem;
-    height: 1.2rem;
-    stroke-width: 2.25;
+  /* Bill and bands in tile ink, as on the app icon. */
+  .brand-mark svg {
+    --brand-rust: var(--brand-tile-ink);
   }
 
   .brand-name {
@@ -368,6 +375,9 @@ main[data-kiosk] {
 
 .sb-station {
   display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -386,8 +396,13 @@ main[data-kiosk] {
   color: var(--muted);
 }
 
+/* On a narrow bar the caller gives way with an ellipsis (the direction,
+ * mode and timer keep their size), never cut off mid-letter. */
 .sb-now .callsign {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 700;
 }
 
@@ -524,9 +539,11 @@ main[data-kiosk] {
   cursor: pointer;
 }
 
-.search-button:hover {
-  color: var(--fg);
-  background: var(--hover);
+@media (hover: hover) {
+  .search-button:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
 }
 
 .search-label,
@@ -619,9 +636,19 @@ main[data-kiosk] {
   color: var(--hue, var(--mode-other));
 }
 
+/* Phones: with the Live and host pills in the bar, Now keeps the direction
+ * and the caller; the mode is in the Now card and the status sheet (#186). */
+.sb-now .mode-tag {
+  display: none;
+}
+
 @media (min-width: 600px) {
   .sb-target {
     display: inline;
+  }
+
+  .sb-now .mode-tag {
+    display: inline-flex;
   }
 }
 
@@ -707,6 +734,8 @@ main[data-kiosk] {
 
 .sheet-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-top: var(--space-4);
 }
 
@@ -885,11 +914,13 @@ main[data-kiosk] {
   color: var(--muted);
 }
 
-.icon-button:hover:not(:disabled),
-.button:hover:not(:disabled),
-.chip:hover {
-  background: var(--hover);
-  color: var(--fg);
+@media (hover: hover) {
+  .icon-button:hover:not(:disabled),
+  .button:hover:not(:disabled),
+  .chip:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
 }
 
 .icon-button:disabled,
@@ -965,6 +996,24 @@ main[data-kiosk] {
   }
 }
 
+/* --- About page lockup (#259) -------------------------------------------- */
+
+/* In the main CSS: App.tsx draws it before the page's chunk arrives. The
+   tagline lockup: 28rem wide where it fits (about 120 px high, its radio
+   well over the large mark's 64 px floor), with a duck head's clear space
+   (BRAND.md) below it. Width set, height auto: never stretched. */
+.about-lockup {
+  display: block;
+  margin: var(--space-4) 0 var(--space-5);
+}
+
+.about-lockup img {
+  display: block;
+  width: 28rem;
+  max-width: 100%;
+  height: auto;
+}
+
 /* --- Placeholder pages ---------------------------------------------------- */
 
 .page h1 {
@@ -1017,8 +1066,10 @@ main[data-kiosk] .page h1 {
   font-weight: 600;
 }
 
-.crash-actions button:hover {
-  background: var(--pending-bg);
+@media (hover: hover) {
+  .crash-actions button:hover {
+    background: var(--pending-bg);
+  }
 }
 
 .crash-actions button:focus-visible {

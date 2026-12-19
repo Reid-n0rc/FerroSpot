@@ -6,7 +6,7 @@
 //! message on `<service>/json` is an object with one top-level key (`DMR`,
 //! `YSF`, `MMDVM`, `Modem`, `BER`, `RSSI`, `link`, `status`, …).
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
@@ -459,6 +459,8 @@ pub struct Feed {
     /// The DMR ID database, once one is loaded (`dmrid.rs`).
     callers: RwLock<Option<Arc<dyn Lookup>>>,
     hub: crate::stream::Hub,
+    /// When each mode last had a call on air (#179).
+    activity: Mutex<crate::apply::idle::Activity>,
 }
 
 impl Default for Feed {
@@ -468,6 +470,7 @@ impl Default for Feed {
             changes: broadcast::channel(64).0,
             callers: RwLock::new(None),
             hub: crate::stream::Hub::default(),
+            activity: Mutex::default(),
         }
     }
 }
@@ -499,11 +502,13 @@ impl Feed {
         }
     }
 
-    /// A call is on air (its start was heard, its end not yet).
-    pub fn has_active_call(&self) -> bool {
-        self.snapshot
+    /// The modes with a call on air or one that ended less than `hang` ago
+    /// (`apply/idle.rs`).
+    pub fn busy_modes(&self, hang: Duration) -> BTreeSet<String> {
+        let now = tokio::time::Instant::now();
+        self.activity
             .lock()
-            .is_ok_and(|s| s.last_heard.iter().any(|c| c.state == "start"))
+            .map_or_else(|_| BTreeSet::new(), |a| a.busy(now, hang))
     }
 
     /// The DMR ID database in use, if any.
@@ -565,6 +570,10 @@ impl Feed {
             if changed {
                 // With the snapshot still locked: see `Hub::changed`.
                 self.hub.changed(&before, &s);
+                if let Ok(mut activity) = self.activity.lock() {
+                    let now = tokio::time::Instant::now();
+                    activity.observe(&on_air(&before), &on_air(&s), now);
+                } // coverage: ignore the else side needs a poisoned lock, and nothing panics while holding it
             }
             changed
         });
@@ -572,6 +581,15 @@ impl Feed {
             let _ = self.changes.send(());
         }
     }
+}
+
+/// The modes with a call on air in `s`.
+fn on_air(s: &Snapshot) -> BTreeSet<&str> {
+    s.last_heard
+        .iter()
+        .filter(|c| c.state == "start")
+        .map(|c| c.mode.as_str())
+        .collect()
 }
 
 /// How to reach the broker, derived from the config.

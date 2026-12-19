@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import BrandLockup from './BrandLockup.tsx'
 import ConnectionBanner from './ConnectionBanner.tsx'
 import { DisplaySettingsHost } from './DisplaySettings.tsx'
 import { useConnectionLost } from './connection.ts'
@@ -21,15 +22,31 @@ import StatusBar from './StatusBar.tsx'
 const Prototype =
   import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
 
+// About and Attributions (#259): one chunk, loaded when first opened.
+const About = lazy(() => import('./pages/About.tsx'))
+const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
+
+const loading = <p className="empty">Loading…</p>
+
 function Page({ route, path }: { route?: Route; path: string }) {
   if (route === undefined) {
     return <NotFound path={path} />
   }
   if (route.id === 'dashboard') return <Dashboard />
   if (route.id === 'activity') return <Activity />
+  if (route.id === 'about' || route.id === 'attributions') {
+    return (
+      <>
+        {/* The About page's lockup, its largest paint: requested at once,
+            beside the page's chunk instead of after it (#259). */}
+        {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
+        <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
+      </>
+    )
+  }
   if (route.prototype && Prototype) {
     return (
-      <Suspense fallback={<p className="empty">Loading…</p>}>
+      <Suspense fallback={loading}>
         <Prototype route={route} />
       </Suspense>
     )

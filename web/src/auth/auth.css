@@ -8,6 +8,42 @@
   box-sizing: border-box;
 }
 
+.auth-column {
+  width: 100%;
+  max-width: 26rem;
+  display: grid;
+  justify-items: center;
+  /* BRAND.md clear space: at least a duck head's height (about a fifth of
+     the lockup's) between the lockup and anything else. */
+  gap: var(--space-5);
+}
+
+/* The tagline lockup at 22rem is about 92 px high, its radio well over the
+   64 px floor of the large mark. Never stretched: one side set, one auto. */
+.auth-lockup img {
+  display: block;
+  width: 22rem;
+  max-width: 100%;
+  height: auto;
+}
+
+/* Phones: the stacked lockup, short enough that the sign-in form stays
+   above the fold at 360 x 640 (its radio is about 73 px high). */
+@media (max-width: 599px) {
+  .auth-page {
+    place-items: start center;
+  }
+
+  .auth-column {
+    gap: var(--space-4);
+  }
+
+  .auth-lockup img {
+    width: auto;
+    height: 6.5rem;
+  }
+}
+
 .auth-card {
   width: 100%;
   max-width: 26rem;
@@ -29,23 +65,6 @@
 
 .auth-card p {
   margin: 0;
-}
-
-.auth-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-weight: 600;
-}
-
-.auth-brand .brand-mark {
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  border-radius: 0.55rem;
-  background: linear-gradient(135deg, var(--accent-solid), color-mix(in srgb, var(--accent-solid) 60%, #7c3aed));
-  color: var(--on-accent);
 }
 
 .auth-form {

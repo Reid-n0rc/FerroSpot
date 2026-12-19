@@ -1,4 +1,9 @@
-# FerroSpot
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/brand/svg/ferrospot-lockup-dark.svg">
+    <img src="img/brand/svg/ferrospot-lockup.svg" alt="FerroSpot" width="420">
+  </picture>
+</h1>
 
 [![AI-DECLARATION: auto](https://img.shields.io/badge/䷼%20AI--DECLARATION-auto-ede9fe?labelColor=ede9fe)](AI-DECLARATION.md)
 
@@ -38,6 +43,10 @@ container: the G4KLX MMDVM stack (MMDVM-Host, DMRGateway, YSFGateway, …)
 plus a config API, web dashboard and host-file updater. It runs on a Raspberry
 Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
+**New here? Start with the [quick start](docs/quick-start.md):** from a
+blank SD card to a first call on the air with a Raspberry Pi and an MMDVM
+hat.
+
 > **Status: pre-alpha.** The image builds and its services start. The config
 > schema, validation, INI rendering (MMDVM-Host, DMRGateway, YSFGateway) and
 > applying config with targeted service restarts (`PUT /api/v1/config`) exist,
@@ -65,6 +74,7 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 
 | | |
 |---|---|
+| [Quick start](docs/quick-start.md) | Raspberry Pi + MMDVM hat from a blank SD card to a first call: install, first login, commissioning, troubleshooting |
 | [Requirements](docs/requirements.md) | What FerroSpot must do (IDs, status) and what's out of scope |
 | [Architecture](docs/architecture.md) | Components, API, data flows, storage, hardware interfaces |
 | [UX](docs/ux.md) | Page map, navigation and visual language of the web UI |
@@ -240,6 +250,24 @@ the list doesn't know stays a number. The image contains no DMR ID data
 until its first download, a minute after it starts. Sources and checks:
 [docs/hostfiles.md](docs/hostfiles.md). `podman exec <container> ferrospot
 --lookup-dmr-id 3212661 W1AW` looks entries up by hand.
+
+**About and update check.** *About* (sidebar, the status sheet on phones,
+or the command palette) shows the version, commit, build time, image tag,
+architecture and pinned upstream commits, with *Copy* for bug reports, and
+links to the source, issues, licence, attributions and contributors. *Check
+for updates* asks GitHub directly from the hotspot (decision 49): the latest
+release and, on a `main` build, `main`'s newest commit. It sends only
+`FerroSpot/<version>` as its `User-Agent` and runs only when pressed, unless
+you turn on the daily check:
+
+```toml
+[updates]
+check_daily = false                                       # the default
+url = "https://api.github.com/repos/gx1400/FerroSpot"     # the default; a fork's API URL works too
+```
+
+The page doesn't install anything; updates arrive through Podman's
+auto-update or a pull ([quick start](docs/quick-start.md), step 8).
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
@@ -588,3 +616,7 @@ Callsign data from [RadioID.net](https://radioid.net/): each hotspot
 downloads it for its own use under RadioID's
 [API and Data Use Policy](https://radioid.net/api_use_policy); FerroSpot
 does not redistribute it.
+
+Every third-party component, with its licence text, is listed in the web UI
+under *About* → *Attributions* (`/about/attributions`): the list above plus
+the npm packages and Rust crates, generated at build time (decision 49).

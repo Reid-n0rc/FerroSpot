@@ -38,4 +38,20 @@ image_gzip_bytes_armv7 = 41882710
 # #10, #178, #187 and #199) without a raise. No dependency added. Measured
 # locally with `scripts/size-check.sh web web/dist` after merging main at
 # ac54d2d: 105438 there, 108335 here.
-web_gzip_bytes = 108335
+# Raised by the brand (#247, decision 45): apple-touch-icon.png (+3515; a
+# PNG barely compresses) and the BrandIcon inline SVG in the JS (+404), less
+# the brand favicon (459 in place of Vite's default 1511). The large
+# BrandMark is tree-shaken out, and the artwork sources in img/brand/ are not
+# in web/dist. Measured locally with `scripts/size-check.sh web web/dist`:
+# 111457 on main at 0c49837, 114348 here.
+# Raised by the large mark and the About page (#259, decision 49): the four
+# brand lockups as static files in brand/ (20708: the tagline and stacked
+# lockups, light and dark, unchanged from img/brand/; a page loads one of
+# them, never all four), the About/Attributions chunk (about 6.6 KB, loaded
+# only when /about is opened), third-party/npm.json (822, only on
+# Attributions) and about 1.9 KB in the main bundle (the lockup component,
+# the sidebar, palette and route entries, three icons). The dashboard's first
+# load grows by that 1.9 KB only. Measured locally with
+# `scripts/size-check.sh web web/dist`: 117345 on main at 7cdd092 (with #260),
+# 147422 here.
+web_gzip_bytes = 147422

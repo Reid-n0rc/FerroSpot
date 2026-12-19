@@ -1,5 +1,5 @@
 // The dashboard's cards (docs/ux.md, "Dashboard"), built from the tile kit.
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { ConfigStatus, Health } from '../api.ts'
 import { useConnectionLost, useStatusFeed } from '../connection.ts'
 import { callsOf, type Call, type FeedOf, type Snapshot } from '../feed.ts'
@@ -44,7 +44,9 @@ import {
 } from '../services.ts'
 import { direction, statusBarModel } from '../statusBar.ts'
 import { useNow } from '../ticker.ts'
+import { useCardCollapse } from './collapse.ts'
 import type { Variant } from './layout.ts'
+import { healthPill, modePills, networkPills, radioLine, servicePills, type SummaryPill } from './summaries.ts'
 import {
   ACTIVITY_FIELDS,
   HEALTH_FIELDS,
@@ -56,6 +58,7 @@ import {
   type Fields,
 } from './fields.ts'
 import Callsign from '../tiles/Callsign.tsx'
+import Pill from '../tiles/Pill.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
 import Sparkline from '../tiles/Sparkline.tsx'
 import Stat, { StatGroup } from '../tiles/Stat.tsx'
@@ -86,6 +89,50 @@ const cardClass = (base: string, stale: boolean | undefined) => (stale ? `${base
 
 /** A call that was on air when the feed dropped: whether it still is isn't known. */
 const WAS_ON_AIR = <StatusChip tone="pending" text="Was on air" testId="stale-call" />
+
+/** A folded card's header says it isn't live in words, not only by its dashed border. */
+const NOT_LIVE_PILL = <Pill tone="warn" text="Not live" state="Not live: last known values" testId="not-live-pill" />
+
+/** A folded card's pills (#260), after "Not live" while stale. */
+function Pills({ pills, stale, prefix }: { pills: readonly SummaryPill[]; stale?: boolean; prefix: string }) {
+  return (
+    <>
+      {stale && NOT_LIVE_PILL}
+      {pills.map((p) => (
+        <Pill key={p.id} tone={p.tone} text={p.text} state={p.state} testId={`${prefix}-pill-${p.id}`} />
+      ))}
+    </>
+  )
+}
+
+/** Who was on last, and when: `W0RLM · 2 min ago`; on air, `RX W0RLM · 0:12`. */
+function CallerSummary({ call, live, now, stale }: { call?: Call; live: boolean; now: number; stale?: boolean }) {
+  const onAir = call !== undefined && isActive(call) && live
+  return (
+    <>
+      {stale && NOT_LIVE_PILL}
+      {!call ? (
+        <span className="detail">Nobody heard yet</span>
+      ) : (
+        <span className="tile-summary-text" data-testid="caller-summary">
+          {onAir && (
+            <span className="dir-tag" data-dir={direction(call)}>
+              <span className="live-dot" aria-hidden="true" />
+              {direction(call)}
+            </span>
+          )}
+          <span className="callsign" translate="no">
+            {call.from}
+          </span>
+          <span className="detail">
+            <span aria-hidden="true"> · </span>
+            {onAir ? callDuration(call, now) : age(call.started, now)}
+          </span>
+        </span>
+      )}
+    </>
+  )
+}
 
 /** A drill-down link in a card's footer. */
 function More({ to, children }: { to: string; children: string }) {
@@ -120,6 +167,7 @@ export function NowCard({
   /** The few calls before the one shown, so the card answers "who was on". */
   const earlier = calls.filter((c) => c !== last).slice(0, EARLIER_ROWS[variant])
   const earlierKeys = callKeys(earlier)
+  const collapse = useCardCollapse('now')
   return (
     <Tile
       id="now"
@@ -127,6 +175,8 @@ export function NowCard({
       className={cardClass('now', stale)}
       loading={!feed.snapshot && feed.stream !== 'error'}
       skeletonLines={2}
+      collapse={collapse}
+      summary={<CallerSummary call={last} live={live} now={now} stale={stale} />}
       actions={
         stale ? (
           NOT_LIVE
@@ -260,12 +310,15 @@ export function ActivityCard({
   const hidden = matching.length - kept.length
   const shown = liveFirst(kept, (c) => c).slice(0, rows)
   const keys = callKeys(shown)
+  const collapse = useCardCollapse('activity')
   return (
     <Tile
       id="heard"
       title="Activity"
       className={cardClass('activity', stale)}
       actions={stale && NOT_LIVE}
+      collapse={collapse}
+      summary={<ActivitySummary call={liveFirst(calls, (c) => c)[0]} live={live} stale={stale} />}
       loading={!snapshot && feed.stream !== 'error'}
       skeletonLines={4}
       footer={<More to="/activity">Show all</More>}
@@ -322,6 +375,11 @@ export function ActivityCard({
       )}
     </Tile>
   )
+}
+
+/** The folded Activity card's line; ticks on its own, like the rows. */
+function ActivitySummary({ call, live, stale }: { call?: Call; live: boolean; stale?: boolean }) {
+  return <CallerSummary call={call} live={live} now={useNow()} stale={stale} />
 }
 
 /** A call on air with its running time: the only part of a row that ticks. */
@@ -410,12 +468,15 @@ export const ModesCard = memo(function ModesCard({
   const header = stale
     ? NOT_LIVE
     : faults > 0 && <StatusChip tone="error" text={faults === 1 ? '1 fault' : `${faults} faults`} />
+  const collapse = useCardCollapse('modes', faults > 0)
   return (
     <Tile
       id="modes"
       title="Modes"
       className={cardClass('modes', stale)}
       actions={header}
+      collapse={collapse}
+      summary={feed.snapshot && <Pills pills={modePills(chips)} stale={stale} prefix="modes" />}
       loading={!feed.snapshot && feed.stream !== 'error'}
       skeletonLines={1}
     >
@@ -495,11 +556,41 @@ export const RadioCard = memo(function RadioCard({
     .reverse()
   const facts = radioFacts(feed.snapshot)
   const full = variant === 'full'
+  const modem = modemStatus(feed)
+  const trx = trxState(feed.snapshot, feed.stream === 'open' && !stale)
+  const collapse = useCardCollapse('radio', isDegraded(modem) || isDegraded(trx))
+  const line = radioLine(feed.snapshot?.radio)
   return (
-    <Tile id="radio" title="Radio" className={cardClass('radio', stale)} actions={stale && NOT_LIVE}>
+    <Tile
+      id="radio"
+      title="Radio"
+      className={cardClass('radio', stale)}
+      actions={stale && NOT_LIVE}
+      collapse={collapse}
+      summary={
+        <>
+          {stale && NOT_LIVE_PILL}
+          {line && (
+            <span className="tile-summary-text mono" title={line.state}>
+              <span aria-hidden="true">{line.text}</span>
+              <span className="visually-hidden">{line.state}</span>
+            </span>
+          )}
+          {trx.dir ? (
+            <span className="dir-tag" data-dir={trx.dir} data-testid="radio-pill-trx">
+              <span className="live-dot" aria-hidden="true" />
+              {trx.text}
+            </span>
+          ) : (
+            <Pill tone={trx.tone} text={trx.text} state={`TRX: ${trx.detail ?? trx.text}`} testId="radio-pill-trx" />
+          )}
+          {isDegraded(modem) && <Pill tone={modem.tone} text={`Modem ${modem.text}`} state={`Modem: ${modem.text}`} testId="radio-pill-modem" />}
+        </>
+      }
+    >
       <dl className="status-list" data-variant={variant}>
-        <StatusRow label="Modem" status={modemStatus(feed)} testId="modem" />
-        <TrxRow trx={trxState(feed.snapshot, feed.stream === 'open' && !stale)} />
+        <StatusRow label="Modem" status={modem} testId="modem" />
+        <TrxRow trx={trx} />
         <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
       </dl>
       {facts.length > 0 && (
@@ -547,12 +638,21 @@ export const NetworksCard = memo(function NetworksCard({
   stale?: boolean
 }) {
   const rows = networkRows(feed.snapshot)
+  const collapse = useCardCollapse('networks', rows.some((r) => isDegraded(r.status)))
   return (
     <Tile
       id="networks"
       title="Networks"
       className={cardClass('networks', stale)}
       actions={stale && NOT_LIVE}
+      collapse={collapse}
+      summary={
+        rows.length === 0 ? (
+          <span className="detail">None on</span>
+        ) : (
+          <Pills pills={networkPills(rows)} stale={stale} prefix="networks" />
+        )
+      }
       footer={<More to="/networks">Open Networks</More>}
     >
       {rows.length === 0 ? (
@@ -596,6 +696,25 @@ function ServiceRow({
   return <StatusRow label={name} testId={`service-${id}`} status={serviceStatus(run, last, now, reports)} />
 }
 
+/** The folded Services card: one tiny pill per service. Ticks on its own. */
+interface Listed {
+  id: string
+  name: string
+  last?: string
+  run?: ServiceRun
+  reports?: boolean
+}
+
+function ServicesSummary({ listed, stale }: { listed: readonly Listed[]; stale?: boolean }) {
+  const now = useNow()
+  const services = listed.map(({ id, name, last, run, reports }) => ({
+    id,
+    name,
+    status: serviceStatus(run, last, now, reports),
+  }))
+  return <Pills pills={servicePills(services)} stale={stale} prefix="services" />
+}
+
 /** Whether each service is running (the supervisor, #115) and when it last
  * sent a message (the feed). Without the supervisor's answer it falls back to
  * the feed alone. */
@@ -621,12 +740,19 @@ export function ServicesCard({
       (r): r is ServiceRun => r !== undefined,
     ),
   )
+  const collapse = useCardCollapse('services', isDegraded(summary))
+  const listed: Listed[] = [
+    ...(showBroker ? [{ id: 'mqtt-broker', name: 'MQTT broker', run: broker, reports: false }] : []),
+    ...rows.map(([id, name, last]) => ({ id, name, last, run: run(id) })),
+  ]
   return (
     <Tile
       id="services"
       title="Services"
       className={cardClass('services', stale)}
       actions={stale ? NOT_LIVE : <StatusChip tone={summary.tone} text={summary.text} />}
+      collapse={collapse}
+      summary={<ServicesSummary listed={listed} stale={stale} />}
       footer={<More to="/system">Open System</More>}
     >
       <dl className="status-list compact">
@@ -648,38 +774,36 @@ export function ServicesCard({
 
 // --- System health ---------------------------------------------------------
 
-/** One "All OK" line while healthy; expanded and highlighted when not. */
+/** One "All OK" line while healthy (folded by default); opens and is
+ * highlighted when not, and folds again by itself once healthy (#260:
+ * "Open on problems", on by default here). */
 function SystemHealth({ rows }: { rows: [string, Status, string][] }) {
   const summary = summaryStatus(rows.map(([, s]) => s))
   const degraded = isDegraded(summary)
-  // Open on trouble, fold again when fixed; the user can still toggle in between.
-  // Set during render, not in an effect, so the old state is never painted.
-  const [open, setOpen] = useState(degraded)
-  const [wasDegraded, setWasDegraded] = useState(degraded)
-  if (degraded !== wasDegraded) {
-    setWasDegraded(degraded)
-    setOpen(degraded)
-  }
+  const collapse = useCardCollapse('health', degraded)
   return (
-    <section
-      aria-labelledby="system-heading"
-      className="card tile system"
-      data-degraded={degraded || undefined}
-      data-testid="system"
+    <Tile
+      id="system"
+      title="System health"
+      className="system"
+      testId="system"
+      degraded={degraded}
+      collapse={collapse}
+      actions={<StatusChip tone={summary.tone} text={summary.text} testId="system-summary" />}
+      summary={<HealthSummary rows={rows} />}
     >
-      <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-        <summary>
-          <h2 id="system-heading">System health</h2>
-          <StatusChip tone={summary.tone} text={summary.text} testId="system-summary" />
-        </summary>
-        <dl className="status-list">
-          {rows.map(([label, status, testId]) => (
-            <StatusRow key={testId} label={label} status={status} testId={testId} />
-          ))}
-        </dl>
-      </details>
-    </section>
+      <dl className="status-list">
+        {rows.map(([label, status, testId]) => (
+          <StatusRow key={testId} label={label} status={status} testId={testId} />
+        ))}
+      </dl>
+    </Tile>
   )
+}
+
+function HealthSummary({ rows }: { rows: [string, Status, string][] }): ReactNode {
+  const p = healthPill(rows.map(([label, status]) => [label, status] as const))
+  return <Pill tone={p.tone} text={p.text} state={p.state} testId="system-summary" />
 }
 
 export function HealthCard({

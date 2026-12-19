@@ -109,6 +109,18 @@ export const ROUTES: readonly Route[] = [
     kiosk: true,
   },
   {
+    id: 'about',
+    path: '/about',
+    title: 'About',
+    summary: 'Version, update check, licence, attributions and contributors.',
+  },
+  {
+    id: 'attributions',
+    path: '/about/attributions',
+    title: 'Attributions',
+    summary: 'The software and data FerroSpot ships with, and their licences.',
+  },
+  {
     id: 'setup',
     path: '/setup',
     title: 'Setup',

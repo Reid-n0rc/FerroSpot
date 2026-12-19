@@ -1,0 +1,24 @@
+# cargo-about (pinned in the Dockerfile, stage `notices`): the licence
+# notices of the Rust crates in the image, served by the About page as
+# /third-party/rust.json (#259, decision 49). Same licences as deny.toml.
+accepted = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "GPL-3.0-or-later",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+# The image's platforms.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "armv7-unknown-linux-gnueabihf",
+]
+# Only what ships in the binaries.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
