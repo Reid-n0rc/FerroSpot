@@ -725,13 +725,13 @@ export function ServicesCard({
   snapshot?: Pick<Snapshot, Fields<typeof SERVICES_FIELDS>>
   stale?: boolean
 }) {
-  const listed = useMemo(() => serviceList(snapshot), [snapshot])
+  const fromFeed = useMemo(() => serviceList(snapshot), [snapshot])
   const runs = useServiceRuns()
   // Supervisor state for a row; services only the feed knows have none.
   const run = (id: string): ServiceRun | undefined =>
     Object.hasOwn(S6_NAME, id) ? runs.find((r) => r.name === S6_NAME[id]) : undefined
-  const rows = shownServices(listed.rows, run)
-  const { hidden } = listed
+  const rows = shownServices(fromFeed.rows, run)
+  const { hidden } = fromFeed
   const broker = run('mqtt-broker')
   const showBroker = broker !== undefined && broker.state !== 'unknown'
   const summary = servicesSummary(
