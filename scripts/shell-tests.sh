@@ -1,7 +1,8 @@
 #!/bin/sh
 # Unit tests for the repo's shell scripts: the container helpers in
 # rootfs/usr/local/lib/ferrospot/, the mosquitto s6 run script,
-# scripts/upstream-refs.sh, scripts/gha-cache-prune.sh (stub gh) and
+# scripts/upstream-refs.sh, scripts/gha-cache-prune.sh (stub gh),
+# scripts/ci-changes.sh and
 # scripts/screenshots.sh (its argument checks and container-engine handling,
 # with stub docker and podman).
 #
@@ -732,6 +733,48 @@ begin "gha-cache-prune: usage"
 s=$(prune)
 run "$s" gx1400/FerroSpot --force
 expect "exits 2" status_is 2
+
+# --- scripts/ci-changes.sh ----------------------------------------------
+
+changes() {
+	begin "ci-changes: $1"
+	rc=0
+	printf '%s' "$2" | sh "$root/scripts/ci-changes.sh" >"$out" 2>&1 || rc=$?
+}
+
+changes "docs only" 'docs/ux.md
+README.md
+img/screenshots/a.png
+web/README.md
+'
+expect "exits 0" status_is 0
+expect "no code" has "$out" "code=false"
+expect "no UX" has "$out" "ux=false"
+
+changes "a web change" 'docs/ux.md
+web/src/App.tsx
+'
+expect "code" has "$out" "code=true"
+expect "UX" has "$out" "ux=true"
+
+changes "a script change" 'scripts/smoke-test.sh'
+expect "code (no trailing newline)" has "$out" "code=true"
+expect "no UX" has "$out" "ux=false"
+
+changes "the Dockerfile" 'Dockerfile
+'
+expect "code" has "$out" "code=true"
+expect "UX" has "$out" "ux=true"
+
+changes "a workflow" '.github/workflows/resources.yml
+'
+expect "code" has "$out" "code=true"
+expect "no UX" has "$out" "ux=false"
+
+changes "nothing to compare" ''
+expect "exits 0" status_is 0
+expect "runs everything" has "$out" "code=true"
+expect "with UX" has "$out" "ux=true"
 
 # --- scripts/upstream-refs.sh -------------------------------------------
 
