@@ -154,14 +154,25 @@ Image builds share one build cache (#255, decision 46):
   newest merge. GitHub keeps one pending run per group, so the newest commit
   builds next and intermediate commits may get no `sha-` tag.
 
-Measured wall times (GitHub-hosted runners, #255):
+Measured wall times (GitHub-hosted runners, #255). Before: `main` on
+2026-12-19, when the GHA cache was over its limit. After: PR #257, first run
+with no cache at all (worst case), then a rerun of the same commit (warm PR
+cache; equal to a `main` build whose inputs are all in the registry cache).
+"Build" is the build-push step alone; "cached" counts RUN/COPY steps.
 
-| Job | Before (2026-12-19) | After |
-|---|---|---|
-| `image.yml` main run, total | 831–1043 s (7 of the last 15 cancelled) | see below |
-| Build, push, and attest (multi-arch) | 558–866 s; 38 % of build steps cached | |
-| Multi-arch dry-run (PR) | 48–622 s (depends on GHA cache luck) | |
-| Vulnerability scan (amd64) | 101–321 s | |
+| Job | Before | After, no cache | After, warm |
+|---|---|---|---|
+| `image.yml` publish (multi-arch, `main`) | 558–866 s, 27/72 cached; 7 of 15 runs cancelled | not run on PRs | expected like the dry run below |
+| Multi-arch dry-run (PR) | 48–622 s | 908 s (build 859 s, 0/81) | 32 s (build 11 s, 79/81) |
+| Vulnerability scan (amd64) | 101–321 s | 468 s (build 348 s) | 124 s (build 13 s, 33/35) |
+| Image build + smoke test (amd64) | | 585 s (build 336 s) | 264 s (build 17 s, 33/35) |
+| UX suite | | 600 s (build 273 s) | 378 s (build 18 s, 33/35) |
+| Image size amd64 / armv7 | | 410 s / 355 s | 44 s / 46 s (35/35) |
+| Resources (native arm64) | | 601 s | 354 s (36/36) |
+
+A code change rebuilds only the workspace crates per platform (cargo-chef;
+locally 3 crates instead of 298), the web bundle if `web/` changed, and the
+layers after them; Debian, G4KLX and the Rust dependencies stay cached.
 
 ## Testing strategy
 
