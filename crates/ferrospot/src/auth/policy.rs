@@ -108,3 +108,18 @@ impl<S: Clone + Send + Sync + 'static> RouterExt<S> for Router<S> {
         self.route(path, handler)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rule_is_its_three_parts() {
+        // `ROUTES` is built at compile time; this runs `rule` itself.
+        let r = rule("PUT", "/api/v1/x", Access::SignedIn);
+        assert_eq!(
+            (r.method, r.path, r.access),
+            ("PUT", "/api/v1/x", Access::SignedIn)
+        );
+    }
+}

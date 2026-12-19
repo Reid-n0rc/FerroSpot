@@ -81,7 +81,7 @@ function SignInButton() {
   return (
     <Link to={loginUrl(to)} className="button primary sign-in-button" data-testid="sign-in">
       <Icon name="lock" />
-      Sign in
+      <span className="sign-in-label">Sign in</span>
     </Link>
   )
 }

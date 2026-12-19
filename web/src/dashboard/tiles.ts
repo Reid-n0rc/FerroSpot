@@ -244,8 +244,10 @@ export type RadioSnapshot = Pick<Snapshot, 'radio' | 'modem' | 'station'>
 
 const NOT_REPORTED = 'Not reported'
 
-/** The configured or reported modem port, with how it is reached. */
-function modemPort(s: RadioSnapshot): Fact {
+/** The configured or reported modem port, with how it is reached;
+ * `undefined` where the server left it out (an anonymous viewer, decision 53:
+ * a serial modem always has a configured port). */
+function modemPort(s: RadioSnapshot): Fact | undefined {
   const m = s.modem
   if (m?.port) {
     const how = [m.connection?.toUpperCase(), m.speed ? `${m.speed} baud` : undefined].filter(Boolean).join(', ')
@@ -253,6 +255,7 @@ function modemPort(s: RadioSnapshot): Fact {
   }
   if (s.station?.modem === 'null') return { id: 'port', label: 'Modem port', value: 'None', detail: 'No modem (test setup)' }
   if (s.station?.modem_port) return { id: 'port', label: 'Modem port', value: s.station.modem_port, mono: true, detail: 'Configured' }
+  if (s.station) return undefined
   return { id: 'port', label: 'Modem port', value: NOT_REPORTED }
 }
 
@@ -298,7 +301,8 @@ export function radioFacts(s: RadioSnapshot | undefined): Fact[] {
     value: kind ?? NOT_REPORTED,
     ...(s.modem?.cpu && { detail: s.modem.cpu }),
   })
-  facts.push(modemPort(s))
+  const port = modemPort(s)
+  if (port) facts.push(port)
   if (s.modem?.firmware) {
     facts.push({
       id: 'firmware',

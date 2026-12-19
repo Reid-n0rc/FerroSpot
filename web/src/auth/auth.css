@@ -163,3 +163,25 @@
   white-space: nowrap;
   text-decoration: none;
 }
+
+/* Phones: the lock alone, the word kept for screen readers, in the place of
+   the search button (the palette has little for a viewer), so the Now slot
+   keeps its room. */
+@media (max-width: 599px) {
+  .sign-in-button {
+    padding-inline: var(--space-2);
+  }
+
+  .sign-in-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .status-bar:has(.sign-in-button) .search-button {
+    display: none;
+  }
+}

@@ -30,6 +30,12 @@
   accent-color: var(--accent-solid);
 }
 
+.security-form > .detail {
+  /* Under the label, as its help. */
+  margin: calc(-1 * var(--space-2)) 0 0;
+  padding-left: calc(1.375rem + var(--space-3));
+}
+
 .security-form code {
   font-family: var(--font-mono);
   font-size: 0.9em;

@@ -1058,6 +1058,7 @@ async fn the_typed_stream_tells_viewers_less() {
         Arc::clone(&auth),
     );
     state.heartbeat = std::time::Duration::from_millis(20);
+    let feed = Arc::clone(&state.feed);
     let app = router(state);
 
     // Logs are for signed-in users.
@@ -1078,6 +1079,14 @@ async fn the_typed_stream_tells_viewers_less() {
     assert!(snapshot["status"]["station"].get("modem_port").is_none());
     assert!(snapshot["status"]["station"]["dmr_id"].is_number());
     next_event(&mut body, "heartbeat").await;
+
+    // A config status and an apply never reach a viewer; service states do.
+    let hub = feed.hub();
+    hub.config(json!({ "present": true, "valid": false, "errors": ["station.callsign"] }));
+    hub.apply(&json!({ "applied": true }));
+    hub.services(json!({ "run": [{ "name": "mmdvm-host", "state": "up" }] }));
+    let service = next_event(&mut body, "service").await;
+    assert_eq!(service["run"][0]["name"], "mmdvm-host");
 
     // Off: the viewer's stream ends within a heartbeat.
     auth.set_anonymous_view(false);
@@ -1125,7 +1134,15 @@ async fn the_security_settings_turn_the_anonymous_view_off_and_on() {
         let r = send(&app, put(bad, Some(&csrf))).await;
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
     }
-    std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(&t.paths.config).unwrap();
+    let r = send(&app, put(off, Some(&csrf))).await;
+    assert_eq!(
+        r.status,
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "unreadable: {}",
+        r.body
+    );
+    std::fs::remove_dir(&t.paths.config).unwrap();
     std::fs::write(&t.paths.config, "[station\n").unwrap();
     let r = send(&app, put(off, Some(&csrf))).await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);

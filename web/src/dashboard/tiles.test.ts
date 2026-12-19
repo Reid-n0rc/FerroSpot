@@ -263,6 +263,9 @@ describe('radio facts', () => {
     const none = radioFacts({ station: { dmr_id: 1, modem: 'null' } })
     expect(none.find((f) => f.id === 'modem-kind')!.value).toBe('No modem')
     expect(none.find((f) => f.id === 'port')).toMatchObject({ value: 'None' })
+    // A viewer's snapshot has no port (decision 53): no row, not "Not reported".
+    const viewer = radioFacts({ station: { dmr_id: 1, modem: 'serial' } })
+    expect(viewer.find((f) => f.id === 'port')).toBeUndefined()
     // A firmware text it can't read is shown as it is.
     const odd = radioFacts({ modem: { firmware: 'Some modem' } })
     expect(odd.find((f) => f.id === 'modem-kind')!.value).toBe('MMDVM modem')

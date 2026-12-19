@@ -174,7 +174,9 @@ gone: the large mark replaces it.
   and `[auth] anonymous_view` on, the server says so in the session reply and
   the app shows itself **read-only** instead of the sign-in card. The header
   gets a primary *Sign in* button (`/login?next=<this page>`; the palette has
-  *Sign in* instead of *Sign out*); the sidebar has no *Sign out*. Settings,
+  *Sign in* instead of *Sign out*); the sidebar has no *Sign out*. On phones
+  (< 600 px) the button is the lock alone (the words stay for screen readers)
+  and takes the search button's place, so the *Now* slot keeps its room. Settings,
   System and setup stay in the navigation, but opening one replaces the URL
   with `/login?next=<page>` and shows the sign-in card with *Back to the
   dashboard* under it; after signing in the app goes to `next` (same-origin
