@@ -446,6 +446,42 @@ main[data-kiosk] {
   opacity: 0.85;
 }
 
+/* The Live pill (#187): first in the bar on every screen size, a 44 px
+ * target. Its dot pulses once per heartbeat (LivePill remounts it); nothing
+ * moves between heartbeats or with reduced motion. */
+.sb-live {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.beat-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .beat-dot[data-beat] {
+    animation: beat 300ms ease-out;
+  }
+}
+
+@keyframes beat {
+  40% {
+    transform: scale(1.6);
+    opacity: 0.55;
+  }
+}
+
 /* A 44 px target around a pill the size of the others. */
 .sb-health {
   flex: none;

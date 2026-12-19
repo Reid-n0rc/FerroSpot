@@ -8,7 +8,7 @@
 // it reads change (`useFeedSlice`), not on every frame.
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { fetchHealth } from './queries.ts'
-import { STREAM_URL, type Feed, type FeedOf, type Snapshot } from './feed.ts'
+import { STREAM_URL, type Feed, type FeedOf, type Heartbeat, type Snapshot } from './feed.ts'
 import { shareSnapshot } from './share.ts'
 import { createStore, useStore } from './store.ts'
 import { openStatusStream, retryDelay, type StreamControl } from './stream.ts'
@@ -17,13 +17,53 @@ import { openStatusStream, retryDelay, type StreamControl } from './stream.ts'
  * Wi-Fi doesn't flash it. */
 export const GRACE_MS = 2_000
 
+/** The server's heartbeat interval until its first heartbeat says (#187). */
+export const DEFAULT_INTERVAL_MS = 5_000
+/** Stale after this many intervals without an event on the stream. */
+export const STALE_INTERVALS = 2
+/** Offline after this long without an event: the stream is reopened. */
+export const OFFLINE_MS = 30_000
+
+/** The stream's liveness (#187): what the Live pill shows. Kept apart from
+ * `feed`, so a heartbeat re-renders the pill, not the cards. */
+export interface Link {
+  /** Heartbeats received; each one pulses the Live pill. */
+  beats: number
+  /** Browser time of the last event on the stream (snapshot or heartbeat). */
+  lastEvent?: number
+  /** Browser time of the last heartbeat. */
+  lastBeat?: number
+  intervalMs: number
+  /** Browser time the stream last opened. */
+  since?: number
+  /** Times the stream opened again after the first time. */
+  reconnects: number
+  /** The hotspot's clock minus this browser's, at the last heartbeat. */
+  skewMs?: number
+  /** FerroSpot version on the hotspot, from the heartbeat. */
+  version?: string
+  /** No event for `STALE_INTERVALS` intervals: values may be out of date. */
+  stale: boolean
+  /** No event for `OFFLINE_MS`: the stream is being reopened, contact is lost
+   * until an event arrives (an `open` alone doesn't count). */
+  silent: boolean
+}
+
 interface State {
   feed: Feed
   /** Contact lost for at least `GRACE_MS`. */
   lost: boolean
+  link: Link
 }
 
-const INITIAL: State = { feed: { stream: 'connecting' }, lost: false }
+const INITIAL_LINK: Link = {
+  beats: 0,
+  intervalMs: DEFAULT_INTERVAL_MS,
+  reconnects: 0,
+  stale: false,
+  silent: false,
+}
+const INITIAL: State = { feed: { stream: 'connecting' }, lost: false, link: INITIAL_LINK }
 
 const store = createStore<State>(INITIAL, () => {
   start()
@@ -33,6 +73,8 @@ let stream: StreamControl | undefined
 let stopContact: (() => void) | undefined
 let graceTimer: ReturnType<typeof setTimeout> | undefined
 let probeTimer: ReturnType<typeof setTimeout> | undefined
+let staleTimer: ReturnType<typeof setTimeout> | undefined
+let offlineTimer: ReturnType<typeof setTimeout> | undefined
 let probing = false
 let probeAttempt = 0
 /** The feed failed and has not opened since. A reconnect attempt
@@ -43,7 +85,45 @@ function set(next: Partial<State>) {
   store.set({ ...store.get(), ...next })
 }
 
-const contactLost = () => feedDown || !isReachable()
+const contactLost = () => feedDown || store.get().link.silent || !isReachable()
+
+const setLink = (next: Partial<Link>) => set({ link: { ...store.get().link, ...next } })
+
+/** (Re)start the stale and offline timers from now. */
+function armWatchdog() {
+  clearTimeout(staleTimer)
+  clearTimeout(offlineTimer)
+  staleTimer = setTimeout(
+    () => setLink({ stale: true }),
+    STALE_INTERVALS * store.get().link.intervalMs,
+  )
+  offlineTimer = setTimeout(() => {
+    setLink({ stale: true, silent: true })
+    // EventSource doesn't notice a server that stopped sending: reopen it.
+    stream?.stall()
+    update()
+  }, OFFLINE_MS)
+}
+
+/** The longest interval taken from a heartbeat: one that claims more would
+ * make the page wait minutes before calling it stale. */
+const MAX_INTERVAL_MS = 15_000
+
+/** The link after an event on the stream (`beat` for a heartbeat). */
+function touched(link: Link, beat?: Heartbeat | null): Link {
+  const now = Date.now()
+  const next: Link = { ...link, lastEvent: now, stale: false, silent: false }
+  if (beat !== undefined) {
+    next.beats = link.beats + 1
+    next.lastBeat = now
+    if (beat) {
+      next.intervalMs = Math.min(MAX_INTERVAL_MS, Math.max(1_000, beat.interval_ms))
+      next.skewMs = beat.server_ms - now
+      next.version = beat.version
+    }
+  }
+  return next
+}
 
 /** Show the banner once contact has been lost for `GRACE_MS`; hide it as
  * soon as contact is back. */
@@ -101,10 +181,22 @@ function start() {
       // and caller, not position (share.ts, #154).
       const prev = store.get().feed
       const next = shareSnapshot(prev.snapshot, snapshot)
-      // A frame equal to the last one, on an open feed, changes nothing.
+      const link = touched(store.get().link)
+      // A frame equal to the last one, on an open feed, changes the feed
+      // nothing (only the link's last-event time).
       if (prev.stream !== 'open' || prev.snapshot !== next || prev.unreadable) {
-        set({ feed: { stream: 'open', snapshot: next } })
+        set({ feed: { stream: 'open', snapshot: next }, link })
+      } else {
+        set({ link })
       }
+      armWatchdog()
+      update()
+    },
+    heartbeat: (beat) => {
+      feedDown = false
+      reportContact(true)
+      set({ link: touched(store.get().link, beat ?? null) })
+      armWatchdog()
       update()
     },
     unreadable: () => set({ feed: { ...store.get().feed, unreadable: true } }),
@@ -113,6 +205,12 @@ function start() {
       if (s === 'open') {
         feedDown = false
         reportContact(true)
+        const link = store.get().link
+        setLink({
+          since: Date.now(),
+          reconnects: link.since === undefined ? link.reconnects : link.reconnects + 1,
+        })
+        armWatchdog()
       }
       set({ feed: { ...store.get().feed, stream: s } })
       update()
@@ -126,7 +224,9 @@ function stop() {
   stopContact?.()
   clearTimeout(graceTimer)
   clearTimeout(probeTimer)
-  graceTimer = probeTimer = undefined
+  clearTimeout(staleTimer)
+  clearTimeout(offlineTimer)
+  graceTimer = probeTimer = staleTimer = offlineTimer = undefined
   probing = false
   probeAttempt = 0
   feedDown = false
@@ -136,7 +236,8 @@ function stop() {
 
 /** Try to reach the hotspot now instead of waiting for the next retry. */
 export function retryNow(): void {
-  stream?.retryNow()
+  // A silent stream looks open to the browser: reopen it anyway.
+  stream?.retryNow(store.get().link.silent)
   if (!isReachable() && !probing) {
     clearTimeout(probeTimer)
     probeTimer = undefined
@@ -146,6 +247,8 @@ export function retryNow(): void {
 
 const selectFeed = (s: State) => s.feed
 const selectLost = (s: State) => s.lost
+const selectLink = (s: State) => s.link
+const selectNotLive = (s: State) => s.lost || s.link.stale
 
 /** The whole live feed (status stream), shared by the whole app. Re-renders
  * on every frame: cards use `useFeedSlice` instead. */
@@ -163,6 +266,17 @@ export const feedSource = {
 /** Whether contact with the hotspot has been lost (after the grace period). */
 export function useConnectionLost(): boolean {
   return useStore(store, selectLost)
+}
+
+/** The stream's liveness: heartbeats, last event, reconnects (#187). */
+export function useLink(): Link {
+  return useStore(store, selectLink)
+}
+
+/** Whether values on screen may be out of date: contact lost, or no event
+ * for two heartbeat intervals (the cards' *Not live* styling). */
+export function useNotLive(): boolean {
+  return useStore(store, selectNotLive)
 }
 
 /** The selector and equality of a slice. Build it once, at module level. */

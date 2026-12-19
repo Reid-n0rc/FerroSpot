@@ -5,12 +5,15 @@
 // after an error reply (a proxy's 502, a 503 while the Pi starts): then the
 // source is CLOSED for good. Without a retry here, the page would say
 // "Reconnecting" forever (#62).
-import { decodeSnapshot } from './decode.ts'
-import type { Snapshot, StreamState } from './feed.ts'
+import { decodeHeartbeat, decodeSnapshot } from './decode.ts'
+import type { Heartbeat, Snapshot, StreamState } from './feed.ts'
 
 export interface StreamHandlers {
   /** A frame that passed the checks. */
   snapshot(s: Snapshot): void
+  /** A `heartbeat` event (#187); `undefined` when its data failed the
+   * checks: it still shows the stream is alive. */
+  heartbeat?(b: Heartbeat | undefined): void
   /** A frame that did not; the caller keeps the last good snapshot. */
   unreadable(): void
   state(s: StreamState): void
@@ -35,8 +38,12 @@ export function retryDelay(attempt: number, random: () => number = Math.random):
 export interface StreamControl {
   /** Close for good. */
   close(): void
-  /** Reconnect now instead of waiting (the user pressed "Try now"). */
-  retryNow(): void
+  /** Reconnect now instead of waiting (the user pressed "Try now").
+   * `force`: also when the stream looks open (it has gone silent). */
+  retryNow(force?: boolean): void
+  /** The stream is open but has gone silent (#187): close it and reconnect
+   * with backoff, as after an error reply. */
+  stall(): void
 }
 
 /** Open the stream at `url`. */
@@ -62,6 +69,15 @@ export function openStatusStream(url: string, on: StreamHandlers): StreamControl
       attempt = 0
       on.snapshot(snapshot)
     })
+    source.addEventListener('heartbeat', (ev) => {
+      let beat: Heartbeat | undefined
+      try {
+        beat = decodeHeartbeat(JSON.parse((ev as MessageEvent<string>).data))
+      } catch (err) {
+        console.warn('live feed: unreadable heartbeat', err)
+      }
+      on.heartbeat?.(beat)
+    })
     source.addEventListener('open', () => {
       attempt = 0
       on.state('open')
@@ -82,12 +98,19 @@ export function openStatusStream(url: string, on: StreamHandlers): StreamControl
       clearTimeout(timer)
       es?.close()
     },
-    retryNow() {
-      if (stopped || es?.readyState === OPEN) return
+    retryNow(force = false) {
+      if (stopped || (es?.readyState === OPEN && !force)) return
       clearTimeout(timer)
       es?.close()
       on.state('connecting')
       connect()
+    },
+    stall() {
+      if (stopped) return
+      clearTimeout(timer)
+      es?.close()
+      on.state('error')
+      timer = setTimeout(connect, retryDelay(attempt++))
     },
   }
 }
