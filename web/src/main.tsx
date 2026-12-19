@@ -4,6 +4,8 @@ import './tokens.css'
 import './shell.css'
 import './index.css'
 import './tiles/tiles.css'
+// Last, so its system colours win in forced-colours mode (#311).
+import './forced-colors.css'
 import App from './App.tsx'
 import AuthGate from './auth/AuthGate.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'

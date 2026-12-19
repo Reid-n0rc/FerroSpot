@@ -858,7 +858,12 @@ pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<s
     Json(result)
 }
 
-fn serve_static<F>(uri_path: &str, lookup: F) -> Response
+/// Serves the embedded web UI. A file with a precompressed copy beside it
+/// (`<file>.gz`, written by `scripts/precompress.mjs` at build time, #267)
+/// goes out as that copy with `Content-Encoding: gzip` when the browser
+/// accepts gzip (`gzip_ok`): about a third of the bytes over a weak phone
+/// link, and the Pi never compresses at run time.
+fn serve_static<F>(uri_path: &str, gzip_ok: bool, lookup: F) -> Response
 where
     F: Fn(&str) -> Option<Cow<'static, [u8]>>,
 {
@@ -867,17 +872,55 @@ where
         return StatusCode::NOT_FOUND.into_response();
     }
     let served = served_asset(path, |p| lookup(p).is_some());
-    match lookup(served) {
-        Some(data) => {
-            let mime = mime_guess::from_path(served).first_or_octet_stream();
-            ([(header::CONTENT_TYPE, mime.as_ref())], data).into_response()
+    let Some(data) = lookup(served) else {
+        return (StatusCode::NOT_FOUND, "web UI not built").into_response();
+    };
+    let mime = mime_guess::from_path(served).first_or_octet_stream();
+    let content_type = (header::CONTENT_TYPE, mime.as_ref().to_owned());
+    // The answer depends on Accept-Encoding only for files with a copy.
+    let vary = (header::VARY, "accept-encoding".to_owned());
+    match lookup(&format!("{served}.gz")) {
+        Some(gz) if gzip_ok => {
+            let encoding = (header::CONTENT_ENCODING, "gzip".to_owned());
+            ([content_type, encoding, vary], gz).into_response()
         }
-        None => (StatusCode::NOT_FOUND, "web UI not built").into_response(),
+        Some(_) => ([content_type, vary], data).into_response(),
+        None => ([content_type], data).into_response(),
     }
 }
 
-async fn static_asset(uri: Uri) -> Response {
-    serve_static(uri.path(), |p| WebAssets::get(p).map(|f| f.data))
+/// Whether the request's `Accept-Encoding` allows gzip: `gzip`, or else `*`,
+/// listed without `q=0`.
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    let mut gzip = None;
+    let mut any = None;
+    let items = headers
+        .get_all(header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','));
+    for item in items {
+        let mut parts = item.split(';');
+        let coding = parts.next().unwrap_or_default().trim();
+        let allowed = parts.all(|param| match param.split_once('=') {
+            Some((k, v)) if k.trim().eq_ignore_ascii_case("q") => {
+                v.trim().parse::<f32>().map_or(true, |q| q > 0.0)
+            }
+            _ => true,
+        });
+        if coding.eq_ignore_ascii_case("gzip") {
+            gzip = Some(allowed);
+        } else if coding == "*" {
+            any = Some(allowed);
+        }
+    }
+    gzip.or(any).unwrap_or(false)
+}
+
+async fn static_asset(uri: Uri, headers: HeaderMap) -> Response {
+    serve_static(uri.path(), accepts_gzip(&headers), |p| {
+        WebAssets::get(p).map(|f| f.data)
+    })
 }
 
 /// The embedded file that answers `path`: the file itself, or `index.html` for
@@ -1642,7 +1685,7 @@ mod tests {
             _ => None,
         };
 
-        let js = serve_static("/app.js", lookup);
+        let js = serve_static("/app.js", true, lookup);
         assert_eq!(js.status(), StatusCode::OK);
         assert!(
             js.headers()[header::CONTENT_TYPE]
@@ -1652,7 +1695,7 @@ mod tests {
         );
 
         for missing in ["/missing.js", "/missing.svg", "/dashboard/settings"] {
-            let res = serve_static(missing, lookup);
+            let res = serve_static(missing, true, lookup);
             assert_eq!(res.status(), StatusCode::OK, "{missing}");
             assert_eq!(
                 res.headers()[header::CONTENT_TYPE],
@@ -1661,11 +1704,72 @@ mod tests {
             );
         }
 
-        assert_eq!(serve_static("/api", lookup).status(), StatusCode::NOT_FOUND);
         assert_eq!(
-            serve_static("/api/v1/nope", lookup).status(),
+            serve_static("/api", true, lookup).status(),
             StatusCode::NOT_FOUND
         );
+        assert_eq!(
+            serve_static("/api/v1/nope", true, lookup).status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn precompressed_copy_goes_to_browsers_that_accept_gzip() {
+        async fn body(res: Response) -> Bytes {
+            res.into_body().collect().await.unwrap().to_bytes()
+        }
+        let lookup = |p: &str| match p {
+            "index.html" => Some(Cow::Borrowed(&b"<!doctype html>"[..])),
+            "app.js" => Some(Cow::Borrowed(&b"console.log(1);"[..])),
+            "app.js.gz" => Some(Cow::Borrowed(&b"\x1f\x8bgz"[..])),
+            _ => None,
+        };
+
+        let gz = serve_static("/app.js", true, lookup);
+        assert_eq!(gz.headers()[header::CONTENT_ENCODING], "gzip");
+        assert_eq!(gz.headers()[header::VARY], "accept-encoding");
+        // The type is the file's, not the copy's.
+        assert!(
+            gz.headers()[header::CONTENT_TYPE]
+                .to_str()
+                .unwrap()
+                .contains("javascript")
+        );
+        assert_eq!(&body(gz).await[..], b"\x1f\x8bgz");
+
+        let plain = serve_static("/app.js", false, lookup);
+        assert!(plain.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(plain.headers()[header::VARY], "accept-encoding");
+        assert_eq!(&body(plain).await[..], b"console.log(1);");
+
+        // No copy: the file as it is, whatever the browser accepts.
+        let html = serve_static("/", true, lookup);
+        assert!(html.headers().get(header::CONTENT_ENCODING).is_none());
+        assert!(html.headers().get(header::VARY).is_none());
+        assert_eq!(&body(html).await[..], b"<!doctype html>");
+    }
+
+    #[test]
+    fn accept_encoding_gzip_unless_refused() {
+        let accepts = |values: &[&str]| {
+            let mut h = HeaderMap::new();
+            for v in values {
+                h.append(header::ACCEPT_ENCODING, HeaderValue::from_str(v).unwrap());
+            }
+            accepts_gzip(&h)
+        };
+        assert!(accepts(&["gzip, deflate, br, zstd"]));
+        assert!(accepts(&["br", "GZIP;q=0.5"]));
+        assert!(accepts(&["*"]));
+        assert!(accepts(&["gzip;q=nonsense"]));
+        assert!(accepts(&["gzip;level=1"]));
+        assert!(!accepts(&[]));
+        assert!(!accepts(&["identity"]));
+        assert!(!accepts(&["br, gzip;q=0"]));
+        assert!(!accepts(&["gzip; q=0.0, *"]));
+        assert!(!accepts(&["*;q=0"]));
+        assert!(accepts(&["*;q=0, gzip"]));
     }
 
     #[test]
@@ -1673,7 +1777,7 @@ mod tests {
         let nothing = |_: &str| None;
         for path in ["/", "/config", "/app.js"] {
             assert_eq!(
-                serve_static(path, nothing).status(),
+                serve_static(path, true, nothing).status(),
                 StatusCode::NOT_FOUND,
                 "{path}"
             );

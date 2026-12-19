@@ -9,9 +9,19 @@ scheme, clock fixed at 2026-12-19 12:00Z: `login-dark-desktop` (1280×800) and
 in dark ink), `activity-filtered-desktop` (1280×800 at 2×,
 `/activity?call=K0&source=network`; the field and select edges),
 `prototype-settings-mobile` (`/settings/station`), `prototype-settings-screen-desktop`
-and `prototype-settings-screen-mobile` (390×844 at 2×). The dashboard,
-Activity and display-settings images that #301 and #210 refresh pick the
-new edges up there; the others are unchanged.
+and `prototype-settings-screen-mobile` (390×844 at 2×). The darker
+edges also show on the display-settings selects and the phone dashboard's
+pager dots; those images are left to #210, which refreshes them; the others
+are unchanged.
+
+Added for #311 (forced colours) on 2026-12-19 from `npm run build:demo`
+(simulated, made-up data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`) emulating
+`forced-colors: active`, 1280×800, clock from 2026-12-19 12:00Z:
+`forced-colors-dashboard-desktop` (dark: heartbeat bars, mode swatches,
+Live dot, the current page and the pressed *All* chip in the selection
+colour) and `forced-colors-activity-desktop` (light, a call on air: the bar
+at its start, the bordered RX tag). The others are unchanged.
 
 Refreshed for #228 (anonymous read-only view, decision 53) on 2026-12-19 from
 `npm run build:demo` (simulated, made-up data; `?demo-viewer` for the
@@ -98,3 +108,12 @@ pixels, clock fixed at 2026-12-19 ~12:00Z: `dashboard-desktop`,
 `dashboard-mobile`, `activity-desktop`, `activity-mobile`,
 `activity-filtered-desktop`, `activity-sheet-mobile`, and the new
 `activity-sheet-unknown-desktop`. The others are unchanged.
+
+Refreshed for #297 (callsign lookup links) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels: `dashboard-desktop` and `dashboard-mobile` (the Now card's
+lookup icon), `activity-stations-desktop` (an icon per station, an empty slot
+for a bare DMR ID and for N0CALL), `activity-sheet-mobile` (*Look up on QRZ*
+in the detail sheet), `display-settings-desktop` and `display-settings-mobile`
+(scrolled to *Callsign lookup links*). The others are unchanged.
