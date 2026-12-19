@@ -119,10 +119,14 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
 
 ## Signing in
 
-Decision 33, #10. Nothing of the app shows before sign-in: the page asks the
-server who is signed in (`GET /api/v1/auth/session`) and shows one centred
-card, on any path, so a bookmark or deep link lands on the right page after
-signing in.
+Decision 33, #10. The page asks the server who is signed in
+(`GET /api/v1/auth/session`). While it waits, it shows the app straight away,
+because most loads are signed in and a round trip before the first paint costs
+too much on a slow phone link; the app's data needs the session anyway, so
+nothing is shown that the server didn't send. A browser that was signed out
+last time (a `localStorage` flag, no secret) shows *Loading…* instead. When
+signed out, one centred card replaces the app, on any path, so a bookmark or
+deep link lands on the right page after signing in.
 
 - **First run** (no admin account yet): *Create the admin account*. It asks
   for the **setup code** from the container log, with an open *Where is the
