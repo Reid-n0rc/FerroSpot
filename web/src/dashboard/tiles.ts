@@ -244,8 +244,10 @@ export type RadioSnapshot = Pick<Snapshot, 'radio' | 'modem' | 'station'>
 
 const NOT_REPORTED = 'Not reported'
 
-/** The configured or reported modem port, with how it is reached. */
-function modemPort(s: RadioSnapshot): Fact {
+/** The configured or reported modem port, with how it is reached;
+ * `undefined` where the server left it out (an anonymous viewer, decision 53:
+ * a serial modem always has a configured port). */
+function modemPort(s: RadioSnapshot): Fact | undefined {
   const m = s.modem
   if (m?.port) {
     const how = [m.connection?.toUpperCase(), m.speed ? `${m.speed} baud` : undefined].filter(Boolean).join(', ')
@@ -253,6 +255,7 @@ function modemPort(s: RadioSnapshot): Fact {
   }
   if (s.station?.modem === 'null') return { id: 'port', label: 'Modem port', value: 'None', detail: 'No modem (test setup)' }
   if (s.station?.modem_port) return { id: 'port', label: 'Modem port', value: s.station.modem_port, mono: true, detail: 'Configured' }
+  if (s.station) return undefined
   return { id: 'port', label: 'Modem port', value: NOT_REPORTED }
 }
 
@@ -266,6 +269,13 @@ function dmrId(id: number, networks: readonly DmrMaster[]): Fact {
       return `${essid} on ${n.name}`
     })
   return { id: 'dmr-id', label: 'DMR ID', value: String(id), mono: true, ...(others.length > 0 && { detail: others.join(', ') }) }
+}
+
+/** A master as `BM: host:port`, or its name alone where the address isn't
+ * shown (an anonymous viewer, decision 53). */
+export function masterText(n: DmrMaster): string {
+  if (n.address === undefined) return n.name
+  return n.port === undefined ? `${n.name}: ${n.address}` : `${n.name}: ${n.address}:${n.port}`
 }
 
 /** The Radio card's facts: frequencies, duplex, modem, firmware, TCXO and,
@@ -291,7 +301,8 @@ export function radioFacts(s: RadioSnapshot | undefined): Fact[] {
     value: kind ?? NOT_REPORTED,
     ...(s.modem?.cpu && { detail: s.modem.cpu }),
   })
-  facts.push(modemPort(s))
+  const port = modemPort(s)
+  if (port) facts.push(port)
   if (s.modem?.firmware) {
     facts.push({
       id: 'firmware',
@@ -318,7 +329,7 @@ export function radioFacts(s: RadioSnapshot | undefined): Fact[] {
     facts.push({
       id: 'masters',
       label: masters.length === 1 ? 'Master' : 'Masters',
-      value: masters.length === 0 ? 'None' : masters.map((n) => `${n.name}: ${n.address}:${n.port}`).join(', '),
+      value: masters.length === 0 ? 'None' : masters.map(masterText).join(', '),
       mono: masters.length > 0,
     })
   }

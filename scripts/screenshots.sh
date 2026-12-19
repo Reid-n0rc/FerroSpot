@@ -64,7 +64,8 @@ trap cleanup EXIT
 # Page name and path. Add a line per new page.
 PAGES="dashboard /
 activity /activity
-about /about"
+about /about
+settings-security /settings/security"
 
 cp "$root/examples/simulator.toml" "$cfg/ferrospot.toml"
 chmod 755 "$cfg"
@@ -136,8 +137,9 @@ capture='
 		echo "FAIL: no session after first-run setup" >&2
 		exit 1
 	}
+	# The dashboard is open read-only (decision 53): sign-in is a page of its own.
 	name=login
-	both "$base/"
+	both "$base/login"
 	printf "{\"cookies\":[{\"name\":\"fsp_session\",\"value\":\"%s\",\"domain\":\"127.0.0.1\",\"path\":\"/\",\"expires\":-1,\"httpOnly\":true,\"secure\":false,\"sameSite\":\"Strict\"}],\"origins\":[]}" "$sid" >/tmp/state.json
 	i=0
 	until [ "$(curl -fsS -b "fsp_session=$sid" "$base/api/v1/status" 2>/dev/null | grep -o "\"state\":" | wc -l)" -ge 8 ]; do
@@ -148,6 +150,9 @@ capture='
 		}
 		sleep 1
 	done
+	# The read-only dashboard anyone sees without signing in (decision 53).
+	name=viewer-dashboard
+	both "$base/"
 	while [ "$#" -ge 2 ]; do
 		name=$1
 		both --load-storage=/tmp/state.json "$base$2"

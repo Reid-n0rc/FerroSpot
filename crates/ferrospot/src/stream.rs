@@ -617,6 +617,30 @@ fn frame(hub: &Hub, event: &Event) -> SseEvent {
         .data(&*event.data)
 }
 
+/// [`frame`] for a client: an anonymous viewer gets fewer events and less
+/// in them (decision 53, [`crate::auth::viewer`]); `None` when it gets none.
+fn frame_for(hub: &Hub, event: &Event, viewer: bool) -> Option<SseEvent> {
+    if !viewer {
+        return Some(frame(hub, event));
+    }
+    let data = crate::auth::viewer::event_data(event.kind, &event.data)?;
+    Some(
+        SseEvent::default()
+            .id(hub.id(event.seq))
+            .event(event.kind.name())
+            .data(data),
+    )
+}
+
+/// A `snapshot` event's data for a client.
+fn snapshot_for(data: String, viewer: bool) -> String {
+    if viewer {
+        crate::auth::viewer::snapshot_data(&data)
+    } else {
+        data
+    }
+}
+
 /// The next log line, or never when the client didn't ask for logs. A
 /// subscriber that fell behind skips the lines it missed.
 async fn next_log(rx: &mut Option<broadcast::Receiver<Arc<str>>>) -> Arc<str> {
@@ -641,6 +665,9 @@ struct Client {
     shutdown: tokio::sync::watch::Receiver<bool>,
     beat: tokio::time::Interval,
     session: Option<String>,
+    /// An anonymous viewer (decision 53): its stream ends when the
+    /// anonymous view goes off.
+    viewer: bool,
     /// Frames to send before anything new: the snapshot or the replay.
     queued: VecDeque<SseEvent>,
     /// The last sequence number sent, so nothing goes out twice.
@@ -672,11 +699,13 @@ impl Client {
                 line = next_log(&mut self.log_rx) => Next::Log(line),
                 _ = self.beat.tick() => Next::Heartbeat,
             };
-            // The stream ends when its session does (logout or expiry).
+            // The stream ends when its session does (logout or expiry), and
+            // a viewer's when the anonymous view goes off.
             if self
                 .session
                 .as_deref()
                 .is_some_and(|id| !self.state.auth.sessions.is_live(id))
+                || (self.viewer && !self.state.auth.anonymous_reads())
             {
                 return None;
             }
@@ -685,7 +714,10 @@ impl Client {
                 Next::Event(e) if e.seq <= self.sent || !self.topics.has(e.kind) => continue,
                 Next::Event(e) => {
                     self.sent = e.seq;
-                    frame(hub, &e)
+                    let Some(frame) = frame_for(hub, &e, self.viewer) else {
+                        continue;
+                    };
+                    frame
                 }
                 Next::Log(line) => SseEvent::default().event("log").data(&*line),
                 Next::Lagged => {
@@ -697,7 +729,7 @@ impl Client {
                     SseEvent::default()
                         .id(hub.id(seq))
                         .event("snapshot")
-                        .data(data)
+                        .data(snapshot_for(data, self.viewer))
                 }
                 Next::Heartbeat => SseEvent::default()
                     .event("heartbeat")
@@ -716,6 +748,7 @@ fn seq_of(id: &str) -> Option<u64> {
 pub async fn handler(
     AxState(state): AxState<Arc<State>>,
     Query(params): Query<Params>,
+    principal: Option<axum::Extension<crate::auth::Principal>>,
     headers: HeaderMap,
 ) -> Response {
     use axum::response::sse::Sse;
@@ -725,6 +758,14 @@ pub async fn handler(
         Ok(t) => t,
         Err(message) => return bad_request(&message),
     };
+    let viewer = crate::auth::viewer::is_viewer(principal.as_ref());
+    if viewer && topics.has(Kind::Log) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "Sign in to read the logs.", "login_required": true })),
+        )
+            .into_response();
+    }
     let mut shutdown = state.shutdown.clone();
     if *shutdown.borrow_and_update() {
         return unavailable("server is shutting down");
@@ -753,7 +794,7 @@ pub async fn handler(
             VecDeque::from([SseEvent::default()
                 .id(hub.id(seq))
                 .event("snapshot")
-                .data(data)]),
+                .data(snapshot_for(data, viewer))]),
             seq,
         ),
         Start::Replay(events) => {
@@ -765,7 +806,7 @@ pub async fn handler(
             let frames = events
                 .iter()
                 .filter(|e| topics.has(e.kind))
-                .map(|e| frame(hub, e))
+                .filter_map(|e| frame_for(hub, e, viewer))
                 .collect();
             (frames, sent)
         }
@@ -774,7 +815,12 @@ pub async fn handler(
     let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
     beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let client = Client {
-        session: crate::auth::http::session_id(&headers).map(str::to_owned),
+        session: if viewer {
+            None
+        } else {
+            crate::auth::http::session_id(&headers).map(str::to_owned)
+        },
+        viewer,
         state,
         topics,
         rx,

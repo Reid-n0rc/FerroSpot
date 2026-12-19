@@ -7,6 +7,7 @@ import { feedSource, GRACE_MS, useLink, type Link } from './connection.ts'
 import { HISTORY_STREAM_URL, STREAM_URL } from './feed.ts'
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { navigate } from './location.ts'
+import { resetAuth } from './auth/session.ts'
 
 class FakeEventSource {
   static all: FakeEventSource[] = []
@@ -76,6 +77,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(Math, 'random').mockReturnValue(0)
   window.history.replaceState(null, '', '/')
+  resetAuth()
 })
 
 afterEach(() => {
@@ -471,6 +473,8 @@ describe('typed stream extras (#146)', () => {
   }
 
   it('keeps the history, and shows pushed health and config status without asking REST', async () => {
+    // Signed in: the Configuration row is for signed-in users (decision 53).
+    resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
     render(<App />)
     es().emit('open')
     await advance(0)

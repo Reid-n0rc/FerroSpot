@@ -6,8 +6,14 @@
 //! (decision 35, #204) plugs in as another source and ends in the same
 //! [`Sessions`]. The setup code ([`OneTimeCode`]) is generic over its
 //! [`CodePurpose`], so the break-glass recovery code reuses it.
+//!
+//! Who may call which route is one table, [`policy::ROUTES`] (decision 53):
+//! sign-in pages and the health check are open, the read-only dashboard is
+//! open while `[auth] anonymous_view` is on, and everything else needs a
+//! session.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -15,8 +21,11 @@ use serde::Serialize;
 mod code;
 pub mod http;
 mod limit;
+pub mod policy;
 mod session;
+pub mod settings;
 mod store;
+pub mod viewer;
 
 pub use code::{CodePurpose, OneTimeCode};
 pub use limit::Limiter;
@@ -73,6 +82,16 @@ pub enum AuthError {
     Store(String),
 }
 
+/// Who a request acts as, for the handlers (in its extensions).
+#[derive(Debug, Clone)]
+pub enum Principal {
+    /// A signed-in person, with a live session.
+    User,
+    /// Nobody signed in, reading the anonymous view (decision 53): only
+    /// [`policy::Access::Viewer`] routes, never a change.
+    Viewer,
+}
+
 /// Where people's identities come from (decision 35: pluggable).
 ///
 /// The methods block (password hashing, file writes): call them from
@@ -101,6 +120,8 @@ pub struct Auth {
     /// One password hash at a time: each takes ~19 MiB, and the floor board
     /// has 512 MB (NFR-1).
     pub hashing: tokio::sync::Semaphore,
+    /// `[auth] anonymous_view` of the config on disk (decision 53).
+    anonymous_view: AtomicBool,
     /// Tests only: let every request through, so the route tests that predate
     /// login need no session.
     #[cfg(test)]
@@ -116,6 +137,7 @@ impl Auth {
             by_address: Limiter::new(MAX_FAILS_PER_ADDRESS, FAIL_WINDOW),
             by_account: Limiter::new(MAX_FAILS_PER_ACCOUNT, FAIL_WINDOW),
             hashing: tokio::sync::Semaphore::new(1),
+            anonymous_view: AtomicBool::new(true),
             #[cfg(test)]
             open: false,
         }
@@ -133,6 +155,35 @@ impl Auth {
     /// Whether first-run setup still has to create the admin.
     pub fn setup_required(&self) -> bool {
         !self.identities.has_admin()
+    }
+
+    /// Take `[auth] anonymous_view` from the config (at startup and after
+    /// every apply); logs a change.
+    pub fn set_anonymous_view(&self, on: bool) {
+        if self.anonymous_view.swap(on, Ordering::Relaxed) != on {
+            let state = if on { "on" } else { "off" };
+            tracing::info!("anonymous read-only view: {state}");
+        }
+    }
+
+    /// Whether people may read the dashboard without signing in: the
+    /// setting is on and an admin exists. Before first-run setup the only
+    /// page is the setup page (decision 41).
+    pub fn anonymous_reads(&self) -> bool {
+        self.anonymous_view.load(Ordering::Relaxed) && !self.setup_required()
+    }
+
+    /// Tests only: every request is let through ([`Auth::for_tests`]).
+    #[cfg(test)]
+    pub const fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Outside tests no request skips the checks.
+    #[cfg(not(test))]
+    #[expect(clippy::unused_self, reason = "the same call as in tests")]
+    pub const fn is_open(&self) -> bool {
+        false
     }
 
     /// Make sure a valid setup code exists while no admin does, logging a new

@@ -7,7 +7,7 @@ import {
   DEMO_MARKER,
   DemoEventSource,
   demoEvents,
-  demoSnapshot,
+  demoStreamSnapshot,
   HEARTBEAT_MS,
   STALL_AFTER_MS,
   demoResponse,
@@ -35,6 +35,32 @@ describe('demo About page (#259)', () => {
 describe('demo sign-in (#10)', () => {
   afterEach(() => setDemoAuth('signed-in'))
 
+  it('shows a viewer what the server would (decision 53)', async () => {
+    const full = await demoResponse('GET', '/api/v1/status', 0).json()
+    expect(full.station.modem_port).toBeDefined()
+    expect(full.station.dmr.networks[0].address).toBeDefined()
+    expect((await demoResponse('GET', '/api/v1/about').json()).updates).toBeDefined()
+    setDemoAuth('signed-out')
+    const seen = await demoResponse('GET', '/api/v1/status', 0).json()
+    expect(seen.station.modem_port).toBeUndefined()
+    expect(seen.modem.port).toBeUndefined()
+    expect(seen.modem.connection).toBe(full.modem.connection)
+    expect(seen.station.dmr.networks[0]).toEqual({ name: full.station.dmr.networks[0].name, enabled: true, id: full.station.dmr.networks[0].id })
+    expect(seen.station.dmr_id).toBe(full.station.dmr_id)
+    expect((await demoResponse('GET', '/api/v1/about').json()).updates).toBeUndefined()
+  })
+
+  it('keeps Settings → Security in the tab', async () => {
+    const get = async () => demoResponse('GET', '/api/v1/auth/settings').json()
+    expect(await get()).toEqual({ anonymous_view: true })
+    expect(demoResponse('PUT', '/api/v1/auth/settings', 0, '{"anonymous_view":false}').status).toBe(200)
+    expect(await get()).toEqual({ anonymous_view: false })
+    expect(demoResponse('PUT', '/api/v1/auth/settings', 0, 'nonsense').status).toBe(422)
+    expect(demoResponse('PUT', '/api/v1/auth/settings').status).toBe(422)
+    demoResponse('PUT', '/api/v1/auth/settings', 0, '{"anonymous_view":true}')
+    expect(await get()).toEqual({ anonymous_view: true })
+  })
+
   it('starts signed in, and signing out and in works with anything', async () => {
     const session = async () => demoResponse('GET', '/api/v1/auth/session').json()
     expect(await session()).toEqual({
@@ -43,10 +69,11 @@ describe('demo sign-in (#10)', () => {
       csrf_token: 'demo',
     })
     expect(demoResponse('POST', '/api/v1/auth/logout').status).toBe(204)
-    expect(await session()).toEqual({ authenticated: false, setup_required: false })
+    // Signed out, the anonymous view is on (decision 53).
+    expect(await session()).toEqual({ authenticated: false, setup_required: false, anonymous_view: true })
     expect((await demoResponse('POST', '/api/v1/auth/login').json()).authenticated).toBe(true)
     setDemoAuth('setup')
-    expect(await session()).toEqual({ authenticated: false, setup_required: true })
+    expect(await session()).toEqual({ authenticated: false, setup_required: true, anonymous_view: false })
     expect(demoResponse('POST', '/api/v1/auth/setup').status).toBe(200)
     expect((await session()).authenticated).toBe(true)
   })
@@ -54,14 +81,15 @@ describe('demo sign-in (#10)', () => {
   it('opens on the sign-in or setup page from the URL', async () => {
     vi.stubGlobal('EventSource', class {})
     vi.stubGlobal('fetch', vi.fn())
-    for (const [query, setup] of [
-      ['?demo-login', false],
-      ['?demo-setup', true],
+    for (const [query, setup, anonymous] of [
+      ['?demo-login', false, false],
+      ['?demo-setup', true, false],
+      ['?demo-viewer', false, true],
     ] as const) {
       history.replaceState(null, '', query)
       installDemo()
       const body = await (await window.fetch('/api/v1/auth/session')).json()
-      expect(body).toEqual({ authenticated: false, setup_required: setup })
+      expect(body).toEqual({ authenticated: false, setup_required: setup, anonymous_view: anonymous })
       setDemoAuth('signed-in')
     }
     history.replaceState(null, '', '/')
@@ -328,12 +356,21 @@ describe('demo stream events (#146)', () => {
 
   it('starts with the status, its calls as history and the REST status', () => {
     const status = { ...BASE, last_heard: [CALL] }
-    expect(demoSnapshot(status)).toEqual({
+    expect(demoStreamSnapshot(status)).toEqual({
       status,
       history: { calls: [CALL], minutes: [], samples: [] },
       health: { status: 'ok', version: 'demo', broker_connected: true },
       config: { present: true, valid: true },
       services: null,
     })
+  })
+
+  it("gives a viewer's snapshot no config status, as the server does (decision 53)", () => {
+    setDemoAuth('signed-out')
+    try {
+      expect(demoStreamSnapshot({ ...BASE, last_heard: [CALL] })).not.toHaveProperty('config')
+    } finally {
+      setDemoAuth('signed-in')
+    }
   })
 })

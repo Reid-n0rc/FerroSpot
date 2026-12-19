@@ -566,6 +566,7 @@
 }
 
 .call-row {
+  position: relative;
   width: 100%;
   display: grid;
   grid-template-columns: 4rem minmax(0, 1fr) 4.75rem 4rem;
@@ -676,9 +677,16 @@
   white-space: nowrap;
 }
 
+/* Narrow cards: target and source leave the layout but stay in the row's
+ * name for screen readers (#151). */
 .call-to,
 .call-src {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Wide card: show target and source columns too. */
@@ -694,7 +702,11 @@
 
   .grid .call-to,
   .grid .call-src {
+    position: static;
     display: block;
+    width: auto;
+    height: auto;
+    clip-path: none;
     color: var(--muted);
   }
 

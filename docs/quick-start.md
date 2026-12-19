@@ -334,14 +334,23 @@ A code is valid for 30 minutes; a new one appears after that, after 5 wrong
 tries and at every restart until the admin exists. Sessions last 12 hours
 idle and 30 days at most; a restart signs everyone out.
 
+From then on anyone on your network who opens the address sees the dashboard
+**read-only** (last heard, network links, modes, health), with a *Sign in*
+button at the top. Settings and every change need you to sign in; opening
+*Settings* takes you to the sign-in page and back. If the hotspot is on a
+network you don't trust, require a login for everything: *Settings →
+Security*, untick *Show the dashboard without signing in*, *Save* (or
+`anonymous_view = false` under `[auth]` in `ferrospot.toml`). It takes effect
+at once.
+
 **`FSP_ALLOW_UNAUTHENTICATED_NETWORK`** (decision 41) only lets FerroSpot
 listen beyond loopback **before** the first admin account exists, so you can
-do the setup above from another device. Every API route except the health
-check needs a login either way. Once the admin exists it isn't needed, and
+do the setup above from another device. Before the admin exists, every API
+route except the health check needs a login either way. Once the admin exists it isn't needed, and
 the log says so:
 
 ```text
-INFO ferrospot: FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can be removed: an admin account exists, and every API route needs a login
+INFO ferrospot: FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can be removed: an admin account exists, so settings and every change need a login
 ```
 
 Remove its line from the drop-in, then restart:

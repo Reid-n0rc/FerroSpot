@@ -254,8 +254,8 @@ const modeStateDecoder = object<ModeState>({
 const dmrMasterDecoder = object<DmrMaster>({
   name: text(),
   enabled: bool,
-  address: text(),
-  port: count,
+  address: optional(text()),
+  port: optional(count),
   id: optional(count),
 })
 
