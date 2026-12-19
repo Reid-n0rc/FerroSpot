@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { useConnectionLost, useStatusFeed } from './connection.ts'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import Icon from './icons.tsx'
+import LivePill from './LivePill.tsx'
 import Sheet from './Sheet.tsx'
 import { useNow } from './ticker.ts'
 import { ThemeToggle } from './Sidebar.tsx'
@@ -81,11 +82,12 @@ export default function StatusBar({ callsign, onSearch }: { callsign?: string; o
       {model.links.map((l) => (
         <Pill key={l.id} label={l.label} status={l.status} testId={`${prefix}link-${l.id}`} />
       ))}
-      <Pill label="Feed" status={model.connection} testId={`${prefix}connection`} />
+      {model.feedProblem && <Pill label="Feed" status={model.feedProblem} testId={`${prefix}feed`} />}
     </>
   )
   return (
     <header className="status-bar">
+      <LivePill />
       {/* Station slot: shown once the callsign is known (the snapshot doesn't carry it yet). */}
       {callsign && (
         <div className="sb-station" data-testid="station">

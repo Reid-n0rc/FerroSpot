@@ -11,6 +11,20 @@ export const DEMO_MARKER = 'ferrospot-demo-build'
 
 const REPO_URL = 'https://github.com/gx1400/FerroSpot'
 const TICK_MS = 1000
+/** The server's heartbeat interval (`HEARTBEAT_INTERVAL` in app.rs, #187). */
+export const HEARTBEAT_MS = 5000
+
+/** Hidden demo control (#187): with `?demo-stall` in the URL, the simulated
+ * hotspot stops sending anything a few seconds after the page loads, as a
+ * hung server would, so the Live pill's Stale and Offline states can be
+ * seen. Set by `installDemo`; `Infinity` means never. */
+export const STALL_AFTER_MS = 4000
+let stallAt = Infinity
+
+/** Stall the demo stream at `at` (ms since the epoch), or never. */
+export function setDemoStall(at: number): void {
+  stallAt = at
+}
 
 const health: Health = { status: 'ok', version: 'demo' }
 const configStatus: ConfigStatus = { present: true, valid: true }
@@ -70,6 +84,7 @@ export class DemoEventSource extends EventTarget {
   onmessage: ((ev: MessageEvent) => void) | null = null
   onerror: ((ev: Event) => void) | null = null
   private timer: ReturnType<typeof setInterval> | undefined
+  private beat: ReturnType<typeof setInterval> | undefined
   private last = ''
 
   constructor(url: string | URL) {
@@ -81,6 +96,7 @@ export class DemoEventSource extends EventTarget {
       this.dispatch(new Event('open'))
       this.tick()
       this.timer = setInterval(() => this.tick(), TICK_MS)
+      this.beat = setInterval(() => this.heartbeat(), HEARTBEAT_MS)
     }, 150)
   }
 
@@ -90,7 +106,18 @@ export class DemoEventSource extends EventTarget {
     if (ev.type === 'error') this.onerror?.(ev)
   }
 
+  private heartbeat() {
+    if (Date.now() >= stallAt) return
+    const data = JSON.stringify({
+      interval_ms: HEARTBEAT_MS,
+      server_ms: Date.now(),
+      version: health.version,
+    })
+    this.dispatch(new MessageEvent('heartbeat', { data }))
+  }
+
   private tick() {
+    if (Date.now() >= stallAt) return
     const data = JSON.stringify(snapshotAt(Date.now()))
     // The server only sends on change; so does the demo.
     if (data === this.last) return
@@ -101,6 +128,7 @@ export class DemoEventSource extends EventTarget {
   close() {
     this.readyState = 2
     clearInterval(this.timer)
+    clearInterval(this.beat)
   }
 }
 
@@ -125,6 +153,8 @@ function showBanner() {
 }
 
 export function installDemo() {
+  if (new URLSearchParams(window.location.search).has('demo-stall'))
+    setDemoStall(Date.now() + STALL_AFTER_MS)
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : null
