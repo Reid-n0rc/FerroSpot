@@ -28,6 +28,44 @@ pub struct Config {
     /// The web UI and API server (`[web]`).
     #[serde(default)]
     pub web: Web,
+    /// The About page's update check (`[updates]`, #259).
+    #[serde(default)]
+    pub updates: Updates,
+}
+
+/// Checking for a newer FerroSpot (#259, decision 46). The check asks the
+/// upstream directly, never a FerroSpot server: the latest release, and for
+/// a build of a branch (such as `main`) that branch's newest commit. It runs
+/// when someone presses "Check for updates" on the About page and, only if
+/// `check_daily` is on, once a day. Nothing is installed: images arrive
+/// through Podman's auto-update or a pull.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Updates {
+    /// Also check once a day by itself. Off by default.
+    #[serde(default)]
+    pub check_daily: bool,
+    /// The GitHub API URL of the repository to check: `/releases/latest`
+    /// and `/branches/<branch>` are asked below it. An `http://` or
+    /// `https://` URL, at most 512 bytes.
+    #[serde(default = "default_updates_url")]
+    pub url: String,
+}
+
+/// FerroSpot's own repository on the GitHub API.
+pub const DEFAULT_UPDATES_URL: &str = "https://api.github.com/repos/gx1400/FerroSpot";
+
+fn default_updates_url() -> String {
+    DEFAULT_UPDATES_URL.into()
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self {
+            check_daily: false,
+            url: default_updates_url(),
+        }
+    }
 }
 
 /// Lists the hotspot downloads from their upstreams (FR-10, NFR-3).

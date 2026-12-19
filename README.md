@@ -251,6 +251,24 @@ until its first download, a minute after it starts. Sources and checks:
 [docs/hostfiles.md](docs/hostfiles.md). `podman exec <container> ferrospot
 --lookup-dmr-id 3212661 W1AW` looks entries up by hand.
 
+**About and update check.** *About* (sidebar, the status sheet on phones,
+or the command palette) shows the version, commit, build time, image tag,
+architecture and pinned upstream commits, with *Copy* for bug reports, and
+links to the source, issues, licence, attributions and contributors. *Check
+for updates* asks GitHub directly from the hotspot (decision 46): the latest
+release and, on a `main` build, `main`'s newest commit. It sends only
+`FerroSpot/<version>` as its `User-Agent` and runs only when pressed, unless
+you turn on the daily check:
+
+```toml
+[updates]
+check_daily = false                                       # the default
+url = "https://api.github.com/repos/gx1400/FerroSpot"     # the default; a fork's API URL works too
+```
+
+The page doesn't install anything; updates arrive through Podman's
+auto-update or a pull ([quick start](docs/quick-start.md), step 8).
+
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
 double quotes in the rendered INI files.
@@ -598,3 +616,7 @@ Callsign data from [RadioID.net](https://radioid.net/): each hotspot
 downloads it for its own use under RadioID's
 [API and Data Use Policy](https://radioid.net/api_use_policy); FerroSpot
 does not redistribute it.
+
+Every third-party component, with its licence text, is listed in the web UI
+under *About* → *Attributions* (`/about/attributions`): the list above plus
+the npm packages and Rust crates, generated at build time (decision 46).

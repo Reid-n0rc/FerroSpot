@@ -3,7 +3,7 @@
 // `data-theme` on <html>; CSS sets `color-scheme` from it, which every
 // `light-dark()` token follows. `public/theme-init.js` applies the stored
 // choice before the first paint; keep its key and values in step with this file.
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { createPref, usePref } from './prefs/store.ts'
 
 export type ThemePref = 'system' | 'light' | 'dark'
@@ -84,4 +84,28 @@ export function useThemePref(): [ThemePref, (pref: ThemePref) => void] {
     applyTheme(document.documentElement, pref)
   }, [pref])
   return [pref, setPref]
+}
+
+const darkQuery = () =>
+  typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : undefined
+
+/** Whether the page is dark: the user's pick, or the system's. */
+export function isDark(pref: ThemePref, systemDark: boolean): boolean {
+  return pref === 'dark' || (pref === 'system' && systemDark)
+}
+
+/** Whether the page shows the dark theme now, following the toggle and the
+ * system setting (for artwork that comes in a light and a dark file, such as
+ * the brand lockups). Without `matchMedia` the system counts as light. */
+export function useDarkTheme(): boolean {
+  const [pref] = usePref(themePref)
+  const [systemDark, setSystemDark] = useState(() => darkQuery()?.matches ?? false)
+  useEffect(() => {
+    const media = darkQuery()
+    if (!media) return
+    const onChange = () => setSystemDark(media.matches)
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [])
+  return isDark(pref, systemDark)
 }

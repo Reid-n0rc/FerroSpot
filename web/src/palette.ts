@@ -44,6 +44,15 @@ export const STATIC_ITEMS: readonly PaletteItem[] = [
       keywords: p.summary,
     }),
   ),
+  {
+    id: 'go-about',
+    label: 'About FerroSpot',
+    hint: 'Version and updates',
+    group: 'Go to',
+    icon: 'info',
+    to: '/about',
+    keywords: 'version update check licence license attributions credits contributors github help',
+  },
   { id: 'act-link', label: 'Link a YSF reflector', hint: 'Coming soon', group: 'Actions', icon: 'link' },
   { id: 'act-restart', label: 'Restart a service', hint: 'Coming soon', group: 'Actions', icon: 'action' },
   {

@@ -45,7 +45,9 @@ afterEach(() => {
 const nav = () => screen.getByRole('navigation', { name: 'Main' })
 
 describe('routing', () => {
-  it.each(ROUTES.filter((r) => r.id !== 'dashboard'))('renders $path with its heading and title', (route) => {
+  // About and Attributions load lazily with their own text (About.test.tsx).
+  const PLAIN = ROUTES.filter((r) => !['dashboard', 'about', 'attributions'].includes(r.id))
+  it.each(PLAIN)('renders $path with its heading and title', (route) => {
     go(route.path)
     render(<App />)
     expect(screen.getByRole('heading', { level: 1, name: route.title })).toBeInTheDocument()

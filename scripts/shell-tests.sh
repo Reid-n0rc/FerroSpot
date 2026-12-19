@@ -692,9 +692,14 @@ sha1=0123456789abcdef0123456789abcdef01234567
 sha2=89abcdef0123456789ABCDEF0123456789abcdef
 
 refs() {
-	# git stub: `git submodule status` prints $GIT_STATUS.
-	stub git '[ "$1 $2" = "submodule status" ] || exit 9
-printf "%s" "$GIT_STATUS"'
+	# git stub: `git submodule status` prints $GIT_STATUS, `git rev-parse
+	# HEAD` $GIT_HEAD and `git rev-parse --abbrev-ref HEAD` $GIT_BRANCH.
+	stub git 'case "$*" in
+"submodule status") printf "%s" "$GIT_STATUS" ;;
+"rev-parse HEAD") printf "%s\\n" "${GIT_HEAD-0123456789abcdef0123456789abcdef01234567}" ;;
+"rev-parse --abbrev-ref HEAD") printf "%s\\n" "${GIT_BRANCH-main}" ;;
+*) exit 9 ;;
+esac'
 	echo "$root/scripts/upstream-refs.sh"
 }
 
@@ -715,11 +720,24 @@ expect "YSFCLIENTS ('-' prefix)" has "$out" "YSFCLIENTS_REF=$sha1"
 expect "P25_GW ('U' prefix)" has "$out" "P25_GW_REF=$sha2"
 expect "MMDVM_DISPLAY ('-' becomes '_')" has "$out" "MMDVM_DISPLAY_REF=$sha2"
 expect "five refs" count_is "$out" '_REF=' 5
+expect "FerroSpot's commit" has "$out" "FERROSPOT_COMMIT=0123456789abcdef0123456789abcdef01234567"
+expect "the branch outside CI" has "$out" "FERROSPOT_REFNAME=main"
+expect "the build time" grep -Eq '^FERROSPOT_BUILD_DATE=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$' "$out"
 first=$(head -n 1 "$out")
 delim=${first#build_args<<}
 expect "heredoc header" [ "$first" != "$delim" ]
 expect "random delimiter" [ "${#delim}" -gt 20 ]
 expect "closing delimiter" [ "$(tail -n 1 "$out")" = "$delim" ]
+
+begin "upstream-refs: FerroSpot's ref name and commit"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" GITHUB_REF_NAME=v0.2.0 "$s"
+expect "CI's ref name wins" has "$out" "FERROSPOT_REFNAME=v0.2.0"
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" GITHUB_REF_NAME='a b$(id)' "$s"
+expect "a strange ref name is unknown" has "$out" "FERROSPOT_REFNAME=unknown"
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" GIT_HEAD=deadbeef "$s"
+expect "exits 1 on a bad HEAD" status_is 1
+expect "says why" has "$out" "invalid HEAD commit 'deadbeef'"
 
 begin "upstream-refs: no submodules"
 s=$(refs)

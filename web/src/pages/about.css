@@ -1,0 +1,259 @@
+/* About and Attributions pages (#259). */
+
+.about {
+  max-width: 48rem;
+}
+
+/* The tagline lockup: 28rem wide where it fits (about 120 px high, its radio
+   well over the large mark's 64 px floor), with a duck head's clear space
+   (BRAND.md) below it. Width set, height auto: never stretched. */
+.about-lockup {
+  display: block;
+  margin: var(--space-4) 0 var(--space-5);
+}
+
+.about-lockup img {
+  display: block;
+  width: 28rem;
+  max-width: 100%;
+  height: auto;
+}
+
+.about-section {
+  margin-top: var(--space-6);
+}
+
+.about-section h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+}
+
+.about-section h3 {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--text-md);
+}
+
+.about-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.about-head h2 {
+  margin: 0;
+}
+
+.about-copied {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.about-facts {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.about-fact {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) 1fr;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.about-fact:first-child {
+  border-top: 0;
+}
+
+.about-fact dt {
+  color: var(--muted);
+}
+
+.about-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.about code,
+.about pre {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.about-url {
+  overflow-wrap: anywhere;
+}
+
+.about .detail code {
+  padding: 0 0.25em;
+  border-radius: 0.25rem;
+  background: var(--sunken);
+}
+
+.about .muted {
+  color: var(--muted);
+}
+
+.about-text {
+  margin-top: var(--space-3);
+}
+
+.about-text summary,
+.licence-text summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.about pre {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.about-check {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  font-weight: 500;
+}
+
+.about-check[data-tone='ok'] {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.about-check[data-tone='warn'] {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.about-check[data-tone='error'] {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.about-check a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.about-section > .button {
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.about-section .detail {
+  max-width: 40rem;
+}
+
+.about-error {
+  color: var(--error-fg);
+}
+
+.about-links,
+.credits,
+.package-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-links li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.about-links .detail {
+  display: block;
+}
+
+.outside-icon {
+  width: 0.85em;
+  height: 0.85em;
+  margin-left: 0.2em;
+  vertical-align: -0.05em;
+}
+
+.about-back {
+  margin: var(--space-2) 0 0;
+}
+
+.about-back a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.credit {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.credit p {
+  margin: var(--space-1) 0 0;
+}
+
+.credit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.credit-licence {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs, 0.75rem);
+}
+
+.package-list {
+  columns: 2 16rem;
+  column-gap: var(--space-5);
+}
+
+.package-list li {
+  break-inside: avoid;
+  padding: 0.15rem 0;
+  font-size: var(--text-sm);
+}
+
+.licence-text {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.licence-text pre {
+  max-height: 24rem;
+  overflow-y: auto;
+  font-size: 0.8rem;
+}
+
+/* The copy fallback's text (copyText): in the page, out of sight. */
+.copy-buffer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+@media (max-width: 599px) {
+  .about-fact {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

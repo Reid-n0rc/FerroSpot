@@ -78,6 +78,8 @@ pub struct State {
     pub stream_check: std::time::Duration,
     /// `[web.tls]` of the applied config, for the HTTPS manager (#100).
     pub https: watch::Sender<Option<ferrospot_config::model::Https>>,
+    /// Build facts and the update check for the About page (#259).
+    pub about: Arc<crate::about::Checker>,
 }
 
 impl State {
@@ -100,6 +102,7 @@ impl State {
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
+        let paths_config = paths.config.clone();
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -116,6 +119,10 @@ impl State {
             heartbeat: HEARTBEAT_INTERVAL,
             stream_check: crate::stream::CHECK_INTERVAL,
             https,
+            about: Arc::new(crate::about::Checker::new(
+                crate::about::Build::from_env(),
+                paths_config,
+            )),
         }
     }
 }
@@ -154,6 +161,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .route(crate::stream::PATH, get(crate::stream::handler))
         .route("/api/v1/config/status", get(config_status))
         .route("/api/v1/services", get(crate::supervise::get))
+        .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)

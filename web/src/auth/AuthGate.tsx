@@ -9,7 +9,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react'
-import { BrandIcon } from '../BrandMark.tsx'
+import BrandLockup from '../BrandLockup.tsx'
 import Icon from '../icons.tsx'
 import {
   checkSession,
@@ -92,16 +92,14 @@ function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   }, [title])
   return (
     <main className="auth-page" id="main">
-      <section className="auth-card" aria-labelledby="auth-title">
-        <div className="auth-brand">
-          <span className="brand-mark">
-            <BrandIcon size={22} />
-          </span>
-          <span>FerroSpot</span>
-        </div>
-        <h1 id="auth-title">{title}</h1>
-        {children}
-      </section>
+      <div className="auth-column">
+        {/* The large mark (#259): the tagline lockup, stacked on phones. */}
+        <BrandLockup stack className="auth-lockup" />
+        <section className="auth-card" aria-labelledby="auth-title">
+          <h1 id="auth-title">{title}</h1>
+          {children}
+        </section>
+      </div>
     </main>
   )
 }
