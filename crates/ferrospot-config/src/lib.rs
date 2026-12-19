@@ -219,6 +219,9 @@ mod tests {
             username: Some("hotspot".into()),
             password: Some(mqtt_pw.into()),
             topic_prefix: Some("ferrospot/N0CALL".into()),
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         config.dmr.networks[1].options = Some("TS2=31672;PASS=fixture-options-pass".into());
         let debug = format!("{config:?}");

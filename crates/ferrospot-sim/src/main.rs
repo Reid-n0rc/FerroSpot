@@ -208,7 +208,7 @@ async fn main() -> anyhow::Result<()> {
 
 async fn dispatch(cmd: Cmd) -> anyhow::Result<()> {
     match cmd {
-        Cmd::Modem(options) => tokio::task::spawn_blocking(|| modem::run(options)).await?,
+        Cmd::Modem(options) => tokio::task::spawn_blocking(move || modem::run(&options)).await?,
         Cmd::Run(args) => run(args).await, // coverage: ignore needs a live broker (see run())
         Cmd::Replay {
             broker,
@@ -321,6 +321,16 @@ mod tests {
             seconds,
             out: out.to_owned(),
         }
+    }
+
+    #[tokio::test]
+    async fn dispatch_runs_the_modem_and_reports_its_failure() {
+        // 192.0.2.1 (TEST-NET-1) isn't a local address, so the bind fails
+        // and the modem returns instead of serving forever.
+        let cli =
+            Cli::try_parse_from(["ferrospot-sim", "modem", "--udp", "192.0.2.1:3334"]).unwrap();
+        let error = dispatch(cli.cmd).await.unwrap_err();
+        assert!(format!("{error:#}").contains("binding UDP"), "{error:#}");
     }
 
     #[tokio::test]

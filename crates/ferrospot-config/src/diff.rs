@@ -339,6 +339,9 @@ mod tests {
             username: Some("hotspot".into()),
             password: Some("old-mqtt-secret".into()),
             topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         let mut new = old.clone();
         new.mqtt = crate::model::Mqtt::External {
@@ -347,6 +350,9 @@ mod tests {
             username: Some("hotspot".into()),
             password: Some(SECRET.into()),
             topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         new.dmr.networks[0].password = Some(SECRET.into());
         new.dmr.networks[1].password = None;
@@ -466,6 +472,9 @@ mod tests {
             username: Some("hotspot".into()),
             password: Some(SECRET.into()),
             topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         let c = diff(Some(&old), &new);
         assert_eq!(
@@ -475,6 +484,7 @@ mod tests {
                 "mqtt.host",
                 "mqtt.password",
                 "mqtt.port",
+                "mqtt.tls",
                 "mqtt.username"
             ]
         );
@@ -483,7 +493,7 @@ mod tests {
         assert!(c.changes[2].secret && c.changes[2].new.is_none());
         // And back: the external settings go away.
         let back = diff(Some(&new), &old);
-        assert_eq!(back.changes.len(), 5);
+        assert_eq!(back.changes.len(), 6);
         for c in &back.changes {
             let want = if c.path == "mqtt.mode" {
                 ChangeKind::Changed
