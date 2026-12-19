@@ -44,7 +44,8 @@ test(
     // Read-only: a sign-in offer, nobody to sign out, no Configuration row.
     await expect(page.getByTestId('sign-in')).toBeVisible()
     await expect(page.getByTestId('sign-out')).toHaveCount(0)
-    await expect(page.getByTestId('health')).toBeVisible()
+    // The System health card may be folded (decision 48): its rows are there.
+    await expect(page.getByTestId('health')).toBeAttached()
     await expect(page.getByTestId('config')).toHaveCount(0)
 
     // The API agrees: reads of the dashboard yes, the config and changes no.
