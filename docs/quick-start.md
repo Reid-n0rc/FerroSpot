@@ -162,7 +162,30 @@ echo 'net.ipv4.ip_unprivileged_port_start = 443' |
 
 Then set `port = 443` under `[web.tls]` (README, *HTTPS*).
 
-### 3.5 Reboot and check
+### 3.5 Optional: keep logs across reboots
+
+Raspberry Pi OS keeps the systemd journal, where FerroSpot's log ends up, in
+RAM, so a reboot loses it. Both test beds keep it on the SD card, capped at
+50 MB and 30 days (the logs hold callsigns and IP addresses; why these
+limits: [host prep](host-prep.md), step 12):
+
+```sh
+sudo mkdir -p /etc/systemd/journald.conf.d
+sudo tee /etc/systemd/journald.conf.d/50-ferrospot-persistent.conf <<'CONF'
+[Journal]
+Storage=persistent
+SystemMaxUse=50M
+SystemMaxFileSize=10M
+SystemKeepFree=1G
+MaxFileSec=1week
+MaxRetentionSec=30day
+RuntimeMaxUse=16M
+CONF
+```
+
+The reboot in the next step applies it.
+
+### 3.6 Reboot and check
 
 ```sh
 sudo reboot
@@ -449,7 +472,7 @@ clears, check internet and DNS:
 
 **The modem doesn't answer (TRX *Off air*).** Check, in this order:
 
-1. `ls -l /dev/ttyAMA0` exists and belongs to `dialout` (step 3.5). If it
+1. `ls -l /dev/ttyAMA0` exists and belongs to `dialout` (step 3.6). If it
    is missing, the `config.txt` lines of step 3.1 are missing or sit under a
    filter section such as `[cm4]` instead of `[all]`.
 2. `id ferrospot` includes `dialout`, and `GroupAdd=keep-groups` is still in

@@ -190,6 +190,31 @@ host.
     This lets every user on the host listen on those ports. The alternative
     needs no host change: keep the HTTPS port at 1024 or above, such as the
     default 8443.
+12. Optional, keep logs across reboots. FerroSpot writes no log files of its
+    own: everything goes to stdout, then through Podman's journald log
+    driver into the systemd journal. Raspberry Pi OS keeps the journal in
+    RAM by default, so a reboot loses it. To keep it on the SD card with
+    bounded size, as both test beds do, add a journald drop-in as an
+    administrator:
+    ```sh
+    sudo mkdir -p /etc/systemd/journald.conf.d
+    sudo tee /etc/systemd/journald.conf.d/50-ferrospot-persistent.conf <<'CONF'
+    [Journal]
+    Storage=persistent
+    SystemMaxUse=50M
+    SystemMaxFileSize=10M
+    SystemKeepFree=1G
+    MaxFileSec=1week
+    MaxRetentionSec=30day
+    RuntimeMaxUse=16M
+    CONF
+    sudo systemctl restart systemd-journald
+    ```
+    The size limits bound the SD card's space and wear. The age limit
+    matters too: the logs hold callsigns and IP addresses, so they are kept
+    for 30 days at most. On the Pi 5 test bed the journal grows by about
+    800 lines an hour, 24 to 29 MB a day, mostly SSH and `sudo` entries, so
+    50 MB lasts about the 30 days.
 
 ## Raspberry Pi Zero 2 W with a GPIO MMDVM hat
 
@@ -213,7 +238,7 @@ host.
    `console=serial0,...` (on the test bed it has only `console=tty1`).
 3. Reboot, then check `ls -l /dev/serial0` points to `ttyAMA0` and that
    `/dev/ttyAMA0` belongs to group `dialout`.
-4. Then follow steps 4 to 11 of the Pi 3/4 section above.
+4. Then follow steps 4 to 12 of the Pi 3/4 section above.
 
 Measured on the test bed: 415 MiB of RAM usable, the image pull takes about
 40 s, the FerroSpot stack uses about 21 MiB PSS and 2.6 % of one core, and the
@@ -234,7 +259,7 @@ modem is open about 37 s after the kernel starts (see
    hat's `ttyAMA0`, so `console=serial0,...` in `cmdline.txt` doesn't get in
    the way.
 3. Reboot, then check `/dev/ttyAMA0` exists and belongs to group `dialout`.
-4. Then follow steps 4 to 11 of the Pi 3/4 section above.
+4. Then follow steps 4 to 12 of the Pi 3/4 section above.
 
 ## M17 Project SX1255 shield
 
