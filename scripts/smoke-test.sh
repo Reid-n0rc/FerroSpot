@@ -125,6 +125,11 @@ for bin in MMDVM-Host DMRGateway YSFGateway MMDVM-Display ferrospot ferrospot-si
 done
 echo "ok: binaries present"
 
+# YSFGateway's FCS room list (#142), where the rendered INI points.
+"$engine" exec "$name" sh -c 'grep -q "^FCS[0-9]\{5\};" /usr/local/share/ysfgateway/FCSRooms.txt' ||
+	fail "missing FCS rooms file /usr/local/share/ysfgateway/FCSRooms.txt"
+echo "ok: FCS rooms file present"
+
 ENGINE=$engine sh "$(dirname "$0")/mqtt-acl-test.sh" "$name" "${MQTT_PORT:-18830}" ||
 	fail "MQTT ACL checks"
 
