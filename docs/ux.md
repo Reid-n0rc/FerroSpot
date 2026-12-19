@@ -184,7 +184,13 @@ only for now; once anonymous viewing (#228) lands it may be shown to anyone,
 without the update settings.
 
 1. **The tagline lockup**, 28rem wide (the full column on a phone),
-   theme-aware like the sign-in page's.
+   theme-aware like the sign-in page's, centred on the page's column (#271):
+   the lockup and the page share one 48rem column, itself centred in the
+   main area, so on wide screens the lockup sits on the text's centre line
+   rather than at the main area's left edge. The UX suite checks this at
+   1280–2560 px, tablet and phone, both themes, the sidebar expanded and
+   collapsed, together with no sideways scrolling and no status-bar pill cut
+   off at the right.
 2. **Version**: FerroSpot's version, commit (a link to it on GitHub) and
    branch or tag, build time, image (`ghcr.io/gx1400/ferrospot:<tag>`), the
    image's architecture, the commit of each pinned upstream (MMDVM-Host,

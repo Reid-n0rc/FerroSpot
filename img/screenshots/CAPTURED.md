@@ -11,6 +11,13 @@ the demo answers "up to date"), `about-mobile`, `about-dark-mobile` and
 `attributions-desktop`. Phones are 360×640 here, the smallest the sign-in page
 must fit. The demo build has no Rust crate list (the image build makes it).
 
+Refreshed for #271 (About lockup centred on the page's column) on 2026-12-19
+from `npm run build:demo` with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image), as for #259: `about-desktop`,
+`about-dark-desktop`, `about-mobile`, `about-dark-mobile`, and the new
+`about-dark-wide` (1920×1080, dark, sidebar expanded) showing the lockup on the
+column's centre line at a wide desktop.
+
 Refreshed for #260 (collapsible cards: a chevron on every card, folded cards
 with summary pills, the packed desktop grid) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
