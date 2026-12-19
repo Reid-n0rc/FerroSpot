@@ -2,7 +2,8 @@
 # Check the embedded broker's default ACL on a running container (host
 # networking): anonymous clients can read every service topic but not $SYS/#,
 # and can't publish; the internal service account can publish; the display's
-# account (fsp-display) can publish only its own status and info requests.
+# account (fsp-display) can publish only its own status, info requests and
+# the Nextion pass-through (mmdvm-host/display-in).
 # Usage: scripts/mqtt-acl-test.sh <container-name> <mqtt-port>
 # Env: ENGINE=docker|podman
 set -eu
@@ -92,16 +93,17 @@ got=$(run_client mosquitto_sub -V 5 \
 [ -z "$got" ] || fail "anonymous read on \$SYS/# was not refused (got: $got)"
 echo "ok: anonymous read on \$SYS/# refused"
 
-# The display's account: its own status and info requests only (decision 28).
+# The display's account: its own status, info requests (decision 28) and the
+# Nextion pass-through to the modem (decision 43) only.
 display_secret=$("$engine" exec "$name" cat /data/secrets/mqtt-display.pass)
-for topic in mmdvm-display/json mmdvm-info/command; do
+for topic in mmdvm-display/json mmdvm-info/command mmdvm-host/display-in; do
 	out=$(pub_as fsp-display "$display_secret" "$topic" -m probe 2>&1) ||
 		fail "display account could not publish to ${topic}: $out"
 	! echo "$out" | grep -qi 'not authori' ||
 		fail "display account publish to ${topic} was refused: $out"
 	echo "ok: display account can publish to ${topic}"
 done
-for topic in mmdvm-host/command mmdvm-host/display-in dmr-gateway/dynamic mmdvm-host/json; do
+for topic in mmdvm-host/command mmdvm-host/qso-info dmr-gateway/dynamic mmdvm-host/json; do
 	out=$(pub_as fsp-display "$display_secret" "$topic" -m probe 2>&1 || true)
 	echo "$out" | grep -qi 'not authori' ||
 		fail "display account publish to ${topic} was not refused: $out"

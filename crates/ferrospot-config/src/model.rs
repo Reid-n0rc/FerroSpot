@@ -65,6 +65,76 @@ pub enum Display {
         #[serde(default = "default_true")]
         logo_screensaver: bool,
     },
+    /// A Nextion touch screen (decision 43), for example one flashed with the
+    /// WPSD screens in `assets/nextion/wpsd/`.
+    Nextion {
+        /// `modem` (the default): the screen is on the modem's Nextion
+        /// header (MMDVM_HS hats), and the data goes through MMDVM-Host to
+        /// the modem. Otherwise the screen's serial device, e.g.
+        /// `/dev/ttyUSB0`, which must be passed to the container.
+        #[serde(default = "default_nextion_port")]
+        port: String,
+        /// Baud rate of a screen on its own serial device (ignored with
+        /// `modem`): 9600 (the default) up to 921600, as set in the screen.
+        #[serde(default = "default_nextion_speed")]
+        speed: u32,
+        /// Which fields are sent: 0 = G4KLX, 2 = ON7LDS, 3 = ON7LDS DIY (the
+        /// default; the WPSD screens' IP address, CPU temperature and
+        /// frequencies need it).
+        #[serde(default = "default_nextion_layout")]
+        screen_layout: u8,
+        /// Backlight during a call, 0 to 100 (%); 50 by default.
+        #[serde(default = "default_nextion_brightness")]
+        brightness: u8,
+        /// Backlight while idle, 0 to 100 (%); 20 by default.
+        #[serde(default = "default_nextion_idle_brightness")]
+        idle_brightness: u8,
+        /// Show the date and time while idle (on by default).
+        #[serde(default = "default_true")]
+        clock: bool,
+        /// Show the clock in UTC instead of the container's local time.
+        #[serde(default)]
+        utc: bool,
+        /// Show the CPU temperature in °F instead of °C.
+        #[serde(default)]
+        fahrenheit: bool,
+        /// Seconds idle before the screen sleeps; 0 (the default) never. A
+        /// call or a touch wakes it. Screen layout 3 only.
+        #[serde(default)]
+        sleep_when_idle: u32,
+    },
+}
+
+/// Screen layouts MMDVM-Display's Nextion driver has, as its `[Nextion]
+/// ScreenLayout` numbers them.
+pub const NEXTION_LAYOUTS: [u8; 3] = [0, 2, 3];
+
+/// Baud rates a Nextion screen can be set to.
+pub const NEXTION_SPEEDS: [u32; 12] = [
+    2400, 4800, 9600, 19200, 38400, 57600, 115_200, 230_400, 250_000, 256_000, 512_000, 921_600,
+];
+
+/// `[display] port` value for a screen on the modem's Nextion header.
+pub const NEXTION_PORT_MODEM: &str = "modem";
+
+fn default_nextion_port() -> String {
+    NEXTION_PORT_MODEM.into()
+}
+
+const fn default_nextion_speed() -> u32 {
+    9600
+}
+
+const fn default_nextion_layout() -> u8 {
+    3
+}
+
+const fn default_nextion_brightness() -> u8 {
+    50
+}
+
+const fn default_nextion_idle_brightness() -> u8 {
+    20
 }
 
 const fn default_oled_type() -> u8 {

@@ -387,6 +387,31 @@ run env -u FSP_RENDERED_DIR FSP_I2C_DEVICE="$sb/i2c" "$s"
 expect "exits 0" status_is 0
 expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
 
+begin "mmdvm-display run script: a Nextion on the modem's header starts"
+s=$(display_run)
+printf '[General]\nDisplay=Nextion\n\n[MQTT]\nPort=1883\n\n[Nextion]\nPort=modem\nSpeed=9600\n' >"$sb/run/rendered/MMDVM-Display.ini"
+run env -u FSP_RENDERED_DIR -u FSP_I2C_DEVICE "$s"
+expect "exits 0" status_is 0
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
+expect "does not sleep" lacks "$out" "sleep-stub"
+
+begin "mmdvm-display run script: a Nextion without its serial device idles"
+s=$(display_run)
+printf '[General]\nDisplay=Nextion\n\n[MQTT]\nPort=1883\n\n[Nextion]\nPort=%s\n' "$sb/no-such-tty" >"$sb/run/rendered/MMDVM-Display.ini"
+run env -u FSP_RENDERED_DIR -u FSP_I2C_DEVICE "$s"
+expect "exits 0" status_is 0
+expect "says why" has "$out" "cannot use $sb/no-such-tty, so the Nextion stays dark"
+expect "sleeps instead of crash-looping" has "$out" "sleep-stub infinity"
+expect "does not start it" lacks "$out" "rwc-stub"
+
+begin "mmdvm-display run script: a Nextion with its serial device starts"
+s=$(display_run)
+: >"$sb/tty"
+printf '[General]\nDisplay=Nextion\n\n[MQTT]\nPort=1883\n\n[Nextion]\nPort=%s\n' "$sb/tty" >"$sb/run/rendered/MMDVM-Display.ini"
+run env -u FSP_RENDERED_DIR -u FSP_I2C_DEVICE "$s"
+expect "exits 0" status_is 0
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
+
 # --- wait-for-dns -------------------------------------------------------
 
 # dns <failures>: stubs for a resolver that fails <failures> lookups, then
@@ -542,7 +567,10 @@ expect "asks for info" has "$a" "topic write mmdvm-info/command"
 display_acl=$(sed -n '/^user fsp-display$/,/^user /p' "$a" | grep '^topic')
 expect "never readwrite" [ "$(printf '%s\n' "$display_acl" | grep -c readwrite)" -eq 0 ]
 expect "no wildcards" [ "$(printf '%s\n' "$display_acl" | grep -c -e '#' -e '+')" -eq 0 ]
-expect "one command topic, info's" [ "$(printf '%s\n' "$display_acl" | grep -c -e '/command$' -e 'display-in')" -eq 1 ]
+expect "one command topic, info's" [ "$(printf '%s\n' "$display_acl" | grep -c -e '/command$')" -eq 1 ]
+expect "writes the Nextion pass-through" has "$a" "topic write mmdvm-host/display-in"
+expect "reads the screen's replies" has "$a" "topic read mmdvm-host/display-out"
+expect "control topics: info's and the pass-through only" [ "$(printf '%s\n' "$display_acl" | grep -c -e '^topic write mmdvm-host/' -e '^topic write dmr-gateway/' -e '^topic write ysf-gateway/')" -eq 1 ]
 
 begin "mosquitto: reuses an existing secret"
 s=$(mosq)

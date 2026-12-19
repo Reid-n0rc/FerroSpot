@@ -128,11 +128,14 @@ fi
 cat >>"$run/acl" <<EOF
 
 # Appended by FerroSpot. The display (MMDVM-Display) reads MMDVM-Host's
-# events and the info replies, and publishes only its own log/status and its
-# requests for info.
+# events and the info replies, and publishes only its own log/status, its
+# requests for info and, for a Nextion on the modem's header, the screen's
+# bytes, which MMDVM-Host passes to the modem's serial pass-through
+# (decision 43); the screen's replies come back on display-out.
 user ${display_user}
 topic read mmdvm-host/json
 topic read mmdvm-host/display-out
+topic write mmdvm-host/display-in
 topic read mmdvm-info/json
 topic read mmdvm-display/nextion-in
 topic write mmdvm-display/log
