@@ -1,6 +1,6 @@
 // Per-browser status bar pill preferences (#186).
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   foldedCount,
   loadHidden,
@@ -96,5 +96,21 @@ describe('useHiddenPills', () => {
     expect(result.current.size).toBe(0)
     expect(window.localStorage.getItem(STATUS_BAR_KEY)).toBeNull()
     unmount()
+  })
+
+  it('still applies choices when the browser refuses storage', () => {
+    const denied = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    try {
+      const { result } = renderHook(() => useHiddenPills())
+      expect(result.current.size).toBe(0)
+      act(() => setPillShown('host', false))
+      expect(result.current.has('host')).toBe(true)
+      act(() => resetPills())
+      expect(result.current.size).toBe(0)
+    } finally {
+      denied.mockRestore()
+    }
   })
 })
