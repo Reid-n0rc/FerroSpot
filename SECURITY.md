@@ -7,7 +7,7 @@ code** to the container log; the first visitor needs it to create the admin
 account. The API never returns stored secrets.
 
 - `FSP_LISTEN` binds to `127.0.0.1` by default. Once an admin account exists,
-  any address works (decision 40). Before that, an address other than loopback
+  any address works (decision 41). Before that, an address other than loopback
   needs `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1`, because the first-run setup page
   is then open to the network (it still needs the setup code). Without it the
   server refuses to start and stays down until the container restarts with a

@@ -63,7 +63,7 @@ struct Args {
 
     /// Listen beyond loopback before an admin account exists, for first-run
     /// setup over the network (with the setup code from the log). Login is
-    /// always required; once an admin exists this isn't needed (decision 40).
+    /// always required; once an admin exists this isn't needed (decision 41).
     // The default bool parser rejects `1`, the documented value.
     #[arg(
         long,
@@ -92,7 +92,7 @@ struct Args {
 /// the log.
 const EX_CONFIG: i32 = 78;
 
-/// Which address the server may listen on (#81, decision 40). Every API route
+/// Which address the server may listen on (#81, decision 41). Every API route
 /// except the health check needs a login, so once an admin account exists any
 /// address is fine. Before that, beyond loopback the first visitor gets the
 /// first-run setup page: that needs the explicit opt-in, as before #10.

@@ -79,7 +79,7 @@ chmod 777 "$tmp/journey"
 # start <name> <config dir> <mode> [extra run options...]
 # The runner reaches each instance over the private network, so FerroSpot
 # listens beyond loopback; before its admin account exists that needs the
-# override (#81, decision 40). The suite creates the accounts (#10).
+# override (#81, decision 41). The suite creates the accounts (#10).
 # Nothing is published on the host, and the network is torn down afterwards.
 start() {
 	n="fsp-ux-$1-$id"

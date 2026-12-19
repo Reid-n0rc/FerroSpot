@@ -35,7 +35,7 @@ This answers the two questions on #10. Browsers use sessions and machines use AP
 
 ## v0.1 implementation (#10)
 
-Decisions 37 and 40. The code is `crates/ferrospot/src/auth.rs` and `auth/`;
+Decisions 37 and 41. The code is `crates/ferrospot/src/auth.rs` and `auth/`;
 the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
 
 - **What needs a login.** Every `/api` route except `GET /api/v1/health` and
@@ -45,7 +45,7 @@ the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
   without a session: they hold no data, and the app needs them to show the
   sign-in page. The live stream ends when its session does (checked at every
   event, so within one heartbeat of a sign-out or expiry).
-- **Listening (decision 40, #81).** Once an admin account exists, any
+- **Listening (decision 41, #81).** Once an admin account exists, any
   `FSP_LISTEN` address works without `FSP_ALLOW_UNAUTHENTICATED_NETWORK`; the
   server then logs that the override can go. Before that, an address other
   than loopback still needs the override, because the first-run setup page is

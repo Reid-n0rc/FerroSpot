@@ -68,7 +68,7 @@ services:
       FSP_LISTEN: 127.0.0.1:8080
       # For the LAN, e.g. 0.0.0.0:8080. Before the admin account exists, a
       # non-loopback address also needs this, because the setup page is then
-      # open to the network; once the admin exists it can go (decision 40).
+      # open to the network; once the admin exists it can go (decision 41).
       # Without TLS (#100) passwords travel unencrypted: on anything but a
       # trusted LAN, use a reverse proxy that terminates TLS.
       # FSP_ALLOW_UNAUTHENTICATED_NETWORK: "1"

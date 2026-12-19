@@ -53,7 +53,7 @@ Environment=S6_READ_ONLY_ROOT=1
 # setup code to the log (`podman logs ferrospot`) for creating the admin.
 Environment=FSP_LISTEN=127.0.0.1:8080
 # LAN access. Before the admin exists, a non-loopback address also needs
-# FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 (decision 40; remove it afterwards).
+# FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 (decision 41; remove it afterwards).
 # FSP_ALLOWED_HOSTS (the hotspot's address and/or name, comma-separated) is
 # needed even for direct access by IP address: requests with any other Host
 # header get 403 "unexpected Host header".

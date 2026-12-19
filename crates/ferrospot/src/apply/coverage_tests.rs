@@ -243,3 +243,28 @@ fn the_host_file_is_parsed_once_per_version() {
     std::fs::create_dir_all(blocked.paths.hostfiles_dir.join("YSFHosts.json")).unwrap();
     assert!(ysf_hosts(&blocked.paths.hostfiles_dir).is_none());
 }
+
+/// A config with the band check overridden applies, and the override shows
+/// as a warning (#172).
+#[test]
+fn band_check_override_applies_with_a_warning() {
+    let t = TempLayout::new("bandoverride");
+    let text = EXAMPLE
+        .replacen(
+            "region = \"itu2\"",
+            "region = \"itu2\"\nband_check = \"override\"",
+            1,
+        )
+        .replace("438800000", "460000000");
+    assert_ne!(text, EXAMPLE);
+    apply(&text, &t.paths, &Recorder::default()).unwrap();
+    let config = ferrospot_config::load_toml(&text).unwrap();
+    let w = warnings(&config, hosts::StartupCheck::default());
+    assert!(w.iter().any(|w| w.path == "rf.band_check"), "{w:?}");
+    // Enforced, the same frequencies are refused.
+    let enforced = text.replacen("band_check = \"override\"", "", 1);
+    assert!(matches!(
+        apply(&enforced, &t.paths, &Recorder::default()),
+        Err(ApplyError::Invalid(_))
+    ));
+}

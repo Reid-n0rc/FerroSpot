@@ -170,7 +170,7 @@ fn with_admin(cmd: &Command) {
 
 #[test]
 fn once_an_admin_exists_no_override_is_needed() {
-    // #81 after #10: login protects every address (decision 40).
+    // #81 after #10: login protects every address (decision 41).
     let (cmd, _) = server("admin", NETWORK);
     with_admin(&cmd);
     let (started, _, output) = run(cmd);
