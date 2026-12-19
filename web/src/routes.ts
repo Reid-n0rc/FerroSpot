@@ -45,6 +45,7 @@ export const SETTINGS_PAGES: readonly { page: string; title: string; summary: st
   { page: 'networks', title: 'Networks', summary: 'DMR network and YSF reflector logins.' },
   { page: 'mqtt', title: 'MQTT', summary: 'The broker the services report to.' },
   { page: 'hostfiles', title: 'Host files', summary: 'Reflector and ID lists: sources, updates.' },
+  { page: 'screen', title: 'Screen', summary: 'The OLED or Nextion screen on the hotspot.' },
   { page: 'profiles', title: 'Profiles', summary: 'Saved configurations you can switch between.' },
   { page: 'advanced', title: 'Advanced', summary: 'The raw configuration as TOML.' },
 ]
@@ -87,7 +88,7 @@ export const ROUTES: readonly Route[] = [
     title: 'Settings',
     section: 'settings',
     summary:
-      'Station, radio, modes, networks, MQTT, host files, profiles and the raw TOML, checked as ' +
+      'Station, radio, modes, networks, MQTT, host files, the screen, profiles and the raw TOML, checked as ' +
       'you type, with a preview of what changes before you apply.',
     prototype: true,
   },
