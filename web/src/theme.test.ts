@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import initScript from '../public/theme-init.js?raw'
 import {
   applyTheme,
+  isDark,
   loadThemePref,
   nextThemePref,
   parseThemePref,
@@ -30,6 +31,15 @@ function fakeStorage(initial: Record<string, string> = {}, broken = false) {
 
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme')
+})
+
+describe('dark artwork (#259)', () => {
+  it('follows the pick, or the system when there is none', () => {
+    expect(isDark('dark', false)).toBe(true)
+    expect(isDark('light', true)).toBe(false)
+    expect(isDark('system', true)).toBe(true)
+    expect(isDark('system', false)).toBe(false)
+  })
 })
 
 describe('theme preference', () => {

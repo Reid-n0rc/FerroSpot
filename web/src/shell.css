@@ -185,7 +185,8 @@ main[data-kiosk] {
   color: var(--fg);
 }
 
-.site-nav a[aria-current='page'] {
+.site-nav a[aria-current='page'],
+.nav-button[aria-current='page'] {
   color: var(--accent);
 }
 
@@ -707,6 +708,8 @@ main[data-kiosk] {
 
 .sheet-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-top: var(--space-4);
 }
 

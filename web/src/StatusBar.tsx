@@ -5,7 +5,7 @@ import Icon from './icons.tsx'
 import LivePill from './LivePill.tsx'
 import Sheet from './Sheet.tsx'
 import { useNow } from './ticker.ts'
-import { ThemeToggle } from './Sidebar.tsx'
+import { AboutLink, ThemeToggle } from './Sidebar.tsx'
 import { activityStatus, useServiceActivity } from './serviceActivity.ts'
 import type { Status } from './status.ts'
 import { statusBarModel, type NowSlot } from './statusBar.ts'
@@ -145,6 +145,7 @@ export default function StatusBar({ callsign, onSearch }: { callsign?: string; o
           <div className="sheet-actions">
             <ThemeToggle />
             <DisplaySettingsButton before={close} />
+            <AboutLink onClick={close} />
           </div>
         </Sheet>
       )}
