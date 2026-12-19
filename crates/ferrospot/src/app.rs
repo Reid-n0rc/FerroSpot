@@ -71,6 +71,8 @@ pub struct State {
     /// Interval of the status stream's `heartbeat` events
     /// ([`HEARTBEAT_INTERVAL`]; shorter in tests).
     pub heartbeat: std::time::Duration,
+    /// `[web.https]` of the applied config, for the HTTPS manager (#100).
+    pub https: watch::Sender<Option<ferrospot_config::model::Https>>,
 }
 
 impl State {
@@ -89,6 +91,7 @@ impl State {
         auth: Arc<Auth>,
     ) -> Self {
         let broker = watch::Sender::new(apply::broker_target(&paths));
+        let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
         Self {
@@ -104,11 +107,20 @@ impl State {
             sse_permits: Arc::new(Semaphore::new(MAX_SSE_SUBSCRIBERS)),
             auth,
             heartbeat: HEARTBEAT_INTERVAL,
+            https,
         }
     }
 }
 
+/// [`router_with`] without extra routes (tests; `main` adds the HTTPS API).
+#[cfg(test)]
 pub fn router(state: State) -> Router {
+    router_with(state, Router::new())
+}
+
+/// The app router plus `extra` routes (the HTTPS status, #100), all behind
+/// the same sign-in, origin guard and security headers.
+pub fn router_with(state: State, extra: Router) -> Router {
     let state = Arc::new(state);
     let config_write_routes = Router::new()
         .route("/api/v1/config", get(config_get).put(config_put))
@@ -127,13 +139,14 @@ pub fn router(state: State) -> Router {
         .route("/api/v1/config/status", get(config_status))
         .route("/api/v1/services", get(crate::supervise::get))
         .fallback(static_asset)
+        .with_state(Arc::clone(&state))
+        .merge(extra)
         .layer(middleware::from_fn_with_state(
-            Arc::clone(&state),
+            state,
             crate::auth::http::require_login,
         ))
         .layer(middleware::from_fn(api_origin_guard))
         .layer(middleware::from_fn(security_headers))
-        .with_state(state)
 }
 
 #[derive(Clone, Copy)]
@@ -416,6 +429,12 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
                 changed
             });
             state.feed.set_config(station.as_ref());
+            state.https.send_if_modified(|h| {
+                let new = crate::tls::settings_on_disk(&state.paths.config);
+                let changed = *h != new;
+                *h = new;
+                changed
+            });
             for e in &report.restart_errors {
                 tracing::warn!(error = %e, "restart failed");
             }

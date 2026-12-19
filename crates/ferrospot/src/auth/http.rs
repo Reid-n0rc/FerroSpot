@@ -106,9 +106,11 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
             .map(|c| c.0.ip());
+        // FerroSpot's own TLS (decision 24), or a TLS-terminating proxy.
+        let via_tls = parts.extensions.get::<crate::host::ViaTls>().is_some();
         std::future::ready(Ok(Self {
             addr,
-            https: is_https(&parts.headers),
+            https: via_tls || is_https(&parts.headers),
         }))
     }
 }

@@ -16,6 +16,7 @@ mod feed;
 mod host;
 mod info;
 mod supervise;
+mod tls;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]
@@ -220,15 +221,26 @@ async fn main() -> anyhow::Result<()> {
         state.broker.subscribe(),
         info::Sources::new(state.paths.rendered_dir.clone()),
     ));
-    let router = app::router(state).layer(axum::middleware::from_fn_with_state(allow, host::check));
+    // coverage: ignore-start process wiring, run by scripts/smoke-test.sh (docs/methodology.md)
+    // Optional HTTPS listener (#100, decision 24); all of its logic is in
+    // tls/. It binds FSP_LISTEN's IP, so check_listen above covers it.
+    let https_settings = state.https.subscribe();
+    let https = tls::Https::new(tls::Options::new(listen), Arc::clone(&allow));
+    let router = app::router_with(state, https.router())
+        .layer(axum::middleware::from_fn_with_state(allow, host::check));
+    let router = https.start(https_settings, router);
+
     // The peer address feeds the login rate limits.
-    axum::serve(
+    let served = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(signals.wait(shutdown_tx))
     .await
-    .context("server error")
+    .context("server error");
+    https.shutdown().await;
+    served
+    // coverage: ignore-end
 }
 
 /// `--render-only`: clean up after older versions, then render. Nothing has

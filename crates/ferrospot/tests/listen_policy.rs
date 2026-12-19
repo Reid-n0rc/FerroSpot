@@ -194,3 +194,54 @@ fn without_an_admin_the_server_prints_a_setup_code() {
     assert!(started, "{output}");
     assert!(output.contains("valid 30 minutes"), "{output}");
 }
+
+/// A free port on loopback, for the HTTPS listener.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+fn listens(port: u16) -> bool {
+    std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+}
+
+/// HTTPS switched on through the environment (decision 24 point 1).
+fn with_https(cmd: &mut Command, port: u16) {
+    cmd.env("FSP_HTTPS_MODE", "files")
+        .env("FSP_HTTPS_PORT", port.to_string())
+        .env("FSP_HTTPS_CERT_FILE", "cert.pem")
+        .env("FSP_HTTPS_KEY_FILE", "key.pem");
+}
+
+/// HTTPS listens on `FSP_LISTEN`'s address, so the same check refuses it:
+/// same exit code, same message, and the HTTPS port never opens.
+#[test]
+fn https_gets_the_same_refusal_as_http() {
+    let port = free_port();
+    let (mut cmd, rendered) = server("https-refused", NETWORK);
+    with_https(&mut cmd, port);
+    let (started, code, output) = run(cmd);
+    assert!(!started, "{output}");
+    assert_eq!(code, Some(REFUSED), "{output}");
+    assert_eq!(output.matches("refusing to listen").count(), 1, "{output}");
+    assert!(!output.contains("HTTPS listening"), "{output}");
+    assert!(!listens(port), "HTTPS port opened");
+    assert!(!rendered.exists());
+}
+
+/// Files mode without a usable certificate doesn't make one up: it says
+/// why in the log and leaves the HTTPS port closed, while HTTP serves.
+#[test]
+fn https_without_a_certificate_stays_closed_and_says_why() {
+    let port = free_port();
+    let (mut cmd, _) = server("https-nocert", "127.0.0.1:0");
+    with_https(&mut cmd, port);
+    let (started, _, output) = run_until(cmd, "HTTPS certificate problem");
+    assert!(started, "{output}");
+    assert!(output.contains("can't use this certificate file"), "{output}");
+    assert!(!output.contains("HTTPS listening"), "{output}");
+    assert!(!listens(port), "HTTPS port opened without a certificate");
+}
