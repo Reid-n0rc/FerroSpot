@@ -202,6 +202,11 @@ impl Snapshot {
                         changed = true;
                     }
                 }
+                "status" if service == "dmr-gateway" => {
+                    if self.dmr_status(body, &ts) {
+                        changed = true;
+                    }
+                }
                 // YSFGateway's link actions (schema.json): linking, relinking,
                 // unlinked, failed. There is no separate "linked" event.
                 "link" if service == "ysf-gateway" => {

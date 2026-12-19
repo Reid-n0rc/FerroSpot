@@ -78,6 +78,21 @@ describe('status bar model', () => {
     expect(m.health.tone).toBe('ok')
   })
 
+  it('shows the DMR network login state (#193)', () => {
+    const link = (state: string, reason?: string) => ({
+      dmr_networks: { BM: { action: state === 'logged_in' ? 'linking' : state, state, since: 't', ...(reason && { reason }) } },
+    })
+    const dmr = (over: Partial<Snapshot>) => statusBarModel(open(snap(over)), NOW).links[0]!.status
+    expect(dmr(link('logged_in'))).toEqual({ tone: 'ok', text: 'BM' })
+    const failed = statusBarModel(open(snap(link('failed', 'auth'))), NOW)
+    expect(failed.links[0]!.status).toMatchObject({ tone: 'error', text: 'Login failed' })
+    expect(failed.links[0]!.status.detail).toMatch(/refused the password/)
+    expect(failed.health).toEqual({ tone: 'error', text: '1 problem' })
+    expect(dmr(link('unlinked', 'stopped'))).toMatchObject({ tone: 'warn', text: 'Not logged in' })
+    // A server from before #193 sends only upstream's action.
+    expect(dmr({ dmr_networks: { BM: { action: 'linking', since: 't' } } })).toEqual({ tone: 'ok', text: 'BM' })
+  })
+
   it('waits before the first snapshot', () => {
     expect(linkPills({ stream: 'connecting' }).map((l) => l.status.text)).toEqual(['Waiting', 'Waiting'])
     expect(statusBarModel({ stream: 'connecting' }, NOW).health.text).toBe('Checking')

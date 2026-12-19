@@ -13,6 +13,10 @@ export const PERIOD_S = 180
 export const YSF_REFLECTOR = 'DEMO-REFLECTOR'
 const YSF_UNLINKED = { from: 118, to: 132 }
 
+/** The DMR network the demo is logged in to (the server's `dmr_networks`,
+ * #193), logged in since the page's day began. */
+export const DMR_NETWORK = 'BM'
+
 /** The simulated modem dropout: MMDVM-Host loses its modem, then recovers. */
 export const MODEM_DROPOUT = { from: 150, to: 166 }
 
@@ -112,6 +116,14 @@ export function snapshotAt(nowMs: number): Snapshot {
     modem_open: !dropout,
     ...(dropout && { modem_problem: 'No reply from the modem (simulated fault)' }),
     ...(!inWindow(phase, YSF_UNLINKED) && { ysf_link: YSF_REFLECTOR }),
+    dmr_networks: {
+      [DMR_NETWORK]: {
+        action: 'linking',
+        state: 'logged_in',
+        reason: 'network',
+        since: iso(Math.floor(nowMs / 86_400_000) * 86_400_000),
+      },
+    },
     services,
     last_heard,
   }

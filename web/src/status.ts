@@ -2,7 +2,7 @@
 // status never relies on colour alone.
 import type { ConfigStatus, Health } from './api.ts'
 import { describeConfigErrors } from './configErrors.ts'
-import type { FeedOf } from './feed.ts'
+import type { FeedOf, NetworkLink } from './feed.ts'
 
 export type Load<T> =
   | { state: 'loading' }
@@ -123,6 +123,57 @@ export function modeStatus(feed: FeedOf<'mode'>): Status {
     default:
       return { tone: 'ok', text: mode }
   }
+}
+
+/** A DMR network's login state; upstream's `linking` is the logged-in state. */
+export function networkState(link: NetworkLink): string {
+  return link.state ?? (link.action === 'linking' ? 'logged_in' : link.action)
+}
+
+/** Why a DMR network isn't logged in, from the `link` reason, with a next step. */
+const NETWORK_REASONS: Record<string, string> = {
+  auth: 'The network refused the password. Check the password in Settings → Networks.',
+  login: 'The network refused the login. Check the DMR ID and the network in Settings → Networks.',
+  config: 'The network refused the hotspot’s settings. Check the network’s options in Settings → Networks.',
+  session: 'The network dropped the session. Wait: the hotspot logs in again by itself.',
+  closed: 'The network closed the connection. Wait: the hotspot logs in again by itself.',
+  timeout: 'No answer from the network. Check the internet connection; the hotspot keeps trying.',
+  socket: 'Could not reach the network. Check the internet connection; the hotspot keeps trying.',
+  lookup: 'Could not find the network’s address. Check the server name in Settings → Networks.',
+  stopped: 'The DMR gateway stopped. Wait for it to start again, or check System → Services.',
+  starting: 'The DMR gateway is starting. Wait a few seconds for it to log in.',
+}
+
+const SEE_NETWORKS = 'Check the network in Settings → Networks.'
+
+/** DMR network login (#193), for the Networks card and the status bar.
+ * `short`: the status bar's pill text (the network name when logged in). */
+export function dmrNetworkStatus(
+  feed: FeedOf<'dmr_networks' | 'services'>,
+  short = false,
+): Status {
+  const s = feed.snapshot
+  if (!s) return { tone: 'pending', text: 'Waiting' }
+  const nets = Object.entries(s.dmr_networks ?? {})
+  if (nets.length === 0) {
+    return s.services?.['dmr-gateway']
+      ? short
+        ? { tone: 'ok', text: 'Gateway up' }
+        : { tone: 'ok', text: 'Gateway reporting', detail: 'Login state not reported yet' }
+      : { tone: 'pending', text: 'No report' }
+  }
+  const down = nets.filter(([, l]) => networkState(l) !== 'logged_in')
+  const names = (list: typeof nets) => list.map(([n]) => n).join(', ')
+  if (down.length === 0) {
+    return short ? { tone: 'ok', text: names(nets) } : { tone: 'ok', text: 'Logged in', detail: names(nets) }
+  }
+  const [name, link] = down[0]!
+  const reason = (link.reason && NETWORK_REASONS[link.reason]) || SEE_NETWORKS
+  const others = down.length > 1 ? ` (+${down.length - 1} more)` : ''
+  const detail = `${name}${others}: ${reason}`
+  return networkState(link) === 'failed'
+    ? { tone: 'error', text: 'Login failed', detail }
+    : { tone: 'warn', text: 'Not logged in', detail }
 }
 
 export function ysfLinkStatus(feed: FeedOf<'ysf_link'>): Status {

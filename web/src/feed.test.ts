@@ -102,6 +102,7 @@ describe('Snapshot type', () => {
     expect(s.modem?.overflows?.adc).toBe(2)
     expect(s.dmr_networks?.BrandMeister).toEqual({
       action: 'failed',
+      state: 'failed',
       reason: 'auth',
       since: '2026-12-16T16:39:58.000Z',
     })
