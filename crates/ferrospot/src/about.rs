@@ -153,9 +153,10 @@ fn image_tag(git_ref: &str) -> Option<String> {
     (!git_ref.contains('/')).then(|| git_ref.to_owned())
 }
 
-/// The image platform name of the CPU this binary was built for.
-fn arch() -> &'static str {
-    match std::env::consts::ARCH {
+/// The image platform name of a Rust CPU architecture: the one this binary
+/// was built for, in [`Build::from_lookup`].
+fn platform(arch: &'static str) -> &'static str {
+    match arch {
         "x86_64" => "amd64",
         "aarch64" => "arm64",
         "arm" => "armv7",
@@ -177,7 +178,7 @@ impl Build {
             image_tag: git_ref.as_deref().and_then(image_tag),
             git_ref,
             built: get("FSP_BUILD_DATE").as_deref().and_then(timestamp),
-            arch: arch(),
+            arch: platform(std::env::consts::ARCH),
             upstream: UPSTREAMS
                 .iter()
                 .map(|(name, repo, var)| Upstream {

@@ -118,7 +118,9 @@ fn build_facts_come_from_the_image_and_bad_values_are_left_out() {
     assert_eq!(b.git_ref.as_deref(), Some("v1.2.0"));
     assert_eq!(b.image_tag.as_deref(), Some("1.2.0"));
     assert_eq!(b.built.as_deref(), Some("2026-12-19T18:00:00Z"));
-    assert!(["amd64", "arm64", "armv7"].contains(&b.arch) || !b.arch.is_empty());
+    assert_eq!(b.arch, platform(std::env::consts::ARCH));
+    let platforms = ["x86_64", "aarch64", "arm", "riscv64"].map(platform);
+    assert_eq!(platforms, ["amd64", "arm64", "armv7", "riscv64"]);
     let commits: Vec<_> = b.upstream.iter().map(|u| u.commit.as_deref()).collect();
     assert_eq!(commits, [Some(SHA), None, None, None]);
     assert_eq!(b.upstream[0].name, "MMDVM-Host");
