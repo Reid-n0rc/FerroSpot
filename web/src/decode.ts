@@ -6,6 +6,7 @@
 import type {
   ConfigDiagnostic,
   ConfigStatus,
+  ConfigWarning,
   Health,
   RunState,
   ServiceState,
@@ -275,6 +276,12 @@ const diagnosticDecoder = object<ConfigDiagnostic>({
   hint: optional(text(300)),
 })
 
+/** `ValidationError` from `validate::warnings`: a path and a message. */
+const warningDecoder = object<ConfigWarning>({
+  path: text(),
+  message: text(300),
+})
+
 /** The config error is one line of at most 300 characters, so a long or
  * multi-line diagnostic never floods the status page. */
 const configStatusDecoder = object<ConfigStatus>({
@@ -283,6 +290,7 @@ const configStatusDecoder = object<ConfigStatus>({
   error: optional(text(300)),
   errors: optional(boundedArray(diagnosticDecoder, MAX_DIAGNOSTICS)),
   more: optional(count),
+  warnings: optional(boundedArray(warningDecoder, MAX_DIAGNOSTICS)),
 })
 
 export const decodeSnapshot = (v: unknown): Snapshot => snapshotDecoder(v, 'snapshot')
