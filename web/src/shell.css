@@ -180,9 +180,13 @@ main[data-kiosk] {
   transition: background-color var(--motion) var(--ease), color var(--motion) var(--ease);
 }
 
-.site-nav a:hover,
-.nav-button:hover {
-  color: var(--fg);
+/* Hover styles only where a pointer can hover: a touch screen keeps :hover
+ * on the last tapped element, which then looks stuck. */
+@media (hover: hover) {
+  .site-nav a:hover,
+  .nav-button:hover {
+    color: var(--fg);
+  }
 }
 
 .site-nav a[aria-current='page'],
@@ -251,9 +255,11 @@ main[data-kiosk] {
     font-size: var(--text-sm);
   }
 
-  .site-nav a:hover,
-  .nav-button:hover {
-    background: var(--hover);
+  @media (hover: hover) {
+    .site-nav a:hover,
+    .nav-button:hover {
+      background: var(--hover);
+    }
   }
 
   .site-nav a[aria-current='page'] {
@@ -525,9 +531,11 @@ main[data-kiosk] {
   cursor: pointer;
 }
 
-.search-button:hover {
-  color: var(--fg);
-  background: var(--hover);
+@media (hover: hover) {
+  .search-button:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
 }
 
 .search-label,
@@ -888,11 +896,13 @@ main[data-kiosk] {
   color: var(--muted);
 }
 
-.icon-button:hover:not(:disabled),
-.button:hover:not(:disabled),
-.chip:hover {
-  background: var(--hover);
-  color: var(--fg);
+@media (hover: hover) {
+  .icon-button:hover:not(:disabled),
+  .button:hover:not(:disabled),
+  .chip:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
 }
 
 .icon-button:disabled,
@@ -1038,8 +1048,10 @@ main[data-kiosk] .page h1 {
   font-weight: 600;
 }
 
-.crash-actions button:hover {
-  background: var(--pending-bg);
+@media (hover: hover) {
+  .crash-actions button:hover {
+    background: var(--pending-bg);
+  }
 }
 
 .crash-actions button:focus-visible {
