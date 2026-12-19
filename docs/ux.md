@@ -705,5 +705,8 @@ Decision 54: for every UI change this is a **critical review item**, checked lik
 - **Touch:** targets at least 24 × 24 px, 44 px for primary actions on phones.
 - **Live data:** the stream updates regions politely (`aria-live="polite"`) and summarises (a new call, not every timer tick); nothing flashes more than 3 times a second.
 - **Motion:** transitions are short and off under `prefers-reduced-motion`.
-- **Checks:** the UX suite's axe tests (both themes, every page), keyboard journeys, and a manual screen-reader pass named in the PR. Known gaps live in `web/e2e/gaps.ts` with their issue, only with the maintainer's agreement.
+- **Checks:** the UX suite's axe tests (both themes, every page, plus the call sheet, palette, display settings and edit mode), keyboard journeys, and a manual screen-reader pass named in the PR. Known gaps live in `web/e2e/gaps.ts` with their issue, only with the maintainer's agreement.
+  - axe runs every WCAG 2.0, 2.1 and 2.2 level A and AA rule, including `target-size`, which axe ships turned off, and a finding of any impact fails (`web/e2e/budgets.ts`): axe's impact rates how much one element hurts, not whether the criterion is met.
+  - The accessible-name check (`web/e2e/lib/names.ts`) reads the page's ARIA snapshot and fails on any button, link, field, tab, option, dialog, image or navigation landmark without a name or with a generic one (*button*, *icon*, *click here*); it runs on every page, both error states and the open sheets.
+  - Colour pairs: `web/src/contrast.test.ts` (see Colour pairs above, #311).
 
