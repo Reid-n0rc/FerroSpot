@@ -95,10 +95,29 @@ describe('settings prototype', () => {
     show('/settings/networks')
     const pw = screen.getByLabelText('Hotspot password')
     expect(pw).toHaveAttribute('type', 'password')
-    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    // One name that says which field; aria-pressed carries the state.
+    const reveal = screen.getByRole('button', { name: 'Show Hotspot password' })
+    expect(reveal).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(reveal)
     expect(pw).toHaveAttribute('type', 'text')
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(reveal).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(reveal)
     expect(pw).toHaveAttribute('type', 'password')
+  })
+
+  it('ties the unit and the hint to their field', () => {
+    const described = (el: HTMLElement) =>
+      (el.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((i) => document.getElementById(i)?.textContent)
+        .join(' | ')
+    show('/settings/radio')
+    expect(described(screen.getByLabelText('RX frequency'))).toBe('MHz')
+    expect(described(screen.getByLabelText('TX frequency'))).toBe('MHz | Same as RX for a simplex hotspot.')
+    show('/settings/station')
+    expect(described(screen.getByLabelText('Callsign'))).toBe('Shown on networks and in the status bar.')
+    show('/settings/modes')
+    expect(described(screen.getByRole('switch', { name: 'DMR' }))).toBe('Through DMRGateway.')
   })
 
   it('shows modes as switches with their hue, and the raw TOML', () => {
