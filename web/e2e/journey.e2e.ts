@@ -139,7 +139,7 @@ test.describe('headless operator journey', () => {
     await page.goto(BASE)
     await expect(page.getByTestId('config')).toContainText('Valid')
     await expect(page.getByTestId('feed')).toContainText('Live')
-    // GET returns the settings written out again, not the file (decision 35).
+    // GET returns the settings written out again, not the file (decision 36).
     const current = await (await request.get(`${BASE}/api/v1/config`)).text()
     expect(current).toContain('callsign = "N0CALL"')
     expect(current).not.toContain('not a callsign')

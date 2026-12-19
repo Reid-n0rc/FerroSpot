@@ -2,7 +2,7 @@
 //!
 //! A page on an attacker's domain can re-point that domain at `127.0.0.1`;
 //! the victim's browser then treats the API as same-origin and could read
-//! `GET /api/v1/config` (no secrets since decision 35, but still the whole
+//! `GET /api/v1/config` (no secrets since decision 36, but still the whole
 //! station setup) or apply a new config. The
 //! browser still sends the attacker's hostname in `Host` (or HTTP/2
 //! `:authority`), so rejecting unknown hosts closes the hole. Kept after

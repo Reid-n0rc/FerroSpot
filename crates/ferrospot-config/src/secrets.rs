@@ -1,4 +1,4 @@
-//! Stored secrets never leave the hotspot through the API (decision 35).
+//! Stored secrets never leave the hotspot through the API (decision 36).
 //!
 //! [`redacted_toml`] is what `GET /api/v1/config` returns: the config file
 //! parsed and written out again (comments and layout are dropped, because

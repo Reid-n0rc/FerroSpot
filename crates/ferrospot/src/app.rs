@@ -337,7 +337,7 @@ async fn config_validate(AxState(state): AxState<Arc<State>>, body: Bytes) -> Re
     }
 }
 
-/// The current config (TOML) without its secrets (decision 35): every
+/// The current config (TOML) without its secrets (decision 36): every
 /// `writeOnly` setting reads `"********"` and every passphrase in an
 /// `options` string `[hidden]`; sent back unchanged, they keep the stored
 /// values. The file is parsed and written out again, so comments and layout
@@ -683,7 +683,7 @@ mod tests {
         );
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let text = std::str::from_utf8(&bytes).unwrap();
-        // The settings, written out again (decision 35): same config, no comments.
+        // The settings, written out again (decision 36): same config, no comments.
         assert_eq!(
             ferrospot_config::load_toml(text).unwrap(),
             ferrospot_config::load_toml(EXAMPLE).unwrap()

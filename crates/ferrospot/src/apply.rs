@@ -589,7 +589,7 @@ where
 
 /// `text` with each secret placeholder (`GET /api/v1/config` shows
 /// `"********"` and `PASS=[hidden]`) replaced by the value stored in
-/// `stored`, the config file now (decision 35). Borrows `text` when there is
+/// `stored`, the config file now (decision 36). Borrows `text` when there is
 /// nothing to fill in.
 pub(crate) fn keep_stored_secrets<'a>(
     text: &'a str,

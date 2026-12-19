@@ -109,7 +109,7 @@ it writes `Beacons=0`.
 
 ### Secrets in the API
 
-No API response carries a stored secret (decision 35, NFR-4).
+No API response carries a stored secret (decision 36, NFR-4).
 `GET /api/v1/config` parses the file, replaces the value of every setting the
 JSON Schema marks `writeOnly` (today `dmr.networks[].password` and
 `mqtt.password`) with `"********"` and every passphrase item of an `options`

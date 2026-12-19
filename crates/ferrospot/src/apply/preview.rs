@@ -53,7 +53,7 @@ impl From<ApplyError> for PreviewError {
 
 /// Preview applying `text`. Touches nothing on disk and restarts nothing.
 /// Secret placeholders keep the stored values, as they would in the apply
-/// (decision 35).
+/// (decision 36).
 pub fn preview(text: &str, paths: &Paths) -> Result<Preview, PreviewError> {
     let stored = super::read_existing(&paths.config)?;
     let text = &*super::keep_stored_secrets(text, stored.as_deref())

@@ -6,7 +6,7 @@
 //! Exposes nothing `GET /api/v1/config` doesn't already: current non-secret
 //! values may appear in `old`, secret ones never do (only `secret: true`).
 //! Secret placeholders (`"********"`, `[hidden]`) keep the stored values, as
-//! in the apply (decision 35).
+//! in the apply (decision 36).
 //! Logs nothing from the request body.
 
 use std::sync::Arc;
@@ -280,7 +280,7 @@ mod tests {
 
     /// #134: the passphrase is masked only where it is shown. The rendered
     /// DMRGateway INI gets the real value; `GET /api/v1/config` masks it
-    /// too (decision 35), and saving that back keeps it.
+    /// too (decision 36), and saving that back keeps it.
     #[tokio::test]
     async fn options_passphrase_is_kept_where_it_is_used() {
         let t = TempLayout::new("api-options-kept");
