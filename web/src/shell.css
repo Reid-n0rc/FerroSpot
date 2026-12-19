@@ -1074,6 +1074,24 @@ main[data-kiosk] {
   }
 }
 
+/* --- About page lockup (#259) -------------------------------------------- */
+
+/* In the main CSS: App.tsx draws it before the page's chunk arrives. The
+   tagline lockup: 28rem wide where it fits (about 120 px high, its radio
+   well over the large mark's 64 px floor), with a duck head's clear space
+   (BRAND.md) below it. Width set, height auto: never stretched. */
+.about-lockup {
+  display: block;
+  margin: var(--space-4) 0 var(--space-5);
+}
+
+.about-lockup img {
+  display: block;
+  width: 28rem;
+  max-width: 100%;
+  height: auto;
+}
+
 /* --- Placeholder pages ---------------------------------------------------- */
 
 .page h1 {
