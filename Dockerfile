@@ -48,7 +48,7 @@ RUN set -e; \
       install -D -m 0755 "target/$(xx-cargo --print-target-triple)/release/$b" "/out/usr/local/bin/$b"; \
     done
 
-# --- Third-party notices of the Rust crates (#259, decision 46) -------------
+# --- Third-party notices of the Rust crates (#259, decision 49) -------------
 # cargo-about, pinned by version and checksum (the release binaries for both
 # build hosts; the one for this host is used), lists the crates in the
 # binaries with their licence texts (about.toml). Runs beside the compile.

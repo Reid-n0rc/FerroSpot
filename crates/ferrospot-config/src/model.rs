@@ -33,7 +33,7 @@ pub struct Config {
     pub updates: Updates,
 }
 
-/// Checking for a newer FerroSpot (#259, decision 46). The check asks the
+/// Checking for a newer FerroSpot (#259, decision 49). The check asks the
 /// upstream directly, never a FerroSpot server: the latest release, and for
 /// a build of a branch (such as `main`) that branch's newest commit. It runs
 /// when someone presses "Check for updates" on the About page and, only if

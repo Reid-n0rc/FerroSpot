@@ -1,4 +1,4 @@
-//! The About page (#259, decision 46): what this build is, whether a newer
+//! The About page (#259, decision 49): what this build is, whether a newer
 //! one exists, and the Rust crates' licence notices.
 //!
 //! - [`Build`]: FerroSpot's version, commit, ref and build time, the pinned

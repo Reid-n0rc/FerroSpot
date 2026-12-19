@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Third-party licence notices for the About page (#259, decision 46), in one
+// Third-party licence notices for the About page (#259, decision 49), in one
 // small format the web UI's Attributions page reads:
 //
 //   { "source": "...", "packages": [{ "name", "version", "license", "url"? }],

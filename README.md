@@ -255,7 +255,7 @@ until its first download, a minute after it starts. Sources and checks:
 or the command palette) shows the version, commit, build time, image tag,
 architecture and pinned upstream commits, with *Copy* for bug reports, and
 links to the source, issues, licence, attributions and contributors. *Check
-for updates* asks GitHub directly from the hotspot (decision 46): the latest
+for updates* asks GitHub directly from the hotspot (decision 49): the latest
 release and, on a `main` build, `main`'s newest commit. It sends only
 `FerroSpot/<version>` as its `User-Agent` and runs only when pressed, unless
 you turn on the daily check:
@@ -619,4 +619,4 @@ does not redistribute it.
 
 Every third-party component, with its licence text, is listed in the web UI
 under *About* → *Attributions* (`/about/attributions`): the list above plus
-the npm packages and Rust crates, generated at build time (decision 46).
+the npm packages and Rust crates, generated at build time (decision 49).

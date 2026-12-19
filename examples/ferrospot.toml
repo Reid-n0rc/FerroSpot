@@ -79,7 +79,7 @@ enabled = true
 # enabled = true
 # url = "https://radioid.net/static/user.csv"
 
-# Update check on the About page (decision 46): asks GitHub directly, only
+# Update check on the About page (decision 49): asks GitHub directly, only
 # when you press "Check for updates", or once a day with check_daily. These
 # are the defaults.
 # [updates]

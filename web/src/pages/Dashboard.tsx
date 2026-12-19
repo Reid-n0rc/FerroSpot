@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { LiveCard } from '../dashboard/live.tsx'
+import { useMasonry } from '../dashboard/masonry.ts'
 import {
   CARDS,
   defaultLayout,
@@ -89,6 +90,8 @@ function DesktopGrid({ render }: { render: RenderCard }) {
   const [layout, setLayoutState] = useState<Layout>(() => loadLayout(window.localStorage))
   const [editing, setEditing] = useState(false)
   const [dragging, setDragging] = useState<CardId | null>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  useMasonry(grid)
   const setLayout = (next: Layout) => {
     saveLayout(window.localStorage, next)
     setLayoutState(next)
@@ -118,9 +121,15 @@ function DesktopGrid({ render }: { render: RenderCard }) {
         onShow={(id) => setLayout({ ...layout, hidden: layout.hidden.filter((c) => c !== id) })}
         onReset={() => setLayout(defaultLayout())}
       />
-      <div className="grid" data-editing={editing || undefined}>
+      <div className="grid" ref={grid} data-editing={editing || undefined}>
         {visible.map((id, i) => (
-          <div key={id} className={`card-slot slot-${id}`} data-card={id} data-dragging={dragging === id || undefined}>
+          <div
+            key={id}
+            className={`card-slot slot-${id}`}
+            data-card={id}
+            data-span={id === 'activity' ? 2 : undefined}
+            data-dragging={dragging === id || undefined}
+          >
             {editing && (
               <div className="edit-bar">
                 <button
