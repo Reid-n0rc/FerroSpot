@@ -1,5 +1,5 @@
 // The app shows once someone is signed in (#10), or read-only to anyone while
-// the anonymous view is on (decision 51, #228): then the pages behind sign-in
+// the anonymous view is on (decision 53, #228): then the pages behind sign-in
 // (settings, system) send a viewer to `/login?next=<page>` and back. Without
 // either: the sign-in page, or on first run the page that creates the admin
 // account with the setup code from the container log. The rest of first-run

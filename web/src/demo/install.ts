@@ -28,7 +28,7 @@ export function setDemoStall(at: number): void {
 }
 
 /** Sign-in in the demo (#10): signed in from the start. `?demo-viewer`
- * opens as an anonymous viewer (decision 51), `?demo-login` on the sign-in
+ * opens as an anonymous viewer (decision 53), `?demo-login` on the sign-in
  * page with the anonymous view off, and `?demo-setup` on the first-run admin
  * page; any user name, password and setup code work there. */
 export type DemoAuth = 'signed-in' | 'signed-out' | 'setup'

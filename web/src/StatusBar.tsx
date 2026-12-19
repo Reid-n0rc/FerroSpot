@@ -73,7 +73,7 @@ function Pill({ label, status, testId }: { label: string; status: Status; testId
   )
 }
 
-/** "Sign in" for an anonymous viewer (decision 51), back to this page after. */
+/** "Sign in" for an anonymous viewer (decision 53), back to this page after. */
 function SignInButton() {
   const viewer = useAuth().status === 'viewer'
   const to = usePathname() + useSearch()

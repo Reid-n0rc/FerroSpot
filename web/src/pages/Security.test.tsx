@@ -1,4 +1,4 @@
-// Settings → Security (decision 51): the anonymous view on or off.
+// Settings → Security (decision 53): the anonymous view on or off.
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'

@@ -52,7 +52,7 @@ hat.
 > applying config with targeted service restarts (`PUT /api/v1/config`) exist,
 > and the dashboard shows live MQTT data (last heard, modem and service status).
 > The dashboard is open read-only to anyone who can reach it; settings and
-> every change need a login (`[auth] anonymous_view`, decision 51): on first
+> every change need a login (`[auth] anonymous_view`, decision 53): on first
 > start the container log shows a setup code (`podman logs ferrospot`) that
 > the web UI asks for to create the admin account. Optional HTTPS works with your own certificate files
 > (renewed by acme.sh, certbot or similar, picked up without a restart) or a

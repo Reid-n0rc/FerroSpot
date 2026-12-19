@@ -1,4 +1,4 @@
-//! Who may call which API route (decision 51, #228): one table, deny by
+//! Who may call which API route (decision 53, #228): one table, deny by
 //! default.
 //!
 //! Every `/api` route the server answers is a row of [`ROUTES`]; a request

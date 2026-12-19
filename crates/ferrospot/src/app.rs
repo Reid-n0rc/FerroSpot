@@ -157,7 +157,7 @@ pub fn router(state: State) -> Router {
 /// the same sign-in, origin guard and security headers.
 pub fn router_with(state: State, extra: Router) -> Router {
     let state = Arc::new(state);
-    // Who may call each route: `auth::policy::ROUTES` (decision 51).
+    // Who may call each route: `auth::policy::ROUTES` (decision 53).
     let config_write_routes = Router::new()
         .api_route("/api/v1/config", get(config_get).put(config_put))
         .api_route("/api/v1/config/validate", post(config_validate))
@@ -644,7 +644,7 @@ pub(crate) fn config_put_response(
 
 /// Current dashboard snapshot.
 /// An anonymous viewer gets it without device paths and master addresses
-/// (decision 51, [`crate::auth::viewer`]).
+/// (decision 53, [`crate::auth::viewer`]).
 async fn status(
     AxState(state): AxState<Arc<State>>,
     principal: Option<axum::Extension<Principal>>,
@@ -777,7 +777,7 @@ async fn status_stream(
             let allowed = match session.as_deref() {
                 Some(id) => auth.sessions.is_live(id),
                 // An anonymous viewer's stream ends when the owner turns the
-                // anonymous view off (decision 51).
+                // anonymous view off (decision 53).
                 None => !*viewer || auth.anonymous_reads(),
             };
             if !allowed {

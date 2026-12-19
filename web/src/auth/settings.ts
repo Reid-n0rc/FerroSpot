@@ -1,4 +1,4 @@
-// Settings → Security (decision 51): whether the dashboard shows without
+// Settings → Security (decision 53): whether the dashboard shows without
 // signing in. `GET`/`PUT /api/v1/auth/settings`, signed in only.
 import { getJson, SIGNED_OUT_MESSAGE } from '../api.ts'
 import { reportContact } from '../contact.ts'

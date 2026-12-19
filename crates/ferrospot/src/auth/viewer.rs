@@ -1,4 +1,4 @@
-//! What an anonymous viewer sees (decision 51, #228): the read-only
+//! What an anonymous viewer sees (decision 53, #228): the read-only
 //! dashboard, without what only the owner should see.
 //!
 //! The status snapshot keeps calls, modes, frequencies, network names and

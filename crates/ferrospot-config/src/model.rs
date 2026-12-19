@@ -36,7 +36,7 @@ pub struct Config {
     pub updates: Updates,
 }
 
-/// Sign-in settings (`[auth]`, decision 51). Signing in is always needed for
+/// Sign-in settings (`[auth]`, decision 53). Signing in is always needed for
 /// settings and for every change; this section only decides who may look.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

@@ -270,7 +270,7 @@ describe('radio facts', () => {
     expect(radioFacts({ modem: { firmware: 'Some modem', protocol: 2 } }).find((f) => f.id === 'firmware')!.detail).toBe('Protocol 2')
   })
 
-  it('names a master alone where the address isn\'t shown (a viewer, decision 51)', () => {
+  it('names a master alone where the address isn\'t shown (a viewer, decision 53)', () => {
     expect(masterText({ name: 'BM', enabled: true })).toBe('BM')
     expect(masterText({ name: 'BM', enabled: true, address: 'a' })).toBe('BM: a')
     expect(masterText({ name: 'BM', enabled: true, address: 'a', port: 1 })).toBe('BM: a:1')

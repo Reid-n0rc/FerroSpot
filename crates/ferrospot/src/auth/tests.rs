@@ -794,7 +794,7 @@ async fn the_live_stream_ends_with_its_session() {
     assert!(end.is_none());
 }
 
-// The route policy (decision 51, #228): one table, deny by default.
+// The route policy (decision 53, #228): one table, deny by default.
 
 use super::policy::{Access, ROUTES, RouterExt as _};
 

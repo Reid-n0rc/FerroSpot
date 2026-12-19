@@ -545,7 +545,7 @@ fn known_names() -> &'static std::collections::HashSet<String> {
 /// Whether a key's value is never shown: here, and in [`crate::diff`].
 pub(crate) fn is_secret_key(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
-    // The `[auth]` section (decision 51) holds settings, not a secret; the
+    // The `[auth]` section (decision 53) holds settings, not a secret; the
     // secrets that may go in it (an OIDC client secret) have names of their
     // own that give them away.
     if key == "auth" {

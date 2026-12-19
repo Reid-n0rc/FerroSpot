@@ -16,7 +16,7 @@ export type AuthState =
   /** `expired`: there was a session, and the server ended it. */
   | { status: 'signed-out'; expired?: boolean }
   /** Nobody signed in, looking at the read-only dashboard (`[auth]
-   * anonymous_view`, decision 51): settings and changes need a sign-in. */
+   * anonymous_view`, decision 53): settings and changes need a sign-in. */
   | { status: 'viewer' }
   | { status: 'signed-in'; user: User; csrf: string }
   /** The session endpoint can't be reached or read. */
@@ -42,7 +42,7 @@ export function authState(): AuthState {
 }
 
 /** Whether someone is signed in: change controls and the pages behind
- * sign-in show only then (decision 51), never for a viewer or while the
+ * sign-in show only then (decision 53), never for a viewer or while the
  * first session check runs. */
 export function useSignedIn(): boolean {
   return useStore(store, (s) => s.status === 'signed-in')
@@ -200,7 +200,7 @@ export async function signOut(): Promise<void> {
     // Unreachable: the cookie stays, but this page forgets the session.
   }
   store.set({ status: 'signed-out' })
-  // With the anonymous view on, the dashboard stays, read-only (decision 51).
+  // With the anonymous view on, the dashboard stays, read-only (decision 53).
   try {
     const res = await fetch(SESSION_URL, { headers: { Accept: 'application/json' } })
     const next = res.ok ? stateFrom(await readJson(res)) : undefined

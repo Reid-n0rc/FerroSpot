@@ -269,7 +269,7 @@ function dmrId(id: number, networks: readonly DmrMaster[]): Fact {
 }
 
 /** A master as `BM: host:port`, or its name alone where the address isn't
- * shown (an anonymous viewer, decision 51). */
+ * shown (an anonymous viewer, decision 53). */
 export function masterText(n: DmrMaster): string {
   if (n.address === undefined) return n.name
   return n.port === undefined ? `${n.name}: ${n.address}` : `${n.name}: ${n.address}:${n.port}`

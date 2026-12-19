@@ -68,7 +68,7 @@ const SNAPSHOT: Snapshot = {
 
 beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource)
-  // Signed in: the Configuration row is for signed-in users (decision 51).
+  // Signed in: the Configuration row is for signed-in users (decision 53).
   resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
 })
 

@@ -1,4 +1,4 @@
-// Settings → Security (decision 51, #228): whether anyone on the network may
+// Settings → Security (decision 53, #228): whether anyone on the network may
 // look at the dashboard without signing in. Settings and every change always
 // need a sign-in; this only decides who may look.
 import { useId, useState } from 'react'

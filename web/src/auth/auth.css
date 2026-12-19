@@ -158,7 +158,7 @@
   font-weight: 500;
 }
 
-/* The header's "Sign in" (decision 51): shown to anonymous viewers. */
+/* The header's "Sign in" (decision 53): shown to anonymous viewers. */
 .sign-in-button {
   white-space: nowrap;
   text-decoration: none;

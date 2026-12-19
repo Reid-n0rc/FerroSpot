@@ -1001,9 +1001,17 @@ main[data-kiosk] {
 /* In the main CSS: App.tsx draws it before the page's chunk arrives. The
    tagline lockup: 28rem wide where it fits (about 120 px high, its radio
    well over the large mark's 64 px floor), with a duck head's clear space
-   (BRAND.md) below it. Width set, height auto: never stretched. */
+   (BRAND.md) below it. Width set, height auto: never stretched.
+   The About and Attributions pages are one column (App.tsx), as wide as the
+   page's text and centred in the main area; the lockup is centred in it, on
+   the column's centre line (#271). */
+.about-column {
+  max-width: 48rem;
+}
+
 .about-lockup {
-  display: block;
+  display: flex;
+  justify-content: center;
   margin: var(--space-4) 0 var(--space-5);
 }
 

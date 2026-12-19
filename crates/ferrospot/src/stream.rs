@@ -589,7 +589,7 @@ fn frame(hub: &Hub, event: &Event) -> SseEvent {
 }
 
 /// [`frame`] for a client: an anonymous viewer gets fewer events and less
-/// in them (decision 51, [`crate::auth::viewer`]); `None` when it gets none.
+/// in them (decision 53, [`crate::auth::viewer`]); `None` when it gets none.
 fn frame_for(hub: &Hub, event: &Event, viewer: bool) -> Option<SseEvent> {
     if !viewer {
         return Some(frame(hub, event));
@@ -636,7 +636,7 @@ struct Client {
     shutdown: tokio::sync::watch::Receiver<bool>,
     beat: tokio::time::Interval,
     session: Option<String>,
-    /// An anonymous viewer (decision 51): its stream ends when the
+    /// An anonymous viewer (decision 53): its stream ends when the
     /// anonymous view goes off.
     viewer: bool,
     /// Frames to send before anything new: the snapshot or the replay.

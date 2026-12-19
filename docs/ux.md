@@ -55,11 +55,11 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | **Dashboard** | `/` | Live overview: rearrangeable cards (below). | #36, #38 |
 | **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
 | **Networks** | `/networks` | DMR networks (login state, talkgroups), the YSF reflector (link and unlink, reflector picker), later P25/NXDN/M17 and a station map. | new |
-| **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 51). | #126, #28 |
-| **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Profiles, Advanced (TOML), Security. Signed in only (decision 51). | #40, #125, #43, #228 |
+| **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
+| **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
 | First-run setup | `/setup` | Guided setup, opened automatically when no valid config exists. | #127 |
-| Sign-in | `/login?next=<page>` for an anonymous viewer (decision 51); any path while signed out with the anonymous view off | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). After signing in, back to `next`. | #10, #228 |
+| Sign-in | `/login?next=<page>` for an anonymous viewer (decision 53); any path while signed out with the anonymous view off | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). After signing in, back to `next`. | #10, #228 |
 | About | `/about`, `/about/attributions` | The large lockup, version and build facts with *Copy*, the update check, the project's links, and the third-party notices ([below](#about-page)). Not a section: reached from the sidebar tools, the phone status sheet and the palette. | #259 |
 
 `/links` redirects to `/networks`, `/config` to `/settings`, and `/profiles`
@@ -81,7 +81,7 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 | Display | Not a settings page: how a browser shows things is not hotspot configuration. It is the [Display settings](#display-settings) sheet beside the theme toggle, stored in that browser only (#178). UTC instead of local time is still open | None |
 | Profiles | Later (#43) | Depends |
 | Advanced | The raw TOML editor, with the same validation and preview | Depends |
-| Security | *Show the dashboard without signing in* (`[auth] anonymous_view`, decision 51); later users, API keys and sign-in (#183, #204) | None |
+| Security | *Show the dashboard without signing in* (`[auth] anonymous_view`, decision 53); later users, API keys and sign-in (#183, #204) | None |
 
 ### System sections
 
@@ -170,7 +170,7 @@ gone: the large mark replaces it.
 - **Sign out**: in the sidebar tools (tooltip *Sign out (admin)*) and in the
   command palette. It ends the session on the server; with the anonymous view
   on, the page stays on the read-only dashboard.
-- **Anonymous viewer** (decision 51, #228; on by default): with no session
+- **Anonymous viewer** (decision 53, #228; on by default): with no session
   and `[auth] anonymous_view` on, the server says so in the session reply and
   the app shows itself **read-only** instead of the sign-in card. The header
   gets a primary *Sign in* button (`/login?next=<this page>`; the palette has
@@ -210,7 +210,13 @@ only for now; once anonymous viewing (#228) lands it may be shown to anyone,
 without the update settings.
 
 1. **The tagline lockup**, 28rem wide (the full column on a phone),
-   theme-aware like the sign-in page's.
+   theme-aware like the sign-in page's, centred on the page's column (#271):
+   the lockup and the page share one 48rem column, itself centred in the
+   main area, so on wide screens the lockup sits on the text's centre line
+   rather than at the main area's left edge. The UX suite checks this at
+   1280–2560 px, tablet and phone, both themes, the sidebar expanded and
+   collapsed, together with no sideways scrolling and no status-bar pill cut
+   off at the right.
 2. **Version**: FerroSpot's version, commit (a link to it on GitHub) and
    branch or tag, build time, image (`ghcr.io/gx1400/ferrospot:<tag>`), the
    image's architecture, the commit of each pinned upstream (MMDVM-Host,
@@ -645,7 +651,7 @@ Interactions in this page map that `docs/requirements.md` and the open issues do
 2. **Station identity from the API:** the header and tab title need the callsign (and DMR ID) without reading the whole config, which returns secrets (#10, #65). Proposed: add them to `GET /api/v1/config/status` or the status snapshot.
 3. **`/settings` replaces `/config`**, with a redirect from the old path so bookmarks keep working. *Built in #129.*
 4. **UTC or local time:** hams log in UTC; the UI should show times in either, chosen per browser in Settings → Display.
-5. **Kiosk view without sign-in:** settled by decision 51 (#228): with the anonymous view on (the default), `/simple` and the read-only status work on a kiosk nobody signs in to, without config, secrets, logs or control actions. With it off, a kiosk needs a session (a read-only API key arrives with #183).
+5. **Kiosk view without sign-in:** settled by decision 53 (#228): with the anonymous view on (the default), `/simple` and the read-only status work on a kiosk nobody signs in to, without config, secrets, logs or control actions. With it off, a kiosk needs a session (a read-only API key arrives with #183).
 6. **Unhealthy-state summary for the nav:** one cheap signal (in the status snapshot) that says whether anything on the System page needs attention, so every page can show the System nav dot without loading the System page's data.
 7. **Copy versions for a bug report** (System → Versions): one button that copies FerroSpot's version, image digest, pinned upstream commits and the board, with no secrets.
 8. **Where the dashboard layout is stored** (pattern 4), **for the maintainer to choose:** (a) per browser (no server state; a kiosk and a phone can differ), or (b) on the hotspot through a small API (one layout on every device). Both keep *Reset to default*. Chosen: (a), per browser and per device class in `localStorage` (decision 27, #129).

@@ -1,5 +1,5 @@
 // Signing in and out in the browser (#10), and the anonymous read-only view
-// (#228, decision 51). The other tests start signed in (global-setup.ts);
+// (#228, decision 53). The other tests start signed in (global-setup.ts);
 // these start without the cookie, as a new device does.
 import { expect, test } from '@playwright/test'
 import { PASSWORD } from './auth.ts'

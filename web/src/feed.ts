@@ -115,7 +115,7 @@ export interface DmrMaster {
   /** The name DMRGateway reports it by (the key in `dmr_networks`). */
   name: string
   enabled: boolean
-  /** Master server and port; absent for an anonymous viewer (decision 51). */
+  /** Master server and port; absent for an anonymous viewer (decision 53). */
   address?: string
   port?: number
   /** The ID it logs in with when not the station's DMR ID (an ESSID). */

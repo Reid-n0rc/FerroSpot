@@ -505,7 +505,8 @@ sudo systemctl --machine=ferro@.host --user restart ferrospot
 ```
 
 To update the quadlet itself, download it again as in step 4.2; your
-drop-in stays.
+drop-in stays. A quadlet from before #220 has no `Timezone=local`, so a
+display's clock shows UTC until you do.
 
 **Backups.** Everything that matters is under `/home/ferro`:
 

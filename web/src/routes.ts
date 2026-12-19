@@ -20,7 +20,7 @@ export interface Route {
   kiosk?: boolean
   /** Has a clickable prototype in the public demo build (decision 21). */
   prototype?: boolean
-  /** Needs a sign-in even while the anonymous view is on (decision 51):
+  /** Needs a sign-in even while the anonymous view is on (decision 53):
    * a viewer who opens it is sent to the sign-in page and back. */
   signIn?: boolean
 }

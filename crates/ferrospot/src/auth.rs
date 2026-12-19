@@ -7,7 +7,7 @@
 //! [`Sessions`]. The setup code ([`OneTimeCode`]) is generic over its
 //! [`CodePurpose`], so the break-glass recovery code reuses it.
 //!
-//! Who may call which route is one table, [`policy::ROUTES`] (decision 51):
+//! Who may call which route is one table, [`policy::ROUTES`] (decision 53):
 //! sign-in pages and the health check are open, the read-only dashboard is
 //! open while `[auth] anonymous_view` is on, and everything else needs a
 //! session.
@@ -87,7 +87,7 @@ pub enum AuthError {
 pub enum Principal {
     /// A signed-in person, with a live session.
     User,
-    /// Nobody signed in, reading the anonymous view (decision 51): only
+    /// Nobody signed in, reading the anonymous view (decision 53): only
     /// [`policy::Access::Viewer`] routes, never a change.
     Viewer,
 }
@@ -120,7 +120,7 @@ pub struct Auth {
     /// One password hash at a time: each takes ~19 MiB, and the floor board
     /// has 512 MB (NFR-1).
     pub hashing: tokio::sync::Semaphore,
-    /// `[auth] anonymous_view` of the config on disk (decision 51).
+    /// `[auth] anonymous_view` of the config on disk (decision 53).
     anonymous_view: AtomicBool,
     /// Tests only: let every request through, so the route tests that predate
     /// login need no session.

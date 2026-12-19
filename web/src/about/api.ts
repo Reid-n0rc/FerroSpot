@@ -66,7 +66,7 @@ export interface UpdateSettings {
   last?: Check
 }
 
-/** `GET /api/v1/about`. `updates` is for signed-in users (decision 51):
+/** `GET /api/v1/about`. `updates` is for signed-in users (decision 53):
  * an anonymous viewer gets the build alone. */
 export interface About {
   build: Build

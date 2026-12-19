@@ -190,7 +190,7 @@ describe('a 401 from the API', () => {
   })
 })
 
-describe('the anonymous view (decision 51)', () => {
+describe('the anonymous view (decision 53)', () => {
   const VIEWER = { authenticated: false, setup_required: false, anonymous_view: true }
 
   it('shows a viewer the dashboard, and remembers not to wait next time', async () => {

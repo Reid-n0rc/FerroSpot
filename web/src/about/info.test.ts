@@ -107,7 +107,7 @@ describe('decoders', () => {
     const about = decodeAbout({ build: BUILD, updates: { check_daily: false, url: 'https://api', last: null } })
     expect(about.build).toEqual(BUILD)
     expect(about.updates?.last).toBeUndefined()
-    // An anonymous viewer gets the build alone (decision 51).
+    // An anonymous viewer gets the build alone (decision 53).
     expect(decodeAbout({ build: BUILD })).toEqual({ build: BUILD })
     expect(() => decodeCheck(check({ release: { tag: 'x', url: 'javascript:alert(1)', newer: true } }))).toThrow(
       /web link/,

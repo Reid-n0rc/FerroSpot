@@ -1,4 +1,4 @@
-//! Settings → Security (decision 51, #228): whether people may look at the
+//! Settings → Security (decision 53, #228): whether people may look at the
 //! dashboard without signing in.
 //!
 //! - `GET /api/v1/auth/settings`: `{"anonymous_view": bool}`, as the config

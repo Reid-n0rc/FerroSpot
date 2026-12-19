@@ -95,7 +95,7 @@ function LiveServices() {
 }
 
 function LiveHealth() {
-  // The config's status is for signed-in users (decision 51): a viewer's
+  // The config's status is for signed-in users (decision 53): a viewer's
   // card has no Configuration row, and asks the hotspot nothing about it.
   return useSignedIn() ? <SignedInHealth /> : <ViewerHealth />
 }

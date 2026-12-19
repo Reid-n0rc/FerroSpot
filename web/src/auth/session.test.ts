@@ -48,7 +48,7 @@ describe('stateFrom', () => {
     })
     expect(stateFrom({ authenticated: false, setup_required: true })).toEqual({ status: 'setup' })
     expect(stateFrom({ authenticated: false, setup_required: false })).toEqual({ status: 'signed-out' })
-    // The anonymous view (decision 51): a viewer, unless setup comes first.
+    // The anonymous view (decision 53): a viewer, unless setup comes first.
     expect(stateFrom({ authenticated: false, setup_required: false, anonymous_view: true })).toEqual({
       status: 'viewer',
     })
@@ -167,7 +167,7 @@ describe('signing in and out', () => {
   })
 })
 
-describe('the sign-in page and back (decision 51)', () => {
+describe('the sign-in page and back (decision 53)', () => {
   it('carries the page to come back to', () => {
     expect(loginUrl('/')).toBe(LOGIN_PATH)
     expect(loginUrl('/settings/radio?x=1')).toBe('/login?next=%2Fsettings%2Fradio%3Fx%3D1')

@@ -85,7 +85,7 @@ export const STATIC_ITEMS: readonly PaletteItem[] = [
   },
 ]
 
-/** The palette's "Sign in" for an anonymous viewer (decision 51). */
+/** The palette's "Sign in" for an anonymous viewer (decision 53). */
 export const SIGN_IN_ITEM: PaletteItem = {
   id: 'act-sign-in',
   label: 'Sign in',

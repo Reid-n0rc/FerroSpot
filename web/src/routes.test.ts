@@ -60,7 +60,7 @@ describe('routes (docs/ux.md page map)', () => {
       ...SETTINGS_PAGES.filter((p) => p.page !== 'security').map((p) => `settings-${p.page}`),
       'setup',
     ])
-    // Behind sign-in even while the anonymous view is on (decision 51).
+    // Behind sign-in even while the anonymous view is on (decision 53).
     expect(ROUTES.filter((r) => r.signIn).map((r) => r.id)).toEqual([
       'system',
       'settings',

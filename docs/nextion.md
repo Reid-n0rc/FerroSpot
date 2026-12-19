@@ -89,11 +89,13 @@ missing file leaves its fields empty):
   ...}`) or one `91 Worldwide` line each. Nothing downloads it yet (#219);
   until then copy one there yourself.
 
-The clock shows the container's local time, which is UTC unless you set
-`TZ`: add `Environment=TZ=America/Chicago` (your zone) to the quadlet's
-drop-in, or `TZ` under `environment:` in compose, and restart. The image has
-the zone files; the services' log timestamps stay UTC. Doing this without a
-manual step is #220.
+The clock shows the host's local time (#220): the quadlet passes the host's
+time zone in (`Timezone=local`) and `compose.example.yaml` mounts the host's
+`/etc/localtime` read-only. A quadlet or compose file older than that shows
+UTC; download it again (quick start, "To update the quadlet itself"). To show
+another zone than the host's, set `TZ` (`Environment=TZ=Europe/Berlin` in the
+quadlet's drop-in, `TZ` under `environment:` in compose); `utc = true` shows
+UTC. The services' log timestamps stay UTC either way.
 
 ## Field map
 
@@ -112,7 +114,7 @@ FerroSpot's answers to MMDVM-Display's `mmdvm-info/command` requests
 |---|---|---|---|---|
 | `t0` | callsign/DMR ID | config `[General] Callsign`, `Id` | all | yes |
 | `t1` | status: `MMDVM IDLE`, `ERROR`, `LOCKOUT`, `Sending CW Ident` | host `MMDVM.mode`, CW ID | all | yes |
-| `t2` | date and time | display (container clock, `TZ`) | all, `clock = true` | yes; UTC unless `TZ` is set (#220) |
+| `t2` | date and time | display (the host's time zone, #220; `TZ` overrides) | all, `clock = true` | yes |
 | `t3` | IP address (`eth0:10.10.100.130` with layout 3) | info `Addresses` (default route) | all | yes |
 | `t4`, `t5` | callsign, DMR ID | config | 3 | sent; not on the WPSD 3.5" screen |
 | `t20` | CPU temperature | info `CPU` (`/sys/class/thermal`) | 3 (0/2 send `?`) | yes |
@@ -164,7 +166,6 @@ buttons: a screen must not be able to restart or power off the hotspot
 
 - #219: download BrandMeister's talkgroup names to `/data/hostfiles/groups.txt`
   with the host-file updater (#11), so `t8`/`t9` show names.
-- #220: the clock shows UTC unless `TZ` is set by hand; give the container the host's time zone.
 - #221: the WPSD 3.5" screen has neither `t8`/`t9` (MMDVM-Display's TG name
   fields) on its DMR page; check `t10`/`t11` (WPSD's field doc) and the 4.3"
   and 5" screens.

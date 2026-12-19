@@ -79,7 +79,7 @@ enabled = true
 # enabled = true
 # url = "https://radioid.net/static/user.csv"
 
-# Who may look without signing in (decision 51). On (the default), anyone who
+# Who may look without signing in (decision 53). On (the default), anyone who
 # can reach the web UI sees the dashboard read-only; settings and every change
 # always need a login. false: every page needs one. Also in Settings -> Security.
 # [auth]

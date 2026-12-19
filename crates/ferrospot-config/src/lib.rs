@@ -94,7 +94,7 @@ pub fn load_toml(text: &str) -> Result<Config, LoadError> {
 }
 
 /// Whether `[auth] anonymous_view` lets people look without signing in
-/// (decision 51), read from a config file's text even when the rest of it has
+/// (decision 53), read from a config file's text even when the rest of it has
 /// mistakes, so a typo elsewhere can't open a dashboard its owner closed.
 /// No file (`None`) or no setting: on, the default. A file that isn't TOML,
 /// or an `auth` / `anonymous_view` of the wrong type: off (fails closed).
@@ -115,7 +115,7 @@ pub fn anonymous_view(text: Option<&str>) -> bool {
 }
 
 /// `text` with `[auth] anonymous_view` set to `on` (Settings → Security,
-/// decision 51). The line is changed or added in place, so comments and the
+/// decision 53). The line is changed or added in place, so comments and the
 /// rest of the file stay as they are; a layout that edit can't handle
 /// (an inline `auth` table, dotted keys) gets the file written out again
 /// instead. `None` if `text` isn't TOML or has an `auth` that isn't a table.

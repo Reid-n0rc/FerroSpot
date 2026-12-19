@@ -803,7 +803,7 @@ export function HealthCard({
   feed,
 }: {
   health: Load<Health>
-  /** Absent for an anonymous viewer (decision 51): no Configuration row. */
+  /** Absent for an anonymous viewer (decision 53): no Configuration row. */
   config?: Load<ConfigStatus>
   feed: FeedOf<Fields<typeof HEALTH_FIELDS>>
 }) {

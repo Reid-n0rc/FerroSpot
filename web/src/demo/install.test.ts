@@ -33,7 +33,7 @@ describe('demo About page (#259)', () => {
 describe('demo sign-in (#10)', () => {
   afterEach(() => setDemoAuth('signed-in'))
 
-  it('shows a viewer what the server would (decision 51)', async () => {
+  it('shows a viewer what the server would (decision 53)', async () => {
     const full = await demoResponse('GET', '/api/v1/status', 0).json()
     expect(full.station.modem_port).toBeDefined()
     expect(full.station.dmr.networks[0].address).toBeDefined()
@@ -67,7 +67,7 @@ describe('demo sign-in (#10)', () => {
       csrf_token: 'demo',
     })
     expect(demoResponse('POST', '/api/v1/auth/logout').status).toBe(204)
-    // Signed out, the anonymous view is on (decision 51).
+    // Signed out, the anonymous view is on (decision 53).
     expect(await session()).toEqual({ authenticated: false, setup_required: false, anonymous_view: true })
     expect((await demoResponse('POST', '/api/v1/auth/login').json()).authenticated).toBe(true)
     setDemoAuth('setup')

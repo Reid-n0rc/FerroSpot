@@ -505,7 +505,7 @@ pub fn routes<S: Clone + Send + Sync + 'static>(checker: Arc<Checker>) -> Router
 }
 
 /// Build facts, the update settings and the last check. An anonymous viewer
-/// gets the build facts alone (decision 51): the update settings and the
+/// gets the build facts alone (decision 53): the update settings and the
 /// check are for signed-in users.
 async fn about(
     State(checker): State<Arc<Checker>>,

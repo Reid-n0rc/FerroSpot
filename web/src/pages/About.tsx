@@ -2,7 +2,7 @@
 // Copy for bug reports), the update check and the project's links; and the
 // Attributions page beside it. Both load as one lazy chunk (App.tsx), so the
 // main bundle doesn't grow. Everything but the update check and the outside
-// links works without internet. An anonymous viewer (decision 51) sees the
+// links works without internet. An anonymous viewer (decision 53) sees the
 // build facts and the links; the update settings and the check are for
 // signed-in users.
 import { useEffect, useState, type ReactNode } from 'react'
@@ -256,7 +256,7 @@ export default function About() {
       {about.state === 'ok' && (
         <>
           <Version build={about.data.build} firmware={firmware} />
-          {/* Update settings and the check: signed in only (decision 51). */}
+          {/* Update settings and the check: signed in only (decision 53). */}
           {signedIn && about.data.updates && <Updates settings={about.data.updates} build={about.data.build} />}
         </>
       )}
