@@ -109,6 +109,7 @@ impl State {
 }
 
 pub fn router(state: State) -> Router {
+    let state = Arc::new(state);
     let config_write_routes = Router::new()
         .route("/api/v1/config", get(config_get).put(config_put))
         .route("/api/v1/config/validate", post(config_validate))
@@ -126,9 +127,13 @@ pub fn router(state: State) -> Router {
         .route("/api/v1/config/status", get(config_status))
         .route("/api/v1/services", get(crate::supervise::get))
         .fallback(static_asset)
+        .layer(middleware::from_fn_with_state(
+            Arc::clone(&state),
+            crate::auth::http::require_login,
+        ))
         .layer(middleware::from_fn(api_origin_guard))
         .layer(middleware::from_fn(security_headers))
-        .with_state(Arc::new(state))
+        .with_state(state)
 }
 
 #[derive(Clone, Copy)]
@@ -491,7 +496,7 @@ enum StreamEvent {
 /// (coalesced: a burst of MQTT messages sends the latest state once), and a
 /// `heartbeat` event every [`State::heartbeat`] (#187). The heartbeat replaces axum's keep-alive
 /// comment: it keeps proxies from closing an idle stream too.
-async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
+async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) -> Response {
     use axum::response::sse::{Event, Sse};
     use tokio::sync::broadcast::error::RecvError;
     use tokio::time::MissedTickBehavior;
@@ -520,9 +525,13 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
     // one interval later.
     let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
     beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    // The stream ends when its session does (logout or expiry), checked at
+    // every event, so at least once per heartbeat.
+    let session = crate::auth::http::session_id(&headers).map(str::to_owned);
+    let auth = Arc::clone(&state.auth);
     let stream = futures_util::stream::unfold(
-        (rx, feed, shutdown, permit, beat, true),
-        move |(mut rx, feed, mut shutdown, permit, mut beat, first)| async move {
+        (rx, feed, shutdown, permit, beat, true, (session, auth)),
+        move |(mut rx, feed, mut shutdown, permit, mut beat, first, ended)| async move {
             let next = if first {
                 StreamEvent::Status
             } else {
@@ -552,6 +561,13 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
                     _ = beat.tick() => StreamEvent::Heartbeat,
                 }
             };
+            let (session, auth) = &ended;
+            if session
+                .as_deref()
+                .is_some_and(|id| !auth.sessions.is_live(id))
+            {
+                return None;
+            }
             let event = match next {
                 StreamEvent::Status => {
                     let data = serde_json::to_string(&feed.snapshot()).unwrap_or_default();
@@ -563,7 +579,7 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
             };
             Some((
                 Ok::<Event, std::convert::Infallible>(event),
-                (rx, feed, shutdown, permit, beat, false),
+                (rx, feed, shutdown, permit, beat, false, ended),
             ))
         },
     );

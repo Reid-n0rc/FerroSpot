@@ -11,8 +11,47 @@ import {
   demoResponse,
   installDemo,
   markTitle,
+  setDemoAuth,
   setDemoStall,
 } from './install.ts'
+
+describe('demo sign-in (#10)', () => {
+  afterEach(() => setDemoAuth('signed-in'))
+
+  it('starts signed in, and signing out and in works with anything', async () => {
+    const session = async () => demoResponse('GET', '/api/v1/auth/session').json()
+    expect(await session()).toEqual({
+      authenticated: true,
+      user: { username: 'demo', role: 'admin' },
+      csrf_token: 'demo',
+    })
+    expect(demoResponse('POST', '/api/v1/auth/logout').status).toBe(204)
+    expect(await session()).toEqual({ authenticated: false, setup_required: false })
+    expect((await demoResponse('POST', '/api/v1/auth/login').json()).authenticated).toBe(true)
+    setDemoAuth('setup')
+    expect(await session()).toEqual({ authenticated: false, setup_required: true })
+    expect(demoResponse('POST', '/api/v1/auth/setup').status).toBe(200)
+    expect((await session()).authenticated).toBe(true)
+  })
+
+  it('opens on the sign-in or setup page from the URL', async () => {
+    vi.stubGlobal('EventSource', class {})
+    vi.stubGlobal('fetch', vi.fn())
+    for (const [query, setup] of [
+      ['?demo-login', false],
+      ['?demo-setup', true],
+    ] as const) {
+      history.replaceState(null, '', query)
+      installDemo()
+      const body = await (await window.fetch('/api/v1/auth/session')).json()
+      expect(body).toEqual({ authenticated: false, setup_required: setup })
+      setDemoAuth('signed-in')
+    }
+    history.replaceState(null, '', '/')
+    document.getElementById(DEMO_MARKER)?.remove()
+    vi.unstubAllGlobals()
+  })
+})
 
 describe('demoResponse', () => {
   it('answers the read endpoints the UI uses', async () => {

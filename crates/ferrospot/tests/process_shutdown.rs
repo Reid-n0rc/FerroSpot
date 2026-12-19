@@ -52,6 +52,8 @@ fn command(dir: &Path, listen: &str, allowed_hosts: &str) -> Command {
         .arg(dir.join("mqtt-internal.pass"))
         .arg("--service-dir")
         .arg(dir.join("service"))
+        .arg("--accounts")
+        .arg(dir.join("accounts.json"))
         .env("RUST_LOG", "info")
         .env("NO_COLOR", "1")
         .env_remove("FSP_ALLOW_UNAUTHENTICATED_NETWORK")
@@ -158,15 +160,47 @@ impl Drop for Server {
 }
 
 /// Connect to `port` on loopback with an HTTP/1.1 request naming it as Host.
-fn request(port: u16, path: &str) -> TcpStream {
+fn request(port: u16, path: &str, cookie: &str) -> TcpStream {
     let mut conn = TcpStream::connect(("127.0.0.1", port)).unwrap();
     conn.set_read_timeout(Some(TIMEOUT)).unwrap();
     write!(
         conn,
-        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: text/event-stream\r\n\r\n"
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: text/event-stream\r\nCookie: {cookie}\r\n\r\n"
     )
     .unwrap();
     conn
+}
+
+/// First-run setup as the web UI does it (#10): the setup code from the log,
+/// then `POST /api/v1/auth/setup`. Returns the session cookie.
+fn create_admin(server: &mut Server, port: u16) -> String {
+    let line = server.wait_for_line("Setup code: ");
+    let code = line
+        .split("Setup code: ")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or_else(|| panic!("no code in {line:?}"))
+        .to_owned();
+    let body = format!(
+        r#"{{"setup_code":"{code}","username":"admin","password":"a long test password"}}"#
+    );
+    let mut conn = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    conn.set_read_timeout(Some(TIMEOUT)).unwrap();
+    write!(
+        conn,
+        "POST /api/v1/auth/setup HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut reply = String::new();
+    conn.read_to_string(&mut reply).unwrap();
+    assert!(reply.starts_with("HTTP/1.1 201 "), "{reply}");
+    reply
+        .lines()
+        .find_map(|l| l.strip_prefix("set-cookie: "))
+        .and_then(|c| c.split(';').next())
+        .unwrap_or_else(|| panic!("no cookie in {reply}"))
+        .to_owned()
 }
 
 /// Read from `conn` until the bytes so far contain `needle`.
@@ -192,9 +226,25 @@ fn sigterm_ends_open_status_streams_and_the_server_exits_cleanly() {
     let addr = server.bound_addr();
     assert_ne!(addr.port(), 0);
 
+    // Signed out, the stream needs a login.
+    let mut denied = request(addr.port(), "/api/v1/status/stream", "x=1");
+    let mut received = Vec::new();
+    read_until(&mut denied, &mut received, "Sign in first.");
+    assert!(
+        String::from_utf8_lossy(&received).starts_with("HTTP/1.1 401 "),
+        "{}",
+        String::from_utf8_lossy(&received)
+    );
+    let cookie = create_admin(&mut server, addr.port());
+
     // Two open streams, as from two browser tabs.
     let mut streams: Vec<(TcpStream, Vec<u8>)> = (0..2)
-        .map(|_| (request(addr.port(), "/api/v1/status/stream"), Vec::new()))
+        .map(|_| {
+            (
+                request(addr.port(), "/api/v1/status/stream", &cookie),
+                Vec::new(),
+            )
+        })
         .collect();
     for (conn, received) in &mut streams {
         read_until(conn, received, "event: status\ndata: ");
@@ -231,7 +281,7 @@ fn star_in_allowed_hosts_is_logged_as_disabling_the_host_check() {
     let addr = server.bound_addr();
     server.wait_for_line("FSP_ALLOWED_HOSTS=*: Host header check disabled");
     // The server answers with the check off...
-    let mut conn = request(addr.port(), "/api/v1/health");
+    let mut conn = request(addr.port(), "/api/v1/health", "x=1");
     read_until(&mut conn, &mut Vec::new(), "\"status\":\"ok\"");
     drop(conn);
     // ...and a SIGINT right after that answer shuts it down cleanly (#153:
@@ -297,7 +347,7 @@ fn listening_on_all_interfaces_warns_and_still_accepts_loopback_on_the_bound_por
     assert!(addr.ip().is_unspecified(), "{addr}");
     server.wait_for_line("listening on all interfaces but FSP_ALLOWED_HOSTS is empty");
 
-    let mut conn = request(addr.port(), "/api/v1/health");
+    let mut conn = request(addr.port(), "/api/v1/health", "x=1");
     let mut received = Vec::new();
     read_until(&mut conn, &mut received, "\"status\":\"ok\"");
     let head = String::from_utf8_lossy(&received).to_ascii_lowercase();

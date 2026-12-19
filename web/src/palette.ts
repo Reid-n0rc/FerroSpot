@@ -1,4 +1,5 @@
 // Command palette entries and matching (docs/ux.md, "Navigation"). Pure, unit-tested.
+import { signOut } from './auth/session.ts'
 import type { Call } from './feed.ts'
 import type { IconName } from './icons.tsx'
 import { SECTIONS, SETTINGS_PAGES } from './routes.ts'
@@ -12,6 +13,8 @@ export interface PaletteItem {
   icon: IconName
   /** Where Enter goes; absent for an action that isn't available yet. */
   to?: string
+  /** What Enter does instead of going somewhere. */
+  run?: () => void
   /** Extra words that match, e.g. old page names. */
   keywords?: string
 }
@@ -43,6 +46,15 @@ export const STATIC_ITEMS: readonly PaletteItem[] = [
   ),
   { id: 'act-link', label: 'Link a YSF reflector', hint: 'Coming soon', group: 'Actions', icon: 'link' },
   { id: 'act-restart', label: 'Restart a service', hint: 'Coming soon', group: 'Actions', icon: 'action' },
+  {
+    id: 'act-sign-out',
+    label: 'Sign out',
+    hint: 'Account',
+    group: 'Actions',
+    icon: 'logout',
+    keywords: 'log out logout',
+    run: () => void signOut(),
+  },
 ]
 
 /** One entry per callsign in the activity, newest first. */

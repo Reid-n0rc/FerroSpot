@@ -751,11 +751,13 @@ fi
 # --- scripts/screenshots.sh ---------------------------------------------
 # Stub `docker` and `podman` log one line per call to $sb/bin/engine.log:
 # "<engine> [arg]..." (newlines in an argument turned into spaces). The
-# Playwright run (`run --rm`) fails with status 3 when STUB_FAIL_CAPTURE is set.
+# Playwright run (`run --rm`) fails with status 3 when STUB_FAIL_CAPTURE is set;
+# `logs` prints a setup code line, as FerroSpot does on first start (#10).
 
 shots() {
-	mkdir -p "$sb/repo/scripts" "$sb/repo/examples" "$sb/tmp"
+	mkdir -p "$sb/repo/scripts/lib" "$sb/repo/examples" "$sb/tmp"
 	cp -- "$root/scripts/screenshots.sh" "$sb/repo/scripts/"
+	cp -- "$root/scripts/lib/fsp-auth.sh" "$sb/repo/scripts/lib/"
 	cp -- "$root/examples/simulator.toml" "$sb/repo/examples/"
 	for e in docker podman; do
 		stub "$e" 'log="$(dirname "$0")/engine.log"
@@ -763,6 +765,7 @@ printf "%s" "$(basename "$0")" >>"$log"
 for a in "$@"; do printf " [%s]" "$(printf "%s" "$a" | tr "\n" " ")" >>"$log"; done
 echo >>"$log"
 case "$1 $2" in "run --rm") [ -z "${STUB_FAIL_CAPTURE:-}" ] || exit 3 ;; esac
+[ "$1" != logs ] || echo "WARN ferrospot::auth::code: Setup code: 7Q4K-M2XD (valid 30 minutes)"
 exit 0'
 	done
 	echo "$sb/repo/scripts/screenshots.sh"
@@ -837,12 +840,13 @@ expect "Playwright: calling user, no capabilities" matches "$capture" \
 	"*\\[--user\\] \\[$(id -u):$(id -g)\\]*\\[--cap-drop=ALL\\]*\\[--security-opt=no-new-privileges:true\\]*"
 expect "Playwright image pinned by digest" has "$sb/bin/engine.log" \
 	'[mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9]'
-expect "port and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[dashboard\] \[/\] \[activity\] \[/activity\]'
+expect "port, setup code and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[7Q4K-M2XD\] \[dashboard\] \[/\] \[activity\] \[/activity\]'
+expect "reads the setup code from FerroSpot's log" has "$sb/bin/engine.log" "docker [logs] [$name]"
 expect "Playwright CLI version, hash and viewports unchanged" matches "$capture" \
 	'*playwright-core-1.66.0.tgz*56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c*--viewport-size=1280,800*--device="Pixel 7"*'
 expect "API and simulator waits run inside Playwright" matches "$capture" '*/api/v1/health*/api/v1/status*'
 expect "removes its container" has "$sb/bin/engine.log" "docker [rm] [-f] [$name]"
-expect "exactly three engine calls (start, capture, remove)" count_is "$sb/bin/engine.log" '' 3
+expect "exactly four engine calls (start, logs, capture, remove)" count_is "$sb/bin/engine.log" '' 4
 expect "removes the temp config" tmp_empty
 expect "writes CAPTURED.md" has "$sb/repo/img/screenshots/CAPTURED.md" "from image \`ferrospot:test\`"
 
@@ -871,7 +875,7 @@ expect "FerroSpot not on the host network" lacks_any "$(log_line '[run] [-d]')" 
 # choice is tested the same on hosts with Docker or Podman installed.
 shots_path() {
 	mkdir -p "$sb/path"
-	for t in sh env cat cp chmod date dirname basename git id mkdir mktemp rm tr; do
+	for t in sh env cat cp chmod date dirname basename git id mkdir mktemp rm tr sed tail od sleep; do
 		p=$(command -v "$t" 2>/dev/null) || continue
 		case $p in /*) ln -sf "$p" "$sb/path/$t" ;; esac
 	done
