@@ -17,6 +17,31 @@ const YSF_UNLINKED = { from: 118, to: 132 }
  * #193), logged in since the page's day began. */
 export const DMR_NETWORK = 'BM'
 
+/** The demo's modem, as MMDVM-Host reports an MMDVM_HS duplex hat. */
+export const DEMO_MODEM: NonNullable<Snapshot['modem']> = {
+  protocol: 1,
+  firmware: 'MMDVM_HS_Dual_Hat-v1.6.1 20231115 14.7456MHz dual ADF7021 FW by CA6JAU (demo)',
+  modes: ['D-Star', 'DMR', 'YSF', 'P25', 'NXDN', 'POCSAG'],
+  connection: 'uart',
+  port: '/dev/ttyAMA0',
+  speed: 115200,
+}
+
+/** A duplex hotspot, UHF with a 5 MHz split. */
+export const DEMO_RADIO = { rx_frequency_hz: 438_800_000, tx_frequency_hz: 433_800_000, duplex: true }
+
+/** The applied config's station facts (`StationSettings` in feed/station.rs). */
+export const DEMO_STATION: NonNullable<Snapshot['station']> = {
+  dmr_id: 1234567,
+  modem: 'serial',
+  modem_port: '/dev/ttyAMA0',
+  dmr: {
+    color_code: 1,
+    slots: [1, 2],
+    networks: [{ name: DMR_NETWORK, enabled: true, address: 'demo.master.example', port: 62031, id: 123456701 }],
+  },
+}
+
 /** The simulated modem dropout: MMDVM-Host loses its modem, then recovers. */
 export const MODEM_DROPOUT = { from: 150, to: 166 }
 
@@ -134,12 +159,30 @@ export function snapshotAt(nowMs: number): Snapshot {
     services[name] = iso(nowMs - round1(ageMs))
   }
 
+  const ysfUnlinked = inWindow(phase, YSF_UNLINKED)
+  const loopIso = (s: number) => iso(loopStart + s * 1000)
+  // Each mode is faulted while the modem is gone, as the server reports it.
+  const modeState = { enabled: true, supported: true, ...(dropout && { fault: 'modem_closed' }) }
+
   return {
     connected: true,
     mode,
     modem_open: !dropout,
     ...(dropout && { modem_problem: 'No reply from the modem (simulated fault)' }),
-    ...(!inWindow(phase, YSF_UNLINKED) && { ysf_link: YSF_REFLECTOR }),
+    ...(!ysfUnlinked && { ysf_link: YSF_REFLECTOR }),
+    modem: DEMO_MODEM,
+    ysf_gateway: ysfUnlinked
+      ? { action: 'unlinked', reason: 'timer', since: loopIso(YSF_UNLINKED.from) }
+      : {
+          action: 'linking',
+          reason: 'established',
+          reflector: YSF_REFLECTOR,
+          protocol: 'ysf',
+          since: phase < YSF_UNLINKED.from ? loopIso(0) : loopIso(YSF_UNLINKED.to),
+        },
+    radio: DEMO_RADIO,
+    modes: { DMR: modeState, YSF: modeState },
+    station: DEMO_STATION,
     dmr_networks: {
       [DMR_NETWORK]: {
         action: 'linking',

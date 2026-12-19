@@ -26,7 +26,9 @@ pub(crate) mod tls;
 #[cfg(test)]
 pub(crate) mod tls_tests;
 
-pub use station::{ModeState, ModemInfo, NetworkLink, Radio, StationConfig, YsfGatewayLink};
+pub use station::{
+    ModeState, ModemInfo, NetworkLink, Radio, StationConfig, StationSettings, YsfGatewayLink,
+};
 
 /// Entries kept in the last-heard list.
 pub const LAST_HEARD_MAX: usize = 50;
@@ -163,6 +165,9 @@ pub struct Snapshot {
     /// MMDVM mode name (`DMR`, `YSF`) → its state; from the applied config.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub modes: BTreeMap<String, ModeState>,
+    /// Station facts from the applied config (DMR ID, modem, DMR settings).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub station: Option<StationSettings>,
     /// Timestamp of the last message from each service.
     pub services: BTreeMap<String, String>,
     /// Newest first.

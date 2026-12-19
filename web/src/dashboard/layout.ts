@@ -5,7 +5,7 @@
 import type { DeviceClass } from '../deviceClass.ts'
 
 /** Every card, in the default order. */
-export const CARD_IDS = ['now', 'activity', 'radio', 'networks', 'services', 'health'] as const
+export const CARD_IDS = ['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health'] as const
 
 export type CardId = (typeof CARD_IDS)[number]
 
@@ -32,7 +32,9 @@ export const CARDS: Readonly<Record<CardId, CardSpec>> = {
     variants: { phone: 'compact', tablet: 'compact', desktop: 'full' },
     phoneSize: 2,
   },
-  radio: { title: 'Radio', variants: { phone: 'compact', tablet: 'compact', desktop: 'full' }, phoneSize: 1 },
+  // The radio's facts fill a phone page; Modes and Networks share the next.
+  radio: { title: 'Radio', variants: { phone: 'compact', tablet: 'compact', desktop: 'full' }, phoneSize: 2 },
+  modes: { title: 'Modes', variants: { phone: 'compact', tablet: 'compact', desktop: 'full' }, phoneSize: 1 },
   networks: {
     title: 'Networks',
     variants: { phone: 'compact', tablet: 'compact', desktop: 'full' },

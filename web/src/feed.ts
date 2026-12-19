@@ -106,6 +106,36 @@ export interface ModeState {
   supported?: boolean
   /** Modem `problem`, `modem_closed`, `unsupported` or `error`. */
   fault?: string
+  /** Paused at runtime without a config change (#41); not sent yet. */
+  paused?: boolean
+}
+
+/** One DMR network from the applied config and its master server. */
+export interface DmrMaster {
+  /** The name DMRGateway reports it by (the key in `dmr_networks`). */
+  name: string
+  enabled: boolean
+  address: string
+  port: number
+  /** The ID it logs in with when not the station's DMR ID (an ESSID). */
+  id?: number
+}
+
+/** DMR settings from the applied config, while DMR is on. */
+export interface DmrSettings {
+  color_code: number
+  /** Timeslots carried: `[1, 2]` duplex, `[2]` simplex. */
+  slots: number[]
+  networks: DmrMaster[]
+}
+
+/** Station facts from the applied config (`StationSettings`, feed/station.rs). */
+export interface StationSettings {
+  dmr_id: number
+  /** The configured modem: `serial` or `null`. */
+  modem: string
+  modem_port?: string
+  dmr?: DmrSettings
 }
 
 export interface Snapshot {
@@ -122,6 +152,8 @@ export interface Snapshot {
   radio?: Radio
   /** MMDVM mode name (`DMR`, `YSF`) → its state. */
   modes?: Record<string, ModeState>
+  /** Station facts from the applied config. */
+  station?: StationSettings
   /** Service name → timestamp of its last message. */
   services: Record<string, string>
   /** Newest first. */

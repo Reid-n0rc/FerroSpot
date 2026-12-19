@@ -141,7 +141,8 @@ what happened and what to do next, has *Try now*, goes away by itself and
 announces "Back in contact". While it shows, the live dashboard cards (Now,
 Activity, Radio, Networks, Services) keep their last values, get a dashed
 border and a *Not live: last known values* chip in place of their own, and a
-call that was on air shows *Was on air* with its timer stopped.
+call that was on air shows *Was on air* with its timer stopped. Modes is a
+live card too and is marked the same way.
 
 **Alerts, in order of precedence.** Only one thing shouts at a time:
 
@@ -177,12 +178,33 @@ Default order:
    with a link under the list (*3 short key-ups (under 1.5 s) hidden*) to
    Activity showing them; the call on air is the top row (see
    [Noise reduction](#noise-reduction)).
-3. **Radio:** Modem and Mode rows, and RSSI and BER sparklines on desktop.
-4. **Networks:** DMR (*Logged in* with the network's name, *Login failed* or *Not logged in* with the network, the reason and what to do; *Gateway reporting* until DMRGateway names a network, #193)
-   and the YSF reflector; the reflector quick switch is shown disabled (*Soon*)
-   until the link API lands.
-5. **Services:** a compact list with status pills; drill down to System.
-6. **System health:** one "All OK" line when healthy, expanded when not (as now).
+3. **Radio** (#38): Modem, **TRX** (*Listening*; *RX* green or *TX* red,
+   the ham convention, while a call is on; *Off air* without a modem or in
+   MMDVM-Host's error state; *Lockout*) and Mode rows, then the facts: RX and
+   TX frequency, operation (duplex with the TX split, or simplex), the modem
+   type (its board) and port (UART, baud), firmware, TCXO and, while DMR is on, the DMR ID
+   (with each network's ESSID), colour code, timeslots (*TS1 + TS2* duplex,
+   *TS2* simplex) and the masters. The modem board and the TCXO come from the
+   firmware description; what it doesn't say reads *Not reported*. RSSI and
+   BER sparklines and the facts' details (CPU, protocol, baud rate, the TX
+   split) on desktop only; the full firmware text shows on hover.
+4. **Modes** (#38): one chip per mode with its hue and label: *Enabled*
+   (*In use* while MMDVM-Host is in it, desktop), *Disabled*, *Paused*
+   (runtime pause, #41) or *Fault*, with the reason and what to do on its
+   own line. A header chip counts the faults.
+5. **Networks** (#38): one row per DMR network (*DMR BM*), the configured
+   ones in routing order (then any other DMRGateway reports): *Logged in*, *Linked*
+   (an XLX module), *Auth failed* (wrong password) or *Login failed* with
+   the reason and what to do, *Not logged in*, *Logging in* while
+   DMRGateway restarts, *Off* for a network turned off, *Waiting* until it
+   reports (#193); and the YSF reflector (*YSF*): *Linked to* the reflector once it
+   answers, *Linking to* it until then (upstream's `linking` means asked
+   for), *Relinking*, *Idle* when unlinked (with why), *Link failed*. A mode
+   that is off has no rows. The reflector quick switch is shown disabled
+   (*Soon*) until the link API lands.
+6. **Services:** a compact list with status pills; drill down to System.
+7. **System health:** one "All OK" line when healthy, expanded and moved
+   first when degraded; it folds again by itself once healthy.
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -192,7 +214,8 @@ reachable from their section page; nothing is lost on desktop.
 |---|---|---|---|
 | Now | compact (with the combined health line) | full | full |
 | Activity | compact (about 6 calls and the heartbeat bar) | compact | full |
-| Radio | compact (no sparklines) | compact | full |
+| Radio | compact (no sparklines or fact details; a page of its own) | compact | full |
+| Modes | compact (no *In use*; shares a page with Networks) | compact | full |
 | Networks | compact (no reflector switch) | compact | full |
 | Services | left out (System) | compact | full |
 | System health | left out (the status bar's health pill) | full | full |
@@ -238,7 +261,7 @@ working.
   call is a two-line card: callsign, mode and duration, then time, target and
   RF/Net, with the DMR ID left to the sheet and the end state shrunk to its
   icon. Long text is cut with an ellipsis; nothing scrolls sideways.
-- **Caller names** (#184, decision 39): when the hotspot's DMR ID database
+- **Caller names** (#184, decision 41): when the hotspot's DMR ID database
   knows a caller, the row shows the callsign, then the first name (muted, the
   first thing cut when the row is narrow), then the DMR ID; an ID the
   database doesn't know stays a number. The detail sheet adds *Name* and
@@ -333,8 +356,9 @@ vertical scroll.
    each fitting the viewport between the status bar and the bottom tab bar
    with no vertical scrolling. Default pages: (1) Now: the live caller and a
    combined health line; (2) Activity: the last ~6 calls and the heartbeat
-   bar, "Show all" goes to Activity; (3) Radio & Networks: modem, mode, link
-   state and reflector. CSS `scroll-snap-type: x mandatory`, no carousel
+   bar, "Show all" goes to Activity; (3) Radio: modem, TRX, mode and the
+   radio's facts; (4) Modes & Networks: the mode chips, the network logins
+   and the reflector. CSS `scroll-snap-type: x mandatory`, no carousel
    library.
    - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
      `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next
@@ -402,8 +426,8 @@ Copy for the current and planned tiles:
 | Now | 2 | "Nobody heard yet. The live caller shows here." |
 | Activity | 4 | "No radio activity yet."; with a filter on, "No RF calls in the recent list." or "No network calls in the recent list." |
 | Radio | none | n/a (always has rows; unknown rows are `pending`) |
-| Modes (#38) *(planned)* | 1 | "No modes are on. Turn one on in Settings → Modes." |
-| Networks | none | n/a (always has the DMR and YSF rows) |
+| Modes | 1 | "No modes are on. Turn one on in Settings → Modes."; before any snapshot, if the feed fails, "The modes show here once the live feed reconnects." |
+| Networks | none | "No networks: DMR and YSF are off. Turn a mode on in Settings → Modes." (a row per network while a mode is on) |
 | Services | none | n/a (the known services are always listed) |
 | System health | none | n/a (always has rows) |
 
@@ -432,7 +456,7 @@ Interactions in this page map that `docs/requirements.md` and the open issues do
 6. **Unhealthy-state summary for the nav:** one cheap signal (in the status snapshot) that says whether anything on the System page needs attention, so every page can show the System nav dot without loading the System page's data.
 7. **Copy versions for a bug report** (System → Versions): one button that copies FerroSpot's version, image digest, pinned upstream commits and the board, with no secrets.
 8. **Where the dashboard layout is stored** (pattern 4), **for the maintainer to choose:** (a) per browser (no server state; a kiosk and a phone can differ), or (b) on the hotspot through a small API (one layout on every device). Both keep *Reset to default*. Chosen: (a), per browser and per device class in `localStorage` (decision 27, #129).
-9. **Detail sheets need detail data:** a call, service, network or station sheet needs more than the list row shows (for a call: BER and RSSI over the call, talker alias; for a station: name and location from host files, #11). *Name and location built in #184* (DMR ID database, decision 39).
+9. **Detail sheets need detail data:** a call, service, network or station sheet needs more than the list row shows (for a call: BER and RSSI over the call, talker alias; for a station: name and location from host files, #11). *Name and location built in #184* (DMR ID database, decision 41).
 10. **Command palette** (Ctrl+K / Cmd+K) over pages, settings sections and recent callsigns. *Built in #129.*
 11. **Station map** (Flightradar24) *(open question)*: needs station locations (#11) and map tiles. Tiles from an outside server would be a new external source, so under the no-phone-home rule they would need a URL in config and an opt-in, or an offline outline map in the bundle within the size budget.
 12. **Activity time ranges** (Grafana): last hour / 24 h / 7 days on Activity needs history beyond the feed's 50 entries (#39). *Built in #39* for the history the browser holds (15 minutes, 1 hour, 24 hours); longer and complete ranges come with the live stream's server-side history (#146).

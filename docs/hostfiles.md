@@ -59,7 +59,7 @@ about it:
 - The detail sheet of a named caller says "Callsign data from RadioID.net"
   with a link, and `DMRIds.dat` starts with a comment naming the source.
 - Open: registering FerroSpot as a Community integration with RadioID is
-  for the maintainer (decision 39); a setting for a user's own personal
+  for the maintainer (decision 41); a setting for a user's own personal
   key comes when RadioID enforces keys, or earlier with #11.
 
 **What is stored** (`/data/hostfiles`, measured with the 2026-12-19 file):
