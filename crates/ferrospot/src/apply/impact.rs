@@ -82,7 +82,13 @@ mod tests {
         let all: BTreeSet<&str> = MANAGED.iter().map(|(n, _)| *n).collect();
         assert_eq!(
             restart_order(&all),
-            ["mosquitto", "mmdvm-host", "dmrgateway", "ysfgateway"]
+            [
+                "mosquitto",
+                "mmdvm-host",
+                "dmrgateway",
+                "ysfgateway",
+                "mmdvm-display"
+            ]
         );
         assert_eq!(restart_order(&BTreeSet::new()), Vec::<&str>::new());
         assert_eq!(restart_order(&["unknown.ini"].into()), Vec::<&str>::new());

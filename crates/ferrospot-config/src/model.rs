@@ -20,6 +20,55 @@ pub struct Config {
     pub ysf: Ysf,
     #[serde(default)]
     pub mqtt: Mqtt,
+    /// A status display driven by MMDVM-Display (`[display]`), off by default.
+    #[serde(default)]
+    pub display: Display,
+}
+
+/// OLED controller types MMDVM-Display supports over I2C, as its `[OLED]
+/// Type` numbers them.
+pub const OLED_TYPE_SSD1306: u8 = 3;
+/// 1.3" SH1106 128x64 OLED.
+pub const OLED_TYPE_SH1106: u8 = 6;
+
+/// A status display (decision 28): MMDVM-Display shows the idle screen and
+/// every call, reading MMDVM-Host's events from MQTT.
+///
+/// `none` (the default) leaves the `mmdvm-display` service idle. `oled` drives
+/// a 128x64 I2C OLED on `/dev/i2c-1` in the container, at address 0x3C. The
+/// container needs that device and the host's `i2c` group (see
+/// docs/host-prep.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Display {
+    #[default]
+    None,
+    Oled {
+        /// Controller: 3 for the 0.96" SSD1306 (the default), 6 for the 1.3"
+        /// SH1106.
+        #[serde(default = "default_oled_type")]
+        oled_type: u8,
+        /// Contrast from 1 to 255; 0 (the default) keeps the controller's own.
+        #[serde(default)]
+        brightness: u8,
+        /// White background, dark text.
+        #[serde(default)]
+        invert: bool,
+        /// Turn the picture by 180 degrees, for a display mounted upside down.
+        #[serde(default)]
+        rotate: bool,
+        /// Scroll the mode banner (on by default).
+        #[serde(default = "default_true")]
+        scroll: bool,
+        /// Show the MMDVM logo while idle (on by default); with `scroll`, the
+        /// idle screen scrolls, which spares the OLED from burn-in.
+        #[serde(default = "default_true")]
+        logo_screensaver: bool,
+    },
+}
+
+const fn default_oled_type() -> u8 {
+    OLED_TYPE_SSD1306
 }
 
 /// TLS port of an external MQTT broker when `tls_port` is not set.

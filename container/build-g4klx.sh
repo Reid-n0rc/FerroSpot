@@ -1,12 +1,15 @@
 #!/bin/sh
 # Cross-compile the pinned G4KLX programs inside the Dockerfile `g4klx` stage.
 # Usage: build-g4klx.sh <src-dir> <out-dir>
-# Env: MMDVMHOST_REF, DMRGATEWAY_REF, YSFCLIENTS_REF = submodule commits
-#      (the build context has no .git, so upstream's git-describe step can't run).
+# Env: MMDVMHOST_REF, DMRGATEWAY_REF, YSFCLIENTS_REF, MMDVM_DISPLAY_REF =
+#      submodule commits (the build context has no .git, so upstream's
+#      git-describe step can't run).
+# The script's own directory holds oled/ (the i2c-dev shim for ArduiPi_OLED).
 set -eu
 
 src=$1
 out=$2
+here=$(cd -- "$(dirname -- "$0")" && pwd)
 
 wrap_dir=$(mktemp -d)
 cleanup() { rm -rf -- "$wrap_dir"; }
@@ -104,13 +107,15 @@ verify_hardening() {
 	fi
 }
 
+# build <dir> <ref> <binary> [make arguments...]
 build() {
 	dir=$1 ref=$2 bin=$3
+	shift 3
 	validate_ref "$ref" "$dir"
 	printf 'const char *gitversion = "%s";\n' "$ref" >"$src/$dir/GitVersion.h"
 	# -o GitVersion.h: keep our header; upstream regenerates it as all zeros.
 	make -C "$src/$dir" -j"$(nproc)" -o GitVersion.h \
-		CC="$wrap_dir/xx-clang" CXX="$wrap_dir/xx-clang++"
+		CC="$wrap_dir/xx-clang" CXX="$wrap_dir/xx-clang++" "$@"
 	xx-verify "$src/$dir/$bin"
 	installed="$out/usr/local/bin/$bin"
 	install -D -m 0755 "$src/$dir/$bin" "$installed"
@@ -121,3 +126,23 @@ build() {
 build MMDVMHost "${MMDVMHOST_REF:-unknown}" MMDVM-Host
 build DMRGateway "${DMRGATEWAY_REF:-unknown}" DMRGateway
 build YSFClients/YSFGateway "${YSFCLIENTS_REF:-unknown}" YSFGateway
+
+# ArduiPi_OLED (the OLED driver MMDVM-Display uses), as a static library.
+# Its own bcm2835.c maps /dev/mem, which needs root; FerroSpot's shim does the
+# same over /dev/i2c-N instead (decision 28). Upstream's Makefile also forces
+# ARMv6 flags, so its two files and the shim are compiled here.
+oled=$src/ArduiPi_OLED
+oled_build=$wrap_dir/oled
+mkdir -p "$oled_build"
+for f in ArduiPi_OLED Adafruit_GFX; do
+	"$wrap_dir/xx-clang++" -O2 -Wall -Wno-unused-variable -fno-rtti -I"$oled" -c "$oled/$f.cpp" -o "$oled_build/$f.o"
+done
+"$wrap_dir/xx-clang" -O2 -Wall -Wextra -Werror -I"$oled" -c "$here/oled/bcm2835-i2cdev.c" -o "$oled_build/bcm2835-i2cdev.o"
+llvm-ar rcs "$oled_build/libArduiPi_OLED.a" "$oled_build"/*.o
+
+# MMDVM-Display with the OLED driver. The framebuffer renderer is left out
+# (about 216 KB on armhf): FerroSpot doesn't offer that display type yet.
+# CFLAGS replaces upstream's, so it repeats -std=c++11 -pthread -MMD.
+build MMDVM-Display "${MMDVM_DISPLAY_REF:-unknown}" MMDVM-Display MMDVM-Display \
+	CFLAGS="-O2 -Wall -std=c++11 -MMD -MD -pthread -DUSE_OLED -DNO_FRAMEBUFFER -I$oled" \
+	LDFLAGS="" LIBS="$oled_build/libArduiPi_OLED.a -lpthread -lutil -lmosquitto"
