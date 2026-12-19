@@ -8,7 +8,6 @@
 | [One radio or many](fleet.md) | Where FerroSpot runs (SBC, VM, Docker, Kubernetes), hubs and nodes, and the fleet UI (decision 32) |
 | [Authentication](auth.md) | Logins, the setup code, API keys and scopes for radios and hubs, hub links, audit (decision 33) |
 | [Decisions](decisions.md) | Design decisions and their reasons |
-| [UX](ux.md) | Page map, navigation, global elements, layout grid, visual language and component conventions of the web UI |
 | [Methodology](methodology.md) | Issue tracking, branches and reviews, quality gates, testing strategy, UI screenshots |
 | [Style guide](style-guide.md) | Coding, scripting, container, CI, commit, and documentation conventions |
 | [Host preparation](host-prep.md) | One-time host setup per hardware platform |

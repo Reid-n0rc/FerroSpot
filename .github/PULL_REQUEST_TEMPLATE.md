@@ -23,7 +23,7 @@ Closes #
 - [ ] Relevant `docs/` updated in this PR (or N/A)
 - [ ] UI screenshots refreshed with `scripts/screenshots.sh <image>` (or N/A — no UI change)
 - [ ] Clean-room & no-vendor-proxy rules followed (`AGENTS.md`)
-- [ ] Any hardware-untested behaviour is labelled `untested` (or N/A)
+- [ ] Any behaviour not tried on real hardware is marked **untested** in this description and the docs (or N/A)
 
 ## User experience and Pi impact
 
@@ -37,4 +37,4 @@ Closes #
 - [ ] New or changed messages are plain language, say what happened and what to do next, and show no internal paths, status codes or stack traces (row added to `web/src/messages.test.ts`)
 - [ ] Works with the keyboard alone, with visible focus; checked with a screen reader; no sideways scrolling at 360 px
 - [ ] UX suite passes (`scripts/ux-test.sh <image>`); any budget change agreed with the maintainer and recorded in `docs/decisions.md`
-- [ ] Anything not tried on a real Pi is labelled `untested` (NFR-10)
+- [ ] Anything not tried on a real Pi is marked **untested** (NFR-10)

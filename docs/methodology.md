@@ -8,8 +8,9 @@ the same rules ([`AGENTS.md`](../AGENTS.md)).
 All features, bugs and development tasks are tracked as
 [GitHub issues](https://github.com/gx1400/FerroSpot/issues), not in side notes.
 
-- **Milestones = roadmap phases** (`Phase 1` … `Phase 4`, from the README).
-  Every feature issue belongs to one.
+- **Milestones = roadmap phases** (`Phase 1` … `Phase 4`, from the README),
+  plus the release milestone `v0.1: on the air` (the MVP on real RF). Every
+  feature issue belongs to one.
 - **Labels**:
   - Type: `enhancement`, `bug`, `documentation`.
   - Area: `area: backend`, `area: web`, `area: container`, `area: ci`.
@@ -19,7 +20,7 @@ All features, bugs and development tasks are tracked as
     - `priority: P1`: next, once the P0s are taken.
     - `priority: P2`: normal. Unlabelled issues count as P2.
     - `priority: P3`: later, nice to have.
-  - Special: `hardware` for anything needing a real radio, `decision` for open design questions.
+  - Special: `hardware` for anything needing a real radio, `decision` for open design questions, `accessibility` for accessibility problems.
 - An issue says what and why, references requirement IDs
   ([requirements](requirements.md), e.g. FR-7), notes dependencies
   (`Blocked by #N`), and lists acceptance criteria. Use the structured issue
@@ -333,8 +334,8 @@ running it.
   (`--network container:<name>`). `scripts/shell-tests.sh` tests its
   argument and engine handling with stub engines; CI also runs the script
   itself under rootless Podman.
-- They are captured with the example config (`examples/ferrospot.toml`), so
-  they show no personal data.
+- They are captured in simulator mode with `examples/simulator.toml` (made-up
+  stations and calls), or from the demo build, so they show no personal data.
 - The PR diff shows old and new images side by side; feedback goes in the PR or
   in an issue that links the screenshot.
 
@@ -351,7 +352,7 @@ running it.
 
 ## Documentation
 
-- [`docs/`](README.md) holds requirements, architecture, decisions,
-  methodology and host prep. Update the relevant doc in the same PR as the
+- [`docs/`](README.md) holds requirements, architecture, UX, decisions,
+  methodology, the style guide, host prep and the other docs its index lists. Update the relevant doc in the same PR as the
   change it describes (e.g. a new endpoint updates [architecture](architecture.md),
   finishing a requirement updates its status in [requirements](requirements.md)).
