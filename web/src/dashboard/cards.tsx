@@ -804,14 +804,15 @@ export function HealthCard({
   feed,
 }: {
   health: Load<Health>
-  config: Load<ConfigStatus>
+  /** Absent for an anonymous viewer (decision 53): no Configuration row. */
+  config?: Load<ConfigStatus>
   feed: FeedOf<Fields<typeof HEALTH_FIELDS>>
 }) {
   return (
     <SystemHealth
       rows={[
         ['Backend', healthStatus(health), 'health'],
-        ['Configuration', configStatus(config), 'config'],
+        ...(config ? [['Configuration', configStatus(config), 'config'] as [string, Status, string]] : []),
         ['Live feed', feedStatus(feed), 'feed'],
       ]}
     />

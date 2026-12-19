@@ -25,6 +25,8 @@ const Prototype =
 // About and Attributions (#259): one chunk, loaded when first opened.
 const About = lazy(() => import('./pages/About.tsx'))
 const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
+// Settings → Security (decision 53): loaded when first opened.
+const Security = lazy(() => import('./pages/Security.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
@@ -44,6 +46,13 @@ function Page({ route, path }: { route?: Route; path: string }) {
         {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
         <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
       </div>
+    )
+  }
+  if (route.id === 'settings-security') {
+    return (
+      <Suspense fallback={loading}>
+        <Security />
+      </Suspense>
     )
   }
   if (route.prototype && Prototype) {

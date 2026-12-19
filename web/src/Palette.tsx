@@ -3,7 +3,8 @@ import { useModal } from './dialog.ts'
 import { useCallHistory } from './activity/history.ts'
 import Icon from './icons.tsx'
 import { navigate } from './location.ts'
-import { callsignItems, filterItems, STATIC_ITEMS, type PaletteItem } from './palette.ts'
+import { useSignedIn } from './auth/session.ts'
+import { callsignItems, filterItems, staticItems, type PaletteItem } from './palette.ts'
 
 /** Command palette (Ctrl/Cmd+K): jump to a section, a settings page or a
  * callsign in the activity. A modal combobox; `onClose` must be stable. */
@@ -15,11 +16,12 @@ export default function Palette({ onClose }: { onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
+  const signedIn = useSignedIn()
   useModal(box, onClose, input)
 
   const items = useMemo(
-    () => filterItems([...STATIC_ITEMS, ...callsignItems(calls)], query),
-    [calls, query],
+    () => filterItems([...staticItems(signedIn), ...callsignItems(calls)], query),
+    [calls, query, signedIn],
   )
   const current = Math.min(active, items.length - 1)
 

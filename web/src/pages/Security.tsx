@@ -1,0 +1,95 @@
+// Settings → Security (decision 53, #228): whether anyone on the network may
+// look at the dashboard without signing in. Settings and every change always
+// need a sign-in; this only decides who may look.
+import { useId, useState } from 'react'
+import Icon from '../icons.tsx'
+import Link from '../Link.tsx'
+import { getSecurity, saveSecurity } from '../auth/settings.ts'
+import { invalidate, useQuery } from '../query.ts'
+import './security.css'
+
+export const SECURITY_KEY = 'auth/settings'
+
+export default function Security() {
+  const settings = useQuery(SECURITY_KEY, getSecurity)
+  const saved = settings.state === 'ok' ? settings.data.anonymous_view : undefined
+  const [open, setOpen] = useState<boolean>()
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ ok: boolean; text: string }>()
+  const id = useId()
+  // The form shows what the hotspot has until it is changed here.
+  const value = open ?? saved ?? true
+  const changed = saved !== undefined && value !== saved
+
+  const save = async () => {
+    setBusy(true)
+    setMessage(undefined)
+    const error = await saveSecurity({ anonymous_view: value })
+    setBusy(false)
+    if (error) {
+      setMessage({ ok: false, text: error })
+      return
+    }
+    setMessage({
+      ok: true,
+      text: value
+        ? 'Saved. Anyone who opens the dashboard can watch it, read-only.'
+        : 'Saved. Every page now needs a sign-in.',
+    })
+    invalidate(SECURITY_KEY)
+  }
+
+  return (
+    <section className="page settings-page" aria-labelledby="page-title" data-testid="page-settings-security">
+      <Link to="/settings" className="back-link">
+        <Icon name="left" />
+        Settings
+      </Link>
+      <h1 id="page-title" tabIndex={-1}>
+        Security
+      </h1>
+      <p className="page-summary">Who may look at the dashboard without signing in.</p>
+      {settings.state === 'loading' && <p className="empty">Loading…</p>}
+      {settings.state === 'error' && (
+        <p className="form-error" role="alert">
+          {settings.message}
+        </p>
+      )}
+      {settings.state === 'ok' && (
+        <form
+          className="security-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <div className="check-row">
+            <input
+              id={id}
+              type="checkbox"
+              checked={value}
+              onChange={(e) => setOpen(e.target.checked)}
+              aria-describedby={`${id}-hint`}
+              data-testid="anonymous-view"
+            />
+            <label htmlFor={id}>Show the dashboard without signing in</label>
+          </div>
+          <p id={`${id}-hint`} className="detail">
+            On (the default): anyone who can reach this hotspot sees the dashboard, Activity and
+            network status, read-only, like a classic hotspot dashboard. Off: every page needs a
+            sign-in. Settings, logs and every change always need one. The setting is{' '}
+            <code>anonymous_view</code> under <code>[auth]</code> in <code>ferrospot.toml</code>.
+          </p>
+          <div className="form-actions">
+            <button type="submit" className="button primary" disabled={!changed || busy}>
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+          <p className={message?.ok ? 'form-ok' : 'form-error'} role="status">
+            {message?.text}
+          </p>
+        </form>
+      )}
+    </section>
+  )
+}
