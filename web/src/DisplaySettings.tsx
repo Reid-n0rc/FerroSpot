@@ -4,6 +4,8 @@
 // hotspot. One sheet for the app, opened from the sidebar or the status
 // sheet (`openDisplaySettings`), so it never opens on top of another sheet.
 import { useCallback, useEffect, useId, type ReactNode } from 'react'
+import { CARD_DEFAULTS, cardPref, PROBLEM_CARDS, setAllCollapsed, toggled } from './dashboard/collapse.ts'
+import { CARDS } from './dashboard/layout.ts'
 import Icon from './icons.tsx'
 import {
   CLOCKS,
@@ -17,6 +19,7 @@ import {
 } from './prefs/display.ts'
 import Sheet from './Sheet.tsx'
 import { displaySheet, openDisplaySettings } from './displaySheet.ts'
+import { usePref } from './prefs/store.ts'
 import { useStore } from './store.ts'
 import { themeLabel, useThemePref, type ThemePref } from './theme.ts'
 
@@ -135,6 +138,41 @@ function Pick<V extends string | number>({
   )
 }
 
+/** Dashboard cards (#260): fold or open them all, and which open by
+ * themselves on a problem. */
+function CardSettings() {
+  const [cards, setCards] = usePref(cardPref)
+  return (
+    <fieldset className="setting" data-testid="set-cards">
+      <legend>Dashboard cards</legend>
+      <div className="setting-choices">
+        <button type="button" className="button" onClick={() => setAllCollapsed(false)} data-testid="expand-all">
+          <Icon name="down" />
+          Expand all
+        </button>
+        <button type="button" className="button" onClick={() => setAllCollapsed(true)} data-testid="collapse-all">
+          <Icon name="up" />
+          Collapse all
+        </button>
+      </div>
+      <p className="detail">Open on problems: a folded card opens by itself while it shows a problem, and folds again once it clears.</p>
+      <div className="setting-choices">
+        {PROBLEM_CARDS.map((id) => (
+          <label key={id} className="choice">
+            <input
+              type="checkbox"
+              checked={cards.openOnProblems.includes(id)}
+              onChange={(e) => setCards({ ...cards, openOnProblems: toggled(cards.openOnProblems, id, e.target.checked) })}
+              data-testid={`open-on-problems-${id}`}
+            />
+            {CARDS[id].title}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
 export default function DisplaySettings() {
   const [prefs, update] = useDisplayPrefs()
   const [theme, setTheme] = useThemePref()
@@ -179,6 +217,7 @@ export default function DisplaySettings() {
         testId="set-units"
         hint="For distances, such as to other stations."
       />
+      <CardSettings />
       <p>
         <button
           type="button"
@@ -186,6 +225,7 @@ export default function DisplaySettings() {
           onClick={() => {
             update(DISPLAY_DEFAULTS)
             setTheme('system')
+            cardPref.set({ collapsed: [...CARD_DEFAULTS.collapsed], openOnProblems: [...CARD_DEFAULTS.openOnProblems] })
           }}
           data-testid="reset-display"
         >
