@@ -219,6 +219,21 @@ allows, and the dashboard and the log say the override is on until you set
 unchecked, and the dashboard's Configuration row asks you to pick a region
 (decision 40).
 
+**Caller names (DMR ID database).** The hotspot downloads RadioID.net's
+DMR user list once a day (around 06:00 UTC, only when it changed) and shows
+each DMR caller's callsign, first name and location on the dashboard and on
+Activity; YSF callers get the name and location by callsign. It also writes
+MMDVM-Host's `DMRIds.dat`, so its log names callers too. Nothing to set up:
+`[hostfiles.dmr_ids]` has `enabled` (default `true`) and `url` (default
+`https://radioid.net/static/user.csv`, any `http(s)` URL of a file in the
+same CSV format; at most 512 bytes, no user name or password in it). The
+last good copy stays in `/data/hostfiles` when a download fails, and an ID
+the list doesn't know stays a number. The image contains no DMR ID data
+(RadioID doesn't allow redistributing it), so a new hotspot shows numbers
+until its first download, a minute after it starts. Sources and checks:
+[docs/hostfiles.md](docs/hostfiles.md). `podman exec <container> ferrospot
+--lookup-dmr-id 3212661 W1AW` looks entries up by hand.
+
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
 double quotes in the rendered INI files.
@@ -464,3 +479,8 @@ public host-file site (<https://hostfiles.nz0p.com>, built by
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reformatted by
 FerroSpot (see `ATTRIBUTION.txt` there). Use of DVRef's API is subject to its
 [acceptable use policy](https://dvref.com/aup/).
+
+Callsign data from [RadioID.net](https://radioid.net/): each hotspot
+downloads it for its own use under RadioID's
+[API and Data Use Policy](https://radioid.net/api_use_policy); FerroSpot
+does not redistribute it.

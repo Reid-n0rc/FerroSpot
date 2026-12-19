@@ -72,6 +72,13 @@ enabled = true
 # screen_layout = 3             # 0 = G4KLX, 2 = ON7LDS, 3 = ON7LDS DIY (WPSD screens)
 # brightness = 50               # 0-100 %; idle_brightness = 20
 
+# DMR ID database (callsign, name and location of DMR callers, and
+# MMDVM-Host's DMRIds.dat): downloaded from RadioID.net once a day. These are
+# the defaults; see docs/hostfiles.md.
+# [hostfiles.dmr_ids]
+# enabled = true
+# url = "https://radioid.net/static/user.csv"
+
 # MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
 # To publish straight to your own broker instead (you manage its auth and
 # ACLs). The G4KLX programs always connect to `port` without encryption, so

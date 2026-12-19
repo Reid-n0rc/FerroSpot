@@ -152,6 +152,52 @@ describe('cards (desktop)', () => {
     expect(within(now).getByText('0.4 %')).toBeInTheDocument()
   })
 
+  it('names the caller from the DMR ID database in Now, the rows and the detail sheet', () => {
+    render(<App />)
+    const named: Call = {
+      ...CALLS[0]!,
+      from: 'W6IDK',
+      from_id: 3212661,
+      name: 'Jason',
+      location: 'Frenchtown, Montana, United States',
+      lookup: 'found',
+    }
+    const unknown: Call = { ...CALLS[2]!, from: '3027335', from_id: 3027335, lookup: 'not_found' }
+    feed({ ...SNAP, last_heard: [named, unknown, CALLS[3]] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('W6IDK')).toBeInTheDocument()
+    expect(now.querySelector('.now-name')).toHaveTextContent('Jason · Frenchtown, Montana, United States')
+    const row = within(activity()).getByRole('button', { name: /^W6IDK \(Jason\), DMR/ })
+    expect(row).toHaveTextContent('W6IDK Jason')
+    fireEvent.click(row)
+    let sheet = screen.getByRole('dialog', { name: 'W6IDK' })
+    expect(within(sheet).getByText('Frenchtown, Montana, United States')).toBeInTheDocument()
+    expect(within(sheet).getByRole('link', { name: 'RadioID.net' })).toHaveAttribute('href', 'https://radioid.net/')
+    fireEvent.keyDown(sheet, { key: 'Escape' })
+    // An ID the database doesn't know stays a number and says so.
+    fireEvent.click(within(activity()).getByRole('button', { name: /^3027335, DMR/ }))
+    sheet = screen.getByRole('dialog', { name: '3027335' })
+    expect(within(sheet).getByText('Not in the RadioID.net database')).toBeInTheDocument()
+    expect(within(sheet).queryByRole('link', { name: 'RadioID.net' })).toBeNull()
+  })
+
+  it('says names come with the database while the hotspot has none', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[0]!, state: 'end', duration_s: 3 }] })
+    expect(screen.getByRole('region', { name: 'Now' }).querySelector('.now-name')).toBeNull()
+    fireEvent.click(within(activity()).getByRole('button', { name: /^N0CALL, DMR/ }))
+    const sheet = screen.getByRole('dialog', { name: 'N0CALL' })
+    expect(within(sheet).getByText(/once the hotspot has downloaded the DMR ID database/)).toBeInTheDocument()
+  })
+
+  it('shows a name without a location, and a location without a name', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[1]!, name: 'Kim', lookup: 'found' }] })
+    expect(screen.getByRole('region', { name: 'Now' }).querySelector('.now-name')).toHaveTextContent(/^Kim$/)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[1]!, location: 'Omaha', lookup: 'found' }] })
+    expect(screen.getByRole('region', { name: 'Now' }).querySelector('.now-name')).toHaveTextContent(/^Omaha$/)
+  })
+
   it('shows the last caller and how long ago when idle', () => {
     render(<App />)
     feed({ ...SNAP, last_heard: CALLS.slice(1) })

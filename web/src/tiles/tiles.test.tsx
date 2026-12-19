@@ -40,6 +40,12 @@ describe('Callsign', () => {
     expect(container).toHaveTextContent('N0CALL 1234567')
   })
 
+  it('adds the caller name between callsign and ID', () => {
+    const { container } = render(<Callsign callsign="W6IDK" id={3212661} name="Jason" />)
+    expect(container).toHaveTextContent('W6IDK Jason 3212661')
+    expect(screen.getByText('Jason').parentElement).toHaveClass('caller-name')
+  })
+
   it('does not repeat an ID that is the callsign', () => {
     const { container } = render(<Callsign callsign="1234567" id={1234567} />)
     expect(container).toHaveTextContent(/^1234567$/)
