@@ -213,6 +213,25 @@ mod tests {
         assert!(v.get("changes").is_none());
     }
 
+    /// #192: a startup that matches no reflector in the host file is a
+    /// mistake in the candidate, with the name to use.
+    #[tokio::test]
+    async fn an_unknown_ysf_startup_gets_a_suggestion() {
+        let s = Setup::applied("api-ysf-startup");
+        crate::apply::coverage_tests::write_hosts(&s.t, crate::apply::coverage_tests::HOSTS);
+        let text = FULL.replace("\"FCS00120\"", "\"KCWide\"");
+        let (status, body) = call(s.app(), preview_req(text)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        let v = json(&body);
+        assert_eq!(v["errors"][0]["path"], "ysf.startup");
+        assert!(v["errors"][0]["line"].is_number());
+        let message = v["errors"][0]["message"].as_str().unwrap();
+        assert!(message.ends_with("Did you mean US-KCWide?"), "{message}");
+        let text = FULL.replace("\"FCS00120\"", "\"US-KCWide\"");
+        let (status, _) = call(s.app(), preview_req(text)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
     /// #134: a passphrase inside a network's `options` is masked in the
     /// preview and in the excerpt of a mistake on that line, and a change
     /// to it alone still shows (and restarts DMRGateway).

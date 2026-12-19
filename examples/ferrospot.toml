@@ -43,7 +43,8 @@ color_code = 1
 
 [ysf]
 enabled = true
-# startup = "FCS00120"          # reflector or FCS room to link at start
+# startup = "FCS00120"          # FCS room or YSF reflector to link at start;
+# startup = "US-KCWide"         # a reflector is <country>-<name> from YSFHosts.json
 # suffix = "RPT"                # or "ND"
 # inactivity_timeout_min = 10
 

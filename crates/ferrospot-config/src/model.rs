@@ -399,9 +399,13 @@ const fn default_color_code() -> u8 {
 pub struct Ysf {
     #[serde(default)]
     pub enabled: bool,
-    /// Reflector to link at start: a YSF reflector name from `YSFHosts.json`,
-    /// or an FCS room: `FCS` (upper case) followed by 5 digits, the server
-    /// and the room, such as `FCS00290` (room 90 on FCS002).
+    /// Reflector to link at start: a YSF reflector as `YSFGateway` names it
+    /// from `YSFHosts.json`, `<country>-<name>` such as `US-KCWide`
+    /// (any case; `XX-<name>` for the few listed that way; not the 5-digit
+    /// ID, which `YSFGateway` doesn't look up at start), or an FCS room:
+    /// `FCS` (upper case) followed by 5 digits, the server and the room,
+    /// such as `FCS00290` (room 90 on FCS002). A YSF name is checked against
+    /// the host file when the config is applied.
     #[serde(default)]
     pub startup: Option<String>,
     /// Callsign suffix `YSFGateway` reports (`RPT` or `ND`).

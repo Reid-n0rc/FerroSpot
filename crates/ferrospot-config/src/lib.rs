@@ -4,6 +4,7 @@
 
 pub mod diagnostic;
 pub mod diff;
+pub mod hosts;
 pub mod ini;
 pub mod model;
 pub mod options;

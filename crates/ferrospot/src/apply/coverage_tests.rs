@@ -154,3 +154,92 @@ fn reconcile_write_failure_restarts_nothing() {
     assert_eq!(std::fs::read(dir.join("YSFGateway.ini")).unwrap(), before);
     assert!(services.restarted.lock().unwrap().is_empty());
 }
+
+// --- ysf.startup against YSFHosts.json (#192) -----------------------------
+
+pub(crate) const HOSTS: &str = r#"{"reflectors":[
+    {"designator":"32453","country":"US","name":"KCWide","use_xx_prefix":false}
+]}"#;
+
+/// The example config with YSF linking to `startup` at start.
+pub(crate) fn with_startup(startup: &str) -> String {
+    EXAMPLE.replace(
+        "# startup = \"US-KCWide\"",
+        &format!("startup = \"{startup}\""),
+    )
+}
+
+pub(crate) fn write_hosts(t: &TempLayout, text: &str) {
+    std::fs::create_dir_all(&t.paths.hostfiles_dir).unwrap();
+    std::fs::write(t.paths.hostfiles_dir.join("YSFHosts.json"), text).unwrap();
+}
+
+#[test]
+fn an_unknown_ysf_startup_is_refused_with_a_suggestion() {
+    let t = TempLayout::new("ysf-unknown");
+    write_hosts(&t, HOSTS);
+    assert_ne!(with_startup("KCWide"), EXAMPLE);
+    match apply(&with_startup("KCWide"), &t.paths, &Recorder::default()) {
+        Err(ApplyError::Invalid(errors)) => {
+            assert_eq!(errors.len(), 1);
+            assert_eq!(errors[0].path, "ysf.startup");
+            assert!(
+                errors[0].message.ends_with("Did you mean US-KCWide?"),
+                "{errors:?}"
+            );
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    assert!(!t.paths.config.exists());
+    apply(&with_startup("us-kcwide"), &t.paths, &Recorder::default()).unwrap();
+}
+
+#[test]
+fn without_a_host_file_the_startup_is_applied_unchecked() {
+    let t = TempLayout::new("ysf-nohosts");
+    apply(&with_startup("KCWide"), &t.paths, &Recorder::default()).unwrap();
+    let config = ferrospot_config::load_toml(&with_startup("KCWide")).unwrap();
+    let check = check_ysf_startup(&config, &t.paths);
+    assert_eq!(check.error, None);
+    let w = warnings(&config, check);
+    assert_eq!(
+        w.iter().map(|w| w.path.as_str()).collect::<Vec<_>>(),
+        ["ysf.startup"]
+    );
+}
+
+/// A config already on disk keeps rendering at startup (NFR-12).
+#[test]
+fn reconcile_renders_a_stored_unknown_startup() {
+    let t = TempLayout::new("ysf-reconcile");
+    write_hosts(&t, HOSTS);
+    std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+    std::fs::write(&t.paths.config, with_startup("KCWide")).unwrap();
+    assert!(reconcile(&t.paths, &Recorder::default()).unwrap().is_some());
+    let ini = std::fs::read_to_string(t.paths.rendered_dir.join("YSFGateway.ini")).unwrap();
+    assert!(ini.contains("\nStartup=KCWide\n"), "{ini}");
+}
+
+#[test]
+fn the_host_file_is_parsed_once_per_version() {
+    let t = TempLayout::new("ysf-cache");
+    let dir = &t.paths.hostfiles_dir;
+    assert!(ysf_hosts(dir).is_none(), "missing");
+    write_hosts(&t, HOSTS);
+    let first = ysf_hosts(dir).unwrap();
+    let again = ysf_hosts(dir).unwrap();
+    assert!(Arc::ptr_eq(&first, &again), "cached");
+    assert!(first.find("US-KCWide").is_some());
+    // A new version (another size) is parsed again.
+    write_hosts(&t, &HOSTS.replace("KCWide", "KCWide2"));
+    let next = ysf_hosts(dir).unwrap();
+    assert!(next.find("US-KCWide2").is_some());
+    // One that doesn't parse is reported once and then remembered as such.
+    write_hosts(&t, "{ not json");
+    assert!(ysf_hosts(dir).is_none());
+    assert!(ysf_hosts(dir).is_none());
+    // A directory in its place can't be read.
+    let blocked = TempLayout::new("ysf-cache-dir");
+    std::fs::create_dir_all(blocked.paths.hostfiles_dir.join("YSFHosts.json")).unwrap();
+    assert!(ysf_hosts(&blocked.paths.hostfiles_dir).is_none());
+}

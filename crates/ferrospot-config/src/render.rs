@@ -12,6 +12,9 @@ use crate::model::{BeaconMode, Config, DmrNetwork, Modem, Mqtt};
 /// `command` and `display-in` control topics); see the mosquitto service.
 pub const INTERNAL_MQTT_USER: &str = "fsp-internal";
 
+/// Where the container keeps the downloaded host files.
+pub const DEFAULT_HOSTFILES_DIR: &str = "/data/hostfiles";
+
 /// Container-side facts the renderers need that aren't user config.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Runtime {
@@ -39,7 +42,7 @@ impl Runtime {
     #[must_use]
     pub fn new(internal_mqtt_password: impl Into<String>) -> Self {
         Self {
-            hostfiles_dir: "/data/hostfiles".into(),
+            hostfiles_dir: DEFAULT_HOSTFILES_DIR.into(),
             embedded_mqtt_port: 1883,
             internal_mqtt_password: internal_mqtt_password.into(),
         }

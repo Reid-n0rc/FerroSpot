@@ -42,7 +42,7 @@ pub struct ValidationError {
 }
 
 impl ValidationError {
-    fn new(path: &str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(path: &str, message: impl Into<String>) -> Self {
         Self {
             path: path.to_owned(),
             message: message.into(),
@@ -1536,10 +1536,14 @@ mod tests {
         assert!(schema.contains("`FCS00290`"), "{schema}");
         // At start YSFGateway looks the startup up by name only.
         assert!(
-            schema.contains("a YSF reflector name from `YSFHosts.json`"),
+            schema.contains("a YSF reflector as `YSFGateway` names it"),
             "{schema}"
         );
         assert!(!schema.contains("name or ID from"), "{schema}");
+        assert!(
+            schema.contains("`<country>-<name>` such as `US-KCWide`"),
+            "{schema}"
+        );
     }
 
     /// The config mistake for a bad FCS room names the format and an example,
