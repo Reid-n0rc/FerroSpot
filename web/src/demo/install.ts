@@ -4,6 +4,7 @@
 // in `vite build --mode demo` only, so normal builds don't contain it.
 import type { ConfigStatus, Health } from '../api.ts'
 import { STREAM_URL } from '../feed.ts'
+import type { Snapshot } from '../feed.ts'
 import { snapshotAt } from './scenario.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
@@ -26,14 +27,19 @@ export function setDemoStall(at: number): void {
   stallAt = at
 }
 
-/** Sign-in in the demo (#10): signed in from the start. `?demo-login` opens
- * on the sign-in page and `?demo-setup` on the first-run admin page; any
- * user name, password and setup code work there. */
+/** Sign-in in the demo (#10): signed in from the start. `?demo-viewer`
+ * opens as an anonymous viewer (decision 51), `?demo-login` on the sign-in
+ * page with the anonymous view off, and `?demo-setup` on the first-run admin
+ * page; any user name, password and setup code work there. */
 export type DemoAuth = 'signed-in' | 'signed-out' | 'setup'
 let demoAuth: DemoAuth = 'signed-in'
+/** `[auth] anonymous_view`: on, as on a new hotspot; Settings → Security
+ * changes it. */
+let demoAnonymous = true
 
-export function setDemoAuth(state: DemoAuth): void {
+export function setDemoAuth(state: DemoAuth, anonymousView = true): void {
   demoAuth = state
+  demoAnonymous = anonymousView
 }
 
 function demoSession(): Response {
@@ -44,7 +50,28 @@ function demoSession(): Response {
       csrf_token: 'demo',
     })
   }
-  return json({ authenticated: false, setup_required: demoAuth === 'setup' })
+  const setup = demoAuth === 'setup'
+  return json({ authenticated: false, setup_required: setup, anonymous_view: demoAnonymous && !setup })
+}
+
+/** The status as the hotspot tells it: without device paths and master
+ * addresses for a viewer, as the server does (`auth/viewer.rs`). */
+export function demoSnapshot(now: number): Snapshot {
+  const s = snapshotAt(now)
+  if (demoAuth === 'signed-in') return s
+  const out: Snapshot = { ...s }
+  if (s.modem) {
+    const { port: _port, address: _address, ...modem } = s.modem
+    out.modem = modem
+  }
+  if (s.station) {
+    const { modem_port: _modemPort, dmr, ...station } = s.station
+    out.station = {
+      ...station,
+      ...(dmr && { dmr: { ...dmr, networks: dmr.networks.map(({ address: _a, port: _p, ...n }) => n) } }),
+    }
+  }
+  return out
 }
 
 const health: Health = { status: 'ok', version: 'demo' }
@@ -57,6 +84,36 @@ function json(body: unknown, status = 200): Response {
   })
 }
 
+/** The demo's build (#259): the pins of this checkout, as an image would say. */
+const DEMO_COMMIT = '97ac45e6b2a1f0c3d4e5f60718293a4b5c6d7e8f'
+export const demoAbout = {
+  build: {
+    version: '0.1.0',
+    commit: DEMO_COMMIT,
+    ref: 'main',
+    built: '2026-12-19T18:00:00Z',
+    image_tag: 'main',
+    arch: 'arm64',
+    upstream: [
+      ['MMDVM-Host', 'MMDVMHost', '84afb18238186f0e2091f9e4556d020ec5e8fadd'],
+      ['DMRGateway', 'DMRGateway', '45135141068e2f3581806c5c1600237841daa93e'],
+      ['YSFGateway', 'YSFClients', '27c62771328af0283a54346c113bfee9936944a4'],
+      ['MMDVM-Display', 'MMDVM-Display', '478ba9110fbdf4b8dd2598de4b4a0b5c6e61e9f2'],
+    ].map(([name, repo, commit]) => ({ name, repo: `https://github.com/g4klx/${repo}`, commit })),
+  },
+  updates: { check_daily: false, url: 'https://api.github.com/repos/gx1400/FerroSpot' },
+}
+
+/** The update check finds the demo's build current; the demo asks no one. */
+export function demoCheck(now: number) {
+  return {
+    checked_at: Math.floor(now / 1000),
+    automatic: false,
+    status: 'up_to_date',
+    branch: { name: 'main', commit: DEMO_COMMIT, newer: false, url: `${REPO_URL}/commit/${DEMO_COMMIT}` },
+  }
+}
+
 /** Every service up for a day (the demo has no supervisor to read). */
 const demoServices = {
   services: ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway'].map((name) => ({
@@ -67,7 +124,7 @@ const demoServices = {
 }
 
 /** The demo API: the read endpoints the UI uses, and harmless writes. */
-export function demoResponse(method: string, path: string, now = Date.now()): Response {
+export function demoResponse(method: string, path: string, now = Date.now(), body?: string): Response {
   const m = method.toUpperCase()
   if (m === 'GET') {
     switch (path) {
@@ -76,12 +133,28 @@ export function demoResponse(method: string, path: string, now = Date.now()): Re
       case '/api/v1/config/status':
         return json(configStatus)
       case '/api/v1/status':
-        return json(snapshotAt(now))
+        return json(demoSnapshot(now))
       case '/api/v1/services':
         return json(demoServices)
       case '/api/v1/auth/session':
         return demoSession()
+      case '/api/v1/about':
+        return json(demoAuth === 'signed-in' ? demoAbout : { build: demoAbout.build })
+      case '/api/v1/auth/settings':
+        return json({ anonymous_view: demoAnonymous })
     }
+  }
+  if (m === 'PUT' && path === '/api/v1/auth/settings') {
+    // Kept in this tab only, like everything in the demo.
+    try {
+      demoAnonymous = (JSON.parse(body ?? '') as { anonymous_view?: unknown }).anonymous_view === true
+    } catch {
+      return json({ applied: false, error: 'Send {"anonymous_view": true} or false.' }, 422)
+    }
+    return json({ applied: true })
+  }
+  if (m === 'POST' && path === '/api/v1/about/check-update') {
+    return json(demoCheck(now))
   }
   if (m === 'POST' && (path === '/api/v1/auth/login' || path === '/api/v1/auth/setup')) {
     demoAuth = 'signed-in'
@@ -149,7 +222,7 @@ export class DemoEventSource extends EventTarget {
 
   private tick() {
     if (Date.now() >= stallAt) return
-    const data = JSON.stringify(snapshotAt(Date.now()))
+    const data = JSON.stringify(demoSnapshot(Date.now()))
     // The server only sends on change; so does the demo.
     if (data === this.last) return
     this.last = data
@@ -186,7 +259,8 @@ function showBanner() {
 export function installDemo() {
   const params = new URLSearchParams(window.location.search)
   if (params.has('demo-stall')) setDemoStall(Date.now() + STALL_AFTER_MS)
-  if (params.has('demo-login')) setDemoAuth('signed-out')
+  if (params.has('demo-viewer')) setDemoAuth('signed-out')
+  if (params.has('demo-login')) setDemoAuth('signed-out', false)
   if (params.has('demo-setup')) setDemoAuth('setup')
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -194,7 +268,8 @@ export function installDemo() {
     const url = new URL(req ? req.url : String(input), window.location.href)
     if (url.origin === window.location.origin && url.pathname.startsWith('/api/')) {
       const method = init?.method ?? req?.method ?? 'GET'
-      return Promise.resolve(demoResponse(method, url.pathname))
+      const body = typeof init?.body === 'string' ? init.body : undefined
+      return Promise.resolve(demoResponse(method, url.pathname, Date.now(), body))
     }
     return realFetch(input, init)
   }

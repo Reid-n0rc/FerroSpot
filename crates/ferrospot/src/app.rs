@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{DefaultBodyLimit, Request, State as AxState};
+use axum::extract::{DefaultBodyLimit, RawQuery, Request, State as AxState};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -25,6 +25,10 @@ mod preview;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
+
+/// Applies that may wait for idle at once (#179). Each holds its request
+/// body (at most [`CONFIG_BODY_LIMIT`]) while it waits.
+pub const MAX_IDLE_WAITS: usize = 4;
 
 /// Maximum request body size for config endpoints (128 KiB).
 const CONFIG_BODY_LIMIT: usize = 128 * 1024;
@@ -74,6 +78,18 @@ pub struct State {
     /// Interval of the status stream's `heartbeat` events
     /// ([`HEARTBEAT_INTERVAL`]; shorter in tests).
     pub heartbeat: std::time::Duration,
+    /// How often the typed stream checks the services and the config file
+    /// ([`crate::stream::CHECK_INTERVAL`]; shorter in tests).
+    pub stream_check: std::time::Duration,
+    /// `[web.tls]` of the applied config, for the HTTPS manager (#100).
+    pub https: watch::Sender<Option<ferrospot_config::model::Https>>,
+    /// Build facts and the update check for the About page (#259).
+    pub about: Arc<crate::about::Checker>,
+    /// How an apply "when idle" waits for calls to end (#179; shorter in
+    /// tests).
+    pub idle: apply::idle::Policy,
+    /// Bounds the applies waiting for idle at once ([`MAX_IDLE_WAITS`]).
+    pub idle_waits: Semaphore,
 }
 
 impl State {
@@ -93,8 +109,10 @@ impl State {
     ) -> Self {
         let broker = watch::Sender::new(apply::broker_target(&paths));
         let dmr_ids = watch::Sender::new(apply::dmr_id_source(&paths));
+        let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
+        let paths_config = paths.config.clone();
         auth.set_anonymous_view(apply::anonymous_view(&paths));
         Self {
             config_path: paths.config.clone(),
@@ -110,6 +128,14 @@ impl State {
             sse_permits: Arc::new(Semaphore::new(MAX_SSE_SUBSCRIBERS)),
             auth,
             heartbeat: HEARTBEAT_INTERVAL,
+            stream_check: crate::stream::CHECK_INTERVAL,
+            https,
+            about: Arc::new(crate::about::Checker::new(
+                crate::about::Build::from_env(),
+                paths_config,
+            )),
+            idle: apply::idle::Policy::default(),
+            idle_waits: Semaphore::new(MAX_IDLE_WAITS),
         }
     }
 }
@@ -121,9 +147,17 @@ fn replace_if_changed<T: PartialEq>(slot: &mut T, new: T) -> bool {
     changed
 }
 
+/// [`router_with`] without extra routes (tests; `main` adds the HTTPS API).
+#[cfg(test)]
 pub fn router(state: State) -> Router {
+    router_with(state, Router::new())
+}
+
+/// The app router plus `extra` routes (the HTTPS status, #100), all behind
+/// the same sign-in, origin guard and security headers.
+pub fn router_with(state: State, extra: Router) -> Router {
     let state = Arc::new(state);
-    // Who may call each route: `auth::policy::ROUTES` (decision 44).
+    // Who may call each route: `auth::policy::ROUTES` (decision 51).
     let config_write_routes = Router::new()
         .api_route("/api/v1/config", get(config_get).put(config_put))
         .api_route("/api/v1/config/validate", post(config_validate))
@@ -138,16 +172,19 @@ pub fn router(state: State) -> Router {
         .api_route("/api/v1/config/schema", get(config_schema))
         .api_route("/api/v1/status", get(status))
         .api_route("/api/v1/status/stream", get(status_stream))
+        .api_route(crate::stream::PATH, get(crate::stream::handler))
         .api_route("/api/v1/config/status", get(config_status))
         .api_route("/api/v1/services", get(crate::supervise::get))
+        .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
+        .with_state(Arc::clone(&state))
+        .merge(extra)
         .layer(middleware::from_fn_with_state(
-            Arc::clone(&state),
+            state,
             crate::auth::http::require_login,
         ))
         .layer(middleware::from_fn(api_origin_guard))
         .layer(middleware::from_fn(security_headers))
-        .with_state(state)
 }
 
 #[derive(Clone, Copy)]
@@ -159,7 +196,7 @@ enum CachePolicy {
 
 async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
-    let cache = if path == "/api/v1/status/stream" {
+    let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
@@ -408,18 +445,31 @@ async fn config_get(AxState(state): AxState<Arc<State>>) -> Response {
 }
 
 /// Apply a TOML config: validate, write, render, restart changed services.
+/// With `?when=idle`, first wait for the calls the restarts would cut off to
+/// end (#179, see [`wait_for_idle`]); the default, `now`, applies at once.
 async fn config_put(
     AxState(state): AxState<Arc<State>>,
-    principal: Option<axum::Extension<Principal>>,
+    RawQuery(query): RawQuery,
     body: Bytes,
 ) -> Response {
-    let by = match &principal {
-        Some(axum::Extension(Principal::User(session))) => session.identity.username.clone(),
-        _ => String::new(),
-    };
     if std::str::from_utf8(&body).is_err() {
         return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
     }
+    let Some(when_idle) = when_idle(query.as_deref()) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "applied": false, "error": "The when parameter must be now or idle." })),
+        )
+            .into_response();
+    };
+    let waited = if when_idle {
+        match wait_for_idle(&state, &body).await {
+            Ok(waited) => Some(waited),
+            Err(response) => return response,
+        }
+    } else {
+        None
+    };
     let _guard = state.apply_lock.lock().await;
     let st = Arc::clone(&state);
     let result = tokio::task::spawn_blocking(move || {
@@ -428,9 +478,98 @@ async fn config_put(
             .map(|report| (report, apply::station_config(&st.paths)))
     })
     .await;
+    let response = config_put_response(&state, result, waited);
+    if !response.status().is_success() {
+        crate::stream::apply_failed(&state, response.status());
+    }
+    response
+}
+
+/// Whether the query asks to apply when idle: `when=idle`; `None` for a
+/// `when` that is neither `now` nor `idle`. Other parameters are ignored.
+fn when_idle(query: Option<&str>) -> Option<bool> {
+    let mut idle = false;
+    for (key, value) in query
+        .unwrap_or_default()
+        .split('&')
+        .filter_map(|p| p.split_once('='))
+    {
+        if key == "when" {
+            idle = match value {
+                "now" => false,
+                "idle" => true,
+                _ => return None,
+            };
+        }
+    }
+    Some(idle)
+}
+
+/// Wait until no call is on air on a mode that applying `body` would
+/// interrupt, at most `state.idle.bound`; whether it had to wait. Nothing is
+/// written before it returns, and it holds no lock while it waits. A body
+/// that doesn't preview (invalid, unreadable files) doesn't wait: the apply
+/// then answers with the same error it always does.
+async fn wait_for_idle(state: &Arc<State>, body: &Bytes) -> Result<bool, Response> {
+    let refuse = |status: StatusCode, message: String, busy: &[String]| {
+        let mut answer = json!({ "applied": false, "error": message });
+        if !busy.is_empty() {
+            answer["busy"] = json!(busy);
+        }
+        (status, Json(answer)).into_response()
+    };
+    let Ok(_permit) = state.idle_waits.try_acquire() else {
+        return Err(refuse(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many changes are already waiting for a call to end. Try again later.".into(),
+            &[],
+        ));
+    };
+    let restarts = {
+        let _guard = state.apply_lock.lock().await;
+        let st = Arc::clone(state);
+        let body = body.clone();
+        tokio::task::spawn_blocking(move || {
+            let text = std::str::from_utf8(&body).unwrap_or_default();
+            apply::preview::preview(text, &st.paths).map(|p| p.restarts)
+        })
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default()
+    };
+    let mut shutdown = state.shutdown.clone();
+    match apply::idle::until_idle(&state.feed, &restarts, state.idle, &mut shutdown).await {
+        apply::idle::Outcome::Idle { waited } => Ok(waited),
+        apply::idle::Outcome::Busy(busy) => {
+            tracing::info!(modes = ?busy, "apply when idle: still busy, nothing applied");
+            let message = format!(
+                "A call is still in progress on {}, so nothing was changed. Apply now to interrupt it, or try again later.",
+                busy.join(" and ")
+            );
+            Err(refuse(StatusCode::CONFLICT, message, &busy))
+        }
+        apply::idle::Outcome::ShuttingDown => Err(refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The hotspot is shutting down, so nothing was changed.".into(),
+            &[],
+        )),
+    }
+}
+
+pub(crate) type ApplyResult = Result<
+    Result<(apply::Report, Option<crate::feed::StationConfig>), ApplyError>,
+    tokio::task::JoinError,
+>;
+
+pub(crate) fn config_put_response(
+    state: &Arc<State>,
+    result: ApplyResult,
+    waited: Option<bool>,
+) -> Response {
     match result {
         Ok(Ok((report, station))) => {
-            tracing::info!(changed = ?report.changed, restarted = ?report.restarted, by = %by, "config applied");
+            tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
             state.broker.send_if_modified(|t| {
                 let new = apply::broker_target(&state.paths);
                 let changed = *t != new;
@@ -444,6 +583,10 @@ async fn config_put(
             state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
+            state.https.send_if_modified(|h| {
+                replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
+            });
+            crate::stream::applied(state, &report);
             for e in &report.restart_errors {
                 tracing::warn!(error = %e, "restart failed");
             }
@@ -452,7 +595,7 @@ async fn config_put(
                 .iter()
                 .map(|_| "service restart failed; see server logs")
                 .collect();
-            Json(json!({
+            let mut answer = json!({
                 "applied": true,
                 "report": {
                     "config_changed": report.config_changed,
@@ -460,8 +603,12 @@ async fn config_put(
                     "restarted": report.restarted,
                     "restart_errors": restart_errors,
                 }
-            }))
-            .into_response()
+            });
+            // Only with `when=idle`, so the default answer stays as it was.
+            if let Some(waited) = waited {
+                answer["waited"] = json!(waited);
+            }
+            Json(answer).into_response()
         }
         Ok(Err(ApplyError::Invalid(errors))) => (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -496,13 +643,32 @@ async fn config_put(
 }
 
 /// Current dashboard snapshot.
-async fn status(AxState(state): AxState<Arc<State>>) -> Json<crate::feed::Snapshot> {
-    Json(state.feed.snapshot())
+/// An anonymous viewer gets it without device paths and master addresses
+/// (decision 51, [`crate::auth::viewer`]).
+async fn status(
+    AxState(state): AxState<Arc<State>>,
+    principal: Option<axum::Extension<Principal>>,
+) -> Response {
+    let body = status_json(
+        &state.feed.snapshot(),
+        crate::auth::viewer::is_viewer(principal.as_ref()),
+    );
+    ([(header::CONTENT_TYPE, "application/json")], body).into_response()
+}
+
+/// The status snapshot as JSON text, redacted for a viewer.
+fn status_json(snapshot: &crate::feed::Snapshot, viewer: bool) -> String {
+    if !viewer {
+        return serde_json::to_string(snapshot).unwrap_or_default();
+    }
+    let mut value = serde_json::to_value(snapshot).unwrap_or_default();
+    crate::auth::viewer::redact_status(&mut value);
+    value.to_string()
 }
 
 /// The `heartbeat` event's data: the interval, so the page knows when one
 /// is late, the server's clock (for the clock skew) and its version.
-fn heartbeat_data(interval: std::time::Duration) -> String {
+pub(crate) fn heartbeat_data(interval: std::time::Duration) -> String {
     let server_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
@@ -524,7 +690,11 @@ enum StreamEvent {
 /// (coalesced: a burst of MQTT messages sends the latest state once), and a
 /// `heartbeat` event every [`State::heartbeat`] (#187). The heartbeat replaces axum's keep-alive
 /// comment: it keeps proxies from closing an idle stream too.
-async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) -> Response {
+async fn status_stream(
+    AxState(state): AxState<Arc<State>>,
+    principal: Option<axum::Extension<Principal>>,
+    headers: HeaderMap,
+) -> Response {
     use axum::response::sse::{Event, Sse};
     use tokio::sync::broadcast::error::RecvError;
     use tokio::time::MissedTickBehavior;
@@ -556,10 +726,23 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
     // The stream ends when its session does (logout or expiry), or for an
     // anonymous viewer when the anonymous view goes off, checked at every
     // event, so at least once per heartbeat.
-    let session = crate::auth::http::session_id(&headers).map(str::to_owned);
+    let viewer = crate::auth::viewer::is_viewer(principal.as_ref());
+    let session = if viewer {
+        None
+    } else {
+        crate::auth::http::session_id(&headers).map(str::to_owned)
+    };
     let auth = Arc::clone(&state.auth);
     let stream = futures_util::stream::unfold(
-        (rx, feed, shutdown, permit, beat, true, (session, auth)),
+        (
+            rx,
+            feed,
+            shutdown,
+            permit,
+            beat,
+            true,
+            (session, viewer, auth),
+        ),
         move |(mut rx, feed, mut shutdown, permit, mut beat, first, ended)| async move {
             let next = if first {
                 StreamEvent::Status
@@ -590,19 +773,19 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
                     _ = beat.tick() => StreamEvent::Heartbeat,
                 }
             };
-            let (session, auth) = &ended;
+            let (session, viewer, auth) = &ended;
             let allowed = match session.as_deref() {
                 Some(id) => auth.sessions.is_live(id),
                 // An anonymous viewer's stream ends when the owner turns the
-                // anonymous view off (decision 44).
-                None => auth.anonymous_reads() || auth.is_open(),
+                // anonymous view off (decision 51).
+                None => !*viewer || auth.anonymous_reads(),
             };
             if !allowed {
                 return None;
             }
             let event = match next {
                 StreamEvent::Status => {
-                    let data = serde_json::to_string(&feed.snapshot()).unwrap_or_default();
+                    let data = status_json(&feed.snapshot(), *viewer);
                     Event::default().event("status").data(data)
                 }
                 StreamEvent::Heartbeat => Event::default()
@@ -620,12 +803,7 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
 
 /// Whether the on-disk config exists and is valid. Never echoes its contents:
 /// `errors` says where each mistake is and how to fix it, without excerpts.
-/// An anonymous viewer gets `present` and `valid` alone (decision 44).
-async fn config_status(
-    AxState(state): AxState<Arc<State>>,
-    principal: Option<axum::Extension<Principal>>,
-) -> Json<serde_json::Value> {
-    let viewer = matches!(principal, Some(axum::Extension(Principal::Viewer)));
+pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::Value> {
     let result = match tokio::fs::read_to_string(&state.config_path).await {
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
@@ -670,9 +848,6 @@ async fn config_status(
             }
         }
     };
-    if viewer {
-        return Json(json!({ "present": result["present"], "valid": result["valid"] }));
-    }
     Json(result)
 }
 
@@ -1507,3 +1682,6 @@ pub(crate) mod security_tests;
 
 #[cfg(test)]
 mod secret_tests;
+
+#[cfg(test)]
+mod idle_tests;

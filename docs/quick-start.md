@@ -1,0 +1,589 @@
+# Quick start: a Raspberry Pi hotspot with an MMDVM hat
+
+> Last verified against: `0c49837` (`main`, 2026-12-19), Raspberry Pi 5 +
+> MMDVM_HS_Dual_Hat and Pi Zero 2 W + MMDVM_HS_Hat.
+
+From a blank SD card to a first call on the air, for someone who has never
+used FerroSpot. Every command can be copied as it stands; replace the
+placeholders (`N0CALL`, `1234567`, `10.0.0.50`, `hotspot.local`, `admin`)
+with your own values. Anything not tried on the test beds is marked
+**untested** (NFR-10). The details behind each step are in
+[host preparation](host-prep.md), the [README](../README.md) and
+[`examples/ferrospot.toml`](../examples/ferrospot.toml).
+
+> FerroSpot is pre-alpha and AI-generated (see the [README](../README.md)).
+> Keep the hotspot on a network you trust and never expose it to the
+> internet.
+
+## 1. What you need
+
+| Item | Tested | Notes |
+|---|---|---|
+| Raspberry Pi 5 | yes (4 GB) | 64-bit Raspberry Pi OS |
+| Raspberry Pi Zero 2 W | yes | The floor board (NFR-1). The test bed runs 32-bit Raspberry Pi OS Lite and the armv7 image; 64-bit is **untested** on the Zero |
+| Raspberry Pi 4, Pi 3 | **untested** | Same steps as the Zero 2 W ([host prep](host-prep.md), Pi 3/4 section) |
+| MMDVM_HS_Hat (simplex) | yes (v1.6.1, on the Zero) | `/dev/ttyAMA0` at 115200 baud, TCXO 14.7456 MHz |
+| MMDVM_HS_Dual_Hat (duplex) | yes (v1.6.1, on the Pi 5) | `/dev/ttyAMA0` at 115200 baud, TCXO 14.7456 MHz |
+| Other MMDVM_HS-class GPIO hats | **untested** | Should work the same on `/dev/ttyAMA0` |
+| USB modems | no | Not supported yet (#232) |
+
+You also need:
+
+- An antenna for the hat's band (70 cm on both test beds). Never transmit
+  without one.
+- A microSD card (the test beds use 16 GB) and a computer with
+  [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
+- Wi-Fi or Ethernet with internet access.
+- An amateur radio licence that allows unattended or remote digital
+  operation where you are. Check your own country's rules.
+- For DMR: a DMR ID from [RadioID.net](https://radioid.net/), and on
+  [BrandMeister](https://brandmeister.network/) SelfCare a hotspot
+  password for it. Optionally an ESSID: your DMR ID plus two digits
+  (`123456701`), so one ID can run several hotspots.
+- For YSF (System Fusion): the reflector you want to link to, named as
+  YSFGateway names it, `<country>-<name>` (for example `US-KCWide`), or an
+  FCS room (`FCS00290`).
+- Optional: a 128x64 I2C OLED (0.96" SSD1306 or 1.3" SH1106) or a Nextion
+  screen ([Nextion displays](nextion.md)).
+
+## 2. Flash Raspberry Pi OS
+
+1. In Raspberry Pi Imager choose your board, then **Raspberry Pi OS Lite**
+   (trixie, Debian 13): **64-bit** for a Pi 5, Pi 4 or Pi 3. The Zero 2 W
+   test bed runs the 32-bit Lite.
+2. In the customisation settings set:
+   - **Hostname**, for example `hotspot` (the Pi is then `hotspot.local`).
+   - **User name and password** for your administrator account. Don't call
+     it `ferro`: that name is the unprivileged account FerroSpot runs as
+     (step 3.3).
+   - **Wi-Fi** network, password and country (unless you use Ethernet).
+   - **Locale**: time zone and keyboard layout.
+   - **SSH** on, with public-key authentication and your public key.
+3. Write the card, put it in the Pi with the hat fitted, power it up and
+   log in from your computer:
+   ```sh
+   ssh <your admin user>@hotspot.local
+   ```
+
+All commands in step 3 run in this administrator login.
+
+## 3. Prepare the host
+
+Condensed from [host preparation](host-prep.md); read it for the reasons.
+
+### 3.1 Serial port, I2C and Wi-Fi
+
+Give the hat the Pi's UART. Each `tee -a` appends to the end of
+`/boot/firmware/config.txt`, which on Raspberry Pi OS is the `[all]`
+section.
+
+Raspberry Pi 5 (Bluetooth doesn't share this UART):
+
+```sh
+echo 'dtparam=uart0=on' | sudo tee -a /boot/firmware/config.txt
+```
+
+Pi Zero 2 W (and, **untested**, Pi 3 and Pi 4), where Bluetooth must give the
+UART up:
+
+```sh
+printf 'dtoverlay=disable-bt\ndtparam=uart0=on\n' | sudo tee -a /boot/firmware/config.txt
+```
+
+Turn the serial login console off. On the Zero 2 W, Pi 3 and Pi 4 it would
+talk over the hat's UART; on the Pi 5 it uses a separate debug UART, so
+this step is optional there. The first command prints nothing when the
+console is already off:
+
+```sh
+grep -o 'console=serial0,[0-9]*' /boot/firmware/cmdline.txt
+sudo sed -i 's/console=serial0,[0-9]* //' /boot/firmware/cmdline.txt
+```
+
+Only with an OLED display, turn on the I2C bus:
+
+```sh
+echo 'dtparam=i2c_arm=on' | sudo tee -a /boot/firmware/config.txt
+```
+
+On Wi-Fi, turn power save off. On the Zero 2 W test bed this cut the slowest
+of 60 dashboard requests from 1042 ms to 125 ms (#196):
+
+```sh
+printf '[connection]\nwifi.powersave = 2\n' |
+  sudo tee /etc/NetworkManager/conf.d/90-wifi-powersave-off.conf
+```
+
+### 3.2 Podman
+
+```sh
+sudo apt update
+sudo apt install -y podman
+podman --version    # 5.4 or later; the test beds run 5.4.2
+```
+
+### 3.3 The `ferro` account
+
+FerroSpot runs rootless as a dedicated account whose only extra group is
+`dialout` (plus `i2c` for an OLED). Never add `sudo`, `adm`, `docker` or
+`gpio`: the container gets every group of this account
+([host prep](host-prep.md), steps 4 and 6). Host prep calls the account
+`ferrospot`; this guide uses `ferro`, as on the test beds.
+
+```sh
+sudo useradd --create-home --groups dialout --shell /bin/bash ferro
+sudo loginctl enable-linger ferro    # FerroSpot starts at boot without a login
+```
+
+Only with an OLED display:
+
+```sh
+sudo usermod -aG i2c ferro
+```
+
+### 3.4 Optional: HTTPS on port 443
+
+A rootless container can't use ports below 1024. To serve HTTPS on 443
+instead of the default 8443, allow ports from 443 up (both test beds have
+this; HTTPS on 443 itself is **untested**):
+
+```sh
+echo 'net.ipv4.ip_unprivileged_port_start = 443' |
+  sudo tee /etc/sysctl.d/99-ferrospot-https.conf
+```
+
+Then set `port = 443` under `[web.tls]` (README, *HTTPS*).
+
+### 3.5 Reboot and check
+
+```sh
+sudo reboot
+```
+
+Log in again, then:
+
+```sh
+ls -l /dev/ttyAMA0          # crw-rw---- 1 root dialout ...
+ls -l /dev/serial0          # Zero 2 W, Pi 3, Pi 4: -> ttyAMA0 (on a Pi 5: -> ttyAMA10, that's fine)
+id ferro                    # groups: ferro, dialout (and i2c for an OLED), nothing else
+iw dev wlan0 get power_save # Wi-Fi only: Power save: off
+```
+
+With an OLED, `sudo apt install -y i2c-tools` and then `sudo i2cdetect -y 1`
+shows the display at `3c`.
+
+## 4. Install FerroSpot
+
+### 4.1 Directories and the first config
+
+Open a shell as `ferro` (every command until `exit` runs as `ferro`):
+
+```sh
+sudo -iu ferro
+```
+
+```sh
+mkdir -p ~/ferrospot && cd ~/ferrospot
+mkdir -m 0700 config data backup
+curl -fsSL -o config/ferrospot.toml \
+  https://raw.githubusercontent.com/gx1400/FerroSpot/main/examples/ferrospot.toml
+chmod 0600 config/ferrospot.toml
+nano config/ferrospot.toml
+```
+
+Edit the example to match your station. A simplex hat with DMR on
+BrandMeister and YSF looks like this (checked with the image's own config
+validation):
+
+```toml
+[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = false              # true for a duplex hat (MMDVM_HS_Dual_Hat)
+
+[station.cw_id]
+enabled = true              # Morse ID while idle; most licences require one
+interval_min = 10
+
+[modem]
+kind = "serial"
+port = "/dev/ttyAMA0"
+speed = 115200
+
+[rf]
+rx_frequency_hz = 438800000 # simplex: the same frequency twice
+tx_frequency_hz = 438800000
+region = "itu2"             # "itu1" Europe/Africa, "itu2" the Americas, "itu3" Asia-Pacific
+
+[dmr]
+enabled = true
+color_code = 1
+
+[[dmr.networks]]
+name = "BM"
+address = "3102.master.brandmeister.network"  # your nearest BrandMeister master
+password = "<hotspot password>"               # from BrandMeister SelfCare
+id = 123456701                                # ESSID; leave out to log in with dmr_id
+pass_all_tg = [1, 2]
+pass_all_pc = [1, 2]
+
+[ysf]
+enabled = true
+startup = "US-KCWide"       # <country>-<name> from YSFHosts.json, or an FCS room "FCS00290"
+```
+
+- **Frequencies:** `tx_frequency_hz` is what the hotspot transmits (your
+  radio's receive frequency), `rx_frequency_hz` what it listens on. Pick a
+  frequency your national band plan allows for a hotspot. With `region` set,
+  FerroSpot refuses frequencies outside the region's amateur bands.
+- **Duplex:** set `duplex = true` and a pair, for example
+  `tx_frequency_hz = 433650000`, `rx_frequency_hz = 438650000` and
+  `offset = "standard"` (Region 2 70 cm: receive 5 MHz from transmit). This
+  is the Pi 5 test bed's pair.
+- **One mode only:** set `enabled = false` under `[dmr]` or `[ysf]`.
+- **OLED:** add `[display]` with `type = "oled"` (README, *OLED display*).
+
+Every setting and its limits: README, *Configuration*, and the JSON Schema
+at `GET /api/v1/config/schema`.
+
+Then hand the directories to the container's user. After this, edit the file
+with `podman unshare nano ~/ferrospot/config/ferrospot.toml`:
+
+```sh
+podman unshare chown -R 1000:1000 config data backup
+```
+
+### 4.2 The quadlet and your drop-in
+
+```sh
+mkdir -p ~/.config/containers/systemd/ferrospot.container.d
+curl -fsSL -o ~/.config/containers/systemd/ferrospot.container \
+  https://raw.githubusercontent.com/gx1400/FerroSpot/main/deploy/ferrospot.container
+```
+
+Never edit `ferrospot.container` itself: put your settings in a drop-in, so
+a newer copy can replace it unchanged. This one opens the web UI to the LAN
+and turns on automatic updates. `FSP_ALLOWED_HOSTS` lists every address and
+name you will type in the browser (comma-separated, no port needed):
+
+```sh
+cat > ~/.config/containers/systemd/ferrospot.container.d/10-local.conf <<'EOF'
+[Container]
+Environment=FSP_LISTEN=0.0.0.0:8080
+Environment=FSP_ALLOWED_HOSTS=10.0.0.50,hotspot.local
+# Only until the admin account exists (step 5):
+Environment=FSP_ALLOW_UNAUTHENTICATED_NETWORK=1
+# Let podman auto-update pull new images (step 8):
+AutoUpdate=registry
+EOF
+```
+
+With an OLED, add `AddDevice=/dev/i2c-1:/dev/i2c-1` under `[Container]`.
+
+To keep the UI on loopback instead, leave out the `FSP_*` lines and reach it
+through an SSH tunnel:
+`ssh -L 8080:127.0.0.1:8080 <your admin user>@hotspot.local`, then
+`http://localhost:8080`.
+
+### 4.3 Automatic updates every hour
+
+`podman auto-update` pulls a newer image for containers marked
+`AutoUpdate=registry` and restarts them. Its timer runs daily; the test beds
+run it hourly:
+
+```sh
+mkdir -p ~/.config/systemd/user/podman-auto-update.timer.d
+printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* *:20:00\nRandomizedDelaySec=300\n' \
+  > ~/.config/systemd/user/podman-auto-update.timer.d/hourly.conf
+exit
+```
+
+### 4.4 Start
+
+Back in your administrator login (`systemctl --user` needs a real login of
+`ferro`, so an administrator uses `--machine=ferro@.host`):
+
+```sh
+sudo systemctl --machine=ferro@.host --user daemon-reload
+sudo systemctl --machine=ferro@.host --user enable --now podman-auto-update.timer
+sudo systemctl --machine=ferro@.host --user start ferrospot
+sudo systemctl --machine=ferro@.host --user status ferrospot
+sudo systemctl --machine=ferro@.host --user list-timers
+```
+
+The first start pulls the image: about 5 s on the Pi 5, 40 s on the Zero
+2 W. `ferrospot` needs no `enable`; the quadlet starts it at every boot.
+`list-timers` shows `podman-auto-update.timer` with its next run.
+
+## 5. First start and login
+
+There is no default password. FerroSpot prints a one-time setup code to the
+container log:
+
+```sh
+sudo -iu ferro podman logs ferrospot 2>&1 | grep 'Setup code'
+# ... WARN ferrospot::auth::code: Setup code: 7Q4K-M2XD (valid 30 minutes; ...)
+```
+
+1. Open `http://hotspot.local:8080` (or `http://10.0.0.50:8080`).
+2. Enter the setup code, choose the admin user name and a password of at
+   least 12 characters.
+3. Sign in.
+
+A code is valid for 30 minutes; a new one appears after that, after 5 wrong
+tries and at every restart until the admin exists. Sessions last 12 hours
+idle and 30 days at most; a restart signs everyone out.
+
+From then on anyone on your network who opens the address sees the dashboard
+**read-only** (last heard, network links, modes, health), with a *Sign in*
+button at the top. Settings and every change need you to sign in; opening
+*Settings* takes you to the sign-in page and back. If the hotspot is on a
+network you don't trust, require a login for everything: *Settings →
+Security*, untick *Show the dashboard without signing in*, *Save* (or
+`anonymous_view = false` under `[auth]` in `ferrospot.toml`). It takes effect
+at once.
+
+**`FSP_ALLOW_UNAUTHENTICATED_NETWORK`** (decision 41) only lets FerroSpot
+listen beyond loopback **before** the first admin account exists, so you can
+do the setup above from another device. Before the admin exists, every API
+route except the health check needs a login either way. Once the admin exists it isn't needed, and
+the log says so:
+
+```text
+INFO ferrospot: FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can be removed: an admin account exists, so settings and every change need a login
+```
+
+Remove its line from the drop-in, then restart:
+
+```sh
+sudo -iu ferro nano .config/containers/systemd/ferrospot.container.d/10-local.conf
+sudo systemctl --machine=ferro@.host --user daemon-reload
+sudo systemctl --machine=ferro@.host --user restart ferrospot
+```
+
+Plain HTTP sends the password unencrypted. Beyond a trusted LAN turn on
+HTTPS (README, *HTTPS*; `self_signed = true` needs no certificate of your
+own).
+
+## 6. Commissioning checklist
+
+What a working hotspot looks like on the dashboard
+([UX](ux.md), *Dashboard*):
+
+- [ ] **Radio card:** the modem is open (**TRX** *Listening*, not *Off
+      air*); the board, firmware and TCXO come from the modem's firmware
+      description (both test bed hats report a 14.7456 MHz TCXO).
+- [ ] **Radio card:** RX and TX frequency as configured, *simplex* or
+      *duplex* as your hat, the DMR ID with the network's ESSID, colour code,
+      and the timeslots: *TS2* simplex, *TS1 + TS2* duplex.
+- [ ] **Networks card:** *DMR BM* **Logged in**; *YSF* **Linked to** your
+      reflector.
+- [ ] **Services card:** every service running; YSFGateway may show
+      *Waiting for network* for a moment after boot (troubleshooting below).
+- [ ] **Configuration row:** no *Needs attention*. It warns, for example,
+      while station identification is off or no `[rf] region` is set.
+- [ ] **Caller names:** about a minute after the start the log shows
+      `DMR ID database loaded ids=...` (RadioID.net's list, downloaded by the
+      hotspot itself, then daily); until then DMR callers show as numbers.
+- [ ] **DMR parrot:** on your radio, a **private call to 9990** on **TS2**,
+      colour code as configured. Talk a few seconds, release, and the
+      Parrot plays you back. Tested on the Pi 5: BER 0.2 %, 0 % packet loss.
+      The call shows on the dashboard with RSSI and BER; below 1 % BER is
+      good.
+- [ ] **YSF:** key up in DN mode; the dashboard shows your call and the
+      reflector's traffic comes back over the air. A YSF parrot test is
+      **untested** on the test beds.
+- [ ] **Station identification:** with `[station.cw_id] enabled = true`
+      the hotspot sends your callsign in Morse on its transmit frequency
+      every `interval_min` minutes (10 by default) while idle: you hear a
+      short Morse burst on the radio. `[dmr.beacons]` adds DMR roaming
+      beacons, off by default: `mode = "network"` sends one when the DMR
+      network asks for it, `"timed"` every `interval_s` seconds.
+- [ ] **Displays:** an OLED shows the callsign, IP address and temperature
+      while idle and every call; if it stays dark, the container log says why
+      (`OLED: cannot open /dev/i2c-1`). Nextion: [Nextion displays](nextion.md).
+- [ ] **Reboot test:** `sudo reboot`; the dashboard comes back by itself.
+      Measured from kernel start to modem open: 16.6 s on the Pi 5, 37 s on
+      the Zero 2 W.
+
+The container log:
+
+```sh
+sudo -iu ferro podman logs --since 10m ferrospot
+```
+
+## 7. Troubleshooting
+
+These are the problems hit on the test beds, with their fixes.
+
+**The browser shows `unexpected Host header; add it to FSP_ALLOWED_HOSTS if
+this is intended` (403).** The address or name in the browser's address bar
+isn't in `FSP_ALLOWED_HOSTS`. This applies to direct access by IP address
+too. Add it in `10-local.conf`, `daemon-reload` and restart. Never use
+`FSP_ALLOWED_HOSTS=*`: it turns off the DNS-rebinding check.
+
+**The service stops at once and the log says `refusing to listen on
+0.0.0.0:8080: no admin account exists yet`.** A LAN listen before the first
+admin needs `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1` (step 5), or keep
+`FSP_LISTEN` on loopback and use the SSH tunnel for the setup.
+
+**The container crash-loops with `/data is missing or not writable by uid
+1000`.** The `podman unshare chown` of step 4.1 is missing (#188). As
+`ferro`: `cd ~/ferrospot && podman unshare chown -R 1000:1000 config data
+backup`, then restart.
+
+**The log says ``config is not valid TOML: line 35, column 10: unknown field
+`bogus`, expected one of ...``.** Either a typo (the message lists the allowed names), or the config
+uses a setting newer than the running image, for example after copying an
+example from a newer `main` or after reverting to an older image. Update the
+image (step 8) or remove the setting.
+
+**The YSF gateway shows *Waiting for network* and the log `YSFGateway:
+waiting for DNS: fcs999.xreflector.net`.** YSFGateway needs DNS when it
+starts, so FerroSpot holds it until the name resolves and then starts it
+on its own (#143, decision 31); DMR and the modem keep working. If it never
+clears, check internet and DNS:
+`sudo -iu ferro podman exec ferrospot getent ahosts fcs999.xreflector.net`.
+
+**The modem doesn't answer (TRX *Off air*).** Check, in this order:
+
+1. `ls -l /dev/ttyAMA0` exists and belongs to `dialout` (step 3.5). If it
+   is missing, the `config.txt` lines of step 3.1 are missing or sit under a
+   filter section such as `[cm4]` instead of `[all]`.
+2. `id ferro` includes `dialout`, and `GroupAdd=keep-groups` is still in
+   the quadlet.
+3. The serial console is off (step 3.1) on a Zero 2 W, Pi 3 or Pi 4.
+4. `[modem] port = "/dev/ttyAMA0"` and `speed = 115200` (both test bed
+   hats). On a Pi 5 never use `/dev/serial0`: it is the debug UART there.
+
+**DMR shows *Auth failed* or *Login failed*.** The hotspot password doesn't
+match BrandMeister SelfCare, or `id` (ESSID) isn't your DMR ID plus two
+digits. Older images showed *linking* forever after a good login (#193);
+update the image.
+
+**The dashboard is slow or freezes now and then on Wi-Fi.** Wi-Fi power save
+is still on (step 3.1, #196). `sudo iw dev wlan0 set power_save off` turns it
+off at once.
+
+**The dashboard can't be reached from a VPN or another firewall zone, though
+the Pi is up.** The hotspot listens on all addresses (`Network=host`), so
+this is the firewall between the networks: it must allow the browser's
+network to the hotspot's port 8080 (8443 for HTTPS) and the hotspot's
+replies back. Zone-based firewalls often need the return direction allowed
+too. Add the address you type to `FSP_ALLOWED_HOSTS` as well. The radio side
+needs only outbound internet (BrandMeister on UDP 62031, YSF reflectors).
+
+**Times are wrong right after a Zero 2 W boots.** The Zero has no real-time
+clock: it starts with a stale time and steps to the right one at the first
+NTP sync, once the network is up (about 30 s after boot). Call times before that
+are off, and HTTPS may flag a certificate as not valid yet; both clear by
+themselves. Boot to modem open takes about 37 s on the Zero.
+
+**FerroSpot doesn't come back after a reboot.** `loginctl show-user ferro
+-p Linger` must say `Linger=yes` (step 3.3). Compose's `restart:
+unless-stopped` doesn't survive a reboot under rootless Podman; use the
+quadlet.
+
+**The container refuses to start after enabling `PodmanArgs=--memory=256m`.**
+Raspberry Pi OS turns the memory cgroup off; add `cgroup_enable=memory` to
+`/boot/firmware/cmdline.txt` and reboot ([host prep](host-prep.md), step 8).
+
+## 8. Updates, backups and going back
+
+**Updates.** With step 4.3 the hotspot checks hourly for a new
+`ghcr.io/gx1400/ferrospot:main` and restarts with it. `podman auto-update`
+rolls back to the previous image if the new container fails to start
+(rollback is **untested** on the test beds; a health check that also catches
+a container that starts but doesn't work is #190). *About* in the web UI shows
+which build runs and, with *Check for updates*, whether a newer one exists
+(it asks GitHub only when pressed, or daily with `[updates] check_daily =
+true`). To update by hand:
+
+```sh
+sudo -iu ferro podman pull ghcr.io/gx1400/ferrospot:main
+sudo systemctl --machine=ferro@.host --user restart ferrospot
+```
+
+To update the quadlet itself, download it again as in step 4.2; your
+drop-in stays.
+
+**Backups.** Everything that matters is under `/home/ferro`:
+
+| Path | What | Secret |
+|---|---|---|
+| `ferrospot/config/ferrospot.toml` (mode 600) | Your configuration | yes: the network passwords |
+| `ferrospot/data/secrets/` (mode 600 files) | Admin accounts (`accounts.json`) and the internal broker passwords | yes |
+| `ferrospot/data/tls/` | The self-signed HTTPS key, if you use one | yes |
+| `.config/containers/systemd/` | The quadlet and your drop-ins | no |
+
+`ferrospot/data/hostfiles/` is downloaded again by itself. The files belong
+to the container's mapped uid, so back up as root and keep the archive
+private:
+
+```sh
+sudo tar -C /home/ferro -czf ~/ferrospot-backup.tar.gz \
+  ferrospot/config ferrospot/data/secrets .config/containers/systemd
+sudo chown "$USER": ~/ferrospot-backup.tar.gz && chmod 600 ~/ferrospot-backup.tar.gz
+```
+
+**Going back to an earlier image.** Every image published from `main` also
+gets a tag `sha-<first 7 characters of the commit>`, for example
+`ghcr.io/gx1400/ferrospot:sha-ad4c099`. Pin one in a second drop-in (as
+`ferro`):
+
+```sh
+printf '[Container]\nImage=ghcr.io/gx1400/ferrospot:sha-ad4c099\n' \
+  > ~/.config/containers/systemd/ferrospot.container.d/90-pin.conf
+```
+
+then `daemon-reload` and restart as in step 5. A pinned tag never changes,
+so auto-update leaves it alone. Delete `90-pin.conf` to return to `main`. If
+the newer image added settings to your config, the older one refuses them
+(*unknown field* above): restore the config from your backup.
+
+## 9. For developers
+
+- Rules for every contributor and agent: [`AGENTS.md`](../AGENTS.md); how
+  work is tracked, reviewed and tested: [methodology](methodology.md);
+  conventions: [style guide](style-guide.md).
+- **No radio needed:** the [demo](https://ferrospot-demo.nz0p.com/) runs the
+  current UI in the browser with simulated data, and the image has a
+  simulator mode:
+  ```sh
+  podman run -d --network host \
+    -e FSP_SIMULATOR=1 \
+    -e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml \
+    -e FSP_LISTEN=127.0.0.1:8080 ghcr.io/gx1400/ferrospot:main
+  ```
+  More in the README, *Simulator* and *Development*.
+- **A branch on a real rig.** CI publishes images only from `main` and
+  release tags, so build your branch yourself for the rig's architecture
+  (`linux/arm64` for a 64-bit Pi, `linux/arm/v7` for the 32-bit Zero test
+  bed) and load it into `ferro`'s image store:
+  ```sh
+  git clone --recurse-submodules https://github.com/gx1400/FerroSpot.git && cd FerroSpot
+  git switch my-branch && git submodule update --init
+  podman build --platform linux/arm64 -t localhost/ferrospot:my-branch .
+  podman save localhost/ferrospot:my-branch |
+    ssh <your admin user>@hotspot.local sudo -iu ferro podman load
+  ```
+  On the rig, pause auto-update and point the quadlet at your image with a
+  drop-in (as `ferro`):
+  ```sh
+  printf '[Container]\nImage=localhost/ferrospot:my-branch\n' \
+    > ~/.config/containers/systemd/ferrospot.container.d/90-branch.conf
+  ```
+  ```sh
+  sudo systemctl --machine=ferro@.host --user stop podman-auto-update.timer
+  sudo systemctl --machine=ferro@.host --user daemon-reload
+  sudo systemctl --machine=ferro@.host --user restart ferrospot
+  ```
+  When you're done, delete `90-branch.conf`, `daemon-reload`, restart, and
+  `start` the timer again. Remove the image with
+  `sudo -iu ferro podman rmi localhost/ferrospot:my-branch`. A later drop-in's
+  `Image=` replaces the quadlet's (checked with Podman's quadlet generator,
+  `/usr/libexec/podman/quadlet -dryrun -user`); the `podman save | ssh` load
+  and building on the Pi itself are **untested**.
+- Keep this guide current: a PR that changes install, first start, config
+  keys or troubleshooting updates it in the same PR
+  ([methodology](methodology.md#documentation)).

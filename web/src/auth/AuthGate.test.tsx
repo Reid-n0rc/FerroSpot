@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getHealth, SIGNED_OUT_MESSAGE } from '../api.ts'
 import { SignOutButton } from '../Sidebar.tsx'
 import { STATIC_ITEMS } from '../palette.ts'
+import { replace } from '../location.ts'
 import AuthGate, { SIGNED_OUT_HINT } from './AuthGate.tsx'
 import { authState, resetAuth } from './session.ts'
 
@@ -23,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  replace('/')
 })
 
 const gate = () =>
@@ -77,6 +79,13 @@ describe('AuthGate', () => {
     gate()
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(document.title).toBe('Sign in · FerroSpot')
+    // The large mark (#259): the tagline lockup, and the stacked one on phones.
+    const lockup = screen.getByRole('img', { name: 'FerroSpot' })
+    expect(lockup).toHaveAttribute('src', '/brand/ferrospot-lockup-tagline.svg')
+    expect(document.querySelector('.auth-lockup source')).toHaveAttribute(
+      'srcset',
+      '/brand/ferrospot-lockup-stacked.svg',
+    )
     expect(screen.getByLabelText('User name')).toHaveValue('admin')
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
 
@@ -159,7 +168,8 @@ describe('signing out', () => {
     fetchMock.mockResolvedValueOnce(reply(undefined, 204))
     fireEvent.click(button)
     await waitFor(() => expect(authState()).toEqual({ status: 'signed-out' }))
-    expect(screen.getByTestId('sign-out')).toHaveAttribute('title', 'Sign out')
+    // Nobody to sign out any more.
+    expect(screen.queryByTestId('sign-out')).toBeNull()
   })
 
   it('from the palette', async () => {
@@ -177,5 +187,64 @@ describe('a 401 from the API', () => {
     fetchMock.mockResolvedValueOnce(reply({ error: 'Sign in first.', login_required: true }, 401))
     await expect(getHealth()).rejects.toThrow(SIGNED_OUT_MESSAGE)
     expect(authState()).toEqual({ status: 'signed-out', expired: true })
+  })
+})
+
+describe('the anonymous view (decision 51)', () => {
+  const VIEWER = { authenticated: false, setup_required: false, anonymous_view: true }
+
+  it('shows a viewer the dashboard, and remembers not to wait next time', async () => {
+    fetchMock.mockResolvedValueOnce(reply(VIEWER))
+    gate()
+    await waitFor(() => expect(authState()).toEqual({ status: 'viewer' }))
+    expect(screen.getByText('the app')).toBeInTheDocument()
+    expect(localStorage.getItem(SIGNED_OUT_HINT)).toBeNull()
+  })
+
+  it('sends a viewer from a settings page to the sign-in page and back', async () => {
+    replace('/settings/radio?tab=1')
+    fetchMock.mockResolvedValueOnce(reply(VIEWER))
+    gate()
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+    expect(window.location.search).toBe('?next=%2Fsettings%2Fradio%3Ftab%3D1')
+    expect(screen.queryByText('the app')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Back to the dashboard' })).toHaveAttribute('href', '/')
+
+    fetchMock.mockResolvedValueOnce(reply(SIGNED_IN))
+    type('Password', 'a long password')
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('the app')).toBeInTheDocument()
+    expect(window.location.pathname + window.location.search).toBe('/settings/radio?tab=1')
+  })
+
+  it('lets a viewer back to the dashboard from the sign-in page', async () => {
+    replace('/login')
+    fetchMock.mockResolvedValueOnce(reply(VIEWER))
+    gate()
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to the dashboard' }))
+    expect(await screen.findByText('the app')).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('waits on the sign-in page, and leaves it once signed in', async () => {
+    replace('/login?next=%2Fabout')
+    let answer: (r: Response) => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)))
+    gate()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…')
+    expect(screen.queryByText('the app')).toBeNull()
+    answer(reply(SIGNED_IN))
+    await waitFor(() => expect(window.location.pathname).toBe('/about'))
+    expect(await screen.findByText('the app')).toBeInTheDocument()
+  })
+
+  it('keeps pages without sign-in open to a viewer', async () => {
+    replace('/activity')
+    fetchMock.mockResolvedValueOnce(reply(VIEWER))
+    gate()
+    await waitFor(() => expect(authState()).toEqual({ status: 'viewer' }))
+    expect(screen.getByText('the app')).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/activity')
   })
 })

@@ -55,11 +55,12 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | **Dashboard** | `/` | Live overview: rearrangeable cards (below). | #36, #38 |
 | **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
 | **Networks** | `/networks` | DMR networks (login state, talkgroups), the YSF reflector (link and unlink, reflector picker), later P25/NXDN/M17 and a station map. | new |
-| **System** | `/system` | Services, logs, versions, host files, resources, modem. | #126, #28 |
-| **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Profiles, Advanced (TOML). | #40, #125, #43 |
+| **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 51). | #126, #28 |
+| **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Profiles, Advanced (TOML), Security. Signed in only (decision 51). | #40, #125, #43, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
 | First-run setup | `/setup` | Guided setup, opened automatically when no valid config exists. | #127 |
-| Sign-in | any path, while signed out | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). | #10 |
+| Sign-in | `/login?next=<page>` for an anonymous viewer (decision 51); any path while signed out with the anonymous view off | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). After signing in, back to `next`. | #10, #228 |
+| About | `/about`, `/about/attributions` | The large lockup, version and build facts with *Copy*, the update check, the project's links, and the third-party notices ([below](#about-page)). Not a section: reached from the sidebar tools, the phone status sheet and the palette. | #259 |
 
 `/links` redirects to `/networks`, `/config` to `/settings`, and `/profiles`
 to `/settings/profiles`. Profiles are configuration, so they live under
@@ -80,6 +81,7 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 | Display | Not a settings page: how a browser shows things is not hotspot configuration. It is the [Display settings](#display-settings) sheet beside the theme toggle, stored in that browser only (#178). UTC instead of local time is still open | None |
 | Profiles | Later (#43) | Depends |
 | Advanced | The raw TOML editor, with the same validation and preview | Depends |
+| Security | *Show the dashboard without signing in* (`[auth] anonymous_view`, decision 51); later users, API keys and sign-in (#183, #204) | None |
 
 ### System sections
 
@@ -87,7 +89,7 @@ From #126, one page with sections in this order (most urgent first), each a tile
 
 1. **Services**: each service's state and uptime (#115, #122), its last message, a *Restart* button (#112) and a link to its log. The dashboard's Services card already shows the run state (#122).
 2. **Logs**: per-service live log with filter, pause and a download that leaves out secrets (#28).
-3. **Versions**: FerroSpot, image digest, each G4KLX program's pinned commit, with a *Copy for a bug report* button.
+3. **Versions**: FerroSpot, image digest, each G4KLX program's pinned commit, with a *Copy for a bug report* button. The [About page](#about-page) has them since #259; this section can link there.
 4. **Host files**: age of each list, last refresh result, *Refresh now* within decision 12's limits.
 5. **Resources**: memory and CPU against decision 22's budgets, SD-card write rate.
 6. **Modem**: firmware, protocol version, TCXO, recent modem problems.
@@ -97,7 +99,7 @@ From #126, one page with sections in this order (most urgent first), each a tile
 
 | Width | Pattern |
 |---|---|
-| ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections, with the theme toggle and the *Display settings* button (sliders icon). |
+| ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections, with the theme toggle, the *Display settings* button (sliders icon), *About* (info icon) and *Sign out*. |
 | 600–1023 px | **Icon rail** (64 px), labels as tooltips. |
 | < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The sidebar is not shown. |
 
@@ -108,7 +110,11 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
   jump to any section or settings page and find a callsign in the activity.
   Actions (link a reflector, restart a service) are listed as *Coming soon*
   and disabled until they are built. *Sign out* is an action there too, so
-  phones (no sidebar tools) can sign out.
+  phones (no sidebar tools) can sign out. *About FerroSpot* is a *Go to*
+  entry (it also matches version, update, licence, attributions, credits).
+- **Phone status sheet** (the health pill): the theme toggle, *Display
+  settings* and *About* sit at its foot, as the sidebar tools do on wider
+  screens.
 - Settings has its own second-level list (a left column on desktop, a list
   page on phones), the same split Home Assistant uses.
 - On phones, pages with several sections use **segmented tabs** between them
@@ -127,6 +133,20 @@ nothing is shown that the server didn't send. A browser that was signed out
 last time (a `localStorage` flag, no secret) shows *Loading…* instead. When
 signed out, one centred card replaces the app, on any path, so a bookmark or
 deep link lands on the right page after signing in.
+
+**The large mark** (#259) stands above the card on every one of these pages:
+the tagline lockup (radio with the duck whip, *FerroSpot*, *Digital voice
+hotspot in one container*) 22rem wide on tablets and desktops, and the stacked
+lockup (mark above the wordmark) 6.5rem high on phones (< 600 px), so the
+whole sign-in form stays above the fold at 360×640. Both are the unchanged
+files of `img/brand/svg/`, served as static files from `web/public/brand/`
+(outside the JS bundle, from `'self'` under the CSP), in their light or dark
+version as the theme toggle or the system says (`useDarkTheme`). BRAND.md's
+rules hold: the radio is at least 64 px high (about 92 px in the tagline
+lockup, 73 px in the stacked one), the clear space around it is at least a
+duck head (the gap to the card), and one side is set with the other `auto`,
+so nothing stretches. The small rust tile that used to sit inside the card is
+gone: the large mark replaces it.
 
 - **First run** (no admin account yet): *Create the admin account*. It asks
   for the **setup code** from the container log, with an open *Where is the
@@ -148,13 +168,80 @@ deep link lands on the right page after signing in.
   live stream makes the page ask the server again (at most every 5 s), since
   `EventSource` hides the status code.
 - **Sign out**: in the sidebar tools (tooltip *Sign out (admin)*) and in the
-  command palette. It ends the session on the server.
+  command palette. It ends the session on the server; with the anonymous view
+  on, the page stays on the read-only dashboard.
+- **Anonymous viewer** (decision 51, #228; on by default): with no session
+  and `[auth] anonymous_view` on, the server says so in the session reply and
+  the app shows itself **read-only** instead of the sign-in card. The header
+  gets a primary *Sign in* button (`/login?next=<this page>`; the palette has
+  *Sign in* instead of *Sign out*); the sidebar has no *Sign out*. Settings,
+  System and setup stay in the navigation, but opening one replaces the URL
+  with `/login?next=<page>` and shows the sign-in card with *Back to the
+  dashboard* under it; after signing in the app goes to `next` (same-origin
+  paths only, never back to `/login`). Change controls are not rendered for a
+  viewer at all (About's update check and its settings, Settings pages), and
+  the health card has no *Configuration* row (the config's status is for
+  signed-in users) and doesn't ask for it. The Radio card names DMR masters
+  without their address, which the server leaves out for viewers. If the
+  owner turns the view off, the viewer's next `401` or stream end brings up
+  the sign-in card.
+- **Settings → Security** (`/settings/security`, a built page, not a
+  prototype): one checkbox, *Show the dashboard without signing in*, with what
+  on and off mean and the TOML setting it writes, and *Save* (enabled once
+  changed). The result shows below in plain words (*Saved. Every page now
+  needs a sign-in.*); errors from the server (no config yet, a config that
+  isn't TOML) are shown as sent.
 - **Can't reach the hotspot**: if the session check gets no answer, a card
   says so with *Try again*.
 
-The demo (decision 21) starts signed in; `?demo-login` opens on the sign-in
-page and `?demo-setup` on the first-run page, where anything is accepted.
+The demo (decision 21) starts signed in; `?demo-viewer` opens as an anonymous
+viewer (the status without device paths and master addresses, as the server
+sends it), `?demo-login` on the sign-in page with the anonymous view off and
+`?demo-setup` on the first-run page, where anything is accepted. Settings →
+Security works in the demo and keeps its setting in the tab.
 Screenshots: `img/screenshots/login-*.png`, `setup-*.png`.
+
+## About page
+
+`/about` (#259, decision 49), linked from the sidebar tools, the phone status
+sheet and the command palette. It loads as a lazy chunk with
+`/about/attributions`, so the dashboard's bundle hardly grows. Signed-in users
+only for now; once anonymous viewing (#228) lands it may be shown to anyone,
+without the update settings.
+
+1. **The tagline lockup**, 28rem wide (the full column on a phone),
+   theme-aware like the sign-in page's.
+2. **Version**: FerroSpot's version, commit (a link to it on GitHub) and
+   branch or tag, build time, image (`ghcr.io/gx1400/ferrospot:<tag>`), the
+   image's architecture, the commit of each pinned upstream (MMDVM-Host,
+   DMRGateway, YSFGateway, MMDVM-Display) and the modem firmware MMDVM-Host
+   reports. The image digest can't be seen from inside the container, so it
+   isn't there. **Copy** puts all of it on the clipboard as plain text
+   (`navigator.clipboard` over HTTPS or localhost, the older copy command over
+   plain HTTP on the LAN); *Show as text* is there for when both are refused.
+3. **Updates**: *Check for updates* asks the server, which asks GitHub
+   (decision 49), and says *Up to date with main; no release has been
+   published yet.*, *Update available: v0.2.0.* with the release notes, or
+   *Update available: main is at abc1234.* with what changed, or why the check
+   failed. It shows when the last check ran (and whether the daily check ran
+   it), whether the daily check is on, and how updates arrive (Podman
+   auto-update, or a pull and restart); the page never updates anything.
+4. **Project**: source code, *Report a problem* (a new GitHub issue with the
+   version text filled in), the licence (GPL-3.0-or-later, LICENSE),
+   *Attributions*, contributors, the AI declaration and the code of conduct.
+   Links that leave FerroSpot open in a new tab and say so to screen readers.
+
+**Attributions** (`/about/attributions`) lists, from `'self'`: the programs,
+screens, fonts and data FerroSpot ships with or uses (G4KLX programs,
+ArduiPi_OLED, the WPSD Nextion screens, Space Grotesk, s6-overlay, Mosquitto,
+Debian, DVRef data, RadioID.net data; `web/src/about/components.ts`), then the
+npm packages of the web UI and the Rust crates of the server, each with its
+licence and the licence texts (opened one at a time). The package lists are
+made at build time by `scripts/third-party-notices.mjs`: from
+`package-lock.json` in `npm run build`, and from cargo-about's output in the
+image build. Everything on both pages but the update check and the outside
+links works without internet. Screenshots: `img/screenshots/about-*.png`,
+`attributions-desktop.png`.
 
 ## Status bar
 
@@ -164,7 +251,7 @@ Always at the top of every page except the kiosk view, 48 px:
 |---|---|
 | Live | First in the bar on every screen size (#187): whether this page is in contact with its hotspot right now, from the stream's `heartbeat` event (every 5 s). **Live** (green dot that pulses once, ~300 ms, on each heartbeat; nothing moves in between or with `prefers-reduced-motion`), **Stale** (amber, no event for two intervals: values may be out of date, the live cards get the *Not live* styling), **Offline** (red, contact lost after the grace period, or no event for 30 s: the page reopens the stream with backoff), **Reconnecting** (within the grace period) and **Connecting**. Always icon + words. Accessible name *Live connection, last update 2 seconds ago*; a polite live region announces only going stale and coming back. Tapping it opens a sheet: last heartbeat, connected since, reconnects, the hotspot's clock against this device's, hotspot version, the interval, and *Retry now* when not live. |
 | Station | Callsign (and hotspot name if set). Not shown yet: the API doesn't provide the callsign (see [Requirements found](#requirements-found), item 2). |
-| Now | Idle, or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. |
+| Now | Idle, or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. On phones the mode tag drops (it is in the Now card) and a callsign that still doesn't fit ends in an ellipsis, never cut mid-letter. |
 | Modem | Open / closed / problem pill. |
 | Links | Pills per network: DMR the logged-in network's name (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts), with the reason and a next step in the detail; *Gateway up* or *No report* before DMRGateway names a network (#193). YSF the linked *reflector* or *Unlinked*. |
 | Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Broker unreachable* or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
@@ -203,8 +290,11 @@ default. The layout is saved per device in `localStorage`, separately per
 device class (the phone pages and the desktop grid never overwrite each
 other); saving it to the hotspot can come later. On desktop the grid fills as
 many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
-columns and two rows; phones and tablets get curated pages instead of the
-grid squeezed into one column (below).
+columns. Cards keep their own height and the grid is **packed** (masonry):
+each card goes, in order, into the column that is free highest up, so a
+folded card frees its space and the cards under it move up, with no row as
+tall as its tallest card (`web/src/dashboard/masonry.ts`). Phones and tablets
+get curated pages instead of the grid squeezed into one column (below).
 
 Default order:
 1. **Now:** the live caller, large (callsign, then the name and location
@@ -244,8 +334,9 @@ Default order:
    that is off has no rows. The reflector quick switch is shown disabled
    (*Soon*) until the link API lands.
 6. **Services:** a compact list with status pills; drill down to System.
-7. **System health:** one "All OK" line when healthy, expanded and moved
-   first when degraded; it folds again by itself once healthy.
+7. **System health:** folded to its header (an *OK* pill) when healthy,
+   opened and moved first when degraded; it folds again by itself once
+   healthy (*Open on problems*, below).
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -261,14 +352,62 @@ reachable from their section page; nothing is lost on desktop.
 | Services | left out (System) | compact | full |
 | System health | left out (the status bar's health pill) | full | full |
 
-Card anatomy (the tile kit from #34): a header row with the title and, where
-the card has one, a status pill; a body; a drill-down link in the footer of
-Activity, Networks and Services (hiding is in "Edit layout", so cards carry
-no menu); and loading, empty and error
-states for every card. A failing card shows its own error and never takes
-the page down (tile error boundaries); a page that fails to draw shows
-*Try again* and *Reload page* (the page error boundary), and the shell keeps
-working.
+### Card anatomy
+
+The tile kit (#34, `web/src/tiles/Tile.tsx`):
+
+- **Header row:** the title; where the card has one, a status pill
+  (*2/3 running*, *1 fault*, *Not live*); and a **chevron** that folds the
+  card (#260). The chevron is a button with `aria-expanded` and
+  `aria-controls` (the body), named "*Card* details", keyboard operable
+  (Enter, Space) with the focus ring, 44 px on touch screens (36 px with a
+  mouse, like every icon button).
+- **Body**, then a drill-down link in the footer of Activity, Networks and
+  Services (hiding is in "Edit layout", so cards carry no menu).
+- **Folded** (collapsed): the header row only, about one line high (in a
+  narrow column the pills may wrap to a second row), with **summary pills**
+  in place of the status pill. They are drawn from the same values as the
+  open card, so they follow the live stream while folded:
+
+  | Card | Folded header |
+  |---|---|
+  | Now, Activity | the live or last caller and when: *W0RLM · 2 min ago*; on air the RX/TX tag and the running time |
+  | Radio | `438.650/433.650 · duplex` (RX/TX; `438.800 · simplex`), the TRX state (*Listening*, or the RX/TX tag), and the modem when it is not open |
+  | Modes | one pill per mode that is on: *DMR*, *YSF*, in the state's tone (fault, paused) |
+  | Networks | one pill per network: *BM*, *YSF US-KCWide* once linked, the state in words when it needs a look (*BM Auth failed*) |
+  | Services | one tiny pill per service with a short name: *mqtt host dmrgw ysfgw* (`display` once it is listed) |
+  | System health | *OK*, *Checking*, or the number of rows that need a look (⚠ *2*) |
+
+  Pills use the status bar's pill style and tones (`.pill`, `status.ts`,
+  #186) through `tiles/Pill.tsx`: a per-tone symbol and text, never colour
+  alone (WCAG 1.4.1), contrast checked by axe in both themes. Each pill's
+  full state (*DMRGateway: Stopped*) is its hover text and what a screen
+  reader reads. A tap on the pills opens the card (the chevron is the
+  keyboard's way, so the pills add no Tab stop). While contact is lost a
+  folded header starts with a *Not live* pill.
+- **Fold and open** with a short height transition (160 ms), none with
+  `prefers-reduced-motion`. The folded body stays mounted but `inert`, so
+  it leaves the Tab order and the screen reader, and the card keeps its
+  state (the Activity filter, an open call sheet).
+- **Remembered per browser and per card** in the prefs store (#178,
+  `ferrospot.dashboard.cards`): System health starts folded, the others open.
+  The same state applies on every device class.
+- **Open on problems:** a folded card that shows a problem (a fault, a
+  failed login, a stopped service, a degraded health row) opens by itself
+  and folds again once it clears; folding it while the problem lasts is
+  kept for that problem only. On by default for System health and Services;
+  Radio, Modes and Networks can be turned on in [Display
+  settings](#display-settings). Now and Activity have no problem state.
+- **Expand all / Collapse all** in Display settings and the command palette
+  (*Expand all cards*, *Collapse all cards*).
+- **Layout:** on desktop the packed grid closes up under a folded card; on
+  phone and tablet pages a folded card is a compact row and the next card
+  on the page moves up (pages keep their cards; nothing moves between pages).
+
+Every card has loading, empty and error states. A failing card shows its own
+error and never takes the page down (tile error boundaries); a page that
+fails to draw shows *Try again* and *Reload page* (the page error boundary),
+and the shell keeps working.
 
 ## Activity page
 
@@ -379,6 +518,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
+| Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
 `localStorage` key, checked on read (a missing, old or hand-edited value falls
@@ -437,6 +577,15 @@ vertical scroll.
   with the mode label. RX green, TX red.
 - **Icons:** one consistent line icon set, bundled as SVG with no web font or
   CDN (the CSP allows only `self`).
+- **Brand:** two marks from one drawing (decision 45). The large mark (the
+  handheld radio with the duck whip) is for 64 px and up; below that, the
+  small mark (the duck whip alone) is used: the favicon, the app icons and the
+  rust tile in the sidebar (`BrandIcon` in `web/src/BrandMark.tsx`). The
+  sign-in pages and the About page show the large tagline lockup (stacked on
+  phones on the sign-in pages), as static files in the theme's version
+  (`web/src/BrandLockup.tsx`, #259). Rust `#C8501E` is a brand colour for the logo,
+  app icon and favicon, not the UI accent. Files and usage rules:
+  [`img/brand/BRAND.md`](../img/brand/BRAND.md).
 - **Density:** comfortable on desktop, compact on phones; the kiosk view
   scales type up.
 - **Motion:** at most 200 ms, only for sheets, the palette and an active call.
@@ -482,6 +631,7 @@ Copy for the current and planned tiles:
 - **Forms:** label above the field, help text below it, the error below that with the error icon and what to do ("Enter a 7-digit DMR ID, e.g. 3100000"). Validate when a field loses focus, then live while the user fixes it. Errors from the server map onto fields (#110, #120). Secrets are write-only: the field shows "Saved (hidden)" and a *Change* button, never the value.
 - **Saving settings:** edits collect into a sticky *Review changes* bar ("3 changes · restarts DMRGateway"). Review shows the diff (secrets masked) and the services that restart, then *Apply*. Leaving with unsaved changes asks first.
 - **Live figures:** `Stat` for a number, `Sparkline` for its recent trend (Grafana, Netdata). Charts update at most once a second, without animation, and never reflow the card.
+- **Hover:** hover styles (a button's background, a row's tint) sit inside `@media (hover: hover)`, so on a touch screen a tapped button doesn't keep its hover background; pressed and focus states stay for everyone. `hover.test.ts` checks every stylesheet.
 - **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 8, 6 on phone and tablet pages; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
 - **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10).
@@ -495,7 +645,7 @@ Interactions in this page map that `docs/requirements.md` and the open issues do
 2. **Station identity from the API:** the header and tab title need the callsign (and DMR ID) without reading the whole config, which returns secrets (#10, #65). Proposed: add them to `GET /api/v1/config/status` or the status snapshot.
 3. **`/settings` replaces `/config`**, with a redirect from the old path so bookmarks keep working. *Built in #129.*
 4. **UTC or local time:** hams log in UTC; the UI should show times in either, chosen per browser in Settings → Display.
-5. **Kiosk view without sign-in:** once authentication lands (#10), `/simple` and read-only status must keep working on a kiosk that nobody logs in to (a read-only token or a "public status" switch), or the kiosk use case breaks. Any public-status mode is off by default, read-only, and never exposes config, secrets or control actions; #65 and #10 decide the mechanism.
+5. **Kiosk view without sign-in:** settled by decision 51 (#228): with the anonymous view on (the default), `/simple` and the read-only status work on a kiosk nobody signs in to, without config, secrets, logs or control actions. With it off, a kiosk needs a session (a read-only API key arrives with #183).
 6. **Unhealthy-state summary for the nav:** one cheap signal (in the status snapshot) that says whether anything on the System page needs attention, so every page can show the System nav dot without loading the System page's data.
 7. **Copy versions for a bug report** (System → Versions): one button that copies FerroSpot's version, image digest, pinned upstream commits and the board, with no secrets.
 8. **Where the dashboard layout is stored** (pattern 4), **for the maintainer to choose:** (a) per browser (no server state; a kiosk and a phone can differ), or (b) on the hotspot through a small API (one layout on every device). Both keep *Reset to default*. Chosen: (a), per browser and per device class in `localStorage` (decision 27, #129).

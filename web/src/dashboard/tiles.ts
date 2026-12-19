@@ -268,6 +268,13 @@ function dmrId(id: number, networks: readonly DmrMaster[]): Fact {
   return { id: 'dmr-id', label: 'DMR ID', value: String(id), mono: true, ...(others.length > 0 && { detail: others.join(', ') }) }
 }
 
+/** A master as `BM: host:port`, or its name alone where the address isn't
+ * shown (an anonymous viewer, decision 51). */
+export function masterText(n: DmrMaster): string {
+  if (n.address === undefined) return n.name
+  return n.port === undefined ? `${n.name}: ${n.address}` : `${n.name}: ${n.address}:${n.port}`
+}
+
 /** The Radio card's facts: frequencies, duplex, modem, firmware, TCXO and,
  * while DMR is on, the DMR ID (and ESSIDs), colour code, timeslots and masters. */
 export function radioFacts(s: RadioSnapshot | undefined): Fact[] {
@@ -318,7 +325,7 @@ export function radioFacts(s: RadioSnapshot | undefined): Fact[] {
     facts.push({
       id: 'masters',
       label: masters.length === 1 ? 'Master' : 'Masters',
-      value: masters.length === 0 ? 'None' : masters.map((n) => `${n.name}: ${n.address}:${n.port}`).join(', '),
+      value: masters.length === 0 ? 'None' : masters.map(masterText).join(', '),
       mono: masters.length > 0,
     })
   }

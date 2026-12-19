@@ -1,4 +1,4 @@
-//! Who may call which API route (decision 44, #228): one table, deny by
+//! Who may call which API route (decision 51, #228): one table, deny by
 //! default.
 //!
 //! Every `/api` route the server answers is a row of [`ROUTES`]; a request
@@ -6,14 +6,14 @@
 //! Routes are registered through [`RouterExt::api_route`], which refuses a
 //! path without a row, so a new route can't be added without deciding who
 //! may call it. `HEAD` counts as `GET`.
-
-use std::sync::Arc;
+//!
+//! Where a [`Access::Viewer`] route's full answer holds something only the
+//! owner should see, the handler answers an anonymous viewer
+//! ([`super::Principal::Viewer`]) with less, through [`super::viewer`].
 
 use axum::Router;
 use axum::http::Method;
 use axum::routing::MethodRouter;
-
-use crate::app::State;
 
 /// Who may call a route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,18 +51,28 @@ pub const ROUTES: &[Rule] = &[
     rule("POST", "/api/v1/auth/login", Access::Public),
     // Logout checks the session's CSRF token itself, when there is one.
     rule("POST", "/api/v1/auth/logout", Access::Public),
-    // The read-only dashboard.
+    // The read-only dashboard. Viewers get the status and both live streams
+    // without device paths and master addresses, and the typed stream
+    // without its `config`, `apply` and `log` events.
     rule("GET", "/api/v1/status", Access::Viewer),
     rule("GET", "/api/v1/status/stream", Access::Viewer),
+    rule("GET", "/api/v1/stream", Access::Viewer),
     rule("GET", "/api/v1/services", Access::Viewer),
-    // Viewers get only `present` and `valid` (the health summary).
-    rule("GET", "/api/v1/config/status", Access::Viewer),
-    // Even masked, the config shows location, IDs and network setup.
+    // Viewers get the build facts alone, not the update settings.
+    rule("GET", "/api/v1/about", Access::Viewer),
+    rule("POST", "/api/v1/about/check-update", Access::SignedIn),
+    // Even masked, the config shows location, IDs and network setup; its
+    // status names the settings that have mistakes.
     rule("GET", "/api/v1/config", Access::SignedIn),
     rule("PUT", "/api/v1/config", Access::SignedIn),
+    rule("GET", "/api/v1/config/status", Access::SignedIn),
     rule("GET", "/api/v1/config/schema", Access::SignedIn),
     rule("POST", "/api/v1/config/validate", Access::SignedIn),
     rule("POST", "/api/v1/config/preview", Access::SignedIn),
+    // Settings → Security: the anonymous view on or off.
+    rule("GET", "/api/v1/auth/settings", Access::SignedIn),
+    rule("PUT", "/api/v1/auth/settings", Access::SignedIn),
+    rule("GET", "/api/v1/https", Access::SignedIn),
 ];
 
 /// Who may call `method` on `path`: its row in [`ROUTES`], or
@@ -85,15 +95,15 @@ pub fn knows(path: &str) -> bool {
 }
 
 /// Route registration that keeps the router and [`ROUTES`] in step.
-pub trait RouterExt {
+pub trait RouterExt<S> {
     /// [`Router::route`] for an API path, which must have a row in
     /// [`ROUTES`] (a missing one panics at startup, so every test catches it).
     #[must_use]
-    fn api_route(self, path: &'static str, handler: MethodRouter<Arc<State>>) -> Self;
+    fn api_route(self, path: &'static str, handler: MethodRouter<S>) -> Self;
 }
 
-impl RouterExt for Router<Arc<State>> {
-    fn api_route(self, path: &'static str, handler: MethodRouter<Arc<State>>) -> Self {
+impl<S: Clone + Send + Sync + 'static> RouterExt<S> for Router<S> {
+    fn api_route(self, path: &'static str, handler: MethodRouter<S>) -> Self {
         assert!(knows(path), "{path} has no row in auth::policy::ROUTES");
         self.route(path, handler)
     }

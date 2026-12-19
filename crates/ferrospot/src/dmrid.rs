@@ -20,7 +20,7 @@ use anyhow::Context as _;
 pub mod fetch;
 pub mod index;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 pub mod updater;
 
 pub use index::Index;

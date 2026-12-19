@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { signOut, useAuth } from './auth/session.ts'
+import { BrandIcon } from './BrandMark.tsx'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import Icon, { type IconName } from './icons.tsx'
 import Link from './Link.tsx'
@@ -37,15 +38,34 @@ function NavLink({ to, icon, label, current }: { to: string; icon: IconName; lab
   )
 }
 
+/** The About page (#259): a link styled like the tool buttons beside it. */
+export function AboutLink({ current, onClick }: { current?: boolean; onClick?: () => void }) {
+  return (
+    <Link
+      to="/about"
+      className="nav-button"
+      aria-current={current ? 'page' : undefined}
+      title="About FerroSpot"
+      onClick={onClick}
+      data-testid="about-link"
+    >
+      <Icon name="info" />
+      <span className="nav-label">About</span>
+    </Link>
+  )
+}
+
+/** Shown to someone signed in only; a viewer gets the header's "Sign in". */
 export function SignOutButton() {
   const auth = useAuth()
-  const who = auth.status === 'signed-in' ? auth.user.username : undefined
+  if (auth.status !== 'signed-in') return null
+  const who = auth.user.username
   return (
     <button
       type="button"
       className="nav-button"
       onClick={() => void signOut()}
-      title={who ? `Sign out (${who})` : 'Sign out'}
+      title={`Sign out (${who})`}
       data-testid="sign-out"
     >
       <Icon name="logout" />
@@ -68,7 +88,7 @@ export default function Sidebar({ current }: { current?: Route }) {
     <aside className="sidebar" data-collapsed={collapsed || undefined}>
       <Link to="/" className="brand" title="FerroSpot">
         <span className="brand-mark">
-          <Icon name="radio" />
+          <BrandIcon size={22} />
         </span>
         <span className="nav-label brand-name">FerroSpot</span>
       </Link>
@@ -90,6 +110,7 @@ export default function Sidebar({ current }: { current?: Route }) {
       <div className="sidebar-tools">
         <ThemeToggle />
         <DisplaySettingsButton />
+        <AboutLink current={current?.id === 'about' || current?.id === 'attributions'} />
         <SignOutButton />
         <button
           type="button"

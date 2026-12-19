@@ -45,7 +45,10 @@ afterEach(() => {
 const nav = () => screen.getByRole('navigation', { name: 'Main' })
 
 describe('routing', () => {
-  it.each(ROUTES.filter((r) => r.id !== 'dashboard'))('renders $path with its heading and title', (route) => {
+  // About and Attributions load lazily with their own text (About.test.tsx).
+  // So does Settings → Security (Security.test.tsx).
+  const PLAIN = ROUTES.filter((r) => !['dashboard', 'about', 'attributions', 'settings-security'].includes(r.id))
+  it.each(PLAIN)('renders $path with its heading and title', (route) => {
     go(route.path)
     render(<App />)
     expect(screen.getByRole('heading', { level: 1, name: route.title })).toBeInTheDocument()
@@ -168,7 +171,10 @@ describe('landmarks and keyboard', () => {
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
     expect(screen.getByRole('heading', { level: 1, name: 'Activity' })).toHaveFocus()
     expect(within(nav()).getByRole('link', { name: 'Activity' })).toHaveAttribute('aria-current', 'page')
-    fireEvent.click(screen.getByRole('link', { name: 'FerroSpot' }))
+    // The brand tile holds the decorative duck (BrandIcon), so the link's name stays "FerroSpot".
+    const brand = screen.getByRole('link', { name: 'FerroSpot' })
+    expect(brand.querySelector('.brand-mark svg')).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.click(brand)
     expect(window.location.pathname).toBe('/')
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toHaveFocus()
   })
@@ -361,6 +367,16 @@ describe('shell.css (phone first)', () => {
     const tokens = readFileSync('src/tokens.css', 'utf8')
     expect(tokens).toMatch(/--sidebar-w: 13\.75rem;/)
     expect(tokens).toMatch(/--rail-w: 4rem;/)
+  })
+
+  it('ends a status bar callsign that does not fit with an ellipsis', () => {
+    for (const rule of [/\n\.sb-now \.callsign \{([^}]*)\}/, /\n\.sb-station \{([^}]*)\}/]) {
+      const body = rule.exec(css)?.[1] ?? ''
+      expect(body).toMatch(/min-width: 0;/)
+      expect(body).toMatch(/overflow: hidden;/)
+      expect(body).toMatch(/text-overflow: ellipsis;/)
+    }
+    expect(/\n\.sb-now \.callsign \{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/flex: none;/)
   })
 
   it('snaps the phone pages and only animates when motion is allowed', () => {

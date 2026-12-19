@@ -172,9 +172,10 @@ test.describe('keyboard', () => {
 
   test('the System card opens and closes with the keyboard', async ({ page }) => {
     await page.goto(TARGETS.sim)
-    const details = page.getByTestId('system').locator('details')
-    await details.locator('summary').focus()
-    const isOpen = () => details.evaluate((d) => (d as HTMLDetailsElement).open)
+    // Its chevron (#260; every card has one, e2e/cards.e2e.ts).
+    const toggle = page.getByTestId('system').getByRole('button', { name: 'System health details' })
+    await toggle.focus()
+    const isOpen = async () => (await toggle.getAttribute('aria-expanded')) === 'true'
     const before = await isOpen()
     await page.keyboard.press('Enter')
     await expect.poll(isOpen).toBe(!before)

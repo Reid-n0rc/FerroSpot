@@ -1,6 +1,9 @@
-// The app shows only once someone is signed in (#10). Before that: the
-// sign-in page, or on first run the page that creates the admin account with
-// the setup code from the container log. The rest of first-run setup is #127.
+// The app shows once someone is signed in (#10), or read-only to anyone while
+// the anonymous view is on (decision 51, #228): then the pages behind sign-in
+// (settings, system) send a viewer to `/login?next=<page>` and back. Without
+// either: the sign-in page, or on first run the page that creates the admin
+// account with the setup code from the container log. The rest of first-run
+// setup is #127.
 import {
   useEffect,
   useId,
@@ -9,11 +12,18 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react'
+import BrandLockup from '../BrandLockup.tsx'
 import Icon from '../icons.tsx'
+import Link from '../Link.tsx'
+import { replace, usePathname, useSearch } from '../location.ts'
+import { matchRoute, normalisePath } from '../routes.ts'
 import {
   checkSession,
   createAdmin,
+  LOGIN_PATH,
+  loginUrl,
   MIN_PASSWORD_CHARS,
+  nextPath,
   signIn,
   useAuth,
 } from './session.ts'
@@ -42,24 +52,37 @@ function writeHint(signedOut: boolean) {
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const auth = useAuth()
+  const path = normalisePath(usePathname())
+  const search = useSearch()
+  const onLogin = path === LOGIN_PATH
+  // A page a viewer may not see: where it sends them.
+  const gated = auth.status === 'viewer' && !onLogin && matchRoute(path)?.signIn === true
   // Read once: whether this browser was signed out when it last looked.
   const [wasSignedOut] = useState(readHint)
   useEffect(() => {
     void checkSession()
   }, [])
   useEffect(() => {
-    if (auth.status === 'signed-in') writeHint(false)
+    if (auth.status === 'signed-in' || auth.status === 'viewer') writeHint(false)
     else if (auth.status === 'signed-out' || auth.status === 'setup') writeHint(true)
   }, [auth.status])
+  useEffect(() => {
+    // Signed in on the sign-in page: back to where they came from.
+    if (auth.status === 'signed-in' && onLogin) replace(nextPath(search))
+    // A viewer on a page behind sign-in: to the sign-in page, and back after.
+    else if (gated) replace(loginUrl(path + search + window.location.hash))
+  }, [auth.status, onLogin, gated, path, search])
   switch (auth.status) {
     case 'signed-in':
-      return <>{children}</>
+      return onLogin ? null : <>{children}</>
+    case 'viewer':
+      return onLogin || gated ? <SignInPage viewer /> : <>{children}</>
     case 'checking':
       // Most loads are signed in: show the app at once instead of waiting a
       // round trip for the session check (first paint on a slow phone link,
       // NFR-11). If the check says otherwise, the sign-in page replaces it;
       // the app's requests meanwhile get 401 and change nothing.
-      return wasSignedOut ? (
+      return wasSignedOut || onLogin ? (
         <p className="auth-wait" role="status">
           Loading…
         </p>
@@ -91,16 +114,14 @@ function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   }, [title])
   return (
     <main className="auth-page" id="main">
-      <section className="auth-card" aria-labelledby="auth-title">
-        <div className="auth-brand">
-          <span className="brand-mark">
-            <Icon name="radio" />
-          </span>
-          <span>FerroSpot</span>
-        </div>
-        <h1 id="auth-title">{title}</h1>
-        {children}
-      </section>
+      <div className="auth-column">
+        {/* The large mark (#259): the tagline lockup, stacked on phones. */}
+        <BrandLockup stack priority className="auth-lockup" />
+        <section className="auth-card" aria-labelledby="auth-title">
+          <h1 id="auth-title">{title}</h1>
+          {children}
+        </section>
+      </div>
     </main>
   )
 }
@@ -149,7 +170,8 @@ function ErrorText({ error }: { error?: string }) {
   )
 }
 
-export function SignInPage({ expired }: { expired?: boolean }) {
+/** `viewer`: the anonymous view is on, so the dashboard is one click away. */
+export function SignInPage({ expired, viewer }: { expired?: boolean; viewer?: boolean }) {
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const { busy, error, onSubmit } = useSubmit(() => signIn(username.trim(), password))
@@ -160,6 +182,7 @@ export function SignInPage({ expired }: { expired?: boolean }) {
           Your session ended. Sign in again to carry on.
         </p>
       )}
+
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)}>
         <Field
           label="User name"
@@ -195,6 +218,14 @@ export function SignInPage({ expired }: { expired?: boolean }) {
           admin account. Your settings stay as they are.
         </p>
       </details>
+      {viewer && (
+        <p className="auth-back">
+          <Link to="/">
+            <Icon name="left" />
+            Back to the dashboard
+          </Link>
+        </p>
+      )}
     </AuthCard>
   )
 }

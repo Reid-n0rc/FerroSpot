@@ -9,6 +9,7 @@ use clap::Parser;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
+mod about;
 mod app;
 mod apply;
 mod auth;
@@ -16,7 +17,9 @@ mod dmrid;
 mod feed;
 mod host;
 mod info;
+mod stream;
 mod supervise;
+mod tls;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]
@@ -134,13 +137,20 @@ const OVERRIDE_WARNING: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set and no 
 
 /// Logged when the override is set but no longer needed.
 const OVERRIDE_UNNEEDED: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can \
-    be removed: an admin account exists, and every API route needs a login";
+    be removed: an admin account exists, so settings and every change need a login";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        use tracing_subscriber::util::SubscriberInitExt as _;
+        tracing_subscriber::fmt()
+            .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+            .finish()
+            // The typed stream's `log` topic (#146).
+            .with(stream::log::LogLayer)
+            .init();
+    }
 
     let args = Args::parse();
     let paths = apply::Paths {
@@ -238,15 +248,29 @@ async fn main() -> anyhow::Result<()> {
     // The DMR ID database (#184): load the copy on disk, then keep it current.
     let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services);
     tokio::spawn(updater.run(state.dmr_ids.subscribe()));
-    let router = app::router(state).layer(axum::middleware::from_fn_with_state(allow, host::check));
+    // The update check's daily schedule (#259): idle unless `[updates] check_daily`.
+    tokio::spawn(Arc::clone(&state.about).run_daily(std::time::Duration::from_secs(3600)));
+
+    // coverage: ignore-start process wiring, run by scripts/smoke-test.sh (docs/methodology.md)
+    // Optional HTTPS listener (#100, decision 24); all of its logic is in
+    // tls/. It binds FSP_LISTEN's IP, so check_listen above covers it.
+    let https_settings = state.https.subscribe();
+    let https = tls::Https::new(tls::Options::new(listen), Arc::clone(&allow));
+    let router = app::router_with(state, https.router())
+        .layer(axum::middleware::from_fn_with_state(allow, host::check));
+    let router = https.start(https_settings, router);
+
     // The peer address feeds the login rate limits.
-    axum::serve(
+    let served = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(signals.wait(shutdown_tx))
     .await
-    .context("server error")
+    .context("server error");
+    https.shutdown().await;
+    served
+    // coverage: ignore-end
 }
 
 /// `--render-only`: clean up after older versions, then render. Nothing has

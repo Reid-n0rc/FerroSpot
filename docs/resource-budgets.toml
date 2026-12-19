@@ -41,6 +41,15 @@ memory_steady_mib = 128
 memory_peak_mib = 192
 # Memory, the ferrospot process (VmRSS in /proc/<pid>/status), highest sample.
 # Measured: 4.9 MiB on the Zero 2 W, 5.2 MiB on the Pi 5.
+# With the DMR ID database (#184, decision 42; 320,208 IDs, real user.csv of
+# 2026-12-19): on the Zero 2 W 5.9 MiB before the first download, 15.8 MiB at
+# the highest point of the download and index build (once a day, only when
+# RadioID's file changed), 8.9 MiB afterwards; 6.8 MiB on the Pi 5 with the
+# radio services running. Lookups read the index on disk: 10.7 us on average,
+# 310 us at most on the Zero 2 W (2.1 us / 37 us on the Pi 5; 10,000 lookups,
+# half of them misses, `ferrospot --lookup-dmr-id bench`).
+# MMDVM-Host holds its own copy of DMRIds.dat in memory once DMR is on:
+# 7.0 -> 32 MiB RSS on the Pi 5, inside memory_steady_mib.
 ferrospot_rss_mib = 40
 
 # Idle CPU (simulator stopped), whole container, percent of one core over the

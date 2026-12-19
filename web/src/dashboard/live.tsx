@@ -5,6 +5,7 @@
 // data. Each card sits in its own error boundary (TileBoundary): a fault in
 // one card leaves the others up.
 import { useCallHistory } from '../activity/history.ts'
+import { useSignedIn } from '../auth/session.ts'
 import { feedSlice, useFeedSlice, useNotLive } from '../connection.ts'
 import { useConfigStatus, useHealth } from '../queries.ts'
 import TileBoundary from '../tiles/TileBoundary.tsx'
@@ -94,12 +95,28 @@ function LiveServices() {
 }
 
 function LiveHealth() {
+  // The config's status is for signed-in users (decision 51): a viewer's
+  // card has no Configuration row, and asks the hotspot nothing about it.
+  return useSignedIn() ? <SignedInHealth /> : <ViewerHealth />
+}
+
+function SignedInHealth() {
   const health = useHealth()
   const config = useConfigStatus()
   const feed = useFeedSlice(HEALTH)
   return (
     <TileBoundary title="System health" resetKey={[health, config, feed]}>
       <HealthCard health={health} config={config} feed={feed} />
+    </TileBoundary>
+  )
+}
+
+function ViewerHealth() {
+  const health = useHealth()
+  const feed = useFeedSlice(HEALTH)
+  return (
+    <TileBoundary title="System health" resetKey={[health, feed]}>
+      <HealthCard health={health} feed={feed} />
     </TileBoundary>
   )
 }

@@ -23,6 +23,7 @@ use ferrospot_config::render::{self, Runtime};
 use ferrospot_config::{Config, LoadError, ValidationError};
 use serde::Serialize;
 
+pub mod idle;
 mod impact;
 pub mod preview;
 
@@ -710,7 +711,7 @@ pub fn station_config(paths: &Paths) -> Option<crate::feed::StationConfig> {
     Some(crate::feed::StationConfig::from_config(&config))
 }
 
-/// `[auth] anonymous_view` of the config on disk (decision 44): on without a
+/// `[auth] anonymous_view` of the config on disk (decision 51): on without a
 /// file, off when it can't be read or parsed (fails closed).
 pub fn anonymous_view(paths: &Paths) -> bool {
     match std::fs::read_to_string(&paths.config) {

@@ -63,7 +63,8 @@ trap cleanup EXIT
 
 # Page name and path. Add a line per new page.
 PAGES="dashboard /
-activity /activity"
+activity /activity
+about /about"
 
 cp "$root/examples/simulator.toml" "$cfg/ferrospot.toml"
 chmod 755 "$cfg"

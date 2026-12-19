@@ -348,6 +348,30 @@ async fn https_sessions_get_secure_cookies() {
     assert!(set.ends_with("; Secure"), "{set}");
 }
 
+/// FerroSpot's own HTTPS listener marks its requests with `ViaTls`; that
+/// alone makes the cookie `Secure`. Without it (plain HTTP), it isn't.
+#[tokio::test]
+async fn own_tls_sessions_get_secure_cookies() {
+    for (tag, tls) in [("auth-viatls", true), ("auth-plain", false)] {
+        let t = TempLayout::new(tag);
+        let auth = auth();
+        auth.ensure_setup_code();
+        let app = app_with(&t, &auth);
+        let code = auth.current_setup_code().unwrap();
+        let mut req = json_req(
+            "/api/v1/auth/setup",
+            &json!({ "setup_code": code, "username": "admin", "password": PW }),
+        );
+        if tls {
+            req.extensions_mut().insert(crate::host::ViaTls);
+        }
+        let r = send(&app, req).await;
+        assert_eq!(r.status, StatusCode::CREATED);
+        let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+        assert_eq!(set.ends_with("; Secure"), tls, "{set}");
+    }
+}
+
 #[tokio::test]
 async fn failed_logins_are_rate_limited_per_address_and_account() {
     let t = TempLayout::new("auth-limit");
@@ -770,7 +794,7 @@ async fn the_live_stream_ends_with_its_session() {
     assert!(end.is_none());
 }
 
-// The route policy (decision 44, #228): one table, deny by default.
+// The route policy (decision 51, #228): one table, deny by default.
 
 use super::policy::{Access, ROUTES, RouterExt as _};
 
@@ -784,8 +808,9 @@ const ANONYMOUS_ALLOWED: &[(&str, &str)] = &[
     ("POST", "/api/v1/auth/logout"),
     ("GET", "/api/v1/status"),
     ("GET", "/api/v1/status/stream"),
+    ("GET", "/api/v1/stream"),
     ("GET", "/api/v1/services"),
-    ("GET", "/api/v1/config/status"),
+    ("GET", "/api/v1/about"),
 ];
 
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"];
@@ -888,7 +913,16 @@ async fn the_table_names_every_method_the_router_answers() {
     // Let every request through, so only the router decides: a method a
     // path doesn't route is 405, any other answer means it is routed.
     let t = TempLayout::new("policy-routes");
-    let app = router(State::new(t.paths.clone(), Arc::new(Recorder::default())));
+    // As `main` builds it, with the HTTPS status route.
+    let addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let tls = crate::tls::Https::new(
+        crate::tls::Options::new(addr),
+        Arc::new(crate::host::Allowlist::new(addr, "")),
+    );
+    let app = crate::app::router_with(
+        State::new(t.paths.clone(), Arc::new(Recorder::default())),
+        tls.router(),
+    );
     for path in ROUTES.iter().map(|r| r.path) {
         for method in ["GET", "POST", "PUT", "DELETE", "PATCH"] {
             let listed = ROUTES.iter().any(|r| r.path == path && r.method == method);
@@ -935,11 +969,7 @@ async fn anonymous_requests_reach_only_the_allowlist() {
         }
     }
     // The dashboard's reads work.
-    for path in [
-        "/api/v1/status",
-        "/api/v1/services",
-        "/api/v1/config/status",
-    ] {
+    for path in ["/api/v1/status", "/api/v1/services", "/api/v1/about"] {
         let r = send(&app, Request::get(path).body(Body::empty()).unwrap()).await;
         assert_eq!(r.status, StatusCode::OK, "{path}");
     }
@@ -947,21 +977,207 @@ async fn anonymous_requests_reach_only_the_allowlist() {
     assert_eq!(status, StatusCode::OK);
 }
 
-#[tokio::test]
-async fn viewers_see_only_whether_the_config_is_valid() {
-    let t = TempLayout::new("policy-config-status");
+/// A layout whose config is the example file.
+fn with_example(tag: &str) -> TempLayout {
+    let t = TempLayout::new(tag);
     std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
     std::fs::write(&t.paths.config, EXAMPLE).unwrap();
+    t
+}
+
+fn get(path: &str) -> Request<Body> {
+    Request::get(path).body(Body::empty()).unwrap()
+}
+
+#[tokio::test]
+async fn viewers_get_less_than_signed_in_users() {
+    let t = with_example("policy-viewer-reads");
     let (app, _, cookie, _) = app_with_admin(&t).await;
-    let get = || {
-        Request::get("/api/v1/config/status")
-            .body(Body::empty())
-            .unwrap()
+
+    // The status, without the modem's device path.
+    let viewer = send(&app, get("/api/v1/status")).await;
+    let user = send(&app, with_cookie(get("/api/v1/status"), &cookie)).await;
+    assert!(
+        user.body["station"]["modem_port"].is_string(),
+        "{}",
+        user.body
+    );
+    assert!(
+        viewer.body["station"].get("modem_port").is_none(),
+        "{}",
+        viewer.body
+    );
+    assert_eq!(
+        viewer.body["station"]["dmr_id"],
+        user.body["station"]["dmr_id"]
+    );
+
+    // The About page: build facts alone.
+    let viewer = send(&app, get("/api/v1/about")).await;
+    let user = send(&app, with_cookie(get("/api/v1/about"), &cookie)).await;
+    assert!(viewer.body.get("updates").is_none(), "{}", viewer.body);
+    assert_eq!(viewer.body["build"], user.body["build"]);
+    assert!(user.body["updates"].is_object());
+
+    // The config's status is for signed-in users.
+    let r = send(&app, get("/api/v1/config/status")).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = send(&app, with_cookie(get("/api/v1/config/status"), &cookie)).await;
+    assert_eq!(r.body["valid"], true, "{}", r.body);
+}
+
+/// The data of the next SSE event of `event` type on `body`.
+async fn next_event(body: &mut Body, event: &str) -> Value {
+    let want = format!("event: {event}\n");
+    loop {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(5), body.frame())
+            .await
+            .expect("an event in time")
+            .expect("the stream goes on")
+            .unwrap();
+        let Ok(data) = frame.into_data() else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&data).into_owned();
+        if text.contains(&want) {
+            let line = text.lines().find(|l| l.starts_with("data: ")).unwrap();
+            return serde_json::from_str(&line["data: ".len()..]).unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_typed_stream_tells_viewers_less() {
+    let t = with_example("policy-typed-stream");
+    let auth = auth_with_admin();
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let mut state = State::with_shutdown(
+        t.paths.clone(),
+        Arc::new(Recorder::default()),
+        rx,
+        Arc::clone(&auth),
+    );
+    state.heartbeat = std::time::Duration::from_millis(20);
+    let app = router(state);
+
+    // Logs are for signed-in users.
+    let r = send(&app, get("/api/v1/stream?topics=log")).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(r.body["login_required"], true);
+
+    // A stale cookie is no session: its holder is a viewer like anyone.
+    let res = app
+        .clone()
+        .oneshot(with_cookie(get("/api/v1/stream"), "fsp_session=0"))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut body = res.into_body();
+    let snapshot = next_event(&mut body, "snapshot").await;
+    assert!(snapshot.get("config").is_none(), "{snapshot}");
+    assert!(snapshot["status"]["station"].get("modem_port").is_none());
+    assert!(snapshot["status"]["station"]["dmr_id"].is_number());
+    next_event(&mut body, "heartbeat").await;
+
+    // Off: the viewer's stream ends within a heartbeat.
+    auth.set_anonymous_view(false);
+    let end = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame())
+        .await
+        .expect("the stream ends within a heartbeat");
+    assert!(end.is_none());
+}
+
+#[tokio::test]
+async fn the_security_settings_turn_the_anonymous_view_off_and_on() {
+    let t = TempLayout::new("policy-settings");
+    let (app, auth, cookie, csrf) = app_with_admin(&t).await;
+    let put = |body: &str, csrf: Option<&str>| {
+        let mut b = Request::put("/api/v1/auth/settings")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, &cookie);
+        if let Some(c) = csrf {
+            b = b.header("x-csrf-token", c);
+        }
+        b.body(Body::from(body.to_owned())).unwrap()
     };
-    let r = send(&app, get()).await;
-    assert_eq!(r.body, json!({ "present": true, "valid": true }));
-    let r = send(&app, with_cookie(get(), &cookie)).await;
-    assert!(r.body.get("warnings").is_some(), "{}", r.body);
+    let off = r#"{"anonymous_view": false}"#;
+
+    // Signed in only, with the CSRF token for the change.
+    let r = send(&app, get("/api/v1/auth/settings")).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = send(&app, with_cookie(get("/api/v1/auth/settings"), &cookie)).await;
+    assert_eq!(r.body, json!({ "anonymous_view": true }));
+    assert_eq!(
+        send(&app, put(off, None)).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    // No config yet, a body that isn't the setting, a file that isn't TOML.
+    let r = send(&app, put(off, Some(&csrf))).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["applied"], false);
+    for bad in [
+        "",
+        "{}",
+        r#"{"anonymous_view": "no"}"#,
+        r#"{"anonymous_view": true, "x": 1}"#,
+    ] {
+        let r = send(&app, put(bad, Some(&csrf))).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
+    std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+    std::fs::write(&t.paths.config, "[station\n").unwrap();
+    let r = send(&app, put(off, Some(&csrf))).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+
+    // Off: written in place, applied, effective at once.
+    let commented = format!("# my hotspot\n{EXAMPLE}");
+    std::fs::write(&t.paths.config, &commented).unwrap();
+    let r = send(&app, put(off, Some(&csrf))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["applied"], true);
+    assert!(!auth.anonymous_reads());
+    let file = std::fs::read_to_string(&t.paths.config).unwrap();
+    assert!(file.starts_with("# my hotspot\n"), "{file}");
+    assert!(file.contains("[auth]\nanonymous_view = false\n"), "{file}");
+    assert_eq!(
+        send(&app, get("/api/v1/status")).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let r = send(&app, with_cookie(get("/api/v1/auth/settings"), &cookie)).await;
+    assert_eq!(r.body, json!({ "anonymous_view": false }));
+
+    // And on again.
+    let r = send(&app, put(r#"{"anonymous_view": true}"#, Some(&csrf))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(auth.anonymous_reads());
+    assert_eq!(
+        send(&app, get("/api/v1/status")).await.status,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn a_failed_security_change_is_reported() {
+    // A config the apply refuses (a station without a callsign): nothing
+    // changes, and the answer says why.
+    let t = TempLayout::new("policy-settings-invalid");
+    let (app, auth, cookie, csrf) = app_with_admin(&t).await;
+    std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+    std::fs::write(&t.paths.config, "[station]\n").unwrap();
+    let r = send(
+        &app,
+        Request::put("/api/v1/auth/settings")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, &cookie)
+            .header("x-csrf-token", &csrf)
+            .body(Body::from(r#"{"anonymous_view": false}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
+    assert_eq!(r.body["applied"], false);
+    assert!(auth.anonymous_reads(), "unchanged");
 }
 
 #[tokio::test]

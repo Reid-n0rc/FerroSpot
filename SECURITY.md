@@ -15,10 +15,12 @@ account. The API never returns stored secrets.
 - Loopback is not private on a shared host. The container uses host networking,
   so every local user and every other container with host networking can reach
   the API. They still need to sign in.
-- There is no TLS yet (#100): over plain HTTP on a network, the password and
-  the session cookie travel unencrypted. Use a TLS-terminating reverse proxy
-  for anything beyond a trusted LAN; it should send `X-Forwarded-Proto: https`,
-  so the cookie gets `Secure`.
+- Over plain HTTP on a network, the password and the session cookie travel
+  unencrypted. Beyond a trusted LAN, turn on HTTPS with your own certificate
+  or a self-signed one (README, *HTTPS*; #100) or use a TLS-terminating reverse proxy that sends
+  `X-Forwarded-Proto: https`, so the cookie gets `Secure`.
+- HTTPS is not authentication. It listens only on `FSP_LISTEN`'s address, so
+  the rules above apply to it unchanged (decision 24).
 
 ## Reporting a vulnerability
 
@@ -47,6 +49,18 @@ address and per account.
   `--privileged` in normal operation.
 - Secrets (network passwords, API keys) stay out of git, logs and backups
   unless the backup is encrypted.
+- TLS keys: with own certificate files (`[web.tls]`) the private key stays
+  the user's file, mounted into the container (read-only is enough).
+  FerroSpot keeps it in memory only, and never copies it, logs it, returns it
+  from the API or puts it in an export. The
+  key's path is write-only in the API like other secret-looking settings.
+- The self-signed key (`[web.tls] self_signed`) is FerroSpot's own: it lives
+  in `/data/tls/self-signed/key.pem` (folder 0700, file 0600), is never
+  logged, returned by the API or exported, and stays the same across
+  renewals so pins keep working. Treat a copy of `/data` as holding a
+  private key. Whether FerroSpot's backups (#12) include it, so a restore
+  keeps the pin, or leave it out, so a restore makes a new key and hubs pair
+  again, is open until backups exist. ACME keys (#100) aren't covered yet.
 - The G4KLX programs read passwords from their INI files. FerroSpot renders
   those files into `/run/ferrospot/rendered`, readable only by the service
   user, and never into `/data`. `/run/ferrospot` is in memory if a tmpfs is

@@ -42,6 +42,10 @@ pub fn routes() -> Router<Arc<State>> {
         .api_route("/api/v1/auth/setup", post(setup))
         .api_route("/api/v1/auth/login", post(login))
         .api_route("/api/v1/auth/logout", post(logout))
+        .api_route(
+            super::settings::PATH,
+            get(super::settings::get).put(super::settings::put),
+        )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
@@ -72,7 +76,7 @@ pub async fn require_login(
                     "Missing or wrong CSRF token. Reload the page and try again.",
                 );
             }
-            Principal::User(session)
+            Principal::User
         }
         None if access == Access::Viewer && reads && state.auth.anonymous_reads() => {
             Principal::Viewer
@@ -112,9 +116,11 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
             .map(|c| c.0.ip());
+        // FerroSpot's own TLS (decision 24), or a TLS-terminating proxy.
+        let via_tls = parts.extensions.get::<crate::host::ViaTls>().is_some();
         std::future::ready(Ok(Self {
             addr,
-            https: is_https(&parts.headers),
+            https: via_tls || is_https(&parts.headers),
         }))
     }
 }

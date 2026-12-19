@@ -4,6 +4,9 @@ import {
   checkSession,
   createAdmin,
   csrfToken,
+  LOGIN_PATH,
+  loginUrl,
+  nextPath,
   recheckSession,
   RECHECK_MS,
   resetAuth,
@@ -45,6 +48,14 @@ describe('stateFrom', () => {
     })
     expect(stateFrom({ authenticated: false, setup_required: true })).toEqual({ status: 'setup' })
     expect(stateFrom({ authenticated: false, setup_required: false })).toEqual({ status: 'signed-out' })
+    // The anonymous view (decision 51): a viewer, unless setup comes first.
+    expect(stateFrom({ authenticated: false, setup_required: false, anonymous_view: true })).toEqual({
+      status: 'viewer',
+    })
+    expect(stateFrom({ authenticated: false, setup_required: true, anonymous_view: true })).toEqual({
+      status: 'setup',
+    })
+    expect(stateFrom({ authenticated: false, anonymous_view: 'yes' })).toEqual({ status: 'signed-out' })
     expect(stateFrom({ authenticated: true })).toBeUndefined()
     expect(stateFrom({ authenticated: true, user: { username: 'a' } })).toBeUndefined()
     expect(stateFrom({})).toBeUndefined()
@@ -125,16 +136,48 @@ describe('signing in and out', () => {
   it('signs out with the CSRF token, also when the server is gone', async () => {
     resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
     fetchMock.mockResolvedValueOnce(reply(undefined, 204))
+    fetchMock.mockResolvedValueOnce(reply({ authenticated: false, setup_required: false }))
     await signOut()
-    const [url, init] = fetchMock.mock.lastCall as [string, RequestInit]
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('/api/v1/auth/logout')
     expect(init.headers).toEqual({ 'X-CSRF-Token': 'tok' })
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/auth/session')
     expect(authState()).toEqual({ status: 'signed-out' })
 
     fetchMock.mockRejectedValueOnce(new TypeError('offline'))
+    fetchMock.mockRejectedValueOnce(new TypeError('offline'))
     await signOut()
-    expect((fetchMock.mock.lastCall as [string, RequestInit])[1].headers).toEqual({})
+    expect((fetchMock.mock.calls[2] as [string, RequestInit])[1].headers).toEqual({})
     expect(authState()).toEqual({ status: 'signed-out' })
+  })
+
+  it('stays on the read-only dashboard after signing out while the anonymous view is on', async () => {
+    resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
+    fetchMock.mockResolvedValueOnce(reply(undefined, 204))
+    fetchMock.mockResolvedValueOnce(reply({ authenticated: false, setup_required: false, anonymous_view: true }))
+    await signOut()
+    expect(authState()).toEqual({ status: 'viewer' })
+
+    // An answer the page can't use leaves the sign-in page.
+    resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
+    fetchMock.mockResolvedValueOnce(reply(undefined, 204))
+    fetchMock.mockResolvedValueOnce(reply({}, 500))
+    await signOut()
+    expect(authState()).toEqual({ status: 'signed-out' })
+  })
+})
+
+describe('the sign-in page and back (decision 51)', () => {
+  it('carries the page to come back to', () => {
+    expect(loginUrl('/')).toBe(LOGIN_PATH)
+    expect(loginUrl('/settings/radio?x=1')).toBe('/login?next=%2Fsettings%2Fradio%3Fx%3D1')
+    expect(nextPath('?next=%2Fsettings%2Fradio%3Fx%3D1')).toBe('/settings/radio?x=1')
+  })
+
+  it('goes back only to a page on this site', () => {
+    for (const bad of ['', '?next=', '?next=https%3A%2F%2Fevil', '?next=%2F%2Fevil', '?next=%2F%5Cevil', '?next=%2Flogin', '?next=%2Flogin%3Fnext%3D%2F']) {
+      expect(nextPath(bad), bad).toBe('/')
+    }
   })
 })
 
@@ -148,6 +191,29 @@ describe('a session that ends', () => {
     resetAuth({ status: 'signed-in', user: { username: 'a', role: 'admin' }, csrf: 't' })
     sessionEnded(true)
     expect(authState()).toEqual({ status: 'setup' })
+  })
+
+  it('takes a viewer to the sign-in page when the anonymous view goes off', () => {
+    resetAuth({ status: 'viewer' })
+    sessionEnded()
+    expect(authState()).toEqual({ status: 'signed-out' })
+    resetAuth({ status: 'viewer' })
+    sessionEnded(true)
+    expect(authState()).toEqual({ status: 'setup' })
+  })
+
+  it('rechecks for a viewer too: off, or signed in in another tab', async () => {
+    resetAuth({ status: 'viewer' })
+    fetchMock.mockResolvedValueOnce(reply({ authenticated: false, anonymous_view: true }))
+    await recheckSession(1_000_000)
+    expect(authState()).toEqual({ status: 'viewer' })
+    fetchMock.mockResolvedValueOnce(reply(SIGNED_IN))
+    await recheckSession(2_000_000)
+    expect(authState().status).toBe('signed-in')
+    resetAuth({ status: 'viewer' })
+    fetchMock.mockResolvedValueOnce(reply({ authenticated: false, anonymous_view: false }))
+    await recheckSession(3_000_000)
+    expect(authState()).toEqual({ status: 'signed-out' })
   })
 
   it('rechecks at most every few seconds, and only acts on a signed-out reply', async () => {

@@ -19,7 +19,7 @@ use std::borrow::Cow;
 pub use diagnostic::{Diagnostic, ParseError};
 pub use diff::{Change, ChangeKind, Changes, diff};
 pub use model::Config;
-pub use validate::{ValidationError, validate, warnings};
+pub use validate::{ValidationError, is_tls_path, validate, validate_https, warnings};
 
 /// Errors raised while loading a configuration file.
 #[derive(thiserror::Error)]
@@ -94,7 +94,7 @@ pub fn load_toml(text: &str) -> Result<Config, LoadError> {
 }
 
 /// Whether `[auth] anonymous_view` lets people look without signing in
-/// (decision 44), read from a config file's text even when the rest of it has
+/// (decision 51), read from a config file's text even when the rest of it has
 /// mistakes, so a typo elsewhere can't open a dashboard its owner closed.
 /// No file (`None`) or no setting: on, the default. A file that isn't TOML,
 /// or an `auth` / `anonymous_view` of the wrong type: off (fails closed).
@@ -112,6 +112,69 @@ pub fn anonymous_view(text: Option<&str>) -> bool {
         },
         Some(_) => false,
     }
+}
+
+/// `text` with `[auth] anonymous_view` set to `on` (Settings → Security,
+/// decision 51). The line is changed or added in place, so comments and the
+/// rest of the file stay as they are; a layout that edit can't handle
+/// (an inline `auth` table, dotted keys) gets the file written out again
+/// instead. `None` if `text` isn't TOML or has an `auth` that isn't a table.
+#[must_use]
+pub fn with_anonymous_view(text: &str, on: bool) -> Option<String> {
+    let mut want = text.parse::<toml::Table>().ok()?;
+    let auth = want
+        .entry("auth")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+        .as_table_mut()?;
+    auth.insert("anonymous_view".into(), toml::Value::Boolean(on));
+    let edited = edit_anonymous_view(text, on);
+    if edited.parse::<toml::Table>().ok().as_ref() == Some(&want) {
+        return Some(edited);
+    }
+    toml::to_string(&want).ok()
+}
+
+/// The line edit behind [`with_anonymous_view`]; its caller checks the result.
+fn edit_anonymous_view(text: &str, on: bool) -> String {
+    let line = format!("anonymous_view = {on}\n");
+    let mut out = String::with_capacity(text.len() + 32);
+    let mut in_auth = false;
+    let mut found_auth = false;
+    let mut done = false;
+    for raw in text.split_inclusive('\n') {
+        let t = raw.trim();
+        if t.starts_with('[') {
+            if in_auth && !done {
+                out.push_str(&line);
+                done = true;
+            }
+            in_auth = t
+                .strip_prefix("[auth]")
+                .is_some_and(|rest| rest.trim().is_empty() || rest.trim_start().starts_with('#'));
+            found_auth |= in_auth;
+        } else if in_auth && !done {
+            let key = t.split('=').next().unwrap_or_default().trim();
+            if key == "anonymous_view" {
+                out.push_str(&line);
+                done = true;
+                continue;
+            }
+        }
+        out.push_str(raw);
+    }
+    if !done {
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        if !found_auth {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str("[auth]\n");
+        }
+        out.push_str(&line);
+    }
+    out
 }
 
 /// JSON Schema for the configuration file, for editors and the web UI.
@@ -154,6 +217,54 @@ mod tests {
         assert!(config.auth.anonymous_view, "the model's default agrees");
         let off = load_toml(&format!("{base}\n[auth]\nanonymous_view = false\n")).unwrap();
         assert!(!off.auth.anonymous_view);
+    }
+
+    #[test]
+    fn the_anonymous_view_is_set_in_place() {
+        // Changed where it is, comments kept.
+        let text = "# mine\n[station]\ncallsign = \"N0CALL\"\n\n[auth] # who may look\nanonymous_view = true # yes\n\n[mqtt]\nmode = \"embedded\"\n";
+        let off = with_anonymous_view(text, false).unwrap();
+        assert_eq!(
+            off,
+            text.replace("anonymous_view = true # yes", "anonymous_view = false")
+        );
+        assert!(!anonymous_view(Some(&off)));
+        // Added to an `[auth]` without it, before the next section.
+        let bare = "[auth]\n[mqtt]\nmode = \"embedded\"\n";
+        assert_eq!(
+            with_anonymous_view(bare, false).unwrap(),
+            "[auth]\nanonymous_view = false\n[mqtt]\nmode = \"embedded\"\n"
+        );
+        // `[auth]` last, without a final newline.
+        assert_eq!(
+            with_anonymous_view("[auth]", true).unwrap(),
+            "[auth]\nanonymous_view = true\n"
+        );
+        // No `[auth]` yet: appended.
+        assert_eq!(
+            with_anonymous_view("[station]\ncallsign = \"N0CALL\"", false).unwrap(),
+            "[station]\ncallsign = \"N0CALL\"\n\n[auth]\nanonymous_view = false\n"
+        );
+        assert_eq!(
+            with_anonymous_view("", false).unwrap(),
+            "[auth]\nanonymous_view = false\n"
+        );
+        // A sub-table isn't `[auth]` itself; the key lands in a new `[auth]`.
+        let sub = "[auth.oidc]\nissuer = \"x\"\n";
+        let set = with_anonymous_view(sub, false).unwrap();
+        assert!(!anonymous_view(Some(&set)), "{set}");
+        // Layouts the line edit can't handle: written out again.
+        for odd in [
+            "auth = { anonymous_view = true }\n",
+            "auth.anonymous_view = true\n",
+            "[auth]\n\"anonymous_view\" = true\n",
+        ] {
+            let set = with_anonymous_view(odd, false).unwrap();
+            assert!(!anonymous_view(Some(&set)), "{odd} -> {set}");
+        }
+        // Not TOML, or an `auth` that isn't a table: refused.
+        assert!(with_anonymous_view("[auth", false).is_none());
+        assert!(with_anonymous_view("auth = 1\n", false).is_none());
     }
 
     #[test]

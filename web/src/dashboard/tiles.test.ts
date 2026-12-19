@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Call, Snapshot } from '../feed.ts'
 import {
+  masterText,
   dmrRowStatus,
   mhz,
   modeChips,
@@ -267,6 +268,12 @@ describe('radio facts', () => {
     expect(odd.find((f) => f.id === 'modem-kind')!.value).toBe('MMDVM modem')
     expect(odd.find((f) => f.id === 'firmware')).toEqual({ id: 'firmware', label: 'Firmware', value: 'Some modem' })
     expect(radioFacts({ modem: { firmware: 'Some modem', protocol: 2 } }).find((f) => f.id === 'firmware')!.detail).toBe('Protocol 2')
+  })
+
+  it('names a master alone where the address isn\'t shown (a viewer, decision 51)', () => {
+    expect(masterText({ name: 'BM', enabled: true })).toBe('BM')
+    expect(masterText({ name: 'BM', enabled: true, address: 'a' })).toBe('BM: a')
+    expect(masterText({ name: 'BM', enabled: true, address: 'a', port: 1 })).toBe('BM: a:1')
   })
 
   it('lists several masters, a simplex slot and none', () => {

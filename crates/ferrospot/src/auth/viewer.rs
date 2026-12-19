@@ -1,0 +1,168 @@
+//! What an anonymous viewer sees (decision 51, #228): the read-only
+//! dashboard, without what only the owner should see.
+//!
+//! The status snapshot keeps calls, modes, frequencies, network names and
+//! their login states, but loses where things are: the modem's device path,
+//! bus or UDP port and address, and each DMR network's master address and
+//! port (a private master's LAN address, for instance). The typed stream
+//! loses its `config` (which settings have mistakes), `apply` (what was
+//! changed) and `log` events.
+
+use axum::Extension;
+use serde_json::Value;
+
+use super::Principal;
+use crate::stream::Kind;
+
+/// Whether the request is an anonymous viewer's.
+pub fn is_viewer(principal: Option<&Extension<Principal>>) -> bool {
+    matches!(principal, Some(Extension(Principal::Viewer)))
+}
+
+/// Whether a viewer may get typed stream events of `kind`.
+pub const fn may_see(kind: Kind) -> bool {
+    !matches!(kind, Kind::Config | Kind::Apply | Kind::Log)
+}
+
+fn remove(v: &mut Value, key: &str) {
+    if let Some(map) = v.as_object_mut() {
+        map.remove(key);
+    }
+}
+
+/// Remove the owner-only fields from a status snapshot, or from the typed
+/// stream's `modem` event, which has the same `modem` and `station` keys.
+pub fn redact_status(v: &mut Value) {
+    if let Some(modem) = v.get_mut("modem") {
+        remove(modem, "port");
+        remove(modem, "address");
+    }
+    if let Some(station) = v.get_mut("station") {
+        remove(station, "modem_port");
+        if let Some(networks) = station
+            .get_mut("dmr")
+            .and_then(|d| d.get_mut("networks"))
+            .and_then(Value::as_array_mut)
+        {
+            for network in networks {
+                remove(network, "address");
+                remove(network, "port");
+            }
+        }
+    }
+}
+
+/// The typed stream's `snapshot` data for a viewer: the status redacted,
+/// without the config status and logs.
+pub fn redact_snapshot(v: &mut Value) {
+    if let Some(status) = v.get_mut("status") {
+        redact_status(status);
+    }
+    remove(v, "config");
+    remove(v, "logs");
+}
+
+/// [`redact_snapshot`] on serialised data; unreadable data becomes `{}`.
+pub fn snapshot_data(data: &str) -> String {
+    let mut v: Value = serde_json::from_str(data).unwrap_or_default();
+    redact_snapshot(&mut v);
+    v.to_string()
+}
+
+/// A typed stream event's data for a viewer: `None` for a kind viewers
+/// don't get, the `modem` event redacted, anything else as it is.
+pub fn event_data(kind: Kind, data: &str) -> Option<String> {
+    if !may_see(kind) {
+        return None;
+    }
+    if kind != Kind::Modem {
+        return Some(data.to_owned());
+    }
+    let mut v: Value = serde_json::from_str(data).unwrap_or_default();
+    redact_status(&mut v);
+    Some(v.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn status() -> Value {
+        json!({
+            "connected": true,
+            "modem": { "firmware": "MMDVM_HS", "connection": "udp", "port": "3334", "address": "192.168.1.9" },
+            "station": {
+                "dmr_id": 3_131_234,
+                "modem": "serial",
+                "modem_port": "/dev/ttyAMA0",
+                "dmr": { "color_code": 1, "slots": [2], "networks": [
+                    { "name": "BM", "enabled": true, "address": "10.0.0.5", "port": 62031, "id": 313_123_401 }
+                ] }
+            },
+            "last_heard": [{ "from": "N0CALL" }]
+        })
+    }
+
+    #[test]
+    fn the_status_loses_paths_and_addresses_only() {
+        let mut v = status();
+        redact_status(&mut v);
+        assert_eq!(
+            v,
+            json!({
+                "connected": true,
+                "modem": { "firmware": "MMDVM_HS", "connection": "udp" },
+                "station": {
+                    "dmr_id": 3_131_234,
+                    "modem": "serial",
+                    "dmr": { "color_code": 1, "slots": [2], "networks": [
+                        { "name": "BM", "enabled": true, "id": 313_123_401 }
+                    ] }
+                },
+                "last_heard": [{ "from": "N0CALL" }]
+            })
+        );
+        // Nothing to remove: unchanged.
+        let mut bare = json!({ "connected": false, "station": { "dmr_id": 1, "dmr": null } });
+        let before = bare.clone();
+        redact_status(&mut bare);
+        assert_eq!(bare, before);
+        let mut odd = json!({ "modem": 5, "station": "x" });
+        redact_status(&mut odd);
+        assert_eq!(odd, json!({ "modem": 5, "station": "x" }));
+    }
+
+    #[test]
+    fn the_snapshot_loses_config_and_logs() {
+        let data = json!({ "status": status(), "config": { "valid": false }, "logs": ["x"], "services": [] })
+            .to_string();
+        let v: Value = serde_json::from_str(&snapshot_data(&data)).unwrap();
+        assert!(v.get("config").is_none() && v.get("logs").is_none());
+        assert!(v["status"]["station"].get("modem_port").is_none());
+        assert_eq!(v["services"], json!([]));
+        assert_eq!(snapshot_data("not json"), "null");
+    }
+
+    #[test]
+    fn events_viewers_get() {
+        for kind in [Kind::Config, Kind::Apply, Kind::Log] {
+            assert!(event_data(kind, "{}").is_none(), "{kind:?}");
+        }
+        for kind in [Kind::Call, Kind::Link, Kind::Service, Kind::Health] {
+            assert_eq!(event_data(kind, "{\"a\":1}").as_deref(), Some("{\"a\":1}"));
+        }
+        let modem =
+            json!({ "mode": "idle", "modem": status()["modem"], "station": status()["station"] });
+        let v: Value =
+            serde_json::from_str(&event_data(Kind::Modem, &modem.to_string()).unwrap()).unwrap();
+        assert!(v["modem"].get("address").is_none());
+        assert_eq!(v["mode"], "idle");
+    }
+
+    #[test]
+    fn who_is_a_viewer() {
+        assert!(is_viewer(Some(&Extension(Principal::Viewer))));
+        assert!(!is_viewer(None));
+    }
+}

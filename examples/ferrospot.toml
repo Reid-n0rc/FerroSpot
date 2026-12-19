@@ -79,6 +79,19 @@ enabled = true
 # enabled = true
 # url = "https://radioid.net/static/user.csv"
 
+# Who may look without signing in (decision 51). On (the default), anyone who
+# can reach the web UI sees the dashboard read-only; settings and every change
+# always need a login. false: every page needs one. Also in Settings -> Security.
+# [auth]
+# anonymous_view = true
+
+# Update check on the About page (decision 49): asks GitHub directly, only
+# when you press "Check for updates", or once a day with check_daily. These
+# are the defaults.
+# [updates]
+# check_daily = false
+# url = "https://api.github.com/repos/gx1400/FerroSpot"
+
 # MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
 # To publish straight to your own broker instead (you manage its auth and
 # ACLs). The G4KLX programs always connect to `port` without encryption, so
@@ -94,3 +107,16 @@ enabled = true
 # tls = true                             # FerroSpot's own client only
 # tls_port = 8883                        # the broker's TLS listener
 # ca_file = "/config/broker-ca.pem"      # default: the system's CA bundle
+
+# HTTPS for the web UI and API with your own certificate, e.g. renewed by
+# acme.sh or certbot on the host (README "HTTPS"). Mount the files read-only
+# into the container, readable by uid 1000, and give their paths as the
+# container sees them. Renewed files are picked up without a restart. HTTPS
+# listens on FSP_LISTEN's address, like HTTP. Leave out for HTTP only.
+# [web.tls]
+# cert_file = "/certs/fullchain.pem"   # certificate with its chain
+# key_file = "/certs/key.pem"          # the private key; never copied or shown
+# self_signed = false           # true: no files? FerroSpot makes its own (files win)
+# port = 8443
+# redirect_http = false         # true: plain HTTP redirects to HTTPS
+# extra_names = []              # Host names to accept besides the certificate's

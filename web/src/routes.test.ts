@@ -24,7 +24,7 @@ describe('routes (docs/ux.md page map)', () => {
     expect(SECTIONS.map((s) => s.path)).toEqual(['/', '/activity', '/networks', '/system', '/settings'])
   })
 
-  it('has every page: sections, settings sub-pages, kiosk and setup', () => {
+  it('has every page: sections, settings sub-pages, kiosk, about and setup', () => {
     expect(ROUTES.map((r) => r.path)).toEqual([
       '/',
       '/activity',
@@ -33,6 +33,8 @@ describe('routes (docs/ux.md page map)', () => {
       '/settings',
       ...SETTINGS_PAGES.map((p) => `/settings/${p.page}`),
       '/simple',
+      '/about',
+      '/about/attributions',
       '/setup',
     ])
     expect(SETTINGS_PAGES.map((p) => p.page)).toEqual([
@@ -44,6 +46,7 @@ describe('routes (docs/ux.md page map)', () => {
       'hostfiles',
       'profiles',
       'advanced',
+      'security',
     ])
     expect(new Set(ROUTES.map((r) => r.id)).size).toBe(ROUTES.length)
   })
@@ -52,6 +55,13 @@ describe('routes (docs/ux.md page map)', () => {
     expect(matchRoute('/settings/mqtt')?.section).toBe('settings')
     expect(ROUTES.filter((r) => r.kiosk).map((r) => r.id)).toEqual(['simple'])
     expect(ROUTES.filter((r) => r.prototype).map((r) => r.id)).toEqual([
+      'system',
+      'settings',
+      ...SETTINGS_PAGES.filter((p) => p.page !== 'security').map((p) => `settings-${p.page}`),
+      'setup',
+    ])
+    // Behind sign-in even while the anonymous view is on (decision 51).
+    expect(ROUTES.filter((r) => r.signIn).map((r) => r.id)).toEqual([
       'system',
       'settings',
       ...SETTINGS_PAGES.map((p) => `settings-${p.page}`),

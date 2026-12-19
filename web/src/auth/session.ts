@@ -15,6 +15,9 @@ export type AuthState =
   | { status: 'setup' }
   /** `expired`: there was a session, and the server ended it. */
   | { status: 'signed-out'; expired?: boolean }
+  /** Nobody signed in, looking at the read-only dashboard (`[auth]
+   * anonymous_view`, decision 51): settings and changes need a sign-in. */
+  | { status: 'viewer' }
   | { status: 'signed-in'; user: User; csrf: string }
   /** The session endpoint can't be reached or read. */
   | { status: 'unreachable' }
@@ -38,6 +41,13 @@ export function authState(): AuthState {
   return store.get()
 }
 
+/** Whether someone is signed in: change controls and the pages behind
+ * sign-in show only then (decision 51), never for a viewer or while the
+ * first session check runs. */
+export function useSignedIn(): boolean {
+  return useStore(store, (s) => s.status === 'signed-in')
+}
+
 /** The CSRF token of the current session, for requests that change something. */
 export function csrfToken(): string | undefined {
   const s = store.get()
@@ -47,6 +57,7 @@ export function csrfToken(): string | undefined {
 interface SessionReply {
   authenticated?: unknown
   setup_required?: unknown
+  anonymous_view?: unknown
   user?: { username?: unknown; role?: unknown }
   csrf_token?: unknown
   error?: unknown
@@ -64,7 +75,8 @@ export function stateFrom(body: SessionReply): AuthState | undefined {
     }
   }
   if (body.authenticated === false) {
-    return body.setup_required === true ? { status: 'setup' } : { status: 'signed-out' }
+    if (body.setup_required === true) return { status: 'setup' }
+    return body.anonymous_view === true ? { status: 'viewer' } : { status: 'signed-out' }
   }
   return undefined
 }
@@ -97,22 +109,32 @@ export const RECHECK_MS = 5_000
  * "signed out" changes anything; an unreachable server is the connection
  * banner's business. */
 export async function recheckSession(now = Date.now()): Promise<void> {
-  if (store.get().status !== 'signed-in' || now - lastRecheck < RECHECK_MS) return
+  const was = store.get().status
+  if ((was !== 'signed-in' && was !== 'viewer') || now - lastRecheck < RECHECK_MS) return
   lastRecheck = now
   try {
     const res = await fetch(SESSION_URL, { headers: { Accept: 'application/json' } })
     if (!res.ok) return
     const next = stateFrom(await readJson(res))
-    if (next && next.status !== 'signed-in') sessionEnded(next.status === 'setup')
+    if (!next || next.status === was) return
+    // A viewer who signed in in another tab.
+    if (next.status === 'signed-in') store.set(next)
+    else sessionEnded(next.status === 'setup')
   } catch {
     // Unreachable: the connection banner says so.
   }
 }
 
 /** The server answered 401: the session is gone (expired, signed out in
- * another tab, or the hotspot restarted). */
+ * another tab, or the hotspot restarted), or for a viewer the owner turned
+ * the anonymous view off. */
 export function sessionEnded(setup = false): void {
-  if (store.get().status !== 'signed-in') return
+  const was = store.get().status
+  if (was === 'viewer') {
+    store.set(setup ? { status: 'setup' } : { status: 'signed-out' })
+    return
+  }
+  if (was !== 'signed-in') return
   store.set(setup ? { status: 'setup' } : { status: 'signed-out', expired: true })
 }
 
@@ -178,6 +200,33 @@ export async function signOut(): Promise<void> {
     // Unreachable: the cookie stays, but this page forgets the session.
   }
   store.set({ status: 'signed-out' })
+  // With the anonymous view on, the dashboard stays, read-only (decision 51).
+  try {
+    const res = await fetch(SESSION_URL, { headers: { Accept: 'application/json' } })
+    const next = res.ok ? stateFrom(await readJson(res)) : undefined
+    if (next?.status === 'viewer' && store.get().status === 'signed-out') store.set(next)
+  } catch {
+    // Unreachable: the sign-in page it is.
+  }
+}
+
+/** The sign-in page's path. A viewer who opens a page behind sign-in comes
+ * here with `?next=<that page>` and goes back after signing in. */
+export const LOGIN_PATH = '/login'
+
+/** The sign-in page's URL for coming back to `to` (a path with its query). */
+export function loginUrl(to: string): string {
+  return to === '/' ? LOGIN_PATH : `${LOGIN_PATH}?next=${encodeURIComponent(to)}`
+}
+
+/** Where to go after signing in: the `next` of `search` if it is a path on
+ * this site, else the dashboard. */
+export function nextPath(search: string): string {
+  const next = new URLSearchParams(search).get('next') ?? ''
+  // Same origin only: `//host` and `/\host` would leave the site.
+  if (!next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/'
+  if (next === LOGIN_PATH || next.startsWith(`${LOGIN_PATH}?`)) return '/'
+  return next
 }
 
 /** Tests only: start over. */
