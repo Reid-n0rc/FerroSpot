@@ -687,3 +687,18 @@ The maintainer's input on #124, which this document applies. The products are re
 | 3. Live activity feed with filters on the dashboard | [Dashboard](#dashboard) |
 | 4. Rearrangeable cards | [Dashboard](#dashboard) |
 | 5. Phones: bottom tabs, details in a slide-up sheet | [Navigation](#navigation) |
+
+## Accessibility standard
+
+Decision 54: for every UI change this is a **critical review item**, checked like a failing test.
+
+- **Target:** WCAG 2.2 level AA, in the light and the dark theme, at phone, tablet and desktop sizes.
+- **Names:** every control, link, landmark, dialog and form field has an accessible name; the name contains the visible text (WCAG 2.5.3), and icon-only buttons carry `aria-label`. Status pills and chips expose their full state in words (*DMRGateway: Stopped*).
+- **Images and icons:** meaningful images have alt text that says what they show or do; decorative ones (`BrandIcon` next to the product name, icons next to a text label) are `alt=""` or `aria-hidden="true"`.
+- **Colour:** 4.5:1 for text, 3:1 for large text (24 px, or 18.7 px bold), icons, borders, focus rings and chart marks against their background, in both themes. Mode hues and status tones never carry meaning alone: each has a symbol or word.
+- **Keyboard and focus:** everything works with the keyboard alone, in a logical order, with no trap and a visible focus ring; sheets and dialogs move focus in and give it back.
+- **Touch:** targets at least 24 × 24 px, 44 px for primary actions on phones.
+- **Live data:** the stream updates regions politely (`aria-live="polite"`) and summarises (a new call, not every timer tick); nothing flashes more than 3 times a second.
+- **Motion:** transitions are short and off under `prefers-reduced-motion`.
+- **Checks:** the UX suite's axe tests (both themes, every page), keyboard journeys, and a manual screen-reader pass named in the PR. Known gaps live in `web/e2e/gaps.ts` with their issue, only with the maintainer's agreement.
+
