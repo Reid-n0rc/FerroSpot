@@ -79,6 +79,13 @@ enabled = true
 # enabled = true
 # url = "https://radioid.net/static/user.csv"
 
+# Update check on the About page (decision 49): asks GitHub directly, only
+# when you press "Check for updates", or once a day with check_daily. These
+# are the defaults.
+# [updates]
+# check_daily = false
+# url = "https://api.github.com/repos/gx1400/FerroSpot"
+
 # MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
 # To publish straight to your own broker instead (you manage its auth and
 # ACLs). The G4KLX programs always connect to `port` without encryption, so

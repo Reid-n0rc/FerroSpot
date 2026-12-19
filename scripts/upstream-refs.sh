@@ -1,9 +1,13 @@
 #!/bin/sh
 # Print the image build args as a GitHub Actions output: the pinned upstream
-# submodule commits and the week of the runtime `apt-get upgrade` (#255):
+# submodule commits, FerroSpot's own commit, ref name and build time, and the
+# week of the runtime `apt-get upgrade` (#255):
 #   build_args<<EOF_<random>
 #   MMDVMHOST_REF=<sha>
 #   ...
+#   FERROSPOT_COMMIT=<sha>
+#   FERROSPOT_REFNAME=<branch or tag>
+#   FERROSPOT_BUILD_DATE=<UTC, RFC 3339>
 #   UPGRADE_EPOCH=<ISO year>-W<ISO week>
 #   EOF_<random>
 # UPGRADE_EPOCH is part of the upgrade step's cache key, so the build cache
@@ -59,6 +63,23 @@ case "$epoch" in
 	exit 1
 	;;
 esac
+
+# FerroSpot's own commit and ref, and the build time, for the About page
+# (#259): the image sets them as FSP_BUILD_* (Dockerfile, runtime stage).
+head=$(git rev-parse HEAD)
+if ! printf '%s\n' "$head" | grep -Eq '^[0-9a-fA-F]{40}$'; then
+	echo "upstream-refs.sh: invalid HEAD commit '$head'" >&2
+	exit 1
+fi
+# GITHUB_REF_NAME in CI: main, v0.2.0, or 123/merge for a pull request.
+refname=${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD)}
+if ! printf '%s\n' "$refname" | grep -Eq '^[A-Za-z0-9._/-]{1,100}$'; then
+	refname=unknown
+fi
+out="${out}FERROSPOT_COMMIT=${head}
+FERROSPOT_REFNAME=${refname}
+FERROSPOT_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+"
 
 printf 'build_args<<%s\n' "$delim"
 printf '%s' "$out"

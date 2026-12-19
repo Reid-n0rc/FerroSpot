@@ -485,7 +485,10 @@ Raspberry Pi OS turns the memory cgroup off; add `cgroup_enable=memory` to
 `ghcr.io/gx1400/ferrospot:main` and restarts with it. `podman auto-update`
 rolls back to the previous image if the new container fails to start
 (rollback is **untested** on the test beds; a health check that also catches
-a container that starts but doesn't work is #190). To update by hand:
+a container that starts but doesn't work is #190). *About* in the web UI shows
+which build runs and, with *Check for updates*, whether a newer one exists
+(it asks GitHub only when pressed, or daily with `[updates] check_daily =
+true`). To update by hand:
 
 ```sh
 sudo -iu ferro podman pull ghcr.io/gx1400/ferrospot:main

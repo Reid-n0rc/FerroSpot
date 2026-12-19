@@ -9,6 +9,7 @@ use clap::Parser;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
+mod about;
 mod app;
 mod apply;
 mod auth;
@@ -247,6 +248,8 @@ async fn main() -> anyhow::Result<()> {
     // The DMR ID database (#184): load the copy on disk, then keep it current.
     let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services);
     tokio::spawn(updater.run(state.dmr_ids.subscribe()));
+    // The update check's daily schedule (#259): idle unless `[updates] check_daily`.
+    tokio::spawn(Arc::clone(&state.about).run_daily(std::time::Duration::from_secs(3600)));
 
     // coverage: ignore-start process wiring, run by scripts/smoke-test.sh (docs/methodology.md)
     // Optional HTTPS listener (#100, decision 24); all of its logic is in

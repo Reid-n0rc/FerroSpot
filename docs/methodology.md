@@ -144,6 +144,13 @@ Image builds share one build cache (#255, decision 46):
   Dockerfile): the layer is reused until `Cargo.lock` or a crate manifest
   changes, and a code change recompiles only the three workspace crates.
   cargo-auditable still embeds the full crate list.
+- **About page inputs (#259, decision 49):** the build args that change on
+  every commit or run (`FERROSPOT_COMMIT`, `FERROSPOT_REFNAME`,
+  `FERROSPOT_BUILD_DATE`) are declared at the very end of the Dockerfile and
+  only set `ENV`, so they invalidate no cached layer. The cargo-about
+  `notices` stage is a separate stage beside the Rust compile and never
+  touches the cargo-chef layers; it reruns (`cargo fetch` plus
+  `cargo about generate`, no compile) when `crates/` changes.
 - **Runtime upgrade:** `UPGRADE_EPOCH` (the ISO week, from
   `scripts/upstream-refs.sh`) is part of the cache key of the runtime stage's
   `apt-get upgrade`, so a cached upgrade layer is at most a week old and the
@@ -204,8 +211,9 @@ cache; equal to a `main` build whose inputs are all in the registry cache).
 | Resources (native arm64) | | 601 s | 354 s (36/36) |
 
 A code change rebuilds only the workspace crates per platform (cargo-chef;
-locally 3 crates instead of 298), the web bundle if `web/` changed, and the
-layers after them; Debian, G4KLX and the Rust dependencies stay cached.
+locally 3 crates instead of 298), the web bundle if `web/` changed, the Rust
+third-party notices, and the layers after them; Debian, G4KLX and the Rust
+dependencies stay cached.
 
 ## Testing strategy
 

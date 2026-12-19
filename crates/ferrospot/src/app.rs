@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{DefaultBodyLimit, Request, State as AxState};
+use axum::extract::{DefaultBodyLimit, RawQuery, Request, State as AxState};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -24,6 +24,10 @@ mod preview;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
+
+/// Applies that may wait for idle at once (#179). Each holds its request
+/// body (at most [`CONFIG_BODY_LIMIT`]) while it waits.
+pub const MAX_IDLE_WAITS: usize = 4;
 
 /// Maximum request body size for config endpoints (128 KiB).
 const CONFIG_BODY_LIMIT: usize = 128 * 1024;
@@ -78,6 +82,13 @@ pub struct State {
     pub stream_check: std::time::Duration,
     /// `[web.tls]` of the applied config, for the HTTPS manager (#100).
     pub https: watch::Sender<Option<ferrospot_config::model::Https>>,
+    /// Build facts and the update check for the About page (#259).
+    pub about: Arc<crate::about::Checker>,
+    /// How an apply "when idle" waits for calls to end (#179; shorter in
+    /// tests).
+    pub idle: apply::idle::Policy,
+    /// Bounds the applies waiting for idle at once ([`MAX_IDLE_WAITS`]).
+    pub idle_waits: Semaphore,
 }
 
 impl State {
@@ -100,6 +111,7 @@ impl State {
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
+        let paths_config = paths.config.clone();
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -116,6 +128,12 @@ impl State {
             heartbeat: HEARTBEAT_INTERVAL,
             stream_check: crate::stream::CHECK_INTERVAL,
             https,
+            about: Arc::new(crate::about::Checker::new(
+                crate::about::Build::from_env(),
+                paths_config,
+            )),
+            idle: apply::idle::Policy::default(),
+            idle_waits: Semaphore::new(MAX_IDLE_WAITS),
         }
     }
 }
@@ -154,6 +172,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .route(crate::stream::PATH, get(crate::stream::handler))
         .route("/api/v1/config/status", get(config_status))
         .route("/api/v1/services", get(crate::supervise::get))
+        .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)
@@ -423,10 +442,31 @@ async fn config_get(AxState(state): AxState<Arc<State>>) -> Response {
 }
 
 /// Apply a TOML config: validate, write, render, restart changed services.
-async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Response {
+/// With `?when=idle`, first wait for the calls the restarts would cut off to
+/// end (#179, see [`wait_for_idle`]); the default, `now`, applies at once.
+async fn config_put(
+    AxState(state): AxState<Arc<State>>,
+    RawQuery(query): RawQuery,
+    body: Bytes,
+) -> Response {
     if std::str::from_utf8(&body).is_err() {
         return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
     }
+    let Some(when_idle) = when_idle(query.as_deref()) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "applied": false, "error": "The when parameter must be now or idle." })),
+        )
+            .into_response();
+    };
+    let waited = if when_idle {
+        match wait_for_idle(&state, &body).await {
+            Ok(waited) => Some(waited),
+            Err(response) => return response,
+        }
+    } else {
+        None
+    };
     let _guard = state.apply_lock.lock().await;
     let st = Arc::clone(&state);
     let result = tokio::task::spawn_blocking(move || {
@@ -435,11 +475,83 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
             .map(|report| (report, apply::station_config(&st.paths)))
     })
     .await;
-    let response = config_put_response(&state, result);
+    let response = config_put_response(&state, result, waited);
     if !response.status().is_success() {
         crate::stream::apply_failed(&state, response.status());
     }
     response
+}
+
+/// Whether the query asks to apply when idle: `when=idle`; `None` for a
+/// `when` that is neither `now` nor `idle`. Other parameters are ignored.
+fn when_idle(query: Option<&str>) -> Option<bool> {
+    let mut idle = false;
+    for (key, value) in query
+        .unwrap_or_default()
+        .split('&')
+        .filter_map(|p| p.split_once('='))
+    {
+        if key == "when" {
+            idle = match value {
+                "now" => false,
+                "idle" => true,
+                _ => return None,
+            };
+        }
+    }
+    Some(idle)
+}
+
+/// Wait until no call is on air on a mode that applying `body` would
+/// interrupt, at most `state.idle.bound`; whether it had to wait. Nothing is
+/// written before it returns, and it holds no lock while it waits. A body
+/// that doesn't preview (invalid, unreadable files) doesn't wait: the apply
+/// then answers with the same error it always does.
+async fn wait_for_idle(state: &Arc<State>, body: &Bytes) -> Result<bool, Response> {
+    let refuse = |status: StatusCode, message: String, busy: &[String]| {
+        let mut answer = json!({ "applied": false, "error": message });
+        if !busy.is_empty() {
+            answer["busy"] = json!(busy);
+        }
+        (status, Json(answer)).into_response()
+    };
+    let Ok(_permit) = state.idle_waits.try_acquire() else {
+        return Err(refuse(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many changes are already waiting for a call to end. Try again later.".into(),
+            &[],
+        ));
+    };
+    let restarts = {
+        let _guard = state.apply_lock.lock().await;
+        let st = Arc::clone(state);
+        let body = body.clone();
+        tokio::task::spawn_blocking(move || {
+            let text = std::str::from_utf8(&body).unwrap_or_default();
+            apply::preview::preview(text, &st.paths).map(|p| p.restarts)
+        })
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default()
+    };
+    let mut shutdown = state.shutdown.clone();
+    match apply::idle::until_idle(&state.feed, &restarts, state.idle, &mut shutdown).await {
+        apply::idle::Outcome::Idle { waited } => Ok(waited),
+        apply::idle::Outcome::Busy(busy) => {
+            tracing::info!(modes = ?busy, "apply when idle: still busy, nothing applied");
+            let message = format!(
+                "A call is still in progress on {}, so nothing was changed. Apply now to interrupt it, or try again later.",
+                busy.join(" and ")
+            );
+            Err(refuse(StatusCode::CONFLICT, message, &busy))
+        }
+        apply::idle::Outcome::ShuttingDown => Err(refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The hotspot is shutting down, so nothing was changed.".into(),
+            &[],
+        )),
+    }
 }
 
 type ApplyResult = Result<
@@ -447,7 +559,7 @@ type ApplyResult = Result<
     tokio::task::JoinError,
 >;
 
-fn config_put_response(state: &Arc<State>, result: ApplyResult) -> Response {
+fn config_put_response(state: &Arc<State>, result: ApplyResult, waited: Option<bool>) -> Response {
     match result {
         Ok(Ok((report, station))) => {
             tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
@@ -473,7 +585,7 @@ fn config_put_response(state: &Arc<State>, result: ApplyResult) -> Response {
                 .iter()
                 .map(|_| "service restart failed; see server logs")
                 .collect();
-            Json(json!({
+            let mut answer = json!({
                 "applied": true,
                 "report": {
                     "config_changed": report.config_changed,
@@ -481,8 +593,12 @@ fn config_put_response(state: &Arc<State>, result: ApplyResult) -> Response {
                     "restarted": report.restarted,
                     "restart_errors": restart_errors,
                 }
-            }))
-            .into_response()
+            });
+            // Only with `when=idle`, so the default answer stays as it was.
+            if let Some(waited) = waited {
+                answer["waited"] = json!(waited);
+            }
+            Json(answer).into_response()
         }
         Ok(Err(ApplyError::Invalid(errors))) => (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -1516,3 +1632,6 @@ pub(crate) mod security_tests;
 
 #[cfg(test)]
 mod secret_tests;
+
+#[cfg(test)]
+mod idle_tests;

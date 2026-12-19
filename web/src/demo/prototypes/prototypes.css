@@ -226,8 +226,10 @@
   display: grid;
 }
 
-.settings-list a:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .settings-list a:hover {
+    background: var(--hover);
+  }
 }
 
 .settings-list a[aria-current='page'] {

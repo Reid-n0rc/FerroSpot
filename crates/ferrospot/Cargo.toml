@@ -40,6 +40,8 @@ workspace = true
 [dev-dependencies]
 ferrospot-sim = { version = "0.1.0", path = "../ferrospot-sim" }
 tower = { version = "0.5.3", features = ["util"] }
+# Paused clock for the waits for idle (#179); no new crate.
+tokio = { version = "1.54.2", features = ["test-util"] }
 
 # Sends SIGTERM/SIGINT to the server in tests/process_shutdown.rs.
 [target.'cfg(unix)'.dev-dependencies]

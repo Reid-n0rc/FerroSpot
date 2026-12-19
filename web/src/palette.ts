@@ -1,5 +1,6 @@
 // Command palette entries and matching (docs/ux.md, "Navigation"). Pure, unit-tested.
 import { signOut } from './auth/session.ts'
+import { setAllCollapsed } from './dashboard/collapse.ts'
 import type { Call } from './feed.ts'
 import type { IconName } from './icons.tsx'
 import { SECTIONS, SETTINGS_PAGES } from './routes.ts'
@@ -44,8 +45,35 @@ export const STATIC_ITEMS: readonly PaletteItem[] = [
       keywords: p.summary,
     }),
   ),
+  {
+    id: 'go-about',
+    label: 'About FerroSpot',
+    hint: 'Version and updates',
+    group: 'Go to',
+    icon: 'info',
+    to: '/about',
+    keywords: 'version update check licence license attributions credits contributors github help',
+  },
   { id: 'act-link', label: 'Link a YSF reflector', hint: 'Coming soon', group: 'Actions', icon: 'link' },
   { id: 'act-restart', label: 'Restart a service', hint: 'Coming soon', group: 'Actions', icon: 'action' },
+  {
+    id: 'act-expand-cards',
+    label: 'Expand all cards',
+    hint: 'Dashboard',
+    group: 'Actions',
+    icon: 'down',
+    keywords: 'open unfold dashboard',
+    run: () => setAllCollapsed(false),
+  },
+  {
+    id: 'act-collapse-cards',
+    label: 'Collapse all cards',
+    hint: 'Dashboard',
+    group: 'Actions',
+    icon: 'up',
+    keywords: 'fold close dashboard',
+    run: () => setAllCollapsed(true),
+  },
   {
     id: 'act-sign-out',
     label: 'Sign out',

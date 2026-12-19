@@ -147,6 +147,7 @@ fn request(url: &str) -> Request {
     Request {
         url: HttpUrl::parse(url).unwrap(),
         user_agent: "FerroSpot-test/1".into(),
+        accept: super::super::fetch::ACCEPT_CSV,
         etag: None,
         last_modified: None,
         ca_file: None,
