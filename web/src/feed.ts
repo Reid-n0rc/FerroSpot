@@ -20,6 +20,9 @@ export interface Call {
   rssi_dbm?: number
   /** `start` (active), `end`, `lost`, `timeout`, `rejected`, `superseded`. */
   state: string
+  /** Heard from the middle (no header): the duration is short of the
+   * transmission, so it is never a kerchunk (#178). Absent when not late. */
+  late_entry?: boolean
 }
 
 /** Overflow counts from MMDVM-Host's latest report (`feed/station.rs`). */

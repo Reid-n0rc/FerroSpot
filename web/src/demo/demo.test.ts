@@ -38,6 +38,16 @@ describe('demo scenario', () => {
     expect(done.last_heard[0]).toMatchObject({ from: first.from, state: 'end', duration_s: first.dur })
   })
 
+  it('has kerchunks, a late entry and a YSF station with and without a suffix (#178)', () => {
+    const calls = snapshotAt(at(PERIOD_S - 1)).last_heard
+    expect(calls.filter((c) => (c.duration_s ?? 99) < 1.5).length).toBeGreaterThanOrEqual(2)
+    expect(calls.find((c) => c.late_entry)).toMatchObject({ from: 'AB0SIM', state: 'end' })
+    expect(calls.filter((c) => !c.late_entry).every((c) => !('late_entry' in c))).toBe(true)
+    const ysf = new Set(calls.filter((c) => c.mode === 'YSF').map((c) => `${c.from} ${c.source}`))
+    expect(ysf).toContain('KC0DEMO-ANN rf')
+    expect(ysf).toContain('KC0DEMO network')
+  })
+
   it('drops the modem and recovers within each loop', () => {
     const down = snapshotAt(at(MODEM_DROPOUT.from + 1))
     expect(down.modem_open).toBe(false)
