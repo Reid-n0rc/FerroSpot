@@ -519,3 +519,19 @@ async fn a_write_failure_keeps_the_old_copy() {
     assert!(rig.dir.0.join(GROUPS_FILE).is_dir());
     assert_eq!(rig.meta(), Meta::default());
 }
+
+#[tokio::test]
+async fn a_304_whose_check_time_cannot_be_saved_changes_nothing() {
+    let server = Server::always(status(304, "")).await;
+    let dir = TempDir::new("meta-dir");
+    std::fs::write(dir.0.join(GROUPS_FILE), "{\n\"1\": \"Old\"\n}\n").unwrap();
+    // talkgroups.json is a directory: unreadable, and the rename over it fails.
+    std::fs::create_dir(dir.0.join(META_FILE)).unwrap();
+    std::fs::write(dir.0.join(META_FILE).join("x"), "").unwrap();
+    let rig = Rig::start(dir, Some(source(&server.url("/tg"))));
+    until("the check", || server.count() >= 1).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!rig.task.is_finished());
+    assert_eq!(rig.groups().unwrap(), "{\n\"1\": \"Old\"\n}\n");
+    assert!(rig.dir.0.join(META_FILE).is_dir());
+}
