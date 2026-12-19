@@ -682,6 +682,10 @@ mod tests {
 
     #[test]
     fn directions_and_text() {
+        // `seg` builds the tables at compile time; once at run time too.
+        let s = seg(1, 2, 3, Up, "x");
+        assert_eq!((s.tx_low_hz, s.tx_high_hz, s.offset_hz), (1, 2, 3));
+        assert!(s.contains(2) && !s.contains(3));
         assert_eq!(Up.opposite(), Down);
         assert_eq!(Down.opposite(), Up);
         assert_eq!(Down.apply(1, 2), None);
