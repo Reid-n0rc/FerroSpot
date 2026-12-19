@@ -86,8 +86,11 @@ missing file leaves its fields empty):
 - `DMRIds.dat`: callers' callsign, name and location on the DMR page. It is
   MMDVM-Host's own lookup file; the DMR ID database (#184) writes it.
 - `groups.txt`: talkgroup names, BrandMeister's JSON (`{"91": "Worldwide",
-  ...}`) or one `91 Worldwide` line each. Nothing downloads it yet (#219);
-  until then copy one there yourself.
+  ...}`) or one `91 Worldwide` line each. FerroSpot downloads BrandMeister's
+  list once a week while DMR and a layout-3 Nextion are on (#219,
+  `[hostfiles.talkgroups]`, docs/hostfiles.md); MMDVM-Display logs `Read <n>
+  talkgroup names`. Only registered talkgroups have a name (TG 313136 has
+  none). With `enabled = false` you can put your own file there.
 
 The clock shows the container's local time, which is UTC unless you set
 `TZ`: add `Environment=TZ=America/Chicago` (your zone) to the quadlet's
@@ -133,7 +136,7 @@ FerroSpot's answers to MMDVM-Display's `mmdvm-info/command` requests
 | `t1`, `t3` | slot 1 / slot 2 destination (`TG313136`) | host `DMR` | all | yes |
 | `t4`, `t5` | RSSI per slot | host `DMR` RSSI | all | yes when the modem reports RSSI (the MMDVM_HS hats do) |
 | `t6`, `t7` | BER per slot | host `DMR` BER | all | yes |
-| `t8`, `t9` | talkgroup name (slot 2, slot 1), or `Private <callsign>` | file `groups.txt`, `DMRIds.dat` | 3 | sent; not on the WPSD 3.5" screen (no `groups.txt` yet either, #219) |
+| `t8`, `t9` | talkgroup name (slot 2, slot 1), or `Private <callsign>` | file `groups.txt` (BrandMeister's list, #219), `DMRIds.dat` | 3 | sent; not on the WPSD 3.5" screen |
 | `t13`-`t17`, `t18`-`t22` | caller's details from the ID list, slot 2 / slot 1 (country from the ID without a list) | file `DMRIds.dat` | 3 | sent; not on the WPSD 3.5" screen |
 | `t10`, `t11` | slot 1/2 TG name (NextionDriver, per the WPSD field doc) | — | — | nothing sends them (#221) |
 | `t200`-`t205` | country and flag | the screen itself (PD0DIB's FLAGCODE from the callsign prefix in `t0`/`t2`) | all | yes |
@@ -162,8 +165,6 @@ buttons: a screen must not be able to restart or power off the hotspot
 
 ## Follow-ups
 
-- #219: download BrandMeister's talkgroup names to `/data/hostfiles/groups.txt`
-  with the host-file updater (#11), so `t8`/`t9` show names.
 - #220: the clock shows UTC unless `TZ` is set by hand; give the container the host's time zone.
 - #221: the WPSD 3.5" screen has neither `t8`/`t9` (MMDVM-Display's TG name
   fields) on its DMR page; check `t10`/`t11` (WPSD's field doc) and the 4.3"
