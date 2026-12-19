@@ -327,6 +327,25 @@ describe('Activity page: noise reduction (#178)', () => {
     expect(count()).toHaveTextContent('Showing all 4 calls, from 2 stations')
   })
 
+  it('links each station to its lookup page in Latest per station only (#297)', () => {
+    renderWith([makeCall(10, { from: 'NZ0P-DEREK' }), makeCall(60, { from: 'W0SIM' }), makeCall(90, { from: '3456789' })])
+    expect(within(list()).queryByRole('link')).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Latest per station' }))
+    const links = within(list()).getAllByRole('link')
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['https://www.qrz.com/db/NZ0P', 'https://www.qrz.com/db/W0SIM'])
+    expect(links[0]).toHaveAccessibleName('QRZ profile for NZ0P, opens in a new tab')
+    // A Tab stop only on the current row, right after it.
+    expect(links.map((l) => l.tabIndex)).toEqual([0, -1])
+    const items = within(list()).getAllByRole('listitem')
+    expect(items[0]).toHaveAttribute('data-station', 'true')
+    // A DMR ID has no link, but keeps the slot so the columns line up.
+    expect(within(items[2]!).queryByRole('link')).toBeNull()
+    expect(items[2]!.querySelector('.lookup-icon')).toHaveAttribute('aria-hidden', 'true')
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, lookup: 'off' }))
+    expect(within(list()).queryByRole('link')).toBeNull()
+    expect(list().querySelector('.lookup-icon')).toBeNull()
+  })
+
   it('puts the live call on top, tinted, with its timer', () => {
     const live = makeCall(30, { slot: 1, from: 'LIVE1', state: 'start', duration_s: undefined })
     renderWith([makeCall(5, { from: 'NEWER' }), live])

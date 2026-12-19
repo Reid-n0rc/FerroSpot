@@ -106,7 +106,13 @@ export function layoutGrid(grid: HTMLElement): void {
  * ResizeObserver callback itself, before the frame is painted, so a frame
  * never shows new heights at old places. Only the cards are observed: they
  * keep their size when placed (`align-self: start`), so placing them doesn't
- * report again, while the grid's own height does change. */
+ * report again, while the grid's own height does change.
+ *
+ * The first pack, too, waits for the observer's first report, which comes
+ * in the first frame after the browser has laid the cards out, still before
+ * it paints. Packing in the layout effect instead forced a second, synchronous
+ * layout of the whole page inside React's first render: the longest task of
+ * the dashboard's first load on a slow phone (#267). */
 export function useMasonry(ref: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     const grid = ref.current
@@ -127,7 +133,6 @@ export function useMasonry(ref: RefObject<HTMLElement | null>): void {
     observe()
     children.observe(grid, { childList: true })
     degraded.observe(grid, { subtree: true, attributeFilter: ['data-degraded'] })
-    run()
     return () => {
       sizes.disconnect()
       children.disconnect()

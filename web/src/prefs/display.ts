@@ -4,6 +4,7 @@
 // is offered in the same sheet.
 import { useCallback } from 'react'
 import { clock } from '../format.ts'
+import type { LookupSite } from '../lookup.ts'
 import { createPref, oneOf, parseJsonPref, serializeJsonPref, usePref, type PrefStorage } from './store.ts'
 
 export type ClockPref = '24h' | '12h'
@@ -23,6 +24,8 @@ export interface DisplayPrefs {
   /** Voice calls shorter than this many seconds are kerchunks (key-ups),
    * hidden from the card and, by default, the Activity page; 0 = off. */
   kerchunkS: number
+  /** Where callsign lookup links go, or off (#297). */
+  lookup: LookupSite
 }
 
 export const DISPLAY_KEY = 'ferrospot.display'
@@ -36,6 +39,7 @@ export const DISPLAY_DEFAULTS: DisplayPrefs = {
   window: '24h',
   rows: 'auto',
   kerchunkS: KERCHUNK_DEFAULT_S,
+  lookup: 'qrz',
 }
 
 export const CLOCKS: readonly [ClockPref, string][] = [
@@ -67,6 +71,12 @@ export const KERCHUNKS: readonly [number, string][] = [
   [2, 'Under 2 s'],
   [3, 'Under 3 s'],
 ]
+export const LOOKUPS: readonly [LookupSite, string][] = [
+  ['qrz', 'QRZ.com'],
+  ['hamqth', 'HamQTH'],
+  ['radioid', 'RadioID.net'],
+  ['off', 'Off'],
+]
 
 const first = <V>(list: readonly (readonly [V, ...unknown[]])[]) => list.map(([v]) => v)
 
@@ -76,6 +86,7 @@ const FIELDS = {
   window: oneOf(first(WINDOWS)),
   rows: oneOf(first(ROWS)),
   kerchunkS: oneOf(first(KERCHUNKS)),
+  lookup: oneOf(first(LOOKUPS)),
 }
 
 export const parseDisplayPrefs = (stored: string | null): DisplayPrefs =>

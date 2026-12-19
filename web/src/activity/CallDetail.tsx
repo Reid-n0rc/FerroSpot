@@ -9,6 +9,7 @@ import { useClock } from '../prefs/display.ts'
 import { direction } from '../statusBar.ts'
 import { useNow } from '../ticker.ts'
 import Callsign from '../tiles/Callsign.tsx'
+import LookupLink from '../tiles/LookupLink.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
 import ToneIcon from '../ToneIcon.tsx'
@@ -48,7 +49,13 @@ export default function CallDetail({ call, live }: { call: Call; live: boolean }
   if (hint) caller.push(['Name', <span key="h" className="detail">{hint}</span>])
   const rf = call.source === 'rf'
   const rows: [string, ReactNode][] = [
-    ['Callsign', <Callsign key="c" callsign={call.from} id={call.from_id} />],
+    [
+      'Callsign',
+      <span key="c" className="detail-call">
+        <Callsign callsign={call.from} id={call.from_id} />
+        <LookupLink callsign={call.from} variant="text" />
+      </span>,
+    ],
     ...caller,
     ['Target', <span key="t" className="mono">{call.to}</span>],
     ['Source', rf ? 'RF (heard on the radio)' : 'Network'],
