@@ -79,9 +79,14 @@ export default function Activity() {
   }, [rows, filters, minute])
   const matchedCalls = useMemo(() => matched.map((r) => r.call), [matched])
   const hideShort = prefs.kerchunkS > 0 && !filters.kerchunks
+  // The row last focused or opened stays even when its call turns out to be
+  // a kerchunk (a live call that ends after 0.4 s), so it never disappears
+  // under the user's focus or from behind its open sheet.
+  const [pinned, setPinned] = useState<string>()
   const kept = useMemo(
-    () => (hideShort ? matched.filter((r) => !isKerchunk(r.call, prefs.kerchunkS)) : matched),
-    [matched, hideShort, prefs.kerchunkS],
+    () =>
+      hideShort ? matched.filter((r) => r.key === pinned || !isKerchunk(r.call, prefs.kerchunkS)) : matched,
+    [matched, hideShort, prefs.kerchunkS, pinned],
   )
   const shown = useMemo(() => {
     const ordered = liveFirst(kept, (r) => r.call)
@@ -130,7 +135,7 @@ export default function Activity() {
               </button>
             </p>
           ) : (
-            <CallList rows={shown} live={live} onOpen={onOpen} />
+            <CallList rows={shown} live={live} onOpen={onOpen} onPin={setPinned} />
           )}
           <p className="detail activity-end">
             Calls heard while FerroSpot is open in this browser, up to the last {HISTORY_CAP}
@@ -288,12 +293,30 @@ const scrollerOf = (el: HTMLElement): HTMLElement | null => el.closest('main')
 
 /** Only the rows in view are drawn; one Tab stop, arrow keys move between
  * rows (roving tabindex), Enter opens a row. */
-function CallList({ rows, live, onOpen }: { rows: Row[]; live: boolean; onOpen: (r: Row) => void }) {
+function CallList({
+  rows,
+  live,
+  onOpen,
+  onPin,
+}: {
+  rows: Row[]
+  live: boolean
+  onOpen: (r: Row) => void
+  /** The row that has focus, by key. */
+  onPin: (key: string) => void
+}) {
   const list = useRef<HTMLUListElement>(null)
   const hint = useId()
   const [view, setView] = useState({ top: 0, height: window.innerHeight })
   const [rowH, setRowH] = useState(DEFAULT_ROW_PX)
   const [focus, setFocus] = useState(0)
+  const onRowFocus = useCallback(
+    (i: number, key: string) => {
+      setFocus(i)
+      onPin(key)
+    },
+    [onPin],
+  )
   /** The row an arrow key moved to, focused once it is drawn. */
   const moveTo = useRef<number>(undefined)
   const current = Math.min(focus, rows.length - 1)
@@ -387,7 +410,7 @@ function CallList({ rows, live, onOpen }: { rows: Row[]; live: boolean; onOpen: 
               tabbable={i === current}
               live={live}
               onOpen={onOpen}
-              onFocus={setFocus}
+              onFocus={onRowFocus}
             />
           )
         })}
@@ -421,7 +444,7 @@ const ActivityRow = memo(function ActivityRow({
   tabbable: boolean
   live: boolean
   onOpen: (r: Row) => void
-  onFocus: (i: number) => void
+  onFocus: (i: number, key: string) => void
 }) {
   const { call } = row
   const active = isActive(call)
@@ -441,9 +464,9 @@ const ActivityRow = memo(function ActivityRow({
         type="button"
         className="arow"
         tabIndex={tabbable ? 0 : -1}
-        onFocus={() => onFocus(index)}
+        onFocus={() => onFocus(index, row.key)}
         onClick={() => {
-          onFocus(index)
+          onFocus(index, row.key)
           onOpen(row)
         }}
       >
