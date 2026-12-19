@@ -125,6 +125,13 @@
   "live.skewMinutes": "{n} min",
   "@live.skewMinutes": { "description": "A duration in whole minutes (min is the unit symbol)." },
 
+  "lookup.iconLabel": "{site} profile for {call}, opens in a new tab",
+  "@lookup.iconLabel": { "description": "Accessible name and tooltip of the callsign lookup icon. site is the lookup website (QRZ, HamQTH: never translated), call the callsign." },
+  "lookup.text": "Look up on {site} {newTab}",
+  "@lookup.text": { "description": "Link in the call's detail sheet to the caller's page on a lookup website. site is QRZ or HamQTH (never translated); newTab is the hidden note from lookup.newTab, read only by screen readers." },
+  "lookup.newTab": "(opens in a new tab)",
+  "@lookup.newTab": { "description": "Screen-reader-only note after a link that opens a new browser tab." },
+
   "services.restarting": "{count, plural, =0 {Restarting services} one {Restarting service} other {Restarting services}}",
   "@services.restarting": { "description": "Header badge while services restart; count is how many (0 when not known). The names follow in the detail." },
 

@@ -58,6 +58,9 @@ export interface Messages {
   'live.skew': { dir: string | number; amount: string | number }
   'live.skewMinutes': { n: string | number }
   'live.staleDetail': { quiet: string | number; ago: string | number }
+  'lookup.iconLabel': { site: string | number; call: string | number }
+  'lookup.newTab': Record<never, never>
+  'lookup.text': { site: string | number; newTab: string | number }
   'services.restarting': { count: number }
   'status.networkDown': { others: number; name: string | number; reason: string | number }
   'status.problems': { count: number }
