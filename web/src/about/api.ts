@@ -66,10 +66,11 @@ export interface UpdateSettings {
   last?: Check
 }
 
-/** `GET /api/v1/about`. */
+/** `GET /api/v1/about`. `updates` is for signed-in users (decision 53):
+ * an anonymous viewer gets the build alone. */
 export interface About {
   build: Build
-  updates: UpdateSettings
+  updates?: UpdateSettings
 }
 
 /** A link from the server: only `http(s)://`, so a `javascript:` URL can
@@ -111,7 +112,7 @@ const checkDecoder = object<Check>({
 
 const aboutDecoder = object<About>({
   build,
-  updates: object<UpdateSettings>({ check_daily: bool, url: text(512), last: optional(checkDecoder) }),
+  updates: optional(object<UpdateSettings>({ check_daily: bool, url: text(512), last: optional(checkDecoder) })),
 })
 
 export const decodeAbout = (v: unknown): About => aboutDecoder(v, 'about')
