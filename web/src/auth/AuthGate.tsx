@@ -9,6 +9,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react'
+import { BrandIcon } from '../BrandMark.tsx'
 import Icon from '../icons.tsx'
 import {
   checkSession,
@@ -94,7 +95,7 @@ function AuthCard({ title, children }: { title: string; children: ReactNode }) {
       <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-brand">
           <span className="brand-mark">
-            <Icon name="radio" />
+            <BrandIcon size={22} />
           </span>
           <span>FerroSpot</span>
         </div>

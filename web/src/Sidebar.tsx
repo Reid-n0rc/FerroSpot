@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { signOut, useAuth } from './auth/session.ts'
+import { BrandIcon } from './BrandMark.tsx'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import Icon, { type IconName } from './icons.tsx'
 import Link from './Link.tsx'
@@ -68,7 +69,7 @@ export default function Sidebar({ current }: { current?: Route }) {
     <aside className="sidebar" data-collapsed={collapsed || undefined}>
       <Link to="/" className="brand" title="FerroSpot">
         <span className="brand-mark">
-          <Icon name="radio" />
+          <BrandIcon size={22} />
         </span>
         <span className="nav-label brand-name">FerroSpot</span>
       </Link>
