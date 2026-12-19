@@ -112,10 +112,60 @@ User accounts get a preset as their role too. A key's effective rights are alway
 - Stored in memory, with a small rotated file under `/data` (about 1 MB, within the SD-card write budget #93). Shown in *System → Security*. Never logs secrets or key secrets.
 - Each key shows when and from where it was last used, so stale keys are easy to spot and remove.
 
+## Single sign-on with your own OIDC provider
+
+Decision 35 (2026-12-19, Derek). Instead of FerroSpot's own usernames and passwords, a user can sign in to the web UI with their own OpenID Connect provider: Authelia, Authentik, Keycloak, Pocket ID, Zitadel, Google, Microsoft Entra and so on. It's optional and set by the user. Local login stays the default.
+
+### Modes
+
+| `[auth] mode` | People sign in with | Local passwords |
+|---|---|---|
+| `local` (default) | FerroSpot accounts (sessions above) | Used |
+| `oidc` | The OIDC provider only | Disabled for login. Only the break-glass path below remains |
+| `both` | Either one; the login page shows both | Used |
+
+API keys (machines) and hub links work the same way in every mode. OIDC is for people in a browser.
+
+### How it works
+
+- **Flow:** Authorization Code with PKCE (S256) and a `state` and `nonce`, as a confidential client (client ID plus secret) or a public client with PKCE only, whichever the provider supports. Implicit and hybrid flows aren't supported.
+- **Discovery:** the user enters the **issuer URL**, client ID and secret. Everything else comes from `/.well-known/openid-configuration`. The ID token is checked against the provider's JWKS (signature, `iss`, `aud`, `exp`, `nonce`), and keys rotate automatically.
+- **After login** FerroSpot creates its own session, as in local mode (`HttpOnly`, `SameSite`, CSRF token). It doesn't keep the provider's tokens beyond the login, so it adds no refresh-token handling or token storage. Each request is checked against FerroSpot's session, never against the provider.
+- **Redirect URI:** `https://<hotspot>/auth/oidc/callback`. The browser follows the redirect, so the provider doesn't need to reach the hotspot, which works on a LAN. Many providers only accept `https` redirect URIs other than `localhost`, so in practice OIDC needs HTTPS (#100). The settings page warns when the UI is served over plain HTTP.
+- **Logout:** ends the FerroSpot session. If the provider supports it, FerroSpot also offers RP-initiated logout (`end_session_endpoint`).
+
+### Who gets in, with which role
+
+- **Allowed users:** a list of allowed `email` / `preferred_username` / `sub` values, and/or required groups (`groups` claim, name configurable). With no rule set, nobody gets in: anyone with an account at the provider is not enough, which matters for Google and Microsoft.
+- **Roles:** a provider group maps to one of decision 33's presets (Viewer, Monitor, Operator, Editor, Admin), e.g. `ferrospot-admins → Admin`, `ferrospot-viewers → Viewer`. Without a mapping a user gets Viewer. The role is read again at every login, so removing someone from a group at the provider takes effect at their next login. Sessions are short (12 h idle) so this happens soon.
+- The audit log records OIDC logins with the provider's `sub` and the name shown.
+
+### Never locked out: break-glass
+
+A hotspot often runs without internet (field day, a power cut, the provider down) or with a wrong OIDC setting. So that it can't lock its owner out:
+
+- In `oidc` mode, local login is off, but the **setup code** path still works. FerroSpot prints a one-time **recovery code** to the container log, valid 30 minutes, when it's asked for on the login page ("Can't sign in?"). That code signs in one local admin. Whoever can read the container logs owns the box anyway, so this is the same trust as the first-run setup code.
+- Saving a new OIDC configuration first makes a **test login** in a new tab. The mode switch to `oidc` is only allowed after that test login has succeeded with an Admin-mapped user. A wrong issuer, secret or group mapping can't lock you out.
+
+### Configuration
+
+- Set in **Settings → Security → Sign-in**: issuer URL, client ID, client secret (write-only, like every secret), scopes (default `openid profile email groups`), claim names, allowed users and groups, group to role mapping, and the mode. Test login, then save.
+- Also available in `ferrospot.toml` under `[auth.oidc]`, for people who manage their config as a file.
+- The client secret is stored like other secrets: never returned by the API, never logged, encrypted or excluded in backups (#12).
+
+### Hubs (decision 32)
+
+A hub supports the same OIDC sign-in. That's where most fleet owners will want it: one provider, one login, many radios. Nodes don't need OIDC for the hub to work, because the hub uses its hub link. A node can still have its own OIDC sign-in for local access.
+
+### Constraints
+
+- **Size (NFR-1):** use a small OIDC/JWT implementation over the TLS and HTTP stack FerroSpot already has. Measure the binary growth on armv7 against the budget before choosing a crate; full OAuth frameworks are probably too large.
+- **No vendor proxy:** FerroSpot talks only to the provider the user configured. There's no FerroSpot-run broker or cloud login.
+- **Clock:** token checks need the right time. The login page says so if the hotspot's clock is off (no NTP yet after boot), instead of failing with an unclear error.
+
 ## Out of scope
 
 - **MQTT broker access.** API keys don't grant broker access; Mosquitto has its own accounts and ACLs (#173's docs).
-- OAuth or OIDC single sign-on for hubs. Possible later, through a reverse proxy (Authelia etc.) or native OIDC on the hub only.
 - Per-user permissions inside one node beyond the presets in v0.1.
 
 ## Delivery
@@ -125,4 +175,5 @@ User accounts get a preset as their role too. A key's effective rights are alway
 | v0.1 | Admin account, setup code, sessions, CSRF, Argon2id, rate limiting, logout; everything requires login except `/health` | #10 |
 | Phase 2 | API keys with presets and custom scopes, per-setting config checks, audit log, Security page, gitleaks rule | follow-up issue |
 | Phase 2 | Optional anonymous read-only dashboard | follow-up issue |
+| Phase 2 | OIDC sign-in (`local`, `oidc`, `both`), group to role mapping, recovery code, test login before switching (decision 35); needs HTTPS (#100) | follow-up issue |
 | Phase 4 | Hub links, pairing, hub scopes, acting-user audit | #44 and the hub issues |

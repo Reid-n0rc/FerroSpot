@@ -25,9 +25,18 @@ Decision 32 (2026-12-18, Derek; concept by Hermes). This page describes where Fe
 
 ## Connections
 
-- **Hub → node** (default): the hub connects to each node's API. Fits a home network where the hub sits on the trusted side and radios sit in a DMZ that can't reach the main network (Derek's setup).
-- **Node → hub** (option): the node dials out to the hub and keeps the connection open. Fits radios behind NAT or at remote sites.
-- **Enrollment:** pairing, not shared passwords. The node shows a short-lived pairing code; the hub enrolls it and both store a per-node credential (mutual TLS or a scoped token). Requires authentication (#10). Unenrolling is one click on either side.
+Either side can open the connection. It's one link protocol in both cases, and the direction is chosen per node at pairing (amended 2026-12-19, Derek). Once the link is up, it carries the same traffic either way: the hub reads the node's API and live stream and sends changes through the node's API. Only the network path differs.
+
+| Direction | Fits | Node listens on the network? | Hub must be reachable? |
+|---|---|---|---|
+| **Hub → node** | Radios in a DMZ that can't reach the main network, with the hub on a server VLAN that can reach the DMZ (Derek's setup); any flat LAN | Yes, so it needs login (#10) | No |
+| **Node → hub** (outbound link) | A hub in the cloud or on a public address; radios behind NAT or CGNAT (go-kits on LTE, club sites, a friend's house) | **No.** The node can stay on loopback, the smallest attack surface | Yes: public behind a reverse proxy with TLS (#205), or on a VPN |
+
+- **Outbound link:** the node keeps one long-lived WebSocket (or HTTP/2) connection open to the hub's endpoint. The hub's requests and the node's live stream are multiplexed over it, so the node opens no port. It reconnects with backoff and resumes the stream with `Last-Event-ID` (#146), so a dropped link doesn't leave a gap in the hub's history.
+- **Only to the user's own hub:** a node dials out only to a hub URL its owner configured at pairing, never to a FerroSpot-run service (NFR-3, no phone-home). A cloud hub is one the user runs.
+- **The node stays the authority in both directions.** Pairing starts on the node (a short-lived code). The node issues the hub link credential and pins the hub's TLS identity; for outbound links it pins the hub's certificate before sending anything. It enforces scopes on every request and can revoke the link instantly (decision 33). Whoever dials, a compromised hub can't do more than the node allows.
+- **Pairing UI:** the node shows the code and asks how to connect: "the hub will connect to me" (the hub adds the node's address) or "connect to my hub" (the user enters the hub's URL on the node).
+- **Overlay networks** (Tailscale, WireGuard) make either direction work everywhere; documented as the easy path for mixed setups.
 - **MQTT stays local** to each node (embedded broker). The hub never needs broker access, which keeps decision 16/#65 part C's warnings local too.
 
 ## What the hub adds

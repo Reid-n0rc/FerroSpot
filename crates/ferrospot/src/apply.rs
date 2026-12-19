@@ -6,18 +6,20 @@
 //! rendered INI files and the config hold network and broker passwords. The
 //! rendered files live in memory, never in `/data` (decision 16).
 
-use std::collections::BTreeSet;
 use std::collections::hash_map::RandomState;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::BuildHasher as _;
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
 
+use ferrospot_config::hosts::{self, YsfHosts};
 use ferrospot_config::render::{self, Runtime};
-use ferrospot_config::{LoadError, ValidationError};
+use ferrospot_config::{Config, LoadError, ValidationError};
 use serde::Serialize;
 
 mod impact;
@@ -63,6 +65,8 @@ pub struct Paths {
     pub embedded_mqtt_port: u16,
     /// Refuse to render unless `rendered_dir` is in memory (decision 16).
     pub require_memory: bool,
+    /// Host files (`YSFHosts.json`) that `ysf.startup` is checked against.
+    pub hostfiles_dir: PathBuf,
 }
 
 /// Restarts supervised services.
@@ -546,6 +550,12 @@ where
     W: FnMut(&Path, &[u8]) -> Result<(), ApplyError>,
     R: FnMut(&Path) -> Result<(), ApplyError>,
 {
+    let config = ferrospot_config::load_toml(text)?;
+    // Only a config being applied: one already on disk still renders at
+    // startup (NFR-12), and the status page warns about it instead.
+    if let Some(e) = check_ysf_startup(&config, paths).error {
+        return Err(ApplyError::Invalid(vec![e]));
+    }
     let desired = plan(text, paths)?;
     let prev_config = read_existing(&paths.config)?;
     let planned = snapshot_rendered(desired, paths)?;
@@ -573,6 +583,54 @@ where
 
     restart_services(&to_restart, services, &mut report);
     Ok(report)
+}
+
+/// The parsed `YSFHosts.json` in `dir`, `None` when it is missing or can't
+/// be parsed. Parsed again only when its size or modification time changes:
+/// the status page asks every 30 s, and the file is about 0.5 MB (NFR-1).
+pub fn ysf_hosts(dir: &Path) -> Option<Arc<YsfHosts>> {
+    /// The file's path, modification time and size, and what it parsed to
+    /// (`None`: it didn't, which is logged once per version of the file).
+    /// Keyed by path: the server has one, tests one each.
+    type Cached = (SystemTime, u64, Option<Arc<YsfHosts>>);
+    static CACHE: Mutex<BTreeMap<PathBuf, Cached>> = Mutex::new(BTreeMap::new());
+    let path = dir.join(hosts::YSF_HOSTS_FILE);
+    let meta = std::fs::metadata(&path).ok()?;
+    let modified = meta.modified().ok()?;
+    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((m, len, hosts)) = cache.get(&path)
+        && (m, len) == (&modified, &meta.len())
+    {
+        return hosts.clone();
+    }
+    let parsed = match std::fs::read_to_string(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|text| YsfHosts::parse(&text).map_err(|e| e.to_string()))
+    {
+        Ok(h) => Some(Arc::new(h)),
+        Err(error) => {
+            tracing::warn!(path = %path.display(), %error, "cannot read the YSF host file");
+            None
+        }
+    };
+    cache.insert(path, (modified, meta.len(), parsed.clone()));
+    parsed
+}
+
+/// `ysf.startup` checked against the host files in `paths`.
+pub fn check_ysf_startup(config: &Config, paths: &Paths) -> hosts::StartupCheck {
+    let hosts = ysf_hosts(&paths.hostfiles_dir);
+    hosts::check_ysf_startup(config, hosts.as_deref())
+}
+
+/// Everything to warn about for a config that loads: a submitted config's
+/// startup that matches no reflector is an error instead (see
+/// [`check_ysf_startup`]).
+pub fn warnings(config: &Config, startup: hosts::StartupCheck) -> Vec<ValidationError> {
+    let mut warnings = ferrospot_config::warnings(config);
+    warnings.extend(startup.error);
+    warnings.extend(startup.warning);
+    warnings
 }
 
 /// Apply a new config document: validate, render, write, restart.
@@ -695,6 +753,7 @@ pub(crate) mod tests {
                 mqtt_internal_pass: root.join("secrets/mqtt-internal.pass"),
                 embedded_mqtt_port: 1883,
                 require_memory: false,
+                hostfiles_dir: root.join("hostfiles"),
             };
             Self { root, paths }
         }
@@ -1264,4 +1323,4 @@ pub(crate) mod tests {
 }
 
 #[cfg(test)]
-mod coverage_tests;
+pub(crate) mod coverage_tests;

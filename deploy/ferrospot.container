@@ -1,0 +1,78 @@
+# FerroSpot as a rootless Podman quadlet: the recommended install (#189).
+# GPIO MMDVM hat on /dev/ttyAMA0 (Raspberry Pi 3/4/5, Pi Zero 2 W).
+#
+# Same options as compose.example.yaml, but systemd starts the container at
+# boot and restarts it when it stops. Rootless Podman doesn't restore a
+# compose `restart: unless-stopped` container after a reboot.
+#
+# Needs Podman 5 (Debian 13 / Raspberry Pi OS trixie). Install as the dedicated
+# host user from docs/host-prep.md:
+#   mkdir -p ~/.config/containers/systemd
+#   cp ferrospot.container ~/.config/containers/systemd/
+#   systemctl --user daemon-reload
+#   systemctl --user start ferrospot
+# and once, as an administrator: `sudo loginctl enable-linger <user>`, so the
+# user's systemd (and FerroSpot) starts at boot without a login.
+#
+# Change settings in a drop-in, not here, so a newer copy of this file can
+# replace it unchanged: ~/.config/containers/systemd/ferrospot.container.d/
+# local.conf with a `[Container]` section (for example the LAN lines below).
+# Run `systemctl --user daemon-reload` and restart after every change.
+#
+# Docker has no quadlets; use compose.example.yaml there.
+
+[Unit]
+Description=FerroSpot hotspot appliance
+Documentation=https://github.com/gx1400/FerroSpot/blob/main/docs/host-prep.md
+
+[Container]
+# For production deployments, pin an immutable release tag and digest
+# (e.g. ghcr.io/gx1400/ferrospot:<version>@sha256:<digest>) rather than `:main`.
+Image=ghcr.io/gx1400/ferrospot:main
+ContainerName=ferrospot
+ReadOnly=true
+# s6-overlay executes service scripts under /run and must own it (uid 1000),
+# which Podman's `U` option does. This also keeps the rendered INI files and
+# broker password hashes in memory (decision 16).
+Tmpfs=/run:rw,exec,nosuid,nodev,size=64m,U
+Tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+PidsLimit=256
+# Optional memory limit; needs `cgroup_enable=memory` in
+# /boot/firmware/cmdline.txt first (see compose.example.yaml, decision 22).
+# PodmanArgs=--memory=256m
+# The gateways use many UDP ports; host networking avoids NAT problems.
+Network=host
+AddDevice=/dev/ttyAMA0:/dev/ttyAMA0
+# Keep the host user's supplementary groups (dialout) so the non-root process
+# can open the serial device. This passes on ALL of that user's groups, so run
+# it only as the dedicated account from docs/host-prep.md.
+GroupAdd=keep-groups
+# Tells s6-overlay that the root filesystem is read-only (ReadOnly above).
+Environment=S6_READ_ONLY_ROOT=1
+# The API has no authentication yet (#10), so the server refuses to start on
+# any address other than loopback (see compose.example.yaml and SECURITY.md).
+Environment=FSP_LISTEN=127.0.0.1:8080
+# LAN access, only on a network you trust or behind an authenticating proxy.
+# FSP_ALLOWED_HOSTS (the hotspot's address and/or name, comma-separated) is
+# needed even for direct access by IP address: requests with any other Host
+# header get 403 "unexpected Host header".
+# Environment=FSP_LISTEN=0.0.0.0:8080
+# Environment=FSP_ALLOW_UNAUTHENTICATED_NETWORK=1
+# Environment=FSP_ALLOWED_HOSTS=192.168.1.50,hotspot.lan
+# %h is the user's home directory. Create these with host-prep step 5
+# (including `podman unshare chown`) before the first start.
+Volume=%h/ferrospot/config:/config
+Volume=%h/ferrospot/data:/data
+Volume=%h/ferrospot/backup:/backup
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+# The first start pulls the image (about 40 s on a Pi Zero 2 W).
+TimeoutStartSec=300
+
+[Install]
+# Start at boot (with linger) as part of the user's default target.
+WantedBy=default.target

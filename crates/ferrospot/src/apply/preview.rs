@@ -55,6 +55,11 @@ impl From<ApplyError> for PreviewError {
 pub fn preview(text: &str, paths: &Paths) -> Result<Preview, PreviewError> {
     let candidate = ferrospot_config::load_toml(text)
         .map_err(|e| PreviewError::Invalid(e.diagnostics(text)))?;
+    if let Some(e) = super::check_ysf_startup(&candidate, paths).error {
+        return Err(PreviewError::Invalid(
+            ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text),
+        ));
+    }
     let (current, old) = current_config(paths)?;
     let desired = super::plan(text, paths)?;
     let planned = super::snapshot_rendered(desired, paths)?;

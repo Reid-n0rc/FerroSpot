@@ -11,6 +11,7 @@ url = "https://example.org"
 latitude = 39.7817
 longitude = -89.6501
 height_m = 10
+cw_id = { enabled = true, interval_min = 10, callsign = "N0CALL/P" }
 
 [modem]
 kind = "serial"
@@ -23,6 +24,7 @@ tx_frequency_hz = 438800000
 [dmr]
 enabled = true
 color_code = 1
+beacons = { mode = "timed", interval_s = 60, duration_s = 3 }
 
 [[dmr.networks]]
 name = "BM"

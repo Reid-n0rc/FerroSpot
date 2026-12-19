@@ -301,6 +301,15 @@ describe('REST decoders', () => {
     expect(() => decodeConfigStatus({ present: true, valid: false, error: 5 })).toThrow(
       'config status.error',
     )
+    const warning = { path: 'station.cw_id.enabled', message: 'Station identification is off' }
+    expect(decodeConfigStatus({ present: true, valid: true, warnings: [warning] })).toEqual({
+      present: true,
+      valid: true,
+      warnings: [warning],
+    })
+    expect(() =>
+      decodeConfigStatus({ present: true, valid: true, warnings: [{ path: 'x' }] }),
+    ).toThrow('config status.warnings')
   })
 })
 

@@ -1,13 +1,24 @@
 # FerroSpot resource budgets (NFR-1), checked by scripts/resource-check.sh.
 #
 # Decision 22 (#93, option 3). Change these only with the maintainer's
-# agreement, recorded in docs/decisions.md; the CPU proxy is provisional until
-# #7 measures a real board. Floor board: Raspberry Pi Zero 2 W
-# (512 MiB RAM shared with the OS, 4x Cortex-A53 at 1 GHz, SD card); anything
-# that fits it fits a Pi 3B+.
+# agreement, recorded in docs/decisions.md. The CPU proxy held on the first
+# real Zero 2 W measurement (#7, #195; see idle_cpu_percent). Floor board:
+# Raspberry Pi Zero 2 W (512 MiB RAM shared with the OS, 4x Cortex-A53 at
+# 1 GHz, SD card); anything that fits it fits a Pi 3B+.
 #
-# Every number is measured in CI on GitHub's arm64 runners and is untested on a
-# Pi (NFR-10) until the hardware tests (#7) repeat it on a real board.
+# Every limit is enforced in CI on GitHub's arm64 runners. The first real-board
+# numbers (#7, #195; 2026-12-19, rootless Podman 5.4.2, image cc80485) are in
+# the "Measured" comments below; all of them are within these budgets, so
+# no limit changes (decision 22). Boards:
+# - Pi Zero 2 W (floor board, 415 MiB usable), MMDVM_HS_Hat, YSF linked to a
+#   busy reflector: 98 calls relayed to RF in 72 min (43 % TX duty).
+# - Pi 5 4 GB, MMDVM_HS_Dual_Hat duplex, DMR logged in to BrandMeister, no calls.
+# On the boards, memory is the sum over the container's processes (RSS, and PSS
+# with shared pages split fairly), sampled every 15 s for 46 min, because
+# Raspberry Pi OS has the memory cgroup off; CI's cgroup memory.current also
+# counts page cache, so it reads higher than the same stack's RSS. CPU is a
+# percent of one core. Still not measured on a board: the load phase (32 SSE
+# clients) and the soak.
 #
 # Format: one `key = value` per line, no tables (the scripts read it with awk).
 # "none" means measured and printed, but not enforced.
@@ -20,16 +31,27 @@ limit_pids = 256
 
 # Memory, whole container (cgroup memory.current, highest sample while the
 # simulator drives DMR and YSF traffic).
+# Measured on the Zero 2 W: 33 MiB RSS / 21 MiB PSS (MMDVM-Host 6.1 RSS,
+# YSFGateway 10.9, mosquitto 7.8, ferrospot 4.9, s6 3.4); Pi 5: 30 RSS / 18 PSS.
+# Podman's conmon + catatonit add 1.3 MiB PSS outside the container.
 memory_steady_mib = 128
 # Memory, whole container, highest point of the run including the load phase
 # (cgroup memory.peak).
+# Measured on the Zero 2 W: highest sample 34 MiB RSS, without the load phase.
 memory_peak_mib = 192
 # Memory, the ferrospot process (VmRSS in /proc/<pid>/status), highest sample.
+# Measured: 4.9 MiB on the Zero 2 W, 5.2 MiB on the Pi 5.
 ferrospot_rss_mib = 40
 
 # Idle CPU (simulator stopped), whole container, percent of one core over the
 # idle window. 1% of a runner core stands in for 5% of a Zero 2 W core: an A53
 # at 1 GHz is roughly 4-6x slower than a CI core.
+# Measured on the Zero 2 W: about 2.3 % of one core with no calls and 2.6 %
+# while relaying YSF, within the 5 % the proxy stands for, so the proxy stays.
+# Most of it is MMDVM-Host's fixed-interval modem polling (1.36 %) and
+# YSFGateway (1.15 %), not FerroSpot (ferrospot 0.003 %, mosquitto 0.06 %);
+# the CI simulator doesn't poll a modem, so this proxy probably under-reads
+# the real idle load. Pi 5: 0.3 % of one core (MMDVM-Host 0.19 %).
 idle_cpu_percent = 1.0
 # CPU with simulated traffic. Includes ferrospot-sim itself, which a real
 # hotspot doesn't run, so it is printed but not enforced.
@@ -37,6 +59,10 @@ steady_cpu_percent = "none"
 
 # SD-card writes: bytes written to /data and /config, extrapolated to 10
 # minutes of steady traffic.
+# Measured: the whole SD card (every writer on the host, mostly the ext4
+# journal) took 205 KiB per 10 min on the Zero 2 W (1.2 MiB/h) and 73 KiB on
+# the Pi 5 (435 KiB/h), with journald in RAM. The first 7 minutes after boot
+# write more (about 20 MiB/h: image storage and the host-file seed).
 writes_per_10min_kib = 1024
 
 # Load phase: concurrent SSE clients on /api/v1/status/stream, and the size of
@@ -51,3 +77,14 @@ soak_growth_mib = 8
 # Phase lengths in seconds (the soak run overrides steady_seconds).
 idle_seconds = 60
 steady_seconds = 120
+
+# Not a budget, measured for NFR-11 on the boards with the quadlet
+# (deploy/ferrospot.container), in seconds after the kernel starts:
+# - Pi 5 (has an RTC, wall-clock stamps): container started 13 s, modem open
+#   16.6 s, BrandMeister logged in 24.6 s.
+# - Zero 2 W (CLOCK_MONOTONIC): network-online.target 30.5 s, container started
+#   33.9 s, YSF linked 35.7 s, modem open 37.4 s. Earlier Zero figures of 18-22 s
+#   came from wall-clock stamps; the Zero has no RTC and its clock steps at the
+#   first NTP sync, so they read too short.
+# - `systemctl --user restart ferrospot` to modem open: 6.7 s (Pi 5), 7.1-8.0 s
+#   (Zero). Image pull (50 MB compressed): 4.6 s (Pi 5), 39 s (Zero).

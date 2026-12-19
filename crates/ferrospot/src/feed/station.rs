@@ -29,7 +29,7 @@ use ferrospot_config::model::Config;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{Snapshot, raw_str_of, sanitize_str, str_of};
+use super::{Snapshot, raw_str_of, sanitize_str, str_of, trimmed_str_of};
 
 /// Most `DMRGateway` networks kept; messages naming more are dropped.
 pub const MAX_NETWORKS: usize = 16;
@@ -384,7 +384,8 @@ impl Snapshot {
         let next = Some(YsfGatewayLink {
             action,
             reason: str_of(body, "reason"),
-            reflector: str_of(body, "reflector"),
+            // YSFGateway pads YSF reflector names to 16 characters (#192).
+            reflector: trimmed_str_of(body, "reflector"),
             protocol: str_of(body, "protocol"),
             since: ts.to_owned(),
         });
@@ -851,6 +852,24 @@ mod tests {
         ));
         assert_eq!(s.ysf_gateway.as_ref().unwrap().action, "failed");
         assert_eq!(s.ysf_link, None);
+    }
+
+    /// #192: YSFGateway sends a YSF reflector's name padded to 16
+    /// characters; the snapshot carries it without the padding.
+    #[test]
+    fn ysf_reflector_names_lose_their_padding() {
+        let mut s = Snapshot::default();
+        apply(
+            &mut s,
+            "ysf-gateway",
+            &json!({"link": {"timestamp": "t1", "action": "linking", "reason": "startup",
+                "reflector": "US-KCWIDE       ", "protocol": "ysf"}}),
+        );
+        assert_eq!(
+            s.ysf_gateway.unwrap().reflector.as_deref(),
+            Some("US-KCWIDE")
+        );
+        assert_eq!(s.ysf_link.as_deref(), Some("US-KCWIDE"));
     }
 
     #[test]
