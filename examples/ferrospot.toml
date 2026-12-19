@@ -56,6 +56,14 @@ enabled = true
 # suffix = "RPT"                # or "ND"
 # inactivity_timeout_min = 10
 
+# Display: an I2C OLED (needs /dev/i2c-1 in the container, docs/host-prep.md
+# step 10). Leave out for none.
+# [display]
+# type = "oled"
+# oled_type = 3                 # 3 = 0.96" SSD1306, 6 = 1.3" SH1106
+# brightness = 0                # 1-255; 0 keeps the controller's own
+# rotate = false                # turned by 180 degrees
+
 # DMR ID database (callsign, name and location of DMR callers, and
 # MMDVM-Host's DMRIds.dat): downloaded from RadioID.net once a day. These are
 # the defaults; see docs/hostfiles.md.

@@ -15,6 +15,7 @@ mod auth;
 mod dmrid;
 mod feed;
 mod host;
+mod info;
 mod supervise;
 
 /// FerroSpot config API and dashboard server.
@@ -213,6 +214,10 @@ async fn main() -> anyhow::Result<()> {
     let updater_services = Arc::clone(&services);
     let state = app::State::with_shutdown(paths, services, shutdown_rx, auth);
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
+    tokio::spawn(info::run(
+        state.broker.subscribe(),
+        info::Sources::new(state.paths.rendered_dir.clone()),
+    ));
     // The DMR ID database (#184): load the copy on disk, then keep it current.
     let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services);
     tokio::spawn(updater.run(state.dmr_ids.subscribe()));

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Check the embedded broker's default ACL on a running container (host
 # networking): anonymous clients can read every service topic but not $SYS/#,
-# and can't publish; the internal service account can publish.
+# and can't publish; the internal service account can publish; the display's
+# account (fsp-display) can publish only its own status and info requests.
 # Usage: scripts/mqtt-acl-test.sh <container-name> <mqtt-port>
 # Env: ENGINE=docker|podman
 set -eu
@@ -24,21 +25,29 @@ run_client() {
 		"$clients" "$@"
 }
 
-# Pass the internal password over stdin instead of container argv so it does
-# not appear in host process lists or container metadata.
-internal_pub() {
-	topic=$1
-	shift
+# pub_as <user> <password> <topic> [mosquitto_pub args...]. The password
+# goes over stdin instead of container argv so it does not appear in host
+# process lists or container metadata.
+pub_as() {
+	user=$1
+	pass=$2
+	topic=$3
+	shift 3
 	# shellcheck disable=SC2016 # variables expand inside the container's sh
-	printf '%s\n' "$secret" | "$engine" run -i --rm --network host --user 1883:1883 \
+	printf '%s\n' "$pass" | "$engine" run -i --rm --network host --user 1883:1883 \
 		--cap-drop=ALL --security-opt=no-new-privileges:true \
 		"$clients" sh -eu -c '
 			IFS= read -r pw
 			port=$1
 			topic=$2
-			shift 2
-			exec mosquitto_pub -V 5 -q 1 -h 127.0.0.1 -p "$port" -t "$topic" -u fsp-internal -P "$pw" "$@"
-		' -- "$port" "$topic" "$@"
+			user=$3
+			shift 3
+			exec mosquitto_pub -V 5 -q 1 -h 127.0.0.1 -p "$port" -t "$topic" -u "$user" -P "$pw" "$@"
+		' -- "$port" "$topic" "$user" "$@"
+}
+
+internal_pub() {
+	pub_as fsp-internal "$secret" "$@"
 }
 
 secret=""
@@ -82,3 +91,19 @@ got=$(run_client mosquitto_sub -V 5 \
 	-h 127.0.0.1 -p "$port" -t '$SYS/#' -C 1 -W 2 2>/dev/null || true)
 [ -z "$got" ] || fail "anonymous read on \$SYS/# was not refused (got: $got)"
 echo "ok: anonymous read on \$SYS/# refused"
+
+# The display's account: its own status and info requests only (decision 28).
+display_secret=$("$engine" exec "$name" cat /data/secrets/mqtt-display.pass)
+for topic in mmdvm-display/json mmdvm-info/command; do
+	out=$(pub_as fsp-display "$display_secret" "$topic" -m probe 2>&1) ||
+		fail "display account could not publish to ${topic}: $out"
+	! echo "$out" | grep -qi 'not authori' ||
+		fail "display account publish to ${topic} was refused: $out"
+	echo "ok: display account can publish to ${topic}"
+done
+for topic in mmdvm-host/command mmdvm-host/display-in dmr-gateway/dynamic mmdvm-host/json; do
+	out=$(pub_as fsp-display "$display_secret" "$topic" -m probe 2>&1 || true)
+	echo "$out" | grep -qi 'not authori' ||
+		fail "display account publish to ${topic} was not refused: $out"
+	echo "ok: display account publish to ${topic} refused"
+done

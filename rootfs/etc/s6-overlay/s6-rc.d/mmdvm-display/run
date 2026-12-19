@@ -1,0 +1,14 @@
+#!/command/with-contenv sh
+# MMDVM-Display (decision 28): shows the idle screen and calls on a display.
+# `[display] type = "none"` renders no MMDVM-Display.ini, so this idles. With
+# an OLED, the container needs /dev/i2c-1 and the host's i2c group
+# (docs/host-prep.md, step 10); FSP_I2C_DEVICE names another bus device.
+ini=${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/MMDVM-Display.ini
+dev=${FSP_I2C_DEVICE:-/dev/i2c-1}
+# Without the device MMDVM-Display exits at once, and s6 would restart it
+# every second. Passing a device in means recreating the container, so idle.
+if [ -f "$ini" ] && grep -qx 'Display=OLED' "$ini" && { [ ! -r "$dev" ] || [ ! -w "$dev" ]; }; then
+	echo "mmdvm-display: cannot use $dev, so the OLED stays dark: pass it to the container and add the host's i2c group (docs/host-prep.md, step 10)" >&2
+	exec sleep infinity
+fi
+exec /usr/local/lib/ferrospot/run-when-configured "$ini" MMDVM-Display
