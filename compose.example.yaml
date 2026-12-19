@@ -1,13 +1,21 @@
-# FerroSpot: GPIO MMDVM hat on a Raspberry Pi 3/4 (Phase 1 profile).
+# FerroSpot: GPIO MMDVM hat on a Raspberry Pi 3/4/5 or Pi Zero 2 W (Phase 1
+# profile). Works unchanged on all of them; tested on the Pi 5 and Zero 2 W
+# (docs/host-prep.md).
 #
 # Rootless: run this with rootless Podman (`podman compose up -d`) as a dedicated
 # unprivileged host user (e.g. `ferrospot`) whose only supplementary group is
 # `dialout`. The image itself runs as the non-root user `ferrospot` (uid 1000).
 # Docker needs the two changes marked "Docker:" below.
 #
+# The recommended install is the Podman quadlet deploy/ferrospot.container,
+# which systemd starts at boot; this file is the alternative (and the way to
+# run it under Docker).
+#
 # Host prep (once, see docs/host-prep.md): free the PL011 UART for the hat
 # (Bluetooth off via the disable-bt overlay, serial console disabled), and
-# create `./config`, `./data`, and `./backup` with mode 0700.
+# create `./config`, `./data`, and `./backup` with mode 0700. Rootless Podman:
+# then `podman unshare chown -R 1000:1000 config data backup`, or the container
+# stops with "/data is missing or not writable by uid 1000".
 
 services:
   ferrospot:
@@ -15,6 +23,11 @@ services:
     # (e.g. ghcr.io/gx1400/ferrospot:<version>@sha256:<digest>) rather than `:main`.
     image: ghcr.io/gx1400/ferrospot:main
     container_name: ferrospot
+    # Rootless Podman has no daemon: this doesn't bring the container back after
+    # a reboot (podman-restart.service only restarts `always` containers, and
+    # podman-compose creates no systemd unit). For a hotspot that must come back
+    # by itself, use the quadlet deploy/ferrospot.container instead (#189,
+    # docs/host-prep.md step 7). Docker's daemon does honour it.
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -54,16 +67,21 @@ services:
       # restarts with a fixed value. Local users and other containers with host
       # networking can still reach it (see SECURITY.md).
       FSP_LISTEN: 127.0.0.1:8080
-      # Allow another address. Only behind a proxy that does its own
-      # authentication and terminates TLS:
+      # Allow another address (e.g. 0.0.0.0:8080 for the LAN). Only behind a
+      # proxy that does its own authentication and terminates TLS, or on a
+      # network you trust:
       # FSP_ALLOW_UNAUTHENTICATED_NETWORK: "1"
       # WARNING: FSP_ALLOWED_HOSTS is ONLY a DNS-rebinding check (Host header
       # validation), NOT authentication or access control. Until built-in
       # authentication (#10) lands, any reverse proxy exposing FerroSpot beyond
       # loopback MUST enforce authentication and terminate TLS. Behind such a
       # proxy, allow its hostname in the Host header (requests with any other
-      # Host are refused, see docs/architecture.md):
+      # Host are refused, see docs/architecture.md). A LAN listen needs it too,
+      # even when browsers use the hotspot's IP address directly: list that
+      # address and/or name (comma-separated, an entry without a port matches
+      # any port), or every request gets 403 "unexpected Host header":
       # FSP_ALLOWED_HOSTS: ferrospot.example.lan
+      # FSP_ALLOWED_HOSTS: 192.168.1.50,hotspot.lan
       # Embedded MQTT broker (see README "MQTT"). Loopback by default; the
       # default ACL lets only the hotspot's own services publish.
       # FSP_MQTT_BIND: 192.168.1.50

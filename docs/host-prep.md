@@ -6,52 +6,157 @@ host.
 
 ## Raspberry Pi 3/4 with a GPIO MMDVM hat (Phase 1)
 
-> Status: draft. To be verified on hardware before it is called supported.
+> Status: steps 1 to 3 are **untested** on a Pi 3/4 (NFR-10). Steps 4 to 7
+> were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5 (sections below), and
+> step 9 on the Zero; step 8 is untested.
 
 1. Give the hat the full PL011 UART (`/dev/ttyAMA0`): add `dtoverlay=disable-bt`
-   to `/boot/firmware/config.txt` and disable the `hciuart` service.
+   to `/boot/firmware/config.txt` and disable the `hciuart` service if there
+   is one (Raspberry Pi OS trixie has none).
 2. Disable the serial login console (remove `console=serial0,...` from
    `/boot/firmware/cmdline.txt`, or use `raspi-config` → Interface → Serial:
    login shell *no*, hardware *yes*).
 3. Reboot, then check `/dev/ttyAMA0` exists and is owned by group `dialout`.
-4. Install rootless Podman and create a dedicated
+4. Install rootless Podman (Podman 5 or later for the quadlet in step 7;
+   Debian 13 and Raspberry Pi OS trixie ship 5.4) and create a dedicated
    unprivileged host user (for example `ferrospot`) whose **only**
    supplementary group is `dialout` (do not add `sudo`, `adm`, `docker`, or
    `wheel`, and leave out `gpio`: firmware flashing (FR-11) is planned as a
-   separate opt-in mode, not for the always-on runtime user):
+   separate opt-in mode, not for the always-on runtime user). An I2C OLED
+   display (#148, planned) will also need the `i2c` group and the device
+   `/dev/i2c-1` passed into the container; until then, leave `i2c` out. Turn on
+   lingering for it, so its systemd user manager, and with it FerroSpot,
+   starts at boot without anyone logging in:
    ```sh
+   sudo apt install podman
    sudo useradd --create-home --groups dialout --shell /bin/bash ferrospot
+   sudo loginctl enable-linger ferrospot
    ```
-5. As that user, prepare the persistent directories with restrictive
-   permissions before starting the container (and protect the config file once
-   created, since it may contain network credentials or API keys):
+   Run the `systemctl --user` commands below in a real login of that user
+   (`ssh ferrospot@<host>`). After `su` or `sudo -iu` they fail, because no
+   user session bus is set up; from an administrator account use
+   `sudo systemctl --machine=ferrospot@.host --user <command>` instead.
+5. As that user, prepare the persistent directories in `~/ferrospot` with
+   restrictive permissions before starting the container (and protect the
+   config file once created, since it may contain network credentials or API
+   keys). With rootless Podman, also hand them to the container's user:
    ```sh
+   mkdir -p ~/ferrospot && cd ~/ferrospot
    mkdir -m 0700 config data backup
    # After creating config/ferrospot.toml:
    chmod 0600 config/ferrospot.toml
+   # Rootless Podman only:
+   podman unshare chown -R 1000:1000 config data backup
    ```
-6. Keep `group_add: [keep-groups]` in `compose.example.yaml`. It passes all of the
-   user's groups into the container, so only run it as the dedicated `ferrospot`
-   account above, never as an interactive user with administrative groups. Only a
-   rootful setup uses the numeric GID of `dialout` instead (`getent group
-   dialout`, usually `20` on Debian and Raspberry Pi OS); rootless, that GID isn't
-   mapped into the container and `/dev/ttyAMA0` can't be opened.
-7. Start the appliance with `compose.example.yaml`.
-8. Optional: to use the commented-out `mem_limit` in `compose.example.yaml`,
-   first add `cgroup_enable=memory` to `/boot/firmware/cmdline.txt` and reboot.
+   Rootless Podman maps the container's user (uid 1000) to a high uid on the
+   host (for example 100999), so directories owned by the host user look
+   root-owned inside the container. Without the `podman unshare chown`, the
+   container stops at start with `/data is missing or not writable by uid
+   1000`. On the host, `ls -l` then shows the high uid as the owner; that is
+   expected. Edit the files through the web UI or API, or with `podman unshare`
+   (for example `podman unshare nano config/ferrospot.toml`). Rootful Docker
+   needs `sudo chown -R 1000:1000 config data backup` instead.
+6. Keep `GroupAdd=keep-groups` (`group_add: [keep-groups]` in
+   `compose.example.yaml`). It passes all of the user's groups into the
+   container, so only run it as the dedicated `ferrospot` account above, never
+   as an interactive user with administrative groups. Only a rootful setup uses
+   the numeric GID of `dialout` instead (`getent group dialout`, usually `20`
+   on Debian and Raspberry Pi OS); rootless, that GID isn't mapped into the
+   container and `/dev/ttyAMA0` can't be opened. Check with `id ferrospot`:
+   anything beyond `dialout` (and later `i2c`) ends up in the container too.
+7. Start the appliance. **Recommended: the Podman quadlet**
+   [`deploy/ferrospot.container`](../deploy/ferrospot.container), a systemd
+   unit that starts FerroSpot at boot and restarts it if it stops. As the
+   `ferrospot` user:
+   ```sh
+   mkdir -p ~/.config/containers/systemd
+   curl -fsSL -o ~/.config/containers/systemd/ferrospot.container \
+     https://raw.githubusercontent.com/gx1400/FerroSpot/main/deploy/ferrospot.container
+   systemctl --user daemon-reload
+   systemctl --user start ferrospot
+   systemctl --user status ferrospot
+   podman logs ferrospot                 # the container's log
+   ```
+   The unit is generated from the file, so it needs no `systemctl enable`: its
+   `[Install]` section starts it at every boot. Put your own settings (for
+   example the LAN listen lines from the file's comments) in a drop-in,
+   `~/.config/containers/systemd/ferrospot.container.d/local.conf`, with a
+   `[Container]` section, so a newer `ferrospot.container` can replace the old
+   one unchanged; a later `Environment=` for the same variable wins. Run
+   `systemctl --user daemon-reload` and `systemctl --user restart ferrospot`
+   after every change. Podman waits for the host's `network-online.target`
+   before it starts the container.
+
+   **Alternative: compose** (`podman compose up -d` with
+   `compose.example.yaml`, or Docker). Under rootless Podman,
+   `restart: unless-stopped` does **not** bring the container back after a
+   reboot: Podman has no daemon, its `podman-restart.service` only restarts
+   containers with `restart: always`, and podman-compose creates no systemd
+   unit. Use the quadlet unless something else starts compose at boot. Don't
+   run both: they use the same container name.
+8. Optional: to use the commented-out memory limit (`PodmanArgs=--memory=256m`
+   in the quadlet, `mem_limit` in `compose.example.yaml`), first add
+   `cgroup_enable=memory` to `/boot/firmware/cmdline.txt` and reboot.
    Raspberry Pi OS turns the memory cgroup off by default, and Podman then
    refuses to start a container that has a memory limit.
+9. On Wi-Fi, turn power save off. With it on, the Wi-Fi chip sleeps between
+   beacons, which adds latency spikes to the web UI and API (#196).
+   NetworkManager (Raspberry Pi OS) leaves it to the driver, which turns it
+   on. As an administrator:
+   ```sh
+   printf '[connection]\nwifi.powersave = 2\n' |
+     sudo tee /etc/NetworkManager/conf.d/90-wifi-powersave-off.conf
+   sudo iw dev wlan0 set power_save off   # now; the file covers later connections
+   iw dev wlan0 get power_save            # Power save: off
+   ```
+   `2` means off. The file takes effect the next time the connection comes
+   up (at the latest after the next boot); `iw` (package `iw`) changes the
+   running link without dropping it. In one test on the Pi Zero 2 W test
+   bed, this cut the slowest of 60 status requests from 1042 ms to 125 ms
+   (median 11 ms both times).
+
+## Raspberry Pi Zero 2 W with a GPIO MMDVM hat
+
+> Status: **tested** on 2026-12-19 (#7): Pi Zero 2 W, Raspberry Pi OS trixie
+> (Debian 13, kernel 6.18), Podman 5.4.2, MMDVM_HS_Hat v1.6.1 (simplex) on
+> `/dev/ttyAMA0` at 115200 baud, YSF, quadlet from step 7. This is the floor
+> board (NFR-1).
+
+1. Same as the Pi 3/4: the Zero 2 W's Bluetooth also sits on the PL011 UART.
+   In `/boot/firmware/config.txt`:
+   ```text
+   dtoverlay=disable-bt
+   dtparam=uart0=on
+   ```
+   The test bed also has `dtparam=i2c_arm=on` for an OLED display (#148,
+   planned; `i2cdetect -y 1` finds an SSD1306 at `0x3c`). The radio doesn't
+   need it.
+2. No serial console on that UART: `/boot/firmware/cmdline.txt` must not have
+   `console=serial0,...` (on the test bed it has only `console=tty1`).
+3. Reboot, then check `ls -l /dev/serial0` points to `ttyAMA0` and that
+   `/dev/ttyAMA0` belongs to group `dialout`.
+4. Then follow steps 4 to 9 of the Pi 3/4 section above.
+
+Measured on the test bed: 415 MiB of RAM usable, the image pull takes about
+40 s, the FerroSpot stack uses about 21 MiB PSS and 2.6 % of one core, and the
+modem is open about 37 s after the kernel starts (see
+[`resource-budgets.toml`](resource-budgets.toml)).
 
 ## Raspberry Pi 5 with a GPIO MMDVM hat
 
-> Status: **untested** (NFR-10). Written from the facts of the v0.1 test rig
-> in #7, a Raspberry Pi 5 with an MMDVM_HS_Dual_Hat (duplex) on
-> `/dev/ttyAMA0` at 115200 baud; not yet tried on hardware.
+> Status: **tested** on 2026-12-19 (#7): Pi 5 4 GB, Raspberry Pi OS trixie
+> (Debian 13, kernel 6.18), Podman 5.4.2, MMDVM_HS_Dual_Hat v1.6.1 (duplex) on
+> `/dev/ttyAMA0` at 115200 baud, DMR on BrandMeister, quadlet from step 7.
 
 1. Turn on UART0 for the hat (`/dev/ttyAMA0`): add `dtparam=uart0=on` to
    `/boot/firmware/config.txt`. Unlike the Pi 3/4, Bluetooth doesn't use this
    UART, so `disable-bt` and the `hciuart` step are not needed.
-2. Then follow steps 2 to 8 of the Pi 3/4 section above.
+2. The serial console is optional here: on the Pi 5, `/dev/serial0` points to
+   the separate debug UART (`ttyAMA10`, the three-pin connector), not to the
+   hat's `ttyAMA0`, so `console=serial0,...` in `cmdline.txt` doesn't get in
+   the way.
+3. Reboot, then check `/dev/ttyAMA0` exists and belongs to group `dialout`.
+4. Then follow steps 4 to 9 of the Pi 3/4 section above.
 
 ## Later phases
 

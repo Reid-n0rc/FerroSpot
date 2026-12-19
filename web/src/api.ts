@@ -31,6 +31,15 @@ export interface ConfigStatus {
   errors?: ConfigDiagnostic[]
   /** Mistakes left out of `errors` (the server sends at most 20). */
   more?: number
+  /** Allowed but probably unintended settings of a valid config, e.g.
+   * station identification turned off (#191). */
+  warnings?: ConfigWarning[]
+}
+
+/** A setting that is valid but needs the operator's attention. */
+export interface ConfigWarning {
+  path: string
+  message: string
 }
 
 /** What a managed service is doing, as `RunState` in `supervise.rs`

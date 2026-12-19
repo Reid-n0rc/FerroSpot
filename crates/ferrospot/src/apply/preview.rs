@@ -53,13 +53,18 @@ impl From<ApplyError> for PreviewError {
 
 /// Preview applying `text`. Touches nothing on disk and restarts nothing.
 /// Secret placeholders keep the stored values, as they would in the apply
-/// (decision 34).
+/// (decision 35).
 pub fn preview(text: &str, paths: &Paths) -> Result<Preview, PreviewError> {
     let stored = super::read_existing(&paths.config)?;
     let text = &*super::keep_stored_secrets(text, stored.as_deref())
         .map_err(|e| PreviewError::Invalid(e.diagnostics(text)))?;
     let candidate = ferrospot_config::load_toml(text)
         .map_err(|e| PreviewError::Invalid(e.diagnostics(text)))?;
+    if let Some(e) = super::check_ysf_startup(&candidate, paths).error {
+        return Err(PreviewError::Invalid(
+            ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text),
+        ));
+    }
     let (current, old) = current_config(paths)?;
     let desired = super::plan(text, paths)?;
     let planned = super::snapshot_rendered(desired, paths)?;

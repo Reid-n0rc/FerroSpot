@@ -6,7 +6,7 @@
 //! Exposes nothing `GET /api/v1/config` doesn't already: current non-secret
 //! values may appear in `old`, secret ones never do (only `secret: true`).
 //! Secret placeholders (`"********"`, `[hidden]`) keep the stored values, as
-//! in the apply (decision 34).
+//! in the apply (decision 35).
 //! Logs nothing from the request body.
 
 use std::sync::Arc;
@@ -215,6 +215,25 @@ mod tests {
         assert!(v.get("changes").is_none());
     }
 
+    /// #192: a startup that matches no reflector in the host file is a
+    /// mistake in the candidate, with the name to use.
+    #[tokio::test]
+    async fn an_unknown_ysf_startup_gets_a_suggestion() {
+        let s = Setup::applied("api-ysf-startup");
+        crate::apply::coverage_tests::write_hosts(&s.t, crate::apply::coverage_tests::HOSTS);
+        let text = FULL.replace("\"FCS00120\"", "\"KCWide\"");
+        let (status, body) = call(s.app(), preview_req(text)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        let v = json(&body);
+        assert_eq!(v["errors"][0]["path"], "ysf.startup");
+        assert!(v["errors"][0]["line"].is_number());
+        let message = v["errors"][0]["message"].as_str().unwrap();
+        assert!(message.ends_with("Did you mean US-KCWide?"), "{message}");
+        let text = FULL.replace("\"FCS00120\"", "\"US-KCWide\"");
+        let (status, _) = call(s.app(), preview_req(text)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
     /// #134: a passphrase inside a network's `options` is masked in the
     /// preview and in the excerpt of a mistake on that line, and a change
     /// to it alone still shows (and restarts DMRGateway).
@@ -261,7 +280,7 @@ mod tests {
 
     /// #134: the passphrase is masked only where it is shown. The rendered
     /// DMRGateway INI gets the real value; `GET /api/v1/config` masks it
-    /// too (decision 34), and saving that back keeps it.
+    /// too (decision 35), and saving that back keeps it.
     #[tokio::test]
     async fn options_passphrase_is_kept_where_it_is_used() {
         let t = TempLayout::new("api-options-kept");

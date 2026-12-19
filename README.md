@@ -141,7 +141,21 @@ which come from fixed-size buffers in the G4KLX programs:
 | `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
 | `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
 | `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
-| `ysf.startup` | 1 to 64 characters; when YSF is on, one that starts with `FCS` (any case) is an FCS room and must be `FCS` in upper case followed by 5 digits, e.g. `FCS00290` (any other form never links, and one shorter than 6 can abort YSFGateway on a resolver that answers every name) |
+| `station.cw_id.interval_min` | 1 to 60 minutes (10 by default) |
+| `station.cw_id.callsign` | 1 to 16 upper-case letters, digits and `/` (default: `station.callsign`) |
+| `dmr.beacons.duration_s`, `dmr.beacons.interval_s` | duration 1 to 60 s (3 by default); for `mode = "timed"`, interval 10 to 3600 s (60 by default) and longer than the duration |
+| `ysf.startup` | 1 to 64 characters; when YSF is on, one that starts with `FCS` (any case) is an FCS room and must be `FCS` in upper case followed by 5 digits, e.g. `FCS00290` (any other form never links, and one shorter than 6 can abort YSFGateway on a resolver that answers every name). Any other startup is a YSF reflector and must be named as YSFGateway names it, `<country>-<name>` from `YSFHosts.json` (e.g. `US-KCWide`, any case; not `KCWide` alone, and not the 5-digit ID): applying or validating a config refuses a name that isn't in the host file and suggests the right one ("Did you mean US-KCWide?"). Without the host file it is only a warning, and a config already on disk keeps working with a warning on the dashboard |
+
+**Station identification.** `[station.cw_id]` makes the modem send the
+callsign in Morse code while the hotspot is idle (`enabled`, `interval_min`,
+`callsign`); most licences require a transmitting station to identify, usually
+at least every 10 minutes. The example config turns it on. A config written
+before this setting existed keeps CW ID off, as before, and the dashboard's
+Configuration row says "Needs attention: Station identification is off"
+until you set `enabled = true` (decision 34). `[dmr.beacons]` adds DMR
+roaming beacons: `mode = "off"` (default), `"network"` (when the DMR network
+asks for one) or `"timed"` (every `interval_s` seconds), each lasting
+`duration_s` seconds; they are only sent with DMR on.
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
@@ -272,7 +286,8 @@ topic read P/+/json
 | `Dockerfile` | Multi-arch image (amd64, arm64, armv7), cross-compiled |
 | `rootfs/` | s6-overlay service definitions and runtime config |
 | `examples/` | Example config |
-| `compose.example.yaml` | Rootless run example for a GPIO hat |
+| `deploy/ferrospot.container` | Podman quadlet (systemd unit) for a GPIO hat: the recommended install |
+| `compose.example.yaml` | Compose alternative for a GPIO hat (rootless Podman or Docker) |
 | `scripts/` | Smoke test, resource and size checks, diff coverage, screenshots, image helpers |
 | `docs/` | Requirements, architecture, decisions and the other docs above |
 
@@ -285,8 +300,9 @@ podman build -t ferrospot:dev .      # or: docker buildx build ...
 scripts/smoke-test.sh ferrospot:dev
 ```
 
-Hardware setup: [`docs/host-prep.md`](docs/host-prep.md), then
-`compose.example.yaml`.
+Hardware setup: [`docs/host-prep.md`](docs/host-prep.md), then the Podman
+quadlet [`deploy/ferrospot.container`](deploy/ferrospot.container) (starts at
+boot), or `compose.example.yaml`.
 
 ## Development
 

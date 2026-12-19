@@ -1,4 +1,4 @@
-//! No API response carries a stored secret (decision 34), and secrets
+//! No API response carries a stored secret (decision 35), and secrets
 //! survive a read-edit-write round trip through the API.
 //!
 //! A config with every kind of secret (DMR network passwords, an external

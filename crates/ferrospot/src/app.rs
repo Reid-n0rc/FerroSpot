@@ -298,17 +298,29 @@ async fn config_schema() -> Json<serde_json::Value> {
 /// Validate a TOML config document without applying it. Each error has the
 /// line, column and a masked excerpt of the line (the caller sent the text),
 /// plus how to fix it.
-async fn config_validate(body: Bytes) -> Response {
+async fn config_validate(AxState(state): AxState<Arc<State>>, body: Bytes) -> Response {
     if std::str::from_utf8(&body).is_err() {
         return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
     }
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
-        ferrospot_config::load_toml(text).map_err(|e| e.diagnostics(text))
+        let config = ferrospot_config::load_toml(text).map_err(|e| e.diagnostics(text))?;
+        // A startup that matches no reflector is an error here, as for an
+        // apply (#192).
+        let mut startup = apply::check_ysf_startup(&config, &state.paths);
+        if let Some(e) = startup.error.take() {
+            return Err(ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text));
+        }
+        Ok(apply::warnings(&config, startup))
     })
     .await;
     match result {
-        Ok(Ok(_)) => Json(json!({ "valid": true, "errors": [] })).into_response(),
+        Ok(Ok(warnings)) => Json(json!({
+            "valid": true,
+            "errors": [],
+            "warnings": warnings,
+        }))
+        .into_response(),
         Ok(Err(d)) => (
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(json!({ "valid": false, "errors": d.errors, "more": d.more })),
@@ -325,7 +337,7 @@ async fn config_validate(body: Bytes) -> Response {
     }
 }
 
-/// The current config (TOML) without its secrets (decision 34): every
+/// The current config (TOML) without its secrets (decision 35): every
 /// `writeOnly` setting reads `"********"` and every passphrase in an
 /// `options` string `[hidden]`; sent back unchanged, they keep the stored
 /// values. The file is parsed and written out again, so comments and layout
@@ -511,20 +523,33 @@ async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::
     let result = match tokio::fs::read_to_string(&state.config_path).await {
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
+            let paths = state.paths.clone();
             let checked = tokio::task::spawn_blocking(move || {
-                ferrospot_config::load_toml(&text).map_err(|e| {
-                    let d = e.diagnostics(&text);
-                    let errors: Vec<_> = d
-                        .errors
-                        .into_iter()
-                        .map(ferrospot_config::Diagnostic::without_excerpt)
-                        .collect();
-                    (e.to_string(), errors, d.more)
-                })
+                // The file on disk keeps loading with a startup that matches
+                // no reflector (NFR-12), so that is a warning here (#192).
+                let warnings = |config: ferrospot_config::Config| {
+                    let startup = apply::check_ysf_startup(&config, &paths);
+                    apply::warnings(&config, startup)
+                };
+                ferrospot_config::load_toml(&text)
+                    .map(warnings)
+                    .map_err(|e| {
+                        let d = e.diagnostics(&text);
+                        let errors: Vec<_> = d
+                            .errors
+                            .into_iter()
+                            .map(ferrospot_config::Diagnostic::without_excerpt)
+                            .collect();
+                        (e.to_string(), errors, d.more)
+                    })
             })
             .await;
             match checked {
-                Ok(Ok(_)) => json!({ "present": true, "valid": true }),
+                Ok(Ok(warnings)) => json!({
+                    "present": true,
+                    "valid": true,
+                    "warnings": warnings,
+                }),
                 Ok(Err((error, errors, more))) => json!({
                     "present": true,
                     "valid": false,
@@ -658,7 +683,7 @@ mod tests {
         );
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let text = std::str::from_utf8(&bytes).unwrap();
-        // The settings, written out again (decision 34): same config, no comments.
+        // The settings, written out again (decision 35): same config, no comments.
         assert_eq!(
             ferrospot_config::load_toml(text).unwrap(),
             ferrospot_config::load_toml(EXAMPLE).unwrap()
