@@ -43,7 +43,7 @@ export function createStore<T>(initial: T, onFirst?: () => () => void): Store<T>
  * `isEqual(previous, next)` is false; while it holds, the previous selection
  * is returned unchanged, so memoised children keep their props. */
 export function useStore<T, S>(
-  store: Store<T>,
+  store: Pick<Store<T>, 'get' | 'subscribe'>,
   select: (state: T) => S,
   isEqual: (a: S, b: S) => boolean = Object.is,
 ): S {

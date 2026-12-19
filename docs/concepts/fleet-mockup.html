@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FerroSpot fleet concept</title>
+<style>
+:root{--bg:#0f1216;--panel:#171b21;--panel2:#1d222a;--line:#2a313b;--fg:#e6e9ee;--mut:#8b94a3;--ok:#3ecf8e;--warn:#f5b041;--bad:#ef5b5b;--tx:#ef5b5b;--rx:#3ecf8e;--acc:#6aa7ff;--dmr:#7c8cff;--ysf:#2dd4bf;--ds:#f59e0b;--m17:#e879f9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.bar{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:#12161b;position:sticky;top:0;z-index:2}
+.bar .logo{font-weight:700;letter-spacing:.3px}.bar .logo b{color:var(--acc)}
+.crumb{display:flex;align-items:center;gap:6px;color:var(--mut)}.crumb a{color:var(--mut);text-decoration:none;cursor:pointer}.crumb a:hover{color:var(--fg)}
+.switch{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer;color:var(--fg)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.sp{flex:1}.pill{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--mut)}
+.demo{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mut)}.demo button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;cursor:pointer}.demo button.on{border-color:var(--acc);color:var(--acc)}
+.wrap{display:grid;grid-template-columns:200px 1fr;min-height:calc(100vh - 50px)}
+nav{border-right:1px solid var(--line);padding:12px 8px;background:#13171c}
+nav h6{margin:14px 8px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+nav a{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:7px;color:var(--fg);text-decoration:none;cursor:pointer}
+nav a.on{background:var(--panel2);box-shadow:inset 3px 0 0 var(--ribbon,var(--acc))}nav a:hover{background:var(--panel)}
+nav .rad{font-size:13px}nav .rad small{color:var(--mut);margin-left:auto}
+main{padding:16px 18px}
+.ribbon{height:3px;background:var(--ribbon,transparent);margin:-16px -18px 14px}
+h2{margin:0 0 4px;font-size:18px}.sub{color:var(--mut);margin-bottom:14px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative}
+.tile{cursor:pointer;transition:border-color .15s}.tile:hover{border-color:var(--acc)}
+.tile .top{display:flex;align-items:center;gap:8px}.tile .name{font-weight:600}.tile .host{color:var(--mut);font-size:12px}
+.tile .accent{position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px}
+.trx{margin-left:auto;font-size:11px;font-weight:700;padding:2px 7px;border-radius:5px}
+.trx.tx{background:rgba(239,91,91,.15);color:var(--tx)}.trx.rx{background:rgba(62,207,142,.15);color:var(--rx)}.trx.idle{background:var(--panel2);color:var(--mut)}.trx.off{background:rgba(245,176,65,.12);color:var(--warn)}
+.freq{font-variant-numeric:tabular-nums;font-size:13px;color:var(--mut);margin:6px 0}
+.caller{display:flex;align-items:baseline;gap:8px;margin:6px 0;min-height:26px}.caller b{font-size:18px}.caller span{color:var(--mut);font-size:12px}
+.chips{display:flex;gap:5px;flex-wrap:wrap}.chip{font-size:11px;padding:1px 7px;border-radius:5px;border:1px solid var(--line);color:var(--mut)}
+.chip.on{color:#0f1216;border-color:transparent}
+.hb{display:flex;gap:2px;margin-top:9px;height:16px;align-items:flex-end}.hb i{flex:1;background:var(--panel2);border-radius:1px}
+.foot{display:flex;gap:10px;margin-top:8px;font-size:12px;color:var(--mut)}.foot .bad{color:var(--bad)}.foot .warn{color:var(--warn)}
+.stale{opacity:.6;background:repeating-linear-gradient(135deg,var(--panel),var(--panel) 10px,#191d23 10px,#191d23 20px)}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}.stat b{font-size:20px;display:block}.stat span{color:var(--mut);font-size:12px}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500;font-size:12px}
+.band{position:relative;height:120px}.band .axis{position:absolute;left:0;right:0;bottom:18px;border-top:1px solid var(--line)}
+.band .mark{position:absolute;bottom:18px;width:2px}.band .lbl{position:absolute;font-size:11px;color:var(--mut);transform:translateX(-50%)}
+.hero{border:1px solid var(--ok);background:linear-gradient(90deg,rgba(62,207,142,.08),transparent)}
+.note{font-size:12px;color:var(--mut);border-left:3px solid var(--acc);padding:6px 10px;margin-top:14px;background:var(--panel)}
+.menu{position:absolute;top:44px;left:300px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;width:300px;display:none;z-index:5;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.menu a{display:flex;gap:8px;align-items:center;padding:7px 9px;border-radius:6px;cursor:pointer;color:var(--fg)}.menu a:hover{background:var(--panel2)}.menu small{color:var(--mut);margin-left:auto}
+@media (max-width:760px){.wrap{grid-template-columns:1fr}nav{display:none}.row{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="logo">Ferro<b>Spot</b></span>
+  <span class="crumb" id="crumb"></span>
+  <span class="sp"></span>
+  <span class="demo">Concept demo: <button data-n="1">1 radio</button><button data-n="3" class="on">3 radios</button></span>
+  <span class="pill">Ctrl K</span>
+</div>
+<div class="menu" id="menu"></div>
+<div class="wrap">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</div>
+<script>
+const radios=[
+ {id:'pi5',name:'Shack duplex',host:'dmr.op.rowkar.net',hw:'Pi 5 · MMDVM_HS_Dual_Hat',color:'#6aa7ff',freq:'TX 433.650 · RX 438.650 MHz',modes:['DMR','YSF'],state:'tx',caller:'KD0ABC',sub:'TG 3127 · BrandMeister · 0:14',links:'BM ✓ · YSF US-Link ✓',alert:null,role:'Node (full stack)'},
+ {id:'zero',name:'Go-kit',host:'10.10.100.132',hw:'Pi Zero 2 W · MMDVM_HS_Hat · OLED',color:'#2dd4bf',freq:'Simplex 438.750 MHz',modes:['D-Star','DMR'],state:'idle',caller:'',sub:'Last heard NZ0P · 6 min ago',links:'XLX458 A ✓ · BM ✓',alert:'warn',role:'Node (full stack)'},
+ {id:'rpt',name:'Club repeater',host:'repeater.club.example',hw:'VM hub · remote modem bridge',color:'#e879f9',freq:'TX 145.290 · RX 144.690 MHz',modes:['DMR'],state:'off',caller:'',sub:'Node unreachable since 12:03 · showing last known',links:'—',alert:'bad',role:'Modem bridge (experimental)'}
+];
+const mc={DMR:'var(--dmr)',YSF:'var(--ysf)','D-Star':'var(--ds)',M17:'var(--m17)'};
+let n=3,view='fleet',cur='pi5',page='Dashboard';
+const $=s=>document.querySelector(s);
+const hb=()=>Array.from({length:30},()=>`<i style="height:${4+Math.random()*12|0}px;${Math.random()>.6?'background:var(--acc)':''}"></i>`).join('');
+const trx=s=>({tx:'<span class="trx tx">TX</span>',rx:'<span class="trx rx">RX</span>',idle:'<span class="trx idle">IDLE</span>',off:'<span class="trx off">OFFLINE</span>'})[s];
+function list(){return radios.slice(0,n)}
+function render(){
+  const rs=list(); if(rs.length===1){view='radio';cur=rs[0].id}
+  const r=radios.find(x=>x.id===cur);
+  document.body.style.setProperty('--ribbon',view==='radio'?r.color:'transparent');
+  // crumb
+  $('#crumb').innerHTML = rs.length===1 ? `<span class="dot" style="background:${r.color}"></span> ${r.name}` :
+    (view==='fleet' ? `<span>Fleet</span>` : `<a onclick="go('fleet')">Fleet</a> › <span class="switch" onclick="menu()"><span class="dot" style="background:${r.color}"></span>${r.name} ▾</span>`);
+  // nav
+  let h='';
+  if(rs.length>1){h+=`<h6>Fleet</h6>`+['Overview','Activity (all)','Map','Band plan','Alerts','Hub settings'].map(p=>`<a class="${view==='fleet'&&page===p?'on':''}" onclick="fp('${p}')">${p}</a>`).join('');
+    h+=`<h6>Radios</h6>`+rs.map(x=>`<a class="rad ${view==='radio'&&cur===x.id?'on':''}" style="--ribbon:${x.color}" onclick="open_('${x.id}')"><span class="dot" style="background:${x.state==='off'?'var(--warn)':x.color}"></span>${x.name}<small>${x.state==='tx'?'TX':x.state==='off'?'!':''}</small></a>`).join('');}
+  if(view==='radio'){h+=`<h6>${rs.length>1?r.name:'Radio'}</h6>`+['Dashboard','Activity','Networks','Settings','System'].map(p=>`<a class="${page===p?'on':''}" onclick="rp('${p}')">${p}</a>`).join('');}
+  $('#nav').innerHTML=h;
+  $('#main').innerHTML = view==='fleet'?fleet(rs):radio(r,rs.length);
+}
+function fleet(rs){
+ if(page!=='Overview') return `<h2>${page}</h2><div class="sub">Fleet-wide view (concept placeholder).</div><div class="card">${page==='Band plan'?band(rs):page==='Activity (all)'?act(true):'Same component as the radio page, with a Radio column and filter.'}</div>`;
+ return `<h2>Fleet overview</h2><div class="sub">${rs.length} radios · 1 on air · 1 needs attention · hub on Unraid (Docker)</div>
+ <div class="row"><div class="stat"><b>${rs.length}</b><span>radios</span></div><div class="stat"><b style="color:var(--tx)">1</b><span>on air now</span></div><div class="stat"><b>142</b><span>calls in the last hour</span></div><div class="stat"><b style="color:var(--bad)">1</b><span>alert: node unreachable</span></div></div>
+ <div class="grid">${rs.map(tile).join('')}</div>
+ <div class="two"><div class="card"><b>Activity, all radios</b>${act(true)}</div><div class="card"><b>Band plan</b>${band(rs)}</div></div>
+ <div class="note">Click a tile to open that radio's own interface: the same pages you get on a single SBC, scoped to that radio. With only one radio, this screen never appears.</div>`;
+}
+function tile(r){return `<div class="card tile ${r.state==='off'?'stale':''}" onclick="open_('${r.id}')"><span class="accent" style="background:${r.color}"></span>
+ <div class="top"><span class="name">${r.name}</span>${trx(r.state)}</div><div class="host">${r.host} · ${r.hw}</div>
+ <div class="freq">${r.freq}</div>
+ <div class="caller">${r.caller?`<b>${r.caller}</b><span>${r.sub}</span>`:`<span>${r.sub}</span>`}</div>
+ <div class="chips">${['DMR','YSF','D-Star','M17'].map(m=>`<span class="chip ${r.modes.includes(m)?'on':''}" style="${r.modes.includes(m)?'background:'+mc[m]:''}">${m}</span>`).join('')}</div>
+ <div class="hb">${hb()}</div>
+ <div class="foot"><span>${r.links}</span><span class="sp"></span>${r.alert==='bad'?'<span class="bad">● link down</span>':r.alert==='warn'?'<span class="warn">● CPU 71 °C</span>':'<span style="color:var(--ok)">● healthy</span>'}</div></div>`}
+function act(all){const rows=[['14:21:07','KD0ABC','TG 3127','pi5','Net','0:14 ▸'],['14:20:31','NZ0P','XLX458 A','zero','RF','4.2 s'],['14:18:02','W0XYZ','TG 31','pi5','Net','22 s'],['12:02:55','KC0DEF','TG 9','rpt','RF','8 s']];
+ return `<table><tr><th>Time</th><th>Callsign</th><th>Target</th>${all?'<th>Radio</th>':''}<th>Via</th><th>Length</th></tr>${rows.filter(r=>all||r[3]===cur).map(r=>{const x=radios.find(y=>y.id===r[3]);return `<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td>${r[2]}</td>${all?`<td><span class="dot" style="background:${x.color}"></span> ${x.name}</td>`:''}<td>${r[4]}</td><td>${r[5]}</td></tr>`}).join('')}</table>`}
+function band(rs){const lo=430,hi=440;const marks=[['pi5',433.65,'TX'],['pi5',438.65,'RX'],['zero',438.75,'TX/RX']].filter(m=>rs.some(r=>r.id===m[0]));
+ return `<div class="band"><div class="axis"></div>${marks.map(m=>{const x=radios.find(r=>r.id===m[0]);const p=(m[1]-lo)/(hi-lo)*100;return `<div class="mark" style="left:${p}%;height:${m[2]==='TX'?70:50}px;background:${x.color}"></div><div class="lbl" style="left:${p}%;bottom:${m[2]==='TX'?92:72}px">${x.name} ${m[2]}</div>`}).join('')}<div class="lbl" style="left:2%;bottom:0">430</div><div class="lbl" style="left:98%;bottom:0">440 MHz</div></div>
+ <div style="font-size:12px;color:var(--warn)">${rs.length>1?'⚠ Go-kit 438.750 is 100 kHz from Shack duplex RX 438.650: check desense if co-located.':''}</div><div style="font-size:12px;color:var(--mut)">2 m: Club repeater 145.290/144.690</div>`}
+function radio(r,count){
+ const head=`<div class="ribbon"></div><h2><span class="dot" style="background:${r.color}"></span> ${r.name} <span style="font-weight:400;color:var(--mut);font-size:13px">${r.host} · ${r.role}</span></h2>`;
+ if(page!=='Dashboard') return head+`<div class="sub">${page} for this radio only. ${page==='Settings'?'Saved on the radio itself; the hub only relays the change.':''}</div><div class="card">${page==='Activity'?act(false):page==='Settings'?'<b>Editing: '+r.name+'</b> — Station · Radio · Modes · Networks · MQTT · Display<br><br><span style="color:var(--mut)">Changes apply to this radio. "Copy to other radios…" offers the same change to others (passwords never copied).</span>':'Same page as on a standalone SBC.'}</div>`;
+ return head+`<div class="sub">${r.freq} · ${r.hw}</div>
+ ${r.state==='off'?`<div class="card" style="border-color:var(--bad);margin-bottom:12px"><b style="color:var(--bad)">Node unreachable</b> since 12:03. Values below are the last known. The radio keeps working on its own; only the view is stale.</div>`:''}
+ <div class="grid">
+  <div class="card ${r.caller?'hero':''}"><b>${r.caller?'On air now':'Idle'}</b><div class="caller">${r.caller?`<b>${r.caller}</b><span>${r.sub}</span>`:`<span>${r.sub}</span>`}</div><div class="hb">${hb()}</div></div>
+  <div class="card"><b>Networks</b><div class="sub" style="margin:6px 0 0">${r.links}</div></div>
+  <div class="card"><b>Modes</b><div class="chips" style="margin-top:8px">${['DMR','YSF','D-Star','M17'].map(m=>`<span class="chip ${r.modes.includes(m)?'on':''}" style="${r.modes.includes(m)?'background:'+mc[m]:''}">${m}</span>`).join('')}</div></div>
+  <div class="card"><b>Services</b><div class="sub" style="margin:6px 0 0">${r.state==='off'?'unknown (stale)':'5/5 running'}</div></div>
+ </div><div class="card" style="margin-top:12px"><b>Activity</b>${act(false)}</div>
+ <div class="note">${count===1?'One radio: this is the whole UI, exactly as today. No fleet screens, no switcher.':'Inside a radio, everything is scoped to it: the coloured ribbon and the breadcrumb switcher always show which radio you are looking at or editing.'}</div>`;
+}
+function go(v){view=v;page='Overview';render()}
+function fp(p){view='fleet';page=p;render()}
+function rp(p){page=p;render()}
+function open_(id){view='radio';cur=id;page='Dashboard';$('#menu').style.display='none';render()}
+function menu(){const m=$('#menu');m.innerHTML=list().map(x=>`<a onclick="open_('${x.id}')"><span class="dot" style="background:${x.color}"></span>${x.name}<small>${x.state==='tx'?'TX':x.state==='off'?'offline':'idle'}</small></a>`).join('');m.style.display=m.style.display==='block'?'none':'block'}
+document.querySelectorAll('.demo button').forEach(b=>b.onclick=()=>{n=+b.dataset.n;document.querySelectorAll('.demo button').forEach(x=>x.classList.toggle('on',x===b));view=n>1?'fleet':'radio';page=n>1?'Overview':'Dashboard';cur='pi5';render()});
+page='Overview';render();
+</script>
+</body>
+</html>

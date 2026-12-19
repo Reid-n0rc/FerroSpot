@@ -90,6 +90,7 @@ fn mqtt_section(ini: &mut Ini, host_key: &str, service: &str, config: &Config, r
             username,
             password,
             topic_prefix,
+            ..
         } => {
             ini.set(host_key, host).set("Port", port);
             match (username, password) {
@@ -477,6 +478,10 @@ mod tests {
             username: Some("hotspot".into()),
             password: Some("s3cret".into()),
             topic_prefix: Some("ferrospot/N0CALL".into()),
+            // Only FerroSpot's own client uses these: the INI keeps `port`.
+            tls: true,
+            tls_port: Some(8884),
+            ca_file: Some("/config/broker-ca.pem".into()),
         };
         assert!(!embedded_broker_enabled(&config));
         let ini = mmdvm_host_ini(&config, &rt()).unwrap();
@@ -499,6 +504,9 @@ mod tests {
             username: None,
             password: None,
             topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         let ini = mmdvm_host_ini(&config, &rt()).unwrap();
         assert!(
@@ -654,6 +662,9 @@ mod tests {
             username: None,
             password: None,
             topic_prefix: Some("fsp".into()),
+            tls: false,
+            tls_port: None,
+            ca_file: None,
         };
         let dmr = dmr_gateway_ini(&config, &rt()).unwrap();
         assert!(dmr.contains(

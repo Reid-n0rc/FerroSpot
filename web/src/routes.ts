@@ -49,7 +49,7 @@ export const SETTINGS_PAGES: readonly { page: string; title: string; summary: st
   { page: 'advanced', title: 'Advanced', summary: 'The raw configuration as TOML.' },
 ]
 
-// Placeholders are filled in by later issues: activity #39, networks (new),
+// Placeholders are filled in by later issues: networks (new),
 // system #126/#28, settings #40/#125/#43, simple #36, setup #127.
 export const ROUTES: readonly Route[] = [
   {

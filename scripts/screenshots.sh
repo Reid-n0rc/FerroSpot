@@ -60,64 +60,72 @@ cleanup() {
 trap cleanup EXIT
 
 # Page name and path. Add a line per new page.
-PAGES="dashboard /"
+PAGES="dashboard /
+activity /activity"
 
 cp "$root/examples/simulator.toml" "$cfg/ferrospot.toml"
 chmod 755 "$cfg"
 chmod 644 "$cfg/ferrospot.toml"
 
-"$engine" run -d --name "$name" --network host \
+# FerroSpot gets a network namespace of its own and publishes nothing on the
+# host; Playwright joins that namespace (--network container:), so the API is
+# on 127.0.0.1 for it alike on Linux Docker, rootless Podman and Docker Desktop
+# for Mac, where host networking is the VM's, not the Mac's. The ports are
+# inside that namespace, so they cannot clash with anything on the host.
+"$engine" run -d --name "$name" \
 	-e FSP_LISTEN="127.0.0.1:${port}" -e FSP_MQTT_PORT="${mqtt_port}" \
 	-e FSP_SIMULATOR=1 -e FSP_SIM_SPEED=4 -e FSP_SIM_SEED="${FSP_SIM_SEED:-7}" \
 	-v "$cfg:/config:ro" "$image" >/dev/null
 
-i=0
-until curl -fsS "http://127.0.0.1:${port}/api/v1/health" >/dev/null 2>&1; do
-	i=$((i + 1))
-	[ "$i" -lt 30 ] || {
-		echo "FAIL: API did not answer on port ${port}" >&2
-		exit 1
-	}
-	sleep 1
-done
-
-# Let the simulator fill the last-heard list (at least 8 calls).
-i=0
-until [ "$(curl -fsS "http://127.0.0.1:${port}/api/v1/status" 2>/dev/null | grep -o '"state":' | wc -l)" -ge 8 ]; do
-	i=$((i + 1))
-	[ "$i" -lt 90 ] || {
-		echo "FAIL: simulator produced fewer than 8 calls in 90 s" >&2
-		exit 1
-	}
-	sleep 1
-done
-
 mkdir -p "$out"
-# The image holds the browsers but not the Playwright command line (its build
-# deletes it), so fetch that package, which has no dependencies, and check its
-# SHA-512. Update version and hash together with the image. Port, path and page
-# are passed as arguments, never pasted into the script.
+# Runs in the Playwright container, which shares FerroSpot's network: wait for
+# the API, let the simulator fill the last-heard list (at least 8 calls), then
+# capture each page. The image holds the browsers but not the Playwright command
+# line (its build deletes it), so fetch that package, which has no dependencies,
+# and check its SHA-512. Update version and hash together with the image. Port,
+# page names and paths are passed as arguments, never pasted into the script.
 # shellcheck disable=SC2016 # variables expand inside the container's sh
 capture='
+	port=$1
+	shift
+	base="http://127.0.0.1:$port"
+	i=0
+	until curl -fsS "$base/api/v1/health" >/dev/null 2>&1; do
+		i=$((i + 1))
+		[ "$i" -lt 30 ] || {
+			echo "FAIL: API did not answer on port $port" >&2
+			exit 1
+		}
+		sleep 1
+	done
+	i=0
+	until [ "$(curl -fsS "$base/api/v1/status" 2>/dev/null | grep -o "\"state\":" | wc -l)" -ge 8 ]; do
+		i=$((i + 1))
+		[ "$i" -lt 90 ] || {
+			echo "FAIL: simulator produced fewer than 8 calls in 90 s" >&2
+			exit 1
+		}
+		sleep 1
+	done
 	cd /tmp
 	curl -fsSLo pw.tgz https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.0.tgz
 	echo "56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c  pw.tgz" | sha512sum -c - >/dev/null
 	tar -xzf pw.tgz
-	url="http://127.0.0.1:$1$2"
 	shot() { node package/cli.js screenshot --wait-for-timeout=1500 "$@" >/dev/null; }
-	shot --viewport-size=1280,800 "$url" "/out/$3-desktop.png"
-	shot --device="Pixel 7" "$url" "/out/$3-mobile.png"
+	while [ "$#" -ge 2 ]; do
+		shot --viewport-size=1280,800 "$base$2" "/out/$1-desktop.png"
+		shot --device="Pixel 7" "$base$2" "/out/$1-mobile.png"
+		echo "ok: $1 ($2)"
+		shift 2
+	done
 '
-echo "$PAGES" | while read -r page path; do
-	[ -n "$page" ] || continue
-	# shellcheck disable=SC2086 # $userns is one option or nothing
-	"$engine" run --rm --network host --shm-size=1g --init \
-		$userns --user "${uid}:$(id -g)" \
-		--cap-drop=ALL --security-opt=no-new-privileges:true \
-		-e HOME=/tmp \
-		-v "$out:/out" "$playwright" sh -euc "$capture" _ "$port" "$path" "$page"
-	echo "ok: ${page} (${path})"
-done
+set -f
+# shellcheck disable=SC2086 # $userns is one option or nothing; $PAGES splits into name/path pairs
+"$engine" run --rm --network "container:${name}" --shm-size=1g --init \
+	$userns --user "${uid}:$(id -g)" \
+	--cap-drop=ALL --security-opt=no-new-privileges:true \
+	-e HOME=/tmp \
+	-v "$out:/out" "$playwright" sh -euc "$capture" _ "$port" $PAGES
 
 rev=$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo unknown)
 printf '%s\n' "Captured $(date -u +%Y-%m-%dT%H:%MZ) from image \`$image\` at commit \`$rev\`." >"$out/CAPTURED.md"

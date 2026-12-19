@@ -95,7 +95,7 @@ ARG FSP_UID=1000
 # so every build (including the weekly scheduled one) ships them.
 RUN apt-get update \
  && apt-get upgrade -y \
- && apt-get install -y --no-install-recommends libmosquitto1 mosquitto \
+ && apt-get install -y --no-install-recommends ca-certificates libmosquitto1 mosquitto \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --gid "${FSP_UID}" ferrospot \
  && useradd --uid "${FSP_UID}" --gid ferrospot --no-create-home --home-dir /data --shell /usr/sbin/nologin ferrospot \
@@ -119,8 +119,11 @@ COPY rootfs/ /
 COPY examples/ /usr/share/ferrospot/examples/
 # DVRef host-file snapshot (filled by the image workflow; may be just README).
 COPY hostfiles/ /usr/share/ferrospot/hostfiles/
-# s6-overlay as non-root needs to own /run.
-RUN chown -R ferrospot:ferrospot /run
+# s6-overlay as non-root needs to own /run. /run/ferrospot is the mount point of
+# an optional tmpfs; it gets the tmpfs mode because older runc versions copy the mode of
+# the existing directory on a restart.
+RUN chown -R ferrospot:ferrospot /run \
+ && install -d -o ferrospot -g ferrospot -m 1777 /run/ferrospot
 
 LABEL org.opencontainers.image.title="FerroSpot" \
       org.opencontainers.image.description="Containerized MMDVM digital voice hotspot" \
