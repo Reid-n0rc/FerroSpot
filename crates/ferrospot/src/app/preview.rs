@@ -5,6 +5,8 @@
 //!
 //! Exposes nothing `GET /api/v1/config` doesn't already: current non-secret
 //! values may appear in `old`, secret ones never do (only `secret: true`).
+//! Secret placeholders (`"********"`, `[hidden]`) keep the stored values, as
+//! in the apply (decision 36).
 //! Logs nothing from the request body.
 
 use std::sync::Arc;
@@ -277,9 +279,8 @@ mod tests {
     }
 
     /// #134: the passphrase is masked only where it is shown. The rendered
-    /// DMRGateway INI gets the real value, and `GET /api/v1/config` returns
-    /// the file as it is (as it does network passwords, loopback only until
-    /// #10), so the editor can save it back unchanged.
+    /// DMRGateway INI gets the real value; `GET /api/v1/config` masks it
+    /// too (decision 36), and saving that back keeps it.
     #[tokio::test]
     async fn options_passphrase_is_kept_where_it_is_used() {
         let t = TempLayout::new("api-options-kept");
@@ -293,9 +294,18 @@ mod tests {
         assert!(ini.contains(&format!("\nOptions={options}\n")), "{ini}");
         let app = router(State::new(t.paths.clone(), Arc::new(Recorder::default())));
         let req = Request::get("/api/v1/config").body(Body::empty()).unwrap();
-        let (status, body) = call(app, req).await;
+        let (status, body) = call(app.clone(), req).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(body, text);
+        assert!(!body.contains(SECRET), "{body}");
+        assert!(body.contains("TS2=31672;PASS=[hidden];"), "{body}");
+        let put = Request::put("/api/v1/config")
+            .header(header::CONTENT_TYPE, "application/toml")
+            .body(Body::from(body))
+            .unwrap();
+        let (status, _) = call(app, put).await;
+        assert_eq!(status, StatusCode::OK);
+        let ini = std::fs::read_to_string(t.paths.rendered_dir.join("DMRGateway.ini")).unwrap();
+        assert!(ini.contains(&format!("\nOptions={options}\n")), "{ini}");
     }
 
     #[tokio::test]

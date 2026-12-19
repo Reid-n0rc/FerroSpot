@@ -31,6 +31,10 @@ const CONFIG_BODY_LIMIT: usize = 128 * 1024;
 /// Maximum queued broadcast notifications drained per SSE burst coalesce step.
 const SSE_COALESCE_MAX: usize = 64;
 
+/// How often the status stream sends a `heartbeat` event (#187), so a page
+/// can tell a quiet hotspot from one that has stopped sending.
+pub const HEARTBEAT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
+
 const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self'; style-src 'self'; \
     img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; \
     form-action 'self'; frame-ancestors 'none'";
@@ -64,6 +68,9 @@ pub struct State {
     pub sse_permits: Arc<Semaphore>,
     /// Accounts, sessions and the setup code (#10).
     pub auth: Arc<Auth>,
+    /// Interval of the status stream's `heartbeat` events
+    /// ([`HEARTBEAT_INTERVAL`]; shorter in tests).
+    pub heartbeat: std::time::Duration,
 }
 
 impl State {
@@ -96,6 +103,7 @@ impl State {
             shutdown_guard: None,
             sse_permits: Arc::new(Semaphore::new(MAX_SSE_SUBSCRIBERS)),
             auth,
+            heartbeat: HEARTBEAT_INTERVAL,
         }
     }
 }
@@ -343,15 +351,27 @@ async fn config_validate(AxState(state): AxState<Arc<State>>, body: Bytes) -> Re
     }
 }
 
-/// The current config file (TOML). The API only listens on loopback until
-/// authentication exists (#10); this includes network passwords.
+/// The current config (TOML) without its secrets (decision 36): every
+/// `writeOnly` setting reads `"********"` and every passphrase in an
+/// `options` string `[hidden]`; sent back unchanged, they keep the stored
+/// values. The file is parsed and written out again, so comments and layout
+/// are not returned. A file that doesn't parse is `409` without its text.
 async fn config_get(AxState(state): AxState<Arc<State>>) -> Response {
     match tokio::fs::read_to_string(&state.config_path).await {
-        Ok(text) => (
-            [(header::CONTENT_TYPE, "application/toml; charset=utf-8")],
-            text,
-        )
-            .into_response(),
+        Ok(text) => match ferrospot_config::secrets::redacted_toml(&text) {
+            Ok(shown) => (
+                [(header::CONTENT_TYPE, "application/toml; charset=utf-8")],
+                shown,
+            )
+                .into_response(),
+            Err(_) => (
+                StatusCode::CONFLICT,
+                Json(json!({
+                    "error": "the config file has mistakes; see /api/v1/config/status"
+                })),
+            )
+                .into_response(),
+        },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (
             StatusCode::NOT_FOUND,
             Json(json!({ "error": "no config file yet" })),
@@ -447,11 +467,34 @@ async fn status(AxState(state): AxState<Arc<State>>) -> Json<crate::feed::Snapsh
     Json(state.feed.snapshot())
 }
 
+/// The `heartbeat` event's data: the interval, so the page knows when one
+/// is late, the server's clock (for the clock skew) and its version.
+fn heartbeat_data(interval: std::time::Duration) -> String {
+    let server_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    json!({
+        "interval_ms": u64::try_from(interval.as_millis()).unwrap_or(u64::MAX),
+        "server_ms": server_ms,
+        "version": env!("CARGO_PKG_VERSION"),
+    })
+    .to_string()
+}
+
+/// What the status stream sends next.
+enum StreamEvent {
+    Status,
+    Heartbeat,
+}
+
 /// Server-Sent Events: the full snapshot now, then again after every change
-/// (coalesced: a burst of MQTT messages sends the latest state once).
+/// (coalesced: a burst of MQTT messages sends the latest state once), and a
+/// `heartbeat` event every [`State::heartbeat`] (#187). The heartbeat replaces axum's keep-alive
+/// comment: it keeps proxies from closing an idle stream too.
 async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
-    use axum::response::sse::{Event, KeepAlive, Sse};
+    use axum::response::sse::{Event, Sse};
     use tokio::sync::broadcast::error::RecvError;
+    use tokio::time::MissedTickBehavior;
 
     let mut shutdown = state.shutdown.clone();
     if *shutdown.borrow_and_update() {
@@ -472,10 +515,17 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
 
     let rx = state.feed.subscribe();
     let feed = Arc::clone(&state.feed);
+    let interval = state.heartbeat;
+    // The first snapshot shows the stream is up; the first heartbeat follows
+    // one interval later.
+    let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+    beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let stream = futures_util::stream::unfold(
-        (rx, feed, shutdown, permit, true),
-        |(mut rx, feed, mut shutdown, permit, first)| async move {
-            if !first {
+        (rx, feed, shutdown, permit, beat, true),
+        move |(mut rx, feed, mut shutdown, permit, mut beat, first)| async move {
+            let next = if first {
+                StreamEvent::Status
+            } else {
                 if *shutdown.borrow() {
                     return None;
                 }
@@ -485,6 +535,7 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
                         if res.is_err() || *shutdown.borrow() {
                             return None;
                         }
+                        StreamEvent::Status
                     }
                     recv = rx.recv() => {
                         if let Err(RecvError::Closed) = recv {
@@ -496,19 +547,27 @@ async fn status_stream(AxState(state): AxState<Arc<State>>) -> Response {
                                 break;
                             }
                         }
+                        StreamEvent::Status
                     }
+                    _ = beat.tick() => StreamEvent::Heartbeat,
                 }
-            }
-            let data = serde_json::to_string(&feed.snapshot()).unwrap_or_default();
+            };
+            let event = match next {
+                StreamEvent::Status => {
+                    let data = serde_json::to_string(&feed.snapshot()).unwrap_or_default();
+                    Event::default().event("status").data(data)
+                }
+                StreamEvent::Heartbeat => Event::default()
+                    .event("heartbeat")
+                    .data(heartbeat_data(interval)),
+            };
             Some((
-                Ok::<Event, std::convert::Infallible>(Event::default().event("status").data(data)),
-                (rx, feed, shutdown, permit, false),
+                Ok::<Event, std::convert::Infallible>(event),
+                (rx, feed, shutdown, permit, beat, false),
             ))
         },
     );
-    Sse::new(stream)
-        .keep_alive(KeepAlive::default())
-        .into_response()
+    Sse::new(stream).into_response()
 }
 
 /// Whether the on-disk config exists and is valid. Never echoes its contents:
@@ -671,8 +730,36 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(res.status(), StatusCode::OK);
-        let text = res.into_body().collect().await.unwrap().to_bytes();
-        assert_eq!(text, EXAMPLE.as_bytes());
+        assert_eq!(
+            res.headers()[header::CONTENT_TYPE],
+            "application/toml; charset=utf-8"
+        );
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let text = std::str::from_utf8(&bytes).unwrap();
+        // The settings, written out again (decision 36): same config, no comments.
+        assert_eq!(
+            ferrospot_config::load_toml(text).unwrap(),
+            ferrospot_config::load_toml(EXAMPLE).unwrap()
+        );
+        assert!(!text.contains('#'), "{text}");
+    }
+
+    #[tokio::test]
+    async fn get_of_an_unparsable_file_is_409_without_its_text() {
+        let t = TempLayout::new("get409");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(
+            &t.paths.config,
+            "password = \"fixture-bm-password\"\n[station",
+        )
+        .unwrap();
+        let req = Request::get("/api/v1/config").body(Body::empty()).unwrap();
+        let (status, body) = call(app_in(&t), req).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(
+            body,
+            json!({ "error": "the config file has mistakes; see /api/v1/config/status" })
+        );
     }
 
     #[tokio::test]
@@ -717,6 +804,54 @@ mod tests {
             text.starts_with("event: status\ndata: {\"connected\":false"),
             "{text}"
         );
+    }
+
+    /// The next SSE frame's text, within a second.
+    async fn next_frame(body: &mut Body) -> String {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(1), body.frame())
+            .await
+            .expect("a frame within a second")
+            .unwrap()
+            .unwrap();
+        String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn status_stream_sends_a_heartbeat_each_interval() {
+        let t = TempLayout::new("sse-heartbeat");
+        let mut state = State::new(t.paths.clone(), Arc::new(Recorder::default()));
+        assert_eq!(state.heartbeat, HEARTBEAT_INTERVAL);
+        assert_eq!(HEARTBEAT_INTERVAL.as_secs(), 5);
+        state.heartbeat = std::time::Duration::from_millis(50);
+        // Keep `app` alive: its state holds the shutdown sender.
+        let app = router(state);
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get("/api/v1/status/stream")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let mut body = res.into_body();
+        assert!(next_frame(&mut body).await.starts_with("event: status\n"));
+        let before = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        for _ in 0..2 {
+            let text = next_frame(&mut body).await;
+            let data = text
+                .strip_prefix("event: heartbeat\ndata: ")
+                .unwrap_or_else(|| panic!("not a heartbeat: {text}"));
+            let beat: serde_json::Value = serde_json::from_str(data.trim_end()).unwrap();
+            assert_eq!(beat["interval_ms"], 50);
+            assert_eq!(beat["version"], env!("CARGO_PKG_VERSION"));
+            let server_ms = u128::from(beat["server_ms"].as_u64().unwrap());
+            assert!(server_ms + 1000 >= before, "{server_ms} vs {before}");
+        }
+        drop(app);
     }
 
     #[tokio::test]
@@ -1312,3 +1447,6 @@ mod coverage_tests;
 
 #[cfg(test)]
 pub(crate) mod security_tests;
+
+#[cfg(test)]
+mod secret_tests;

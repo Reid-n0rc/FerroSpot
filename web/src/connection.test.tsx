@@ -103,7 +103,7 @@ describe('lost-contact banner', () => {
     const main = screen.getByRole('main')
     expect(alert.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // The status bar's connection pill says the same.
-    expect(screen.getByTestId('sb-connection')).toHaveTextContent('Not live')
+    expect(screen.getByTestId('sb-live')).toHaveTextContent('Offline')
   })
 
   it('marks the live cards as not live while it shows', async () => {
@@ -251,6 +251,106 @@ describe('lost-contact banner', () => {
     expect(es()).not.toBe(first)
     expect(banner()).toBeNull()
     expect(within(screen.getByTestId('feed')).getByText('Connecting')).toBeInTheDocument()
+  })
+})
+
+describe('heartbeat watchdog (#187)', () => {
+  const BEAT = { interval_ms: 5000, server_ms: 0, version: '0.1.0' }
+  const pill = () => screen.getByTestId('sb-live')
+  const beat = () => es().emit('heartbeat', { ...BEAT, server_ms: Date.now() + 3000 })
+
+  it('stays live while heartbeats arrive, with the details in its sheet', async () => {
+    render(<App />)
+    es().emit('open')
+    es().emit('status', SNAPSHOT)
+    for (let i = 0; i < 4; i++) {
+      await advance(5000)
+      beat()
+    }
+    expect(pill()).toHaveTextContent('Live')
+    expect(pill().querySelector('.beat-dot')).toHaveAttribute('data-beat')
+    fireEvent.click(pill())
+    const sheet = screen.getByRole('dialog', { name: 'Connection' })
+    expect(within(sheet).getByText('Hotspot version').nextSibling).toHaveTextContent('0.1.0')
+    expect(within(sheet).getByText('Clock').nextSibling).toHaveTextContent(
+      'Hotspot clock 3.0 s ahead of this device',
+    )
+    expect(within(sheet).getByText('Reconnects').nextSibling).toHaveTextContent('0')
+  })
+
+  it('goes stale after two intervals, marks the cards, and recovers on the next event', async () => {
+    render(<App />)
+    es().emit('open')
+    es().emit('status', SNAPSHOT)
+    await advance(9_999)
+    expect(pill()).toHaveTextContent('Live')
+    await advance(1)
+    expect(pill()).toHaveTextContent('Stale')
+    expect(screen.getAllByText('Not live: last known values').length).toBeGreaterThan(0)
+    expect(banner()).toBeNull()
+    beat()
+    expect(pill()).toHaveTextContent('Live')
+    expect(screen.queryAllByText('Not live: last known values')).toHaveLength(0)
+  })
+
+  it('takes the interval from the heartbeat, within bounds', async () => {
+    render(<App />)
+    es().emit('open')
+    es().emit('heartbeat', { ...BEAT, interval_ms: 60_000 })
+    // Capped at 15 s: stale after 30 s, not after two minutes.
+    await advance(29_999)
+    expect(pill()).toHaveTextContent('Live')
+    await advance(1)
+    expect(pill()).toHaveTextContent('Offline')
+    // An unreadable heartbeat still shows the stream is alive.
+    es().emit('open')
+    es().emit('heartbeat', { interval_ms: 'soon' })
+    expect(pill()).toHaveTextContent('Live')
+  })
+
+  it('goes offline after 30 s of silence and reopens the stream, until an event arrives', async () => {
+    render(<App />)
+    const first = es()
+    first.emit('open')
+    first.emit('status', SNAPSHOT)
+    await advance(30_000)
+    expect(pill()).toHaveTextContent('Offline')
+    // The browser never noticed: we closed it and reconnect with backoff.
+    expect(first.closed).toBe(true)
+    await advance(GRACE_MS)
+    expect(banner()).not.toBeNull()
+    await advance(1000)
+    const second = es()
+    expect(second).not.toBe(first)
+    // Opening alone isn't proof the hotspot sends again.
+    second.emit('open')
+    expect(pill()).toHaveTextContent('Offline')
+    second.emit('heartbeat', BEAT)
+    expect(pill()).toHaveTextContent('Live')
+    await advance(GRACE_MS)
+    expect(banner()).toBeNull()
+    fireEvent.click(pill())
+    expect(
+      within(screen.getByRole('dialog')).getByText('Reconnects').nextSibling,
+    ).toHaveTextContent('1')
+  })
+
+  it('Retry now reopens a silent stream at once', async () => {
+    render(<App />)
+    es().emit('open')
+    es().emit('status', SNAPSHOT)
+    await advance(30_000)
+    const stalled = FakeEventSource.all.length
+    // Pretend our reconnect got as far as an open, silent stream.
+    await advance(1000)
+    es().emit('open')
+    fireEvent.click(pill())
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Connection' })).getByRole('button', {
+        name: 'Retry now',
+      }),
+    )
+    expect(FakeEventSource.all.length).toBe(stalled + 2)
   })
 })
 
