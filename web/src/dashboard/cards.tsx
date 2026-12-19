@@ -3,8 +3,10 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import type { ConfigStatus, Health } from '../api.ts'
 import { useConnectionLost, useStatusFeed } from '../connection.ts'
 import { callsOf, type Call, type FeedOf, type Snapshot } from '../feed.ts'
-import CallDetail, { DirTag } from '../activity/CallDetail.tsx'
+import CallDetail, { DirTag, LateEntry } from '../activity/CallDetail.tsx'
 import HeartbeatBar from '../activity/HeartbeatBar.tsx'
+import { isKerchunk, liveFirst } from '../activity/noise.ts'
+import { cardRows, thresholdText, useClock, useDisplayPrefs } from '../prefs/display.ts'
 import {
   age,
   callBer,
@@ -14,7 +16,6 @@ import {
   callNote,
   callRssi,
   callSource,
-  clock,
   isActive,
   serviceList,
 } from '../format.ts'
@@ -160,7 +161,10 @@ export function NowCard({
             <StatGroup>
               <Stat label="On air" value={callDuration(active, now)} />
               <Stat label="RSSI" value={active.rssi_dbm === undefined ? undefined : callRssi(active)} />
-              <Stat label="BER" value={active.ber_pct === undefined ? undefined : callBer(active)} />
+              {/* Measured here for RF calls only (#178). */}
+              {active.source === 'rf' && (
+                <Stat label="BER" value={active.ber_pct === undefined ? undefined : callBer(active)} />
+              )}
             </StatGroup>
           ) : (
             <p className="detail" data-testid="now-last">
@@ -216,9 +220,10 @@ const FILTERS: [SourceFilter, string][] = [
   ['network', 'Network'],
 ]
 
-/** How many calls the card lists; the Activity page has the rest. */
+/** How many calls the card lists by default (display settings), the
+ * Activity page has the rest: 8, or 6 on a phone or tablet page, which must
+ * fit without scrolling (`cardRows`). */
 export const ACTIVITY_ROWS = 8
-/** Rows on a phone or tablet page, which must fit without scrolling. */
 export const ACTIVITY_ROWS_COMPACT = 6
 
 export function ActivityCard({
@@ -240,8 +245,13 @@ export function ActivityCard({
   const [filter, setFilter] = useState<SourceFilter>('all')
   const [open, setOpen] = useState<Call | null>(null)
   const close = useCallback(() => setOpen(null), [])
-  const rows = variant === 'compact' ? ACTIVITY_ROWS_COMPACT : ACTIVITY_ROWS
-  const shown = calls.filter((c) => filter === 'all' || c.source === filter).slice(0, rows)
+  const [prefs] = useDisplayPrefs()
+  const rows = cardRows(prefs.rows, variant)
+  // Kerchunks are always left out here (#178); the heartbeat bar dims them.
+  const matching = calls.filter((c) => filter === 'all' || c.source === filter)
+  const kept = matching.filter((c) => !isKerchunk(c, prefs.kerchunkS))
+  const hidden = matching.length - kept.length
+  const shown = liveFirst(kept, (c) => c).slice(0, rows)
   const keys = callKeys(shown)
   return (
     <Tile
@@ -275,6 +285,8 @@ export function ActivityCard({
           )}
           {calls.length === 0 ? (
             <p className="empty">No radio activity yet.</p>
+          ) : shown.length === 0 && matching.length > 0 ? (
+            <p className="empty">Only short key-ups in the recent list.</p>
           ) : shown.length === 0 ? (
             <p className="empty">No {filter === 'rf' ? 'RF' : 'network'} calls in the recent list.</p>
           ) : (
@@ -283,6 +295,13 @@ export function ActivityCard({
                 <CallRow key={keys[i]} call={c} live={live} onOpen={setOpen} />
               ))}
             </ul>
+          )}
+          {hidden > 0 && (
+            <p className="detail kerchunk-note" data-testid="kerchunks-hidden">
+              <Link to="/activity?kerchunks=show">
+                {hidden} short {hidden === 1 ? 'key-up' : 'key-ups'} (under {thresholdText(prefs.kerchunkS)}) hidden
+              </Link>
+            </p>
           )}
         </>
       )}
@@ -317,18 +336,22 @@ const CallRow = memo(function CallRow({
   const active = isActive(call)
   const onAir = active && live
   const note = callNote(call)
-  const when = onAir ? 'on air' : active ? 'was on air' : callDuration(call, 0)
+  const clock = useClock()
+  const duration = callDuration(call, 0)
+  const when = onAir ? 'on air' : active ? 'was on air' : duration === '—' ? 'duration unknown' : duration
+  const late = call.late_entry ? ', late entry' : ''
   return (
     <li data-active={onAir || undefined}>
       <button
         type="button"
         className="call-row"
         onClick={() => onOpen(call)}
-        aria-label={`${call.from}${call.name ? ` (${call.name})` : ''}, ${callMode(call)} to ${call.to}, ${callSource(call)}, ${when}${note ? `, ${note}` : ''}, at ${clock(call.started)}`}
+        aria-label={`${call.from}${call.name ? ` (${call.name})` : ''}, ${callMode(call)} to ${call.to}, ${callSource(call)}, ${when}${late}${note ? `, ${note}` : ''}, at ${clock(call.started)}`}
       >
         <span className="call-time">{clock(call.started)}</span>
         <span className="call-who">
           <Callsign callsign={call.from} id={call.from_id} name={call.name} />
+          {call.late_entry && <LateEntry />}
           {note && (
             <span className="badge call-note" data-tone="warn" title={note}>
               <ToneIcon tone="warn" />
@@ -340,7 +363,9 @@ const CallRow = memo(function CallRow({
           <ModeTag mode={call.mode} label={callMode(call)} />
         </span>
         <bdi className="call-to mono">{call.to}</bdi>
-        <span className="call-src">{callSource(call)}</span>
+        <span className="call-src">
+          <span className="src-chip">{callSource(call)}</span>
+        </span>
         <span className="call-dur">
           {onAir ? (
             <span className="dir-tag" data-dir={direction(call)}>
@@ -350,8 +375,10 @@ const CallRow = memo(function CallRow({
             </span>
           ) : active ? (
             WAS_ON_AIR
+          ) : duration === '—' ? (
+            ''
           ) : (
-            callDuration(call, 0)
+            duration
           )}
         </span>
       </button>
@@ -380,8 +407,9 @@ export const RadioCard = memo(function RadioCard({
     .slice(0, 12)
     .map((c) => c.rssi_dbm as number)
     .reverse()
+  // BER is measured here only for RF calls (#178).
   const ber = calls
-    .filter((c) => c.ber_pct !== undefined)
+    .filter((c) => c.source === 'rf' && c.ber_pct !== undefined)
     .slice(0, 12)
     .map((c) => c.ber_pct as number)
     .reverse()
@@ -398,8 +426,8 @@ export const RadioCard = memo(function RadioCard({
           <Sparkline values={rssi} label="RSSI, recent RF calls" format={fmtDbm} tone="ok" />
         </div>
         <div>
-          <span className="stat-label">BER, recent calls</span>
-          <Sparkline values={ber} label="BER, recent calls" format={fmtPct} min={0} tone="warn" />
+          <span className="stat-label">BER, RF calls</span>
+          <Sparkline values={ber} label="BER, recent RF calls" format={fmtPct} min={0} tone="warn" />
         </div>
       </div>
       )}

@@ -84,6 +84,10 @@ pub struct Call {
     pub rssi_dbm: Option<i64>,
     /// `start`, `end`, `lost`, `timeout`, `rejected`…
     pub state: String,
+    /// Heard from the middle (MMDVM-Host's `late_entry`): the header was
+    /// missed, so the duration is shorter than the transmission (#178).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub late_entry: bool,
 }
 
 /// The DMR ID database's answer for a call's caller.
@@ -388,6 +392,7 @@ impl Snapshot {
                         loss_pct: None,
                         rssi_dbm: None,
                         state: "start".into(),
+                        late_entry: action == "late_entry",
                     },
                     ids,
                 );
@@ -426,6 +431,7 @@ impl Snapshot {
                         loss_pct: None,
                         rssi_dbm: None,
                         state: "start".into(),
+                        late_entry: action == "late_entry",
                     },
                     ids,
                 );
@@ -876,6 +882,28 @@ mod tests {
         assert_eq!(c.ber_pct, Some(0.4));
         assert_eq!(c.rssi_dbm, Some(-55));
         assert_eq!(s.services["mmdvm-host"], "2026-12-16T16:40:05.000Z");
+    }
+
+    #[test]
+    fn late_entry_calls_are_marked_and_serialised_only_when_late() {
+        let mut s = Snapshot::default();
+        s.apply("mmdvm-host", DMR_START.as_bytes(), "now");
+        assert!(!s.last_heard[0].late_entry);
+        let json = serde_json::to_value(&s.last_heard[0]).unwrap();
+        assert!(json.get("late_entry").is_none());
+        let late = DMR_START.replace(r#""start""#, r#""late_entry""#);
+        s.apply("mmdvm-host", late.as_bytes(), "now");
+        assert!(s.last_heard[0].late_entry);
+        assert_eq!(s.last_heard[0].state, "start");
+        let json = serde_json::to_value(&s.last_heard[0]).unwrap();
+        assert_eq!(json["late_entry"], true);
+        s.apply(
+            "mmdvm-host",
+            br#"{"YSF":{"timestamp":"t2","src_callsign":"N0CALL-DEREK","source":"rf","action":"late_entry","dg-id":0}}"#,
+            "now",
+        );
+        assert!(s.last_heard[0].late_entry);
+        assert_eq!(s.last_heard[0].from, "N0CALL-DEREK");
     }
 
     #[test]

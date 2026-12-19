@@ -2,14 +2,17 @@
 // (activity/history.ts), with callsign search, mode, target, RF/Net and time
 // range filters, a heartbeat bar of what matches, and a detail sheet per
 // call. The list is windowed (activity/virtual.ts) and turns into cards on
-// narrow screens (CSS container query), with no sideways scroll.
+// narrow screens (CSS container query), with no sideways scroll. Noise
+// reduction (#178, activity/noise.ts): kerchunks hidden unless asked for,
+// the live call on top, and an optional row per station.
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import CallDetail from '../activity/CallDetail.tsx'
+import CallDetail, { LateEntry } from '../activity/CallDetail.tsx'
 import {
   callFilter,
   filterOptions,
   filtersQuery,
   isFiltered,
+  isNarrowed,
   MAX_FILTER_LENGTH,
   NO_FILTERS,
   parseFilters,
@@ -20,10 +23,12 @@ import {
 } from '../activity/filters.ts'
 import HeartbeatBar from '../activity/HeartbeatBar.tsx'
 import { HISTORY_CAP, useCallHistory } from '../activity/history.ts'
+import { isKerchunk, latestPerStation, liveFirst } from '../activity/noise.ts'
 import { moveFocus, rowWindow } from '../activity/virtual.ts'
 import { useNotLive } from '../connection.ts'
 import type { Call } from '../feed.ts'
-import { callDuration, callKeys, callMode, callNote, callSource, clock, isActive } from '../format.ts'
+import { callDuration, callKeys, callMode, callNote, callSource, isActive } from '../format.ts'
+import { thresholdText, useClock, useDisplayPrefs, windowMs, WINDOWS } from '../prefs/display.ts'
 import { replace, useSearch } from '../location.ts'
 import { ROUTES } from '../routes.ts'
 import Sheet from '../Sheet.tsx'
@@ -39,6 +44,8 @@ import './activity.css'
 interface Row {
   call: Call
   key: string
+  /** Calls the row stands for, when folded per station. */
+  count?: number
 }
 
 const SUMMARY = ROUTES.find((r) => r.id === 'activity')!.summary
@@ -54,16 +61,33 @@ export default function Activity() {
   const filters = useMemo(() => parseFilters(search), [search])
   const setFilters = useCallback((next: Filters) => replace(window.location.pathname + filtersQuery(next)), [])
   const minute = useMinute()
+  const [prefs] = useDisplayPrefs()
 
+  // Every call in the history window (display settings), newest first.
   const rows = useMemo(() => {
-    const keys = callKeys(history.calls)
-    return history.calls.map((call, i): Row => ({ call, key: keys[i]! }))
-  }, [history.calls])
-  const shown = useMemo(() => {
+    const span = windowMs(prefs.window)
+    const now = minute * 60_000 + 59_999
+    const calls =
+      span === Infinity ? history.calls : history.calls.filter((c) => !(now - Date.parse(c.started) > span))
+    const keys = callKeys(calls)
+    return calls.map((call, i): Row => ({ call, key: keys[i]! }))
+  }, [history.calls, prefs.window, minute])
+  // What the filters match; the heartbeat bar counts kerchunks too.
+  const matched = useMemo(() => {
     const keep = callFilter(filters, minute * 60_000 + 59_999)
     return rows.filter((r) => keep(r.call))
   }, [rows, filters, minute])
-  const shownCalls = useMemo(() => shown.map((r) => r.call), [shown])
+  const matchedCalls = useMemo(() => matched.map((r) => r.call), [matched])
+  const hideShort = prefs.kerchunkS > 0 && !filters.kerchunks
+  const kept = useMemo(
+    () => (hideShort ? matched.filter((r) => !isKerchunk(r.call, prefs.kerchunkS)) : matched),
+    [matched, hideShort, prefs.kerchunkS],
+  )
+  const shown = useMemo(() => {
+    const ordered = liveFirst(kept, (r) => r.call)
+    if (!filters.stations) return ordered
+    return latestPerStation(ordered, (r) => r.call).map((s): Row => ({ ...s.latest, count: s.count }))
+  }, [kept, filters.stations])
 
   const [open, setOpen] = useState<Row | null>(null)
   const close = useCallback(() => setOpen(null), [])
@@ -71,7 +95,6 @@ export default function Activity() {
   // The sheet follows its call as it updates (an active call ends).
   const openCall = open && (rows.find((r) => r.key === open.key)?.call ?? open.call)
 
-  const filtered = isFiltered(filters)
   return (
     <section className="page activity-page" aria-labelledby="page-title" data-testid="page-activity">
       <div className="activity-title">
@@ -81,7 +104,7 @@ export default function Activity() {
         {stale && <StatusChip tone="warn" text="Not live: last known values" testId="not-live" />}
       </div>
       <p className="page-summary">{SUMMARY}</p>
-      <FilterBar filters={filters} calls={history.calls} onChange={setFilters} />
+      <FilterBar filters={filters} calls={history.calls} kerchunkS={prefs.kerchunkS} onChange={setFilters} />
       {!history.ready && history.stream !== 'error' ? (
         <div aria-busy="true">
           <Skeleton lines={6} />
@@ -90,9 +113,12 @@ export default function Activity() {
         <p className="empty">Calls show here once the live feed reconnects.</p>
       ) : (
         <>
-          <HeartbeatBar calls={shownCalls} />
+          <HeartbeatBar calls={matchedCalls} />
           <p className="activity-count" role="status" data-testid="activity-count">
-            {resultSummary(shown.length, rows.length, filtered)}
+            {resultSummary(kept.length, rows.length, isNarrowed(filters), {
+              hidden: matched.length - kept.length,
+              stations: filters.stations ? shown.length : undefined,
+            })}
           </p>
           {rows.length === 0 ? (
             <p className="empty">No radio activity yet. Calls show here as they are heard.</p>
@@ -107,8 +133,9 @@ export default function Activity() {
             <CallList rows={shown} live={live} onOpen={onOpen} />
           )}
           <p className="detail activity-end">
-            Calls heard while FerroSpot is open in this browser, up to the last {HISTORY_CAP}. Reloading the page
-            starts again from the hotspot&apos;s recent calls.
+            Calls heard while FerroSpot is open in this browser, up to the last {HISTORY_CAP}
+            {prefs.window === 'all' ? '' : ` from the ${WINDOWS.find(([w]) => w === prefs.window)![1].toLowerCase()}`}{' '}
+            (display settings). Reloading the page starts again from the hotspot&apos;s recent calls.
           </p>
         </>
       )}
@@ -140,10 +167,13 @@ export default function Activity() {
 function FilterBar({
   filters,
   calls,
+  kerchunkS,
   onChange,
 }: {
   filters: Filters
   calls: readonly Call[]
+  /** The kerchunk threshold from the display settings; 0 = off. */
+  kerchunkS: number
   onChange: (f: Filters) => void
 }) {
   const id = useId()
@@ -219,6 +249,29 @@ function FilterBar({
           ))}
         </div>
       </div>
+      <fieldset className="field activity-view">
+        <legend className="field-label">Show</legend>
+        {kerchunkS > 0 && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!filters.kerchunks}
+              onChange={(e) => set({ kerchunks: !e.target.checked })}
+              data-testid="hide-kerchunks"
+            />
+            Hide key-ups under {thresholdText(kerchunkS)}
+          </label>
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={filters.stations}
+            onChange={(e) => set({ stations: e.target.checked })}
+            data-testid="per-station"
+          />
+          Latest per station
+        </label>
+      </fieldset>
       {isFiltered(filters) && (
         <button type="button" className="button ghost activity-clear" onClick={() => onChange(NO_FILTERS)}>
           Clear filters
@@ -374,6 +427,8 @@ const ActivityRow = memo(function ActivityRow({
   const active = isActive(call)
   const onAir = active && live
   const note = callNote(call)
+  const clock = useClock()
+  const duration = callDuration(call, 0)
   return (
     <li
       data-index={index}
@@ -395,6 +450,8 @@ const ActivityRow = memo(function ActivityRow({
         <span className="arow-time">{clock(call.started)}</span>
         <span className="arow-who">
           <Callsign callsign={call.from} id={call.from_id} name={call.name} />
+          {row.count !== undefined && row.count > 1 && <StationCount count={row.count} />}
+          {call.late_entry && <LateEntry />}
           {note && (
             <span className="badge call-note" data-tone="warn">
               <ToneIcon tone="warn" />
@@ -409,7 +466,9 @@ const ActivityRow = memo(function ActivityRow({
           <span className="visually-hidden">to </span>
           <bdi className="mono">{call.to}</bdi>
         </span>
-        <span className="arow-src">{callSource(call)}</span>
+        <span className="arow-src">
+          <span className="src-chip">{callSource(call)}</span>
+        </span>
         <span className="arow-dur">
           {onAir ? (
             <span className="dir-tag" data-dir={direction(call)}>
@@ -419,11 +478,24 @@ const ActivityRow = memo(function ActivityRow({
             </span>
           ) : active ? (
             <StatusChip tone="pending" text="Was on air" />
+          ) : duration === '—' ? (
+            ''
           ) : (
-            callDuration(call, 0)
+            duration
           )}
         </span>
       </button>
     </li>
   )
 })
+
+/** How many calls a per-station row stands for. */
+function StationCount({ count }: { count: number }) {
+  return (
+    <span className="badge station-count" data-testid="station-count">
+      <span aria-hidden="true">×</span>
+      {count}
+      <span className="visually-hidden"> calls</span>
+    </span>
+  )
+}

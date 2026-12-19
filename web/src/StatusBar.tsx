@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useConnectionLost, useStatusFeed } from './connection.ts'
+import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import Icon from './icons.tsx'
 import LivePill from './LivePill.tsx'
 import Sheet from './Sheet.tsx'
@@ -143,6 +144,7 @@ export default function StatusBar({ callsign, onSearch }: { callsign?: string; o
           </dl>
           <div className="sheet-actions">
             <ThemeToggle />
+            <DisplaySettingsButton before={close} />
           </div>
         </Sheet>
       )}
