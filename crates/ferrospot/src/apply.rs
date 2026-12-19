@@ -434,6 +434,11 @@ impl Rollback {
 /// desired contents of every managed file (`None` = file must not exist).
 fn plan(text: &str, paths: &Paths) -> Result<Vec<(&'static str, Option<String>)>, ApplyError> {
     let config = ferrospot_config::load_toml(text)?;
+    // At startup (reconcile) and on every apply, so the log shows it (#172).
+    if config.rf.band_check == ferrospot_config::model::BandCheck::Override {
+        let warning = ferrospot_config::validate::BAND_CHECK_OVERRIDE_WARNING;
+        tracing::warn!("{warning}");
+    }
     // Only Linux has this file; elsewhere this is a development machine.
     if paths.require_memory
         && let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts")
