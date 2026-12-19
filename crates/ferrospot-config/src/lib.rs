@@ -93,6 +93,27 @@ pub fn load_toml(text: &str) -> Result<Config, LoadError> {
     }
 }
 
+/// Whether `[auth] anonymous_view` lets people look without signing in
+/// (decision 44), read from a config file's text even when the rest of it has
+/// mistakes, so a typo elsewhere can't open a dashboard its owner closed.
+/// No file (`None`) or no setting: on, the default. A file that isn't TOML,
+/// or an `auth` / `anonymous_view` of the wrong type: off (fails closed).
+#[must_use]
+pub fn anonymous_view(text: Option<&str>) -> bool {
+    let Some(text) = text else { return true };
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return false;
+    };
+    match table.get("auth") {
+        None => true,
+        Some(toml::Value::Table(auth)) => match auth.get("anonymous_view") {
+            None => true,
+            Some(value) => value.as_bool().unwrap_or(false),
+        },
+        Some(_) => false,
+    }
+}
+
 /// JSON Schema for the configuration file, for editors and the web UI.
 #[must_use]
 pub fn json_schema() -> serde_json::Value {
@@ -108,6 +129,31 @@ mod tests {
         let text =
             include_str!("../../../examples/ferrospot.toml").to_owned() + "\n[extra]\nfoo = 1\n";
         assert!(matches!(load_toml(&text), Err(LoadError::Parse(_))));
+    }
+
+    #[test]
+    fn anonymous_view_is_on_by_default_and_fails_closed() {
+        let base = include_str!("../../../examples/ferrospot.toml");
+        assert!(anonymous_view(None), "no config file yet");
+        assert!(anonymous_view(Some(base)), "no [auth] section");
+        assert!(anonymous_view(Some("[auth]\n")), "no setting");
+        assert!(anonymous_view(Some("[auth]\nanonymous_view = true\n")));
+        assert!(!anonymous_view(Some("[auth]\nanonymous_view = false\n")));
+        // A mistake elsewhere keeps the owner's choice.
+        assert!(!anonymous_view(Some(
+            "[auth]\nanonymous_view = false\n[station]\ncallsign = 5\n"
+        )));
+        for closed in [
+            "[auth\nanonymous_view = true\n",
+            "auth = true\n",
+            "[auth]\nanonymous_view = \"yes\"\n",
+        ] {
+            assert!(!anonymous_view(Some(closed)), "{closed}");
+        }
+        let config = load_toml(base).unwrap();
+        assert!(config.auth.anonymous_view, "the model's default agrees");
+        let off = load_toml(&format!("{base}\n[auth]\nanonymous_view = false\n")).unwrap();
+        assert!(!off.auth.anonymous_view);
     }
 
     #[test]

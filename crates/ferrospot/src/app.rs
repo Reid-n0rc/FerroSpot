@@ -16,7 +16,8 @@ use serde_json::json;
 use tokio::sync::{Semaphore, watch};
 
 use crate::apply::{self, ApplyError, Paths, Services};
-use crate::auth::Auth;
+use crate::auth::policy::RouterExt as _;
+use crate::auth::{Auth, Principal};
 use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
@@ -94,6 +95,7 @@ impl State {
         let dmr_ids = watch::Sender::new(apply::dmr_id_source(&paths));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
+        auth.set_anonymous_view(apply::anonymous_view(&paths));
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -121,22 +123,23 @@ fn replace_if_changed<T: PartialEq>(slot: &mut T, new: T) -> bool {
 
 pub fn router(state: State) -> Router {
     let state = Arc::new(state);
+    // Who may call each route: `auth::policy::ROUTES` (decision 44).
     let config_write_routes = Router::new()
-        .route("/api/v1/config", get(config_get).put(config_put))
-        .route("/api/v1/config/validate", post(config_validate))
-        .route(preview::PATH, post(preview::config_preview))
+        .api_route("/api/v1/config", get(config_get).put(config_put))
+        .api_route("/api/v1/config/validate", post(config_validate))
+        .api_route(preview::PATH, post(preview::config_preview))
         .layer(DefaultBodyLimit::max(CONFIG_BODY_LIMIT))
         .layer(middleware::from_fn(require_toml_content_type));
 
     Router::new()
-        .route("/api/v1/health", get(health))
+        .api_route("/api/v1/health", get(health))
         .merge(config_write_routes)
         .merge(crate::auth::http::routes())
-        .route("/api/v1/config/schema", get(config_schema))
-        .route("/api/v1/status", get(status))
-        .route("/api/v1/status/stream", get(status_stream))
-        .route("/api/v1/config/status", get(config_status))
-        .route("/api/v1/services", get(crate::supervise::get))
+        .api_route("/api/v1/config/schema", get(config_schema))
+        .api_route("/api/v1/status", get(status))
+        .api_route("/api/v1/status/stream", get(status_stream))
+        .api_route("/api/v1/config/status", get(config_status))
+        .api_route("/api/v1/services", get(crate::supervise::get))
         .fallback(static_asset)
         .layer(middleware::from_fn_with_state(
             Arc::clone(&state),
@@ -405,7 +408,15 @@ async fn config_get(AxState(state): AxState<Arc<State>>) -> Response {
 }
 
 /// Apply a TOML config: validate, write, render, restart changed services.
-async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Response {
+async fn config_put(
+    AxState(state): AxState<Arc<State>>,
+    principal: Option<axum::Extension<Principal>>,
+    body: Bytes,
+) -> Response {
+    let by = match &principal {
+        Some(axum::Extension(Principal::User(session))) => session.identity.username.clone(),
+        _ => String::new(),
+    };
     if std::str::from_utf8(&body).is_err() {
         return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
     }
@@ -419,7 +430,7 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
     .await;
     match result {
         Ok(Ok((report, station))) => {
-            tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
+            tracing::info!(changed = ?report.changed, restarted = ?report.restarted, by = %by, "config applied");
             state.broker.send_if_modified(|t| {
                 let new = apply::broker_target(&state.paths);
                 let changed = *t != new;
@@ -427,6 +438,9 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
                 changed
             });
             state.feed.set_config(station.as_ref());
+            state
+                .auth
+                .set_anonymous_view(apply::anonymous_view(&state.paths));
             state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
@@ -539,8 +553,9 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
     // one interval later.
     let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
     beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    // The stream ends when its session does (logout or expiry), checked at
-    // every event, so at least once per heartbeat.
+    // The stream ends when its session does (logout or expiry), or for an
+    // anonymous viewer when the anonymous view goes off, checked at every
+    // event, so at least once per heartbeat.
     let session = crate::auth::http::session_id(&headers).map(str::to_owned);
     let auth = Arc::clone(&state.auth);
     let stream = futures_util::stream::unfold(
@@ -576,10 +591,13 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
                 }
             };
             let (session, auth) = &ended;
-            if session
-                .as_deref()
-                .is_some_and(|id| !auth.sessions.is_live(id))
-            {
+            let allowed = match session.as_deref() {
+                Some(id) => auth.sessions.is_live(id),
+                // An anonymous viewer's stream ends when the owner turns the
+                // anonymous view off (decision 44).
+                None => auth.anonymous_reads() || auth.is_open(),
+            };
+            if !allowed {
                 return None;
             }
             let event = match next {
@@ -602,7 +620,12 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
 
 /// Whether the on-disk config exists and is valid. Never echoes its contents:
 /// `errors` says where each mistake is and how to fix it, without excerpts.
-async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::Value> {
+/// An anonymous viewer gets `present` and `valid` alone (decision 44).
+async fn config_status(
+    AxState(state): AxState<Arc<State>>,
+    principal: Option<axum::Extension<Principal>>,
+) -> Json<serde_json::Value> {
+    let viewer = matches!(principal, Some(axum::Extension(Principal::Viewer)));
     let result = match tokio::fs::read_to_string(&state.config_path).await {
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
@@ -647,6 +670,9 @@ async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::
             }
         }
     };
+    if viewer {
+        return Json(json!({ "present": result["present"], "valid": result["valid"] }));
+    }
     Json(result)
 }
 

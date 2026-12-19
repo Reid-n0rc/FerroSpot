@@ -710,6 +710,18 @@ pub fn station_config(paths: &Paths) -> Option<crate::feed::StationConfig> {
     Some(crate::feed::StationConfig::from_config(&config))
 }
 
+/// `[auth] anonymous_view` of the config on disk (decision 44): on without a
+/// file, off when it can't be read or parsed (fails closed).
+pub fn anonymous_view(paths: &Paths) -> bool {
+    match std::fs::read_to_string(&paths.config) {
+        Ok(text) => ferrospot_config::anonymous_view(Some(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            ferrospot_config::anonymous_view(None)
+        }
+        Err(_) => false,
+    }
+}
+
 /// Where the DMR ID database comes from, per the config on disk; `None`
 /// without a valid config.
 pub fn dmr_id_source(paths: &Paths) -> Option<crate::dmrid::Source> {
