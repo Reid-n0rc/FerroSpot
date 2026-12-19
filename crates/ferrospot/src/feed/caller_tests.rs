@@ -211,7 +211,10 @@ fn a_new_database_names_the_calls_already_listed() {
     );
     feed.apply("mmdvm-host", ysf_start("").as_bytes(), "t");
     assert!(feed.callers().is_none());
-    assert!(feed.has_active_call());
+    assert_eq!(
+        feed.busy_modes(std::time::Duration::ZERO),
+        ["DMR".to_owned(), "YSF".to_owned()].into()
+    );
     let mut changes = feed.subscribe();
     feed.set_callers(Some(Arc::new(fake())));
     assert!(changes.try_recv().is_ok(), "the change is announced");

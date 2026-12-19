@@ -88,6 +88,9 @@ pub struct Timing {
     pub retry_max: Duration,
     /// How often a pending MMDVM-Host restart checks for a call in progress.
     pub poll: Duration,
+    /// How long after a call MMDVM-Host still counts as busy
+    /// (`apply::idle::HANG_TIME`).
+    pub hang: Duration,
     /// Longest sleep before the schedule is worked out again (the clock of
     /// a board without a real-time clock jumps at its first time sync).
     pub wake: Duration,
@@ -101,6 +104,7 @@ impl Default for Timing {
             retry: Duration::from_mins(10),
             retry_max: Duration::from_hours(6),
             poll: Duration::from_secs(30),
+            hang: crate::apply::idle::HANG_TIME,
             wake: Duration::from_secs(3600),
             fetch: Timeouts::default(),
         }
@@ -191,6 +195,8 @@ struct State {
     index: bool,
     /// `DMRIds.dat` is new: restart MMDVM-Host once, between calls.
     restart: bool,
+    /// The pending restart has been put off for a call (logged once).
+    deferred: bool,
     /// When to try next, if not at the daily time.
     retry_at: Option<Instant>,
     failures: u32,
@@ -277,6 +283,7 @@ impl Updater {
             meta,
             index: have,
             restart,
+            deferred: false,
             retry_at: None,
             failures: 0,
         }
@@ -353,12 +360,21 @@ impl Updater {
     }
 
     /// Restart MMDVM-Host so it reads the new `DMRIds.dat`, unless a call is
-    /// on air (then the next poll tries again).
+    /// on air or ended less than the hang time ago (#179); then the next poll
+    /// tries again. Nothing forces it: MMDVM-Host rereads the file within a
+    /// day anyway.
     async fn try_restart(&self, src: Option<&Source>, state: &mut State) {
-        if self.feed.has_active_call() {
+        let busy =
+            crate::apply::idle::affected(self.feed.busy_modes(self.timing.hang), &["mmdvm-host"]);
+        if !busy.is_empty() {
+            if !state.deferred {
+                tracing::info!(modes = ?busy, "DMR ID database: MMDVM-Host restart deferred until the call ends");
+                state.deferred = true;
+            }
             return;
         }
         state.restart = false;
+        state.deferred = false;
         if !src.is_some_and(|s| s.dmr) {
             return;
         }
