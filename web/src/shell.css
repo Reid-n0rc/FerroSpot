@@ -456,9 +456,10 @@ main[data-kiosk] {
   background: var(--error-bg);
 }
 
+/* Set apart from the state by weight (500 against 600), not by fading: an
+ * 85 % label on the pending pill fell to about 4.0:1 in light mode (#156). */
 .pill-label {
   font-weight: 500;
-  opacity: 0.85;
 }
 
 /* The Live pill (#187): first in the bar on every screen size, a 44 px

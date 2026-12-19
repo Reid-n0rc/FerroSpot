@@ -217,9 +217,10 @@ bytes links to a garbage room, as its closing NUL, or the byte after it,
 becomes part of the room number, and one with letters names a server or
 room no FCS list has. A longer name links to the room in its first 8 bytes
 but is shown and reported with the extra characters. Lower-case `fcs` is
-not FCS to the gateway, but once an FCS rooms file is loaded (#142) it
-matches the upper-cased room entry and goes down the YSF path, a link
-attempt with no address. The FCS room list (`FCSRooms.txt`) names every
+not FCS to the gateway, but with the FCS rooms file loaded (#142,
+`/usr/local/share/ysfgateway/FCSRooms.txt` from the pinned YSFClients,
+docs/hostfiles.md) it matches the upper-cased room entry and goes down the
+YSF path, a link attempt with no address. The FCS room list (`FCSRooms.txt`) names every
 room as `FCS` and 5 digits, so when YSF is on, validation accepts a startup
 that begins with `FCS` in any case only as upper-case `FCS` and 5 digits
 (`FCS00290`: room 90 on FCS002), and tells a wrong-case one to use upper

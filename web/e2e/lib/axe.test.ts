@@ -81,8 +81,9 @@ describe('AXE_GAPS', () => {
     // #152 (the pager) is fixed: every page now holds a card's chevron.
     expect(knownGap(AXE_GAPS, 'scrollable-region-focusable', '.pager-track')).toBeUndefined()
     expect(knownGap(AXE_GAPS, 'label-content-name-mismatch', '.search-button')).toBeUndefined()
-    expect(knownGap(AXE_GAPS, 'color-contrast', 'span[data-testid="sb-link-dmr"] > .pill-label')?.issue).toBe(156)
-    // Only the pills: other contrast findings still fail.
+    // #156 (pending pill labels) is fixed: full-opacity labels pass 4.5:1.
+    expect(knownGap(AXE_GAPS, 'color-contrast', 'span[data-testid="sb-link-dmr"] > .pill-label')).toBeUndefined()
+    // With no gaps listed, every finding fails.
     expect(knownGap(AXE_GAPS, 'color-contrast', '.palette-hint')).toBeUndefined()
     expect(knownGap(AXE_GAPS, 'label-content-name-mismatch', '.search-button > kbd')).toBeUndefined()
   })

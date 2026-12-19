@@ -25,6 +25,11 @@ pub const INFO_MQTT_NAME: &str = "mmdvm-info";
 /// Where the container keeps the downloaded host files.
 pub const DEFAULT_HOSTFILES_DIR: &str = "/data/hostfiles";
 
+/// `YSFGateway`'s FCS room list in the image, from the pinned `YSFClients`
+/// submodule (`container/build-g4klx.sh`, #142). It isn't a downloaded host
+/// file: it changes with `YSFClients`, so it comes with the gateway that reads it.
+pub const FCS_ROOMS_FILE: &str = "/usr/local/share/ysfgateway/FCSRooms.txt";
+
 /// Container-side facts the renderers need that aren't user config.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Runtime {
@@ -471,7 +476,7 @@ pub fn ysf_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError
 
     ini.section("FCS Network")
         .set("Enable", 1)
-        .set("Rooms", format!("{}/FCSRooms.txt", rt.hostfiles_dir))
+        .set("Rooms", FCS_ROOMS_FILE)
         .set("Port", 42001);
 
     ini.section("GPSD").set("Enable", 0);
