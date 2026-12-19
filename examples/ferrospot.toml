@@ -21,6 +21,14 @@ speed = 115200
 [rf]
 rx_frequency_hz = 438800000
 tx_frequency_hz = 438800000
+# Your ITU region: "itu1" (Europe, Africa, the Middle East, northern Asia),
+# "itu2" (the Americas; N0CALL is a US callsign) or "itu3" (the rest of Asia
+# and the Pacific). Both frequencies must then lie in one amateur band there.
+region = "itu2"
+# Duplex hotspots: "standard" makes rx_frequency_hz the band plan's pair for
+# tx_frequency_hz (e.g. 5 MHz above or below on 70 cm in Region 2); "custom"
+# (the default) takes it as written.
+# offset = "standard"
 
 [dmr]
 enabled = true

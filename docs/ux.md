@@ -305,7 +305,9 @@ card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
   them unless *Hide key-ups under 1.5 s* is unticked (`?kerchunks=show`).
   The heartbeat bar still counts them: a minute with only kerchunks is drawn
   shorter and faded, and the summary says "(3 short key-ups)". The status
-  line says how many are hidden.
+  line says how many are hidden. A call the user focused or opened on
+  `/activity` stays when it ends as a kerchunk (a live key-up), so it never
+  vanishes under the focus or from behind its sheet.
 - **Late entry:** a call MMDVM-Host heard from the middle (no header, its
   `late_entry` action; the server's `late_entry: true`) carries a *Late*
   badge (an icon on narrow rows) and is never a kerchunk, because its

@@ -138,7 +138,7 @@ which come from fixed-size buffers in the G4KLX programs:
 | `dmr.networks` | 16 networks |
 | `tg_rewrite`, `id_rewrite` and the other routing fields of a network | 128 entries each |
 | `range` in `tg_rewrite`, `pc_rewrite`, `type_rewrite`, `src_rewrite`, `tg_dyn_rewrite` | at least 1, and the last TG or ID it covers (start + range - 1, on each side the rule spans) at most 16,777,215, the largest DMR ID |
-| `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
+| `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz; with `rf.region` set, in one amateur band of the region (see *Frequencies and offsets*) |
 | `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
 | `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
 | `station.cw_id.interval_min` | 1 to 60 minutes (10 by default) |
@@ -156,6 +156,41 @@ until you set `enabled = true` (decision 34). `[dmr.beacons]` adds DMR
 roaming beacons: `mode = "off"` (default), `"network"` (when the DMR network
 asks for one) or `"timed"` (every `interval_s` seconds), each lasting
 `duration_s` seconds; they are only sent with DMR on.
+
+**Frequencies and offsets.** `tx_frequency_hz` is what the hotspot
+transmits, the frequency your radio listens on; `rx_frequency_hz` is what
+it listens on, the one your radio transmits on. A simplex hotspot uses one
+frequency for both. Set `region` in `[rf]` to your ITU region (`"itu1"`
+Europe, Africa, the Middle East and northern Asia; `"itu2"` the Americas;
+`"itu3"` the rest of Asia and the Pacific) and FerroSpot checks that both
+frequencies lie in one amateur band there:
+
+| Band | Region 1 | Region 2 | Region 3 |
+|---|---|---|---|
+| 2 m | 144-146 MHz | 144-148 MHz | 144-148 MHz |
+| 1.25 m | - | 220-225 MHz | - |
+| 70 cm | 430-440 MHz | 420-450 MHz | 420-450 MHz |
+| 33 cm | - | 902-928 MHz | - |
+| 23 cm | 1240-1300 MHz | 1240-1300 MHz | 1240-1300 MHz |
+
+These are the ITU Radio Regulations' amateur allocations, including the
+footnotes that add 420-430 and 440-450 MHz in the US, Canada, Jamaica,
+Australia and the Philippines. They are not your licence: check your own
+country's rules. With `offset = "standard"` a duplex hotspot's
+`rx_frequency_hz` must be the band plan's pair for `tx_frequency_hz`, for
+example 600 kHz below on 2 m repeater outputs, 5 MHz above on 70 cm in
+Region 2 (433.650 MHz transmit, 438.650 MHz receive; below if above would
+leave the band), 7.6 MHz below on Region 1's 438.650-439.5875 MHz outputs.
+Where the band plan gives no single offset (all of Region 3, much of 70 and
+23 cm in Region 1) FerroSpot says so, and you set the pair yourself with
+`offset = "custom"`, the default. The sources for every value are in
+`crates/ferrospot-config/src/band_plan.rs`. If your licence allows
+frequencies outside these bands, `band_check = "override"` turns the check
+off: you alone are responsible for transmitting only where your licence
+allows, and the dashboard and the log say the override is on until you set
+`band_check = "enforce"` again. A config without `region` works as before,
+unchecked, and the dashboard's Configuration row asks you to pick a region
+(decision 40).
 
 **Caller names (DMR ID database).** The hotspot downloads RadioID.net's
 DMR user list once a day (around 06:00 UTC, only when it changed) and shows

@@ -249,15 +249,65 @@ const fn default_uart_speed() -> u32 {
     115_200
 }
 
-/// Radio frequencies in hertz.
+/// Radio frequencies in hertz, and the band plan they are checked against.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rf {
-    /// Receive frequency, from 1 Hz to 2 GHz (2000000000).
+    /// Receive frequency, from 1 Hz to 2 GHz (2000000000). On a duplex
+    /// hotspot this is the frequency radios transmit on (the input).
     pub rx_frequency_hz: u64,
-    /// Transmit frequency, from 1 Hz to 2 GHz (2000000000). Must equal the
-    /// receive frequency on a simplex hotspot.
+    /// Transmit frequency, from 1 Hz to 2 GHz (2000000000): the one radios
+    /// listen on (the output). Must equal the receive frequency on a simplex
+    /// hotspot.
     pub tx_frequency_hz: u64,
+    /// ITU region the hotspot is in: `itu1` (Europe, Africa, the Middle East
+    /// and northern Asia), `itu2` (the Americas) or `itu3` (the rest of Asia
+    /// and the Pacific). With a region set, both frequencies must lie in one
+    /// amateur band of that region. Left out, the band check is skipped and
+    /// the dashboard asks for a region.
+    #[serde(default)]
+    pub region: Option<Region>,
+    /// `custom` (the default): `rx_frequency_hz` is used as written.
+    /// `standard`: on a duplex hotspot `rx_frequency_hz` must be the band
+    /// plan's standard pair for `tx_frequency_hz` in `region`.
+    #[serde(default)]
+    pub offset: OffsetMode,
+    /// `enforce` (the default) or `override`, which turns the band check off.
+    /// Only for a licence that allows frequencies outside the band plan: the
+    /// licensee alone is responsible for transmitting only where it allows.
+    #[serde(default)]
+    pub band_check: BandCheck,
+}
+
+/// ITU region (Radio Regulations, Article 5, Section I).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Region {
+    Itu1,
+    Itu2,
+    Itu3,
+}
+
+/// How the receive frequency of a duplex hotspot is chosen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OffsetMode {
+    /// The band plan's standard offset and direction for the transmit
+    /// frequency.
+    Standard,
+    /// Any receive frequency the user sets.
+    #[default]
+    Custom,
+}
+
+/// Whether the frequencies must lie in an amateur band.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BandCheck {
+    #[default]
+    Enforce,
+    /// Accept frequencies outside the band plan (shown as a warning).
+    Override,
 }
 
 /// DMR mode settings.
