@@ -293,6 +293,11 @@ measurements (LCP, time to interactive, bytes, frame gaps, heap, axe findings).
   fail a PR. Bytes transferred don't depend on the runner and are checked on
   every load. The test reports every sample (`LCP #1`, ...) and the median
   (`LCP`, ...); a failed test keeps the trace of every load.
+- **Bytes on the wire** are what the phone receives: the image serves the web
+  UI gzip-compressed (decision 52, #267), so the dashboard's first load is
+  about 120 KiB rather than the 380 KiB of raw files. A first load measured
+  against `vite preview` or another server without compression is not
+  comparable.
 - **Routes** come from the app's own route table (`web/src/routes.ts`, the page
   map of decision 27), read by `web/e2e/routes.ts`, so a new page is checked on
   every PR without a change to the suite. Old paths (`/links`, `/config`,

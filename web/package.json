@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node ../scripts/third-party-notices.mjs npm . dist/third-party/npm.json",
+    "build": "tsc -b && vite build && node ../scripts/third-party-notices.mjs npm . dist/third-party/npm.json && node ../scripts/precompress.mjs dist",
     "typecheck": "tsc -b",
     "lint": "oxlint --deny-warnings",
     "test": "vitest run",
