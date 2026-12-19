@@ -719,6 +719,14 @@ pub fn dmr_id_source(paths: &Paths) -> Option<crate::dmrid::Source> {
     Some(crate::dmrid::Source::from_config(&config))
 }
 
+/// Where the talkgroup names come from and whether they are needed (#219),
+/// per the config on disk; `None` without a valid config.
+pub fn talkgroup_source(paths: &Paths) -> Option<crate::talkgroups::Source> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    Some(crate::talkgroups::Source::from_config(&config))
+}
+
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet.
 pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report>, ApplyError> {

@@ -74,6 +74,8 @@ impl Default for Updates {
 pub struct Hostfiles {
     #[serde(default)]
     pub dmr_ids: DmrIds,
+    #[serde(default)]
+    pub talkgroups: Talkgroups,
 }
 
 /// The DMR ID database used to show a caller's callsign, name and location,
@@ -106,6 +108,40 @@ impl Default for DmrIds {
         Self {
             enabled: true,
             url: default_dmr_ids_url(),
+        }
+    }
+}
+
+/// Talkgroup names for a Nextion screen with layout 3 (#219), written as
+/// `groups.txt` for MMDVM-Display. Downloaded from `BrandMeister`'s public
+/// API once a week, at a time fixed per hotspot, and only while DMR and a
+/// layout-3 Nextion are on; the last good copy is kept in `/data/hostfiles`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Talkgroups {
+    /// Download the names. When off, a copy already downloaded is still
+    /// used.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Where to download them from: an `http://` or `https://` URL of a JSON
+    /// object mapping talkgroup numbers to names (`{"91": "World-wide"}`),
+    /// as `BrandMeister`'s API returns it. At most 512 bytes.
+    #[serde(default = "default_talkgroups_url")]
+    pub url: String,
+}
+
+/// `BrandMeister`'s list of registered talkgroups (`docs/hostfiles.md`).
+pub const DEFAULT_TALKGROUPS_URL: &str = "https://api.brandmeister.network/v2/talkgroup";
+
+fn default_talkgroups_url() -> String {
+    DEFAULT_TALKGROUPS_URL.into()
+}
+
+impl Default for Talkgroups {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            url: default_talkgroups_url(),
         }
     }
 }
