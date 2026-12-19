@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { signOut, useAuth } from './auth/session.ts'
+import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import Icon, { type IconName } from './icons.tsx'
 import Link from './Link.tsx'
 import { SECTIONS, type Route } from './routes.ts'
@@ -88,6 +89,7 @@ export default function Sidebar({ current }: { current?: Route }) {
       </nav>
       <div className="sidebar-tools">
         <ThemeToggle />
+        <DisplaySettingsButton />
         <SignOutButton />
         <button
           type="button"

@@ -177,6 +177,7 @@ const callDecoder = object<Call>({
   loss_pct: optional(finite),
   rssi_dbm: optional(finite),
   state: text(),
+  late_entry: optional(bool),
 })
 
 /** Most DMR networks kept (the server's `MAX_NETWORKS`, `feed/station.rs`). */

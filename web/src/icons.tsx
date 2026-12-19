@@ -60,6 +60,8 @@ const ICONS = {
   monitor: [rr(2, 3, 20, 14, 2), 'M8 21h8M12 17v4'],
   // panel-left
   panel: [rr(3, 3, 18, 18, 2), 'M9 3v18'],
+  // Display settings (#178): apart from Settings' gear.
+  sliders: ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M2 14h4', 'M10 8h4', 'M18 16h4'],
   // grip-vertical
   grip: [c(9, 5, 1), c(9, 12, 1), c(9, 19, 1), c(15, 5, 1), c(15, 12, 1), c(15, 19, 1)],
   // chevron-up / chevron-down / chevron-right / chevron-left

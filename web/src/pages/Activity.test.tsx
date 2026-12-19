@@ -6,6 +6,7 @@ import { FakeEventSource, makeCall, sendCalls, sendHistory } from '../activity/t
 import App from '../App.tsx'
 import type { Call } from '../feed.ts'
 import { replace } from '../location.ts'
+import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
 import Activity from './Activity.tsx'
 
 beforeEach(() => {
@@ -18,6 +19,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  act(() => displayPref.set(DISPLAY_DEFAULTS))
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -258,5 +260,99 @@ describe('Activity page: windowing in the app shell', () => {
     expect(list().style.height).toBe(`${500 * 40}px`)
     const li = within(list()).getAllByRole('listitem').at(-1)!
     expect(li.style.top).toBe(`${(Number(li.getAttribute('aria-posinset')) - 1) * 40}px`)
+  })
+})
+
+describe('Activity page: noise reduction (#178)', () => {
+  const kerchunk = makeCall(30, { from: 'KERCHNK', duration_s: 0.3 })
+  const lateShort = makeCall(40, { from: 'LATE1', duration_s: 0.6, late_entry: true })
+
+  it('hides kerchunks unless unticked, still counting them in the heartbeat bar', () => {
+    renderWith([kerchunk, lateShort, ...CALLS])
+    expect(rows()).toHaveLength(5)
+    expect(rows().some((r) => r.textContent?.includes('KERCHNK'))).toBe(false)
+    expect(count()).toHaveTextContent('Showing 5 of 6 calls, 1 short key-up hidden')
+    expect(screen.getByTestId('heartbeat')).toHaveTextContent('5 calls in the last hour, 4 DMR, 1 YSF (1 short key-up)')
+    // A late entry is never a kerchunk, and says so.
+    const late = rows().find((r) => r.textContent?.includes('LATE1'))!
+    expect(late).toHaveTextContent('Late entry')
+    const box = screen.getByRole('checkbox', { name: 'Hide key-ups under 1.5 s' })
+    expect(box).toBeChecked()
+    fireEvent.click(box)
+    expect(window.location.search).toBe('?kerchunks=show')
+    expect(rows()).toHaveLength(6)
+    expect(count()).toHaveTextContent('Showing all 6 calls')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(rows()).toHaveLength(5)
+  })
+
+  it('shows everything, with no checkbox, when the display settings turn kerchunks off', () => {
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, kerchunkS: 0 }))
+    renderWith([kerchunk, ...CALLS])
+    expect(rows()).toHaveLength(5)
+    expect(screen.queryByTestId('hide-kerchunks')).toBeNull()
+  })
+
+  it('folds to the latest call per station, grouping YSF suffixes, shown as sent', () => {
+    const ysf = { mode: 'YSF', slot: undefined, from_id: undefined, to: 'US-KCWIDE' }
+    renderWith([
+      makeCall(10, { ...ysf, from: 'NZ0P-DEREK' }),
+      makeCall(60, { ...ysf, from: 'NZ0P', source: 'network' }),
+      makeCall(90, { ...ysf, from: 'NZ0P', source: 'network' }),
+      makeCall(120, { from: 'NZ0P', from_id: 3100001 }),
+    ])
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Latest per station' }))
+    expect(window.location.search).toBe('?view=stations')
+    expect(rows()).toHaveLength(2)
+    expect(rows()[0]).toHaveTextContent('NZ0P-DEREK')
+    expect(within(rows()[0]!).getByTestId('station-count')).toHaveTextContent('×3 calls')
+    expect(within(rows()[1]!).queryByTestId('station-count')).toBeNull()
+    expect(count()).toHaveTextContent('Showing all 4 calls, from 2 stations')
+  })
+
+  it('puts the live call on top, tinted, with its timer', () => {
+    const live = makeCall(30, { slot: 1, from: 'LIVE1', state: 'start', duration_s: undefined })
+    renderWith([makeCall(5, { from: 'NEWER' }), live])
+    expect(rows()[0]).toHaveTextContent(/LIVE1.*on air \d+\.\d s/)
+    expect(within(list()).getAllByRole('listitem')[0]).toHaveAttribute('data-active', 'true')
+  })
+
+  it('keeps to the history window and the clock style from the display settings', () => {
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, window: '1h', clock: '12h' }))
+    renderWith()
+    expect(rows()).toHaveLength(3)
+    expect(count()).toHaveTextContent('Showing all 3 calls')
+    expect(rows()[0]!.textContent).toMatch(/^\d{1,2}:\d\d:\d\d\s?[AP]M/i)
+    expect(screen.getByText(/from the last hour \(display settings\)/)).toBeInTheDocument()
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, window: 'all' }))
+    expect(rows()).toHaveLength(4)
+    expect(screen.queryByText(/from the last/)).toBeNull()
+  })
+
+  it('leaves unknown cells empty and shows RF or Net as a chip', () => {
+    renderWith([makeCall(20, { duration_s: undefined, state: 'lost', source: 'network' })])
+    const row = rows()[0]!
+    expect(row.querySelector('.arow-dur')).toBeEmptyDOMElement()
+    expect(row.querySelector('.src-chip')).toHaveTextContent('Net')
+  })
+})
+
+describe('call detail sheet: only what was measured (#178)', () => {
+  it('lists BER and RSSI for RF calls, packet loss for network calls, and the late entry', () => {
+    renderWith([
+      makeCall(10, { from: 'RF1', ber_pct: 0.4, rssi_dbm: -63, loss_pct: 1 }),
+      makeCall(20, { from: 'NET1', source: 'network', ber_pct: 0.2, loss_pct: 3.1, late_entry: true }),
+      makeCall(30, { from: 'NET2', source: 'network' }),
+    ])
+    const terms = () => within(screen.getByTestId('call-sheet')).getAllByRole('term').map((t) => t.textContent)
+    fireEvent.click(rows()[0]!)
+    expect(terms()).toEqual(['Callsign', 'Target', 'Source', 'Started', 'Duration', 'BER', 'RSSI'])
+    fireEvent.click(within(screen.getByTestId('call-sheet')).getByRole('button', { name: 'Close' }))
+    fireEvent.click(rows()[1]!)
+    expect(terms()).toEqual(['Callsign', 'Target', 'Source', 'Started', 'Duration', 'Heard', 'Packet loss'])
+    expect(within(screen.getByTestId('call-sheet')).getByText(/late entry/)).toBeInTheDocument()
+    fireEvent.click(within(screen.getByTestId('call-sheet')).getByRole('button', { name: 'Close' }))
+    fireEvent.click(rows()[2]!)
+    expect(terms()).toEqual(['Callsign', 'Target', 'Source', 'Started', 'Duration'])
   })
 })
