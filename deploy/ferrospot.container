@@ -50,6 +50,9 @@ AddDevice=/dev/ttyAMA0:/dev/ttyAMA0
 # can open the serial device. This passes on ALL of that user's groups, so run
 # it only as the dedicated account from docs/host-prep.md.
 GroupAdd=keep-groups
+# The host's time zone, for the clock on a display (#220). Only clocks shown
+# to people use it: the services' log timestamps stay UTC.
+Timezone=local
 # Tells s6-overlay that the root filesystem is read-only (ReadOnly above).
 Environment=S6_READ_ONLY_ROOT=1
 # Everything but the health check needs a login (#10); the first start prints a

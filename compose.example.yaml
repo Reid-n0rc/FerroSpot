@@ -99,6 +99,10 @@ services:
       - ./config:/config
       - ./data:/data
       - ./backup:/backup
+      # The host's time zone, for the clock on a display (#220); the services'
+      # log timestamps stay UTC. Or set TZ (e.g. America/Chicago) under
+      # `environment:` instead.
+      - /etc/localtime:/etc/localtime:ro
       # Your certificate and key for HTTPS (README "HTTPS"), readable by uid 1000.
       # - ./certs:/certs:ro
     security_opt:
