@@ -1,0 +1,212 @@
+// First start (#109, docs/ux.md "First start"): the dashboard says, above the
+// cards, that the hotspot has no config yet and what to do next. Someone
+// signed in gets a link to set the station up; an anonymous viewer (decision
+// 53) is told it isn't set up, without a link they can't use.
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../App.tsx'
+import { resetAuth } from '../auth/session.ts'
+import type { Snapshot } from '../feed.ts'
+import { plainLanguageProblems } from '../plain-language.ts'
+import {
+  FIRST_START_TEXT as T,
+  QUICK_START_URL,
+  SETUP_PATH,
+} from './firstStartText.ts'
+
+class FakeEventSource {
+  static last: FakeEventSource | undefined
+  readonly listeners = new Map<string, ((ev: Event) => void)[]>()
+  constructor() {
+    FakeEventSource.last = this
+  }
+  addEventListener(type: string, fn: (ev: Event) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn])
+  }
+  close() {}
+  emit(type: string, data?: unknown) {
+    const ev =
+      data === undefined ? new Event(type) : new MessageEvent(type, { data: JSON.stringify(data) })
+    act(() => this.listeners.get(type)?.forEach((fn) => fn(ev)))
+  }
+}
+
+const SIGNED_IN = {
+  authenticated: true,
+  user: { username: 'admin', role: 'admin' },
+  csrf_token: 'tok',
+}
+const VIEWER = { authenticated: false, setup_required: false, anonymous_view: true }
+
+/** The live status of a hotspot without a valid config: no station facts. */
+const UNCONFIGURED: Snapshot = { connected: true, services: {}, last_heard: [] }
+const CONFIGURED: Snapshot = {
+  ...UNCONFIGURED,
+  station: { dmr_id: 1234567, modem: 'null' },
+}
+
+function mockFetch(routes: Record<string, unknown>) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((path: string) => {
+      const body = routes[path]
+      return Promise.resolve(
+        body === undefined
+          ? new Response('not found', { status: 404 })
+          : new Response(JSON.stringify(body), { status: 200 }),
+      )
+    }),
+  )
+}
+
+/** Let the session check and the REST requests settle. */
+const settle = () => act(() => new Promise((r) => setTimeout(r, 0)))
+const card = () => screen.queryByRole('region', { name: T.title })
+const asked = () => vi.mocked(fetch).mock.calls.map((c) => String(c[0]))
+
+beforeEach(() => {
+  vi.stubGlobal('EventSource', FakeEventSource)
+  window.localStorage.clear()
+  window.history.replaceState(null, '', '/')
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  FakeEventSource.last = undefined
+  resetAuth()
+  delete (window as { matchMedia?: unknown }).matchMedia
+})
+
+describe('first start, signed in', () => {
+  beforeEach(() => {
+    resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
+  })
+
+  it('says what is missing, before the cards, with a link to set up', async () => {
+    mockFetch({
+      '/api/v1/auth/session': SIGNED_IN,
+      '/api/v1/config/status': { present: false, valid: false },
+    })
+    render(<App />)
+    await settle()
+    const region = card()
+    expect(region).not.toBeNull()
+    const tile = region as HTMLElement
+    // A named region with its heading, under the page's h1.
+    expect(within(tile).getByRole('heading', { level: 2, name: T.title })).toBeInTheDocument()
+    expect(within(tile).getByText(T.chip)).toBeInTheDocument()
+    expect(within(tile).getByText(T.owner)).toBeInTheDocument()
+    expect(within(tile).getByText(T.meanwhile)).toBeInTheDocument()
+    // Before every card in document order.
+    const first = screen.getByRole('region', { name: 'Now' })
+    expect(tile.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    const link = within(tile).getByRole('link', { name: T.setupLink })
+    expect(link).toHaveAttribute('href', SETUP_PATH)
+    // The quick start, in a new tab, said so to screen readers.
+    const quick = within(tile).getByRole('link', { name: /quick start/i })
+    expect(quick).toHaveAttribute('href', QUICK_START_URL)
+    expect(quick).toHaveAttribute('target', '_blank')
+    expect(quick).toHaveAccessibleName(/^Quick start, step 4\.1\s*\(opens in a new tab\)$/)
+
+    // The link goes to the settings, in place.
+    fireEvent.click(link)
+    expect(window.location.pathname).toBe(SETUP_PATH)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/settings|set ?up/i)
+  })
+
+  it('shows on the phone pages too, between the toolbar and the cards', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (q: string) => ({
+        matches: q.includes('reduce') ? false : 360 >= Number(/(\d+)px/.exec(q)?.[1]),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    })
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    mockFetch({
+      '/api/v1/auth/session': SIGNED_IN,
+      '/api/v1/config/status': { present: false, valid: false },
+    })
+    render(<App />)
+    await settle()
+    const tile = card() as HTMLElement
+    expect(within(tile).getByRole('link', { name: T.setupLink })).toBeInTheDocument()
+    expect(tile.closest('.dashboard')).toHaveAttribute('data-device', 'phone')
+    const pager = screen.getByTestId('pager')
+    expect(tile.compareDocumentPosition(pager) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['a valid config', { present: true, valid: true }],
+    ['a config with a mistake (the health card says so)', { present: true, valid: false, error: 'x' }],
+  ])('shows nothing with %s', async (_, status) => {
+    mockFetch({ '/api/v1/auth/session': SIGNED_IN, '/api/v1/config/status': status })
+    render(<App />)
+    await settle()
+    expect(screen.getByTestId('config')).toBeInTheDocument()
+    expect(card()).toBeNull()
+  })
+
+  it('shows nothing while the config status is loading or unavailable', async () => {
+    mockFetch({ '/api/v1/auth/session': SIGNED_IN })
+    render(<App />)
+    expect(card()).toBeNull()
+    await settle()
+    expect(card()).toBeNull()
+  })
+})
+
+describe('first start, anonymous viewer', () => {
+  beforeEach(() => {
+    resetAuth({ status: 'viewer' })
+    mockFetch({ '/api/v1/auth/session': VIEWER })
+  })
+
+  it('says the station is not set up, with no link, and never asks for the config', async () => {
+    render(<App />)
+    await settle()
+    // Nothing known before the first snapshot.
+    expect(card()).toBeNull()
+    FakeEventSource.last?.emit('status', UNCONFIGURED)
+    const tile = card() as HTMLElement
+    expect(tile).not.toBeNull()
+    expect(within(tile).getByText(T.viewer)).toBeInTheDocument()
+    expect(within(tile).getByText(T.chip)).toBeInTheDocument()
+    expect(within(tile).queryByRole('link')).toBeNull()
+    expect(within(tile).queryByRole('button')).toBeNull()
+    expect(asked()).not.toContain('/api/v1/config/status')
+  })
+
+  it('shows nothing once the live status has station settings', async () => {
+    render(<App />)
+    await settle()
+    FakeEventSource.last?.emit('status', CONFIGURED)
+    expect(card()).toBeNull()
+  })
+})
+
+describe('first start, not signed in', () => {
+  it('shows nothing while the session is checked', () => {
+    resetAuth({ status: 'checking' })
+    mockFetch({ '/api/v1/config/status': { present: false, valid: false } })
+    render(<App />)
+    FakeEventSource.last?.emit('status', UNCONFIGURED)
+    expect(card()).toBeNull()
+  })
+})
+
+describe('first start wording (NFR-11)', () => {
+  it('is plain language, and the owner’s says what to do next', () => {
+    expect(plainLanguageProblems({ text: T.chip, detail: T.owner }, { problem: true })).toEqual([])
+    expect(plainLanguageProblems({ text: T.setupLink, detail: T.meanwhile }, { problem: true })).toEqual([])
+    expect(plainLanguageProblems({ text: T.quickStartLink, detail: T.newTab }, { problem: false })).toEqual([])
+    expect(plainLanguageProblems({ text: T.chip, detail: T.viewer }, { problem: false })).toEqual([])
+  })
+
+  it('names the link the way the end-to-end tests look for it', () => {
+    expect(T.setupLink).toMatch(/set up|get started|configure/i)
+  })
+})

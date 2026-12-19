@@ -12,6 +12,7 @@ import {
   installDemo,
   markTitle,
   setDemoAuth,
+  setDemoFresh,
   setDemoStall,
 } from './install.ts'
 
@@ -90,6 +91,38 @@ describe('demo sign-in (#10)', () => {
       expect(body).toEqual({ authenticated: false, setup_required: setup, anonymous_view: anonymous })
       setDemoAuth('signed-in')
     }
+    history.replaceState(null, '', '/')
+    document.getElementById(DEMO_MARKER)?.remove()
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('demo first start (#109)', () => {
+  afterEach(() => {
+    setDemoFresh(false)
+    setDemoAuth('signed-in')
+  })
+
+  it('has no config and no station facts, signed in or not', async () => {
+    setDemoFresh(true)
+    expect(await demoResponse('GET', '/api/v1/config/status').json()).toEqual({
+      present: false,
+      valid: false,
+    })
+    const status = await demoResponse('GET', '/api/v1/status', 0).json()
+    expect(status.station).toBeUndefined()
+    expect(status.last_heard).toBeDefined()
+    setDemoAuth('signed-out')
+    expect((await demoResponse('GET', '/api/v1/status', 0).json()).station).toBeUndefined()
+  })
+
+  it('opens without a config from the URL', async () => {
+    vi.stubGlobal('EventSource', class {})
+    vi.stubGlobal('fetch', vi.fn())
+    history.replaceState(null, '', '?demo-fresh')
+    installDemo()
+    const body = await (await window.fetch('/api/v1/config/status')).json()
+    expect(body).toEqual({ present: false, valid: false })
     history.replaceState(null, '', '/')
     document.getElementById(DEMO_MARKER)?.remove()
     vi.unstubAllGlobals()

@@ -361,6 +361,38 @@ reachable from their section page; nothing is lost on desktop.
 | Services | left out (System) | compact | full |
 | System health | left out (the status bar's health pill) | full | full |
 
+### First start
+
+#109. While the hotspot has no config file, a **Station setup** card sits
+between the toolbar (*Dashboard*, *Edit layout*) and the cards, on every
+device class, so it is above the fold on a 360×640 phone. It is built from the
+tile kit (a titled region with an `h2`, a warn *Not set up* chip) and goes
+away by itself once a config exists. Its texts are in
+`web/src/dashboard/firstStartText.ts`, whole sentences, ready for translation.
+
+- **Signed in** (the config status says `present: false`): *This hotspot has
+  no settings yet, so it is not on the air. Set up your station: your
+  callsign, DMR ID, radio and networks.*, a *Set up your station* link styled
+  as a secondary button to `/settings` (the Station page is first there), and,
+  until the settings can be saved from the browser (#40, #125), *Settings
+  can't be saved from the browser yet. See step 4.1 of the quick start for how
+  to write the settings file on the hotspot until then.* with a *Quick start,
+  step 4.1* link to `docs/quick-start.md` on GitHub (new tab, said so to
+  screen readers). A config with a mistake shows no card: the System health
+  card's *Configuration* row says what is wrong.
+- **Anonymous viewer** (decision 53): the config status is for signed-in
+  users, so the card goes by the live status instead: a snapshot without the
+  config's station facts means no valid config is applied. It says *This
+  hotspot isn't on the air yet: it has no working station settings. Its owner
+  can sign in to set it up.*, with no link (the header's *Sign in* is the way
+  in). For a viewer, a config with a mistake looks the same.
+- **Fresh install without an admin account:** the app shows *Create the admin
+  account* first ([Signing in](#signing-in)); the card appears once that is
+  done.
+
+The demo shows it with `?demo-fresh` (add `&demo-viewer` for the viewer's
+card).
+
 ### Card anatomy
 
 The tile kit (#34, `web/src/tiles/Tile.tsx`):

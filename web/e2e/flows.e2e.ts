@@ -23,19 +23,15 @@ test.describe('first start with no config', () => {
     await expect(page.getByTestId('config')).toContainText(/not configured/i)
   })
 
-  test.fixme(
-    'says what to do next, with a way to do it from this device',
-    { annotation: issue(GAPS.firstStart) },
-    async ({ page }) => {
-      await page.goto(TARGETS.fresh)
-      // A prominent call to action, not a row in a folded card.
-      const cta = page.getByRole('link', { name: /set up|get started|configure/i }).or(
-        page.getByRole('button', { name: /set up|get started|configure/i }),
-      )
-      await expect(cta.first()).toBeVisible()
-      await expect(cta.first()).toBeInViewport()
-    },
-  )
+  test('says what to do next, with a way to do it from this device', async ({ page }) => {
+    await page.goto(TARGETS.fresh)
+    // A prominent call to action, not a row in a folded card.
+    const cta = page.getByRole('link', { name: /set up|get started|configure/i }).or(
+      page.getByRole('button', { name: /set up|get started|configure/i }),
+    )
+    await expect(cta.first()).toBeVisible()
+    await expect(cta.first()).toBeInViewport()
+  })
 })
 
 test.describe('applying a config', () => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import FirstStart from '../dashboard/FirstStart.tsx'
 import { LiveCard } from '../dashboard/live.tsx'
 import { useMasonry } from '../dashboard/masonry.ts'
 import {
@@ -121,6 +122,7 @@ function DesktopGrid({ render }: { render: RenderCard }) {
         onShow={(id) => setLayout({ ...layout, hidden: layout.hidden.filter((c) => c !== id) })}
         onReset={() => setLayout(defaultLayout())}
       />
+      <FirstStart />
       <div className="grid" ref={grid} data-editing={editing || undefined}>
         {visible.map((id, i) => (
           <div
@@ -287,6 +289,7 @@ function PagedDashboard({ device, render }: { device: PagedDevice; render: Rende
         onShow={(id) => edit(showPaged(layout, id, device))}
         onReset={() => edit(defaultPaged(device))}
       />
+      <FirstStart />
       <Pager device={device} layout={layout} editing={editing} render={render} edit={edit} />
     </>
   )

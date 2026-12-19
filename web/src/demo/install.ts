@@ -54,10 +54,21 @@ function demoSession(): Response {
   return json({ authenticated: false, setup_required: setup, anonymous_view: demoAnonymous && !setup })
 }
 
+/** First start (#109): `?demo-fresh` opens as a hotspot without a config
+ * file, so the dashboard's first-start card shows. */
+let demoFresh = false
+
+export function setDemoFresh(on: boolean): void {
+  demoFresh = on
+}
+
 /** The status as the hotspot tells it: without device paths and master
- * addresses for a viewer, as the server does (`auth/viewer.rs`). */
+ * addresses for a viewer, as the server does (`auth/viewer.rs`), and
+ * without the config's station facts on first start. */
 export function demoSnapshot(now: number): Snapshot {
-  const s = snapshotAt(now)
+  const scripted = snapshotAt(now)
+  const { station: _station, ...unconfigured } = scripted
+  const s: Snapshot = demoFresh ? unconfigured : scripted
   if (demoAuth === 'signed-in') return s
   const out: Snapshot = { ...s }
   if (s.modem) {
@@ -76,6 +87,7 @@ export function demoSnapshot(now: number): Snapshot {
 
 const health: Health = { status: 'ok', version: 'demo' }
 const configStatus: ConfigStatus = { present: true, valid: true }
+const noConfig: ConfigStatus = { present: false, valid: false }
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -131,7 +143,7 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
       case '/api/v1/health':
         return json(health)
       case '/api/v1/config/status':
-        return json(configStatus)
+        return json(demoFresh ? noConfig : configStatus)
       case '/api/v1/status':
         return json(demoSnapshot(now))
       case '/api/v1/services':
@@ -262,6 +274,7 @@ export function installDemo() {
   if (params.has('demo-viewer')) setDemoAuth('signed-out')
   if (params.has('demo-login')) setDemoAuth('signed-out', false)
   if (params.has('demo-setup')) setDemoAuth('setup')
+  if (params.has('demo-fresh')) setDemoFresh(true)
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : null

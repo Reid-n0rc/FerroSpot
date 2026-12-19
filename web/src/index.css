@@ -175,6 +175,36 @@
   width: 100%;
 }
 
+/* --- First start: no config yet (dashboard/FirstStart.tsx, #109) --------- */
+
+.first-start {
+  flex: none;
+  margin-block-end: var(--space-4);
+}
+
+.first-start p {
+  margin-block: 0 var(--space-3);
+  margin-inline: 0;
+}
+
+.first-start p:last-child {
+  margin-block-end: 0;
+}
+
+.first-start-link {
+  text-decoration: none;
+}
+
+.first-start .detail a {
+  color: var(--accent);
+}
+
+.dashboard[data-device='phone'] .first-start,
+.dashboard[data-device='tablet'] .first-start {
+  margin-block: 0 var(--space-3);
+  margin-inline: var(--space-1);
+}
+
 /* --- Desktop grid: 1, 2, 3 or 4 columns as width allows ------------------- */
 
 .grid {
