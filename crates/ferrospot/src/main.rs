@@ -16,6 +16,7 @@ mod dmrid;
 mod feed;
 mod host;
 mod info;
+mod stream;
 mod supervise;
 
 /// FerroSpot config API and dashboard server.
@@ -138,9 +139,16 @@ const OVERRIDE_UNNEEDED: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer 
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        use tracing_subscriber::util::SubscriberInitExt as _;
+        tracing_subscriber::fmt()
+            .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+            .finish()
+            // The typed stream's `log` topic (#146).
+            .with(stream::log::LogLayer)
+            .init();
+    }
 
     let args = Args::parse();
     let paths = apply::Paths {

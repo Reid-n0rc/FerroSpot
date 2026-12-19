@@ -73,6 +73,9 @@ pub struct State {
     /// Interval of the status stream's `heartbeat` events
     /// ([`HEARTBEAT_INTERVAL`]; shorter in tests).
     pub heartbeat: std::time::Duration,
+    /// How often the typed stream checks the services and the config file
+    /// ([`crate::stream::CHECK_INTERVAL`]; shorter in tests).
+    pub stream_check: std::time::Duration,
 }
 
 impl State {
@@ -108,6 +111,7 @@ impl State {
             sse_permits: Arc::new(Semaphore::new(MAX_SSE_SUBSCRIBERS)),
             auth,
             heartbeat: HEARTBEAT_INTERVAL,
+            stream_check: crate::stream::CHECK_INTERVAL,
         }
     }
 }
@@ -135,6 +139,7 @@ pub fn router(state: State) -> Router {
         .route("/api/v1/config/schema", get(config_schema))
         .route("/api/v1/status", get(status))
         .route("/api/v1/status/stream", get(status_stream))
+        .route(crate::stream::PATH, get(crate::stream::handler))
         .route("/api/v1/config/status", get(config_status))
         .route("/api/v1/services", get(crate::supervise::get))
         .fallback(static_asset)
@@ -156,7 +161,7 @@ enum CachePolicy {
 
 async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
-    let cache = if path == "/api/v1/status/stream" {
+    let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
@@ -417,6 +422,19 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
             .map(|report| (report, apply::station_config(&st.paths)))
     })
     .await;
+    let response = config_put_response(&state, result);
+    if !response.status().is_success() {
+        crate::stream::apply_failed(&state, response.status());
+    }
+    response
+}
+
+type ApplyResult = Result<
+    Result<(apply::Report, Option<crate::feed::StationConfig>), ApplyError>,
+    tokio::task::JoinError,
+>;
+
+fn config_put_response(state: &Arc<State>, result: ApplyResult) -> Response {
     match result {
         Ok(Ok((report, station))) => {
             tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
@@ -430,6 +448,7 @@ async fn config_put(AxState(state): AxState<Arc<State>>, body: Bytes) -> Respons
             state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
+            crate::stream::applied(state, &report);
             for e in &report.restart_errors {
                 tracing::warn!(error = %e, "restart failed");
             }
@@ -488,7 +507,7 @@ async fn status(AxState(state): AxState<Arc<State>>) -> Json<crate::feed::Snapsh
 
 /// The `heartbeat` event's data: the interval, so the page knows when one
 /// is late, the server's clock (for the clock skew) and its version.
-fn heartbeat_data(interval: std::time::Duration) -> String {
+pub(crate) fn heartbeat_data(interval: std::time::Duration) -> String {
     let server_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
@@ -602,7 +621,7 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
 
 /// Whether the on-disk config exists and is valid. Never echoes its contents:
 /// `errors` says where each mistake is and how to fix it, without excerpts.
-async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::Value> {
+pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::Value> {
     let result = match tokio::fs::read_to_string(&state.config_path).await {
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
