@@ -45,9 +45,9 @@ Pi or any other Linux box, without a flashed OS image, vendor cloud or account.
 > The web UI and API need a login: on first start the container log shows a
 > setup code (`podman logs ferrospot`) that the web UI asks for to create the
 > admin account. Optional HTTPS works with your own certificate files
-> (renewed by acme.sh, certbot or similar, picked up without a restart);
-> self-signed and Let's Encrypt certificates and host-file updates are still
-> to come (see the roadmap and issues).
+> (renewed by acme.sh, certbot or similar, picked up without a restart) or a
+> self-signed certificate; built-in Let's Encrypt and host-file updates are
+> still to come (see the roadmap and issues).
 
 ## Design
 
@@ -262,8 +262,9 @@ key_file = "/certs/key.pem"
 # extra_names = ["hotspot.example.org"]   # names besides the certificate's
 ```
 
-or `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_PORT` and
-`FSP_TLS_REDIRECT_HTTP` in the environment, which override the config file.
+or `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_SELF_SIGNED`,
+`FSP_TLS_PORT` and `FSP_TLS_REDIRECT_HTTP` in the environment, which override
+the config file.
 FerroSpot then listens on the same address as `FSP_LISTEN` on port 8443.
 Plain HTTP keeps working; with `redirect_http = true` it redirects to HTTPS,
 except `/api/v1/health`. The certificate's names are accepted as `Host` over
@@ -274,7 +275,25 @@ When they change it loads the new pair, checks that the key belongs to the
 certificate and that the certificate hasn't expired, and swaps it in without
 dropping connections. If the new pair is bad, it keeps serving the old one,
 and `GET /api/v1/https` and the log say what is wrong. Without any usable
-pair the HTTPS port stays closed; FerroSpot never makes up a certificate.
+pair the HTTPS port stays closed; FerroSpot never makes up a certificate in
+place of yours. A certificate that isn't valid yet (usually a wrong clock on
+one of the machines) is served, but flagged in the status and the log.
+
+**No certificate of your own?** Turn on a self-signed one instead:
+
+```toml
+[web.tls]
+self_signed = true
+```
+
+FerroSpot makes a certificate for `localhost`, the hotspot's hostname,
+`<hostname>.local`, its addresses and `extra_names`, and keeps it in
+`/data/tls/self-signed/`. Browsers warn the first time; check that the
+fingerprint they show matches the one in `GET /api/v1/https` or the log, then
+accept it. When the hostname or an address changes, or 30 days before it
+expires, FerroSpot makes a new certificate **with the same key**, so the
+key's pin (`spki_sha256` in the status and the log) stays the same. If you set
+`cert_file` and `key_file` as well, your own files win.
 
 Both examples below let the ACME client write files it owns and then copy
 them, owned by the container's user, into the folder the container mounts.
@@ -318,7 +337,8 @@ HTTPS encrypts the connection; it is not a login and doesn't make the UI
 reachable from more places: HTTPS listens only where HTTP does, and the same
 `FSP_LISTEN` rules apply (decision 24). FerroSpot never copies, logs or
 returns your private key; back it up with the rest of your setup and keep
-that backup private. FerroSpot sends no HSTS header, because plain HTTP keeps
+that backup private. The same goes for `/data`, which holds the self-signed
+key. FerroSpot sends no HSTS header, because plain HTTP keeps
 serving.
 
 ### OLED display

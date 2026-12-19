@@ -104,7 +104,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 | ⚠ `backup:restore` | Restore a backup (equal to admin: it replaces everything) |
 | ⚠ `firmware:flash` | Flash modem firmware (#14) |
 | ⚠ `system:update` | Image and system updates, reboot |
-| ⚠ `auth:manage` | Users, API keys, hub links, security settings, including `[web.tls]` (whoever controls the certificate controls what browsers and hubs trust) |
+| ⚠ `auth:manage` | Users, API keys, hub links, security settings, including `[web.tls]` and its `self_signed` switch (whoever controls the certificate controls what browsers and hubs trust) |
 
 `config.*:write` scopes are checked **per changed setting**. The config diff (#40) already says which settings a `PUT` changes, so a key with `config.station:write` can change the callsign but gets `403` for a frequency change in the same request. The response lists every setting it refused.
 
