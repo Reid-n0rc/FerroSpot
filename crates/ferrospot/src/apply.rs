@@ -6,6 +6,7 @@
 //! rendered INI files and the config hold network and broker passwords. The
 //! rendered files live in memory, never in `/data` (decision 16).
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher as _;
@@ -546,8 +547,9 @@ where
     W: FnMut(&Path, &[u8]) -> Result<(), ApplyError>,
     R: FnMut(&Path) -> Result<(), ApplyError>,
 {
-    let desired = plan(text, paths)?;
     let prev_config = read_existing(&paths.config)?;
+    let text = &*keep_stored_secrets(text, prev_config.as_deref())?;
+    let desired = plan(text, paths)?;
     let planned = snapshot_rendered(desired, paths)?;
     ensure_private_dir(&paths.rendered_dir)?;
 
@@ -573,6 +575,18 @@ where
 
     restart_services(&to_restart, services, &mut report);
     Ok(report)
+}
+
+/// `text` with each secret placeholder (`GET /api/v1/config` shows
+/// `"********"` and `PASS=[hidden]`) replaced by the value stored in
+/// `stored`, the config file now (decision 34). Borrows `text` when there is
+/// nothing to fill in.
+pub(crate) fn keep_stored_secrets<'a>(
+    text: &'a str,
+    stored: Option<&[u8]>,
+) -> Result<Cow<'a, str>, LoadError> {
+    let stored = stored.and_then(|s| std::str::from_utf8(s).ok());
+    ferrospot_config::secrets::restore(text, stored)
 }
 
 /// Apply a new config document: validate, render, write, restart.

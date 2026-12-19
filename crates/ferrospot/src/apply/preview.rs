@@ -52,7 +52,12 @@ impl From<ApplyError> for PreviewError {
 }
 
 /// Preview applying `text`. Touches nothing on disk and restarts nothing.
+/// Secret placeholders keep the stored values, as they would in the apply
+/// (decision 34).
 pub fn preview(text: &str, paths: &Paths) -> Result<Preview, PreviewError> {
+    let stored = super::read_existing(&paths.config)?;
+    let text = &*super::keep_stored_secrets(text, stored.as_deref())
+        .map_err(|e| PreviewError::Invalid(e.diagnostics(text)))?;
     let candidate = ferrospot_config::load_toml(text)
         .map_err(|e| PreviewError::Invalid(e.diagnostics(text)))?;
     let (current, old) = current_config(paths)?;

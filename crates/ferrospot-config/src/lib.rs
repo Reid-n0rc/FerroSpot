@@ -8,6 +8,7 @@ pub mod ini;
 pub mod model;
 pub mod options;
 pub mod render;
+pub mod secrets;
 pub mod validate;
 
 use std::borrow::Cow;

@@ -1,0 +1,260 @@
+//! No API response carries a stored secret (decision 34), and secrets
+//! survive a read-edit-write round trip through the API.
+//!
+//! A config with every kind of secret (DMR network passwords, an external
+//! broker's password, a passphrase in a network's `options`) is applied, then
+//! every endpoint is called in the ways that could echo it: reads, a
+//! round-trip of `GET /api/v1/config`, invalid documents, documents that
+//! carry the secrets themselves, a broken file on disk. No body may contain
+//! any of the fixture secrets.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::Request;
+use http_body_util::BodyExt as _;
+use tower::ServiceExt as _;
+
+use super::*;
+use crate::apply::preview::tests::FULL;
+use crate::apply::tests::{Recorder, TempLayout};
+use ferrospot_config::secrets::PLACEHOLDER;
+
+const SECRETS: [&str; 4] = [
+    "fixture-bm-password",
+    "fixture-tgif-password",
+    "fixture-mqtt-password",
+    "fixture-options-pass",
+];
+
+/// FULL with a passphrase in the TGIF options and an external broker with a
+/// password.
+fn stored() -> String {
+    let text = FULL.replace(
+        "options = \"TS2=31672\"",
+        "options = \"TS2=31672;PASS=fixture-options-pass\"",
+    );
+    format!(
+        "{text}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\nusername = \"hotspot\"\n\
+         password = \"fixture-mqtt-password\"\n"
+    )
+}
+
+fn applied(tag: &str) -> TempLayout {
+    let t = TempLayout::new(tag);
+    crate::apply::apply(&stored(), &t.paths, &Recorder::default()).unwrap();
+    t
+}
+
+fn app_in(t: &TempLayout) -> Router {
+    router(State::new(t.paths.clone(), Arc::new(Recorder::default())))
+}
+
+fn toml_req(method: Method, path: &str, body: impl Into<Body>) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::CONTENT_TYPE, "application/toml")
+        .body(body.into())
+        .unwrap()
+}
+
+fn get(path: &str) -> Request<Body> {
+    Request::get(path).body(Body::empty()).unwrap()
+}
+
+/// Status and body; an event stream is read up to its first event.
+async fn call(app: Router, req: Request<Body>) -> (StatusCode, String) {
+    let res = app.oneshot(req).await.unwrap();
+    let status = res.status();
+    let mut body = res.into_body();
+    let mut out = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(frame) = body.frame().await {
+            if let Ok(data) = frame.unwrap().into_data() {
+                out.extend_from_slice(&data);
+                if out.starts_with(b"event: status\n") {
+                    break;
+                }
+            }
+        }
+    });
+    read.await
+        .expect("the response neither ended nor sent an event");
+    (status, String::from_utf8(out).unwrap())
+}
+
+fn assert_no_secret(what: &str, body: &str) {
+    for secret in SECRETS {
+        assert!(!body.contains(secret), "{what} returned {secret}: {body}");
+    }
+}
+
+/// The config as `GET /api/v1/config` shows it.
+async fn shown(t: &TempLayout) -> String {
+    let (status, body) = call(app_in(t), get("/api/v1/config")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body
+}
+
+fn on_disk(t: &TempLayout) -> ferrospot_config::Config {
+    ferrospot_config::load_toml(&std::fs::read_to_string(&t.paths.config).unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn no_endpoint_returns_a_stored_secret() {
+    let t = applied("leak-all");
+    let shown = shown(&t).await;
+    assert!(
+        shown.contains(&format!("password = \"{PLACEHOLDER}\"")),
+        "{shown}"
+    );
+    let full = stored();
+    let invalid = full.replace("\"N0CALL\"", "\"nocall\"");
+    let moved = shown.replace("bm-master.example.net", "elsewhere.example.net");
+    let broken = format!("{full}\npassword = \"fixture-bm-password\n");
+
+    let mut requests: Vec<(String, Request<Body>)> = [
+        ("health", get("/api/v1/health")),
+        ("config", get("/api/v1/config")),
+        ("schema", get("/api/v1/config/schema")),
+        ("config status", get("/api/v1/config/status")),
+        ("status", get("/api/v1/status")),
+        ("status stream", get("/api/v1/status/stream")),
+        ("services", get("/api/v1/services")),
+        ("unknown API path", get("/api/v1/config/export")),
+    ]
+    .into_iter()
+    .map(|(name, req)| (name.to_owned(), req))
+    .collect();
+    for (name, body) in [
+        ("shown", shown.clone()),
+        ("stored", full.clone()),
+        ("invalid", invalid.clone()),
+        ("moved", moved.clone()),
+        ("broken", broken.clone()),
+    ] {
+        for (endpoint, method, path) in [
+            ("validate", Method::POST, "/api/v1/config/validate"),
+            ("preview", Method::POST, preview::PATH),
+        ] {
+            requests.push((
+                format!("{endpoint} of {name}"),
+                toml_req(method, path, body.clone()),
+            ));
+        }
+    }
+    for (name, req) in requests {
+        let (_, body) = call(app_in(&t), req).await;
+        assert_no_secret(&name, &body);
+    }
+    // Writes, last: each leaves the stored secrets in place.
+    for (name, body, want) in [
+        ("put of shown", shown.clone(), StatusCode::OK),
+        ("put of invalid", invalid, StatusCode::UNPROCESSABLE_ENTITY),
+        ("put of moved", moved, StatusCode::UNPROCESSABLE_ENTITY),
+        ("put of broken", broken, StatusCode::UNPROCESSABLE_ENTITY),
+        ("put of stored", full.clone(), StatusCode::OK),
+    ] {
+        let (status, body) = call(app_in(&t), toml_req(Method::PUT, "/api/v1/config", body)).await;
+        assert_eq!(status, want, "{name}: {body}");
+        assert_no_secret(name, &body);
+        assert_no_secret("config after a put", &self::shown(&t).await);
+    }
+    // A broken file on disk: neither the config nor its status quotes it.
+    std::fs::write(&t.paths.config, format!("{full}\n[station")).unwrap();
+    for path in ["/api/v1/config", "/api/v1/config/status", "/api/v1/status"] {
+        let (_, body) = call(app_in(&t), get(path)).await;
+        assert_no_secret(path, &body);
+    }
+}
+
+#[tokio::test]
+async fn get_edit_put_keeps_the_stored_secrets() {
+    let t = applied("leak-roundtrip");
+    let before = on_disk(&t);
+    let ini_before = std::fs::read_to_string(t.paths.rendered_dir.join("DMRGateway.ini")).unwrap();
+    let edited = shown(&t).await.replace("\"N0CALL\"", "\"N0CALM\"");
+
+    // The preview sees only the callsign change.
+    let (status, body) = call(
+        app_in(&t),
+        toml_req(Method::POST, preview::PATH, edited.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["changes"].as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(v["changes"][0]["path"], "station.callsign");
+
+    let (status, body) = call(app_in(&t), toml_req(Method::PUT, "/api/v1/config", edited)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let after = on_disk(&t);
+    assert_eq!(after.station.callsign, "N0CALM");
+    assert_eq!(after.dmr, before.dmr);
+    assert_eq!(after.mqtt, before.mqtt);
+    let ini = std::fs::read_to_string(t.paths.rendered_dir.join("DMRGateway.ini")).unwrap();
+    for secret in [
+        "fixture-bm-password",
+        "fixture-tgif-password",
+        "fixture-options-pass",
+    ] {
+        assert!(ini.contains(secret), "{secret} lost from the INI");
+    }
+    assert_ne!(ini, ini_before, "the callsign is in the INI too");
+}
+
+#[tokio::test]
+async fn an_explicit_value_replaces_and_leaving_it_out_clears() {
+    let t = applied("leak-change");
+    let shown = shown(&t).await;
+    let placeholder = format!("password = \"{PLACEHOLDER}\"\n");
+    // A new BM password, the TGIF password and options passphrase left out.
+    let edited = shown
+        .replacen(&placeholder, "password = \"fixture-new-password\"\n", 1)
+        .replacen(&placeholder, "", 1)
+        .replace(";PASS=[hidden]", "");
+    let (status, body) = call(app_in(&t), toml_req(Method::PUT, "/api/v1/config", edited)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let after = on_disk(&t);
+    assert_eq!(
+        after.dmr.networks[0].password.as_deref(),
+        Some("fixture-new-password")
+    );
+    assert_eq!(after.dmr.networks[1].password, None);
+    assert_eq!(after.dmr.networks[1].options.as_deref(), Some("TS2=31672"));
+    let ferrospot_config::model::Mqtt::External { password, .. } = after.mqtt else {
+        panic!("broker mode changed")
+    };
+    assert_eq!(password.as_deref(), Some("fixture-mqtt-password"));
+    // The new password isn't shown either.
+    assert!(!self::shown(&t).await.contains("fixture-new-password"));
+}
+
+#[tokio::test]
+async fn a_placeholder_with_nothing_stored_is_refused_with_its_location() {
+    let t = applied("leak-nothing");
+    let shown = shown(&t).await;
+    let fresh = TempLayout::new("leak-fresh");
+    let (status, body) = call(
+        app_in(&fresh),
+        toml_req(Method::PUT, "/api/v1/config", shown.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["errors"][0]["path"], "dmr.networks[0].password");
+    assert!(!fresh.paths.config.exists());
+
+    // The preview locates it in the document.
+    let (status, body) = call(
+        app_in(&fresh),
+        toml_req(Method::POST, preview::PATH, shown.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["errors"][0]["path"], "dmr.networks[0].password");
+    assert!(v["errors"][0]["line"].is_number(), "{body}");
+}
