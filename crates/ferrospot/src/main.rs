@@ -21,9 +21,9 @@ mod supervise;
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Args {
-    /// Address to listen on. There is no authentication yet (#10), so any
-    /// address other than loopback is refused unless
-    /// `--allow-unauthenticated-network` is set.
+    /// Address to listen on. Every API route except the health check needs a
+    /// login (#10). Until an admin account exists, an address other than
+    /// loopback is refused unless `--allow-unauthenticated-network` is set.
     #[arg(long, env = "FSP_LISTEN", default_value = "127.0.0.1:8080")]
     listen: SocketAddr,
 
@@ -62,8 +62,9 @@ struct Args {
     #[arg(long, env = "FSP_ALLOWED_HOSTS", default_value = "")]
     allowed_hosts: String,
 
-    /// Listen beyond loopback even though there is no authentication yet. Only
-    /// for deployments behind a proxy that does its own authentication.
+    /// Listen beyond loopback before an admin account exists, for first-run
+    /// setup over the network (with the setup code from the log). Login is
+    /// always required; once an admin exists this isn't needed (decision 41).
     // The default bool parser rejects `1`, the documented value.
     #[arg(
         long,
@@ -92,27 +93,42 @@ struct Args {
 /// the log.
 const EX_CONFIG: i32 = 78;
 
-/// Refuse to expose the API to a network while it has no authentication
-/// (decision 16): it returns stored passwords and can change the config.
-fn check_listen(listen: SocketAddr, allow_network: bool) -> anyhow::Result<()> {
+/// Which address the server may listen on (#81, decision 41). Every API route
+/// except the health check needs a login, so once an admin account exists any
+/// address is fine. Before that, beyond loopback the first visitor gets the
+/// first-run setup page: that needs the explicit opt-in, as before #10.
+fn check_listen(listen: SocketAddr, allow_network: bool, has_admin: bool) -> anyhow::Result<()> {
     if listen.ip().is_loopback() {
+        return Ok(());
+    }
+    if has_admin {
+        if allow_network {
+            tracing::info!("{OVERRIDE_UNNEEDED}");
+        }
         return Ok(());
     }
     anyhow::ensure!(
         allow_network,
-        "refusing to listen on {listen}: the API has no authentication yet (#10), so anyone who \
-         can reach this address could read the stored passwords and change the config. Set \
-         FSP_LISTEN to a loopback address such as 127.0.0.1:8080. Only behind a proxy that does \
-         its own authentication, set FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 (or \
-         --allow-unauthenticated-network)."
+        "refusing to listen on {listen}: no admin account exists yet, and beyond loopback the \
+         first-run setup page would be open to the network. Create the admin first with \
+         FSP_LISTEN on loopback (such as 127.0.0.1:8080), or set \
+         FSP_ALLOW_UNAUTHENTICATED_NETWORK=1 (or --allow-unauthenticated-network) to do the \
+         first-run setup over the network. It needs the setup code from this log. Once an admin \
+         exists, any address works without the override."
     );
     tracing::warn!(%listen, "{OVERRIDE_WARNING}");
     Ok(())
 }
 
-/// Logged when the override lets the server listen beyond loopback.
-const OVERRIDE_WARNING: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set: the API is open to \
-    anyone who can reach this address without going through your authenticating proxy";
+/// Logged when the override lets the server listen beyond loopback before an
+/// admin exists.
+const OVERRIDE_WARNING: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set and no admin account \
+    exists yet: anyone who can reach this address sees the first-run setup page, which asks \
+    for the setup code from this log";
+
+/// Logged when the override is set but no longer needed.
+const OVERRIDE_UNNEEDED: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can \
+    be removed: an admin account exists, and every API route needs a login";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -136,7 +152,10 @@ async fn main() -> anyhow::Result<()> {
         return render_only(&paths);
     }
     // Before the server renders anything or binds.
-    if let Err(e) = check_listen(args.listen, args.allow_unauthenticated_network) {
+    let accounts = auth::LocalAccounts::open(&args.accounts, auth::PasswordParams::DEFAULT)
+        .context("opening the account file (FSP_ACCOUNTS)")?;
+    let has_admin = auth::IdentitySource::has_admin(&accounts);
+    if let Err(e) = check_listen(args.listen, args.allow_unauthenticated_network, has_admin) {
         tracing::error!("{e:#}");
         std::process::exit(EX_CONFIG);
     }
@@ -166,8 +185,6 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    let accounts = auth::LocalAccounts::open(&args.accounts, auth::PasswordParams::DEFAULT)
-        .context("opening the account file (FSP_ACCOUNTS)")?;
     let auth = Arc::new(auth::Auth::new(Box::new(accounts)));
 
     let listener = tokio::net::TcpListener::bind(args.listen)
@@ -271,14 +288,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_loopback_is_allowed_without_the_override() {
+    fn beyond_loopback_needs_an_admin_or_the_override() {
         for a in [
             "127.0.0.1:8080",
             "127.9.9.9:8080",
             "[::1]:8080",
             "127.0.0.1:0",
         ] {
-            assert!(check_listen(a.parse().unwrap(), false).is_ok(), "{a}");
+            assert!(
+                check_listen(a.parse().unwrap(), false, false).is_ok(),
+                "{a}"
+            );
         }
         for a in [
             "0.0.0.0:8080",
@@ -292,8 +312,11 @@ mod tests {
             "[::ffff:192.168.1.50]:8080",
         ] {
             let listen = a.parse().unwrap();
-            assert!(check_listen(listen, false).is_err(), "{a}");
-            assert!(check_listen(listen, true).is_ok(), "{a}");
+            assert!(check_listen(listen, false, false).is_err(), "{a}");
+            assert!(check_listen(listen, true, false).is_ok(), "{a}");
+            // Once an admin exists, login protects every address (#81).
+            assert!(check_listen(listen, false, true).is_ok(), "{a}");
+            assert!(check_listen(listen, true, true).is_ok(), "{a}");
         }
     }
 }

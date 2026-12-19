@@ -1,0 +1,187 @@
+// Who is signed in (#10, docs/auth.md). The server keeps the session in an
+// HttpOnly cookie, which this code never sees; it only learns whether there
+// is one, and the CSRF token to send with every change.
+import { createStore, useStore } from '../store.ts'
+
+export interface User {
+  username: string
+  role: string
+}
+
+export type AuthState =
+  /** Asking the server. */
+  | { status: 'checking' }
+  /** No admin account yet: first-run setup creates it (setup code). */
+  | { status: 'setup' }
+  /** `expired`: there was a session, and the server ended it. */
+  | { status: 'signed-out'; expired?: boolean }
+  | { status: 'signed-in'; user: User; csrf: string }
+  /** The session endpoint can't be reached or read. */
+  | { status: 'unreachable' }
+
+export const SESSION_URL = '/api/v1/auth/session'
+export const CSRF_HEADER = 'X-CSRF-Token'
+
+/** Shortest password the server accepts (`MIN_PASSWORD_CHARS`). */
+export const MIN_PASSWORD_CHARS = 12
+
+const store = createStore<AuthState>({ status: 'checking' })
+
+const select = (s: AuthState) => s
+
+/** The sign-in state, for React. */
+export function useAuth(): AuthState {
+  return useStore(store, select)
+}
+
+export function authState(): AuthState {
+  return store.get()
+}
+
+/** The CSRF token of the current session, for requests that change something. */
+export function csrfToken(): string | undefined {
+  const s = store.get()
+  return s.status === 'signed-in' ? s.csrf : undefined
+}
+
+interface SessionReply {
+  authenticated?: unknown
+  setup_required?: unknown
+  user?: { username?: unknown; role?: unknown }
+  csrf_token?: unknown
+  error?: unknown
+}
+
+/** The state a session reply describes; `undefined` if it isn't one. */
+export function stateFrom(body: SessionReply): AuthState | undefined {
+  if (body.authenticated === true) {
+    const { user, csrf_token } = body
+    if (typeof user?.username !== 'string' || typeof csrf_token !== 'string') return undefined
+    return {
+      status: 'signed-in',
+      user: { username: user.username, role: typeof user.role === 'string' ? user.role : '' },
+      csrf: csrf_token,
+    }
+  }
+  if (body.authenticated === false) {
+    return body.setup_required === true ? { status: 'setup' } : { status: 'signed-out' }
+  }
+  return undefined
+}
+
+async function readJson(res: Response): Promise<SessionReply> {
+  try {
+    return (await res.json()) as SessionReply
+  } catch {
+    return {}
+  }
+}
+
+/** Ask the server who is signed in. */
+export async function checkSession(): Promise<void> {
+  try {
+    const res = await fetch(SESSION_URL, { headers: { Accept: 'application/json' } })
+    const next = res.ok ? stateFrom(await readJson(res)) : undefined
+    store.set(next ?? { status: 'unreachable' })
+  } catch {
+    store.set({ status: 'unreachable' })
+  }
+}
+
+let lastRecheck = 0
+/** Least time between two [`recheckSession`] requests. */
+export const RECHECK_MS = 5_000
+
+/** Something failed in a way a lost session explains (the live stream
+ * closed): ask again, at most every `RECHECK_MS`. Only a reply that says
+ * "signed out" changes anything; an unreachable server is the connection
+ * banner's business. */
+export async function recheckSession(now = Date.now()): Promise<void> {
+  if (store.get().status !== 'signed-in' || now - lastRecheck < RECHECK_MS) return
+  lastRecheck = now
+  try {
+    const res = await fetch(SESSION_URL, { headers: { Accept: 'application/json' } })
+    if (!res.ok) return
+    const next = stateFrom(await readJson(res))
+    if (next && next.status !== 'signed-in') sessionEnded(next.status === 'setup')
+  } catch {
+    // Unreachable: the connection banner says so.
+  }
+}
+
+/** The server answered 401: the session is gone (expired, signed out in
+ * another tab, or the hotspot restarted). */
+export function sessionEnded(setup = false): void {
+  if (store.get().status !== 'signed-in') return
+  store.set(setup ? { status: 'setup' } : { status: 'signed-out', expired: true })
+}
+
+/** Messages for the replies that need words of our own. */
+const MESSAGES: Record<number, string> = {
+  429: 'Too many failed attempts. Wait a few minutes, then try again.',
+}
+
+/** POST `body` to an auth endpoint. Resolves to an error message, or
+ * `undefined` when it worked and the state is now signed in. */
+async function post(path: string, body: unknown): Promise<string | undefined> {
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    return 'The hotspot did not answer. Check it is powered and on the network.'
+  }
+  const reply = await readJson(res)
+  if (res.ok) {
+    const next = stateFrom(reply)
+    if (next?.status === 'signed-in') {
+      store.set(next)
+      return undefined
+    }
+    return 'The hotspot sent a reply this page could not read. Reload the page.'
+  }
+  if (res.status === 409) {
+    // Setup done elsewhere, or not done yet: show the right form.
+    store.set(reply.setup_required === true ? { status: 'setup' } : { status: 'signed-out' })
+  }
+  return (
+    MESSAGES[res.status] ??
+    (typeof reply.error === 'string' ? reply.error : `Sign-in failed (HTTP ${res.status}).`)
+  )
+}
+
+/** Sign in. Resolves to an error message, or `undefined` on success. */
+export function signIn(username: string, password: string): Promise<string | undefined> {
+  return post('/api/v1/auth/login', { username, password })
+}
+
+/** First-run setup: create the admin with the setup code from the log. */
+export function createAdmin(
+  setupCode: string,
+  username: string,
+  password: string,
+): Promise<string | undefined> {
+  return post('/api/v1/auth/setup', { setup_code: setupCode, username, password })
+}
+
+/** Sign out: the server ends the session, then the sign-in page shows. */
+export async function signOut(): Promise<void> {
+  const headers: Record<string, string> = {}
+  const csrf = csrfToken()
+  if (csrf) headers[CSRF_HEADER] = csrf
+  try {
+    await fetch('/api/v1/auth/logout', { method: 'POST', headers })
+  } catch {
+    // Unreachable: the cookie stays, but this page forgets the session.
+  }
+  store.set({ status: 'signed-out' })
+}
+
+/** Tests only: start over. */
+export function resetAuth(state: AuthState = { status: 'checking' }): void {
+  lastRecheck = 0
+  store.set(state)
+}

@@ -21,6 +21,8 @@ export default defineConfig({
   ],
   use: {
     ...devices['Desktop Chrome'],
+    // Signed in to every instance (global-setup.ts, #10).
+    storageState: 'e2e/.auth/state.json',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

@@ -11,6 +11,10 @@ image=$1
 port=${2:-18080}
 engine=${ENGINE:-$(command -v docker >/dev/null 2>&1 && echo docker || echo podman)}
 name="fsp-smoke-$$"
+# shellcheck source=/dev/null # lib/fsp-auth.sh, checked on its own
+. "$(dirname "$0")/lib/fsp-auth.sh"
+jar=$(mktemp)
+api="http://127.0.0.1:${port}"
 
 # s6-overlay needs /run owned by the container user; the engines spell that
 # differently and each refuses the other's option.
@@ -24,7 +28,10 @@ run_c() {
 	"$engine" run ${FSP_RUN_OPTS:-} "$@"
 }
 
-cleanup() { "$engine" rm -f "$name" >/dev/null 2>&1 || true; }
+cleanup() {
+	"$engine" rm -f "$name" >/dev/null 2>&1 || true
+	rm -f "$jar"
+}
 trap cleanup EXIT
 
 fail() {
@@ -64,6 +71,16 @@ until curl -fsS "http://127.0.0.1:${port}/api/v1/health" >/dev/null 2>&1; do
 done
 echo "ok: API health"
 
+# Login (#10): signed out, only health and sign-in answer; the first visitor
+# creates the admin with the setup code from the log.
+code=$(curl -s -o /dev/null -w '%{http_code}' "${api}/api/v1/status")
+[ "$code" = 401 ] || fail "GET /api/v1/status without a session: HTTP ${code}, expected 401"
+csrf=$(fsp_sign_in "$engine" "$name" "$api" "$jar") || fail "first-run admin setup"
+[ -n "$csrf" ] || fail "no CSRF token after setup"
+"$engine" exec "$name" stat -c %a /data/secrets/accounts.json | grep -qx 600 ||
+	fail "account file is not mode 600"
+echo "ok: login required; admin created with the setup code"
+
 code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.example:80' "http://127.0.0.1:${port}/api/v1/config")
 [ "$code" = 403 ] || fail "foreign Host header not rejected (HTTP ${code})"
 echo "ok: foreign Host header rejected"
@@ -94,7 +111,7 @@ echo "ok: s6 services up and stable"
 
 # The API reads the same supervisor state (#115). No config yet: the broker
 # runs, the radio programs idle until one is saved.
-services=$(curl -fsS "http://127.0.0.1:${port}/api/v1/services") || fail "GET /api/v1/services"
+services=$(curl -fsS -b "$jar" "${api}/api/v1/services") || fail "GET /api/v1/services"
 for pair in mosquitto:running mmdvm-host:waiting_for_config dmrgateway:waiting_for_config \
 	ysfgateway:waiting_for_config mmdvm-display:waiting_for_config; do
 	printf '%s' "$services" | grep -q "\"name\":\"${pair%%:*}\",\"state\":\"${pair#*:}\"" ||
@@ -130,13 +147,18 @@ port = 9'
 {
 	"$engine" exec "$name" cat /usr/share/ferrospot/examples/ferrospot.toml
 	echo "$external"
-} | curl -fsS -X PUT -H 'Content-Type: application/toml' --data-binary @- \
-	"http://127.0.0.1:${port}/api/v1/config" >/dev/null ||
+} | curl -fsS -b "$jar" -H "X-CSRF-Token: ${csrf}" -X PUT -H 'Content-Type: application/toml' \
+	--data-binary @- "${api}/api/v1/config" >/dev/null ||
 	fail "config with an external broker not applied"
 "$engine" exec "$name" sh -c 'mkdir -p /data/rendered && cd /data/rendered &&
 	echo Password=x >DMRGateway.ini && echo mine >notes.txt'
 "$engine" restart -t 20 "$name" >/dev/null || fail "container did not restart"
 wait_api "a restart"
+# Sessions live in memory; the admin account in /data survives the restart.
+"$engine" logs "$name" 2>&1 | grep -c 'Setup code:' | grep -qx 1 ||
+	fail "a setup code was printed again although the admin exists"
+csrf=$(fsp_sign_in "$engine" "$name" "$api" "$jar") || fail "sign-in after a restart"
+echo "ok: the admin account survives a restart"
 "$engine" exec "$name" test ! -e /data/rendered/DMRGateway.ini ||
 	fail "old rendered INI file still in /data/rendered"
 "$engine" exec "$name" test -e /data/rendered/notes.txt || fail "deleted a file it did not write"
@@ -213,8 +235,10 @@ run_c -d --name "$name" --network host --tmpfs /run/ferrospot:mode=1777 \
 	-e FSP_SIMULATOR=1 -e FSP_CONFIG=/usr/share/ferrospot/examples/simulator.toml \
 	"$image" >/dev/null
 wait_calls() {
+	wait_api "a start"
+	fsp_sign_in "$engine" "$name" "$api" "$jar" >/dev/null || fail "sign-in"
 	i=0
-	until curl -fsS "http://127.0.0.1:${port}/api/v1/status" 2>/dev/null |
+	until curl -fsS -b "$jar" "${api}/api/v1/status" 2>/dev/null |
 		grep -q '"last_heard":\[{'; do
 		i=$((i + 1))
 		[ "$i" -lt 45 ] || fail "no simulated calls in /api/v1/status after 45 s"

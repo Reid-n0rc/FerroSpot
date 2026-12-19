@@ -13,9 +13,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, State as AxState};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Request, State as AxState};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -39,6 +40,47 @@ pub fn routes() -> Router<Arc<State>> {
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/logout", post(logout))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+}
+
+/// API routes open without a session: the health check (monitoring, the
+/// container's health check) and signing in itself.
+fn is_public(path: &str) -> bool {
+    path == "/api/v1/health" || path.starts_with("/api/v1/auth/")
+}
+
+/// Every `/api` route except [`is_public`] ones needs a live session, and
+/// every request that may change something (not `GET`, `HEAD` or `OPTIONS`)
+/// also its CSRF token. The web app's static files load without one: they
+/// hold no data, and the app needs them to show the sign-in page.
+pub async fn require_login(
+    AxState(state): AxState<Arc<State>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let path = req.uri().path();
+    let api = path == "/api" || path.starts_with("/api/");
+    if !api || is_public(path) {
+        return next.run(req).await;
+    }
+    #[cfg(test)]
+    if state.auth.open {
+        return next.run(req).await;
+    }
+    let Some(session) = current_session(&state.auth, req.headers()) else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "Sign in first.", "login_required": true })),
+        )
+            .into_response();
+    };
+    let reads = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    if !reads && !csrf_ok(req.headers(), &session) {
+        return error(
+            StatusCode::FORBIDDEN,
+            "Missing or wrong CSRF token. Reload the page and try again.",
+        );
+    }
+    next.run(req).await
 }
 
 /// Where a request comes from, as far as this server can tell.
