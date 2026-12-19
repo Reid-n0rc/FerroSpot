@@ -1,0 +1,61 @@
+/* Settings → Security (decision 53). */
+.settings-page .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.security-form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 40rem;
+}
+
+.security-form .check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
+.security-form .check-row input {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--accent-solid);
+}
+
+.security-form > .detail {
+  /* Under the label, as its help. */
+  margin: calc(-1 * var(--space-2)) 0 0;
+  padding-left: calc(1.375rem + var(--space-3));
+}
+
+.security-form code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.security-form .form-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.security-form .form-ok {
+  color: var(--ok-fg);
+}
+
+.security-form .form-error,
+.settings-page .form-error {
+  color: var(--error-fg);
+}
+
+.security-form .form-ok:empty,
+.security-form .form-error:empty {
+  display: none;
+}

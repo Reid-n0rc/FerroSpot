@@ -164,13 +164,18 @@ RUN echo "upgrade epoch: ${UPGRADE_EPOCH}" \
  && chmod 0700 /config /data /backup \
  && find / -xdev -perm /6000 -exec chmod a-s {} + \
  && mkdir -p /usr/local/lib/ferrospot \
- && mv /usr/sbin/mosquitto /usr/local/lib/ferrospot/mosquitto
+ && mv /usr/sbin/mosquitto /usr/local/lib/ferrospot/mosquitto \
+ && rm /etc/localtime \
+ && cp /usr/share/zoneinfo/Etc/UTC /etc/localtime
 # The step above strips Debian's setuid tools (su, passwd, mount, ...). s6-overlay
 # is copied in after it on purpose: s6-overlay-suexec must stay setuid.
 # The broker is moved because AppArmor matches programs by path. Rootless Podman
 # runs containers unconfined, so a host with its own profile for
 # /usr/sbin/mosquitto (Ubuntu 26.04 has one) applied it to ours and denied our
 # config file. A symlink wouldn't help: AppArmor sees the real path.
+# /etc/localtime becomes a plain file (still UTC) so that compose's read-only
+# mount of the host's /etc/localtime lands on it (#220): over Debian's symlink
+# it would land on zoneinfo/Etc/UTC instead, and `TZ=UTC` would show local time.
 COPY --from=s6 /out/ /
 COPY --from=g4klx /out/ /
 COPY --from=rust /out/ /
