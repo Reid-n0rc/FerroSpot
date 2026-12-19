@@ -8,6 +8,8 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Page | Desktop (1280×800) | Phone (390×844) |
 |---|---|---|
 | Dashboard (`/`) | ![dashboard, desktop](dashboard-desktop.png) | ![dashboard, phone, page 1](dashboard-mobile.png) |
+| Sign in (any page while signed out, #10) | ![sign in, desktop](login-desktop.png) | ![sign in, phone](login-mobile.png) |
+| Create the admin account (first start, setup code from the log) | ![first-run admin, desktop](setup-desktop.png) | ![first-run admin, phone](setup-mobile.png) |
 | Activity (`/activity`) | ![activity, desktop](activity-desktop.png) | ![activity, phone (cards)](activity-mobile.png) |
 | Activity, filtered (Network, callsign K0) and a late entry's detail sheet | ![activity filtered, desktop](activity-filtered-desktop.png) | ![call detail sheet, phone](activity-sheet-mobile.png) |
 | Activity, latest per station | ![activity per station, desktop](activity-stations-desktop.png) | |
