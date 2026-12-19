@@ -21,11 +21,13 @@ use crate::dmrid::{Caller, Lookup};
 
 #[cfg(test)]
 mod caller_tests;
+mod m17;
 mod station;
 pub(crate) mod tls;
 #[cfg(test)]
 pub(crate) mod tls_tests;
 
+pub use m17::M17GatewayLink;
 pub use station::{
     ModeState, ModemInfo, NetworkLink, Radio, StationConfig, StationSettings, YsfGatewayLink,
 };
@@ -37,7 +39,12 @@ pub const LAST_HEARD_MAX: usize = 50;
 /// any other are dropped. These are the MQTT names that
 /// `ferrospot_config::render` passes to `mqtt_section`, so a gateway added
 /// there (P25, NXDN, M17) must be added here too.
-const KNOWN_SERVICES: &[&str] = &["mmdvm-host", "dmr-gateway", "ysf-gateway"];
+const KNOWN_SERVICES: &[&str] = &["mmdvm-host", "dmr-gateway", "ysf-gateway", "m17-gateway"];
+
+/// m17-gateway's retained state topics: `m17-gateway/state/<type>` for
+/// these types, so a restarted feed has the link and modem at once (#275).
+const M17_STATE: &str = "m17-gateway/state/";
+const M17_STATE_TYPES: &[&str] = &["Modem", "MMDVM", "link", "status"];
 
 /// Maximum length (in Unicode scalar values) of any ingested string field.
 const MAX_FIELD_LEN: usize = 128;
@@ -150,6 +157,9 @@ pub struct Snapshot {
     /// Reflector `YSFGateway` is linked to, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ysf_link: Option<String>,
+    /// m17-gateway's reflector link (`feed/m17.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub m17_gateway: Option<M17GatewayLink>,
     /// What MMDVM-Host reports about the modem (see `feed/station.rs`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modem: Option<ModemInfo>,
@@ -189,6 +199,13 @@ fn sanitize_trimmed(s: &str) -> String {
         .take(MAX_FIELD_LEN)
         .collect();
     trimmed.trim_end().to_owned()
+}
+
+/// The services that drive the radio and report its mode and modem:
+/// MMDVM-Host, or m17-gateway on an M17-only radio (decision 51). Only one
+/// of them runs at a time.
+fn owns_radio(service: &str) -> bool {
+    matches!(service, "mmdvm-host" | "m17-gateway")
 }
 
 fn raw_str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
@@ -242,7 +259,7 @@ impl Snapshot {
         }
         for (kind, body) in &top {
             match kind.as_str() {
-                "MMDVM" if service == "mmdvm-host" => {
+                "MMDVM" if owns_radio(service) => {
                     if let Some(mode) = str_of(body, "mode")
                         && self.mode.as_deref() != Some(mode.as_str())
                     {
@@ -251,7 +268,7 @@ impl Snapshot {
                         changed = true;
                     }
                 }
-                "Modem" if service == "mmdvm-host" => {
+                "Modem" if owns_radio(service) => {
                     if let Some(open) = body.get("open").and_then(Value::as_bool) {
                         let problem = str_of(body, "problem");
                         if self.modem_open != Some(open) || self.modem_problem != problem {
@@ -304,6 +321,11 @@ impl Snapshot {
                         }
                         _ => {}
                     }
+                }
+                "M17" | "link"
+                    if service == "m17-gateway" && self.m17_gateway(kind, body, &ts, ids) =>
+                {
+                    changed = true;
                 }
                 _ => {}
             }
@@ -674,11 +696,21 @@ impl BrokerTarget {
         format!("{}mmdvm-host/response", self.prefix)
     }
 
-    /// Service name from a topic like `<prefix>mmdvm-host/json`.
+    /// Service name from a topic like `<prefix>mmdvm-host/json`, or from
+    /// one of m17-gateway's retained `<prefix>m17-gateway/state/<type>`
+    /// topics, which carry the same messages as its `json` topic.
     fn service_of<'a>(&self, topic: &'a str) -> Option<&'a str> {
-        topic
-            .strip_prefix(self.prefix.as_str())?
-            .strip_suffix("/json")
+        let topic = topic.strip_prefix(self.prefix.as_str())?;
+        if let Some(service) = topic.strip_suffix("/json") {
+            return Some(service);
+        }
+        let kind = topic.strip_prefix(M17_STATE)?;
+        M17_STATE_TYPES.contains(&kind).then_some("m17-gateway")
+    }
+
+    /// The topic filter for m17-gateway's retained state.
+    fn m17_state_topic(&self) -> String {
+        format!("{}{M17_STATE}+", self.prefix)
     }
 }
 
@@ -848,6 +880,10 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                         if let Err(e) = client.subscribe(&topic, QoS::AtMostOnce).await {
                             tracing::warn!(error = %e, "feed: subscribe failed");
                         }
+                        // m17-gateway's retained state, for the link and modem
+                        // after a restart. It fails only as the one above does.
+                        let state = client.subscribe(t.m17_state_topic(), QoS::AtMostOnce).await;
+                        state.inspect_err(|e| tracing::warn!(error = %e, "feed: subscribe failed")).ok();
                         if t.remote_commands {
                             // MMDVM-Host publishes "Modem" only when it opens the
                             // modem; ask again so a reconnect doesn't lose it.
