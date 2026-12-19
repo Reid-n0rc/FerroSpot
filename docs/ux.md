@@ -109,6 +109,9 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
 
 - **Command palette** (Ctrl/Cmd+K, plus a search button in the status bar):
   jump to any section or settings page and find a callsign in the activity.
+  The button's name is *Search, Ctrl K*, the words it shows, so a
+  speech-input user can say what they see (WCAG 2.5.3, #155); the shortcut
+  is announced through `aria-keyshortcuts`.
   Actions (link a reflector, restart a service) are listed as *Coming soon*
   and disabled until they are built. *Sign out* is an action there too, so
   phones (no sidebar tools) can sign out. *About FerroSpot* is a *Go to*
@@ -465,6 +468,8 @@ and the shell keeps working.
   however far the list scrolls, and Enter opens it. Each row's accessible
   name is its visible text in order, with hidden words where the layout
   carries the meaning ("to", "on air"), never a separate `aria-label` (#151).
+  The dashboard's Activity card rows work the same way; on narrow cards the
+  target and source columns are visually hidden but stay in the row's name.
   Rows carry their position (`aria-posinset`/`aria-setsize`).
 - **Detail sheet** per call, the same one the dashboard opens, with *Show
   calls from N0CALL* to filter to that station. It lists only what was

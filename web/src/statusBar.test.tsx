@@ -163,7 +163,7 @@ describe('StatusBar', () => {
 
   it('opens the palette from the search button', () => {
     const onSearch = renderBar(open(snap()))
-    fireEvent.click(screen.getByRole('button', { name: 'Search (Ctrl+K)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search, Ctrl K' }))
     expect(onSearch).toHaveBeenCalledOnce()
   })
 
