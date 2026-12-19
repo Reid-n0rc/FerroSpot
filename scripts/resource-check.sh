@@ -127,7 +127,7 @@ wait_until() { # <seconds> <what> <command...>
 has_traffic() { hc -fsS -b "$jar" "$api/api/v1/status" | grep -q '"last_heard":\[{'; }
 
 services_stable() {
-	for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway; do
+	for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway mmdvm-display; do
 		st=$(ex /command/s6-svstat -o up,updownfor "/run/service/${svc}") || return 1
 		# shellcheck disable=SC2086 # split "up updownfor" into $1 $2
 		set -- $st

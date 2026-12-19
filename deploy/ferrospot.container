@@ -43,6 +43,9 @@ PidsLimit=256
 # The gateways use many UDP ports; host networking avoids NAT problems.
 Network=host
 AddDevice=/dev/ttyAMA0:/dev/ttyAMA0
+# I2C OLED display (`[display] type = "oled"`): the header's I2C bus, and the
+# host user in group `i2c` (docs/host-prep.md, step 10). Put it in a drop-in.
+# AddDevice=/dev/i2c-1:/dev/i2c-1
 # Keep the host user's supplementary groups (dialout) so the non-root process
 # can open the serial device. This passes on ALL of that user's groups, so run
 # it only as the dedicated account from docs/host-prep.md.

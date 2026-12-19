@@ -531,7 +531,7 @@ fn mqtt_options(target: &BrokerTarget, tunnel: Option<&Path>) -> rumqttc::MqttOp
 
 /// Set up the MQTT client for `target`, behind a [`Tunnel`] if it uses TLS.
 /// Nothing connects until the event loop is polled.
-fn open(
+pub(crate) fn open(
     target: &BrokerTarget,
 ) -> std::io::Result<(Option<Tunnel>, rumqttc::AsyncClient, rumqttc::EventLoop)> {
     let tunnel = match &target.tls {
@@ -554,7 +554,10 @@ fn open(
 
 /// Sleep, or stop early when the config changes. Returns `false` when the
 /// feed should end. The change stays marked as unseen for the caller.
-async fn wait(target: &mut watch::Receiver<Option<BrokerTarget>>, delay: Duration) -> bool {
+pub(crate) async fn wait(
+    target: &mut watch::Receiver<Option<BrokerTarget>>,
+    delay: Duration,
+) -> bool {
     tokio::select! {
         changed = target.changed() => {
             target.mark_changed();
@@ -567,10 +570,10 @@ async fn wait(target: &mut watch::Receiver<Option<BrokerTarget>>, delay: Duratio
 /// Warns about connection errors: at once when the reason changes, otherwise
 /// at most once per [`WARN_INTERVAL`].
 #[derive(Default)]
-struct ErrorLog(Option<(tokio::time::Instant, String)>);
+pub(crate) struct ErrorLog(Option<(tokio::time::Instant, String)>);
 
 impl ErrorLog {
-    fn is_due(&mut self, error: &str) -> bool {
+    pub(crate) fn is_due(&mut self, error: &str) -> bool {
         let repeated = self
             .0
             .as_ref()
@@ -593,7 +596,10 @@ impl ErrorLog {
 
 /// The reason to show the operator. If the tunnel failed, `rumqttc` knows only
 /// that its socket closed. A refusal comes from the broker itself.
-fn connection_error(error: &rumqttc::ConnectionError, tunnel: Option<&Tunnel>) -> String {
+pub(crate) fn connection_error(
+    error: &rumqttc::ConnectionError,
+    tunnel: Option<&Tunnel>,
+) -> String {
     let refused = matches!(error, rumqttc::ConnectionError::ConnectionRefused(_));
     tunnel
         .filter(|_| !refused)

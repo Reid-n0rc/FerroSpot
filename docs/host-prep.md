@@ -22,9 +22,8 @@ host.
    unprivileged host user (for example `ferrospot`) whose **only**
    supplementary group is `dialout` (do not add `sudo`, `adm`, `docker`, or
    `wheel`, and leave out `gpio`: firmware flashing (FR-11) is planned as a
-   separate opt-in mode, not for the always-on runtime user). An I2C OLED
-   display (#148, planned) will also need the `i2c` group and the device
-   `/dev/i2c-1` passed into the container; until then, leave `i2c` out. Turn on
+   separate opt-in mode, not for the always-on runtime user). Add `i2c` too
+   only for an I2C OLED display (step 10). Turn on
    lingering for it, so its systemd user manager, and with it FerroSpot,
    starts at boot without anyone logging in:
    ```sh
@@ -114,6 +113,29 @@ host.
    running link without dropping it. In one test on the Pi Zero 2 W test
    bed, this cut the slowest of 60 status requests from 1042 ms to 125 ms
    (median 11 ms both times).
+10. Optional, an I2C OLED display (`[display] type = "oled"`, decision 28):
+    a 0.96" SSD1306 or 1.3" SH1106 128x64 module at address `0x3c` on the
+    header's I2C pins (SDA GPIO 2, SCL GPIO 3). As an administrator:
+    ```sh
+    # Turn on the I2C bus (/dev/i2c-1); or raspi-config → Interface → I2C.
+    echo 'dtparam=i2c_arm=on' | sudo tee -a /boot/firmware/config.txt
+    sudo usermod -aG i2c ferrospot      # the device belongs to group i2c
+    sudo reboot
+    # After the reboot (package i2c-tools): the display answers at 3c.
+    ls -l /dev/i2c-1                    # crw-rw---- root i2c
+    sudo i2cdetect -y 1
+    ```
+    Then pass the device into the container: in the quadlet's drop-in
+    (step 7) add `AddDevice=/dev/i2c-1:/dev/i2c-1` to the `[Container]`
+    section; in compose, add `/dev/i2c-1:/dev/i2c-1` under `devices`.
+    `keep-groups` (step 6) brings the `i2c` group along; rootful Docker needs
+    the numeric GID of `i2c` in `group_add` (`getent group i2c`). The display
+    needs nothing else: no `/dev/mem`, no `gpio` group, no privileges.
+    FerroSpot always uses `/dev/i2c-1` inside the container; a display on
+    another bus is mapped there (`AddDevice=/dev/i2c-3:/dev/i2c-1`). Restart
+    the container, then turn the display on under `[display]`. If the
+    display stays dark, `podman logs ferrospot` shows why (for example
+    `OLED: cannot open /dev/i2c-1`).
 
 ## Raspberry Pi Zero 2 W with a GPIO MMDVM hat
 
@@ -128,8 +150,8 @@ host.
    dtoverlay=disable-bt
    dtparam=uart0=on
    ```
-   The test bed also has `dtparam=i2c_arm=on` for an OLED display (#148,
-   planned; `i2cdetect -y 1` finds an SSD1306 at `0x3c`). The radio doesn't
+   The test bed also has `dtparam=i2c_arm=on` for its OLED display (step 10
+   above; `i2cdetect -y 1` finds an SSD1306 at `0x3c`). The radio doesn't
    need it.
 2. No serial console on that UART: `/boot/firmware/cmdline.txt` must not have
    `console=serial0,...` (on the test bed it has only `console=tty1`).

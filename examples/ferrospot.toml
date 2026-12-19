@@ -56,6 +56,14 @@ enabled = true
 # suffix = "RPT"                # or "ND"
 # inactivity_timeout_min = 10
 
+# Display: an I2C OLED (needs /dev/i2c-1 in the container, docs/host-prep.md
+# step 10). Leave out for none.
+# [display]
+# type = "oled"
+# oled_type = 3                 # 3 = 0.96" SSD1306, 6 = 1.3" SH1106
+# brightness = 0                # 1-255; 0 keeps the controller's own
+# rotate = false                # turned by 180 degrees
+
 # MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
 # To publish straight to your own broker instead (you manage its auth and
 # ACLs). The G4KLX programs always connect to `port` without encryption, so

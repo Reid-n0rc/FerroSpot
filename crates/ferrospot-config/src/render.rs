@@ -1,16 +1,26 @@
 //! Renderers from [`Config`] to the INI files the G4KLX programs read.
 //!
 //! Key names follow the sample INI files at the pinned upstream commits
-//! (`upstream/MMDVMHost`, `upstream/DMRGateway`, `upstream/YSFClients`).
+//! (`upstream/MMDVMHost`, `upstream/DMRGateway`, `upstream/YSFClients`,
+//! `upstream/MMDVM-Display`).
 //! Logging goes to MQTT only: the current programs have no file logging.
 
 use crate::ini::{Ini, IniError};
-use crate::model::{BeaconMode, Config, DmrNetwork, Modem, Mqtt};
+use crate::model::{BeaconMode, Config, Display, DmrNetwork, Modem, Mqtt};
 
 /// Username of the internal service account on the embedded broker. The
 /// default ACL lets only this account publish (which includes the
 /// `command` and `display-in` control topics); see the mosquitto service.
 pub const INTERNAL_MQTT_USER: &str = "fsp-internal";
+
+/// Username MMDVM-Display logs in with on the embedded broker. Its ACL lets
+/// it read the topics it shows and publish only its own status and its
+/// requests to `mmdvm-info/command`; it can't control the hotspot.
+pub const DISPLAY_MQTT_USER: &str = "fsp-display";
+
+/// MQTT name `ferrospot` answers MMDVM-Display's info requests under
+/// (`<name>/command`, replies on `<name>/json`), as MMDVM-Info would.
+pub const INFO_MQTT_NAME: &str = "mmdvm-info";
 
 /// Where the container keeps the downloaded host files.
 pub const DEFAULT_HOSTFILES_DIR: &str = "/data/hostfiles";
@@ -25,6 +35,9 @@ pub struct Runtime {
     pub embedded_mqtt_port: u16,
     /// Password of [`INTERNAL_MQTT_USER`], generated on first start.
     pub internal_mqtt_password: String,
+    /// Password of [`DISPLAY_MQTT_USER`], generated on first start. Only
+    /// read when a display is configured on the embedded broker.
+    pub display_mqtt_password: String,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -33,6 +46,7 @@ impl std::fmt::Debug for Runtime {
             .field("hostfiles_dir", &self.hostfiles_dir)
             .field("embedded_mqtt_port", &self.embedded_mqtt_port)
             .field("internal_mqtt_password", &"<redacted>")
+            .field("display_mqtt_password", &"<redacted>")
             .finish()
     }
 }
@@ -45,6 +59,7 @@ impl Runtime {
             hostfiles_dir: DEFAULT_HOSTFILES_DIR.into(),
             embedded_mqtt_port: 1883,
             internal_mqtt_password: internal_mqtt_password.into(),
+            display_mqtt_password: String::new(),
         }
     }
 }
@@ -76,14 +91,27 @@ fn flag(b: bool) -> u8 {
 /// Write the `[MQTT]` section for one service. MMDVM-Host calls the host
 /// key `Host`; the gateways call it `Address`.
 fn mqtt_section(ini: &mut Ini, host_key: &str, service: &str, config: &Config, rt: &Runtime) {
+    let account = (INTERNAL_MQTT_USER, rt.internal_mqtt_password.as_str());
+    mqtt_section_as(ini, host_key, service, config, rt, account);
+}
+
+/// [`mqtt_section`] with the embedded broker account `(user, password)`.
+fn mqtt_section_as(
+    ini: &mut Ini,
+    host_key: &str,
+    service: &str,
+    config: &Config,
+    rt: &Runtime,
+    (user, password): (&str, &str),
+) {
     ini.section("MQTT");
     match &config.mqtt {
         Mqtt::Embedded => {
             ini.set(host_key, "127.0.0.1")
                 .set("Port", rt.embedded_mqtt_port)
                 .set("Auth", 1)
-                .set("Username", INTERNAL_MQTT_USER)
-                .set("Password", &rt.internal_mqtt_password)
+                .set("Username", user)
+                .set("Password", password)
                 .set("Keepalive", 60)
                 .set("Name", service);
         }
@@ -106,13 +134,32 @@ fn mqtt_section(ini: &mut Ini, host_key: &str, service: &str, config: &Config, r
                     ini.set("Auth", 0);
                 }
             }
-            let name = match topic_prefix {
-                Some(prefix) => format!("{prefix}/{service}"),
-                None => service.to_owned(),
-            };
-            ini.set("Keepalive", 60).set("Name", name);
+            ini.set("Keepalive", 60)
+                .set("Name", mqtt_name(topic_prefix.as_deref(), service));
         }
     }
+}
+
+/// A service's MQTT name: its topics are `<name>/<topic>`.
+fn mqtt_name(topic_prefix: Option<&str>, service: &str) -> String {
+    match topic_prefix {
+        Some(prefix) => format!("{prefix}/{service}"),
+        None => service.to_owned(),
+    }
+}
+
+/// The MQTT name of `service` for this config's broker.
+fn mqtt_name_of(config: &Config, service: &str) -> String {
+    match &config.mqtt {
+        Mqtt::Embedded => service.to_owned(),
+        Mqtt::External { topic_prefix, .. } => mqtt_name(topic_prefix.as_deref(), service),
+    }
+}
+
+/// Whether this config runs MMDVM-Display.
+#[must_use]
+pub fn display_enabled(config: &Config) -> bool {
+    !matches!(config.display, Display::None)
 }
 
 /// Whether the embedded broker should run for this config.
@@ -159,7 +206,53 @@ pub fn render_all(config: &Config, rt: &Runtime) -> Result<Vec<RenderedFile>, In
             contents: ysf_gateway_ini(config, rt)?,
         });
     }
+    if let Some(contents) = mmdvm_display_ini(config, rt)? {
+        files.push(RenderedFile {
+            name: "MMDVM-Display.ini",
+            contents,
+        });
+    }
     Ok(files)
+}
+
+/// Render `MMDVM-Display.ini`, or `None` with `[display] type = "none"`.
+/// The config must already be validated.
+pub fn mmdvm_display_ini(config: &Config, rt: &Runtime) -> Result<Option<String>, IniError> {
+    let Display::Oled {
+        oled_type,
+        brightness,
+        invert,
+        rotate,
+        scroll,
+        logo_screensaver,
+    } = &config.display
+    else {
+        return Ok(None);
+    };
+    let mut ini = Ini::new();
+    ini.section("General")
+        .set("Display", "OLED")
+        .set("TemperatureInF", 0)
+        .set("Daemon", 0);
+    // Message (2) and up: Debug would echo every message it receives back
+    // to `mmdvm-display/log`.
+    ini.section("Log")
+        .set("MQTTLevel", 2)
+        .set("DisplayLevel", DISPLAY_LEVEL);
+    let account = (DISPLAY_MQTT_USER, rt.display_mqtt_password.as_str());
+    mqtt_section_as(&mut ini, "Host", "mmdvm-display", config, rt, account);
+    ini.set("HostMQTTName", mqtt_name_of(config, "mmdvm-host"))
+        .set("InfoMQTTName", mqtt_name_of(config, INFO_MQTT_NAME))
+        .set("HostConfName", "MMDVM-Host");
+    ini.section("OLED")
+        .set("Type", oled_type)
+        .set("Brightness", brightness)
+        .set("Invert", flag(*invert))
+        .set("Scroll", flag(*scroll))
+        .set("Rotate", flag(*rotate))
+        .set("Cast", 0)
+        .set("LogoScreensaver", flag(*logo_screensaver));
+    ini.render().map(Some)
 }
 
 /// The `[Info]` position values, with a fixed number of decimals so the
@@ -575,6 +668,74 @@ mod tests {
         let config = crate::load_toml(FULL).expect("full fixture is valid");
         golden("DMRGateway.ini", &dmr_gateway_ini(&config, &rt()).unwrap());
         golden("YSFGateway.ini", &ysf_gateway_ini(&config, &rt()).unwrap());
+        let mut rt = rt();
+        rt.display_mqtt_password = "test-display-password".into();
+        golden(
+            "MMDVM-Display.ini",
+            &mmdvm_display_ini(&config, &rt).unwrap().unwrap(),
+        );
+    }
+
+    #[test]
+    fn display_none_renders_no_file_and_oled_defaults_match_wpsd() {
+        let mut config = crate::load_toml(EXAMPLE).unwrap();
+        assert_eq!(config.display, Display::None);
+        assert!(!display_enabled(&config));
+        assert_eq!(mmdvm_display_ini(&config, &rt()).unwrap(), None);
+
+        // `type = "oled"` alone: the defaults of WPSD's `[OLED]` section.
+        config.display = toml::from_str("type = \"oled\"").unwrap();
+        assert!(display_enabled(&config));
+        let ini = mmdvm_display_ini(&config, &rt()).unwrap().unwrap();
+        assert!(ini.ends_with(
+            "[OLED]\nType=3\nBrightness=0\nInvert=0\nScroll=1\nRotate=0\nCast=0\nLogoScreensaver=1\n"
+        ));
+    }
+
+    #[test]
+    fn display_uses_its_own_account_and_the_broker_prefix() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        let mut rt = rt();
+        rt.display_mqtt_password = "display-pw".into();
+        let ini = mmdvm_display_ini(&config, &rt).unwrap().unwrap();
+        assert!(ini.contains(
+            "[MQTT]\nHost=127.0.0.1\nPort=1883\nAuth=1\nUsername=fsp-display\n\
+             Password=display-pw\nKeepalive=60\nName=mmdvm-display\n\
+             HostMQTTName=mmdvm-host\nInfoMQTTName=mmdvm-info\nHostConfName=MMDVM-Host\n"
+        ));
+        assert!(!ini.contains("test-internal-password"));
+
+        config.mqtt = Mqtt::External {
+            host: "broker.lan".into(),
+            port: 1883,
+            username: Some("hotspot".into()),
+            password: Some("s3cret".into()),
+            topic_prefix: Some("ferrospot/N0CALL".into()),
+            tls: false,
+            tls_port: None,
+            ca_file: None,
+        };
+        let ini = mmdvm_display_ini(&config, &rt).unwrap().unwrap();
+        assert!(ini.contains(
+            "Username=hotspot\nPassword=s3cret\nKeepalive=60\n\
+             Name=ferrospot/N0CALL/mmdvm-display\nHostMQTTName=ferrospot/N0CALL/mmdvm-host\n\
+             InfoMQTTName=ferrospot/N0CALL/mmdvm-info\n"
+        ));
+        assert!(!ini.contains("display-pw"));
+        config.mqtt = Mqtt::External {
+            host: "broker.lan".into(),
+            port: 1883,
+            username: None,
+            password: None,
+            topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
+        };
+        let ini = mmdvm_display_ini(&config, &rt).unwrap().unwrap();
+        assert!(
+            ini.contains("Name=mmdvm-display\nHostMQTTName=mmdvm-host\nInfoMQTTName=mmdvm-info\n")
+        );
     }
 
     #[test]
@@ -587,6 +748,16 @@ mod tests {
                 .map(|f| f.name)
                 .collect::<Vec<_>>()
         };
+        assert_eq!(
+            names(&config),
+            [
+                "MMDVM-Host.ini",
+                "DMRGateway.ini",
+                "YSFGateway.ini",
+                "MMDVM-Display.ini"
+            ]
+        );
+        config.display = Display::None;
         assert_eq!(
             names(&config),
             ["MMDVM-Host.ini", "DMRGateway.ini", "YSFGateway.ini"]
@@ -781,6 +952,10 @@ mod tests {
 
     #[test]
     fn runtime_debug_redacts_password() {
-        assert!(!format!("{:?}", rt()).contains("test-internal-password"));
+        let mut rt = rt();
+        rt.display_mqtt_password = "test-display-password".into();
+        let debug = format!("{rt:?}");
+        assert!(!debug.contains("test-internal-password"));
+        assert!(!debug.contains("test-display-password"));
     }
 }

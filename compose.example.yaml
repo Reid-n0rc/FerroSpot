@@ -50,6 +50,9 @@ services:
     network_mode: host
     devices:
       - /dev/ttyAMA0:/dev/ttyAMA0
+      # I2C OLED display (`[display] type = "oled"`): the header's I2C bus, and
+      # the host user in group `i2c` (docs/host-prep.md, step 10).
+      # - /dev/i2c-1:/dev/i2c-1
     # Podman: keep the host user's supplementary groups (dialout) so the non-root
     # process can open the serial device. `keep-groups` passes on ALL of that
     # user's groups, so use the dedicated account from docs/host-prep.md, never
