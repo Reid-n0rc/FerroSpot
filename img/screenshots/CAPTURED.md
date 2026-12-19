@@ -1,5 +1,17 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #228 (anonymous read-only view, decision 53) on 2026-12-19 from
+`npm run build:demo` (simulated, made-up data; `?demo-viewer` for the
+anonymous viewer) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`): the new
+`viewer-dashboard-desktop` and `viewer-dashboard-mobile` (dark, 390×844 at 2×:
+the header's *Sign in*, the lock alone on phones in the search button's place,
+no *Sign out*, the Radio card without the modem port), `login-desktop`,
+`login-mobile`, `login-dark-desktop`, `login-dark-mobile` (`/login`, as a
+viewer reaches it, with *Back to the dashboard*; phones 360×640 as for #259),
+and the new `settings-security-desktop` and `settings-security-mobile`
+(Settings → Security, signed in). The others are unchanged.
+
 Added for #217 (the *Screen* settings prototype) on 2026-12-19 from `npm run
 build:demo` (simulated data) with Playwright 1.66 (Chromium, the pinned
 `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,

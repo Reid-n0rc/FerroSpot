@@ -16,7 +16,8 @@ use serde_json::json;
 use tokio::sync::{Semaphore, watch};
 
 use crate::apply::{self, ApplyError, Paths, Services};
-use crate::auth::Auth;
+use crate::auth::policy::RouterExt as _;
+use crate::auth::{Auth, Principal};
 use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
@@ -115,6 +116,7 @@ impl State {
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
         let paths_config = paths.config.clone();
+        auth.set_anonymous_view(apply::anonymous_view(&paths));
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -159,23 +161,24 @@ pub fn router(state: State) -> Router {
 /// the same sign-in, origin guard and security headers.
 pub fn router_with(state: State, extra: Router) -> Router {
     let state = Arc::new(state);
+    // Who may call each route: `auth::policy::ROUTES` (decision 53).
     let config_write_routes = Router::new()
-        .route("/api/v1/config", get(config_get).put(config_put))
-        .route("/api/v1/config/validate", post(config_validate))
-        .route(preview::PATH, post(preview::config_preview))
+        .api_route("/api/v1/config", get(config_get).put(config_put))
+        .api_route("/api/v1/config/validate", post(config_validate))
+        .api_route(preview::PATH, post(preview::config_preview))
         .layer(DefaultBodyLimit::max(CONFIG_BODY_LIMIT))
         .layer(middleware::from_fn(require_toml_content_type));
 
     Router::new()
-        .route("/api/v1/health", get(health))
+        .api_route("/api/v1/health", get(health))
         .merge(config_write_routes)
         .merge(crate::auth::http::routes())
-        .route("/api/v1/config/schema", get(config_schema))
-        .route("/api/v1/status", get(status))
-        .route("/api/v1/status/stream", get(status_stream))
-        .route(crate::stream::PATH, get(crate::stream::handler))
-        .route("/api/v1/config/status", get(config_status))
-        .route("/api/v1/services", get(crate::supervise::get))
+        .api_route("/api/v1/config/schema", get(config_schema))
+        .api_route("/api/v1/status", get(status))
+        .api_route("/api/v1/status/stream", get(status_stream))
+        .api_route(crate::stream::PATH, get(crate::stream::handler))
+        .api_route("/api/v1/config/status", get(config_status))
+        .api_route("/api/v1/services", get(crate::supervise::get))
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
@@ -558,12 +561,16 @@ async fn wait_for_idle(state: &Arc<State>, body: &Bytes) -> Result<bool, Respons
     }
 }
 
-type ApplyResult = Result<
+pub(crate) type ApplyResult = Result<
     Result<(apply::Report, Option<crate::feed::StationConfig>), ApplyError>,
     tokio::task::JoinError,
 >;
 
-fn config_put_response(state: &Arc<State>, result: ApplyResult, waited: Option<bool>) -> Response {
+pub(crate) fn config_put_response(
+    state: &Arc<State>,
+    result: ApplyResult,
+    waited: Option<bool>,
+) -> Response {
     match result {
         Ok(Ok((report, station))) => {
             tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
@@ -574,6 +581,9 @@ fn config_put_response(state: &Arc<State>, result: ApplyResult, waited: Option<b
                 changed
             });
             state.feed.set_config(station.as_ref());
+            state
+                .auth
+                .set_anonymous_view(apply::anonymous_view(&state.paths));
             state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
@@ -640,8 +650,27 @@ fn config_put_response(state: &Arc<State>, result: ApplyResult, waited: Option<b
 }
 
 /// Current dashboard snapshot.
-async fn status(AxState(state): AxState<Arc<State>>) -> Json<crate::feed::Snapshot> {
-    Json(state.feed.snapshot())
+/// An anonymous viewer gets it without device paths and master addresses
+/// (decision 53, [`crate::auth::viewer`]).
+async fn status(
+    AxState(state): AxState<Arc<State>>,
+    principal: Option<axum::Extension<Principal>>,
+) -> Response {
+    let body = status_json(
+        &state.feed.snapshot(),
+        crate::auth::viewer::is_viewer(principal.as_ref()),
+    );
+    ([(header::CONTENT_TYPE, "application/json")], body).into_response()
+}
+
+/// The status snapshot as JSON text, redacted for a viewer.
+fn status_json(snapshot: &crate::feed::Snapshot, viewer: bool) -> String {
+    if !viewer {
+        return serde_json::to_string(snapshot).unwrap_or_default();
+    }
+    let mut value = serde_json::to_value(snapshot).unwrap_or_default();
+    crate::auth::viewer::redact_status(&mut value);
+    value.to_string()
 }
 
 /// The `heartbeat` event's data: the interval, so the page knows when one
@@ -668,7 +697,11 @@ enum StreamEvent {
 /// (coalesced: a burst of MQTT messages sends the latest state once), and a
 /// `heartbeat` event every [`State::heartbeat`] (#187). The heartbeat replaces axum's keep-alive
 /// comment: it keeps proxies from closing an idle stream too.
-async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) -> Response {
+async fn status_stream(
+    AxState(state): AxState<Arc<State>>,
+    principal: Option<axum::Extension<Principal>>,
+    headers: HeaderMap,
+) -> Response {
     use axum::response::sse::{Event, Sse};
     use tokio::sync::broadcast::error::RecvError;
     use tokio::time::MissedTickBehavior;
@@ -697,12 +730,26 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
     // one interval later.
     let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
     beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    // The stream ends when its session does (logout or expiry), checked at
-    // every event, so at least once per heartbeat.
-    let session = crate::auth::http::session_id(&headers).map(str::to_owned);
+    // The stream ends when its session does (logout or expiry), or for an
+    // anonymous viewer when the anonymous view goes off, checked at every
+    // event, so at least once per heartbeat.
+    let viewer = crate::auth::viewer::is_viewer(principal.as_ref());
+    let session = if viewer {
+        None
+    } else {
+        crate::auth::http::session_id(&headers).map(str::to_owned)
+    };
     let auth = Arc::clone(&state.auth);
     let stream = futures_util::stream::unfold(
-        (rx, feed, shutdown, permit, beat, true, (session, auth)),
+        (
+            rx,
+            feed,
+            shutdown,
+            permit,
+            beat,
+            true,
+            (session, viewer, auth),
+        ),
         move |(mut rx, feed, mut shutdown, permit, mut beat, first, ended)| async move {
             let next = if first {
                 StreamEvent::Status
@@ -733,16 +780,19 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
                     _ = beat.tick() => StreamEvent::Heartbeat,
                 }
             };
-            let (session, auth) = &ended;
-            if session
-                .as_deref()
-                .is_some_and(|id| !auth.sessions.is_live(id))
-            {
+            let (session, viewer, auth) = &ended;
+            let allowed = match session.as_deref() {
+                Some(id) => auth.sessions.is_live(id),
+                // An anonymous viewer's stream ends when the owner turns the
+                // anonymous view off (decision 53).
+                None => !*viewer || auth.anonymous_reads(),
+            };
+            if !allowed {
                 return None;
             }
             let event = match next {
                 StreamEvent::Status => {
-                    let data = serde_json::to_string(&feed.snapshot()).unwrap_or_default();
+                    let data = status_json(&feed.snapshot(), *viewer);
                     Event::default().event("status").data(data)
                 }
                 StreamEvent::Heartbeat => Event::default()

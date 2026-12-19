@@ -32,7 +32,8 @@ for (const size of SIZES) {
         test.use({ storageState: { cookies: [], origins: [] } })
 
         test('the sign-in page shows the large mark above the form', { annotation: issue(259) }, async ({ page }) => {
-          await page.goto(TARGETS.sim)
+          // The dashboard is open to anyone (decision 53): the sign-in page is a page of its own.
+          await page.goto(`${TARGETS.sim}/login`)
           await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
           const img = await checkLockup(page, '.auth-lockup', theme)
           const src = await img.evaluate((i: HTMLImageElement) => i.currentSrc)

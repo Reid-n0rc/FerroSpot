@@ -1002,6 +1002,7 @@ mod tests {
             mqtt: Mqtt::Embedded,
             hostfiles: crate::model::Hostfiles::default(),
             display: Display::None,
+            auth: crate::model::AuthSettings::default(),
             web: crate::model::Web::default(),
             updates: crate::model::Updates::default(),
         }

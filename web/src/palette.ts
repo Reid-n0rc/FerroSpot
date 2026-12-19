@@ -85,6 +85,24 @@ export const STATIC_ITEMS: readonly PaletteItem[] = [
   },
 ]
 
+/** The palette's "Sign in" for an anonymous viewer (decision 53). */
+export const SIGN_IN_ITEM: PaletteItem = {
+  id: 'act-sign-in',
+  label: 'Sign in',
+  hint: 'Account',
+  group: 'Actions',
+  icon: 'lock',
+  to: '/login',
+  keywords: 'log in login account',
+}
+
+/** The static entries for someone signed in, or for a viewer: "Sign in"
+ * instead of "Sign out". */
+export function staticItems(signedIn: boolean): readonly PaletteItem[] {
+  if (signedIn) return STATIC_ITEMS
+  return [...STATIC_ITEMS.filter((i) => i.id !== 'act-sign-out'), SIGN_IN_ITEM]
+}
+
 /** One entry per callsign in the activity, newest first. */
 export function callsignItems(calls: readonly Call[]): PaletteItem[] {
   const seen = new Set<string>()
