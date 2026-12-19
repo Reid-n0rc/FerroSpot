@@ -586,8 +586,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.call-row:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .call-row:hover {
+    background: var(--hover);
+  }
 }
 
 .calls li[data-active] .call-row {
