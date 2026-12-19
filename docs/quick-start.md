@@ -49,12 +49,14 @@ You also need:
 ## 2. Flash Raspberry Pi OS
 
 1. In Raspberry Pi Imager choose your board, then **Raspberry Pi OS Lite**
-   (trixie, Debian 13): **64-bit** for a Pi 5, Pi 4 or Pi 3. The Zero 2 W
-   test bed runs the 32-bit Lite.
+   (trixie, Debian 13): **64-bit** for a Pi 5 (tested), Pi 4 or Pi 3
+   (**untested**). The Zero 2 W test bed runs the **32-bit** Lite (`armv7l`,
+   the armv7 image); 64-bit on the Zero is **untested** and uses more of its
+   512 MB.
 2. In the customisation settings set:
    - **Hostname**, for example `hotspot` (the Pi is then `hotspot.local`).
    - **User name and password** for your administrator account. Don't call
-     it `ferro`: that name is the unprivileged account FerroSpot runs as
+     it `ferrospot`: that name is the unprivileged account FerroSpot runs as
      (step 3.3).
    - **Wi-Fi** network, password and country (unless you use Ethernet).
    - **Locale**: time zone and keyboard layout.
@@ -90,6 +92,10 @@ UART up:
 printf 'dtoverlay=disable-bt\ndtparam=uart0=on\n' | sudo tee -a /boot/firmware/config.txt
 ```
 
+These are the Zero 2 W test bed's lines. Raspberry Pi's documentation asks
+only for `disable-bt` on these boards; the test bed hasn't been tried
+without `dtparam=uart0=on` ([host prep](host-prep.md), Pi 3/4 step 1).
+
 Turn the serial login console off. On the Zero 2 W, Pi 3 and Pi 4 it would
 talk over the hat's UART; on the Pi 5 it uses a separate debug UART, so
 this step is optional there. The first command prints nothing when the
@@ -122,30 +128,32 @@ sudo apt install -y podman
 podman --version    # 5.4 or later; the test beds run 5.4.2
 ```
 
-### 3.3 The `ferro` account
+### 3.3 The `ferrospot` account
 
 FerroSpot runs rootless as a dedicated account whose only extra group is
 `dialout` (plus `i2c` for an OLED). Never add `sudo`, `adm`, `docker` or
 `gpio`: the container gets every group of this account
-([host prep](host-prep.md), steps 4 and 6). Host prep calls the account
-`ferrospot`; this guide uses `ferro`, as on the test beds.
+([host prep](host-prep.md), steps 4 and 6). The test beds call it `ferro`;
+this guide uses `ferrospot`, as host prep does.
 
 ```sh
-sudo useradd --create-home --groups dialout --shell /bin/bash ferro
-sudo loginctl enable-linger ferro    # FerroSpot starts at boot without a login
+sudo useradd --create-home --groups dialout --shell /bin/bash ferrospot
+sudo loginctl enable-linger ferrospot    # FerroSpot starts at boot without a login
 ```
 
 Only with an OLED display:
 
 ```sh
-sudo usermod -aG i2c ferro
+sudo usermod -aG i2c ferrospot
 ```
 
 ### 3.4 Optional: HTTPS on port 443
 
 A rootless container can't use ports below 1024. To serve HTTPS on 443
 instead of the default 8443, allow ports from 443 up (both test beds have
-this; HTTPS on 443 itself is **untested**):
+this; HTTPS on 443 itself is **untested**). Skip this step to keep HTTPS on
+8443, or on any port of 1024 or above, which needs nothing on the host
+([host prep](host-prep.md), step 11):
 
 ```sh
 echo 'net.ipv4.ip_unprivileged_port_start = 443' |
@@ -165,7 +173,7 @@ Log in again, then:
 ```sh
 ls -l /dev/ttyAMA0          # crw-rw---- 1 root dialout ...
 ls -l /dev/serial0          # Zero 2 W, Pi 3, Pi 4: -> ttyAMA0 (on a Pi 5: -> ttyAMA10, that's fine)
-id ferro                    # groups: ferro, dialout (and i2c for an OLED), nothing else
+id ferrospot                # groups: ferrospot, dialout (and i2c for an OLED), nothing else
 iw dev wlan0 get power_save # Wi-Fi only: Power save: off
 ```
 
@@ -176,10 +184,10 @@ shows the display at `3c`.
 
 ### 4.1 Directories and the first config
 
-Open a shell as `ferro` (every command until `exit` runs as `ferro`):
+Open a shell as `ferrospot` (every command until `exit` runs as `ferrospot`):
 
 ```sh
-sudo -iu ferro
+sudo -iu ferrospot
 ```
 
 ```sh
@@ -288,8 +296,10 @@ through an SSH tunnel:
 ### 4.3 Automatic updates every hour
 
 `podman auto-update` pulls a newer image for containers marked
-`AutoUpdate=registry` and restarts them. Its timer runs daily; the test beds
-run it hourly:
+`AutoUpdate=registry` and restarts them. The shipped quadlet has no
+`AutoUpdate=` line, hence the one in your drop-in (step 4.2);
+[#190](https://github.com/gx1400/FerroSpot/issues/190) (*planned*) will make
+updates automatic. The timer runs daily; the test beds run it hourly:
 
 ```sh
 mkdir -p ~/.config/systemd/user/podman-auto-update.timer.d
@@ -300,15 +310,16 @@ exit
 
 ### 4.4 Start
 
-Back in your administrator login (`systemctl --user` needs a real login of
-`ferro`, so an administrator uses `--machine=ferro@.host`):
+Back in your administrator login. The account has no password or SSH key,
+so you manage its services from here with `--machine=ferrospot@.host`
+(`systemctl --user` after `sudo -iu` fails: there is no user session bus):
 
 ```sh
-sudo systemctl --machine=ferro@.host --user daemon-reload
-sudo systemctl --machine=ferro@.host --user enable --now podman-auto-update.timer
-sudo systemctl --machine=ferro@.host --user start ferrospot
-sudo systemctl --machine=ferro@.host --user status ferrospot
-sudo systemctl --machine=ferro@.host --user list-timers
+sudo systemctl --machine=ferrospot@.host --user daemon-reload
+sudo systemctl --machine=ferrospot@.host --user enable --now podman-auto-update.timer
+sudo systemctl --machine=ferrospot@.host --user start ferrospot
+sudo systemctl --machine=ferrospot@.host --user status ferrospot
+sudo systemctl --machine=ferrospot@.host --user list-timers
 ```
 
 The first start pulls the image: about 5 s on the Pi 5, 40 s on the Zero
@@ -321,7 +332,7 @@ There is no default password. FerroSpot prints a one-time setup code to the
 container log:
 
 ```sh
-sudo -iu ferro podman logs ferrospot 2>&1 | grep 'Setup code'
+sudo -iu ferrospot podman logs ferrospot 2>&1 | grep 'Setup code'
 # ... WARN ferrospot::auth::code: Setup code: 7Q4K-M2XD (valid 30 minutes; ...)
 ```
 
@@ -347,9 +358,9 @@ INFO ferrospot: FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can be
 Remove its line from the drop-in, then restart:
 
 ```sh
-sudo -iu ferro nano .config/containers/systemd/ferrospot.container.d/10-local.conf
-sudo systemctl --machine=ferro@.host --user daemon-reload
-sudo systemctl --machine=ferro@.host --user restart ferrospot
+sudo -iu ferrospot nano .config/containers/systemd/ferrospot.container.d/10-local.conf
+sudo systemctl --machine=ferrospot@.host --user daemon-reload
+sudo systemctl --machine=ferrospot@.host --user restart ferrospot
 ```
 
 Plain HTTP sends the password unencrypted. Beyond a trusted LAN turn on
@@ -400,7 +411,7 @@ What a working hotspot looks like on the dashboard
 The container log:
 
 ```sh
-sudo -iu ferro podman logs --since 10m ferrospot
+sudo -iu ferrospot podman logs --since 10m ferrospot
 ```
 
 ## 7. Troubleshooting
@@ -420,7 +431,7 @@ admin needs `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1` (step 5), or keep
 
 **The container crash-loops with `/data is missing or not writable by uid
 1000`.** The `podman unshare chown` of step 4.1 is missing (#188). As
-`ferro`: `cd ~/ferrospot && podman unshare chown -R 1000:1000 config data
+`ferrospot`: `cd ~/ferrospot && podman unshare chown -R 1000:1000 config data
 backup`, then restart.
 
 **The log says ``config is not valid TOML: line 35, column 10: unknown field
@@ -434,14 +445,14 @@ waiting for DNS: fcs999.xreflector.net`.** YSFGateway needs DNS when it
 starts, so FerroSpot holds it until the name resolves and then starts it
 on its own (#143, decision 31); DMR and the modem keep working. If it never
 clears, check internet and DNS:
-`sudo -iu ferro podman exec ferrospot getent ahosts fcs999.xreflector.net`.
+`sudo -iu ferrospot podman exec ferrospot getent ahosts fcs999.xreflector.net`.
 
 **The modem doesn't answer (TRX *Off air*).** Check, in this order:
 
 1. `ls -l /dev/ttyAMA0` exists and belongs to `dialout` (step 3.5). If it
    is missing, the `config.txt` lines of step 3.1 are missing or sit under a
    filter section such as `[cm4]` instead of `[all]`.
-2. `id ferro` includes `dialout`, and `GroupAdd=keep-groups` is still in
+2. `id ferrospot` includes `dialout`, and `GroupAdd=keep-groups` is still in
    the quadlet.
 3. The serial console is off (step 3.1) on a Zero 2 W, Pi 3 or Pi 4.
 4. `[modem] port = "/dev/ttyAMA0"` and `speed = 115200` (both test bed
@@ -470,7 +481,7 @@ NTP sync, once the network is up (about 30 s after boot). Call times before that
 are off, and HTTPS may flag a certificate as not valid yet; both clear by
 themselves. Boot to modem open takes about 37 s on the Zero.
 
-**FerroSpot doesn't come back after a reboot.** `loginctl show-user ferro
+**FerroSpot doesn't come back after a reboot.** `loginctl show-user ferrospot
 -p Linger` must say `Linger=yes` (step 3.3). Compose's `restart:
 unless-stopped` doesn't survive a reboot under rootless Podman; use the
 quadlet.
@@ -491,15 +502,15 @@ which build runs and, with *Check for updates*, whether a newer one exists
 true`). To update by hand:
 
 ```sh
-sudo -iu ferro podman pull ghcr.io/gx1400/ferrospot:main
-sudo systemctl --machine=ferro@.host --user restart ferrospot
+sudo -iu ferrospot podman pull ghcr.io/gx1400/ferrospot:main
+sudo systemctl --machine=ferrospot@.host --user restart ferrospot
 ```
 
 To update the quadlet itself, download it again as in step 4.2; your
 drop-in stays. A quadlet from before #220 has no `Timezone=local`, so a
 display's clock shows UTC until you do.
 
-**Backups.** Everything that matters is under `/home/ferro`:
+**Backups.** Everything that matters is under `/home/ferrospot`:
 
 | Path | What | Secret |
 |---|---|---|
@@ -513,7 +524,7 @@ to the container's mapped uid, so back up as root and keep the archive
 private:
 
 ```sh
-sudo tar -C /home/ferro -czf ~/ferrospot-backup.tar.gz \
+sudo tar -C /home/ferrospot -czf ~/ferrospot-backup.tar.gz \
   ferrospot/config ferrospot/data/secrets .config/containers/systemd
 sudo chown "$USER": ~/ferrospot-backup.tar.gz && chmod 600 ~/ferrospot-backup.tar.gz
 ```
@@ -521,7 +532,7 @@ sudo chown "$USER": ~/ferrospot-backup.tar.gz && chmod 600 ~/ferrospot-backup.ta
 **Going back to an earlier image.** Every image published from `main` also
 gets a tag `sha-<first 7 characters of the commit>`, for example
 `ghcr.io/gx1400/ferrospot:sha-ad4c099`. Pin one in a second drop-in (as
-`ferro`):
+`ferrospot`):
 
 ```sh
 printf '[Container]\nImage=ghcr.io/gx1400/ferrospot:sha-ad4c099\n' \
@@ -551,28 +562,28 @@ the newer image added settings to your config, the older one refuses them
 - **A branch on a real rig.** CI publishes images only from `main` and
   release tags, so build your branch yourself for the rig's architecture
   (`linux/arm64` for a 64-bit Pi, `linux/arm/v7` for the 32-bit Zero test
-  bed) and load it into `ferro`'s image store:
+  bed) and load it into `ferrospot`'s image store:
   ```sh
   git clone --recurse-submodules https://github.com/gx1400/FerroSpot.git && cd FerroSpot
   git switch my-branch && git submodule update --init
   podman build --platform linux/arm64 -t localhost/ferrospot:my-branch .
   podman save localhost/ferrospot:my-branch |
-    ssh <your admin user>@hotspot.local sudo -iu ferro podman load
+    ssh <your admin user>@hotspot.local sudo -iu ferrospot podman load
   ```
   On the rig, pause auto-update and point the quadlet at your image with a
-  drop-in (as `ferro`):
+  drop-in (as `ferrospot`):
   ```sh
   printf '[Container]\nImage=localhost/ferrospot:my-branch\n' \
     > ~/.config/containers/systemd/ferrospot.container.d/90-branch.conf
   ```
   ```sh
-  sudo systemctl --machine=ferro@.host --user stop podman-auto-update.timer
-  sudo systemctl --machine=ferro@.host --user daemon-reload
-  sudo systemctl --machine=ferro@.host --user restart ferrospot
+  sudo systemctl --machine=ferrospot@.host --user stop podman-auto-update.timer
+  sudo systemctl --machine=ferrospot@.host --user daemon-reload
+  sudo systemctl --machine=ferrospot@.host --user restart ferrospot
   ```
   When you're done, delete `90-branch.conf`, `daemon-reload`, restart, and
   `start` the timer again. Remove the image with
-  `sudo -iu ferro podman rmi localhost/ferrospot:my-branch`. A later drop-in's
+  `sudo -iu ferrospot podman rmi localhost/ferrospot:my-branch`. A later drop-in's
   `Image=` replaces the quadlet's (checked with Podman's quadlet generator,
   `/usr/libexec/podman/quadlet -dryrun -user`); the `podman save | ssh` load
   and building on the Pi itself are **untested**.

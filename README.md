@@ -267,7 +267,12 @@ url = "https://api.github.com/repos/gx1400/FerroSpot"     # the default; a fork'
 ```
 
 The page doesn't install anything; updates arrive through Podman's
-auto-update or a pull ([quick start](docs/quick-start.md), step 8).
+auto-update or a pull ([quick start](docs/quick-start.md), step 8). The
+shipped quadlet doesn't turn auto-update on: add `AutoUpdate=registry` to your
+drop-in and enable `podman-auto-update.timer`, as the test beds do
+([host prep](docs/host-prep.md), step 7).
+[#190](https://github.com/gx1400/FerroSpot/issues/190) (*planned*) will make
+updates automatic.
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
@@ -294,6 +299,11 @@ or `FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_SELF_SIGNED`,
 `FSP_TLS_PORT` and `FSP_TLS_REDIRECT_HTTP` in the environment, which override
 the config file.
 FerroSpot then listens on the same address as `FSP_LISTEN` on port 8443.
+A rootless container can only listen on ports from 1024 up. For a lower port
+such as 443, first allow it on the host with
+`net.ipv4.ip_unprivileged_port_start = 443` in a `/etc/sysctl.d/` drop-in
+([host prep](docs/host-prep.md), step 11; HTTPS on 443 is **untested**), or
+keep a port of 1024 or above.
 Plain HTTP keeps working; with `redirect_http = true` it redirects to HTTPS,
 except `/api/v1/health`. The certificate's names are accepted as `Host` over
 HTTPS without listing them in `FSP_ALLOWED_HOSTS`.
