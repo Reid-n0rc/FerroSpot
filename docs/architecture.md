@@ -311,8 +311,10 @@ systemd starts at boot, and `compose.example.yaml`).
   frames (`0xE0`, length, command, payload): GET_VERSION, SET_CONFIG, SET_FREQ,
   SET_MODE, GET_STATUS polling, per-mode data, ACK/NAK. The modem does RF and
   the physical layer; MMDVM-Host does protocol logic; gateways do networks.
-  On a Pi 3/4 the hat needs the full PL011 UART (`disable-bt`); on a Pi 5,
-  UART0 (`dtparam=uart0=on`). Either way, no serial console on that UART.
+  On a Pi 3/4 and a Pi Zero 2 W the hat needs the full PL011 UART
+  (`disable-bt`); on a Pi 5, UART0 (`dtparam=uart0=on`). Either way, no serial
+  console on that UART ([host prep](host-prep.md); Pi 5 and Zero 2 W tested
+  2026-12-19).
 - **SX1255 / IQ (Phase 3)**: MMDVM-IQ runs the MMDVM firmware as a host process
   and talks to MMDVM-Host over UDP; hardware access through SoapySDR; IQ over
   I2S (Pi as I2S slave), chip set up over SPI. Timing-sensitive.
