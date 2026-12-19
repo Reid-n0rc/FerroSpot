@@ -139,6 +139,13 @@ export function NowCard({
           <p className="now-call">
             <Callsign callsign={last.from} id={last.from_id} />
           </p>
+          {(last.name || last.location) && (
+            <p className="now-name">
+              {last.name && <bdi>{last.name}</bdi>}
+              {last.name && last.location && ' · '}
+              {last.location && <bdi className="detail">{last.location}</bdi>}
+            </p>
+          )}
           <p className="now-meta">
             <ModeTag mode={last.mode} label={callMode(last)} />
             <span>
@@ -339,11 +346,11 @@ const CallRow = memo(function CallRow({
         type="button"
         className="call-row"
         onClick={() => onOpen(call)}
-        aria-label={`${call.from}, ${callMode(call)} to ${call.to}, ${callSource(call)}, ${when}${late}${note ? `, ${note}` : ''}, at ${clock(call.started)}`}
+        aria-label={`${call.from}${call.name ? ` (${call.name})` : ''}, ${callMode(call)} to ${call.to}, ${callSource(call)}, ${when}${late}${note ? `, ${note}` : ''}, at ${clock(call.started)}`}
       >
         <span className="call-time">{clock(call.started)}</span>
         <span className="call-who">
-          <Callsign callsign={call.from} id={call.from_id} />
+          <Callsign callsign={call.from} id={call.from_id} name={call.name} />
           {call.late_entry && <LateEntry />}
           {note && (
             <span className="badge call-note" data-tone="warn" title={note}>

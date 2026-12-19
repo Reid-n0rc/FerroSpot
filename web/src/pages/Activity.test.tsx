@@ -357,9 +357,10 @@ describe('Activity page: noise reduction (#178)', () => {
 describe('call detail sheet: only what was measured (#178)', () => {
   it('lists BER and RSSI for RF calls, packet loss for network calls, and the late entry', () => {
     renderWith([
-      makeCall(10, { from: 'RF1', ber_pct: 0.4, rssi_dbm: -63, loss_pct: 1 }),
-      makeCall(20, { from: 'NET1', source: 'network', ber_pct: 0.2, loss_pct: 3.1, late_entry: true }),
-      makeCall(30, { from: 'NET2', source: 'network' }),
+      // Known to the DMR ID database, without a name: no name rows (#184).
+      makeCall(10, { from: 'RF1', ber_pct: 0.4, rssi_dbm: -63, loss_pct: 1, lookup: 'found' }),
+      makeCall(20, { from: 'NET1', source: 'network', ber_pct: 0.2, loss_pct: 3.1, late_entry: true, lookup: 'found' }),
+      makeCall(30, { from: 'NET2', source: 'network', lookup: 'found' }),
     ])
     const terms = () => within(screen.getByTestId('call-sheet')).getAllByRole('term').map((t) => t.textContent)
     fireEvent.click(rows()[0]!)

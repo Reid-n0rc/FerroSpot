@@ -8,6 +8,7 @@ import {
   callLoss,
   callMode,
   callNote,
+  callerHint,
   callRssi,
   clock,
   CLOCK_OPTIONS,
@@ -55,6 +56,15 @@ describe('format', () => {
     expect(callBer(call({ ber_pct: 0.4 }))).toBe('0.4 %')
     expect(callNote(call({ state: 'lost' }))).toBe('Lost')
     expect(callNote(call({ state: 'end' }))).toBeUndefined()
+  })
+})
+
+describe('callerHint (#184)', () => {
+  it('says why a DMR caller has no name', () => {
+    expect(callerHint(call({ from_id: 1, lookup: 'not_found' }))).toBe('Not in the RadioID.net database')
+    expect(callerHint(call({ from_id: 1 }))).toMatch(/once the hotspot has downloaded/)
+    expect(callerHint(call({ from_id: 1, lookup: 'found' }))).toBeUndefined()
+    expect(callerHint(call({}))).toBeUndefined()
   })
 })
 

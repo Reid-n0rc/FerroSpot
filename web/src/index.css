@@ -391,6 +391,18 @@
   font-size: var(--text-sm);
 }
 
+/* Name and location from the DMR ID database, under the callsign. */
+.now-name {
+  margin: var(--space-1) 0 0 !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caller-source {
+  margin-top: var(--space-3);
+}
+
 .now-meta {
   display: flex;
   flex-wrap: wrap;

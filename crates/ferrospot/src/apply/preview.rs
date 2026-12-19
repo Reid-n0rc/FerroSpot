@@ -123,7 +123,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 10] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 11] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -145,6 +145,11 @@ pub(crate) mod tests {
             (
                 "mqtt",
                 format!("{FULL}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n"),
+            ),
+            // Read by the server alone: no service restarts.
+            (
+                "hostfiles",
+                format!("{FULL}\n[hostfiles.dmr_ids]\nenabled = false\n"),
             ),
             // HTTPS settings are followed live by the HTTPS manager (#100).
             ("web", format!("{FULL}\n[web.tls]\nport = 9443\n")),
@@ -177,8 +182,8 @@ pub(crate) mod tests {
             for c in &p.changes.changes {
                 assert!(c.path.starts_with(section), "{section}: {c:?}");
             }
-            // `[web]` renders no file for the G4KLX programs: nothing restarts.
-            let live = *section == "web";
+            // Read by the server alone: no service restarts.
+            let live = matches!(*section, "hostfiles" | "web");
             assert_eq!(p.restarts.is_empty(), live, "{section}: {:?}", p.restarts);
 
             let svc = Recorder::default();

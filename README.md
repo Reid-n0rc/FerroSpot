@@ -172,6 +172,7 @@ which come from fixed-size buffers in the G4KLX programs:
 | `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
 | `station.cw_id.interval_min` | 1 to 60 minutes (10 by default) |
 | `display.oled_type`, `display.brightness` | type 3 (0.96" SSD1306, the default) or 6 (1.3" SH1106); brightness 0 to 255, 0 keeps the controller's own |
+| `display.port`, `display.speed`, `display.screen_layout`, `display.brightness`, `display.idle_brightness` (Nextion) | port `modem` (the default) or a device path as for `modem.port`, not the modem's own; speed a Nextion baud rate (2400 to 921600, 9600 by default); layout 0, 2 or 3 (the default); brightness 0 to 100 % |
 | `web.tls.port` | 1 to 65535 (8443 by default), not the HTTP port |
 | `web.tls.cert_file`, `web.tls.key_file` | both or neither; a path inside the container starting with `/` (no `..`), at most 4096 bytes; the file a regular PEM file of at most 1 MB |
 | `web.tls.extra_names` | 16 host names |
@@ -224,6 +225,21 @@ allows, and the dashboard and the log say the override is on until you set
 `band_check = "enforce"` again. A config without `region` works as before,
 unchecked, and the dashboard's Configuration row asks you to pick a region
 (decision 40).
+
+**Caller names (DMR ID database).** The hotspot downloads RadioID.net's
+DMR user list once a day (around 06:00 UTC, only when it changed) and shows
+each DMR caller's callsign, first name and location on the dashboard and on
+Activity; YSF callers get the name and location by callsign. It also writes
+MMDVM-Host's `DMRIds.dat`, so its log names callers too. Nothing to set up:
+`[hostfiles.dmr_ids]` has `enabled` (default `true`) and `url` (default
+`https://radioid.net/static/user.csv`, any `http(s)` URL of a file in the
+same CSV format; at most 512 bytes, no user name or password in it). The
+last good copy stays in `/data/hostfiles` when a download fails, and an ID
+the list doesn't know stays a number. The image contains no DMR ID data
+(RadioID doesn't allow redistributing it), so a new hotspot shows numbers
+until its first download, a minute after it starts. Sources and checks:
+[docs/hostfiles.md](docs/hostfiles.md). `podman exec <container> ferrospot
+--lookup-dmr-id 3212661 W1AW` looks entries up by hand.
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
@@ -324,7 +340,23 @@ type = "oled"     # "none" (the default) leaves the mmdvm-display service idle
 ```
 
 The display logs in to the embedded broker as `fsp-display`, which may read
-what it shows but publish only its own status. Nextion screens are #149.
+what it shows but publish only its own status.
+
+### Nextion display
+
+A Nextion touch screen on the modem's Nextion header (MMDVM_HS hats) or on
+its own USB serial adapter, through MMDVM-Display (decision 43). FerroSpot
+ships WPSD's screens for the 3.5", 4.3" and 5" Enhanced models in
+[`assets/nextion/wpsd/`](assets/nextion/wpsd/) with microSD flashing steps.
+On the modem's header nothing needs passing to the container:
+
+```toml
+[display]
+type = "nextion"   # port = "modem" and screen_layout = 3 by default
+# brightness = 50, idle_brightness = 20, clock = true
+```
+
+Wiring, settings and which field shows what: [docs/nextion.md](docs/nextion.md).
 
 ### YSF says "Waiting for network"
 
@@ -414,7 +446,7 @@ broker that is your job. With `topic_prefix = "P"` (topics are `P/<service>/<top
 
 | Topic | Subscriber | Effect of a message |
 |---|---|---|
-| `P/mmdvm-host/display-in` | MMDVM-Host (always) | Written unchanged to the modem's serial port (display pass-through) |
+| `P/mmdvm-host/display-in` | MMDVM-Host (always) | Written unchanged to the modem's serial pass-through (a Nextion on the modem's header); MMDVM-Display publishes here with `[display] port = "modem"` |
 | `P/mmdvm-host/qso-info` | MMDVM-Host (always) | Sent to the modem as QSO info for its display |
 | `P/dmr-gateway/dynamic` | DMRGateway (Dynamic TG Control, which FerroSpot enables) | Links and unlinks talkgroups on the DMR networks |
 | `P/mmdvm-display/nextion-in` | MMDVM-Display (with a `[display]`) | Sent to a Nextion screen as an instruction; the OLED ignores it |
@@ -510,10 +542,10 @@ Each phase and release is a
 2. **v0.1: on the air:** the first release. A Raspberry Pi with an MMDVM hat
    runs DMR (BrandMeister) and YSF (a DVRef reflector) on real RF, set up from
    the browser, with the dashboard live on real traffic. It adds login (#10)
-   and OLED displays (#148). The test rigs are a Pi 5 with a duplex hat and a
+   and OLED and Nextion displays (#148, #149). The test rigs are a Pi 5 with a duplex hat and a
    Pi Zero 2 W with a simplex hat (#7).
 3. **Phase 2:** remaining modes and gateways, host-file updater, MMDVMCal,
-   backup/restore, Nextion displays (#149).
+   backup/restore.
 4. **Phase 3:** SX1255 via MMDVM-IQ on a Pi 4, overlay host prep.
 5. **Phase 4:** M17, multi-channel (MMDVM-Multi).
 
@@ -530,3 +562,8 @@ public host-file site (<https://hostfiles.nz0p.com>, built by
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reformatted by
 FerroSpot (see `ATTRIBUTION.txt` there). Use of DVRef's API is subject to its
 [acceptable use policy](https://dvref.com/aup/).
+
+Callsign data from [RadioID.net](https://radioid.net/): each hotspot
+downloads it for its own use under RadioID's
+[API and Data Use Policy](https://radioid.net/api_use_policy); FerroSpot
+does not redistribute it.

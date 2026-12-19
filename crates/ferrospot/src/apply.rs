@@ -710,6 +710,14 @@ pub fn station_config(paths: &Paths) -> Option<crate::feed::StationConfig> {
     Some(crate::feed::StationConfig::from_config(&config))
 }
 
+/// Where the DMR ID database comes from, per the config on disk; `None`
+/// without a valid config.
+pub fn dmr_id_source(paths: &Paths) -> Option<crate::dmrid::Source> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    Some(crate::dmrid::Source::from_config(&config))
+}
+
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet.
 pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report>, ApplyError> {

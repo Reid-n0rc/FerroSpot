@@ -472,7 +472,7 @@ const ActivityRow = memo(function ActivityRow({
       >
         <span className="arow-time">{clock(call.started)}</span>
         <span className="arow-who">
-          <Callsign callsign={call.from} id={call.from_id} />
+          <Callsign callsign={call.from} id={call.from_id} name={call.name} />
           {row.count !== undefined && row.count > 1 && <StationCount count={row.count} />}
           {call.late_entry && <LateEntry />}
           {note && (

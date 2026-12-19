@@ -4,7 +4,7 @@
 // hotspot measures itself, packet loss for network calls; no empty rows.
 import type { ReactNode } from 'react'
 import type { Call } from '../feed.ts'
-import { age, callBer, callDuration, callLoss, callMode, callNote, callRssi, isActive } from '../format.ts'
+import { age, callBer, callDuration, callLoss, callMode, callNote, callRssi, callerHint, isActive } from '../format.ts'
 import { useClock } from '../prefs/display.ts'
 import { direction } from '../statusBar.ts'
 import { useNow } from '../ticker.ts'
@@ -39,9 +39,17 @@ export default function CallDetail({ call, live }: { call: Call; live: boolean }
   const clock = useClock()
   const note = callNote(call)
   const active = isActive(call)
+  const hint = callerHint(call)
+  // Name and location only when the database has them; a DMR caller it
+  // doesn't know says why it has no name.
+  const caller: [string, ReactNode][] = []
+  if (call.name) caller.push(['Name', <bdi key="n">{call.name}</bdi>])
+  if (call.location) caller.push(['Location', <bdi key="l">{call.location}</bdi>])
+  if (hint) caller.push(['Name', <span key="h" className="detail">{hint}</span>])
   const rf = call.source === 'rf'
   const rows: [string, ReactNode][] = [
     ['Callsign', <Callsign key="c" callsign={call.from} id={call.from_id} />],
+    ...caller,
     ['Target', <span key="t" className="mono">{call.to}</span>],
     ['Source', rf ? 'RF (heard on the radio)' : 'Network'],
     ['Started', `${clock(call.started)} (${age(call.started, now)})`],
@@ -70,6 +78,14 @@ export default function CallDetail({ call, live }: { call: Call; live: boolean }
           </div>
         ))}
       </dl>
+      {call.lookup === 'found' && (
+        <p className="detail caller-source">
+          Callsign data from{' '}
+          <a href="https://radioid.net/" target="_blank" rel="noreferrer noopener">
+            RadioID.net
+          </a>
+        </p>
+      )}
     </>
   )
 }

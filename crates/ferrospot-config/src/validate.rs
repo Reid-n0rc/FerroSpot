@@ -7,8 +7,10 @@ use serde::Serialize;
 use crate::band_plan::{self, NoStandard};
 use crate::model::{
     BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Https,
-    Modem, Mqtt, OLED_TYPE_SH1106, OLED_TYPE_SSD1306, OffsetMode, Region, Ysf,
+    Modem, Mqtt, NEXTION_LAYOUTS, NEXTION_PORT_MODEM, NEXTION_SPEEDS, OLED_TYPE_SH1106,
+    OLED_TYPE_SSD1306, OffsetMode, Region, Ysf,
 };
+use crate::source_url::HttpUrl;
 
 const DMR_ID_MAX: u32 = 16_777_215;
 const MAX_FREQUENCY_HZ: u64 = 2_000_000_000;
@@ -148,7 +150,10 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     }
     validate_ysf(&config.ysf, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
-    validate_display(&config.display, &mut errors);
+    if let Err(why) = HttpUrl::parse(&config.hostfiles.dmr_ids.url) {
+        errors.push(ValidationError::new("hostfiles.dmr_ids.url", why));
+    }
+    validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));
 
     errors
@@ -225,16 +230,80 @@ pub fn validate_https(https: &Https) -> Vec<ValidationError> {
     errors
 }
 
-fn validate_display(display: &Display, errors: &mut Vec<ValidationError>) {
-    if let Display::Oled { oled_type, .. } = display
-        && ![OLED_TYPE_SSD1306, OLED_TYPE_SH1106].contains(oled_type)
-    {
+fn validate_display(display: &Display, modem: &Modem, errors: &mut Vec<ValidationError>) {
+    match display {
+        Display::None => {}
+        Display::Oled { oled_type, .. } => {
+            if ![OLED_TYPE_SSD1306, OLED_TYPE_SH1106].contains(oled_type) {
+                errors.push(ValidationError::new(
+                    "display.oled_type",
+                    format!(
+                        "must be {OLED_TYPE_SSD1306} (0.96\" SSD1306) or {OLED_TYPE_SH1106} (1.3\" SH1106)"
+                    ),
+                ));
+            }
+        }
+        Display::Nextion {
+            port,
+            speed,
+            screen_layout,
+            brightness,
+            idle_brightness,
+            ..
+        } => validate_nextion(
+            port,
+            *speed,
+            *screen_layout,
+            [
+                ("brightness", *brightness),
+                ("idle_brightness", *idle_brightness),
+            ],
+            modem,
+            errors,
+        ),
+    }
+}
+
+fn validate_nextion(
+    port: &str,
+    speed: u32,
+    screen_layout: u8,
+    levels: [(&str, u8); 2],
+    modem: &Modem,
+    errors: &mut Vec<ValidationError>,
+) {
+    if port != NEXTION_PORT_MODEM {
+        if !is_valid_device_port(port) {
+            errors.push(ValidationError::new(
+                "display.port",
+                "must be \"modem\" or a clean device path under /dev/ (at most 256 bytes)",
+            ));
+        } else if matches!(modem, Modem::Serial { port: modem_port, .. } if modem_port == port) {
+            errors.push(ValidationError::new(
+                "display.port",
+                "is the modem's own port: use \"modem\" for a screen on the modem's Nextion header",
+            ));
+        }
+    }
+    if !NEXTION_SPEEDS.contains(&speed) {
         errors.push(ValidationError::new(
-            "display.oled_type",
-            format!(
-                "must be {OLED_TYPE_SSD1306} (0.96\" SSD1306) or {OLED_TYPE_SH1106} (1.3\" SH1106)"
-            ),
+            "display.speed",
+            format!("must be a Nextion baud rate: {NEXTION_SPEEDS:?}"),
         ));
+    }
+    if !NEXTION_LAYOUTS.contains(&screen_layout) {
+        errors.push(ValidationError::new(
+            "display.screen_layout",
+            "must be 0 (G4KLX), 2 (ON7LDS) or 3 (ON7LDS DIY)",
+        ));
+    }
+    for (name, value) in levels {
+        if value > 100 {
+            errors.push(ValidationError::new(
+                &format!("display.{name}"),
+                "must be 0 to 100 (%)",
+            ));
+        }
     }
 }
 
@@ -925,6 +994,7 @@ mod tests {
             },
             ysf: Ysf::default(),
             mqtt: Mqtt::Embedded,
+            hostfiles: crate::model::Hostfiles::default(),
             display: Display::None,
             web: crate::model::Web::default(),
         }
@@ -959,6 +1029,54 @@ mod tests {
             assert_eq!(errors.len(), 1, "{oled_type}");
             assert_eq!(errors[0].path, "display.oled_type");
         }
+    }
+
+    #[test]
+    fn display_nextion_settings_must_be_ones_mmdvm_display_takes() {
+        let mut config = valid();
+        let nextion = |extra: &str| -> Display {
+            toml::from_str(&format!("type = \"nextion\"\n{extra}")).unwrap()
+        };
+        for ok in [
+            "",
+            "port = \"/dev/ttyUSB0\"\nspeed = 115200",
+            "screen_layout = 0\nbrightness = 100\nidle_brightness = 0",
+            "screen_layout = 2",
+        ] {
+            config.display = nextion(ok);
+            assert!(validate(&config).is_empty(), "{ok}");
+        }
+        for (bad, path) in [
+            ("port = \"ttyUSB0\"", "display.port"),
+            ("port = \"/dev/../config/x\"", "display.port"),
+            // the modem's own UART (valid() uses /dev/ttyAMA0)
+            ("port = \"/dev/ttyAMA0\"", "display.port"),
+            ("speed = 9601", "display.speed"),
+            ("screen_layout = 1", "display.screen_layout"),
+            ("screen_layout = 4", "display.screen_layout"),
+            ("brightness = 101", "display.brightness"),
+            ("idle_brightness = 255", "display.idle_brightness"),
+        ] {
+            config.display = nextion(bad);
+            let errors = validate(&config);
+            assert_eq!(errors.len(), 1, "{bad}: {errors:?}");
+            assert_eq!(errors[0].path, path, "{bad}");
+        }
+    }
+
+    #[test]
+    fn dmr_ids_url_must_be_fetchable() {
+        let mut c = valid();
+        assert_eq!(validate(&c), []);
+        c.hostfiles.dmr_ids.url = "ftp://radioid.net/user.csv".into();
+        let errors = validate(&c);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].path, "hostfiles.dmr_ids.url");
+        assert!(
+            errors[0].message.contains("https://"),
+            "{}",
+            errors[0].message
+        );
     }
 
     fn network(name: &str) -> DmrNetwork {

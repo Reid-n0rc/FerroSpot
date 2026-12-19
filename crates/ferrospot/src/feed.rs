@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use ferrospot_config::model::{DEFAULT_MQTT_TLS_PORT, Mqtt};
@@ -17,11 +17,14 @@ use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 
 use self::tls::Tunnel;
+use crate::dmrid::{Caller, Lookup};
 
-mod station;
-mod tls;
 #[cfg(test)]
-mod tls_tests;
+mod caller_tests;
+mod station;
+pub(crate) mod tls;
+#[cfg(test)]
+pub(crate) mod tls_tests;
 
 pub use station::{
     ModeState, ModemInfo, NetworkLink, Radio, StationConfig, StationSettings, YsfGatewayLink,
@@ -59,6 +62,16 @@ pub struct Call {
     pub from: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from_id: Option<u64>,
+    /// The caller's first name, from the DMR ID database.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// City, state and country, from the DMR ID database.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// Whether the DMR ID database knows the caller; absent when there is
+    /// no database yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<CallerLookup>,
     /// Talkgroup (`TG 91`), private call target, or YSF DG-ID / reflector.
     pub to: String,
     pub started: String,
@@ -77,6 +90,49 @@ pub struct Call {
     /// missed, so the duration is shorter than the transmission (#178).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub late_entry: bool,
+}
+
+/// The DMR ID database's answer for a call's caller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallerLookup {
+    Found,
+    NotFound,
+}
+
+impl Call {
+    /// Fill in the caller from the DMR ID database: by DMR ID, or for a
+    /// call without one (YSF) by callsign. A lookup that fails to read the
+    /// index leaves the call as it is. Returns whether anything changed.
+    fn resolve(&mut self, ids: &dyn Lookup) -> bool {
+        let found = match self.from_id {
+            Some(id) => u32::try_from(id).ok().map_or(Ok(None), |id| ids.by_id(id)),
+            None if self.from.is_empty() => return false,
+            None => ids.by_callsign(&self.from),
+        };
+        let found = match found {
+            Ok(found) => found,
+            Err(e) => {
+                tracing::debug!(error = %e, "DMR ID lookup failed");
+                return false;
+            }
+        };
+        let before = (self.lookup, self.name.clone(), self.location.clone());
+        match found {
+            Some(c) => self.found(&c),
+            None => self.lookup = Some(CallerLookup::NotFound),
+        }
+        before != (self.lookup, self.name.clone(), self.location.clone())
+    }
+
+    fn found(&mut self, c: &Caller) {
+        if self.from_id.is_some() {
+            self.from = sanitize_str(&c.callsign);
+        }
+        self.name = Some(sanitize_str(&c.name)).filter(|n| !n.is_empty());
+        self.location = c.location().map(|l| sanitize_str(&l));
+        self.lookup = Some(CallerLookup::Found);
+    }
 }
 
 /// Live status of the hotspot.
@@ -154,7 +210,19 @@ fn f64_of(v: &Value, key: &str) -> Option<f64> {
 impl Snapshot {
     /// Fold one `<service>/json` message into the snapshot. Returns whether
     /// anything changed.
+    #[cfg(test)]
     pub fn apply(&mut self, service: &str, payload: &[u8], now: &str) -> bool {
+        self.apply_with(service, payload, now, None)
+    }
+
+    /// [`Snapshot::apply`], naming callers from the DMR ID database `ids`.
+    pub fn apply_with(
+        &mut self,
+        service: &str,
+        payload: &[u8],
+        now: &str,
+        ids: Option<&dyn Lookup>,
+    ) -> bool {
         if !KNOWN_SERVICES.contains(&service) {
             return false;
         }
@@ -197,12 +265,12 @@ impl Snapshot {
                     }
                 }
                 "DMR" if service == "mmdvm-host" => {
-                    if self.dmr(body, &ts) {
+                    if self.dmr(body, &ts, ids) {
                         changed = true;
                     }
                 }
                 "YSF" if service == "mmdvm-host" => {
-                    if self.ysf(body, &ts) {
+                    if self.ysf(body, &ts, ids) {
                         changed = true;
                     }
                 }
@@ -243,7 +311,22 @@ impl Snapshot {
         changed
     }
 
-    fn start(&mut self, call: Call) {
+    /// Name the calls in the list that the database `ids` has not seen,
+    /// once it is loaded or replaced. Returns whether any changed.
+    fn resolve_callers(&mut self, ids: &dyn Lookup) -> bool {
+        let mut changed = false;
+        for c in &mut self.last_heard {
+            if c.lookup.is_none() {
+                changed |= c.resolve(ids);
+            }
+        }
+        changed
+    }
+
+    fn start(&mut self, mut call: Call, ids: Option<&dyn Lookup>) {
+        if let Some(ids) = ids {
+            call.resolve(ids);
+        }
         // A new start on the same mode/slot ends any call still marked active.
         for c in &mut self.last_heard {
             if c.duration_s.is_none() && c.mode == call.mode && c.slot == call.slot {
@@ -275,7 +358,7 @@ impl Snapshot {
         true
     }
 
-    fn dmr(&mut self, body: &Value, ts: &str) -> bool {
+    fn dmr(&mut self, body: &Value, ts: &str, ids: Option<&dyn Lookup>) -> bool {
         let slot = body
             .get("slot")
             .and_then(Value::as_u64)
@@ -292,25 +375,32 @@ impl Snapshot {
                     .and_then(Value::as_u64)
                     .unwrap_or_default();
                 let group = raw_str_of(body, "group") == Some("yes");
-                self.start(Call {
-                    mode: "DMR".into(),
-                    source: str_of(body, "source").unwrap_or_default(),
-                    slot,
-                    from: info.unwrap_or_else(|| src.map_or_else(String::new, |s| s.to_string())),
-                    from_id: src,
-                    to: if group {
-                        format!("TG {dst}")
-                    } else {
-                        dst.to_string()
+                self.start(
+                    Call {
+                        mode: "DMR".into(),
+                        source: str_of(body, "source").unwrap_or_default(),
+                        slot,
+                        from: info
+                            .unwrap_or_else(|| src.map_or_else(String::new, |s| s.to_string())),
+                        from_id: src,
+                        name: None,
+                        location: None,
+                        lookup: None,
+                        to: if group {
+                            format!("TG {dst}")
+                        } else {
+                            dst.to_string()
+                        },
+                        started: ts.to_owned(),
+                        duration_s: None,
+                        ber_pct: None,
+                        loss_pct: None,
+                        rssi_dbm: None,
+                        state: "start".into(),
+                        late_entry: action == "late_entry",
                     },
-                    started: ts.to_owned(),
-                    duration_s: None,
-                    ber_pct: None,
-                    loss_pct: None,
-                    rssi_dbm: None,
-                    state: "start".into(),
-                    late_entry: action == "late_entry",
-                });
+                    ids,
+                );
                 true
             }
             "end" | "lost" | "timeout" | "rejected" => self.finish("DMR", slot, body, action),
@@ -318,7 +408,7 @@ impl Snapshot {
         }
     }
 
-    fn ysf(&mut self, body: &Value, ts: &str) -> bool {
+    fn ysf(&mut self, body: &Value, ts: &str, ids: Option<&dyn Lookup>) -> bool {
         let Some(action) = raw_str_of(body, "action") else {
             return false;
         };
@@ -329,21 +419,27 @@ impl Snapshot {
                     .and_then(Value::as_u64)
                     .unwrap_or_default();
                 let reflector = trimmed_str_of(body, "reflector").filter(|r| !r.is_empty());
-                self.start(Call {
-                    mode: "YSF".into(),
-                    source: str_of(body, "source").unwrap_or_default(),
-                    slot: None,
-                    from: trimmed_str_of(body, "src_callsign").unwrap_or_default(),
-                    from_id: None,
-                    to: reflector.unwrap_or_else(|| format!("DG-ID {dgid}")),
-                    started: ts.to_owned(),
-                    duration_s: None,
-                    ber_pct: None,
-                    loss_pct: None,
-                    rssi_dbm: None,
-                    state: "start".into(),
-                    late_entry: action == "late_entry",
-                });
+                self.start(
+                    Call {
+                        mode: "YSF".into(),
+                        source: str_of(body, "source").unwrap_or_default(),
+                        slot: None,
+                        from: trimmed_str_of(body, "src_callsign").unwrap_or_default(),
+                        from_id: None,
+                        name: None,
+                        location: None,
+                        lookup: None,
+                        to: reflector.unwrap_or_else(|| format!("DG-ID {dgid}")),
+                        started: ts.to_owned(),
+                        duration_s: None,
+                        ber_pct: None,
+                        loss_pct: None,
+                        rssi_dbm: None,
+                        state: "start".into(),
+                        late_entry: action == "late_entry",
+                    },
+                    ids,
+                );
                 true
             }
             "end" | "lost" | "timeout" | "rejected" => self.finish("YSF", None, body, action),
@@ -357,6 +453,8 @@ impl Snapshot {
 pub struct Feed {
     snapshot: Mutex<Snapshot>,
     changes: broadcast::Sender<()>,
+    /// The DMR ID database, once one is loaded (`dmrid.rs`).
+    callers: RwLock<Option<Arc<dyn Lookup>>>,
 }
 
 impl Default for Feed {
@@ -364,6 +462,7 @@ impl Default for Feed {
         Self {
             snapshot: Mutex::new(Snapshot::default()),
             changes: broadcast::channel(64).0,
+            callers: RwLock::new(None),
         }
     }
 }
@@ -382,6 +481,35 @@ impl Feed {
     /// Set what the snapshot takes from the applied config.
     pub fn set_config(&self, config: Option<&StationConfig>) {
         self.update(|s| s.set_config(config));
+    }
+
+    /// Use the DMR ID database `ids` from now on, and name the calls
+    /// already listed that it knows.
+    pub fn set_callers(&self, ids: Option<Arc<dyn Lookup>>) {
+        if let Ok(mut slot) = self.callers.write() {
+            slot.clone_from(&ids);
+        } // coverage: ignore the else side needs a poisoned lock, and nothing panics while holding it
+        if let Some(ids) = ids {
+            self.update(|s| s.resolve_callers(ids.as_ref()));
+        }
+    }
+
+    /// A call is on air (its start was heard, its end not yet).
+    pub fn has_active_call(&self) -> bool {
+        self.snapshot
+            .lock()
+            .is_ok_and(|s| s.last_heard.iter().any(|c| c.state == "start"))
+    }
+
+    /// The DMR ID database in use, if any.
+    pub fn callers(&self) -> Option<Arc<dyn Lookup>> {
+        self.callers.read().ok().and_then(|ids| ids.clone())
+    }
+
+    /// Fold one `<service>/json` message into the snapshot.
+    pub(crate) fn apply(&self, service: &str, payload: &[u8], now: &str) {
+        let ids = self.callers();
+        self.update(|s| s.apply_with(service, payload, now, ids.as_deref()));
     }
 
     fn update(&self, f: impl FnOnce(&mut Snapshot) -> bool) {
@@ -670,11 +798,11 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                         if t.remote_commands && p.topic == t.response_topic() {
                             if let Some(modem) = modem_reply(&p.payload) {
                                 let now = now_rfc3339();
-                                feed.update(|s| s.apply("mmdvm-host", &modem, &now));
+                                feed.apply("mmdvm-host", &modem, &now);
                             }
                         } else if let Some(service) = t.service_of(&p.topic) {
                             let now = now_rfc3339();
-                            feed.update(|s| s.apply(service, &p.payload, &now));
+                            feed.apply(service, &p.payload, &now);
                         }
                     }
                     Ok(_) => {}

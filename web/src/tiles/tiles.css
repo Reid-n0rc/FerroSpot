@@ -82,6 +82,30 @@
   font-weight: 700;
 }
 
+/* The name comes from the DMR ID database (at most 64 bytes): it gives way
+ * first when the row is narrow. */
+.caller-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--fg) 85%, var(--muted));
+}
+
+/* In a call row (a flex line) the callsign and the DMR ID keep their width;
+ * only the name shrinks. */
+.call-who .callsign,
+.arow-who .callsign,
+.call-who .caller-name ~ .detail,
+.arow-who .caller-name ~ .detail {
+  flex: none;
+}
+
+.call-who .caller-name,
+.arow-who .caller-name {
+  flex: 0 1 auto;
+}
+
 /* --- Stat ----------------------------------------------------------------- */
 
 .stat-group {

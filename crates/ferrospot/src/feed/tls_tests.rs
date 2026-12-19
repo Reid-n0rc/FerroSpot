@@ -43,13 +43,13 @@ fn to_pem(der: &[u8]) -> String {
     pem + "\n-----END CERTIFICATE-----\n"
 }
 
-struct Ca {
+pub(crate) struct Ca {
     issuer: Issuer<'static, KeyPair>,
-    pem: String,
+    pub(crate) pem: String,
 }
 
 impl Ca {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let key = KeyPair::generate().unwrap();
         let mut params = CertificateParams::default();
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -65,7 +65,7 @@ impl Ca {
 
     /// A TLS listener on `bind` with a certificate for `name`, running
     /// `session` for each connection. Returns its port.
-    async fn serve<F, Fut>(&self, name: &str, bind: &str, session: F) -> u16
+    pub(crate) async fn serve<F, Fut>(&self, name: &str, bind: &str, session: F) -> u16
     where
         F: Fn(tokio_rustls::server::TlsStream<tokio::net::TcpStream>) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = ()> + Send + 'static,

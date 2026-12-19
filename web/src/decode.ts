@@ -14,6 +14,7 @@ import type {
 } from './api.ts'
 import type {
   Call,
+  CallerLookup,
   DmrMaster,
   DmrSettings,
   Heartbeat,
@@ -167,12 +168,20 @@ export const object =
     return out as T
   }
 
+/** A newer server may answer in a way this UI doesn't know: then it says
+ * nothing about the database rather than rejecting the whole frame. */
+const callerLookup: Decoder<CallerLookup | undefined> = (v) =>
+  v === 'found' || v === 'not_found' ? v : undefined
+
 const callDecoder = object<Call>({
   mode: text(),
   source: text(),
   slot: optional(finite),
   from: text(),
   from_id: optional(finite),
+  name: optional(text()),
+  location: optional(text()),
+  lookup: callerLookup,
   to: text(),
   started: text(),
   duration_s: optional(finite),

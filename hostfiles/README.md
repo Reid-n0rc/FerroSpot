@@ -18,4 +18,8 @@ Files (all generated, git-ignored here): `reflectors.json` (canonical, schema
 `M17Hosts.txt`, `manifest.json`, `ATTRIBUTION.txt`, `GENERATED_AT`. The
 site's `index.html`, `_headers` and `robots.txt` are left out.
 
+The DMR ID database (`dmrids.idx`, `DMRIds.dat`) is not bundled: RadioID.net
+doesn't allow redistributing it, so each hotspot downloads its own copy into
+`/data/hostfiles/` (decision 42, [docs/hostfiles.md](../docs/hostfiles.md)).
+
 Reflector data provided by DVRef — https://dvref.com/ (CC BY 4.0).
