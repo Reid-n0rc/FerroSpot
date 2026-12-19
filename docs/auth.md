@@ -85,9 +85,9 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 
 | Scope | Allows |
 |---|---|
-| `status:read` | Health detail, snapshot, live stream (no secrets) |
-| `activity:read` | Call history, last heard, positions and messages (#176, #177) |
-| `logs:read` | Service logs (already sanitised) |
+| `status:read` | Health detail, snapshot, live stream (no secrets). On `/api/v1/stream` (decision 44) it covers every topic but `calls`, the history and `log` |
+| `activity:read` | Call history, last heard, positions and messages (#176, #177); on `/api/v1/stream`, the `calls` topic and the snapshot's `history` |
+| `logs:read` | Service logs (already sanitised); on `/api/v1/stream`, the `log` topic |
 | `config:read` | `GET /api/v1/config` with secrets masked, preview, diff |
 | `config.station:write` | Callsign, IDs, location, description |
 | `config.radio:write` | Modem, frequencies, offsets, power (#172) |

@@ -1,4 +1,4 @@
-//! The typed live stream, `GET /api/v1/stream` (#146, decision 42).
+//! The typed live stream, `GET /api/v1/stream` (#146, decision 44).
 //!
 //! One SSE connection carries typed events instead of the whole snapshot on
 //! every change (`/api/v1/status/stream`, kept unchanged until the web UI has
