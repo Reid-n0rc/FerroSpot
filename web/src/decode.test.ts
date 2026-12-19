@@ -48,6 +48,12 @@ describe('decodeSnapshot', () => {
     expect(decodeSnapshot(structuredClone(SNAPSHOT))).toEqual(SNAPSHOT)
   })
 
+  it('keeps the late-entry flag and rejects one that is not true or false (#178)', () => {
+    const late = { ...CALL, state: 'start', late_entry: true }
+    expect(decodeSnapshot({ ...SNAPSHOT, last_heard: [late] }).last_heard[0]).toEqual(late)
+    expect(() => decodeSnapshot({ ...SNAPSHOT, last_heard: [{ ...CALL, late_entry: 'yes' }] })).toThrow(DecodeError)
+  })
+
   it('leaves out absent and null optional fields and drops unknown ones', () => {
     const s = decodeSnapshot({
       connected: false,

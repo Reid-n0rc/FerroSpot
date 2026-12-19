@@ -65,4 +65,19 @@ describe('heartbeat', () => {
     expect(hb.slots).toHaveLength(10)
     expect(hb.summary).toBe('1 call in the last 10 minutes, 1 DMR')
   })
+
+  it('dims minutes that had only kerchunks and still counts them (#178)', () => {
+    const short = (c: Call) => (c.duration_s ?? 99) < 1.5
+    const k = (min: number) => ({ ...call('DMR', min), duration_s: 0.3 })
+    const hb = heartbeat([k(0), { ...call('DMR', 0, 20), duration_s: 5 }, k(3), k(3)], NOW, 60, short)
+    expect(hb.slots[59]).toBe('DMR')
+    expect(hb.dim[59]).toBe(false)
+    expect(hb.dim[56]).toBe(true)
+    expect(hb.dim[0]).toBe(false)
+    expect(hb.total).toBe(4)
+    expect(hb.short).toBe(3)
+    expect(hb.summary).toBe('4 calls in the last hour, 4 DMR (3 short key-ups)')
+    expect(heartbeat([k(1)], NOW, 60, short).summary).toBe('1 call in the last hour, 1 DMR (1 short key-up)')
+    expect(heartbeat([k(1)], NOW).dim[58]).toBe(false)
+  })
 })
