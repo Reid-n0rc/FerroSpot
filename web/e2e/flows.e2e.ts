@@ -145,7 +145,10 @@ test.describe('Activity page', () => {
     await sheet.getByRole('button', { name: /^Show calls from/ }).click()
     await expect(sheet).toBeHidden()
     await expect(page.getByLabel('Callsign or DMR ID')).toHaveValue(from)
-    await expect(page.getByTestId('activity-count')).toHaveText(/^Showing \d+ of \d+ calls?$/)
+    // The count may add how many short key-ups the noise filter hides (#178).
+    await expect(page.getByTestId('activity-count')).toHaveText(
+      /^Showing \d+ of \d+ calls?(, \d+ short key-ups? hidden)?$/,
+    )
   })
 })
 
