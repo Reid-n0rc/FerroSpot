@@ -5,11 +5,13 @@ use axum::Router;
 use axum::extract::State;
 use axum::routing::get;
 
+use crate::auth::policy::RouterExt as _;
+
 use super::{Https, Status};
 
 pub fn router(https: Https) -> Router {
     Router::new()
-        .route("/api/v1/https", get(status))
+        .api_route("/api/v1/https", get(status))
         .with_state(https)
 }
 
