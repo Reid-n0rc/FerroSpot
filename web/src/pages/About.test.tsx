@@ -99,7 +99,6 @@ describe('About page', () => {
   it('shows the lockup, the build and the links', async () => {
     render(<About />)
     expect(screen.getByRole('heading', { level: 1, name: 'About' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /FerroSpot: digital voice hotspot/ })).toBeInTheDocument()
     const facts = await screen.findByTestId('about-version')
     expect(facts).toHaveTextContent('0.1.0')
     expect(facts).toHaveTextContent('ghcr.io/gx1400/ferrospot:main')
@@ -268,6 +267,8 @@ describe('getting there', () => {
   it('opens /about and /about/attributions from the address bar', async () => {
     window.history.replaceState(null, '', '/about')
     const { unmount } = render(<App />)
+    // The lockup comes before the page's chunk, fetched first (#259).
+    expect(screen.getByRole('img', { name: /FerroSpot: digital voice hotspot/ })).toHaveAttribute('fetchpriority', 'high')
     expect(await screen.findByRole('heading', { level: 1, name: 'About' })).toBeInTheDocument()
     expect(document.title).toBe('About · FerroSpot')
     expect(screen.getByTestId('about-link')).toHaveAttribute('aria-current', 'page')
@@ -276,6 +277,7 @@ describe('getting there', () => {
     render(<App />)
     expect(await screen.findByRole('heading', { level: 1, name: 'Attributions' })).toBeInTheDocument()
     expect(screen.getByTestId('about-link')).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('img', { name: /digital voice hotspot/ })).toBeNull()
   })
 
   it('links from the sidebar, the phone status sheet and the palette', async () => {

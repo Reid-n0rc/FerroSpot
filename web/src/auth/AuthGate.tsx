@@ -94,7 +94,7 @@ function AuthCard({ title, children }: { title: string; children: ReactNode }) {
     <main className="auth-page" id="main">
       <div className="auth-column">
         {/* The large mark (#259): the tagline lockup, stacked on phones. */}
-        <BrandLockup stack className="auth-lockup" />
+        <BrandLockup stack priority className="auth-lockup" />
         <section className="auth-card" aria-labelledby="auth-title">
           <h1 id="auth-title">{title}</h1>
           {children}

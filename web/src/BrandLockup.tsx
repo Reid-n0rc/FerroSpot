@@ -9,7 +9,16 @@ import { LOCKUP_ALT, LOCKUPS, lockupUrl, PHONE_QUERY } from './brand.ts'
 import { useDarkTheme } from './theme.ts'
 
 /** The tagline lockup; with `stack`, the stacked one on phones. */
-export default function BrandLockup({ stack = false, className }: { stack?: boolean; className?: string }) {
+/** `priority`: the page's largest paint, fetched before other images. */
+export default function BrandLockup({
+  stack = false,
+  priority = false,
+  className,
+}: {
+  stack?: boolean
+  priority?: boolean
+  className?: string
+}) {
   const dark = useDarkTheme()
   return (
     <picture className={className ? `lockup ${className}` : 'lockup'} data-theme-art={dark ? 'dark' : 'light'}>
@@ -27,6 +36,7 @@ export default function BrandLockup({ stack = false, className }: { stack?: bool
         height={LOCKUPS.tagline.height}
         alt={stack ? 'FerroSpot' : LOCKUP_ALT}
         decoding="async"
+        fetchPriority={priority ? 'high' : undefined}
       />
     </picture>
   )
