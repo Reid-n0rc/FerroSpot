@@ -1,5 +1,6 @@
 # AGENTS.md: rules for agents (Hermes, Claude Code, Codex, Antigravity, etc.) in this repo
 
+- **Code of conduct.** Everything you post in this project follows [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), as if your operator had written it.
 - **Never push to `main`, and don't merge unless the maintainer has delegated merging to you.** Work on a branch, open a PR against `main`; the maintainer, or whoever the maintainer delegates to (currently Hermes for FerroSpot), merges.
 - **Clean room.** The WPSD Palisade reverse-engineering notes (`gx1400/hamradio_dashboard_re`) may be used for facts, workflows and feature ideas only. Never copy, paraphrase or translate its code or decompiled output. Classic WPSD sources (GPLv2/v3) may be read for data sources, file formats and network API shapes, but don't copy their code either.
 - **No vendor proxy.** Every external data source (host files, ID databases, network APIs) is fetched directly from its upstream, with the URL in config and user-overridable. No phone-home.
