@@ -167,25 +167,59 @@ describe('cards (desktop)', () => {
     const now = screen.getByRole('region', { name: 'Now' })
     expect(within(now).getByText('W6IDK')).toBeInTheDocument()
     expect(now.querySelector('.now-name')).toHaveTextContent('Jason · Frenchtown, Montana, United States')
-    const row = within(activity()).getByRole('button', { name: /^W6IDK \(Jason\), DMR/ })
+    const row = within(activity()).getByRole('button', { name: /W6IDK\s*Jason.* DMR/ })
     expect(row).toHaveTextContent('W6IDK Jason')
     fireEvent.click(row)
     let sheet = screen.getByRole('dialog', { name: 'W6IDK' })
     expect(within(sheet).getByText('Frenchtown, Montana, United States')).toBeInTheDocument()
+    // The lookup link sits beside the callsign (#297).
+    const look = within(sheet).getByRole('link', { name: /^Look up on QRZ\s*\(opens in a new tab\)$/ })
+    expect(look).toHaveAttribute('href', 'https://www.qrz.com/db/W6IDK')
     expect(within(sheet).getByRole('link', { name: 'RadioID.net' })).toHaveAttribute('href', 'https://radioid.net/')
     fireEvent.keyDown(sheet, { key: 'Escape' })
     // An ID the database doesn't know stays a number and says so.
-    fireEvent.click(within(activity()).getByRole('button', { name: /^3027335, DMR/ }))
+    fireEvent.click(within(activity()).getByRole('button', { name: /3027335.* DMR/ }))
     sheet = screen.getByRole('dialog', { name: '3027335' })
     expect(within(sheet).getByText('Not in the RadioID.net database')).toBeInTheDocument()
     expect(within(sheet).queryByRole('link', { name: 'RadioID.net' })).toBeNull()
+  })
+
+  it('links the caller to their QRZ page from Now, per the display settings (#297)', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[0]!, from: 'NZ0P-DEREK' }, CALLS[1]!] })
+    const now = () => screen.getByRole('region', { name: 'Now' })
+    const link = within(now()).getByRole('link', { name: 'QRZ profile for NZ0P, opens in a new tab' })
+    expect(link).toHaveAttribute('href', 'https://www.qrz.com/db/NZ0P')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(link).toHaveAttribute('title', 'QRZ profile for NZ0P, opens in a new tab')
+    // Not in the card's rows: the detail sheet is one click away.
+    expect(within(activity()).queryByRole('link', { name: /profile for/ })).toBeNull()
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, lookup: 'hamqth' }))
+    expect(within(now()).getByRole('link', { name: /^HamQTH profile for NZ0P/ })).toHaveAttribute(
+      'href',
+      'https://www.hamqth.com/NZ0P',
+    )
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, lookup: 'off' }))
+    expect(within(now()).queryByRole('link')).toBeNull()
+    fireEvent.click(within(activity()).getAllByRole('button', { name: /NZ0P-DEREK/ })[0]!)
+    expect(within(screen.getByRole('dialog', { name: 'NZ0P-DEREK' })).queryByTestId('lookup-link')).toBeNull()
+  })
+
+  it('has no lookup link for a placeholder or a bare DMR ID', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: [{ ...CALLS[0]!, from: '3027335', from_id: 3027335, lookup: 'not_found' }] })
+    expect(within(screen.getByRole('region', { name: 'Now' })).queryByTestId('lookup-link')).toBeNull()
+    feed({ ...SNAP, last_heard: [CALLS[0]!] })
+    expect(within(screen.getByRole('region', { name: 'Now' })).getByText('N0CALL')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Now' })).queryByTestId('lookup-link')).toBeNull()
   })
 
   it('says names come with the database while the hotspot has none', () => {
     render(<App />)
     feed({ ...SNAP, last_heard: [{ ...CALLS[0]!, state: 'end', duration_s: 3 }] })
     expect(screen.getByRole('region', { name: 'Now' }).querySelector('.now-name')).toBeNull()
-    fireEvent.click(within(activity()).getByRole('button', { name: /^N0CALL, DMR/ }))
+    fireEvent.click(within(activity()).getByRole('button', { name: /N0CALL.* DMR/ }))
     const sheet = screen.getByRole('dialog', { name: 'N0CALL' })
     expect(within(sheet).getByText(/once the hotspot has downloaded the DMR ID database/)).toBeInTheDocument()
   })
@@ -229,7 +263,7 @@ describe('cards (desktop)', () => {
   it('opens a call in a detail sheet and closes it with Escape', () => {
     render(<App />)
     feed()
-    const row = within(activity()).getByRole('button', { name: /^W0SIM/ })
+    const row = within(activity()).getByRole('button', { name: /W0SIM/ })
     row.focus()
     fireEvent.click(row)
     const sheet = screen.getByRole('dialog', { name: 'W0SIM' })
@@ -240,7 +274,7 @@ describe('cards (desktop)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(row).toHaveFocus()
     // An active call's sheet runs its timer; it stays open across snapshots.
-    fireEvent.click(within(activity()).getByRole('button', { name: /^N0CALL/ }))
+    fireEvent.click(within(activity()).getByRole('button', { name: /N0CALL/ }))
     expect(within(screen.getByRole('dialog')).getByText(/^On air/)).toBeInTheDocument()
     feed({ ...SNAP })
     expect(screen.getByRole('dialog', { name: 'N0CALL' })).toBeInTheDocument()
@@ -344,7 +378,7 @@ describe('activity noise reduction (#178)', () => {
     const rows = () => within(activity()).getAllByRole('listitem')
     expect(rows()).toHaveLength(5)
     expect(within(activity()).queryByText('KER1')).toBeNull()
-    expect(within(activity()).getByRole('button', { name: /^LATE1.*late entry/ })).toHaveTextContent('Late entry')
+    expect(within(activity()).getByRole('button', { name: /LATE1\s*Late\s*entry/ })).toHaveTextContent('Late entry')
     const link = within(activity()).getByRole('link', { name: '1 short key-up (under 1.5 s) hidden' })
     expect(link).toHaveAttribute('href', '/activity?kerchunks=show')
     expect(within(activity()).getByTestId('heartbeat')).toHaveTextContent('(1 short key-up)')
@@ -361,7 +395,7 @@ describe('activity noise reduction (#178)', () => {
     const rows = within(activity()).getAllByRole('listitem')
     expect(rows).toHaveLength(5)
     expect(rows[0]).toHaveAttribute('data-active', 'true')
-    expect(within(rows[0]!).getByRole('button').getAttribute('aria-label')).toMatch(/^N0CALL, .*on air, at .*[AP]M$/i)
+    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^[\d:]+\s*[AP]M N0CALL.* On air/)
     expect(document.documentElement.dataset.clock).toBe('12h')
   })
 
@@ -372,7 +406,7 @@ describe('activity noise reduction (#178)', () => {
     const now = screen.getByRole('region', { name: 'Now' })
     expect(within(now).queryByText('BER')).toBeNull()
     expect(screen.getByText('BER, RF calls')).toBeInTheDocument()
-    fireEvent.click(within(activity()).getByRole('button', { name: /^W0SIM/ }))
+    fireEvent.click(within(activity()).getByRole('button', { name: /W0SIM/ }))
     const sheet = screen.getByRole('dialog', { name: 'W0SIM' })
     expect(within(sheet).queryByText('BER')).toBeNull()
     expect(within(sheet).getByText('Packet loss')).toBeInTheDocument()
@@ -381,9 +415,11 @@ describe('activity noise reduction (#178)', () => {
   it('leaves the duration empty when it is unknown', () => {
     render(<App />)
     feed({ ...SNAP, last_heard: [{ ...CALLS[2]!, duration_s: undefined }] })
-    const row = within(activity()).getByRole('button', { name: /^W0SIM/ })
-    expect(row.getAttribute('aria-label')).toContain('duration unknown')
-    expect(row.querySelector('.call-dur')).toBeEmptyDOMElement()
+    const row = within(activity()).getByRole('button', { name: /W0SIM/ })
+    expect(row).toHaveAccessibleName(/ Duration unknown$/)
+    // Said, not shown: the cell's only content is the hidden words.
+    expect(row.querySelector('.call-dur')?.children).toHaveLength(1)
+    expect(row.querySelector('.call-dur > .visually-hidden')).toHaveTextContent('Duration unknown')
   })
 })
 

@@ -16,7 +16,8 @@ use serde_json::json;
 use tokio::sync::{Semaphore, watch};
 
 use crate::apply::{self, ApplyError, Paths, Services};
-use crate::auth::Auth;
+use crate::auth::policy::RouterExt as _;
+use crate::auth::{Auth, Principal};
 use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
@@ -65,6 +66,8 @@ pub struct State {
     pub broker: watch::Sender<Option<BrokerTarget>>,
     /// Where the DMR ID database comes from; updated after each apply.
     pub dmr_ids: watch::Sender<Option<crate::dmrid::Source>>,
+    /// Where the talkgroup names come from (#219); updated after each apply.
+    pub talkgroups: watch::Sender<Option<crate::talkgroups::Source>>,
     /// Signals long-lived SSE streams to terminate on graceful shutdown.
     pub shutdown: watch::Receiver<bool>,
     /// Keeps the default shutdown channel open when constructed via [`State::new`].
@@ -108,11 +111,13 @@ impl State {
     ) -> Self {
         let broker = watch::Sender::new(apply::broker_target(&paths));
         let dmr_ids = watch::Sender::new(apply::dmr_id_source(&paths));
+        let talkgroups = watch::Sender::new(apply::talkgroup_source(&paths));
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
         let paths_config = paths.config.clone();
+        auth.set_anonymous_view(apply::anonymous_view(&paths));
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -121,6 +126,7 @@ impl State {
             feed,
             broker,
             dmr_ids,
+            talkgroups,
             shutdown,
             #[cfg(test)]
             shutdown_guard: None,
@@ -156,23 +162,24 @@ pub fn router(state: State) -> Router {
 /// the same sign-in, origin guard and security headers.
 pub fn router_with(state: State, extra: Router) -> Router {
     let state = Arc::new(state);
+    // Who may call each route: `auth::policy::ROUTES` (decision 53).
     let config_write_routes = Router::new()
-        .route("/api/v1/config", get(config_get).put(config_put))
-        .route("/api/v1/config/validate", post(config_validate))
-        .route(preview::PATH, post(preview::config_preview))
+        .api_route("/api/v1/config", get(config_get).put(config_put))
+        .api_route("/api/v1/config/validate", post(config_validate))
+        .api_route(preview::PATH, post(preview::config_preview))
         .layer(DefaultBodyLimit::max(CONFIG_BODY_LIMIT))
         .layer(middleware::from_fn(require_toml_content_type));
 
     Router::new()
-        .route("/api/v1/health", get(health))
+        .api_route("/api/v1/health", get(health))
         .merge(config_write_routes)
         .merge(crate::auth::http::routes())
-        .route("/api/v1/config/schema", get(config_schema))
-        .route("/api/v1/status", get(status))
-        .route("/api/v1/status/stream", get(status_stream))
-        .route(crate::stream::PATH, get(crate::stream::handler))
-        .route("/api/v1/config/status", get(config_status))
-        .route("/api/v1/services", get(crate::supervise::get))
+        .api_route("/api/v1/config/schema", get(config_schema))
+        .api_route("/api/v1/status", get(status))
+        .api_route("/api/v1/status/stream", get(status_stream))
+        .api_route(crate::stream::PATH, get(crate::stream::handler))
+        .api_route("/api/v1/config/status", get(config_status))
+        .api_route("/api/v1/services", get(crate::supervise::get))
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
@@ -555,12 +562,16 @@ async fn wait_for_idle(state: &Arc<State>, body: &Bytes) -> Result<bool, Respons
     }
 }
 
-type ApplyResult = Result<
+pub(crate) type ApplyResult = Result<
     Result<(apply::Report, Option<crate::feed::StationConfig>), ApplyError>,
     tokio::task::JoinError,
 >;
 
-fn config_put_response(state: &Arc<State>, result: ApplyResult, waited: Option<bool>) -> Response {
+pub(crate) fn config_put_response(
+    state: &Arc<State>,
+    result: ApplyResult,
+    waited: Option<bool>,
+) -> Response {
     match result {
         Ok(Ok((report, station))) => {
             tracing::info!(changed = ?report.changed, restarted = ?report.restarted, "config applied");
@@ -572,8 +583,14 @@ fn config_put_response(state: &Arc<State>, result: ApplyResult, waited: Option<b
             });
             state.feed.set_config(station.as_ref());
             state
+                .auth
+                .set_anonymous_view(apply::anonymous_view(&state.paths));
+            state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
+            state
+                .talkgroups
+                .send_if_modified(|s| replace_if_changed(s, apply::talkgroup_source(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });
@@ -634,8 +651,27 @@ fn config_put_response(state: &Arc<State>, result: ApplyResult, waited: Option<b
 }
 
 /// Current dashboard snapshot.
-async fn status(AxState(state): AxState<Arc<State>>) -> Json<crate::feed::Snapshot> {
-    Json(state.feed.snapshot())
+/// An anonymous viewer gets it without device paths and master addresses
+/// (decision 53, [`crate::auth::viewer`]).
+async fn status(
+    AxState(state): AxState<Arc<State>>,
+    principal: Option<axum::Extension<Principal>>,
+) -> Response {
+    let body = status_json(
+        &state.feed.snapshot(),
+        crate::auth::viewer::is_viewer(principal.as_ref()),
+    );
+    ([(header::CONTENT_TYPE, "application/json")], body).into_response()
+}
+
+/// The status snapshot as JSON text, redacted for a viewer.
+fn status_json(snapshot: &crate::feed::Snapshot, viewer: bool) -> String {
+    if !viewer {
+        return serde_json::to_string(snapshot).unwrap_or_default();
+    }
+    let mut value = serde_json::to_value(snapshot).unwrap_or_default();
+    crate::auth::viewer::redact_status(&mut value);
+    value.to_string()
 }
 
 /// The `heartbeat` event's data: the interval, so the page knows when one
@@ -662,7 +698,11 @@ enum StreamEvent {
 /// (coalesced: a burst of MQTT messages sends the latest state once), and a
 /// `heartbeat` event every [`State::heartbeat`] (#187). The heartbeat replaces axum's keep-alive
 /// comment: it keeps proxies from closing an idle stream too.
-async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) -> Response {
+async fn status_stream(
+    AxState(state): AxState<Arc<State>>,
+    principal: Option<axum::Extension<Principal>>,
+    headers: HeaderMap,
+) -> Response {
     use axum::response::sse::{Event, Sse};
     use tokio::sync::broadcast::error::RecvError;
     use tokio::time::MissedTickBehavior;
@@ -691,12 +731,26 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
     // one interval later.
     let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
     beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    // The stream ends when its session does (logout or expiry), checked at
-    // every event, so at least once per heartbeat.
-    let session = crate::auth::http::session_id(&headers).map(str::to_owned);
+    // The stream ends when its session does (logout or expiry), or for an
+    // anonymous viewer when the anonymous view goes off, checked at every
+    // event, so at least once per heartbeat.
+    let viewer = crate::auth::viewer::is_viewer(principal.as_ref());
+    let session = if viewer {
+        None
+    } else {
+        crate::auth::http::session_id(&headers).map(str::to_owned)
+    };
     let auth = Arc::clone(&state.auth);
     let stream = futures_util::stream::unfold(
-        (rx, feed, shutdown, permit, beat, true, (session, auth)),
+        (
+            rx,
+            feed,
+            shutdown,
+            permit,
+            beat,
+            true,
+            (session, viewer, auth),
+        ),
         move |(mut rx, feed, mut shutdown, permit, mut beat, first, ended)| async move {
             let next = if first {
                 StreamEvent::Status
@@ -727,16 +781,19 @@ async fn status_stream(AxState(state): AxState<Arc<State>>, headers: HeaderMap) 
                     _ = beat.tick() => StreamEvent::Heartbeat,
                 }
             };
-            let (session, auth) = &ended;
-            if session
-                .as_deref()
-                .is_some_and(|id| !auth.sessions.is_live(id))
-            {
+            let (session, viewer, auth) = &ended;
+            let allowed = match session.as_deref() {
+                Some(id) => auth.sessions.is_live(id),
+                // An anonymous viewer's stream ends when the owner turns the
+                // anonymous view off (decision 53).
+                None => !*viewer || auth.anonymous_reads(),
+            };
+            if !allowed {
                 return None;
             }
             let event = match next {
                 StreamEvent::Status => {
-                    let data = serde_json::to_string(&feed.snapshot()).unwrap_or_default();
+                    let data = status_json(&feed.snapshot(), *viewer);
                     Event::default().event("status").data(data)
                 }
                 StreamEvent::Heartbeat => Event::default()
@@ -802,7 +859,12 @@ pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<s
     Json(result)
 }
 
-fn serve_static<F>(uri_path: &str, lookup: F) -> Response
+/// Serves the embedded web UI. A file with a precompressed copy beside it
+/// (`<file>.gz`, written by `scripts/precompress.mjs` at build time, #267)
+/// goes out as that copy with `Content-Encoding: gzip` when the browser
+/// accepts gzip (`gzip_ok`): about a third of the bytes over a weak phone
+/// link, and the Pi never compresses at run time.
+fn serve_static<F>(uri_path: &str, gzip_ok: bool, lookup: F) -> Response
 where
     F: Fn(&str) -> Option<Cow<'static, [u8]>>,
 {
@@ -811,17 +873,55 @@ where
         return StatusCode::NOT_FOUND.into_response();
     }
     let served = served_asset(path, |p| lookup(p).is_some());
-    match lookup(served) {
-        Some(data) => {
-            let mime = mime_guess::from_path(served).first_or_octet_stream();
-            ([(header::CONTENT_TYPE, mime.as_ref())], data).into_response()
+    let Some(data) = lookup(served) else {
+        return (StatusCode::NOT_FOUND, "web UI not built").into_response();
+    };
+    let mime = mime_guess::from_path(served).first_or_octet_stream();
+    let content_type = (header::CONTENT_TYPE, mime.as_ref().to_owned());
+    // The answer depends on Accept-Encoding only for files with a copy.
+    let vary = (header::VARY, "accept-encoding".to_owned());
+    match lookup(&format!("{served}.gz")) {
+        Some(gz) if gzip_ok => {
+            let encoding = (header::CONTENT_ENCODING, "gzip".to_owned());
+            ([content_type, encoding, vary], gz).into_response()
         }
-        None => (StatusCode::NOT_FOUND, "web UI not built").into_response(),
+        Some(_) => ([content_type, vary], data).into_response(),
+        None => ([content_type], data).into_response(),
     }
 }
 
-async fn static_asset(uri: Uri) -> Response {
-    serve_static(uri.path(), |p| WebAssets::get(p).map(|f| f.data))
+/// Whether the request's `Accept-Encoding` allows gzip: `gzip`, or else `*`,
+/// listed without `q=0`.
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    let mut gzip = None;
+    let mut any = None;
+    let items = headers
+        .get_all(header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','));
+    for item in items {
+        let mut parts = item.split(';');
+        let coding = parts.next().unwrap_or_default().trim();
+        let allowed = parts.all(|param| match param.split_once('=') {
+            Some((k, v)) if k.trim().eq_ignore_ascii_case("q") => {
+                v.trim().parse::<f32>().map_or(true, |q| q > 0.0)
+            }
+            _ => true,
+        });
+        if coding.eq_ignore_ascii_case("gzip") {
+            gzip = Some(allowed);
+        } else if coding == "*" {
+            any = Some(allowed);
+        }
+    }
+    gzip.or(any).unwrap_or(false)
+}
+
+async fn static_asset(uri: Uri, headers: HeaderMap) -> Response {
+    serve_static(uri.path(), accepts_gzip(&headers), |p| {
+        WebAssets::get(p).map(|f| f.data)
+    })
 }
 
 /// The embedded file that answers `path`: the file itself, or `index.html` for
@@ -1586,7 +1686,7 @@ mod tests {
             _ => None,
         };
 
-        let js = serve_static("/app.js", lookup);
+        let js = serve_static("/app.js", true, lookup);
         assert_eq!(js.status(), StatusCode::OK);
         assert!(
             js.headers()[header::CONTENT_TYPE]
@@ -1596,7 +1696,7 @@ mod tests {
         );
 
         for missing in ["/missing.js", "/missing.svg", "/dashboard/settings"] {
-            let res = serve_static(missing, lookup);
+            let res = serve_static(missing, true, lookup);
             assert_eq!(res.status(), StatusCode::OK, "{missing}");
             assert_eq!(
                 res.headers()[header::CONTENT_TYPE],
@@ -1605,11 +1705,72 @@ mod tests {
             );
         }
 
-        assert_eq!(serve_static("/api", lookup).status(), StatusCode::NOT_FOUND);
         assert_eq!(
-            serve_static("/api/v1/nope", lookup).status(),
+            serve_static("/api", true, lookup).status(),
             StatusCode::NOT_FOUND
         );
+        assert_eq!(
+            serve_static("/api/v1/nope", true, lookup).status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn precompressed_copy_goes_to_browsers_that_accept_gzip() {
+        async fn body(res: Response) -> Bytes {
+            res.into_body().collect().await.unwrap().to_bytes()
+        }
+        let lookup = |p: &str| match p {
+            "index.html" => Some(Cow::Borrowed(&b"<!doctype html>"[..])),
+            "app.js" => Some(Cow::Borrowed(&b"console.log(1);"[..])),
+            "app.js.gz" => Some(Cow::Borrowed(&b"\x1f\x8bgz"[..])),
+            _ => None,
+        };
+
+        let gz = serve_static("/app.js", true, lookup);
+        assert_eq!(gz.headers()[header::CONTENT_ENCODING], "gzip");
+        assert_eq!(gz.headers()[header::VARY], "accept-encoding");
+        // The type is the file's, not the copy's.
+        assert!(
+            gz.headers()[header::CONTENT_TYPE]
+                .to_str()
+                .unwrap()
+                .contains("javascript")
+        );
+        assert_eq!(&body(gz).await[..], b"\x1f\x8bgz");
+
+        let plain = serve_static("/app.js", false, lookup);
+        assert!(plain.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(plain.headers()[header::VARY], "accept-encoding");
+        assert_eq!(&body(plain).await[..], b"console.log(1);");
+
+        // No copy: the file as it is, whatever the browser accepts.
+        let html = serve_static("/", true, lookup);
+        assert!(html.headers().get(header::CONTENT_ENCODING).is_none());
+        assert!(html.headers().get(header::VARY).is_none());
+        assert_eq!(&body(html).await[..], b"<!doctype html>");
+    }
+
+    #[test]
+    fn accept_encoding_gzip_unless_refused() {
+        let accepts = |values: &[&str]| {
+            let mut h = HeaderMap::new();
+            for v in values {
+                h.append(header::ACCEPT_ENCODING, HeaderValue::from_str(v).unwrap());
+            }
+            accepts_gzip(&h)
+        };
+        assert!(accepts(&["gzip, deflate, br, zstd"]));
+        assert!(accepts(&["br", "GZIP;q=0.5"]));
+        assert!(accepts(&["*"]));
+        assert!(accepts(&["gzip;q=nonsense"]));
+        assert!(accepts(&["gzip;level=1"]));
+        assert!(!accepts(&[]));
+        assert!(!accepts(&["identity"]));
+        assert!(!accepts(&["br, gzip;q=0"]));
+        assert!(!accepts(&["gzip; q=0.0, *"]));
+        assert!(!accepts(&["*;q=0"]));
+        assert!(accepts(&["*;q=0, gzip"]));
     }
 
     #[test]
@@ -1617,7 +1778,7 @@ mod tests {
         let nothing = |_: &str| None;
         for path in ["/", "/config", "/app.js"] {
             assert_eq!(
-                serve_static(path, nothing).status(),
+                serve_static(path, true, nothing).status(),
                 StatusCode::NOT_FOUND,
                 "{path}"
             );

@@ -46,7 +46,8 @@ const nav = () => screen.getByRole('navigation', { name: 'Main' })
 
 describe('routing', () => {
   // About and Attributions load lazily with their own text (About.test.tsx).
-  const PLAIN = ROUTES.filter((r) => !['dashboard', 'about', 'attributions'].includes(r.id))
+  // So does Settings → Security (Security.test.tsx).
+  const PLAIN = ROUTES.filter((r) => !['dashboard', 'about', 'attributions', 'settings-security'].includes(r.id))
   it.each(PLAIN)('renders $path with its heading and title', (route) => {
     go(route.path)
     render(<App />)
@@ -366,6 +367,16 @@ describe('shell.css (phone first)', () => {
     const tokens = readFileSync('src/tokens.css', 'utf8')
     expect(tokens).toMatch(/--sidebar-w: 13\.75rem;/)
     expect(tokens).toMatch(/--rail-w: 4rem;/)
+  })
+
+  it('ends a status bar callsign that does not fit with an ellipsis', () => {
+    for (const rule of [/\n\.sb-now \.callsign \{([^}]*)\}/, /\n\.sb-station \{([^}]*)\}/]) {
+      const body = rule.exec(css)?.[1] ?? ''
+      expect(body).toMatch(/min-width: 0;/)
+      expect(body).toMatch(/overflow: hidden;/)
+      expect(body).toMatch(/text-overflow: ellipsis;/)
+    }
+    expect(/\n\.sb-now \.callsign \{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/flex: none;/)
   })
 
   it('snaps the phone pages and only animates when motion is allowed', () => {

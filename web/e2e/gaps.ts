@@ -37,18 +37,4 @@ export interface AxeGap {
   width?: number
 }
 
-export const AXE_GAPS: readonly AxeGap[] = [
-  // The row's aria-label doesn't contain its visible text (WCAG 2.5.3).
-  { rule: 'label-content-name-mismatch', target: /(^|[ >])\.call-row$/, issue: 151, path: '/' },
-  // Its name, "Search (Ctrl+K)", doesn't contain its visible "Search" "Ctrl K"
-  // (shown from 1440 px; below that the button is its icon, #186).
-  { rule: 'label-content-name-mismatch', target: /^\.search-button$/, issue: 155, path: '/', width: 1440 },
-  // Faded (85 %) labels on the pending pill: about 4.0:1 in light mode.
-  {
-    rule: 'color-contrast',
-    target: /^span\[data-testid="sb-[a-z-]+"\] > \.pill-label$/,
-    issue: 156,
-    path: '/',
-    instance: 'fresh',
-  },
-]
+export const AXE_GAPS: readonly AxeGap[] = []

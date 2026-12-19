@@ -36,6 +36,7 @@ import { direction } from '../statusBar.ts'
 import { useMinute, useNow } from '../ticker.ts'
 import ToneIcon from '../ToneIcon.tsx'
 import Callsign from '../tiles/Callsign.tsx'
+import LookupLink from '../tiles/LookupLink.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
 import Skeleton from '../tiles/Skeleton.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
@@ -456,6 +457,7 @@ const ActivityRow = memo(function ActivityRow({
     <li
       data-index={index}
       data-active={onAir || undefined}
+      data-station={row.count !== undefined || undefined}
       aria-setsize={count}
       aria-posinset={index + 1}
       style={{ top }}
@@ -508,6 +510,10 @@ const ActivityRow = memo(function ActivityRow({
           )}
         </span>
       </button>
+      {/* Latest per station (#297): a lookup is the main thing you'd do
+       * there. Beside the row, not in it (no link inside a button); a Tab
+       * stop only for the current row, after it. */}
+      {row.count !== undefined && <LookupLink callsign={call.from} tabIndex={tabbable ? 0 : -1} reserve />}
     </li>
   )
 })

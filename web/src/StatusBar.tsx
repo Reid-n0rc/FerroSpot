@@ -1,11 +1,14 @@
 import { useCallback, useState } from 'react'
+import { loginUrl, useAuth } from './auth/session.ts'
 import { useConnectionLost, useStatusFeed } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
 import { useDeviceClass } from './deviceClass.ts'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import { openDisplaySettings } from './displaySheet.ts'
 import Icon from './icons.tsx'
+import Link from './Link.tsx'
 import LivePill from './LivePill.tsx'
+import { usePathname, useSearch } from './location.ts'
 import {
   dmrPill,
   freqPill,
@@ -131,6 +134,19 @@ function Rows({ rows }: { rows: readonly DetailRow[] }) {
 type Open = PillId | 'status' | undefined
 
 const WAITING: Status = { tone: 'pending', text: 'Waiting' }
+
+/** "Sign in" for an anonymous viewer (decision 53), back to this page after. */
+function SignInButton() {
+  const viewer = useAuth().status === 'viewer'
+  const to = usePathname() + useSearch()
+  if (!viewer) return null
+  return (
+    <Link to={loginUrl(to)} className="button primary sign-in-button" data-testid="sign-in">
+      <Icon name="lock" />
+      <span className="sign-in-label">Sign in</span>
+    </Link>
+  )
+}
 
 /** The persistent bar above every page but the kiosk view (docs/ux.md). */
 export default function StatusBar({
@@ -283,13 +299,20 @@ export default function StatusBar({
         )}
       </button>
       <ServiceActivityIndicator />
-      <button type="button" className="search-button" onClick={onSearch} aria-label="Search (Ctrl+K)">
+      <button
+        type="button"
+        className="search-button"
+        onClick={onSearch}
+        aria-label="Search, Ctrl K"
+        aria-keyshortcuts="Control+K Meta+K"
+      >
         <Icon name="search" />
         <span className="search-label" aria-hidden="true">
           Search
-        </span>
+        </span>{' '}
         <kbd aria-hidden="true">Ctrl K</kbd>
       </button>
+      <SignInButton />
       {sheet}
     </header>
   )

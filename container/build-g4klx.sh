@@ -127,6 +127,19 @@ build MMDVMHost "${MMDVMHOST_REF:-unknown}" MMDVM-Host
 build DMRGateway "${DMRGATEWAY_REF:-unknown}" DMRGateway
 build YSFClients/YSFGateway "${YSFCLIENTS_REF:-unknown}" YSFGateway
 
+# YSFGateway's FCS room list, from the same pinned YSFClients commit (#142):
+# WiRES-X lists the FCS rooms by name from it. YSFGateway skips a missing
+# file without a word, so the build fails here instead when it is missing or
+# holds no rooms. The renderer points `[FCS Network] Rooms` at this path.
+rooms=$src/YSFClients/YSFGateway/FCSRooms.txt
+count=$(grep -c '^FCS[0-9][0-9][0-9][0-9][0-9];' "$rooms" || true)
+if [ "${count:-0}" -lt 100 ]; then
+	echo "build-g4klx.sh: $rooms missing or has only ${count:-0} FCS rooms" >&2
+	exit 1
+fi
+install -D -m 0644 "$rooms" "$out/usr/local/share/ysfgateway/FCSRooms.txt"
+echo "build-g4klx.sh: FCSRooms.txt with $count FCS rooms"
+
 # ArduiPi_OLED (the OLED driver MMDVM-Display uses), as a static library.
 # Its own bcm2835.c maps /dev/mem, which needs root; FerroSpot's shim does the
 # same over /dev/i2c-N instead (decision 28). Upstream's Makefile also forces

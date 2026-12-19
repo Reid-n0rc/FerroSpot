@@ -711,12 +711,32 @@ pub fn station_config(paths: &Paths) -> Option<crate::feed::StationConfig> {
     Some(crate::feed::StationConfig::from_config(&config))
 }
 
+/// `[auth] anonymous_view` of the config on disk (decision 53): on without a
+/// file, off when it can't be read or parsed (fails closed).
+pub fn anonymous_view(paths: &Paths) -> bool {
+    match std::fs::read_to_string(&paths.config) {
+        Ok(text) => ferrospot_config::anonymous_view(Some(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            ferrospot_config::anonymous_view(None)
+        }
+        Err(_) => false,
+    }
+}
+
 /// Where the DMR ID database comes from, per the config on disk; `None`
 /// without a valid config.
 pub fn dmr_id_source(paths: &Paths) -> Option<crate::dmrid::Source> {
     let text = std::fs::read_to_string(&paths.config).ok()?;
     let config = ferrospot_config::load_toml(&text).ok()?;
     Some(crate::dmrid::Source::from_config(&config))
+}
+
+/// Where the talkgroup names come from and whether they are needed (#219),
+/// per the config on disk; `None` without a valid config.
+pub fn talkgroup_source(paths: &Paths) -> Option<crate::talkgroups::Source> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    Some(crate::talkgroups::Source::from_config(&config))
 }
 
 /// Re-render from the config file on disk (at startup, or after a hand

@@ -8,7 +8,9 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Page | Desktop (1280×800) | Phone (390×844) |
 |---|---|---|
 | Dashboard (`/`) | ![dashboard, desktop](dashboard-desktop.png) | ![dashboard, phone, page 1](dashboard-mobile.png) |
-| Sign in (any page while signed out, #10) | ![sign in, desktop](login-desktop.png) | ![sign in, phone](login-mobile.png) |
+| Dashboard without signing in (anonymous read-only view, #228): *Sign in* in the header | ![read-only dashboard, desktop](viewer-dashboard-desktop.png) | ![read-only dashboard, phone](viewer-dashboard-mobile.png) |
+| Sign in (`/login?next=…` from a page behind sign-in, #10, #228) | ![sign in, desktop](login-desktop.png) | ![sign in, phone](login-mobile.png) |
+| Settings › Security: show the dashboard without signing in (#228) | ![security settings, desktop](settings-security-desktop.png) | ![security settings, phone](settings-security-mobile.png) |
 | Create the admin account (first start, setup code from the log) | ![first-run admin, desktop](setup-desktop.png) | ![first-run admin, phone](setup-mobile.png) |
 | Sign in, dark theme (the large mark follows the theme, #259) | ![sign in, dark, desktop](login-dark-desktop.png) | ![sign in, dark, phone](login-dark-mobile.png) |
 | About (`/about`, #259): lockup, version, update check, links | ![about, desktop (full page)](about-desktop.png) | ![about, phone](about-mobile.png) |
@@ -18,6 +20,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Activity, filtered (Network, callsign K0) and the detail sheet of a named late entry (name and location from the DMR ID database) | ![activity filtered, desktop](activity-filtered-desktop.png) | ![call detail sheet, phone](activity-sheet-mobile.png) |
 | Detail sheet of a DMR ID the database doesn't know | ![unknown caller, desktop](activity-sheet-unknown-desktop.png) | |
 | Activity, latest per station | ![activity per station, desktop](activity-stations-desktop.png) | |
+| Forced colours (Windows high contrast, #311): dashboard (dark) and Activity with a call on air (light) | ![forced colours, dashboard, desktop](forced-colors-dashboard-desktop.png) ![forced colours, activity, desktop](forced-colors-activity-desktop.png) | |
 | Display settings (sidebar; the status sheet on phones) | ![display settings, desktop](display-settings-desktop.png) | ![display settings, phone](display-settings-mobile.png) |
 | Dashboard, phone pages 2 to 4 | | ![Activity page](dashboard-mobile-page2.png) ![Radio page](dashboard-mobile-page3.png) ![Modes & Networks page](dashboard-mobile-page4.png) |
 | Dashboard cards (#38): Radio, Modes, Networks | ![Radio card](dashboard-card-radio.png) ![Modes card](dashboard-card-modes.png) ![Networks card](dashboard-card-networks.png) | |
@@ -30,6 +33,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Command palette (Ctrl+K) | ![palette](palette-desktop.png) | |
 | System (demo prototype) | ![system prototype](prototype-system-desktop.png) | |
 | Settings › Station (demo prototype) | | ![settings prototype](prototype-settings-mobile.png) |
+| Settings › Screen (demo prototype, #217) | ![screen settings prototype](prototype-settings-screen-desktop.png) | ![screen settings prototype on a phone](prototype-settings-screen-mobile.png) |
 | First-run setup (demo prototype) | | ![setup prototype](prototype-setup-mobile.png) |
 
 Captured in simulator mode with `examples/simulator.toml` or from the demo build, both with made-up data, so no personal data appears.

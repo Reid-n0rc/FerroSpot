@@ -123,7 +123,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 12] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 13] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -147,6 +147,7 @@ pub(crate) mod tests {
                 format!("{FULL}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n"),
             ),
             // Read by the server alone: no service restarts.
+            ("auth", format!("{FULL}\n[auth]\nanonymous_view = false\n")),
             (
                 "hostfiles",
                 format!("{FULL}\n[hostfiles.dmr_ids]\nenabled = false\n"),
@@ -188,7 +189,7 @@ pub(crate) mod tests {
                 assert!(c.path.starts_with(section), "{section}: {c:?}");
             }
             // Read by the server alone: no service restarts.
-            let live = matches!(*section, "hostfiles" | "web" | "updates");
+            let live = matches!(*section, "auth" | "hostfiles" | "web" | "updates");
             assert_eq!(p.restarts.is_empty(), live, "{section}: {:?}", p.restarts);
 
             let svc = Recorder::default();

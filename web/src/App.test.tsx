@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
+import { resetAuth } from './auth/session.ts'
 import type { Snapshot } from './feed.ts'
 import {
   configStatus,
@@ -67,6 +68,8 @@ const SNAPSHOT: Snapshot = {
 
 beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource)
+  // Signed in: the Configuration row is for signed-in users (decision 53).
+  resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
 })
 
 function mockFetch(routes: Record<string, unknown>) {
@@ -90,6 +93,20 @@ afterEach(() => {
 })
 
 describe('App', () => {
+  it('shows a viewer no Configuration row, and never asks for it', async () => {
+    resetAuth({ status: 'viewer' })
+    mockFetch({ '/api/v1/health': { status: 'ok', version: '0.1.0' } })
+    render(<App />)
+    const health = screen.getByTestId('health')
+    expect(await within(health).findByText('Online')).toBeInTheDocument()
+    expect(screen.queryByTestId('config')).toBeNull()
+    const asked = vi.mocked(fetch).mock.calls.map((c) => String(c[0]))
+    expect(asked).not.toContain('/api/v1/config/status')
+    // The header offers a sign-in, back to this page; nobody to sign out.
+    expect(screen.getByTestId('sign-in')).toHaveAttribute('href', '/login')
+    expect(screen.queryByTestId('sign-out')).toBeNull()
+  })
+
   it('shows backend health and config status', async () => {
     mockFetch({
       '/api/v1/health': { status: 'ok', version: '0.1.0' },
@@ -142,7 +159,7 @@ describe('live feed', () => {
     expect(within(rows[0]!).getByText('N0CALL')).toBeInTheDocument()
     expect(within(rows[0]!).getByText('DMR TS2')).toBeInTheDocument()
     expect(within(rows[0]!).getByText(/On air/)).toBeInTheDocument()
-    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^N0CALL, DMR TS2 to TG 91, RF, on air/)
+    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^[\d:]+ N0CALL\s*\d* DMR TS2 to\s*TG 91 RF On air\s*\d/)
     expect(within(rows[1]!).getByText('Net')).toBeInTheDocument()
     expect(within(rows[1]!).getByText('6.9 s')).toBeInTheDocument()
     expect(within(rows[1]!).getByText('Lost')).toBeInTheDocument()

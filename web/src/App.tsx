@@ -27,6 +27,8 @@ const HOST = feedSlice('host')
 // About and Attributions (#259): one chunk, loaded when first opened.
 const About = lazy(() => import('./pages/About.tsx'))
 const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
+// Settings → Security (decision 53): loaded when first opened.
+const Security = lazy(() => import('./pages/Security.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
@@ -38,12 +40,21 @@ function Page({ route, path }: { route?: Route; path: string }) {
   if (route.id === 'activity') return <Activity />
   if (route.id === 'about' || route.id === 'attributions') {
     return (
-      <>
+      // One column for the lockup and the page, centred in the main area, so
+      // the lockup sits on the page's centre line (#271).
+      <div className="about-column">
         {/* The About page's lockup, its largest paint: requested at once,
             beside the page's chunk instead of after it (#259). */}
         {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
         <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
-      </>
+      </div>
+    )
+  }
+  if (route.id === 'settings-security') {
+    return (
+      <Suspense fallback={loading}>
+        <Security />
+      </Suspense>
     )
   }
   if (route.prototype && Prototype) {

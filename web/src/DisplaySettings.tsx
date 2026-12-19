@@ -11,6 +11,7 @@ import {
   CLOCKS,
   DISPLAY_DEFAULTS,
   KERCHUNKS,
+  LOOKUPS,
   ROWS,
   UNITS,
   useDisplayPrefs,
@@ -234,6 +235,14 @@ export default function DisplaySettings() {
         onChange={set('window')}
         testId="set-window"
         hint="How far back the Activity page goes."
+      />
+      <Pick
+        label="Callsign lookup links"
+        value={prefs.lookup}
+        options={LOOKUPS}
+        onChange={set('lookup')}
+        testId="set-lookup"
+        hint="A link to the caller's page beside the callsign on the Now card, in a call's details and in Activity's Latest per station. Nothing is sent to the site until you open one."
       />
       <Choice
         legend="Units"

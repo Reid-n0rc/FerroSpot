@@ -10,6 +10,40 @@ the shared `tiles/Pill.tsx`; the *Status bar* section in display settings) on
 `display-settings-desktop` and `display-settings-mobile` (scrolled to the new
 section). The others are unchanged.
 
+Added for #311 (forced colours) on 2026-12-19 from `npm run build:demo`
+(simulated, made-up data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`) emulating
+`forced-colors: active`, 1280×800, clock from 2026-12-19 12:00Z:
+`forced-colors-dashboard-desktop` (dark: heartbeat bars, mode swatches,
+Live dot, the current page and the pressed *All* chip in the selection
+colour) and `forced-colors-activity-desktop` (light, a call on air: the bar
+at its start, the bordered RX tag). The others are unchanged.
+
+Refreshed for #228 (anonymous read-only view, decision 53) on 2026-12-19 from
+`npm run build:demo` (simulated, made-up data; `?demo-viewer` for the
+anonymous viewer) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`): the new
+`viewer-dashboard-desktop` and `viewer-dashboard-mobile` (dark, 390×844 at 2×:
+the header's *Sign in*, the lock alone on phones in the search button's place,
+no *Sign out*, the Radio card without the modem port), `login-desktop`,
+`login-mobile`, `login-dark-desktop`, `login-dark-mobile` (`/login`, as a
+viewer reaches it, with *Back to the dashboard*; phones 360×640 as for #259),
+and the new `settings-security-desktop` and `settings-security-mobile`
+(Settings → Security, signed in). The others are unchanged.
+
+Added for #217 (the *Screen* settings prototype) on 2026-12-19 from `npm run
+build:demo` (simulated data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels: the new `prototype-settings-screen-desktop` (1280×800) and
+`prototype-settings-screen-mobile` (390×844). The other images are unchanged.
+
+Refreshed for the status bar callsign ellipsis (phones: Now drops the mode tag
+and the caller ends in `…` when it doesn't fit) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels, clock pinned so an RF call is on air: `dashboard-mobile`
+and `activity-mobile`. The others are unchanged.
+
 Refreshed for #259 (large mark on sign-in, About page) on 2026-12-19 from
 `npm run build:demo` (simulated data; `?demo-login` and `?demo-setup` for the
 sign-in pages) with Playwright 1.66 (Chromium, the pinned
@@ -20,6 +54,13 @@ scheme), and the new `login-dark-desktop`, `login-dark-mobile`,
 the demo answers "up to date"), `about-mobile`, `about-dark-mobile` and
 `attributions-desktop`. Phones are 360×640 here, the smallest the sign-in page
 must fit. The demo build has no Rust crate list (the image build makes it).
+
+Refreshed for #271 (About lockup centred on the page's column) on 2026-12-19
+from `npm run build:demo` with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image), as for #259: `about-desktop`,
+`about-dark-desktop`, `about-mobile`, `about-dark-mobile`, and the new
+`about-dark-wide` (1920×1080, dark, sidebar expanded) showing the lockup on the
+column's centre line at a wide desktop.
 
 Refreshed for #260 (collapsible cards: a chevron on every card, folded cards
 with summary pills, the packed desktop grid) on 2026-12-19 from `npm run
@@ -63,3 +104,12 @@ pixels, clock fixed at 2026-12-19 ~12:00Z: `dashboard-desktop`,
 `dashboard-mobile`, `activity-desktop`, `activity-mobile`,
 `activity-filtered-desktop`, `activity-sheet-mobile`, and the new
 `activity-sheet-unknown-desktop`. The others are unchanged.
+
+Refreshed for #297 (callsign lookup links) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels: `dashboard-desktop` and `dashboard-mobile` (the Now card's
+lookup icon), `activity-stations-desktop` (an icon per station, an empty slot
+for a bare DMR ID and for N0CALL), `activity-sheet-mobile` (*Look up on QRZ*
+in the detail sheet), `display-settings-desktop` and `display-settings-mobile`
+(scrolled to *Callsign lookup links*). The others are unchanged.
