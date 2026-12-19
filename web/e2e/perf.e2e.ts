@@ -35,10 +35,7 @@ function contextOptions(): BrowserContextOptions {
 
 /** First load of `route` on the emulated phone: paint, time to interactive
  * (waited for up to 20 s), longest task and bytes. */
-async function measureLoad(
-  page: Page,
-  route: Route,
-): Promise<LoadSample & { tasks: { startTime: number; duration: number }[] }> {
+async function measureLoad(page: Page, route: Route): Promise<LoadSample> {
   const cdp = await emulatePhone(page)
   const bytes = countTransferredBytes(cdp)
   await recordTimings(page)
@@ -53,7 +50,7 @@ async function measureLoad(
     await page.waitForTimeout(500)
     t = await readTimings(page)
   }
-  return { lcp: t.lcp, tti, longest: longestTask(t.longTasks), total: bytes(), tasks: t.longTasks }
+  return { lcp: t.lcp, tti, longest: longestTask(t.longTasks), total: bytes() }
 }
 
 /** One load in a fresh context (no cache, storage or scripts left from the
@@ -62,23 +59,7 @@ async function measureLoad(
 async function sampleLoad(browser: Browser, route: Route, n: number): Promise<LoadSample> {
   const context = await browser.newContext(contextOptions())
   try {
-    // TEMPORARY diagnostic for #234: a Chrome performance trace of the
-    // dashboard and the attributions page, and every long task.
-    const page = await context.newPage()
-    const traced = route.path === '/' || route.path === '/about/attributions'
-    if (traced) await browser.startTracing(page, { categories: ['devtools.timeline'] })
-    const m = await measureLoad(page, route)
-    if (traced) {
-      const trace = await browser.stopTracing()
-      await test.info().attach(`trace ${route.name} #${n}`, {
-        body: trace,
-        contentType: 'application/json',
-      })
-    }
-    report(
-      `long tasks #${n}`,
-      m.tasks.map((x) => `${Math.round(x.startTime)}+${Math.round(x.duration)}`).join(' ') || 'none',
-    )
+    const m = await measureLoad(await context.newPage(), route)
     report(`LCP #${n}`, m.lcp, ' ms')
     report(`interactive #${n}`, m.tti ?? Number.NaN, ' ms')
     report(`longest task #${n}`, m.longest, ' ms')
