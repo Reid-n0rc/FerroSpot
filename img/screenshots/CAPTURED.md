@@ -73,3 +73,12 @@ pixels, clock fixed at 2026-12-19 ~12:00Z: `dashboard-desktop`,
 `dashboard-mobile`, `activity-desktop`, `activity-mobile`,
 `activity-filtered-desktop`, `activity-sheet-mobile`, and the new
 `activity-sheet-unknown-desktop`. The others are unchanged.
+
+Refreshed for #297 (callsign lookup links) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels: `dashboard-desktop` and `dashboard-mobile` (the Now card's
+lookup icon), `activity-stations-desktop` (an icon per station, an empty slot
+for a bare DMR ID and for N0CALL), `activity-sheet-mobile` (*Look up on QRZ*
+in the detail sheet), `display-settings-desktop` and `display-settings-mobile`
+(scrolled to *Callsign lookup links*). The others are unchanged.

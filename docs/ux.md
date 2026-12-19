@@ -499,6 +499,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
+| Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
@@ -506,6 +507,36 @@ The preferences live in a small shared module (`web/src/prefs/`): each is one
 back to its default), kept for the page when storage refuses a write, and
 followed across tabs. Other per-browser choices (the status bar's pills,
 #186) use the same module.
+
+## Callsign lookup links
+
+A link to the caller's page on a public callsign site (QRZ.com by default;
+HamQTH or RadioID.net, or Off, in [Display settings](#display-settings);
+decision 54, #297):
+
+- **Now card:** an external-link icon right after the caller's callsign,
+  always visible while the setting is on, 44 px on touch screens (36 px with
+  a mouse), labelled "QRZ profile for W0RLM, opens in a new tab" (also its
+  tooltip).
+- **Call detail sheet** (from any call row): *Look up on QRZ* beside the
+  callsign, above the name and location from RadioID.
+- **Activity, Latest per station** (`?view=stations`): the icon at the end
+  of each station's row, beside it rather than inside the row's button. It
+  is a Tab stop only for the current row, right after it, so the list stays
+  one Tab stop plus one.
+- **Nowhere else:** not in the dashboard's Activity card or the full
+  Activity list (no column, no hover-only control: hover fails on touch, for
+  the keyboard and for screen readers, and an icon on every row is noise;
+  the detail sheet is one tap away), the status bar or the Networks card.
+
+Only for something that looks like an amateur callsign, looked up as its
+base call: `NZ0P-DEREK`, `NZ0P/P` and `VE3/NZ0P` all link to `NZ0P`. No link
+for a DMR ID with no callsign, a talkgroup, a reflector, `N0CALL` or
+`PARROT` (`web/src/lookup.ts`). Links open in a new tab with
+`rel="noopener noreferrer"`; nothing is prefetched and neither the hotspot
+nor the browser contacts the site until the link is opened (no API, no
+login, no proxy). A station-wide default for viewers who aren't signed in
+follows with #228.
 
 ## Small screens: curate, then page
 
