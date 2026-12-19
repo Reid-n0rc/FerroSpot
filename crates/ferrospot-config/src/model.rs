@@ -69,7 +69,7 @@ pub enum Display {
     /// WPSD screens in `assets/nextion/wpsd/`.
     Nextion {
         /// `modem` (the default): the screen is on the modem's Nextion
-        /// header (MMDVM_HS hats), and the data goes through MMDVM-Host to
+        /// header (`MMDVM_HS` hats), and the data goes through MMDVM-Host to
         /// the modem. Otherwise the screen's serial device, e.g.
         /// `/dev/ttyUSB0`, which must be passed to the container.
         #[serde(default = "default_nextion_port")]

@@ -282,7 +282,7 @@ pub fn mmdvm_display_ini(config: &Config, rt: &Runtime) -> Result<Option<String>
 }
 
 /// Talkgroup names for Nextion screen layout 3, in the host-files dir:
-/// BrandMeister's JSON (`{"91": "Worldwide", ...}`) or a `91 Worldwide` line
+/// `BrandMeister`'s JSON (`{"91": "Worldwide", ...}`) or a `91 Worldwide` line
 /// each, as MMDVM-Display reads them.
 pub const NEXTION_GROUPS_FILE: &str = "groups.txt";
 
@@ -735,7 +735,7 @@ mod tests {
              fahrenheit = true\nsleep_when_idle = 600",
         )
         .unwrap();
-        assert!(crate::validate(&config).is_empty());
+        assert_eq!(crate::validate(&config), Vec::new());
         let mut rt = rt();
         rt.display_mqtt_password = "test-display-password".into();
         golden(

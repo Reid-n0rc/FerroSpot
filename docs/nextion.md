@@ -52,8 +52,26 @@ port is refused.
 
 WPSD ran its screens with MMDVMHost layout 0 plus NextionDriver in front of
 the port, and NextionDriver added the extras; MMDVM-Display has no
-NextionDriver, so layout 3 is what fills the WPSD screens' idle page. How it
-was checked on the Pi 5 rig is in decision 43 and the PR for #149.
+NextionDriver, so layout 3 is what fills the WPSD screens' idle page.
+
+**Measured on the Pi 5 rig** (NX4832K035 with the WPSD 3.5" file, on the
+MMDVM_HS_Dual_Hat's header, 2026-12-19). MMDVM-Display sends `bkcmd=3`, so the
+screen answers every instruction (`01` done, `02` invalid component, `1a`
+invalid variable); the answers on `mmdvm-host/display-out` were paired with
+the instructions on `display-in`, a minute per layout:
+
+| | layout 0 | layout 2 | layout 3 |
+|---|---|---|---|
+| `t20` CPU temperature | `?` | `?` | `45.2 °C` |
+| `t3` address | `10.10.100.130` | `10.10.100.130` | `wlan0:10.10.100.130` (the form in WPSD's test scripts) |
+| `t30`/`t32` frequencies | `438.6500 MHz` | `438.6500 MHz` | `438.650000` (the form in WPSD's test scripts) |
+| `t0`, `t1`, `t2`, `t31`, page and `dim` | done | done | done |
+| screen model in the log | no | no | `Nextion model NX4832K035_011R` |
+
+So layout 3 is the default. The 3.5" WPSD screen has no `t4`, `t5`, `t21`,
+`t22`, `t23`, `cpuload`, `A1`-`A6`, `N0`-`N6` or `S0` on its MMDVM page: those
+instructions get `1a`/`02` and change nothing (MMDVM-Display logs each `02`
+as `Nextion error response - 0x02`, a few a minute while idle; harmless).
 
 **Files layout 3 reads** (in `/data/hostfiles`, read again when they change; a
 missing file leaves its fields empty):
@@ -64,8 +82,11 @@ missing file leaves its fields empty):
   ...}`) or one `91 Worldwide` line each. Nothing downloads it yet (#219);
   until then copy one there yourself.
 
-The clock shows the container's local time. The image has no time zone set,
-so that is UTC (#220).
+The clock shows the container's local time, which is UTC unless you set
+`TZ`: add `Environment=TZ=America/Chicago` (your zone) to the quadlet's
+drop-in, or `TZ` under `environment:` in compose, and restart. The image has
+the zone files; the services' log timestamps stay UTC. Doing this without a
+manual step is #220.
 
 ## Field map
 
@@ -84,18 +105,18 @@ FerroSpot's answers to MMDVM-Display's `mmdvm-info/command` requests
 |---|---|---|---|---|
 | `t0` | callsign/DMR ID | config `[General] Callsign`, `Id` | all | yes |
 | `t1` | status: `MMDVM IDLE`, `ERROR`, `LOCKOUT`, `Sending CW Ident` | host `MMDVM.mode`, CW ID | all | yes |
-| `t2` | date and time | display (container clock) | all, `clock = true` | yes, in UTC (#220) |
+| `t2` | date and time | display (container clock, `TZ`) | all, `clock = true` | yes; UTC unless `TZ` is set (#220) |
 | `t3` | IP address (`eth0:10.10.100.130` with layout 3) | info `Addresses` (default route) | all | yes |
-| `t4`, `t5` | callsign, DMR ID | config | 3 | yes |
+| `t4`, `t5` | callsign, DMR ID | config | 3 | sent; not on the WPSD 3.5" screen |
 | `t20` | CPU temperature | info `CPU` (`/sys/class/thermal`) | 3 (0/2 send `?`) | yes |
-| `t21` | CPU clock, MHz | info `CPU` (cpufreq) | all | yes where cpufreq exists |
-| `t22`, `cpuload` | load average (1 min), x100 for the bar | info `CPU` (`/proc/loadavg`) | all | yes |
-| `t23` | free disk, % | display (`statvfs` of `/data/hostfiles`) | 3 | yes |
+| `t21` | CPU clock, MHz | info `CPU` (cpufreq) | all | sent; not on the WPSD 3.5" screen |
+| `t22`, `cpuload` | load average (1 min), x100 for the bar | info `CPU` (`/proc/loadavg`) | all | sent; not on the WPSD 3.5" screen |
+| `t23` | free disk, % | display (`statvfs` of `groups.txt`; `??` while it is missing) | 3 | sent; not on the WPSD 3.5" screen |
 | `t30`, `t32` | RX, TX frequency | config `[Modem] RXFrequency`/`TXFrequency` | all (format differs) | yes |
 | `t31` | location | config `DMRGateway.ini [Info] Location` | all | yes while DMR is on; `?` without DMRGateway |
-| `A1`-`A6` | mode indicators (D-Star, DMR, YSF, P25, NXDN) | config `[<mode>] Enable` | 3 | yes |
-| `N0`-`N6` | network indicators | config `[<mode> Network] Enable` + running gateways | 3 | yes |
-| status 24 | NextionDriver's extra-info update | display | 3 | yes |
+| `A1`-`A6` | mode indicators (D-Star, DMR, YSF, P25, NXDN) | config `[<mode>] Enable` | 3 | sent; not on the WPSD 3.5" screen |
+| `N0`-`N6` | network indicators | config `[<mode> Network] Enable` + running gateways | 3 | sent; not on the WPSD 3.5" screen |
+| `MMDVM.status.val` + `click S0,1` | status code after each group (11 idle, 16 address, 20/21 frequencies, 22 temperature, 24 extras, ...) | display | all | `status.val` is set; the 3.5" screen has no `S0` to click |
 
 ### DMR page
 
@@ -136,7 +157,7 @@ buttons: a screen must not be able to restart or power off the hotspot
 
 - #219: download BrandMeister's talkgroup names to `/data/hostfiles/groups.txt`
   with the host-file updater (#11), so `t8`/`t9` show names.
-- #220: the clock shows UTC; give the container the host's time zone.
+- #220: the clock shows UTC unless `TZ` is set by hand; give the container the host's time zone.
 - #221: check on a screen whether the WPSD screens read talkgroup names from
   `t8`/`t9` (MMDVM-Display) or `t10`/`t11` (WPSD's field doc).
 - #222: decide whether any screen button should do anything (today none
