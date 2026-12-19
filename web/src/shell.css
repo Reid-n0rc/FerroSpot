@@ -732,9 +732,19 @@ main[data-kiosk] {
   color: var(--hue, var(--mode-other));
 }
 
+/* Phones: with the Live and host pills in the bar, Now keeps the direction
+ * and the caller; the mode is in the Now card and the status sheet (#186). */
+.sb-now .mode-tag {
+  display: none;
+}
+
 @media (min-width: 600px) {
   .sb-target {
     display: inline;
+  }
+
+  .sb-now .mode-tag {
+    display: inline-flex;
   }
 }
 
