@@ -164,8 +164,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.arow:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .arow:hover {
+    background: var(--hover);
+  }
 }
 
 /* The live call: the top row, tinted (#178). */

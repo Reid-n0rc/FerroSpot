@@ -368,6 +368,16 @@ describe('shell.css (phone first)', () => {
     expect(tokens).toMatch(/--rail-w: 4rem;/)
   })
 
+  it('ends a status bar callsign that does not fit with an ellipsis', () => {
+    for (const rule of [/\n\.sb-now \.callsign \{([^}]*)\}/, /\n\.sb-station \{([^}]*)\}/]) {
+      const body = rule.exec(css)?.[1] ?? ''
+      expect(body).toMatch(/min-width: 0;/)
+      expect(body).toMatch(/overflow: hidden;/)
+      expect(body).toMatch(/text-overflow: ellipsis;/)
+    }
+    expect(/\n\.sb-now \.callsign \{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/flex: none;/)
+  })
+
   it('snaps the phone pages and only animates when motion is allowed', () => {
     expect(css).toMatch(/scroll-snap-type: x mandatory;/)
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.pager-track \{\s*scroll-behavior: smooth;/)
