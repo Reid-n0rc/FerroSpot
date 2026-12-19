@@ -42,8 +42,8 @@ yet; see [requirements](requirements.md) for status and the
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/v1/health` | Liveness and version |
-| GET | `/api/v1/config` | The config file as it is (TOML, includes passwords and any passphrase inside `options`: keep the API on loopback, the default, until #10; nothing is masked, so the editor can save it back unchanged) |
-| PUT | `/api/v1/config` | Apply a TOML config (`Content-Type: application/toml`, max 128 KiB): validate, write, render, restart changed services; returns what changed |
+| GET | `/api/v1/config` | The config without its secrets (TOML, see [Secrets in the API](#secrets-in-the-api)): parsed and written out again, so comments and layout are not returned; `writeOnly` settings read `"********"` and passphrases inside `options` `[hidden]`. `404` without a file, `409` (no text from it) for a file that doesn't parse |
+| PUT | `/api/v1/config` | Apply a TOML config (`Content-Type: application/toml`, max 128 KiB): validate, write, render, restart changed services; returns what changed. `"********"` and `[hidden]` keep the stored secret |
 | GET | `/api/v1/status` | Live status snapshot: broker connection, mode, modem (open, problem, firmware, protocol, connection, port, overflows), per-mode state, DMR network login (`dmr_networks.<name>.state`: `logged_in`, `unlinked`, `failed` or `unknown`, next to upstream's raw `action`, whose `linking` is the logged-in state; also set from DMRGateway's `Logged into DMR Network` status text, and `unlinked` with reason `stopped`/`starting` while DMRGateway restarts, #193) and YSF link state, RX/TX frequency and duplex, per-service last seen, last heard (50) |
 | GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bounded burst coalescing, max 32 concurrent subscribers, closes on graceful shutdown) |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
@@ -106,6 +106,50 @@ network mode, and a `BeaconInterval` after it turns that into timed mode, so
 FerroSpot writes `Beacons=1` with `BeaconDuration` only for network mode,
 and adds `BeaconInterval` (after `Beacons`) only for timed mode. With DMR off
 it writes `Beacons=0`.
+
+### Secrets in the API
+
+No API response carries a stored secret (decision 36, NFR-4).
+`GET /api/v1/config` parses the file, replaces the value of every setting the
+JSON Schema marks `writeOnly` (today `dmr.networks[].password` and
+`mqtt.password`) with `"********"` and every passphrase item of an `options`
+string with `[hidden]`, and writes the settings out again. The secret
+settings are read from the schema's `writeOnly` markers
+(`ferrospot_config::secrets`), not from a list, and a test fails if a setting
+whose name looks secret (`diagnostic.rs`'s words: `password`, `token`,
+`key`, ...) isn't marked. Comments are not returned, because they could hold
+anything; neither is a file that doesn't parse (`409`, see
+`/api/v1/config/status`). A file that parses but has mistakes is returned, so
+it can be fixed.
+
+`PUT /api/v1/config` and `POST /api/v1/config/preview` fill the placeholders
+back in from the config file before anything else, so a client can GET,
+change the callsign and PUT the document back without touching a password:
+
+| Sent | Result |
+|---|---|
+| `password = "********"` | Keeps the stored password |
+| `options = "TS2=91;PASS=[hidden]"` | Keeps the stored value of that item (matched by key, any case) |
+| Any other value | Replaces the stored one |
+| The setting (or the `options` item) left out | Clears it |
+
+A table keeps its stored secrets only while its `name`, `address` and `host`
+are unchanged: pointing a network or the broker at another server with the
+placeholder in place can't send the stored password there. DMR networks are
+matched by those fields (the same position first, otherwise the only network
+that matches), so reordering them keeps each password with its network. A
+placeholder with nothing to keep (a new network, a changed server, no config
+file yet) is a `422` validation error at that setting, whose message asks for
+the value. A document with a placeholder is stored as the filled-in settings
+written out again (without comments); one without is stored as sent. A real
+password of exactly `********` can't be set through the API.
+
+The other endpoints never had secrets to return and are covered by the same
+test (`app/secret_tests.rs`, every endpoint with a config holding every kind
+of secret, including documents that carry the secrets themselves and a broken
+file on disk): `validate` and `preview` mask excerpts and changes,
+`config/status` has no excerpts, `status`, its stream and `services` hold no
+config text, and errors from writes and renders are logged, never returned.
 
 FCS startup room (#139). YSFGateway treats a `Startup` that begins with
 `FCS` (upper case; it compares those 3 bytes exactly) as an FCS room and
@@ -199,8 +243,9 @@ every other item byte for byte; an empty value has nothing to hide. It is
 linear in the string's length. It is used in the preview's `changes`, in the
 `excerpt` of config mistakes (on every string of the line, and between them
 for the later lines of a multi-line string) and in the `Debug` output of a
-network. The rendered DMRGateway INI and `GET /api/v1/config` keep the real
-value.
+network, and in `GET /api/v1/config` (where sending `[hidden]` back keeps the
+stored value, see [Secrets in the API](#secrets-in-the-api)). The rendered
+DMRGateway INI keeps the real value.
 
 Length of `options` (#136). The G4KLX programs copy `options` into fixed
 buffers without checking its length, so validation caps it at what fits.

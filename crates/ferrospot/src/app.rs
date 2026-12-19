@@ -337,15 +337,27 @@ async fn config_validate(AxState(state): AxState<Arc<State>>, body: Bytes) -> Re
     }
 }
 
-/// The current config file (TOML). The API only listens on loopback until
-/// authentication exists (#10); this includes network passwords.
+/// The current config (TOML) without its secrets (decision 36): every
+/// `writeOnly` setting reads `"********"` and every passphrase in an
+/// `options` string `[hidden]`; sent back unchanged, they keep the stored
+/// values. The file is parsed and written out again, so comments and layout
+/// are not returned. A file that doesn't parse is `409` without its text.
 async fn config_get(AxState(state): AxState<Arc<State>>) -> Response {
     match tokio::fs::read_to_string(&state.config_path).await {
-        Ok(text) => (
-            [(header::CONTENT_TYPE, "application/toml; charset=utf-8")],
-            text,
-        )
-            .into_response(),
+        Ok(text) => match ferrospot_config::secrets::redacted_toml(&text) {
+            Ok(shown) => (
+                [(header::CONTENT_TYPE, "application/toml; charset=utf-8")],
+                shown,
+            )
+                .into_response(),
+            Err(_) => (
+                StatusCode::CONFLICT,
+                Json(json!({
+                    "error": "the config file has mistakes; see /api/v1/config/status"
+                })),
+            )
+                .into_response(),
+        },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (
             StatusCode::NOT_FOUND,
             Json(json!({ "error": "no config file yet" })),
@@ -665,8 +677,36 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(res.status(), StatusCode::OK);
-        let text = res.into_body().collect().await.unwrap().to_bytes();
-        assert_eq!(text, EXAMPLE.as_bytes());
+        assert_eq!(
+            res.headers()[header::CONTENT_TYPE],
+            "application/toml; charset=utf-8"
+        );
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let text = std::str::from_utf8(&bytes).unwrap();
+        // The settings, written out again (decision 36): same config, no comments.
+        assert_eq!(
+            ferrospot_config::load_toml(text).unwrap(),
+            ferrospot_config::load_toml(EXAMPLE).unwrap()
+        );
+        assert!(!text.contains('#'), "{text}");
+    }
+
+    #[tokio::test]
+    async fn get_of_an_unparsable_file_is_409_without_its_text() {
+        let t = TempLayout::new("get409");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(
+            &t.paths.config,
+            "password = \"fixture-bm-password\"\n[station",
+        )
+        .unwrap();
+        let req = Request::get("/api/v1/config").body(Body::empty()).unwrap();
+        let (status, body) = call(app_in(&t), req).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(
+            body,
+            json!({ "error": "the config file has mistakes; see /api/v1/config/status" })
+        );
     }
 
     #[tokio::test]
@@ -1305,3 +1345,6 @@ mod coverage_tests;
 
 #[cfg(test)]
 mod security_tests;
+
+#[cfg(test)]
+mod secret_tests;
