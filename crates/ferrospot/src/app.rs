@@ -65,6 +65,8 @@ pub struct State {
     pub broker: watch::Sender<Option<BrokerTarget>>,
     /// Where the DMR ID database comes from; updated after each apply.
     pub dmr_ids: watch::Sender<Option<crate::dmrid::Source>>,
+    /// Where the talkgroup names come from (#219); updated after each apply.
+    pub talkgroups: watch::Sender<Option<crate::talkgroups::Source>>,
     /// Signals long-lived SSE streams to terminate on graceful shutdown.
     pub shutdown: watch::Receiver<bool>,
     /// Keeps the default shutdown channel open when constructed via [`State::new`].
@@ -108,6 +110,7 @@ impl State {
     ) -> Self {
         let broker = watch::Sender::new(apply::broker_target(&paths));
         let dmr_ids = watch::Sender::new(apply::dmr_id_source(&paths));
+        let talkgroups = watch::Sender::new(apply::talkgroup_source(&paths));
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
@@ -120,6 +123,7 @@ impl State {
             feed,
             broker,
             dmr_ids,
+            talkgroups,
             shutdown,
             #[cfg(test)]
             shutdown_guard: None,
@@ -573,6 +577,9 @@ fn config_put_response(state: &Arc<State>, result: ApplyResult, waited: Option<b
             state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
+            state
+                .talkgroups
+                .send_if_modified(|s| replace_if_changed(s, apply::talkgroup_source(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });

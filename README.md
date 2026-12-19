@@ -251,6 +251,13 @@ until its first download, a minute after it starts. Sources and checks:
 [docs/hostfiles.md](docs/hostfiles.md). `podman exec <container> ferrospot
 --lookup-dmr-id 3212661 W1AW` looks entries up by hand.
 
+**Talkgroup names on a Nextion.** With DMR on and a Nextion on screen layout
+3, FerroSpot downloads BrandMeister's talkgroup names once a week to
+`/data/hostfiles/groups.txt`, which the screen shows next to the number
+(#219). `[hostfiles.talkgroups]` has `enabled` (default `true`) and `url`
+(default `https://api.brandmeister.network/v2/talkgroup`); see
+[docs/hostfiles.md](docs/hostfiles.md).
+
 **About and update check.** *About* (sidebar, the status sheet on phones,
 or the command palette) shows the version, commit, build time, image tag,
 architecture and pinned upstream commits, with *Copy* for bug reports, and
