@@ -375,6 +375,9 @@ main[data-kiosk] {
 
 .sb-station {
   display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -393,8 +396,13 @@ main[data-kiosk] {
   color: var(--muted);
 }
 
+/* On a narrow bar the caller gives way with an ellipsis (the direction,
+ * mode and timer keep their size), never cut off mid-letter. */
 .sb-now .callsign {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 700;
 }
 
@@ -628,9 +636,19 @@ main[data-kiosk] {
   color: var(--hue, var(--mode-other));
 }
 
+/* Phones: with the Live and host pills in the bar, Now keeps the direction
+ * and the caller; the mode is in the Now card and the status sheet (#186). */
+.sb-now .mode-tag {
+  display: none;
+}
+
 @media (min-width: 600px) {
   .sb-target {
     display: inline;
+  }
+
+  .sb-now .mode-tag {
+    display: inline-flex;
   }
 }
 

@@ -1,5 +1,12 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for the status bar callsign ellipsis (phones: Now drops the mode tag
+and the caller ends in `…` when it doesn't fit) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels, clock pinned so an RF call is on air: `dashboard-mobile`
+and `activity-mobile`. The others are unchanged.
+
 Refreshed for #259 (large mark on sign-in, About page) on 2026-12-19 from
 `npm run build:demo` (simulated data; `?demo-login` and `?demo-setup` for the
 sign-in pages) with Playwright 1.66 (Chromium, the pinned
