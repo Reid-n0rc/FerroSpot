@@ -6,13 +6,29 @@ host.
 
 ## Raspberry Pi 3/4 with a GPIO MMDVM hat (Phase 1)
 
-> Status: steps 1 to 3 are **untested** on a Pi 3/4 (NFR-10). Steps 4 to 7
-> were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5 (sections below), and
-> step 9 on the Zero; step 8 is untested.
+> Status: steps 1 to 3 are **untested** on a Pi 3/4 (NFR-10), and so is any
+> OS on it. Steps 4 to 7 were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5
+> (sections below), and step 9 on the Zero; step 8 is untested. In step 11
+> the sysctl is set on both test beds, but HTTPS on 443 is untested.
 
-1. Give the hat the full PL011 UART (`/dev/ttyAMA0`): add `dtoverlay=disable-bt`
-   to `/boot/firmware/config.txt` and disable the `hciuart` service if there
-   is one (Raspberry Pi OS trixie has none).
+1. Give the hat the full PL011 UART (`/dev/ttyAMA0`) on GPIO 14 and 15. On
+   the Pi 3, Pi 4 and Zero 2 W the PL011 (UART0) drives Bluetooth, and the
+   header gets the mini UART. `dtoverlay=disable-bt` turns Bluetooth off and
+   makes UART0 the primary UART, so `/dev/serial0` points to `ttyAMA0`. Add
+   these lines to `/boot/firmware/config.txt` and disable the `hciuart`
+   service if there is one (`sudo systemctl disable hciuart`; Raspberry Pi OS
+   trixie has none):
+   ```text
+   dtoverlay=disable-bt
+   dtparam=uart0=on
+   ```
+   These are the Zero 2 W test bed's lines. Raspberry Pi's documentation asks
+   only for `disable-bt` and doesn't mention `dtparam=uart0=on` for these
+   boards; the test bed hasn't been tried without it. `enable_uart=1` isn't
+   needed: it defaults to 1 when the primary UART is a PL011. Sources:
+   [Configure UARTs](https://www.raspberrypi.com/documentation/computers/configuration.html#uarts)
+   and
+   [`enable_uart`](https://www.raspberrypi.com/documentation/computers/config_txt.html#enable_uart).
 2. Disable the serial login console (remove `console=serial0,...` from
    `/boot/firmware/cmdline.txt`, or use `raspi-config` → Interface → Serial:
    login shell *no*, hardware *yes*).
@@ -31,10 +47,15 @@ host.
    sudo useradd --create-home --groups dialout --shell /bin/bash ferrospot
    sudo loginctl enable-linger ferrospot
    ```
-   Run the `systemctl --user` commands below in a real login of that user
-   (`ssh ferrospot@<host>`). After `su` or `sudo -iu` they fail, because no
-   user session bus is set up; from an administrator account use
-   `sudo systemctl --machine=ferrospot@.host --user <command>` instead.
+   The account has no password or SSH key, so run the `systemctl --user`
+   commands below from an administrator account, with `--machine`:
+   ```sh
+   sudo systemctl --machine=ferrospot@.host --user <command>
+   ```
+   In a real login of that user (if you give it one, for example
+   `ssh ferrospot@<host>` with an SSH key), plain `systemctl --user <command>`
+   works too. After `su` or `sudo -iu` it fails, because no user session bus
+   is set up.
 5. As that user, prepare the persistent directories in `~/ferrospot` with
    restrictive permissions before starting the container (and protect the
    config file once created, since it may contain network credentials or API
@@ -66,15 +87,19 @@ host.
 7. Start the appliance. **Recommended: the Podman quadlet**
    [`deploy/ferrospot.container`](../deploy/ferrospot.container), a systemd
    unit that starts FerroSpot at boot and restarts it if it stops. As the
-   `ferrospot` user:
+   `ferrospot` user (`sudo -iu ferrospot`):
    ```sh
    mkdir -p ~/.config/containers/systemd
    curl -fsSL -o ~/.config/containers/systemd/ferrospot.container \
      https://raw.githubusercontent.com/gx1400/FerroSpot/main/deploy/ferrospot.container
-   systemctl --user daemon-reload
-   systemctl --user start ferrospot
-   systemctl --user status ferrospot
-   podman logs ferrospot                 # the container's log
+   exit
+   ```
+   Then from the administrator account (step 4):
+   ```sh
+   sudo systemctl --machine=ferrospot@.host --user daemon-reload
+   sudo systemctl --machine=ferrospot@.host --user start ferrospot
+   sudo systemctl --machine=ferrospot@.host --user status ferrospot
+   sudo -iu ferrospot podman logs ferrospot   # the container's log
    ```
    The unit is generated from the file, so it needs no `systemctl enable`: its
    `[Install]` section starts it at every boot. Put your own settings (for
@@ -82,12 +107,25 @@ host.
    `~/.config/containers/systemd/ferrospot.container.d/local.conf`, with a
    `[Container]` section, so a newer `ferrospot.container` can replace the old
    one unchanged; a later `Environment=` for the same variable wins. Run
-   `systemctl --user daemon-reload` and `systemctl --user restart ferrospot`
-   after every change. Podman waits for the host's `network-online.target`
+   `daemon-reload` and `restart ferrospot` (with `--machine`, step 4) after
+   every change. Podman waits for the host's `network-online.target`
    before it starts the container. The container takes the host's time zone
    (`Timezone=local`), so a display's clock shows local time; Raspberry Pi
    Imager's *Locale* setting sets the host's zone, `sudo timedatectl
    set-timezone <zone>` changes it. Log timestamps stay UTC.
+
+   **Automatic updates** are not on by default: the shipped
+   `ferrospot.container` has no `AutoUpdate=` line, so the image only changes
+   when you pull it.
+   [#190](https://github.com/gx1400/FerroSpot/issues/190) (*planned*) will make
+   updates automatic, with rollback. Until then, the test beds add
+   `AutoUpdate=registry` to the `[Container]` section of the drop-in and
+   enable Podman's timer, which runs `podman auto-update` daily:
+   ```sh
+   sudo systemctl --machine=ferrospot@.host --user enable --now podman-auto-update.timer
+   ```
+   They also override the timer to run hourly; the
+   [quick start](quick-start.md), steps 4.2 and 4.3, has the drop-ins.
 
    **Alternative: compose** (`podman compose up -d` with
    `compose.example.yaml`, or Docker). Under rootless Podman,
@@ -139,16 +177,56 @@ host.
     the container, then turn the display on under `[display]`. If the
     display stays dark, `podman logs ferrospot` shows why (for example
     `OLED: cannot open /dev/i2c-1`).
+11. Optional, HTTPS on a port below 1024 (for example `port = 443` under
+    `[web.tls]` instead of the default 8443; README, *HTTPS*). A rootless
+    container can't listen on a port below 1024 unless the kernel lets
+    unprivileged users do so (`net.ipv4.ip_unprivileged_port_start`, 1024 by
+    default). As an administrator, allow ports from 443 up:
+    ```sh
+    echo 'net.ipv4.ip_unprivileged_port_start = 443' |
+      sudo tee /etc/sysctl.d/99-ferrospot-https.conf
+    sudo sysctl --system   # now; the file covers later boots
+    ```
+    This lets every user on the host listen on those ports. The alternative
+    needs no host change: keep the HTTPS port at 1024 or above, such as the
+    default 8443.
+12. Optional, keep logs across reboots. FerroSpot writes no log files of its
+    own: everything goes to stdout, then through Podman's journald log
+    driver into the systemd journal. Raspberry Pi OS keeps the journal in
+    RAM by default, so a reboot loses it. To keep it on the SD card with
+    bounded size, as both test beds do, add a journald drop-in as an
+    administrator:
+    ```sh
+    sudo mkdir -p /etc/systemd/journald.conf.d
+    sudo tee /etc/systemd/journald.conf.d/50-ferrospot-persistent.conf <<'CONF'
+    [Journal]
+    Storage=persistent
+    SystemMaxUse=50M
+    SystemMaxFileSize=10M
+    SystemKeepFree=1G
+    MaxFileSec=1week
+    MaxRetentionSec=30day
+    RuntimeMaxUse=16M
+    CONF
+    sudo systemctl restart systemd-journald
+    ```
+    The size limits bound the SD card's space and wear. The age limit
+    matters too: the logs hold callsigns and IP addresses, so they are kept
+    for 30 days at most. On the Pi 5 test bed the journal grows by about
+    800 lines an hour, 24 to 29 MB a day, mostly SSH and `sudo` entries, so
+    50 MB lasts about the 30 days.
 
 ## Raspberry Pi Zero 2 W with a GPIO MMDVM hat
 
-> Status: **tested** on 2026-12-19 (#7): Pi Zero 2 W, Raspberry Pi OS trixie
-> (Debian 13, kernel 6.18), Podman 5.4.2, MMDVM_HS_Hat v1.6.1 (simplex) on
+> Status: **tested** on 2026-12-19 (#7): Pi Zero 2 W, 32-bit Raspberry Pi OS
+> trixie (Debian 13, kernel 6.18, `uname -m` `armv7l`, the `linux/arm/v7`
+> image), Podman 5.4.2, MMDVM_HS_Hat v1.6.1 (simplex) on
 > `/dev/ttyAMA0` at 115200 baud, YSF, quadlet from step 7. This is the floor
-> board (NFR-1).
+> board (NFR-1). 64-bit Raspberry Pi OS on the Zero is **untested**, and it
+> uses more of the Zero's 512 MB.
 
-1. Same as the Pi 3/4: the Zero 2 W's Bluetooth also sits on the PL011 UART.
-   In `/boot/firmware/config.txt`:
+1. Same as step 1 of the Pi 3/4: the Zero 2 W's Bluetooth also sits on the
+   PL011 UART. In `/boot/firmware/config.txt`:
    ```text
    dtoverlay=disable-bt
    dtparam=uart0=on
@@ -160,7 +238,7 @@ host.
    `console=serial0,...` (on the test bed it has only `console=tty1`).
 3. Reboot, then check `ls -l /dev/serial0` points to `ttyAMA0` and that
    `/dev/ttyAMA0` belongs to group `dialout`.
-4. Then follow steps 4 to 9 of the Pi 3/4 section above.
+4. Then follow steps 4 to 12 of the Pi 3/4 section above.
 
 Measured on the test bed: 415 MiB of RAM usable, the image pull takes about
 40 s, the FerroSpot stack uses about 21 MiB PSS and 2.6 % of one core, and the
@@ -169,8 +247,8 @@ modem is open about 37 s after the kernel starts (see
 
 ## Raspberry Pi 5 with a GPIO MMDVM hat
 
-> Status: **tested** on 2026-12-19 (#7): Pi 5 4 GB, Raspberry Pi OS trixie
-> (Debian 13, kernel 6.18), Podman 5.4.2, MMDVM_HS_Dual_Hat v1.6.1 (duplex) on
+> Status: **tested** on 2026-12-19 (#7): Pi 5 4 GB, 64-bit Raspberry Pi OS
+> trixie (Debian 13, kernel 6.18, `aarch64`, the `linux/arm64` image), Podman 5.4.2, MMDVM_HS_Dual_Hat v1.6.1 (duplex) on
 > `/dev/ttyAMA0` at 115200 baud, DMR on BrandMeister, quadlet from step 7.
 
 1. Turn on UART0 for the hat (`/dev/ttyAMA0`): add `dtparam=uart0=on` to
@@ -181,7 +259,7 @@ modem is open about 37 s after the kernel starts (see
    hat's `ttyAMA0`, so `console=serial0,...` in `cmdline.txt` doesn't get in
    the way.
 3. Reboot, then check `/dev/ttyAMA0` exists and belongs to group `dialout`.
-4. Then follow steps 4 to 9 of the Pi 3/4 section above.
+4. Then follow steps 4 to 12 of the Pi 3/4 section above.
 
 ## M17 Project SX1255 shield
 
