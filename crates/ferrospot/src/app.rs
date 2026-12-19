@@ -308,7 +308,12 @@ async fn config_validate(body: Bytes) -> Response {
     })
     .await;
     match result {
-        Ok(Ok(_)) => Json(json!({ "valid": true, "errors": [] })).into_response(),
+        Ok(Ok(config)) => Json(json!({
+            "valid": true,
+            "errors": [],
+            "warnings": ferrospot_config::warnings(&config),
+        }))
+        .into_response(),
         Ok(Err(d)) => (
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(json!({ "valid": false, "errors": d.errors, "more": d.more })),
@@ -512,7 +517,11 @@ async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<serde_json::
             })
             .await;
             match checked {
-                Ok(Ok(_)) => json!({ "present": true, "valid": true }),
+                Ok(Ok(config)) => json!({
+                    "present": true,
+                    "valid": true,
+                    "warnings": ferrospot_config::warnings(&config),
+                }),
                 Ok(Err((error, errors, more))) => json!({
                     "present": true,
                     "valid": false,

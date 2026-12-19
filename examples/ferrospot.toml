@@ -6,6 +6,13 @@ callsign = "N0CALL"
 dmr_id = 1234567
 duplex = false
 
+# Station identification: the modem sends the callsign in Morse code while
+# the hotspot is idle. Most licences require an ID at least every 10 minutes.
+[station.cw_id]
+enabled = true
+interval_min = 10
+# callsign = "N0CALL/P"         # default: station.callsign
+
 [modem]
 kind = "serial"
 port = "/dev/ttyAMA0"
@@ -18,6 +25,9 @@ tx_frequency_hz = 438800000
 [dmr]
 enabled = true
 color_code = 1
+# Roaming beacons let radios find the hotspot: "off", "network" (when the
+# network asks) or "timed" (every interval_s seconds).
+# beacons = { mode = "timed", interval_s = 60, duration_s = 3 }
 
 # DMR networks for DMRGateway, in routing order. A typical BrandMeister
 # hotspot passes all talkgroup and private-call traffic to it. The password

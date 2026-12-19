@@ -139,6 +139,50 @@ pub struct Station {
     /// Antenna height above ground in metres.
     #[serde(default)]
     pub height_m: u32,
+    /// Station identification in CW (`[station.cw_id]`).
+    #[serde(default)]
+    pub cw_id: CwId,
+}
+
+/// Default minutes between CW IDs.
+pub const DEFAULT_CW_ID_INTERVAL_MIN: u32 = 10;
+
+/// Station identification in Morse code (CW), sent by the modem while the
+/// hotspot is idle (MMDVM-Host `[CW Id]`).
+///
+/// Most licences require a station that transmits to identify, typically at
+/// least every 10 minutes; a hotspot relaying network traffic is such a
+/// station. Left out, CW ID is off, as it was before this setting existed:
+/// FerroSpot then reports "station identification is off" for a hotspot with
+/// a modem. New configs (the example file) turn it on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CwId {
+    /// Send the CW ID.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Minutes between IDs, 1 to 60 (10 by default). MMDVM-Host sends the
+    /// first one after a quarter of this, and none while it is transmitting.
+    #[serde(default = "default_cw_id_interval")]
+    pub interval_min: u32,
+    /// Callsign to send, by default `station.callsign`: 1 to 16 upper-case
+    /// letters, digits and `/`, e.g. `N0CALL/P`.
+    #[serde(default)]
+    pub callsign: Option<String>,
+}
+
+impl Default for CwId {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            interval_min: DEFAULT_CW_ID_INTERVAL_MIN,
+            callsign: None,
+        }
+    }
+}
+
+const fn default_cw_id_interval() -> u32 {
+    DEFAULT_CW_ID_INTERVAL_MIN
 }
 
 /// How MMDVM-Host reaches the modem.
@@ -186,6 +230,10 @@ pub struct Dmr {
     /// 16 networks.
     #[serde(default)]
     pub networks: Vec<DmrNetwork>,
+    /// DMR roaming beacons (`[dmr.beacons]`): short idle transmissions that
+    /// let radios find the hotspot. Off by default.
+    #[serde(default)]
+    pub beacons: DmrBeacons,
 }
 
 impl Default for Dmr {
@@ -194,8 +242,58 @@ impl Default for Dmr {
             enabled: false,
             color_code: default_color_code(),
             networks: Vec::new(),
+            beacons: DmrBeacons::default(),
         }
     }
+}
+
+/// When MMDVM-Host sends DMR roaming beacons.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BeaconMode {
+    /// No beacons.
+    #[default]
+    Off,
+    /// When the DMR network asks for one.
+    Network,
+    /// Every `interval_s` seconds.
+    Timed,
+}
+
+/// DMR roaming beacons (MMDVM-Host `[DMR] Beacons`, `BeaconInterval`,
+/// `BeaconDuration`). Sent only with DMR on, while the hotspot is idle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DmrBeacons {
+    /// `off` (the default), `network` or `timed`.
+    #[serde(default)]
+    pub mode: BeaconMode,
+    /// Seconds between timed beacons, 10 to 3600 (60 by default). Only for
+    /// `timed`.
+    #[serde(default = "default_beacon_interval")]
+    pub interval_s: u32,
+    /// Seconds each beacon lasts, 1 to 60 (3 by default); with `timed`,
+    /// shorter than `interval_s`.
+    #[serde(default = "default_beacon_duration")]
+    pub duration_s: u32,
+}
+
+impl Default for DmrBeacons {
+    fn default() -> Self {
+        Self {
+            mode: BeaconMode::Off,
+            interval_s: default_beacon_interval(),
+            duration_s: default_beacon_duration(),
+        }
+    }
+}
+
+const fn default_beacon_interval() -> u32 {
+    60
+}
+
+const fn default_beacon_duration() -> u32 {
+    3
 }
 
 /// One `DMRGateway` network (`[DMR Network N]`). Routing fields map 1:1 to

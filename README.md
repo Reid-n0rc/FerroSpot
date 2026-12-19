@@ -138,7 +138,21 @@ which come from fixed-size buffers in the G4KLX programs:
 | `rf.rx_frequency_hz`, `rf.tx_frequency_hz` | 1 Hz to 2 GHz |
 | `modem.port` | 256 bytes, a path under `/dev/` whose parts hold only letters, digits and `-` `_` `.` `:` `+` |
 | `station.location`, `station.description`, `station.url` | 64 characters; `station.url` needs no scheme but can't be `javascript:` or `data:` |
+| `station.cw_id.interval_min` | 1 to 60 minutes (10 by default) |
+| `station.cw_id.callsign` | 1 to 16 upper-case letters, digits and `/` (default: `station.callsign`) |
+| `dmr.beacons.duration_s`, `dmr.beacons.interval_s` | duration 1 to 60 s (3 by default); for `mode = "timed"`, interval 10 to 3600 s (60 by default) and longer than the duration |
 | `ysf.startup` | 1 to 64 characters; when YSF is on, one that starts with `FCS` (any case) is an FCS room and must be `FCS` in upper case followed by 5 digits, e.g. `FCS00290` (any other form never links, and one shorter than 6 can abort YSFGateway on a resolver that answers every name) |
+
+**Station identification.** `[station.cw_id]` makes the modem send the
+callsign in Morse code while the hotspot is idle (`enabled`, `interval_min`,
+`callsign`); most licences require a transmitting station to identify, usually
+at least every 10 minutes. The example config turns it on. A config written
+before this setting existed keeps CW ID off, as before, and the dashboard's
+Configuration row says "Needs attention: Station identification is off"
+until you set `enabled = true` (decision 34). `[dmr.beacons]` adds DMR
+roaming beacons: `mode = "off"` (default), `"network"` (when the DMR network
+asks for one) or `"timed"` (every `interval_s` seconds), each lasting
+`duration_s` seconds; they are only sent with DMR on.
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in
