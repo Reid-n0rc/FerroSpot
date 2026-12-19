@@ -77,6 +77,7 @@ describe('AuthGate', () => {
     gate()
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(document.title).toBe('Sign in · FerroSpot')
+    expect(document.querySelector('.auth-brand .brand-mark svg')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByLabelText('User name')).toHaveValue('admin')
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
 

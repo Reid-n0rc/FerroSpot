@@ -1,4 +1,9 @@
-# FerroSpot
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/brand/svg/ferrospot-lockup-dark.svg">
+    <img src="img/brand/svg/ferrospot-lockup.svg" alt="FerroSpot" width="420">
+  </picture>
+</h1>
 
 [![AI-DECLARATION: auto](https://img.shields.io/badge/䷼%20AI--DECLARATION-auto-ede9fe?labelColor=ede9fe)](AI-DECLARATION.md)
 

@@ -38,4 +38,10 @@ image_gzip_bytes_armv7 = 41882710
 # #10, #178, #187 and #199) without a raise. No dependency added. Measured
 # locally with `scripts/size-check.sh web web/dist` after merging main at
 # ac54d2d: 105438 there, 108335 here.
-web_gzip_bytes = 108335
+# Raised by the brand (#247, decision 45): apple-touch-icon.png (+3515; a
+# PNG barely compresses) and the BrandIcon inline SVG in the JS (+404), less
+# the brand favicon (459 in place of Vite's default 1511). The large
+# BrandMark is tree-shaken out, and the artwork sources in img/brand/ are not
+# in web/dist. Measured locally with `scripts/size-check.sh web web/dist`:
+# 111457 on main at 0c49837, 114348 here.
+web_gzip_bytes = 114348

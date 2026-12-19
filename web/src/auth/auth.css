@@ -44,8 +44,13 @@
   display: grid;
   place-items: center;
   border-radius: 0.55rem;
-  background: linear-gradient(135deg, var(--accent-solid), color-mix(in srgb, var(--accent-solid) 60%, #7c3aed));
-  color: var(--on-accent);
+  /* Same rust tile as the sidebar's (shell.css), which applies only from 600 px. */
+  background: var(--brand-rust);
+  color: #fff;
+}
+
+.auth-brand .brand-mark svg {
+  --brand-rust: var(--brand-tile-ink);
 }
 
 .auth-form {

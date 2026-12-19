@@ -437,6 +437,13 @@ vertical scroll.
   with the mode label. RX green, TX red.
 - **Icons:** one consistent line icon set, bundled as SVG with no web font or
   CDN (the CSP allows only `self`).
+- **Brand:** two marks from one drawing (decision 45). The large mark (the
+  handheld radio with the duck whip) is for 64 px and up; below that, the
+  small mark (the duck whip alone) is used: the favicon, the app icons and the
+  rust tile in the sidebar and sign-in card (`BrandIcon` in
+  `web/src/BrandMark.tsx`). Rust `#C8501E` is a brand colour for the logo,
+  app icon and favicon, not the UI accent. Files and usage rules:
+  [`img/brand/BRAND.md`](../img/brand/BRAND.md).
 - **Density:** comfortable on desktop, compact on phones; the kiosk view
   scales type up.
 - **Motion:** at most 200 ms, only for sheets, the palette and an active call.
