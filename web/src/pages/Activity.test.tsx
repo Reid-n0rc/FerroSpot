@@ -286,6 +286,23 @@ describe('Activity page: noise reduction (#178)', () => {
     expect(rows()).toHaveLength(5)
   })
 
+  it('keeps a focused or opened call that ends as a kerchunk, so focus and the sheet stay put', () => {
+    const live = makeCall(1, { from: 'SHORT1', state: 'start', duration_s: undefined })
+    const other = makeCall(2, { slot: 1, from: 'SHORT2', state: 'start', duration_s: undefined })
+    renderWith([live, other, ...CALLS])
+    const row = rows().find((r) => r.textContent?.includes('SHORT1'))!
+    act(() => row.focus())
+    fireEvent.click(row)
+    sendCalls([{ ...live, state: 'end', duration_s: 0.4 }, { ...other, state: 'end', duration_s: 0.3 }, ...CALLS])
+    // The opened one stays (with its sheet); the other short call is hidden.
+    expect(rows().some((r) => r.textContent?.includes('SHORT1'))).toBe(true)
+    expect(rows().some((r) => r.textContent?.includes('SHORT2'))).toBe(false)
+    expect(count()).toHaveTextContent('1 short key-up hidden')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByTestId('call-sheet')).toBeNull()
+    expect(document.activeElement).toHaveTextContent('SHORT1')
+  })
+
   it('shows everything, with no checkbox, when the display settings turn kerchunks off', () => {
     act(() => displayPref.set({ ...DISPLAY_DEFAULTS, kerchunkS: 0 }))
     renderWith([kerchunk, ...CALLS])

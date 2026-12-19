@@ -145,7 +145,8 @@ test.describe('Activity page', () => {
     await sheet.getByRole('button', { name: /^Show calls from/ }).click()
     await expect(sheet).toBeHidden()
     await expect(page.getByLabel('Callsign or DMR ID')).toHaveValue(from)
-    await expect(page.getByTestId('activity-count')).toHaveText(/^Showing \d+ of \d+ calls?$/)
+    // The caller's short key-ups (#178) may be hidden; the opened call stays.
+    await expect(page.getByTestId('activity-count')).toHaveText(/^Showing [1-9]\d* of \d+ calls?(, \d+ short key-ups? hidden)?$/)
   })
 })
 
