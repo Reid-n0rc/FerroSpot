@@ -2,6 +2,7 @@
 
 | Document | What it covers |
 |---|---|
+| [Quick start](quick-start.md) | **Start here:** a Raspberry Pi + MMDVM hat from a blank SD card to a first call on the air, commissioning checklist, troubleshooting, updates and backups |
 | [Requirements](requirements.md) | Goal, functional and non-functional requirements (with IDs and status), out of scope |
 | [Architecture](architecture.md) | Components, API, data flows, storage, hardware interfaces, build and delivery |
 | [UX](ux.md) | Page map, navigation, status bar, dashboard cards and visual language (decisions 25 and 27) |

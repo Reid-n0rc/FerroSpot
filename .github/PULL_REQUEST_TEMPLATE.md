@@ -21,6 +21,7 @@ Closes #
 ## Docs, UI & policy checks
 
 - [ ] Relevant `docs/` updated in this PR (or N/A)
+- [ ] `docs/quick-start.md` updated if install, first start, config keys or troubleshooting changed (or N/A)
 - [ ] UI screenshots refreshed with `scripts/screenshots.sh <image>` (or N/A — no UI change)
 - [ ] Clean-room & no-vendor-proxy rules followed (`AGENTS.md`)
 - [ ] Any behaviour not tried on real hardware is marked **untested** in this description and the docs (or N/A)
