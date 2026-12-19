@@ -1,0 +1,171 @@
+# Prebuilt G4KLX artifact image (#255, decision 47):
+# ghcr.io/gx1400/ferrospot-g4klx:<inputs hash>, FROM scratch with only /out
+# (MMDVM-Host, DMRGateway, YSFGateway, MMDVM-Display, build info) for
+# amd64/arm64/armv7, built by the Dockerfile's g4klx-artifact target.
+# The tag is the hash of every build input (scripts/g4klx-pin.sh hash), so it
+# is built once per upstream bump: on main, only when that tag is not
+# published yet. It is pushed by digest, attested (provenance + SBOM), and
+# only then tagged. The image build pins it by tag + digest in the Dockerfile
+# (scripts/g4klx-pin.sh update) and verifies this workflow's attestation
+# before use. Pull requests only build it (no push, no write permissions).
+name: G4KLX artifact
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - upstream/**
+      - .gitmodules
+      - container/build-g4klx.sh
+      - container/oled/**
+      - Dockerfile
+      - scripts/g4klx-pin.sh
+      - scripts/upstream-refs.sh
+      - .github/workflows/g4klx.yml
+  pull_request:
+    paths:
+      - scripts/g4klx-pin.sh
+      - .github/workflows/g4klx.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: g4klx-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  IMAGE: ghcr.io/gx1400/ferrospot-g4klx
+  CACHE: ghcr.io/gx1400/ferrospot-cache
+
+jobs:
+  dry-run:
+    name: Build the artifact (PR, no push)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Inputs hash
+        id: inputs
+        run: echo "hash=$(scripts/g4klx-pin.sh hash)" >> "$GITHUB_OUTPUT"
+      - name: Build args
+        id: refs
+        env:
+          G4KLX_FROM: source
+          G4KLX_INPUTS: ${{ steps.inputs.outputs.hash }}
+        run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          target: g4klx-artifact
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: false
+          build-args: ${{ steps.refs.outputs.build_args }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=registry,ref=${{ env.CACHE }}:g4klx
+
+  publish:
+    name: Build, attest and push the artifact (main)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Inputs hash, and is it published?
+        id: inputs
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          hash=$(scripts/g4klx-pin.sh hash)
+          echo "hash=${hash}" >> "$GITHUB_OUTPUT"
+          if digest=$(scripts/g4klx-pin.sh digest "$hash"); then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "${IMAGE}:${hash} is already published (${digest}); nothing to build." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build args
+        if: steps.inputs.outputs.published == 'false'
+        id: refs
+        env:
+          G4KLX_FROM: source
+          G4KLX_INPUTS: ${{ steps.inputs.outputs.hash }}
+        run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
+      - if: steps.inputs.outputs.published == 'false'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: steps.inputs.outputs.published == 'false'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Push by digest only: the tag appears after the attestation exists.
+      - id: build
+        if: steps.inputs.outputs.published == 'false'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          target: g4klx-artifact
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: |
+            org.opencontainers.image.title=FerroSpot G4KLX programs
+            org.opencontainers.image.description=MMDVM-Host, DMRGateway, YSFGateway and MMDVM-Display built for the FerroSpot image (inputs ${{ steps.inputs.outputs.hash }})
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=GPL-2.0-or-later AND GPL-3.0-or-later
+            io.ferrospot.g4klx.inputs=${{ steps.inputs.outputs.hash }}
+          build-args: ${{ steps.refs.outputs.build_args }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=registry,ref=${{ env.CACHE }}:g4klx
+          cache-to: type=registry,ref=${{ env.CACHE }}:g4klx,mode=max,image-manifest=true,oci-mediatypes=true
+      - name: Attest build provenance
+        if: steps.inputs.outputs.published == 'false'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Tag the attested digest
+        if: steps.inputs.outputs.published == 'false'
+        env:
+          HASH: ${{ steps.inputs.outputs.hash }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "${IMAGE}:${HASH}" "${IMAGE}@${DIGEST}"
+          {
+            echo "Published \`${IMAGE}:${HASH}@${DIGEST}\`."
+            echo
+            echo "Pin it (own PR): \`scripts/g4klx-pin.sh update\`, which writes"
+            echo
+            echo "\`ARG G4KLX_IMAGE=${IMAGE}:${HASH}@${DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Pin status of this commit
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          scripts/g4klx-pin.sh check 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0

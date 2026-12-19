@@ -19,6 +19,8 @@ on:
       - rootfs/**
       - upstream/**
       - scripts/image-*.sh
+      - scripts/g4klx-pin.sh
+      - scripts/upstream-refs.sh
       - scripts/check-cargo-crates.sh
       - scripts/test-image-scripts.sh
       - scripts/testdata/image/**
@@ -53,8 +55,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      attestations: read
     outputs:
       build_args: ${{ steps.refs.outputs.build_args }}
+      g4klx_from: ${{ steps.g4klx.outputs.from }}
       hostfiles_bundled: ${{ steps.hostfiles.outputs.bundled }}
       hostfiles_sha: ${{ steps.hostfiles.outputs.sha }}
       hostfiles_generated_at: ${{ steps.hostfiles.outputs.generated_at }}
@@ -63,8 +67,18 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+      # Prebuilt G4KLX artifact when the pin matches the inputs (after verifying
+      # its attestation), else compile from source (#255, scripts/g4klx-pin.sh).
+      - name: G4KLX artifact or source
+        id: g4klx
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/g4klx-pin.sh select >> "$GITHUB_OUTPUT"
       - name: Submodule refs as build args
         id: refs
+        env:
+          G4KLX_FROM: ${{ steps.g4klx.outputs.from }}
+          G4KLX_INPUTS: ${{ steps.g4klx.outputs.inputs }}
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
       - name: Fetch and verify host-file snapshot (decision 12)
         id: hostfiles
