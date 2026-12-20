@@ -299,7 +299,7 @@ async fn save(path: PathBuf, doc: &Doc, whose: &str) -> Response {
             tracing::error!(whose, error = %e, "cannot save a dashboard layout");
             error(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Could not save the layout; see the server log.",
+                "Could not save the layout. Open System → Logs to see why, then try again.",
             )
         }
     }

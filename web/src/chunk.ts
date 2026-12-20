@@ -37,5 +37,13 @@ export function reloadOnce<T>(load: () => Promise<T>, reload = () => window.loca
     })
 }
 
+/** How each browser says a lazy chunk didn't load (Chromium, Firefox,
+ * Safari, and Vite's preload helper): the error screen words it as a
+ * download problem, not a bug (#108). */
+const CHUNK_ERROR =
+  /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i
+
+export const isChunkError = (error: unknown): boolean => error instanceof Error && CHUNK_ERROR.test(error.message)
+
 /** `React.lazy` for a page chunk, reloading once if the chunk is gone. */
 export const lazyPage: typeof lazy = (load) => lazy(reloadOnce(load))

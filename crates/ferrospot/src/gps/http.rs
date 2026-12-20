@@ -72,7 +72,7 @@ pub async fn settings_get(AxState(state): AxState<Arc<State>>) -> Response {
             refuse(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "read_failed",
-                "Could not read the configuration; see the server logs.",
+                "Could not read the configuration. Open System → Logs to see why, then try again.",
             )
         }
     }
@@ -105,7 +105,7 @@ pub async fn settings_put(
             return refuse(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "read_failed",
-                "Could not read the configuration; see the server logs.",
+                "Could not read the configuration. Open System → Logs to see why, then try again.",
             );
         }
     };
