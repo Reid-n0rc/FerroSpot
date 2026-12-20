@@ -538,6 +538,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_family_is_its_four_parts() {
+        // The table is built at compile time; this runs `family` itself.
+        let f = family("x_total", Counter, &["a"], "help");
+        assert_eq!(
+            (f.name, f.kind, f.labels, f.help),
+            ("x_total", Counter, &["a"][..], "help")
+        );
+    }
+
+    #[test]
     fn lines_follow_the_text_format() {
         let mut w = Writer::default();
         w.family(&CALLS);

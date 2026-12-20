@@ -326,15 +326,28 @@ fn an_idle_hotspot_writes_only_what_it_knows() {
     v.process = process::Process::default();
     v.statuses.clear();
     v.services.clear();
+    // A copy on disk from before the metadata kept times, not yet fetched.
+    m.hostfile_copy(
+        HostFile::DmrIds,
+        CopyInUse {
+            fetched: 0,
+            checked: 0,
+            entries: 5,
+        },
+    );
     let out = m.render(&v);
     for f in [
         &text::CPU,
         &text::MODEM_CONNECTED,
         &text::MODEM_MODE,
         &text::YSF_LINKED,
+        &text::HOSTFILE_UPDATED,
+        &text::HOSTFILE_CHECKED,
+        &text::HOSTFILE_OK,
     ] {
         assert!(samples(&out, f).is_empty(), "{}", f.name);
     }
+    assert!(out.contains("ferrospot_hostfile_entries{file=\"dmr_ids\"} 5\n"));
     assert!(out.contains("ferrospot_modem_transmitting 0\n"));
     assert!(out.contains("ferrospot_feed_connected 0\n"));
 }
@@ -403,6 +416,30 @@ fn labels_are_fixed_sets() {
     assert_eq!(exit_code(0), 0);
     assert_eq!(exit_code(0x0300), 3);
     assert_eq!(exit_code(0x0009), 137);
+}
+
+#[test]
+fn only_logins_and_failures_count() {
+    let m = Metrics::default();
+    let mut s = Snapshot::default();
+    for (ts, action) in [("t1", "linking"), ("t2", "unlinked"), ("t3", "unlinked")] {
+        step(
+            &m,
+            &mut s,
+            "dmr-gateway",
+            &json!({"link": {"timestamp": ts, "action": action, "network": "BM"}}),
+        );
+    }
+    step(
+        &m,
+        &mut s,
+        "ysf-gateway",
+        &json!({"link": {"timestamp": "t4", "action": "unlinked"}}),
+    );
+    let dmr = lock(&m.dmr);
+    assert_eq!((dmr["BM"].logins, dmr["BM"].failures), (1, 0));
+    assert_eq!(m.ysf_links.load(Ordering::Relaxed), 0);
+    assert_eq!(m.ysf_failures.load(Ordering::Relaxed), 0);
 }
 
 #[test]
@@ -614,11 +651,19 @@ async fn the_sampler_stops_when_the_metrics_go_off_or_the_server_ends() {
     // Off: it ends at once.
     global().sampling.store(true, Ordering::SeqCst);
     sample(Arc::downgrade(&state), Duration::from_millis(1)).await;
-    // The flag is shared with the other tests' samplers; only the return
-    // is checked here.
-    let gone = Arc::downgrade(&state);
+    // On: it looks again and again until the server goes away. (The flag
+    // is shared with the other tests' samplers; only the return is checked.)
+    state.metrics.set(&ferrospot_config::model::Metrics {
+        enabled: true,
+        allow: Vec::new(),
+    });
+    let task = tokio::spawn(sample(Arc::downgrade(&state), Duration::from_millis(1)));
+    tokio::time::sleep(Duration::from_millis(30)).await;
     drop(state);
-    sample(gone, Duration::from_millis(1)).await;
+    tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .unwrap()
+        .unwrap();
 }
 
 #[test]

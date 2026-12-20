@@ -657,6 +657,14 @@ async fn next_log(rx: &mut Option<broadcast::Receiver<Arc<str>>>) -> Arc<str> {
     }
 }
 
+/// How many events a receive error says were missed (`/metrics`).
+fn missed(e: &broadcast::error::RecvError) -> u64 {
+    match e {
+        broadcast::error::RecvError::Lagged(n) => *n,
+        broadcast::error::RecvError::Closed => 0,
+    }
+}
+
 /// One client's stream.
 struct Client {
     state: Arc<State>,
@@ -697,9 +705,7 @@ impl Client {
                 // The sender lives in the feed, which this client keeps
                 // alive, so the only error is falling behind.
                 recv = self.rx.recv() => recv.map_or_else(|e| {
-                    if let broadcast::error::RecvError::Lagged(n) = e {
-                        crate::metrics::global().sse_dropped(n);
-                    }
+                    crate::metrics::global().sse_dropped(missed(&e));
                     Next::Lagged
                 }, Next::Event),
                 line = next_log(&mut self.log_rx) => Next::Log(line),
