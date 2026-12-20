@@ -55,6 +55,13 @@ describe('Activity page: states', () => {
     expect(rows()).toHaveLength(4)
     expect(count()).toHaveTextContent('Showing all 4 calls')
     expect(screen.getByTestId('heartbeat')).toHaveTextContent('3 calls in the last hour, 2 DMR, 1 YSF')
+    // The bar's key (#312): each mode heard, most first, with its hue and pattern.
+    const key = screen.getByTestId('heartbeat').querySelector('.heartbeat-key')!
+    expect([...key.querySelectorAll('.mode-tag')].map((t) => [t.textContent, t.getAttribute('data-mode')])).toEqual([
+      ['DMR', 'dmr'],
+      ['YSF', 'ysf'],
+    ])
+    expect(key.closest('[aria-hidden="true"]')).not.toBeNull()
   })
 
   it('says when the feed is down before any data, and when nothing was heard', () => {
