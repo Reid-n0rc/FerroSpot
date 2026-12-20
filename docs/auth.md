@@ -58,7 +58,7 @@ the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
   refuses to start and says why.
 
 - **Identity sources.** People's identities come from an `IdentitySource` (`has_admin`, `verify_password`, `create_admin`). Local accounts are the only one today. OIDC (decision 35, #204) becomes another source that ends in the same session, so nothing after sign-in changes.
-- **Account file.** `FSP_ACCOUNTS`, default `/data/secrets/accounts.json`: user name, role and Argon2id PHC hash per account, mode 0600 in a 0700 directory, written atomically. New hashes use OWASP's baseline cost (19 MiB, 2 passes, 1 lane, about 0.2 s on the Pi Zero 2 W); checks use the cost stored in each hash, so a later change needs no migration. One hash runs at a time, so parallel logins can't exhaust the floor board's memory (NFR-1). A file that can't be parsed is renamed to `accounts.json.invalid` and first-run setup runs again with a new setup code: a damaged file can't lock the owner out (NFR-12).
+- **Account file.** `FSP_ACCOUNTS`, default `/data/secrets/accounts.json`: user name, role and Argon2id PHC hash per account, mode 0600 in a 0700 directory, written atomically. New hashes use OWASP's baseline cost (19 MiB, 2 passes, 1 lane, about 0.2 s on the Pi Zero 2 W); checks use the cost stored in each hash, so a later change needs no migration. One hash runs at a time, so parallel logins can't exhaust the floor board's memory (NFR-1). Its 19 MiB block goes back to the system after each check: the `ferrospot` run script fixes glibc's mmap threshold at 256 KiB (`MALLOC_MMAP_THRESHOLD_`), so a sign-in doesn't leave the block in a malloc arena (decision 74). A file that can't be parsed is renamed to `accounts.json.invalid` and first-run setup runs again with a new setup code: a damaged file can't lock the owner out (NFR-12).
 - **Setup code.** 8 characters of Crockford base 32 (40 bits, no I, L, O or U; typed in any case, with or without the dash), logged at `WARN` as `Setup code: 7Q4K-M2XD (valid 30 minutes; ...)`. A code is replaced, and the new one logged, after 30 minutes or 5 wrong tries, and at every restart while no admin exists. It is never stored or returned by the API, and neither it nor the recovery code reaches the live stream's `log` topic (#146): `stream::log` skips `auth::code`'s log lines. The same `OneTimeCode` type, with the `Recovery` purpose, is the break-glass code of decision 35.
 - **Accounts.** User names are 1 to 32 letters, digits, `.`, `-` or `_` (compared without case at login). Passwords are 12 characters to 256 bytes, without control characters.
 - **Sessions** live in memory (no SD-card writes, #93), so a restart signs everyone out. IDs and CSRF tokens are 32 random bytes in hex; the server keeps only the SHA-256 of each ID. At most 64 sessions; the least recently used goes first. The cookie is `fsp_session=<id>; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`, plus `Secure` when the request came over HTTPS: over FerroSpot's own HTTPS listener (#100), with `https` from a trusted reverse proxy (`[web] trusted_proxies`, decision 68) or its `public_url`, for a request to `[web] public_url`'s host when that URL is https, or with `X-Forwarded-Proto: https` or `Forwarded: proto=https` from anyone (these can only make the cookie stricter, so they are still read from anyone).
@@ -156,6 +156,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 | ⚠ `rf:band_override` | Turn on the band-check override (#172). It needs this scope in addition to `config.radio:write` |
 | `services:restart` | Restart a service (#112) |
 | `modes:control` | Pause and resume modes at runtime (#41) |
+| `links:control` | Link and unlink reflectors and rooms, set or clear a DMR talkgroup, now (#241, `POST /api/v1/links/{mode}`; decision 77). Not ⚠: no RF setting changes. Never power, reboot, config or RF settings. Until keys exist, a session; never the anonymous view |
 | `hostfiles:refresh` | Refresh host files now (#11) |
 | `backup:create` | Download a backup (secrets encrypted, #12) |
 | ⚠ `backup:restore` | Restore a backup (equal to admin: it replaces everything) |
@@ -187,7 +188,7 @@ Presets give people sensible starting points. When creating a key you can start 
 |---|---|
 | **Viewer** | `status:read`, `activity:read` (hub: + `fleet:read`) |
 | **Monitor** (Grafana, Home Assistant, Uptime Kuma) | Viewer + `logs:read` |
-| **Operator** | Monitor + `services:restart`, `modes:control`, `hostfiles:refresh` |
+| **Operator** | Monitor + `services:restart`, `modes:control`, `links:control`, `hostfiles:refresh` |
 | **Editor** | Operator + `config:read` and every `config.*:write` except the ⚠ scopes |
 | **Admin** | Everything |
 

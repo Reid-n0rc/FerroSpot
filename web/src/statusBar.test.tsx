@@ -80,7 +80,7 @@ describe('status bar model', () => {
 
   it('reports a modem problem in the health pill', () => {
     const m = statusBarModel(open(snap({ modem_open: false, modem_problem: 'No reply' })), NOW)
-    expect(m.modem).toEqual({ tone: 'error', text: 'Closed', detail: 'No reply' })
+    expect(m.modem).toMatchObject({ tone: 'error', text: 'Closed', detail: expect.stringMatching(/^No reply\. Check the modem board/) })
     expect(m.health).toEqual({ tone: 'error', text: '1 problem' })
   })
 
@@ -121,7 +121,7 @@ describe('status bar model', () => {
     expect(lost.connection).toMatchObject({ tone: 'error', text: 'Not live' })
     expect(lost.health.tone).toBe('error')
     expect(statusBarModel(open(snap()), NOW).connection.text).toBe('Live')
-    expect(statusBarModel(open(snap({ connected: false })), NOW).connection.text).toBe('Broker unreachable')
+    expect(statusBarModel(open(snap({ connected: false })), NOW).connection.text).toBe('Radio not reporting')
   })
 
   it('keys mode hues by name', () => {
@@ -202,7 +202,7 @@ describe('StatusBar', () => {
 
   it('shows a Feed pill only for a problem behind a live stream', () => {
     renderBar(open(snap({ connected: false })))
-    expect(screen.getByTestId('sb-feed')).toHaveTextContent('Feed Broker unreachable')
+    expect(screen.getByTestId('sb-feed')).toHaveTextContent('Feed Radio not reporting')
     expect(statusBarModel({ stream: 'error', snapshot: snap() }, NOW).feedProblem).toBeUndefined()
     expect(statusBarModel({ stream: 'open', snapshot: snap(), unreadable: true }, NOW).feedProblem?.text).toBe(
       'Unreadable update',
@@ -211,7 +211,7 @@ describe('StatusBar', () => {
 
   it('shows problem details on the pill as a tooltip', () => {
     renderBar(open(snap({ modem_open: true, modem_problem: 'TX timeout' })))
-    expect(screen.getByTestId('sb-modem')).toHaveAttribute('title', 'TX timeout')
+    expect(screen.getByTestId('sb-modem')).toHaveAttribute('title', 'TX timeout. See System → Logs for what the modem reported.')
   })
 })
 

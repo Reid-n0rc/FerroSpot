@@ -1,6 +1,8 @@
 // Pure helpers for the About page (#259): the version text for bug reports,
 // the "Report a problem" link and what an update check found, in words.
 import type { Build, Check } from './api.ts'
+import { logsPlace } from '../httpError.ts'
+import { t } from '../i18n/index.ts'
 
 export const REPO_URL = 'https://github.com/gx1400/FerroSpot'
 export const IMAGE = 'ghcr.io/gx1400/ferrospot'
@@ -42,7 +44,8 @@ export interface CheckSummary {
 /** What an update check found, in one line. */
 export function checkSummary(check: Check): CheckSummary {
   if (check.status === 'error') {
-    return { tone: 'error', text: `The check failed: ${check.error ?? 'no reason given'}.` }
+    // The server's reason is technical (the hotspot's log has it in full).
+    return { tone: 'error', text: t('about.checkFailed', { logs: logsPlace() }) }
   }
   const { release, branch } = check
   if (release?.newer) {

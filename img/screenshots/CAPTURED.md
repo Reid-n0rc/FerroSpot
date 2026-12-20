@@ -1,5 +1,28 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #108 (failed requests say what to do) on 2026-12-20 from `npm run
+build` (not the demo: the demo answers in the tab, so it can't fail a request)
+with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`), reduced motion, 2× pixels, every `/api`
+answer mocked with `page.route` (signed in, one stream snapshot):
+`settings-load-failed-mobile` (390×844, light, touch: Station with the config
+read answering 500) and `security-save-failed-desktop` (1280×800, dark:
+Security, the switch changed and *Save* answered 500). Both show the message
+with *System → Logs* as a link; axe (WCAG 2.x A/AA plus `target-size`) found
+nothing in either state, in both themes. The others are unchanged.
+
+Added for #108 (dashboard rows and the error screen say what to do) on
+2026-12-20 from `npm run build` (not the demo, whose simulated hotspot is
+healthy) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), reduced
+motion, 2× pixels, every `/api` answer mocked with `page.route` and one stream
+snapshot from a stand-in `EventSource`: `dashboard-problems-desktop`
+(1280×800, dark: the radio programs not reporting, the backend *starting*, an
+invalid config without a line, the modem closed and MMDVM-Host in *error*)
+and `crash-chunk-mobile` (390×844, dark, touch: `/about` with its page chunk
+answered as HTML, after the one reload). axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in either. The others are unchanged.
+
 Added for #355 (mode sections follow the modes) on 2026-12-20 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
 pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
@@ -19,6 +42,15 @@ dark), `settings-ysf-startup-mobile` and `settings-ysf-picker-mobile`
 (390×844, light): Networks scrolled to the YSF reflector section, closed,
 then open after typing `us` with the first reflector active. The others are
 unchanged.
+
+Refreshed for #369 (a larger duck in theme colours) on 2026-12-20 from `npm
+run build:demo` with Playwright 1.66 (the pinned `mcr.microsoft.com/playwright`
+image), reduced motion, the duck forced on with `window.__ferrospotDuck`:
+`duck-desktop` and, new, `duck-desktop-dark` (1280×800 at 2×,
+`/about?duck=now`: a dark rust duck on light, a white one on dark, 64 px),
+and, new, `duck-mobile` and `duck-mobile-dark` (iPhone 15 profile,
+`/?duck=now`: 48 px in the dashboard header's free space). The others are
+unchanged (the duck is off under automation).
 
 Refreshed for #334 (the rusty duck easter egg) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the

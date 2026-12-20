@@ -37,6 +37,13 @@ describe('t()', () => {
     expect(t('status.problems', { count: 5 })).toBe('5 problems')
   })
 
+  it('shows the English for an untranslated (empty or blank) message', () => {
+    setLocale('de', { 'auth.signIn.title': '', 'auth.setup.title': '  \n', 'status.problems': '' })
+    expect(t('auth.signIn.title')).toBe('Sign in')
+    expect(t('auth.setup.title')).toBe('Create the admin account')
+    expect(t('status.problems', { count: 2 })).toBe('2 problems')
+  })
+
   it('shows the English for a broken translation', () => {
     setLocale('pl', { 'status.problems': '{count, plural, one {# problem}' })
     expect(t('status.problems', { count: 2 })).toBe('2 problems')

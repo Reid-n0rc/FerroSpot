@@ -1,5 +1,6 @@
 // Generated from en.json by `npm run i18n` (tools/i18n-keys.ts). Do not edit.
 export interface Messages {
+  'about.checkFailed': { logs: string | number }
   'about.loading': Record<never, never>
   'about.retry': Record<never, never>
   'activity.filters.more': { count: number }
@@ -30,11 +31,19 @@ export interface Messages {
   'auth.signIn.forgotHelp': { file: string | number }
   'auth.signIn.submit': Record<never, never>
   'auth.signIn.title': Record<never, never>
+  'auth.signIn.wrong': Record<never, never>
   'auth.unreachable.body': Record<never, never>
   'auth.unreachable.retry': Record<never, never>
   'auth.unreachable.title': Record<never, never>
   'config.errors.at': { column: string | number; line: string | number; problem: string | number }
   'config.errors.more': { first: string | number; rest: number }
+  'crash.chunk.next': Record<never, never>
+  'crash.chunk.title': Record<never, never>
+  'crash.next': Record<never, never>
+  'crash.reload': Record<never, never>
+  'crash.retry': Record<never, never>
+  'crash.title': Record<never, never>
+  'crash.unaffected': Record<never, never>
   'dashboard.addCard.group': Record<never, never>
   'dashboard.addCard.needsSkyCard': Record<never, never>
   'dashboard.addCard.show': { card: string | number }
@@ -61,11 +70,16 @@ export interface Messages {
   'display.announce.legend': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
+  'display.language.auto': Record<never, never>
+  'display.language.hint': { threshold: string | number }
+  'display.language.legend': Record<never, never>
+  'display.language.option': { name: string | number; percent: string | number }
   'display.zone.hint': Record<never, never>
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>
   'display.zone.utc': Record<never, never>
   'duck.button': Record<never, never>
+  'duck.quack': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
   'format.ago.minutes': { n: string | number }
@@ -220,14 +234,22 @@ export interface Messages {
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
+  'request.busy': Record<never, never>
+  'request.conflict': Record<never, never>
   'request.failed': Record<never, never>
+  'request.failedLogs': { logs: string | number }
   'request.forbidden': Record<never, never>
   'request.missing': Record<never, never>
+  'request.noAnswer': Record<never, never>
+  'request.place.logs': Record<never, never>
+  'request.reason': { step: string | number; reason: string | number }
+  'request.refused': Record<never, never>
+  'request.tooLarge': Record<never, never>
+  'request.tooMany': Record<never, never>
   'services.restarting': { count: number }
   'services.waitingDetail': { time: string | number }
   'services.waitingForCall': { modes: string | number; services: string | number }
   'services.waitingForCalls': { services: string | number }
-  'settings.api.failed': { status: string | number }
   'settings.api.fileBroken': Record<never, never>
   'settings.api.forbidden': Record<never, never>
   'settings.api.timeout': Record<never, never>
@@ -472,9 +494,20 @@ export interface Messages {
   'settings.ysfPick.ysfGroup': Record<never, never>
   'settings.ysfPick.ysfMissing': Record<never, never>
   'settings.ysfPick.ysfUnreadable': Record<never, never>
+  'status.config.invalidUnknown': { logs: string | number }
+  'status.feed.lost': Record<never, never>
+  'status.feed.lostDetail': Record<never, never>
+  'status.feed.silent': Record<never, never>
+  'status.feed.silentDetail': { logs: string | number }
+  'status.health.degraded': Record<never, never>
+  'status.mode.error': { logs: string | number }
+  'status.mode.lockout': Record<never, never>
+  'status.modem.closed': { logs: string | number }
+  'status.modem.closedWhy': { problem: string | number; logs: string | number }
+  'status.modem.openProblem': { problem: string | number; logs: string | number }
   'status.networkDown': { others: number; name: string | number; reason: string | number }
   'status.problems': { count: number }
-  'status.reports': { status: string | number }
+  'status.reports': { status: string | number; logs: string | number }
   'status.version': { version: string | number }
   'status.ysfLinked': { reflector: string | number }
 }

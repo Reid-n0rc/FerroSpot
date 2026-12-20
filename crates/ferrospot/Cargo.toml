@@ -33,6 +33,9 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 x509-parser = { version = "0.18.1", default-features = false }
 # The self-signed certificate (#102 part B). Same crate the tests already used.
 rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
+# Free space where /data lives (System → Resources, #126): `statvfs`
+# without unsafe code. Already in the build through tempfile and the tests.
+rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }
 
 [lints]
 workspace = true

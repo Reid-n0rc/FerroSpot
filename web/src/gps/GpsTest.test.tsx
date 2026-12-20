@@ -1,5 +1,5 @@
 // Settings → GPS's connection test (#284).
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAuth } from '../auth/session.ts'
 import type { Editor } from '../settings/store.ts'
@@ -59,17 +59,29 @@ describe('GPS connection test', () => {
       [() => reply({ ok: true, devices: ['/dev/x'] }), 'gpsd answers with 1 receiver.'],
       [() => reply({ ok: false, error: 'unreachable', message: 'gpsd could not be reached.' }), 'gpsd could not be reached.'],
       [() => reply({ ok: false }), "Can't reach gpsd"],
-      [() => reply({ ok: false, errors: [{ path: 'gps.host', message: 'gps.host is not a host name.' }] }, 422), 'gps.host is not a host name.'],
-      [() => reply({ error: 'Nope.' }, 400), 'Nope.'],
-      [() => reply(undefined, 500), 'The hotspot could not do it (HTTP 500).'],
-      [() => reply('nonsense'), 'The hotspot sent an answer that could not be read.'],
+      [
+        () => reply({ ok: false, errors: [{ path: 'gps.host', message: 'gps.host is not a host name.' }] }, 422),
+        'gps.host is not a host name. Correct it, then try again.',
+      ],
+      [() => reply({ error: 'Nope.' }, 400), 'Nope. Correct it, then try again.'],
+      [() => reply(undefined, 500), /^The hotspot ran into a problem answering\. Open System → Logs/],
+      [() => reply('nonsense'), /^The hotspot sent a reply this page could not read\. Reload/],
       [() => Promise.reject(new TypeError('offline')), /^The hotspot did not answer/],
       [() => reply({}, 401), /sign/i],
     ] as const) {
       probe = answer as () => Response
       fireEvent.click(button())
-      expect(await screen.findByText(text)).toBeInTheDocument()
+      // The step's place is a link, so the sentence spans elements.
+      await waitFor(() => expect(screen.getByTestId('gps-test-result')).toHaveTextContent(text))
     }
+  })
+
+  it('links a server fault to the log (#108)', async () => {
+    draw({ host: 'gpsd.lan' })
+    probe = () => reply(undefined, 500)
+    fireEvent.click(button())
+    const link = await screen.findByRole('link', { name: 'System → Logs' })
+    expect(link).toHaveAttribute('href', '/system/logs')
   })
 })
 

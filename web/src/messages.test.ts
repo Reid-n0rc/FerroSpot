@@ -6,7 +6,9 @@
 // pass while the gap is open and fail once the wording is fixed: then delete
 // the `gap` field. Never add a `gap` to make a new message pass.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getConfigStatus, getHealth } from './api.ts'
+import { getConfigStatus, getHealth, SIGNED_OUT_MESSAGE, TIMEOUT_MESSAGE, UNREADABLE_MESSAGE } from './api.ts'
+import { checkSummary } from './about/info.ts'
+import { httpErrorMessage, noAnswer } from './httpError.ts'
 import type { Feed, Snapshot } from './feed.ts'
 import { BACK_TEXT, LOST_TEXT, LOST_TITLE } from './ConnectionBanner.tsx'
 import { callNote } from './format.ts'
@@ -25,6 +27,7 @@ import {
   type Load,
 } from './status.ts'
 import { liveStatus } from './live.ts'
+import { connectionStatus as gpsConnection, type Gps } from './gps/gps.ts'
 import { t } from './i18n/index.ts'
 import { connectionStatus } from './statusBar.ts'
 
@@ -71,13 +74,11 @@ const ROWS: Row[] = [
     name: 'backend unreachable',
     message: async () => healthStatus(await apiError(() => getHealth(), offline)),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'backend degraded',
     message: () => healthStatus({ state: 'ok', data: { status: 'starting', version: '0.1.0' } }),
     problem: true,
-    gap: WORDING,
   },
   // Configuration (System card).
   {
@@ -104,7 +105,6 @@ const ROWS: Row[] = [
         },
       }),
     problem: true,
-    gap: WORDING,
   },
   {
     // What the server sends since #110: where the mistake is and how to fix it.
@@ -165,20 +165,17 @@ const ROWS: Row[] = [
         },
       }),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'config invalid without a reason',
     message: () => configStatus({ state: 'ok', data: { present: true, valid: false } }),
     problem: true,
-    gap: WORDING,
   },
   // Live feed (System card).
   {
     name: 'live feed lost',
     message: () => feedStatus({ stream: 'error' }),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'live feed connecting',
@@ -189,7 +186,6 @@ const ROWS: Row[] = [
     name: 'radio services not reporting',
     message: () => feedStatus(feed({ connected: false })),
     problem: true,
-    gap: WORDING,
   },
   // Radio card.
   {
@@ -201,26 +197,22 @@ const ROWS: Row[] = [
     name: 'modem closed',
     message: () => modemStatus(feed({ modem_open: false })),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'modem closed with a reason',
     message: () => modemStatus(feed({ modem_open: false, modem_problem: 'No answer from modem' })),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'modem open with a problem',
     message: () => modemStatus(feed({ modem_open: true, modem_problem: 'Firmware is old' })),
     problem: true,
-    gap: WORDING,
   },
-  { name: 'mode error', message: () => modeStatus(feed({ mode: 'error' })), problem: true, gap: WORDING },
+  { name: 'mode error', message: () => modeStatus(feed({ mode: 'error' })), problem: true },
   {
     name: 'mode lockout',
     message: () => modeStatus(feed({ mode: 'lockout' })),
     problem: true,
-    gap: WORDING,
   },
   { name: 'reflector not linked', message: () => ysfLinkStatus(feed({})), problem: false },
   // DMR network login (#193): every reason DMRGateway gives, and none.
@@ -283,6 +275,65 @@ const ROWS: Row[] = [
     name: 'summary with problems',
     message: () => summaryStatus([{ tone: 'error', text: 'x' }, { tone: 'warn', text: 'y' }]),
     problem: false,
+  },
+  // Every failed request (httpError.ts, #108): each status, signed in or not.
+  ...[400, 403, 404, 409, 413, 422, 429, 500, 502, 503].flatMap((status): Row[] => [
+    { name: `request failed: ${status}`, message: () => ({ text: httpErrorMessage(status) }), problem: true },
+    {
+      name: `request failed: ${status}, signed in`,
+      message: () => ({ text: httpErrorMessage(status, { logs: true }) }),
+      problem: true,
+    },
+  ]),
+  { name: 'request: no answer', message: () => ({ text: noAnswer() }), problem: true },
+  { name: 'request: timed out', message: () => ({ text: TIMEOUT_MESSAGE }), problem: true },
+  { name: 'request: unreadable reply', message: () => ({ text: UNREADABLE_MESSAGE }), problem: true },
+  { name: 'request: session ended', message: () => ({ text: SIGNED_OUT_MESSAGE }), problem: true },
+  {
+    name: 'request: server reason without a step',
+    message: () => ({ text: httpErrorMessage(422, { reply: { error: 'The password must be at least 12 characters long.' } }) }),
+    problem: true,
+  },
+  {
+    name: 'request: developer text from the server',
+    message: () => ({ text: httpErrorMessage(500, { reply: { error: 'failed to render configuration; see server logs' } }) }),
+    problem: true,
+  },
+  { name: 'sign-in: wrong password', message: () => ({ text: t('auth.signIn.wrong') }), problem: true },
+  {
+    name: 'about: update check failed',
+    message: () => checkSummary({ status: 'error', error: 'unexpected answer HTTP 304', checked_at: 't', automatic: false } as never),
+    problem: true,
+  },
+  {
+    name: 'settings: reflector list failed',
+    message: () => ({ text: t('settings.ysfPick.loadFailed', { error: noAnswer() }) }),
+    problem: true,
+  },
+  // GPS (System health): every gpsd connection problem (#284).
+  ...(['silent', 'unreachable', 'closed', 'not_gpsd', 'refused'] as const).map(
+    (state): Row => ({
+      name: `gps: ${state}`,
+      message: () =>
+        gpsConnection({
+          enabled: true,
+          sky_card: false,
+          precision: 'grid6',
+          connection:
+            state === 'silent'
+              ? { state: 'silent', devices: 1, no_receiver: false, device_missing: false }
+              : { state: 'error', error: state, devices: 0, no_receiver: false, device_missing: false },
+        } as Gps),
+      problem: true,
+    }),
+  ),
+  // The error screen (ErrorBoundary.tsx): a page that failed to draw, and a
+  // page chunk that didn't load even after one reload (#365).
+  { name: 'error screen', message: () => ({ text: t('crash.title'), detail: t('crash.next') }), problem: true },
+  {
+    name: 'error screen: part of the page did not load',
+    message: () => ({ text: t('crash.chunk.title'), detail: t('crash.chunk.next') }),
+    problem: true,
   },
   // The Logs page (#28).
   { name: 'logs: unreachable', message: () => ({ text: t('logs.unreachable') }), problem: true },

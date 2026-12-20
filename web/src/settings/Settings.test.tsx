@@ -440,7 +440,7 @@ describe('Settings', () => {
     serve((_m, url) => (url.pathname.endsWith('/preview') ? new Response('', { status: 500 }) : undefined))
     fireEvent.click(on)
     await settle()
-    expect(screen.getByTestId('config-bar')).toHaveTextContent(/error 500/)
+    expect(screen.getByTestId('config-bar')).toHaveTextContent(/Open System → Logs to see why/)
     serve((m) => (m === 'PUT' ? new Response(JSON.stringify({ applied: false, errors: [{ path: 'hostfiles.dmr_ids.url', message: 'bad', kind: 'invalid_value' }] }), { status: 422 }) : undefined))
     const url = screen.getByLabelText('Download the DMR IDs from')
     fireEvent.change(url, { target: { value: 'https://x.example/ids.csv' } })

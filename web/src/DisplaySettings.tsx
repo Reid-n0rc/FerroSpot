@@ -24,6 +24,8 @@ import {
   type DisplayPrefs,
 } from './prefs/display.ts'
 import { t } from './i18n/index.ts'
+import { languagePref } from './i18n/language.ts'
+import LanguageSetting from './i18n/LanguageSetting.tsx'
 import Sheet from './Sheet.tsx'
 import { displaySheet, openDisplaySettings } from './displaySheet.ts'
 import { usePref } from './prefs/store.ts'
@@ -216,6 +218,7 @@ export default function DisplaySettings() {
   return (
     <form className="display-settings" onSubmit={(e) => e.preventDefault()}>
       <p className="detail display-intro">Kept in this browser only; other devices keep their own.</p>
+      <LanguageSetting />
       <Choice legend="Theme" value={theme} options={THEMES} onChange={setTheme} testId="set-theme" />
       <Choice legend="Clock" value={prefs.clock} options={CLOCKS} onChange={set('clock')} testId="set-clock" />
       <Choice
@@ -280,6 +283,7 @@ export default function DisplaySettings() {
             setTheme('system')
             resetPills()
             announcePref.set(false)
+            languagePref.set('auto')
             cardPref.set({ collapsed: [...CARD_DEFAULTS.collapsed], openOnProblems: [...CARD_DEFAULTS.openOnProblems] })
           }}
           data-testid="reset-display"

@@ -258,7 +258,7 @@ describe('StartupPicker', () => {
     reflectors = () => new Response('', { status: 503 })
     render(<Settings page="networks" />)
     const box = await screen.findByRole('combobox', { name: 'Startup reflector' })
-    expect(await screen.findByText(/The reflector list didn't load \(The hotspot ran into a problem.*\)\. You can still type a reflector\./)).toBeInTheDocument()
+    expect(await screen.findByText(/^The reflector list didn't load: The hotspot is starting up or shutting down\. Wait a minute, then try again\. You can still type a reflector\./)).toBeInTheDocument()
     fireEvent.change(box, { target: { value: 'US-KCWide' } })
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(startup()).toBe('US-KCWide')

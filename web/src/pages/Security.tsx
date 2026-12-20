@@ -4,6 +4,7 @@
 import { useId, useState } from 'react'
 import Icon from '../icons.tsx'
 import Link from '../Link.tsx'
+import ProblemText from '../ProblemText.tsx'
 import { getSecurity, saveSecurity } from '../auth/settings.ts'
 import { invalidate, useQuery } from '../query.ts'
 import './security.css'
@@ -86,7 +87,7 @@ export default function Security() {
             </button>
           </div>
           <p className={message?.ok ? 'form-ok' : 'form-error'} role="status">
-            {message?.text}
+            {message && <ProblemText text={message.text} />}
           </p>
         </form>
       )}

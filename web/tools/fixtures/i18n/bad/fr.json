@@ -1,0 +1,6 @@
+{
+  "@@locale": "de",
+  "linked": "Connecté",
+  "title": "{title, plural, other {#}}",
+  "greet": 3
+}

@@ -19,6 +19,7 @@ import {
   text,
   warningDecoder,
 } from '../decode.ts'
+import { requestFailed } from '../httpError.ts'
 import { t } from '../i18n/index.ts'
 import type { Schema } from './schema.ts'
 
@@ -115,6 +116,11 @@ export class ApiError extends Error {}
 
 const UNREACHABLE = () => t('settings.api.unreachable')
 
+/** A reply that isn't a success, in words (httpError.ts): the settings pages
+ * are signed in, so a server fault points at System → Logs. */
+const failed = (url: string, res: Response, reply?: unknown) =>
+  new ApiError(requestFailed(url, res.status, { reply, logs: true }))
+
 async function send(
   url: string,
   init: RequestInit & { timeoutMs?: number },
@@ -168,7 +174,7 @@ export async function getConfig(base: string, signal?: AbortSignal): Promise<str
   const res = await send(base, { signal, timeoutMs: REQUEST_TIMEOUT_MS, headers: { Accept: 'application/toml' } })
   if (res.status === 404) return undefined
   if (res.status === 409) throw new ApiError(t('settings.api.fileBroken'))
-  if (!res.ok) throw new ApiError(t('settings.api.failed', { status: res.status }))
+  if (!res.ok) throw failed(base, res, await body(res))
   return res.text()
 }
 
@@ -176,7 +182,7 @@ export async function getSchema(base: string, signal?: AbortSignal): Promise<Sch
   const res = await send(`${base}/schema`, { signal, timeoutMs: REQUEST_TIMEOUT_MS })
   const v = res.ok ? await body(res) : undefined
   if (typeof v !== 'object' || v === null || typeof (v as Schema).properties !== 'object') {
-    throw new ApiError(res.ok ? t('settings.api.unreadable') : t('settings.api.failed', { status: res.status }))
+    throw res.ok ? new ApiError(t('settings.api.unreadable')) : failed(`${base}/schema`, res)
   }
   return v as Schema
 }
@@ -204,8 +210,9 @@ export async function validate(base: string, toml: string, signal?: AbortSignal)
     }
     return { errors: [], more: 0, warnings }
   }
-  if (res.status === 422) return { ...refusal(await body(res)), warnings: [] }
-  throw new ApiError(t('settings.api.failed', { status: res.status }))
+  const v = await body(res)
+  if (res.status === 422) return { ...refusal(v), warnings: [] }
+  throw failed(`${base}/validate`, res, v)
 }
 
 /** What applying the draft would do, or its mistakes. */
@@ -213,7 +220,7 @@ export async function preview(base: string, toml: string, signal?: AbortSignal):
   const res = await send(`${base}/preview`, { method: 'POST', body: toml, headers: TOML, signal, timeoutMs: REQUEST_TIMEOUT_MS })
   const v = await body(res)
   if (res.status === 422) return refusal(v)
-  if (!res.ok) throw new ApiError(t('settings.api.failed', { status: res.status }))
+  if (!res.ok) throw failed(`${base}/preview`, res, v)
   try {
     const p = previewDecoder(v, 'preview')
     return { ...p, busy: p.busy ?? [] }
@@ -261,5 +268,5 @@ export async function apply(base: string, toml: string, when: 'now' | 'idle', si
     return { applied: false, busy: v.busy.filter((m): m is string => typeof m === 'string').map((m) => cleanText(m, 16)) }
   }
   if (res.status === 403) throw new ApiError(t('settings.api.forbidden'))
-  throw new ApiError(t('settings.api.failed', { status: res.status }))
+  throw failed(base, res, v)
 }

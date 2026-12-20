@@ -489,7 +489,7 @@ async fn a_layout_that_cannot_be_saved_is_a_server_error() {
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{path}");
         assert_eq!(
             body["error"],
-            "Could not save the layout; see the server log."
+            "Could not save the layout. Open System → Logs to see why, then try again."
         );
     }
     let logs = crate::app::security_tests::take_logs();

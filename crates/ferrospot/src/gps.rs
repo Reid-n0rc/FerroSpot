@@ -10,7 +10,11 @@
 //!   once every [`PUBLISH_INTERVAL`] (satellites move slowly), except when
 //!   the connection changes.
 //! - The **clock** is only compared: the median difference between the host
-//!   clock and gpsd's fix times, warned about above [`CLOCK_WARN_MS`].
+//!   clock and GPS time from gpsd's `TOFF` reports (the host's time when a
+//!   cycle's first data came in), or from the fix times as the `TPV`s arrive
+//!   when gpsd sends no `TOFF`; warned about above [`CLOCK_WARN_MS`]. A
+//!   `TPV` comes only once the receiver has sent the whole cycle, about
+//!   1.1 s late on a QLG2 at 9600 baud (#7), so it is only the fallback.
 //!   FerroSpot runs without root and never sets the clock (docs/host-prep.md
 //!   has the chrony setup that does).
 //! - **Privacy:** an exact position is personal data. Signed-in users get
@@ -45,7 +49,7 @@ use proto::{Message, Satellite, Sky, Tpv};
 pub const PUBLISH_INTERVAL: Duration = Duration::from_secs(5);
 /// Clock offsets above this (either way) are a warning.
 pub const CLOCK_WARN_MS: i64 = 1000;
-/// Fix times the clock offset is the median of.
+/// Offsets (`TOFF` or fix times) the clock offset is the median of.
 const CLOCK_SAMPLES: usize = 9;
 /// A fix older than this is no fix: gpsd sends one every second.
 const FIX_MAX_AGE: Duration = Duration::from_secs(10);
@@ -170,6 +174,9 @@ struct Inner {
     pdop: Option<f64>,
     /// Host clock minus fix time, newest last.
     offsets: VecDeque<i64>,
+    /// Host clock minus GPS time from `TOFF`, newest last; used instead of
+    /// `offsets` once there is one.
+    toff_offsets: VecDeque<i64>,
     last_sent: Option<Instant>,
     last_mode: u8,
     /// The last data published, so an unchanged view isn't sent again.
@@ -189,6 +196,7 @@ impl Default for Inner {
             hdop: None,
             pdop: None,
             offsets: VecDeque::new(),
+            toff_offsets: VecDeque::new(),
             last_sent: None,
             last_mode: 0,
             published: None,
@@ -222,6 +230,14 @@ const fn mode_name(mode: u8) -> &'static str {
         2 => "2d",
         3 => "3d",
         _ => "none",
+    }
+}
+
+/// Keeps the newest [`CLOCK_SAMPLES`] offsets.
+fn push_offset(offsets: &mut VecDeque<i64>, ms: i64) {
+    offsets.push_back(ms);
+    while offsets.len() > CLOCK_SAMPLES {
+        offsets.pop_front();
     }
 }
 
@@ -292,6 +308,7 @@ impl Tracker {
             inner.pdop = None;
             inner.fix = None;
             inner.offsets.clear();
+            inner.toff_offsets.clear();
         }
         match (was, conn) {
             (_, Conn::Connected) if was != Conn::Silent => {
@@ -324,7 +341,14 @@ impl Tracker {
             }
             Message::Tpv(tpv) if ours(&tpv.device) => self.tpv(&mut inner, tpv),
             Message::Sky(sky) if ours(&sky.device) => Self::sky(&mut inner, sky),
-            Message::Tpv(_) | Message::Sky(_) | Message::Error(_) | Message::Other => return,
+            Message::Toff(toff) if ours(&toff.device) => {
+                push_offset(&mut inner.toff_offsets, toff.offset_ms);
+            }
+            Message::Tpv(_)
+            | Message::Sky(_)
+            | Message::Toff(_)
+            | Message::Error(_)
+            | Message::Other => return,
         }
         self.publish(&mut inner, false);
     }
@@ -334,10 +358,7 @@ impl Tracker {
         if let Some(t) = tpv.time_ms {
             // Unix ms of now fits an i64 for 292 million years.
             let now = i64::try_from(unix_ms()).unwrap_or(i64::MAX);
-            inner.offsets.push_back(now.saturating_sub(t));
-            while inner.offsets.len() > CLOCK_SAMPLES {
-                inner.offsets.pop_front();
-            }
+            push_offset(&mut inner.offsets, now.saturating_sub(t));
         }
         if tpv.mode != inner.last_mode {
             tracing::info!(fix = mode_name(tpv.mode), "GPS fix changed");
@@ -462,7 +483,12 @@ impl Tracker {
             "pdop": inner.pdop.map(|v| round(v, 1)),
             "good": good.is_some(),
         });
-        view["clock"] = match median(&inner.offsets).filter(|_| fix.is_some()) {
+        let offsets = if inner.toff_offsets.is_empty() {
+            &inner.offsets
+        } else {
+            &inner.toff_offsets
+        };
+        view["clock"] = match median(offsets).filter(|_| fix.is_some()) {
             // Rounded to 10 ms: finer would change every second and is
             // below what the check can tell anyway.
             Some(ms) => json!({ "offset_ms": (ms / 10) * 10, "warn": ms.abs() > CLOCK_WARN_MS }),

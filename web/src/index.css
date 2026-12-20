@@ -285,6 +285,10 @@
 /* Swipe between pages; inset from the screen edges so the browser's
  * back-swipe keeps working. */
 .pager-track {
+  /* The containing block of anything positioned on a page (visually
+   * hidden text), so pages off to the side never widen the document,
+   * which scrolls on phones and tablets (decision 76). */
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;

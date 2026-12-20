@@ -79,7 +79,7 @@ describe('config errors', () => {
     ).toEqual({ tone: 'ok', text: 'Valid' })
   })
 
-  it('shows on the Configuration row, falling back to the old error text', () => {
+  it('shows on the Configuration row, falling back to where to look', () => {
     expect(
       configStatus({
         state: 'ok',
@@ -97,6 +97,6 @@ describe('config errors', () => {
         state: 'ok',
         data: { present: true, valid: false, error: 'old text', errors: [] },
       }).detail,
-    ).toBe('old text')
+    ).toBe("The config file has a mistake the hotspot couldn't point to. Open Settings to check it; System → Logs has what the hotspot found.")
   })
 })
