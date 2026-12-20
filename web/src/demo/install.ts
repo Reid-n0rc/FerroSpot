@@ -7,6 +7,7 @@ import { sameCall } from '../events.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
 import { demoConfigResponse } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
+import { demoReflectors } from './reflectors.ts'
 import { snapshotAt } from './scenario.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
@@ -148,6 +149,8 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return json(demoAuth === 'signed-in' ? demoAbout : { build: demoAbout.build })
       case '/api/v1/auth/settings':
         return json({ anonymous_view: demoAnonymous })
+      case '/api/v1/hostfiles/ysf-reflectors':
+        return json(demoReflectors(now))
     }
   }
   if (m === 'PUT' && path === '/api/v1/auth/settings') {
