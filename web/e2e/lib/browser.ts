@@ -126,11 +126,23 @@ export async function waitForActivity(page: Page, n = 3, timeout = 60_000) {
     .toBeGreaterThanOrEqual(n)
 }
 
+/** A line on the Logs page (#28). */
+export const LOG_ROWS = '[data-testid="logs-list"] li'
+
+/** Wait until the Logs page shows at least `n` lines. */
+export async function waitForLogs(page: Page, n = 1, timeout = 60_000) {
+  await expect
+    .poll(() => page.locator(LOG_ROWS).count(), { timeout })
+    .toBeGreaterThanOrEqual(n)
+}
+
 /** Wait for the live data a route shows (calls on the dashboard and the
- * Activity page), so checks see the page as people do, not its skeleton. */
+ * Activity page, lines on the Logs page), so checks see the page as people
+ * do, not its skeleton. */
 export async function waitForRouteData(page: Page, route: Route) {
   if (route.path === '/') await waitForCalls(page, 3)
   else if (route.path === '/activity') await waitForActivity(page, 3)
+  else if (route.path === '/system/logs') await waitForLogs(page, 1)
 }
 
 /** Record a number on the test so it shows in the HTML and JSON reports. */
