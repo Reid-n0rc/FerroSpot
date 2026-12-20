@@ -1,4 +1,4 @@
-//! The `log` topic (#28, decision 62): the services' log lines, for a
+//! The `log` topic (#28, decision 63): the services' log lines, for a
 //! signed-in client that asks for them (`?topics=log`).
 //!
 //! Sources, each with its own bounded history in memory (nothing goes to

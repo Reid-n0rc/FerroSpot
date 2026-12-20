@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BUILT_SETTINGS,
   documentTitle,
   isPlainLeftClick,
   matchRoute,
@@ -59,8 +60,7 @@ describe('routes (docs/ux.md page map)', () => {
     expect(ROUTES.filter((r) => r.kiosk).map((r) => r.id)).toEqual(['simple'])
     expect(ROUTES.filter((r) => r.prototype).map((r) => r.id)).toEqual([
       'system',
-      'settings',
-      ...SETTINGS_PAGES.filter((p) => p.page !== 'security').map((p) => `settings-${p.page}`),
+      ...SETTINGS_PAGES.filter((p) => !BUILT_SETTINGS.has(p.page)).map((p) => `settings-${p.page}`),
       'setup',
     ])
     // Behind sign-in even while the anonymous view is on (decision 53).
