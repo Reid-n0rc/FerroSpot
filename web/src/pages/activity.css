@@ -98,7 +98,7 @@
   min-width: 3.5rem;
 }
 
-/* Phones (decision 70): the filters other than the callsign search fold
+/* Phones (decision 71): the filters other than the callsign search fold
  * behind *Filters*; from 600 px they sit in the row as before. */
 .activity-more {
   display: contents;

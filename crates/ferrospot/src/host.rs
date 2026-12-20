@@ -21,6 +21,8 @@
 //! [`ViaTls`] by the HTTPS listener): a certificate's public name, e.g. an
 //! ACME domain, must never open the plain HTTP listener's API.
 //! Requests without a `Host` header pass: browsers always send one.
+//! Behind a trusted reverse proxy ([`crate::proxy`], #205) the forwarded host
+//! is checked as well as `Host`, and `[web] public_url`'s host always passes.
 
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, RwLock};
@@ -50,8 +52,8 @@ pub type Entry = (String, Option<u16>);
 /// else. It is the one marker for "this request came in over TLS to this
 /// server" (decision 24): the `Host` check reads it here, and the session
 /// cookie gets `Secure` from it (`auth::http::Client`). A TLS-terminating
-/// proxy's `X-Forwarded-Proto` doesn't set it; whether a trusted proxy
-/// should is left to #205.
+/// proxy's `X-Forwarded-Proto` never sets it, not even from a trusted proxy
+/// (decision 68): that is [`crate::proxy::Resolved::https`].
 #[derive(Debug, Clone, Copy)]
 pub struct ViaTls;
 
@@ -128,13 +130,21 @@ impl Allowlist {
     /// in over TLS (`tls`) or plain HTTP.
     #[must_use]
     pub fn allows(&self, host_header: &str, tls: bool) -> bool {
+        self.allows_at(host_header, if tls { 443 } else { 80 }, tls)
+    }
+
+    /// [`Allowlist::allows`] with the port an omitted one stands for
+    /// (`default_port`) given apart from `tls`: behind a TLS-terminating
+    /// proxy the browser's scheme and FerroSpot's own TLS differ, and the
+    /// certificate's names still count only over FerroSpot's own TLS.
+    #[must_use]
+    pub fn allows_at(&self, host_header: &str, default_port: u16, tls: bool) -> bool {
         if self.any {
             return true;
         }
         let Some((host, port)) = split_host(host_header) else {
             return false;
         };
-        let default_port = if tls { 443 } else { 80 };
         let matches =
             |(h, p): &Entry| host_matches(h, &host) && port_matches(*p, port, default_port);
         self.entries.iter().any(matches)
@@ -204,8 +214,14 @@ pub(crate) fn split_host(value: &str) -> Option<(String, Option<u16>)> {
 /// Middleware: reject requests with a duplicate, malformed, mismatched or
 /// non-allowlisted `Host` / `:authority`, and pass the accepted one on as
 /// [`Authority`].
+///
+/// Behind a trusted reverse proxy ([`crate::proxy`]) the forwarded host is
+/// checked too and passed on, and an omitted port is the browser's scheme's
+/// default. The public URL's host (`[web] public_url`)
+/// is accepted on any port.
 pub async fn check(State(allow): State<Arc<Allowlist>>, mut req: Request, next: Next) -> Response {
     let tls = req.extensions().get::<ViaTls>().is_some();
+    let resolved = crate::proxy::Resolved::of(req.extensions());
     let mut host_headers = req.headers().get_all(header::HOST).iter();
     let host_header = host_headers.next();
     if host_headers.next().is_some() {
@@ -258,9 +274,20 @@ pub async fn check(State(allow): State<Arc<Allowlist>>, mut req: Request, next: 
             .into_response();
     }
 
-    let authority = host_str.or(uri_authority);
-    if let Some(effective) = authority
-        && !allow.allows(effective, tls)
+    let direct = host_str.or(uri_authority);
+    let authority = resolved.forwarded_host.as_deref().or(direct);
+    let default_port = if resolved.https() { 443 } else { 80 };
+    let allowed = |h: &str| {
+        allow.allows_at(h, default_port, tls)
+            || split_host(h).is_some_and(|(h, _)| resolved.is_public_host(&h))
+    };
+    // Behind a trusted proxy both the forwarded host and the proxy's own
+    // `Host` must pass: a proxy that appends a client's `X-Forwarded-Host`
+    // still has to send an allowed `Host`.
+    if let Some(effective) = [resolved.forwarded_host.as_deref(), direct]
+        .into_iter()
+        .flatten()
+        .find(|h| !allowed(h))
     {
         tracing::warn!(
             host = effective,

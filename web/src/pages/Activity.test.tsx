@@ -144,7 +144,7 @@ describe('Activity page: filters', () => {
     expect(within(form).queryByRole('button', { name: 'Clear filters' })).toBeNull()
   })
 
-  it('folds the filters but the search behind a Filters button that counts them (decision 70)', () => {
+  it('folds the filters but the search behind a Filters button that counts them (decision 71)', () => {
     renderWith()
     const toggle = screen.getByRole('button', { name: 'Filters' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')

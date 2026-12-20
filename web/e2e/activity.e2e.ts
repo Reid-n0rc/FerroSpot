@@ -1,4 +1,4 @@
-// Activity page on a phone (decision 70): the filters other than the
+// Activity page on a phone (decision 71): the filters other than the
 // callsign search fold behind *Filters*, so the first calls are on screen
 // without scrolling, and a link that brings filters opens them.
 import AxeBuilder from '@axe-core/playwright'

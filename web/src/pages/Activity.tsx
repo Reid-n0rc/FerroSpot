@@ -192,7 +192,7 @@ function FilterBar({
   const id = useId()
   const { modes, targets } = useMemo(() => filterOptions(calls, filters), [calls, filters])
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch })
-  // Phones (decision 70): everything but the callsign search folds behind
+  // Phones (decision 71): everything but the callsign search folds behind
   // *Filters*, so the first calls show without scrolling. A link that brings
   // filters with it opens them, so the user sees why the list is narrowed.
   const on = moreFiltersOn(filters)

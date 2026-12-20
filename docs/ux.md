@@ -521,7 +521,7 @@ and the shell keeps working.
   callsign search shows, with a *Filters* button under it (sliders icon,
   *Filters (2)* while two of the others are on, `aria-expanded`) that opens
   the rest in place, so the first calls show on a 360 px phone without
-  scrolling (decision 70). A link that brings filters other than the
+  scrolling (decision 71). A link that brings filters other than the
   callsign (`?source=rf`, `?view=stations`) opens them, so the reason the
   list is narrowed is in sight. The source chips are at least 3.5 rem wide,
   so *All* and *RF* are pills like *Network*, not circles.
