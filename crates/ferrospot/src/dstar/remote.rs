@@ -242,7 +242,11 @@ pub(crate) mod tests {
 
     impl Fake {
         /// `refuse`: the request tags it answers with a `NAK`.
-        pub(crate) fn start(password: &'static str, links: Vec<u8>, refuse: &'static [&'static [u8]]) -> Self {
+        pub(crate) fn start(
+            password: &'static str,
+            links: Vec<u8>,
+            refuse: &'static [&'static [u8]],
+        ) -> Self {
             let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
             let addr = sock.local_addr().unwrap();
             let seen = Arc::new(Mutex::new(Vec::new()));

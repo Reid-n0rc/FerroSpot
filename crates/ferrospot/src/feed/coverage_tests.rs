@@ -151,7 +151,7 @@ fn dstar_calls_show_mycall_with_suffix_and_urcall_or_reflector() {
     // Other D-Star messages change no call.
     assert!(!s.dstar(&serde_json::json!({ "action": "rssi" }), NOW, None));
     assert!(!s.dstar(&serde_json::json!({}), NOW, None));
-    let rssi = r#"{"D-Star":{"timestamp":"e","action":"rssi"}}"#;
+    let rssi = r#"{"D-Star":{"timestamp":"d","action":"rssi"}}"#;
     assert!(!applied(&mut s, "mmdvm-host", rssi));
     assert_eq!(s.last_heard.len(), 3);
 }

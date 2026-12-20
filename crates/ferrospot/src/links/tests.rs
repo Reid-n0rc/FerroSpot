@@ -725,10 +725,25 @@ async fn dstar_links_and_unlinks_through_the_gateway_remote_control() {
     *dstar::TEST_ADDR.lock().unwrap() = None;
     // Without a test gateway, the real loopback port.
     assert_eq!(dstar::addr(), crate::dstar::remote_addr());
+}
+
+#[tokio::test]
+async fn dstar_dplus_targets_and_a_call_that_panics() {
+    // With DPlus on, REF reflectors are targets too.
+    let dplus = Bed::new(
+        "links-dstar-dplus",
+        &format!("{EXAMPLE}\n[dstar]\nenabled = true\ndplus = true\n"),
+    )
+    .await;
+    let list = dplus.list().await;
+    assert_eq!(
+        provider(&list, "dstar")["capabilities"]["targets"]["prefixes"],
+        json!(["XRF", "DCS", "XLX", "REF"])
+    );
 
     // A call that panics is a plain failure, not a dropped request.
     let response = run_call(
-        &bed.state,
+        &dplus.state,
         &dstar::Dstar,
         &LinkRequest {
             action: Action::Unlink,
@@ -741,16 +756,4 @@ async fn dstar_links_and_unlinks_through_the_gateway_remote_control() {
     )
     .await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-
-    // With DPlus on, REF reflectors are targets too.
-    let dplus = Bed::new(
-        "links-dstar-dplus",
-        &format!("{EXAMPLE}\n[dstar]\nenabled = true\ndplus = true\n"),
-    )
-    .await;
-    let list = dplus.list().await;
-    assert_eq!(
-        provider(&list, "dstar")["capabilities"]["targets"]["prefixes"],
-        json!(["XRF", "DCS", "XLX", "REF"])
-    );
 }
