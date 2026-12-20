@@ -12,8 +12,13 @@
 //   browser's layout stays, and an unsent change is sent at the next load.
 // - Migration: the first time an account signs in with nothing on the
 //   hotspot, this browser's layout becomes the account's, so nothing is lost.
-// - Viewers, and accounts with no layout anywhere yet, start from
-//   `GET /api/v1/layout/default` when it is set.
+// - Viewers, and accounts with nothing on the hotspot and nothing to
+//   migrate, follow the station default (`GET /api/v1/layout/default`, the
+//   built-in layout while none is set) on every load until they edit: a
+//   layout taken from the default is marked seeded (owner `DEFAULT_OWNER`)
+//   and replaced by the current default at each load; an edit clears the
+//   mark. A seeded layout is never migrated, and an account doesn't write
+//   its file until the user edits.
 // - Card ids this build doesn't know (a card only some stations have, or one
 //   a later version adds) are kept, in their places, when the layout goes
 //   back to the hotspot; the dashboard leaves them out only when it draws.
@@ -27,7 +32,8 @@ import { CARD_IDS, layoutKey } from './layout.ts'
 export const ME_LAYOUT_URL = '/api/v1/me/layout'
 export const DEFAULT_LAYOUT_URL = '/api/v1/layout/default'
 /** Whose layout this browser holds: an account's user name, or
- * `DEFAULT_OWNER` when it came from the station default. */
+ * `DEFAULT_OWNER` while it is the station default, seeded and not edited
+ * since (it then follows the default). None: this browser's own. */
 export const OWNER_KEY = 'ferrospot.dashboard.layout.owner'
 export const DEFAULT_OWNER = '@default'
 /** Set while a change hasn't reached the hotspot yet. */
@@ -309,25 +315,33 @@ export async function flushLayout(storage = pageStorage(), keepalive = false): P
 
 /** The dashboard's layout or folds changed on this page. */
 export function layoutChanged(storage = pageStorage()): void {
-  if (sync.user === null || sync.applying) return
+  if (sync.applying) return
   sync.dirty = true
+  // An edit of its own: the layout stops following the station default. A
+  // viewer's is this browser's; an account's goes to the hotspot.
+  if (read(storage, OWNER_KEY) === DEFAULT_OWNER) write(storage, OWNER_KEY, sync.user)
+  if (sync.user === null) return
   write(storage, UNSENT_KEY, '1')
   clearTimeout(sync.timer)
   sync.timer = setTimeout(() => void flushLayout(storage), SAVE_DELAY_MS)
 }
 
-/** Start from the station default; whether there was one. */
-async function seedDefault(storage: Storage_): Promise<boolean> {
+/** Show the station default (the built-in layout while none is set),
+ * marked seeded so that the next load takes the default again. Offline,
+ * this browser's layout stays. */
+async function followDefault(storage: Storage_, started: string): Promise<void> {
   let doc: LayoutDoc | null
   try {
     doc = await getJson(DEFAULT_LAYOUT_URL, decodeDoc)
   } catch {
-    return false
+    return
   }
-  if (!doc || sync.dirty) return false
-  sync.last = doc
-  apply(storage, doc)
-  return true
+  // An edit made meanwhile wins; so does another sign-in.
+  if (sync.dirty || sync.started !== started) return
+  const next = doc ?? EMPTY
+  sync.last = next
+  if (!same(next, localDoc(storage))) apply(storage, next)
+  write(storage, OWNER_KEY, isEmpty(next) ? null : DEFAULT_OWNER)
 }
 
 async function loadForUser(storage: Storage_, user: string, started: string): Promise<void> {
@@ -356,16 +370,17 @@ async function loadForUser(storage: Storage_, user: string, started: string): Pr
   }
   // Nothing on the hotspot yet. Another account's layout isn't this one's.
   if (!mine && !sync.dirty) {
-    apply(storage, EMPTY)
+    if (owner !== DEFAULT_OWNER) apply(storage, EMPTY)
     write(storage, UNSENT_KEY, null)
   }
-  if (!isEmpty(localDoc(storage))) {
-    // Migration (#296): this browser's layout becomes the account's.
+  if (sync.dirty || (mine && !isEmpty(localDoc(storage)))) {
+    // Migration (#296): this browser's own layout (never one merely seeded
+    // from the default) becomes the account's.
     await send(storage, user)
     return
   }
-  await seedDefault(storage)
-  write(storage, OWNER_KEY, user)
+  // Nothing to migrate: follow the default, writing nothing until an edit.
+  await followDefault(storage, started)
 }
 
 /** Start keeping the layout in step for `who` (`user:<name>` or `viewer`);
@@ -375,14 +390,16 @@ export async function startLayoutSync(who: string, storage = pageStorage()): Pro
   sync.stop()
   clearTimeout(sync.timer)
   sync = { ...fresh(), started: who, last: localDoc(storage) }
+  // Folding a card is a change too.
+  const unsubscribe = cardPref.subscribe(() => layoutChanged(storage))
   if (who === 'viewer') {
-    if (isEmpty(sync.last) && (await seedDefault(storage))) write(storage, OWNER_KEY, DEFAULT_OWNER)
+    sync.stop = unsubscribe
+    // A viewer's own layout stays; none, or the default's, follows the default.
+    if (isEmpty(sync.last) || read(storage, OWNER_KEY) === DEFAULT_OWNER) await followDefault(storage, who)
     return
   }
   const user = who.slice('user:'.length)
   sync.user = user
-  // Folding a card is a change too.
-  const unsubscribe = cardPref.subscribe(() => layoutChanged(storage))
   // Leaving the page: send what waits, without holding the page up.
   const onHide = () => {
     if (sync.timer !== undefined) void flushLayout(storage, true)

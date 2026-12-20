@@ -58,7 +58,7 @@ yet; see [requirements](requirements.md) for status and the
 | GET | `/api/v1/services` | Run state of each managed service from the supervisor: `{"services": [{name, state, for_secs}]}`, one entry per managed service (`mosquitto`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `mmdvm-display`); `state` is `running`, `starting`, `waiting_for_config`, `off`, `waiting_for_network` (up, but waiting for DNS before it starts the program: the service directory has a `dns-wait` file, #143), `restarting`, `stopping`, `stopped` or `unknown`; `for_secs`, seconds since the last up/down change, only when known |
 | GET | `/api/v1/about` | The About page (#259, decision 49): `build` (version, commit, ref, build time, image tag, architecture and the pinned upstream commits, from the image's `FSP_BUILD_*` variables; anything missing is left out) and, signed in only (decision 53), `updates` (`check_daily`, `url`, and the `last` check if one ran since the start) |
 | GET, PUT | `/api/v1/auth/settings` | Settings → Security (decision 53): `{"anonymous_view": bool}` as the config file says; `PUT` sets `[auth] anonymous_view` in the file in place and applies it (`409` without a config file or with one that isn't TOML). Signed in; `PUT` needs the CSRF token |
-| GET, PUT | `/api/v1/me/layout` | The signed-in account's dashboard layout (#296, `layout.rs`): `{"version": 1, "desktop": {"order", "hidden"} \| null, "tablet": {"pages", "hidden"} \| null, "phone": {"pages", "hidden"} \| null, "folded": {"collapsed"?, "open_on_problems"?} \| null}`, each list of card ids; `null` (or left out) is the built-in default. `GET` answers `null` while the account has none. `PUT` (JSON, max 8 KiB, CSRF token) answers `204`; `422` with a reason for another `version`, an unknown field, an id that isn't 1 to 32 of `a-z`, `0-9` and `-`, an id listed twice (in a list, or across a device class's pages), more than 64 ids or 32 pages; `413` too big, `415` not JSON. Ids the server doesn't know are kept. Signed in only: never a viewer (`401`) |
+| GET, PUT | `/api/v1/me/layout` | The signed-in account's dashboard layout (#296, `layout.rs`): `{"version": 1, "desktop": {"order", "hidden"} \| null, "tablet": {"pages", "hidden"} \| null, "phone": {"pages", "hidden"} \| null, "folded": {"collapsed"?, "open_on_problems"?} \| null}`, each list of card ids (`open_on_problems` too: the cards that open when they have a problem, not a flag); `null` (or left out) is the built-in default. `GET` answers `null` while the account has none. `PUT` (JSON, max 8 KiB, CSRF token) answers `204`; `422` with a reason for another `version`, an unknown field, an id that isn't 1 to 32 of `a-z`, `0-9` and `-`, an id listed twice (in a list, or across a device class's pages), more than 64 ids or 32 pages; `413` too big, `415` not JSON. Ids the server doesn't know are kept. Signed in only: never a viewer (`401`) |
 | GET, PUT | `/api/v1/layout/default` | The station default layout, same body; `GET` answers `null` when none is set. `GET` is open to anonymous viewers (decision 53); `PUT` needs an admin's session and the CSRF token |
 | POST | `/api/v1/about/check-update` | Run the update check now (`about.rs`): ask `[updates] url` on the GitHub API for the latest release and, for a branch build, the branch's newest commit; answers `{checked_at, automatic, status, release?, branch?, error?}` with `status` `up_to_date`, `update_available` or `error`. A second press within 60 s gets the same answer. Needs the CSRF token like every change |
 | GET | `/third-party/rust.json` | Not under `/api`, so no login: the Rust crates' licence notices that cargo-about made in the image build (`/usr/share/ferrospot/third-party/rust.json`); 404 without them. `/third-party/npm.json` comes with the web UI |
@@ -386,7 +386,13 @@ Dashboard layouts (#296, `layout.rs`): `/api/v1/me/layout` for the signed-in
 account and `/api/v1/layout/default` for the station default, stored as one
 small JSON file each under `FSP_LAYOUTS_DIR` (default `/data/layouts`). The
 web app keeps drawing from `localStorage` and keeps it in step with the
-hotspot (`web/src/dashboard/layoutSync.ts`; [UX](ux.md#dashboard)).
+hotspot (`web/src/dashboard/layoutSync.ts`; [UX](ux.md#dashboard)). A
+viewer with no edits of their own, and an account with nothing on the
+hotspot and nothing to migrate, follow the station default on every load: a
+layout taken from it is marked seeded (owner `@default` in `localStorage`)
+and replaced by the current default at each load, until an edit clears the
+mark. A seeded layout is never migrated, and an account writes no file until
+the user edits (decision 69).
 
 Planned: host-file and backup endpoints.
 

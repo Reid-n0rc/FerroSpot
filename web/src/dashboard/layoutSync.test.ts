@@ -301,13 +301,69 @@ describe('signed in', () => {
     expect(calls.map((c) => c.url)).toEqual([ME_LAYOUT_URL, DEFAULT_LAYOUT_URL])
     expect(JSON.parse(store.getItem(DESKTOP)!)).toEqual({ order: ['activity'], hidden: [] })
     expect(puts()).toHaveLength(0)
-    expect(store.getItem(OWNER_KEY)).toBe('admin')
+    expect(store.getItem(OWNER_KEY)).toBe(DEFAULT_OWNER)
     // No default either: the built-in one, nothing written.
     store.clear()
     server.def = null
     resetLayoutSync()
     await startLayoutSync('user:admin')
     expect(localDoc(store)).toEqual(EMPTY)
+  })
+
+  it('follows the default without writing its own file until the user edits', async () => {
+    vi.useFakeTimers()
+    server.def = { version: 1, desktop: { order: ['activity'], hidden: [] } }
+    await startLayoutSync('user:admin')
+    // The admin changes the default: the next load shows the new one.
+    server.def = SERVER
+    resetLayoutSync()
+    await startLayoutSync('user:admin')
+    expect(localDoc(store)).toEqual(SERVER)
+    expect(store.getItem(OWNER_KEY)).toBe(DEFAULT_OWNER)
+    // Nothing to send while it only shows the default.
+    await flushLayout()
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    expect(puts()).toHaveLength(0)
+    expect(server.me).toBeNull()
+    // An edit makes it the account's, the default's unknown cards kept.
+    store.setItem(DESKTOP, JSON.stringify({ order: ['radio', 'now'], hidden: [] }))
+    layoutChanged()
+    expect(store.getItem(OWNER_KEY)).toBe('admin')
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    expect(puts()).toHaveLength(1)
+    expect((server.me as LayoutDoc).desktop?.order).toEqual(['satellites', 'radio', 'now'])
+    // From now on it is the account's, whatever the default does.
+    server.def = { version: 1, desktop: { order: ['health'], hidden: [] } }
+    resetLayoutSync()
+    await startLayoutSync('user:admin')
+    expect(localDoc(store)).toEqual(server.me)
+  })
+
+  it('never migrates a layout merely seeded from the default', async () => {
+    store.setItem(OWNER_KEY, DEFAULT_OWNER)
+    store.setItem(DESKTOP, JSON.stringify({ order: ['activity'], hidden: [] }))
+    server.def = { version: 1, phone: { pages: [['now']], hidden: [] } }
+    await startLayoutSync('user:admin')
+    expect(puts()).toHaveLength(0)
+    expect(server.me).toBeNull()
+    // The current default replaces it, still marked.
+    expect(localDoc(store)).toEqual({ ...EMPTY, phone: { pages: [['now']], hidden: [] } })
+    expect(store.getItem(OWNER_KEY)).toBe(DEFAULT_OWNER)
+  })
+
+  it('migrates an edited layout that could not be sent before', async () => {
+    store.setItem(OWNER_KEY, DEFAULT_OWNER)
+    store.setItem(DESKTOP, JSON.stringify({ order: ['activity'], hidden: [] }))
+    server.down = true
+    await startLayoutSync('user:admin')
+    layoutChanged()
+    await flushLayout()
+    expect(store.getItem(OWNER_KEY)).toBe('admin')
+    server.down = false
+    resetLayoutSync()
+    await startLayoutSync('user:admin')
+    expect(puts().at(-1)?.body).toMatchObject({ desktop: { order: ['activity'] } })
+    expect(server.me).not.toBeNull()
   })
 
   it('does not hand another account’s layout to this one', async () => {
@@ -318,7 +374,7 @@ describe('signed in', () => {
     expect(puts()).toHaveLength(0)
     expect(localDoc(store)).toEqual(EMPTY)
     expect(store.getItem(UNSENT_KEY)).toBeNull()
-    expect(store.getItem(OWNER_KEY)).toBe('admin')
+    expect(store.getItem(OWNER_KEY)).toBeNull()
     // A layout seeded from the default isn't anyone's either.
     store.setItem(OWNER_KEY, DEFAULT_OWNER)
     store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
@@ -418,6 +474,73 @@ describe('viewers', () => {
     layoutChanged()
     await flushLayout()
     expect(puts()).toHaveLength(0)
+  })
+
+  it('follow the station default on every load until they edit', async () => {
+    server.def = SERVER
+    await startLayoutSync('viewer')
+    // The default changes after seeding: the next load picks it up.
+    const kiosk: LayoutDoc = { ...EMPTY, desktop: { order: ['activity', 'now'], hidden: ['health'] } }
+    server.def = kiosk
+    resetLayoutSync()
+    await startLayoutSync('viewer')
+    expect(localDoc(store)).toEqual(kiosk)
+    expect(layoutRevision.get()).toBe(1)
+    expect(store.getItem(OWNER_KEY)).toBe(DEFAULT_OWNER)
+    // The same default again moves nothing.
+    resetLayoutSync()
+    await startLayoutSync('viewer')
+    expect(layoutRevision.get()).toBe(0)
+    // Cleared: back to the built-in layout, nothing to follow any more.
+    server.def = null
+    resetLayoutSync()
+    await startLayoutSync('viewer')
+    expect(localDoc(store)).toEqual(EMPTY)
+    expect(store.getItem(OWNER_KEY)).toBeNull()
+  })
+
+  it('stop following the default once they edit', async () => {
+    server.def = SERVER
+    await startLayoutSync('viewer')
+    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    layoutChanged()
+    expect(store.getItem(OWNER_KEY)).toBeNull()
+    // A later default no longer applies.
+    server.def = { ...EMPTY, desktop: { order: ['activity'], hidden: [] } }
+    resetLayoutSync()
+    await startLayoutSync('viewer')
+    expect(calls.filter((c) => c.url === DEFAULT_LAYOUT_URL)).toHaveLength(1)
+    expect(JSON.parse(store.getItem(DESKTOP)!)).toEqual({ order: ['health'], hidden: [] })
+    // Folding a card is an edit too.
+    store.clear()
+    server.def = SERVER
+    resetLayoutSync()
+    await startLayoutSync('viewer')
+    expect(store.getItem(OWNER_KEY)).toBe(DEFAULT_OWNER)
+    cardPref.set({ ...cardPref.get(), collapsed: [] })
+    expect(store.getItem(OWNER_KEY)).toBeNull()
+    // Signing in later: their own layout becomes the account's.
+    await startLayoutSync('user:admin')
+    expect(puts()).toHaveLength(1)
+  })
+
+  it('keep an edit made before the default arrived, and drop a default meant for an earlier start', async () => {
+    server.def = SERVER
+    const started = startLayoutSync('viewer')
+    store.setItem(DESKTOP, JSON.stringify({ order: ['health'], hidden: [] }))
+    layoutChanged()
+    await started
+    expect(JSON.parse(store.getItem(DESKTOP)!)).toEqual({ order: ['health'], hidden: [] })
+    // Signed in while the viewer's default was on its way: only the
+    // account's layout is applied.
+    store.clear()
+    server.me = { ...EMPTY, desktop: { order: ['radio'], hidden: [] } }
+    resetLayoutSync()
+    const viewer = startLayoutSync('viewer')
+    const user = startLayoutSync('user:admin')
+    await Promise.all([viewer, user])
+    expect(localDoc(store)).toEqual(server.me)
+    expect(layoutRevision.get()).toBe(1)
   })
 
   it('keep a layout they already have, and the built-in one without a default', async () => {

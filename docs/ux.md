@@ -379,10 +379,14 @@ browser the user signs in on. The page still draws from this browser's copy in
 layout differs, the cards move to it once it arrives. Offline, the browser's
 copy stays, and a change made then is sent at the next load. The first time
 an account signs in with nothing saved on the hotspot, the layout this browser
-had becomes the account's, so nothing is lost. **Anonymous viewers** keep
-their layout in their own browser, starting from the station default
-(`/api/v1/layout/default`, set by an admin) when there is one, else the
-built-in one. Cards this version doesn't know (a card only some stations have,
+had becomes the account's, so nothing is lost; with nothing to migrate, the
+account shows the station default and saves nothing until the user edits.
+**Anonymous viewers** keep their layout in their own browser. Until they edit
+it (moving, hiding or folding a card), they follow the station default
+(`/api/v1/layout/default`, set by an admin), else the built-in one, on every
+load: when the admin changes the default for a kiosk or a shared tablet,
+every viewer that hasn't made a layout of their own sees the new one. A
+layout only taken from the default is never carried into an account. Cards this version doesn't know (a card only some stations have,
 or one a later version adds) keep their place in a saved layout; the dashboard
 leaves them out when it draws. On desktop the grid fills as
 many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
