@@ -75,6 +75,36 @@ describe('under a base path', () => {
     expect(fetchMock).toHaveBeenCalledWith('/ferrospot/api/v1/health', expect.anything())
   })
 
+  it('saves the dashboard layout under it', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        urls.push(`${init?.method ?? 'GET'} ${url}`)
+        return init?.method === 'PUT' ? new Response(null, { status: 204 }) : new Response('null')
+      }),
+    )
+    const { session, sync, layout } = await under('/ferrospot/', async () => ({
+      session: await import('./auth/session.ts'),
+      sync: await import('./dashboard/layoutSync.ts'),
+      layout: await import('./dashboard/layout.ts'),
+    }))
+    session.resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
+    try {
+      await sync.startLayoutSync('user:admin')
+      window.localStorage.setItem(layout.layoutKey('desktop'), JSON.stringify({ order: ['health'], hidden: [] }))
+      sync.layoutChanged()
+      await sync.flushLayout()
+      expect(urls).toContain('GET /ferrospot/api/v1/me/layout')
+      expect(urls).toContain('PUT /ferrospot/api/v1/me/layout')
+      expect(urls.every((u) => u.split(' ')[1]!.startsWith('/ferrospot/'))).toBe(true)
+    } finally {
+      sync.resetLayoutSync()
+      session.resetAuth()
+      window.localStorage.clear()
+    }
+  })
+
   it('opens the live stream under it', async () => {
     const urls: string[] = []
     vi.stubGlobal(

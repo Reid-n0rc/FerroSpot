@@ -62,6 +62,8 @@ yet; see [requirements](requirements.md) for status and the
 | GET | `/api/v1/hostfiles/ysf-reflectors` | The list the YSF startup picker shows (#353, `app/reflectors.rs`), parsed on the server: `{"ysf": {"state": "ok"\|"missing"\|"unreadable", "generated_at": <the host-file snapshot's `GENERATED_AT`, RFC 3339 UTC, or null>, "modified": <`YSFHosts.json`'s modification time, Unix seconds, or null>, "entries": [[id, "<country>-<name>", description], ...]}, "fcs": {"state": "ok"\|"missing", "entries": [["FCS00290", name], ...]}}`. Each entry's name is exactly what `ysf.startup` stores (see *YSF startup reflector* below). Arrays, not objects: about 4,000 entries. Built again only when `YSFHosts.json`, `GENERATED_AT` or `FCSRooms.txt` changes (size or modification time); carries an `ETag` and answers `If-None-Match` with `304`, with `Cache-Control: private, no-cache` instead of the API's `no-store` so the browser revalidates. Signed in |
 | GET | `/api/v1/about` | The About page (#259, decision 49): `build` (version, commit, ref, build time, image tag, architecture and the pinned upstream commits, from the image's `FSP_BUILD_*` variables; anything missing is left out) and, signed in only (decision 53), `updates` (`check_daily`, `url`, and the `last` check if one ran since the start) |
 | GET, PUT | `/api/v1/auth/settings` | Settings → Security (decision 53): `{"anonymous_view": bool}` as the config file says; `PUT` sets `[auth] anonymous_view` in the file in place and applies it (`409` without a config file or with one that isn't TOML). Signed in; `PUT` needs the CSRF token |
+| GET, PUT | `/api/v1/me/layout` | The signed-in account's dashboard layout (#296, `layout.rs`): `{"version": 1, "desktop": {"order", "hidden"} \| null, "tablet": {"pages", "hidden"} \| null, "phone": {"pages", "hidden"} \| null, "folded": {"collapsed"?, "open_on_problems"?} \| null}`, each list of card ids (`open_on_problems` too: the cards that open when they have a problem, not a flag); `null` (or left out) is the built-in default. `GET` answers `null` while the account has none. `PUT` (JSON, max 8 KiB, CSRF token) answers `204`; `422` with a reason for another `version`, an unknown field, an id that isn't 1 to 32 of `a-z`, `0-9` and `-`, an id listed twice (in a list, or across a device class's pages), more than 64 ids or 32 pages; `413` too big, `415` not JSON. Ids the server doesn't know are kept. Signed in only: never a viewer (`401`) |
+| GET, PUT | `/api/v1/layout/default` | The station default layout, same body; `GET` answers `null` when none is set. `GET` is open to anonymous viewers (decision 53); `PUT` needs an admin's session and the CSRF token |
 | POST | `/api/v1/about/check-update` | Run the update check now (`about.rs`): ask `[updates] url` on the GitHub API for the latest release and, for a branch build, the branch's newest commit; answers `{checked_at, automatic, status, release?, branch?, error?}` with `status` `up_to_date`, `update_available` or `error`. A second press within 60 s gets the same answer. Needs the CSRF token like every change |
 | GET | `/third-party/rust.json` | Not under `/api`, so no login: the Rust crates' licence notices that cargo-about made in the image build (`/usr/share/ferrospot/third-party/rust.json`); 404 without them. `/third-party/npm.json` comes with the web UI |
 
@@ -466,6 +468,18 @@ live session, except `/api/v1/health`, and `403` on a change without the CSRF
 token. The server answers with the client's socket address attached
 (`ConnectInfo`) for the rate limits.
 
+Dashboard layouts (#296, `layout.rs`): `/api/v1/me/layout` for the signed-in
+account and `/api/v1/layout/default` for the station default, stored as one
+small JSON file each under `FSP_LAYOUTS_DIR` (default `/data/layouts`). The
+web app keeps drawing from `localStorage` and keeps it in step with the
+hotspot (`web/src/dashboard/layoutSync.ts`; [UX](ux.md#dashboard)). A
+viewer with no edits of their own, and an account with nothing on the
+hotspot and nothing to migrate, follow the station default on every load: a
+layout taken from it is marked seeded (owner `@default` in `localStorage`)
+and replaced by the current default at each load, until an edit clears the
+mark. A seeded layout is never migrated, and an account writes no file until
+the user edits (decision 73).
+
 Planned: host-file and backup endpoints.
 
 ## Data flows
@@ -570,7 +584,7 @@ Planned: host-file and backup endpoints.
 |---|---|
 | `/config` | `ferrospot.toml` (source of truth) |
 | `/run/ferrospot` | In memory (a tmpfs on `/run` or `/run/ferrospot` if mounted, otherwise `/dev/shm`): rendered INI files and `mqtt-mode` (`rendered/`) and the broker's runtime files with password hashes (`mosquitto/`). Rebuilt on every start |
-| `/data` | The broker's internal password (`secrets/`), host files (`hostfiles/`: the bundled reflector snapshot, and the DMR ID database `dmrids.idx`, `dmrids.json` and MMDVM-Host's `DMRIds.dat`, about 21 MB, rewritten once a day when RadioID's file changed). Logs go to the container's stdout; last-heard is kept in memory only |
+| `/data` | Dashboard layouts (`layouts/`, `FSP_LAYOUTS_DIR`, #296: `users/<user name in lower case>.json` per account and `default.json`, mode 0600, written atomically; no secrets, read on each request and never cached), the broker's internal password (`secrets/`), host files (`hostfiles/`: the bundled reflector snapshot, and the DMR ID database `dmrids.idx`, `dmrids.json` and MMDVM-Host's `DMRIds.dat`, about 21 MB, rewritten once a day when RadioID's file changed). Logs go to the container's stdout; last-heard is kept in memory only |
 | `/backup` | Backup exports *(planned)* |
 
 Run rootless with `--network host`, the minimal `devices:` for the hardware

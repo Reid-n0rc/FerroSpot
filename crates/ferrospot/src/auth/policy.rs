@@ -76,6 +76,13 @@ pub const ROUTES: &[Rule] = &[
     rule("GET", "/api/v1/auth/settings", Access::SignedIn),
     rule("PUT", "/api/v1/auth/settings", Access::SignedIn),
     rule("GET", "/api/v1/https", Access::SignedIn),
+    // Dashboard layouts (#296). Each account's own: a session, never a
+    // viewer (nor, with #183, an API key). The station default: viewers
+    // read it to start from; only a session (an admin) changes it.
+    rule("GET", "/api/v1/me/layout", Access::SignedIn),
+    rule("PUT", "/api/v1/me/layout", Access::SignedIn),
+    rule("GET", "/api/v1/layout/default", Access::Viewer),
+    rule("PUT", "/api/v1/layout/default", Access::SignedIn),
     // The YSF startup picker's reflector list (#353), part of Settings.
     rule("GET", "/api/v1/hostfiles/ysf-reflectors", Access::SignedIn),
     // GPS (#284): viewers get the position only as precisely as
