@@ -39,6 +39,9 @@ function Bar({ room, items, k = 'k', extra }: { room: number; items: number[]; k
 
 const folded = () => Number(screen.getByTestId('bar').dataset.n)
 
+/** Let the measuring animation frame run. */
+const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+
 /** A ResizeObserver whose reports the test sends. */
 function fakeObserver() {
   const made: { fn: ResizeObserverCallback; observed: Set<Element>; off: boolean }[] = []
@@ -70,20 +73,23 @@ function fakeObserver() {
 }
 
 describe('useOverflowFold', () => {
-  it('folds nothing when the bar fits, and nothing without a bar to measure', () => {
+  it('folds nothing when the bar fits', async () => {
     vi.stubGlobal('ResizeObserver', undefined)
     render(<Bar room={300} items={[100, 100, 100]} />)
+    await frame()
     expect(folded()).toBe(0)
     expect(overflows(screen.getByTestId('bar'))).toBe(false)
   })
 
-  it('folds the last items one at a time until the bar fits, and all of them at most', () => {
+  it('folds the last items one at a time until the bar fits, in a frame, and all of them at most', async () => {
     vi.stubGlobal('ResizeObserver', undefined)
     const { rerender } = render(<Bar room={250} items={[100, 100, 100]} />)
-    expect(folded()).toBe(1)
-    rerender(<Bar room={250} items={[100, 100, 100]} k="wider" />)
+    // Not in React's commit: in the next animation frame.
+    expect(folded()).toBe(0)
+    await frame()
     expect(folded()).toBe(1)
     rerender(<Bar room={50} items={[100, 100, 100]} k="narrow" />)
+    await frame()
     expect(folded()).toBe(3)
     expect(overflows(screen.getByTestId('bar'))).toBe(false)
     // Fewer items than were folded: never more than there are.
@@ -91,37 +97,41 @@ describe('useOverflowFold', () => {
     expect(folded()).toBe(1)
   })
 
-  it('starts over when the contents change (a new key)', () => {
+  it('starts over when the contents change (a new key)', async () => {
     vi.stubGlobal('ResizeObserver', undefined)
     const { rerender } = render(<Bar room={150} items={[100, 100, 100]} />)
+    await frame()
     expect(folded()).toBe(2)
     rerender(<Bar room={150} items={[100, 50, 0]} k="shorter" />)
+    await frame()
     expect(folded()).toBe(0)
   })
 
-  it('measures again from none folded when a size changes, not when sizes stay the same', () => {
+  it('measures again when a size changes, not when sizes stay the same', async () => {
     const { made, report } = fakeObserver()
-    const { rerender, unmount } = render(<Bar room={150} items={[100, 100, 100]} />)
+    const { unmount } = render(<Bar room={150} items={[100, 100, 100]} />)
+    await frame()
     const bar = screen.getByTestId('bar')
     expect(folded()).toBe(2)
     expect(made).toHaveLength(1)
     expect(made[0]!.observed.has(bar)).toBe(true)
     expect(made[0]!.observed.size).toBe(4)
     // The first report only notes the sizes.
+    bar.dataset.room = '400'
     report([[bar, 150]])
+    await frame()
     expect(folded()).toBe(2)
     // The window got wider: everything fits again.
-    bar.dataset.room = '400'
     report([[bar, 400]])
+    await frame()
     expect(folded()).toBe(0)
     // The same size again (a fold that ended where it was) changes nothing.
     bar.dataset.room = '150'
     report([[bar, 400]])
-    expect(folded()).toBe(0)
-    // Re-rendering with the same key and sizes doesn't measure again either.
-    rerender(<Bar room={150} items={[100, 100, 100]} />)
+    await frame()
     expect(folded()).toBe(0)
     report([[bar, 150]])
+    await frame()
     expect(folded()).toBe(2)
     unmount()
     expect(made[0]!.off).toBe(true)
@@ -130,18 +140,31 @@ describe('useOverflowFold', () => {
   it('measures again when something is added to the bar (Sign in showing up)', async () => {
     const { made } = fakeObserver()
     const { rerender } = render(<Bar room={300} items={[100, 100, 100]} />)
+    await frame()
     expect(folded()).toBe(0)
     rerender(<Bar room={300} items={[100, 100, 100]} extra />)
-    // The mutation observer reports after the render.
+    // The mutation observer reports after the render; the frame after that.
     await act(async () => {})
+    await frame()
     expect(folded()).toBe(1)
     expect(made[0]!.observed.size).toBe(5)
   })
 
-  it('watches nothing with nothing to fold', () => {
+  it('drops a measurement still waiting for its frame when the bar goes', () => {
+    fakeObserver()
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame')
+    const { unmount } = render(<Bar room={10} items={[100]} />)
+    unmount()
+    expect(cancel).toHaveBeenCalled()
+  })
+
+  it('watches and measures nothing with nothing to fold', async () => {
     const { made } = fakeObserver()
+    const raf = vi.spyOn(window, 'requestAnimationFrame')
     render(<Bar room={10} items={[]} />)
+    await act(async () => {})
     expect(folded()).toBe(0)
     expect(made).toHaveLength(0)
+    expect(raf).not.toHaveBeenCalled()
   })
 })

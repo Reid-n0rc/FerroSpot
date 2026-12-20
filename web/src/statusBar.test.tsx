@@ -514,7 +514,7 @@ describe('radio pills (#186)', () => {
     expect(listeners.size).toBe(0)
   })
 
-  it('folds the last pills into +N when they would push Search out of the full bar (#324)', () => {
+  it('folds the last pills into +N when they would push Search out of the full bar (#324)', async () => {
     setWidth(1440)
     // jsdom has no layout: the bar is 40 px too narrow while DMR and YSF
     // both show, and fits with one of them folded.
@@ -529,6 +529,9 @@ describe('radio pills (#186)', () => {
     try {
       show(full())
       const bar = screen.getByRole('banner')
+      expect(bar).not.toHaveAttribute('data-folded')
+      // Measured in the next animation frame, not in React's commit.
+      await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
       expect(bar).toHaveAttribute('data-folded')
       // YSF, the last pill, folds first; DMR stays.
       expect(screen.getByRole('button', { name: /^YSF/, hidden: true })).toHaveAttribute('data-fold')
@@ -542,7 +545,7 @@ describe('radio pills (#186)', () => {
     }
   })
 
-  it('folds the modem pill and the frequency too when the bar is narrower still (#324)', () => {
+  it('folds the modem pill and the frequency too when the bar is narrower still (#324)', async () => {
     setWidth(1440)
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.classList.contains('status-bar') ? 2000 : 0
@@ -552,6 +555,7 @@ describe('radio pills (#186)', () => {
     })
     try {
       show(full())
+      await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
       expect(screen.queryByTestId('sb-modem')).toBeNull()
       expect(screen.getByTestId('sb-freq')).toHaveAttribute('data-fold')
       expect(screen.getByTestId('sb-host')).not.toHaveAttribute('data-fold')
