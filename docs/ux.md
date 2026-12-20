@@ -109,6 +109,9 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
 
 - **Command palette** (Ctrl/Cmd+K, plus a search button in the status bar):
   jump to any section or settings page and find a callsign in the activity.
+  The button's name is *Search, Ctrl K*, the words it shows, so a
+  speech-input user can say what they see (WCAG 2.5.3, #155); the shortcut
+  is announced through `aria-keyshortcuts`.
   Actions (link a reflector, restart a service) are listed as *Coming soon*
   and disabled until they are built. *Sign out* is an action there too, so
   phones (no sidebar tools) can sign out. *About FerroSpot* is a *Go to*
@@ -302,7 +305,10 @@ many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
 columns. Cards keep their own height and the grid is **packed** (masonry):
 each card goes, in order, into the column that is free highest up, so a
 folded card frees its space and the cards under it move up, with no row as
-tall as its tallest card (`web/src/dashboard/masonry.ts`). Phones and tablets
+tall as its tallest card (`web/src/dashboard/masonry.ts`). The pack runs in a
+ResizeObserver's reports, the first one included, which comes after the browser
+has laid the cards out and before it paints, so the first frame is already
+packed without a forced layout in React's render (#267). Phones and tablets
 get curated pages instead of the grid squeezed into one column (below).
 
 Default order:
@@ -503,6 +509,8 @@ and the shell keeps working.
   however far the list scrolls, and Enter opens it. Each row's accessible
   name is its visible text in order, with hidden words where the layout
   carries the meaning ("to", "on air"), never a separate `aria-label` (#151).
+  The dashboard's Activity card rows work the same way; on narrow cards the
+  target and source columns are visually hidden but stay in the row's name.
   Rows carry their position (`aria-posinset`/`aria-setsize`).
 - **Detail sheet** per call, the same one the dashboard opens, with *Show
   calls from N0CALL* to filter to that station. It lists only what was
@@ -565,6 +573,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
+| Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
@@ -572,6 +581,36 @@ The preferences live in a small shared module (`web/src/prefs/`): each is one
 back to its default), kept for the page when storage refuses a write, and
 followed across tabs. Other per-browser choices (the status bar's pills,
 #186) use the same module.
+
+## Callsign lookup links
+
+A link to the caller's page on a public callsign site (QRZ.com by default;
+HamQTH or RadioID.net, or Off, in [Display settings](#display-settings);
+decision 56, #297):
+
+- **Now card:** an external-link icon right after the caller's callsign,
+  always visible while the setting is on, 44 px on touch screens (36 px with
+  a mouse), labelled "QRZ profile for W0RLM, opens in a new tab" (also its
+  tooltip).
+- **Call detail sheet** (from any call row): *Look up on QRZ* beside the
+  callsign, above the name and location from RadioID.
+- **Activity, Latest per station** (`?view=stations`): the icon at the end
+  of each station's row, beside it rather than inside the row's button. It
+  is a Tab stop only for the current row, right after it, so the list stays
+  one Tab stop plus one.
+- **Nowhere else:** not in the dashboard's Activity card or the full
+  Activity list (no column, no hover-only control: hover fails on touch, for
+  the keyboard and for screen readers, and an icon on every row is noise;
+  the detail sheet is one tap away), the status bar or the Networks card.
+
+Only for something that looks like an amateur callsign, looked up as its
+base call: `NZ0P-DEREK`, `NZ0P/P` and `VE3/NZ0P` all link to `NZ0P`. No link
+for a DMR ID with no callsign, a talkgroup, a reflector, `N0CALL` or
+`PARROT` (`web/src/lookup.ts`). Links open in a new tab with
+`rel="noopener noreferrer"`; nothing is prefetched and neither the hotspot
+nor the browser contacts the site until the link is opened (no API, no
+login, no proxy). A station-wide default for viewers who aren't signed in
+follows with #228.
 
 ## Small screens: curate, then page
 
@@ -620,7 +659,8 @@ vertical scroll.
 - **Type:** system UI font. Big numbers in Stat tiles; tabular figures
   everywhere numbers update; monospace for callsigns, IDs and talkgroups.
 - **Colour:** neutral UI with one accent. Status tones stay as defined in
-  `tokens.css` (4.5:1). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
+  `tokens.css` (4.5:1; every pair checked by `web/src/contrast.test.ts`, see
+  [Accessibility standard](#accessibility-standard)). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
   with the mode label. RX green, TX red.
 - **Icons:** one consistent line icon set, bundled as SVG with no web font or
   CDN (the CSP allows only `self`).
@@ -725,3 +765,23 @@ The maintainer's input on #124, which this document applies. The products are re
 | 3. Live activity feed with filters on the dashboard | [Dashboard](#dashboard) |
 | 4. Rearrangeable cards | [Dashboard](#dashboard) |
 | 5. Phones: bottom tabs, details in a slide-up sheet | [Navigation](#navigation) |
+
+## Accessibility standard
+
+Decision 54: for every UI change this is a **critical review item**, checked like a failing test.
+
+- **Target:** WCAG 2.2 level AA, in the light and the dark theme, at phone, tablet and desktop sizes.
+- **Names:** every control, link, landmark, dialog and form field has an accessible name; the name contains the visible text (WCAG 2.5.3), and icon-only buttons carry `aria-label`. Status pills and chips expose their full state in words (*DMRGateway: Stopped*).
+- **Images and icons:** meaningful images have alt text that says what they show or do; decorative ones (`BrandIcon` next to the product name, icons next to a text label) are `alt=""` or `aria-hidden="true"`.
+- **Colour:** 4.5:1 for text, 3:1 for large text (24 px, or 18.7 px bold), icons, borders, focus rings and chart marks against their background, in both themes. Mode hues and status tones never carry meaning alone: each has a symbol or word.
+- **Colour pairs:** every foreground/background pair the UI draws from `tokens.css` is listed in `web/src/contrast.ts` and checked in both themes by `contrast.test.ts`, so a token change that drops a pair below its ratio fails CI; a component that puts a token on a new background adds its row there. Edges that identify a control (inputs, selects, switch tracks) use `--border-control` (3:1 against every surface and the sunken fill); `--border` and `--border-strong` are for decorative card and divider lines only. Labels on `--accent-solid` use `--on-accent`: white in light mode, dark ink in dark mode, where white on the brand blue is 4.1:1 (decision 59). No meaning comes from opacity: a faded mark or label is checked at the colour it paints.
+- **Keyboard and focus:** everything works with the keyboard alone, in a logical order, with no trap and a visible focus ring; sheets and dialogs move focus in and give it back.
+- **Touch:** targets at least 24 × 24 px, 44 px for primary actions on phones.
+- **Forced colours:** in Windows high contrast and other forced-colour modes every mark stays visible and every state stays apart: filled marks (heartbeat bars, mode swatches, the live dot) are drawn in `CanvasText`, pressed, current and selected items use `Highlight`/`HighlightText`, badges get an edge and the call on air a bar at its start (`web/src/forced-colors.css`, loaded last; nothing in it applies outside `@media (forced-colors: active)`).
+- **Live data:** the stream updates regions politely (`aria-live="polite"`) and summarises (a new call, not every timer tick); nothing flashes more than 3 times a second.
+- **Motion:** transitions are short and off under `prefers-reduced-motion`.
+- **Checks:** the UX suite's axe tests (both themes, every page, plus the call sheet, palette, display settings and edit mode), keyboard journeys, and a manual screen-reader pass named in the PR. Known gaps live in `web/e2e/gaps.ts` with their issue, only with the maintainer's agreement.
+  - axe runs every WCAG 2.0, 2.1 and 2.2 level A and AA rule, including `target-size`, which axe ships turned off, and a finding of any impact fails (`web/e2e/budgets.ts`): axe's impact rates how much one element hurts, not whether the criterion is met.
+  - The accessible-name check (`web/e2e/lib/names.ts`) reads the page's ARIA snapshot and fails on any button, link, field, tab, option, dialog, image or navigation landmark without a name or with a generic one (*button*, *icon*, *click here*); it runs on every page, both error states and the open sheets.
+  - Colour pairs: `web/src/contrast.test.ts` (see Colour pairs above, #311).
+

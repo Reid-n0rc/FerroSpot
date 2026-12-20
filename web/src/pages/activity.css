@@ -80,7 +80,7 @@
   width: 100%;
   min-height: 2.75rem;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--sunken);
   color: var(--fg);
@@ -167,6 +167,37 @@
 @media (hover: hover) {
   .arow:hover {
     background: var(--hover);
+  }
+}
+
+/* Latest per station (#297): the lookup link sits beside the row. */
+.activity-list li[data-station] {
+  display: flex;
+  align-items: center;
+}
+
+.activity-list li[data-station] .arow {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-list li[data-station] .lookup-icon {
+  margin-right: var(--space-2);
+}
+
+/* The live station's tint runs under its link too. */
+.activity-list li[data-station][data-active] {
+  background: var(--accent-bg);
+}
+
+/* The column heads stay over their columns: the link's width on the right. */
+.activity-calls:has(li[data-station] .lookup-icon) .activity-head {
+  padding-right: calc(var(--space-3) + var(--space-2) + 2.75rem);
+}
+
+@media (pointer: fine) {
+  .activity-calls:has(li[data-station] .lookup-icon) .activity-head {
+    padding-right: calc(var(--space-3) + var(--space-2) + 2.25rem);
   }
 }
 

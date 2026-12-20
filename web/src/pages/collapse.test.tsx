@@ -50,7 +50,7 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-const feed = (s: Partial<Snapshot> = {}) => FakeEventSource.last?.emit('status', { ...SNAP, ...s })
+const feed = (s: Partial<Snapshot> = {}) => FakeEventSource.last?.emit('snapshot', { status: { ...SNAP, ...s } })
 const card = (name: string) => screen.getByRole('region', { name })
 const toggle = (name: string) => within(card(name)).getByRole('button', { name: `${name} details` })
 

@@ -398,15 +398,14 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 999px;
+  /* Full strength: a faded dot fell below 3:1 against the card (WCAG 1.4.11). */
   background: var(--muted);
-  opacity: 0.6;
   transition: width var(--motion) var(--ease), background-color var(--motion) var(--ease);
 }
 
 .pager-dots button[aria-selected='true']::after {
   width: 1.5rem;
   background: var(--accent);
-  opacity: 1;
 }
 
 /* --- Now card ---------------------------------------------------------------- */
@@ -435,6 +434,75 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Callsign lookup link (#297): an icon the size of the icon buttons (44 px
+ * on touch), muted until hovered; in a call's details, words with the icon. */
+.lookup-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  vertical-align: middle;
+  border-radius: var(--radius-control);
+}
+
+/* Muted like the icon buttons, also inside a page's links. */
+.lookup-link.lookup-icon {
+  color: var(--muted);
+}
+
+.lookup-icon .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+@media (pointer: fine) {
+  .lookup-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
+@media (hover: hover) {
+  .lookup-link.lookup-icon:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+}
+
+.now-call .lookup-icon {
+  margin-left: var(--space-1);
+}
+
+.detail-call {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.lookup-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.lookup-text .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+@media (pointer: fine) {
+  .lookup-text {
+    min-height: 1.5rem;
+  }
 }
 
 .caller-source {
@@ -596,6 +664,7 @@
 }
 
 .call-row {
+  position: relative;
   width: 100%;
   display: grid;
   grid-template-columns: 4rem minmax(0, 1fr) 4.75rem 4rem;
@@ -706,9 +775,16 @@
   white-space: nowrap;
 }
 
+/* Narrow cards: target and source leave the layout but stay in the row's
+ * name for screen readers (#151). */
 .call-to,
 .call-src {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Wide card: show target and source columns too. */
@@ -724,7 +800,11 @@
 
   .grid .call-to,
   .grid .call-src {
+    position: static;
     display: block;
+    width: auto;
+    height: auto;
+    clip-path: none;
     color: var(--muted);
   }
 
@@ -904,7 +984,7 @@
   width: 100%;
   min-height: 2.75rem;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--sunken);
   color: var(--fg);

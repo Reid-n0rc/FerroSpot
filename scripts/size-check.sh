@@ -38,7 +38,8 @@ web)
 		exit 2
 	}
 	total=0
-	for f in $(find "$2" -type f | LC_ALL=C sort); do
+	# The .gz copies (scripts/precompress.mjs, #267) are the same files again.
+	for f in $(find "$2" -type f ! -name '*.gz' | LC_ALL=C sort); do
 		total=$((total + $(gzip -9 -c -- "$f" | wc -c)))
 	done
 	echo "web_gzip_bytes = $total"

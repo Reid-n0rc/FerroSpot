@@ -6,6 +6,7 @@
 | [Requirements](requirements.md) | Goal, functional and non-functional requirements (with IDs and status), out of scope |
 | [Architecture](architecture.md) | Components, API, data flows, storage, hardware interfaces, build and delivery |
 | [UX](ux.md) | Page map, navigation, status bar, dashboard cards and visual language (decisions 25 and 27) |
+| [Internationalization](i18n.md) | Translatable text, message codes in the API, locale formatting, right-to-left, translation workflow (decision 57, NFR-14) |
 | [One radio or many](fleet.md) | Where FerroSpot runs (SBC, VM, Docker, Kubernetes), hubs and nodes, and the fleet UI (decision 32) |
 | [Authentication](auth.md) | Logins, the setup code, API keys and scopes for radios and hubs, hub links, audit (decision 33) |
 | [Decisions](decisions.md) | Design decisions and their reasons |
