@@ -10,7 +10,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Dashboard (`/`) | ![dashboard, desktop](dashboard-desktop.png) | ![dashboard, phone, page 1](dashboard-mobile.png) |
 | Dashboard without signing in (anonymous read-only view, #228): *Sign in* in the header | ![read-only dashboard, desktop](viewer-dashboard-desktop.png) | ![read-only dashboard, phone](viewer-dashboard-mobile.png) |
 | Sign in (`/login?next=…` from a page behind sign-in, #10, #228) | ![sign in, desktop](login-desktop.png) | ![sign in, phone](login-mobile.png) |
-| Settings › Station (#40): fields from the config schema, help under each | ![station settings, desktop](settings-station-desktop.png) | ![station settings, phone](settings-station-mobile.png) |
+| Settings › Station (#40, #337): *Identity* and *Position*, help under each field | ![station settings, desktop](settings-station-desktop.png) | ![station settings, phone](settings-station-mobile.png) |
 | Settings › Radio: modem variant, frequencies in MHz, ITU region | ![radio settings, desktop](settings-radio-desktop.png) | ![radio settings, phone](settings-radio-mobile.png) |
 | Settings › Modes and › MQTT, › Host files | ![modes settings, desktop](settings-modes-desktop.png) ![MQTT settings, desktop](settings-mqtt-desktop.png) ![host files settings, desktop](settings-hostfiles-desktop.png) | |
 | Settings › Networks: DMR networks list, write-only password (*Saved (hidden)*, *Change*), light and dark | ![networks settings, desktop](settings-networks-desktop.png) ![networks settings, dark, desktop](settings-networks-dark-desktop.png) | ![networks settings, phone](settings-networks-mobile.png) |
@@ -29,7 +29,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | About (`/about`, #259): lockup, version, update check, links | ![about, desktop (full page)](about-desktop.png) | ![about, phone](about-mobile.png) |
 | About, dark theme | ![about, dark, desktop (full page)](about-dark-desktop.png) | ![about, dark, phone](about-dark-mobile.png) |
 | Attributions (`/about/attributions`) | ![attributions, desktop](attributions-desktop.png) | |
-| Activity (`/activity`) | ![activity, desktop](activity-desktop.png) | ![activity, phone (cards)](activity-mobile.png) |
+| Activity (`/activity`); on a phone only the callsign search shows, the other filters fold behind *Filters* (decision 71) | ![activity, desktop](activity-desktop.png) | ![activity, phone (cards)](activity-mobile.png) ![Filters opened, phone](activity-filters-mobile.png) |
 | Activity, filtered (Network, callsign K0) and the detail sheet of a named late entry (name and location from the DMR ID database) | ![activity filtered, desktop](activity-filtered-desktop.png) | ![call detail sheet, phone](activity-sheet-mobile.png) |
 | Detail sheet of a DMR ID the database doesn't know | ![unknown caller, desktop](activity-sheet-unknown-desktop.png) | |
 | Activity, latest per station | ![activity per station, desktop](activity-stations-desktop.png) | |
@@ -41,6 +41,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Dashboard, tablet (820×1180) | ![dashboard, tablet](dashboard-tablet.png) | |
 | Dashboard, tablet pages 2 and 3: Radio & Modes, Networks & Services | ![radio and modes, tablet](dashboard-tablet-page2.png) ![networks and services, tablet](dashboard-tablet-page3.png) | |
 | Lost contact with the hotspot (banner under the status bar) | | ![lost-contact banner, phone](lost-contact-mobile.png) |
+| A restart held for a call (#179): notice under the status bar, from the demo build at 90 s of its loop | ![restart notice, desktop](restart-notice-desktop.png) | ![restart notice, phone](restart-notice-mobile.png) |
 | Dashboard, Edit layout | ![edit layout](dashboard-edit-desktop.png) | |
 | Dashboard with folded cards (#260): Radio, Modes, Networks, Services and System health folded to their header with summary pills; dark and light | ![folded cards, desktop, dark](dashboard-collapsed-desktop.png) ![folded cards, desktop, light](dashboard-collapsed-desktop-light.png) | ![Modes and Networks folded, phone](dashboard-collapsed-mobile.png) |
 | Dashboard with folded cards, tablet: Modes folded beside Radio | ![folded Modes, tablet](dashboard-collapsed-tablet.png) | |

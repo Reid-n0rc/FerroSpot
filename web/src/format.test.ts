@@ -11,6 +11,7 @@ import {
   callerHint,
   callRssi,
   clock,
+  logClock,
   CLOCK_OPTIONS,
   MAX_EXTRA_SERVICES,
   seconds,
@@ -123,6 +124,15 @@ describe('format hardening (#62)', () => {
     expect(rows.find(([id]) => id === 'mmdvm-host')?.[2]).toBeUndefined()
     const { rows: plain } = serviceList({ services: {} })
     expect(plain.map(([id]) => id)).not.toContain('constructor')
+  })
+})
+
+describe('clock in UTC and log times (#28)', () => {
+  it('shows UTC when asked, with milliseconds for log lines', () => {
+    expect(clock('2026-12-19T15:04:05Z', false, true)).toBe('15:04:05')
+    expect(logClock(Date.parse('2026-12-19T15:04:05.007Z'), false, true)).toBe('15:04:05.007')
+    expect(logClock(Date.parse('2026-12-19T15:04:05.007Z'), true, true)).toMatch(/^3:04:05\.007\sPM$/i)
+    expect(logClock(Number.NaN)).toBe('—')
   })
 })
 

@@ -72,7 +72,7 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 
 | Sub-page | Fields | Restarts |
 | --- | --- | --- |
-| Station | Callsign, DMR ID, location (grid or lat/long), description, URL | Everything that announces the station |
+| Station | *Identity* (callsign, DMR ID, description, web page), then *Position* (location, latitude and longitude in degrees, antenna height in metres) | Everything that announces the station |
 | Radio | Modem port and type, RX/TX frequency, offsets, power, duplex | MMDVM-Host |
 | Modes | One switch per mode, with that mode's options beside it (DMR colour code, slots; YSF options) | The mode's services |
 | Networks | DMR networks (BrandMeister, TGIF, others) with masked, write-only passwords; DMR rewrite rules in a readable editor; YSF startup reflector picked from the host files | DMRGateway, YSFGateway |
@@ -96,11 +96,12 @@ Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/setting
   - two boxes for DMR slots.
 
   Callsigns, IDs, hosts and paths are monospace and `translate="no"`.
+- **What changed, and the default** (#337). Under its help, a changed field says *Changed, was N0CALL* with *Undo*. *Undo* on the modem type brings the saved modem table back too. A field whose value differs from the schema's default says *Default: 10 min* with *Reset to default*, which sets the default as one more change in the draft. Neither shows for secrets, nor for a network that isn't saved yet. Switches get no default line, because the switch is the reset. Settings whose default means "not given" (latitude, longitude and height at 0) opt out with `noDefault` in `pages.ts`. The two lines are in the field's description (`aria-describedby`). Each button's name carries the setting (*Undo Colour code*), and the buttons are 24 px tall, 44 px under a coarse pointer.
 - **One draft for all pages.** Edits on Station and on Networks are reviewed and applied together. Moving between pages keeps them, and leaving the page with unsaved changes asks first (`beforeunload`).
 - **Checked as you type.** About 400 ms after the last change, the draft goes to `POST /config/validate`. Each diagnostic shows at the field its `path` names, in the hotspot's words plus its hint (#108). It shows once the field has been left, and at once for a mistake that was already in the saved config. A mistake on another page is listed under *Mistakes on other pages*, with a link to that page. A valid draft that differs from the saved config then goes to `POST /config/preview`.
 - **Review bar.** A sticky bar at the foot of the page sums the draft up in a polite status line: *1 change · restarts MMDVM-Host, DMRGateway and YSFGateway*, or *2 mistakes to fix before applying*. It has *Discard changes* and *Review and apply*, which stays disabled until the draft is valid and changes something.
 - **Review sheet.** It shows what changes (each setting by its page's name, `old → new`, a secret only as *Changed (hidden)*) and what restarts. When a call is on air on a mode those restarts would cut off (the preview's `busy`, #179), it warns *A call is on air on DMR. Applying now cuts it off.* and offers *Apply when the call ends* (primary) and *Apply now (interrupts the call)*. The first sends `PUT /api/v1/config?when=idle` and the sheet's status line says *Waiting for the call on DMR to end. Nothing is changed until then.*, with *Apply now instead* and *Stop waiting* (which aborts the request, so nothing is applied). The answer is announced in the same line: *Applied. Restarted DMRGateway.*, a service that didn't restart, the call still going after the server's 10 minutes, or the mistakes the hotspot found (shown at their fields).
-- **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
+- **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. Beside the label, a password field says where it stands: *Not set* (nothing stored), *Type the new one* (after *Change*), or *New, saved when you apply*. The same words are in the field's description. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
 - **Comments survive.** Saving keeps the comments and layout of a hand-edited `ferrospot.toml` (#320).
 - **Radio-scoped** (decision 32): the pages ask `configBase(useCurrentRadio())` for the API, so a hub changes that one function.
 - **Extension point for #172.** A section in `pages.ts` can name its own component (`render`), which gets the same props as the generic one. The Radio page's *Frequencies* section is the one #172 replaces with the duplex switch, the standard offset and the band-check override.
@@ -114,12 +115,70 @@ Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/setting
 From #126, one page with sections in this order (most urgent first), each a tile with its own loading, empty and error state. On a phone the sections are collapsible and the first unhealthy one opens by itself.
 
 1. **Services**: each service's state and uptime (#115, #122), its last message, a *Restart* button (#112) and a link to its log. The dashboard's Services card already shows the run state (#122), and a *Display* row for the OLED or Nextion screen (#217): *Off* when `[display]` is `none`, left out entirely when nothing can tell whether there is one.
-2. **Logs**: per-service live log with filter, pause and a download that leaves out secrets (#28).
+2. **Logs**: per-service live log with filter, pause and a download that leaves out secrets (#28). *Built as its own page, [`/system/logs`](#logs-page)*; the System page links to it.
 3. **Versions**: FerroSpot, image digest, each G4KLX program's pinned commit, with a *Copy for a bug report* button. The [About page](#about-page) has them since #259; this section can link there.
 4. **Host files**: age of each list, last refresh result, *Refresh now* within decision 12's limits.
 5. **Resources**: memory and CPU against decision 22's budgets, SD-card write rate.
 6. **Modem**: firmware, protocol version, TCXO, recent modem problems.
 7. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
+
+### Logs page
+
+`/system/logs` (#28, decision 69), signed in only (decision 53): every
+service's log, live, from the typed stream's `log` topic. The hotspot keeps
+the last 300 lines of MMDVM-Host, DMRGateway, YSFGateway, MMDVM-Display,
+Mosquitto and FerroSpot each, in memory, and masks anything credential-like
+before it keeps a line (decision 64). So the page, a copy and a download
+can't show one.
+
+- **Filters**, kept in the address so a link can open one service's log
+  (`?service=dmr-gateway&level=warning&q=login`):
+  - *Service*: all, or one of the six.
+  - *Level*: everything (debug too), info and up (the default), warnings and
+    errors, or errors only.
+  - *Search*: text in the line or the service's name, in any case.
+  - *Clear filters* appears once one is set, and again in the "No lines
+    match" state.
+- **Lines**: oldest first, newest at the bottom, in monospace: time, service,
+  level in words, message.
+  - The time is `HH:MM:SS.mmm` in the display settings' clock style and
+    *Time zone*, and the count line says which zone, with a link to change it.
+  - Warnings and errors have their level word in the tone and a bar at the
+    row's start. The message stays plain, and the word carries the meaning.
+  - Every row has the same height and only the rows in view are drawn
+    (`activity/virtual.ts`, no library), so a fast stream doesn't freeze the
+    page. The page keeps at most 3,000 lines.
+  - On a desktop a long line scrolls sideways inside the box, like a
+    terminal, never the page.
+  - On a phone the time, service and level sit above the message, which
+    wraps to three lines and is cut with an ellipsis after that. A screen
+    reader, Copy and Download get the whole line.
+- **Following and pausing**: the box follows the newest line until the user
+  scrolls up from it or presses *Pause*. Paused, the view is frozen: lines
+  are still collected, the chip says *Paused* and the button says
+  *Resume, 12 new lines*. *Resume* jumps back to the newest line and follows
+  again.
+- **Copy** and **Download** take the lines the filters show (not only the
+  rows drawn), one per line, as
+  `2026-12-19T16:40:00.123Z DMRGateway warning BM, Login to the master has failed`.
+  The time is ISO 8601 in UTC or with the local offset, as the time zone
+  setting says. The file is `ferrospot-logs-<host>-<YYYYMMDD-HHMM>.txt`, and
+  the result is said in a polite status line.
+- **Connection**: a chip says *Connecting*, *Live*, *Paused* or
+  *Reconnecting*. After a drop the page opens a new stream, whose snapshot
+  brings the hotspot's whole history again. Log lines have no event id, so
+  a resumed stream would skip lines.
+- **Keyboard and screen readers**: the log box is one Tab stop, a region
+  named *Log lines, oldest first*. Arrow keys, Page Up/Down, Home and End
+  scroll it, and its hidden description says so. Rows carry
+  `aria-posinset`/`aria-setsize` of the filtered list. The box is not a live
+  region, so nothing announces every line. An opt-in *Announce new lines*
+  (off by default) says politely, at most every 10 s, how many lines came
+  and how many were warnings or errors.
+
+Screenshots: `img/screenshots/logs-desktop.png`, `logs-dark-desktop.png`,
+`logs-filtered-desktop.png` (warnings and errors, paused), `logs-mobile.png`,
+`display-settings-zone-mobile.png`.
 
 ## Navigation
 
@@ -309,7 +368,21 @@ Always at the top of every page except the kiosk view, 48 px:
 | Modem | Open / closed / problem pill. |
 | Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: the logged-in network's name (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: the linked room or *Unlinked*, the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
 | Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Broker unreachable* or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
-| Applying | The service-activity slot that already exists (#33). |
+| Applying | The service-activity slot that already exists (#33), around the editor's own apply. |
+
+**Restart notice** (#179, `RestartNotice.tsx`). While the hotspot holds a
+service restart back so it doesn't cut off a call (an apply *when idle*, a
+DMR ID update), a one-line strip under the status bar (and under the lost-contact
+banner when that shows, on every page but the kiosk view) says *Waiting for the call
+on DMR to end before restarting MMDVM-Host. The hotspot waits until
+14:32:05 at most.* (the display settings' clock). It comes from the server's `waiting`
+list, so every page shows it, also for automatic jobs no page asked for. A
+strip and not a status-bar pill: at 1280 px the full bar is already full,
+and on a phone a pill would squeeze Now while the very call it waits for is
+on air. Pending tone (`--pending-fg` on `--pending-bg`, checked in
+`contrast.ts`), icon plus words, wraps on narrow screens; a polite live
+region (not a second `role="status"`) announces it once when it appears.
+The demo shows it from 82 to 114 s of each 3-minute loop.
 
 Below 1280 px (phones, tablets, and desktop windows where the sidebar
 leaves too little room for every pill) the bar shows the Live pill, the host
@@ -555,7 +628,14 @@ and the shell keeps working.
   shows while any is on. The filters live in the query string
   (`/activity?call=N0CALL&source=rf`), so the palette links straight to a
   callsign, a view can be bookmarked and a reload keeps it; changing one
-  replaces the history entry instead of adding one.
+  replaces the history entry instead of adding one. **Below 600 px** only the
+  callsign search shows, with a *Filters* button under it (sliders icon,
+  *Filters (2)* while two of the others are on, `aria-expanded`) that opens
+  the rest in place, so the first calls show on a 360 px phone without
+  scrolling (decision 71). A link that brings filters other than the
+  callsign (`?source=rf`, `?view=stations`) opens them, so the reason the
+  list is narrowed is in sight. The source chips are at least 3.5 rem wide,
+  so *All* and *RF* are pills like *Network*, not circles.
 - **Above the list:** a heartbeat bar of the matching calls (the last 60
   minutes, as on the dashboard) and a polite status line, "Showing 12 of 50
   calls".
@@ -642,6 +722,7 @@ tabs; *Reset to defaults* puts all of them back.
 |---|---|---|
 | Theme | System, Light, Dark | Every page (the same preference as the toggle) |
 | Clock | 24-hour, 12-hour | Every call time; the time columns widen for AM/PM |
+| Time zone | This device's, UTC | Call times and log lines (#28; hams often log in UTC) |
 | Short key-ups (kerchunks) | Under 1.5 s, Show them, under 1, 2 or 3 s | The Activity card and page, the heartbeat bar |
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
@@ -797,9 +878,10 @@ vertical scroll.
    pushes its last cards on to the next page.
 5. **Long lists are paginated** (pages of about 20 with page controls), end
    in a bounded "Show more", or are a windowed list with a fixed bound. No
-   endless infinite scroll: logs and prototype lists are paginated, and the
-   Activity page draws only the rows in view of a history that is capped
-   (see [Activity page](#activity-page)), so nothing loads as you scroll.
+   endless infinite scroll: prototype lists are paginated, and the Activity
+   and [Logs](#logs-page) pages draw only the rows in view of a history
+   that is capped (see [Activity page](#activity-page)), so nothing loads as
+   you scroll.
 
 ## Visual language
 
@@ -869,7 +951,7 @@ Copy for the current and planned tiles:
 - **Status:** `StatusChip` for any state, `Stat`/`StatGroup` for figures, `Callsign` for any callsign. Remote-station text in `<bdi>` (PR #119).
 - **Buttons:** one primary (accent fill) per view at most, e.g. *Apply*; secondary is outlined; destructive actions (*Restart*, *Restore*) are secondary with error-tone text and always confirm. Labels are verbs that say what happens ("Restart DMRGateway", not "OK").
 - **Confirmations:** a native `<dialog>` that says what will happen and for how long ("DMRGateway restarts. DMR is off the air for about 5 s."), with the safe choice focused first. Restarts and applies only; never for harmless actions.
-- **Forms:** label above the field, help text below it, the error below that with the error icon and what to do ("Enter a 7-digit DMR ID, e.g. 3100000"). Validate when a field loses focus, then live while the user fixes it. Errors from the server map onto fields (#110, #120). Secrets are write-only: the field shows "Saved (hidden)" and a *Change* button, never the value.
+- **Forms:** label above the field, help text below it, the error below that with the error icon and what to do ("Enter a 7-digit DMR ID, e.g. 3100000"). Validate when a field loses focus, then live while the user fixes it. Errors from the server map onto fields (#110, #120). Secrets are write-only: the field shows "Saved (hidden)" and a *Change* button, never the value; with none stored it says *Not set*. A changed field says what it was (*Changed, was 1*) with *Undo*, and a field whose value differs from the default says it (*Default: 1*) with *Reset to default*; the words carry the meaning, and an accent edge beside a changed field only repeats it.
 - **Saving settings:** edits collect into a sticky *Review changes* bar ("3 changes · restarts DMRGateway"). Review shows the diff (secrets masked) and the services that restart, then *Apply*. Leaving with unsaved changes asks first.
 - **Live figures:** `Stat` for a number, `Sparkline` for its recent trend (Grafana, Netdata). Charts update at most once a second, without animation, and never reflow the card.
 - **Hover:** hover styles (a button's background, a row's tint) sit inside `@media (hover: hover)`, so on a touch screen a tapped button doesn't keep its hover background; pressed and focus states stay for everyone. `hover.test.ts` checks every stylesheet.
@@ -887,7 +969,7 @@ Interactions in this page map that `docs/requirements.md` and the open issues do
 1. **Change links at runtime** (Networks page): link or unlink the YSF reflector and add or drop dynamic DMR talkgroups without a config apply, through the gateways' existing remote-command interfaces over the local MQTT bus (decisions 6 and 11), with no new listener. No issue covers it; #41 covers only pausing modes.
 2. **Station identity from the API:** the header and tab title need the callsign (and DMR ID) without reading the whole config, which returns secrets (#10, #65). Proposed: add them to `GET /api/v1/config/status` or the status snapshot.
 3. **`/settings` replaces `/config`**, with a redirect from the old path so bookmarks keep working. *Built in #129.*
-4. **UTC or local time:** hams log in UTC; the UI should show times in either, chosen per browser in Settings → Display.
+4. **UTC or local time:** hams log in UTC; the UI should show times in either, chosen per browser in Settings → Display. *Built in #28*: *Time zone* in [Display settings](#display-settings).
 5. **Kiosk view without sign-in:** settled by decision 53 (#228): with the anonymous view on (the default), `/simple` and the read-only status work on a kiosk nobody signs in to, without config, secrets, logs or control actions. With it off, a kiosk needs a session (a read-only API key arrives with #183).
 6. **Unhealthy-state summary for the nav:** one cheap signal (in the status snapshot) that says whether anything on the System page needs attention, so every page can show the System nav dot without loading the System page's data.
 7. **Copy versions for a bug report** (System → Versions): one button that copies FerroSpot's version, image digest, pinned upstream commits and the board, with no secrets.

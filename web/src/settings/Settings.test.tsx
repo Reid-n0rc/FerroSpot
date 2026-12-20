@@ -224,6 +224,52 @@ describe('Settings', () => {
     expect(screen.getByText('Saved (hidden)')).toBeInTheDocument()
   })
 
+  it('says what a changed field was, undoes it, and resets to the default', async () => {
+    render(<Settings page="modes" />)
+    const cc = await screen.findByLabelText('Colour code')
+    const saved = (cc as HTMLInputElement).value
+    expect(screen.queryByText(/^Changed, was/)).not.toBeInTheDocument()
+    fireEvent.change(cc, { target: { value: '7' } })
+    expect(screen.getByText(`Changed, was ${saved}`)).toBeInTheDocument()
+    expect(cc).toHaveAccessibleDescription(new RegExp(`Changed, was ${saved}`))
+    expect(screen.getByText('Default: 1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Colour code' }))
+    expect(cc).toHaveValue(saved)
+    expect(screen.queryByText(/^Changed, was/)).not.toBeInTheDocument()
+    fireEvent.change(cc, { target: { value: '7' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default Colour code' }))
+    expect(cc).toHaveValue('1')
+    expect(screen.queryByText('Default: 1')).not.toBeInTheDocument()
+    // A switch says what it was, but has no default to reset to.
+    fireEvent.click(screen.getByRole('switch', { name: 'YSF on' }))
+    expect(screen.getAllByText(/^Changed, was (On|Off)$/).length).toBeGreaterThan(0)
+  })
+
+  it('undoes a modem type change with the saved port', async () => {
+    render(<Settings page="radio" />)
+    const modem = await screen.findByLabelText('Modem type')
+    fireEvent.change(modem, { target: { value: 'null' } })
+    expect(screen.getByText('Changed, was On a serial port or USB')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Modem type' }))
+    expect(screen.getByLabelText('Port')).toHaveValue('/dev/ttyAMA0')
+    expect(editor.get().draft).toEqual(editor.get().saved)
+  })
+
+  it('says whether a password is set', async () => {
+    render(<Settings page="networks" />)
+    await screen.findByRole('heading', { name: 'BM' })
+    fireEvent.click(screen.getByRole('button', { name: 'Add a DMR network' }))
+    const pw = screen.getAllByLabelText('Password')[0]!
+    expect(pw).toHaveAccessibleDescription(/^Not set/)
+    fireEvent.change(pw, { target: { value: 'x' } })
+    expect(pw).toHaveAccessibleDescription(/^New, saved when you apply/)
+    // A new entry has nothing saved to go back to.
+    fireEvent.change(screen.getAllByLabelText('Port')[1]!, { target: { value: '62032' } })
+    expect(screen.queryByText(/^Changed, was/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    expect(screen.getAllByLabelText('Password')[0]).toHaveAccessibleDescription(/^Type the new one/)
+  })
+
   it('adds and removes networks, with their own mistakes', async () => {
     render(<Settings page="networks" />)
     await screen.findByRole('heading', { name: 'BM' })
