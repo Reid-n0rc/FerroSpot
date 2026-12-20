@@ -353,7 +353,33 @@ async fn run_connects_asks_for_modem_info_and_follows_events() {
     broker
         .expect(|s| *s == Seen::Publish("mmdvm-host/command".into(), b"modem".to_vec()))
         .await;
+    broker
+        .expect(|s| *s == Seen::Subscribe("+/log".into()))
+        .await;
+    broker
+        .expect(|s| *s == Seen::Subscribe("$SYS/broker/log/+".into()))
+        .await;
     wait_for(&feed, |s| s.connected).await;
+
+    // Log lines go to the log store, not into the snapshot (#28).
+    let mut logs = crate::stream::log::subscribe();
+    broker.publish(
+        "dmr-gateway/log",
+        b"W: 2026-12-19 16:40:00.000 run-log-g4klx",
+    );
+    broker.publish("$SYS/broker/log/N", b"1766160000: run-log-broker");
+    let mut seen = String::new();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !(seen.contains("run-log-g4klx") && seen.contains("run-log-broker")) {
+            if let Ok(line) = logs.recv().await {
+                seen.push_str(&line);
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(seen.contains(r#""service":"dmr-gateway""#), "{seen}");
+    assert!(seen.contains(r#""service":"mosquitto""#), "{seen}");
 
     broker.publish("mmdvm-host/response", b"OK");
     broker.publish(
