@@ -355,6 +355,18 @@ describe('typed events (#146)', () => {
     expect(on.unreadable).not.toHaveBeenCalled()
   })
 
+  it('hands on the GPS from the snapshot and each gps event (#284)', () => {
+    const gps = vi.fn()
+    openStatusStream('/s', { ...handlers(), gps }, frames().schedule)
+    const es = last()
+    send(es, 'snapshot', { status: STATUS })
+    expect(gps).not.toHaveBeenCalled()
+    send(es, 'snapshot', { status: STATUS, gps: null })
+    expect(gps).toHaveBeenLastCalledWith(null)
+    send(es, 'gps', { enabled: true })
+    expect(gps).toHaveBeenLastCalledWith({ enabled: true })
+  })
+
   it('works without the optional handlers', () => {
     const on = handlers()
     openStatusStream('/s', on, frames().schedule)

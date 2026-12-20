@@ -50,7 +50,9 @@ use axum::middleware::Next;
 use axum::response::Response;
 use ferrospot_config::cidr::Cidr;
 use ferrospot_config::model::{ForwardedHeaders, Web};
-use ferrospot_config::proxy::{PublicUrl, parse_trusted_proxy, parse_trusted_proxy_list};
+use ferrospot_config::proxy::{
+    MAX_TRUSTED_PROXIES, PublicUrl, parse_trusted_proxy, parse_trusted_proxy_list,
+};
 
 use crate::host::{Allowlist, ViaTls};
 
@@ -114,9 +116,12 @@ impl Trust {
                 ));
                 Vec::new()
             }),
+            // The config was validated on apply, but a file edited by hand
+            // can hold more: never more than the environment may give.
             None => web
                 .trusted_proxies
                 .iter()
+                .take(MAX_TRUSTED_PROXIES)
                 .filter_map(|p| parse_trusted_proxy(p).ok())
                 .collect(),
         };
@@ -273,6 +278,19 @@ impl Resolved {
     #[must_use]
     pub fn https(&self) -> bool {
         self.forwarded_https.unwrap_or(self.via_tls)
+    }
+
+    /// Whether a trusted proxy said the browser used HTTPS (its forwarded
+    /// scheme, or `public_url`'s).
+    #[must_use]
+    pub fn via_https_proxy(&self) -> bool {
+        self.forwarded_https == Some(true)
+    }
+
+    /// How many proxy addresses or ranges are trusted.
+    #[must_use]
+    pub fn trusted_proxies(&self) -> usize {
+        self.trust.proxies.len()
     }
 
     /// The configured public URL.
@@ -612,12 +630,23 @@ pub async fn layer(
 /// The outer edge both listeners serve: [`layer`] first, then the `Host`
 /// check, then `router`.
 pub fn edge(router: Router, allow: Arc<Allowlist>, settings: Arc<Settings>) -> Router {
-    router
-        .layer(axum::middleware::from_fn_with_state(
-            allow,
-            crate::host::check,
-        ))
-        .layer(axum::middleware::from_fn_with_state(settings, layer))
+    edge_with(router, allow, settings, std::convert::identity)
+}
+
+/// [`edge`] with `between` wrapped around the `Host` check: it runs after
+/// [`layer`], so it can read the [`Resolved`], and before the `Host` check.
+/// The plain-HTTP listener puts its HTTPS redirect there.
+pub fn edge_with(
+    router: Router,
+    allow: Arc<Allowlist>,
+    settings: Arc<Settings>,
+    between: impl FnOnce(Router) -> Router,
+) -> Router {
+    let checked = router.layer(axum::middleware::from_fn_with_state(
+        allow,
+        crate::host::check,
+    ));
+    between(checked).layer(axum::middleware::from_fn_with_state(settings, layer))
 }
 
 #[cfg(test)]

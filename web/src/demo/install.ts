@@ -5,6 +5,7 @@
 import type { ConfigStatus, Health } from '../api.ts'
 import { sameCall } from '../events.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
+import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
 import { demoReflectors } from './reflectors.ts'
 import { snapshotAt, waitsAt } from './scenario.ts'
@@ -148,6 +149,10 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return json(demoAuth === 'signed-in' ? demoAbout : { build: demoAbout.build })
       case '/api/v1/auth/settings':
         return json({ anonymous_view: demoAnonymous })
+      case '/api/v1/gps':
+        return json(demoGps(now, demoAuth !== 'signed-in'))
+      case '/api/v1/gps/settings':
+        return json(demoGpsSettings)
       case '/api/v1/hostfiles/ysf-reflectors':
         return json(demoReflectors(now))
     }
@@ -171,6 +176,12 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
   if (m === 'POST' && path === '/api/v1/auth/logout') {
     demoAuth = 'signed-out'
     return new Response(null, { status: 204 })
+  }
+  if (m === 'POST' && path === '/api/v1/gps/test') {
+    return json(demoGpsProbe)
+  }
+  if (m === 'PUT' && path === '/api/v1/gps/settings') {
+    return json({ error: 'This is a demo: nothing is saved.' }, 403)
   }
   if (m === 'POST' && path === '/api/v1/config/validate') {
     return json({ valid: true, errors: [] })
@@ -238,6 +249,7 @@ export function demoStreamSnapshot(status: Snapshot, now = Date.now()): unknown 
     // Only the restarts waiting for a call (#179): the run state comes from
     // `GET /api/v1/services`.
     services: { waiting: waitsAt(now) },
+    gps: demoGps(Date.now(), demoAuth !== 'signed-in'),
   }
 }
 
@@ -258,6 +270,7 @@ export class DemoEventSource extends EventTarget {
   onerror: ((ev: Event) => void) | null = null
   private timer: ReturnType<typeof setInterval> | undefined
   private beat: ReturnType<typeof setInterval> | undefined
+  private gps: ReturnType<typeof setInterval> | undefined
   private last: Snapshot | undefined
   private lastWaits = '[]'
   private seq = 0
@@ -273,6 +286,10 @@ export class DemoEventSource extends EventTarget {
       this.tick()
       this.timer = setInterval(() => this.tick(), TICK_MS)
       this.beat = setInterval(() => this.heartbeat(), HEARTBEAT_MS)
+      // The GPS as the server coalesces it: one `gps` event per 5 s.
+      this.gps = setInterval(() => {
+        if (Date.now() < stallAt) this.send('gps', demoGps(Date.now(), demoAuth !== 'signed-in'))
+      }, GPS_EVERY_MS)
     }, 150)
   }
 
@@ -321,6 +338,7 @@ export class DemoEventSource extends EventTarget {
     this.readyState = 2
     clearInterval(this.timer)
     clearInterval(this.beat)
+    clearInterval(this.gps)
   }
 }
 

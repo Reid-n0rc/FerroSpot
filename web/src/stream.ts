@@ -43,6 +43,9 @@ export interface StreamHandlers {
   /** The restarts waiting for a call to end (#179), from a `snapshot` or
    * `service` event that lists them. */
   waits?(w: RestartWait[]): void
+  /** The GPS state (#284), from a `snapshot` or `gps` event, unchecked
+   * (gps/gps.ts checks it); `null` without a config. */
+  gps?(data: unknown): void
   /** A `heartbeat` event (#187); `undefined` when its data failed the
    * checks: it still shows the stream is alive. */
   heartbeat?(b: Heartbeat | undefined): void
@@ -141,6 +144,7 @@ export function openStatusStream(
     if (isObject(data.services) && 'waiting' in data.services) {
       on.waits?.(decodeRestartWaits(data.services.waiting))
     }
+    if ('gps' in data) on.gps?.(data.gps)
   }
 
   const connect = () => {
@@ -177,6 +181,7 @@ export function openStatusStream(
     }
     listen('config', (data) => on.config?.(decodeConfigStatus(data)))
     listen('apply', () => on.apply?.())
+    listen('gps', (data) => on.gps?.(data))
     source.addEventListener('heartbeat', (ev) => {
       let beat: Heartbeat | undefined
       try {
