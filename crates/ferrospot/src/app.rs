@@ -22,6 +22,7 @@ use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
 mod preview;
+mod reflectors;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -202,6 +203,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/status/stream", get(status_stream))
         .api_route(crate::stream::PATH, get(crate::stream::handler))
         .api_route("/api/v1/config/status", get(config_status))
+        .api_route(reflectors::PATH, get(reflectors::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
         .api_route(crate::metrics::PATH, get(crate::metrics::handler))
         .merge(crate::about::routes(Arc::clone(&state.about)))
@@ -222,6 +224,8 @@ pub fn router_with(state: State, extra: Router) -> Router {
 enum CachePolicy {
     Default,
     NoStore,
+    /// Kept by the browser but checked each time (`ETag`): the reflector list.
+    Revalidate,
     Stream,
 }
 
@@ -229,6 +233,8 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
+    } else if path == reflectors::PATH {
+        CachePolicy::Revalidate
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
     } else {
@@ -269,6 +275,12 @@ async fn security_headers(req: Request, next: Next) -> Response {
         CachePolicy::NoStore => {
             headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+        }
+        CachePolicy::Revalidate => {
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            );
         }
         CachePolicy::Default => {}
     }
@@ -920,6 +932,8 @@ pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<s
 /// goes out as that copy with `Content-Encoding: gzip` when the browser
 /// accepts gzip (`gzip_ok`): about a third of the bytes over a weak phone
 /// link, and the Pi never compresses at run time.
+///
+/// Caching (#194): see [`static_cache_control`].
 fn serve_static<F>(uri_path: &str, gzip_ok: bool, lookup: F) -> Response
 where
     F: Fn(&str) -> Option<Cow<'static, [u8]>>,
@@ -934,15 +948,34 @@ where
     };
     let mime = mime_guess::from_path(served).first_or_octet_stream();
     let content_type = (header::CONTENT_TYPE, mime.as_ref().to_owned());
+    let cache = (
+        header::CACHE_CONTROL,
+        static_cache_control(served).to_owned(),
+    );
     // The answer depends on Accept-Encoding only for files with a copy.
     let vary = (header::VARY, "accept-encoding".to_owned());
     match lookup(&format!("{served}.gz")) {
         Some(gz) if gzip_ok => {
             let encoding = (header::CONTENT_ENCODING, "gzip".to_owned());
-            ([content_type, encoding, vary], gz).into_response()
+            ([content_type, cache, encoding, vary], gz).into_response()
         }
-        Some(_) => ([content_type, vary], data).into_response(),
-        None => ([content_type], data).into_response(),
+        Some(_) => ([content_type, cache, vary], data).into_response(),
+        None => ([content_type, cache], data).into_response(),
+    }
+}
+
+/// How long a browser may keep an embedded file (#194). Vite writes every
+/// file under `assets/` with a content hash in its name, so a new image
+/// brings new names and an old name never changes: a year, `immutable`, and
+/// a repeat visit asks the Pi for nothing but `index.html`. Every other file
+/// (`index.html`, which names the current hashes, and the unhashed files from
+/// `web/public`) is `no-cache`: kept, but checked on each load, so the first
+/// load after an update already runs the new UI (NFR-12).
+fn static_cache_control(served: &str) -> &'static str {
+    if served.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
     }
 }
 
@@ -1805,6 +1838,74 @@ mod tests {
         assert!(html.headers().get(header::CONTENT_ENCODING).is_none());
         assert!(html.headers().get(header::VARY).is_none());
         assert_eq!(&body(html).await[..], b"<!doctype html>");
+    }
+
+    #[tokio::test]
+    async fn security_headers_keep_the_static_cache_policy() {
+        // The middleware sets Cache-Control only for the API and the stream;
+        // a static file's own policy must reach the browser unchanged.
+        let app = Router::new()
+            .fallback(|uri: Uri| async move {
+                serve_static(uri.path(), false, |p| match p {
+                    "index.html" => Some(Cow::Borrowed(&b"<!doctype html>"[..])),
+                    "assets/app-Hash1.js" => Some(Cow::Borrowed(&b"1"[..])),
+                    _ => None,
+                })
+            })
+            .layer(middleware::from_fn(security_headers));
+        for (path, want) in [
+            (
+                "/assets/app-Hash1.js",
+                "public, max-age=31536000, immutable",
+            ),
+            ("/settings", "no-cache"),
+        ] {
+            let req = Request::get(path).body(Body::empty()).unwrap();
+            let res = app.clone().oneshot(req).await.unwrap();
+            assert_eq!(res.headers()[header::CACHE_CONTROL], want, "{path}");
+            assert_eq!(res.headers()[header::X_FRAME_OPTIONS], "DENY");
+        }
+    }
+
+    #[test]
+    fn hashed_assets_are_immutable_and_the_rest_is_revalidated() {
+        let lookup = |p: &str| match p {
+            "index.html" => Some(Cow::Borrowed(&b"<!doctype html>"[..])),
+            "favicon.svg" => Some(Cow::Borrowed(&b"<svg/>"[..])),
+            "assets/index-AbC123.js" => Some(Cow::Borrowed(&b"1"[..])),
+            "assets/index-AbC123.js.gz" => Some(Cow::Borrowed(&b"\x1f\x8b"[..])),
+            _ => None,
+        };
+        let cache = |path: &str, gzip: bool| {
+            serve_static(path, gzip, lookup).headers()[header::CACHE_CONTROL]
+                .to_str()
+                .unwrap()
+                .to_owned()
+        };
+        let year = "public, max-age=31536000, immutable";
+        // A hashed asset, as its gzip copy and as it is.
+        assert_eq!(cache("/assets/index-AbC123.js", true), year);
+        assert_eq!(cache("/assets/index-AbC123.js", false), year);
+        // index.html, asked for directly, at the root or as the fallback for
+        // a client route or an asset name that no longer exists.
+        for path in ["/index.html", "/", "/activity", "/assets/gone-Old999.js"] {
+            assert_eq!(cache(path, true), "no-cache", "{path}");
+        }
+        // An unhashed file from web/public.
+        assert_eq!(cache("/favicon.svg", true), "no-cache");
+        // Neither an API path nor a missing build gets a cache header.
+        assert!(
+            serve_static("/api/v1/x", true, lookup)
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .is_none()
+        );
+        assert!(
+            serve_static("/", true, |_| None)
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .is_none()
+        );
     }
 
     #[test]

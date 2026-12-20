@@ -72,6 +72,8 @@ pub struct Paths {
     pub hostfiles_dir: PathBuf,
     /// Dashboard layouts (#296, `crate::layout`).
     pub layouts_dir: PathBuf,
+    /// `YSFGateway`'s FCS room list, offered by the startup picker (#353).
+    pub fcs_rooms: PathBuf,
 }
 
 /// File name of the display account's password (`init-mqtt-secret` writes
@@ -862,6 +864,7 @@ pub(crate) mod tests {
                 require_memory: false,
                 hostfiles_dir: root.join("hostfiles"),
                 layouts_dir: root.join("layouts"),
+                fcs_rooms: root.join("FCSRooms.txt"),
             };
             Self { root, paths }
         }

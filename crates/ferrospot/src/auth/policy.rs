@@ -83,6 +83,8 @@ pub const ROUTES: &[Rule] = &[
     rule("PUT", "/api/v1/me/layout", Access::SignedIn),
     rule("GET", "/api/v1/layout/default", Access::Viewer),
     rule("PUT", "/api/v1/layout/default", Access::SignedIn),
+    // The YSF startup picker's reflector list (#353), part of Settings.
+    rule("GET", "/api/v1/hostfiles/ysf-reflectors", Access::SignedIn),
     // Prometheus metrics (#299): never anonymous, even with the anonymous
     // view on; a scraper from `[metrics] allow` needs no session until API
     // keys (#183). Answers 404 while `[metrics] enabled` is off.

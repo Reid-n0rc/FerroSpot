@@ -6,6 +6,7 @@ import type { ConfigStatus, Health } from '../api.ts'
 import { sameCall } from '../events.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
 import { demoConfigResponse } from './config.ts'
+import { demoReflectors } from './reflectors.ts'
 import { snapshotAt } from './scenario.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
@@ -159,6 +160,8 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return demoAuth === 'signed-in' ? json(demoLayout) : json({ error: 'Sign in first.' }, 401)
       case '/api/v1/layout/default':
         return json(null)
+      case '/api/v1/hostfiles/ysf-reflectors':
+        return json(demoReflectors(now))
     }
   }
   if (m === 'PUT' && path === '/api/v1/me/layout' && demoAuth === 'signed-in') {

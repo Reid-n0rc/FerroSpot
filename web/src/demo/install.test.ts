@@ -18,6 +18,17 @@ import {
   setDemoStall,
 } from './install.ts'
 
+describe('demo reflector list (#353)', () => {
+  it('answers the YSF startup picker with a fixture, its own reflector in it', async () => {
+    const now = Date.parse('2026-12-20T12:00:00Z')
+    const r = await demoResponse('GET', '/api/v1/hostfiles/ysf-reflectors', now).json()
+    expect(r.ysf.state).toBe('ok')
+    expect(r.ysf.generated_at).toBe('2026-12-18T12:00:00Z')
+    expect(r.ysf.entries).toContainEqual(['12345', 'DEMO-REFLECTOR', 'FerroSpot demo (made up)'])
+    expect(r.fcs.entries).toContainEqual(['FCS00290', 'Room 90'])
+  })
+})
+
 describe('demo About page (#259)', () => {
   it('answers the build facts and an up-to-date check', async () => {
     const about = await demoResponse('GET', '/api/v1/about').json()

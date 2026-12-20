@@ -220,13 +220,18 @@ async function focused(page: Page) {
   }, TAB_ID)
 }
 
-/** Ids of tagged elements still on the page and shown (a call row can drop
- * off the end of the live list while we tab; it can't be reached then). */
+/** Ids of tagged elements still on the page, shown and in the Tab order. A
+ * call row can drop off the end of the live list while we tab, and a new call
+ * at the top takes the Activity list's one Tab stop from the row that had it
+ * (roving tabindex, before the list has had focus): neither can be reached
+ * then. The row that took the stop is reached in its place, and the list's
+ * keyboard test checks that it stays one Tab stop. */
 async function stillShown(page: Page): Promise<Set<string>> {
   const ids = await page.evaluate(
     (attr) =>
       [...document.querySelectorAll<HTMLElement>(`[${attr}]`)]
         .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
+        .filter((el) => el.tabIndex >= 0)
         .map((el) => el.getAttribute(attr) ?? ''),
     TAB_ID,
   )

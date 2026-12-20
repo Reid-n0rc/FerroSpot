@@ -1,5 +1,35 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #355 (mode sections follow the modes) on 2026-12-20 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, reduced motion, 2× pixels, clock pinned to 2026-12-19 12:02:30Z:
+`settings-networks-ysf-off-desktop` (1280×800) and
+`settings-networks-ysf-off-mobile` (390×844), YSF switched off on Modes in
+the draft, then Networks opened from the settings list and scrolled to the
+hint. The others are unchanged.
+
+Added for #353 (the YSF startup reflector picker) on 2026-12-20 from `npm run
+build:demo` (simulated, made-up data; the demo's reflector list,
+`web/src/demo/reflectors.ts`) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), reduced
+motion, 2× pixels, clock pinned to 2026-12-19 12:02:30Z:
+`settings-ysf-startup-desktop` and `settings-ysf-picker-desktop` (1280×800,
+dark), `settings-ysf-startup-mobile` and `settings-ysf-picker-mobile`
+(390×844, light): Networks scrolled to the YSF reflector section, closed,
+then open after typing `us` with the first reflector active. The others are
+unchanged.
+
+Refreshed for #334 (the rusty duck easter egg) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels, clock pinned to 12:00:20Z: `display-settings-desktop`
+(1280×800) and `display-settings-mobile` (390×844), scrolled to the new *Show
+the duck* setting (re-taken after merging #313, whose *Screen readers*
+section is further down the sheet). Added `duck-desktop` (1280×800 at 2×, `/about?duck=now`,
+real clock): the duck in an empty spot. The others are unchanged (the duck is
+off under automation, so no other page changes).
+
 Refreshed for #313 (*Announce new calls*, the *Screen readers* section of
 display settings) on 2026-12-19 from `npm run build:demo` (simulated,
 made-up data) with Playwright 1.66 (Chromium, the pinned
