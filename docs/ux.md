@@ -373,8 +373,10 @@ reachable from their section page; nothing is lost on desktop.
 between the toolbar (*Dashboard*, *Edit layout*) and the cards, on every
 device class, so it is above the fold on a 360×640 phone. It is built from the
 tile kit (a titled region with an `h2`, a warn *Not set up* chip) and goes
-away by itself once a config exists. Its texts are in
-`web/src/dashboard/firstStartText.ts`, whole sentences, ready for translation.
+away by itself once a config exists. Its texts are whole sentences in the
+message catalogue, under the `dashboard.firstStart.*` keys of
+`web/src/i18n/en.json` (the screen-reader note on the quick start link is
+`lookup.newTab`); its links are in `web/src/dashboard/firstStartText.ts`.
 
 - **Signed in** (the config status says `present: false`): *This hotspot has
   no settings yet, so it is not on the air. Set up your station: your

@@ -4,14 +4,13 @@
 // 53) is told it isn't set up yet, without an action they can't use.
 import { useAuth } from '../auth/session.ts'
 import { feedSlice, useFeedSlice } from '../connection.ts'
+import { t } from '../i18n/index.ts'
 import Icon from '../icons.tsx'
 import Link from '../Link.tsx'
 import { useConfigStatus } from '../queries.ts'
 import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
-import { FIRST_START_TEXT, QUICK_START_URL, SETUP_PATH } from './firstStartText.ts'
-
-const T = FIRST_START_TEXT
+import { QUICK_START_URL, SETUP_PATH } from './firstStartText.ts'
 
 const STATION = feedSlice('station')
 
@@ -19,10 +18,10 @@ function Card({ children }: { children: React.ReactNode }) {
   return (
     <Tile
       id="first-start"
-      title={T.title}
+      title={t('dashboard.firstStart.title')}
       className="first-start"
       testId="first-start"
-      actions={<StatusChip tone="warn" text={T.chip} />}
+      actions={<StatusChip tone="warn" text={t('dashboard.firstStart.chip')} />}
     >
       {children}
     </Tile>
@@ -34,18 +33,18 @@ function OwnerFirstStart() {
   if (config.state !== 'ok' || config.data.present) return null
   return (
     <Card>
-      <p>{T.owner}</p>
+      <p>{t('dashboard.firstStart.owner')}</p>
       <p>
         <Link to={SETUP_PATH} className="button first-start-link">
           <Icon name="settings" />
-          {T.setupLink}
+          {t('dashboard.firstStart.setupLink')}
         </Link>
       </p>
-      <p className="detail">{T.meanwhile}</p>
+      <p className="detail">{t('dashboard.firstStart.meanwhile')}</p>
       <p className="detail">
         <a href={QUICK_START_URL} target="_blank" rel="noreferrer">
-          {T.quickStartLink}
-          <span className="visually-hidden"> {T.newTab}</span>
+          {t('dashboard.firstStart.quickStartLink')}
+          <span className="visually-hidden"> {t('lookup.newTab')}</span>
         </a>
       </p>
     </Card>
@@ -59,7 +58,7 @@ function ViewerFirstStart() {
   if (!snapshot || snapshot.station) return null
   return (
     <Card>
-      <p>{T.viewer}</p>
+      <p>{t('dashboard.firstStart.viewer')}</p>
     </Card>
   )
 }

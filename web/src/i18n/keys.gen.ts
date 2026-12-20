@@ -31,6 +31,13 @@ export interface Messages {
   'config.errors.at': { column: string | number; line: string | number; problem: string | number }
   'config.errors.more': { first: string | number; rest: number }
   'dashboard.dmr.xlxModule': { module: string | number }
+  'dashboard.firstStart.chip': Record<never, never>
+  'dashboard.firstStart.meanwhile': Record<never, never>
+  'dashboard.firstStart.owner': Record<never, never>
+  'dashboard.firstStart.quickStartLink': Record<never, never>
+  'dashboard.firstStart.setupLink': Record<never, never>
+  'dashboard.firstStart.title': Record<never, never>
+  'dashboard.firstStart.viewer': Record<never, never>
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
   'dashboard.heartbeat.summary': { total: number; minutes: number; modes: string | number; short: number }

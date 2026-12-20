@@ -8,12 +8,21 @@ import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
 import { feedSource } from '../connection.ts'
 import type { Snapshot } from '../feed.ts'
+import { t } from '../i18n/index.ts'
 import { plainLanguageProblems } from '../plain-language.ts'
-import {
-  FIRST_START_TEXT as T,
-  QUICK_START_URL,
-  SETUP_PATH,
-} from './firstStartText.ts'
+import { QUICK_START_URL, SETUP_PATH } from './firstStartText.ts'
+
+/** The card's English, from the catalogue (dashboard.firstStart.*). */
+const T = {
+  title: t('dashboard.firstStart.title'),
+  chip: t('dashboard.firstStart.chip'),
+  owner: t('dashboard.firstStart.owner'),
+  setupLink: t('dashboard.firstStart.setupLink'),
+  meanwhile: t('dashboard.firstStart.meanwhile'),
+  quickStartLink: t('dashboard.firstStart.quickStartLink'),
+  newTab: t('lookup.newTab'),
+  viewer: t('dashboard.firstStart.viewer'),
+}
 
 class FakeEventSource {
   static last: FakeEventSource | undefined

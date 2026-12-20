@@ -9,8 +9,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getConfigStatus, getHealth } from './api.ts'
 import type { Feed, Snapshot } from './feed.ts'
 import { BACK_TEXT, LOST_TEXT, LOST_TITLE } from './ConnectionBanner.tsx'
-import { FIRST_START_TEXT } from './dashboard/firstStartText.ts'
 import { callNote } from './format.ts'
+import { t } from './i18n/index.ts'
 import { plainLanguageProblems, type Message } from './plain-language.ts'
 import { serviceStatus } from './services.ts'
 import {
@@ -94,17 +94,26 @@ const ROWS: Row[] = [
   },
   {
     name: 'first start card, signed in (#109)',
-    message: () => ({ text: FIRST_START_TEXT.chip, detail: FIRST_START_TEXT.owner }),
+    message: () => ({
+      text: t('dashboard.firstStart.chip'),
+      detail: t('dashboard.firstStart.owner'),
+    }),
     problem: true,
   },
   {
     name: 'first start card, until settings can be saved (#109)',
-    message: () => ({ text: FIRST_START_TEXT.setupLink, detail: FIRST_START_TEXT.meanwhile }),
+    message: () => ({
+      text: t('dashboard.firstStart.setupLink'),
+      detail: t('dashboard.firstStart.meanwhile'),
+    }),
     problem: true,
   },
   {
     name: 'first start card, anonymous viewer (#109)',
-    message: () => ({ text: FIRST_START_TEXT.chip, detail: FIRST_START_TEXT.viewer }),
+    message: () => ({
+      text: t('dashboard.firstStart.chip'),
+      detail: t('dashboard.firstStart.viewer'),
+    }),
     problem: false,
   },
   {
