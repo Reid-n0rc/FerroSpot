@@ -48,6 +48,15 @@ viewer reaches it, with *Back to the dashboard*; phones 360×640 as for #259),
 and the new `settings-security-desktop` and `settings-security-mobile`
 (Settings → Security, signed in). The others are unchanged.
 
+Refreshed for #217 (the *Display* row in the Services card) on 2026-12-19 from
+`npm run build:demo` (simulated data; the demo's display is *Off*, as on a
+hotspot without one) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels, clock fixed in the demo loop as for #260: `dashboard-tablet-page3`
+and `prototype-system-desktop`, the two images that show the Services rows. The
+folded Services pills leave an *Off* display out, so the `dashboard-collapsed-*`
+images don't change; nor do the others.
+
 Added for #217 (the *Screen* settings prototype) on 2026-12-19 from `npm run
 build:demo` (simulated data) with Playwright 1.66 (Chromium, the pinned
 `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
