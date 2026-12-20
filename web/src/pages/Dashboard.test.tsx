@@ -9,6 +9,8 @@ import { layoutKey, pageKey } from '../dashboard/layout.ts'
 import { resetLayoutSync, SAVE_DELAY_MS } from '../dashboard/layoutSync.ts'
 import { deviceClass } from '../deviceClass.ts'
 import type { Call, Snapshot } from '../feed.ts'
+import { WIRE } from '../gps/fixture.ts'
+import { gpsStore, setGps } from '../gps/gps.ts'
 import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
 
 // A tile that crashes while drawing: the feed's decoders stop bad data before
@@ -726,5 +728,79 @@ describe('layouts on the hotspot (#296)', () => {
     render(<App />)
     await act(async () => {})
     expect(screen.getAllByRole('tab')[0]).toHaveAttribute('aria-label', 'Page 1 of 4: Activity')
+  })
+})
+
+describe('pages by height and the tall, wide viewport (decision 78)', () => {
+  /** Lays out the pager in jsdom: the pager is `room` px tall, the nav 52 px
+   * and each card as tall as `heights` says. */
+  function mockLayout(room: number, heights: Record<string, number>) {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('pager') ? room : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('pager-nav')) return 52
+      return heights[this.dataset.card ?? ''] ?? 0
+    })
+  }
+  const labels = () => screen.queryAllByRole('tab').map((t) => t.getAttribute('aria-label'))
+
+  afterEach(() => act(() => gpsStore.set(undefined)))
+
+  it('packs a phone page with as many cards as fit, in order', () => {
+    mockViewport(390)
+    mockLayout(600, { now: 300, activity: 300, radio: 250, modes: 100, networks: 100 })
+    render(<App />)
+    feed()
+    expect(labels()).toEqual(['Page 1 of 3: Now', 'Page 2 of 3: Activity', 'Page 3 of 3: Radio & Modes & Networks'])
+  })
+
+  it('shows every card on one page, without the page nav, when they fit', () => {
+    mockViewport(390)
+    mockLayout(600, { now: 100, activity: 100, radio: 100, modes: 100, networks: 100 })
+    render(<App />)
+    feed()
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.getByTestId('pager').querySelectorAll('.pager-page')).toHaveLength(1)
+  })
+
+  it('keeps the stored pages while editing', () => {
+    mockViewport(390)
+    mockLayout(600, { now: 100, activity: 100, radio: 100, modes: 100, networks: 100 })
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+    expect(labels()).toHaveLength(4)
+  })
+
+  it('puts the Satellites card last in the pager while the hotspot offers it', async () => {
+    mockViewport(390)
+    render(<App />)
+    feed()
+    act(() => setGps(WIRE))
+    expect(labels().at(-1)).toBe('Page 5 of 5: Satellites')
+    expect(await screen.findByRole('region', { name: 'Satellites', hidden: true })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+    expect(labels()).toHaveLength(4)
+  })
+
+  it('shows the grid on a tall, wide tablet viewport (a phone in desktop mode)', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (q: string) => ({
+        matches: !q.includes('reduce') && !q.includes('1024px'),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    })
+    render(<App />)
+    expect(screen.queryByTestId('pager')).toBeNull()
+    expect(document.querySelector('.dashboard')).toHaveAttribute('data-device', 'desktop')
   })
 })

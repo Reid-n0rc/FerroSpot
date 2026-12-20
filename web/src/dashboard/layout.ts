@@ -169,6 +169,42 @@ export function fitPages(pages: readonly (readonly CardId[])[], device: PagedDev
   return out
 }
 
+/** Pages by height (decision 78): the items in order fill a page's
+ * `columns` columns one after the other, top to bottom, as many to a column
+ * as fit in `room` px with `gap` px between them (how the pager's flex
+ * columns wrap). An item taller than a column gets one of its own. Only the
+ * last page has room left, so no column stays empty while items remain. */
+export function packPages<T>(
+  items: readonly T[],
+  height: (item: T) => number,
+  room: number,
+  columns: number,
+  gap: number,
+): T[][] {
+  const pages: T[][] = []
+  let page: T[] = []
+  let column = 0
+  let inColumn = 0
+  let used = 0
+  for (const item of items) {
+    const h = height(item)
+    if (inColumn > 0 && used + gap + h > room) {
+      column += 1
+      inColumn = 0
+      if (column === columns) {
+        pages.push(page)
+        page = []
+        column = 0
+      }
+    }
+    used = inColumn === 0 ? h : used + gap + h
+    inColumn += 1
+    page.push(item)
+  }
+  if (page.length > 0) pages.push(page)
+  return pages
+}
+
 export const defaultPaged = (device: PagedDevice): PagedLayout => ({
   pages: fitPages([cardsFor(device)], device),
   hidden: [],

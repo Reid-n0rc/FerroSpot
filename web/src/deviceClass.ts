@@ -31,6 +31,24 @@ export function useDeviceClass(): DeviceClass {
   return useSyncExternalStore(subscribe, get)
 }
 
+/** A viewport with room for the dashboard grid below the desktop width
+ * (decision 78): a phone browser's desktop mode (about 980 px wide, very
+ * tall) or a large tablet held upright. Whatever the pointer. */
+export const TALL_WIDE_QUERY = '(min-width: 900px) and (min-height: 900px)'
+
+function subscribeTallWide(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== 'function') return () => {}
+  const list = window.matchMedia(TALL_WIDE_QUERY)
+  list.addEventListener('change', onChange)
+  return () => list.removeEventListener('change', onChange)
+}
+
+const getTallWide = () => typeof window.matchMedia === 'function' && window.matchMedia(TALL_WIDE_QUERY).matches
+
+export function useTallWide(): boolean {
+  return useSyncExternalStore(subscribeTallWide, getTallWide)
+}
+
 /** The element that scrolls the page `el` is on (decision 76, #375): its
  * `<main>` on a desktop, where the app shell scrolls inside main; on phones
  * and tablets the document (`null`: listen to `window`), so the browser's

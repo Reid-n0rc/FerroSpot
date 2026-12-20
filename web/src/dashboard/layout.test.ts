@@ -16,6 +16,7 @@ import {
   moveTo,
   moveToPage,
   pageKey,
+  packPages,
   pageLabel,
   parseLayout,
   parsePaged,
@@ -228,5 +229,27 @@ describe('paged layout persistence and editing', () => {
     s.data.set(pageKey('phone'), 'x')
     expect(loadPage(s, 'phone', 3)).toBe(0)
     expect(loadPage(broken, 'phone', 3)).toBe(0)
+  })
+})
+
+describe('packPages (decision 78)', () => {
+  const h: Record<string, number> = { a: 300, b: 200, c: 250, d: 100, e: 600 }
+  const height = (id: string) => h[id] ?? 0
+
+  it('fills one column per page on a phone, in order, as many as fit', () => {
+    expect(packPages(['a', 'b', 'c', 'd'], height, 520, 1, 10)).toEqual([['a', 'b'], ['c', 'd']])
+  })
+
+  it('fills two columns top to bottom on a tablet, then the next page', () => {
+    expect(packPages(['a', 'b', 'c', 'd', 'a'], height, 520, 2, 10)).toEqual([['a', 'b', 'c', 'd'], ['a']])
+  })
+
+  it('keeps everything on one page when it fits', () => {
+    expect(packPages(['a', 'b'], height, 510, 1, 10)).toEqual([['a', 'b']])
+    expect(packPages([], height, 510, 1, 10)).toEqual([])
+  })
+
+  it('gives a card taller than a page a column of its own', () => {
+    expect(packPages(['e', 'a', 'b'], height, 520, 1, 10)).toEqual([['e'], ['a', 'b']])
   })
 })
