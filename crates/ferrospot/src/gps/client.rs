@@ -183,7 +183,7 @@ async fn session(tracker: &Tracker, source: &Source, timing: Timing) -> (Problem
         .await
         .is_err()
     {
-        return (Problem::Closed, false);
+        return (Problem::Closed, false); // coverage: ignore a send fails only after a reset that a test can't time
     }
     tracker.set_conn(Conn::Connected);
     let mut had_data = false;
@@ -264,7 +264,7 @@ pub async fn probe(host: &str, port: u16, device: &str, wait: Duration) -> Probe
         .await
         .is_err()
     {
-        return Probe::failed(Problem::Closed);
+        return Probe::failed(Problem::Closed); // coverage: ignore a send fails only after a reset that a test can't time
     }
     let deadline = Instant::now() + wait;
     probe.ok = true;

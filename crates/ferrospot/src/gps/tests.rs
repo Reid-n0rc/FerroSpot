@@ -44,6 +44,8 @@ enum Step {
     Play(&'static str, i64),
     /// Wait for the client's `?WATCH` line.
     Watch,
+    /// Wait that many milliseconds.
+    Sleep(u64),
     /// Close the connection.
     Close,
     /// Keep it open, saying nothing.
@@ -100,6 +102,7 @@ async fn serve(mut stream: TcpStream, script: Vec<Step>) {
                     &buf[..n]
                 );
             }
+            Step::Sleep(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
             Step::Close => return,
             Step::Hold => break,
         }
@@ -338,6 +341,66 @@ async fn a_silent_server_is_reported_then_reconnected() {
     })
     .await;
     task.abort();
+}
+
+#[tokio::test]
+async fn a_server_that_was_silent_for_a_moment_is_connected_again() {
+    let pause = connected_then(Step::Sleep(250));
+    let (addr, accepts) =
+        fake_gpsd(vec![[pause, session(SESSION_3D, 0)[2..].to_vec()].concat()]).await;
+    let tracker = tracker();
+    let src = source(addr);
+    tracker.configure(Some(&src));
+    let t = Arc::clone(&tracker);
+    let s = src.clone();
+    let task = tokio::spawn(async move { client::connect_forever(&t, &s, FAST).await });
+    wait_view(&tracker, "silent", |v| v["connection"]["state"] == "silent").await;
+    wait_view(&tracker, "sending again", |v| {
+        v["connection"]["state"] == "connected" && v["fix"]["mode"] == "3d"
+    })
+    .await;
+    assert_eq!(accepts.load(Ordering::SeqCst), 1, "the same connection");
+    task.abort();
+}
+
+#[tokio::test]
+async fn repeated_failures_keep_retrying() {
+    let tracker = tracker();
+    let addr = unused_addr().await;
+    let src = source(addr);
+    tracker.configure(Some(&src));
+    let t = Arc::clone(&tracker);
+    let task = tokio::spawn(async move { client::connect_forever(&t, &src, FAST).await });
+    // A few retries at 20 to 60 ms.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(tracker.view()["connection"]["error"], "unreachable");
+    task.abort();
+}
+
+#[test]
+fn the_clock_is_the_median_of_the_last_fixes() {
+    let tracker = tracker();
+    let src = Source {
+        sky_card: false,
+        ..source("127.0.0.1:2947".parse().unwrap())
+    };
+    tracker.configure(Some(&src));
+    tracker.set_conn(Conn::Connected);
+    let now = i64::try_from(unix_ms()).unwrap();
+    // Old fixes far off, then nine 300 ms behind: only the last nine count.
+    for behind in [50_000, 50_000, 50_000].into_iter().chain([300; 9]) {
+        tracker.message(Message::Tpv(proto::Tpv {
+            mode: 3,
+            time_ms: Some(now - behind),
+            ..proto::Tpv::default()
+        }));
+    }
+    let view = tracker.view();
+    let offset = view["clock"]["offset_ms"].as_i64().unwrap();
+    assert!((300..1300).contains(&offset), "{offset}");
+    assert_eq!(view["clock"]["warn"], false);
+    assert!(view.get("satellites").is_none(), "no sky without the card");
+    assert_eq!(view["sky_card"], false);
 }
 
 #[tokio::test]

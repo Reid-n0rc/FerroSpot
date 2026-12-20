@@ -390,13 +390,35 @@ mod tests {
         }
     }
 
+    fn maybe_tpv(line: &[u8]) -> Option<Tpv> {
+        match parse(line) {
+            Message::Tpv(t) => Some(t),
+            _ => None,
+        }
+    }
+
+    fn maybe_sky(line: &[u8]) -> Option<Sky> {
+        match parse(line) {
+            Message::Sky(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    fn tpv_of(line: &[u8]) -> Tpv {
+        maybe_tpv(line).expect("a TPV")
+    }
+
+    fn sky_of(line: &[u8]) -> Sky {
+        maybe_sky(line).expect("a SKY")
+    }
+
     #[test]
     fn a_3d_tpv_and_its_checks() {
-        let Message::Tpv(t) = parse(
+        assert_eq!(maybe_tpv(b"{}"), None);
+        assert_eq!(maybe_sky(b"{}"), None);
+        let t = tpv_of(
             br#"{"class":"TPV","device":"/dev/ttyACM0","mode":3,"time":"2034-11-01T17:19:26.000Z","ept":0.005,"lat":44.069010500,"lon":-121.314246333,"altHAE":1125.9000,"altMSL":1147.2000,"alt":1147.2000,"epx":6.294,"epy":10.947,"epv":29.210,"speed":0.060,"track":359.5,"eph":17.290}"#,
-        ) else {
-            panic!("not a TPV")
-        };
+        );
         assert_eq!(t.mode, 3);
         assert_eq!(t.device.as_deref(), Some("/dev/ttyACM0"));
         assert_eq!(t.lat, Some(44.069_010_5));
@@ -404,27 +426,19 @@ mod tests {
         assert_eq!(t.eph_m, Some(17.29));
         assert_eq!(t.track_deg, Some(359.5));
         assert!(t.time_ms.is_some());
-        let Message::Tpv(t) =
-            parse(br#"{"class":"TPV","mode":3,"lat":91,"lon":1,"altMSL":12.5,"speed":-1}"#)
-        else {
-            panic!()
-        };
+        let t = tpv_of(br#"{"class":"TPV","mode":3,"lat":91,"lon":1,"altMSL":12.5,"speed":-1}"#);
         assert_eq!((t.lat, t.lon), (None, None), "no half positions");
         assert_eq!(t.alt_m, Some(12.5));
         assert_eq!(t.speed_mps, None);
-        let Message::Tpv(t) = parse(br#"{"class":"TPV","mode":9,"alt":3}"#) else {
-            panic!()
-        };
+        let t = tpv_of(br#"{"class":"TPV","mode":9,"alt":3}"#);
         assert_eq!((t.mode, t.alt_m), (3, Some(3.0)));
     }
 
     #[test]
     fn a_sky_with_and_without_satellites() {
-        let Message::Sky(s) = parse(
+        let s = sky_of(
             br#"{"class":"SKY","hdop":0.91,"pdop":1.56,"satellites":[{"PRN":66,"gnssid":6,"svid":2,"az":78.0,"el":37.0,"ss":27.0,"used":true},{"PRN":84,"az":353.0,"el":1.0,"used":false},{"PRN":1,"gnssid":9,"az":400,"el":-91,"ss":120}]}"#,
-        ) else {
-            panic!()
-        };
+        );
         assert_eq!(s.hdop, Some(0.91));
         let sats = s.satellites.unwrap();
         assert_eq!(sats.len(), 3);
@@ -444,15 +458,11 @@ mod tests {
             (sats[2].gnss, sats[2].az_deg, sats[2].el_deg, sats[2].snr),
             (None, None, None, None)
         );
-        let Message::Sky(s) = parse(br#"{"class":"SKY","hdop":0.91,"uSat":12}"#) else {
-            panic!()
-        };
+        let s = sky_of(br#"{"class":"SKY","hdop":0.91,"uSat":12}"#);
         assert_eq!(s.satellites, None);
         let many: Vec<String> = (0..100).map(|i| format!(r#"{{"PRN":{i}}}"#)).collect();
         let line = format!(r#"{{"class":"SKY","satellites":[{}]}}"#, many.join(","));
-        let Message::Sky(s) = parse(line.as_bytes()) else {
-            panic!()
-        };
+        let s = sky_of(line.as_bytes());
         assert_eq!(s.satellites.unwrap().len(), MAX_SATELLITES);
     }
 }
