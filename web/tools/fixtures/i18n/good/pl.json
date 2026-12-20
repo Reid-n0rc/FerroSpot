@@ -1,0 +1,5 @@
+{
+  "@@locale": "pl",
+  "calls": "{count, plural, one {# połączenie} few {# połączenia} many {# połączeń} other {# połączenia}}",
+  "linked": "Połączono z {reflector}"
+}

@@ -738,6 +738,7 @@ tabs; *Reset to defaults* puts all of them back.
 
 | Setting | Choices (default first) | Used by |
 |---|---|---|
+| Language | Automatic, then every language with a catalogue, in its own name with how much is translated (*Deutsch (12 % translated)*) | Every page's text and `<html lang dir>` ([docs/i18n.md](i18n.md#translations-on-demand-phase-b-308-decision-75), decision 75). *Automatic* uses a browser language only when it is at least 80 % translated; a picked language shows its translated text and English for the rest, so translators can preview partial work |
 | Theme | System, Light, Dark | Every page (the same preference as the toggle) |
 | Clock | 24-hour, 12-hour | Every call time; the time columns widen for AM/PM |
 | Time zone | This device's, UTC | Call times and log lines (#28; hams often log in UTC) |

@@ -9,12 +9,14 @@ import './forced-colors.css'
 import App from './App.tsx'
 import AuthGate from './auth/AuthGate.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
-import { initLocale } from './i18n/locale.ts'
+import { startLocale } from './i18n/language.ts'
+import LocaleRoot from './i18n/LocaleRoot.tsx'
 import { warmFormatters } from './i18n/warm.ts'
 
 async function start() {
-  // The UI language from the browser, else English; sets <html lang dir> (docs/i18n.md).
-  initLocale()
+  // English (or the browser's English region) for the first render; another
+  // language loads after it (LocaleRoot); sets <html lang dir> (docs/i18n.md).
+  startLocale()
   // Its Intl formatters, each in a task of its own while the page waits for
   // its data, not all in the first render with calls (i18n/warm.ts).
   warmFormatters()
@@ -26,13 +28,18 @@ async function start() {
   }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      {/* Last resort if the shell itself fails; pages have their own (App.tsx). */}
-      <ErrorBoundary>
-        {/* Signed in first (#10): the app, its feed and its requests start after. */}
-        <AuthGate>
-          <App />
-        </AuthGate>
-      </ErrorBoundary>
+      <LocaleRoot>
+        {(locale) => (
+          // Last resort if the shell itself fails; pages have their own (App.tsx).
+          <ErrorBoundary>
+            {/* Signed in first (#10): the app, its feed and its requests start after. */}
+            <AuthGate>
+              {/* Drawn again in a new language (LocaleRoot). */}
+              <App key={locale} />
+            </AuthGate>
+          </ErrorBoundary>
+        )}
+      </LocaleRoot>
     </StrictMode>,
   )
 }
