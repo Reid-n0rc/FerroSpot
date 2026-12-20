@@ -722,7 +722,42 @@ impl BrokerTarget {
             .strip_prefix(self.prefix.as_str())?
             .strip_suffix("/json")
     }
+
+    /// The topics with log lines (#28): every service's `<prefix>+/log`,
+    /// and the embedded broker's own log (`$SYS` is never prefixed, and an
+    /// external broker's log is not this hotspot's).
+    fn log_topics(&self) -> Vec<String> {
+        let mut topics = vec![format!("{}+/log", self.prefix)];
+        if self.remote_commands {
+            topics.push(format!("{MOSQUITTO_LOG}/+"));
+        }
+        topics
+    }
+
+    /// Hand a log topic's message to the log store; `false` when `topic` is
+    /// not one.
+    fn log_line(&self, topic: &str, payload: &[u8]) -> bool {
+        if let Some(service) = topic
+            .strip_prefix(self.prefix.as_str())
+            .and_then(|t| t.strip_suffix("/log"))
+        {
+            crate::stream::log::g4klx(service, payload);
+            return true;
+        }
+        if let Some(letter) = topic
+            .strip_prefix(MOSQUITTO_LOG)
+            .and_then(|t| t.strip_prefix('/'))
+            .filter(|_| self.remote_commands)
+        {
+            crate::stream::log::mosquitto(letter, payload);
+            return true;
+        }
+        false
+    }
 }
+
+/// Where Mosquitto publishes its own log with `log_dest topic`.
+const MOSQUITTO_LOG: &str = "$SYS/broker/log";
 
 fn random_bytes_8() -> [u8; 8] {
     use std::hash::{BuildHasher as _, Hasher as _, RandomState};
@@ -903,6 +938,13 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                                 tracing::warn!(error = %e, "feed: modem info request failed");
                             }
                         }
+                        for log in t.log_topics() {
+                            // coverage: ignore-start subscribe fails only once the event loop is gone
+                            if let Err(e) = client.subscribe(&log, QoS::AtMostOnce).await {
+                                tracing::warn!(error = %e, "feed: subscribe failed");
+                            }
+                            // coverage: ignore-end
+                        }
                         tracing::info!(host = %t.host, port = t.port, %topic, tls = t.tls.is_some(), "feed: connected");
                         feed.update(|s| !std::mem::replace(&mut s.connected, true));
                     }
@@ -912,6 +954,8 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                                 let now = now_rfc3339();
                                 feed.apply("mmdvm-host", &modem, &now);
                             }
+                        } else if t.log_line(&p.topic, &p.payload) {
+                            // Kept for the Logs page (stream::log).
                         } else if let Some(service) = t.service_of(&p.topic) {
                             let now = now_rfc3339();
                             feed.apply(service, &p.payload, &now);
@@ -1155,11 +1199,19 @@ mod tests {
             Some("mmdvm-host")
         );
         assert_eq!(t.service_of("other/mmdvm-host/json"), None);
+        // An external broker: the prefixed services' logs, not its own.
+        assert_eq!(t.log_topics(), ["fsp/N0CALL/+/log"]);
+        assert!(t.log_line("fsp/N0CALL/mmdvm-host/log", b"I: x"));
+        assert!(!t.log_line("$SYS/broker/log/N", b"x"));
+        assert!(!t.log_line("fsp/N0CALL/mmdvm-host/json", b"{}"));
         let emb = BrokerTarget::from_config(&Mqtt::Embedded, 18831, Some("pw".into()));
         assert_eq!(emb.port, 18831);
         assert_eq!(emb.service_of("ysf-gateway/json"), Some("ysf-gateway"));
-        assert_eq!(emb.credentials.unwrap().0, "fsp-internal");
+        assert_eq!(emb.credentials.as_ref().unwrap().0, "fsp-internal");
         assert_eq!(emb.tls, None);
+        assert_eq!(emb.log_topics(), ["+/log", "$SYS/broker/log/+"]);
+        assert!(emb.log_line("$SYS/broker/log/W", b"1: x"));
+        assert!(!emb.log_line("$SYS/broker/load/x", b"1"));
     }
 
     #[test]

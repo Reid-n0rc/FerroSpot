@@ -554,6 +554,9 @@ expect "no secret in mosquitto_passwd argv" lacks "$sb/bin/passwd-args" "$pw"
 expect "no plaintext file left" [ ! -e "$sb/run/mosquitto/internal.pw" ]
 expect "default ACL is read-only" has "$sb/run/mosquitto/acl" "pattern read #"
 expect "internal user appended" has "$sb/run/mosquitto/acl" "user fsp-internal"
+expect "internal user reads the broker's log" has "$sb/run/mosquitto/acl" 'topic read $SYS/broker/log/#'
+expect "broker log also to \$SYS (#28)" has "$c" "log_dest topic"
+expect "broker log still to stdout" has "$c" "log_dest stdout"
 expect "files are private" mode_is "$sb/run/mosquitto/passwd" "-rw-------"
 expect "no display account without its secret" lacks "$sb/run/mosquitto/passwd" "fsp-display"
 

@@ -3,7 +3,8 @@
 # networking): anonymous clients can read every service topic but not $SYS/#,
 # and can't publish; the internal service account can publish; the display's
 # account (fsp-display) can publish only its own status, info requests and
-# the Nextion pass-through (mmdvm-host/display-in).
+# the Nextion pass-through (mmdvm-host/display-in); the internal account
+# reads the broker's own log ($SYS/broker/log/+, #28).
 # Usage: scripts/mqtt-acl-test.sh <container-name> <mqtt-port>
 # Env: ENGINE=docker|podman
 set -eu
@@ -51,6 +52,23 @@ internal_pub() {
 	pub_as fsp-internal "$secret" "$@"
 }
 
+# internal_sub <topic> [mosquitto_sub args...]: read as the internal
+# account, the password over stdin as in pub_as.
+internal_sub() {
+	topic=$1
+	shift
+	# shellcheck disable=SC2016 # variables expand inside the container's sh
+	printf '%s\n' "$secret" | "$engine" run -i --rm --network host --user 1883:1883 \
+		--cap-drop=ALL --security-opt=no-new-privileges:true \
+		"$clients" sh -eu -c '
+			IFS= read -r pw
+			port=$1
+			topic=$2
+			shift 2
+			exec mosquitto_sub -V 5 -h 127.0.0.1 -p "$port" -t "$topic" -u fsp-internal -P "$pw" "$@"
+		' -- "$port" "$topic" "$@"
+}
+
 secret=""
 cleanup() {
 	if [ -n "$secret" ]; then
@@ -92,6 +110,21 @@ got=$(run_client mosquitto_sub -V 5 \
 	-h 127.0.0.1 -p "$port" -t '$SYS/#' -C 1 -W 2 2>/dev/null || true)
 [ -z "$got" ] || fail "anonymous read on \$SYS/# was not refused (got: $got)"
 echo "ok: anonymous read on \$SYS/# refused"
+
+# The broker's own log goes to $SYS/broker/log/<level> (log_dest topic), for
+# FerroSpot's Logs page (#28): the internal account reads it. A new
+# connection while it listens is a notice line.
+log_out=$(mktemp)
+# shellcheck disable=SC2016 # a literal MQTT topic filter
+internal_sub '$SYS/broker/log/+' -C 1 -W 15 >"$log_out" 2>&1 &
+log_pid=$!
+sleep 3
+run_client mosquitto_pub -V 5 -h 127.0.0.1 -p "$port" -t smoke/json -m probe >/dev/null 2>&1 || true
+wait "$log_pid" || true
+got=$(cat "$log_out")
+rm -f "$log_out"
+[ -n "$got" ] || fail "internal account read nothing on \$SYS/broker/log/+"
+echo "ok: internal account reads the broker's log ($got)"
 
 # The display's account: its own status, info requests (decision 28) and the
 # Nextion pass-through to the modem (decision 43) only.
