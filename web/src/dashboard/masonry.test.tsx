@@ -117,7 +117,7 @@ describe('useMasonry', () => {
     expect(getByTestId('grid')).not.toHaveAttribute('data-masonry')
   })
 
-  it('packs before the first paint, again when a card resizes or is added, and undoes it on unmount', async () => {
+  it('packs on the first resize report (before the first paint), again when a card resizes or is added, and undoes it on unmount', async () => {
     const observers: { fn: () => void; observed: Element[] }[] = []
     vi.stubGlobal(
       'ResizeObserver',
@@ -138,12 +138,16 @@ describe('useMasonry', () => {
     )
     const { getByTestId, rerender, unmount } = render(<Grid n={2} />)
     const el = getByTestId('grid')
-    expect(el).toHaveAttribute('data-masonry')
-    const second = el.children[1] as HTMLElement
-    expect(second.style.gridColumn).toBe('2 / span 1')
     const ro = observers[0]!
     // The cards, not the grid.
     expect(ro.observed).toEqual([...el.children])
+    // No forced layout in the render (#267): the observer's first report,
+    // in the first frame before it is painted, packs the grid.
+    expect(el).not.toHaveAttribute('data-masonry')
+    act(() => ro.fn())
+    expect(el).toHaveAttribute('data-masonry')
+    const second = el.children[1] as HTMLElement
+    expect(second.style.gridColumn).toBe('2 / span 1')
 
     // A card grows: laid out again at once.
     second.style.gridColumn = ''

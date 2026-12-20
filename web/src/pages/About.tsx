@@ -2,10 +2,11 @@
 // Copy for bug reports), the update check and the project's links; and the
 // Attributions page beside it. Both load as one lazy chunk (App.tsx), so the
 // main bundle doesn't grow. Everything but the update check and the outside
-// links works without internet. Signed-in users only for now; once anonymous
-// viewing (#228) lands, the build facts may be shown to anyone, the update
-// settings not.
+// links works without internet. An anonymous viewer (decision 53) sees the
+// build facts and the links; the update settings and the check are for
+// signed-in users.
 import { useEffect, useState, type ReactNode } from 'react'
+import { useSignedIn } from '../auth/session.ts'
 import { feedSlice, useFeedSlice } from '../connection.ts'
 import Icon from '../icons.tsx'
 import Link from '../Link.tsx'
@@ -230,7 +231,9 @@ function Links({ version }: { version: string }) {
 }
 
 export default function About() {
-  const about = useQuery(ABOUT_KEY, getAbout)
+  const signedIn = useSignedIn()
+  // Signing in changes what the server answers (the update settings).
+  const about = useQuery(signedIn ? `${ABOUT_KEY}:signed-in` : ABOUT_KEY, getAbout)
   const firmware = useFeedSlice(modemSlice).snapshot?.modem?.firmware
   const build = about.state === 'ok' ? about.data.build : undefined
   return (
@@ -253,7 +256,8 @@ export default function About() {
       {about.state === 'ok' && (
         <>
           <Version build={about.data.build} firmware={firmware} />
-          <Updates settings={about.data.updates} build={about.data.build} />
+          {/* Update settings and the check: signed in only (decision 53). */}
+          {signedIn && about.data.updates && <Updates settings={about.data.updates} build={about.data.build} />}
         </>
       )}
       <Links version={build ? versionText(build, firmware) : 'FerroSpot (version unknown)'} />

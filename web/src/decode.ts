@@ -254,8 +254,8 @@ const modeStateDecoder = object<ModeState>({
 const dmrMasterDecoder = object<DmrMaster>({
   name: text(),
   enabled: bool,
-  address: text(),
-  port: count,
+  address: optional(text()),
+  port: optional(count),
   id: optional(count),
 })
 
@@ -277,6 +277,7 @@ const stationDecoder = object<StationSettings>({
 
 const snapshotDecoder = object<Snapshot>({
   connected: bool,
+  host: optional(text()),
   mode: optional(text()),
   modem_open: optional(bool),
   modem_problem: optional(text()),
@@ -333,6 +334,16 @@ const configStatusDecoder = object<ConfigStatus>({
 })
 
 export const decodeSnapshot = (v: unknown): Snapshot => snapshotDecoder(v, 'snapshot')
+/** Some fields of a status, checked as `decodeSnapshot` checks them, at the
+ * cost of those fields alone: what a typed stream event changes (#234). */
+export const decodeStatusPart = (fields: Readonly<Record<string, unknown>>): Snapshot =>
+  snapshotDecoder({ connected: true, services: {}, last_heard: [], ...fields }, 'event')
+/** Most calls of the stream's history the browser keeps (`HISTORY_CAP` in
+ * activity/history.ts); the server sends up to an hour's worth (#146). */
+export const MAX_HISTORY_CALLS = 500
+/** The `history.calls` of a `snapshot` event (#146), newest first. */
+export const decodeHistoryCalls = (v: unknown): Call[] =>
+  array(callDecoder, MAX_HISTORY_CALLS)(v, 'history.calls')
 export const decodeHealth = (v: unknown): Health => healthDecoder(v, 'health')
 export const decodeHeartbeat = (v: unknown): Heartbeat => heartbeatDecoder(v, 'heartbeat')
 export const decodeConfigStatus = (v: unknown): ConfigStatus =>

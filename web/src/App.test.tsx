@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
+import { resetAuth } from './auth/session.ts'
 import type { Snapshot } from './feed.ts'
 import {
   configStatus,
@@ -67,6 +68,8 @@ const SNAPSHOT: Snapshot = {
 
 beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource)
+  // Signed in: the Configuration row is for signed-in users (decision 53).
+  resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
 })
 
 function mockFetch(routes: Record<string, unknown>) {
@@ -90,12 +93,31 @@ afterEach(() => {
 })
 
 describe('App', () => {
-  it('shows backend health and config status', async () => {
+  it('shows health and config status from the stream, without asking REST (#234)', async () => {
+    mockFetch({})
+    render(<App />)
+    FakeEventSource.last?.emit('snapshot', {
+      status: SNAPSHOT,
+      health: { status: 'ok', version: '0.2.0', broker_connected: true },
+      config: { present: true, valid: true },
+    })
+    const health = screen.getByTestId('health')
+    expect(await within(health).findByText('Online')).toBeInTheDocument()
+    expect(within(health).getByText('Version 0.2.0')).toBeInTheDocument()
+    expect(within(screen.getByTestId('config')).getByText('Valid')).toBeInTheDocument()
+    const rest = vi
+      .mocked(fetch)
+      .mock.calls.filter(([p]) => p === '/api/v1/health' || p === '/api/v1/config/status')
+    expect(rest).toHaveLength(0)
+  })
+
+  it('shows backend health and config status over REST when the stream fails', async () => {
     mockFetch({
       '/api/v1/health': { status: 'ok', version: '0.1.0' },
       '/api/v1/config/status': { present: true, valid: true },
     })
     render(<App />)
+    FakeEventSource.last?.emit('error')
     const health = screen.getByTestId('health')
     expect(await within(health).findByText('Online')).toBeInTheDocument()
     expect(within(health).getByText('Version 0.1.0')).toBeInTheDocument()
@@ -104,9 +126,29 @@ describe('App', () => {
     expect(config.querySelector('.badge')).toHaveAttribute('data-tone', 'ok')
   })
 
+  it('shows a viewer no Configuration row, and never asks for it', async () => {
+    resetAuth({ status: 'viewer' })
+    mockFetch({ '/api/v1/health': { status: 'ok', version: '0.1.0' } })
+    render(<App />)
+    // A viewer's snapshot has no `config` (decision 53, `auth/viewer.rs`).
+    FakeEventSource.last?.emit('snapshot', {
+      status: SNAPSHOT,
+      health: { status: 'ok', version: '0.1.0', broker_connected: true },
+    })
+    const health = screen.getByTestId('health')
+    expect(await within(health).findByText('Online')).toBeInTheDocument()
+    expect(screen.queryByTestId('config')).toBeNull()
+    const asked = vi.mocked(fetch).mock.calls.map((c) => String(c[0]))
+    expect(asked).not.toContain('/api/v1/config/status')
+    // The header offers a sign-in, back to this page; nobody to sign out.
+    expect(screen.getByTestId('sign-in')).toHaveAttribute('href', '/login')
+    expect(screen.queryByTestId('sign-out')).toBeNull()
+  })
+
   it('reports an unreachable backend as an error', async () => {
     mockFetch({})
     render(<App />)
+    FakeEventSource.last?.emit('error')
     const health = screen.getByTestId('health')
     expect(await within(health).findByText('Unreachable')).toBeInTheDocument()
     expect(within(health).getByText(/HTTP 404/)).toBeInTheDocument()
@@ -119,10 +161,10 @@ describe('live feed', () => {
     mockFetch({})
     render(<App />)
     const es = FakeEventSource.last
-    expect(es?.url).toBe('/api/v1/status/stream')
+    expect(es?.url).toBe('/api/v1/stream')
     expect(within(screen.getByTestId('feed')).getByText('Connecting')).toBeInTheDocument()
 
-    es?.emit('status', SNAPSHOT)
+    es?.emit('snapshot', { status: SNAPSHOT })
     expect(within(screen.getByTestId('feed')).getByText('Live')).toBeInTheDocument()
     expect(within(screen.getByTestId('modem')).getByText('Open')).toBeInTheDocument()
     expect(within(screen.getByTestId('mode')).getByText('DMR')).toBeInTheDocument()
@@ -142,7 +184,7 @@ describe('live feed', () => {
     expect(within(rows[0]!).getByText('N0CALL')).toBeInTheDocument()
     expect(within(rows[0]!).getByText('DMR TS2')).toBeInTheDocument()
     expect(within(rows[0]!).getByText(/On air/)).toBeInTheDocument()
-    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^N0CALL, DMR TS2 to TG 91, RF, on air/)
+    expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^[\d:]+ N0CALL\s*\d* DMR TS2 to\s*TG 91 RF On air\s*\d/)
     expect(within(rows[1]!).getByText('Net')).toBeInTheDocument()
     expect(within(rows[1]!).getByText('6.9 s')).toBeInTheDocument()
     expect(within(rows[1]!).getByText('Lost')).toBeInTheDocument()
@@ -157,7 +199,7 @@ describe('live feed', () => {
     mockFetch({})
     render(<App />)
     const es = FakeEventSource.last
-    es?.emit('status', { connected: false, services: {}, last_heard: [] })
+    es?.emit('snapshot', { status: { connected: false, services: {}, last_heard: [] } })
     expect(within(screen.getByTestId('feed')).getByText('Broker unreachable')).toBeInTheDocument()
     expect(screen.getByText('No radio activity yet.')).toBeInTheDocument()
     es?.emit('error')
@@ -191,7 +233,7 @@ describe('services card', () => {
       },
     })
     render(<App />)
-    FakeEventSource.last?.emit('status', SNAPSHOT)
+    FakeEventSource.last?.emit('snapshot', { status: SNAPSHOT })
     const row = (id: string) => screen.getByTestId(`service-${id}`)
     expect(
       await within(await screen.findByTestId('service-mqtt-broker')).findByText('Running'),
@@ -229,11 +271,17 @@ describe('radio and system split', () => {
     '/api/v1/health': { status: 'ok', version: '0.1.0' },
     '/api/v1/config/status': { present: true, valid: true },
   }
+  /** A snapshot as the server sends it: health and config status too. */
+  const full = (status: Snapshot, config: object = { present: true, valid: true }) => ({
+    status,
+    health: { status: 'ok', version: '0.1.0', broker_connected: status.connected },
+    config,
+  })
 
   it('folds System to one line while everything is healthy', async () => {
-    mockFetch(healthy)
+    mockFetch({})
     render(<App />)
-    FakeEventSource.last?.emit('status', SNAPSHOT)
+    FakeEventSource.last?.emit('snapshot', full(SNAPSHOT))
     const summary = await screen.findByText('All OK')
     expect(summary.closest('[data-testid="system-summary"]')).toHaveAttribute('data-tone', 'ok')
     const system = screen.getByTestId('system')
@@ -247,54 +295,69 @@ describe('radio and system split', () => {
   })
 
   it('opens and highlights System when something is degraded', async () => {
-    mockFetch({ '/api/v1/config/status': { present: true, valid: true } })
+    mockFetch({})
     render(<App />)
-    FakeEventSource.last?.emit('status', SNAPSHOT)
+    FakeEventSource.last?.emit('snapshot', full(SNAPSHOT, { present: true, valid: false, error: 'bad' }))
     expect(await screen.findByText('1 problem')).toBeInTheDocument()
     const system = screen.getByTestId('system')
     expect(system).toHaveAttribute('data-degraded', 'true')
     await waitFor(() =>
       expect(within(system).getByRole('button', { name: 'System health details' })).toHaveAttribute('aria-expanded', 'true'),
     )
-    expect(within(screen.getByTestId('health')).getByText('Unreachable')).toBeInTheDocument()
+    expect(within(screen.getByTestId('config')).getByText('Invalid')).toBeInTheDocument()
   })
 
   it('keeps a manual fold until the degraded state changes', async () => {
-    mockFetch(healthy)
+    mockFetch({})
     render(<App />)
-    FakeEventSource.last?.emit('status', SNAPSHOT)
+    FakeEventSource.last?.emit('snapshot', full(SNAPSHOT))
     await screen.findByText('All OK')
     const button = within(screen.getByTestId('system')).getByRole('button', { name: 'System health details' })
     const open = () => button.getAttribute('aria-expanded') === 'true'
     expect(open()).toBe(false)
 
-    act(() => FakeEventSource.last?.emit('status', { ...SNAPSHOT, connected: false }))
+    act(() => FakeEventSource.last?.emit('snapshot', { status: { ...SNAPSHOT, connected: false } }))
     expect(open()).toBe(true)
 
     // Still degraded: a new event must not undo the user's choice.
     fireEvent.click(button)
-    act(() => FakeEventSource.last?.emit('status', { ...SNAPSHOT, connected: false, mode: 'YSF' }))
+    act(() => FakeEventSource.last?.emit('snapshot', { status: { ...SNAPSHOT, connected: false, mode: 'YSF' } }))
     expect(open()).toBe(false)
 
     fireEvent.click(button)
     expect(open()).toBe(true)
-    act(() => FakeEventSource.last?.emit('status', SNAPSHOT))
+    act(() => FakeEventSource.last?.emit('snapshot', { status: SNAPSHOT }))
     expect(open()).toBe(false)
 
-    act(() => FakeEventSource.last?.emit('status', { ...SNAPSHOT, connected: false }))
+    act(() => FakeEventSource.last?.emit('snapshot', { status: { ...SNAPSHOT, connected: false } }))
     expect(open()).toBe(true)
   })
 
-  it('re-fetches health and config status when the window regains focus', async () => {
+  it('re-fetches health and config status on focus only while the stream is down (#234)', async () => {
     mockFetch(healthy)
     render(<App />)
+    FakeEventSource.last?.emit('snapshot', full(SNAPSHOT))
     await screen.findByText('Online')
-    // Health and config status (the services poll has its own test).
+    // Health and config status (the services poll and the session check
+    // have their own tests).
     const calls = () =>
-      vi.mocked(fetch).mock.calls.filter(([path]) => path !== '/api/v1/services').length
-    const before = calls()
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([path]) => path === '/api/v1/health' || path === '/api/v1/config/status')
+        .length
     fireEvent.focus(window)
-    await waitFor(() => expect(calls()).toBe(before + 2))
+    await act(async () => {})
+    expect(calls()).toBe(0)
+    // The stream fails: REST takes over at once, and on focus.
+    FakeEventSource.last?.emit('error')
+    await waitFor(() => expect(calls()).toBe(2))
+    fireEvent.focus(window)
+    await waitFor(() => expect(calls()).toBe(4))
+    // Back up: the stream sends them again.
+    FakeEventSource.last?.emit('open')
+    fireEvent.focus(window)
+    await act(async () => {})
+    expect(calls()).toBe(4)
   })
 })
 

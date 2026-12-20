@@ -12,6 +12,9 @@
 #   EOF_<random>
 # UPGRADE_EPOCH is part of the upgrade step's cache key, so the build cache
 # reuses that layer for a week at most. FSP_UPGRADE_EPOCH overrides it (tests).
+# With G4KLX_FROM (prebuilt|source) and G4KLX_INPUTS (the artifact's input
+# hash) set, as `scripts/g4klx-pin.sh select` prints them, those two are
+# passed on as build args too (#255).
 # Run from the repo root.
 set -euf
 
@@ -81,4 +84,20 @@ FERROSPOT_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 printf 'build_args<<%s\n' "$delim"
 printf '%s' "$out"
 printf 'UPGRADE_EPOCH=%s\n' "$epoch"
+if [ -n "${G4KLX_FROM:-}" ]; then
+	case "$G4KLX_FROM" in
+	prebuilt | source) ;;
+	*)
+		echo "upstream-refs.sh: invalid G4KLX_FROM '$G4KLX_FROM'" >&2
+		exit 1
+		;;
+	esac
+	case "${G4KLX_INPUTS:-}" in
+	'' | *[!0-9a-f]*)
+		echo "upstream-refs.sh: invalid G4KLX_INPUTS '${G4KLX_INPUTS:-}'" >&2
+		exit 1
+		;;
+	esac
+	printf 'G4KLX_FROM=%s\nG4KLX_INPUTS=%s\n' "$G4KLX_FROM" "$G4KLX_INPUTS"
+fi
 printf '%s\n' "$delim"

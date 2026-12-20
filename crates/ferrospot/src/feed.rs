@@ -140,6 +140,10 @@ impl Call {
 pub struct Snapshot {
     /// Whether the feed is connected to the broker.
     pub connected: bool,
+    /// The hotspot's name: the host name it runs on (#186), so browser
+    /// windows of two hotspots differ. `None` when it can't be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
     /// MMDVM-Host mode (`idle`, `DMR`, `YSF`, …).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
@@ -172,6 +176,31 @@ pub struct Snapshot {
     pub services: BTreeMap<String, String>,
     /// Newest first.
     pub last_heard: VecDeque<Call>,
+}
+
+/// Longest host name kept (a DNS label is at most 63 bytes, a full name 253).
+const MAX_HOST_LEN: usize = 64;
+
+/// The host name as the kernel reports it. With host networking (the compose
+/// example and the quadlet) that is the Pi's own name; otherwise the
+/// container's (`hostname:` in compose, `HostName=` in a quadlet).
+#[must_use]
+pub fn host_name() -> Option<String> {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .ok()
+        .and_then(|raw| clean_host_name(&raw))
+}
+
+/// A host name for display: control characters dropped, trimmed, at most
+/// [`MAX_HOST_LEN`] characters; `None` if nothing is left.
+fn clean_host_name(raw: &str) -> Option<String> {
+    let name: String = raw
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_HOST_LEN)
+        .collect();
+    (!name.is_empty()).then_some(name)
 }
 
 fn sanitize_str(s: &str) -> String {
@@ -489,6 +518,15 @@ impl Feed {
         self.update(|s| s.set_config(config));
     }
 
+    /// Set the hotspot's name ([`host_name`]).
+    pub fn set_host(&self, host: Option<String>) {
+        self.update(|s| {
+            let changed = s.host != host;
+            s.host = host;
+            changed
+        });
+    }
+
     /// Use the DMR ID database `ids` from now on, and name the calls
     /// already listed that it knows.
     pub fn set_callers(&self, ids: Option<Arc<dyn Lookup>>) {
@@ -519,21 +557,25 @@ impl Feed {
     }
 
     /// How a typed stream starts after `last_id` (see `stream.rs`).
-    pub fn start_stream(&self, last_id: Option<&str>, logs: bool) -> crate::stream::Start {
+    pub fn start_stream(
+        &self,
+        last_id: Option<&str>,
+        topics: crate::stream::Topics,
+    ) -> crate::stream::Start {
         let snapshot = self
             .snapshot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.hub.start(&snapshot, last_id, logs)
+        self.hub.start(&snapshot, last_id, topics)
     }
 
     /// A fresh `snapshot` event's sequence number and data.
-    pub fn snapshot_event(&self, logs: bool) -> (u64, String) {
+    pub fn snapshot_event(&self, topics: crate::stream::Topics) -> (u64, String) {
         let snapshot = self
             .snapshot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.hub.snapshot(&snapshot, logs)
+        self.hub.snapshot(&snapshot, topics)
     }
 
     /// Fold one `<service>/json` message into the snapshot, and keep
@@ -914,6 +956,32 @@ mod tests {
 
     const DMR_START: &str = r#"{"DMR":{"timestamp":"2026-12-16T16:40:00.000Z","source":"rf","action":"start","slot":2,"src_id":1234567,"dst_id":91,"group":"yes","src_info":"N0CALL"}}"#;
     const DMR_END: &str = r#"{"DMR":{"timestamp":"2026-12-16T16:40:05.000Z","action":"end","slot":2,"duration":5.1,"ber":0.4,"rssi":{"min":-60,"max":-50,"ave":-55}}}"#;
+
+    #[test]
+    fn host_name_is_cleaned_and_set_once() {
+        assert_eq!(clean_host_name("ferro-pi5\n").as_deref(), Some("ferro-pi5"));
+        assert_eq!(clean_host_name(" a\u{7}b ").as_deref(), Some("ab"));
+        assert_eq!(clean_host_name(" \n"), None);
+        assert_eq!(
+            clean_host_name(&"x".repeat(300)).unwrap().len(),
+            MAX_HOST_LEN
+        );
+        // The kernel's name, as on any Linux host running the tests.
+        assert!(host_name().is_some_and(|n| !n.is_empty()));
+
+        let feed = Feed::default();
+        let mut rx = feed.subscribe();
+        feed.set_host(Some("ferro-pi5".into()));
+        assert_eq!(feed.snapshot().host.as_deref(), Some("ferro-pi5"));
+        assert!(rx.try_recv().is_ok(), "a new name is a change");
+        feed.set_host(Some("ferro-pi5".into()));
+        assert!(rx.try_recv().is_err(), "the same name is not");
+        let json = serde_json::to_value(feed.snapshot()).unwrap();
+        assert_eq!(json["host"], "ferro-pi5");
+        feed.set_host(None);
+        let json = serde_json::to_value(feed.snapshot()).unwrap();
+        assert!(json.get("host").is_none());
+    }
 
     #[test]
     fn modem_reply_is_wrapped_and_applied() {

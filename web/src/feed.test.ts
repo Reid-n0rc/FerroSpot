@@ -47,14 +47,14 @@ describe('useStatusFeed', () => {
     expect(result.current.stream).toBe('open')
 
     const good = { connected: true, services: {}, last_heard: [] }
-    source().emit('status', JSON.stringify(good))
+    source().emit('snapshot', JSON.stringify({ status: good }))
     expect(result.current.snapshot).toEqual(good)
 
     // A malformed event keeps the last good snapshot and is flagged (#62).
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    source().emit('status', '{not json')
+    source().emit('snapshot', '{not json')
     expect(result.current).toEqual({ stream: 'open', snapshot: good, unreadable: true })
-    source().emit('status', JSON.stringify({ ...good, last_heard: 'oops' }))
+    source().emit('snapshot', JSON.stringify({ status: { ...good, last_heard: 'oops' } }))
     expect(result.current.snapshot).toEqual(good)
 
     source().emit('error')
@@ -72,6 +72,7 @@ describe('useStatusFeed', () => {
 // Every key of `Snapshot`; `satisfies` fails the typecheck if one isn't a key.
 const SNAPSHOT_KEYS = [
   'connected',
+  'host',
   'mode',
   'modem_open',
   'modem_problem',
@@ -113,6 +114,7 @@ describe('Snapshot type', () => {
       tx_frequency_hz: 431_200_000,
       duplex: true,
     })
+    expect(s.host).toBe('ferro-pi5')
     expect(s.modes?.DMR).toEqual({ enabled: true, supported: true })
   })
 })

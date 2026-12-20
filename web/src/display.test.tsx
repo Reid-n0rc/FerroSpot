@@ -98,6 +98,8 @@ describe('App health checks', () => {
       vi.fn(() => Promise.reject('offline (string rejection)')),
     )
     render(<App />)
+    // The REST fallback, once the stream has failed.
+    FakeEventSource.last?.emit('error', null)
     expect((await screen.findAllByText(/offline \(string rejection\)/)).length).toBeGreaterThan(0)
   })
 })
@@ -105,10 +107,12 @@ describe('App health checks', () => {
 describe('App services list', () => {
   it('lists unknown services after the known ones, sorted', async () => {
     render(<App />)
-    FakeEventSource.last?.emit('status', {
-      connected: true,
-      services: { 'z-gateway': new Date().toISOString(), 'm17-gateway': new Date().toISOString() },
-      last_heard: [],
+    FakeEventSource.last?.emit('snapshot', {
+      status: {
+        connected: true,
+        services: { 'z-gateway': new Date().toISOString(), 'm17-gateway': new Date().toISOString() },
+        last_heard: [],
+      },
     })
     const list = await screen.findByRole('heading', { name: 'Services' })
     const text = list.closest('section')?.textContent ?? ''

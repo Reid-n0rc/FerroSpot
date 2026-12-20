@@ -2,6 +2,7 @@
 // every page. The config editor (#40) sets it around an apply; anything can
 // read it. A tiny external store, so setting it doesn't re-render the tree.
 import { useSyncExternalStore } from 'react'
+import { t } from './i18n/index.ts'
 import type { Status } from './status.ts'
 
 export type ServiceActivity =
@@ -24,7 +25,7 @@ export function activityStatus(activity: ServiceActivity): Status | undefined {
       }
       return {
         tone: 'pending',
-        text: activity.services.length === 1 ? 'Restarting service' : 'Restarting services',
+        text: t('services.restarting', { count: activity.services.length }),
         detail: activity.services.join(', '),
       }
   }

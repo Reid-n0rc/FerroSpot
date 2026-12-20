@@ -1,6 +1,9 @@
-// The app shows only once someone is signed in (#10). Before that: the
-// sign-in page, or on first run the page that creates the admin account with
-// the setup code from the container log. The rest of first-run setup is #127.
+// The app shows once someone is signed in (#10), or read-only to anyone while
+// the anonymous view is on (decision 53, #228): then the pages behind sign-in
+// (settings, system) send a viewer to `/login?next=<page>` and back. Without
+// either: the sign-in page, or on first run the page that creates the admin
+// account with the setup code from the container log. The rest of first-run
+// setup is #127.
 import {
   useEffect,
   useId,
@@ -10,11 +13,19 @@ import {
   type ReactNode,
 } from 'react'
 import BrandLockup from '../BrandLockup.tsx'
+import { t } from '../i18n/index.ts'
+import { tRich } from '../i18n/rich.tsx'
 import Icon from '../icons.tsx'
+import Link from '../Link.tsx'
+import { replace, usePathname, useSearch } from '../location.ts'
+import { matchRoute, normalisePath } from '../routes.ts'
 import {
   checkSession,
   createAdmin,
+  LOGIN_PATH,
+  loginUrl,
   MIN_PASSWORD_CHARS,
+  nextPath,
   signIn,
   useAuth,
 } from './session.ts'
@@ -43,26 +54,39 @@ function writeHint(signedOut: boolean) {
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const auth = useAuth()
+  const path = normalisePath(usePathname())
+  const search = useSearch()
+  const onLogin = path === LOGIN_PATH
+  // A page a viewer may not see: where it sends them.
+  const gated = auth.status === 'viewer' && !onLogin && matchRoute(path)?.signIn === true
   // Read once: whether this browser was signed out when it last looked.
   const [wasSignedOut] = useState(readHint)
   useEffect(() => {
     void checkSession()
   }, [])
   useEffect(() => {
-    if (auth.status === 'signed-in') writeHint(false)
+    if (auth.status === 'signed-in' || auth.status === 'viewer') writeHint(false)
     else if (auth.status === 'signed-out' || auth.status === 'setup') writeHint(true)
   }, [auth.status])
+  useEffect(() => {
+    // Signed in on the sign-in page: back to where they came from.
+    if (auth.status === 'signed-in' && onLogin) replace(nextPath(search))
+    // A viewer on a page behind sign-in: to the sign-in page, and back after.
+    else if (gated) replace(loginUrl(path + search + window.location.hash))
+  }, [auth.status, onLogin, gated, path, search])
   switch (auth.status) {
     case 'signed-in':
-      return <>{children}</>
+      return onLogin ? null : <>{children}</>
+    case 'viewer':
+      return onLogin || gated ? <SignInPage viewer /> : <>{children}</>
     case 'checking':
       // Most loads are signed in: show the app at once instead of waiting a
       // round trip for the session check (first paint on a slow phone link,
       // NFR-11). If the check says otherwise, the sign-in page replaces it;
       // the app's requests meanwhile get 401 and change nothing.
-      return wasSignedOut ? (
+      return wasSignedOut || onLogin ? (
         <p className="auth-wait" role="status">
-          Loading…
+          {t('auth.loading')}
         </p>
       ) : (
         <>{children}</>
@@ -73,13 +97,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       return <SignInPage expired={auth.expired} />
     case 'unreachable':
       return (
-        <AuthCard title="Can't reach the hotspot">
-          <p className="detail">
-            The page loaded, but the hotspot did not answer. Check it is powered and on the
-            network.
-          </p>
+        <AuthCard title={t('auth.unreachable.title')}>
+          <p className="detail">{t('auth.unreachable.body')}</p>
           <button type="button" className="button primary" onClick={() => void checkSession()}>
-            Try again
+            {t('auth.unreachable.retry')}
           </button>
         </AuthCard>
       )
@@ -88,7 +109,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
 function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   useEffect(() => {
-    document.title = `${title} · FerroSpot`
+    document.title = t('auth.pageTitle', { title })
   }, [title])
   return (
     <main className="auth-page" id="main">
@@ -148,20 +169,22 @@ function ErrorText({ error }: { error?: string }) {
   )
 }
 
-export function SignInPage({ expired }: { expired?: boolean }) {
+/** `viewer`: the anonymous view is on, so the dashboard is one click away. */
+export function SignInPage({ expired, viewer }: { expired?: boolean; viewer?: boolean }) {
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
   const { busy, error, onSubmit } = useSubmit(() => signIn(username.trim(), password))
   return (
-    <AuthCard title="Sign in">
+    <AuthCard title={t('auth.signIn.title')}>
       {expired && (
         <p className="auth-note" role="status">
-          Your session ended. Sign in again to carry on.
+          {t('auth.signIn.expired')}
         </p>
       )}
+
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)}>
         <Field
-          label="User name"
+          label={t('auth.field.username')}
           name="username"
           autoComplete="username"
           autoCapitalize="none"
@@ -171,7 +194,7 @@ export function SignInPage({ expired }: { expired?: boolean }) {
           onChange={(e) => setUsername(e.target.value)}
         />
         <Field
-          label="Password"
+          label={t('auth.field.password')}
           name="password"
           type="password"
           autoComplete="current-password"
@@ -183,17 +206,21 @@ export function SignInPage({ expired }: { expired?: boolean }) {
         <ErrorText error={error} />
         <button type="submit" className="button primary" disabled={busy}>
           <Icon name="lock" />
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? t('auth.signIn.busy') : t('auth.signIn.submit')}
         </button>
       </form>
       <details className="auth-help">
-        <summary>Forgot the password?</summary>
-        <p className="detail">
-          Stop the container, delete <code>/data/secrets/accounts.json</code> in its data volume
-          and start it again: the hotspot prints a new setup code to its log and asks for a new
-          admin account. Your settings stay as they are.
-        </p>
+        <summary>{t('auth.signIn.forgot')}</summary>
+        <p className="detail">{tRich('auth.signIn.forgotHelp', { file: <code>/data/secrets/accounts.json</code> })}</p>
       </details>
+      {viewer && (
+        <p className="auth-back">
+          <Link to="/">
+            <Icon name="left" />
+            {t('auth.signIn.back')}
+          </Link>
+        </p>
+      )}
     </AuthCard>
   )
 }
@@ -205,63 +232,61 @@ export function SetupPage() {
   const [confirm, setConfirm] = useState('')
   const { busy, error, onSubmit } = useSubmit(() => {
     if ([...password].length < MIN_PASSWORD_CHARS) {
-      return `The password must be at least ${MIN_PASSWORD_CHARS} characters long.`
+      return t('auth.setup.tooShort', { min: MIN_PASSWORD_CHARS })
     }
-    if (password !== confirm) return 'The two passwords are not the same.'
+    if (password !== confirm) return t('auth.setup.mismatch')
     return createAdmin(code.trim(), username.trim(), password)
   })
   return (
-    <AuthCard title="Create the admin account">
-      <p className="detail">
-        Welcome to FerroSpot. To prove this hotspot is yours, enter the setup code it printed to its
-        log, then choose the password you will sign in with. There is no default password.
-      </p>
+    <AuthCard title={t('auth.setup.title')}>
+      <p className="detail">{t('auth.setup.intro')}</p>
       <details className="auth-help" open>
-        <summary>Where is the setup code?</summary>
+        <summary>{t('auth.setup.where')}</summary>
         <p className="detail">
-          On the computer that runs FerroSpot, show the container log, for example with{' '}
-          <code>podman logs ferrospot</code> or <code>docker logs ferrospot</code>, and look for
-          the newest line <code>Setup code: XXXX-XXXX</code>. A code is valid for 30 minutes; a
-          new one appears after that, after 5 wrong tries and at every restart.
+          {tRich('auth.setup.whereHelp', {
+            podman: <code>podman logs ferrospot</code>,
+            docker: <code>docker logs ferrospot</code>,
+            line: <code>Setup code: XXXX-XXXX</code>,
+          })}
         </p>
       </details>
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)}>
         <Field
-          label="Setup code"
+          label={t('auth.field.setupCode')}
           name="setup-code"
           className="mono"
           autoComplete="one-time-code"
           autoCapitalize="characters"
           spellCheck={false}
-          placeholder="XXXX-XXXX"
+          placeholder={t('auth.field.setupCodePlaceholder')}
           required
           autoFocus
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
         <Field
-          label="User name"
+          label={t('auth.field.username')}
           name="username"
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
-          hint="Letters, digits, dots, dashes and underscores."
+          hint={t('auth.field.usernameHint')}
           required
           value={username}
           onChange={(e) => setUsername(e.target.value)}
         />
         <Field
-          label="Password"
+          label={t('auth.field.password')}
           name="new-password"
           type="password"
           autoComplete="new-password"
-          hint={`At least ${MIN_PASSWORD_CHARS} characters. A password manager helps.`}
+          hint={t('auth.field.passwordHint', { min: MIN_PASSWORD_CHARS })}
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
         <Field
-          label="Password again"
+          label={t('auth.field.passwordAgain')}
           name="confirm-password"
           type="password"
           autoComplete="new-password"
@@ -271,7 +296,7 @@ export function SetupPage() {
         />
         <ErrorText error={error} />
         <button type="submit" className="button primary" disabled={busy}>
-          {busy ? 'Creating…' : 'Create account and sign in'}
+          {busy ? t('auth.setup.busy') : t('auth.setup.submit')}
         </button>
       </form>
     </AuthCard>

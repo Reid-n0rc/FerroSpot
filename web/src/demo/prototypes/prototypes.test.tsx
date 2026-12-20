@@ -79,7 +79,7 @@ describe('settings prototype', () => {
     expect(screen.getByRole('heading', { name: 'Pick a page' })).toBeInTheDocument()
   })
 
-  it.each(['station', 'radio', 'modes', 'networks', 'mqtt', 'hostfiles', 'advanced'])(
+  it.each(['station', 'radio', 'modes', 'networks', 'mqtt', 'hostfiles', 'screen', 'advanced'])(
     '%s: a mock form whose Save saves nothing',
     (page) => {
       show(`/settings/${page}`)
@@ -95,10 +95,29 @@ describe('settings prototype', () => {
     show('/settings/networks')
     const pw = screen.getByLabelText('Hotspot password')
     expect(pw).toHaveAttribute('type', 'password')
-    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    // One name that says which field; aria-pressed carries the state.
+    const reveal = screen.getByRole('button', { name: 'Show Hotspot password' })
+    expect(reveal).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(reveal)
     expect(pw).toHaveAttribute('type', 'text')
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(reveal).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(reveal)
     expect(pw).toHaveAttribute('type', 'password')
+  })
+
+  it('ties the unit and the hint to their field', () => {
+    const described = (el: HTMLElement) =>
+      (el.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((i) => document.getElementById(i)?.textContent)
+        .join(' | ')
+    show('/settings/radio')
+    expect(described(screen.getByLabelText('RX frequency'))).toBe('MHz')
+    expect(described(screen.getByLabelText('TX frequency'))).toBe('MHz | Same as RX for a simplex hotspot.')
+    show('/settings/station')
+    expect(described(screen.getByLabelText('Callsign'))).toBe('Shown on networks and in the status bar.')
+    show('/settings/modes')
+    expect(described(screen.getByRole('switch', { name: 'DMR' }))).toBe('Through DMRGateway.')
   })
 
   it('shows modes as switches with their hue, and the raw TOML', () => {
@@ -115,6 +134,19 @@ describe('settings prototype', () => {
     show('/settings/hostfiles')
     expect(screen.getByText('Stale')).toBeInTheDocument()
     expect(screen.getByLabelText('Update every')).toHaveValue('1 day')
+  })
+
+  it('shows the screen settings in plain words, with the host preparation', () => {
+    show('/settings/screen')
+    expect(screen.getByRole('heading', { level: 1, name: 'Screen' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Screen type')).toHaveValue('Small OLED (128×64, I2C)')
+    expect(screen.getByLabelText('OLED model')).toHaveValue('0.96″ SSD1306')
+    expect(screen.getByLabelText('Brightness')).toHaveValue('0')
+    expect(screen.getByRole('switch', { name: 'Upside down' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Logo while idle' })).toBeChecked()
+    expect(screen.getByText(/host preparation, step 10/)).toBeInTheDocument()
+    // Plain language: the models by size and chip, not MMDVM-Display's type numbers.
+    expect([...(screen.getByLabelText('OLED model') as HTMLSelectElement).options].map((o) => o.text)).toEqual(['0.96″ SSD1306', '1.3″ SH1106'])
   })
 
   it('switches profiles without saving', () => {
