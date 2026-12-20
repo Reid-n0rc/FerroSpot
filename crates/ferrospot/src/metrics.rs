@@ -224,6 +224,11 @@ pub fn mark_start() {
     LazyLock::force(&STARTED);
 }
 
+/// Seconds since the server started.
+pub fn uptime_secs() -> f64 {
+    STARTED.1.elapsed().as_secs_f64()
+}
+
 fn unix_now() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -400,6 +405,19 @@ impl Metrics {
         let mut http = lock(&self.http);
         *http.requests.entry((route, code)).or_default() += 1;
         http.latency.entry(route).or_default().observe(seconds);
+    }
+
+    /// Restarts seen per service since the server started.
+    pub fn restarts(&self) -> BTreeMap<&'static str, u64> {
+        lock(&self.services)
+            .iter()
+            .map(|(&name, seen)| (name, seen.restarts))
+            .collect()
+    }
+
+    /// Whether the last download of `file` worked; `None` before the first.
+    pub fn hostfile_last_ok(&self, file: HostFile) -> Option<bool> {
+        lock(&self.hostfiles).get(&file).and_then(|s| s.last_ok)
     }
 
     /// Compare the services with the last look: a running process other
@@ -816,7 +834,7 @@ impl Metrics {
 }
 
 /// Every managed service's status file, `None` where it can't be read.
-fn statuses(scan_dir: Option<&Path>) -> Vec<(&'static str, Option<Status>)> {
+pub(crate) fn statuses(scan_dir: Option<&Path>) -> Vec<(&'static str, Option<Status>)> {
     crate::apply::MANAGED
         .iter()
         .map(|&(_, name)| {
