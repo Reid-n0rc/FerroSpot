@@ -123,6 +123,38 @@ fn ysf_call_without_reflector_shows_dg_id_and_ends() {
 }
 
 #[test]
+fn dstar_calls_show_mycall_with_suffix_and_urcall_or_reflector() {
+    let mut s = Snapshot::default();
+    let rf = r#"{"D-Star":{"timestamp":"a","action":"start","source":"rf","src_callsign":"N0CALL  ","src_ext":"ID51","dst_callsign":"CQCQCQ  ","reflector":""}}"#;
+    assert!(applied(&mut s, "mmdvm-host", rf));
+    let c = &s.last_heard[0];
+    assert_eq!(
+        (c.mode.as_str(), c.from.as_str(), c.to.as_str()),
+        ("D-Star", "N0CALL/ID51", "CQCQCQ")
+    );
+    assert_eq!(c.source, "rf");
+    let end = r#"{"D-Star":{"timestamp":"b","action":"end","duration":2.5,"ber":0.1}}"#;
+    assert!(applied(&mut s, "mmdvm-host", end));
+    assert_eq!(s.last_heard[0].state, "end");
+    // From the network to everyone: the reflector it came from.
+    let net = r#"{"D-Star":{"timestamp":"c","action":"start","source":"network","src_callsign":"N1ABC","src_ext":"    ","dst_callsign":"CQCQCQ","reflector":"XRF757 C"}}"#;
+    assert!(applied(&mut s, "mmdvm-host", net));
+    assert_eq!(
+        (s.last_heard[0].from.as_str(), s.last_heard[0].to.as_str()),
+        ("N1ABC", "XRF757 C")
+    );
+    // A link command as URCALL stays the target; a late entry is marked.
+    let cmd = r#"{"D-Star":{"timestamp":"d","action":"late_entry","source":"rf","src_callsign":"N0CALL","dst_callsign":"XRF757CL","reflector":"XRF001 A"}}"#;
+    assert!(applied(&mut s, "mmdvm-host", cmd));
+    assert_eq!(s.last_heard[0].to, "XRF757CL");
+    assert!(s.last_heard[0].late_entry);
+    // Other D-Star messages change no call.
+    assert!(!s.dstar(&serde_json::json!({ "action": "rssi" }), NOW, None));
+    assert!(!s.dstar(&serde_json::json!({}), NOW, None));
+    assert_eq!(s.last_heard.len(), 3);
+}
+
+#[test]
 fn ysf_link_changes_only_when_different() {
     let mut s = Snapshot::default();
     let link = |action: &str| {

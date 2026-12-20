@@ -48,6 +48,34 @@ build binds it there) with a password `init-mqtt-secret` generates in
 `/data/secrets/dstar-remote.pass`. FerroSpot's link provider uses it to link,
 unlink and read the link state.
 
+`/api/v1/links/dstar` (the #241 contract, `docs/architecture.md`):
+
+- `GET /api/v1/links`: the `dstar` entry is `live` while D-Star is on, with
+  `targets.prefixes` (`XRF`, `DCS`, `XLX`, and `REF` with `dplus`), the echo
+  test (URCALL `       E`) as `parrot`, and `state.links`: each link's
+  `reflector`, `protocol` (`dextra`, `dplus`, `dcs`), `linked` and
+  `outgoing`.
+- `POST /api/v1/links/dstar` `{"action": "link", "target": "XRF757 C"}`
+  (`XRF757C` works too): `LNK` with no automatic reconnect; the gateway drops
+  any other link first. `{"action": "unlink"}` unlinks every link it reports.
+  Both answer `202` once the gateway acknowledged, `422` for a target that
+  isn't a reflector module (or REF without DPlus), `503` when the gateway
+  doesn't answer or its password file is missing.
+
+FerroSpot also reads the links every 5 s while D-Star is on, so links made
+from a radio show too; they are `dstar_links` in the status snapshot and the
+stream's `link` event. Whether a link actually took shows only there: the
+gateway acknowledges a reflector its host files don't list and logs a
+warning.
+
+## Calls
+
+MMDVM-Host's D-Star messages become calls in the last-heard list and the
+stream: `from` is MYCALL with its suffix (`N0CALL/ID51`), `to` is URCALL
+(`CQCQCQ`, or a command like `XRF757CL`); a network call to everyone shows
+the reflector it came from. With D-Star on, `D-Star` is in the station's
+`modes`.
+
 ## Registrations
 
 Nothing below is needed for XRF, DCS or XLX linking.

@@ -249,12 +249,16 @@ impl StationConfig {
                 tx_frequency_hz: config.rf.tx_frequency_hz,
                 duplex: config.station.duplex,
             },
-            // The modes FerroSpot configures, by MMDVM-Host's name for them.
+            // The modes FerroSpot configures, by MMDVM-Host's name for them;
+            // D-Star (decision 79) only once it is on, so a hotspot without
+            // it shows what it always did.
             modes: [
                 ("DMR".to_owned(), config.dmr.enabled),
                 ("YSF".to_owned(), config.ysf.enabled),
             ]
-            .into(),
+            .into_iter()
+            .chain(config.dstar.enabled.then(|| ("D-Star".to_owned(), true)))
+            .collect(),
             station: StationSettings::from_config(config),
         }
     }

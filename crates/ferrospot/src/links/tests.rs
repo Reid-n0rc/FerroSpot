@@ -609,3 +609,106 @@ async fn a_config_plan_applies_like_put_config_when_idle() {
         (StatusCode::CONFLICT, Some(NO_CONFIG))
     );
 }
+
+#[tokio::test]
+async fn dstar_links_and_unlinks_through_the_gateway_remote_control() {
+    use crate::dstar::remote::tests::{Fake, link_record};
+    let off = Bed::new("links-dstar-off", EXAMPLE).await;
+    let list = off.list().await;
+    assert_eq!(
+        provider(&list, "dstar")["capabilities"]["how"],
+        "unavailable"
+    );
+    let (status, _) = off
+        .post("dstar", json!({ "action": "link", "target": "XRF757 C" }))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "D-Star off");
+
+    let bed = Bed::new(
+        "links-dstar",
+        &format!("{EXAMPLE}\n[dstar]\nenabled = true\n"),
+    )
+    .await;
+    let list = bed.list().await;
+    let d = provider(&list, "dstar");
+    assert_eq!(d["call_mode"], "D-Star");
+    assert_eq!(d["capabilities"]["how"], "live");
+    assert_eq!(
+        d["capabilities"]["targets"]["prefixes"],
+        json!(["XRF", "DCS", "XLX"])
+    );
+    assert_eq!(d["capabilities"]["parrot"]["urcall"], "       E");
+    assert_eq!(d["state"], json!({ "links": null }));
+
+    // Refused before the gateway is asked.
+    for (target, says) in [
+        ("", "Choose a reflector"),
+        ("YSF123 C", "isn't a D-Star reflector module"),
+        ("REF001 C", "REF reflectors need DPlus"),
+    ] {
+        let (status, body) = bed
+            .post("dstar", json!({ "action": "link", "target": target }))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{target}");
+        assert!(
+            body["error"].as_str().unwrap().contains(says),
+            "{target}: {body}"
+        );
+    }
+
+    // No gateway listening: nothing changed, and the answer says so.
+    let idle = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    *dstar::TEST_ADDR.lock().unwrap() = Some(idle.local_addr().unwrap());
+    let (status, body) = bed
+        .post("dstar", json!({ "action": "link", "target": "XRF757 C" }))
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("didn't take the change")
+    );
+
+    let fake = Fake::start("dstar-pw", link_record("XRF757 C", 0, 1), false);
+    *dstar::TEST_ADDR.lock().unwrap() = Some(fake.addr);
+    // As radios type it, without the space.
+    let (status, body) = bed
+        .post("dstar", json!({ "action": "link", "target": "xrf757c" }))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let rpt = dstar_repeater(
+        &ferrospot_config::load_toml(&format!("{EXAMPLE}\n[dstar]\nenabled = true\n")).unwrap(),
+    );
+    assert_eq!(
+        body["sent"],
+        json!([format!("link {} to XRF757 C", rpt.trim())])
+    );
+    // The links read back are in the snapshot.
+    assert_eq!(
+        bed.feed.snapshot().dstar_links.unwrap()[0].reflector,
+        "XRF757 C"
+    );
+    let (status, body) = bed.post("dstar", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let seen = fake.seen.lock().unwrap().clone();
+    let tags: Vec<_> = seen
+        .iter()
+        .map(|r| String::from_utf8_lossy(&r[..3]).into_owned())
+        .collect();
+    // Link, read back; read, unlink the one link, read back.
+    assert_eq!(tags, ["LNK", "GRP", "GRP", "UNL", "GRP"]);
+    assert_eq!(&seen[3][15..], b"XRF757 C");
+
+    // A missing password file.
+    std::fs::remove_file(bed.t.paths.dstar_remote_pass()).unwrap();
+    let (status, body) = bed.post("dstar", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("control password is missing")
+    );
+    *dstar::TEST_ADDR.lock().unwrap() = None;
+}

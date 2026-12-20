@@ -251,6 +251,12 @@ only FerroSpot's internal account publish, so a provider's commands can't be
 sent by anyone else. With an external broker every live provider is
 `unavailable`. `Feed::command` publishes on the feed's own connection
 (`feed.rs`), so link control needs no second MQTT client.
+The exception is D-Star (decision 79): DStarGateway has no MQTT, so its
+provider (`links/dstar.rs`, a `Plan::Call`) uses the gateway's remote control
+on `127.0.0.1:4242` with the password in `/data/secrets/dstar-remote.pass`
+(the image's build binds it to loopback), and works with an external broker
+too. A poller reads the links every 5 s into `dstar_links` (see
+[dstar.md](dstar.md#link-control)).
 
 #### What each provider sends
 
@@ -259,6 +265,8 @@ sent by anyone else. With an external broker every live provider is
 | YSF | link to a reflector (`US-KCWide` or its ID `32453`) | `LinkYSF 32453` on `ysf-gateway/command` | Nothing is transmitted. YSFGateway unlinks what it was linked to, links the reflector and polls it; traffic from it plays on RF as it arrives |
 | YSF | link to an FCS room (`FCS00290`) | `LinkFCS 00290` | The same, for the FCS room |
 | YSF | unlink | `UnLink` | Nothing is transmitted; the hotspot stops relaying the reflector |
+| D-Star | link to a reflector module (`XRF757 C`, `DCS001 C`, `XLX020 A`; `REF001 C` with `dplus`) | remote control `LNK` (after `LIN`/`SHA` login), then `GRP` to read the links back | The gateway drops the old link and links the module; it then announces the link in its voice on RF (a short D-Star transmission on the hotspot's frequency) |
+| D-Star | unlink | `GRP`, then `UNL` per link | The gateway announces "not linked" on RF |
 | DMR | link a talkgroup on a slot (`DynTG` rule needed) | `DynTG <slot> <tg>` on `dmr-gateway/dynamic` | Nothing is transmitted, nothing is sent to the network. The radio stays on the rule's talkgroup (e.g. TG 9); DMRGateway carries it to and from `<tg>`. A network that subscribes on traffic (BrandMeister dynamic groups) starts sending `<tg>` after your next key-up |
 | DMR | clear a slot | `DynTG <slot> <disconnect PC>` per rule on the slot | Nothing is transmitted; the slot's dynamic talkgroup is dropped in DMRGateway |
 | DMR | parrot | nothing: a private call to 9990 from your radio | Your radio transmits; BrandMeister plays it back a few seconds later through the hotspot on the same slot, as normal hotspot use |
