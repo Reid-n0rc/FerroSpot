@@ -38,6 +38,30 @@ pub struct Config {
     /// by default.
     #[serde(default)]
     pub gps: Gps,
+    /// The Prometheus `/metrics` endpoint (`[metrics]`, #299), off by default.
+    #[serde(default)]
+    pub metrics: Metrics,
+}
+
+/// Prometheus metrics at `GET /metrics` (#299, decision 61): process,
+/// services, modem, calls and airtime per mode, network links, the live
+/// stream, HTTP requests and host files. Never callsigns, DMR IDs or
+/// addresses. **Off by default.** It is never open to anonymous visitors,
+/// whatever `[auth] anonymous_view` says: a signed-in session, or a request
+/// from an address in `allow`, until API keys with a `metrics:read` scope
+/// exist (#183).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Metrics {
+    /// Serve `GET /metrics`. Off: it answers 404.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Addresses a scraper may fetch the metrics from without signing in:
+    /// IP addresses or ranges such as `127.0.0.1` or `192.168.1.0/24`, at
+    /// most 32. Empty (the default): a signed-in session only. Behind a
+    /// reverse proxy every client has the proxy's address.
+    #[serde(default)]
+    pub allow: Vec<String>,
 }
 
 pub use crate::gps::{Gps, LocationPrecision, MinFix};

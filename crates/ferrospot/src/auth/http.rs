@@ -62,8 +62,12 @@ pub async fn require_login(
     next: Next,
 ) -> Response {
     let path = req.uri().path();
-    let api = path == "/api" || path.starts_with("/api/");
+    // `/metrics` is outside `/api` but in the table, so it is checked too.
+    let api = path == "/api" || path.starts_with("/api/") || policy::knows(path);
     let access = policy::access(req.method(), path);
+    if access == Access::Scrape {
+        return crate::metrics::gate(&state, req, next).await;
+    }
     if !api || access == Access::Public || state.auth.is_open() {
         return next.run(req).await;
     }
@@ -215,6 +219,7 @@ fn error(status: StatusCode, message: &str) -> Response {
 }
 
 fn too_many(retry_after: Duration) -> Response {
+    crate::metrics::global().login_failed(crate::metrics::LoginFailure::RateLimited);
     let mut res = error(
         StatusCode::TOO_MANY_REQUESTS,
         "Too many failed attempts. Wait a few minutes, then try again.",
@@ -303,6 +308,7 @@ async fn setup(
         return too_many(wait);
     }
     if !auth.check_setup_code(&body.setup_code) {
+        crate::metrics::global().login_failed(crate::metrics::LoginFailure::SetupCode);
         auth.by_address.fail(&key);
         tracing::warn!(client = %key, "wrong setup code");
         return error(
@@ -375,6 +381,7 @@ async fn login(
     if body.password.len() > super::MAX_PASSWORD_BYTES
         || body.username.chars().count() > super::MAX_USERNAME_CHARS
     {
+        crate::metrics::global().login_failed(crate::metrics::LoginFailure::Password);
         return error(StatusCode::UNAUTHORIZED, "Wrong user name or password.");
     }
     let addr_key = client.key();
@@ -402,6 +409,7 @@ async fn login(
         tracing::info!(username = %identity.username, client = %addr_key, "signed in");
         sign_in(&auth, identity, client, StatusCode::OK)
     } else {
+        crate::metrics::global().login_failed(crate::metrics::LoginFailure::Password);
         auth.by_address.fail(&addr_key);
         auth.by_account.fail(&account_key);
         // Not the user name: it may be a password typed into the wrong field.

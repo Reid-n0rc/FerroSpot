@@ -18,6 +18,7 @@ mod feed;
 mod gps;
 mod host;
 mod info;
+mod metrics;
 mod stream;
 mod supervise;
 mod talkgroups;

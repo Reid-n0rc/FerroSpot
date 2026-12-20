@@ -99,6 +99,11 @@ pub struct State {
     /// How long Settings → GPS's connection test waits
     /// ([`crate::gps::http::TEST_WAIT`]; shorter in tests).
     pub gps_test_wait: std::time::Duration,
+    /// `[metrics]` of the applied config (#299).
+    pub metrics: crate::metrics::Settings,
+    /// How often `/metrics` looks at the services for restarts
+    /// ([`crate::metrics::SAMPLE_INTERVAL`]; shorter in tests).
+    pub metrics_sample: std::time::Duration,
 }
 
 impl State {
@@ -127,6 +132,9 @@ impl State {
         feed.set_host(crate::feed::host_name());
         let paths_config = paths.config.clone();
         auth.set_anonymous_view(apply::anonymous_view(&paths));
+        crate::metrics::mark_start();
+        let metrics = crate::metrics::Settings::default();
+        metrics.set(&apply::metrics_settings(&paths));
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -153,6 +161,8 @@ impl State {
             gps_source,
             gps,
             gps_test_wait: crate::gps::http::TEST_WAIT,
+            metrics,
+            metrics_sample: crate::metrics::SAMPLE_INTERVAL,
         }
     }
 }
@@ -198,6 +208,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
             get(crate::gps::http::settings_get).put(crate::gps::http::settings_put),
         )
         .api_route(crate::gps::http::TEST_PATH, post(crate::gps::http::test))
+        .api_route(crate::metrics::PATH, get(crate::metrics::handler))
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
@@ -208,6 +219,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         ))
         .layer(middleware::from_fn(api_origin_guard))
         .layer(middleware::from_fn(security_headers))
+        .layer(middleware::from_fn(crate::metrics::count_requests))
 }
 
 #[derive(Clone, Copy)]
@@ -603,6 +615,7 @@ pub(crate) fn config_put_response(
             state
                 .auth
                 .set_anonymous_view(apply::anonymous_view(&state.paths));
+            state.metrics.set(&apply::metrics_settings(&state.paths));
             state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
@@ -738,6 +751,7 @@ async fn status_stream(
     }
 
     let Ok(permit) = Arc::clone(&state.sse_permits).try_acquire_owned() else {
+        crate::metrics::global().sse_rejected();
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({ "error": "too many status stream subscribers" })),

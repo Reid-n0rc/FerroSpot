@@ -113,6 +113,7 @@ router answers has a row.
 | `GET`/`PUT /api/v1/config`, `GET /api/v1/config/status`, `/config/schema`, `POST /config/validate`, `/config/preview` | Signed in |
 | `GET /api/v1/gps` | Viewers get the position only as `[gps] location_precision` allows (default the 6-character locator) and no device path; signed-in users all of it (#284) |
 | `POST /api/v1/about/check-update`, `GET`/`PUT /api/v1/auth/settings`, `GET /api/v1/https`, `GET`/`PUT /api/v1/gps/settings`, `POST /api/v1/gps/test` | Signed in |
+| `GET /metrics` (#299, decision 61) | A signed-in session, or a source address in `[metrics] allow`; never the anonymous view (`Access::Scrape`). `404` while `[metrics] enabled` is off. API keys with `metrics:read` later (#183) |
 | Anything else, and every route added later without a row (logs, audit, users and keys, exports) | Signed in |
 
 **What a viewer doesn't get.** The status snapshot (REST and both streams)
@@ -138,6 +139,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 
 | Scope | Allows |
 |---|---|
+| `metrics:read` | `GET /metrics` ([observability](observability.md)); until keys exist, `[metrics] allow` lists the addresses that may scrape without a session |
 | `status:read` | Health detail, snapshot, live stream, HTTPS status (`GET /api/v1/https`) (no secrets). On `/api/v1/stream` (decision 44) it covers every topic but `calls`, the history and `log` |
 | `activity:read` | Call history, last heard, positions and messages (#176, #177); on `/api/v1/stream`, the `calls` topic and the snapshot's `history` |
 | `logs:read` | Service logs (already sanitised); on `/api/v1/stream`, the `log` topic |
