@@ -103,7 +103,7 @@ describe('routing', () => {
     expect(nav()).toBeInTheDocument()
   })
 
-  it('follows back and forward (popstate) and replace()', () => {
+  it('follows back and forward (popstate) and replace()', async () => {
     render(<App />)
     act(() => navigate('/networks'))
     expect(screen.getByRole('heading', { level: 1, name: 'Networks' })).toBeInTheDocument()
@@ -111,7 +111,8 @@ describe('routing', () => {
       go('/system')
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
-    expect(screen.getByRole('heading', { level: 1, name: 'System' })).toBeInTheDocument()
+    // The System page is its own chunk (#126).
+    expect(await screen.findByRole('heading', { level: 1, name: 'System' })).toBeInTheDocument()
     act(() => replace('/activity'))
     expect(screen.getByRole('heading', { level: 1, name: 'Activity' })).toBeInTheDocument()
   })

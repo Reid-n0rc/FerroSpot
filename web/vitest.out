@@ -1,0 +1,2753 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/src/web[39m
+
+ [32m✓[39m src/i18n/lint.test.ts [2m([22m[2m30 tests[22m[2m)[22m[33m 797[2mms[22m[39m
+   [32m✓[39m the allowlist [2m(3)[22m
+     [33m[2m✓[22m[39m only names files that still have literal text (it only shrinks)[33m 704[2mms[22m[39m
+[90mstdout[2m | src/duck/quack.test.ts[2m > [22m[2mthe quack sounds like a duck, not a mew (#369)[2m > [22m[2mvariation 1
+[22m[39mquack 1 {"peak":0.283,"duration":0.325,"centroid":1617.406,"formant1":0.38,"formant2":0.191,"pitchSpread":0.131,"f0":303.749}
+
+ [32m✓[39m src/statusBarFold.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[32m 295[2mms[22m[39m
+[90mstderr[2m | src/pages/System.test.tsx[2m > [22m[2mrequests[2m > [22m[2mreports why the check could not run
+[22m[39m/api/v1/about/check-update: HTTP 500
+
+[90mstderr[2m | src/pages/System.test.tsx[2m > [22m[2mrequests[2m > [22m[2mreads notices, with a missing file as none
+[22m[39m/n.json: HTTP 500
+
+[90mstdout[2m | src/duck/quack.test.ts[2m > [22m[2mthe quack sounds like a duck, not a mew (#369)[2m > [22m[2mvariation 2
+[22m[39mquack 2 {"peak":0.266,"duration":0.347,"centroid":1607.072,"formant1":0.366,"formant2":0.186,"pitchSpread":0.124,"f0":305.129}
+
+ [32m✓[39m src/tiles/tiles.test.tsx [2m([22m[2m29 tests[22m[2m)[22m[32m 195[2mms[22m[39m
+ [32m✓[39m src/i18n/language.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[32m 293[2mms[22m[39m
+ [32m✓[39m src/gps/SatellitesCard.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 216[2mms[22m[39m
+[90mstderr[2m | src/gps/GpsTest.test.tsx[2m > [22m[2mGPS connection test[2m > [22m[2msays when gpsd has no receiver, and each failure
+[22m[39m/api/v1/gps/test: HTTP 400: Nope.
+
+[90mstderr[2m | src/gps/GpsTest.test.tsx[2m > [22m[2mGPS connection test[2m > [22m[2msays when gpsd has no receiver, and each failure
+[22m[39m/api/v1/gps/test: HTTP 500
+
+ [32m✓[39m src/duck/safe.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 418[2mms[22m[39m
+   [32m✓[39m a duck that fails [2m(3)[22m
+     [33m[2m✓[22m[39m loads the real duck when the chunk is fine[33m 310[2mms[22m[39m
+[90mstderr[2m | src/gps/GpsTest.test.tsx[2m > [22m[2mGPS connection test[2m > [22m[2mlinks a server fault to the log (#108)
+[22m[39m/api/v1/gps/test: HTTP 500
+
+ [32m✓[39m src/gps/GpsTest.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 213[2mms[22m[39m
+[90mstdout[2m | src/duck/quack.test.ts[2m > [22m[2mthe quack sounds like a duck, not a mew (#369)[2m > [22m[2mvariation 3
+[22m[39mquack 3 {"peak":0.275,"duration":0.326,"centroid":1624.688,"formant1":0.342,"formant2":0.188,"pitchSpread":0.138,"f0":305.344}
+
+ [32m✓[39m src/gps/SatellitesSlot.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 391[2mms[22m[39m
+   [33m[2m✓[22m[39m loads the card only while the hotspot offers it and this browser keeps it[33m 390[2mms[22m[39m
+[90mstderr[2m | src/pages/System.test.tsx[2m > [22m[2mSystem page[2m > [22m[2mshows loading, then a plain-language error with the Logs link
+[22m[39m/api/v1/system: HTTP 500
+
+[90mstdout[2m | src/duck/quack.test.ts[2m > [22m[2mthe quack sounds like a duck, not a mew (#369)[2m > [22m[2mvariation 4
+[22m[39mquack 4 {"peak":0.302,"duration":0.344,"centroid":1596.057,"formant1":0.379,"formant2":0.154,"pitchSpread":0.146,"f0":309.846}
+
+ [32m✓[39m src/pages/System.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[33m 370[2mms[22m[39m
+Not implemented: Window's scrollTo() method
+[90mstdout[2m | src/duck/quack.test.ts[2m > [22m[2mthe quack sounds like a duck, not a mew (#369)[2m > [22m[2mvariation 5
+[22m[39mquack 5 {"peak":0.257,"duration":0.374,"centroid":1625.67,"formant1":0.363,"formant2":0.189,"pitchSpread":0.124,"f0":304.764}
+
+ [32m✓[39m src/auth/AuthGate.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[33m 508[2mms[22m[39m
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mApp[2m > [22m[2mshows health and config status from the stream, without asking REST (#234)
+[22m[39m/api/v1/services: HTTP 404
+/api/v1/me/layout: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mappears after the grace period with plain words and a next step
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+[90m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mrequests[2m > [22m[2mreports why the check could not run
+[22m[39m/api/v1/about/check-update: HTTP 500
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mrequests[2m > [22m[2mreads notices, with a missing file as none
+[22m[39m/n.json: HTTP 500
+
+ [32m✓[39m src/demo/prototypes/prototypes.test.tsx [2m([22m[2m21 tests[22m[2m)[22m[33m 593[2mms[22m[39m
+[90mstderr[2m | src/dashboard/isolation.test.tsx[2m > [22m[2mper-card feed slices[2m > [22m[2ma mode change re-renders only the Radio card
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mshows a skeleton until the first snapshot, then the calls
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mApp[2m > [22m[2mshows backend health and config status over REST when the stream fails
+[22m[39m/api/v1/services: HTTP 404
+
+ [32m✓[39m src/duck/Duck.test.tsx [2m([22m[2m30 tests[22m[2m)[22m[33m 626[2mms[22m[39m
+[90mstderr[2m | src/pages/Security.test.tsx[2m > [22m[2mSecurity settings[2m > [22m[2msays why a save failed
+[22m[39m/api/v1/auth/settings: HTTP 409: Set up the station first.
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2msays what happens next when the feed fails before any snapshot
+[22m[39m/api/v1/services: HTTP 404
+/api/v1/health: HTTP 404
+
+[90mstderr[2m | src/pages/Security.test.tsx[2m > [22m[2mSecurity settings[2m > [22m[2mshows a load error
+[22m[39m/api/v1/auth/settings: HTTP 500
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mApp[2m > [22m[2mshows a viewer no Configuration row, and never asks for it
+[22m[39m/api/v1/services: HTTP 404
+/api/v1/layout/default: HTTP 404
+
+[90mstderr[2m | src/display.test.tsx[2m > [22m[2mApp services list[2m > [22m[2mlists unknown services after the known ones, sorted
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/dashboard/isolation.test.tsx[2m > [22m[2mper-card feed slices[2m > [22m[2ma reflector change re-renders only the Networks card
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mmarks the live cards as not live while it shows
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mkeeps the last snapshot on screen when the feed drops later
+[22m[39m/api/v1/services: HTTP 404
+/api/v1/health: HTTP 404
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mApp[2m > [22m[2mreports an unreachable backend as an error
+[22m[39m/api/v1/services: HTTP 404
+/api/v1/me/layout: HTTP 404
+/api/v1/health: HTTP 404
+/api/v1/config/status: HTTP 404
+
+ [32m✓[39m src/statusBar.test.tsx [2m([22m[2m33 tests[22m[2m)[22m[33m 851[2mms[22m[39m
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mlays the cards out in the default order
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstdout[2m | src/duck/quack.test.ts[2m > [22m[2mthe quack sounds natural, not robotic (#369)[2m > [22m[2mis not perfectly periodic: cycle-to-cycle jitter over 0.5 %
+[22m[39mjitter { natural: [33m0.0072[39m, steady: [33m0.002[39m }
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mmarks nothing as not live before any values arrived
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/dashboard/isolation.test.tsx[2m > [22m[2mper-card feed slices[2m > [22m[2ma service message re-renders only the cards that read services
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mshows the live caller large in Now, with on-air time, RSSI and BER
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mlive feed[2m > [22m[2mrenders the snapshot: status rows, services and last heard
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/dashboard/isolation.test.tsx[2m > [22m[2mper-card feed slices[2m > [22m[2mthe broker link re-renders only System health
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mdoes not flash for a blip shorter than the grace period
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/display.test.tsx[2m > [22m[2mDisplay row (#217)[2m > [22m[2mis left out while nothing reports a display
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mdoes not flash for a blip shorter than the grace period
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+ [32m✓[39m src/DisplaySettings.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 831[2mms[22m[39m
+   [32m✓[39m display settings [2m(2)[22m
+     [33m[2m✓[22m[39m opens from the sidebar and saves each setting in this browser[33m 744[2mms[22m[39m
+[90mstderr[2m | src/pages/Security.test.tsx[2m > [22m[2msaveSecurity[2m > [22m[2mreports every way it can fail
+[22m[39m/api/v1/auth/settings: HTTP 500
+
+[90mstderr[2m | src/pages/Security.test.tsx[2m > [22m[2msaveSecurity[2m > [22m[2mreports every way it can fail
+[22m[39m/api/v1/auth/settings: HTTP 500: internal server error
+
+ [32m✓[39m src/demo/main-demo.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 1297[2mms[22m[39m
+   [33m[2m✓[22m[39m installs the demo, then renders the app[33m 1295[2mms[22m[39m
+ [32m✓[39m src/pages/Security.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 772[2mms[22m[39m
+   [32m✓[39m Security settings [2m(4)[22m
+     [33m[2m✓[22m[39m is a page of its own under Settings[33m 385[2mms[22m[39m
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAbout page[2m > [22m[2mshows the lockup, the build and the links
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mlive feed[2m > [22m[2mshows a lost stream and an empty last-heard list
+[22m[39m/api/v1/services: HTTP 404
+/api/v1/health: HTTP 404
+/api/v1/config/status: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mgoes away by itself when the feed is back, and says so to screen readers
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstdout[2m | src/duck/quack.test.ts[2m > [22m[2mthe quack sounds natural, not robotic (#369)[2m > [22m[2mbreathes 12-18 dB under the voice
+[22m[39mbreath dB [33m-15.8[39m
+
+[90mstderr[2m | src/dashboard/isolation.test.tsx[2m > [22m[2mper-card feed slices[2m > [22m[2ma new call re-renders the cards that show calls, not the others
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mnames the caller from the DMR ID database in Now, the rows and the detail sheet
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mlive feed[2m > [22m[2mcloses the stream on unmount
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mgoes away by itself when the feed is back, and says so to screen readers
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAbout page[2m > [22m[2mruns the update check and says what it found
+[22m[39m/api/v1/about/check-update: HTTP 500
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAbout page[2m > [22m[2mruns the update check and says what it found
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mreconnects with backoff after the browser gives up, then clears
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+ [32m✓[39m src/duck/quack.test.ts [2m([22m[2m23 tests[22m[2m)[22m[33m 1562[2mms[22m[39m
+   [32m✓[39m the quack sounds natural, not robotic (#369) [2m(2)[22m
+     [33m[2m✓[22m[39m is not perfectly periodic: cycle-to-cycle jitter over 0.5 %[33m 377[2mms[22m[39m
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAbout page[2m > [22m[2mshows the last daily check and a build with little known
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mreconnects with backoff after the browser gives up, then clears
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mlinks the caller to their QRZ page from Now, per the display settings (#297)
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAbout page[2m > [22m[2msays when the hotspot did not answer, and a thrown non-error
+[22m[39m/api/v1/about: HTTP 500
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAbout page[2m > [22m[2msays when the hotspot did not answer, and a thrown non-error
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+[90mstderr[2m | src/dashboard/isolation.test.tsx[2m > [22m[2mper-card feed slices[2m > [22m[2ma frame equal to the last one re-renders nothing
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAbout page[2m > [22m[2mreports a check that throws something odd
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+[90mstderr[2m | src/display.test.tsx[2m > [22m[2mmain entry point[2m > [22m[2mrenders the app into #root
+[22m[39m/api/v1/services: HTTP 404
+/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mhas no lookup link for a placeholder or a bare DMR ID
+[22m[39m/api/v1/services: HTTP 404
+
+ [32m✓[39m src/display.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 1059[2mms[22m[39m
+   [32m✓[39m App services list [2m(1)[22m
+     [33m[2m✓[22m[39m lists unknown services after the known ones, sorted[33m 310[2mms[22m[39m
+[90mstderr[2m | src/dashboard/isolation.test.tsx[2m > [22m[2mper-card feed slices[2m > [22m[2mlosing the stream re-renders every live card once
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAbout page[2m > [22m[2mcopies the version text
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+[90mstderr[2m | src/dashboard/isolation.test.tsx[2m > [22m[2mper-card feed slices[2m > [22m[2mlosing the stream re-renders every live card once
+[22m[39m/api/v1/health: HTTP 404
+
+ [32m✓[39m src/dashboard/isolation.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 1119[2mms[22m[39m
+   [32m✓[39m per-card feed slices [2m(7)[22m
+     [33m[2m✓[22m[39m a mode change re-renders only the Radio card[33m 422[2mms[22m[39m
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2msays names come with the database while the hotspot has none
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mTry now reconnects at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+ [31m❯[39m src/Palette.test.tsx [2m([22m[2m13 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 1144[2mms[22m[39m
+   [32m✓[39m palette matching [2m(5)[22m
+     [32m✓[39m scores prefix > word start > substring > letters in order[32m 4[2mms[22m[39m
+     [32m✓[39m lists places to go when empty, and finds settings pages, sections and old names[32m 3[2mms[22m[39m
+     [32m✓[39m offers callsigns from the activity once, newest first, only when typing[32m 1[2mms[22m[39m
+     [32m✓[39m knows the shortcut: Ctrl+K or Cmd+K[32m 1[2mms[22m[39m
+     [32m✓[39m wraps Tab focus inside a dialog[32m 1[2mms[22m[39m
+   [31m❯[39m palette [2m(8)[22m
+     [33m[2m✓[22m[39m opens with Ctrl+K as a labelled modal dialog with a listbox, and closes with Escape[33m 331[2mms[22m[39m
+     [32m✓[39m opens from the status bar button and toggles with the shortcut[32m 133[2mms[22m[39m
+[31m     [31m×[31m filters as you type, moves with the arrows and goes with Enter[39m[32m 176[2mms[22m[39m
+     [32m✓[39m finds a callsign heard in the activity[32m 156[2mms[22m[39m
+     [32m✓[39m shows actions as coming soon, which do nothing[32m 68[2mms[22m[39m
+     [32m✓[39m signs out from the palette (#10)[32m 100[2mms[22m[39m
+     [32m✓[39m says when nothing matches; the pointer selects; the backdrop closes[32m 99[2mms[22m[39m
+     [32m✓[39m traps Tab inside the dialog[32m 69[2mms[22m[39m
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mcopy[2m > [22m[2mtells the user to copy by hand when it fails
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mradio and system split[2m > [22m[2mfolds System to one line while everything is healthy
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mshows a name without a location, and a location without a name
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAttributions page[2m > [22m[2mholds the place of the Version list with a skeleton while it loads (#339)
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAttributions page[2m > [22m[2masks again after a failed load with Try again
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mTry now keeps the banner while the hotspot is still down
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mshows the last caller and how long ago when idle
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mradio and system split[2m > [22m[2mopens and highlights System when something is degraded
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mAttributions page[2m > [22m[2msays when a list could not be read
+[22m[39m/third-party/npm.json: HTTP 500
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mafter Try now, the stream opening clears the banner and announces it once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mradio and system split[2m > [22m[2mkeeps a manual fold until the degraded state changes
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mafter Try now, the stream opening clears the banner and announces it once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mafter Try now, the stream opening clears the banner and announces it once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mfilters activity by RF or network and summarises the heartbeat bar
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mafter Try now, the stream opening clears the banner and announces it once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mradio and system split[2m > [22m[2mre-fetches health and config status on focus only while the stream is down (#234)
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mradio and system split[2m > [22m[2mre-fetches health and config status on focus only while the stream is down (#234)
+[22m[39m/api/v1/services: HTTP 404
+
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+ [31m❯[39m src/Shell.test.tsx [2m([22m[2m39 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 1472[2mms[22m[39m
+   [31m❯[39m routing [2m(15)[22m
+     [32m✓[39m renders /activity with its heading and title[32m 193[2mms[22m[39m
+     [32m✓[39m renders /networks with its heading and title[32m 24[2mms[22m[39m
+[31m     [31m×[31m renders /system with its heading and title[39m[32m 172[2mms[22m[39m
+     [32m✓[39m renders /settings/screen with its heading and title[32m 21[2mms[22m[39m
+     [32m✓[39m renders /settings/profiles with its heading and title[32m 17[2mms[22m[39m
+     [32m✓[39m renders /settings/advanced with its heading and title[32m 19[2mms[22m[39m
+     [32m✓[39m renders /simple with its heading and title[32m 6[2mms[22m[39m
+     [32m✓[39m renders /setup with its heading and title[32m 19[2mms[22m[39m
+     [32m✓[39m renders the dashboard at /[32m 74[2mms[22m[39m
+     [33m[2m✓[22m[39m accepts a trailing slash[33m 324[2mms[22m[39m
+     [32m✓[39m redirects /links to /networks, replacing the history entry[32m 27[2mms[22m[39m
+     [32m✓[39m redirects /config to /settings, replacing the history entry[32m 28[2mms[22m[39m
+     [32m✓[39m redirects /profiles to /settings/profiles, replacing the history entry[32m 21[2mms[22m[39m
+     [32m✓[39m shows a not-found page for unknown paths, with the path escaped[32m 19[2mms[22m[39m
+     [32m✓[39m follows back and forward (popstate) and replace()[32m 80[2mms[22m[39m
+   [32m✓[39m landmarks and keyboard [2m(6)[22m
+     [32m✓[39m has a banner (status bar), main navigation and main on every non-kiosk page[32m 103[2mms[22m[39m
+     [32m✓[39m shows the kiosk view without navigation or status bar, with a way back[32m 8[2mms[22m[39m
+     [32m✓[39m starts with a skip link to the main content[32m 22[2mms[22m[39m
+     [32m✓[39m lists the five sections as focusable links with icon and label, marking the current one[32m 28[2mms[22m[39m
+     [32m✓[39m navigates on a nav click and focuses the new heading[32m 76[2mms[22m[39m
+     [32m✓[39m does not move focus on the first render[32m 10[2mms[22m[39m
+   [32m✓[39m sidebar [2m(3)[22m
+     [32m✓[39m collapses to the icon rail and remembers it per device[32m 17[2mms[22m[39m
+     [32m✓[39m keeps working when storage is unavailable[32m 1[2mms[22m[39m
+     [32m✓[39m gives every nav item a tooltip for the icon rail[32m 32[2mms[22m[39m
+   [32m✓[39m Link and navigate [2m(2)[22m
+     [32m✓[39m leaves modified clicks and other targets to the browser[32m 7[2mms[22m[39m
+     [32m✓[39m does nothing when asked to go to the current page[32m 1[2mms[22m[39m
+   [32m✓[39m service activity slot [2m(2)[22m
+     [32m✓[39m shows applying / restarting in a status region on every page[32m 18[2mms[22m[39m
+     [32m✓[39m doesn't take the server's restart held for a call into the slot (#179)[32m 51[2mms[22m[39m
+   [32m✓[39m restart notice (#179) [2m(2)[22m
+     [32m✓[39m says on every page which call a restart waits for, in a polite live region[32m 19[2mms[22m[39m
+     [32m✓[39m is left out of the kiosk view[32m 10[2mms[22m[39m
+   [32m✓[39m theme toggle [2m(4)[22m
+     [32m✓[39m starts from the system theme and cycles light → dark → system, persisting it[32m 6[2mms[22m[39m
+     [32m✓[39m restores a saved choice on load[32m 3[2mms[22m[39m
+     [32m✓[39m follows a change made in another tab, and ignores other keys[32m 3[2mms[22m[39m
+     [32m✓[39m still switches when storage is unavailable[32m 3[2mms[22m[39m
+   [32m✓[39m shell.css (phone first) [2m(5)[22m
+     [32m✓[39m widens with min-width queries only, at the 600 and 1024 px breakpoints[32m 1[2mms[22m[39m
+     [32m✓[39m gives the bottom tab bar 48 px or more per target, icon above label[32m 0[2mms[22m[39m
+     [32m✓[39m sizes the sidebar 220 px and the rail 64 px[32m 2[2mms[22m[39m
+     [32m✓[39m ends a status bar callsign that does not fit with an ellipsis[32m 1[2mms[22m[39m
+     [32m✓[39m snaps the phone pages and only animates when motion is allowed[32m 0[2mms[22m[39m
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mradio and system split[2m > [22m[2mre-fetches health and config status on focus only while the stream is down (#234)
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/App.test.tsx[2m > [22m[2mradio and system split[2m > [22m[2mre-fetches health and config status on focus only while the stream is down (#234)
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mopens a call in a detail sheet and closes it with Escape
+[22m[39m/api/v1/services: HTTP 404
+
+ [32m✓[39m src/App.test.tsx [2m([22m[2m17 tests[22m[2m)[22m[33m 1524[2mms[22m[39m
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+[90mstderr[2m | src/settings/ysf/StartupPicker.test.tsx[2m > [22m[2mStartupPicker[2m > [22m[2mstill takes a typed reflector when the list does not load, and tries again
+[22m[39m/api/v1/hostfiles/ysf-reflectors: HTTP 503
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mshows radio sparklines, networks and services with drill-downs
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mcloses the shared stream and starts fresh after the app unmounts
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mlost-contact banner[2m > [22m[2mcloses the shared stream and starts fresh after the app unmounts
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+ [32m✓[39m src/settings/ysf/StartupPicker.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 1863[2mms[22m[39m
+   [32m✓[39m StartupPicker [2m(11)[22m
+     [33m[2m✓[22m[39m shows the stored reflector with its ID and description, and the list's age[33m 553[2mms[22m[39m
+     [33m[2m✓[22m[39m filters as you type, picks with the arrows and Enter, and stores the gateway's name[33m 647[2mms[22m[39m
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mshows a chip per mode, faults in the header, and says when none is on (#38)
+[22m[39m/api/v1/services: HTTP 404
+
+ [32m✓[39m src/resilience.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 1666[2mms[22m[39m
+   [32m✓[39m bad live-feed data [2m(9)[22m
+     [33m[2m✓[22m[39m keeps the last good snapshot and says the update was unreadable[33m 478[2mms[22m[39m
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mstays live while heartbeats arrive, with the details in its sheet
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mstays live while heartbeats arrive, with the details in its sheet
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mstays live while heartbeats arrive, with the details in its sheet
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mstays live while heartbeats arrive, with the details in its sheet
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+ [32m✓[39m src/pages/Logs.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 1508[2mms[22m[39m
+   [32m✓[39m Logs page [2m(13)[22m
+     [33m[2m✓[22m[39m shows the history, then new lines, info and up by default[33m 341[2mms[22m[39m
+     [33m[2m✓[22m[39m is a page of its own under System, with a link from there[33m 653[2mms[22m[39m
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mstays live while heartbeats arrive, with the details in its sheet
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2msays the modes come back with the feed when it fails first
+[22m[39m/api/v1/services: HTTP 404
+/api/v1/health: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mstays live while heartbeats arrive, with the details in its sheet
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mstays live while heartbeats arrive, with the details in its sheet
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mlists the radio facts and the TRX state (#38)
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2msays when no network row applies
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes stale after two intervals, marks the cards, and recovers on the next event
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes stale after two intervals, marks the cards, and recovers on the next event
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mcards (desktop)[2m > [22m[2mwaits in Networks before the first snapshot
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes stale after two intervals, marks the cards, and recovers on the next event
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes stale after two intervals, marks the cards, and recovers on the next event
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mactivity noise reduction (#178)[2m > [22m[2mleaves kerchunks out of the card and links to them; a late entry stays
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+ [32m✓[39m src/duck/place.test.ts [2m([22m[2m21 tests[22m[2m)[22m[33m 320[2mms[22m[39m
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mactivity noise reduction (#178)[2m > [22m[2mlists the number of calls chosen in the display settings, live call first
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mtakes the interval from the heartbeat, within bounds
+[22m[39mlive feed: unreadable heartbeat DecodeError: heartbeat.interval_ms: expected a whole number, zero or more
+    at Object.count [90m(/src/web/[39msrc/decode.ts:92:11[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeHeartbeat [90m(/src/web/[39msrc/decode.ts:348:59[90m)[39m
+    at [90m/src/web/[39msrc/stream.ts:188:16
+    at [90m/src/web/[39msrc/connection.test.tsx:33:57
+    at Array.forEach (<anonymous>)
+    at [90m/src/web/[39msrc/connection.test.tsx:33:41
+    at [90m/src/web/[39mnode_modules/[4m@testing-library/react[24m/dist/act-compat.js:47:24
+    at process.env.NODE_ENV.exports.act [90m(/src/web/[39mnode_modules/[4mreact[24m/cjs/react.development.js:890:22[90m)[39m
+    at [90m/src/web/[39mnode_modules/[4m@testing-library/react[24m/dist/act-compat.js:46:25
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mactivity noise reduction (#178)[2m > [22m[2mshows BER only for RF calls: Now card, Radio sparkline and the sheet
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mactivity noise reduction (#178)[2m > [22m[2mleaves the duration empty when it is unknown
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mgoes offline after 30 s of silence and reopens the stream, until an event arrives
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/About.test.tsx[2m > [22m[2mgetting there[2m > [22m[2mlinks from the sidebar, the phone status sheet and the palette
+[22m[39m/api/v1/about: no answer [TypeError: Failed to parse URL from /api/v1/about] {
+  [cause]: TypeError: Invalid URL
+  [90m    at new URL (node:internal/url:910:25)[39m
+      at new URL [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.C7Nn66Gy.js:1529:2[90m)[39m
+  [90m    at new Request (node:internal/deps/undici/undici:13744:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:14645:25)[39m
+  [90m    at fetch (node:internal/deps/undici/undici:19795:10)[39m
+  [90m    at fetch (node:internal/bootstrap/web/exposed-window-or-worker:85:12)[39m
+      at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+      at Object.getAbout [as fetcher] [90m(/src/web/[39msrc/about/api.ts:125:51[90m)[39m
+      at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+      at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m {
+    code: [32m'ERR_INVALID_URL'[39m,
+    input: [32m'/api/v1/about'[39m
+  }
+}
+
+ [32m✓[39m src/pages/About.test.tsx [2m([22m[2m34 tests[22m[2m)[22m[33m 1936[2mms[22m[39m
+   [32m✓[39m getting there [2m(2)[22m
+     [33m[2m✓[22m[39m opens /about and /about/attributions from the address bar[33m 675[2mms[22m[39m
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+ [32m✓[39m src/pages/Activity.test.tsx [2m([22m[2m25 tests[22m[2m)[22m[33m 2230[2mms[22m[39m
+   [32m✓[39m Activity page: windowing in the app shell [2m(1)[22m
+     [33m[2m✓[22m[39m follows the scroll of <main> and the measured row height[33m 367[2mms[22m[39m
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mper-tile error boundaries[2m > [22m[2ma failed tile comes back on its own with the next good snapshot
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mheartbeat watchdog (#187)[2m > [22m[2mRetry now reopens a silent stream at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/services: no answer TypeError: Failed to fetch
+    at apiFetch [90m(/src/web/[39msrc/connection.test.tsx:58:51[90m)[39m
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at getServices [90m(/src/web/[39msrc/api.ts:143:3[90m)[39m
+    at Object.fetchRuns [as fetcher] [90m(/src/web/[39msrc/services.ts:138:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m
+    at [90m/src/web/[39msrc/query.ts:197:49
+    at subscribeToStore [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:8626:14[90m)[39m
+    at Object.react_stack_bottom_frame [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:28656:20[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/health: no answer TypeError: Failed to fetch
+    at apiFetch [90m(/src/web/[39msrc/connection.test.tsx:58:51[90m)[39m
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at Object.getHealth [as fetcher] [90m(/src/web/[39msrc/api.ts:137:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at fetchQuery [90m(/src/web/[39msrc/query.ts:207:19[90m)[39m
+    at fetchHealth [90m(/src/web/[39msrc/queries.ts:36:49[90m)[39m
+    at probe [90m(/src/web/[39msrc/connection.ts:175:8[90m)[39m
+    at callTimer [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:4947:25[90m)[39m
+    at runTimersInRange [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:5645:26[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/services: no answer TypeError: Failed to fetch
+    at apiFetch [90m(/src/web/[39msrc/connection.test.tsx:58:51[90m)[39m
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at getServices [90m(/src/web/[39msrc/api.ts:143:3[90m)[39m
+    at Object.fetchRuns [as fetcher] [90m(/src/web/[39msrc/services.ts:138:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at [90m/src/web/[39msrc/query.ts:174:24
+    at callTimer [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:4947:25[90m)[39m
+    at runTimersInRange [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:5645:26[90m)[39m
+    at doTickInner [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:5740:22[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/health: no answer TypeError: Failed to fetch
+    at apiFetch [90m(/src/web/[39msrc/connection.test.tsx:58:51[90m)[39m
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at Object.getHealth [as fetcher] [90m(/src/web/[39msrc/api.ts:137:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at fetchQuery [90m(/src/web/[39msrc/query.ts:207:19[90m)[39m
+    at fetchHealth [90m(/src/web/[39msrc/queries.ts:36:49[90m)[39m
+    at probe [90m(/src/web/[39msrc/connection.ts:175:8[90m)[39m
+    at callTimer [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:4947:25[90m)[39m
+    at runTimersInRange [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:5645:26[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mshows the banner when requests cannot reach the Pi, and probes with backoff
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mtreats a gateway error as no contact, other errors as contact
+[22m[39m/api/v1/services: HTTP 502
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mtreats a gateway error as no contact, other errors as contact
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2ma live-feed frame counts as contact
+[22m[39m/api/v1/services: no answer TypeError: Failed to fetch
+    at apiFetch [90m(/src/web/[39msrc/connection.test.tsx:58:51[90m)[39m
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at getServices [90m(/src/web/[39msrc/api.ts:143:3[90m)[39m
+    at Object.fetchRuns [as fetcher] [90m(/src/web/[39msrc/services.ts:138:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m
+    at [90m/src/web/[39msrc/query.ts:197:49
+    at subscribeToStore [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:8626:14[90m)[39m
+    at Object.react_stack_bottom_frame [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:28656:20[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2ma live-feed frame counts as contact
+[22m[39m/api/v1/services: no answer TypeError: Failed to fetch
+    at apiFetch [90m(/src/web/[39msrc/connection.test.tsx:58:51[90m)[39m
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at getServices [90m(/src/web/[39msrc/api.ts:143:3[90m)[39m
+    at Object.fetchRuns [as fetcher] [90m(/src/web/[39msrc/services.ts:138:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at refreshActive [90m(/src/web/[39msrc/query.ts:120:84[90m)[39m
+    at onContact [90m(/src/web/[39msrc/query.ts:126:29[90m)[39m
+    at [90m/src/web/[39msrc/contact.ts:12:29
+    at Set.forEach (<anonymous>)
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mTry now probes the API at once
+[22m[39m/api/v1/services: no answer TypeError: Failed to fetch
+    at apiFetch [90m(/src/web/[39msrc/connection.test.tsx:58:51[90m)[39m
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at getServices [90m(/src/web/[39msrc/api.ts:143:3[90m)[39m
+    at Object.fetchRuns [as fetcher] [90m(/src/web/[39msrc/services.ts:138:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m
+    at [90m/src/web/[39msrc/query.ts:197:49
+    at subscribeToStore [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:8626:14[90m)[39m
+    at Object.react_stack_bottom_frame [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:28656:20[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mTry now probes the API at once
+[22m[39m/api/v1/health: no answer TypeError: Failed to fetch
+    at apiFetch [90m(/src/web/[39msrc/connection.test.tsx:58:51[90m)[39m
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at Object.getHealth [as fetcher] [90m(/src/web/[39msrc/api.ts:137:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at fetchQuery [90m(/src/web/[39msrc/query.ts:207:19[90m)[39m
+    at fetchHealth [90m(/src/web/[39msrc/queries.ts:36:49[90m)[39m
+    at probe [90m(/src/web/[39msrc/connection.ts:175:8[90m)[39m
+    at callTimer [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:4947:25[90m)[39m
+    at runTimersInRange [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:5645:26[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mdesktop layout manager[2m > [22m[2mmoves, hides, restores and resets cards, saving per device
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mTry now probes the API at once
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mstops probing once the app unmounts, even with a probe in flight
+[22m[39m/api/v1/services: no answer TypeError: Failed to fetch
+    at [90m/src/web/[39msrc/connection.test.tsx:419:60
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at getServices [90m(/src/web/[39msrc/api.ts:143:3[90m)[39m
+    at Object.fetchRuns [as fetcher] [90m(/src/web/[39msrc/services.ts:138:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m
+    at [90m/src/web/[39msrc/query.ts:197:49
+    at subscribeToStore [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:8626:14[90m)[39m
+    at Object.react_stack_bottom_frame [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:28656:20[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mstops probing once the app unmounts, even with a probe in flight
+[22m[39m/api/v1/services: no answer TypeError: Failed to fetch
+    at [90m/src/web/[39msrc/connection.test.tsx:419:60
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at getServices [90m(/src/web/[39msrc/api.ts:143:3[90m)[39m
+    at Object.fetchRuns [as fetcher] [90m(/src/web/[39msrc/services.ts:138:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at [90m/src/web/[39msrc/query.ts:174:24
+    at callTimer [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:4947:25[90m)[39m
+    at runTimersInRange [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:5645:26[90m)[39m
+    at doTickInner [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/index.D5jWOaqm.js:5740:22[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mAPI contact[2m > [22m[2mstops probing once the app unmounts, even with a probe in flight
+[22m[39m/api/v1/services: no answer TypeError: Failed to fetch
+    at [90m/src/web/[39msrc/connection.test.tsx:419:60
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at getServices [90m(/src/web/[39msrc/api.ts:143:3[90m)[39m
+    at Object.fetchRuns [as fetcher] [90m(/src/web/[39msrc/services.ts:138:3[90m)[39m
+    at run [90m(/src/web/[39msrc/query.ts:93:21[90m)[39m
+    at subscribe [90m(/src/web/[39msrc/query.ts:170:43[90m)[39m
+    at [90m/src/web/[39msrc/query.ts:197:49
+    at subscribeToStore [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:8626:14[90m)[39m
+    at Object.react_stack_bottom_frame [90m(/src/web/[39mnode_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:28656:20[90m)[39m
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mdesktop layout manager[2m > [22m[2mdrags a card by its handle with pointer events
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mkeeps the history, and shows pushed health and config status without asking REST
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mreopens the stream with the whole history for the Activity page, once (#234)
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mrefreshes the run state when an apply finishes
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+[90mstderr[2m | src/connection.test.tsx[2m > [22m[2mtyped stream extras (#146)[2m > [22m[2mrefreshes the run state when an apply finishes
+[22m[39m/api/v1/services: unreadable reply DecodeError: services.services: expected a list
+    at [90m/src/web/[39msrc/decode.ts:112:34
+    at Object.services [90m(/src/web/[39msrc/decode.ts:124:25[90m)[39m
+    at [90m/src/web/[39msrc/decode.ts:165:32
+    at decodeServices [90m(/src/web/[39msrc/decode.ts:382:62[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:111:14[90m)[39m
+
+ [32m✓[39m src/connection.test.tsx [2m([22m[2m28 tests[22m[2m)[22m[33m 3080[2mms[22m[39m
+   [32m✓[39m lost-contact banner [2m(12)[22m
+     [33m[2m✓[22m[39m appears after the grace period with plain words and a next step[33m 401[2mms[22m[39m
+   [32m✓[39m typed stream extras (#146) [2m(5)[22m
+     [33m[2m✓[22m[39m keeps the history, and shows pushed health and config status without asking REST[33m 308[2mms[22m[39m
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mtablet dashboard[2m > [22m[2mpages two cards side by side and keeps Services and System health
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mtablet dashboard[2m > [22m[2mswitches layout when the viewport crosses a breakpoint
+[22m[39m/api/v1/services: HTTP 404
+/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mlayouts on the hotspot (#296)[2m > [22m[2mdraws this browser’s layout first, then the account’s, without the cards it doesn’t know
+[22m[39m/api/v1/services: HTTP 404
+
+[90mstderr[2m | src/pages/Dashboard.test.tsx[2m > [22m[2mlayouts on the hotspot (#296)[2m > [22m[2msends a moved card to the account, keeping the cards it doesn’t know
+[22m[39m/api/v1/services: HTTP 404
+
+ [32m✓[39m src/pages/Dashboard.test.tsx [2m([22m[2m40 tests[22m[2m)[22m[33m 3254[2mms[22m[39m
+   [32m✓[39m cards (desktop) [2m(19)[22m
+     [33m[2m✓[22m[39m shows a skeleton until the first snapshot, then the calls[33m 323[2mms[22m[39m
+ [32m✓[39m src/pages/collapse.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 4257[2mms[22m[39m
+   [32m✓[39m collapsible cards (#260) [2m(7)[22m
+     [33m[2m✓[22m[39m gives every card a chevron that controls its body, System health folded by default[33m 520[2mms[22m[39m
+     [33m[2m✓[22m[39m opens Services on a problem and folds it again once fixed[33m 3038[2mms[22m[39m
+Not implemented: navigation to another Document
+ [32m✓[39m src/ErrorBoundary.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[32m 155[2mms[22m[39m
+ [32m✓[39m src/decode.test.ts [2m([22m[2m87 tests[22m[2m)[22m[32m 75[2mms[22m[39m
+ [32m✓[39m src/CallAnnouncer.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 157[2mms[22m[39m
+ [32m✓[39m src/demo/install.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 115[2mms[22m[39m
+ [32m✓[39m src/demo/config.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 125[2mms[22m[39m
+ [32m✓[39m src/main.test.tsx [2m([22m[2m1 test[22m[2m)[22m[32m 242[2mms[22m[39m
+Not implemented: Window's scrollTo() method
+ [32m✓[39m src/contrast.test.ts [2m([22m[2m368 tests[22m[2m)[22m[32m 40[2mms[22m[39m
+ [32m✓[39m src/dashboard/masonry.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[32m 108[2mms[22m[39m
+ [32m✓[39m src/App.crash.test.tsx [2m([22m[2m1 test[22m[2m)[22m[32m 201[2mms[22m[39m
+ [32m✓[39m src/demo/demo.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 88[2mms[22m[39m
+[90mstderr[2m | src/dashboard/layoutSync.test.ts[2m > [22m[2msigned in[2m > [22m[2mmigrates an edited layout that could not be sent before
+[22m[39m/api/v1/me/layout: no answer TypeError: Failed to fetch
+    at [90m/src/web/[39msrc/dashboard/layoutSync.test.ts:78:46
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at loadForUser [90m(/src/web/[39msrc/dashboard/layoutSync.ts:350:20[90m)[39m
+    at startLayoutSync [90m(/src/web/[39msrc/dashboard/layoutSync.ts:412:9[90m)[39m
+    at [90m/src/web/[39msrc/dashboard/layoutSync.test.ts:358:11
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:1695:35
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:2864:26
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:3402:20
+    at new Promise (<anonymous>)
+
+[90mstderr[2m | src/dashboard/layoutSync.test.ts[2m > [22m[2msigned in[2m > [22m[2mkeeps this browser’s layout offline and sends the change at the next load
+[22m[39m/api/v1/me/layout: no answer TypeError: Failed to fetch
+    at [90m/src/web/[39msrc/dashboard/layoutSync.test.ts:78:46
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at loadForUser [90m(/src/web/[39msrc/dashboard/layoutSync.ts:350:20[90m)[39m
+    at startLayoutSync [90m(/src/web/[39msrc/dashboard/layoutSync.ts:412:9[90m)[39m
+    at [90m/src/web/[39msrc/dashboard/layoutSync.test.ts:392:11
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:1695:35
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:2864:26
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:3402:20
+    at new Promise (<anonymous>)
+
+[90mstderr[2m | src/dashboard/layoutSync.test.ts[2m > [22m[2msigned in[2m > [22m[2ma failed PUT is retried with the next change
+[22m[39m/api/v1/me/layout: no answer TypeError: Failed to fetch
+    at [90m/src/web/[39msrc/dashboard/layoutSync.test.ts:78:46
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at loadForUser [90m(/src/web/[39msrc/dashboard/layoutSync.ts:350:20[90m)[39m
+    at startLayoutSync [90m(/src/web/[39msrc/dashboard/layoutSync.ts:412:9[90m)[39m
+    at [90m/src/web/[39msrc/dashboard/layoutSync.test.ts:438:11
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:1695:35
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:2864:26
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:3402:20
+    at new Promise (<anonymous>)
+
+[90mstderr[2m | src/dashboard/layoutSync.test.ts[2m > [22m[2mviewers[2m > [22m[2mkeep a layout they already have, and the built-in one without a default
+[22m[39m/api/v1/layout/default: no answer TypeError: Failed to fetch
+    at [90m/src/web/[39msrc/dashboard/layoutSync.test.ts:78:46
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at followDefault [90m(/src/web/[39msrc/dashboard/layoutSync.ts:335:17[90m)[39m
+    at startLayoutSync [90m(/src/web/[39msrc/dashboard/layoutSync.ts:398:81[90m)[39m
+    at [90m/src/web/[39msrc/dashboard/layoutSync.test.ts:559:11
+    at async [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:2864:20
+
+ [32m✓[39m src/dashboard/layoutSync.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 63[2mms[22m[39m
+ [32m✓[39m src/i18n/catalogue.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 62[2mms[22m[39m
+ [32m✓[39m src/chunk.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 73[2mms[22m[39m
+ [32m✓[39m src/ProblemText.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[32m 95[2mms[22m[39m
+ [32m✓[39m src/query.test.tsx [2m([22m[2m28 tests[22m[2m)[22m[32m 95[2mms[22m[39m
+[90mstderr[2m | src/messages.test.ts[2m > [22m[2muser-facing messages are plain and say what to do next[2m > [22m[2mbackend answers with an error
+[22m[39m/api/v1/health: HTTP 500
+
+ [32m✓[39m src/duck/DuckHost.test.tsx [2m([22m[2m1 test[22m[2m)[22m[32m 107[2mms[22m[39m
+[90mstderr[2m | src/messages.test.ts[2m > [22m[2muser-facing messages are plain and say what to do next[2m > [22m[2mbackend unreachable
+[22m[39m/api/v1/health: no answer TypeError: Failed to fetch
+    at offline [90m(/src/web/[39msrc/messages.test.ts:52:38[90m)[39m
+    at Mock [90m(file:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/spy.BO0hTE3G.js:377:25[90m)[39m
+    at getJson [90m(/src/web/[39msrc/api.ts:100:23[90m)[39m
+    at getHealth [90m(/src/web/[39msrc/api.ts:137:3[90m)[39m
+    at [90m/src/web/[39msrc/messages.test.ts:75:60
+    at apiError [90m(/src/web/[39msrc/messages.test.ts:44:11[90m)[39m
+    at Object.message [90m(/src/web/[39msrc/messages.test.ts:75:45[90m)[39m
+    at check [90m(/src/web/[39msrc/messages.test.ts:359:29[90m)[39m
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:1695:35
+    at [90mfile:///src/web/[39mnode_modules/[4mvitest[24m/dist/chunks/run.zBhXlcZQ.js:2864:26
+
+[90mstderr[2m | src/messages.test.ts[2m > [22m[2muser-facing messages are plain and say what to do next[2m > [22m[2mconfig status unavailable
+[22m[39m/api/v1/config/status: HTTP 500
+
+ [32m✓[39m src/BrandMark.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 82[2mms[22m[39m
+[90mstderr[2m | src/services.test.ts[2m > [22m[2museServiceRuns[2m > [22m[2mpolls while visible, skips while hidden, clears on failure
+[22m[39m/api/v1/services: HTTP 500
+
+[90mstderr[2m | src/services.test.ts[2m > [22m[2museServiceRuns[2m > [22m[2mpolls while visible, skips while hidden, clears on failure
+[22m[39m/api/v1/services: HTTP 500
+
+[90mstderr[2m | src/services.test.ts[2m > [22m[2museServiceRuns[2m > [22m[2mpolls while visible, skips while hidden, clears on failure
+[22m[39m/api/v1/services: HTTP 500
+
+ [32m✓[39m src/messages.test.ts [2m([22m[2m91 tests[22m[2m)[22m[32m 65[2mms[22m[39m
+ [32m✓[39m src/services.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 45[2mms[22m[39m
+ [32m✓[39m src/i18n/t.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[32m 51[2mms[22m[39m
+ [32m✓[39m src/i18n/locale.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+ [32m✓[39m src/announce.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 36[2mms[22m[39m
+ [32m✓[39m src/prefs/display.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+ [32m✓[39m src/ticker.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 41[2mms[22m[39m
+[90mstderr[2m | src/about/info.test.ts[2m > [22m[2mrequests[2m > [22m[2mreports why the check could not run
+[22m[39m/api/v1/about/check-update: HTTP 500
+
+[90mstderr[2m | src/about/info.test.ts[2m > [22m[2mrequests[2m > [22m[2mreads notices, with a missing file as none
+[22m[39m/n.json: HTTP 500
+
+ [32m✓[39m src/about/info.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+ [32m✓[39m src/activity/history.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[32m 41[2mms[22m[39m
+ [32m✓[39m src/i18n/warm.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m src/format.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 33[2mms[22m[39m
+ [32m✓[39m src/duck/DuckIcon.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+ [32m✓[39m e2e/lib/proxy.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/serviceActivity.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+[90mstderr[2m | src/settings/Settings.test.tsx[2m > [22m[2mSettings[2m > [22m[2mreports a preview that fails, and a refused apply
+[22m[39m/api/v1/config/preview: HTTP 500
+
+ [32m✓[39m src/settings/Settings.test.tsx [2m([22m[2m19 tests[22m[2m)[22m[33m 9337[2mms[22m[39m
+   [32m✓[39m Settings [2m(19)[22m
+     [33m[2m✓[22m[39m lists the pages and opens one from the route table[33m 558[2mms[22m[39m
+     [33m[2m✓[22m[39m edits, checks, reviews and applies a change[33m 1078[2mms[22m[39m
+     [33m[2m✓[22m[39m waits for the call to end when asked, and can apply now instead[33m 672[2mms[22m[39m
+     [33m[2m✓[22m[39m can cut the call off when asked, and says when the hotspot does not answer[33m 528[2mms[22m[39m
+     [33m[2m✓[22m[39m shows the mistakes a preview finds that the check did not[33m 476[2mms[22m[39m
+     [33m[2m✓[22m[39m applies when idle once the call ends, or says it is still going[33m 498[2mms[22m[39m
+     [33m[2m✓[22m[39m keeps a saved password hidden and replaces it only when asked[33m 934[2mms[22m[39m
+     [33m[2m✓[22m[39m adds and removes networks, with their own mistakes[33m 983[2mms[22m[39m
+     [33m[2m✓[22m[39m reads numbers as typed, frequencies in MHz, and says what is wrong[33m 956[2mms[22m[39m
+     [33m[2m✓[22m[39m points to mistakes on other pages[33m 479[2mms[22m[39m
+     [33m[2m✓[22m[39m shows a mode's sections only while the mode is on in the draft, keeping their values (#355)[33m 489[2mms[22m[39m
+     [33m[2m✓[22m[39m names the mode when the hotspot refuses a setting of a mode that is off (#355)[33m 477[2mms[22m[39m
+     [33m[2m✓[22m[39m reports a preview that fails, and a refused apply[33m 935[2mms[22m[39m
+[90mstderr[2m | src/api.test.ts[2m > [22m[2mapi[2m > [22m[2mreports whether the hotspot answered (#111)[2m > [22m[2man HTTP error from the Pi itself
+[22m[39m/api/v1/health: HTTP 500
+
+[90mstderr[2m | src/api.test.ts[2m > [22m[2mapi[2m > [22m[2mreports whether the hotspot answered (#111)[2m > [22m[2ma 502 from a proxy
+[22m[39m/api/v1/health: HTTP 502
+
+[90mstderr[2m | src/api.test.ts[2m > [22m[2mapi[2m > [22m[2mreports whether the hotspot answered (#111)[2m > [22m[2ma 504 from a proxy
+[22m[39m/api/v1/health: HTTP 504
+
+ [32m✓[39m src/api.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+ [32m✓[39m src/stream.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+ [32m✓[39m src/connection.share.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m src/settings/words.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+[90mstderr[2m | src/settings/api.test.ts[2m > [22m[2mthe config API[2m > [22m[2mreads the config, or says there is none
+[22m[39m/api/v1/config: HTTP 500
+
+[90mstderr[2m | src/settings/api.test.ts[2m > [22m[2mthe config API[2m > [22m[2mreads the config, or says there is none
+[22m[39m/api/v1/config: HTTP 413
+
+[90mstderr[2m | src/settings/api.test.ts[2m > [22m[2mthe config API[2m > [22m[2mreads the schema, and refuses something else
+[22m[39m/api/v1/config/schema: HTTP 502
+
+[90mstderr[2m | src/settings/api.test.ts[2m > [22m[2mthe config API[2m > [22m[2mchecks a draft, with the CSRF token
+[22m[39m/api/v1/config/validate: HTTP 500
+
+[90mstderr[2m | src/settings/api.test.ts[2m > [22m[2mthe config API[2m > [22m[2mchecks a draft, with the CSRF token
+[22m[39m/api/v1/config/validate: HTTP 429
+
+[90mstderr[2m | src/settings/api.test.ts[2m > [22m[2mthe config API[2m > [22m[2mpreviews a draft: changes without secrets, restarts and busy modes
+[22m[39m/api/v1/config/preview: HTTP 503
+
+[90mstderr[2m | src/settings/api.test.ts[2m > [22m[2mthe config API[2m > [22m[2mapplies now or when idle, and reads every answer
+[22m[39m/api/v1/config: HTTP 409
+
+[90mstderr[2m | src/settings/api.test.ts[2m > [22m[2mthe config API[2m > [22m[2mapplies now or when idle, and reads every answer
+[22m[39m/api/v1/config: HTTP 503: Too many changes are already waiting for a call to end. Try again later.
+
+[90mstderr[2m | src/settings/api.test.ts[2m > [22m[2mthe config API[2m > [22m[2mapplies now or when idle, and reads every answer
+[22m[39m/api/v1/config: HTTP 500: failed to write configuration; see server logs
+
+ [32m✓[39m src/settings/api.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 33[2mms[22m[39m
+[90mstderr[2m | src/settings/ysf/reflectors.test.ts[2m > [22m[2mloadReflectors[2m > [22m[2masks once, and again after a failure or when forced
+[22m[39m/api/v1/hostfiles/ysf-reflectors: HTTP 500
+
+ [32m✓[39m src/gps/gps.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m src/settings/ysf/reflectors.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m src/dashboard/collapse.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 36[2mms[22m[39m
+ [32m✓[39m src/dashboard/heartbeat.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 30[2mms[22m[39m
+ [32m✓[39m src/store.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m src/prefs/store.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m src/activity/filters.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m src/dashboard/tiles.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m src/i18n/icu.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m src/demo/logs.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m src/feed.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m src/statusBarPrefs.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m src/live.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m src/status.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m src/dashboard/layout.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+[90mstderr[2m | src/auth/session.test.ts[2m > [22m[2msigning in and out[2m > [22m[2msigns in, and reports wrong passwords and rate limits
+[22m[39m/api/v1/auth/login: HTTP 500
+
+[90mstderr[2m | src/auth/session.test.ts[2m > [22m[2msigning in and out[2m > [22m[2mswitches to the right page on a conflict
+[22m[39m/api/v1/auth/login: HTTP 409: There is no admin account yet. Create it with the setup code from the container log.
+
+[90mstderr[2m | src/auth/session.test.ts[2m > [22m[2msigning in and out[2m > [22m[2mswitches to the right page on a conflict
+[22m[39m/api/v1/auth/setup: HTTP 409: An admin account already exists. Sign in instead.
+
+[90mstderr[2m | src/auth/session.test.ts[2m > [22m[2msigning in and out[2m > [22m[2mwords the setup form's refusals with a next step (#108)
+[22m[39m/api/v1/auth/setup: HTTP 422: The password must be at least 12 characters long.
+
+[90mstderr[2m | src/auth/session.test.ts[2m > [22m[2msigning in and out[2m > [22m[2mwords the setup form's refusals with a next step (#108)
+[22m[39m/api/v1/auth/setup: HTTP 403: That setup code is wrong or has expired. Use the newest "Setup code" line in the container log.
+
+[90mstderr[2m | src/auth/session.test.ts[2m > [22m[2msigning in and out[2m > [22m[2mwords the setup form's refusals with a next step (#108)
+[22m[39m/api/v1/auth/setup: HTTP 500: internal server error
+
+ [32m✓[39m src/dashboard/summaries.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32m✓[39m src/hover.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m src/auth/session.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m src/configErrors.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m src/duck/schedule.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/settings/schema.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m src/settings/toml.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/httpError.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m src/logs/stream.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/events.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/theme.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/plain-language.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/radioPills.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/settings/model.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/logs/model.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/routes.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/deviceClass.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/share.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m e2e/lib/metrics.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/tiles/sparkline.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/duck/pref.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/activity/noise.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/system/model.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m e2e/lib/axe.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/activity/virtual.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m e2e/lib/names.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/lookup.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/forced-colors.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/duck/test-audio.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/settings/pages.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m src/Palette.test.tsx[2m > [22mpalette[2m > [22mfilters as you type, moves with the arrows and goes with Enter
+[31m[1mTestingLibraryElementError[22m[39m: Unable to find an accessible element with the role "heading" and name "System"
+
+Here are the accessible roles:
+
+  link:
+
+  Name "Skip to content":
+  [36m<a[39m
+    [33mclass[39m=[32m"skip-link"[39m
+    [33mhref[39m=[32m"#main"[39m
+  [36m/>[39m
+
+  Name "FerroSpot":
+  [36m<a[39m
+    [33mclass[39m=[32m"brand"[39m
+    [33mhref[39m=[32m"/"[39m
+    [33mtitle[39m=[32m"FerroSpot"[39m
+  [36m/>[39m
+
+  Name "Dashboard":
+  [36m<a[39m
+    [33mhref[39m=[32m"/"[39m
+    [33mtitle[39m=[32m"Dashboard"[39m
+  [36m/>[39m
+
+  Name "Activity":
+  [36m<a[39m
+    [33mhref[39m=[32m"/activity"[39m
+    [33mtitle[39m=[32m"Activity"[39m
+  [36m/>[39m
+
+  Name "Networks":
+  [36m<a[39m
+    [33mhref[39m=[32m"/networks"[39m
+    [33mtitle[39m=[32m"Networks"[39m
+  [36m/>[39m
+
+  Name "System":
+  [36m<a[39m
+    [33maria-current[39m=[32m"page"[39m
+    [33mhref[39m=[32m"/system"[39m
+    [33mtitle[39m=[32m"System"[39m
+  [36m/>[39m
+
+  Name "Settings":
+  [36m<a[39m
+    [33mhref[39m=[32m"/settings"[39m
+    [33mtitle[39m=[32m"Settings"[39m
+  [36m/>[39m
+
+  Name "About":
+  [36m<a[39m
+    [33mclass[39m=[32m"nav-button"[39m
+    [33mdata-testid[39m=[32m"about-link"[39m
+    [33mhref[39m=[32m"/about"[39m
+    [33mtitle[39m=[32m"About FerroSpot"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  complementary:
+
+  Name "":
+  [36m<aside[39m
+    [33mclass[39m=[32m"sidebar"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  navigation:
+
+  Name "Main":
+  [36m<nav[39m
+    [33maria-label[39m=[32m"Main"[39m
+    [33mclass[39m=[32m"site-nav"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  list:
+
+  Name "":
+  [36m<ul[39m
+    [33mclass[39m=[32m"nav-main"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<ul[39m
+    [33mclass[39m=[32m"nav-settings"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  listitem:
+
+  Name "":
+  [36m<li />[39m
+
+  Name "":
+  [36m<li />[39m
+
+  Name "":
+  [36m<li />[39m
+
+  Name "":
+  [36m<li />[39m
+
+  Name "":
+  [36m<li />[39m
+
+  --------------------------------------------------
+  button:
+
+  Name "Theme: System":
+  [36m<button[39m
+    [33mclass[39m=[32m"nav-button"[39m
+    [33mdata-testid[39m=[32m"theme-toggle"[39m
+    [33mtitle[39m=[32m"Switch to light theme"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Display settings":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33mclass[39m=[32m"nav-button"[39m
+    [33mdata-testid[39m=[32m"display-settings"[39m
+    [33mtitle[39m=[32m"Display settings"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Collapse sidebar":
+  [36m<button[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"nav-button collapse-toggle"[39m
+    [33mdata-testid[39m=[32m"sidebar-toggle"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Connecting to the hotspot":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33maria-label[39m=[32m"Connecting to the hotspot"[39m
+    [33mclass[39m=[32m"sb-live"[39m
+    [33mdata-testid[39m=[32m"sb-live"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "DMR Waiting":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33mclass[39m=[32m"sb-pill-button"[39m
+    [33mdata-pill[39m=[32m"dmr"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "YSF Waiting":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33mclass[39m=[32m"sb-pill-button"[39m
+    [33mdata-pill[39m=[32m"ysf"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Customise status bar":
+  [36m<button[39m
+    [33maria-label[39m=[32m"Customise status bar"[39m
+    [33mclass[39m=[32m"sb-customise"[39m
+    [33mdata-testid[39m=[32m"sb-customise"[39m
+    [33mtitle[39m=[32m"Customise status bar"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Status: Checking, 3 more":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33mclass[39m=[32m"sb-health"[39m
+    [33mdata-testid[39m=[32m"health-pill"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Search, Ctrl K":
+  [36m<button[39m
+    [33maria-keyshortcuts[39m=[32m"Control+K Meta+K"[39m
+    [33maria-label[39m=[32m"Search, Ctrl K"[39m
+    [33mclass[39m=[32m"search-button"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  banner:
+
+  Name "":
+  [36m<header[39m
+    [33mclass[39m=[32m"status-bar"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  status:
+
+  Name "":
+  [36m<span[39m
+    [33mclass[39m=[32m"visually-hidden"[39m
+    [33mdata-testid[39m=[32m"live-announcement"[39m
+    [33mrole[39m=[32m"status"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<div[39m
+    [33mclass[39m=[32m"activity-slot"[39m
+    [33mdata-testid[39m=[32m"service-activity"[39m
+    [33mrole[39m=[32m"status"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<div[39m
+    [33maria-atomic[39m=[32m"true"[39m
+    [33mclass[39m=[32m"visually-hidden"[39m
+    [33mdata-testid[39m=[32m"call-announcement"[39m
+    [33mrole[39m=[32m"status"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  main:
+
+  Name "":
+  [36m<main[39m
+    [33mid[39m=[32m"main"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  paragraph:
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"empty"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"app"[39m
+    [36m>[39m
+      [36m<a[39m
+        [33mclass[39m=[32m"skip-link"[39m
+        [33mhref[39m=[32m"#main"[39m
+      [36m>[39m
+        [0mSkip to content[0m
+      [36m</a>[39m
+      [36m<aside[39m
+        [33mclass[39m=[32m"sidebar"[39m
+      [36m>[39m
+        [36m<a[39m
+          [33mclass[39m=[32m"brand"[39m
+          [33mhref[39m=[32m"/"[39m
+          [33mtitle[39m=[32m"FerroSpot"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"brand-mark"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mheight[39m=[32m"22"[39m
+              [33mviewBox[39m=[32m"3.75 1.7 59.3 59.3"[39m
+              [33mwidth[39m=[32m"22"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M22 20H22A8 8 0 0 1 30 28V43A8 8 0 0 1 22 51H22A8 8 0 0 1 14 43V28A8 8 0 0 1 22 20ZM10.5 50H33.5L36.5 55.5L33.5 61H10.5L7.5 55.5Z"[39m
+                [33mfill[39m=[32m"currentColor"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M10 16A12 12 0 1 0 34 16A12 12 0 1 0 10 16ZM23.7 12.5A2.8 2.8 0 1 0 29.3 12.5A2.8 2.8 0 1 0 23.7 12.5Z"[39m
+                [33mfill[39m=[32m"currentColor"[39m
+                [33mfill-rule[39m=[32m"evenodd"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M14 30.5h16v4.5h-16zM14 39.5h16v4.5h-16zM33 10L46 16L33 22Z"[39m
+                [33mfill[39m=[32m"var(--brand-rust, #C8501E)"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M47.1 8.9A10 10 0 0 1 47.1 23.1M52 4A17 17 0 0 1 52 28"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"4.5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</span>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"nav-label brand-name"[39m
+          [36m>[39m
+            [0mFerroSpot[0m
+          [36m</span>[39m
+        [36m</a>[39m
+        [36m<nav[39m
+          [33maria-label[39m=[32m"Main"[39m
+          [33mclass[39m=[32m"site-nav"[39m
+        [36m>[39m
+          [36m<ul[39m
+            [33mclass[39m=[32m"nav-main"[39m
+          [36m>[39m
+            [36m<li>[39m
+              [36m<a[39m
+                [33mhref[39m=[32m"/"[39m
+                [33mtitle[39m=[32m"Dashboard"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"icon"[39m
+                  [33mfocusable[39m=[32m"false"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M15 12h5a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M4 16h5a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1z"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"nav-label"[39m
+                [36m>[39m
+                  [0mDashboard[0m
+                [36m</span>[39m
+              [36m</a>[39m
+            [36m</li>[39m
+            [36m<li>[39m
+              [36m<a[39m
+                [33mhref[39m=[32m"/activity"[39m
+                [33mtitle[39m=[32m"Activity"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"icon"[39m
+                  [33mfocusable[39m=[32m"false"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M22 12h-4l-3 9L9 3l-3 9H2"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"nav-label"[39m
+                [36m>[39m
+                  [0mActivity[0m
+                [36m</span>[39m
+              [36m</a>[39m
+            [36m</li>[39m
+            [36m<li>[39m
+              [36m<a[39m
+                [33mhref[39m=[32m"/networks"[39m
+                [33mtitle[39m=[32m"Networks"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"icon"[39m
+                  [33mfocusable[39m=[32m"false"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M4.9 16.1C1 12.2 1 5.8 4.9 1.9"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M7.8 4.7a6.14 6.14 0 0 0-.8 7.5"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M10 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M16.2 4.8c2 2 2.26 5.11.8 7.47"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M19.1 1.9a9.96 9.96 0 0 1 0 14.1"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M9.5 18h5"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m8 22 4-11 4 11"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"nav-label"[39m
+                [36m>[39m
+                  [0mNetworks[0m
+                [36m</span>[39m
+              [36m</a>[39m
+            [36m</li>[39m
+            [36m<li>[39m
+              [36m<a[39m
+                [33maria-current[39m=[32m"page"[39m
+                [33mhref[39m=[32m"/system"[39m
+                [33mtitle[39m=[32m"System"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"icon"[39m
+...
+[90m [2m❯[22m Object.getElementError node_modules/@testing-library/dom/dist/config.js:[2m37:19[22m[39m
+[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m76:38[22m[39m
+[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m52:17[22m[39m
+[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m95:19[22m[39m
+[36m [2m❯[22m src/Palette.test.tsx:[2m140:19[22m[39m
+    [90m138|[39m     [34mexpect[39m(screen[33m.[39m[34mqueryByRole[39m([32m'dialog'[39m))[33m.[39m[34mtoBeNull[39m()
+    [90m139|[39m     [34mexpect[39m(window[33m.[39mlocation[33m.[39mpathname)[33m.[39m[34mtoBe[39m([32m'/system'[39m)
+    [90m140|[39m     expect(screen.getByRole('heading', { level: 1, name: 'System' })).…
+    [90m   |[39m                   [31m^[39m
+    [90m141|[39m   })
+    [90m142|[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/Shell.test.tsx[2m > [22mrouting[2m > [22mrenders /system with its heading and title
+[31m[1mTestingLibraryElementError[22m[39m: Unable to find an accessible element with the role "heading" and name "System"
+
+Here are the accessible roles:
+
+  link:
+
+  Name "Skip to content":
+  [36m<a[39m
+    [33mclass[39m=[32m"skip-link"[39m
+    [33mhref[39m=[32m"#main"[39m
+  [36m/>[39m
+
+  Name "FerroSpot":
+  [36m<a[39m
+    [33mclass[39m=[32m"brand"[39m
+    [33mhref[39m=[32m"/"[39m
+    [33mtitle[39m=[32m"FerroSpot"[39m
+  [36m/>[39m
+
+  Name "Dashboard":
+  [36m<a[39m
+    [33mhref[39m=[32m"/"[39m
+    [33mtitle[39m=[32m"Dashboard"[39m
+  [36m/>[39m
+
+  Name "Activity":
+  [36m<a[39m
+    [33mhref[39m=[32m"/activity"[39m
+    [33mtitle[39m=[32m"Activity"[39m
+  [36m/>[39m
+
+  Name "Networks":
+  [36m<a[39m
+    [33mhref[39m=[32m"/networks"[39m
+    [33mtitle[39m=[32m"Networks"[39m
+  [36m/>[39m
+
+  Name "System":
+  [36m<a[39m
+    [33maria-current[39m=[32m"page"[39m
+    [33mhref[39m=[32m"/system"[39m
+    [33mtitle[39m=[32m"System"[39m
+  [36m/>[39m
+
+  Name "Settings":
+  [36m<a[39m
+    [33mhref[39m=[32m"/settings"[39m
+    [33mtitle[39m=[32m"Settings"[39m
+  [36m/>[39m
+
+  Name "About":
+  [36m<a[39m
+    [33mclass[39m=[32m"nav-button"[39m
+    [33mdata-testid[39m=[32m"about-link"[39m
+    [33mhref[39m=[32m"/about"[39m
+    [33mtitle[39m=[32m"About FerroSpot"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  complementary:
+
+  Name "":
+  [36m<aside[39m
+    [33mclass[39m=[32m"sidebar"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  navigation:
+
+  Name "Main":
+  [36m<nav[39m
+    [33maria-label[39m=[32m"Main"[39m
+    [33mclass[39m=[32m"site-nav"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  list:
+
+  Name "":
+  [36m<ul[39m
+    [33mclass[39m=[32m"nav-main"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<ul[39m
+    [33mclass[39m=[32m"nav-settings"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  listitem:
+
+  Name "":
+  [36m<li />[39m
+
+  Name "":
+  [36m<li />[39m
+
+  Name "":
+  [36m<li />[39m
+
+  Name "":
+  [36m<li />[39m
+
+  Name "":
+  [36m<li />[39m
+
+  --------------------------------------------------
+  button:
+
+  Name "Theme: System":
+  [36m<button[39m
+    [33mclass[39m=[32m"nav-button"[39m
+    [33mdata-testid[39m=[32m"theme-toggle"[39m
+    [33mtitle[39m=[32m"Switch to light theme"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Display settings":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33mclass[39m=[32m"nav-button"[39m
+    [33mdata-testid[39m=[32m"display-settings"[39m
+    [33mtitle[39m=[32m"Display settings"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Collapse sidebar":
+  [36m<button[39m
+    [33maria-pressed[39m=[32m"false"[39m
+    [33mclass[39m=[32m"nav-button collapse-toggle"[39m
+    [33mdata-testid[39m=[32m"sidebar-toggle"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Connecting to the hotspot":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33maria-label[39m=[32m"Connecting to the hotspot"[39m
+    [33mclass[39m=[32m"sb-live"[39m
+    [33mdata-testid[39m=[32m"sb-live"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "DMR Waiting":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33mclass[39m=[32m"sb-pill-button"[39m
+    [33mdata-pill[39m=[32m"dmr"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "YSF Waiting":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33mclass[39m=[32m"sb-pill-button"[39m
+    [33mdata-pill[39m=[32m"ysf"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Customise status bar":
+  [36m<button[39m
+    [33maria-label[39m=[32m"Customise status bar"[39m
+    [33mclass[39m=[32m"sb-customise"[39m
+    [33mdata-testid[39m=[32m"sb-customise"[39m
+    [33mtitle[39m=[32m"Customise status bar"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Status: Checking, 3 more":
+  [36m<button[39m
+    [33maria-haspopup[39m=[32m"dialog"[39m
+    [33mclass[39m=[32m"sb-health"[39m
+    [33mdata-testid[39m=[32m"health-pill"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  Name "Search, Ctrl K":
+  [36m<button[39m
+    [33maria-keyshortcuts[39m=[32m"Control+K Meta+K"[39m
+    [33maria-label[39m=[32m"Search, Ctrl K"[39m
+    [33mclass[39m=[32m"search-button"[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  banner:
+
+  Name "":
+  [36m<header[39m
+    [33mclass[39m=[32m"status-bar"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  status:
+
+  Name "":
+  [36m<span[39m
+    [33mclass[39m=[32m"visually-hidden"[39m
+    [33mdata-testid[39m=[32m"live-announcement"[39m
+    [33mrole[39m=[32m"status"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<div[39m
+    [33mclass[39m=[32m"activity-slot"[39m
+    [33mdata-testid[39m=[32m"service-activity"[39m
+    [33mrole[39m=[32m"status"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<div[39m
+    [33maria-atomic[39m=[32m"true"[39m
+    [33mclass[39m=[32m"visually-hidden"[39m
+    [33mdata-testid[39m=[32m"call-announcement"[39m
+    [33mrole[39m=[32m"status"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  main:
+
+  Name "":
+  [36m<main[39m
+    [33mid[39m=[32m"main"[39m
+    [33mtabindex[39m=[32m"-1"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  paragraph:
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"empty"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"app"[39m
+    [36m>[39m
+      [36m<a[39m
+        [33mclass[39m=[32m"skip-link"[39m
+        [33mhref[39m=[32m"#main"[39m
+      [36m>[39m
+        [0mSkip to content[0m
+      [36m</a>[39m
+      [36m<aside[39m
+        [33mclass[39m=[32m"sidebar"[39m
+      [36m>[39m
+        [36m<a[39m
+          [33mclass[39m=[32m"brand"[39m
+          [33mhref[39m=[32m"/"[39m
+          [33mtitle[39m=[32m"FerroSpot"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"brand-mark"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mheight[39m=[32m"22"[39m
+              [33mviewBox[39m=[32m"3.75 1.7 59.3 59.3"[39m
+              [33mwidth[39m=[32m"22"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M22 20H22A8 8 0 0 1 30 28V43A8 8 0 0 1 22 51H22A8 8 0 0 1 14 43V28A8 8 0 0 1 22 20ZM10.5 50H33.5L36.5 55.5L33.5 61H10.5L7.5 55.5Z"[39m
+                [33mfill[39m=[32m"currentColor"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M10 16A12 12 0 1 0 34 16A12 12 0 1 0 10 16ZM23.7 12.5A2.8 2.8 0 1 0 29.3 12.5A2.8 2.8 0 1 0 23.7 12.5Z"[39m
+                [33mfill[39m=[32m"currentColor"[39m
+                [33mfill-rule[39m=[32m"evenodd"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M14 30.5h16v4.5h-16zM14 39.5h16v4.5h-16zM33 10L46 16L33 22Z"[39m
+                [33mfill[39m=[32m"var(--brand-rust, #C8501E)"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M47.1 8.9A10 10 0 0 1 47.1 23.1M52 4A17 17 0 0 1 52 28"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"4.5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</span>[39m
+          [36m<span[39m
+            [33mclass[39m=[32m"nav-label brand-name"[39m
+          [36m>[39m
+            [0mFerroSpot[0m
+          [36m</span>[39m
+        [36m</a>[39m
+        [36m<nav[39m
+          [33maria-label[39m=[32m"Main"[39m
+          [33mclass[39m=[32m"site-nav"[39m
+        [36m>[39m
+          [36m<ul[39m
+            [33mclass[39m=[32m"nav-main"[39m
+          [36m>[39m
+            [36m<li>[39m
+              [36m<a[39m
+                [33mhref[39m=[32m"/"[39m
+                [33mtitle[39m=[32m"Dashboard"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"icon"[39m
+                  [33mfocusable[39m=[32m"false"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M15 12h5a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M4 16h5a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1z"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"nav-label"[39m
+                [36m>[39m
+                  [0mDashboard[0m
+                [36m</span>[39m
+              [36m</a>[39m
+            [36m</li>[39m
+            [36m<li>[39m
+              [36m<a[39m
+                [33mhref[39m=[32m"/activity"[39m
+                [33mtitle[39m=[32m"Activity"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"icon"[39m
+                  [33mfocusable[39m=[32m"false"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M22 12h-4l-3 9L9 3l-3 9H2"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"nav-label"[39m
+                [36m>[39m
+                  [0mActivity[0m
+                [36m</span>[39m
+              [36m</a>[39m
+            [36m</li>[39m
+            [36m<li>[39m
+              [36m<a[39m
+                [33mhref[39m=[32m"/networks"[39m
+                [33mtitle[39m=[32m"Networks"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"icon"[39m
+                  [33mfocusable[39m=[32m"false"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M4.9 16.1C1 12.2 1 5.8 4.9 1.9"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M7.8 4.7a6.14 6.14 0 0 0-.8 7.5"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M10 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M16.2 4.8c2 2 2.26 5.11.8 7.47"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M19.1 1.9a9.96 9.96 0 0 1 0 14.1"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M9.5 18h5"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m8 22 4-11 4 11"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"nav-label"[39m
+                [36m>[39m
+                  [0mNetworks[0m
+                [36m</span>[39m
+              [36m</a>[39m
+            [36m</li>[39m
+            [36m<li>[39m
+              [36m<a[39m
+                [33maria-current[39m=[32m"page"[39m
+                [33mhref[39m=[32m"/system"[39m
+                [33mtitle[39m=[32m"System"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"icon"[39m
+...
+[90m [2m❯[22m Object.getElementError node_modules/@testing-library/dom/dist/config.js:[2m37:19[22m[39m
+[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m76:38[22m[39m
+[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m52:17[22m[39m
+[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m95:19[22m[39m
+[36m [2m❯[22m src/Shell.test.tsx:[2m59:19[22m[39m
+    [90m 57|[39m     [34mgo[39m(route[33m.[39mpath)
+    [90m 58|[39m     [34mrender[39m([33m<[39m[33mApp[39m [33m/[39m[33m>[39m)
+    [90m 59|[39m     expect(screen.getByRole('heading', { level: 1, name: route.title }…
+    [90m   |[39m                   [31m^[39m
+    [90m 60|[39m     expect(screen.getByTestId(`page-${route.id}`)).toHaveTextContent(r…
+    [90m 61|[39m     [34mexpect[39m(document[33m.[39mtitle)[33m.[39m[34mtoBe[39m([32m`[39m[36m${[39mroute[33m.[39mtitle[36m}[39m[32m · FerroSpot`[39m)
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m111 passed[39m[22m[90m (113)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m1834 passed[39m[22m[2m | [22m[36m1 expected fail[39m[90m (1837)[39m
+[2m   Start at [22m 20:58:13
+[2m   Duration [22m 22.57s[2m (environment 67%, setup 21%, tests 8%, transform 3%, import 1%)[22m
+
+[2mEnvironment [22m [33mjsdom was created 113 times[39m[2m · 411.18s total, 67% of tracked time[22m
+[2m            [22m [2mcreate it once per worker with [22m[33mpool: 'vmThreads'[39m[2m (keeps per-file isolation) or [22m[33misolate: false[39m[2m (shares it across files)[22m
+[2m            [22m [2mlearn more: https://vitest.dev/guide/improving-performance#test-environments[22m
+
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

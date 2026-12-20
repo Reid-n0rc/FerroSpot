@@ -1,0 +1,87 @@
+/* The System page (#126): one card per section, two columns where there is
+   room, one on a phone. */
+
+.system-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.system-card p {
+  margin: 0 0 0.5rem;
+}
+
+.system-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.system-list > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.system-list > li:first-child {
+  border-top: none;
+  padding-top: 0.25rem;
+}
+
+.system-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.system-item .detail {
+  overflow-wrap: anywhere;
+}
+
+/* The log link sits under the name, with a full-size target (WCAG 2.5.8). */
+.system-log-link {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-size: var(--text-sm);
+}
+
+.system-rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.system-budget {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.system-budget meter {
+  width: 6rem;
+  max-width: 100%;
+}
+
+.system-more {
+  margin-top: 0.75rem;
+}
+
+.system-more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.system-modem-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}

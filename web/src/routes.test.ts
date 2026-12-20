@@ -60,7 +60,6 @@ describe('routes (docs/ux.md page map)', () => {
     expect(matchRoute('/system/logs')?.section).toBe('system')
     expect(ROUTES.filter((r) => r.kiosk).map((r) => r.id)).toEqual(['simple'])
     expect(ROUTES.filter((r) => r.prototype).map((r) => r.id)).toEqual([
-      'system',
       ...SETTINGS_PAGES.filter((p) => !BUILT_SETTINGS.has(p.page)).map((p) => `settings-${p.page}`),
       'setup',
     ])
