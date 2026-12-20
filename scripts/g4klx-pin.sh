@@ -58,6 +58,7 @@ inputs() {
 	awk '
 		/^FROM / { in_stage = ($0 ~ / AS g4klx-source$/) }
 		/^FROM / && / AS xx$/ { print; next }
+		/^FROM / && / AS go$/ { print; next }
 		in_stage && !/^[[:space:]]*(#|$)/ { print }
 	' "$DOCKERFILE"
 }
