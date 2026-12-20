@@ -115,6 +115,7 @@ impl State {
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let feed = Arc::new(Feed::default());
         feed.set_config(apply::station_config(&paths).as_ref());
+        feed.set_host(crate::feed::host_name());
         let paths_config = paths.config.clone();
         auth.set_anonymous_view(apply::anonymous_view(&paths));
         Self {

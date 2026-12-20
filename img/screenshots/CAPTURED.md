@@ -1,5 +1,18 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #186 (status bar pills: host, frequency, DMR/YSF mode pills on
+the shared `tiles/Pill.tsx`; the *Status bar* section in display settings) on
+2026-12-19 from `npm run build:demo` (simulated, made-up data: host
+`demo-hotspot`) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels (1280×800, 820×1180, 390×844), clock pinned to 12:00:20Z so
+K0DEMO's network call is on air (the Now card's lookup link, #301, and the
+on-air bar: host folded on phones and tablets, caller whole, #269):
+`dashboard-desktop`, `dashboard-tablet`, `dashboard-mobile`,
+`activity-desktop`, `activity-mobile`, `display-settings-desktop` and
+`display-settings-mobile` (scrolled to the new section). Re-taken after
+merging main (#300, #301, #310, #314, #317). The others are unchanged.
+
 Refreshed for #311 (contrast tokens: control edges in `--border-control`, dark
 ink on the dark theme's primary buttons) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the

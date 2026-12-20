@@ -277,6 +277,7 @@ const stationDecoder = object<StationSettings>({
 
 const snapshotDecoder = object<Snapshot>({
   connected: bool,
+  host: optional(text()),
   mode: optional(text()),
   modem_open: optional(bool),
   modem_problem: optional(text()),

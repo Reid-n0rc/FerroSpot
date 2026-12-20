@@ -72,6 +72,7 @@ describe('useStatusFeed', () => {
 // Every key of `Snapshot`; `satisfies` fails the typecheck if one isn't a key.
 const SNAPSHOT_KEYS = [
   'connected',
+  'host',
   'mode',
   'modem_open',
   'modem_problem',
@@ -113,6 +114,7 @@ describe('Snapshot type', () => {
       tx_frequency_hz: 431_200_000,
       duplex: true,
     })
+    expect(s.host).toBe('ferro-pi5')
     expect(s.modes?.DMR).toEqual({ enabled: true, supported: true })
   })
 })
