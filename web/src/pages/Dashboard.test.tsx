@@ -9,7 +9,9 @@ import { layoutKey, pageKey } from '../dashboard/layout.ts'
 import { resetLayoutSync, SAVE_DELAY_MS } from '../dashboard/layoutSync.ts'
 import { deviceClass } from '../deviceClass.ts'
 import type { Call, Snapshot } from '../feed.ts'
-import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
+import { WIRE } from '../gps/fixture.ts'
+import { decodeGps, gpsStore } from '../gps/gps.ts'
+import { DISPLAY_DEFAULTS, DISPLAY_KEY, displayPref } from '../prefs/display.ts'
 
 // A tile that crashes while drawing: the feed's decoders stop bad data before
 // it reaches a tile (#62), so a component that throws stands in for a bug.
@@ -87,6 +89,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => displayPref.set(DISPLAY_DEFAULTS))
+  act(() => gpsStore.set(undefined))
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   FakeEventSource.last = undefined
@@ -531,6 +534,85 @@ describe('desktop layout manager', () => {
   })
 })
 
+describe('optional cards and Add card (#296 part B)', () => {
+  const titles = () => [...document.querySelectorAll('.grid > .card-slot')].map((el) => (el as HTMLElement).dataset.card)
+  const edit = () => fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+  const offer = (skyCard: boolean) => act(() => gpsStore.set(decodeGps({ ...WIRE, sky_card: skyCard })))
+
+  it('draws Satellites while the hotspot offers it, and keeps its slot while it does not', async () => {
+    window.localStorage.setItem(layoutKey('desktop'), JSON.stringify({ order: ['now', 'satellites', 'activity'], hidden: [] }))
+    render(<App />)
+    feed()
+    // Not offered: not drawn, and its chunk is not loaded.
+    expect(titles()).toEqual(['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health'])
+    expect(screen.queryByRole('region', { name: 'Satellites' })).toBeNull()
+    edit()
+    expect(screen.getByTestId('cards-unavailable')).toHaveTextContent(
+      'Unavailable on this hotspot: Satellites: turn on the Satellites card in Settings → GPS',
+    )
+    expect(screen.queryByRole('button', { name: 'Show Satellites' })).toBeNull()
+    // Moving past its slot keeps it in place.
+    fireEvent.click(screen.getByRole('button', { name: 'Move Activity up' }))
+    expect(JSON.parse(window.localStorage.getItem(layoutKey('desktop'))!).order.slice(0, 3)).toEqual([
+      'activity',
+      'now',
+      'satellites',
+    ])
+    // Offered again: back where it was, with its own move and hide buttons.
+    offer(true)
+    expect(titles().slice(0, 3)).toEqual(['activity', 'now', 'satellites'])
+    expect(await screen.findByRole('region', { name: 'Satellites' })).toBeInTheDocument()
+    expect(screen.queryByTestId('cards-unavailable')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Hide Satellites' })).toBeInTheDocument()
+    offer(false)
+    expect(titles().slice(0, 2)).toEqual(['activity', 'now'])
+  })
+
+  it('offers a hidden card in Add card, and says when it is back', async () => {
+    offer(true)
+    render(<App />)
+    feed()
+    expect(await screen.findByRole('region', { name: 'Satellites' })).toBeInTheDocument()
+    edit()
+    expect(screen.queryByRole('group', { name: 'Add card' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Satellites' }))
+    expect(screen.queryByRole('region', { name: 'Satellites' })).toBeNull()
+    expect(screen.getByRole('group', { name: 'Add card' })).toBeInTheDocument()
+    // Hidden and not offered: neither added nor said to be unavailable twice.
+    offer(false)
+    expect(screen.queryByRole('group', { name: 'Add card' })).toBeNull()
+    expect(screen.getByTestId('cards-unavailable')).toHaveTextContent('Satellites')
+    offer(true)
+    expect(screen.getByRole('group', { name: 'Add card' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show Satellites' }))
+    expect(await screen.findByRole('region', { name: 'Satellites' })).toBeInTheDocument()
+    const said = () => within(document.querySelector<HTMLElement>('.dash-toolbar')!).getByRole('status')
+    expect(said()).toHaveTextContent('Satellites added to the dashboard')
+    // Said in edit mode only.
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(said()).toHaveTextContent('')
+  })
+
+  it('turns the old Satellites display setting into the layout before it is read', () => {
+    offer(true)
+    window.localStorage.setItem(DISPLAY_KEY, JSON.stringify({ satellites: 'hidden' }))
+    render(<App />)
+    expect(titles()).not.toContain('satellites')
+    expect(window.localStorage.getItem(DISPLAY_KEY)).toBeNull()
+    edit()
+    expect(screen.getByRole('button', { name: 'Show Satellites' })).toBeInTheDocument()
+  })
+
+  it('leaves Satellites off phones, and does not call it unavailable there', () => {
+    mockViewport(390)
+    render(<App />)
+    feed()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+    expect(screen.queryByTestId('cards-unavailable')).toBeNull()
+    expect(document.querySelector('[data-card="satellites"]')).toBeNull()
+  })
+})
+
 describe('phone dashboard: curated pages', () => {
   const tabs = () => screen.getAllByRole('tab')
 
@@ -697,7 +779,7 @@ describe('layouts on the hotspot (#296)', () => {
 
   it('draws this browser’s layout first, then the account’s, without the cards it doesn’t know', async () => {
     window.localStorage.setItem(layoutKey('desktop'), JSON.stringify({ order: ['health'], hidden: [] }))
-    hotspot({ version: 1, desktop: { order: ['activity', 'satellites', 'now'], hidden: ['m17-messages'] } })
+    hotspot({ version: 1, desktop: { order: ['activity', 'aprs', 'now'], hidden: ['m17-messages'] } })
     signedIn()
     render(<App />)
     expect(titles()[0]).toBe('System health')
@@ -707,7 +789,7 @@ describe('layouts on the hotspot (#296)', () => {
 
   it('sends a moved card to the account, keeping the cards it doesn’t know', async () => {
     vi.useFakeTimers()
-    const fetchMock = hotspot({ version: 1, desktop: { order: ['activity', 'satellites', 'now'], hidden: [] } })
+    const fetchMock = hotspot({ version: 1, desktop: { order: ['activity', 'aprs', 'now'], hidden: [] } })
     signedIn()
     render(<App />)
     await act(async () => {})
@@ -715,7 +797,7 @@ describe('layouts on the hotspot (#296)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Move Radio up' }))
     await act(() => vi.advanceTimersByTimeAsync(SAVE_DELAY_MS))
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')
-    expect(JSON.parse(put![1]!.body as string).desktop.order.slice(0, 4)).toEqual(['activity', 'satellites', 'radio', 'now'])
+    expect(JSON.parse(put![1]!.body as string).desktop.order.slice(0, 4)).toEqual(['activity', 'aprs', 'radio', 'now'])
     vi.useRealTimers()
   })
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  availableCards,
   CARD_IDS,
+  CARDS,
   cardsFor,
   defaultLayout,
   defaultPaged,
@@ -23,7 +25,9 @@ import {
   savePage,
   savePaged,
   showPaged,
+  isAvailable,
   variantOf,
+  type CardId,
   type PagedLayout,
 } from './layout.ts'
 
@@ -53,7 +57,8 @@ const broken = {
 describe('cards per device class', () => {
   it('curates: phones leave out Services and System health, desktop shows everything in full', () => {
     expect(cardsFor('phone')).toEqual(['now', 'activity', 'radio', 'modes', 'networks'])
-    expect(cardsFor('tablet')).toEqual([...CARD_IDS])
+    // Satellites is on larger screens only, for now.
+    expect(cardsFor('tablet')).toEqual(CARD_IDS.filter((id) => id !== 'satellites'))
     expect(cardsFor('desktop')).toEqual([...CARD_IDS])
     expect(CARD_IDS.every((id) => variantOf(id, 'desktop') === 'full')).toBe(true)
     expect(variantOf('activity', 'phone')).toBe('compact')
@@ -79,7 +84,7 @@ describe('desktop layout persistence', () => {
 
   it('validates what it reads: unknown ids dropped, duplicates removed, new cards appended', () => {
     const l = parseLayout(JSON.stringify({ order: ['radio', 'bogus', 'radio', 7, 'now'], hidden: ['x', 'services', 'services'] }))
-    expect(l.order).toEqual(['radio', 'now', 'activity', 'modes', 'networks', 'services', 'health'])
+    expect(l.order).toEqual(['radio', 'now', 'activity', 'modes', 'networks', 'services', 'health', 'satellites'])
     expect(l.hidden).toEqual(['services'])
   })
 
@@ -98,9 +103,33 @@ describe('desktop layout persistence', () => {
     expect(moveTo(['now', 'activity', 'radio'], 'now', -3)).toEqual(['now', 'activity', 'radio'])
     const l = { order: [...CARD_IDS], hidden: ['activity' as const] }
     // Skips the hidden Activity card.
-    expect(moveBy(l, 'now', 1)).toEqual(['activity', 'radio', 'now', 'modes', 'networks', 'services', 'health'])
+    expect(moveBy(l, 'now', 1)).toEqual(['activity', 'radio', 'now', 'modes', 'networks', 'services', 'health', 'satellites'])
     expect(moveBy(l, 'now', -1)).toEqual([...CARD_IDS])
-    expect(moveBy(l, 'health', 1)).toEqual([...CARD_IDS])
+    expect(moveBy(l, 'satellites', 1)).toEqual([...CARD_IDS])
+    // An unavailable card is skipped too, and keeps its slot.
+    const shown = availableCards({ 'gps.sky_card': false })
+    expect(moveBy(l, 'health', 1, shown)).toEqual([...CARD_IDS])
+    const sat = { order: ['now', 'satellites', 'radio'] as CardId[], hidden: [] }
+    expect(moveBy(sat, 'radio', -1, shown)).toEqual(['radio', 'now', 'satellites'])
+  })
+})
+
+describe('optional cards (#296 part B)', () => {
+  it('are available only while the hotspot offers what they need', () => {
+    expect(CARDS.satellites.needs).toEqual({ feature: 'gps.sky_card' })
+    expect(isAvailable('satellites', { 'gps.sky_card': true })).toBe(true)
+    expect(isAvailable('satellites', { 'gps.sky_card': false })).toBe(false)
+    // The built-in cards need nothing.
+    expect(isAvailable('now', { 'gps.sky_card': false })).toBe(true)
+    expect(availableCards({ 'gps.sky_card': false })).toEqual(CARD_IDS.filter((id) => id !== 'satellites'))
+    expect(availableCards({ 'gps.sky_card': true })).toEqual([...CARD_IDS])
+  })
+
+  it('come last for a layout saved before they existed, and the default stays stored as nothing', () => {
+    const old = parseLayout(JSON.stringify({ order: ['health', 'now'], hidden: [] }))
+    expect(old.order.at(-1)).toBe('satellites')
+    expect(isDefault(defaultLayout())).toBe(true)
+    expect(defaultLayout().order.at(-1)).toBe('satellites')
   })
 })
 
@@ -134,7 +163,7 @@ describe('page fit (phone and tablet)', () => {
   })
 
   it('never exceeds a page and keeps the order, for every arrangement', () => {
-    const size = { now: 2, activity: 2, radio: 2, modes: 1, networks: 1, services: 2, health: 2 } as const
+    const size = { now: 2, activity: 2, radio: 2, modes: 1, networks: 1, services: 2, health: 2, satellites: 2 } as const
     const perms = (xs: (keyof typeof size)[]): (keyof typeof size)[][] =>
       xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r]))
     for (const order of perms(cardsFor('phone'))) {

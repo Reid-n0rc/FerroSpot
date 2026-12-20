@@ -35,6 +35,12 @@ export interface Messages {
   'auth.unreachable.title': Record<never, never>
   'config.errors.at': { column: string | number; line: string | number; problem: string | number }
   'config.errors.more': { first: string | number; rest: number }
+  'dashboard.addCard.group': Record<never, never>
+  'dashboard.addCard.needsSkyCard': Record<never, never>
+  'dashboard.addCard.show': { card: string | number }
+  'dashboard.addCard.shown': { card: string | number }
+  'dashboard.addCard.unavailable': Record<never, never>
+  'dashboard.addCard.unavailableCard': { card: string | number; needs: string | number }
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
@@ -113,11 +119,6 @@ export interface Messages {
   'gps.conn.release': { release: string | number }
   'gps.conn.silent': Record<never, never>
   'gps.conn.silentDetail': Record<never, never>
-  'gps.display.folded': Record<never, never>
-  'gps.display.hidden': Record<never, never>
-  'gps.display.hint': Record<never, never>
-  'gps.display.legend': Record<never, never>
-  'gps.display.shown': Record<never, never>
   'gps.error.closed': Record<never, never>
   'gps.error.closed.detail': Record<never, never>
   'gps.error.not_gpsd': Record<never, never>

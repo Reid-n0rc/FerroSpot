@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useAvailableCards } from '../dashboard/availability.ts'
 import { LiveCard } from '../dashboard/live.tsx'
-import SatellitesSlot from '../gps/SatellitesSlot.tsx'
+import { migrateSatellitesPref } from '../dashboard/migrate.ts'
 import { useMasonry } from '../dashboard/masonry.ts'
 import {
+  CARD_IDS,
   CARDS,
   defaultLayout,
   defaultPaged,
@@ -27,7 +29,8 @@ import {
   type Variant,
 } from '../dashboard/layout.ts'
 import { layoutChanged, useLayoutSync } from '../dashboard/layoutSync.ts'
-import { reducedMotion, useDeviceClass } from '../deviceClass.ts'
+import { reducedMotion, useDeviceClass, type DeviceClass } from '../deviceClass.ts'
+import { t } from '../i18n/index.ts'
 import Icon, { type IconName } from '../icons.tsx'
 
 /** Draws one card, each inside its own error boundary (TileBoundary): a fault
@@ -43,33 +46,60 @@ function IconButton({ icon, label, onClick, disabled }: { icon: IconName; label:
   )
 }
 
-/** Edit layout, Reset and the hidden cards to restore. */
+/** Edit layout, Reset, and Add card: the hidden cards to restore, and the
+ * optional cards this hotspot can't show yet, with what each needs. */
 function Toolbar({
   editing,
   setEditing,
   hidden,
+  unavailable,
   onShow,
   onReset,
 }: {
   editing: boolean
   setEditing: (on: boolean) => void
+  /** Hidden cards that can be shown now. */
   hidden: CardId[]
+  /** Optional cards this device class shows, but the hotspot can't now. */
+  unavailable: CardId[]
   onShow: (id: CardId) => void
   onReset: () => void
 }) {
+  const [said, setSaid] = useState('')
+  const show = (id: CardId) => {
+    onShow(id)
+    setSaid(t('dashboard.addCard.shown', { card: CARDS[id].title }))
+  }
   return (
     <div className="dash-toolbar">
       <h1 tabIndex={-1}>Dashboard</h1>
       {editing && hidden.length > 0 && (
-        <div className="chips" role="group" aria-label="Hidden cards">
+        <div className="chips" role="group" aria-label={t('dashboard.addCard.group')}>
           {hidden.map((id) => (
-            <button key={id} type="button" className="chip" onClick={() => onShow(id)}>
+            <button key={id} type="button" className="chip" onClick={() => show(id)}>
               <Icon name="show" />
-              Show {CARDS[id].title}
+              {t('dashboard.addCard.show', { card: CARDS[id].title })}
             </button>
           ))}
         </div>
       )}
+      {editing && unavailable.length > 0 && (
+        <p className="cards-unavailable" data-testid="cards-unavailable">
+          {t('dashboard.addCard.unavailable')}:{' '}
+          {unavailable.map((id, i) => (
+            <span key={id}>
+              {i > 0 && '; '}
+              {t('dashboard.addCard.unavailableCard', {
+                card: CARDS[id].title,
+                needs: t(CARDS[id].unavailableHint ?? 'dashboard.addCard.needsSkyCard'),
+              })}
+            </span>
+          ))}
+        </p>
+      )}
+      <p className="visually-hidden" role="status">
+        {editing ? said : ''}
+      </p>
       <div className="dash-actions">
         {editing && (
           <button type="button" className="button ghost" onClick={onReset}>
@@ -99,6 +129,7 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   }
   const [editing, setEditing] = useState(false)
   const [dragging, setDragging] = useState<CardId | null>(null)
+  const available = useAvailableCards()
   const grid = useRef<HTMLDivElement>(null)
   useMasonry(grid)
   const setLayout = (next: Layout) => {
@@ -106,7 +137,8 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
     setLayoutState(next)
     layoutChanged()
   }
-  const visible = layout.order.filter((id) => !layout.hidden.includes(id))
+  // A card the hotspot can't show now keeps its slot, drawn nowhere.
+  const visible = layout.order.filter((id) => !layout.hidden.includes(id) && available.includes(id))
 
   const onPointerDown = (id: CardId) => (e: PointerEvent<HTMLElement>) => {
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -127,7 +159,8 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
       <Toolbar
         editing={editing}
         setEditing={setEditing}
-        hidden={layout.hidden}
+        hidden={layout.hidden.filter((id) => available.includes(id))}
+        unavailable={unavailableOn('desktop', available)}
         onShow={(id) => setLayout({ ...layout, hidden: layout.hidden.filter((c) => c !== id) })}
         onReset={() => setLayout(defaultLayout())}
       />
@@ -155,12 +188,12 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
                   <Icon name="grip" />
                 </button>
                 <span className="edit-title">{CARDS[id].title}</span>
-                <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => setLayout({ ...layout, order: moveBy(layout, id, -1) })} />
+                <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => setLayout({ ...layout, order: moveBy(layout, id, -1, available) })} />
                 <IconButton
                   icon="down"
                   label={`Move ${CARDS[id].title} down`}
                   disabled={i === visible.length - 1}
-                  onClick={() => setLayout({ ...layout, order: moveBy(layout, id, 1) })}
+                  onClick={() => setLayout({ ...layout, order: moveBy(layout, id, 1, available) })}
                 />
                 <IconButton icon="hide" label={`Hide ${CARDS[id].title}`} onClick={() => setLayout({ ...layout, hidden: [...layout.hidden, id] })} />
               </div>
@@ -168,9 +201,6 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
             {render(id, 'full')}
           </div>
         ))}
-        {/* Not a layout card until the card catalogue (#296): shown last,
-            while the hotspot offers it and the display settings keep it. */}
-        {!editing && <SatellitesSlot />}
       </div>
     </>
   )
@@ -292,6 +322,7 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
     setLayoutState(loadPaged(window.localStorage, device))
   }
   const [editing, setEditing] = useState(false)
+  const available = useAvailableCards()
   const edit = (next: PagedLayout) => {
     savePaged(window.localStorage, device, next)
     setLayoutState(next)
@@ -302,7 +333,8 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
       <Toolbar
         editing={editing}
         setEditing={setEditing}
-        hidden={layout.hidden}
+        hidden={layout.hidden.filter((id) => available.includes(id))}
+        unavailable={unavailableOn(device, available)}
         onShow={(id) => edit(showPaged(layout, id, device))}
         onReset={() => edit(defaultPaged(device))}
       />
@@ -310,6 +342,10 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
     </>
   )
 }
+
+/** Optional cards `device` shows that the hotspot can't show now. */
+const unavailableOn = (device: DeviceClass, available: readonly CardId[]): CardId[] =>
+  CARD_IDS.filter((id) => CARDS[id].needs !== undefined && variantOf(id, device) !== null && !available.includes(id))
 
 /** Draws a card with its data (dashboard/live.tsx). */
 const render: RenderCard = (id, variant) => <LiveCard id={id} variant={variant} />
@@ -319,6 +355,9 @@ const render: RenderCard = (id, variant) => <LiveCard id={id} variant={variant} 
  * never re-renders the page or the layout around the cards. */
 export default function Dashboard() {
   const device = useDeviceClass()
+  // Before the layout is first read: the old Satellites display setting
+  // becomes the card's place in the layout (#296 part B), once.
+  useState(migrateSatellitesPref)
   // Signed in, the layout follows the account; viewers start from the
   // station default (#296).
   const revision = useLayoutSync()

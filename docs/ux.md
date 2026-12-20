@@ -460,7 +460,16 @@ live card too and is marked the same way.
 A grid of **cards** the user can rearrange, hide and restore: "Edit layout"
 toggles drag handles and keyboard Move up/down, and "Reset layout" (shown
 while editing) restores the
-default. The layout is kept separately per device class (the phone pages and
+default. While editing, **Add card** lists the hidden cards to show again
+("Show Radio"; a screen reader hears "Radio added to the dashboard"), and
+*Unavailable on this hotspot* names each optional card the hotspot can't show
+now with what to turn on for it ("Satellites: turn on the Satellites card in
+Settings → GPS"). **Optional cards** (#296 part B, `web/src/dashboard/layout.ts`)
+declare what they need (today a hotspot feature; later a mode or radio kind).
+While it is missing, the card isn't drawn or loaded and Move up/down step over
+it, but it **keeps its place** in the layout: when the hotspot offers it again,
+it comes back where it was. A layout saved before an optional card existed gets
+it last. The layout is kept separately per device class (the phone pages and
 the desktop grid never overwrite each other), with which cards are folded.
 **Signed in, it follows the account** (#296): it is saved on the hotspot
 (`/api/v1/me/layout`, about a second after the last change) and shows in any
@@ -476,7 +485,10 @@ it (moving, hiding or folding a card), they follow the station default
 (`/api/v1/layout/default`, set by an admin), else the built-in one, on every
 load: when the admin changes the default for a kiosk or a shared tablet,
 every viewer that hasn't made a layout of their own sees the new one. A
-layout only taken from the default is never carried into an account. Cards this version doesn't know (a card only some stations have,
+layout only taken from the default is never carried into an account. After
+a sign-out, a browser holding the last account's layout goes back to the
+station default (a shared tablet doesn't keep showing it), unless that account
+left a change the hotspot never got. Cards this version doesn't know (a card only some stations have,
 or one a later version adds) keep their place in a saved layout; the dashboard
 leaves them out when it draws. On desktop the grid fills as
 many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
@@ -538,8 +550,9 @@ Default order:
    below *Minimum fix*), and *Clock* (*In step*, or *Off by 2.4 s* as a
    warning above 1 s: FerroSpot only checks the host clock, chrony sets it).
 8. **Satellites** *(optional, #284)*: only while the hotspot offers it
-   (Settings → GPS, *Offer the Satellites card*, off by default) and this
-   browser's display settings keep it. The fix, satellites used and
+   (Settings → GPS, *Offer the Satellites card*, off by default), on
+   desktop only for now. An optional layout card: moved, hidden, restored
+   and folded like the others. The fix, satellites used and
    visible, HDOP/PDOP, the position (exact when signed in; the grid
    square's centre, or nothing, for visitors, per *Position shown to
    visitors*), the locator and the clock offset, beside a small sky plot
@@ -547,10 +560,8 @@ Default order:
    30° and 60°; a filled dot is used in the fix, a ring is not, larger is
    stronger; its text alternative gives the counts) and a *Satellite list*
    table behind a disclosure. No history graphs, SNR series or trails.
-   Until the card catalogue (#296) it is not a layout card: it comes last
-   in the desktop grid, is not on the phone/tablet pages, and is hidden or
-   folded from the display settings rather than *Edit layout*. The
-   catalogue should list it as an optional card and drop that setting.
+   The display setting it had before (Open, Folded, Hidden) became its
+   place in the layout once: Hidden hides it, Folded folds it.
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -750,7 +761,6 @@ tabs; *Reset to defaults* puts all of them back.
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 | Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |
-| Satellites card | Open, Folded, Hidden | The optional [Satellites card](#dashboard) (#284), while the hotspot offers it; until the card catalogue (#296) |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
 `localStorage` key, checked on read (a missing, old or hand-edited value falls

@@ -175,6 +175,15 @@
   width: 100%;
 }
 
+/* Add card: optional cards this hotspot can't show yet (#296). */
+.dash-toolbar .cards-unavailable {
+  order: 4;
+  width: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 /* --- Desktop grid: 1, 2, 3 or 4 columns as width allows ------------------- */
 
 .grid {
