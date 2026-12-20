@@ -150,7 +150,7 @@ describe('requests', () => {
 
   it('reports why the check could not run', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply({}, 500)))
-    await expect(checkForUpdates()).rejects.toThrow('HTTP 500')
+    await expect(checkForUpdates()).rejects.toThrow('ran into a problem')
     vi.stubGlobal('fetch', vi.fn(async () => reply({}, 401)))
     await expect(checkForUpdates()).rejects.toThrow('Sign in again')
     vi.stubGlobal(
@@ -172,7 +172,7 @@ describe('requests', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } })))
     expect(await getNotices('/n.json')).toBeUndefined()
     vi.stubGlobal('fetch', vi.fn(async () => reply({}, 500)))
-    await expect(getNotices('/n.json')).rejects.toThrow('HTTP 500')
+    await expect(getNotices('/n.json')).rejects.toThrow('ran into a problem')
   })
 })
 

@@ -23,6 +23,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  /* As tall as its Copy button, also while that isn't drawn yet. */
+  min-height: 2.75rem;
   margin-bottom: var(--space-3);
 }
 
@@ -88,12 +90,25 @@
   margin-top: var(--space-3);
 }
 
+/* Disclosures are targets too: 44 px tall on touch screens, 24 px with a
+ * mouse (#339; they were one 18 px line). */
 .about-text summary,
 .licence-text summary {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding-block: 0.75rem;
   cursor: pointer;
   color: var(--accent);
   font-size: var(--text-sm);
   font-weight: 500;
+}
+
+@media (pointer: fine) {
+  .about-text summary,
+  .licence-text summary {
+    min-height: 1.5rem;
+    padding-block: 0.15rem;
+  }
 }
 
 .about pre {
@@ -141,8 +156,29 @@
   max-width: 40rem;
 }
 
+/* A failed load: the reason, then Try again (#339). */
 .about-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-4);
   color: var(--error-fg);
+}
+
+.about-error p {
+  margin: 0;
+}
+
+/* While the facts load: rows of the same height as the facts (one line of
+ * text each), so the page doesn't move when they arrive. */
+.about-fact-skeleton .skeleton-line {
+  height: 1rem;
+  margin: 0.25lh 0;
+}
+
+.about-fact-skeleton .skeleton-line:last-child {
+  width: 60%;
 }
 
 .about-links,

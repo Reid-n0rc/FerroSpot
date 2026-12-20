@@ -306,7 +306,11 @@ Screenshots: `img/screenshots/login-*.png`, `setup-*.png`.
 
 `/about` (#259, decision 49), linked from the sidebar tools, the phone status
 sheet and the command palette. It loads as a lazy chunk with
-`/about/attributions`, so the dashboard's bundle hardly grows. Signed-in users
+`/about/attributions`, so the dashboard's bundle hardly grows. While the
+build facts load, the Version section shows its heading and ten grey rows in
+the list's shape, so nothing moves when they arrive; a failed load (here or
+for a notices list on Attributions) says why in plain words with *Try again*
+(#339). Signed-in users
 only for now; once anonymous viewing (#228) lands it may be shown to anyone,
 without the update settings.
 
@@ -955,7 +959,8 @@ Copy for the current and planned tiles:
 - **Hover:** hover styles (a button's background, a row's tint) sit inside `@media (hover: hover)`, so on a touch screen a tapped button doesn't keep its hover background; pressed and focus states stay for everyone. `hover.test.ts` checks every stylesheet.
 - **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 8, 6 on phone and tablet pages; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
-- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10).
+- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console): *The hotspot ran into a problem answering. Try again in a minute; if it keeps happening, restart the hotspot.*, *The hotspot doesn't offer this yet. Update FerroSpot on the hotspot, then reload the page.* (a 404 from an older server), *This needs another account.* (403); `web/src/httpError.ts`, #339.
+- **Disclosures** (`<details>`): the summary line is a target like any other, 44 px tall on touch screens and 24 px with a mouse (*Show as text*, the licence texts, *Forgot the password?*, *Where is the setup code?*).
 - **Text is translatable** ([i18n](i18n.md), NFR-14): every visible string and accessible name comes from `t()` and `web/src/i18n/en.json`, as one whole sentence with its plural forms, never pieced together; callsigns, IDs and mode names sit in `translate="no"`. A new component that renders a literal fails `npm run lint`. The sign-in and setup pages are the worked example.
 - **Prototype marker (demo only):** prototype pages carry a warn-tone "Prototype" chip next to the `h1` and a line saying "Not built yet. Nothing here is saved; this shows the planned page for feedback.", linking to the issue that builds it.
 

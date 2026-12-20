@@ -3,6 +3,7 @@
 import { sessionEnded } from './auth/session.ts'
 import { isGatewayError, reportContact } from './contact.ts'
 import { decodeConfigStatus, decodeHealth, decodeServices } from './decode.ts'
+import { requestFailed } from './httpError.ts'
 
 export interface Health {
   status: string
@@ -103,7 +104,7 @@ export async function getJson<T>(
       throw new Error(SIGNED_OUT_MESSAGE)
     }
     if (!res.ok) {
-      throw new Error(`${path}: HTTP ${res.status}`)
+      throw new Error(requestFailed(path, res.status))
     }
     try {
       return decode(await res.json())
