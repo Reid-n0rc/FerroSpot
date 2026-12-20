@@ -1,5 +1,15 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #241 (link control) on 2026-12-20 from `npm run build:demo` with
+Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright` image,
+`--disable-dev-shm-usage`), reduced motion, signed in (the demo default):
+`networks-desktop` (1280×900) and `networks-mobile` (390×844, 2×, touch), each
+also `-dark`, with *us* typed in the YSF search; `networks-linked-desktop` and
+`networks-linked-mobile` after *Link to US-KCWide* and the simulated gateway's
+answer; `change-reflector-desktop` (the Networks card's sheet) and a refreshed
+`dashboard-card-networks` (the card now has *Change reflector*). axe (WCAG 2.x
+A/AA plus `target-size`) found nothing in any of these states, in both themes.
+
 Added for #108 (failed requests say what to do) on 2026-12-20 from `npm run
 build` (not the demo: the demo answers in the tab, so it can't fail a request)
 with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
