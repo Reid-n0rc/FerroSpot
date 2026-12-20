@@ -89,8 +89,12 @@ test.describe('callsign lookup links on a phone', { annotation: issue(297) }, ()
     await page.goto(`${TARGETS.sim}/`)
     const link = page.getByRole('region', { name: 'Now' }).first().getByRole('link', { name: LABEL })
     await expect(link).toBeVisible({ timeout: 60_000 })
-    const box = (await link.boundingBox())!
-    expect(box.width).toBeGreaterThanOrEqual(44)
-    expect(box.height).toBeGreaterThanOrEqual(44)
+    // A new call can redraw the Now card between two reads, and boundingBox()
+    // is null while the link is detached: poll until a drawn link measures.
+    const size = async () => {
+      const box = await link.boundingBox()
+      return box ? Math.min(box.width, box.height) : 0
+    }
+    await expect.poll(size).toBeGreaterThanOrEqual(44)
   })
 })
