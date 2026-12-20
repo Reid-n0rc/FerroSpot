@@ -50,10 +50,12 @@ yet; see [requirements](requirements.md) for status and the
 | PUT | `/api/v1/config` | Apply a TOML config (`Content-Type: application/toml`, max 128 KiB): validate, write, render, restart changed services; returns what changed. `"********"` and `[hidden]` keep the stored secret. The file keeps its comments, key order and formatting (`ferrospot_config::layout`, #320): the document's values are written onto the file on disk with `toml_edit`, so a key the document leaves out is removed, a new one is added (unless it only restates a default), `[[dmr.networks]]` entries are matched by `name`, and comments in the submitted document win for the keys they sit on; if the result would load to a different config than the document, the document is written as sent. `?when=idle` first waits for the calls the restarts would interrupt to end (see [Apply when idle](#apply-when-idle)); `?when=now`, the default, applies at once |
 | GET | `/api/v1/status` | Open to anonymous viewers without the modem's port and address and the DMR masters' address and port (decision 53). Live status snapshot: the hotspot's `host` name (#186: read once at start from `/proc/sys/kernel/hostname`, control characters dropped, at most 64 characters; with host networking that is the Pi's own name, otherwise the container's `hostname:`/`HostName=`), broker connection, mode, modem (open, problem, firmware, protocol, connection, port, overflows), per-mode state, station facts from the applied config (`station`: DMR ID, modem kind and port, DMR colour code, timeslots and networks with their masters and ESSIDs; no secrets, decision 39), DMR network login (`dmr_networks.<name>.state`: `logged_in`, `unlinked`, `failed` or `unknown`, next to upstream's raw `action`, whose `linking` is the logged-in state; also set from DMRGateway's `Logged into DMR Network` status text, and `unlinked` with reason `stopped`/`starting` while DMRGateway restarts, #193) and YSF link state, RX/TX frequency and duplex, per-service last seen, last heard (50; a DMR caller is named from the DMR ID database when the call starts: `from` becomes the callsign, plus `name`, `location` (city, state, country) and `lookup`, `found` or `not_found`; a YSF caller gets `name` and `location` by callsign; without a database there is no `lookup`) |
 | GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bounded burst coalescing, max 32 concurrent subscribers, closes on graceful shutdown), and a `heartbeat` event every 5 s (`HEARTBEAT_INTERVAL`, #187; data `{"interval_ms":5000,"server_ms":<server clock, ms since the epoch>,"version":"<FerroSpot version>"}`; the first one interval after the first snapshot). The heartbeat replaces axum's keep-alive comment, so it also keeps proxies from closing a quiet stream. The web UI no longer uses it (#146 part 2); kept for the resource check (`scripts/resource-check.sh`) and the server tests until they move to `/api/v1/stream`. |
-| GET | `/api/v1/stream` | The typed live stream (decision 44, `stream.rs`). `?topics=` picks events from `calls`, `modem`, `links`, `services`, `health`, `config`, `apply`, `log`, `gps`, plus `history` for the whole history in the `snapshot` (none: all but `log` and `history`; unknown: `400`). First a `snapshot` event: `{"status": <as /api/v1/status>, "history": {"calls": [newest first; without the `history` topic only the latest 8, as the dashboard shows], "minutes": [{"t","calls","rf","network","modes","on_air_s"}], "samples": [{"t","mode","slot","kind":"rssi"|"ber","value"}, only with the `history` topic]}, "health": {"status","version","broker_connected"}, "config": <as /api/v1/config/status>, "services": {"run": [{"name","state","since"}], "last_seen": {...}, "waiting": [...]}}` (plus `"logs"` with the `log` topic). Then: `call` `{"action":"start"|"update"|"end","call":{...}}` (updates carry live `rssi_dbm`/`ber_pct`, at most 4 a second per call), `modem` (mode, modem, per-mode state, radio, station facts), `link` (`ysf_link`, `dmr_networks`, `ysf_gateway`), `service` (same shape as the snapshot's `services`, with `waiting` as in `/api/v1/services`; on a run-state or `waiting` change, or new last-seen times at most every 10 s), `health` (on broker connect and disconnect), `config` (the config status, after an apply or when the file on disk changes), `apply` (`{"applied":true,"config_changed","changed","restarted","restart_errors":<count>}` or `{"applied":false,"reason":"invalid"|"error"}`), `log` (`{"t","service","level","message"}`, `target` too for FerroSpot's own lines: one line of a service's log, `level` `debug`, `info`, `warning` or `error`, masked as in *Service logs* below, no id; the snapshot's `logs` is every line kept, oldest first), `gps` (as `GET /api/v1/gps`, also in the snapshot as `"gps"`; at most one every 5 s, sooner only for a connection change or a new config, and only when it changed) and the `heartbeat` (as above, no id). Every other event has an id `<boot>-<seq>`; a reconnect with `Last-Event-ID` gets the missed events for its topics, or a fresh `snapshot` for its topics when they are gone. Open to anonymous viewers with the same redactions, the `gps` data reduced as for `GET /api/v1/gps`, without the `config`, `apply` and `log` events and the snapshot's `config` (decision 53, `auth/viewer.rs`). Shares the 32-subscriber limit, shutdown and session ending with `/api/v1/status/stream`. |
+| GET | `/api/v1/stream` | The typed live stream (decision 44, `stream.rs`). `?topics=` picks events from `calls`, `modem`, `links`, `services`, `health`, `config`, `apply`, `log`, `gps`, plus `history` for the whole history in the `snapshot` (none: all but `log` and `history`; unknown: `400`). First a `snapshot` event: `{"status": <as /api/v1/status>, "history": {"calls": [newest first; without the `history` topic only the latest 8, as the dashboard shows], "minutes": [{"t","calls","rf","network","modes","on_air_s"}], "samples": [{"t","mode","slot","kind":"rssi"|"ber","value"}, only with the `history` topic]}, "health": {"status","version","broker_connected"}, "config": <as /api/v1/config/status>, "services": {"run": [{"name","state","since"}], "last_seen": {...}, "waiting": [...]}}` (plus `"logs"` with the `log` topic). Then: `call` `{"action":"start"|"update"|"end","call":{...}}` (updates carry live `rssi_dbm`/`ber_pct`, at most 4 a second per call), `modem` (mode, modem, per-mode state, radio, station facts), `link` (`ysf_link`, `dmr_networks`, `ysf_gateway`, `dmr_selected_tg`: the talkgroup [link control](#link-control) selected per DMR slot), `service` (same shape as the snapshot's `services`, with `waiting` as in `/api/v1/services`; on a run-state or `waiting` change, or new last-seen times at most every 10 s), `health` (on broker connect and disconnect), `config` (the config status, after an apply or when the file on disk changes), `apply` (`{"applied":true,"config_changed","changed","restarted","restart_errors":<count>}` or `{"applied":false,"reason":"invalid"|"error"}`), `log` (`{"t","service","level","message"}`, `target` too for FerroSpot's own lines: one line of a service's log, `level` `debug`, `info`, `warning` or `error`, masked as in *Service logs* below, no id; the snapshot's `logs` is every line kept, oldest first), `gps` (as `GET /api/v1/gps`, also in the snapshot as `"gps"`; at most one every 5 s, sooner only for a connection change or a new config, and only when it changed) and the `heartbeat` (as above, no id). Every other event has an id `<boot>-<seq>`; a reconnect with `Last-Event-ID` gets the missed events for its topics, or a fresh `snapshot` for its topics when they are gone. Open to anonymous viewers with the same redactions, the `gps` data reduced as for `GET /api/v1/gps`, without the `config`, `apply` and `log` events and the snapshot's `config` (decision 53, `auth/viewer.rs`). Shares the 32-subscriber limit, shutdown and session ending with `/api/v1/status/stream`. |
 | GET | `/api/v1/gps` | GPS from gpsd (#284, `gps.rs`), the typed stream's `gps` data: `{"enabled", "sky_card", "location_precision", "location": {"source": "gps"\|"config", "lat", "lon", "alt_m", "locator"} or null}`, and while `[gps] enabled`: `connection` (`state` `connecting`, `connected`, `silent` or `error`; `error` a code, `unreachable`, `closed`, `silent`, `not_gpsd` or `refused`, with the English `message`; gpsd's `release`, the number of `devices`, the first `device`, `device_missing`), `fix` (`mode` `none`, `2d` or `3d`, `lat`, `lon`, `alt_m` (3D only), `speed_mps`, `track_deg`, `eph_m`, `epv_m`, `used` and `visible` satellites, `hdop`, `pdop`, `good`: at least `min_fix`), `clock` (`{"offset_ms": host minus GPS, the median of gpsd's last 9 `TOFF` reports, or of the last 9 fixes when gpsd sends no `TOFF`, rounded to 10 ms, "warn": above 1 s}` or null) and, with `sky_card`, `satellites` (`[[prn, gnss, azimuth, elevation, snr, used], …]`, those above the horizon). `location` is the fix when `use_location` and the fix is good, else `[station]` latitude and longitude (null when both are 0). Open to anonymous viewers, reduced by `location_precision`: `grid6`/`grid4` give the locator square's centre and drop `fix` coordinates, height, speed and heading, `off` drops `location` (`gps::redact`); never the device path |
 | GET, PUT | `/api/v1/gps/settings` | Settings → GPS: `[gps]` as the config file says, as JSON (the defaults without a file); `PUT` with the same JSON replaces the `[gps]` section in the file in place (the rest keeps its comments) and applies it like `PUT /api/v1/config` (`422` with `errors` for invalid settings, `409` without a config file or with one that isn't TOML). Signed in; `PUT` needs the CSRF token |
 | POST | `/api/v1/gps/test` | Settings → GPS's connection test: `{"host", "port", "device"}`; connects (3 s per step), reads gpsd's greeting, sends `?WATCH` and waits for the device list and a first `TPV`; answers `{"ok", "error", "message", "release", "devices", "fix"}`. Only gpsd's parsed fields come back, never what another server sent. Signed in, with the CSRF token |
+| GET | `/api/v1/links` | [Link control](#link-control) (#241): each link provider's `mode`, `call_mode`, `capabilities` (`how`: `live`, `restart` or `unavailable` with a `reason`; `actions`; mode-specific `targets`; `parrot`) and link `state`. Signed in only, never the anonymous view |
+| POST | `/api/v1/links/{mode}` | Link or unlink now: `{"action": "link"\|"unlink", "target", "slot", "confirm"}` → `202` with the commands `sent`; the result comes as the stream's `link` event. `409` with `"confirm_required": true` while a call is on air on the mode (send `"confirm": true` to go ahead). Signed in, with the CSRF token; see [Link control](#link-control) |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
 | POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (200 with `warnings`, or 422 with `errors` and `more`, see below) |
 | POST | `/api/v1/config/preview` | What applying a TOML document (`Content-Type: application/toml`, max 128 KiB) would do, without applying it: the changed settings and the services that would restart (see below; 422 with `errors` and `more` like `validate` when invalid). Writes and restarts nothing |
@@ -210,6 +212,116 @@ network mode, and a `BeaconInterval` after it turns that into timed mode, so
 FerroSpot writes `Beacons=1` with `BeaconDuration` only for network mode,
 and adds `BeaconInterval` (after `Beacons`) only for timed mode. With DMR off
 it writes `Beacons=0`.
+
+### Link control
+
+Link control (#241, decision 77, `links.rs`) changes what a mode is linked to
+on the running hotspot: a YSF reflector or FCS room, a DMR talkgroup per
+slot, later an M17 reflector or a D-Star reflector. Startup links stay
+settings (`ysf.startup`, decision 25): link control is "link now", the config
+is "start on".
+
+**Routes.** `GET /api/v1/links` lists every provider:
+`{"providers": [{"mode": "ysf", "call_mode": "YSF", "capabilities": {...}, "state": {...}}]}`.
+`POST /api/v1/links/{mode}` takes `{"action": "link"|"unlink", "target":
+"<what>", "slot": 1|2, "confirm": true}` (unknown fields: `400`). Both are
+signed in only (`auth::policy::ROUTES`; the `links:control` scope once keys
+exist, #183) and never open to the anonymous view; `POST` needs the CSRF
+token. Answers: `202` `{"mode", "action", "how": "live", "sent": ["<command>", …]}`
+once the command is published; the result arrives as the stream's `link`
+event. `404` for a mode with no provider, `409` when there is no valid config,
+the mode is off, the provider is unavailable (its `reason`), or a call is on
+air on the mode (`"busy": ["YSF"], "confirm_required": true`; send again with
+`"confirm": true` to go ahead: the change cuts that call off), `422` for a
+target or slot the provider refuses, `503` when the command can't be sent
+(the feed isn't connected to the embedded broker, or its queue is full).
+Every error is an `{"error"}` sentence with a next step. Each action is logged
+as `ferrospot::audit` (mode, action, target, slot, what was sent) until the
+audit log of #183.
+
+**Capabilities.** `how` is `live` (a remote command to the running gateway:
+no restart), `restart` (a config change applied when idle, the gateway
+restarts) or `unavailable` (`reason` says why in plain words: no config, mode
+off, an external broker, no rule to change). `actions` lists what `POST`
+takes. `targets` is mode-specific, for the UI's picker. `parrot` says how to
+run an echo test, or is missing.
+
+**Commands go only over the embedded broker** (decision 11): its ACL lets
+only FerroSpot's internal account publish, so a provider's commands can't be
+sent by anyone else. With an external broker every live provider is
+`unavailable`. `Feed::command` publishes on the feed's own connection
+(`feed.rs`), so link control needs no second MQTT client.
+
+#### What each provider sends
+
+| Mode | Action | Sent | On the air |
+|---|---|---|---|
+| YSF | link to a reflector (`US-KCWide` or its ID `32453`) | `LinkYSF 32453` on `ysf-gateway/command` | Nothing is transmitted. YSFGateway unlinks what it was linked to, links the reflector and polls it; traffic from it plays on RF as it arrives |
+| YSF | link to an FCS room (`FCS00290`) | `LinkFCS 00290` | The same, for the FCS room |
+| YSF | unlink | `UnLink` | Nothing is transmitted; the hotspot stops relaying the reflector |
+| DMR | link a talkgroup on a slot (`DynTG` rule needed) | `DynTG <slot> <tg>` on `dmr-gateway/dynamic` | Nothing is transmitted, nothing is sent to the network. The radio stays on the rule's talkgroup (e.g. TG 9); DMRGateway carries it to and from `<tg>`. A network that subscribes on traffic (BrandMeister dynamic groups) starts sending `<tg>` after your next key-up |
+| DMR | clear a slot | `DynTG <slot> <disconnect PC>` per rule on the slot | Nothing is transmitted; the slot's dynamic talkgroup is dropped in DMRGateway |
+| DMR | parrot | nothing: a private call to 9990 from your radio | Your radio transmits; BrandMeister plays it back a few seconds later through the hotspot on the same slot, as normal hotspot use |
+
+The sources, as pinned in `upstream/`:
+
+- **YSF:** `CYSFGateway::writeCommand` (upstream/YSFClients/YSFGateway/YSFGateway.cpp, `LinkYSF` at line 1012, `LinkFCS` 1050, `UnLink` 1099; `status` and `host` answer on `ysf-gateway/response`), subscribed when `[Remote Commands] Enable=1` (line 234). `LinkYSF` looks the ID up with `findById` first; its `findByName` fallback upper-cases the name it is given but not the list, so FerroSpot always sends the ID, resolved from `YSFHosts.json`, and checks a room against `FCSRooms.txt` first (an unknown one would only be logged). FerroSpot renders `[Remote Commands] Enable=1` in `YSFGateway.ini` with the embedded broker only.
+- **DMR:** `CDMRGateway::processDynamicTGControl` (upstream/DMRGateway/DMRGateway.cpp line 1496, subscribed on `dynamic` at line 300 when `[Dynamic TG Control] Enable=1`, which FerroSpot always renders) calls `CRewriteDynTGRF::tgChange` (upstream/DMRGateway/RewriteDynTGRF.cpp line 147) for every `TGDynRewrite` rule. It parses the numbers with `std::stoi` and crashes on anything else, so FerroSpot only ever sends numbers it checked against the rule's range (`slot,fromTG,discPC,statusPC,toTG,range[,excluded…]`, Conf.cpp line 386). DMRGateway's `[Remote Commands]` (`enable`/`disable` a network, `link`/`unlink xlx`, RemoteControl.cpp) has no talkgroup command, and MMDVM-Host's remote commands (`mode`, `enable`, `page`, `cw`, …) none either.
+- **No pinned program can originate a DMR call**, so on a slot that passes every talkgroup to the network (`pass_all_tg`, the common BrandMeister setup) there is nothing to send: the talkgroup is the one the radio keys up, a private call to 4000 drops BrandMeister's dynamic groups, and BrandMeister's static talkgroups are its API's job (#352, Phase 2). The DMR provider reports such a slot as `"how": "radio"`.
+- DMRGateway doesn't report its dynamic talkgroup, so FerroSpot remembers what it selected (`dmr_selected_tg` in the snapshot and the `link` event); a selection from the radio or a gateway restart isn't seen.
+
+#### The provider contract
+
+A provider is one type implementing `links::Provider` in its own file under
+`crates/ferrospot/src/links/`, plus one entry in `links::PROVIDERS`. The
+routes, the sign-in check, the on-air check, sending, the audit line and the
+answers are shared; a provider only decides.
+
+| Method | Returns |
+|---|---|
+| `mode()` | The `{mode}` of the route, lower case: `ysf`, `dmr`, `m17`, `dstar` |
+| `call_mode()` | The mode's name in the feed's calls (`YSF`, `M17`, `D-Star`), for the on-air check and messages |
+| `enabled(config)` | Whether the mode is on; when it isn't, the shared code answers `409` and lists the provider as `unavailable` |
+| `capabilities(ctx)` | `Capabilities { how, reason, actions, targets, parrot }` for this config. `Capabilities::unavailable(reason)` for "can't here"; use `links::EXTERNAL_BROKER` when it needs the embedded broker (`ctx.commands()`) |
+| `state(snapshot)` | The link state as JSON, from the feed's snapshot (what the feed folds in from the gateway's `json` topic) |
+| `plan(ctx, request)` | `Plan::Command { topic, payloads, then }` to publish commands, `Plan::Config { toml }` to change the config, or a `Refusal` (`Refusal::target(msg)` for a bad target: `422`) |
+
+`ctx` carries the applied `config`, its `config_text` and the `paths`
+(host files, FCS rooms). Rules every provider keeps:
+
+1. **Use only what the pinned upstream program supports**, cited in the
+   module's doc comment with the file and function, and check every value it
+   sends against what that program accepts (they crash or ignore bad input
+   silently).
+2. **Live commands** (`how: live`): publish on `<service>/<topic>` through
+   `Plan::Command` (embedded broker only, so return
+   `Capabilities::unavailable(EXTERNAL_BROKER)` when `!ctx.commands()`). The
+   gateway's own `json` messages carry the result; if it reports nothing, set
+   the remembered state in `then` (like `Feed::set_dmr_selected`) so the
+   `link` event shows it. The shared code asks for a confirmation while a
+   call is on air on `call_mode()`.
+3. **Config plus restart** (`how: restart`, a gateway without a live
+   command, e.g. M17's m17-gateway): `plan` edits `ctx.config_text` with
+   `toml_edit` (as `ferrospot_config::with_anonymous_view` does) and returns
+   `Plan::Config { toml }`. The shared code applies it like
+   `PUT /api/v1/config?when=idle`: it waits for calls on the restarted
+   services to end (up to 10 minutes, #179), restarts only the services whose
+   rendered files changed and answers with the apply report. No confirmation
+   is asked: it waits instead. The new link then shows from the gateway's
+   messages after the restart.
+4. **Words:** every `reason` and `Refusal` message is a whole sentence with a
+   next step and no jargon (the plain-language check of #108; the web shows
+   the server's text only when it passes).
+5. **Tests** in `links/tests.rs` style: through the router with a session,
+   the feed connected to `FakeBroker`, asserting the exact payloads published
+   and each refusal.
+6. **Docs:** a row per action in the table above (what is sent, what happens
+   on the air, the upstream source line), and the web's per-mode sheet
+   (docs/ux.md → *Link control*).
+
+The web reads `GET /api/v1/links` and shows only what a provider says it can
+do, so a new provider appears in the Networks page without UI work beyond its
+target picker.
 
 ### Secrets in the API
 
@@ -543,6 +655,10 @@ Planned: host-file and backup endpoints.
    every (re)connect the feed publishes `modem` to `mmdvm-host/command` and
    reads the reply on `mmdvm-host/response`, so the modem state survives a
    restart of the server. The simulator answers it the same way.
+   [Link control](#link-control) publishes YSFGateway's `LinkYSF`/`LinkFCS`/
+   `UnLink` on `ysf-gateway/command` and DMRGateway's `DynTG` on
+   `dmr-gateway/dynamic` on the same connection (`Feed::command`), embedded
+   broker only.
 4. **Host files.** Each image bundles the host-file set built by
    dvHostFileGeneration, seeded into `/data/hostfiles` on start. The hotspot's
    own updater, fetching DVRef's anonymous tier and the talkgroup lists on a

@@ -227,6 +227,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route(crate::system::PATH, get(crate::system::get))
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .merge(crate::layout::routes())
+        .merge(crate::links::routes())
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)
@@ -563,8 +564,15 @@ async fn config_put(
         )
             .into_response();
     };
+    apply_body(&state, body, when_idle).await
+}
+
+/// Apply the config `body` (UTF-8 TOML), now or once no call it would
+/// interrupt is on air: `PUT /api/v1/config`, and the link providers that
+/// change a mode's config (#241, `crate::links::Plan::Config`).
+pub(crate) async fn apply_body(state: &Arc<State>, body: Bytes, when_idle: bool) -> Response {
     let waited = if when_idle {
-        match wait_for_idle(&state, &body).await {
+        match wait_for_idle(state, &body).await {
             Ok(waited) => Some(waited),
             Err(response) => return response,
         }
@@ -572,16 +580,16 @@ async fn config_put(
         None
     };
     let _guard = state.apply_lock.lock().await;
-    let st = Arc::clone(&state);
+    let st = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
         apply::apply(text, &st.paths, st.services.as_ref())
             .map(|report| (report, apply::station_config(&st.paths)))
     })
     .await;
-    let response = config_put_response(&state, result, waited);
+    let response = config_put_response(state, result, waited);
     if !response.status().is_success() {
-        crate::stream::apply_failed(&state, response.status());
+        crate::stream::apply_failed(state, response.status());
     }
     response
 }
