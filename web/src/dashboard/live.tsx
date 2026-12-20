@@ -8,6 +8,7 @@ import { useCallHistory } from '../activity/history.ts'
 import { useSignedIn } from '../auth/session.ts'
 import { feedSlice, useFeedSlice, useNotLive } from '../connection.ts'
 import { useConfigStatus, useHealth } from '../queries.ts'
+import { healthRows, useGps } from '../gps/gps.ts'
 import TileBoundary from '../tiles/TileBoundary.tsx'
 import { ActivityCard, HealthCard, ModesCard, NetworksCard, NowCard, RadioCard, ServicesCard } from './cards.tsx'
 import {
@@ -104,9 +105,10 @@ function SignedInHealth() {
   const health = useHealth()
   const config = useConfigStatus()
   const feed = useFeedSlice(HEALTH)
+  const gps = useGps()
   return (
-    <TileBoundary title="System health" resetKey={[health, config, feed]}>
-      <HealthCard health={health} config={config} feed={feed} />
+    <TileBoundary title="System health" resetKey={[health, config, feed, gps]}>
+      <HealthCard health={health} config={config} feed={feed} gps={healthRows(gps)} />
     </TileBoundary>
   )
 }
@@ -114,9 +116,10 @@ function SignedInHealth() {
 function ViewerHealth() {
   const health = useHealth()
   const feed = useFeedSlice(HEALTH)
+  const gps = useGps()
   return (
-    <TileBoundary title="System health" resetKey={[health, feed]}>
-      <HealthCard health={health} feed={feed} />
+    <TileBoundary title="System health" resetKey={[health, feed, gps]}>
+      <HealthCard health={health} feed={feed} gps={healthRows(gps)} />
     </TileBoundary>
   )
 }
