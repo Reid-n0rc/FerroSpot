@@ -183,6 +183,49 @@ export interface Messages {
   'gps.settings.testOk': { receivers: number; server: string | number }
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
+  'links.busy': Record<never, never>
+  'links.change': Record<never, never>
+  'links.changeTitle': Record<never, never>
+  'links.dmr.clear': Record<never, never>
+  'links.dmr.cleared': { slot: string | number }
+  'links.dmr.clearing': { slot: string | number }
+  'links.dmr.fromRadio': { slot: string | number }
+  'links.dmr.noneSelected': Record<never, never>
+  'links.dmr.parrotEcho': { loss: string | number; ber: string | number }
+  'links.dmr.parrotHow': { id: string | number; slots: string | number; network: string | number }
+  'links.dmr.parrotSent': { ber: string | number; rssi: string | number }
+  'links.dmr.parrotTitle': Record<never, never>
+  'links.dmr.parrotWaiting': Record<never, never>
+  'links.dmr.range': { first: string | number; last: string | number }
+  'links.dmr.ranges': { ranges: string | number }
+  'links.dmr.selected': { tg: string | number }
+  'links.dmr.slot': { slot: string | number }
+  'links.dmr.switch': Record<never, never>
+  'links.dmr.switched': { slot: string | number; tg: string | number }
+  'links.dmr.switching': { slot: string | number; tg: string | number }
+  'links.dmr.talkgroup': Record<never, never>
+  'links.dmr.unknown': Record<never, never>
+  'links.goAhead': Record<never, never>
+  'links.loading': Record<never, never>
+  'links.noChange': { logs: string | number }
+  'links.signIn': Record<never, never>
+  'links.unavailable': Record<never, never>
+  'links.wait': Record<never, never>
+  'links.ysf.current': { reflector: string | number }
+  'links.ysf.find': Record<never, never>
+  'links.ysf.findParrot': Record<never, never>
+  'links.ysf.linkTo': Record<never, never>
+  'links.ysf.linkedNow': { reflector: string | number }
+  'links.ysf.linking': { reflector: string | number }
+  'links.ysf.matches': { total: number; shown: number }
+  'links.ysf.noMatch': Record<never, never>
+  'links.ysf.none': Record<never, never>
+  'links.ysf.placeholder': Record<never, never>
+  'links.ysf.results': Record<never, never>
+  'links.ysf.typeToFind': Record<never, never>
+  'links.ysf.unlink': Record<never, never>
+  'links.ysf.unlinkedNow': Record<never, never>
+  'links.ysf.unlinking': Record<never, never>
   'live.agoMinutes': { n: number }
   'live.agoSeconds': { n: number }
   'live.label': { state: string | number; known: string | number; ago: string | number }
@@ -233,6 +276,9 @@ export interface Messages {
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
+  'networks.dmrTitle': Record<never, never>
+  'networks.off': { mode: string | number }
+  'networks.ysfTitle': Record<never, never>
   'request.busy': Record<never, never>
   'request.conflict': Record<never, never>
   'request.failed': Record<never, never>
@@ -451,6 +497,7 @@ export interface Messages {
   'settings.radio.modem': Record<never, never>
   'settings.radio.modemNull': Record<never, never>
   'settings.radio.modemSerial': Record<never, never>
+  'settings.radio.modemSx1255': Record<never, never>
   'settings.radio.modemTitle': Record<never, never>
   'settings.radio.port': Record<never, never>
   'settings.radio.portHelp': Record<never, never>

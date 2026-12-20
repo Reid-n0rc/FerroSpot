@@ -139,7 +139,11 @@ export const PAGES: readonly PageSpec[] = [
           {
             path: 'modem.kind',
             label: 'settings.radio.modem',
-            options: { serial: 'settings.radio.modemSerial', null: 'settings.radio.modemNull' },
+            options: {
+              serial: 'settings.radio.modemSerial',
+              sx1255: 'settings.radio.modemSx1255',
+              null: 'settings.radio.modemNull',
+            },
           },
           { path: 'modem.port', label: 'settings.radio.port', help: 'settings.radio.portHelp', mono: true },
           { path: 'modem.speed', label: 'settings.radio.speed', unit: 'settings.unit.baud' },
