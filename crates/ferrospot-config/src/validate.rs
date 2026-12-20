@@ -462,7 +462,7 @@ fn is_valid_text(s: &str) -> bool {
 /// name (NXDOMAIN-hijacking DNS, a wildcard search domain) the split throws
 /// and aborts the gateway. A name of 6 or 7 bytes links to a garbage room, as
 /// its closing NUL or the byte after it becomes part of the room number.
-fn is_fcs_room(s: &str) -> bool {
+pub(crate) fn is_fcs_room(s: &str) -> bool {
     s.len() == 8 && s.starts_with("FCS") && s.bytes().skip(3).all(|b| b.is_ascii_digit())
 }
 
