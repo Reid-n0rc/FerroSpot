@@ -535,10 +535,8 @@ mod tests {
     #[test]
     fn each_real_secret_reads_as_the_placeholder() {
         let shown = parse(&redacted_toml(&with_all_secrets()).unwrap());
-        let crate::model::Mqtt::External { password, .. } = &shown.mqtt else {
-            panic!("the fixture has an external broker");
-        };
-        assert_eq!(password.as_deref(), Some(PLACEHOLDER));
+        let mqtt = serde_json::to_value(&shown.mqtt).unwrap();
+        assert_eq!(mqtt["password"], PLACEHOLDER);
         assert_ne!(shown.dmr.networks.len(), 0);
         for net in &shown.dmr.networks {
             assert_eq!(net.password.as_deref(), Some(PLACEHOLDER), "{}", net.name);
