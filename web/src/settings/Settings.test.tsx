@@ -152,6 +152,39 @@ describe('Settings', () => {
     ])
   })
 
+  it('can cut the call off when asked, and says when the hotspot does not answer', async () => {
+    now = busyMoment()
+    render(<Settings page="modes" />)
+    const cc = await screen.findByLabelText('Colour code')
+    // Enter in a field submits nothing by itself.
+    fireEvent.submit(cc.closest('form')!)
+    fireEvent.change(cc, { target: { value: '3' } })
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+    const sheet = screen.getByRole('dialog', { name: 'Review changes' })
+    serve((method) => (method === 'PUT' ? (Promise.reject(new TypeError('Failed to fetch')) as never) : undefined))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply now (interrupts the call)' }))
+    expect(await within(sheet).findByText(/did not answer\. Check it is powered/)).toBeInTheDocument()
+    serve()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply now (interrupts the call)' }))
+    expect(await within(sheet).findByText(/^Applied\./)).toBeInTheDocument()
+  })
+
+  it('shows the mistakes a preview finds that the check did not', async () => {
+    render(<Settings page="station" />)
+    const loc = await screen.findByLabelText('Location')
+    serve((_m, url) =>
+      url.pathname.endsWith('/preview')
+        ? new Response(JSON.stringify({ valid: false, errors: [{ path: 'station.location', message: 'too long', kind: 'invalid_value' }], more: 0 }), { status: 422 })
+        : undefined,
+    )
+    fireEvent.change(loc, { target: { value: 'Somewhere' } })
+    fireEvent.blur(loc)
+    await settle()
+    expect(screen.getByText('too long.')).toBeInTheDocument()
+    expect(screen.getByTestId('config-bar')).toHaveTextContent('1 mistake')
+  })
+
   it('applies when idle once the call ends, or says it is still going', async () => {
     now = busyMoment()
     render(<Settings page="modes" />)

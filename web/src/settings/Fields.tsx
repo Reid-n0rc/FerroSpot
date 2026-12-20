@@ -60,7 +60,7 @@ export function Field({ spec, path, editor, errors, entry }: FieldProps) {
   else if (kind === 'secret') control = <Secret {...props} label={label} />
   else if (kind === 'slots') control = <Slots {...props} label={label} />
   else if (kind === 'string') control = <TextInput {...props} />
-  else return null // A list of values without a control of its own: kept as it is.
+  else return null // coverage: ignore no page lists a value list without a control; such a setting is kept as it is
   return (
     <div className="cfg-field" data-kind={kind} data-path={key}>
       {kind === 'slots' || kind === 'secret' ? null : <label htmlFor={id}>{label}</label>}
