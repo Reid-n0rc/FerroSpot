@@ -98,8 +98,19 @@ function intl<T>(key: string, make: () => T): T {
   if (v === undefined) cache.set(key, (v = make()))
   return v
 }
-const num = (locale: string, n: number) =>
-  intl(`n${locale}`, () => new Intl.NumberFormat(locale)).format(n)
+const numberFormat = (locale: string) => intl(`n${locale}`, () => new Intl.NumberFormat(locale))
+const pluralRules = (locale: string, type: Intl.PluralRuleType) =>
+  intl(`p${type}${locale}`, () => new Intl.PluralRules(locale, { type }))
+const num = (locale: string, n: number) => numberFormat(locale).format(n)
+
+/** Steps that make `locale`'s number format and plural rules ahead of the
+ * first message that needs them, one `Intl` object per step. The first of
+ * each costs tens of milliseconds on a slow phone, so the first render with
+ * live data would otherwise pay for them in one long task (see warm.ts). */
+export const intlSteps = (locale: string): (() => unknown)[] => [
+  () => numberFormat(locale),
+  () => pluralRules(locale, 'cardinal'),
+]
 
 /** Render parsed parts. A plain `{x}` is shown as given (DMR IDs and
  * talkgroups must not get digit grouping); `{x, number}` and `#` are
@@ -119,7 +130,7 @@ export function render(parts: readonly Part[], params: Params, locale: string, h
             ? String(v)
             : p.o.has(`=${n}`)
               ? `=${n}`
-              : intl(`p${type}${locale}`, () => new Intl.PluralRules(locale, { type })).select(n)
+              : pluralRules(locale, type).select(n)
         out += render(p.o.get(key) ?? p.o.get('other')!, params, locale, p.k === 'select' ? hash : n)
       } else out += p.k === 'number' ? num(locale, Number(v)) : String(v)
     }

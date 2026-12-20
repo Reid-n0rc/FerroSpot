@@ -303,7 +303,7 @@ leaves too little room for every pill) the bar shows the Live pill, the host
 pill (and the short frequency pill from 600 px), Now and one combined health
 pill. What doesn't fit folds into a `+N` on the health pill (fixed per
 device class, so nothing is measured and nothing scrolls sideways at
-360 px); while a call is on air a phone and the tablet bar fold the host pill too,
+360 px; the tablet bar also folds the frequency by measurement, below); while a call is on air a phone and the tablet bar fold the host pill too,
 and a healthy health pill shows only its tick and `+N` (its name stays
 *Status: Healthy, 3 more*; a problem keeps its words), so Now keeps the room
 for the direction, a whole callsign and the timer; tapping it opens a sheet with the host, frequency, Now, the modem,
@@ -329,7 +329,25 @@ for the host and frequency pills, "Hotspot ferro-pi5"), never an
 1440 px the *Search* button shows only its icon (same name and shortcut)
 and Now keeps a minimum width (11rem while a call is on air, where the
 host pill gives way first with an ellipsis), so the full bar fits from
-1280 px. Phones use a little less padding and gap, so a 360 px bar holds a
+1280 px.
+
+**The bar never ends past its edge** (#324, decision 65). The pills' widths
+come from live data (two DMR networks with talkgroups on both slots, a long
+YSF room, a split frequency), so on the tablet bar and the full bar a pill
+folds into the health pill's `+N` whenever the bar's contents are wider
+than the bar: the last first (YSF, DMR, modem, then the frequency; Live and
+the host pill stay, the host shrinks with an ellipsis instead). On the full
+bar the health pill then shows with its `+N`, and its sheet lists what
+folded. Search and *Sign in* are never pushed out or squeezed: Search keeps
+its 44 px target and its name *Search, Ctrl K*. The fold is measured in an
+animation frame before the bar is painted and set as attributes, with only
+the count rendered afterwards (not in React's commit, which would lengthen
+the first load's longest task), only when the contents or a
+size change (never on the timer's tick), and not at all on phones, whose
+fixed fold already fits.
+`e2e/statusbar.e2e.ts` pins the stream to the widest realistic contents and
+checks 1024, 1280, 1366, 1440 and 1600 px, both themes, sidebar expanded
+and collapsed. Phones use a little less padding and gap, so a 360 px bar holds a
 whole callsign beside the Live, status and search controls.
 
 **Lost-contact banner** (#111): after 2 s without contact with the hotspot, a
