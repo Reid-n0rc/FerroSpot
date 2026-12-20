@@ -2,6 +2,7 @@
 // the language", decision 75). The language list and loaders are fixtures,
 // never the real catalogues.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RELOAD_KEY } from '../chunk.ts'
 import { t } from './index.ts'
@@ -185,35 +186,47 @@ describe('the language picker', () => {
     expect(screen.getByText('Deutsch')).toHaveAttribute('lang', 'de')
   })
 
-  it('saves the pick in this browser and gives focus back to it after the app is drawn again', async () => {
-    const { unmount } = render(<LanguageSetting />)
+  /** The app as LocaleRoot draws it: remounted per locale, with a sheet
+   * that takes focus on mounting (dialog.ts). */
+  function App() {
+    return (
+      <LocaleRoot>
+        {(locale) => <Sheet key={locale} />}
+      </LocaleRoot>
+    )
+  }
+  function Sheet() {
+    useEffect(() => document.getElementById('close')?.focus(), [])
+    return (
+      <>
+        <button type="button" id="close">
+          Close
+        </button>
+        <LanguageSetting />
+      </>
+    )
+  }
+
+  it('saves the pick in this browser and gives focus back to it once the language is on screen', async () => {
+    vi.stubGlobal('navigator', { languages: ['en-US'], language: 'en-US' })
+    setLocale('en-US')
+    render(<App />)
+    // en-US → English meanwhile → Deutsch: two remounts, focus after the last.
     fireEvent.click(screen.getByRole('radio', { name: 'Deutsch (12% translated)' }))
     expect(window.localStorage.getItem('ferrospot.language')).toBe('de')
-    expect(screen.getByRole('radio', { name: /Deutsch/ })).toBeChecked()
-    // The new locale remounts the sheet.
-    unmount()
-    render(
-      <>
-        <button type="button">Close</button>
-        <LanguageSetting />
-      </>,
-    )
-    screen.getByRole('button', { name: 'Close' }).focus()
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Sprache' })).toBeInTheDocument())
     await waitFor(() => expect(screen.getByRole('radio', { name: /Deutsch/ })).toHaveFocus())
+    expect(screen.getByRole('radio', { name: /Deutsch/ })).toBeChecked()
   })
 
-  it("doesn't take focus when opened later", async () => {
-    vi.useFakeTimers()
-    try {
-      const { unmount } = render(<LanguageSetting />)
-      fireEvent.click(screen.getByRole('radio', { name: 'English' }))
-      unmount()
-      vi.advanceTimersByTime(11_000)
-      render(<LanguageSetting />)
-      vi.runAllTimers()
-      expect(document.activeElement).toBe(document.body)
-    } finally {
-      vi.useRealTimers()
-    }
+  it("doesn't take focus on a later switch it didn't ask for", async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('radio', { name: 'English' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'English' })).toHaveFocus())
+    // Changed elsewhere (another tab): the sheet's own first focus stands.
+    act(() => languagePref.set('fr'))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Français/ })).toBeChecked())
+    await act(() => new Promise((done) => requestAnimationFrame(done)))
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
   })
 })
