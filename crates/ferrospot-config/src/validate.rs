@@ -168,8 +168,18 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     validate_metrics(&config.metrics, &mut errors);
     validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));
+    crate::gps::validate(&config.gps, is_host, &mut errors);
     errors.extend(crate::proxy::validate_web(&config.web));
 
+    errors
+}
+
+/// Validate `[gps]` on its own (Settings → GPS's connection test). Paths
+/// start with `gps`.
+#[must_use]
+pub fn validate_gps(gps: &crate::model::Gps) -> Vec<ValidationError> {
+    let mut errors = Vec::new();
+    crate::gps::validate(gps, is_host, &mut errors);
     errors
 }
 
@@ -1089,6 +1099,7 @@ mod tests {
             auth: crate::model::AuthSettings::default(),
             web: crate::model::Web::default(),
             updates: crate::model::Updates::default(),
+            gps: crate::model::Gps::default(),
             metrics: crate::model::Metrics::default(),
         }
     }

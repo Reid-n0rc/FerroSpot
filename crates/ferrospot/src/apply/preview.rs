@@ -123,7 +123,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 14] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 15] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -159,6 +159,9 @@ pub(crate) mod tests {
                 "updates",
                 format!("{FULL}\n[updates]\ncheck_daily = true\n"),
             ),
+            // Read by the gpsd client alone (#284); nothing is written to
+            // the services' files.
+            ("gps", format!("{FULL}\n[gps]\nsky_card = true\n")),
             // Read by `/metrics` alone (#299).
             ("metrics", format!("{FULL}\n[metrics]\nenabled = true\n")),
         ]
@@ -193,7 +196,7 @@ pub(crate) mod tests {
             // Read by the server alone: no service restarts.
             let live = matches!(
                 *section,
-                "auth" | "hostfiles" | "web" | "updates" | "metrics"
+                "auth" | "hostfiles" | "web" | "updates" | "metrics" | "gps"
             );
             assert_eq!(p.restarts.is_empty(), live, "{section}: {:?}", p.restarts);
 

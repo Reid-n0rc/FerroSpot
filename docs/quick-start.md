@@ -365,6 +365,26 @@ The first start pulls the image: about 5 s on the Pi 5, 40 s on the Zero
 2 W. `ferrospot` needs no `enable`; the quadlet starts it at every boot.
 `list-timers` shows `podman-auto-update.timer` with its next run.
 
+### 4.5 Optional: GPS from gpsd
+
+If a GPS receiver is attached to this Pi or to another machine on your
+network, FerroSpot can use it for the station position and to check the
+clock (a Pi without a real-time clock starts with the wrong time). Set up
+gpsd there first ([host prep, *GPS from gpsd*](host-prep.md#gps-from-gpsd-optional-any-board),
+which also covers chrony). Then, after the first login (step 5), turn it on
+in **Settings → GPS** and press **Test connection**, or add this to
+`ferrospot.toml` and restart `ferrospot`:
+
+```toml
+[gps]
+enabled = true
+host = "192.168.1.20"   # the gpsd machine; 127.0.0.1 for gpsd on this Pi
+```
+
+System health then shows *GPS*, *GPS fix* and *Clock*. Visitors who aren't
+signed in see the position only as its 6-character grid square
+(`location_precision`, README *GPS (gpsd)*).
+
 ## 5. First start and login
 
 There is no default password. FerroSpot prints a one-time setup code to the
