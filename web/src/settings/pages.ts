@@ -35,6 +35,9 @@ export interface FieldSpec {
   /** Shown only while this holds, e.g. beacon timing only for timed beacons. */
   when?: (doc: Doc, entry?: Doc) => boolean
   autoComplete?: string
+  /** The schema's default means "not given" (0° latitude), not a value to
+   * reset to: no *Reset to default*. */
+  noDefault?: boolean
 }
 
 export interface SectionSpec {
@@ -76,15 +79,23 @@ export const PAGES: readonly PageSpec[] = [
     page: 'station',
     sections: [
       {
+        // Who the station is first, then where it is.
+        title: 'settings.station.identityTitle',
         fields: [
           { path: 'station.callsign', label: 'settings.station.callsign', help: 'settings.station.callsignHelp', mono: true, autoComplete: 'off' },
           { path: 'station.dmr_id', label: 'settings.station.dmrId', help: 'settings.station.dmrIdHelp', mono: true },
-          { path: 'station.location', label: 'settings.station.location', help: 'settings.station.locationHelp' },
-          { path: 'station.latitude', label: 'settings.station.latitude', help: 'settings.station.latitudeHelp' },
-          { path: 'station.longitude', label: 'settings.station.longitude', help: 'settings.station.longitudeHelp' },
-          { path: 'station.height_m', label: 'settings.station.height', unit: 'settings.unit.m' },
           { path: 'station.description', label: 'settings.station.description', help: 'settings.station.descriptionHelp' },
-          { path: 'station.url', label: 'settings.station.url', mono: true },
+          { path: 'station.url', label: 'settings.station.url', help: 'settings.station.urlHelp', mono: true },
+        ],
+      },
+      {
+        title: 'settings.station.positionTitle',
+        intro: 'settings.station.positionIntro',
+        fields: [
+          { path: 'station.location', label: 'settings.station.location', help: 'settings.station.locationHelp' },
+          { path: 'station.latitude', label: 'settings.station.latitude', help: 'settings.station.latitudeHelp', unit: 'settings.unit.deg', noDefault: true },
+          { path: 'station.longitude', label: 'settings.station.longitude', help: 'settings.station.longitudeHelp', unit: 'settings.unit.deg', noDefault: true },
+          { path: 'station.height_m', label: 'settings.station.height', help: 'settings.station.heightHelp', unit: 'settings.unit.m', noDefault: true },
         ],
       },
       {

@@ -14,6 +14,8 @@ scheme); `forced-colors-dashboard-desktop` and
 surviving forced colours. The others are unchanged (their mode swatches and
 hues are the old ones until their next refresh).
 
+Refreshed for #337 (Settings polish, PR A: *Changed, was …* with *Undo*, *Default: …* with *Reset to default*, Station's *Identity* and *Position* sections, the new page summaries) on 2026-12-20 from `npm run build:demo` with Playwright 1.66, 1280×800 and 390×844 at 2×, with the same script and scenario as below: every `settings-*` image except `settings-security-*`.
+
 Added for #40 (the settings editor, decision 62) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data; the demo's own config API,
 `web/src/demo/config.ts`) with Playwright 1.66 (Chromium, the pinned
