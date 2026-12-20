@@ -99,6 +99,13 @@ enabled = true
 # check_daily = false
 # url = "https://api.github.com/repos/gx1400/FerroSpot"
 
+# Prometheus metrics at GET /metrics (decision 61, docs/observability.md). Off
+# by default; never open to anonymous visitors: a signed-in session, or a
+# scraper from an address listed in allow (IP addresses or ranges).
+# [metrics]
+# enabled = false
+# allow = ["127.0.0.1"]
+
 # MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
 # To publish straight to your own broker instead (you manage its auth and
 # ACLs). The G4KLX programs always connect to `port` without encryption, so

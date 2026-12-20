@@ -823,3 +823,9 @@ async fn the_background_check_idles_without_subscribers_and_ends_with_the_server
     tokio::time::sleep(Duration::from_millis(60)).await;
     assert_eq!(Arc::strong_count(&feed), 1, "nothing else holds the feed");
 }
+
+#[test]
+fn missed_events_are_counted_from_the_lag() {
+    assert_eq!(missed(&broadcast::error::RecvError::Lagged(5)), 5);
+    assert_eq!(missed(&broadcast::error::RecvError::Closed), 0);
+}

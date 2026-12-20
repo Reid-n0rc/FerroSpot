@@ -723,6 +723,15 @@ pub fn anonymous_view(paths: &Paths) -> bool {
     }
 }
 
+/// `[metrics]` of the config on disk (#299): off without a file or with
+/// one that doesn't load (fails closed).
+pub fn metrics_settings(paths: &Paths) -> ferrospot_config::model::Metrics {
+    std::fs::read_to_string(&paths.config)
+        .ok()
+        .and_then(|text| ferrospot_config::load_toml(&text).ok())
+        .map_or_else(Default::default, |c| c.metrics)
+}
+
 /// Where the DMR ID database comes from, per the config on disk; `None`
 /// without a valid config.
 pub fn dmr_id_source(paths: &Paths) -> Option<crate::dmrid::Source> {
