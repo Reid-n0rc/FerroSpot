@@ -9,9 +9,11 @@ afterEach(() => {
 })
 
 describe('locale', () => {
+  // Explicit language lists: the build's own (LANGUAGES) changes with every
+  // catalogue Weblate adds.
   it('picks the first browser language with a catalogue, keeping its region, else English', () => {
-    expect(pickLocale(['de-DE', 'en-GB', 'en'])).toBe('en-GB')
-    expect(pickLocale(['de-DE', 'fr'])).toBe('en')
+    expect(pickLocale(['de-DE', 'en-GB', 'en'], ['en'])).toBe('en-GB')
+    expect(pickLocale(['de-DE', 'fr'], ['en'])).toBe('en')
     expect(pickLocale(['pl-PL'], ['en', 'pl'])).toBe('pl-PL')
     expect(pickLocale(['not a tag', 'EN-us'])).toBe('en-US')
     expect(pickLocale([])).toBe('en')
