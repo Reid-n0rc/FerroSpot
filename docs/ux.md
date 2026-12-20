@@ -84,6 +84,29 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 | Advanced | The raw TOML editor, with the same validation and preview | Depends |
 | Security | *Show the dashboard without signing in* (`[auth] anonymous_view`, decision 53); later users, API keys and sign-in (#183, #204) | None |
 
+### The settings editor (#40, decision 62)
+
+Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/settings/`). Screen, Profiles and Advanced are still demo prototypes, and Security has its own page. Every page works the same way:
+
+- **Generated from the schema.** `GET /api/v1/config/schema` (the Rust model's JSON Schema) says what each setting is: its type, range, choices, default, whether it is a secret, and which variant a table is (a serial or a `null` modem, the embedded or an external broker). `settings/pages.ts` only groups the settings by task and names them through the catalogue (`settings.*` in `en.json`), so a new setting or a changed range in `model.rs` reaches the form without a change in the web code. A setting the current variant doesn't have is left out by itself: no port for a `null` modem, no server fields for the embedded broker. Some fields show only while they apply, e.g. beacon timing for timed beacons. Choosing a variant keeps the settings both variants share, and going back to the saved variant brings its saved settings back.
+- **Fields.** Each field follows the form rules above, with these controls:
+  - switches for on/off;
+  - drop-downs whose choices are in words, with *Not set* for an optional one;
+  - number fields that read what you type and say what is wrong (*Enter a number from 0 to 15.*); frequencies are typed in MHz and stored in Hz;
+  - two boxes for DMR slots.
+
+  Callsigns, IDs, hosts and paths are monospace and `translate="no"`.
+- **One draft for all pages.** Edits on Station and on Networks are reviewed and applied together. Moving between pages keeps them, and leaving the page with unsaved changes asks first (`beforeunload`).
+- **Checked as you type.** About 400 ms after the last change, the draft goes to `POST /config/validate`. Each diagnostic shows at the field its `path` names, in the hotspot's words plus its hint (#108). It shows once the field has been left, and at once for a mistake that was already in the saved config. A mistake on another page is listed under *Mistakes on other pages*, with a link to that page. A valid draft that differs from the saved config then goes to `POST /config/preview`.
+- **Review bar.** A sticky bar at the foot of the page sums the draft up in a polite status line: *1 change · restarts MMDVM-Host, DMRGateway and YSFGateway*, or *2 mistakes to fix before applying*. It has *Discard changes* and *Review and apply*, which stays disabled until the draft is valid and changes something.
+- **Review sheet.** It shows what changes (each setting by its page's name, `old → new`, a secret only as *Changed (hidden)*) and what restarts. When a call is on air on a mode those restarts would cut off (the preview's `busy`, #179), it warns *A call is on air on DMR. Applying now cuts it off.* and offers *Apply when the call ends* (primary) and *Apply now (interrupts the call)*. The first sends `PUT /api/v1/config?when=idle` and the sheet's status line says *Waiting for the call on DMR to end. Nothing is changed until then.*, with *Apply now instead* and *Stop waiting* (which aborts the request, so nothing is applied). The answer is announced in the same line: *Applied. Restarted DMRGateway.*, a service that didn't restart, the call still going after the server's 10 minutes, or the mistakes the hotspot found (shown at their fields).
+- **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
+- **Comments survive.** Saving keeps the comments and layout of a hand-edited `ferrospot.toml` (#320).
+- **Radio-scoped** (decision 32): the pages ask `configBase(useCurrentRadio())` for the API, so a hub changes that one function.
+- **Extension point for #172.** A section in `pages.ts` can name its own component (`render`), which gets the same props as the generic one. The Radio page's *Frequencies* section is the one #172 replaces with the duplex switch, the standard offset and the band-check override.
+- **Not yet:** a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), the YSF startup reflector picked from the host files (it is typed for now), host-file freshness (System, #126), and the Advanced raw TOML editor.
+- **Demo:** `demo/config.ts` answers the config API in the tab, as the server words it. It runs a few of the server's checks, a preview against the applied config with the server's restart rules, and `?when=idle` that waits for the scenario's call to end.
+
 ### System sections
 
 From #126, one page with sections in this order (most urgent first), each a tile with its own loading, empty and error state. On a phone the sections are collapsible and the first unhealthy one opens by itself.

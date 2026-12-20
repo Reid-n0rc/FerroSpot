@@ -1,0 +1,464 @@
+/* Settings (#40, #125): list + page on desktop, drill-down on phones
+   (docs/ux.md "Navigation"), forms with the label above the field, help and
+   error below it ("Forms"), and the sticky review bar ("Saving settings"). */
+
+.cfg {
+  display: grid;
+  gap: var(--space-5);
+}
+
+/* Room for the sticky bar at the foot, so it never hides the last field. */
+.cfg:has(.cfg-bar) {
+  padding-block-end: 7rem;
+}
+
+.cfg-list h1,
+.cfg-content h1 {
+  margin: var(--space-2) 0;
+  font-size: var(--text-xl);
+  letter-spacing: -0.01em;
+}
+
+.cfg-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.cfg-list li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.cfg-list a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3.5rem;
+  padding: var(--space-2) var(--space-4);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.cfg-list a > span {
+  flex: 1;
+  display: grid;
+}
+
+@media (hover: hover) {
+  .cfg-list a:hover {
+    background: var(--hover);
+  }
+}
+
+.cfg-list a[aria-current='page'] {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.cfg-list .icon {
+  color: var(--muted);
+}
+
+/* Phones and tablets: the list, or one page. */
+.cfg[data-page] .cfg-list,
+.cfg:not([data-page]) .cfg-content {
+  display: none;
+}
+
+.cfg .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+@media (min-width: 1024px) {
+  .cfg {
+    grid-template-columns: 18rem minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .cfg[data-page] .cfg-list,
+  .cfg:not([data-page]) .cfg-content {
+    display: block;
+  }
+
+  .cfg-list .detail,
+  .cfg .back-link {
+    display: none;
+  }
+
+  .cfg-content {
+    padding: var(--space-2) var(--space-5) var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+  }
+
+  /* The bar sits under the page it reviews, not under the list. */
+  .cfg[data-page] .cfg-bar {
+    grid-column: 2;
+  }
+}
+
+/* --- Forms ---------------------------------------------------------------- */
+
+.cfg-form {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 40rem;
+}
+
+.cfg-section {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.cfg-section h2 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-lg);
+}
+
+.cfg-section > .detail {
+  margin: 0;
+}
+
+.cfg-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.cfg-field label,
+.cfg-field .cfg-label,
+.cfg-slots legend {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* A switch sits at the end of its label's line. */
+.cfg-field[data-kind='boolean'] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.cfg-field[data-kind='boolean'] > :not(label, .cfg-switch) {
+  grid-column: 1 / -1;
+}
+
+.cfg-control,
+.cfg-secret {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.cfg-field input[type='text'],
+.cfg-field input[type='password'],
+.cfg-field select {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--fg);
+  font: inherit;
+}
+
+.cfg-field .mono {
+  font-family: var(--font-mono);
+}
+
+/* An invalid field: a thicker edge in the error tone, and the message. */
+.cfg-field [aria-invalid='true'] {
+  border-color: var(--error-fg);
+  box-shadow: inset 0 0 0 1px var(--error-fg);
+}
+
+.cfg-unit {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.cfg-error,
+.cfg-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.cfg-error {
+  color: var(--error-fg);
+}
+
+.cfg-warn {
+  color: var(--warn-fg);
+}
+
+.cfg-error .badge-icon,
+.cfg-warn .badge-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-block-start: 0.15rem;
+}
+
+.cfg-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  color: var(--muted);
+}
+
+.cfg-saved .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.cfg-switch {
+  appearance: none;
+  flex: none;
+  width: 2.75rem;
+  height: 1.6rem;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--border-control);
+  position: relative;
+  cursor: pointer;
+  transition: background-color var(--motion) var(--ease);
+}
+
+.cfg-switch::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0.2rem;
+  inset-inline-start: 0.2rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--motion) var(--ease);
+}
+
+.cfg-switch:checked {
+  background: var(--accent-solid);
+}
+
+.cfg-switch:checked::after {
+  transform: translateX(1.15rem);
+}
+
+[dir='rtl'] .cfg-switch:checked::after {
+  transform: translateX(-1.15rem);
+}
+
+.cfg-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cfg-slots legend {
+  padding: 0;
+  margin-block-end: var(--space-1);
+}
+
+.cfg-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+}
+
+.cfg-check input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent-solid);
+}
+
+.cfg-entry {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.cfg-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cfg-entry h3 {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+}
+
+.cfg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.button.cfg-danger {
+  color: var(--error-fg);
+}
+
+.cfg-note {
+  margin: 0;
+}
+
+.cfg-elsewhere ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cfg-elsewhere li {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--error-fg);
+}
+
+.cfg-elsewhere li a {
+  color: var(--accent);
+}
+
+.cfg-load-error {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+/* --- Review bar and sheet ------------------------------------------------- */
+
+.cfg-bar {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  grid-column: 1 / -1;
+  margin-block-end: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+}
+
+.cfg-bar-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Phones: the main action full width, at the thumb. */
+.cfg-bar .cfg-actions {
+  flex: 1 1 100%;
+}
+
+.cfg-bar .button.primary {
+  flex: 1;
+}
+
+@media (min-width: 600px) {
+  .cfg-bar .cfg-actions {
+    flex: none;
+  }
+
+  .cfg-bar .button.primary {
+    flex: none;
+  }
+}
+
+.cfg-changes {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.cfg-changes li {
+  display: grid;
+  gap: 0.1rem;
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--border);
+}
+
+.cfg-change-name {
+  font-weight: 600;
+}
+
+.cfg-change-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.cfg-apply-status:empty {
+  display: none;
+}
+
+.cfg-apply-status[data-state='error'],
+.cfg-apply-status[data-state='busy'] {
+  color: var(--error-fg);
+}
+
+[data-testid='config-review'] h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+[data-testid='config-review'] h3:first-child {
+  margin-block-start: 0;
+}
+
+[data-testid='config-review'] .cfg-warn {
+  margin-block: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--warn-bg);
+}
+
+[data-testid='config-review'] .cfg-actions {
+  margin-block-start: var(--space-4);
+}
+
+/* Phones: the actions stacked, full width, the safe one first. */
+@media (max-width: 599px) {
+  [data-testid='config-review'] .cfg-actions {
+    flex-direction: column;
+  }
+}
