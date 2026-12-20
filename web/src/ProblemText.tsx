@@ -5,6 +5,7 @@
 import { Fragment } from 'react'
 import Link from './Link.tsx'
 import { logsPlace } from './httpError.ts'
+import './problem.css'
 
 export const LOGS_PATH = '/system/logs'
 
@@ -16,7 +17,11 @@ export default function ProblemText({ text }: { text: string }) {
     <>
       {parts.map((part, i) => (
         <Fragment key={i}>
-          {i > 0 && <Link to={LOGS_PATH}>{place}</Link>}
+          {i > 0 && (
+            <Link className="problem-link" to={LOGS_PATH}>
+              {place}
+            </Link>
+          )}
           {part}
         </Fragment>
       ))}
