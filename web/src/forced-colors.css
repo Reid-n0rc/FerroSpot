@@ -68,4 +68,14 @@
     --duck-eye: ButtonText;
     --duck-bill: ButtonText;
   }
+
+  /* Its speech bubble: Canvas with CanvasText and a CanvasText border, no
+   * shadow (#372). */
+  .duck-bubble {
+    forced-color-adjust: none;
+    --duck-bubble-bg: Canvas;
+    --duck-bubble-fg: CanvasText;
+    --duck-bubble-edge: CanvasText;
+    box-shadow: none;
+  }
 }

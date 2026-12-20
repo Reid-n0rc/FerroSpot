@@ -139,6 +139,8 @@
 
   "duck.button": "Rubber duck antenna. Quack!",
   "@duck.button": { "description": "Accessible name of the rusty duck easter egg button (a picture of a handheld radio's short rubber antenna). Pressing it plays a quack sound." },
+  "duck.quack": "Quack!",
+  "@duck.quack": { "description": "Shown in a small speech bubble while the rusty duck easter egg quacks. Use your language's own word for a duck's sound (its onomatopoeia), not a literal translation of 'quack', with an exclamation as your language writes it; keep it short, one word or two, on one line. Examples: German 'Quak!', French 'Coin coin !', Spanish '¡Cuac!', Japanese 'ガーガー'." },
 
   "format.ago.now": "just now",
   "@format.ago.now": { "description": "A time less than two seconds ago." },
