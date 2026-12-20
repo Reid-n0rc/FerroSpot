@@ -154,11 +154,13 @@ async fn download(url: &str, callsign: &str) -> Result<Vec<(u8, u32)>, String> {
         etag: None,
         last_modified: None,
         ca_file: None,
+        // The whole fetch is held to `TIMEOUT` below; these only bound
+        // each step.
         timeouts: Timeouts {
-            connect: TIMEOUT,
-            response: TIMEOUT,
-            idle: TIMEOUT,
-            body: TIMEOUT,
+            connect: TIMEOUT * 2,
+            response: TIMEOUT * 2,
+            idle: TIMEOUT * 2,
+            body: TIMEOUT * 2,
         },
         max_body: MAX_BODY,
     };
