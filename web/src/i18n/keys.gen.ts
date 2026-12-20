@@ -118,6 +118,10 @@ export interface Messages {
   'settings.load.loading': Record<never, never>
   'settings.load.missing': Record<never, never>
   'settings.load.retry': Record<never, never>
+  'settings.mode.hidden': { mode: string | number }
+  'settings.mode.offError': { mode: string | number; setting: string | number; problem: string | number }
+  'settings.mode.offErrorsTitle': Record<never, never>
+  'settings.mode.openModes': Record<never, never>
   'settings.modes.beaconDuration': Record<never, never>
   'settings.modes.beaconInterval': Record<never, never>
   'settings.modes.beacons': Record<never, never>

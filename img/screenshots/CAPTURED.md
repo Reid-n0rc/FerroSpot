@@ -1,5 +1,14 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #355 (mode sections follow the modes) on 2026-12-20 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, reduced motion, 2× pixels, clock pinned to 2026-12-19 12:02:30Z:
+`settings-networks-ysf-off-desktop` (1280×800) and
+`settings-networks-ysf-off-mobile` (390×844), YSF switched off on Modes in
+the draft, then Networks opened from the settings list and scrolled to the
+hint. The others are unchanged.
+
 Added for #353 (the YSF startup reflector picker) on 2026-12-20 from `npm run
 build:demo` (simulated, made-up data; the demo's reflector list,
 `web/src/demo/reflectors.ts`) with Playwright 1.66 (Chromium, the pinned
