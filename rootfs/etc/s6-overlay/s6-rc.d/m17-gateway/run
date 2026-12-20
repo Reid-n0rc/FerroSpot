@@ -1,5 +1,5 @@
 #!/command/with-contenv sh
-# m17-gateway (decisions 51 and 77): M17 on the M17 Project SX1255 shield.
+# m17-gateway (decisions 51 and 78): M17 on the M17 Project SX1255 shield.
 # Only `[modem] kind = "sx1255"` with `[m17] enabled = true` renders
 # m17-gateway.ini; without it this idles. The shield needs its SPI device, the
 # GPIO chip of its reset line and the ALSA devices in the container
