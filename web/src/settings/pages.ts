@@ -9,11 +9,19 @@
 // instead of the generic fields, with the same props the generic one gets
 // (`SectionProps` in Fields.tsx). The Radio page's frequency section is the
 // one #172 replaces with the duplex switch and band check.
+//
+// Mode sections (#355): a section or list with `mode` belongs to that mode
+// (DMR networks, the YSF reflector) and is shown only while the mode is on in
+// the draft, so ticking YSF in Modes brings its section back at once. Hiding
+// never touches the values: the TOML keeps them, and turning the mode on
+// again shows them as they were. A page made only of mode sections leaves
+// the settings list while none of its modes is on.
 import type { ComponentType } from 'react'
 import type { MessageKey } from '../i18n/index.ts'
 import type { Messages } from '../i18n/keys.gen.ts'
 import type { Scale } from './model.ts'
 import { isTable, type Doc } from './toml.ts'
+import StartupSection from './ysf/StartupSection.tsx'
 
 /** A catalogue key without parameters. */
 export type Key = { [K in MessageKey]: keyof Messages[K] extends never ? K : never }[MessageKey]
@@ -37,7 +45,16 @@ export interface FieldSpec {
   autoComplete?: string
 }
 
+/** A mode that has settings of its own elsewhere (the `<mode>.enabled`
+ * switch on the Modes page). */
+export type Mode = 'dmr' | 'ysf'
+
+/** The modes' names: protocol names, never translated. */
+export const MODE_NAMES: Readonly<Record<Mode, string>> = { dmr: 'DMR', ysf: 'YSF' }
+
 export interface SectionSpec {
+  /** Shown only while this mode is on (see the top). */
+  mode?: Mode
   title?: Key
   intro?: Key
   fields: FieldSpec[]
@@ -47,6 +64,8 @@ export interface SectionSpec {
 
 /** An editable list of tables, e.g. the DMR networks. */
 export interface ListSpec {
+  /** Shown only while this mode is on (see the top). */
+  mode?: Mode
   path: string
   title: Key
   intro?: Key
@@ -174,6 +193,7 @@ export const PAGES: readonly PageSpec[] = [
     sections: [
       {
         list: {
+          mode: 'dmr',
           path: 'dmr.networks',
           title: 'settings.networks.dmrTitle',
           intro: 'settings.networks.dmrIntro',
@@ -194,7 +214,10 @@ export const PAGES: readonly PageSpec[] = [
         },
       },
       {
+        mode: 'ysf',
         title: 'settings.networks.ysfTitle',
+        // A searchable list from the host files, free text kept (#353).
+        render: StartupSection,
         fields: [{ path: 'ysf.startup', label: 'settings.networks.startup', help: 'settings.networks.startupHelp', mono: true }],
       },
     ],
@@ -264,11 +287,43 @@ export const ENGINE_PAGES: readonly string[] = PAGES.map((p) => p.page)
 
 export const pageSpec = (page: string | undefined) => PAGES.find((p) => p.page === page)
 
-/** Where each page's fields are, for sending a diagnostic to its page. */
-export function pagePaths(spec: PageSpec): { fields: string[]; tables: string[] } {
+type AnySection = PageSpec['sections'][number]
+
+/** The mode a section belongs to, if any. */
+export const sectionMode = (s: AnySection): Mode | undefined => ('list' in s ? s.list.mode : s.mode)
+
+/** Whether `mode` is on in `doc` (`<mode>.enabled = true`; off by default,
+ * as in the schema). */
+export const modeOn = (doc: Doc, mode: Mode): boolean => on(`${mode}.enabled`)(doc)
+
+/** Whether a section shows for `doc`: it belongs to no mode, or its mode is on. */
+export function sectionShown(s: AnySection, doc: Doc): boolean {
+  const mode = sectionMode(s)
+  return mode === undefined || modeOn(doc, mode)
+}
+
+/** The modes whose sections this page hides for `doc`, once each, in page order. */
+export function hiddenModes(spec: PageSpec, doc: Doc): Mode[] {
+  const modes: Mode[] = []
+  for (const s of spec.sections) {
+    const mode = sectionMode(s)
+    if (mode && !modeOn(doc, mode) && !modes.includes(mode)) modes.push(mode)
+  }
+  return modes
+}
+
+/** Whether the page belongs in the settings list for `doc`: not when every
+ * section of it belongs to a mode and none of them is on. */
+export const pageShown = (spec: PageSpec, doc: Doc): boolean =>
+  spec.sections.some((s) => sectionMode(s) === undefined || sectionShown(s, doc))
+
+/** Where each page's fields are, for sending a diagnostic to its page; with
+ * `doc`, only the sections that show for it. */
+export function pagePaths(spec: PageSpec, doc?: Doc): { fields: string[]; tables: string[] } {
   const fields: string[] = []
   const tables: string[] = []
   for (const s of spec.sections) {
+    if (doc && !sectionShown(s, doc)) continue
     if ('list' in s) tables.push(s.list.path)
     else fields.push(...s.fields.map((f) => f.path))
   }
