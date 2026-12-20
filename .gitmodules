@@ -13,3 +13,6 @@
 [submodule "upstream/ArduiPi_OLED"]
 	path = upstream/ArduiPi_OLED
 	url = https://github.com/hallard/ArduiPi_OLED
+[submodule "upstream/m17"]
+	path = upstream/m17
+	url = https://github.com/jancona/m17

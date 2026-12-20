@@ -110,6 +110,10 @@ COPY --from=notices /about.json /src/
 RUN CARGO_ABOUT_VERSION="${CARGO_ABOUT_VERSION}" node /src/third-party-notices.mjs cargo /src/about.json \
       /out/usr/share/ferrospot/third-party/rust.json
 
+# --- Go toolchain for m17-gateway (decision 51), on the build host ---------
+# Its FROM line is an input of the artifact's tag hash too (g4klx-pin.sh).
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.26.12-trixie@sha256:b2c8c53becd3d01a624909c470eb30447fd04bbdd6785b24dfc6ec9842f73045 AS go
+
 # --- G4KLX programs at the pinned submodule commits, cross-compiled ---------
 # Everything from here to the next FROM is an input of the artifact's tag hash.
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS g4klx-source
@@ -137,6 +141,24 @@ RUN mkdir -p /out/usr/local/share/ferrospot \
       "DMRGateway=${DMRGATEWAY_REF}" "YSFClients=${YSFCLIENTS_REF}" \
       "MMDVM-Display=${MMDVM_DISPLAY_REF}" "platform=${TARGETPLATFORM}" \
       > /out/usr/local/share/ferrospot/g4klx-build-info
+# m17-gateway (jancona/m17, Apache-2.0, decision 51, #274) from the pinned
+# submodule: pure Go, so CGO off and Go's own cross-compiler for the target.
+# -trimpath and an empty build ID keep the binary reproducible. Its voice
+# clips (link announcements, /INFO) and licence come along.
+COPY --from=go /usr/local/go /usr/local/go
+ARG TARGETARCH
+ARG TARGETVARIANT
+ARG M17_REF=unknown
+RUN cd /src/m17/cmd/m17-gateway \
+ && PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOFLAGS=-mod=readonly \
+    GOCACHE=/tmp/go-cache GOMODCACHE=/tmp/go-mod CGO_ENABLED=0 GOOS=linux \
+    GOARCH="${TARGETARCH}" GOARM="${TARGETVARIANT#v}" \
+    go build -trimpath -ldflags="-s -w -buildid=" -o /out/usr/local/bin/m17-gateway . \
+ && mkdir -p /out/usr/local/share/m17-gateway /out/usr/share/doc/m17-gateway \
+ && cp -R audio /out/usr/local/share/m17-gateway/audio \
+ && cp /src/m17/LICENSE /out/usr/share/doc/m17-gateway/LICENSE \
+ && printf '%s\n' "m17=${M17_REF}" >> /out/usr/local/share/ferrospot/g4klx-build-info \
+ && rm -rf /tmp/go-cache /tmp/go-mod
 
 # The artifact image: only /out, for every platform (g4klx.yml).
 FROM scratch AS g4klx-artifact
@@ -262,10 +284,12 @@ ARG MMDVMHOST_REF=unknown
 ARG DMRGATEWAY_REF=unknown
 ARG YSFCLIENTS_REF=unknown
 ARG MMDVM_DISPLAY_REF=unknown
+ARG M17_REF=unknown
 ENV FSP_BUILD_COMMIT=${FERROSPOT_COMMIT} \
     FSP_BUILD_REF=${FERROSPOT_REFNAME} \
     FSP_BUILD_DATE=${FERROSPOT_BUILD_DATE} \
     FSP_BUILD_MMDVMHOST=${MMDVMHOST_REF} \
     FSP_BUILD_DMRGATEWAY=${DMRGATEWAY_REF} \
     FSP_BUILD_YSFCLIENTS=${YSFCLIENTS_REF} \
-    FSP_BUILD_MMDVM_DISPLAY=${MMDVM_DISPLAY_REF}
+    FSP_BUILD_MMDVM_DISPLAY=${MMDVM_DISPLAY_REF} \
+    FSP_BUILD_M17=${M17_REF}

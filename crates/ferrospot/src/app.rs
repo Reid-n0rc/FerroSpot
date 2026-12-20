@@ -1381,6 +1381,7 @@ mod tests {
                 { "name": "dmrgateway", "state": "unknown" },
                 { "name": "ysfgateway", "state": "unknown" },
                 { "name": "mmdvm-display", "state": "unknown" },
+                { "name": "m17-gateway", "state": "unknown" },
             ], "waiting": [] })
         );
 

@@ -269,8 +269,9 @@ modem is open about 37 s after the kernel starts (see
 
 > Status: **tested for receive only** on 2026-12-19 (#270): rev A shields on a
 > Pi 4, a CM4 and a Pi Zero 2 W, Raspberry Pi OS trixie, m17-gateway v0.11.7
-> in rootless Podman. **TX is untested** (#278). FerroSpot doesn't run
-> m17-gateway yet (#273–#276), so this section is host prep only.
+> in rootless Podman. **TX is untested** (#278). The image ships m17-gateway
+> v0.11.7 as the `m17-gateway` service (#274); FerroSpot running it on the
+> shield is **untested** on hardware until the first test-bed run.
 
 The shield (#268) has no modem MCU: the SX1255 sends I/Q over I2S (the Pi is
 the I2S slave) and is set up over SPI. It does M17 only, in 400–510 MHz
@@ -302,7 +303,17 @@ the I2S slave) and is set up over SPI. It does M17 only, in 400–510 MHz
      headphone jack; card 0 on the CM4 and the Zero 2 W);
    - the SX1255 version register `0x07` reads `0x11` (read-only SPI access).
 4. The container needs `/dev/spidev0.0`, `/dev/gpiochip0` and `/dev/snd`, and
-   the runtime user needs groups `spi`, `gpio` and `audio`.
+   the runtime user needs groups `spi`, `gpio` and `audio` (kept with
+   `GroupAdd=keep-groups`). In a quadlet drop-in
+   (`~/.config/containers/systemd/ferrospot.container.d/20-sx1255.conf`):
+   ```ini
+   [Container]
+   AddDevice=/dev/spidev0.0:/dev/spidev0.0
+   AddDevice=/dev/gpiochip0:/dev/gpiochip0
+   AddDevice=/dev/snd:/dev/snd
+   ```
+   Without one of them the `m17-gateway` service idles and its log says which
+   device is missing.
 5. In `ferrospot.toml`, the radio is `[modem] kind = "sx1255"` with M17 on
    (start from [`examples/sx1255.toml`](../examples/sx1255.toml)):
    ```toml

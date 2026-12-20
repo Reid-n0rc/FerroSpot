@@ -1,0 +1,31 @@
+#!/command/with-contenv sh
+# m17-gateway (decisions 51 and 77): M17 on the M17 Project SX1255 shield.
+# Only `[modem] kind = "sx1255"` with `[m17] enabled = true` renders
+# m17-gateway.ini; without it this idles. The shield needs its SPI device, the
+# GPIO chip of its reset line and the ALSA devices in the container
+# (docs/host-prep.md, "M17 Project SX1255 shield"). Without them m17-gateway
+# exits at once and s6 would restart it every second; passing devices in means
+# recreating the container, so idle and say what is missing.
+ini=${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/m17-gateway.ini
+# Where the GPIO chip and the ALSA devices are (the shell tests point it at a
+# sandbox).
+dev=${FSP_DEV_DIR:-/dev}
+if [ -f "$ini" ]; then
+	# modem_key <key>: the value in the [Modem] section ([MQTT] has keys too).
+	modem_key() {
+		awk -v k="$1=" '/^\[/ { s = $0 } s == "[Modem]" && index($0, k) == 1 { print substr($0, length(k) + 1); exit }' "$ini"
+	}
+	spi=$(modem_key SPIDevice)
+	chip=$dev/$(modem_key GPIOChip)
+	for d in "$spi" "$chip"; do
+		if [ ! -r "$d" ] || [ ! -w "$d" ]; then
+			echo "m17-gateway: cannot use $d, so the SX1255 radio stays off: pass it to the container and add the host's spi, gpio and audio groups (docs/host-prep.md, M17 Project SX1255 shield)" >&2
+			exec sleep infinity
+		fi
+	done
+	if [ ! -d "$dev/snd" ]; then
+		echo "m17-gateway: no $dev/snd, so the SX1255 radio stays off: pass /dev/snd to the container (docs/host-prep.md, M17 Project SX1255 shield)" >&2
+		exec sleep infinity
+	fi
+fi
+exec /usr/local/lib/ferrospot/run-when-configured "$ini" m17-gateway -config
