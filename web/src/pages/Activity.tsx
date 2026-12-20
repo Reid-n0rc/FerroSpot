@@ -28,6 +28,7 @@ import { HISTORY_CAP, useCallHistory } from '../activity/history.ts'
 import { isKerchunk, latestPerStation, liveFirst } from '../activity/noise.ts'
 import { moveFocus, rowWindow } from '../activity/virtual.ts'
 import { useNotLive, wantFullHistory } from '../connection.ts'
+import { pageScroller, useDeviceClass } from '../deviceClass.ts'
 import type { Call } from '../feed.ts'
 import { t } from '../i18n/index.ts'
 import Icon from '../icons.tsx'
@@ -315,9 +316,6 @@ function FilterBar({
 
 // --- The list --------------------------------------------------------------
 
-/** The scrolling element the page sits in: `<main>` in the app shell. */
-const scrollerOf = (el: HTMLElement): HTMLElement | null => el.closest('main')
-
 /** Only the rows in view are drawn; one Tab stop, arrow keys move between
  * rows (roving tabindex), Enter opens a row. */
 function CallList({
@@ -333,6 +331,9 @@ function CallList({
   onPin: (key: string) => void
 }) {
   const list = useRef<HTMLUListElement>(null)
+  // The list follows the page's scroller: the document on phones and
+  // tablets, <main> on a desktop (decision 74).
+  const device = useDeviceClass()
   const hint = useId()
   const [view, setView] = useState({ top: 0, height: window.innerHeight })
   const [rowH, setRowH] = useState(DEFAULT_ROW_PX)
@@ -356,7 +357,7 @@ function CallList({
   useEffect(() => {
     // Mounted by now: effects run after the list is in the DOM.
     const el = list.current!
-    const scroller = scrollerOf(el)
+    const scroller = pageScroller(el, device)
     const measure = () => {
       // Rows take their height from CSS (taller as cards): use what was drawn.
       const h = el.querySelector('li')?.offsetHeight
@@ -396,7 +397,7 @@ function CallList({
       target.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
     }
-  }, [])
+  }, [device])
 
   // After an arrow key, focus the row it moved to (drawn now, as the pin).
   useLayoutEffect(() => {
