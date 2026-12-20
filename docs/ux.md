@@ -566,6 +566,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
+| Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
@@ -605,6 +606,48 @@ for a DMR ID with no callsign, a talkgroup, a reflector, `N0CALL` or
 nor the browser contacts the site until the link is opened (no API, no
 login, no proxy). A station-wide default for viewers who aren't signed in
 follows with #228.
+
+## Easter eggs
+
+**The rusty duck** (#334, decision 63). Now and then a small rubber-duck
+antenna, the stubby whip of a handheld without the radio, in rust tones (a
+Rust pun) with a tiny bill at its tip, turns up in an empty spot of the
+main area for 5 to 30 seconds (random). Clicking it plays a short quack
+through the browser and it hops away.
+
+- **Where:** only on empty space in `<main>`. A random spot in its visible
+  part is checked with `document.elementsFromPoint` every 8 px over the
+  40 px box and an 8 px margin: every point must hit `<main>` with nothing
+  above it but plain layout boxes (no text, control, image, list item or
+  table, nothing with a background, border or shadow, i.e. no card, and
+  nothing outside `<main>`: status bar, sidebar, sheets). Twelve tries, else
+  it skips that visit. It is `position: fixed` (no layout shift, no scroll)
+  and leaves when the window resizes, the page scrolls, or a once-a-second
+  check finds something under it (a card grew, a sheet opened).
+- **When:** not before 2 minutes after load, then 3 to 15 minutes apart
+  (random), counting only while the tab is visible; a hidden tab sends it
+  away. It stays while it has focus or the pointer is on it. It fades in
+  with a little waddle and hops on a click; with `prefers-reduced-motion`
+  it just appears and disappears.
+- **Quack:** synthesised with Web Audio (a sawtooth through a band-pass with
+  a quick pitch drop, 0.3 s, modest level), so there is no sound file. Only
+  on a click, never on its own; if the browser has no audio it stays silent.
+- **Accessibility:** a real `<button>` named *Rubber duck antenna. Quack!*,
+  40 × 40 px, with the usual focus ring, outlined in the text colour (so it
+  stands out on both themes and in forced colours). It is the last element
+  of `<main>`, so it never sits between a page's controls in the Tab order,
+  it never takes focus, and when it leaves while focused, focus goes back
+  to `<main>`. Nothing is announced when it appears: it is a joke, not news.
+- **Switching it off:** Display settings → *Show the duck* (on by default,
+  per browser), or `?duck=0` in the URL for a kiosk (`?duck=1` turns it on).
+  `?duck=now` brings it in after a second and every 10 to 30 seconds, to
+  show someone. It is always off under automation (`navigator.webdriver`:
+  the UX suite, `scripts/screenshots.sh`), so screenshots and axe runs stay
+  the same; tests force it on with `window.__ferrospotDuck`
+  (`web/e2e/duck.e2e.ts`).
+- **Cost:** its code (`web/src/duck/`) is a separate chunk of about 2.6 KiB
+  gzip, fetched only once the page is idle; the first load carries only the
+  setting and the loader.
 
 ## Small screens: curate, then page
 

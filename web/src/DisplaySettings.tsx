@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useId, type ReactNode } from 'react'
 import { CARD_DEFAULTS, cardPref, PROBLEM_CARDS, setAllCollapsed, toggled } from './dashboard/collapse.ts'
 import { CARDS } from './dashboard/layout.ts'
+import { duckPref } from './duck/pref.ts'
+import DuckSetting from './duck/DuckSetting.tsx'
 import Icon from './icons.tsx'
 import {
   CLOCKS,
@@ -252,6 +254,7 @@ export default function DisplaySettings() {
         testId="set-units"
         hint="For distances, such as to other stations."
       />
+      <DuckSetting />
       <StatusBarSettings />
       <CardSettings />
       <p>
@@ -259,6 +262,7 @@ export default function DisplaySettings() {
           type="button"
           className="button"
           onClick={() => {
+            duckPref.set(true)
             update(DISPLAY_DEFAULTS)
             setTheme('system')
             resetPills()

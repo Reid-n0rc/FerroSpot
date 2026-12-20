@@ -45,6 +45,9 @@ export interface Messages {
   'dashboard.ysf.linking': { reflector: string | number }
   'dashboard.ysf.over': { protocol: string | number }
   'dashboard.ysf.relinking': { reflector: string | number }
+  'display.duck.hint': Record<never, never>
+  'display.duck.label': Record<never, never>
+  'duck.button': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
   'format.ago.minutes': { n: string | number }

@@ -97,6 +97,14 @@
   "dashboard.ysf.over": "Over {protocol}",
   "@dashboard.ysf.over": { "description": "Which protocol the YSF link uses (YSF or FCS, never translated)." },
 
+  "display.duck.label": "Show the duck",
+  "@display.duck.label": { "description": "Display settings checkbox: whether the rusty duck easter egg (a small rubber-duck antenna picture that turns up now and then) may appear. \"Duck\" is the ham nickname for the short rubber antenna of a handheld radio." },
+  "display.duck.hint": "Now and then a rubber-duck antenna turns up in an empty spot for a few seconds. Click it to hear it quack.",
+  "@display.duck.hint": { "description": "Hint under the Show the duck checkbox. A rubber duck antenna is the short flexible antenna of a handheld radio; the joke is that it quacks like a duck." },
+
+  "duck.button": "Rubber duck antenna. Quack!",
+  "@duck.button": { "description": "Accessible name of the rusty duck easter egg button (a picture of a handheld radio's short rubber antenna). Pressing it plays a quack sound." },
+
   "format.ago.now": "just now",
   "@format.ago.now": { "description": "A time less than two seconds ago." },
   "format.ago.seconds": "{n} s ago",
