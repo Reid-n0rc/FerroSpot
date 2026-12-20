@@ -477,7 +477,7 @@ hotspot and nothing to migrate, follow the station default on every load: a
 layout taken from it is marked seeded (owner `@default` in `localStorage`)
 and replaced by the current default at each load, until an edit clears the
 mark. A seeded layout is never migrated, and an account writes no file until
-the user edits (decision 71).
+the user edits (decision 72).
 
 Planned: host-file and backup endpoints.
 

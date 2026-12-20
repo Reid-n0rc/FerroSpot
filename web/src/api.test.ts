@@ -59,9 +59,15 @@ describe('api', () => {
     expect(warn).toHaveBeenCalledWith('/api/v1/services: unreadable reply', expect.anything())
   })
 
-  it('keeps the HTTP error for a failed reply', async () => {
+  it('says a failed reply in plain words and logs its status (#339)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     stubFetch(json('nope', 503))
-    await expect(getHealth()).rejects.toThrow('/api/v1/health: HTTP 503')
+    await expect(getHealth()).rejects.toThrow(/^The hotspot ran into a problem answering\. Try again/)
+    expect(warn).toHaveBeenCalledWith('/api/v1/health: HTTP 503')
+    stubFetch(json('nope', 404))
+    await expect(getHealth()).rejects.toThrow("The hotspot doesn't offer this yet. Update FerroSpot")
+    stubFetch(json('nope', 403))
+    await expect(getHealth()).rejects.toThrow('This needs another account.')
   })
 
   it.each([

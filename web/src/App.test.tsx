@@ -151,7 +151,8 @@ describe('App', () => {
     FakeEventSource.last?.emit('error')
     const health = screen.getByTestId('health')
     expect(await within(health).findByText('Unreachable')).toBeInTheDocument()
-    expect(within(health).getByText(/HTTP 404/)).toBeInTheDocument()
+    // In plain words (#339): no path or status code on the page.
+    expect(within(health).getByText(/doesn't offer this yet/)).toBeInTheDocument()
     expect(health.querySelector('.badge')).toHaveAttribute('data-tone', 'error')
   })
 })

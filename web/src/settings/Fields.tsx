@@ -12,6 +12,7 @@ import type { FieldSpec, ListSpec, SectionSpec } from './pages.ts'
 import { newTable, pathText, resolve, schemaAt, settingAt, tagOf, variant, type Path, type Setting } from './schema.ts'
 import { setLocalError, setValue, type Editor } from './store.ts'
 import { isTable, type Doc, type Value } from './toml.ts'
+import { fieldMeta } from './words.ts'
 
 /** What a section (generic or a page's own, see pages.ts) is drawn from. */
 export interface SectionProps {
@@ -27,10 +28,23 @@ interface FieldProps {
   editor: Editor
   errors: Map<string, ConfigDiagnostic[]>
   entry?: Doc
+  /** In a list entry that isn't in the saved config yet: no "was". */
+  fresh?: boolean
 }
 
-/** One setting: label, control, unit, help and error. */
-export function Field({ spec, path, editor, errors, entry }: FieldProps) {
+/** Back to the saved value. The field that picks a variant (`modem.kind`)
+ * brings the whole saved table back, as choosing it again would. */
+function undo(path: Path, editor: Editor) {
+  const parent = path.slice(0, -1)
+  const root = editor.schema!
+  const ps = resolve(schemaAt(root, parent, editor.draft).schema, root)
+  if (ps?.oneOf && tagOf(ps, root) === path[path.length - 1]) setValue(parent, getIn(editor.saved, parent))
+  else setValue(path, getIn(editor.saved, path))
+}
+
+/** One setting: label, control, unit, help, what it was and its default,
+ * and the error. */
+export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) {
   const id = useId()
   const [left, setLeft] = useState(false)
   const schema = editor.schema!
@@ -46,13 +60,16 @@ export function Field({ spec, path, editor, errors, entry }: FieldProps) {
   // Mistakes already in the saved config show at once; new ones once the
   // field is left.
   const shown = left || unchanged ? problems : []
+  const kind = setting.secret ? 'secret' : spec.control ?? setting.kind
+  const label = t(spec.label)
+  const m = fieldMeta({ spec, setting, kind, value, saved: getIn(editor.saved, path), fresh: !!fresh })
   const hint = spec.help && `${id}-help`
   const unit = spec.unit && `${id}-unit`
   const err = shown.length ? `${id}-error` : undefined
-  const describedBy = [unit, hint, err].filter(Boolean).join(' ') || undefined
+  const was = m.was !== undefined ? `${id}-was` : undefined
+  const dflt = m.default !== undefined ? `${id}-default` : undefined
+  const describedBy = [unit, hint, was, dflt, err].filter(Boolean).join(' ') || undefined
   const props: ControlProps = { id, spec, path, setting, value, describedBy, invalid: shown.length > 0, onLeave: () => setLeft(true), editor }
-  const label = t(spec.label)
-  const kind = setting.secret ? 'secret' : spec.control ?? setting.kind
   let control: ReactNode
   if (kind === 'boolean') control = <Switch {...props} />
   else if (kind === 'choice') control = <Choice {...props} />
@@ -79,6 +96,28 @@ export function Field({ spec, path, editor, errors, entry }: FieldProps) {
       {spec.help && (
         <span className="detail cfg-help" id={hint}>
           {t(spec.help)}
+        </span>
+      )}
+      {(was || dflt) && (
+        <span className="cfg-meta">
+          {was && (
+            <span className="cfg-was">
+              <span id={was}>{t('settings.field.was', { value: m.was! })}</span>
+              <button type="button" className="cfg-link" onClick={() => undo(path, editor)}>
+                {t('settings.field.undo')}{' '}
+                <span className="visually-hidden">{label}</span>
+              </button>
+            </span>
+          )}
+          {dflt && (
+            <span className="cfg-default">
+              <span id={dflt}>{t('settings.field.default', { value: m.default! })}</span>
+              <button type="button" className="cfg-link" onClick={() => setValue(path, setting.default as Value)}>
+                {t('settings.field.reset')}{' '}
+                <span className="visually-hidden">{label}</span>
+              </button>
+            </span>
+          )}
         </span>
       )}
       {err && (
@@ -247,12 +286,22 @@ function Secret(p: ControlProps & { label: string }) {
     )
   }
   const value = typeof p.value === 'string' && p.value !== PLACEHOLDER ? p.value : ''
+  const stateId = `${p.id}-state`
+  // Said beside the label, so an empty box is never mistaken for a saved
+  // password: none yet, or the new one waiting for *Apply*.
+  const state = value ? t('settings.secret.pending') : editing ? t('settings.secret.replacing') : t('settings.secret.notSet')
   return (
     <>
-      <label htmlFor={p.id}>{p.label}</label>
+      <span className="cfg-secret-head">
+        <label htmlFor={p.id}>{p.label}</label>
+        <span className="cfg-secret-state" id={stateId}>
+          {state}
+        </span>
+      </span>
       <span className="cfg-secret">
         <input
           {...common(p)}
+          aria-describedby={[stateId, p.describedBy].filter(Boolean).join(' ')}
           type={visible ? 'text' : 'password'}
           autoComplete={p.spec.autoComplete ?? 'new-password'}
           spellCheck={false}
@@ -355,6 +404,7 @@ export function List({ list, editor, errors }: { list: ListSpec; editor: Editor;
       {items.map((entry, i) => {
         const name = typeof entry[list.name] === 'string' && entry[list.name] !== '' ? (entry[list.name] as string) : t('settings.list.unnamed', { n: i + 1 })
         const own = errors.get(pathText([...path, i])) ?? []
+        const fresh = getIn(editor.saved, [...path, i]) === undefined
         return (
           <ListEntry key={i} name={name} onRemove={() => setValue(path, items.filter((_, j) => j !== i))} removeLabel={t('settings.list.remove', { name })}>
             {own.length > 0 && (
@@ -364,7 +414,7 @@ export function List({ list, editor, errors }: { list: ListSpec; editor: Editor;
               </p>
             )}
             {list.fields.map((f) => (
-              <Field key={f.path} spec={f} path={[...path, i, ...f.path.split('.')]} editor={editor} errors={errors} entry={entry} />
+              <Field key={f.path} spec={f} path={[...path, i, ...f.path.split('.')]} editor={editor} errors={errors} entry={entry} fresh={fresh} />
             ))}
           </ListEntry>
         )
