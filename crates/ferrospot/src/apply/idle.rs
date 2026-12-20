@@ -154,17 +154,20 @@ pub struct Waits {
 impl Waits {
     /// The waits in progress, oldest first.
     pub fn list(&self) -> Vec<Wait> {
-        self.list.lock().map_or_else(
-            |_| Vec::new(),
-            |l| l.iter().map(|(_, w)| w.clone()).collect(),
-        )
+        self.locked().iter().map(|(_, w)| w.clone()).collect()
+    }
+
+    /// The list, also after a panic elsewhere held the lock: entries are
+    /// whole values, so none can be half written.
+    fn locked(&self) -> std::sync::MutexGuard<'_, Vec<(u64, Wait)>> {
+        self.list
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn add(&self, wait: Wait) -> WaitEntry<'_> {
         let id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if let Ok(mut l) = self.list.lock() {
-            l.push((id, wait));
-        }
+        self.locked().push((id, wait));
         WaitEntry { waits: self, id }
     }
 }
@@ -178,8 +181,12 @@ struct WaitEntry<'a> {
 
 impl WaitEntry<'_> {
     fn set_modes(&self, modes: &[String]) {
-        if let Ok(mut l) = self.waits.list.lock()
-            && let Some((_, w)) = l.iter_mut().find(|(id, _)| *id == self.id)
+        // One entry, there for as long as `self` lives.
+        for (_, w) in self
+            .waits
+            .locked()
+            .iter_mut()
+            .filter(|(id, _)| *id == self.id)
         {
             w.modes = modes.to_vec();
         }
@@ -188,9 +195,7 @@ impl WaitEntry<'_> {
 
 impl Drop for WaitEntry<'_> {
     fn drop(&mut self) {
-        if let Ok(mut l) = self.waits.list.lock() {
-            l.retain(|(id, _)| *id != self.id);
-        }
+        self.waits.locked().retain(|(id, _)| *id != self.id);
     }
 }
 
@@ -475,25 +480,29 @@ mod tests {
         let feed = std::sync::Arc::new(Feed::default());
         let (_tx, mut rx) = watch::channel(false);
         feed.apply("mmdvm-host", DMR_START, "t1");
-        let waiting = {
+        let checker = {
             let feed = std::sync::Arc::clone(&feed);
             tokio::spawn(async move {
-                restart_when_idle(&feed, "test", &["mmdvm-host"], policy(), &mut rx).await
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                feed.apply("mmdvm-host", YSF_START, "t3");
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                assert_eq!(feed.waits().list()[0].modes, ["DMR", "YSF"]);
             })
         };
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        feed.apply("mmdvm-host", YSF_START, "t3");
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        assert_eq!(feed.waits().list()[0].modes, ["DMR", "YSF"]);
-        // The client gave up: the wait goes away with it.
-        waiting.abort();
-        assert!(waiting.await.unwrap_err().is_cancelled());
+        // The client gives up after 3 s: the wait goes away with it.
+        let wait = restart_when_idle(&feed, "test", &["mmdvm-host"], policy(), &mut rx);
+        assert!(
+            tokio::time::timeout(Duration::from_secs(3), wait)
+                .await
+                .is_err()
+        );
+        checker.await.unwrap();
         assert_eq!(feed.waits().list(), Vec::new());
     }
 
     /// The simulator's traffic (crate `ferrospot-sim`), played into a feed in
     /// (paused) real time.
-    fn play(feed: &std::sync::Arc<Feed>, seconds: f64) -> Vec<f64> {
+    fn play(feed: &std::sync::Arc<Feed>, seconds: f64) -> (Vec<f64>, tokio::task::JoinHandle<()>) {
         use ferrospot_sim::capture::Event;
         let records = ferrospot_sim::scenario::generate(7, seconds);
         let starts = records
@@ -508,7 +517,7 @@ mod tests {
             .map(|r| r.t)
             .collect();
         let feed = std::sync::Arc::clone(feed);
-        tokio::spawn(async move {
+        let player = tokio::spawn(async move {
             let t0 = Instant::now();
             for rec in records {
                 tokio::time::sleep_until(t0 + Duration::from_secs_f64(rec.t)).await;
@@ -517,14 +526,14 @@ mod tests {
                 feed.apply(&service, &serde_json::to_vec(&payload).unwrap(), "now");
             }
         });
-        starts
+        (starts, player)
     }
 
     #[tokio::test(start_paused = true)]
     async fn simulated_calls_hold_a_restart_until_the_feed_is_idle() {
         let feed = std::sync::Arc::new(Feed::default());
         let (_tx, mut rx) = watch::channel(false);
-        let starts = play(&feed, 900.0);
+        let (starts, player) = play(&feed, 300.0);
         let first = *starts.first().expect("the simulator makes calls");
         let t0 = Instant::now();
         tokio::time::sleep_until(t0 + Duration::from_secs_f64(first + 0.01)).await;
@@ -568,13 +577,14 @@ mod tests {
             (out, Instant::now()),
             (Outcome::Idle { waited: false }, done)
         );
+        player.await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]
     async fn the_maximum_wait_applies_to_simulated_calls() {
         let feed = std::sync::Arc::new(Feed::default());
         let (_tx, mut rx) = watch::channel(false);
-        let starts = play(&feed, 900.0);
+        let (starts, player) = play(&feed, 300.0);
         let t0 = Instant::now();
         tokio::time::sleep_until(t0 + Duration::from_secs_f64(starts[0] + 0.01)).await;
         let bound = Duration::from_millis(1500);
@@ -590,5 +600,6 @@ mod tests {
         );
         assert_eq!(Instant::now() - start, bound);
         assert_eq!(feed.waits().list(), Vec::new());
+        player.await.unwrap();
     }
 }
