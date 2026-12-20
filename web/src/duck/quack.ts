@@ -208,8 +208,12 @@ function calls(random: () => number) {
   return random() < QUACK.series ? (random() < 0.5 ? 2 : 3) : 1
 }
 
-/** Play the recording `count` times in a row, each a bit lower and quieter. */
-function playRecording(c: BaseAudioContext, buffer: AudioBuffer, count: number, random: () => number) {
+/** Gap between the quacks of a series, seconds. */
+const BETWEEN = 0.06
+
+/** Play the recording `count` times in a row, each a bit lower and quieter;
+ * returns when the last one ends (its duration over its playback rate). */
+function playRecording(c: BaseAudioContext, buffer: AudioBuffer, count: number, random: () => number): number {
   const [lo, hi] = QUACK.rate
   let at = c.currentTime + 0.01
   let rate = lo + random() * (hi - lo)
@@ -220,29 +224,46 @@ function playRecording(c: BaseAudioContext, buffer: AudioBuffer, count: number, 
     src.playbackRate.value = rate
     src.connect(gain(c, level)).connect(c.destination)
     src.start(at)
-    at += buffer.duration / rate + 0.06
+    at += buffer.duration / rate + BETWEEN
     rate *= 0.95
     level *= 0.75
   }
+  return at - BETWEEN
 }
 
-/** The synthesised fallback, `count` quacks in a row. */
-function playSynth(c: BaseAudioContext, count: number, random: () => number) {
+/** The synthesised fallback, `count` quacks in a row; returns its end. */
+function playSynth(c: BaseAudioContext, count: number, random: () => number): number {
   let at = c.currentTime + 0.01
-  for (let i = 0; i < count; i++) at = voice(c, c.destination, at, random, 0.95 ** i, 0.75 ** i) + 0.06
+  for (let i = 0; i < count; i++) at = voice(c, c.destination, at, random, 0.95 ** i, 0.75 ** i) + BETWEEN
+  return at - BETWEEN
+}
+
+/** What a click plays: how long from now until the last quack ends, in
+ * seconds, and how many quacks (the speech bubble follows it). */
+export interface Played {
+  seconds: number
+  count: number
 }
 
 /** Play a quack from a click; false when the browser has no audio. The
  * sound itself starts once the recording is decoded (a few milliseconds),
- * or falls back to the synthesis. */
-export function quack(make: AudioCtor | undefined = audioCtor(), random: () => number = Math.random): boolean {
+ * or falls back to the synthesis; then `played` hears how long it lasts. */
+export function quack(
+  make: AudioCtor | undefined = audioCtor(),
+  random: () => number = Math.random,
+  played?: (p: Played) => void,
+): boolean {
   if (!make) return false
   try {
     const c = (ctx ??= new make())
     c.resume().catch(() => undefined)
     const count = calls(random)
     recording(c)
-      .then((buffer) => (buffer ? playRecording(c, buffer, count, random) : playSynth(c, count, random)))
+      .then((buffer) => {
+        const now = c.currentTime
+        const end = buffer ? playRecording(c, buffer, count, random) : playSynth(c, count, random)
+        played?.({ seconds: end - now, count })
+      })
       .catch(() => undefined)
     return true
   } catch {

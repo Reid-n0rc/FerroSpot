@@ -60,6 +60,7 @@ export interface Messages {
   'display.zone.local': Record<never, never>
   'display.zone.utc': Record<never, never>
   'duck.button': Record<never, never>
+  'duck.quack': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
   'format.ago.minutes': { n: string | number }
