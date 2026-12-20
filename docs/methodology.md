@@ -331,7 +331,7 @@ conflict between two PRs that each passed alone is caught before it lands.
 | Shell | Container helpers, the mosquitto run script, `upstream-refs.sh`, and `screenshots.sh` argument and engine handling, run in a sandbox with stubbed commands | `scripts/shell-tests.sh` |
 | Image | Starts, API answers, UI served, services run as non-root, clean stop | `scripts/smoke-test.sh` |
 | Resources | Memory, idle CPU, SD-card writes, a load phase, image and bundle size, headless image (NFR-1) | `scripts/resource-check.sh`, `scripts/size-check.sh`, `scripts/headless-check.sh`; tests in `scripts/resource-tests.sh` |
-| UX (end to end) | Load budgets on a low-end phone, smooth updates, page memory, accessibility, keyboard, key flows, headless operator journey | `web/e2e`, `scripts/ux-test.sh` |
+| UX (end to end) | Load budgets on a low-end phone, smooth updates, page memory, accessibility, keyboard, key flows, headless operator journey, the app under `/ferrospot` behind Caddy (#205) | `web/e2e`, `scripts/ux-test.sh` |
 | Simulation | MQTT replay, fake modem, audio; real-hardware captures as fixtures *(planned, decision 8)* | — |
 | Hardware | Manual runs on the target board; results recorded in the issue. Untested hardware is labelled "untested". | — |
 
