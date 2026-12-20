@@ -1,7 +1,7 @@
 // Dashboard (docs/ux.md, "Dashboard" and "Small screens: curate, then page"):
 // cards, skeletons and error boundaries, the desktop layout manager, and the
 // curated, paged phone and tablet dashboards.
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
@@ -775,6 +775,22 @@ describe('pages by height and the tall, wide viewport (decision 78)', () => {
     mockViewport(390)
     mockLayout(600, { now: 100, activity: 100, radio: 100, modes: 100, networks: 100 })
     render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+    expect(labels()).toHaveLength(4)
+  })
+
+  it('repacks when the lazy Satellites card arrives', async () => {
+    mockViewport(390)
+    mockLayout(600, { now: 300, activity: 300, radio: 300, modes: 100, networks: 100, satellites: 300 })
+    render(<App />)
+    feed()
+    act(() => setGps(WIRE))
+    // The first test to offer it: before its chunk loads the card takes no
+    // room and shares Radio's page.
+    expect(labels().at(-1)).toBe('Page 3 of 3: Radio & Modes & Networks & Satellites')
+    // Once it has loaded (and taken its room), it has a page of its own.
+    await waitFor(() => expect(labels().at(-1)).toBe('Page 4 of 4: Satellites'))
+    expect(screen.getByRole('region', { name: 'Satellites', hidden: true })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
     expect(labels()).toHaveLength(4)
   })
