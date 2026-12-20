@@ -128,7 +128,7 @@ describe('loadReflectors', () => {
       .mockResolvedValueOnce(new Response('', { status: 500 }))
       .mockImplementation(async () => new Response(JSON.stringify(REPLY), { headers: { 'Content-Type': 'application/json' } }))
     vi.stubGlobal('fetch', fetchMock)
-    await expect(loadReflectors()).rejects.toThrow(/HTTP 500/)
+    await expect(loadReflectors()).rejects.toThrow('ran into a problem')
     const a = await loadReflectors()
     const b = await loadReflectors()
     expect(a).toBe(b)
