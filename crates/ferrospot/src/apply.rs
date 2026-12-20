@@ -587,6 +587,7 @@ where
     R: FnMut(&Path) -> Result<(), ApplyError>,
 {
     let prev_config = read_existing(&paths.config)?;
+    let submitted = text;
     let text = &*keep_stored_secrets(text, prev_config.as_deref())?;
     let config = ferrospot_config::load_toml(text)?;
     // Only a config being applied: one already on disk still renders at
@@ -597,6 +598,14 @@ where
     let desired = plan(text, paths)?;
     let planned = snapshot_rendered(desired, paths)?;
     ensure_private_dir(&paths.rendered_dir)?;
+    // The values of `text`, the comments and layout of the file (#320):
+    // filling in the secrets wrote the document out again, so first put back
+    // any comments the submitted document had.
+    let text = &*ferrospot_config::layout::keep_layout(Some(submitted), text);
+    let stored = prev_config
+        .as_deref()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok());
+    let text = &*ferrospot_config::layout::keep_layout(stored, text);
 
     let mut report = Report::default();
     let mut rollback = Rollback::default();
@@ -939,6 +948,80 @@ pub(crate) mod tests {
                 .unwrap()
                 .contains(&"ysfgateway".to_owned())
         );
+    }
+
+    /// The example with a network and its password, for the round trips.
+    fn with_network() -> String {
+        EXAMPLE.replace(
+            "[ysf]\n",
+            "# My BrandMeister master\n[[dmr.networks]]\nname = \"BM\"\naddress = \"bm.example.org\"\npassword = \"bm-secret\" # from self-care\n\n[ysf]\n",
+        )
+    }
+
+    #[test]
+    fn an_api_round_trip_keeps_the_files_comments_and_its_secrets() {
+        let t = TempLayout::new("layout");
+        let stored = with_network();
+        apply(&stored, &t.paths, &Recorder::default()).unwrap();
+        // What a client sends back: GET's text (no comments, the password a
+        // placeholder) with one value changed.
+        let shown = ferrospot_config::secrets::redacted_toml(&stored).unwrap();
+        assert!(!shown.contains('#') && !shown.contains("bm-secret"));
+        let r = apply(
+            &shown.replace("N0CALL", "N0RC"),
+            &t.paths,
+            &Recorder::default(),
+        )
+        .unwrap();
+        assert!(r.config_changed);
+        let saved = std::fs::read_to_string(&t.paths.config).unwrap();
+        // Every comment and the layout stay; only the callsign changed
+        // (the default `callsign` inside a comment too, being text).
+        assert_eq!(
+            saved,
+            stored.replace("callsign = \"N0CALL\"", "callsign = \"N0RC\"")
+        );
+        assert!(saved.contains("password = \"bm-secret\" # from self-care"));
+        // Sending it back unchanged changes nothing.
+        let shown = ferrospot_config::secrets::redacted_toml(&saved).unwrap();
+        let r = apply(&shown, &t.paths, &Recorder::default()).unwrap();
+        assert_eq!(r, Report::default());
+    }
+
+    #[test]
+    fn a_submitted_documents_own_comments_survive_the_secret_fill_in() {
+        let t = TempLayout::new("own-comments");
+        let stored = with_network();
+        apply(&stored, &t.paths, &Recorder::default()).unwrap();
+        let shown = ferrospot_config::secrets::redacted_toml(&stored).unwrap();
+        let edited = shown.replace("dmr_id = 1234567", "dmr_id = 1234567 # radioid.net");
+        apply(&edited, &t.paths, &Recorder::default()).unwrap();
+        let saved = std::fs::read_to_string(&t.paths.config).unwrap();
+        assert!(saved.contains("dmr_id = 1234567 # radioid.net"), "{saved}");
+        assert!(saved.contains("bm-secret"), "{saved}");
+        assert!(saved.contains("# My BrandMeister master"), "{saved}");
+    }
+
+    #[test]
+    fn a_removed_key_and_its_comment_go_and_unknown_keys_still_fail() {
+        let t = TempLayout::new("removed");
+        apply(EXAMPLE, &t.paths, &Recorder::default()).unwrap();
+        let shown = ferrospot_config::secrets::redacted_toml(EXAMPLE).unwrap();
+        apply(
+            &shown.replace("region = \"itu2\"\n", ""),
+            &t.paths,
+            &Recorder::default(),
+        )
+        .unwrap();
+        let saved = std::fs::read_to_string(&t.paths.config).unwrap();
+        assert!(!saved.contains("region = \"itu2\""), "{saved}");
+        assert!(saved.contains("# Station identification"), "{saved}");
+        let unknown = format!("{shown}\n[extra]\nfoo = 1\n");
+        assert!(matches!(
+            apply(&unknown, &t.paths, &Recorder::default()),
+            Err(ApplyError::Invalid(_))
+        ));
+        assert_eq!(std::fs::read_to_string(&t.paths.config).unwrap(), saved);
     }
 
     #[test]
