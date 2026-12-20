@@ -139,10 +139,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # amd64 is measured in ci.yml (job size-amd64) on the image that
+        # workflow builds once (#256).
         include:
-          - arch: amd64
-            platform: linux/amd64
-            runner: ubuntu-24.04
           # Sizes only: running armv7 under QEMU would measure QEMU.
           - arch: armv7
             platform: linux/arm/v7

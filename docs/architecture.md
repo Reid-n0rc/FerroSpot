@@ -516,8 +516,11 @@ systemd starts at boot, and `compose.example.yaml`).
   build; pull requests keep a PR-scoped GHA cache that `cache-prune.yml`
   deletes once they close. Runs on `main` queue rather than cancel. Details and
   timings: [methodology](methodology.md#ci-build-speed-and-caching).
-- CI (`.github/workflows/ci.yml`): rust, cargo-deny, web, diff-coverage,
-  lint-misc, gitleaks, image smoke test; `CI OK` is the single required check.
+- CI (`.github/workflows/ci.yml`): changed paths (docs-only fast path),
+  rust, cargo-deny, web, diff-coverage, lint-misc, gitleaks, the amd64 image
+  built once and its smoke test; on pull requests also the UX suite and the
+  amd64 size check on that image. `CI OK` is the single required check and
+  runs on `merge_group` too (#256, [methodology](methodology.md#docs-only-fast-path)).
 - Resources (`resources.yml`, decision 22): on pull requests that touch the
   image or the web UI, a native arm64 runner builds the image, checks memory,
   CPU and writes against `docs/resource-budgets.toml` and runs the smoke test
