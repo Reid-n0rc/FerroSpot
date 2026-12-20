@@ -10,7 +10,9 @@ import {
   expectRoute,
   openRoute,
   waitForActivity,
+  LOG_ROWS,
   waitForCalls,
+  waitForLogs,
   waitForRouteData,
 } from './lib/browser.ts'
 import { startProxy } from './lib/proxy.ts'
@@ -147,6 +149,43 @@ test.describe('Activity page', () => {
     await expect(page.getByLabel('Callsign or DMR ID')).toHaveValue(from)
     // The caller's short key-ups (#178) may be hidden; the opened call stays.
     await expect(page.getByTestId('activity-count')).toHaveText(/^Showing [1-9]\d* of \d+ calls?(, \d+ short key-ups? hidden)?$/)
+  })
+})
+
+test.describe('Logs page (#28)', () => {
+  test('shows the services\' lines live, filters, pauses and downloads them without credentials', async ({ page }) => {
+    await page.goto(`${TARGETS.sim}/system/logs`)
+    await waitForLogs(page, 1)
+    await expect(page.getByTestId('logs-state')).toHaveText('Live')
+    // FerroSpot logs its broker connection at start; the filter keeps it.
+    await page.getByLabel('Service').selectOption('ferrospot')
+    await expect(page).toHaveURL(/[?&]service=ferrospot(&|$)/)
+    await waitForLogs(page, 1)
+    await expect(page.locator(LOG_ROWS).first()).toContainText('FerroSpot')
+    await page.getByLabel('Search').fill('zz-no-such-line')
+    await expect(page.getByText('No lines match the filters.')).toBeVisible()
+    await page.getByRole('button', { name: 'Clear filters' }).first().click()
+    await expect(page).toHaveURL(`${TARGETS.sim}/system/logs`)
+    await waitForLogs(page, 1)
+
+    await page.getByRole('button', { name: 'Pause' }).click()
+    await expect(page.getByTestId('logs-count')).toContainText('paused')
+    await page.getByRole('button', { name: /^Resume/ }).click()
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+
+    // The log box is a keyboard stop of its own.
+    const box = page.getByRole('region', { name: 'Log lines, oldest first' })
+    await box.focus()
+    await expect(box).toBeFocused()
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download' }).click()])
+    expect(download.suggestedFilename()).toMatch(/^ferrospot-logs-[A-Za-z0-9-]*\d{8}-\d{4}\.txt$/)
+    const chunks: Buffer[] = []
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer)
+    const text = Buffer.concat(chunks).toString('utf8')
+    expect(text.split('\n').length, 'one line per log line').toBeGreaterThan(1)
+    // The hotspot masks credentials before it keeps a line (decision 61).
+    expect(text).not.toMatch(/\b(pass(word)?|secret|token)\s*[=:]\s*(?!<redacted>)[^\s;,]/i)
   })
 })
 

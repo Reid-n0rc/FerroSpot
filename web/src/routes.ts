@@ -91,6 +91,14 @@ export const ROUTES: readonly Route[] = [
     signIn: true,
   },
   {
+    id: 'system-logs',
+    path: '/system/logs',
+    title: 'Logs',
+    section: 'system',
+    summary: 'Every service’s log, live: filter, search, pause, copy and download.',
+    signIn: true,
+  },
+  {
     id: 'settings',
     path: '/settings',
     title: 'Settings',

@@ -16,8 +16,10 @@ import {
   UNITS,
   useDisplayPrefs,
   WINDOWS,
+  ZONES,
   type DisplayPrefs,
 } from './prefs/display.ts'
+import { t } from './i18n/index.ts'
 import Sheet from './Sheet.tsx'
 import { displaySheet, openDisplaySettings } from './displaySheet.ts'
 import { usePref } from './prefs/store.ts'
@@ -212,6 +214,14 @@ export default function DisplaySettings() {
       <p className="detail display-intro">Kept in this browser only; other devices keep their own.</p>
       <Choice legend="Theme" value={theme} options={THEMES} onChange={setTheme} testId="set-theme" />
       <Choice legend="Clock" value={prefs.clock} options={CLOCKS} onChange={set('clock')} testId="set-clock" />
+      <Choice
+        legend={t('display.zone.legend')}
+        value={prefs.zone}
+        options={ZONES.map((z) => [z, t(z === 'utc' ? 'display.zone.utc' : 'display.zone.local')] as const)}
+        onChange={set('zone')}
+        testId="set-zone"
+        hint={t('display.zone.hint')}
+      />
       <Pick
         label="Short key-ups (kerchunks)"
         value={prefs.kerchunkS}

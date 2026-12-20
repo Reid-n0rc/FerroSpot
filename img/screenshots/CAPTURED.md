@@ -1,5 +1,15 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #28 (System → Logs, decision 62) on 2026-12-20 from `npm run
+build:demo` (simulated, made-up log lines that follow the demo scenario)
+with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`), 2× pixels, clock pinned to 12:00:20Z,
+times in UTC: `logs-desktop` (1280×800, light), `logs-dark-desktop`,
+`logs-filtered-desktop` (warnings and errors, paused), `logs-mobile`
+(360×740, dark, scrolled to the log) and `display-settings-zone-mobile`
+(the new *Time zone* choice). `scripts/screenshots.sh` now also takes
+`logs-desktop` and `logs-mobile` from an image.
+
 Refreshed for #186 (status bar pills: host, frequency, DMR/YSF mode pills on
 the shared `tiles/Pill.tsx`; the *Status bar* section in display settings) on
 2026-12-19 from `npm run build:demo` (simulated, made-up data: host
