@@ -18,6 +18,9 @@ pub struct Config {
     pub dmr: Dmr,
     #[serde(default)]
     pub ysf: Ysf,
+    /// M17 through m17-gateway (`[m17]`, decision 51), off by default.
+    #[serde(default)]
+    pub m17: M17,
     #[serde(default)]
     pub mqtt: Mqtt,
     #[serde(default)]
@@ -480,8 +483,8 @@ const fn default_cw_id_interval() -> u32 {
     DEFAULT_CW_ID_INTERVAL_MIN
 }
 
-/// How MMDVM-Host reaches the modem.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// The radio: an MMDVM modem MMDVM-Host reaches, or the SX1255 shield.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Modem {
     /// UART modem: GPIO hat (`/dev/ttyAMA0`) or USB (`/dev/serial/by-id/...`).
@@ -494,10 +497,140 @@ pub enum Modem {
     },
     /// No modem; for testing the stack without hardware.
     Null,
+    /// The M17 Project SX1255 shield (#268, decision 51): I/Q over I2S,
+    /// control over SPI, 400 to 510 MHz. m17-gateway drives it, so this
+    /// radio runs **M17 only** (`[m17]`); MMDVM-Host doesn't run. Every key
+    /// is optional, with m17-gateway's defaults for the shield.
+    Sx1255(Sx1255),
 }
 
 const fn default_uart_speed() -> u32 {
     115_200
+}
+
+/// Settings of the SX1255 shield (m17-gateway `[Modem] Type=sx1255`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Sx1255 {
+    /// The chip's SPI device, `/dev/spidev0.0` by default.
+    #[serde(default = "default_sx1255_spi")]
+    pub spi_device: String,
+    /// The GPIO chip the reset line is on, `gpiochip0` by default.
+    #[serde(default = "default_sx1255_gpio_chip")]
+    pub gpio_chip: String,
+    /// The reset line's number on `gpio_chip` (on a Raspberry Pi the BCM
+    /// number, not the header pin), 0 to 63; 25 on the shield.
+    #[serde(default = "default_sx1255_reset_gpio")]
+    pub reset_gpio: u8,
+    /// Where received I/Q comes from: `hw:CARD,DEVICE` such as
+    /// `hw:SX1255,0`, or empty for m17-gateway's choice (the first I2S
+    /// capture device).
+    #[serde(default)]
+    pub alsa_capture_device: Option<String>,
+    /// Where transmitted I/Q goes, as `alsa_capture_device`; empty uses the
+    /// capture device's card, so HDMI audio is never picked.
+    #[serde(default)]
+    pub alsa_playback_device: Option<String>,
+    /// Receive LNA gain in dB: 0, 12, 24 (the default), 36, 42 or 48. There
+    /// is no AGC; a nearby 1 W handheld overloads the receiver at 36 and up.
+    #[serde(default = "default_sx1255_lna_gain")]
+    pub lna_gain_db: u8,
+    /// Receive PGA gain in dB, 0 (the default) to 30 in 2 dB steps.
+    #[serde(default)]
+    pub pga_gain_db: u8,
+    /// Transmit DAC gain in dB: 0, -3 (the default), -6 or -9. With
+    /// `mixer_gain_db` it sets the transmit level, relative to the chip's
+    /// full scale (not dBm at the antenna; the shield gives at most +5 dBm).
+    #[serde(default = "default_sx1255_dac_gain")]
+    pub dac_gain_db: i8,
+    /// Transmit mixer gain in dB, -37.5 to -7.5 in 2 dB steps (-37.5,
+    /// -35.5, ... -7.5); -11.5 by default.
+    #[serde(default = "default_sx1255_mixer_gain")]
+    pub mixer_gain_db: f64,
+    /// Reference oscillator correction in Hz, added to both frequencies,
+    /// -32768 to 32767 (0 by default). If the radio transmits high, use a
+    /// negative value.
+    #[serde(default)]
+    pub frequency_correction_hz: i32,
+}
+
+impl Default for Sx1255 {
+    fn default() -> Self {
+        Self {
+            spi_device: default_sx1255_spi(),
+            gpio_chip: default_sx1255_gpio_chip(),
+            reset_gpio: default_sx1255_reset_gpio(),
+            alsa_capture_device: None,
+            alsa_playback_device: None,
+            lna_gain_db: default_sx1255_lna_gain(),
+            pga_gain_db: 0,
+            dac_gain_db: default_sx1255_dac_gain(),
+            mixer_gain_db: default_sx1255_mixer_gain(),
+            frequency_correction_hz: 0,
+        }
+    }
+}
+
+fn default_sx1255_spi() -> String {
+    "/dev/spidev0.0".into()
+}
+
+fn default_sx1255_gpio_chip() -> String {
+    "gpiochip0".into()
+}
+
+const fn default_sx1255_reset_gpio() -> u8 {
+    25
+}
+
+const fn default_sx1255_lna_gain() -> u8 {
+    24
+}
+
+const fn default_sx1255_dac_gain() -> i8 {
+    -3
+}
+
+const fn default_sx1255_mixer_gain() -> f64 {
+    -11.5
+}
+
+/// M17 settings (`[m17]`), run by m17-gateway (decision 51). Off by default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct M17 {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Callsign m17-gateway links and transmits with, by default
+    /// `station.callsign`. A suffix after a space, `-`, `/` or `.` is
+    /// allowed (`N0CALL H`, `N0CALL-1`), at most 9 characters in all.
+    #[serde(default)]
+    pub callsign: Option<String>,
+    /// The reflector to link to, by its name in `M17Hosts.txt` such as
+    /// `M17-M17`. Left out, the hotspot runs RF only: nothing goes to or
+    /// comes from the network.
+    #[serde(default)]
+    pub reflector: Option<String>,
+    /// The reflector's module, one letter `A` to `Z`. Needed with
+    /// `reflector`: reflectors don't accept a link without one.
+    #[serde(default)]
+    pub module: Option<String>,
+    /// Speak on the air when the link is made, lost or refused (on by
+    /// default, as upstream). `/INFO` answers either way.
+    #[serde(default = "default_true")]
+    pub announce_links: bool,
+}
+
+impl Default for M17 {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            callsign: None,
+            reflector: None,
+            module: None,
+            announce_links: true,
+        }
+    }
 }
 
 /// Radio frequencies in hertz, and the band plan they are checked against.

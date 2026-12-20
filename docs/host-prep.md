@@ -303,6 +303,24 @@ the I2S slave) and is set up over SPI. It does M17 only, in 400–510 MHz
    - the SX1255 version register `0x07` reads `0x11` (read-only SPI access).
 4. The container needs `/dev/spidev0.0`, `/dev/gpiochip0` and `/dev/snd`, and
    the runtime user needs groups `spi`, `gpio` and `audio`.
+5. In `ferrospot.toml`, the radio is `[modem] kind = "sx1255"` with M17 on
+   (start from [`examples/sx1255.toml`](../examples/sx1255.toml)):
+   ```toml
+   [modem]
+   kind = "sx1255"          # every other key optional, upstream defaults
+   dac_gain_db = -9         # lowest transmit level for a first test
+   mixer_gain_db = -37.5
+
+   [rf]
+   rx_frequency_hz = 433475000   # 400-510 MHz, inside your band
+   tx_frequency_hz = 433475000
+
+   [m17]
+   enabled = true
+   reflector = "M17-M17"    # from M17Hosts.txt; leave out for RF only
+   module = "C"
+   ```
+   DMR and YSF must be off on this radio.
 
 Measured receiving with m17-gateway (10 min): Pi 4 and CM4 8.3 % of one core,
 Pi Zero 2 W 20.7 %, about 10–11 MiB RSS on each.

@@ -27,6 +27,7 @@ import { statusBarModel, type NowSlot } from './statusBar.ts'
 import { useOverflowFold } from './statusBarFold.ts'
 import { barClass, foldedCount, foldOrder, useFullBar, useHiddenPills, type PillId } from './statusBarPrefs.ts'
 import Pill from './tiles/Pill.tsx'
+import LazyLinkControl from './links/LazyLinkControl.tsx'
 import StatusChip from './tiles/StatusChip.tsx'
 import ToneIcon from './ToneIcon.tsx'
 
@@ -286,6 +287,7 @@ export default function StatusBar({
         <Sheet title={'title' in pill ? pill.title : pill.label} onClose={close} testId={`${pill.id}-sheet`}>
           <Rows rows={pill.rows} />
           {pill.note && <p className="detail">{pill.note}</p>}
+          {(pill.id === 'ysf' || pill.id === 'dmr') && <LazyLinkControl mode={pill.id} />}
           <div className="sheet-actions">{customiseButton}</div>
         </Sheet>
       )

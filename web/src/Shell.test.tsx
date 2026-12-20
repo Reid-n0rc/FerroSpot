@@ -50,7 +50,7 @@ describe('routing', () => {
   // pages (settings/Settings.test.tsx) and System → Logs (Logs.test.tsx).
   const PLAIN = ROUTES.filter(
     (r) =>
-      !['dashboard', 'about', 'attributions', 'settings', 'system-logs'].includes(r.id) &&
+      !['dashboard', 'about', 'attributions', 'settings', 'system-logs', 'networks'].includes(r.id) &&
       !(r.id.startsWith('settings-') && BUILT_SETTINGS.has(r.id.slice('settings-'.length))),
   )
   it.each(PLAIN)('renders $path with its heading and title', (route) => {

@@ -1,0 +1,292 @@
+// Link control (#241): what each provider shows, the requests it sends, the
+// question while a call is on air, and the result from the live stream.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetAuth } from '../auth/session.ts'
+import type { Call, Snapshot } from '../feed.ts'
+import { resetReflectors } from '../settings/ysf/reflectors.ts'
+import LinkControl, { SETTLE_MS } from './LinkControl.tsx'
+import { resetLinks } from './store.ts'
+
+const conn = vi.hoisted(() => ({ snapshot: undefined as Partial<Snapshot> | undefined }))
+vi.mock('../connection.ts', () => ({
+  feedSlice: (...keys: string[]) => keys,
+  useFeedSlice: () => ({ stream: 'open', snapshot: conn.snapshot }),
+}))
+
+const YSF = {
+  mode: 'ysf',
+  call_mode: 'YSF',
+  capabilities: { how: 'live', actions: ['link', 'unlink'], targets: { kind: 'ysf-reflectors' }, parrot: { how: 'link', search: 'parrot' } },
+  state: { linked: null, gateway: null },
+}
+const DMR = {
+  mode: 'dmr',
+  call_mode: 'DMR',
+  capabilities: {
+    how: 'live',
+    actions: ['link', 'unlink'],
+    targets: {
+      kind: 'talkgroups',
+      slots: [
+        { slot: 1, how: 'radio' },
+        { slot: 2, how: 'live', ranges: [[1, 3999], [5000, 5000]], networks: ['BM'] },
+      ],
+    },
+    parrot: { how: 'radio', private_call: 9990, slots: [1, 2], network: 'BM' },
+  },
+  state: { networks: {}, selected: {} },
+}
+const REFLECTORS = {
+  ysf: {
+    state: 'ok',
+    entries: [
+      ['32453', 'US-KCWide', 'Kansas City Wide'],
+      ['00002', 'XX-Parrot', 'Parrot / test'],
+      ['27015', 'DE-Germany', ''],
+    ],
+  },
+  fcs: { state: 'ok', entries: [['FCS00290', 'Room 90']] },
+}
+
+type Reply = { status?: number; body?: unknown }
+let providers: unknown[] = [YSF, DMR]
+let posts: { path: string; body: Record<string, unknown> }[] = []
+let replies: Reply[] = []
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+beforeEach(() => {
+  resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
+  conn.snapshot = { ysf_link: 'DEMO-REFLECTOR', last_heard: [] }
+  providers = [YSF, DMR]
+  posts = []
+  replies = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/v1/links') return json({ providers })
+      if (path === '/api/v1/hostfiles/ysf-reflectors') return json(REFLECTORS)
+      if (init?.method === 'POST') {
+        posts.push({ path, body: JSON.parse(String(init.body)) as Record<string, unknown> })
+        const r = replies.shift() ?? { status: 202, body: { sent: ['x'] } }
+        return json(r.body ?? {}, r.status ?? 202)
+      }
+      return json({ error: 'nope' }, 404)
+    }),
+  )
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  resetLinks()
+  resetReflectors()
+  resetAuth()
+})
+
+const ui = (mode: 'ysf' | 'dmr') => render(<LinkControl mode={mode} />)
+
+describe('YSF', () => {
+  it('finds a reflector, links to it and reports the link the stream shows', async () => {
+    const { rerender } = ui('ysf')
+    expect(await screen.findByText('Linked to DEMO-REFLECTOR')).toBeInTheDocument()
+    expect(screen.getByText('Type to list matching reflectors and rooms.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Find a reflector or FCS room'), { target: { value: 'kc' } })
+    const results = await screen.findByRole('list', { name: 'Matching reflectors and rooms' })
+    expect(screen.getByText('1 match')).toBeInTheDocument()
+    const button = within(results).getByRole('button', { name: /Link to US-KCWide/ })
+    expect(button).toHaveAccessibleName('Link to US-KCWide 32453 · Kansas City Wide')
+    fireEvent.click(button)
+    await waitFor(() => expect(posts).toEqual([{ path: '/api/v1/links/ysf', body: { action: 'link', target: 'US-KCWide' } }]))
+    expect(screen.getByTestId('link-progress')).toHaveTextContent('Linking to US-KCWide…')
+    expect(within(results).getByRole('button', { name: /Link to US-KCWide/ })).toBeDisabled()
+    conn.snapshot = { ysf_link: 'us-kcwide ', last_heard: [] }
+    rerender(<LinkControl mode="ysf" />)
+    expect(screen.getByTestId('link-progress')).toHaveTextContent('Linked to US-KCWide.')
+  })
+
+  it('lists FCS rooms, says when nothing matches, and finds the parrots', async () => {
+    ui('ysf')
+    const field = await screen.findByLabelText('Find a reflector or FCS room')
+    fireEvent.change(field, { target: { value: 'zzz' } })
+    expect(await screen.findByText(/No reflector or room matches/)).toBeInTheDocument()
+    fireEvent.change(field, { target: { value: 'fcs002' } })
+    expect(await screen.findByRole('button', { name: /Link to FCS00290/ })).toHaveAccessibleName('Link to FCS00290 FCS002 · Room 90')
+    fireEvent.change(field, { target: { value: 'e' } })
+    expect(await screen.findByText('3 of 3 matches shown')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Find a parrot' }))
+    expect(field).toHaveValue('parrot')
+    expect(await screen.findByRole('button', { name: /Link to XX-Parrot/ })).toBeInTheDocument()
+  })
+
+  it('unlinks, and gives up waiting when the gateway reports nothing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    ui('ysf')
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlink' }))
+    await waitFor(() => expect(posts.map((p) => p.body)).toEqual([{ action: 'unlink' }]))
+    expect(screen.getByTestId('link-progress')).toHaveTextContent('Unlinking…')
+    act(() => {
+      vi.advanceTimersByTime(SETTLE_MS + 10)
+    })
+    expect(screen.getByTestId('link-progress')).toHaveTextContent(/hasn't reported a new link yet/)
+    expect(within(screen.getByTestId('link-progress')).getByRole('link', { name: 'System → Logs' })).toHaveAttribute('href', '/system/logs')
+  })
+
+  it('asks before cutting off a call on air, and goes ahead when told to', async () => {
+    replies = [{ status: 409, body: { error: 'busy', confirm_required: true, busy: ['YSF'] } }]
+    ui('ysf')
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlink' }))
+    const ask = await screen.findByRole('group', { name: /A call is on air/ })
+    expect(within(ask).getByText(/cuts it off for everyone listening/)).toHaveFocus()
+    fireEvent.click(within(ask).getByRole('button', { name: 'Change it anyway' }))
+    await waitFor(() => expect(posts.map((p) => p.body)).toEqual([{ action: 'unlink' }, { action: 'unlink', confirm: true }]))
+    expect(screen.queryByRole('group', { name: /A call is on air/ })).toBeNull()
+  })
+
+  it('can be told to wait instead', async () => {
+    replies = [{ status: 409, body: { confirm_required: true } }]
+    ui('ysf')
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlink' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Wait' }))
+    expect(screen.queryByRole('group')).toBeNull()
+    expect(posts).toHaveLength(1)
+  })
+
+  it("shows the hotspot's own words when it refuses", async () => {
+    replies = [{ status: 422, body: { error: "US-KCWide isn't in the YSF reflector list. Choose a reflector from the list." } }]
+    ui('ysf')
+    fireEvent.change(await screen.findByLabelText('Find a reflector or FCS room'), { target: { value: 'kc' } })
+    fireEvent.click(await screen.findByRole('button', { name: /Link to US-KCWide/ }))
+    expect(await screen.findByText(/isn't in the YSF reflector list/)).toBeInTheDocument()
+  })
+
+  it('says why it is unavailable, and shows no controls', async () => {
+    providers = [{ ...YSF, capabilities: { how: 'unavailable', reason: 'Live link changes need the built-in one.' } }]
+    conn.snapshot = { last_heard: [] }
+    ui('ysf')
+    expect(await screen.findByText('Live link changes need the built-in one.')).toBeInTheDocument()
+    expect(screen.getByText('Not linked to a reflector')).toBeInTheDocument()
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Unlink' })).toBeNull()
+  })
+
+  it('says when the reflector list is not there', async () => {
+    vi.mocked(fetch).mockImplementation(async (path) =>
+      path === '/api/v1/links' ? json({ providers }) : json({ error: 'nope' }, 500),
+    )
+    ui('ysf')
+    expect(await screen.findByText(/hotspot ran into a problem|went wrong|System → Logs/)).toBeInTheDocument()
+  })
+})
+
+describe('DMR', () => {
+  it('switches and clears the talkgroup on a live slot', async () => {
+    ui('dmr')
+    const slot2 = await screen.findByRole('group', { name: 'Slot 2' })
+    expect(within(slot2).getByText('No talkgroup switched from here')).toBeInTheDocument()
+    expect(within(slot2).getByText('Talkgroups this slot can switch to: 1 to 3999, 5000.')).toBeInTheDocument()
+    const field = within(slot2).getByLabelText('Talkgroup')
+    const go = within(slot2).getByRole('button', { name: 'Switch' })
+    expect(go).toBeDisabled()
+    fireEvent.change(field, { target: { value: 'nine' } })
+    expect(go).toBeDisabled()
+    fireEvent.submit(field.closest('form')!)
+    expect(posts).toEqual([])
+    fireEvent.change(field, { target: { value: ' 91 ' } })
+    fireEvent.click(go)
+    await waitFor(() => expect(posts).toEqual([{ path: '/api/v1/links/dmr', body: { action: 'link', slot: 2, target: '91' } }]))
+    expect(await screen.findByText(/Slot 2 now carries talkgroup 91/)).toBeInTheDocument()
+
+  })
+
+  it('clears a talkgroup the hotspot says it switched', async () => {
+    providers = [YSF, { ...DMR, state: { networks: {}, selected: { 2: 91 } } }]
+    ui('dmr')
+    expect(await screen.findByText('Switched to talkgroup 91 from here')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    await waitFor(() => expect(posts.at(-1)?.body).toEqual({ action: 'unlink', slot: 2 }))
+    expect(await screen.findByText('Slot 2 no longer carries a switched talkgroup.')).toBeInTheDocument()
+  })
+
+  it('tells how slot 1 is picked from the radio, and how to run the parrot test', async () => {
+    ui('dmr')
+    const slot1 = await screen.findByRole('group', { name: 'Slot 1' })
+    expect(within(slot1).getByText(/picked from your radio/)).toBeInTheDocument()
+    expect(within(slot1).queryByLabelText('Talkgroup')).toBeNull()
+    const parrot = screen.getByRole('region', { name: 'Parrot test' })
+    expect(parrot).toHaveTextContent('Make a private call to 9990 on slot 1 or 2 from your radio')
+    expect(within(parrot).queryByTestId('parrot-result')).toBeNull()
+  })
+
+  it("shows the parrot call's signal and its echo", async () => {
+    const call = (over: Partial<Call>): Call => ({
+      mode: 'DMR',
+      source: 'rf',
+      slot: 2,
+      from: 'N0CALL',
+      to: '9990',
+      started: '2026-12-20T20:00:00Z',
+      state: 'end',
+      ...over,
+    })
+    conn.snapshot = { last_heard: [call({ ber_pct: 0.42, rssi_dbm: -71 })] }
+    const { rerender } = ui('dmr')
+    const result = await screen.findByTestId('parrot-result')
+    expect(result).toHaveTextContent('Your last parrot call reached the hotspot with 0.4 % errors at -71 dBm. Waiting for the echo.')
+    conn.snapshot = {
+      last_heard: [
+        call({ source: 'network', from: '9990', to: 'N0CALL', started: '2026-12-20T20:00:09Z', loss_pct: 1, ber_pct: 0 }),
+        call({}),
+      ],
+    }
+    rerender(<LinkControl mode="dmr" />)
+    expect(screen.getByTestId('parrot-result')).toHaveTextContent(
+      'reached the hotspot with unknown % errors at unknown dBm. The echo came back with 1 % lost and 0.0 % errors.',
+    )
+  })
+
+  it('without a dynamic rule shows each slot as picked from the radio, not a reason', async () => {
+    providers = [
+      {
+        ...DMR,
+        capabilities: { how: 'unavailable', reason: 'Picked from the radio.', targets: { slots: [{ slot: 2, how: 'radio' }] } },
+      },
+    ]
+    ui('dmr')
+    expect(await screen.findByRole('group', { name: 'Slot 2' })).toHaveTextContent(/picked from your radio/)
+    expect(screen.queryByText('Picked from the radio.')).toBeNull()
+    expect(screen.queryByTestId('link-progress')).toBeNull()
+  })
+
+  it('with an outside broker says so and hides the slots', async () => {
+    providers = [{ ...DMR, capabilities: { how: 'unavailable', reason: 'Use the built-in one.', targets: DMR.capabilities.targets } }]
+    ui('dmr')
+    expect(await screen.findByText('Use the built-in one.')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Slot 2' })).toBeNull()
+  })
+})
+
+describe('who sees it', () => {
+  it('is nothing for a viewer', () => {
+    resetAuth({ status: 'viewer' })
+    const { container } = ui('ysf')
+    expect(container).toBeEmptyDOMElement()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('says it is loading, then why the list failed', async () => {
+    vi.mocked(fetch).mockImplementation(async () => json({}, 500))
+    ui('dmr')
+    expect(screen.getByText('Checking what this hotspot can change…')).toBeInTheDocument()
+    expect(await screen.findByText(/System → Logs|problem/)).toBeInTheDocument()
+  })
+
+  it('a hotspot without the mode shows the loading line only', async () => {
+    providers = [YSF]
+    ui('dmr')
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    expect(screen.getByText('Checking what this hotspot can change…')).toBeInTheDocument()
+  })
+})
