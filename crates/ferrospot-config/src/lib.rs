@@ -192,6 +192,36 @@ pub fn json_schema() -> serde_json::Value {
 mod tests {
     use super::*;
 
+    /// The schema the web editor generates its forms from (#40), as the
+    /// server sends it, shared with the web tests and the demo build.
+    /// Regenerate with `UPDATE_GOLDEN=1 cargo test`, then review the diff.
+    #[test]
+    fn json_schema_matches_the_web_fixture() {
+        let mut text = serde_json::to_string_pretty(&json_schema()).unwrap();
+        text.push('\n');
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../web/src/fixtures/config-schema.json");
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(&path, &text).unwrap(); // coverage: ignore runs only with UPDATE_GOLDEN=1
+        }
+        let want = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
+    }
+
+    /// `GET /api/v1/config` of the full fixture, which the web editor's TOML
+    /// reader and writer are tested against (#40). Regenerate as above.
+    #[test]
+    fn redacted_toml_matches_the_web_fixture() {
+        let text = secrets::redacted_toml(include_str!("../tests/fixtures/full.toml")).unwrap();
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../web/src/fixtures/config-redacted.toml");
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(&path, &text).unwrap(); // coverage: ignore runs only with UPDATE_GOLDEN=1
+        }
+        let want = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
+    }
+
     #[test]
     fn rejects_unknown_fields() {
         let text =
