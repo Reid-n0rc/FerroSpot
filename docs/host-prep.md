@@ -306,7 +306,7 @@ Pi Zero 2 W 20.7 %, about 10–11 MiB RSS on each.
 ## GPS from gpsd (optional, any board)
 
 FerroSpot can read the station position and the time from a
-[gpsd](https://gpsd.io/) server (#284, decision 66): on the hotspot itself
+[gpsd](https://gpsd.io/) server (#284, decision 67): on the hotspot itself
 with a USB GPS receiver, or on another machine on your network that has one.
 FerroSpot is only a gpsd **client** over TCP (port 2947). The receiver stays
 with gpsd, so the container needs no device, no group and no extra rights,

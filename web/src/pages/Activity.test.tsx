@@ -218,6 +218,24 @@ describe('Activity page: keyboard', () => {
     const other = fireEvent.keyDown(document.activeElement!, { key: 'a' })
     expect(other).toBe(true)
   })
+
+  it('moves from the focused call when new calls arrive above it', () => {
+    const many = Array.from({ length: 5 }, (_, i) => makeCall(100 + i * 30, { from: `K${i}ABC` }))
+    renderWith(many)
+    act(() => rows()[1]!.focus())
+    expect(document.activeElement).toHaveTextContent('K1ABC')
+    // Two calls start while it has focus: it is now the fourth row.
+    sendCalls([makeCall(5, { from: 'NEW1' }), makeCall(10, { from: 'NEW2' }), ...many])
+    expect(document.activeElement).toHaveTextContent('K1ABC')
+    expect(document.activeElement!.closest('li')).toHaveAttribute('aria-posinset', '4')
+    // Still the one Tab stop, and the arrows move on from it.
+    expect(rows().filter((r) => r.tabIndex === 0)).toEqual([document.activeElement])
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toHaveTextContent('K2ABC')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    expect(document.activeElement).toHaveTextContent('K0ABC')
+  })
 })
 
 describe('Activity page: windowing in the app shell', () => {
