@@ -382,6 +382,9 @@ main[data-kiosk] {
   white-space: nowrap;
 }
 
+/* Now shows what its own width allows (container queries below): the
+ * direction, caller and timer always, the mode and target when they fit,
+ * so the pills beside it never squeeze the caller away (#186, #269). */
 .sb-now {
   flex: 1;
   min-width: 0;
@@ -390,6 +393,7 @@ main[data-kiosk] {
   gap: var(--space-2);
   overflow: hidden;
   white-space: nowrap;
+  container: sb-now / inline-size;
 }
 
 .sb-now-idle {
@@ -408,6 +412,8 @@ main[data-kiosk] {
 
 .sb-target {
   display: none;
+  /* Gives way before the caller does. */
+  flex: 0 1000 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -719,19 +725,47 @@ main[data-kiosk] {
   color: var(--hue, var(--mode-other));
 }
 
-/* Phones: with the Live and host pills in the bar, Now keeps the direction
- * and the caller; the mode is in the Now card and the status sheet (#186). */
+/* A narrow Now keeps the direction, the caller and the timer; the mode is
+ * in the Now card, the mode pills and the status sheet (#186). */
 .sb-now .mode-tag {
   display: none;
 }
 
-@media (min-width: 600px) {
+@container sb-now (min-width: 15rem) {
+  .sb-now .mode-tag {
+    display: inline-flex;
+  }
+}
+
+@container sb-now (min-width: 18rem) {
   .sb-target {
     display: inline;
   }
+}
 
-  .sb-now .mode-tag {
-    display: inline-flex;
+/* While a call is on air on a phone or the tablet bar, a healthy status
+ * pill is its tick (and +N) and the caller gets the room; its name still
+ * says "Status: Healthy", and a problem keeps its words. */
+.status-bar[data-on-air] .pill[data-tone='ok'] > .sb-health-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Phones: a little less padding and gap, so a 360 px bar has room for a
+ * whole callsign beside the Live, status and search controls. */
+.status-bar {
+  gap: var(--space-1);
+  padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+}
+
+@media (min-width: 600px) {
+  .status-bar {
+    gap: var(--space-2);
+    padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
   }
 }
 
@@ -773,12 +807,39 @@ main[data-kiosk] {
   .sb-now {
     min-width: 6rem;
   }
+
+  /* On air, Now holds the direction, a whole callsign and the timer; the
+   * host pill gives way first (ellipsis), and below 1440 px the frequency
+   * takes its short form. */
+  .sb-now[data-active] {
+    min-width: 11rem;
+  }
+
+  .status-bar[data-on-air] .sb-freq-long {
+    display: none;
+  }
+
+  .status-bar[data-on-air] .sb-freq-short {
+    display: inline-flex;
+  }
+}
+
+.sb-freq-short {
+  display: none;
 }
 
 @media (min-width: 1440px) {
   .search-label,
   .search-button kbd {
     display: inline;
+  }
+
+  .status-bar[data-on-air] .sb-freq-long {
+    display: inline-flex;
+  }
+
+  .status-bar[data-on-air] .sb-freq-short {
+    display: none;
   }
 }
 

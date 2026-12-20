@@ -455,6 +455,32 @@ describe('radio pills (#186)', () => {
     expect(screen.getByTestId('sb-more')).toHaveTextContent('+5')
   })
 
+  it('folds the host pill on the tablet bar too while a call is on air (#269)', () => {
+    setWidth(800)
+    show(open(snap({ host: 'ferro-pi5', radio, station, last_heard: [active('rf')] })))
+    expect(screen.queryByTestId('sb-host')).toBeNull()
+    expect(screen.getByRole('banner')).toHaveAttribute('data-on-air')
+    // A healthy pill can show just its tick: the words are still its name.
+    expect(screen.getByTestId('health-pill')).toHaveAccessibleName(/^Status: Healthy, 4 more$/)
+    // Host, modem, DMR and YSF.
+    expect(screen.getByTestId('sb-more')).toHaveTextContent('+4')
+  })
+
+  it('renders both frequency forms on the full bar while on air, for the CSS to pick by width', () => {
+    setWidth(1440)
+    const { container } = show(open(snap({ host: 'ferro-pi5', radio, station, last_heard: [active('rf')] })))
+    expect(screen.getByTestId('sb-host')).toBeInTheDocument()
+    expect(container.querySelector('.sb-freq-long')).toHaveTextContent('TX 433.650 · RX 438.650 MHz')
+    expect(container.querySelector('.sb-freq-short')).toHaveTextContent('433.650 ↔ 438.650')
+  })
+
+  it('is not on air when idle, with one frequency form', () => {
+    setWidth(1440)
+    const { container } = show(full())
+    expect(screen.getByRole('banner')).not.toHaveAttribute('data-on-air')
+    expect(container.querySelector('.sb-freq-short')).toBeNull()
+  })
+
   it('folds less on a tablet', () => {
     setWidth(800)
     show(full())

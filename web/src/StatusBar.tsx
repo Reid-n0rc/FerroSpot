@@ -83,8 +83,19 @@ function StatusPill({ label, status, testId }: { label: string; status: Status; 
 
 /** The host or frequency pill (#186): neutral, a button that opens its
  * sheet. Its name is the visible text after a word that isn't shown
- * ("Hotspot ferro-pi5"), so it always contains what is on screen. */
-function RadioPillButton({ pill, short, onOpen }: { pill: RadioPill; short: boolean; onOpen: () => void }) {
+ * ("Hotspot ferro-pi5"), so it always contains what is on screen. On the
+ * full bar both forms are rendered and the CSS shows one (`display: none`
+ * keeps the other out of the name): the short one while a call is on air
+ * below 1440 px. */
+function RadioPillButton({
+  pill,
+  short,
+  onOpen,
+}: {
+  pill: RadioPill
+  short: boolean | 'on-air'
+  onOpen: () => void
+}) {
   return (
     <button
       type="button"
@@ -95,7 +106,18 @@ function RadioPillButton({ pill, short, onOpen }: { pill: RadioPill; short: bool
       data-testid={`sb-${pill.id}`}
     >
       <span className="visually-hidden">{pill.label}</span>{' '}
-      <Pill size="md" text={short ? pill.short : pill.text} />
+      {short === 'on-air' ? (
+        <>
+          <span className="sb-freq-long">
+            <Pill size="md" text={pill.text} />
+          </span>
+          <span className="sb-freq-short">
+            <Pill size="md" text={pill.short} />
+          </span>
+        </>
+      ) : (
+        <Pill size="md" text={short ? pill.short : pill.text} />
+      )}
     </button>
   )
 }
@@ -182,9 +204,11 @@ export default function StatusBar({
     ...(shown('modem') ? ['modem' as const] : []),
     ...modes.map((m) => m.id),
   ]
-  // A phone has room for Now or the host pill, not both: while a call is
-  // on air the host moves to the +N count (the status sheet lists it).
-  const hostInBar = !!host && !(device === 'phone' && model.now.active)
+  // A phone or the tablet bar has room for Now or the host pill, not both:
+  // while a call is on air the host moves to the +N count (the status
+  // sheet lists it), so the caller stays readable (#269).
+  const onAir = model.now.active
+  const hostInBar = !!host && !(device !== 'desktop' && onAir)
   const folded = foldedCount(present, device) + (host && !hostInBar ? 1 : 0)
   const customiseButton = (
     <button type="button" className="button" onClick={customise}>
@@ -249,7 +273,7 @@ export default function StatusBar({
   }
 
   return (
-    <header className="status-bar">
+    <header className="status-bar" data-on-air={onAir || undefined}>
       {shown('live') && <LivePill />}
       {/* Station slot: shown once the callsign is known (the snapshot doesn't carry it yet). */}
       {callsign && (
@@ -260,7 +284,13 @@ export default function StatusBar({
         </div>
       )}
       {host && hostInBar && <RadioPillButton pill={host} short={false} onOpen={() => setOpen('host')} />}
-      {freq && <RadioPillButton pill={freq} short={device !== 'desktop'} onOpen={() => setOpen('freq')} />}
+      {freq && (
+        <RadioPillButton
+          pill={freq}
+          short={device !== 'desktop' || (onAir && 'on-air')}
+          onOpen={() => setOpen('freq')}
+        />
+      )}
       <Now now={model.now} />
       <div className="sb-slots">
         {shown('modem') && <StatusPill label="Modem" status={model.modem} testId="sb-modem" />}
@@ -288,8 +318,8 @@ export default function StatusBar({
       >
         <span className="pill" data-tone={model.health.tone}>
           <ToneIcon tone={model.health.tone} />
-          <span className="visually-hidden">Status: </span>
-          {model.health.text}
+          <span className="visually-hidden">Status:</span>{' '}
+          <span className="sb-health-text">{model.health.text}</span>
         </span>
         {folded > 0 && (
           <span className="pill sb-more" data-tone="neutral" data-testid="sb-more">
