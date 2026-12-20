@@ -140,6 +140,12 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         .take(MAX_DMR_NETWORKS)
         .enumerate()
     {
+        if !config.dmr.enabled {
+            // DMRGateway isn't rendered and the station facts leave DMR out,
+            // so only what guards the stored file is checked (#356).
+            validate_dmr_network_off(i, net, &mut errors);
+            continue;
+        }
         validate_dmr_network(i, net, &mut errors);
         if !names.insert(net.name.as_str()) {
             errors.push(ValidationError::new(
@@ -162,6 +168,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     validate_metrics(&config.metrics, &mut errors);
     validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));
+    errors.extend(crate::proxy::validate_web(&config.web));
 
     errors
 }
@@ -445,7 +452,7 @@ fn is_valid_text(s: &str) -> bool {
 /// name (NXDOMAIN-hijacking DNS, a wildcard search domain) the split throws
 /// and aborts the gateway. A name of 6 or 7 bytes links to a garbage room, as
 /// its closing NUL or the byte after it becomes part of the room number.
-fn is_fcs_room(s: &str) -> bool {
+pub(crate) fn is_fcs_room(s: &str) -> bool {
     s.len() == 8 && s.starts_with("FCS") && s.bytes().skip(3).all(|b| b.is_ascii_digit())
 }
 
@@ -616,7 +623,7 @@ fn is_valid_device_port(port: &str) -> bool {
         })
 }
 
-fn is_host(s: &str) -> bool {
+pub(crate) fn is_host(s: &str) -> bool {
     if s.parse::<std::net::IpAddr>().is_ok() {
         return true;
     }
@@ -697,10 +704,55 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
     validate_dmr_rewrites(i, net, errors);
 }
 
-fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationError>) {
+/// A network's checks while DMR is off (#356). Settings hides a switched-off
+/// mode, so a check that only matters once DMRGateway runs (an empty name, a
+/// host's shape, a port, an ID, unique names, the rewrite rules' slots and
+/// ranges) would block a config over something the user can't see. What
+/// still applies is what bounds the stored file: no control characters and
+/// the same length and count caps. Turning DMR on runs the full checks before
+/// anything is rendered.
+fn validate_dmr_network_off(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationError>) {
     let p = |field: &str| format!("dmr.networks[{i}].{field}");
-    let slot_ok = |s: u32| s == 1 || s == 2;
+    let text = |v: &str, max: usize| v.len() <= max && !has_control_chars(v);
+    if !text(&net.name, 32) {
+        errors.push(ValidationError::new(
+            &p("name"),
+            "must be at most 32 characters without control characters",
+        ));
+    }
+    if !text(&net.address, 253) {
+        errors.push(ValidationError::new(
+            &p("address"),
+            "must be at most 253 characters without control characters",
+        ));
+    }
+    if net
+        .password
+        .as_deref()
+        .is_some_and(|v| !text(v, MAX_CREDENTIAL_BYTES))
+    {
+        errors.push(ValidationError::new(
+            &p("password"),
+            "must be at most 256 bytes without control characters",
+        ));
+    }
+    if net
+        .options
+        .as_deref()
+        .is_some_and(|v| !text(v, MAX_DMR_OPTIONS_BYTES))
+    {
+        errors.push(ValidationError::new(
+            &p("options"),
+            format!("must be at most {MAX_DMR_OPTIONS_BYTES} bytes without control characters"),
+        ));
+    }
+    validate_dmr_rewrite_sizes(i, net, errors);
+}
 
+/// The rewrite lists' count caps, and the per-rule cap on `tg_dyn_rewrite`:
+/// they bound the stored file whether DMR is on or off.
+fn validate_dmr_rewrite_sizes(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationError>) {
+    let p = |field: &str| format!("dmr.networks[{i}].{field}");
     for (field, len) in [
         ("pass_all_tg", net.pass_all_tg.len()),
         ("pass_all_pc", net.pass_all_pc.len()),
@@ -718,6 +770,26 @@ fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<Validation
             ));
         }
     }
+    for (j, r) in net
+        .tg_dyn_rewrite
+        .iter()
+        .take(MAX_REWRITE_RULES)
+        .enumerate()
+    {
+        if r.len() > MAX_TG_DYN_REWRITE_ELEMENTS {
+            errors.push(ValidationError::new(
+                &format!("{}[{j}]", p("tg_dyn_rewrite")),
+                format!("must have at most {MAX_TG_DYN_REWRITE_ELEMENTS} entries"),
+            ));
+        }
+    }
+}
+
+fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationError>) {
+    let p = |field: &str| format!("dmr.networks[{i}].{field}");
+    let slot_ok = |s: u32| s == 1 || s == 2;
+
+    validate_dmr_rewrite_sizes(i, net, errors);
 
     for (field, slots) in [
         ("pass_all_tg", &net.pass_all_tg),
@@ -767,19 +839,11 @@ fn validate_dmr_rewrites(i: usize, net: &DmrNetwork, errors: &mut Vec<Validation
                 &rule_path,
                 "needs slot (1 or 2), from TG, disconnect PC, status PC, to TG, range, then optional excluded TGs",
             ));
+        } else if r[5] == 0 {
+            errors.push(ValidationError::new(&rule_path, "range must be at least 1"));
         } else {
-            if r[5] == 0 {
-                errors.push(ValidationError::new(&rule_path, "range must be at least 1"));
-            } else {
-                // Only the from TGs span the range; the to TG is a single TG.
-                check_rewrite_span(&rule_path, r[5], &[("from TG", r[1])], errors);
-            }
-            if r.len() > MAX_TG_DYN_REWRITE_ELEMENTS {
-                errors.push(ValidationError::new(
-                    &rule_path,
-                    format!("must have at most {MAX_TG_DYN_REWRITE_ELEMENTS} entries"),
-                ));
-            }
+            // Only the from TGs span the range; the to TG is a single TG.
+            check_rewrite_span(&rule_path, r[5], &[("from TG", r[1])], errors);
         }
     }
 }
@@ -821,7 +885,9 @@ fn check_rewrite_span(
 
 fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
     if let Some(startup) = &ysf.startup {
-        if startup.is_empty() || !is_valid_text(startup) {
+        // Empty only matters once YSFGateway is rendered; control characters
+        // and the length cap guard the stored file either way (#356).
+        if (ysf.enabled && startup.is_empty()) || !is_valid_text(startup) {
             errors.push(ValidationError::new(
                 "ysf.startup",
                 "must be a YSF reflector name or an FCS room, without control characters",
@@ -2268,25 +2334,130 @@ mod tests {
     }
 
     /// With YSF off, YSFGateway isn't rendered, so a leftover FCS startup in
-    /// any form doesn't block the config (NFR-12); the old checks still run.
+    /// any form, or an empty one, doesn't block the config (NFR-12, #356).
+    /// Control characters and the length cap still do: they guard the file.
     #[test]
-    fn fcs_startup_is_not_checked_when_ysf_is_off() {
-        for startup in ["FCS12", "fcs00290", "FCS002900"] {
-            let mut c = valid();
-            c.ysf.enabled = false;
-            c.ysf.startup = Some(startup.into());
-            assert_eq!(validate(&c), Vec::new(), "{startup:?}");
-        }
-        let mut c = valid();
-        c.ysf.enabled = false;
-        c.ysf.startup = Some(String::new());
-        assert_eq!(
-            validate(&c),
-            [ValidationError::new(
+    fn ysf_startup_is_checked_only_for_the_file_when_ysf_is_off() {
+        let startup_err = || {
+            vec![ValidationError::new(
                 "ysf.startup",
-                "must be a YSF reflector name or an FCS room, without control characters"
+                "must be a YSF reflector name or an FCS room, without control characters",
             )]
+        };
+        let check = |enabled: bool, startup: &str| {
+            let mut c = valid();
+            c.ysf.enabled = enabled;
+            c.dmr.enabled = true;
+            c.ysf.startup = Some(startup.into());
+            validate(&c)
+        };
+        for startup in ["FCS12", "fcs00290", "FCS002900", ""] {
+            assert_eq!(check(false, startup), Vec::new(), "{startup:?}");
+        }
+        assert_eq!(check(true, ""), startup_err(), "empty, YSF on");
+        let long = "A".repeat(65);
+        for bad in ["Room\u{7}", "Line\nbreak", long.as_str()] {
+            assert_eq!(check(false, bad), startup_err(), "{bad:?}, YSF off");
+            assert_eq!(check(true, bad), startup_err(), "{bad:?}, YSF on");
+        }
+    }
+
+    /// With DMR off, DMRGateway isn't rendered, so a network's fields are
+    /// checked only for what guards the stored file (#356): control
+    /// characters and the length and count caps. Turning DMR on brings back
+    /// every check.
+    #[test]
+    fn dmr_networks_are_checked_only_for_the_file_when_dmr_is_off() {
+        let base = || {
+            let mut c = valid();
+            c.ysf.enabled = true;
+            c.dmr.networks.truncate(1);
+            c
+        };
+        let paths =
+            |c: &Config| -> Vec<String> { validate(c).into_iter().map(|e| e.path).collect() };
+        // Wrong for DMRGateway, harmless in the stored file.
+        let mut c = base();
+        let net = &mut c.dmr.networks[0];
+        net.name = String::new();
+        net.address = "not a host!".into();
+        net.port = 0;
+        net.id = Some(0);
+        net.password = Some(String::new());
+        net.options = Some(String::new());
+        net.tg_rewrite = vec![[3, 9, 3, 9, 0]];
+        net.tg_dyn_rewrite = vec![vec![3, 1]];
+        net.pass_all_tg = vec![3];
+        let dup = c.dmr.networks[0].clone();
+        c.dmr.networks.push(dup);
+        c.dmr.enabled = false;
+        assert_eq!(paths(&c), Vec::<String>::new());
+        c.dmr.enabled = true;
+        let on = paths(&c);
+        for field in [
+            "name",
+            "address",
+            "port",
+            "id",
+            "password",
+            "options",
+            "tg_rewrite[0]",
+            "tg_dyn_rewrite[0]",
+            "pass_all_tg",
+        ] {
+            assert!(
+                on.contains(&format!("dmr.networks[0].{field}")),
+                "{field} checked with DMR on: {on:?}"
+            );
+        }
+        assert!(
+            on.contains(&"dmr.networks[1].name".to_owned()),
+            "unique names"
         );
+
+        // What guards the file is refused with DMR off too.
+        let mut c = base();
+        c.dmr.enabled = false;
+        let net = &mut c.dmr.networks[0];
+        net.name = "Bad\u{1b}name".into();
+        net.address = "a".repeat(254);
+        net.password = Some("pass\nword".into());
+        net.options = Some("x".repeat(MAX_DMR_OPTIONS_BYTES + 1));
+        net.tg_rewrite = vec![[1, 9, 1, 9, 1]; MAX_REWRITE_RULES + 1];
+        net.tg_dyn_rewrite = vec![vec![1; MAX_TG_DYN_REWRITE_ELEMENTS + 1]];
+        assert_eq!(
+            paths(&c),
+            [
+                "dmr.networks[0].name",
+                "dmr.networks[0].address",
+                "dmr.networks[0].password",
+                "dmr.networks[0].options",
+                "dmr.networks[0].tg_rewrite",
+                "dmr.networks[0].tg_dyn_rewrite[0]",
+            ]
+        );
+        // The network count cap holds whatever the mode.
+        let mut c = base();
+        c.dmr.enabled = false;
+        let one = c.dmr.networks[0].clone();
+        c.dmr.networks = vec![one; MAX_DMR_NETWORKS + 1];
+        assert_eq!(paths(&c), ["dmr.networks"]);
+    }
+
+    /// NFR-12: loosening only. The shipped example, and that example with
+    /// each mode switched off, still validates.
+    #[test]
+    fn switching_a_mode_off_never_adds_errors() {
+        let mut c = valid();
+        c.dmr.enabled = true;
+        c.ysf.enabled = true;
+        assert_eq!(validate(&c), Vec::new());
+        for (dmr, ysf) in [(false, true), (true, false)] {
+            let mut c = valid();
+            c.dmr.enabled = dmr;
+            c.ysf.enabled = ysf;
+            assert_eq!(validate(&c), Vec::new(), "dmr={dmr} ysf={ysf}");
+        }
     }
 
     /// The JSON Schema tells editors the FCS room format, and that the

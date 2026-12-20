@@ -18,6 +18,7 @@ mod feed;
 mod host;
 mod info;
 mod metrics;
+mod proxy;
 mod stream;
 mod supervise;
 mod talkgroups;
@@ -162,6 +163,7 @@ async fn main() -> anyhow::Result<()> {
         embedded_mqtt_port: args.mqtt_port,
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
+        fcs_rooms: ferrospot_config::render::FCS_ROOMS_FILE.into(),
     };
     // `--render-only` (the render-config oneshot) runs with the container's
     // environment too: a refused FSP_LISTEN must not keep the radio services
@@ -261,11 +263,12 @@ async fn main() -> anyhow::Result<()> {
     // tls/. It binds FSP_LISTEN's IP, so check_listen above covers it.
     let https_settings = state.https.subscribe();
     let https = tls::Https::new(tls::Options::new(listen), Arc::clone(&allow));
-    let router = app::router_with(state, https.router())
-        .layer(axum::middleware::from_fn_with_state(allow, host::check));
+    let proxy = Arc::clone(&state.proxy);
+    let router = proxy::edge(app::router_with(state, https.router()), allow, proxy);
     let router = https.start(https_settings, router);
 
-    // The peer address feeds the login rate limits.
+    // The peer address feeds the client resolution (`proxy`), and through
+    // it the login rate limits.
     let served = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
