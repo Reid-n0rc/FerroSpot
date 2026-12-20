@@ -590,10 +590,15 @@ describe('optional cards and Add card (#296 part B)', () => {
     expect(first).toHaveTextContent('Radio added to the dashboard')
     fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
     fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
-    // A fresh live region, so screen readers say it a second time.
-    expect(said()).not.toBe(first)
-    expect(first.isConnected).toBe(false)
-    expect(said()).toHaveTextContent('Radio added to the dashboard')
+    // The same region, its text changed, so screen readers say it again.
+    expect(said()).toBe(first)
+    const second = first.textContent
+    expect(second).toMatch(/^Radio added to the dashboard\u00a0$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
+    expect(said()).toBe(first)
+    expect(first.textContent).toBe('Radio added to the dashboard')
+    expect(first.textContent).not.toBe(second)
   })
 
   it('offers a hidden card in Add card, and says when it is back', async () => {

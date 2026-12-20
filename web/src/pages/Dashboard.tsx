@@ -69,7 +69,8 @@ function Toolbar({
   const [said, setSaid] = useState({ n: 0, text: '' })
   const show = (id: CardId) => {
     onShow(id)
-    setSaid({ n: said.n + 1, text: t('dashboard.addCard.shown', { card: CARDS[id].title }) })
+    const text = t('dashboard.addCard.shown', { card: CARDS[id].title })
+    setSaid((s) => ({ n: s.n + 1, text }))
   }
   return (
     <div className="dash-toolbar">
@@ -96,10 +97,11 @@ function Toolbar({
           })}
         </p>
       )}
-      {/* Keyed by each add, so the same words are said again (a live region
-          whose text doesn't change says nothing). */}
-      <p key={said.n} className="visually-hidden" role="status">
-        {editing ? said.text : ''}
+      {/* One region, always there (one just inserted is often not read).
+          Every other add ends in a no-break space, so the same words are a
+          change and are said again. */}
+      <p className="visually-hidden" role="status">
+        {editing ? said.text + (said.n % 2 === 0 && said.text !== '' ? '\u00a0' : '') : ''}
       </p>
       <div className="dash-actions">
         {editing && (
