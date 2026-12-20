@@ -50,6 +50,12 @@ memory_peak_mib = 192
 # half of them misses, `ferrospot --lookup-dmr-id bench`).
 # MMDVM-Host holds its own copy of DMRIds.dat in memory once DMR is on:
 # 7.0 -> 32 MiB RSS on the Pi 5, inside memory_steady_mib.
+# Sign-ins (#7): each Argon2id check takes a 19 MiB block. Before the fixed
+# malloc mmap threshold (rootfs ferrospot/run) every malloc arena a sign-in
+# had used kept that block: 49 MiB on the Zero 2 W and 70 MiB on the Pi 5
+# after about a dozen sign-ins (image 0e40449). With it the block goes back
+# after each sign-in (9 -> 11 MiB over 9 sign-ins on amd64); the load phase
+# signs in 6 times and checks the RSS afterwards.
 ferrospot_rss_mib = 40
 
 # Idle CPU (simulator stopped), whole container, percent of one core over the
