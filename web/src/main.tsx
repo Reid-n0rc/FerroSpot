@@ -10,10 +10,14 @@ import App from './App.tsx'
 import AuthGate from './auth/AuthGate.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { initLocale } from './i18n/locale.ts'
+import { warmFormatters } from './i18n/warm.ts'
 
 async function start() {
   // The UI language from the browser, else English; sets <html lang dir> (docs/i18n.md).
   initLocale()
+  // Its Intl formatters, each in a task of its own while the page waits for
+  // its data, not all in the first render with calls (i18n/warm.ts).
+  warmFormatters()
   // Public demo (decision 21): fake the API in the browser. `MODE` is a
   // build-time constant, so normal builds drop this branch and its chunk.
   if (import.meta.env.MODE === 'demo') {
