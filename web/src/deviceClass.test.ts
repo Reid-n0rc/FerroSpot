@@ -10,7 +10,7 @@ describe('deviceClass', () => {
   })
 })
 
-describe('pageScroller (decision 74)', () => {
+describe('pageScroller (decision 75)', () => {
   it('is main on a desktop and the document on phones and tablets', () => {
     const main = document.createElement('main')
     const list = document.createElement('ul')

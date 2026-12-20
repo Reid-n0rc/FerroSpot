@@ -36,7 +36,7 @@ export function navigate(to: string): void {
   }
   window.history.pushState(null, '', to)
   // The new page starts at its top: the document scrolls on phones and
-  // tablets, <main> on a desktop (decision 74).
+  // tablets, <main> on a desktop (decision 75).
   window.scrollTo(0, 0)
   document.getElementById('main')?.scrollTo?.(0, 0)
   window.dispatchEvent(new Event(NAVIGATE_EVENT))

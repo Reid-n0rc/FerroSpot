@@ -116,6 +116,7 @@ export const PAIRS: readonly Pair[] = [
   ...on('duck-body', SURFACES, NON_TEXT, 'the rusty duck (DuckIcon), on the page and beside cards (#369)'),
   { fg: 'duck-bubble-fg', bg: 'duck-bubble-bg', min: TEXT, where: 'the duck\'s "Quack!" bubble text (Bubble.tsx, #372)' },
   ...on('duck-bubble-bg', SURFACES, NON_TEXT, 'the duck\'s speech bubble fill, on the page and beside cards (#372)'),
+  ...on('duck-bubble-edge', SURFACES, NON_TEXT, 'the duck\'s speech bubble 1 px rust edge, on the page and beside cards'),
 ]
 
 // --- Colour-vision separation of the mode hues (#312) ----------------------

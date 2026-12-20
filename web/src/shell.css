@@ -9,7 +9,7 @@
   box-sizing: border-box;
 }
 
-/* Who scrolls (decision 74, #375). Phones and tablets: the document, so the
+/* Who scrolls (decision 75, #375). Phones and tablets: the document, so the
  * browser's own pull-to-refresh works (it starts only from the root
  * scroller); the status bar, the tab bar and the rail are sticky. The
  * dashboard there is one viewport tall (its pager fits the screen), so a
@@ -169,7 +169,7 @@ main[data-kiosk] {
   order: 2;
   flex: none;
   display: flex;
-  /* Below the page while the document scrolls (decision 74). */
+  /* Below the page while the document scrolls (decision 75). */
   position: sticky;
   bottom: 0;
   z-index: 20;
@@ -252,7 +252,7 @@ main[data-kiosk] {
     order: 0;
     flex-direction: column;
     /* Beside the page while it scrolls: one viewport tall, and no taller
-     * than the app on the one-viewport dashboard (decision 74). */
+     * than the app on the one-viewport dashboard (decision 75). */
     top: 0;
     bottom: auto;
     align-self: flex-start;
@@ -411,7 +411,7 @@ main[data-kiosk] {
 
 .status-bar {
   flex: none;
-  /* Stays at the top while the document scrolls (decision 74). */
+  /* Stays at the top while the document scrolls (decision 75). */
   position: sticky;
   top: 0;
   z-index: 20;
@@ -930,7 +930,7 @@ main[data-kiosk] {
   inset: 0;
   z-index: 40;
   /* A pull on the backdrop or inside the sheet never reaches the page
-   * (pull-to-refresh, decision 74). */
+   * (pull-to-refresh, decision 75). */
   overflow: hidden;
   overscroll-behavior: contain;
   display: flex;
@@ -1358,7 +1358,7 @@ main[data-kiosk] .page h1 {
 
 .connection-banner {
   position: sticky;
-  /* Under the sticky status bar while the document scrolls (decision 74). */
+  /* Under the sticky status bar while the document scrolls (decision 75). */
   top: calc(var(--statusbar-h) + env(safe-area-inset-top));
   z-index: 10;
   display: flex;
@@ -1411,7 +1411,7 @@ main[data-kiosk] .page h1 {
 }
 
 /* From 1024 px <main> is the scroller and the bars sit in the layout
- * (decision 74): last, so it wins over the phone-first rules above. */
+ * (decision 75): last, so it wins over the phone-first rules above. */
 @media (min-width: 1024px) {
   main {
     overflow-y: auto;

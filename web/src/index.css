@@ -278,7 +278,7 @@
 .pager-track {
   /* The containing block of anything positioned on a page (visually
    * hidden text), so pages off to the side never widen the document,
-   * which scrolls on phones and tablets (decision 74). */
+   * which scrolls on phones and tablets (decision 75). */
   position: relative;
   flex: 1;
   min-height: 0;

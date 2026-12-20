@@ -211,7 +211,7 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
 - Keyboard: every target is reachable by Tab; `aria-current` marks the
   section; after navigation, focus moves to the page heading (as now).
 
-### Scrolling (decision 74, #375)
+### Scrolling (decision 75, #375)
 
 Who scrolls the page depends on the device class (`deviceClass.ts`), so a
 phone's own **pull-to-refresh** works: Chrome on Android and Safari on iOS
@@ -700,7 +700,7 @@ and the shell keeps working.
   calls".
 - **The list** is windowed: only the rows in view, plus a few either side,
   are in the DOM, inside the page's own scroll (no nested scroll box; the
-  document on phones and tablets, decision 74). Rows
+  document on phones and tablets, decision 75). Rows
   have one fixed height. On desktop it reads as a table (time, callsign and
   DMR ID, mode, target, RF/Net, duration) under a column header; where the
   list is narrower than 40 rem (phones, a portrait tablet with the rail) each
@@ -937,23 +937,34 @@ through the browser with a *Quack!* speech bubble, and then it hops away.
   The duck stays while it shows; then it hops away. A second click while it
   shows plays another quack and starts the bubble over. It pops in gently
   (220 ms), and just appears with `prefers-reduced-motion`.
-  - *Scale:* the button carries `--duck-size` (its size this visit), and
-    every measure of the bubble is a multiple of it or of its own font
-    (`BUBBLE` in `place.ts`, drawn by `web/src/duck/Bubble.css`): font
-    0.3 × the duck (14 px at 48, 20 px at 68), padding 0.25 × 0.55 em, a
-    0.5 em tail in the bubble's fill and edge, its near edge just past the
-    bill (right), the head (left) or above the head. The text stays on
-    one line (`white-space: nowrap`) and the bubble sizes to it, so a
-    longer translation makes it wider, never clipped.
-  - *Colours:* `--duck-bubble-bg`, `--duck-bubble-fg`, `--duck-bubble-edge`
-    follow the duck's scheme: a dark rust bubble with cream text on the
-    light theme, a cream bubble with dark text on the dark one; text at
-    least 4.5:1 on the fill, the fill at least 3:1 on the page and the cards
-    (`contrast.ts`), with a soft shadow. Forced colours: Canvas with
-    CanvasText and a CanvasText border, no shadow (`forced-colors.css`).
+  - *Typography:* the bubble's text follows the UI type scale, set like
+    the pills (the maintainer found the earlier free-sized 700 text looked
+    foreign): `--font-sans` at 600, `--text-xs` (12 px) beside a duck under
+    60 px (phones, tablets) and `--text-sm` (14 px) from 60 px (desktop),
+    so it still grows with the duck but never lands between the scale's
+    steps or near the 20 px page heading. Line height 1.5 and padding
+    0.33 × 0.8 em give a pill's 28 px box at 12 px (32 px at 14 px);
+    radius `--radius-control`.
+  - *Scale:* the button carries `--duck-size` (its size this visit); where
+    the bubble stands and its tail are multiples of it (`BUBBLE` in
+    `place.ts`, drawn by `web/src/duck/Bubble.css`): a 0.15 × duck tail in
+    the bubble's fill and edge, its near edge just past the bill (right),
+    the head (left) or above the head. The text stays on one line
+    (`white-space: nowrap`) and the bubble sizes to it, so a longer
+    translation makes it wider, never clipped.
+  - *Colours:* the UI's inverse surface pair, so it reads as a UI element:
+    `--duck-bubble-bg` is `--fg` and `--duck-bubble-fg` is `--surface`
+    (a near-black bubble with white text on the light theme, a light grey
+    one with dark text on the dark theme), and `--duck-bubble-edge` is a
+    1 px edge in the duck's rust (`--duck-accent`), so it still belongs to
+    the duck. Text 17.5:1 (light) / 14.8:1 (dark) on the fill; fill and
+    edge at least 3:1 on the page and the cards (edge 4.1-4.5:1 light,
+    4.0-4.7:1 dark; `contrast.ts`). No shadow, like the pills. Forced
+    colours: Canvas with CanvasText and a CanvasText border
+    (`forced-colors.css`).
   - *Room, tablet and desktop (600 px and up):* the duck's spot is only
     taken with room for the bubble too. The text's width in the active
-    language is measured once in an offscreen span at the bubble's font,
+    language is measured once in an offscreen span at the bubble's weight,
     and the sides are tried in order, right, left, above (left first in a
     right-to-left language, the tail mirrored), with the same free-space
     check as the duck's box; the first free side is kept for the click.
@@ -1006,7 +1017,7 @@ vertical scroll.
 2. **Phone (< 600 px): swipeable pages.** The dashboard is a row of pages,
    each fitting the viewport between the status bar and the bottom tab bar
    with no vertical scrolling (the document stays one viewport tall, so
-   pull-to-refresh still works: [Scrolling](#scrolling-decision-74-375)). Default pages: (1) Now: the live caller and a
+   pull-to-refresh still works: [Scrolling](#scrolling-decision-75-375)). Default pages: (1) Now: the live caller and a
    combined health line; (2) Activity: the last ~6 calls and the heartbeat
    bar, "Show all" goes to Activity; (3) Radio: modem, TRX, mode and the
    radio's facts; (4) Modes & Networks: the mode chips, the network logins

@@ -1,4 +1,4 @@
-// Who scrolls the page (decision 74, #375). On phones and tablets the
+// Who scrolls the page (decision 75, #375). On phones and tablets the
 // document is the scroller, so the browser's pull-to-refresh can start: the
 // status bar and the tab bar or rail stay put (sticky), the dashboard is one
 // viewport tall and its pager still swipes, sheets hold the page still, and
@@ -21,7 +21,7 @@ const DEVICES = [
   { name: 'tablet', viewport: { width: 820, height: 1180 }, tabBar: false },
 ] as const
 
-/** Elements that may contain a pull (decision 74): sheets, the palette, the
+/** Elements that may contain a pull (decision 75): sheets, the palette, the
  * logs viewer and the YSF picker. Everything else leaves it to the document. */
 const CONTAINED = '.overlay, .sheet-body, .palette-list, .log-scroll, .ysf-popup [role="listbox"]'
 

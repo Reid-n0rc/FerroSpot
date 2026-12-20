@@ -8,8 +8,9 @@ host.
 
 > Status: steps 1 to 3 are **untested** on a Pi 3/4 (NFR-10), and so is any
 > OS on it. Steps 4 to 7 were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5
-> (sections below), and step 9 on the Zero; step 8 is untested. In step 11
-> the sysctl is set on both test beds, but HTTPS on 443 is untested.
+> (sections below), and step 9 on the Zero; step 8 is untested. Step 11 is in
+> use on both test beds: HTTPS on 443 with Let's Encrypt certificates since
+> 2026-12-19, checked again on 2026-12-20 (#7).
 
 1. Give the hat the full PL011 UART (`/dev/ttyAMA0`) on GPIO 14 and 15. On
    the Pi 3, Pi 4 and Zero 2 W the PL011 (UART0) drives Bluetooth, and the
@@ -219,12 +220,14 @@ host.
 
 ## Raspberry Pi Zero 2 W with a GPIO MMDVM hat
 
-> Status: **tested** on 2026-12-19 (#7): Pi Zero 2 W, 32-bit Raspberry Pi OS
-> trixie (Debian 13, kernel 6.18, `uname -m` `armv7l`, the `linux/arm/v7`
-> image), Podman 5.4.2, MMDVM_HS_Hat v1.6.1 (simplex) on
-> `/dev/ttyAMA0` at 115200 baud, YSF, quadlet from step 7. This is the floor
-> board (NFR-1). 64-bit Raspberry Pi OS on the Zero is **untested**, and it
-> uses more of the Zero's 512 MB.
+> Status: **tested** on 2026-12-19 (#7): Pi Zero 2 W, 64-bit Raspberry Pi OS
+> trixie (Debian 13, kernel 6.18 `rpi-v8`, `uname -m` `aarch64`, `dpkg`
+> `arm64`, the `linux/arm64` image), Podman 5.4.2, MMDVM_HS_Hat v1.6.1
+> (simplex) on `/dev/ttyAMA0` at 115200 baud, YSF, quadlet from step 7. This
+> is the floor board (NFR-1); the measured memory is within its budgets.
+> 32-bit Raspberry Pi OS and the `linux/arm/v7` image are **untested** on a
+> board. (Corrected 2026-12-20: this said 32-bit; the test bed has run 64-bit
+> since its install on 2026-12-17.)
 
 1. Same as step 1 of the Pi 3/4: the Zero 2 W's Bluetooth also sits on the
    PL011 UART. In `/boot/firmware/config.txt`:
