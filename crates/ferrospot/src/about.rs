@@ -65,6 +65,11 @@ const UPSTREAMS: &[(&str, &str, &str)] = &[
         "https://github.com/g4klx/MMDVM-Display",
         "FSP_BUILD_MMDVM_DISPLAY",
     ),
+    (
+        "DStarGateway",
+        "https://github.com/F4FXL/DStarGateway",
+        "FSP_BUILD_DSTARGATEWAY",
+    ),
 ];
 
 /// One pinned upstream program.

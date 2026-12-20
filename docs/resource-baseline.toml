@@ -13,9 +13,17 @@ size_max_growth_percent = 10
 # Measured by the Resources workflow on main at 429da1d plus this check's own
 # PR (#114), 2026-12-17. A local arm64 build on Docker Desktop measured
 # image_gzip_bytes_arm64 = 47647715 (0.3% less) and web_gzip_bytes = 73908.
-image_gzip_bytes_amd64 = 46929003
+# Raised with armv7 below for DStarGateway (#13): CI measured 51630599 on
+# PR #393 (10.0 % over the old value).
+image_gzip_bytes_amd64 = 51630599
 image_gzip_bytes_arm64 = 47814394
-image_gzip_bytes_armv7 = 41882710
+# Raised by DStarGateway (#13, decision 79): the binary (about 1.0 MB on
+# armv7) and its AMBE voice files (511 KB) in the G4KLX layer, with no new
+# runtime package (libcurl is stubbed out). Main had grown to about 9 % over
+# the old value without a raise; this PR took armv7 to 10.2 %. Measured by
+# CI's size job on PR #393: armv7 46148520, arm64 52265444 (arm64 still
+# within 10 %, so left as it is; amd64 is raised above).
+image_gzip_bytes_armv7 = 46148520
 # #115 (service run state, PR #122): the services decoder, the run-state
 # words for the Services card and its polling hook add about 0.8 KB gzipped
 # over main (81,238 bytes after #119, #120, #121 and #133), past the 10% over
