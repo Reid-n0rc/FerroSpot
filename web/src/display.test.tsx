@@ -58,8 +58,8 @@ describe('modeStatus', () => {
       stream: 'open',
       snapshot: { connected: true, mode, services: {}, last_heard: [] },
     })
-    expect(modeStatus(feed('LOCKOUT'))).toEqual({ tone: 'warn', text: 'Lockout' })
-    expect(modeStatus(feed('error'))).toEqual({ tone: 'error', text: 'Error' })
+    expect(modeStatus(feed('LOCKOUT'))).toMatchObject({ tone: 'warn', text: 'Lockout', detail: expect.stringMatching(/lockout input/) })
+    expect(modeStatus(feed('error'))).toMatchObject({ tone: 'error', text: 'Error', detail: expect.stringMatching(/Open System → Logs/) })
     expect(modeStatus(feed('Idle'))).toEqual({ tone: 'pending', text: 'Idle' })
     expect(modeStatus(feed('YSF'))).toEqual({ tone: 'ok', text: 'YSF' })
     expect(modeStatus(feed(undefined))).toEqual({ tone: 'pending', text: 'Unknown' })
@@ -71,7 +71,7 @@ describe('status edge cases', () => {
     expect(configStatus({ state: 'ok', data: { present: true, valid: false } })).toEqual({
       tone: 'error',
       text: 'Invalid',
-      detail: 'Unknown error',
+      detail: "The config file has a mistake the hotspot couldn't point to. Open Settings to check it; System → Logs has what the hotspot found.",
     })
   })
 
@@ -86,7 +86,7 @@ describe('status edge cases', () => {
     expect(modemStatus({ stream: 'open', snapshot })).toEqual({
       tone: 'warn',
       text: 'Open',
-      detail: 'TX timeout',
+      detail: 'TX timeout. See System → Logs for what the modem reported.',
     })
   })
 })
