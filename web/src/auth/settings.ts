@@ -4,6 +4,7 @@ import { getJson, SIGNED_OUT_MESSAGE } from '../api.ts'
 import { reportContact } from '../contact.ts'
 import { bool, object } from '../decode.ts'
 import { CSRF_HEADER, csrfToken, sessionEnded } from './session.ts'
+import { withBase } from '../base.ts'
 
 export const SECURITY_PATH = '/api/v1/auth/settings'
 
@@ -25,7 +26,7 @@ export async function saveSecurity(settings: SecuritySettings): Promise<string |
   if (csrf) headers[CSRF_HEADER] = csrf
   let res: Response
   try {
-    res = await fetch(SECURITY_PATH, { method: 'PUT', headers, body: JSON.stringify(settings) })
+    res = await fetch(withBase(SECURITY_PATH), { method: 'PUT', headers, body: JSON.stringify(settings) })
   } catch {
     reportContact(false)
     return 'The hotspot did not answer. Check it is powered and on the network.'

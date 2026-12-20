@@ -4,6 +4,7 @@
 import { SIGNED_OUT_MESSAGE } from '../api.ts'
 import { CSRF_HEADER, csrfToken, sessionEnded } from '../auth/session.ts'
 import { reportContact } from '../contact.ts'
+import { withBase } from '../base.ts'
 
 export const GPS_TEST_PATH = '/api/v1/gps/test'
 
@@ -37,7 +38,7 @@ export async function testGps(host: string, port: number, device: string): Promi
   if (csrf) headers[CSRF_HEADER] = csrf
   let res: Response
   try {
-    res = await fetch(GPS_TEST_PATH, { method: 'POST', headers, body: JSON.stringify({ host, port, device }) })
+    res = await fetch(withBase(GPS_TEST_PATH), { method: 'POST', headers, body: JSON.stringify({ host, port, device }) })
   } catch {
     reportContact(false)
     return 'The hotspot did not answer. Check it is powered and on the network.'

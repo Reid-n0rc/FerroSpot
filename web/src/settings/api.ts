@@ -21,6 +21,7 @@ import {
 } from '../decode.ts'
 import { t } from '../i18n/index.ts'
 import type { Schema } from './schema.ts'
+import { withBase } from '../base.ts'
 
 /** Where a radio's config API is (decision 32, docs/fleet.md): the pages
  * read the radio from the current-radio context and ask here, so a hub
@@ -136,7 +137,7 @@ async function send(
   const csrf = csrfToken()
   if (csrf && init.method && init.method !== 'GET') headers[CSRF_HEADER] = csrf
   try {
-    const res = await fetch(url, { ...init, headers, signal: ctrl.signal })
+    const res = await fetch(withBase(url), { ...init, headers, signal: ctrl.signal })
     reportContact(!isGatewayError(res.status))
     if (res.status === 401) {
       sessionEnded()

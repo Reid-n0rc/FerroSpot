@@ -2,6 +2,7 @@
 // HttpOnly cookie, which this code never sees; it only learns whether there
 // is one, and the CSRF token to send with every change.
 import { createStore, useStore } from '../store.ts'
+import { withBase } from '../base.ts'
 
 export interface User {
   username: string
@@ -92,7 +93,7 @@ async function readJson(res: Response): Promise<SessionReply> {
 /** Ask the server who is signed in. */
 export async function checkSession(): Promise<void> {
   try {
-    const res = await fetch(SESSION_URL, { headers: { Accept: 'application/json' } })
+    const res = await fetch(withBase(SESSION_URL), { headers: { Accept: 'application/json' } })
     const next = res.ok ? stateFrom(await readJson(res)) : undefined
     store.set(next ?? { status: 'unreachable' })
   } catch {
@@ -113,7 +114,7 @@ export async function recheckSession(now = Date.now()): Promise<void> {
   if ((was !== 'signed-in' && was !== 'viewer') || now - lastRecheck < RECHECK_MS) return
   lastRecheck = now
   try {
-    const res = await fetch(SESSION_URL, { headers: { Accept: 'application/json' } })
+    const res = await fetch(withBase(SESSION_URL), { headers: { Accept: 'application/json' } })
     if (!res.ok) return
     const next = stateFrom(await readJson(res))
     if (!next || next.status === was) return
@@ -148,7 +149,7 @@ const MESSAGES: Record<number, string> = {
 async function post(path: string, body: unknown): Promise<string | undefined> {
   let res: Response
   try {
-    res = await fetch(path, {
+    res = await fetch(withBase(path), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(body),
@@ -195,14 +196,14 @@ export async function signOut(): Promise<void> {
   const csrf = csrfToken()
   if (csrf) headers[CSRF_HEADER] = csrf
   try {
-    await fetch('/api/v1/auth/logout', { method: 'POST', headers })
+    await fetch(withBase('/api/v1/auth/logout'), { method: 'POST', headers })
   } catch {
     // Unreachable: the cookie stays, but this page forgets the session.
   }
   store.set({ status: 'signed-out' })
   // With the anonymous view on, the dashboard stays, read-only (decision 53).
   try {
-    const res = await fetch(SESSION_URL, { headers: { Accept: 'application/json' } })
+    const res = await fetch(withBase(SESSION_URL), { headers: { Accept: 'application/json' } })
     const next = res.ok ? stateFrom(await readJson(res)) : undefined
     if (next?.status === 'viewer' && store.get().status === 'signed-out') store.set(next)
   } catch {

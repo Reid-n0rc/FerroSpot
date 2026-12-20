@@ -15,6 +15,7 @@ import {
   type Decoder,
 } from '../decode.ts'
 import { getJson, SIGNED_OUT_MESSAGE } from '../api.ts'
+import { withBase } from '../base.ts'
 
 /** One pinned upstream program (`Upstream` in about.rs). */
 export interface Upstream {
@@ -130,7 +131,7 @@ export async function checkForUpdates(): Promise<Check> {
   if (csrf) headers[CSRF_HEADER] = csrf
   let res: Response
   try {
-    res = await fetch(CHECK_PATH, { method: 'POST', headers })
+    res = await fetch(withBase(CHECK_PATH), { method: 'POST', headers })
   } catch {
     reportContact(false)
     throw new Error('The hotspot did not answer. Check it is powered and on the network.')
@@ -192,13 +193,13 @@ const noticesDecoder = object<Notices>({
 export const decodeNotices = (v: unknown): Notices => noticesDecoder(v, 'notices')
 
 /** The npm notices ship with the web UI; the Rust ones come from the image. */
-export const NPM_NOTICES = `${import.meta.env.BASE_URL}third-party/npm.json`
+export const NPM_NOTICES = '/third-party/npm.json'
 export const RUST_NOTICES = '/third-party/rust.json'
 
 /** A notices file, or `undefined` when this build has none: a 404, or a
  * static host's app page in its place (the public demo). */
 export async function getNotices(url: string, signal?: AbortSignal): Promise<Notices | undefined> {
-  const res = await fetch(url, { signal, headers: { Accept: 'application/json' } })
+  const res = await fetch(withBase(url), { signal, headers: { Accept: 'application/json' } })
   if (res.status === 404) return undefined
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`)
   if (!res.headers.get('Content-Type')?.includes('json')) return undefined

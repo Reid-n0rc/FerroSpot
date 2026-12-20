@@ -1,14 +1,32 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { stripNotes } from './tools/i18n.ts'
 
 // Dev server proxies the API to a locally running `ferrospot` binary. It
 // listens on loopback only; run `ferrospot` with
 // FSP_ALLOWED_HOSTS=localhost:5173,127.0.0.1:5173 (README, never `*`).
+/**
+ * One build for any base path (#205 part B, decision 73). With `base: './'`
+ * the bundle finds its chunks, preloads and CSS assets relative to itself,
+ * wherever it is served; `index.html` keeps root paths (`/assets/…`), as
+ * with `base: '/'`, and the server moves them under the base path when there
+ * is one (`rebase_html` in crates/ferrospot/src/app.rs).
+ */
+export function rootPathsInIndex(): Plugin {
+  return {
+    name: 'ferrospot-root-paths-in-index',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) => html.replace(/(\s(?:src|href)=")\.\//g, '$1/'),
+    },
+  }
+}
+
 export default defineConfig({
+  base: './',
   // stripNotes: the catalogues' translator notes stay out of the bundle (docs/i18n.md).
-  plugins: [stripNotes(), react()],
+  plugins: [stripNotes(), react(), rootPathsInIndex()],
   server: {
     host: '127.0.0.1',
     proxy: { '/api': 'http://127.0.0.1:8080' },

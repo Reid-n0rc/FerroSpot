@@ -1,5 +1,6 @@
 // Client-side navigation over the History API, without a router library.
 import { useSyncExternalStore } from 'react'
+import { appPath, withBase } from './base.ts'
 
 /** Fired on `window` after `navigate` changes the URL (pushState fires nothing). */
 const NAVIGATE_EVENT = 'ferrospot:navigate'
@@ -13,7 +14,9 @@ function subscribe(onChange: () => void): () => void {
   }
 }
 
-const getPathname = () => window.location.pathname
+/** The app's path now (`/activity`), without the base path (base.ts). */
+export const currentPath = (): string => appPath(window.location.pathname)
+const getPathname = currentPath
 const getSearch = () => window.location.search
 
 /** The current path; re-renders on navigation and on back/forward. */
@@ -31,16 +34,17 @@ export function useSearch(): string {
  * already shown does nothing. */
 export function navigate(to: string): void {
   const { pathname, search, hash } = window.location
-  if (to === pathname + search + hash) {
+  const target = withBase(to)
+  if (target === pathname + search + hash) {
     return
   }
-  window.history.pushState(null, '', to)
+  window.history.pushState(null, '', target)
   window.scrollTo(0, 0)
   window.dispatchEvent(new Event(NAVIGATE_EVENT))
 }
 
 /** Swap the current history entry for `to` (redirects: Back skips the old path). */
 export function replace(to: string): void {
-  window.history.replaceState(null, '', to)
+  window.history.replaceState(null, '', withBase(to))
   window.dispatchEvent(new Event(NAVIGATE_EVENT))
 }
