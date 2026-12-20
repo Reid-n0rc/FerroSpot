@@ -822,7 +822,7 @@ follows with #228.
 
 ## Easter eggs
 
-**The rusty duck** (#334, decision 66). Now and then a small rubber-duck
+**The rusty duck** (#334, #369, decision 66). Now and then a rubber-duck
 antenna, the stubby whip of a handheld without the radio, in rust tones (a
 Rust pun) with a tiny bill at its tip, turns up in an empty spot of the
 main area for 5 to 30 seconds (random). Clicking it plays a short quack
@@ -830,7 +830,7 @@ through the browser and it hops away.
 
 - **Where:** only on empty space in `<main>`. A random spot in its visible
   part is checked with `document.elementsFromPoint` every 8 px over the
-  40 px box and an 8 px margin: every point must hit `<main>` with nothing
+  duck's box (its size for this visit, below) and an 8 px margin: every point must hit `<main>` with nothing
   above it but plain layout boxes (no text, control, image, list item or
   table, nothing with a background, border or shadow, i.e. no card, and
   nothing outside `<main>`: status bar, sidebar, sheets). The phone
@@ -843,14 +843,50 @@ through the browser and it hops away.
 - **When:** not before 2 minutes after load, then 3 to 15 minutes apart
   (random), counting only while the tab is visible; a hidden tab sends it
   away. It stays while it has focus or the pointer is on it. It fades in
-  with a little waddle and hops on a click; with `prefers-reduced-motion`
-  it just appears and disappears.
-- **Quack:** synthesised with Web Audio (a sawtooth through a band-pass with
-  a quick pitch drop, 0.3 s, modest level), so there is no sound file. Only
-  on a click, never on its own; if the browser has no audio it stays silent.
+  with a little pop and a one-time wiggle, so it gets noticed, and hops on
+  a click; with `prefers-reduced-motion` it just appears and disappears.
+- **Size:** it grows with the window, like `clamp(48px, 2rem + 2.5vw,
+  68px)`: 48 px on a phone (little free room there), 64 px on a 1280 px
+  window, 68 px on a full-HD or larger one; a fixed 40 px was easy to miss
+  on a large high-DPI desktop (#369). The size is worked out once per visit
+  (`duckSize` in `web/src/duck/place.ts`) and the free-space check uses it.
+  It is a vector drawing that fills the button, so it stays crisp at any
+  pixel density. Its colours are theme tokens (`--duck-body`,
+  `--duck-accent`, `--duck-patina`, `--duck-outline`, `--duck-eye`,
+  `--duck-bill` in `tokens.css`), so it follows the theme setting, the
+  system's included: a dark rust duck with rust ribs on the light theme, a
+  white rusty duck with rust accents and patina on the dark one. Its body is
+  at least 3:1 on the page and the card colours in both themes
+  (`contrast.ts`), with a soft drop shadow. In forced colours the tokens
+  become system colours (a button-face body outlined in button text) and
+  the shadow goes.
+- **Quack:** a short recording of a real mallard hen, public domain (CC0
+  1.0): one quack cut from ["Mallard Duck Quack Flying Away.wav" by
+  WavJunction.com](https://freesound.org/people/WavJunction.com/sounds/456770/)
+  on Freesound, trimmed to 0.36 s, mono, normalised to -3 dBFS with 8 ms
+  and 45 ms fades, as a 3 KB MP3 (64 kbps; plays everywhere, iOS Safari
+  included). It is listed on the Attributions page
+  (`web/src/about/components.ts`). The file is a hashed `/assets/` file,
+  fetched only when the duck first appears (never at page load, so the
+  first-load budgets don't move), decoded on the shared AudioContext at the
+  first click and played at a random rate of 0.92-1.08 and a slightly
+  varied level; one click in five plays the mallard's descending series of
+  2 or 3 quacks, each lower and quieter. If the recording can't be fetched
+  or decoded (offline, or a deploy answered HTML for it), a synthesised
+  quack plays instead: a reedy ~300 Hz buzz softened above 4.5 kHz, with
+  noise-driven pitch jitter (3 %) and amplitude shimmer (15 %), breath
+  through the same formants 16 dB under the voice, two nasal formants that
+  open on "qua" and close on "ack" (900 → 1300 → 1000 Hz and 2200 → 2700
+  → 2350 Hz), a damped beak click, a two-part envelope and a tiny room
+  (two quiet echoes at 31 and 47 ms), peaking near 0.27. The first version
+  was one clean pitch glide, which sounded like a cat's mew; a perfectly
+  steady one sounds robotic. `quack.test.ts` renders the synthesis offline
+  and checks that it is a quack (spectral centroid 900-2500 Hz, energy at
+  both formants, a 250-350 Hz fundamental moving under 20 %, 0.25-0.45 s,
+  no clipping) and not robotic (cycle-to-cycle jitter over 0.5 %). Only on
+  a click, never on its own; without audio it stays silent.
 - **Accessibility:** a real `<button>` named *Rubber duck antenna. Quack!*,
-  40 × 40 px, with the usual focus ring, outlined in the text colour (so it
-  stands out on both themes and in forced colours). It is the last element
+  48 to 68 px square (never under the 24 px target minimum), with the usual focus ring. It is the last element
   of `<main>`, so it never sits between a page's controls in the Tab order,
   it never takes focus, and when it leaves while focused, focus goes back
   to `<main>`. Nothing is announced when it appears: it is a joke, not news.

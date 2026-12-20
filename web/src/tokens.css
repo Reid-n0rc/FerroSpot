@@ -38,6 +38,16 @@
   --brand-rust: #c8501e;
   --brand-tile-ink: #1c1f24;
 
+  /* The rusty duck easter egg (#369, decision 66): a dark rust duck on the
+   * light theme, a white rusty duck on the dark one. Its body keeps 3:1 or
+   * more on the page and beside cards (contrast.ts). */
+  --duck-body: light-dark(#4a2314, #f3ebe2);
+  --duck-accent: light-dark(#c2571a, #c8602a);
+  --duck-patina: light-dark(#6f9f8e, #5f8f7e);
+  --duck-outline: light-dark(#1c0d06, #2a1810);
+  --duck-eye: light-dark(#fff1dc, #1d0c04);
+  --duck-bill: #f5a03a;
+
   /* Status tones: text/background pairs with at least 4.5:1 contrast. */
   --ok-fg: light-dark(#116329, #7ee2a0);
   --ok-bg: light-dark(#dafbe1, #12301d);

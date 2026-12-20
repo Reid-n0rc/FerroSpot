@@ -1,4 +1,5 @@
 // The duck on a page: when it comes and goes, where, and what a click does.
+import { readFileSync } from 'node:fs'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DisplaySettings from '../DisplaySettings.tsx'
@@ -35,9 +36,12 @@ function media(matching: string[]) {
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: matching.includes(q) }))
 }
 
+const fetched = vi.fn(async () => new Response(new Uint8Array([1])))
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('AudioContext', FakeAudio)
+  vi.stubGlobal('fetch', fetched)
   document.elementsFromPoint = (() => under()) as typeof document.elementsFromPoint
 })
 
@@ -48,6 +52,8 @@ afterEach(() => {
   resetQuack()
   FakeAudio.made = 0
   FakeAudio.started = []
+  FakeAudio.played = []
+  fetched.mockClear()
   delete (HTMLElement.prototype as Partial<HTMLElement>).animate
   delete window.__ferrospotDuck
   window.localStorage.clear()
@@ -63,6 +69,9 @@ describe('the duck', () => {
     const button = duck()!
     expect(button).toHaveAttribute('type', 'button')
     expect(button.style.position).toBe('fixed')
+    // Sized for this viewport (jsdom's 1024 px window): 2rem + 2.5vw.
+    expect(button.style.width).toBe('58px')
+    expect(button.style.height).toBe('58px')
     // Last in main, so it comes after the page's own controls.
     expect(document.getElementById('main')!.lastElementChild).toBe(button)
     tick(4_999)
@@ -71,6 +80,20 @@ describe('the duck', () => {
     expect(duck()).toBeNull()
     tick(60_000)
     expect(duck()).not.toBeNull()
+  })
+
+  it('fetches the recorded quack only once it appears, never at load (#369)', () => {
+    mount()
+    tick(999)
+    expect(fetched).not.toHaveBeenCalled()
+    tick(1)
+    expect(duck()).not.toBeNull()
+    expect(fetched).toHaveBeenCalledTimes(1)
+    // Later visits reuse it.
+    tick(5_000)
+    tick(60_000)
+    expect(duck()).not.toBeNull()
+    expect(fetched).toHaveBeenCalledTimes(1)
   })
 
   it('quacks only when clicked, then leaves', () => {
@@ -179,10 +202,11 @@ describe('the duck', () => {
     expect(duck()).toBeNull()
   })
 
-  it('is outlined in the text colour, so forced colours keep it visible', () => {
+  it('is outlined with its theme token, which forced colours make a system colour', () => {
     mount()
     tick(1_000)
-    expect(duck()!.querySelector('g')).toHaveAttribute('stroke', 'currentColor')
+    expect(duck()!.querySelector('g')).toHaveAttribute('stroke', 'var(--duck-outline)')
+    expect(readFileSync('src/forced-colors.css', 'utf8')).toMatch(/\.duck-icon \{[^}]*--duck-outline: ButtonText;/)
   })
 
   it('does nothing without a main area, and stops when unmounted', () => {
@@ -256,5 +280,12 @@ describe('Show the duck', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }))
     expect(box).toBeChecked()
     expect(window.localStorage.getItem(DUCK_KEY)).toBeNull()
+  })
+
+  it('is 48 px on a phone-wide window (#369)', () => {
+    vi.stubGlobal('innerWidth', 393)
+    mount()
+    tick(1_000)
+    expect(duck()!.style.width).toBe('48px')
   })
 })
