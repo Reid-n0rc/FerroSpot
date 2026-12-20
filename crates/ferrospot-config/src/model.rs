@@ -59,7 +59,8 @@ pub struct Metrics {
     /// Addresses a scraper may fetch the metrics from without signing in:
     /// IP addresses or ranges such as `127.0.0.1` or `192.168.1.0/24`, at
     /// most 32. Empty (the default): a signed-in session only. Behind a
-    /// reverse proxy every client has the proxy's address.
+    /// reverse proxy every client has the proxy's address, unless the proxy
+    /// is in `[web] trusted_proxies`.
     #[serde(default)]
     pub allow: Vec<String>,
 }
@@ -799,6 +800,59 @@ const fn default_ysf_inactivity() -> u32 {
 pub struct Web {
     #[serde(default)]
     pub tls: Https,
+    /// Reverse proxies whose forwarded headers are believed (#205,
+    /// decision 68): IP addresses or ranges such as `127.0.0.1`,
+    /// `172.16.0.0/12` or `fd00::/8`, at most 32, never every address
+    /// (`/0`). Only a request whose own connection comes from one of them
+    /// may say who the client is, whether it used HTTPS and which name it
+    /// asked for. Empty (the default): forwarded headers are ignored from
+    /// everyone. `FSP_TRUSTED_PROXIES` (comma-separated) overrides it.
+    #[serde(default)]
+    pub trusted_proxies: Vec<String>,
+    /// Which forwarded headers a trusted proxy's request is read from:
+    /// `x-forwarded` (the default: `X-Forwarded-For`, `-Proto` and `-Host`,
+    /// as Caddy, nginx and Traefik send them), `forwarded` (RFC 7239) or
+    /// `both` (the two must agree). Pick one your proxy always sets or
+    /// overwrites.
+    #[serde(default)]
+    pub forwarded_headers: ForwardedHeaders,
+    /// The address people use to reach this hotspot through the proxy,
+    /// such as `https://hotspot.example.net` (http or https, a host, an
+    /// optional port and path, no query). Optional; when set, it is the
+    /// browser's host and scheme for requests through a trusted proxy (the
+    /// forwarded host and scheme are not read), and its name passes the
+    /// `Host` check. `FSP_PUBLIC_URL` overrides it.
+    #[serde(default)]
+    pub public_url: Option<String>,
+}
+
+/// Which forwarded headers are read from a trusted proxy (`[web]
+/// forwarded_headers`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum ForwardedHeaders {
+    /// `Forwarded` only (RFC 7239).
+    #[serde(rename = "forwarded")]
+    Forwarded,
+    /// `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` only.
+    #[default]
+    #[serde(rename = "x-forwarded")]
+    XForwarded,
+    /// Both families, which must name the same hops, scheme and host; a
+    /// request where they differ has an unknown client.
+    #[serde(rename = "both")]
+    Both,
+}
+
+impl ForwardedHeaders {
+    /// The setting's value as written in the config.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Forwarded => "forwarded",
+            Self::XForwarded => "x-forwarded",
+            Self::Both => "both",
+        }
+    }
 }
 
 /// Optional HTTPS for the web UI and API (`[web.tls]`, decision 24), with
