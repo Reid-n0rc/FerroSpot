@@ -818,8 +818,10 @@ through the browser and it hops away.
   above it but plain layout boxes (no text, control, image, list item or
   table, nothing with a background, border or shadow, i.e. no card, and
   nothing outside `<main>`: status bar, sidebar, sheets). The phone
-  dashboard's swipe pages (`role="tabpanel"`) count as layout. Twelve tries, else
-  it skips that visit. It is `position: fixed` (no layout shift, no scroll)
+  dashboard's swipe pages (`role="tabpanel"`) count as layout. Twelve random
+  tries, then every spot on a 16 px grid of the visible part in random
+  order, because a phone dashboard has only small gaps that random tries
+  rarely hit (#366); with no free spot it skips that visit. It is `position: fixed` (no layout shift, no scroll)
   and leaves when the window resizes, the page scrolls, or a once-a-second
   check finds something under it (a card grew, a sheet opened).
 - **When:** not before 2 minutes after load, then 3 to 15 minutes apart

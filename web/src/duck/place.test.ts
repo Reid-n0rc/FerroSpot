@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boxFree, DUCK_SIZE, findSpot, freeStack, layoutOnly, MARGIN, samples, type HitTest, type StyleOf } from './place.ts'
+import { boxFree, DUCK_SIZE, findSpot, freeStack, layoutOnly, MARGIN, SCAN, samples, type HitTest, type StyleOf } from './place.ts'
 
 const PLAIN = {
   backgroundColor: 'rgba(0, 0, 0, 0)',
@@ -128,9 +128,25 @@ describe('placing the duck', () => {
       return [$('card'), main]
     }
     expect(findSpot(main, { random: Math.random, hit: full, style, viewport: { width: 1000, height: 800 }, tries: 3 })).toBeNull()
-    // One hit per miss: the first point rejects the box.
-    expect(calls).toBe(3)
+    // One hit per miss (the first point rejects the box): the three random
+    // tries, then every spot of the scan over the 744 × 544 px area.
+    const grid = (Math.floor(744 / SCAN) + 1) * (Math.floor(544 / SCAN) + 1)
+    expect(calls).toBe(3 + grid)
     main.getBoundingClientRect = () => ({ left: 0, top: 0, right: 50, bottom: 50, width: 50, height: 50 }) as DOMRect
     expect(findSpot(main, { random: Math.random, hit: full, style, viewport: { width: 1000, height: 800 } })).toBeNull()
+  })
+
+  it('scans for a small gap that random tries miss (a phone dashboard, #366)', () => {
+    const { main, $ } = page()
+    // One gap just big enough for the box and its margin, at x 500-556,
+    // y 306-362; content everywhere else.
+    const gap = (x: number, y: number) => x >= 500 && x < 500 + DUCK_SIZE + 2 * MARGIN && y >= 306 && y < 306 + DUCK_SIZE + 2 * MARGIN
+    const hit: HitTest = (x, y) => (gap(x, y) ? [$('gap'), main] : [$('card'), main])
+    // Random tries always land top left, in content.
+    const spot = findSpot(main, { random: () => 0, hit, style, viewport: { width: 1000, height: 800 } })
+    expect(spot).not.toBeNull()
+    expect(boxFree(spot!, main, hit, style)).toBe(true)
+    // The gap is only free at its exact corner, and the scan lands on it.
+    expect(spot).toEqual({ x: 508, y: 314 })
   })
 })
