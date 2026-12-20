@@ -538,6 +538,11 @@ sudo -iu ferrospot podman pull ghcr.io/gx1400/ferrospot:main
 sudo systemctl --machine=ferrospot@.host --user restart ferrospot
 ```
 
+**Monitoring.** To watch the hotspot from Prometheus or Grafana, turn on
+`/metrics` with `[metrics] enabled = true` and list the scraper's address in
+`allow` ([observability](observability.md)); it is off by default and never
+open to anonymous visitors.
+
 To update the quadlet itself, download it again as in step 4.2; your
 drop-in stays. A quadlet from before #220 has no `Timezone=local`, so a
 display's clock shows UTC until you do.
