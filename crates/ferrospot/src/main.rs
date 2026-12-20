@@ -14,6 +14,7 @@ mod app;
 mod apply;
 mod auth;
 mod dmrid;
+mod dstar;
 mod feed;
 mod gps;
 mod host;
@@ -112,6 +113,12 @@ struct Args {
     /// container (`podman exec ferrospot ferrospot --wait-idle 600`, #179).
     #[arg(long, value_name = "SECONDS")]
     wait_idle: Option<u64>,
+
+    /// Write `DStarGateway`'s D-Star host files into this directory from
+    /// the reflector snapshot in the host-files directory, then exit. The
+    /// `dstargateway` service runs it before it starts the gateway.
+    #[arg(long, value_name = "DIR")]
+    dstar_hosts: Option<PathBuf>,
 }
 
 /// Exit code for a refused `FSP_LISTEN` (`EX_CONFIG` from sysexits.h). The s6
@@ -302,11 +309,14 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// The modes that do one thing and exit instead of serving:
-/// `--render-only`, `--wait-idle`, `--lookup-dmr-id`.
+/// `--render-only`, `--dstar-hosts`, `--wait-idle`, `--lookup-dmr-id`.
 // coverage: ignore-start process wiring; each mode's function is tested on its own
 fn one_shot(args: &Args, paths: &apply::Paths) -> Option<anyhow::Result<()>> {
     if args.render_only {
         return Some(render_only(paths));
+    }
+    if let Some(dir) = &args.dstar_hosts {
+        return Some(dstar::hosts_cli(&paths.hostfiles_dir, dir));
     }
     if let Some(secs) = args.wait_idle {
         let rc = waitidle::run(

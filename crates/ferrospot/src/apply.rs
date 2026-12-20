@@ -34,7 +34,7 @@ const S6_SVC_TIMEOUT: Duration = Duration::from_secs(10);
 /// The same limit for the reconcile at startup. The API isn't listening yet,
 /// so even if every restart hangs the total must stay well under the 30 s
 /// that the smoke test waits for the health endpoint.
-pub const S6_SVC_STARTUP_TIMEOUT: Duration = Duration::from_secs(3);
+pub const S6_SVC_STARTUP_TIMEOUT: Duration = Duration::from_millis(2500);
 /// Poll interval while waiting for `s6-svc` to exit.
 const S6_SVC_POLL: Duration = Duration::from_millis(25);
 /// Maximum stderr bytes captured from a failing `s6-svc` invocation.
@@ -51,6 +51,7 @@ pub(crate) const MANAGED: &[(&str, &str)] = &[
     ("DMRGateway.ini", "dmrgateway"),
     ("YSFGateway.ini", "ysfgateway"),
     ("MMDVM-Display.ini", "mmdvm-display"),
+    ("DStarGateway.cfg", "dstargateway"),
 ];
 
 /// Where versions before decision 16 kept the rendered files, on disk.
@@ -80,6 +81,10 @@ pub struct Paths {
 /// it beside the internal one).
 pub const MQTT_DISPLAY_PASS_FILE: &str = "mqtt-display.pass";
 
+/// File name of `DStarGateway`'s remote-control password (decision 77),
+/// which `init-mqtt-secret` writes beside the broker's.
+pub const DSTAR_REMOTE_PASS_FILE: &str = "dstar-remote.pass";
+
 impl Paths {
     /// Password file of the display's broker account
     /// ([`render::DISPLAY_MQTT_USER`]).
@@ -87,6 +92,13 @@ impl Paths {
     pub fn mqtt_display_pass(&self) -> PathBuf {
         self.mqtt_internal_pass
             .with_file_name(MQTT_DISPLAY_PASS_FILE)
+    }
+
+    /// Password file of `DStarGateway`'s remote control.
+    #[must_use]
+    pub fn dstar_remote_pass(&self) -> PathBuf {
+        self.mqtt_internal_pass
+            .with_file_name(DSTAR_REMOTE_PASS_FILE)
     }
 }
 
@@ -491,6 +503,9 @@ fn plan(text: &str, paths: &Paths) -> Result<Vec<(&'static str, Option<String>)>
     if embedded && render::display_enabled(&config) {
         rt.display_mqtt_password = read_secret(&paths.mqtt_display_pass())?;
     }
+    if config.dstar.enabled {
+        rt.dstar_remote_password = read_secret(&paths.dstar_remote_pass())?;
+    }
 
     let files = render::render_all(&config, &rt).map_err(|e| ApplyError::Render(e.to_string()))?;
 
@@ -864,6 +879,7 @@ pub(crate) mod tests {
             std::fs::create_dir_all(root.join("secrets")).unwrap();
             std::fs::write(root.join("secrets/mqtt-internal.pass"), "internal-pw\n").unwrap();
             std::fs::write(root.join("secrets/mqtt-display.pass"), "display-pw\n").unwrap();
+            std::fs::write(root.join("secrets/dstar-remote.pass"), "dstar-pw\n").unwrap();
             let paths = Paths {
                 config: root.join("config/ferrospot.toml"),
                 rendered_dir: root.join("rendered"),

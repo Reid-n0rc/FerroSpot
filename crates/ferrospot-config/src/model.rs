@@ -18,6 +18,9 @@ pub struct Config {
     pub dmr: Dmr,
     #[serde(default)]
     pub ysf: Ysf,
+    /// D-Star through `DStarGateway` (`[dstar]`, decision 77), off by default.
+    #[serde(default)]
+    pub dstar: Dstar,
     #[serde(default)]
     pub mqtt: Mqtt,
     #[serde(default)]
@@ -930,4 +933,194 @@ impl Default for Https {
 
 const fn default_https_port() -> u16 {
     8443
+}
+
+/// D-Star mode settings, including `DStarGateway` (decision 77).
+///
+/// The gateway's callsign is `station.callsign` (at most 7 characters for
+/// D-Star, which adds the module letter as the 8th). Reflectors are named as
+/// D-Star radios name them: three letters for the protocol, three for the
+/// reflector, a space and the module, such as `XRF757 C` (`DExtra`),
+/// `DCS001 C` (DCS), `XLX020 A` (XLX, over DCS) or `REF001 C` (`DPlus`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Dstar {
+    #[serde(default)]
+    pub enabled: bool,
+    /// The hotspot's module letter, `A` to `E` (`B` by default, the usual one
+    /// on 70 cm; `C` on 2 m, `A` on 23 cm). Radios put it in RPT1 after the
+    /// callsign.
+    #[serde(default = "default_dstar_module")]
+    pub module: String,
+    /// Reflector module to link at start, such as `XRF757 C`; left out, the
+    /// hotspot starts unlinked. A `REF` reflector needs `dplus`.
+    #[serde(default)]
+    pub startup: Option<String>,
+    /// When the gateway goes back to `startup` after a radio or the web UI
+    /// links elsewhere or unlinks: `never` (the default), `fixed` (always
+    /// linked to `startup`; nothing can unlink it) or after `5`, `10`, `15`,
+    /// `20`, `25`, `30`, `60`, `90`, `120` or `180` minutes without traffic.
+    #[serde(default)]
+    pub reconnect: DstarReconnect,
+    /// Language of the gateway's voice announcements ("Linked to ...").
+    #[serde(default)]
+    pub language: DstarLanguage,
+    /// Link to `REF` reflectors (`DPlus`). Off by default. When on, the
+    /// gateway logs in to the D-Star trust's server at `dstargateway.org`
+    /// with the station callsign, and REF reflectors accept only callsigns
+    /// registered there (`docs/dstar.md`).
+    #[serde(default)]
+    pub dplus: bool,
+    /// Callsign routing through ircDDB (`[dstar.ircddb]`). Off by default.
+    #[serde(default)]
+    pub ircddb: DstarIrcddb,
+    /// Answer each transmission from a radio with a short acknowledgement
+    /// (on by default), which also shows the radio the hotspot heard it.
+    #[serde(default = "default_true")]
+    pub ack_reply: bool,
+}
+
+impl Default for Dstar {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            module: default_dstar_module(),
+            startup: None,
+            reconnect: DstarReconnect::Never,
+            language: DstarLanguage::EnglishUk,
+            dplus: false,
+            ircddb: DstarIrcddb::default(),
+            ack_reply: true,
+        }
+    }
+}
+
+fn default_dstar_module() -> String {
+    "B".into()
+}
+
+/// ircDDB, the network D-Star callsign routing uses (`[dstar.ircddb]`). The
+/// gateway logs in with `station.callsign`; no password is sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DstarIrcddb {
+    /// Log in to the ircDDB server. Off by default.
+    #[serde(default)]
+    pub enabled: bool,
+    /// The server, a hostname (RFC 1123 plus `_`) without a port:
+    /// `ircv4.openquad.net` (`QuadNet`) by default.
+    #[serde(default = "default_ircddb_server")]
+    pub server: String,
+}
+
+/// `QuadNet`'s ircDDB server, `DStarGateway`'s default.
+pub const DEFAULT_IRCDDB_SERVER: &str = "ircv4.openquad.net";
+
+fn default_ircddb_server() -> String {
+    DEFAULT_IRCDDB_SERVER.into()
+}
+
+impl Default for DstarIrcddb {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            server: default_ircddb_server(),
+        }
+    }
+}
+
+/// When `DStarGateway` relinks the startup reflector (`reflectorReconnect`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum DstarReconnect {
+    #[default]
+    #[serde(rename = "never")]
+    Never,
+    #[serde(rename = "fixed")]
+    Fixed,
+    #[serde(rename = "5")]
+    Min5,
+    #[serde(rename = "10")]
+    Min10,
+    #[serde(rename = "15")]
+    Min15,
+    #[serde(rename = "20")]
+    Min20,
+    #[serde(rename = "25")]
+    Min25,
+    #[serde(rename = "30")]
+    Min30,
+    #[serde(rename = "60")]
+    Min60,
+    #[serde(rename = "90")]
+    Min90,
+    #[serde(rename = "120")]
+    Min120,
+    #[serde(rename = "180")]
+    Min180,
+}
+
+impl DstarReconnect {
+    /// The value as `DStarGateway` and this config write it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Never => "never",
+            Self::Fixed => "fixed",
+            Self::Min5 => "5",
+            Self::Min10 => "10",
+            Self::Min15 => "15",
+            Self::Min20 => "20",
+            Self::Min25 => "25",
+            Self::Min30 => "30",
+            Self::Min60 => "60",
+            Self::Min90 => "90",
+            Self::Min120 => "120",
+            Self::Min180 => "180",
+        }
+    }
+}
+
+/// Languages `DStarGateway` has voice announcements for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DstarLanguage {
+    #[default]
+    EnglishUk,
+    EnglishUs,
+    Deutsch,
+    Dansk,
+    Francais,
+    #[serde(rename = "francais_2")]
+    Francais2,
+    Italiano,
+    Polski,
+    Espanol,
+    Svenska,
+    NederlandsNl,
+    NederlandsBe,
+    Norsk,
+    Portugues,
+}
+
+impl DstarLanguage {
+    /// The value as `DStarGateway` and this config write it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::EnglishUk => "english_uk",
+            Self::EnglishUs => "english_us",
+            Self::Deutsch => "deutsch",
+            Self::Dansk => "dansk",
+            Self::Francais => "francais",
+            Self::Francais2 => "francais_2",
+            Self::Italiano => "italiano",
+            Self::Polski => "polski",
+            Self::Espanol => "espanol",
+            Self::Svenska => "svenska",
+            Self::NederlandsNl => "nederlands_nl",
+            Self::NederlandsBe => "nederlands_be",
+            Self::Norsk => "norsk",
+            Self::Portugues => "portugues",
+        }
+    }
 }

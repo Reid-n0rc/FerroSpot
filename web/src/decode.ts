@@ -363,9 +363,9 @@ export const RUN_STATES: readonly RunState[] = [
 ]
 
 /** The server lists exactly its managed services (`MANAGED` in `apply.rs`:
- * five, with `mmdvm-display`); a longer list breaks the contract and is
- * rejected. */
-export const MAX_SERVICE_STATES = 5
+ * six, with `mmdvm-display` and `dstargateway`); a longer list breaks the
+ * contract and is rejected. */
+export const MAX_SERVICE_STATES = 6
 
 /** `GET /api/v1/services` (#115): `name` and `state` always, `for_secs` (a
  * whole number of seconds) only when the supervisor's timestamp is known. */

@@ -123,7 +123,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 15] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 16] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -164,6 +164,8 @@ pub(crate) mod tests {
             ("gps", format!("{FULL}\n[gps]\nsky_card = true\n")),
             // Read by `/metrics` alone (#299).
             ("metrics", format!("{FULL}\n[metrics]\nenabled = true\n")),
+            // MMDVM-Host's D-Star sections and DStarGateway (decision 77).
+            ("dstar", format!("{FULL}\n[dstar]\nenabled = true\n")),
         ]
     }
 
