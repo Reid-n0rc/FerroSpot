@@ -84,6 +84,29 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 | Advanced | The raw TOML editor, with the same validation and preview | Depends |
 | Security | *Show the dashboard without signing in* (`[auth] anonymous_view`, decision 53); later users, API keys and sign-in (#183, #204) | None |
 
+### The settings editor (#40, decision 62)
+
+Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/settings/`). Screen, Profiles and Advanced are still demo prototypes, and Security has its own page. Every page works the same way:
+
+- **Generated from the schema.** `GET /api/v1/config/schema` (the Rust model's JSON Schema) says what each setting is: its type, range, choices, default, whether it is a secret, and which variant a table is (a serial or a `null` modem, the embedded or an external broker). `settings/pages.ts` only groups the settings by task and names them through the catalogue (`settings.*` in `en.json`), so a new setting or a changed range in `model.rs` reaches the form without a change in the web code. A setting the current variant doesn't have is left out by itself: no port for a `null` modem, no server fields for the embedded broker. Some fields show only while they apply, e.g. beacon timing for timed beacons. Choosing a variant keeps the settings both variants share, and going back to the saved variant brings its saved settings back.
+- **Fields.** Each field follows the form rules above, with these controls:
+  - switches for on/off;
+  - drop-downs whose choices are in words, with *Not set* for an optional one;
+  - number fields that read what you type and say what is wrong (*Enter a number from 0 to 15.*); frequencies are typed in MHz and stored in Hz;
+  - two boxes for DMR slots.
+
+  Callsigns, IDs, hosts and paths are monospace and `translate="no"`.
+- **One draft for all pages.** Edits on Station and on Networks are reviewed and applied together. Moving between pages keeps them, and leaving the page with unsaved changes asks first (`beforeunload`).
+- **Checked as you type.** About 400 ms after the last change, the draft goes to `POST /config/validate`. Each diagnostic shows at the field its `path` names, in the hotspot's words plus its hint (#108). It shows once the field has been left, and at once for a mistake that was already in the saved config. A mistake on another page is listed under *Mistakes on other pages*, with a link to that page. A valid draft that differs from the saved config then goes to `POST /config/preview`.
+- **Review bar.** A sticky bar at the foot of the page sums the draft up in a polite status line: *1 change · restarts MMDVM-Host, DMRGateway and YSFGateway*, or *2 mistakes to fix before applying*. It has *Discard changes* and *Review and apply*, which stays disabled until the draft is valid and changes something.
+- **Review sheet.** It shows what changes (each setting by its page's name, `old → new`, a secret only as *Changed (hidden)*) and what restarts. When a call is on air on a mode those restarts would cut off (the preview's `busy`, #179), it warns *A call is on air on DMR. Applying now cuts it off.* and offers *Apply when the call ends* (primary) and *Apply now (interrupts the call)*. The first sends `PUT /api/v1/config?when=idle` and the sheet's status line says *Waiting for the call on DMR to end. Nothing is changed until then.*, with *Apply now instead* and *Stop waiting* (which aborts the request, so nothing is applied). The answer is announced in the same line: *Applied. Restarted DMRGateway.*, a service that didn't restart, the call still going after the server's 10 minutes, or the mistakes the hotspot found (shown at their fields).
+- **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
+- **Comments survive.** Saving keeps the comments and layout of a hand-edited `ferrospot.toml` (#320).
+- **Radio-scoped** (decision 32): the pages ask `configBase(useCurrentRadio())` for the API, so a hub changes that one function.
+- **Extension point for #172.** A section in `pages.ts` can name its own component (`render`), which gets the same props as the generic one. The Radio page's *Frequencies* section is the one #172 replaces with the duplex switch, the standard offset and the band-check override.
+- **Not yet:** a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), the YSF startup reflector picked from the host files (it is typed for now), host-file freshness (System, #126), and the Advanced raw TOML editor.
+- **Demo:** `demo/config.ts` answers the config API in the tab, as the server words it. It runs a few of the server's checks, a preview against the applied config with the server's restart rules, and `?when=idle` that waits for the scenario's call to end.
+
 ### System sections
 
 From #126, one page with sections in this order (most urgent first), each a tile with its own loading, empty and error state. On a phone the sections are collapsible and the first unhealthy one opens by itself.
@@ -658,7 +681,7 @@ vertical scroll.
   [Accessibility standard](#accessibility-standard)). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
   with the mode label; YSF, P25 and M17 marks (heartbeat slots, mode swatches)
   are striped, the others solid, and the hues stay apart with colour-blindness
-  too (decision 62). RX green, TX red.
+  too (decision 63). RX green, TX red.
 - **Icons:** one consistent line icon set, bundled as SVG with no web font or
   CDN (the CSP allows only `self`).
 - **Brand:** two marks from one drawing (decision 45). The large mark (the
@@ -772,7 +795,7 @@ Decision 54: for every UI change this is a **critical review item**, checked lik
 - **Names:** every control, link, landmark, dialog and form field has an accessible name; the name contains the visible text (WCAG 2.5.3), and icon-only buttons carry `aria-label`. Status pills and chips expose their full state in words (*DMRGateway: Stopped*).
 - **Images and icons:** meaningful images have alt text that says what they show or do; decorative ones (`BrandIcon` next to the product name, icons next to a text label) are `alt=""` or `aria-hidden="true"`.
 - **Colour:** 4.5:1 for text, 3:1 for large text (24 px, or 18.7 px bold), icons, borders, focus rings and chart marks against their background, in both themes. Mode hues and status tones never carry meaning alone: each has a symbol or word.
-- **Colour-blindness:** marks that sit side by side and differ only by mode (heartbeat slots, mode swatches) stay apart for colour-blind operators (decision 62). Every pair of mode hues, in both themes, keeps a CIEDE2000 distance of at least 25 with normal vision and 12 with full protanopia, deuteranopia or tritanopia (Machado 2009), and 15 there for two modes drawn in the same pattern: YSF, P25 and M17 are striped, DMR, D-Star and NXDN solid, so each pair that comes closest (D-Star/M17, P25/NXDN, DMR/YSF) also differs in shape. The heartbeat bar has a key of the modes heard. `contrast.test.ts` checks the distances (`modeDistances` in `web/src/contrast.ts`); a new mode needs its hue and pattern to pass them.
+- **Colour-blindness:** marks that sit side by side and differ only by mode (heartbeat slots, mode swatches) stay apart for colour-blind operators (decision 63). Every pair of mode hues, in both themes, keeps a CIEDE2000 distance of at least 25 with normal vision and 12 with full protanopia, deuteranopia or tritanopia (Machado 2009), and 15 there for two modes drawn in the same pattern: YSF, P25 and M17 are striped, DMR, D-Star and NXDN solid, so each pair that comes closest (D-Star/M17, P25/NXDN, DMR/YSF) also differs in shape. The heartbeat bar has a key of the modes heard. `contrast.test.ts` checks the distances (`modeDistances` in `web/src/contrast.ts`); a new mode needs its hue and pattern to pass them.
 - **Colour pairs:** every foreground/background pair the UI draws from `tokens.css` is listed in `web/src/contrast.ts` and checked in both themes by `contrast.test.ts`, so a token change that drops a pair below its ratio fails CI; a component that puts a token on a new background adds its row there. Edges that identify a control (inputs, selects, switch tracks) use `--border-control` (3:1 against every surface and the sunken fill); `--border` and `--border-strong` are for decorative card and divider lines only. Labels on `--accent-solid` use `--on-accent`: white in light mode, dark ink in dark mode, where white on the brand blue is 4.1:1 (decision 59). No meaning comes from opacity: a faded mark or label is checked at the colour it paints.
 - **Keyboard and focus:** everything works with the keyboard alone, in a logical order, with no trap and a visible focus ring; sheets and dialogs move focus in and give it back.
 - **Touch:** targets at least 24 × 24 px, 44 px for primary actions on phones.

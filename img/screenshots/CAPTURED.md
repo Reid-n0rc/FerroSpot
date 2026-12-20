@@ -14,6 +14,21 @@ scheme); `forced-colors-dashboard-desktop` and
 surviving forced colours. The others are unchanged (their mode swatches and
 hues are the old ones until their next refresh).
 
+Added for #40 (the settings editor, decision 62) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data; the demo's own config API,
+`web/src/demo/config.ts`) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), 2× pixels
+(1280×800, 390×844), reduced motion, clock pinned to 2026-12-19 12:00Z plus
+the scenario's second 150 (nobody on air) or 80 (a DMR call on air, for
+`settings-busy-mobile` and `settings-waiting-*`): `settings-station-*`,
+`settings-radio-*`, `settings-modes-desktop`, `settings-networks-*` (light and
+dark), `settings-mqtt-desktop`, `settings-hostfiles-desktop`,
+`settings-mistake-mobile` (callsign `n0 rc`, left), `settings-changed-desktop`
+(callsign and location changed: the review bar), `settings-review-*`,
+`settings-applied-mobile`, `settings-busy-mobile` and `settings-waiting-*`.
+`prototype-settings-mobile` is gone: Station is built. The others are
+unchanged.
+
 Refreshed for #186 (status bar pills: host, frequency, DMR/YSF mode pills on
 the shared `tiles/Pill.tsx`; the *Status bar* section in display settings) on
 2026-12-19 from `npm run build:demo` (simulated, made-up data: host

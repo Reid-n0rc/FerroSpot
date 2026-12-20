@@ -54,8 +54,17 @@ export const SETTINGS_PAGES: readonly { page: string; title: string; summary: st
   { page: 'security', title: 'Security', summary: 'Who may look at the dashboard without signing in.' },
 ]
 
-/** Settings pages that are built, not placeholders or demo prototypes. */
-const BUILT_SETTINGS = new Set(['security'])
+/** Settings pages that are built, not placeholders or demo prototypes: the
+ * config editor's pages (`settings/pages.ts`, #40) and Security. */
+export const BUILT_SETTINGS: ReadonlySet<string> = new Set([
+  'station',
+  'radio',
+  'modes',
+  'networks',
+  'mqtt',
+  'hostfiles',
+  'security',
+])
 
 // Placeholders are filled in by later issues: networks (new),
 // system #126/#28, settings #40/#125/#43, simple #36, setup #127.
@@ -98,7 +107,6 @@ export const ROUTES: readonly Route[] = [
     summary:
       'Station, radio, modes, networks, MQTT, host files, the screen, profiles and the raw TOML, checked as ' +
       'you type, with a preview of what changes before you apply.',
-    prototype: true,
     signIn: true,
   },
   ...SETTINGS_PAGES.map(
