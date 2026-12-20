@@ -23,6 +23,9 @@ pub const SAMPLES_SECS: u64 = 5 * 60;
 /// Most samples kept. MMDVM-Host sends one RSSI and one BER sample a second
 /// per RF transmission, so five minutes of one call fit.
 pub const SAMPLES_MAX: usize = 600;
+/// Calls in the default `snapshot`: as many as the dashboard's Activity
+/// card shows (#234). The whole history needs the `history` topic.
+pub const DASHBOARD_CALLS: usize = 8;
 
 /// What a call event did to a call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -166,6 +169,21 @@ impl History {
         let oldest_ms = now.saturating_sub(SAMPLES_SECS) * 1000;
         while self.samples.front().is_some_and(|s| s.t < oldest_ms) {
             self.samples.pop_front();
+        }
+    }
+
+    /// What the dashboard draws: the per-minute counters and the latest
+    /// [`DASHBOARD_CALLS`] calls, no samples.
+    pub fn dashboard_view(&self) -> HistoryView {
+        HistoryView {
+            calls: self
+                .calls
+                .iter()
+                .take(DASHBOARD_CALLS)
+                .map(|(_, _, c)| c.clone())
+                .collect(),
+            minutes: self.minutes.iter().cloned().collect(),
+            samples: Vec::new(),
         }
     }
 

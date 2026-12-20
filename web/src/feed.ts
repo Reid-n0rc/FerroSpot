@@ -1,7 +1,8 @@
-// Live status feed: `/api/v1/status/stream` (Server-Sent Events). The server
-// sends the full snapshot first and again after every change, so the client
-// only ever replaces its state. stream.ts checks each frame and reconnects;
-// connection.ts shares one stream with the whole app (`useStatusFeed`).
+// Live status feed: `/api/v1/stream` (Server-Sent Events, decision 44). The
+// server sends a snapshot first and then typed events for what changed;
+// stream.ts applies them to the snapshot (events.ts), checks the result and
+// reconnects; connection.ts shares one stream with the whole app
+// (`useStatusFeed`).
 
 /** The DMR ID database's answer for a caller. */
 export type CallerLookup = 'found' | 'not_found'
@@ -180,6 +181,9 @@ export interface Feed {
   snapshot?: Snapshot
   /** The last frame failed the checks; `snapshot` is the last good one. */
   unreadable?: boolean
+  /** The server's call history from the last `snapshot` event (#146),
+   * newest first: older than `snapshot.last_heard` goes back. */
+  history?: readonly Call[]
 }
 
 /** The feed with only the snapshot fields `K`: what one card reads
@@ -188,7 +192,12 @@ export type FeedOf<K extends keyof Snapshot> = Omit<Feed, 'snapshot'> & {
   snapshot?: Pick<Snapshot, K>
 }
 
-export const STREAM_URL = '/api/v1/status/stream'
+export const STREAM_URL = '/api/v1/stream'
+/** The same events plus the whole last hour of calls in the `snapshot`
+ * (decision 44's `history` topic, #234), for the Activity page. Without it
+ * the snapshot carries only what the dashboard draws, so its first paint
+ * doesn't wait for the history. */
+export const HISTORY_STREAM_URL = `${STREAM_URL}?topics=calls,modem,links,services,health,config,apply,history`
 
 /** The calls in a snapshot, or none before the first one. */
 export function callsOf(snapshot: Pick<Snapshot, 'last_heard'> | undefined): Call[] {

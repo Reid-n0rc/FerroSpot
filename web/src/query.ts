@@ -23,6 +23,11 @@ export interface QueryOptions {
    * the next page shows it at once while it refreshes. 0: forget at once
    * (for state that must never be shown stale). */
   cacheMs?: number
+  /** While this says yes, a live source keeps the key current through
+   * `setQueryData` (the stream, #234): no request when a reader mounts, on
+   * focus, when the page shows again or when contact comes back.
+   * `invalidate` and `fetchQuery` still ask. */
+  live?: () => boolean
 }
 
 /** Kept after the last reader leaves, by default. */
@@ -41,6 +46,9 @@ interface Entry {
   pending?: Promise<void>
   poll?: ReturnType<typeof setInterval>
   gc?: ReturnType<typeof setTimeout>
+  /** A live source set the data: kept with no reader, since the source may
+   * not send it again soon. `invalidate` forgets it. */
+  pushed?: boolean
 }
 
 const LOADING: Load<never> = { state: 'loading' }
@@ -100,6 +108,7 @@ function cancel(e: Entry) {
 /** Forget `e` after `cacheMs` unless someone reads it again by then. */
 function scheduleGc(e: Entry) {
   clearTimeout(e.gc)
+  if (e.pushed) return
   const keep = e.options.cacheMs ?? CACHE_MS
   if (keep <= 0) cache.delete(e.key)
   else e.gc = setTimeout(() => cache.delete(e.key), keep)
@@ -108,7 +117,7 @@ function scheduleGc(e: Entry) {
 /** Refresh every key someone reads (focus, visible again, contact back). */
 function refreshActive() {
   if (!visible()) return
-  for (const e of cache.values()) if (e.listeners.size > 0) run(e)
+  for (const e of cache.values()) if (e.listeners.size > 0 && !e.options.live?.()) run(e)
 }
 
 let wasReachable = true
@@ -158,7 +167,7 @@ function subscribe(e: Entry, fn: () => void): () => void {
     clearTimeout(e.gc)
     e.gc = undefined
     if (active++ === 0) startGlobal()
-    if (visible()) run(e)
+    if (visible() && !e.options.live?.()) run(e)
     const ms = e.options.refetchMs
     if (ms !== undefined) {
       e.poll = setInterval(() => {
@@ -217,6 +226,23 @@ export function invalidate(key: string): void {
     clearTimeout(e.gc)
     cache.delete(key)
   }
+}
+
+/** Put `data` in the cache for `key` (the live stream sent it, #146): every
+ * reader shows it at once. A request in flight is dropped, as it may be
+ * older. The data is kept with no reader until `invalidate`; a reader whose
+ * `live` says no still fetches when it mounts. */
+export function setQueryData<T>(key: string, data: T): void {
+  let e = cache.get(key)
+  if (!e) {
+    e = { key, fetcher: () => Promise.resolve(data), options: {}, state: LOADING, listeners: new Set() }
+    cache.set(key, e)
+  }
+  clearTimeout(e.gc)
+  e.gc = undefined
+  e.pushed = true
+  cancel(e)
+  setState(e, { state: 'ok', data })
 }
 
 /** Forget everything and stop every request and timer (tests). */

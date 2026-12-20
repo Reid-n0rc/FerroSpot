@@ -4,8 +4,9 @@
 //! every change (`/api/v1/status/stream`, kept unchanged until the web UI has
 //! moved over):
 //!
-//! - `snapshot` first: the status, the in-memory history, health, config
-//!   status and service states, so a new page draws at once;
+//! - `snapshot` first: the status, the per-minute counters and latest calls
+//!   of the in-memory history (all of it with the `history` topic), health,
+//!   config status and service states, so a new page draws at once;
 //! - then `call` (`start`, `update`, `end`), `modem`, `link`, `service`,
 //!   `health`, `config` and `apply` as they happen, and `log` only when asked
 //!   for;
@@ -99,6 +100,8 @@ impl Kind {
         }
     }
 
+    /// Every event type. A new one also goes in `HISTORY_STREAM_URL`'s topic
+    /// list (web/src/feed.ts), or the Activity page's stream won't get it.
     const ALL: [Self; 8] = [
         Self::Call,
         Self::Modem,
@@ -110,18 +113,24 @@ impl Kind {
         Self::Log,
     ];
 
-    const fn bit(self) -> u8 {
-        1 << (self as u8)
+    const fn bit(self) -> u16 {
+        1 << (self as u16)
     }
 }
 
+/// The topic that asks for the whole history in the `snapshot`, not an
+/// event type (decision 44, #234).
+pub const HISTORY_TOPIC: &str = "history";
+const HISTORY_BIT: u16 = 1 << Kind::ALL.len();
+
 /// The topics a client asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Topics(u8);
+pub struct Topics(u16);
 
 impl Topics {
-    /// Everything except `log`, which has to be asked for.
-    pub const DEFAULT: Self = Self(!Kind::Log.bit());
+    /// Every event except `log`, and the `snapshot` without the whole
+    /// history: both have to be asked for.
+    pub const DEFAULT: Self = Self((HISTORY_BIT - 1) & !Kind::Log.bit());
 
     /// Parse `calls,modem,…`. An empty or missing list means [`Self::DEFAULT`].
     pub fn parse(list: Option<&str>) -> Result<Self, String> {
@@ -130,11 +139,16 @@ impl Topics {
         };
         let mut bits = 0;
         for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            if name == HISTORY_TOPIC {
+                bits |= HISTORY_BIT;
+                continue;
+            }
             let kind = Kind::ALL
                 .into_iter()
                 .find(|k| k.topic() == name)
                 .ok_or_else(|| {
-                    let known: Vec<_> = Kind::ALL.iter().map(|k| k.topic()).collect();
+                    let mut known: Vec<_> = Kind::ALL.iter().map(|k| k.topic()).collect();
+                    known.push(HISTORY_TOPIC);
                     format!(
                         "Unknown topic \"{}\". Use any of: {}.",
                         name.chars().take(32).collect::<String>(),
@@ -148,6 +162,12 @@ impl Topics {
 
     pub const fn has(self, kind: Kind) -> bool {
         self.0 & kind.bit() != 0
+    }
+
+    /// The `snapshot` carries the whole history, not only what the
+    /// dashboard shows.
+    pub const fn history(self) -> bool {
+        self.0 & HISTORY_BIT != 0
     }
 }
 
@@ -378,30 +398,39 @@ impl Hub {
 
     /// How a stream starts after `last_id`. Called with the feed's snapshot
     /// locked; see [`Hub::changed`].
-    pub fn start(&self, snapshot: &Snapshot, last_id: Option<&str>, logs: bool) -> Start {
+    pub fn start(&self, snapshot: &Snapshot, last_id: Option<&str>, topics: Topics) -> Start {
         let inner = self.lock();
         if let Some(seq) = last_id.and_then(|id| self.replayable(&inner, id)) {
             return Start::Replay(inner.ring.iter().filter(|e| e.seq > seq).cloned().collect());
         }
-        let (seq, data) = Self::snapshot_of(&inner, snapshot, logs);
+        let (seq, data) = Self::snapshot_of(&inner, snapshot, topics);
         Start::Snapshot { seq, data }
     }
 
     /// A fresh `snapshot` event: its sequence number and data. Called with
     /// the feed's snapshot locked; see [`Hub::changed`].
-    pub fn snapshot(&self, snapshot: &Snapshot, logs: bool) -> (u64, String) {
-        Self::snapshot_of(&self.lock(), snapshot, logs)
+    pub fn snapshot(&self, snapshot: &Snapshot, topics: Topics) -> (u64, String) {
+        Self::snapshot_of(&self.lock(), snapshot, topics)
     }
 
-    fn snapshot_of(inner: &Inner, snapshot: &Snapshot, logs: bool) -> (u64, String) {
+    /// The `snapshot` event's data for `topics`. Without the `history`
+    /// topic it carries only what the dashboard draws from the history (the
+    /// per-minute counters and the latest calls), which keeps the first
+    /// paint fast on decision 23's phone (#234).
+    fn snapshot_of(inner: &Inner, snapshot: &Snapshot, topics: Topics) -> (u64, String) {
+        let history = if topics.history() {
+            inner.history.view()
+        } else {
+            inner.history.dashboard_view()
+        };
         let mut data = json!({
             "status": snapshot,
-            "history": inner.history.view(),
+            "history": history,
             "health": health(snapshot.connected),
             "config": inner.config,
             "services": inner.services,
         });
-        if logs {
+        if topics.has(Kind::Log) {
             data["logs"] = log::recent();
         }
         (inner.seq, data.to_string())
@@ -695,7 +724,7 @@ impl Client {
                     // Fell behind: start over from a fresh snapshot, and skip
                     // the backlog the snapshot already covers.
                     self.rx = self.rx.resubscribe();
-                    let (seq, data) = self.state.feed.snapshot_event(self.topics.has(Kind::Log));
+                    let (seq, data) = self.state.feed.snapshot_event(self.topics);
                     self.sent = seq;
                     SseEvent::default()
                         .id(hub.id(seq))
@@ -760,7 +789,7 @@ pub async fn handler(
     // Subscribe before the start is read, so no event falls in between.
     let rx = hub.subscribe();
     let log_rx = logs.then(log::subscribe);
-    let (queued, sent) = match state.feed.start_stream(last_id.as_deref(), logs) {
+    let (queued, sent) = match state.feed.start_stream(last_id.as_deref(), topics) {
         Start::Snapshot { seq, data } => (
             VecDeque::from([SseEvent::default()
                 .id(hub.id(seq))

@@ -25,7 +25,7 @@ import HeartbeatBar from '../activity/HeartbeatBar.tsx'
 import { HISTORY_CAP, useCallHistory } from '../activity/history.ts'
 import { isKerchunk, latestPerStation, liveFirst } from '../activity/noise.ts'
 import { moveFocus, rowWindow } from '../activity/virtual.ts'
-import { useNotLive } from '../connection.ts'
+import { useNotLive, wantFullHistory } from '../connection.ts'
 import type { Call } from '../feed.ts'
 import { callDuration, callKeys, callMode, callNote, callSource, isActive } from '../format.ts'
 import { thresholdText, useClock, useDisplayPrefs, windowMs, WINDOWS } from '../prefs/display.ts'
@@ -55,6 +55,9 @@ const SUMMARY = ROUTES.find((r) => r.id === 'activity')!.summary
 const DEFAULT_ROW_PX = 48
 
 export default function Activity() {
+  // The dashboard's stream carries only the latest calls; this page asks
+  // for the whole last hour (#234).
+  useEffect(wantFullHistory, [])
   const history = useCallHistory()
   const stale = useNotLive() && history.ready
   const live = history.stream === 'open'
