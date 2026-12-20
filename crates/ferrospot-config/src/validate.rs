@@ -162,6 +162,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     validate_metrics(&config.metrics, &mut errors);
     validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));
+    errors.extend(crate::proxy::validate_web(&config.web));
 
     errors
 }
@@ -616,7 +617,7 @@ fn is_valid_device_port(port: &str) -> bool {
         })
 }
 
-fn is_host(s: &str) -> bool {
+pub(crate) fn is_host(s: &str) -> bool {
     if s.parse::<std::net::IpAddr>().is_ok() {
         return true;
     }
