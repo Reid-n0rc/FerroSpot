@@ -224,6 +224,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         )
         .api_route(crate::gps::http::TEST_PATH, post(crate::gps::http::test))
         .api_route(crate::metrics::PATH, get(crate::metrics::handler))
+        .api_route(crate::system::PATH, get(crate::system::get))
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .merge(crate::layout::routes())
         .fallback(static_asset)
