@@ -401,8 +401,9 @@ async fn failures_keep_the_last_copy_and_back_off() {
     let url = server.url("/tg");
     let rig = Rig::start(TempDir::new("fail"), Some(source(&url)));
     until("the third try", || rig.groups().is_some()).await;
+    // groups.txt is written before talkgroups.json: wait for both.
+    until("meta", || rig.meta().entries == 2).await;
     assert_eq!(server.count(), 3);
-    assert_eq!(rig.meta().entries, 2);
 }
 
 #[tokio::test]
