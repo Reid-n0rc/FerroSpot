@@ -20,7 +20,7 @@ export function textEm(text: string): number {
   if (em === undefined) {
     const span = document.createElement('span')
     span.textContent = text
-    span.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;white-space:nowrap;font:700 100px/1 var(--font-sans)'
+    span.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;white-space:nowrap;font:600 100px/1 var(--font-sans)'
     document.body.append(span)
     em = span.getBoundingClientRect().width / 100 || text.length * 0.6
     span.remove()
