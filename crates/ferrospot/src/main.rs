@@ -180,7 +180,7 @@ async fn main() -> anyhow::Result<()> {
         embedded_mqtt_port: args.mqtt_port,
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
-        layouts_dir: args.layouts_dir,
+        layouts_dir: args.layouts_dir.clone(),
         fcs_rooms: ferrospot_config::render::FCS_ROOMS_FILE.into(),
     };
     // `--render-only` (the render-config oneshot) runs with the container's
