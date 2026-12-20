@@ -581,6 +581,7 @@ impl Feed {
     /// Fold one `<service>/json` message into the snapshot, and keep
     /// MMDVM-Host's RSSI and BER samples for the typed stream (#146).
     pub(crate) fn apply(&self, service: &str, payload: &[u8], now: &str) {
+        crate::metrics::global().feed_message(service);
         let ids = self.callers();
         self.update(|s| s.apply_with(service, payload, now, ids.as_deref()));
         if service != "mmdvm-host" {
@@ -610,6 +611,7 @@ impl Feed {
             if changed {
                 // With the snapshot still locked: see `Hub::changed`.
                 self.hub.changed(&before, &s);
+                crate::metrics::global().observe(&before, &s);
                 if let Ok(mut activity) = self.activity.lock() {
                     let now = tokio::time::Instant::now();
                     activity.observe(&on_air(&before), &on_air(&s), now);
