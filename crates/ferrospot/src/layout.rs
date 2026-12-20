@@ -272,11 +272,13 @@ fn own_file(state: &State, headers: &HeaderMap) -> Result<(String, PathBuf), Res
         return Err(signed_out());
     };
     let name = session.identity.username;
+    // Account names are plain file names (`auth::check_new_credentials`);
+    // an identity source that allowed others gets no layout file.
     let file = state.layouts.user_file(&name).ok_or_else(|| {
         error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "This account has no layout file.",
-        ) // coverage: ignore account names are always plain file names
+        )
     })?;
     Ok((name, file))
 }
@@ -340,10 +342,12 @@ async fn default_put(
     // Every account is an admin today (decision 37); roles with less come
     // with API keys (#183), and they may not set everyone's default.
     if !matches!(session.identity.role, Role::Admin) {
+        // coverage: ignore-start every account is an admin until #183
         return error(
             StatusCode::FORBIDDEN,
             "Only an admin can set the default layout.",
-        ); // coverage: ignore every account is an admin until #183
+        );
+        // coverage: ignore-end
     }
     match body_doc(body) {
         Ok(doc) => save(state.layouts.default_file(), &doc, "default").await,

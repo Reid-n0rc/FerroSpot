@@ -277,10 +277,14 @@ async fn app(tag: &str) -> Signed {
 
 /// A session of another account, made directly (setup makes one admin only).
 fn other_session(auth: &Auth) -> (String, String) {
+    session_of(auth, "other")
+}
+
+fn session_of(auth: &Auth, username: &str) -> (String, String) {
     let (id, s) = auth
         .sessions
         .create(Identity {
-            username: "other".into(),
+            username: username.into(),
             role: Role::Admin,
             source: "local",
         })
@@ -525,4 +529,20 @@ async fn without_a_session_the_handlers_refuse_too() {
         send(&app, get(DEFAULT_PATH, None)).await,
         (StatusCode::OK, Value::Null)
     );
+}
+
+#[tokio::test]
+async fn an_account_name_that_is_no_file_name_gets_no_layout() {
+    // Local accounts can't have one; another identity source might.
+    let a = app("layout-odd-name").await;
+    let (c, x) = session_of(&a.auth, "../admin");
+    for req in [
+        get(ME_PATH, Some(&c)),
+        put(ME_PATH, Some(&c), Some(&x), full().to_string()),
+    ] {
+        let (status, body) = send(&a.app, req).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["error"], "This account has no layout file.");
+    }
+    assert!(!a.t.paths.layouts_dir.exists());
 }
