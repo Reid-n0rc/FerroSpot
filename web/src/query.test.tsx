@@ -9,6 +9,7 @@ import {
   clearQueries,
   fetchQuery,
   invalidate,
+  setQueryData,
   TIMEOUT_TEXT,
   useQuery,
   type QueryOptions,
@@ -279,6 +280,53 @@ describe('invalidate', () => {
     invalidate('k')
     invalidate('never-read')
     expect(mount('k', fetcher).result.current.state).toBe('loading')
+  })
+})
+
+describe('setQueryData (#146)', () => {
+  it('shows pushed data at once and drops an older request in flight', async () => {
+    const { fetcher, calls } = manual()
+    const { result } = mount('k', fetcher)
+    act(() => setQueryData('k', 'pushed'))
+    expect(result.current).toEqual({ state: 'ok', data: 'pushed' })
+    expect(calls[0]?.signal.aborted).toBe(true)
+    await act(async () => calls[0]?.resolve('stale'))
+    expect(result.current).toEqual({ state: 'ok', data: 'pushed' })
+  })
+
+  it('keeps pushed data with no reader until invalidated', async () => {
+    setQueryData('k', 'pushed')
+    const { fetcher, calls } = manual()
+    const { result, unmount } = mount('k', fetcher)
+    // Shown at once; a reader that isn't live still fetches its own copy.
+    expect(result.current).toEqual({ state: 'ok', data: 'pushed' })
+    await act(async () => calls[0]?.resolve('fresh'))
+    expect(result.current).toEqual({ state: 'ok', data: 'fresh' })
+    unmount()
+    await advance(CACHE_MS * 2)
+    const late = manual()
+    const again = mount('k', late.fetcher)
+    expect(again.result.current).toEqual({ state: 'ok', data: 'fresh' })
+    again.unmount()
+    act(() => invalidate('k'))
+    const last = manual()
+    expect(mount('k', last.fetcher).result.current).toEqual({ state: 'loading' })
+  })
+
+  it('asks nothing while the live source says it is up, and again once it is down', async () => {
+    let up = true
+    const live = () => up
+    setQueryData('k', 'pushed')
+    const { fetcher, calls } = manual()
+    const { result } = mount('k', fetcher, { live })
+    expect(result.current).toEqual({ state: 'ok', data: 'pushed' })
+    window.dispatchEvent(new Event('focus'))
+    expect(calls).toHaveLength(0)
+    up = false
+    window.dispatchEvent(new Event('focus'))
+    expect(calls).toHaveLength(1)
+    await act(async () => calls[0]?.resolve('rest'))
+    expect(result.current).toEqual({ state: 'ok', data: 'rest' })
   })
 })
 

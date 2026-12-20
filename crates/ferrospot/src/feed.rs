@@ -519,21 +519,25 @@ impl Feed {
     }
 
     /// How a typed stream starts after `last_id` (see `stream.rs`).
-    pub fn start_stream(&self, last_id: Option<&str>, logs: bool) -> crate::stream::Start {
+    pub fn start_stream(
+        &self,
+        last_id: Option<&str>,
+        topics: crate::stream::Topics,
+    ) -> crate::stream::Start {
         let snapshot = self
             .snapshot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.hub.start(&snapshot, last_id, logs)
+        self.hub.start(&snapshot, last_id, topics)
     }
 
     /// A fresh `snapshot` event's sequence number and data.
-    pub fn snapshot_event(&self, logs: bool) -> (u64, String) {
+    pub fn snapshot_event(&self, topics: crate::stream::Topics) -> (u64, String) {
         let snapshot = self
             .snapshot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.hub.snapshot(&snapshot, logs)
+        self.hub.snapshot(&snapshot, topics)
     }
 
     /// Fold one `<service>/json` message into the snapshot, and keep
