@@ -1,4 +1,6 @@
 import { Component, createRef, type ErrorInfo, type ReactNode } from 'react'
+import { isChunkError } from './chunk.ts'
+import { t } from './i18n/index.ts'
 
 interface Props {
   children: ReactNode
@@ -10,19 +12,22 @@ interface Props {
 
 interface State {
   failed: boolean
+  /** A page chunk didn't load even after chunk.ts's one reload (#365). */
+  chunk: boolean
   resetKey: unknown
 }
+
 
 /** Catches a render error below it and shows what happened and what to do,
  * instead of a blank page (#62). Page level: around the routed page (App.tsx)
  * and the whole app (main.tsx). A single card's crash is caught closer, by the
  * tile kit's TileBoundary (#34), with the same wording. */
 export default class ErrorBoundary extends Component<Props, State> {
-  state: State = { failed: false, resetKey: this.props.resetKey }
+  state: State = { failed: false, chunk: false, resetKey: this.props.resetKey }
   private heading = createRef<HTMLHeadingElement>()
 
-  static getDerivedStateFromError(): Partial<State> {
-    return { failed: true }
+  static getDerivedStateFromError(error: unknown): Partial<State> {
+    return { failed: true, chunk: isChunkError(error) }
   }
 
   static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
@@ -39,7 +44,7 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (this.state.failed && !prev.failed) this.heading.current?.focus()
   }
 
-  private retry = () => this.setState({ failed: false })
+  private retry = () => this.setState({ failed: false, chunk: false })
 
   private reload = () => (this.props.reload ?? (() => window.location.reload()))()
 
@@ -48,18 +53,16 @@ export default class ErrorBoundary extends Component<Props, State> {
     return (
       <section className="page crash" role="alert" aria-labelledby="crash-title" data-testid="crash">
         <h1 id="crash-title" tabIndex={-1} ref={this.heading}>
-          This page hit a problem
+          {t(this.state.chunk ? 'crash.chunk.title' : 'crash.title')}
         </h1>
-        <p>Your hotspot is not affected and keeps running.</p>
-        <p>
-          Try again, or reload the page if it keeps happening. If it still fails, update FerroSpot.
-        </p>
+        <p>{t('crash.unaffected')}</p>
+        <p>{t(this.state.chunk ? 'crash.chunk.next' : 'crash.next')}</p>
         <div className="crash-actions">
           <button type="button" onClick={this.retry}>
-            Try again
+            {t('crash.retry')}
           </button>
           <button type="button" onClick={this.reload}>
-            Reload page
+            {t('crash.reload')}
           </button>
         </div>
       </section>

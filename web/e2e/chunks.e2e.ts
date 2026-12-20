@@ -3,6 +3,7 @@
 // The duck is left out quietly; a page chunk reloads the page once, and only
 // a chunk that is still broken after that shows the error screen.
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { plainLanguageProblems } from '../src/plain-language.ts'
 import { issue, TARGETS } from './targets.ts'
 
 /** What Cloudflare Pages answers for a missing asset: its index.html. */
@@ -80,7 +81,10 @@ test.describe('missing chunks', { annotation: issue(364) }, () => {
     await page.route('**/assets/About-*.js', asHtml)
     const loads = countLoads(page)
     await page.goto(`${TARGETS.sim}/about`)
-    await expect(page.getByRole('heading', { name: 'This page hit a problem' })).toBeVisible({ timeout: 15_000 })
+    // Worded as a download problem with a next step, not as a bug (#108).
+    await expect(page.getByRole('heading', { name: "Part of this page didn't load" })).toBeVisible({ timeout: 15_000 })
+    const text = (await page.getByTestId('crash').textContent()) ?? ''
+    expect(plainLanguageProblems({ text }, { problem: true })).toEqual([])
     await page.waitForTimeout(2_000)
     expect(loads.n).toBe(2)
   })
