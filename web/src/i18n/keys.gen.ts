@@ -448,6 +448,7 @@ export interface Messages {
   'settings.radio.modem': Record<never, never>
   'settings.radio.modemNull': Record<never, never>
   'settings.radio.modemSerial': Record<never, never>
+  'settings.radio.modemSx1255': Record<never, never>
   'settings.radio.modemTitle': Record<never, never>
   'settings.radio.offset': Record<never, never>
   'settings.radio.offsetCustom': Record<never, never>
