@@ -31,7 +31,6 @@ import { usePref } from './prefs/store.ts'
 import { PILL_IDS, PILL_NAMES, resetPills, setPillShown, useHiddenPills } from './statusBarPrefs.ts'
 import { useStore } from './store.ts'
 import { themeLabel, useThemePref, type ThemePref } from './theme.ts'
-import { t } from './i18n/index.ts'
 
 const whole = (v: boolean) => v
 
