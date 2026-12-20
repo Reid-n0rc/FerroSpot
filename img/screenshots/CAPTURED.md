@@ -1,6 +1,6 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
-Added for #28 (System → Logs, decision 68) on 2026-12-20 from `npm run
+Added for #28 (System → Logs, decision 69) on 2026-12-20 from `npm run
 build:demo` (simulated, made-up log lines that follow the demo scenario)
 with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
 image, `--disable-dev-shm-usage`), 2× pixels, clock pinned to 12:00:20Z,

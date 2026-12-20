@@ -121,7 +121,7 @@ From #126, one page with sections in this order (most urgent first), each a tile
 
 ### Logs page
 
-`/system/logs` (#28, decision 68), signed in only (decision 53): every
+`/system/logs` (#28, decision 69), signed in only (decision 53): every
 service's log, live, from the typed stream's `log` topic. The hotspot keeps
 the last 300 lines of MMDVM-Host, DMRGateway, YSFGateway, MMDVM-Display,
 Mosquitto and FerroSpot each, in memory, and masks anything credential-like

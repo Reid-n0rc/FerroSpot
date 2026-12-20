@@ -1,4 +1,4 @@
-// System → Logs (#28, decision 68): the services' log lines, live. Filter by
+// System → Logs (#28, decision 69): the services' log lines, live. Filter by
 // service and level, search, pause, copy and download what the filters
 // show. The list is windowed (activity/virtual.ts): only the lines in view
 // are drawn, so a fast stream doesn't freeze the page. The hotspot masks

@@ -212,11 +212,11 @@ fn origins_with_other_schemes_or_unsplittable_hosts_do_not_match() {
     };
     for origin in ["ftp://127.0.0.1:8080", "ws://127.0.0.1:8080", "file://x"] {
         assert_eq!(parse_origin(origin), None, "{origin}");
-        assert!(!origin_matches(origin, &local), "{origin}");
+        assert!(!origin_matches(origin, &local, None), "{origin}");
     }
     for origin in ["http://[bad]", "http://[bad]:8080", "http://127.0.0.1:port"] {
         assert!(parse_origin(origin).is_some(), "{origin}");
-        assert!(!origin_matches(origin, &local), "{origin}");
+        assert!(!origin_matches(origin, &local, None), "{origin}");
     }
 }
 
@@ -443,4 +443,52 @@ async fn render_failure_is_500_without_details() {
     );
     assert!(!t.paths.config.exists());
     assert!(!t.paths.rendered_dir.join("MMDVM-Host.ini").exists());
+}
+
+// --- Event streams through reverse proxies (#205) ----------------------------
+
+#[tokio::test]
+async fn event_streams_ask_proxies_not_to_buffer_or_cache() {
+    let t = TempLayout::new("sse-proxy-headers");
+    for path in ["/api/v1/status/stream", crate::stream::PATH] {
+        let res = app_in(&t)
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{path}");
+        assert_eq!(res.headers()["x-accel-buffering"], "no", "{path}");
+        let cache = res.headers()[header::CACHE_CONTROL].to_str().unwrap();
+        assert!(cache.contains("no-cache"), "{path}: {cache}");
+    }
+    // Other API answers don't carry it.
+    let res = app_in(&t)
+        .oneshot(Request::get("/api/v1/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert!(res.headers().get("x-accel-buffering").is_none());
+}
+
+#[tokio::test]
+async fn any_event_stream_gets_the_stream_headers() {
+    // A route the path list doesn't name, answering with an event stream.
+    let app = Router::new()
+        .route(
+            "/api/v1/other-stream",
+            get(|| async { ([(header::CONTENT_TYPE, "text/event-stream")], "data: x\n\n") }),
+        )
+        .layer(middleware::from_fn(security_headers));
+    let res = app
+        .oneshot(
+            Request::get("/api/v1/other-stream")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.headers()["x-accel-buffering"], "no");
+    assert_eq!(
+        res.headers()[header::CACHE_CONTROL],
+        "no-cache, no-transform"
+    );
+    assert!(res.headers().get(header::PRAGMA).is_none());
 }

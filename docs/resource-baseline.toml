@@ -62,7 +62,7 @@ image_gzip_bytes_armv7 = 41882710
 # whole). No dependency added. Main had grown to 157837 (7.1 % over 147422)
 # without a raise. Measured locally with `scripts/size-check.sh web web/dist`
 # after merging main at baf3894: 174749 here.
-# Raised by the Logs page (#28, decision 68): the Logs chunk (about 4.9 KB
+# Raised by the Logs page (#28, decision 69): the Logs chunk (about 4.9 KB
 # with its CSS, loaded only when /system/logs is opened) and about 1.4 KB in
 # the main bundle (the route, its catalogue strings, four icons, the time
 # zone setting). No dependency added. Measured locally with
