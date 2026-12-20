@@ -158,11 +158,11 @@ test.describe('Logs page (#28)', () => {
     await waitForLogs(page, 1)
     await expect(page.getByTestId('logs-state')).toHaveText('Live')
     // FerroSpot logs its broker connection at start; the filter keeps it.
-    await page.getByLabel('Service').selectOption('ferrospot')
+    await page.getByRole('combobox', { name: 'Service', exact: true }).selectOption('ferrospot')
     await expect(page).toHaveURL(/[?&]service=ferrospot(&|$)/)
     await waitForLogs(page, 1)
     await expect(page.locator(LOG_ROWS).first()).toContainText('FerroSpot')
-    await page.getByLabel('Search').fill('zz-no-such-line')
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('zz-no-such-line')
     await expect(page.getByText('No lines match the filters.')).toBeVisible()
     await page.getByRole('button', { name: 'Clear filters' }).first().click()
     await expect(page).toHaveURL(`${TARGETS.sim}/system/logs`)
