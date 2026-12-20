@@ -105,7 +105,7 @@ describe('the demo config API', () => {
     expect((await r.json()).busy).toContain('DMR')
 
     const ctrl = new AbortController()
-    const stopped = demoConfigResponse('PUT', url('/api/v1/config?when=idle'), sent, () => now, ctrl.signal)
+    const stopped = demoConfigResponse('PUT', url('/api/v1/config?when=idle'), sent.replace('color_code = 5', 'color_code = 7'), () => now, ctrl.signal)
     ctrl.abort()
     const caught = stopped.catch((e: unknown) => e)
     await vi.advanceTimersByTimeAsync(1000)
