@@ -56,6 +56,7 @@ yet; see [requirements](requirements.md) for status and the
 | POST | `/api/v1/config/preview` | What applying a TOML document (`Content-Type: application/toml`, max 128 KiB) would do, without applying it: the changed settings and the services that would restart (see below; 422 with `errors` and `more` like `validate` when invalid). Writes and restarts nothing |
 | GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line), `errors` (see below, without `excerpt`) and `more`; if valid, `warnings` (see below). Never echoes config contents |
 | GET | `/api/v1/services` | Run state of each managed service from the supervisor: `{"services": [{name, state, for_secs}]}`, one entry per managed service (`mosquitto`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `mmdvm-display`); `state` is `running`, `starting`, `waiting_for_config`, `off`, `waiting_for_network` (up, but waiting for DNS before it starts the program: the service directory has a `dns-wait` file, #143), `restarting`, `stopping`, `stopped` or `unknown`; `for_secs`, seconds since the last up/down change, only when known |
+| GET | `/api/v1/hostfiles/ysf-reflectors` | The list the YSF startup picker shows (#353, `app/reflectors.rs`), parsed on the server: `{"ysf": {"state": "ok"\|"missing"\|"unreadable", "generated_at": <the host-file snapshot's `GENERATED_AT`, RFC 3339 UTC, or null>, "modified": <`YSFHosts.json`'s modification time, Unix seconds, or null>, "entries": [[id, "<country>-<name>", description], ...]}, "fcs": {"state": "ok"\|"missing", "entries": [["FCS00290", name], ...]}}`. Each entry's name is exactly what `ysf.startup` stores (see *YSF startup reflector* below). Arrays, not objects: about 4,000 entries. Built again only when `YSFHosts.json`, `GENERATED_AT` or `FCSRooms.txt` changes (size or modification time); carries an `ETag` and answers `If-None-Match` with `304`, with `Cache-Control: private, no-cache` instead of the API's `no-store` so the browser revalidates. Signed in |
 | GET | `/api/v1/about` | The About page (#259, decision 49): `build` (version, commit, ref, build time, image tag, architecture and the pinned upstream commits, from the image's `FSP_BUILD_*` variables; anything missing is left out) and, signed in only (decision 53), `updates` (`check_daily`, `url`, and the `last` check if one ran since the start) |
 | GET, PUT | `/api/v1/auth/settings` | Settings → Security (decision 53): `{"anonymous_view": bool}` as the config file says; `PUT` sets `[auth] anonymous_view` in the file in place and applies it (`409` without a config file or with one that isn't TOML). Signed in; `PUT` needs the CSRF token |
 | POST | `/api/v1/about/check-update` | Run the update check now (`about.rs`): ask `[updates] url` on the GitHub API for the latest release and, for a branch build, the branch's newest commit; answers `{checked_at, automatic, status, release?, branch?, error?}` with `status` `up_to_date`, `update_available` or `error`. A second press within 60 s gets the same answer. Needs the CSRF token like every change |
@@ -264,6 +265,22 @@ modification time (about 0.5 MB, asked for every 30 s by the status page).
 YSFGateway also pads the names it reports in its `link` messages to 16
 characters; the feed trims them, so `ysf_link` and `ysf_gateway.reflector`
 carry `US-KCWIDE`, not `US-KCWIDE       `.
+
+The YSF startup picker (#353). Settings → Networks picks `ysf.startup` from
+`GET /api/v1/hostfiles/ysf-reflectors`, so it stores exactly what the pinned
+YSFGateway's `CYSFGateway::startupLinking` links to: a startup that begins
+with `FCS` goes to the FCS network as it is (`CFCSNetwork::writeLink`), so an
+FCS room is stored as its `FCSRooms.txt` room, `FCS00290`; any other startup
+is looked up with `findByName`, so a reflector is stored as
+`<country>-<name>` (`XX-<name>`), never its ID. The server parses both files
+(`ferrospot_config::hosts`: `YsfHosts::reflectors`, with the description,
+and `parse_fcs_rooms`, which reads `FCSRooms.txt` as
+`readFCSRoomsFile` does: `#` lines skipped, the first two non-empty
+`;`-separated fields, and only rooms in the `FCS` + 5 digits form validation
+accepts), so the browser, often a phone, never parses 0.5 MB of host files.
+The picker is its own lazy chunk (`settings/ysf/`), loaded when the YSF
+section first shows; it filters in memory and draws at most 40 options per
+group.
 
 YSFGateway and DNS at start (#143, decision 31). At the pinned YSFClients,
 YSFGateway with `[FCS Network] Enable=1` looks up `fcs999.xreflector.net` in
