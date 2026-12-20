@@ -10,12 +10,12 @@
 //! [`require_login`] applies [`policy::ROUTES`] to every API request.
 
 use std::convert::Infallible;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Request, State as AxState};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Request, State as AxState};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
@@ -97,11 +97,10 @@ pub async fn require_login(
     next.run(req).await
 }
 
-/// Where a request comes from, as far as this server can tell.
-///
-/// Behind a reverse proxy the socket peer is the proxy; resolving the real
-/// client from forwarded headers needs a trusted-proxy list (#205), so until
-/// then every client behind one proxy shares its rate limit.
+/// Where a request comes from, as far as this server can tell: the client
+/// address [`crate::proxy`] resolved (the socket peer, or behind a trusted
+/// reverse proxy the forwarded client; `None` when unknown, which counts as
+/// one shared `unknown` rate-limit key), and whether the browser talks HTTPS.
 #[derive(Debug, Clone, Copy)]
 pub struct Client {
     pub addr: Option<IpAddr>,
@@ -116,15 +115,26 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
         parts: &mut Parts,
         _: &S,
     ) -> impl Future<Output = Result<Self, Infallible>> + Send {
-        let addr = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|c| c.0.ip());
-        // FerroSpot's own TLS (decision 24), or a TLS-terminating proxy.
-        let via_tls = parts.extensions.get::<crate::host::ViaTls>().is_some();
+        let resolved = crate::proxy::Resolved::of(&parts.extensions);
+        // The public URL counts only for requests to its own host: the same
+        // hotspot opened at its LAN address over plain HTTP must still get
+        // a cookie the browser keeps.
+        let public_https = resolved.public_url().is_some_and(|u| {
+            u.https
+                && parts
+                    .extensions
+                    .get::<crate::host::Authority>()
+                    .is_some_and(|a| a.host == u.host)
+        });
         std::future::ready(Ok(Self {
-            addr,
-            https: via_tls || is_https(&parts.headers),
+            addr: resolved.client,
+            // FerroSpot's own TLS (decision 24), a trusted proxy's word, the
+            // public URL, or any TLS-terminating proxy's header (stricter
+            // only, so believed from anyone).
+            https: resolved.via_tls
+                || resolved.forwarded_https == Some(true)
+                || public_https
+                || is_https(&parts.headers),
         }))
     }
 }
