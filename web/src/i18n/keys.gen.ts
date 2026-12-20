@@ -51,6 +51,9 @@ export interface Messages {
   'display.announce.hint': { seconds: string | number }
   'display.announce.label': Record<never, never>
   'display.announce.legend': Record<never, never>
+  'display.duck.hint': Record<never, never>
+  'display.duck.label': Record<never, never>
+  'duck.button': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
   'format.ago.minutes': { n: string | number }
@@ -119,6 +122,10 @@ export interface Messages {
   'settings.load.loading': Record<never, never>
   'settings.load.missing': Record<never, never>
   'settings.load.retry': Record<never, never>
+  'settings.mode.hidden': { mode: string | number }
+  'settings.mode.offError': { mode: string | number; setting: string | number; problem: string | number }
+  'settings.mode.offErrorsTitle': Record<never, never>
+  'settings.mode.openModes': Record<never, never>
   'settings.modes.beaconDuration': Record<never, never>
   'settings.modes.beaconInterval': Record<never, never>
   'settings.modes.beacons': Record<never, never>
