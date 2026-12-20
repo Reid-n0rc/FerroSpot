@@ -483,7 +483,9 @@ program started before the broker listens would never report.
 
 The embedded broker accepts packets of up to 64 KiB and 64 connections per
 listener, and queues at most 1000 messages or 1 MiB for a slow client. Its own
-`$SYS` statistics topics aren't readable with the default ACL.
+`$SYS` statistics topics aren't readable with the default ACL. Its log goes
+to the container's stdout and to `$SYS/broker/log/<level>`, which only
+`fsp-internal` reads, for the web UI's *System → Logs* (#28).
 
 **External broker (opt-in).** Set `[mqtt] mode = "external"` in the config
 (see `examples/ferrospot.toml`) to have every service connect directly to

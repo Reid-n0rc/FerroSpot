@@ -327,7 +327,7 @@ and Now keeps a minimum width (11rem while a call is on air, where the
 host pill gives way first with an ellipsis), so the full bar fits from
 1280 px.
 
-**The bar never ends past its edge** (#324, decision 64). The pills' widths
+**The bar never ends past its edge** (#324, decision 65). The pills' widths
 come from live data (two DMR networks with talkgroups on both slots, a long
 YSF room, a split frequency), so on the tablet bar and the full bar a pill
 folds into the health pill's `+N` whenever the bar's contents are wider
