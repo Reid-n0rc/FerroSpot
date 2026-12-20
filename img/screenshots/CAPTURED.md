@@ -5,9 +5,19 @@ build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
 pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
 scheme, 2× pixels, clock pinned to 12:00:20Z: `display-settings-desktop`
 (1280×800) and `display-settings-mobile` (390×844), scrolled to the new *Show
-the duck* setting. Added `duck-desktop` (1280×800 at 2×, `/about?duck=now`,
+the duck* setting (re-taken after merging #313, whose *Screen readers*
+section is further down the sheet). Added `duck-desktop` (1280×800 at 2×, `/about?duck=now`,
 real clock): the duck in an empty spot. The others are unchanged (the duck is
 off under automation, so no other page changes).
+
+Refreshed for #313 (*Announce new calls*, the *Screen readers* section of
+display settings) on 2026-12-19 from `npm run build:demo` (simulated,
+made-up data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels, clock pinned to 12:00:20Z: `display-settings-desktop`
+(1280×800) and `display-settings-mobile` (390×844), scrolled to the new
+section. The announcement itself is spoken, not shown. The others are
+unchanged.
 
 Refreshed for #312 (mode hues retuned for colour-blind operators; YSF, P25
 and M17 heartbeat slots and mode swatches striped; a key of the modes heard
