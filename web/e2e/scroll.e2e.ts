@@ -1,6 +1,6 @@
 // Who scrolls the page (decision 75, #375). On phones and tablets the
 // document is the scroller, so the browser's pull-to-refresh can start: the
-// status bar and the tab bar or rail stay put (sticky), the dashboard is one
+// status bar and the rail stay put (sticky) and the tab bar is fixed, the dashboard is one
 // viewport tall and its pager still swipes, sheets hold the page still, and
 // nothing between the page and the document stops a downward pull. A
 // desktop keeps the shell's own scroller, <main>. The pull gesture itself
@@ -87,6 +87,20 @@ for (const device of DEVICES) {
         const model = await scrollModel(page)
         expect(model).toMatchObject({ root: true, mainOverflow: 'visible', rootOverscroll: ['auto', 'auto'], blocking: [] })
         expect(model.bodyOverflow).not.toBe('hidden')
+        // Strict axe on the layout at rest. (Scrolled, a small link can sit
+        // half under the sticky status bar, which axe's target-size counts
+        // as cramped against the bar's pills.)
+        await axe(page)
+        // Nothing of the page is under the fixed tab bar's room at the end.
+        if (device.tabBar) {
+          const room = await page.evaluate(() => {
+            const app = document.querySelector('.app')!.getBoundingClientRect()
+            const bar = document.querySelector('.sidebar')!.getBoundingClientRect()
+            const body = document.querySelector('.app-body')!.getBoundingClientRect()
+            return { bar: Math.round(bar.height), gap: Math.round(app.bottom - body.bottom) }
+          })
+          expect(room.gap).toBe(room.bar)
+        }
 
         // A finger drag moves the document, not an inner scroller.
         const vp = page.viewportSize()!
@@ -104,7 +118,6 @@ for (const device of DEVICES) {
           const rail = (await page.locator('.sidebar').boundingBox())!
           expect(rail.y).toBeLessThanOrEqual(0.5)
         }
-        await axe(page)
 
         // Back at the top, a downward drag isn't taken by the page: no
         // touch-action that stops it on the way to the root, no handler

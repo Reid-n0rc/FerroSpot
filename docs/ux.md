@@ -219,7 +219,7 @@ start it only from an overscroll of the document at its top.
 
 | Width | Scroller | Bars |
 |---|---|---|
-| < 1024 px (phone, tablet) | **The document.** `body` has its natural height (at least the viewport), no `overflow: hidden`. | Status bar `position: sticky` at the top (safe-area inset kept); the phone tab bar sticky at the bottom (safe-area inset), the tablet rail sticky beside the page, one viewport tall. The connection banner sticks under the status bar. |
+| < 1024 px (phone, tablet) | **The document.** `body` has its natural height (at least the viewport), no `overflow: hidden`. | Status bar `position: sticky` at the top (safe-area inset kept); the phone tab bar `position: fixed` at the bottom (safe-area inset), with its room kept free at the end of the app, so the page's last line is never under it; the tablet rail sticky beside the page, one viewport tall. The connection banner sticks under the status bar. |
 | ≥ 1024 px (desktop) | `<main>`, as before: the app fills the viewport and the bars never move. There is no pull-to-refresh on a desktop. | In the layout. |
 
 - **Dashboard** on phones and tablets: one viewport tall (`body` is
@@ -250,6 +250,11 @@ start it only from an overscroll of the document at its top.
 - The duck reads `<main>`'s visible rect and its hit test rejects spots under
   the sticky bars; it leaves when the page scrolls. The status bar's fold
   (#324) measures the bar's width only, which the scroll model doesn't change.
+- The tab bar is fixed rather than sticky so the page scrolls on its own
+  layer under it: a link passing under the bar is never counted as a
+  cramped target beside the tabs (axe `target-size`). A small link half
+  under the sticky status bar while scrolled can still be; at rest nothing
+  is under either bar.
 - The pull gesture itself is browser chrome: the e2e suite (`scroll.e2e.ts`)
   checks the scroller, the sticky bars, the pager swipe and that a touch drag
   at the top is not cancelled, but a real phone confirms the refresh.

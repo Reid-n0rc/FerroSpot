@@ -32,7 +32,7 @@ body:has(.dashboard:is([data-device='phone'], [data-device='tablet'])) {
  * Not inside the nested scrollers, which have no bars over them. */
 main :is(a[href], button, input, select, textarea, summary, [tabindex]):not(.log-scroll *, .ysf-popup *) {
   scroll-margin-top: calc(var(--statusbar-h) + env(safe-area-inset-top) + var(--space-2));
-  scroll-margin-bottom: calc(3.5rem + env(safe-area-inset-bottom) + var(--space-2));
+  scroll-margin-bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom) + var(--space-2));
 }
 
 /* A sheet or the palette holds the page still while it is open; its own
@@ -135,6 +135,8 @@ kbd {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* The fixed tab bar's room: its 3.5rem links, its border and the inset. */
+  padding-bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom));
 }
 
 .app-body {
@@ -169,9 +171,12 @@ main[data-kiosk] {
   order: 2;
   flex: none;
   display: flex;
-  /* Below the page while the document scrolls (decision 75). */
-  position: sticky;
-  bottom: 0;
+  /* At the screen's foot while the document scrolls (decision 75). Fixed,
+   * not sticky: the page scrolls on its own layer below it, so a link
+   * passing under the bar is never a cramped target beside its tabs
+   * (axe target-size). .app keeps the bar's room free. */
+  position: fixed;
+  inset: auto 0 0;
   z-index: 20;
   background: var(--surface);
   border-top: 1px solid var(--border);
@@ -246,6 +251,7 @@ main[data-kiosk] {
 @media (min-width: 600px) {
   .app {
     flex-direction: row;
+    padding-bottom: 0;
   }
 
   .sidebar {
@@ -253,8 +259,8 @@ main[data-kiosk] {
     flex-direction: column;
     /* Beside the page while it scrolls: one viewport tall, and no taller
      * than the app on the one-viewport dashboard (decision 75). */
-    top: 0;
-    bottom: auto;
+    position: sticky;
+    inset: 0 auto auto;
     align-self: flex-start;
     height: 100dvh;
     max-height: 100%;
