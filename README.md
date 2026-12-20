@@ -443,7 +443,7 @@ Wiring, settings and which field shows what: [docs/nextion.md](docs/nextion.md).
 
 FerroSpot can take the station position and a check of the host clock from
 a [gpsd](https://gpsd.io/) server on the hotspot or elsewhere on your network
-(#284, decision 64). It only reads gpsd's JSON over TCP; the GPS receiver
+(#284, decision 66). It only reads gpsd's JSON over TCP; the GPS receiver
 stays with gpsd, so the container needs no device. Off by default; also in
 Settings → GPS, with a connection test. Setting up gpsd, and chrony to set the
 clock from it: [host prep, *GPS from gpsd*](docs/host-prep.md#gps-from-gpsd-optional-any-board).
@@ -522,7 +522,9 @@ program started before the broker listens would never report.
 
 The embedded broker accepts packets of up to 64 KiB and 64 connections per
 listener, and queues at most 1000 messages or 1 MiB for a slow client. Its own
-`$SYS` statistics topics aren't readable with the default ACL.
+`$SYS` statistics topics aren't readable with the default ACL. Its log goes
+to the container's stdout and to `$SYS/broker/log/<level>`, which only
+`fsp-internal` reads, for the web UI's *System → Logs* (#28).
 
 **External broker (opt-in).** Set `[mqtt] mode = "external"` in the config
 (see `examples/ferrospot.toml`) to have every service connect directly to

@@ -142,7 +142,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 | `metrics:read` | `GET /metrics` ([observability](observability.md)); until keys exist, `[metrics] allow` lists the addresses that may scrape without a session |
 | `status:read` | Health detail, snapshot, live stream, HTTPS status (`GET /api/v1/https`) (no secrets). On `/api/v1/stream` (decision 44) it covers every topic but `calls`, the history and `log` |
 | `activity:read` | Call history, last heard, positions and messages (#176, #177); on `/api/v1/stream`, the `calls` topic and the snapshot's `history` |
-| `logs:read` | Service logs (already sanitised); on `/api/v1/stream`, the `log` topic |
+| `logs:read` | Service logs (masked where they are kept, decision 64: no credential reaches the stream, a copy or a download); on `/api/v1/stream`, the `log` topic |
 | `config:read` | `GET /api/v1/config` with secrets masked, preview, diff |
 | `config.station:write` | Callsign, IDs, location, description |
 | `config.radio:write` | Modem, frequencies, offsets, power (#172) |
