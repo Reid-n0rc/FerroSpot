@@ -145,27 +145,30 @@ for (const colorScheme of ['light', 'dark'] as const) {
         const tabs = page.getByRole('tab')
         await expect(tabs.first()).toBeVisible()
         const labels = await tabs.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''))
-        const index = labels.findIndex((l) => l.includes('Modes'))
+        const index = labels.findIndex((l) => l.includes('Radio'))
         await tabs.nth(index).click()
         await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true')
         const pageEl = page.locator(`#dash-page-${index}`)
-        const modes = pageEl.getByRole('region', { name: 'Modes' })
+        const radio = pageEl.getByRole('region', { name: 'Radio' })
         // Let the page finish snapping into place before clicking in it.
-        await expect(modes).toBeInViewport({ ratio: 1 })
+        await expect(radio).toBeInViewport({ ratio: 1 })
         await expect(pageEl).not.toHaveAttribute('inert')
-        const open = (await modes.boundingBox())!.height
-        await setFolded(page, pageEl, 'Modes', true)
-        const folded = await modes.boundingBox()
+        const open = (await radio.boundingBox())!.height
+        await setFolded(page, pageEl, 'Radio', true)
+        const folded = await radio.boundingBox()
         expect(folded!.height).toBeLessThan(Math.min(open, FOLDED_MAX))
         if (device === 'phone') {
-          // Modes and Networks share the page: Networks sits right under the folded row.
-          const nets = await pageEl.getByRole('region', { name: 'Networks' }).boundingBox()
-          expect(nets!.y - (folded!.y + folded!.height)).toBeLessThanOrEqual(20)
-          const chevron = await pageEl.getByRole('button', { name: 'Modes details' }).boundingBox()
+          // Pages are packed by height (decision 79), so the folded row makes
+          // room: Modes, the next card, sits right under it on the same page.
+          const next = pageEl.getByRole('region', { name: 'Modes' })
+          await expect(next).toBeInViewport({ ratio: 1 })
+          const below = await next.boundingBox()
+          expect(below!.y - (folded!.y + folded!.height)).toBeLessThanOrEqual(20)
+          const chevron = await pageEl.getByRole('button', { name: 'Radio details' }).boundingBox()
           expect(Math.min(chevron!.width, chevron!.height)).toBeGreaterThanOrEqual(44)
         }
         await page.reload()
-        await expect(page.locator(`#dash-page-${index}`).getByRole('button', { name: 'Modes details' })).toHaveAttribute(
+        await expect(page.locator(`#dash-page-${index}`).getByRole('button', { name: 'Radio details' })).toHaveAttribute(
           'aria-expanded',
           'false',
         )
