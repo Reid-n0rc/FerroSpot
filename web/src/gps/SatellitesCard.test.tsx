@@ -62,9 +62,10 @@ describe('SatellitesCard', () => {
 })
 
 describe('LiveSatellites', () => {
-  it('waits for the first gps data, then folds like the other cards', () => {
-    const { container } = render(<LiveSatellites />)
-    expect(container).toBeEmptyDOMElement()
+  it('waits for the first gps data with its header shown, then folds like the other cards', () => {
+    render(<LiveSatellites />)
+    expect(screen.getByRole('region', { name: 'Satellites' })).toHaveTextContent('Waiting for gpsd.')
+    expect(screen.getByTestId('satellites-fix')).toHaveTextContent('No fix')
     act(() => gpsStore.set(gps()))
     expect(screen.getByRole('region', { name: 'Satellites' })).toBeInTheDocument()
 

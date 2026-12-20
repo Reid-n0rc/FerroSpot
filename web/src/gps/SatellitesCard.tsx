@@ -207,12 +207,15 @@ export function SatellitesCard({ gps, folded, toggle }: { gps: Gps; folded: bool
   )
 }
 
-/** The card with its data (nothing before the first `gps` data), folded
- * like the other cards. Renders only for `gps` and fold changes. */
+/** Before the first `gps` data: the card waits for gpsd, keeping its
+ * place and height in the grid. */
+const WAITING: Gps = { enabled: true, sky_card: true, precision: 'grid6' }
+
+/** The card with its data, folded like the other cards. Renders only for
+ * `gps` and fold changes. */
 function LiveSatellites() {
-  const gps = useGps()
+  const gps = useGps() ?? WAITING
   const { collapsed, toggle } = useCardCollapse('satellites')
-  if (!gps) return null
   return (
     <TileBoundary title={t('gps.card.title')} resetKey={gps}>
       <SatellitesCard gps={gps} folded={collapsed} toggle={toggle} />

@@ -35,11 +35,10 @@ export interface CardSpec {
   variants: { phone: Variant | null; tablet: Variant | null; desktop: Variant }
   /** Share of a phone page it takes (a page holds PAGE_CAPACITY). */
   phoneSize: number
-  /** An optional card: shown only while this holds. While it doesn't, the
-   * card isn't drawn or offered, and keeps its place in the layout. */
-  needs?: CardCondition
-  /** What to turn on for it, said in Add card while it is unavailable. */
-  unavailableHint?: MessageKey
+  /** An optional card: shown only while `needs` holds. While it doesn't,
+   * the card isn't drawn or offered and keeps its place in the layout, and
+   * Add card says `hint`: what to turn on for it. */
+  optional?: { needs: CardCondition; hint: MessageKey }
 }
 
 export const CARDS: Readonly<Record<CardId, CardSpec>> = {
@@ -64,15 +63,14 @@ export const CARDS: Readonly<Record<CardId, CardSpec>> = {
     title: 'Satellites',
     variants: { phone: null, tablet: null, desktop: 'full' },
     phoneSize: 2,
-    needs: { feature: 'gps.sky_card' },
-    unavailableHint: 'dashboard.addCard.needsSkyCard',
+    optional: { needs: { feature: 'gps.sky_card' }, hint: 'dashboard.addCard.needsSkyCard' },
   },
 }
 
 /** Whether card `id` can be shown with the hotspot's `features`. */
 export const isAvailable = (id: CardId, features: Features): boolean => {
-  const needs = CARDS[id].needs
-  return needs === undefined || features[needs.feature]
+  const optional = CARDS[id].optional
+  return optional === undefined || features[optional.needs.feature]
 }
 
 /** The cards that can be shown with `features`, in the default order. */

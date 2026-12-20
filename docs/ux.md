@@ -561,7 +561,8 @@ Default order:
    stronger; its text alternative gives the counts) and a *Satellite list*
    table behind a disclosure. No history graphs, SNR series or trails.
    The display setting it had before (Open, Folded, Hidden) became its
-   place in the layout once: Hidden hides it, Folded folds it.
+   place in the layout once: Hidden hides it, Folded folds it (signed in,
+   the account's saved layout wins).
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay

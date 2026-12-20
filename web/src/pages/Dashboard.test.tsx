@@ -568,6 +568,34 @@ describe('optional cards and Add card (#296 part B)', () => {
     expect(titles().slice(0, 2)).toEqual(['activity', 'now'])
   })
 
+  it('draws the offered card waiting for gpsd, keeping its height, before any fix or connection', async () => {
+    act(() => gpsStore.set(decodeGps({ ...WIRE, connection: undefined, fix: undefined, clock: undefined, satellites: undefined })))
+    render(<App />)
+    feed()
+    const card = await screen.findByRole('region', { name: 'Satellites' })
+    expect(card).toHaveTextContent('Waiting for gpsd.')
+    expect(within(card).getByTestId('satellites-fix')).toHaveTextContent('No fix')
+    edit()
+    expect(screen.getByRole('button', { name: 'Hide Satellites' }).closest('[data-card]')).toContainElement(card)
+  })
+
+  it('says each add again, even with the same words', async () => {
+    render(<App />)
+    feed()
+    edit()
+    const said = () => within(document.querySelector<HTMLElement>('.dash-toolbar')!).getByRole('status')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
+    const first = said()
+    expect(first).toHaveTextContent('Radio added to the dashboard')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
+    // A fresh live region, so screen readers say it a second time.
+    expect(said()).not.toBe(first)
+    expect(first.isConnected).toBe(false)
+    expect(said()).toHaveTextContent('Radio added to the dashboard')
+  })
+
   it('offers a hidden card in Add card, and says when it is back', async () => {
     offer(true)
     render(<App />)

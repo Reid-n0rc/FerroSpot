@@ -116,7 +116,7 @@ describe('desktop layout persistence', () => {
 
 describe('optional cards (#296 part B)', () => {
   it('are available only while the hotspot offers what they need', () => {
-    expect(CARDS.satellites.needs).toEqual({ feature: 'gps.sky_card' })
+    expect(CARDS.satellites.optional).toEqual({ needs: { feature: 'gps.sky_card' }, hint: 'dashboard.addCard.needsSkyCard' })
     expect(isAvailable('satellites', { 'gps.sky_card': true })).toBe(true)
     expect(isAvailable('satellites', { 'gps.sky_card': false })).toBe(false)
     // The built-in cards need nothing.

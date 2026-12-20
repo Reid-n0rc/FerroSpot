@@ -30,6 +30,7 @@ import {
 } from '../dashboard/layout.ts'
 import { layoutChanged, useLayoutSync } from '../dashboard/layoutSync.ts'
 import { reducedMotion, useDeviceClass, type DeviceClass } from '../deviceClass.ts'
+import { list } from '../format.ts'
 import { t } from '../i18n/index.ts'
 import Icon, { type IconName } from '../icons.tsx'
 
@@ -65,10 +66,10 @@ function Toolbar({
   onShow: (id: CardId) => void
   onReset: () => void
 }) {
-  const [said, setSaid] = useState('')
+  const [said, setSaid] = useState({ n: 0, text: '' })
   const show = (id: CardId) => {
     onShow(id)
-    setSaid(t('dashboard.addCard.shown', { card: CARDS[id].title }))
+    setSaid({ n: said.n + 1, text: t('dashboard.addCard.shown', { card: CARDS[id].title }) })
   }
   return (
     <div className="dash-toolbar">
@@ -85,20 +86,20 @@ function Toolbar({
       )}
       {editing && unavailable.length > 0 && (
         <p className="cards-unavailable" data-testid="cards-unavailable">
-          {t('dashboard.addCard.unavailable')}:{' '}
-          {unavailable.map((id, i) => (
-            <span key={id}>
-              {i > 0 && '; '}
-              {t('dashboard.addCard.unavailableCard', {
-                card: CARDS[id].title,
-                needs: t(CARDS[id].unavailableHint ?? 'dashboard.addCard.needsSkyCard'),
-              })}
-            </span>
-          ))}
+          {t('dashboard.addCard.unavailable', {
+            cards: list(
+              unavailable.flatMap((id) => {
+                const optional = CARDS[id].optional
+                return optional ? [t('dashboard.addCard.unavailableCard', { card: CARDS[id].title, needs: t(optional.hint) })] : []
+              }),
+            ),
+          })}
         </p>
       )}
-      <p className="visually-hidden" role="status">
-        {editing ? said : ''}
+      {/* Keyed by each add, so the same words are said again (a live region
+          whose text doesn't change says nothing). */}
+      <p key={said.n} className="visually-hidden" role="status">
+        {editing ? said.text : ''}
       </p>
       <div className="dash-actions">
         {editing && (
@@ -322,6 +323,7 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
     setLayoutState(loadPaged(window.localStorage, device))
   }
   const [editing, setEditing] = useState(false)
+  // TODO(#296 part C): filter unavailable cards once one shows on phone/tablet
   const available = useAvailableCards()
   const edit = (next: PagedLayout) => {
     savePaged(window.localStorage, device, next)
@@ -345,7 +347,7 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
 
 /** Optional cards `device` shows that the hotspot can't show now. */
 const unavailableOn = (device: DeviceClass, available: readonly CardId[]): CardId[] =>
-  CARD_IDS.filter((id) => CARDS[id].needs !== undefined && variantOf(id, device) !== null && !available.includes(id))
+  CARD_IDS.filter((id) => CARDS[id].optional !== undefined && variantOf(id, device) !== null && !available.includes(id))
 
 /** Draws a card with its data (dashboard/live.tsx). */
 const render: RenderCard = (id, variant) => <LiveCard id={id} variant={variant} />

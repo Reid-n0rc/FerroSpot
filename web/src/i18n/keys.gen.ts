@@ -39,7 +39,7 @@ export interface Messages {
   'dashboard.addCard.needsSkyCard': Record<never, never>
   'dashboard.addCard.show': { card: string | number }
   'dashboard.addCard.shown': { card: string | number }
-  'dashboard.addCard.unavailable': Record<never, never>
+  'dashboard.addCard.unavailable': { cards: string | number }
   'dashboard.addCard.unavailableCard': { card: string | number; needs: string | number }
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }

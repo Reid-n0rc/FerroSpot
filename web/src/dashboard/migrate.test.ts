@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { DISPLAY_KEY } from '../prefs/display.ts'
 import { CARD_DEFAULTS, CARDS_KEY, createCardPref } from './collapse.ts'
 import { layoutKey } from './layout.ts'
+import { DEFAULT_OWNER, OWNER_KEY } from './layoutSync.ts'
 import { migrateSatellitesPref } from './migrate.ts'
 
 const store = window.localStorage
@@ -53,6 +54,26 @@ describe('migrateSatellitesPref', () => {
     }
     store.removeItem(DISPLAY_KEY)
     expect(() => migrateSatellitesPref(store)).not.toThrow()
+  })
+
+  it("makes a layout taken from the station default this browser's own, so the default doesn't undo it", () => {
+    store.setItem(OWNER_KEY, DEFAULT_OWNER)
+    display({ satellites: 'hidden' })
+    migrateSatellitesPref(store)
+    expect(store.getItem(OWNER_KEY)).toBeNull()
+    store.setItem(OWNER_KEY, DEFAULT_OWNER)
+    display({ satellites: 'folded' })
+    migrateSatellitesPref(store, createCardPref())
+    expect(store.getItem(OWNER_KEY)).toBeNull()
+    // Nothing changed (Open), or an account's layout: the mark stays.
+    store.setItem(OWNER_KEY, DEFAULT_OWNER)
+    display({ satellites: 'shown' })
+    migrateSatellitesPref(store)
+    expect(store.getItem(OWNER_KEY)).toBe(DEFAULT_OWNER)
+    store.setItem(OWNER_KEY, 'admin')
+    display({ satellites: 'folded' })
+    migrateSatellitesPref(store, createCardPref())
+    expect(store.getItem(OWNER_KEY)).toBe('admin')
   })
 
   it('gives up quietly when storage fails', () => {
