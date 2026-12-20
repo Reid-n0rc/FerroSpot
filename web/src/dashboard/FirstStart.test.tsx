@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
+import { feedSource } from '../connection.ts'
 import type { Snapshot } from '../feed.ts'
 import { plainLanguageProblems } from '../plain-language.ts'
 import {
@@ -17,6 +18,7 @@ import {
 class FakeEventSource {
   static last: FakeEventSource | undefined
   readonly listeners = new Map<string, ((ev: Event) => void)[]>()
+  readyState = 0
   constructor() {
     FakeEventSource.last = this
   }
@@ -25,10 +27,25 @@ class FakeEventSource {
   }
   close() {}
   emit(type: string, data?: unknown) {
+    if (type === 'open') this.readyState = 1
     const ev =
       data === undefined ? new Event(type) : new MessageEvent(type, { data: JSON.stringify(data) })
     act(() => this.listeners.get(type)?.forEach((fn) => fn(ev)))
   }
+  /** An error reply: the browser gives up, the REST fallback takes over. */
+  fail() {
+    this.readyState = 2
+    this.emit('error')
+  }
+}
+
+/** The stream's first event (#234): the status, and for someone signed in
+ * the config status, which the dashboard then doesn't ask REST for. */
+function snapshot(status: Snapshot, config?: unknown) {
+  const es = FakeEventSource.last
+  if (!es) throw new Error('no EventSource')
+  es.emit('open')
+  es.emit('snapshot', config === undefined ? { status } : { status, config })
 }
 
 const SIGNED_IN = {
@@ -83,12 +100,14 @@ describe('first start, signed in', () => {
   })
 
   it('says what is missing, before the cards, with a link to set up', async () => {
-    mockFetch({
-      '/api/v1/auth/session': SIGNED_IN,
-      '/api/v1/config/status': { present: false, valid: false },
-    })
+    mockFetch({ '/api/v1/auth/session': SIGNED_IN })
     render(<App />)
     await settle()
+    expect(card()).toBeNull()
+    snapshot(UNCONFIGURED, { present: false, valid: false })
+    await settle()
+    // From the stream: REST isn't asked while it is up.
+    expect(asked()).not.toContain('/api/v1/config/status')
     const region = card()
     expect(region).not.toBeNull()
     const tile = region as HTMLElement
@@ -125,11 +144,10 @@ describe('first start, signed in', () => {
       }),
     })
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-    mockFetch({
-      '/api/v1/auth/session': SIGNED_IN,
-      '/api/v1/config/status': { present: false, valid: false },
-    })
+    mockFetch({ '/api/v1/auth/session': SIGNED_IN })
     render(<App />)
+    await settle()
+    snapshot(UNCONFIGURED, { present: false, valid: false })
     await settle()
     const tile = card() as HTMLElement
     expect(within(tile).getByRole('link', { name: T.setupLink })).toBeInTheDocument()
@@ -143,8 +161,10 @@ describe('first start, signed in', () => {
     ['a valid config', { present: true, valid: true }],
     ['a config with a mistake (the health card says so)', { present: true, valid: false, error: 'x' }],
   ])('shows nothing with %s', async (_, status) => {
-    mockFetch({ '/api/v1/auth/session': SIGNED_IN, '/api/v1/config/status': status })
+    mockFetch({ '/api/v1/auth/session': SIGNED_IN })
     render(<App />)
+    await settle()
+    snapshot(UNCONFIGURED, status)
     await settle()
     expect(screen.getByTestId('config')).toBeInTheDocument()
     expect(card()).toBeNull()
@@ -156,6 +176,33 @@ describe('first start, signed in', () => {
     expect(card()).toBeNull()
     await settle()
     expect(card()).toBeNull()
+    // A snapshot without the config status says nothing about it.
+    snapshot(UNCONFIGURED)
+    await settle()
+    expect(card()).toBeNull()
+    // Nor does a failed stream whose REST fallback has no answer.
+    FakeEventSource.last?.fail()
+    await settle()
+    expect(asked()).toContain('/api/v1/config/status')
+    expect(card()).toBeNull()
+  })
+
+  it('shows with the stream down, from the REST config status', async () => {
+    mockFetch({
+      '/api/v1/auth/session': SIGNED_IN,
+      '/api/v1/config/status': { present: false, valid: false },
+    })
+    render(<App />)
+    await settle()
+    // Up (opening): not asked, nothing known.
+    expect(asked()).not.toContain('/api/v1/config/status')
+    expect(card()).toBeNull()
+    FakeEventSource.last?.fail()
+    await settle()
+    expect(asked()).toContain('/api/v1/config/status')
+    const tile = card() as HTMLElement
+    expect(tile).not.toBeNull()
+    expect(within(tile).getByRole('link', { name: T.setupLink })).toHaveAttribute('href', SETUP_PATH)
   })
 })
 
@@ -170,7 +217,7 @@ describe('first start, anonymous viewer', () => {
     await settle()
     // Nothing known before the first snapshot.
     expect(card()).toBeNull()
-    FakeEventSource.last?.emit('status', UNCONFIGURED)
+    snapshot(UNCONFIGURED)
     const tile = card() as HTMLElement
     expect(tile).not.toBeNull()
     expect(within(tile).getByText(T.viewer)).toBeInTheDocument()
@@ -183,7 +230,10 @@ describe('first start, anonymous viewer', () => {
   it('shows nothing once the live status has station settings', async () => {
     render(<App />)
     await settle()
-    FakeEventSource.last?.emit('status', CONFIGURED)
+    // Unconfigured first, so the card was there to go away.
+    snapshot(UNCONFIGURED)
+    expect(card()).not.toBeNull()
+    snapshot(CONFIGURED)
     expect(card()).toBeNull()
   })
 })
@@ -193,7 +243,9 @@ describe('first start, not signed in', () => {
     resetAuth({ status: 'checking' })
     mockFetch({ '/api/v1/config/status': { present: false, valid: false } })
     render(<App />)
-    FakeEventSource.last?.emit('status', UNCONFIGURED)
+    snapshot(UNCONFIGURED, { present: false, valid: false })
+    // The snapshot did arrive; only the session is unknown.
+    expect(feedSource.get().snapshot).toBeDefined()
     expect(card()).toBeNull()
   })
 })

@@ -88,6 +88,8 @@ export function demoSnapshot(now: number): Snapshot {
 const health: Health = { status: 'ok', version: 'demo' }
 const configStatus: ConfigStatus = { present: true, valid: true }
 const noConfig: ConfigStatus = { present: false, valid: false }
+/** The config status, from REST or the stream: none with `?demo-fresh`. */
+const demoConfig = (): ConfigStatus => (demoFresh ? noConfig : configStatus)
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -143,7 +145,7 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
       case '/api/v1/health':
         return json(health)
       case '/api/v1/config/status':
-        return json(demoFresh ? noConfig : configStatus)
+        return json(demoConfig())
       case '/api/v1/status':
         return json(demoSnapshot(now))
       case '/api/v1/services':
@@ -232,13 +234,15 @@ export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
 
 /** The stream's first event: the status, the history it has (the demo's
  * calls) and the REST status a page would otherwise fetch. A viewer's has
- * no `config`, as the server's (`auth/viewer.rs`, decision 53). */
+ * no `config`, as the server's (`auth/viewer.rs`, decision 53); with
+ * `?demo-fresh` it is the no-config status, so the first-start card shows
+ * (#109). */
 export function demoStreamSnapshot(status: Snapshot): unknown {
   return {
     status,
     history: { calls: status.last_heard, minutes: [], samples: [] },
     health: { ...health, broker_connected: status.connected },
-    ...(demoAuth === 'signed-in' && { config: configStatus }),
+    ...(demoAuth === 'signed-in' && { config: demoConfig() }),
     services: null,
   }
 }

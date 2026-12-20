@@ -118,6 +118,14 @@ describe('demo first start (#109)', () => {
     expect((await demoResponse('GET', '/api/v1/status', 0).json()).station).toBeUndefined()
   })
 
+  it("sends a signed-in user's stream snapshot the no-config status, a viewer's none", () => {
+    setDemoFresh(true)
+    const status = { connected: true, services: {}, last_heard: [] }
+    expect(demoStreamSnapshot(status)).toHaveProperty('config', { present: false, valid: false })
+    setDemoAuth('signed-out')
+    expect(demoStreamSnapshot(status)).not.toHaveProperty('config')
+  })
+
   it('opens without a config from the URL', async () => {
     vi.stubGlobal('EventSource', class {})
     vi.stubGlobal('fetch', vi.fn())
