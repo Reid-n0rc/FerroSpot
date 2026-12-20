@@ -20,6 +20,7 @@ mod gps;
 mod host;
 mod info;
 mod layout;
+mod links;
 mod metrics;
 mod proxy;
 mod stream;

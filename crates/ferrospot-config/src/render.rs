@@ -512,7 +512,11 @@ pub fn ysf_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError
         .set("Port", 42001);
 
     ini.section("GPSD").set("Enable", 0);
-    ini.section("Remote Commands").set("Enable", 0);
+    // Remote commands (`ysf-gateway/command`: `LinkYSF`, `LinkFCS`, `UnLink`)
+    // are how link control changes the reflector (#241). Only on the embedded
+    // broker, like MMDVM-Host's (decision 11).
+    ini.section("Remote Commands")
+        .set("Enable", flag(matches!(config.mqtt, Mqtt::Embedded)));
 
     ini.render()
 }
@@ -876,6 +880,12 @@ mod tests {
         // Remote commands stay off: on an external broker anyone allowed to
         // publish could control the hotspot (decision 11).
         assert!(ini.contains("[Remote Control]\nEnable=0\n"));
+        // So do YSFGateway's, which link control uses (#241).
+        let ysf = ysf_gateway_ini(&config, &rt()).unwrap();
+        assert!(ysf.contains("[Remote Commands]\nEnable=0\n"));
+        config.mqtt = Mqtt::Embedded;
+        let ysf = ysf_gateway_ini(&config, &rt()).unwrap();
+        assert!(ysf.contains("[Remote Commands]\nEnable=1\n"));
     }
 
     #[test]
