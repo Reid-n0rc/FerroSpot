@@ -89,6 +89,11 @@ fn field(s: &str) -> [u8; CALL] {
     out
 }
 
+#[allow(clippy::needless_pass_by_value)] // the shape `map_err` takes
+fn no(e: std::io::Error) -> Error {
+    Error::NoAnswer(e.kind().to_string())
+}
+
 fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).trim().to_owned()
 }
@@ -132,7 +137,6 @@ fn parse_status(b: &[u8]) -> Option<Status> {
 
 impl Remote {
     fn socket(&self) -> Result<UdpSocket, Error> {
-        let no = |e: std::io::Error| Error::NoAnswer(e.kind().to_string());
         let sock = UdpSocket::bind(("127.0.0.1", 0)).map_err(no)?;
         sock.set_read_timeout(Some(TIMEOUT)).map_err(no)?;
         sock.connect(self.addr).map_err(no)?;
@@ -140,7 +144,6 @@ impl Remote {
     }
 
     fn ask(sock: &UdpSocket, request: &[u8]) -> Result<Vec<u8>, Error> {
-        let no = |e: std::io::Error| Error::NoAnswer(e.kind().to_string());
         sock.send(request).map_err(no)?;
         let mut buf = [0_u8; 2000];
         let n = sock.recv(&mut buf).map_err(no)?;
@@ -162,9 +165,8 @@ impl Remote {
             .ok_or(Error::Garbled)?;
         let mut sha = b"SHA".to_vec();
         sha.extend_from_slice(hash(random, &self.password).as_ref());
-        if Self::ask(&sock, &sha)? != b"ACK" {
-            return Err(Error::Garbled);
-        }
+        // `ACK`, or `NAK` (an error from `ask`).
+        Self::ask(&sock, &sha)?;
         let answer = Self::ask(&sock, request);
         // Best effort: the gateway also ends a session at the next login.
         let _ = sock.send(b"LOG");
@@ -239,7 +241,8 @@ pub(crate) mod tests {
     }
 
     impl Fake {
-        pub(crate) fn start(password: &'static str, links: Vec<u8>, nak_commands: bool) -> Self {
+        /// `refuse`: the request tags it answers with a `NAK`.
+        pub(crate) fn start(password: &'static str, links: Vec<u8>, refuse: &'static [&'static [u8]]) -> Self {
             let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
             let addr = sock.local_addr().unwrap();
             let seen = Arc::new(Mutex::new(Vec::new()));
@@ -261,7 +264,7 @@ pub(crate) mod tests {
                         b"LOG" => continue,
                         tag => {
                             log.lock().unwrap().push(req.to_vec());
-                            if nak_commands {
+                            if refuse.contains(&tag) {
                                 b"NAKInvalid repeater callsign\0".to_vec()
                             } else if tag == b"GRP" {
                                 let mut a = b"RPT".to_vec();
@@ -294,7 +297,7 @@ pub(crate) mod tests {
     #[test]
     fn logs_in_reads_links_links_and_unlinks() {
         let links = [link_record("XRF757 C", 0, 1), link_record("DCS001 C", 2, 0)].concat();
-        let fake = Fake::start("pw", links, false);
+        let fake = Fake::start("pw", links, &[]);
         let r = fake.remote("pw");
         assert_eq!(
             r.status("N0CALL B").unwrap().links,
@@ -330,12 +333,12 @@ pub(crate) mod tests {
 
     #[test]
     fn a_wrong_password_or_a_refusal_is_an_error() {
-        let fake = Fake::start("pw", Vec::new(), false);
+        let fake = Fake::start("pw", Vec::new(), &[]);
         assert_eq!(
             fake.remote("nope").status("N0CALL B"),
             Err(Error::Refused("Invalid password".into()))
         );
-        let refusing = Fake::start("pw", Vec::new(), true);
+        let refusing = Fake::start("pw", Vec::new(), &[b"LNK"]);
         let e = refusing
             .remote("pw")
             .link("N0CALL B", "XRF757 C")
@@ -377,8 +380,12 @@ pub(crate) mod tests {
         ccs.extend_from_slice(&[b' '; 20]);
         ccs.extend_from_slice(&link_record("CCS7", 3, 1));
         assert_eq!(parse_status(&ccs).unwrap().links[0].protocol, "ccs");
+        let mut dplus = b"RPT".to_vec();
+        dplus.extend_from_slice(&[b' '; 20]);
+        dplus.extend_from_slice(&link_record("REF001 C", 1, 1));
+        assert_eq!(parse_status(&dplus).unwrap().links[0].protocol, "dplus");
         // A session answer other than ACK.
-        let fake = Fake::start("pw", Vec::new(), false);
+        let fake = Fake::start("pw", Vec::new(), &[]);
         assert_eq!(fake.remote("pw").expect_ack(b"BAD"), Err(Error::Garbled));
         assert_eq!(
             (

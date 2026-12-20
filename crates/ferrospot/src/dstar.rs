@@ -126,7 +126,7 @@ mod tests {
     async fn the_poller_reads_links_only_while_d_star_is_on() {
         use remote::tests::{Fake, link_record};
         let t = TempLayout::new("dstar-poll");
-        let fake = Fake::start("dstar-pw", link_record("XRF757 C", 0, 1), false);
+        let fake = Fake::start("dstar-pw", link_record("XRF757 C", 0, 1), &[]);
         let full = include_str!("../../ferrospot-config/tests/fixtures/full.toml");
         std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
         std::fs::write(&t.paths.config, full).unwrap();

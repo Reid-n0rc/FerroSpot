@@ -190,7 +190,7 @@ pub enum Plan {
     /// feed afterwards (the new link state), or a sentence for the user.
     Call {
         what: String,
-        call: Box<dyn FnOnce() -> Result<Option<Then>, String> + Send>,
+        call: Box<dyn FnOnce() -> Result<Then, String> + Send>,
     },
 }
 
@@ -404,12 +404,12 @@ pub(crate) async fn run(
 }
 
 /// Carry out a [`Plan::Call`].
-async fn run_call(
+pub(super) async fn run_call(
     state: &Arc<State>,
     provider: &dyn Provider,
     request: &LinkRequest,
     what: String,
-    call: Box<dyn FnOnce() -> Result<Option<Then>, String> + Send>,
+    call: Box<dyn FnOnce() -> Result<Then, String> + Send>,
 ) -> Response {
     let done = tokio::task::spawn_blocking(call)
         .await
@@ -418,9 +418,7 @@ async fn run_call(
         Ok(then) => then,
         Err(message) => return refuse(StatusCode::SERVICE_UNAVAILABLE, &message),
     };
-    if let Some(then) = then {
-        then(&state.feed);
-    }
+    then(&state.feed);
     let audit = format!(
         "link control: {} {:?} target={:?}: {what}",
         provider.mode(),

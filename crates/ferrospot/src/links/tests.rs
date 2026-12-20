@@ -670,7 +670,19 @@ async fn dstar_links_and_unlinks_through_the_gateway_remote_control() {
             .contains("didn't take the change")
     );
 
-    let fake = Fake::start("dstar-pw", link_record("XRF757 C", 0, 1), false);
+    // A gateway that refuses the unlink: nothing reported as done.
+    let refusing = Fake::start("dstar-pw", link_record("XRF757 C", 0, 1), &[b"UNL"]);
+    *dstar::TEST_ADDR.lock().unwrap() = Some(refusing.addr);
+    let (status, body) = bed.post("dstar", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("didn't take the change")
+    );
+
+    let fake = Fake::start("dstar-pw", link_record("XRF757 C", 0, 1), &[]);
     *dstar::TEST_ADDR.lock().unwrap() = Some(fake.addr);
     // As radios type it, without the space.
     let (status, body) = bed
@@ -711,4 +723,34 @@ async fn dstar_links_and_unlinks_through_the_gateway_remote_control() {
             .contains("control password is missing")
     );
     *dstar::TEST_ADDR.lock().unwrap() = None;
+    // Without a test gateway, the real loopback port.
+    assert_eq!(dstar::addr(), crate::dstar::remote_addr());
+
+    // A call that panics is a plain failure, not a dropped request.
+    let response = run_call(
+        &bed.state,
+        &dstar::Dstar,
+        &LinkRequest {
+            action: Action::Unlink,
+            target: None,
+            slot: None,
+            confirm: false,
+        },
+        "unlink".into(),
+        Box::new(|| panic!("the gateway call broke")),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    // With DPlus on, REF reflectors are targets too.
+    let dplus = Bed::new(
+        "links-dstar-dplus",
+        &format!("{EXAMPLE}\n[dstar]\nenabled = true\ndplus = true\n"),
+    )
+    .await;
+    let list = dplus.list().await;
+    assert_eq!(
+        provider(&list, "dstar")["capabilities"]["targets"]["prefixes"],
+        json!(["XRF", "DCS", "XLX", "REF"])
+    );
 }

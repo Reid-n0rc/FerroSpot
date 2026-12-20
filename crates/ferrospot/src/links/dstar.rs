@@ -30,7 +30,7 @@ pub struct Dstar;
 pub(crate) static TEST_ADDR: std::sync::Mutex<Option<std::net::SocketAddr>> =
     std::sync::Mutex::new(None);
 
-fn addr() -> std::net::SocketAddr {
+pub(super) fn addr() -> std::net::SocketAddr {
     #[cfg(test)]
     if let Some(a) = *TEST_ADDR.lock().unwrap() {
         return a;
@@ -116,7 +116,7 @@ impl Provider for Dstar {
 }
 
 /// Carry the change out and read the links back.
-fn change(remote: &Remote, rpt: &str, target: Option<&str>) -> Result<Option<Then>, String> {
+fn change(remote: &Remote, rpt: &str, target: Option<&str>) -> Result<Then, String> {
     if let Some(t) = target {
         remote.link(rpt, t).map_err(|e| failed(&e))?;
     } else {
@@ -129,8 +129,7 @@ fn change(remote: &Remote, rpt: &str, target: Option<&str>) -> Result<Option<The
     }
     // The link takes a moment; the poller catches up if this read is early.
     let links = remote.status(rpt).ok().map(|s| s.links);
-    let then: Then = Box::new(move |feed| feed.set_dstar_links(links));
-    Ok(Some(then))
+    Ok(Box::new(move |feed| feed.set_dstar_links(links)))
 }
 
 /// `target` as the gateway names it, or why not.
