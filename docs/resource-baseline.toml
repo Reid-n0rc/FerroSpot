@@ -75,6 +75,6 @@ image_gzip_bytes_armv7 = 41882710
 # the main bundle (the route, its catalogue strings, four icons, the time
 # zone setting). No dependency added. Measured locally with
 # `scripts/size-check.sh web web/dist` after merging main at 22362a2:
-# 174749 there, 181180 here; 191591 after merging main at 618f2be (GPS,
-# the duck and the YSF picker in it too).
-web_gzip_bytes = 191591
+# 174749 there, 181180 here; after merging main at 618f2be (with GPS,
+# the duck and the YSF picker): 192640 there, 198907 here.
+web_gzip_bytes = 198907
