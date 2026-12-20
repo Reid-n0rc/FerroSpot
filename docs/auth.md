@@ -111,6 +111,7 @@ router answers has a row.
 | `GET /api/v1/status`, `/status/stream`, `/stream`, `/services` | Viewers (see below) and signed-in users |
 | `GET /api/v1/about` | Viewers get the build facts only; signed-in users also the update settings and the last check |
 | `GET`/`PUT /api/v1/config`, `GET /api/v1/config/status`, `/config/schema`, `POST /config/validate`, `/config/preview` | Signed in |
+| `GET /api/v1/hostfiles/ysf-reflectors` (the YSF startup picker's list, #353) | Signed in |
 | `POST /api/v1/about/check-update`, `GET`/`PUT /api/v1/auth/settings`, `GET /api/v1/https` | Signed in |
 | `GET /metrics` (#299, decision 61) | A signed-in session, or a source address in `[metrics] allow`; never the anonymous view (`Access::Scrape`). `404` while `[metrics] enabled` is off. API keys with `metrics:read` later (#183) |
 | Anything else, and every route added later without a row (logs, audit, users and keys, exports) | Signed in |
