@@ -536,7 +536,9 @@ Default order:
    connection problem in words), *GPS fix* (*3D fix* / *2D fix* / *No fix*,
    with satellites used of visible and ±metres; a warning while the fix is
    below *Minimum fix*), and *Clock* (*In step*, or *Off by 2.4 s* as a
-   warning above 1 s: FerroSpot only checks the host clock, chrony sets it).
+   warning above 1 s: FerroSpot only checks the host clock, chrony sets it;
+   measured against gpsd's `TOFF`, so a slow NMEA receiver's 1 s delay in
+   sending the fix doesn't count, #7).
 8. **Satellites** *(optional, #284)*: only while the hotspot offers it
    (Settings → GPS, *Offer the Satellites card*, off by default) and this
    browser's display settings keep it. The fix, satellites used and

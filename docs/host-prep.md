@@ -314,7 +314,12 @@ with gpsd, so the container needs no device, no group and no extra rights,
 and nothing changes in its options.
 
 FerroSpot **checks** the host clock against GPS time and warns in System
-health above 1 s; it never sets the clock (it runs without root). A Pi has no
+health above 1 s; it never sets the clock (it runs without root). It compares
+with gpsd's `TOFF` report, the host's time when each second's first data came
+from the receiver, not with the moment the fix arrives: an NMEA receiver
+sends the fix only after the whole second's sentences, 1.1 s late on a QLG2 at
+9600 baud. `TOFF` still includes the receiver's own delay before it starts
+sending (0.5 s on the QLG2), so *In step* means within a second, not exact. A Pi has no
 real-time clock and starts with the time it had at shutdown until NTP answers,
 which upsets DMR and YSF timing. To set the clock from GPS, use chrony as
 below.
