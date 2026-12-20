@@ -556,7 +556,7 @@ describe('radio pills (#186)', () => {
     try {
       show(full())
       await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
-      expect(screen.queryByTestId('sb-modem')).toBeNull()
+      expect(screen.getByTestId('sb-modem')).toHaveAttribute('data-fold')
       expect(screen.getByTestId('sb-freq')).toHaveAttribute('data-fold')
       expect(screen.getByTestId('sb-host')).not.toHaveAttribute('data-fold')
       // Frequency, modem, DMR and YSF.

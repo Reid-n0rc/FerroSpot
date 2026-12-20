@@ -91,19 +91,16 @@ function StatusPill({ label, status, testId }: { label: string; status: Status; 
 function RadioPillButton({
   pill,
   short,
-  folded,
   onOpen,
 }: {
   pill: RadioPill
   short: boolean | 'on-air'
-  folded?: boolean
   onOpen: () => void
 }) {
   return (
     <button
       type="button"
       className={`sb-pill-button sb-${pill.id}`}
-      data-fold={folded || undefined}
       onClick={onOpen}
       aria-haspopup="dialog"
       translate="no"
@@ -128,15 +125,9 @@ function RadioPillButton({
 
 /** A mode pill (#186): the link state's tone and words, then its values,
  * all visible and read out as shown. */
-function ModePillButton({ pill, folded, onOpen }: { pill: ModePill; folded: boolean; onOpen: () => void }) {
+function ModePillButton({ pill, onOpen }: { pill: ModePill; onOpen: () => void }) {
   return (
-    <button
-      type="button"
-      className="sb-pill-button"
-      data-fold={folded || undefined}
-      onClick={onOpen}
-      aria-haspopup="dialog"
-    >
+    <button type="button" className="sb-pill-button" data-pill={pill.id} onClick={onOpen} aria-haspopup="dialog">
       <Pill
         size="md"
         tone={pill.status.tone}
@@ -164,6 +155,16 @@ function Rows({ rows }: { rows: readonly DetailRow[] }) {
 }
 
 type Open = PillId | 'status' | undefined
+
+/** Where `useOverflowFold` finds each pill it may fold (#324). */
+const FOLD_SELECTORS: Record<PillId, string> = {
+  live: '[data-testid="sb-live"]',
+  host: '[data-testid="sb-host"]',
+  freq: '[data-testid="sb-freq"]',
+  modem: '[data-testid="sb-modem"]',
+  dmr: '[data-pill="dmr"]',
+  ysf: '[data-pill="ysf"]',
+}
 
 const WAITING: Status = { tone: 'pending', text: 'Waiting' }
 
@@ -225,10 +226,9 @@ export default function StatusBar({
   const foldable = foldOrder(present, device)
   const fit = useOverflowFold(
     bar,
-    foldable.length,
+    foldable.map((id) => FOLD_SELECTORS[id]),
     JSON.stringify([device, onAir, hostInBar && host?.text, freq?.text, modes.map((m) => [m.status.text, m.values])]),
   )
-  const squeezed = new Set(foldable.slice(0, fit))
   const folded = foldedCount(present, device) + (host && !hostInBar ? 1 : 0) + fit
   const customiseButton = (
     <button type="button" className="button" onClick={customise}>
@@ -293,7 +293,7 @@ export default function StatusBar({
   }
 
   return (
-    <header ref={bar} className="status-bar" data-on-air={onAir || undefined} data-folded={fit > 0 || undefined}>
+    <header ref={bar} className="status-bar" data-on-air={onAir || undefined}>
       {shown('live') && <LivePill />}
       {/* Station slot: shown once the callsign is known (the snapshot doesn't carry it yet). */}
       {callsign && (
@@ -308,17 +308,14 @@ export default function StatusBar({
         <RadioPillButton
           pill={freq}
           short={device !== 'desktop' || (onAir && 'on-air')}
-          folded={squeezed.has('freq')}
           onOpen={() => setOpen('freq')}
         />
       )}
       <Now now={model.now} />
       <div className="sb-slots">
-        {shown('modem') && !squeezed.has('modem') && (
-          <StatusPill label="Modem" status={model.modem} testId="sb-modem" />
-        )}
+        {shown('modem') && <StatusPill label="Modem" status={model.modem} testId="sb-modem" />}
         {modes.map((m) => (
-          <ModePillButton key={m.id} pill={m} folded={squeezed.has(m.id)} onOpen={() => setOpen(m.id)} />
+          <ModePillButton key={m.id} pill={m} onOpen={() => setOpen(m.id)} />
         ))}
         {model.feedProblem && <StatusPill label="Feed" status={model.feedProblem} testId="sb-feed" />}
         <button
