@@ -156,6 +156,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 | ⚠ `rf:band_override` | Turn on the band-check override (#172). It needs this scope in addition to `config.radio:write` |
 | `services:restart` | Restart a service (#112) |
 | `modes:control` | Pause and resume modes at runtime (#41) |
+| `links:control` | Link and unlink reflectors and rooms, set or clear a DMR talkgroup, now (#241, `POST /api/v1/links/{mode}`; decision 77). Not ⚠: no RF setting changes. Never power, reboot, config or RF settings. Until keys exist, a session; never the anonymous view |
 | `hostfiles:refresh` | Refresh host files now (#11) |
 | `backup:create` | Download a backup (secrets encrypted, #12) |
 | ⚠ `backup:restore` | Restore a backup (equal to admin: it replaces everything) |
@@ -187,7 +188,7 @@ Presets give people sensible starting points. When creating a key you can start 
 |---|---|
 | **Viewer** | `status:read`, `activity:read` (hub: + `fleet:read`) |
 | **Monitor** (Grafana, Home Assistant, Uptime Kuma) | Viewer + `logs:read` |
-| **Operator** | Monitor + `services:restart`, `modes:control`, `hostfiles:refresh` |
+| **Operator** | Monitor + `services:restart`, `modes:control`, `links:control`, `hostfiles:refresh` |
 | **Editor** | Operator + `config:read` and every `config.*:write` except the ⚠ scopes |
 | **Admin** | Everything |
 
