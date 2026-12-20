@@ -10,6 +10,7 @@ import { useSignedIn } from '../auth/session.ts'
 import { feedSlice, useFeedSlice } from '../connection.ts'
 import Icon from '../icons.tsx'
 import Link from '../Link.tsx'
+import ProblemText from '../ProblemText.tsx'
 import Skeleton from '../tiles/Skeleton.tsx'
 import { t } from '../i18n/index.ts'
 import { invalidate, useQuery } from '../query.ts'
@@ -168,7 +169,9 @@ function VersionSkeleton() {
 function LoadError({ message, retry }: { message: string; retry: () => void }) {
   return (
     <div className="about-error" role="alert">
-      <p>{message}</p>
+      <p>
+        <ProblemText text={message} />
+      </p>
       <button type="button" className="button" onClick={retry}>
         <Icon name="reset" />
         {t('about.retry')}
@@ -199,11 +202,11 @@ function Updates({ settings, build }: { settings: UpdateSettings; build: Build }
       <h2 id="about-updates">Updates</h2>
       <p className="about-check" role="status" data-tone={failed ? 'error' : summary?.tone} data-testid="update-status">
         {busy && 'Checking…'}
-        {!busy && failed}
+        {!busy && failed && <ProblemText text={failed} />}
         {!busy && !failed && !summary && 'Not checked yet.'}
         {!busy && !failed && summary && (
           <>
-            {summary.text}{' '}
+            <ProblemText text={summary.text} />{' '}
             {summary.link && <Outside href={summary.link.href}>{summary.link.label}</Outside>}
           </>
         )}

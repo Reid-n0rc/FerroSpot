@@ -1,5 +1,6 @@
 // Generated from en.json by `npm run i18n` (tools/i18n-keys.ts). Do not edit.
 export interface Messages {
+  'about.checkFailed': { logs: string | number }
   'about.loading': Record<never, never>
   'about.retry': Record<never, never>
   'activity.filters.more': { count: number }
@@ -30,6 +31,7 @@ export interface Messages {
   'auth.signIn.forgotHelp': { file: string | number }
   'auth.signIn.submit': Record<never, never>
   'auth.signIn.title': Record<never, never>
+  'auth.signIn.wrong': Record<never, never>
   'auth.unreachable.body': Record<never, never>
   'auth.unreachable.retry': Record<never, never>
   'auth.unreachable.title': Record<never, never>
@@ -219,14 +221,22 @@ export interface Messages {
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
+  'request.busy': Record<never, never>
+  'request.conflict': Record<never, never>
   'request.failed': Record<never, never>
+  'request.failedLogs': { logs: string | number }
   'request.forbidden': Record<never, never>
   'request.missing': Record<never, never>
+  'request.noAnswer': Record<never, never>
+  'request.place.logs': Record<never, never>
+  'request.reason': { step: string | number; reason: string | number }
+  'request.refused': Record<never, never>
+  'request.tooLarge': Record<never, never>
+  'request.tooMany': Record<never, never>
   'services.restarting': { count: number }
   'services.waitingDetail': { time: string | number }
   'services.waitingForCall': { modes: string | number; services: string | number }
   'services.waitingForCalls': { services: string | number }
-  'settings.api.failed': { status: string | number }
   'settings.api.fileBroken': Record<never, never>
   'settings.api.forbidden': Record<never, never>
   'settings.api.timeout': Record<never, never>

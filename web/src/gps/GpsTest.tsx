@@ -2,6 +2,7 @@
 // the gpsd host, port and device of the draft, without saving them.
 import { useState } from 'react'
 import { t } from '../i18n/index.ts'
+import ProblemText from '../ProblemText.tsx'
 import { getIn } from '../settings/model.ts'
 import type { SectionProps } from '../settings/Fields.tsx'
 import { fixName } from './gps.ts'
@@ -38,7 +39,7 @@ export default function GpsTest({ editor }: SectionProps) {
         </button>
       </div>
       <p className={result?.ok ? 'gps-test-ok' : 'gps-test-error'} role="status" data-testid="gps-test-result">
-        {result?.text}
+        {result && <ProblemText text={result.text} />}
       </p>
     </div>
   )

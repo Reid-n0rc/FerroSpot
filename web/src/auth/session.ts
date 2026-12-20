@@ -3,6 +3,7 @@
 // is one, and the CSRF token to send with every change.
 import { createStore, useStore } from '../store.ts'
 import { requestFailed } from '../httpError.ts'
+import { t } from '../i18n/index.ts'
 
 export interface User {
   username: string
@@ -170,10 +171,10 @@ async function post(path: string, body: unknown): Promise<string | undefined> {
     // Setup done elsewhere, or not done yet: show the right form.
     store.set(reply.setup_required === true ? { status: 'setup' } : { status: 'signed-out' })
   }
-  return (
-    MESSAGES[res.status] ??
-    (typeof reply.error === 'string' ? reply.error : requestFailed(path, res.status))
-  )
+  // A wrong password is the server's 401 for the sign-in form, not an ended
+  // session; the rest are worded from the server's reason (httpError.ts).
+  if (res.status === 401) return t('auth.signIn.wrong')
+  return MESSAGES[res.status] ?? requestFailed(path, res.status, { reply })
 }
 
 /** Sign in. Resolves to an error message, or `undefined` on success. */

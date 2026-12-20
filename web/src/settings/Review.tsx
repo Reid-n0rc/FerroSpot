@@ -4,6 +4,7 @@
 // now or once the call on air has ended (#179).
 import { useCallback, useState } from 'react'
 import { t } from '../i18n/index.ts'
+import ProblemText from '../ProblemText.tsx'
 import Sheet from '../Sheet.tsx'
 import ToneIcon from '../ToneIcon.tsx'
 import type { Preview } from './api.ts'
@@ -55,7 +56,7 @@ function ReviewSheet({ editor, onClose }: { editor: Editor; onClose: () => void 
         </>
       )}
       <p className="cfg-apply-status" role="status" data-state={a.state}>
-        {applyText(a)}
+        <ProblemText text={applyText(a) ?? ''} />
       </p>
       <div className="cfg-actions">
         {done || !p ? (
