@@ -22,10 +22,12 @@ function format(message: string, params: object, locale: string): string {
 }
 
 /** The message for `key` in the active language, falling back to English
- * per key (and when a translation is malformed), never to the key itself. */
+ * per key (when it is missing, empty or blank, which is how a catalogue
+ * holds an untranslated message, and when it is malformed), never to the
+ * key itself. */
 export function t<K extends MessageKey>(key: K, ...[params]: Args<K>): string {
   const own = getMessages()[key]
-  if (own !== undefined) {
+  if (own !== undefined && own.trim() !== '') {
     try {
       return format(own, params ?? {}, getLocale())
     } catch {

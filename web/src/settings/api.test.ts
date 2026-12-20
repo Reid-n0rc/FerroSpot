@@ -37,7 +37,9 @@ describe('the config API', () => {
     answer(reply({ error: 'x' }, 409))
     await expect(getConfig(BASE)).rejects.toThrow(/has mistakes/)
     answer(reply('', 500))
-    await expect(getConfig(BASE)).rejects.toThrow(/error 500/)
+    await expect(getConfig(BASE)).rejects.toThrow(/^The hotspot ran into a problem answering\. Open System → Logs/)
+    answer(reply('', 413))
+    await expect(getConfig(BASE)).rejects.toThrow(/^That is more than the hotspot accepts in one go\. Remove/)
   })
 
   it('reads the schema, and refuses something else', async () => {
@@ -46,7 +48,7 @@ describe('the config API', () => {
     answer(reply('not json'))
     await expect(getSchema(BASE)).rejects.toThrow(/could not read/)
     answer(reply('', 502))
-    await expect(getSchema(BASE)).rejects.toThrow(/error 502/)
+    await expect(getSchema(BASE)).rejects.toThrow(/Open System → Logs to see why/)
   })
 
   it('checks a draft, with the CSRF token', async () => {
@@ -61,7 +63,9 @@ describe('the config API', () => {
     answer(reply({ valid: false, errors: 'nope' }, 422))
     await expect(validate(BASE, 'x')).rejects.toThrow(/could not read/)
     answer(reply('', 500))
-    await expect(validate(BASE, 'x')).rejects.toThrow(/error 500/)
+    await expect(validate(BASE, 'x')).rejects.toThrow(/Open System → Logs to see why/)
+    answer(reply('', 429))
+    await expect(validate(BASE, 'x')).rejects.toThrow(/^Too many requests in a short time\. Wait/)
   })
 
   it('previews a draft: changes without secrets, restarts and busy modes', async () => {
@@ -97,7 +101,7 @@ describe('the config API', () => {
     answer(reply({ valid: true, changes: 'x' }))
     await expect(preview(BASE, 'x')).rejects.toThrow(/could not read/)
     answer(reply('', 503))
-    await expect(preview(BASE, 'x')).rejects.toThrow(/error 503/)
+    await expect(preview(BASE, 'x')).rejects.toThrow(/^The hotspot is starting up or shutting down/)
   })
 
   it('applies now or when idle, and reads every answer', async () => {
@@ -112,7 +116,14 @@ describe('the config API', () => {
     answer(reply({ applied: false, busy: ['DMR', 3] }, 409))
     expect(await apply(BASE, 'x', 'idle')).toEqual({ applied: false, busy: ['DMR'] })
     answer(reply({ applied: false }, 409))
-    await expect(apply(BASE, 'x', 'now')).rejects.toThrow(/error 409/)
+    await expect(apply(BASE, 'x', 'now')).rejects.toThrow(/^Something changed on the hotspot in the meantime\. Reload/)
+    // The server's sentence with its own next step is shown as it is.
+    const full = 'Too many changes are already waiting for a call to end. Try again later.'
+    answer(reply({ applied: false, error: full }, 503))
+    await expect(apply(BASE, 'x', 'idle')).rejects.toThrow(full)
+    // One that names server internals isn't.
+    answer(reply({ applied: false, error: 'failed to write configuration; see server logs' }, 500))
+    await expect(apply(BASE, 'x', 'now')).rejects.toThrow(/^The hotspot ran into a problem answering\. Open System → Logs/)
     answer(reply({ error: 'demo' }, 403))
     await expect(apply(BASE, 'x', 'now')).rejects.toThrow(/refused the change/)
   })

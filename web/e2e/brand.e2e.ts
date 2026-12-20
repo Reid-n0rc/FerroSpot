@@ -55,7 +55,7 @@ for (const size of SIZES) {
         expect((await img.boundingBox())!.height).toBeGreaterThanOrEqual(64)
         await expect(page.getByTestId('about-version')).toContainText('FerroSpot')
         await page.getByRole('button', { name: 'Check for updates' }).click()
-        await expect(page.getByTestId('update-status')).toHaveText(/Up to date|Update available|The check failed/, {
+        await expect(page.getByTestId('update-status')).toHaveText(/Up to date|Update available|The update check didn't get an answer/, {
           timeout: 60_000,
         })
         await expect(page.getByRole('link', { name: /Source code on GitHub/ })).toBeVisible()

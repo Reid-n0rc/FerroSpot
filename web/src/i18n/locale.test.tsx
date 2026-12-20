@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clock, seconds } from '../format.ts'
-import { direction, getLocale, initLocale, pickLocale, setLocale, useLocale } from './locale.ts'
+import { direction, matchLocale, pickLocale, setLocale, useLocale } from './locale.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -31,13 +31,9 @@ describe('locale', () => {
     expect(document.documentElement.dir).toBe('ltr')
   })
 
-  it('starts from the browser languages, or the single language where the list is missing', () => {
-    vi.stubGlobal('navigator', { languages: ['fr-FR', 'en-AU'], language: 'fr-FR' })
-    initLocale()
-    expect(getLocale()).toBe('en-AU')
-    vi.stubGlobal('navigator', { language: 'en-NZ' })
-    initLocale()
-    expect(getLocale()).toBe('en-NZ')
+  it('matches nothing when no browser language has a catalogue', () => {
+    expect(matchLocale(['de-DE', 'fr'], ['en'])).toBeUndefined()
+    expect(matchLocale(['de-AT'], ['en', 'de'])).toBe('de-AT')
   })
 
   it('re-renders subscribers on a change', () => {

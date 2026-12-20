@@ -1,5 +1,16 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #108 (failed requests say what to do) on 2026-12-20 from `npm run
+build` (not the demo: the demo answers in the tab, so it can't fail a request)
+with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`), reduced motion, 2× pixels, every `/api`
+answer mocked with `page.route` (signed in, one stream snapshot):
+`settings-load-failed-mobile` (390×844, light, touch: Station with the config
+read answering 500) and `security-save-failed-desktop` (1280×800, dark:
+Security, the switch changed and *Save* answered 500). Both show the message
+with *System → Logs* as a link; axe (WCAG 2.x A/AA plus `target-size`) found
+nothing in either state, in both themes. The others are unchanged.
+
 Added for #108 (dashboard rows and the error screen say what to do) on
 2026-12-20 from `npm run build` (not the demo, whose simulated hotspot is
 healthy) with Playwright 1.66 (Chromium, the pinned

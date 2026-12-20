@@ -332,7 +332,7 @@ function CallList({
 }) {
   const list = useRef<HTMLUListElement>(null)
   // The list follows the page's scroller: the document on phones and
-  // tablets, <main> on a desktop (decision 75).
+  // tablets, <main> on a desktop (decision 76).
   const device = useDeviceClass()
   const hint = useId()
   const [view, setView] = useState({ top: 0, height: window.innerHeight })

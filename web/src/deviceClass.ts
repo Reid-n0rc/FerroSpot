@@ -31,7 +31,7 @@ export function useDeviceClass(): DeviceClass {
   return useSyncExternalStore(subscribe, get)
 }
 
-/** The element that scrolls the page `el` is on (decision 75, #375): its
+/** The element that scrolls the page `el` is on (decision 76, #375): its
  * `<main>` on a desktop, where the app shell scrolls inside main; on phones
  * and tablets the document (`null`: listen to `window`), so the browser's
  * pull-to-refresh works. Matches shell.css. */

@@ -1,6 +1,7 @@
 //! gpsd's JSON protocol, the part FerroSpot reads (`gpsd_json(5)`): one JSON
 //! object per line, told apart by `class`. Only `VERSION`, `DEVICES`,
-//! `DEVICE`, `TPV`, `SKY` and `ERROR` matter here; anything else is skipped.
+//! `DEVICE`, `TPV`, `SKY`, `TOFF` and `ERROR` matter here; anything else is
+//! skipped.
 //!
 //! Every value is checked before it is kept: a coordinate out of range, a
 //! `NaN` or a satellite list longer than [`MAX_SATELLITES`] never reaches the
@@ -9,14 +10,16 @@
 use serde::Deserialize;
 
 /// What `?WATCH` asks for: JSON reports, no NMEA, optionally of one device.
+/// `pps` adds gpsd's `TOFF` report of each cycle (and `PPS` where the
+/// receiver has a pulse per second): the clock check's input (#7).
 pub fn watch_command(device: &str) -> String {
     if device.is_empty() {
-        "?WATCH={\"enable\":true,\"json\":true}\n".to_owned()
+        "?WATCH={\"enable\":true,\"json\":true,\"pps\":true}\n".to_owned()
     } else {
         // The device path is checked by the config (`/dev/` and a few
         // characters), so it needs no escaping; serde_json does it anyway.
         format!(
-            "?WATCH={{\"enable\":true,\"json\":true,\"device\":{}}}\n",
+            "?WATCH={{\"enable\":true,\"json\":true,\"pps\":true,\"device\":{}}}\n",
             serde_json::Value::String(device.to_owned())
         )
     }
@@ -43,6 +46,7 @@ pub enum Message {
     },
     Tpv(Tpv),
     Sky(Sky),
+    Toff(Toff),
     /// gpsd refused a command.
     Error(String),
     /// Another class, or a line that isn't a gpsd object.
@@ -67,6 +71,18 @@ pub struct Tpv {
     /// Estimated horizontal and vertical error, metres (95 %).
     pub eph_m: Option<f64>,
     pub epv_m: Option<f64>,
+}
+
+/// A time offset report (`TOFF`, sent once per cycle with `"pps":true`): the
+/// host's clock when the cycle's first data came in, against the GPS time of
+/// that cycle. Unlike a `TPV`'s arrival, it doesn't include the time the
+/// receiver takes to send the whole cycle: about 1.1 s more on a QLG2 at
+/// 9600 baud, measured on the test bed (#7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Toff {
+    pub device: Option<String>,
+    /// Host clock minus GPS time, milliseconds.
+    pub offset_ms: i64,
 }
 
 /// A satellite in view.
@@ -160,6 +176,15 @@ struct RawSky {
 }
 
 #[derive(Deserialize)]
+struct RawToff {
+    device: Option<String>,
+    real_sec: i64,
+    real_nsec: i64,
+    clock_sec: i64,
+    clock_nsec: i64,
+}
+
+#[derive(Deserialize)]
 struct RawError {
     #[serde(default)]
     message: String,
@@ -203,6 +228,10 @@ pub fn parse(line: &[u8]) -> Message {
         }),
         "TPV" => serde_json::from_slice::<RawTpv>(line).map(|t| Message::Tpv(tpv(&t))),
         "SKY" => serde_json::from_slice::<RawSky>(line).map(|s| Message::Sky(sky(s))),
+        "TOFF" => match serde_json::from_slice::<RawToff>(line) {
+            Ok(t) => return toff(&t).map_or(Message::Other, Message::Toff),
+            Err(e) => Err(e),
+        },
         "ERROR" => {
             serde_json::from_slice::<RawError>(line).map(|e| Message::Error(clean(&e.message)))
         }
@@ -234,6 +263,26 @@ fn tpv(t: &RawTpv) -> Tpv {
         eph_m: within(t.eph, 0.0..=1e6),
         epv_m: within(t.epv, 0.0..=1e6),
     }
+}
+
+/// Nanoseconds within a second, as gpsd sends them.
+const NANOS: std::ops::Range<i64> = 0..1_000_000_000;
+
+/// A `TOFF` with both times in range (seconds of the years 1970 to 9999).
+fn toff(t: &RawToff) -> Option<Toff> {
+    let secs = 0..253_402_300_800;
+    let in_range = secs.contains(&t.real_sec)
+        && secs.contains(&t.clock_sec)
+        && NANOS.contains(&t.real_nsec)
+        && NANOS.contains(&t.clock_nsec);
+    if !in_range {
+        return None;
+    }
+    let ms = |sec: i64, nsec: i64| sec * 1000 + nsec / 1_000_000;
+    Some(Toff {
+        device: t.device.as_deref().map(clean),
+        offset_ms: ms(t.clock_sec, t.clock_nsec) - ms(t.real_sec, t.real_nsec),
+    })
 }
 
 fn sky(s: RawSky) -> Sky {
@@ -303,12 +352,49 @@ mod tests {
     fn watch_asks_for_json_optionally_of_one_device() {
         assert_eq!(
             watch_command(""),
-            "?WATCH={\"enable\":true,\"json\":true}\n"
+            "?WATCH={\"enable\":true,\"json\":true,\"pps\":true}\n"
         );
         assert_eq!(
             watch_command("/dev/ttyACM0"),
-            "?WATCH={\"enable\":true,\"json\":true,\"device\":\"/dev/ttyACM0\"}\n"
+            "?WATCH={\"enable\":true,\"json\":true,\"pps\":true,\"device\":\"/dev/ttyACM0\"}\n"
         );
+    }
+
+    #[test]
+    fn toff_is_the_host_clock_minus_gps_time() {
+        // A line from the test bed's gpsd 3.27.5 (QLG2, NMEA at 9600 baud).
+        let line = br#"{"class":"TOFF","device":"/dev/serial/by-id/usb-QRP_Labs_QLG2_GNSS_RX_00000000001A-if00","real_sec":1797794100,"real_nsec":0,"clock_sec":1797794100,"clock_nsec":487123456,"precision":-1,"shm":"NTP0"}"#;
+        assert_eq!(
+            parse(line),
+            Message::Toff(Toff {
+                device: Some(
+                    "/dev/serial/by-id/usb-QRP_Labs_QLG2_GNSS_RX_00000000001A-if00".into()
+                ),
+                offset_ms: 487,
+            })
+        );
+        // Behind GPS time, across a second.
+        assert_eq!(
+            parse(br#"{"class":"TOFF","real_sec":100,"real_nsec":200000000,"clock_sec":99,"clock_nsec":900000000}"#),
+            Message::Toff(Toff {
+                device: None,
+                offset_ms: -300,
+            })
+        );
+    }
+
+    #[test]
+    fn toff_out_of_range_is_skipped() {
+        for line in [
+            &br#"{"class":"TOFF","real_sec":-1,"real_nsec":0,"clock_sec":1,"clock_nsec":0}"#[..],
+            br#"{"class":"TOFF","real_sec":1,"real_nsec":0,"clock_sec":253402300800,"clock_nsec":0}"#,
+            br#"{"class":"TOFF","real_sec":1,"real_nsec":1000000000,"clock_sec":1,"clock_nsec":0}"#,
+            br#"{"class":"TOFF","real_sec":1,"real_nsec":0,"clock_sec":1,"clock_nsec":-1}"#,
+            br#"{"class":"TOFF","real_sec":1.5,"real_nsec":0,"clock_sec":1,"clock_nsec":0}"#,
+            br#"{"class":"TOFF","real_sec":1}"#,
+        ] {
+            assert_eq!(parse(line), Message::Other, "{}", String::from_utf8_lossy(line));
+        }
     }
 
     #[test]

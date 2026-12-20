@@ -96,9 +96,9 @@ describe('check summary', () => {
   it('reports a failure', () => {
     expect(checkSummary(check({ status: 'error', error: 'the server answered HTTP 403' }))).toEqual({
       tone: 'error',
-      text: 'The check failed: the server answered HTTP 403.',
+      text: "The update check didn't get an answer from GitHub. Check the hotspot's internet connection, then try again; System → Logs says why.",
     })
-    expect(checkSummary(check({ status: 'error' })).text).toBe('The check failed: no reason given.')
+    expect(checkSummary(check({ status: 'error' })).text).toMatch(/^The update check didn't get an answer/)
   })
 })
 

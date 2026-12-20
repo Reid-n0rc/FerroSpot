@@ -2,6 +2,9 @@
 // in only (auth/policy.rs). The settings themselves are `[gps]` in the
 // config, edited like every other page (settings/pages.ts).
 import { SIGNED_OUT_MESSAGE } from '../api.ts'
+import { asDiagnostic, describeDiagnostic } from '../configErrors.ts'
+import { requestFailed } from '../httpError.ts'
+import { t } from '../i18n/index.ts'
 import { CSRF_HEADER, csrfToken, sessionEnded } from '../auth/session.ts'
 import { reportContact } from '../contact.ts'
 
@@ -55,13 +58,14 @@ export async function testGps(host: string, port: number, device: string): Promi
   }
   if (!res.ok) {
     const d = isObj(data) ? data : {}
-    const first = Array.isArray(d.errors) && isObj(d.errors[0]) ? d.errors[0].message : undefined
-    const error = typeof d.error === 'string' ? d.error : first
-    return typeof error === 'string' ? error : `The hotspot could not do it (HTTP ${res.status}).`
+    // A refused field (422) reads as the config pages word it.
+    const first = Array.isArray(d.errors) ? asDiagnostic(d.errors[0]) : undefined
+    if (first) return t('request.reason', { reason: describeDiagnostic(first), step: 'fix' })
+    return requestFailed(GPS_TEST_PATH, res.status, { reply: data, logs: true })
   }
   try {
     return decodeProbe(data)
   } catch {
-    return 'The hotspot sent an answer that could not be read.'
+    return t('settings.api.unreadable')
   }
 }

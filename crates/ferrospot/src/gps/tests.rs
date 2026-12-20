@@ -428,6 +428,66 @@ fn the_clock_is_the_median_of_the_last_fixes() {
     assert_eq!(view["sky_card"], false);
 }
 
+#[test]
+fn the_clock_uses_toff_once_gpsd_sends_it() {
+    let tracker = tracker();
+    let src = Source {
+        device: "/dev/ttyACM0".into(),
+        ..source("127.0.0.1:2947".parse().unwrap())
+    };
+    tracker.configure(Some(&src));
+    tracker.set_conn(Conn::Connected);
+    let now = i64::try_from(unix_ms()).unwrap();
+    // Fixes that arrive 1.2 s late, as a QLG2's at 9600 baud do (#7): a
+    // warning while there is no TOFF.
+    for _ in 0..9 {
+        tracker.message(Message::Tpv(proto::Tpv {
+            mode: 3,
+            time_ms: Some(now - 1200),
+            ..proto::Tpv::default()
+        }));
+    }
+    assert_eq!(tracker.view()["clock"]["warn"], true);
+    // Another device's TOFF doesn't count.
+    tracker.message(Message::Toff(proto::Toff {
+        device: Some("/dev/ttyUSB9".into()),
+        offset_ms: 9000,
+    }));
+    assert_eq!(
+        tracker.view()["clock"]["offset_ms"].as_i64().unwrap() / 100,
+        12
+    );
+    // gpsd's TOFF, the host clock when the cycle's first data came in: 0.49 s.
+    for ms in [480, 490, 495, 9000] {
+        tracker.message(Message::Toff(proto::Toff {
+            device: Some("/dev/ttyACM0".into()),
+            offset_ms: ms,
+        }));
+    }
+    let view = tracker.view();
+    assert_eq!(view["clock"]["offset_ms"], 490);
+    assert_eq!(view["clock"]["warn"], false);
+    // Only the last nine count; a clock off by 2 s warns.
+    for _ in 0..9 {
+        tracker.message(Message::Toff(proto::Toff {
+            device: None,
+            offset_ms: -2000,
+        }));
+    }
+    assert_eq!(tracker.view()["clock"]["offset_ms"], -2000);
+    assert_eq!(tracker.view()["clock"]["warn"], true);
+    // A lost connection forgets both.
+    tracker.set_conn(Conn::Error(Problem::Closed));
+    tracker.set_conn(Conn::Connected);
+    tracker.message(Message::Tpv(proto::Tpv {
+        mode: 3,
+        time_ms: Some(i64::try_from(unix_ms()).unwrap() - 300),
+        ..proto::Tpv::default()
+    }));
+    let offset = tracker.view()["clock"]["offset_ms"].as_i64().unwrap();
+    assert!((300..1300).contains(&offset), "{offset}");
+}
+
 #[tokio::test]
 async fn without_a_receiver_gpsd_may_stay_quiet() {
     let (addr, accepts) = fake_gpsd(vec![vec![

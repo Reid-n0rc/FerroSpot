@@ -211,7 +211,7 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
 - Keyboard: every target is reachable by Tab; `aria-current` marks the
   section; after navigation, focus moves to the page heading (as now).
 
-### Scrolling (decision 75, #375)
+### Scrolling (decision 76, #375)
 
 Who scrolls the page depends on the device class (`deviceClass.ts`), so a
 phone's own **pull-to-refresh** works: Chrome on Android and Safari on iOS
@@ -584,7 +584,9 @@ Default order:
    connection problem in words), *GPS fix* (*3D fix* / *2D fix* / *No fix*,
    with satellites used of visible and ±metres; a warning while the fix is
    below *Minimum fix*), and *Clock* (*In step*, or *Off by 2.4 s* as a
-   warning above 1 s: FerroSpot only checks the host clock, chrony sets it).
+   warning above 1 s: FerroSpot only checks the host clock, chrony sets it;
+   measured against gpsd's `TOFF`, so a slow NMEA receiver's 1 s delay in
+   sending the fix doesn't count, #7).
 8. **Satellites** *(optional, #284)*: only while the hotspot offers it
    (Settings → GPS, *Offer the Satellites card*, off by default) and this
    browser's display settings keep it. The fix, satellites used and
@@ -705,7 +707,7 @@ and the shell keeps working.
   calls".
 - **The list** is windowed: only the rows in view, plus a few either side,
   are in the DOM, inside the page's own scroll (no nested scroll box; the
-  document on phones and tablets, decision 75). Rows
+  document on phones and tablets, decision 76). Rows
   have one fixed height. On desktop it reads as a table (time, callsign and
   DMR ID, mode, target, RF/Net, duration) under a column header; where the
   list is narrower than 40 rem (phones, a portrait tablet with the rail) each
@@ -787,6 +789,7 @@ tabs; *Reset to defaults* puts all of them back.
 
 | Setting | Choices (default first) | Used by |
 |---|---|---|
+| Language | Automatic, then every language with a catalogue, in its own name with how much is translated (*Deutsch (12 % translated)*) | Every page's text and `<html lang dir>` ([docs/i18n.md](i18n.md#translations-on-demand-phase-b-308-decision-75), decision 75). *Automatic* uses a browser language only when it is at least 80 % translated; a picked language shows its translated text and English for the rest, so translators can preview partial work |
 | Theme | System, Light, Dark | Every page (the same preference as the toggle) |
 | Clock | 24-hour, 12-hour | Every call time; the time columns widen for AM/PM |
 | Time zone | This device's, UTC | Call times and log lines (#28; hams often log in UTC) |
@@ -1022,7 +1025,7 @@ vertical scroll.
 2. **Phone (< 600 px): swipeable pages.** The dashboard is a row of pages,
    each fitting the viewport between the status bar and the bottom tab bar
    with no vertical scrolling (the document stays one viewport tall, so
-   pull-to-refresh still works: [Scrolling](#scrolling-decision-75-375)). Default pages: (1) Now: the live caller and a
+   pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). Default pages: (1) Now: the live caller and a
    combined health line; (2) Activity: the last ~6 calls and the heartbeat
    bar, "Show all" goes to Activity; (3) Radio: modem, TRX, mode and the
    radio's facts; (4) Modes & Networks: the mode chips, the network logins
@@ -1124,7 +1127,7 @@ Copy for the current and planned tiles:
 - **Hover:** hover styles (a button's background, a row's tint) sit inside `@media (hover: hover)`, so on a touch screen a tapped button doesn't keep its hover background; pressed and focus states stay for everyone. `hover.test.ts` checks every stylesheet.
 - **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 8, 6 on phone and tablet pages; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
-- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). Dashboard rows follow the same rule (#108): *Degraded* says to wait and then open System → Logs; an invalid config without a line or setting says where to look instead of showing the parser's text; a closed modem, a mode fault and a lockout each say what to check; *Disconnected* says to check the hotspot if it lasts. The error screen tells a page that failed to draw (*This page hit a problem*) from a piece of the page that didn't download even after the one automatic reload (#365): *Part of this page didn't load* says the hotspot may have been updated or the connection dropped, and to reload. Screenshots: `dashboard-problems-desktop`, `crash-chunk-mobile`. A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console): *The hotspot ran into a problem answering. Try again in a minute; if it keeps happening, restart the hotspot.*, *The hotspot doesn't offer this yet. Update FerroSpot on the hotspot, then reload the page.* (a 404 from an older server), *This needs another account.* (403); `web/src/httpError.ts`, #339.
+- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). Dashboard rows follow the same rule (#108): *Degraded* says to wait and then open System → Logs; an invalid config without a line or setting says where to look instead of showing the parser's text; a closed modem, a mode fault and a lockout each say what to check; *Disconnected* says to check the hotspot if it lasts. The error screen tells a page that failed to draw (*This page hit a problem*) from a piece of the page that didn't download even after the one automatic reload (#365): *Part of this page didn't load* says the hotspot may have been updated or the connection dropped, and to reload. Screenshots: `dashboard-problems-desktop`, `crash-chunk-mobile`. A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console). One helper words every failed request, `web/src/httpError.ts` (#339, #108), so no page writes its own: no answer (*The hotspot did not answer. Check it is powered and on the network, then try again.*), 400/422 (*The hotspot refused the request. Reload the page and try again…*), 403 (*This needs another account.*), 404 from an older server (*The hotspot doesn't offer this yet. Update FerroSpot…*), 409 (*Something changed on the hotspot in the meantime. Reload the page…*), 413 (*…Remove some of it, then try again.*), 429 (*Too many requests in a short time. Wait a minute…*), 503 (*The hotspot is starting up or shutting down. Wait a minute…*), other 5xx (*The hotspot ran into a problem answering.* plus *Open System → Logs to see why* when signed in, else *restart the hotspot*). The server's own reason is shown only when it is a plain sentence (capital first, full stop last, no paths, codes or jargon): whole when it already has a next step, else followed by *Correct it, then try again.* or *Reload the page, then try again.*; developer text (*internal server error*) stays in the console. When the API sends message codes (i18n phase B, #308, docs/i18n.md rule 5), the helper translates by `code` first. **Links:** where a message names System → Logs, those words link to the Logs page (`web/src/ProblemText.tsx`; the link's name is its visible text). Screenshots: `settings-load-failed-mobile`, `security-save-failed-desktop`.
 - **Disclosures** (`<details>`): the summary line is a target like any other, 44 px tall on touch screens and 24 px with a mouse (*Show as text*, the licence texts, *Forgot the password?*, *Where is the setup code?*).
 - **Text is translatable** ([i18n](i18n.md), NFR-14): every visible string and accessible name comes from `t()` and `web/src/i18n/en.json`, as one whole sentence with its plural forms, never pieced together; callsigns, IDs and mode names sit in `translate="no"`. A new component that renders a literal fails `npm run lint`. The sign-in and setup pages are the worked example.
 - **Prototype marker (demo only):** prototype pages carry a warn-tone "Prototype" chip next to the `h1` and a line saying "Not built yet. Nothing here is saved; this shows the planned page for feedback.", linking to the issue that builds it.

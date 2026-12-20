@@ -1,0 +1,4 @@
+{
+  "@@locale": "pt_BR",
+  "calls": "{count, plural, one {# chamada} other {# chamadas}}"
+}
