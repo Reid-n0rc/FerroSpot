@@ -5,6 +5,7 @@ import { feedSlice, useConnectionLost, useFeedSlice } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
 import CallAnnouncer from './CallAnnouncer.tsx'
 import { DisplaySettingsHost } from './DisplaySettings.tsx'
+import DuckHost from './duck/DuckHost.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
 import Palette from './Palette.tsx'
@@ -145,6 +146,8 @@ export default function App() {
       <ErrorBoundary resetKey={path}>
         <Page route={route} path={path} />
       </ErrorBoundary>
+      {/* The rusty duck easter egg, last in <main> (docs/ux.md). */}
+      <DuckHost />
     </main>
   )
 

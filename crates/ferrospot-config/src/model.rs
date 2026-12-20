@@ -34,6 +34,10 @@ pub struct Config {
     /// The About page's update check (`[updates]`, #259).
     #[serde(default)]
     pub updates: Updates,
+    /// Position and a clock check from a gpsd server (`[gps]`, #284), off
+    /// by default.
+    #[serde(default)]
+    pub gps: Gps,
     /// The Prometheus `/metrics` endpoint (`[metrics]`, #299), off by default.
     #[serde(default)]
     pub metrics: Metrics,
@@ -60,6 +64,8 @@ pub struct Metrics {
     #[serde(default)]
     pub allow: Vec<String>,
 }
+
+pub use crate::gps::{Gps, LocationPrecision, MinFix};
 
 /// Sign-in settings (`[auth]`, decision 53). Signing in is always needed for
 /// settings and for every change; this section only decides who may look.

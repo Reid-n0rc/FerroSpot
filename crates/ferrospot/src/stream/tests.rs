@@ -60,7 +60,7 @@ fn topics_default_to_everything_but_log_and_history() {
         err.starts_with("Unknown topic \"bogus\". Use any of: calls, modem"),
         "{err}"
     );
-    assert!(err.ends_with(", log, history."), "{err}");
+    assert!(err.ends_with(", log, gps, history."), "{err}");
 }
 
 #[test]
