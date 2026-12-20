@@ -3,6 +3,7 @@
 import type { ConfigStatus, Health } from './api.ts'
 import { describeConfigErrors } from './configErrors.ts'
 import type { FeedOf, NetworkLink } from './feed.ts'
+import { t } from './i18n/index.ts'
 
 export type Load<T> =
   | { state: 'loading' }
@@ -28,12 +29,12 @@ export function healthStatus(health: Load<Health>): Status {
         ? {
             tone: 'ok',
             text: 'Online',
-            detail: `Version ${health.data.version}`,
+            detail: t('status.version', { version: health.data.version }),
           }
         : {
             tone: 'warn',
             text: 'Degraded',
-            detail: `Reports “${health.data.status}”`,
+            detail: t('status.reports', { status: health.data.status }),
           }
   }
 }
@@ -173,8 +174,7 @@ export function dmrNetworkStatus(
   }
   const [name, link] = down[0]!
   const reason = (link.reason && NETWORK_REASONS[link.reason]) || SEE_NETWORKS
-  const others = down.length > 1 ? ` (+${down.length - 1} more)` : ''
-  const detail = `${name}${others}: ${reason}`
+  const detail = t('status.networkDown', { name, others: down.length - 1, reason })
   return networkState(link) === 'failed'
     ? { tone: 'error', text: 'Login failed', detail }
     : { tone: 'warn', text: 'Not logged in', detail }
@@ -183,7 +183,7 @@ export function dmrNetworkStatus(
 export function ysfLinkStatus(feed: FeedOf<'ysf_link'>): Status {
   const s = feed.snapshot
   if (!s) return { tone: 'pending', text: 'Waiting' }
-  if (s.ysf_link) return { tone: 'ok', text: `Linked to ${s.ysf_link}` }
+  if (s.ysf_link) return { tone: 'ok', text: t('status.ysfLinked', { reflector: s.ysf_link }) }
   return { tone: 'pending', text: 'Not linked' }
 }
 
@@ -198,7 +198,7 @@ export function summaryStatus(statuses: Status[]): Status {
   if (worst === 'ok') return { tone: 'ok', text: 'All OK' }
   if (worst === 'pending') return { tone: 'pending', text: 'Checking' }
   const n = statuses.filter((s) => s.tone === 'warn' || s.tone === 'error').length
-  return { tone: worst, text: n === 1 ? '1 problem' : `${n} problems` }
+  return { tone: worst, text: t('status.problems', { count: n }) }
 }
 
 /** Whether a group needs attention (shown expanded and first). */

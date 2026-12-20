@@ -5,6 +5,7 @@ import { useConnectionLost, useStatusFeed } from '../connection.ts'
 import { callsOf, type Call, type FeedOf, type Snapshot } from '../feed.ts'
 import CallDetail, { DirTag, LateEntry } from '../activity/CallDetail.tsx'
 import HeartbeatBar from '../activity/HeartbeatBar.tsx'
+import { t } from '../i18n/index.ts'
 import { isKerchunk, liveFirst } from '../activity/noise.ts'
 import { cardRows, thresholdText, useClock, useDisplayPrefs } from '../prefs/display.ts'
 import {
@@ -59,6 +60,7 @@ import {
   type Fields,
 } from './fields.ts'
 import Callsign from '../tiles/Callsign.tsx'
+import LookupLink from '../tiles/LookupLink.tsx'
 import Pill from '../tiles/Pill.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
 import Sparkline from '../tiles/Sparkline.tsx'
@@ -196,6 +198,7 @@ export function NowCard({
           {!active && <p className="now-eyebrow">Last heard</p>}
           <p className="now-call">
             <Callsign callsign={last.from} id={last.from_id} />
+            <LookupLink callsign={last.from} />
           </p>
           {(last.name || last.location) && (
             <p className="now-name">
@@ -360,7 +363,7 @@ export function ActivityCard({
           {hidden > 0 && (
             <p className="detail kerchunk-note" data-testid="kerchunks-hidden">
               <Link to="/activity?kerchunks=show">
-                {hidden} short {hidden === 1 ? 'key-up' : 'key-ups'} (under {thresholdText(prefs.kerchunkS)}) hidden
+                {t('dashboard.lastHeard.kerchunksHidden', { hidden, threshold: thresholdText(prefs.kerchunkS) })}
               </Link>
             </p>
           )}
@@ -389,7 +392,12 @@ function OnAirTimer({ call }: { call: Call }) {
 }
 
 /** One call. `live`: the feed is open, so an active call is still on air;
- * otherwise it is marked "Was on air" and its timer stops (#111). */
+ * otherwise it is marked "Was on air" and its timer stops (#111).
+ *
+ * The row's name is its content, in the order it shows (WCAG 2.5.3, Label in
+ * Name, #151): visually hidden words fill in what the layout says by position
+ * ("to", "on air"), and the target and source columns, hidden on narrow
+ * cards, stay in the name. Spaces between the cells keep the words apart. */
 const CallRow = memo(function CallRow({
   call,
   live,
@@ -404,17 +412,10 @@ const CallRow = memo(function CallRow({
   const note = callNote(call)
   const clock = useClock()
   const duration = callDuration(call, 0)
-  const when = onAir ? 'on air' : active ? 'was on air' : duration === '—' ? 'duration unknown' : duration
-  const late = call.late_entry ? ', late entry' : ''
   return (
     <li data-active={onAir || undefined}>
-      <button
-        type="button"
-        className="call-row"
-        onClick={() => onOpen(call)}
-        aria-label={`${call.from}${call.name ? ` (${call.name})` : ''}, ${callMode(call)} to ${call.to}, ${callSource(call)}, ${when}${late}${note ? `, ${note}` : ''}, at ${clock(call.started)}`}
-      >
-        <span className="call-time">{clock(call.started)}</span>
+      <button type="button" className="call-row" onClick={() => onOpen(call)}>
+        <span className="call-time">{clock(call.started)}</span>{' '}
         <span className="call-who">
           <Callsign callsign={call.from} id={call.from_id} name={call.name} />
           {call.late_entry && <LateEntry />}
@@ -424,14 +425,17 @@ const CallRow = memo(function CallRow({
               <span className="call-note-text">{note}</span>
             </span>
           )}
-        </span>
+        </span>{' '}
         <span className="call-mode">
           <ModeTag mode={call.mode} label={callMode(call)} />
-        </span>
-        <bdi className="call-to mono">{call.to}</bdi>
+        </span>{' '}
+        <span className="call-to">
+          <span className="visually-hidden">to </span>
+          <bdi className="mono">{call.to}</bdi>
+        </span>{' '}
         <span className="call-src">
           <span className="src-chip">{callSource(call)}</span>
-        </span>
+        </span>{' '}
         <span className="call-dur">
           {onAir ? (
             <span className="dir-tag" data-dir={direction(call)}>
@@ -442,7 +446,7 @@ const CallRow = memo(function CallRow({
           ) : active ? (
             WAS_ON_AIR
           ) : duration === '—' ? (
-            ''
+            <span className="visually-hidden">Duration unknown</span>
           ) : (
             duration
           )}
@@ -468,7 +472,7 @@ export const ModesCard = memo(function ModesCard({
   const faults = chips.filter((c) => c.state === 'fault').length
   const header = stale
     ? NOT_LIVE
-    : faults > 0 && <StatusChip tone="error" text={faults === 1 ? '1 fault' : `${faults} faults`} />
+    : faults > 0 && <StatusChip tone="error" text={t('dashboard.modes.faults', { count: faults })} />
   const collapse = useCardCollapse('modes', faults > 0)
   return (
     <Tile
@@ -817,14 +821,15 @@ export function HealthCard({
   feed,
 }: {
   health: Load<Health>
-  config: Load<ConfigStatus>
+  /** Absent for an anonymous viewer (decision 53): no Configuration row. */
+  config?: Load<ConfigStatus>
   feed: FeedOf<Fields<typeof HEALTH_FIELDS>>
 }) {
   return (
     <SystemHealth
       rows={[
         ['Backend', healthStatus(health), 'health'],
-        ['Configuration', configStatus(config), 'config'],
+        ...(config ? [['Configuration', configStatus(config), 'config'] as [string, Status, string]] : []),
         ['Live feed', feedStatus(feed), 'feed'],
       ]}
     />

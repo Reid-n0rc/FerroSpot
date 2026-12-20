@@ -16,6 +16,9 @@
   --sunken: light-dark(#eceff3, #101317);
   --border: light-dark(#dde2e8, #262b33);
   --border-strong: light-dark(#c4ccd5, #353c46);
+  /* Edges that identify a control (inputs, selects, checkboxes): 3:1 against
+   * every surface and the sunken fill (WCAG 1.4.11). */
+  --border-control: light-dark(#7b8794, #6b7684);
   --fg: light-dark(#161a1f, #e8eaed);
   --muted: light-dark(#59636e, #9aa3ad);
   --hover: light-dark(#eef1f5, #1f242c);
@@ -26,7 +29,9 @@
   --accent: light-dark(#0a58ca, #6cb0ff);
   --accent-bg: light-dark(#e6f0fd, #13243a);
   --accent-solid: light-dark(#0a58ca, #2f7de1);
-  --on-accent: #ffffff;
+  /* Label on --accent-solid: white is 4.1:1 on the dark theme's #2f7de1, so
+   * dark ink there (4.7:1). The --accent* colours stay as the brand set them. */
+  --on-accent: light-dark(#ffffff, #0d0f12);
   --focus: light-dark(#0a58ca, #8cc2ff);
 
   /* Brand (img/brand/BRAND.md): the logo tile only, never the UI accent. */
@@ -59,7 +64,7 @@
   --mode-dstar: light-dark(#9a5b00, #f5b94a);
   --mode-p25: light-dark(#047857, #4fd6a5);
   --mode-nxdn: light-dark(#be185d, #f58ac0);
-  --mode-m17: light-dark(#c2410c, #ff9a62);
+  --mode-m17: light-dark(#b93e0b, #ff9a62);
   --mode-other: var(--muted);
 
   /* Spacing scale. */

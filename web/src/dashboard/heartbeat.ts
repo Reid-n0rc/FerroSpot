@@ -1,6 +1,8 @@
 // The Activity card's heartbeat bar: the last hour as one-minute slots,
 // coloured by mode, empty when quiet (docs/ux.md, "Dashboard"). Pure, unit-tested.
 import type { Call } from '../feed.ts'
+import { list } from '../format.ts'
+import { t } from '../i18n/index.ts'
 
 export interface Heartbeat {
   /** Oldest first; the mode heard most in that minute, or `null` when quiet. */
@@ -58,12 +60,12 @@ export function heartbeat(
     return best
   })
   const modes = [...byMode].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  const span = minutes === 60 ? 'the last hour' : `the last ${minutes} minutes`
-  const shortText = short === 0 ? '' : ` (${short} short ${short === 1 ? 'key-up' : 'key-ups'})`
-  const summary =
-    total === 0
-      ? `No calls in ${span}`
-      : `${total} ${total === 1 ? 'call' : 'calls'} in ${span}, ${modes.map(([m, n]) => `${n} ${m}`).join(', ')}${shortText}`
+  const summary = t('dashboard.heartbeat.summary', {
+    total,
+    minutes,
+    modes: list(modes.map(([mode, count]) => t('dashboard.heartbeat.modeCount', { count, mode }))),
+    short,
+  })
   const dim = slots.map((m, i) => m !== null && !longIn[i])
   return { slots, dim, byMode: modes, total, short, summary }
 }

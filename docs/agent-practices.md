@@ -20,6 +20,38 @@ A long-running task is anything an agent leaves running while it does other work
 - **A response to stalls:** ask a stalled task for its status or restart it once. If it stalls again, stop it and report it to the operator instead of retrying without limit.
 - **Clean-up:** stop the task's watchdog and scheduled reports when it ends.
 
+## Local gates on a shared build host
+
+When several agents work on one machine in parallel worktrees, give them one
+toolchain setup instead of one per worktree (#256):
+
+- **One cargo target and registry per repo**, as named volumes (`podman run -v
+  <repo>-target:/tgt -e CARGO_TARGET_DIR=/tgt -v <repo>-cargo-registry:/usr/local/cargo/registry
+  -v <worktree>:/src -w /src ...`). Mount every worktree at the same path
+  (`/src`), so the dependencies' build outputs match and only the workspace
+  crates rebuild when an agent switches worktrees. Cargo locks the target
+  directory, so two runs at once wait for each other instead of corrupting
+  it. Measured on the Unraid build host (32 threads), `fmt` + `clippy` +
+  `test --workspace`: 37 s in a new target volume, 9 s in the shared one that
+  another worktree had built. One target per worktree had grown to 14
+  volumes and 57 GB there.
+- **The target outside a network share.** A `CARGO_TARGET_DIR` on an Unraid
+  user share fails at random (`File exists (os error 17)`), and `npm ci` on
+  one sometimes leaves a half-installed `node_modules`. Keep both in volumes
+  (`-v <worktree>-node-modules:/src/web/node_modules`) and check `npm ci`'s
+  exit status before trusting a test result.
+- **One npm cache volume** (`-v <repo>-npm-cache:/root/.npm`, `npm ci
+  --prefer-offline`) spares the registry. It didn't change the time there:
+  `npm ci` took 2 s with an empty cache and with a warm one.
+- **Pick the gates from the diff** ([methodology](methodology.md#which-gates-a-change-needs-locally)):
+  a web-only change skips the Rust gates, a docs change runs only gitleaks.
+  CI still runs everything.
+- **Fewer pushes.** Each push to a PR starts every workflow again: on
+  2026-12-19 one push of a web-only PR (#283) cost 57 runner-minutes, 14 of
+  them building the same amd64 image four times (#256); its Rust and web
+  jobs took under 2 minutes. Push when the gates pass, batch fixes, and merge
+  `main` in only as [methodology](methodology.md#merging-main-into-a-branch) says.
+
 ## Adversarial PR reviews
 
 Let the depth of a review follow the risk of the change: a typo needs a glance, while a change to parsing, secrets, concurrency or the container deserves an attempt to break it. Places to look:

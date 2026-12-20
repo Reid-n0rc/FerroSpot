@@ -8,6 +8,16 @@
 # Base images are pinned by tag + digest directly in the FROM lines so
 # Dependabot can bump them. Keep the Debian release identical across stages.
 
+# G4KLX programs (#255): by default copied from the prebuilt artifact image that
+# .github/workflows/g4klx.yml builds from this Dockerfile's g4klx-source stage
+# on main, attests and pushes. G4KLX_IMAGE pins it by tag (the hash of its
+# inputs, `scripts/g4klx-pin.sh hash`) and digest; `scripts/g4klx-pin.sh update`
+# rewrites the line. CI verifies the pin and the attestation, and builds from
+# source while the pin is stale (an upstream bump not yet published).
+# G4KLX_FROM=source compiles the submodules here instead (local/dev builds).
+ARG G4KLX_FROM=prebuilt
+ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:unpublished
+
 FROM --platform=$BUILDPLATFORM docker.io/tonistiigi/xx:1.10.0@sha256:40fe21f44bb8cddf1eb1226db190d0a984118f62ee02a91b77d99448d28264a6 AS xx
 
 # --- Web UI (platform independent) ------------------------------------------
@@ -16,27 +26,46 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY web/ ./
-# Writes the npm notices to dist/third-party/npm.json too (#259).
-COPY scripts/third-party-notices.mjs /src/scripts/
+# Writes the npm notices to dist/third-party/npm.json too (#259), and the
+# gzip copies the binary sends to browsers that accept them (#267).
+COPY scripts/third-party-notices.mjs scripts/precompress.mjs /src/scripts/
 RUN npm run build
 
 # --- ferrospot (Rust), cross-compiled -------------------------------------
-FROM --platform=$BUILDPLATFORM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS rust
+# Tools for the build host, before TARGETPLATFORM, so all platforms share them.
+FROM --platform=$BUILDPLATFORM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS rust-tools
 COPY --from=xx / /
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang lld \
  && rm -rf /var/lib/apt/lists/*
 # cargo-auditable writes the crate list into each binary (a linker section that
-# survives `strip`), so the image scan can see the Rust dependencies. Built for
-# the build host, before TARGETPLATFORM, so all platforms share the layer.
-# Pinned version; --locked uses its own Cargo.lock, and cargo checks every
-# downloaded crate against the crates.io index checksum.
+# survives `strip`), so the image scan can see the Rust dependencies.
+# cargo-chef splits the dependency build into its own layer (below), so the
+# build cache keeps the compiled crates until Cargo.lock changes (#255).
+# Pinned versions; --locked uses each tool's own Cargo.lock, and cargo checks
+# every downloaded crate against the crates.io index checksum.
 ARG CARGO_AUDITABLE_VERSION=0.7.8
+ARG CARGO_CHEF_VERSION=0.1.78
 RUN cargo install --locked --version "${CARGO_AUDITABLE_VERSION}" cargo-auditable \
+ && cargo install --locked --version "${CARGO_CHEF_VERSION}" cargo-chef \
  && rm -rf /usr/local/cargo/registry
+
+# Recipe = the workspace's manifests and lock file with the sources stubbed
+# out. It only changes when dependencies or crate layout change.
+FROM rust-tools AS rust-planner
+WORKDIR /src
+COPY Cargo.toml Cargo.lock clippy.toml ./
+COPY crates crates
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM rust-tools AS rust
 ARG TARGETPLATFORM
 RUN xx-apt-get install -y --no-install-recommends gcc libc6-dev
 WORKDIR /src
+# Dependencies only, with the same profile, packages and target as the real
+# build below, which then compiles just the workspace crates.
+COPY --from=rust-planner /src/recipe.json recipe.json
+RUN xx-cargo chef cook --release --locked -p ferrospot -p ferrospot-sim --recipe-path recipe.json
 COPY Cargo.toml Cargo.lock clippy.toml ./
 COPY crates crates
 COPY examples examples
@@ -82,7 +111,8 @@ RUN CARGO_ABOUT_VERSION="${CARGO_ABOUT_VERSION}" node /src/third-party-notices.m
       /out/usr/share/ferrospot/third-party/rust.json
 
 # --- G4KLX programs at the pinned submodule commits, cross-compiled ---------
-FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS g4klx
+# Everything from here to the next FROM is an input of the artifact's tag hash.
+FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS g4klx-source
 COPY --from=xx / /
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang lld llvm make nlohmann-json3-dev \
@@ -100,6 +130,24 @@ ARG MMDVM_DISPLAY_REF=unknown
 RUN MMDVMHOST_REF="${MMDVMHOST_REF}" DMRGATEWAY_REF="${DMRGATEWAY_REF}" \
     YSFCLIENTS_REF="${YSFCLIENTS_REF}" MMDVM_DISPLAY_REF="${MMDVM_DISPLAY_REF}" \
     sh /usr/local/lib/g4klx/build-g4klx.sh /src /out
+# Build info, in the artifact and the image. G4KLX_INPUTS = the tag hash.
+ARG G4KLX_INPUTS=unknown
+RUN mkdir -p /out/usr/local/share/ferrospot \
+ && printf '%s\n' "inputs=${G4KLX_INPUTS}" "MMDVMHost=${MMDVMHOST_REF}" \
+      "DMRGateway=${DMRGATEWAY_REF}" "YSFClients=${YSFCLIENTS_REF}" \
+      "MMDVM-Display=${MMDVM_DISPLAY_REF}" "platform=${TARGETPLATFORM}" \
+      > /out/usr/local/share/ferrospot/g4klx-build-info
+
+# The artifact image: only /out, for every platform (g4klx.yml).
+FROM scratch AS g4klx-artifact
+COPY --from=g4klx-source /out/ /out/
+
+# DL3006: G4KLX_IMAGE carries the tag and digest (see the ARG at the top);
+# g4klx-${G4KLX_FROM} names one of the two stages above.
+# hadolint ignore=DL3006
+FROM ${G4KLX_IMAGE} AS g4klx-prebuilt
+# hadolint ignore=DL3006
+FROM g4klx-${G4KLX_FROM} AS g4klx
 
 # --- s6-overlay, checksum-pinned --------------------------------------------
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS s6
@@ -129,9 +177,13 @@ RUN set -eux; \
 # --- Runtime ------------------------------------------------------------------
 FROM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ARG FSP_UID=1000
-# `upgrade` pulls Debian security fixes published after the base snapshot,
-# so every build (including the weekly scheduled one) ships them.
-RUN apt-get update \
+# `upgrade` pulls Debian security fixes published after the base snapshot.
+# UPGRADE_EPOCH (CI passes the ISO week, scripts/upstream-refs.sh) is part of
+# this step's cache key, so a cached layer is reused within a week at most and
+# the weekly scheduled build always runs the upgrade again (#255).
+ARG UPGRADE_EPOCH=none
+RUN echo "upgrade epoch: ${UPGRADE_EPOCH}" \
+ && apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends ca-certificates libmosquitto1 mosquitto \
  && rm -rf /var/lib/apt/lists/* \

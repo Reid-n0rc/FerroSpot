@@ -50,12 +50,16 @@ describe('display settings', () => {
     fireEvent.change(within(sheet()).getByLabelText('Calls on the Activity card'), { target: { value: '12' } })
     fireEvent.change(within(sheet()).getByLabelText('History window'), { target: { value: '7d' } })
     expect(within(sheet()).getByLabelText('History window')).toHaveAccessibleDescription(/How far back/)
+    expect(within(sheet()).getByLabelText('Callsign lookup links')).toHaveDisplayValue('QRZ.com')
+    fireEvent.change(within(sheet()).getByLabelText('Callsign lookup links'), { target: { value: 'off' } })
+    expect(within(sheet()).getByLabelText('Callsign lookup links')).toHaveAccessibleDescription(/Nothing is sent/)
     expect(JSON.parse(window.localStorage.getItem(DISPLAY_KEY)!)).toEqual({
       clock: '12h',
       units: 'both',
       window: '7d',
       rows: 12,
       kerchunkS: 3,
+      lookup: 'off',
     })
 
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Reset to defaults' }))

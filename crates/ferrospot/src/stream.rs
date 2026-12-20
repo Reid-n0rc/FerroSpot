@@ -4,8 +4,9 @@
 //! every change (`/api/v1/status/stream`, kept unchanged until the web UI has
 //! moved over):
 //!
-//! - `snapshot` first: the status, the in-memory history, health, config
-//!   status and service states, so a new page draws at once;
+//! - `snapshot` first: the status, the per-minute counters and latest calls
+//!   of the in-memory history (all of it with the `history` topic), health,
+//!   config status and service states, so a new page draws at once;
 //! - then `call` (`start`, `update`, `end`), `modem`, `link`, `service`,
 //!   `health`, `config` and `apply` as they happen, and `log` only when asked
 //!   for;
@@ -99,6 +100,8 @@ impl Kind {
         }
     }
 
+    /// Every event type. A new one also goes in `HISTORY_STREAM_URL`'s topic
+    /// list (web/src/feed.ts), or the Activity page's stream won't get it.
     const ALL: [Self; 8] = [
         Self::Call,
         Self::Modem,
@@ -110,18 +113,24 @@ impl Kind {
         Self::Log,
     ];
 
-    const fn bit(self) -> u8 {
-        1 << (self as u8)
+    const fn bit(self) -> u16 {
+        1 << (self as u16)
     }
 }
 
+/// The topic that asks for the whole history in the `snapshot`, not an
+/// event type (decision 44, #234).
+pub const HISTORY_TOPIC: &str = "history";
+const HISTORY_BIT: u16 = 1 << Kind::ALL.len();
+
 /// The topics a client asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Topics(u8);
+pub struct Topics(u16);
 
 impl Topics {
-    /// Everything except `log`, which has to be asked for.
-    pub const DEFAULT: Self = Self(!Kind::Log.bit());
+    /// Every event except `log`, and the `snapshot` without the whole
+    /// history: both have to be asked for.
+    pub const DEFAULT: Self = Self((HISTORY_BIT - 1) & !Kind::Log.bit());
 
     /// Parse `calls,modem,…`. An empty or missing list means [`Self::DEFAULT`].
     pub fn parse(list: Option<&str>) -> Result<Self, String> {
@@ -130,11 +139,16 @@ impl Topics {
         };
         let mut bits = 0;
         for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            if name == HISTORY_TOPIC {
+                bits |= HISTORY_BIT;
+                continue;
+            }
             let kind = Kind::ALL
                 .into_iter()
                 .find(|k| k.topic() == name)
                 .ok_or_else(|| {
-                    let known: Vec<_> = Kind::ALL.iter().map(|k| k.topic()).collect();
+                    let mut known: Vec<_> = Kind::ALL.iter().map(|k| k.topic()).collect();
+                    known.push(HISTORY_TOPIC);
                     format!(
                         "Unknown topic \"{}\". Use any of: {}.",
                         name.chars().take(32).collect::<String>(),
@@ -148,6 +162,12 @@ impl Topics {
 
     pub const fn has(self, kind: Kind) -> bool {
         self.0 & kind.bit() != 0
+    }
+
+    /// The `snapshot` carries the whole history, not only what the
+    /// dashboard shows.
+    pub const fn history(self) -> bool {
+        self.0 & HISTORY_BIT != 0
     }
 }
 
@@ -378,30 +398,39 @@ impl Hub {
 
     /// How a stream starts after `last_id`. Called with the feed's snapshot
     /// locked; see [`Hub::changed`].
-    pub fn start(&self, snapshot: &Snapshot, last_id: Option<&str>, logs: bool) -> Start {
+    pub fn start(&self, snapshot: &Snapshot, last_id: Option<&str>, topics: Topics) -> Start {
         let inner = self.lock();
         if let Some(seq) = last_id.and_then(|id| self.replayable(&inner, id)) {
             return Start::Replay(inner.ring.iter().filter(|e| e.seq > seq).cloned().collect());
         }
-        let (seq, data) = Self::snapshot_of(&inner, snapshot, logs);
+        let (seq, data) = Self::snapshot_of(&inner, snapshot, topics);
         Start::Snapshot { seq, data }
     }
 
     /// A fresh `snapshot` event: its sequence number and data. Called with
     /// the feed's snapshot locked; see [`Hub::changed`].
-    pub fn snapshot(&self, snapshot: &Snapshot, logs: bool) -> (u64, String) {
-        Self::snapshot_of(&self.lock(), snapshot, logs)
+    pub fn snapshot(&self, snapshot: &Snapshot, topics: Topics) -> (u64, String) {
+        Self::snapshot_of(&self.lock(), snapshot, topics)
     }
 
-    fn snapshot_of(inner: &Inner, snapshot: &Snapshot, logs: bool) -> (u64, String) {
+    /// The `snapshot` event's data for `topics`. Without the `history`
+    /// topic it carries only what the dashboard draws from the history (the
+    /// per-minute counters and the latest calls), which keeps the first
+    /// paint fast on decision 23's phone (#234).
+    fn snapshot_of(inner: &Inner, snapshot: &Snapshot, topics: Topics) -> (u64, String) {
+        let history = if topics.history() {
+            inner.history.view()
+        } else {
+            inner.history.dashboard_view()
+        };
         let mut data = json!({
             "status": snapshot,
-            "history": inner.history.view(),
+            "history": history,
             "health": health(snapshot.connected),
             "config": inner.config,
             "services": inner.services,
         });
-        if logs {
+        if topics.has(Kind::Log) {
             data["logs"] = log::recent();
         }
         (inner.seq, data.to_string())
@@ -588,6 +617,30 @@ fn frame(hub: &Hub, event: &Event) -> SseEvent {
         .data(&*event.data)
 }
 
+/// [`frame`] for a client: an anonymous viewer gets fewer events and less
+/// in them (decision 53, [`crate::auth::viewer`]); `None` when it gets none.
+fn frame_for(hub: &Hub, event: &Event, viewer: bool) -> Option<SseEvent> {
+    if !viewer {
+        return Some(frame(hub, event));
+    }
+    let data = crate::auth::viewer::event_data(event.kind, &event.data)?;
+    Some(
+        SseEvent::default()
+            .id(hub.id(event.seq))
+            .event(event.kind.name())
+            .data(data),
+    )
+}
+
+/// A `snapshot` event's data for a client.
+fn snapshot_for(data: String, viewer: bool) -> String {
+    if viewer {
+        crate::auth::viewer::snapshot_data(&data)
+    } else {
+        data
+    }
+}
+
 /// The next log line, or never when the client didn't ask for logs. A
 /// subscriber that fell behind skips the lines it missed.
 async fn next_log(rx: &mut Option<broadcast::Receiver<Arc<str>>>) -> Arc<str> {
@@ -612,6 +665,9 @@ struct Client {
     shutdown: tokio::sync::watch::Receiver<bool>,
     beat: tokio::time::Interval,
     session: Option<String>,
+    /// An anonymous viewer (decision 53): its stream ends when the
+    /// anonymous view goes off.
+    viewer: bool,
     /// Frames to send before anything new: the snapshot or the replay.
     queued: VecDeque<SseEvent>,
     /// The last sequence number sent, so nothing goes out twice.
@@ -643,11 +699,13 @@ impl Client {
                 line = next_log(&mut self.log_rx) => Next::Log(line),
                 _ = self.beat.tick() => Next::Heartbeat,
             };
-            // The stream ends when its session does (logout or expiry).
+            // The stream ends when its session does (logout or expiry), and
+            // a viewer's when the anonymous view goes off.
             if self
                 .session
                 .as_deref()
                 .is_some_and(|id| !self.state.auth.sessions.is_live(id))
+                || (self.viewer && !self.state.auth.anonymous_reads())
             {
                 return None;
             }
@@ -656,19 +714,22 @@ impl Client {
                 Next::Event(e) if e.seq <= self.sent || !self.topics.has(e.kind) => continue,
                 Next::Event(e) => {
                     self.sent = e.seq;
-                    frame(hub, &e)
+                    let Some(frame) = frame_for(hub, &e, self.viewer) else {
+                        continue;
+                    };
+                    frame
                 }
                 Next::Log(line) => SseEvent::default().event("log").data(&*line),
                 Next::Lagged => {
                     // Fell behind: start over from a fresh snapshot, and skip
                     // the backlog the snapshot already covers.
                     self.rx = self.rx.resubscribe();
-                    let (seq, data) = self.state.feed.snapshot_event(self.topics.has(Kind::Log));
+                    let (seq, data) = self.state.feed.snapshot_event(self.topics);
                     self.sent = seq;
                     SseEvent::default()
                         .id(hub.id(seq))
                         .event("snapshot")
-                        .data(data)
+                        .data(snapshot_for(data, self.viewer))
                 }
                 Next::Heartbeat => SseEvent::default()
                     .event("heartbeat")
@@ -687,6 +748,7 @@ fn seq_of(id: &str) -> Option<u64> {
 pub async fn handler(
     AxState(state): AxState<Arc<State>>,
     Query(params): Query<Params>,
+    principal: Option<axum::Extension<crate::auth::Principal>>,
     headers: HeaderMap,
 ) -> Response {
     use axum::response::sse::Sse;
@@ -696,6 +758,14 @@ pub async fn handler(
         Ok(t) => t,
         Err(message) => return bad_request(&message),
     };
+    let viewer = crate::auth::viewer::is_viewer(principal.as_ref());
+    if viewer && topics.has(Kind::Log) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "Sign in to read the logs.", "login_required": true })),
+        )
+            .into_response();
+    }
     let mut shutdown = state.shutdown.clone();
     if *shutdown.borrow_and_update() {
         return unavailable("server is shutting down");
@@ -719,12 +789,12 @@ pub async fn handler(
     // Subscribe before the start is read, so no event falls in between.
     let rx = hub.subscribe();
     let log_rx = logs.then(log::subscribe);
-    let (queued, sent) = match state.feed.start_stream(last_id.as_deref(), logs) {
+    let (queued, sent) = match state.feed.start_stream(last_id.as_deref(), topics) {
         Start::Snapshot { seq, data } => (
             VecDeque::from([SseEvent::default()
                 .id(hub.id(seq))
                 .event("snapshot")
-                .data(data)]),
+                .data(snapshot_for(data, viewer))]),
             seq,
         ),
         Start::Replay(events) => {
@@ -736,7 +806,7 @@ pub async fn handler(
             let frames = events
                 .iter()
                 .filter(|e| topics.has(e.kind))
-                .map(|e| frame(hub, e))
+                .filter_map(|e| frame_for(hub, e, viewer))
                 .collect();
             (frames, sent)
         }
@@ -745,7 +815,12 @@ pub async fn handler(
     let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
     beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let client = Client {
-        session: crate::auth::http::session_id(&headers).map(str::to_owned),
+        session: if viewer {
+            None
+        } else {
+            crate::auth::http::session_id(&headers).map(str::to_owned)
+        },
+        viewer,
         state,
         topics,
         rx,

@@ -13,7 +13,10 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Pull requests cancel a superseded run; main queues instead, so every run
+  # that starts finishes and :main never lags (GitHub keeps one pending run per
+  # group, so a burst of merges builds the newest commit next) (#255).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -162,6 +165,27 @@ jobs:
             | xargs -0 shellcheck
       - name: Shell script tests
         run: scripts/shell-tests.sh
+      # The Dockerfile's G4KLX_IMAGE pin must name the artifact of the current
+      # inputs (#255). A PR fails when that artifact is published but not
+      # pinned (run `scripts/g4klx-pin.sh update`); while it is not published
+      # yet (an upstream bump before its merge), builds use the source.
+      - name: G4KLX artifact pin
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set +e
+          scripts/g4klx-pin.sh check
+          rc=$?
+          set -e
+          case "$rc" in
+            0) ;;
+            3) echo "::warning::G4KLX pin is stale; the artifact is built on main after the merge, then run scripts/g4klx-pin.sh update" ;;
+            1)
+              echo "::error::G4KLX pin is stale and the artifact is published: run scripts/g4klx-pin.sh update and commit the Dockerfile"
+              [ "$EVENT" != pull_request ] || exit 1
+              ;;
+            *) exit "$rc" ;;
+          esac
 
   gitleaks:
     name: Secret scan (gitleaks)
@@ -180,14 +204,27 @@ jobs:
   image-smoke:
     name: Image build + smoke test (amd64)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Prebuilt G4KLX artifact when the pin matches the inputs (after verifying
+      # its attestation), else compile from source (#255, scripts/g4klx-pin.sh).
+      - name: G4KLX artifact or source
+        id: g4klx
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/g4klx-pin.sh select >> "$GITHUB_OUTPUT"
       - name: Submodule refs as build args
         id: refs
+        env:
+          G4KLX_FROM: ${{ steps.g4klx.outputs.from }}
+          G4KLX_INPUTS: ${{ steps.g4klx.outputs.inputs }}
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -197,8 +234,12 @@ jobs:
           load: true
           tags: ferrospot:ci
           build-args: ${{ steps.refs.outputs.build_args }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Registry cache written by image.yml on main; a PR's own GHA cache
+          # for its later pushes (same repo only). See image.yml, env CACHE.
+          cache-from: |
+            type=registry,ref=ghcr.io/gx1400/ferrospot-cache:multiarch
+            type=gha,scope=pr-amd64
+          cache-to: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'type=gha,scope=pr-amd64,mode=max' || '' }}
       - run: ENGINE=docker scripts/smoke-test.sh ferrospot:ci
       # Rootless Podman is the main way to run FerroSpot (decision 1), and it
       # differs from Docker in tmpfs options and setuid handling.

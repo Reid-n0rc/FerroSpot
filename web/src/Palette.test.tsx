@@ -18,8 +18,8 @@ class FakeEventSource {
   }
   close() {}
   emit(data: unknown) {
-    const ev = new MessageEvent('status', { data: JSON.stringify(data) })
-    act(() => this.listeners.get('status')?.forEach((fn) => fn(ev)))
+    const ev = new MessageEvent('snapshot', { data: JSON.stringify({ status: data }) })
+    act(() => this.listeners.get('snapshot')?.forEach((fn) => fn(ev)))
   }
 }
 
@@ -99,7 +99,7 @@ describe('palette', () => {
 
   it('opens with Ctrl+K as a labelled modal dialog with a listbox, and closes with Escape', () => {
     render(<App />)
-    const search = screen.getByRole('button', { name: 'Search (Ctrl+K)' })
+    const search = screen.getByRole('button', { name: 'Search, Ctrl K' })
     search.focus()
     openWithKeys()
     const dialog = screen.getByRole('dialog', { name: 'Command palette' })
@@ -117,7 +117,7 @@ describe('palette', () => {
 
   it('opens from the status bar button and toggles with the shortcut', () => {
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Search (Ctrl+K)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search, Ctrl K' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     openWithKeys()
     expect(screen.queryByRole('dialog')).toBeNull()

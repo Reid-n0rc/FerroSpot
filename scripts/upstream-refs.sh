@@ -1,13 +1,20 @@
 #!/bin/sh
-# Print the pinned upstream submodule commits, and FerroSpot's own commit,
-# ref name and build time, as a GitHub Actions output:
+# Print the image build args as a GitHub Actions output: the pinned upstream
+# submodule commits, FerroSpot's own commit, ref name and build time, and the
+# week of the runtime `apt-get upgrade` (#255):
 #   build_args<<EOF_<random>
 #   MMDVMHOST_REF=<sha>
 #   ...
 #   FERROSPOT_COMMIT=<sha>
 #   FERROSPOT_REFNAME=<branch or tag>
 #   FERROSPOT_BUILD_DATE=<UTC, RFC 3339>
+#   UPGRADE_EPOCH=<ISO year>-W<ISO week>
 #   EOF_<random>
+# UPGRADE_EPOCH is part of the upgrade step's cache key, so the build cache
+# reuses that layer for a week at most. FSP_UPGRADE_EPOCH overrides it (tests).
+# With G4KLX_FROM (prebuilt|source) and G4KLX_INPUTS (the artifact's input
+# hash) set, as `scripts/g4klx-pin.sh select` prints them, those two are
+# passed on as build args too (#255).
 # Run from the repo root.
 set -euf
 
@@ -48,6 +55,15 @@ done <<EOF
 $status
 EOF
 
+epoch=${FSP_UPGRADE_EPOCH:-$(date -u +%G-W%V)}
+case "$epoch" in
+[0-9][0-9][0-9][0-9]-W[0-9][0-9]) ;;
+*)
+	echo "upstream-refs.sh: invalid upgrade epoch '$epoch'" >&2
+	exit 1
+	;;
+esac
+
 # FerroSpot's own commit and ref, and the build time, for the About page
 # (#259): the image sets them as FSP_BUILD_* (Dockerfile, runtime stage).
 head=$(git rev-parse HEAD)
@@ -67,4 +83,21 @@ FERROSPOT_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 printf 'build_args<<%s\n' "$delim"
 printf '%s' "$out"
+printf 'UPGRADE_EPOCH=%s\n' "$epoch"
+if [ -n "${G4KLX_FROM:-}" ]; then
+	case "$G4KLX_FROM" in
+	prebuilt | source) ;;
+	*)
+		echo "upstream-refs.sh: invalid G4KLX_FROM '$G4KLX_FROM'" >&2
+		exit 1
+		;;
+	esac
+	case "${G4KLX_INPUTS:-}" in
+	'' | *[!0-9a-f]*)
+		echo "upstream-refs.sh: invalid G4KLX_INPUTS '${G4KLX_INPUTS:-}'" >&2
+		exit 1
+		;;
+	esac
+	printf 'G4KLX_FROM=%s\nG4KLX_INPUTS=%s\n' "$G4KLX_FROM" "$G4KLX_INPUTS"
+fi
 printf '%s\n' "$delim"
