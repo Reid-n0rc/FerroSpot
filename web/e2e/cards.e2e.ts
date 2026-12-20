@@ -158,7 +158,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         const folded = await radio.boundingBox()
         expect(folded!.height).toBeLessThan(Math.min(open, FOLDED_MAX))
         if (device === 'phone') {
-          // Pages are packed by height (decision 79), so the folded row makes
+          // Pages are packed by height (decision 81), so the folded row makes
           // room: Modes, the next card, sits right under it on the same page.
           const next = pageEl.getByRole('region', { name: 'Modes' })
           await expect(next).toBeInViewport({ ratio: 1 })

@@ -187,7 +187,7 @@ type Item = CardId | 'satellites'
 
 const itemTitle = (item: Item) => (item === 'satellites' ? t('gps.card.title') : CARDS[item].title)
 
-/** The pages by height (decision 79): the cards in their layout order, one
+/** The pages by height (decision 81): the cards in their layout order, one
  * column on a phone and two on a tablet, as many rows to a page as fit in the
  * pager. Everything on one page when it all fits, nav and all. `null` until
  * the pager has a size (or without ResizeObserver: tests, old browsers),
@@ -397,7 +397,7 @@ const render: RenderCard = (id, variant) => <LiveCard id={id} variant={variant} 
  * never re-renders the page or the layout around the cards. */
 export default function Dashboard() {
   // A tall, wide tablet viewport (a phone's desktop mode, a large portrait
-  // tablet) has room for the grid: no pages to swipe (decision 79).
+  // tablet) has room for the grid: no pages to swipe (decision 81).
   const tallWide = useTallWide()
   const classed = useDeviceClass()
   const device = classed === 'tablet' && tallWide ? 'desktop' : classed

@@ -300,7 +300,7 @@ for a bare DMR ID and for N0CALL), `activity-sheet-mobile` (*Look up on QRZ*
 in the detail sheet), `display-settings-desktop` and `display-settings-mobile`
 (scrolled to *Callsign lookup links*). The others are unchanged.
 
-Refreshed for decision 79 (phone and tablet pages by height, #375) on
+Refreshed for decision 81 (phone and tablet pages by height, #375) on
 2026-12-20 from `npm run build:demo` (simulated, made-up data) with
 Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright` image,
 `--disable-dev-shm-usage`), dark scheme, 2× pixels, reduced motion:

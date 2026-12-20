@@ -732,7 +732,7 @@ describe('layouts on the hotspot (#296)', () => {
   })
 })
 
-describe('pages by height and the tall, wide viewport (decision 79)', () => {
+describe('pages by height and the tall, wide viewport (decision 81)', () => {
   /** Lays out the pager in jsdom: the pager is `room` px tall, the nav 52 px
    * and each card as tall as `heights` says. */
   function mockLayout(room: number, heights: Record<string, number>) {

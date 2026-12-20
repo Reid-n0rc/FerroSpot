@@ -232,7 +232,7 @@ describe('paged layout persistence and editing', () => {
   })
 })
 
-describe('packPages (decision 79)', () => {
+describe('packPages (decision 81)', () => {
   const h: Record<string, number> = { a: 300, b: 200, c: 250, d: 100, e: 600 }
   const height = (id: string) => h[id] ?? 0
 

@@ -112,6 +112,7 @@ fn build_facts_come_from_the_image_and_bad_values_are_left_out() {
         ("FSP_BUILD_MMDVMHOST", SHA),
         ("FSP_BUILD_DMRGATEWAY", "not a sha"),
         ("FSP_BUILD_YSFCLIENTS", "unknown"),
+        ("FSP_BUILD_DSTARGATEWAY", SHA),
     ]);
     assert_eq!(b.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(b.commit.as_deref(), Some("0123abc"));
@@ -122,8 +123,9 @@ fn build_facts_come_from_the_image_and_bad_values_are_left_out() {
     let platforms = ["x86_64", "aarch64", "arm", "riscv64"].map(platform);
     assert_eq!(platforms, ["amd64", "arm64", "armv7", "riscv64"]);
     let commits: Vec<_> = b.upstream.iter().map(|u| u.commit.as_deref()).collect();
-    assert_eq!(commits, [Some(SHA), None, None, None]);
+    assert_eq!(commits, [Some(SHA), None, None, None, Some(SHA)]);
     assert_eq!(b.upstream[0].name, "MMDVM-Host");
+    assert_eq!(b.upstream[4].name, "DStarGateway");
     // A release build has no branch to follow.
     assert_eq!(b.branch(), None);
 

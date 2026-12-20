@@ -118,7 +118,10 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends clang lld llvm make nlohmann-json3-dev \
  && rm -rf /var/lib/apt/lists/*
 ARG TARGETPLATFORM
-RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev libgcc-14-dev libmosquitto-dev
+# libcurl4-openssl-dev only for DStarGateway's <curl/curl.h>: it links a stub
+# (build-g4klx.sh), and libboost-dev is header-only there.
+RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev libgcc-14-dev libmosquitto-dev \
+      libcurl4-openssl-dev libboost-dev
 COPY upstream /src
 COPY container/build-g4klx.sh /usr/local/lib/g4klx/build-g4klx.sh
 COPY container/oled /usr/local/lib/g4klx/oled
@@ -127,15 +130,18 @@ ARG MMDVMHOST_REF=unknown
 ARG DMRGATEWAY_REF=unknown
 ARG YSFCLIENTS_REF=unknown
 ARG MMDVM_DISPLAY_REF=unknown
+ARG DSTARGATEWAY_REF=unknown
 RUN MMDVMHOST_REF="${MMDVMHOST_REF}" DMRGATEWAY_REF="${DMRGATEWAY_REF}" \
     YSFCLIENTS_REF="${YSFCLIENTS_REF}" MMDVM_DISPLAY_REF="${MMDVM_DISPLAY_REF}" \
+    DSTARGATEWAY_REF="${DSTARGATEWAY_REF}" \
     sh /usr/local/lib/g4klx/build-g4klx.sh /src /out
 # Build info, in the artifact and the image. G4KLX_INPUTS = the tag hash.
 ARG G4KLX_INPUTS=unknown
 RUN mkdir -p /out/usr/local/share/ferrospot \
  && printf '%s\n' "inputs=${G4KLX_INPUTS}" "MMDVMHost=${MMDVMHOST_REF}" \
       "DMRGateway=${DMRGATEWAY_REF}" "YSFClients=${YSFCLIENTS_REF}" \
-      "MMDVM-Display=${MMDVM_DISPLAY_REF}" "platform=${TARGETPLATFORM}" \
+      "MMDVM-Display=${MMDVM_DISPLAY_REF}" "DStarGateway=${DSTARGATEWAY_REF}" \
+      "platform=${TARGETPLATFORM}" \
       > /out/usr/local/share/ferrospot/g4klx-build-info
 
 # The artifact image: only /out, for every platform (g4klx.yml).
@@ -262,10 +268,12 @@ ARG MMDVMHOST_REF=unknown
 ARG DMRGATEWAY_REF=unknown
 ARG YSFCLIENTS_REF=unknown
 ARG MMDVM_DISPLAY_REF=unknown
+ARG DSTARGATEWAY_REF=unknown
 ENV FSP_BUILD_COMMIT=${FERROSPOT_COMMIT} \
     FSP_BUILD_REF=${FERROSPOT_REFNAME} \
     FSP_BUILD_DATE=${FERROSPOT_BUILD_DATE} \
     FSP_BUILD_MMDVMHOST=${MMDVMHOST_REF} \
     FSP_BUILD_DMRGATEWAY=${DMRGATEWAY_REF} \
     FSP_BUILD_YSFCLIENTS=${YSFCLIENTS_REF} \
-    FSP_BUILD_MMDVM_DISPLAY=${MMDVM_DISPLAY_REF}
+    FSP_BUILD_MMDVM_DISPLAY=${MMDVM_DISPLAY_REF} \
+    FSP_BUILD_DSTARGATEWAY=${DSTARGATEWAY_REF}

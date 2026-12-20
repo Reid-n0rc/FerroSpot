@@ -225,7 +225,7 @@ start it only from an overscroll of the document at its top.
 - **Dashboard** on phones and tablets: one viewport tall (`body` is
   `100dvh` while it is shown, and the dashboard is never taller than
   `100dvh` less the status bar, main's padding and, on a phone, the tab bar
-  `--tabbar-h`, safe-area insets included: decision 79), so the pager's
+  `--tabbar-h`, safe-area insets included: decision 81), so the pager's
   pages fit between the status bar and the tab bar or the screen's bottom
   edge, the document has nothing to scroll, and a downward pull at its top
   reaches the browser. Sideways
@@ -1071,7 +1071,7 @@ vertical scroll.
    Modes and Networks); the Satellites card, while the hotspot offers it
    (`[gps] sky_card`) and the display settings keep it, comes last. CSS
    `scroll-snap-type: x mandatory`, no carousel library.
-   - **Pages by height (decision 79).** The pager measures each card's
+   - **Pages by height (decision 81).** The pager measures each card's
      own height and packs the pages in card order: one column on a phone,
      two on a tablet (filled top to bottom, then side by side, so the
      reading order runs down each column), as many cards to a column as fit
@@ -1097,7 +1097,7 @@ vertical scroll.
    900 px tall: a phone browser's desktop mode, about 980 px wide and 2000 px
    tall, or a large tablet held upright) gets the desktop grid instead of
    pages, whatever the pointer, with the document scrolling as on any
-   tablet (decision 79).
+   tablet (decision 81).
 4. **Layouts per device class.** Phone pages, tablet pages and the desktop
    grid are saved separately. "Edit layout" on a phone or tablet moves cards
    between pages and reorders them within a page; a page that overflows

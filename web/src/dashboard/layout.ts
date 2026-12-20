@@ -171,14 +171,14 @@ export function fitPages(pages: readonly (readonly CardId[])[], device: PagedDev
 
 /** A card's height as if it were open: a folded card keeps the room its body
  * needs, so folding or opening a card never moves it, or the cards after it,
- * to another page under the user's finger (decision 79). The body's inner box
+ * to another page under the user's finger (decision 81). The body's inner box
  * clips while folded, so its scrollHeight is the open body's height. */
 export function openHeight(slot: HTMLElement): number {
   const inner = slot.querySelector<HTMLElement>('.tile[data-collapsed] > .tile-body > .tile-body-inner')
   return inner ? slot.offsetHeight - inner.clientHeight + inner.scrollHeight : slot.offsetHeight
 }
 
-/** Pages by height (decision 79): the items in order fill a page's
+/** Pages by height (decision 81): the items in order fill a page's
  * `columns` columns one after the other, top to bottom, as many to a column
  * as fit in `room` px with `gap` px between them (how the pager's flex
  * columns wrap). An item taller than a column gets one of its own. Only the
