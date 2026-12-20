@@ -184,6 +184,49 @@ export interface Messages {
   'gps.settings.testOk': { receivers: number; server: string | number }
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
+  'links.busy': Record<never, never>
+  'links.change': Record<never, never>
+  'links.changeTitle': Record<never, never>
+  'links.dmr.clear': Record<never, never>
+  'links.dmr.cleared': { slot: string | number }
+  'links.dmr.clearing': { slot: string | number }
+  'links.dmr.fromRadio': { slot: string | number }
+  'links.dmr.noneSelected': Record<never, never>
+  'links.dmr.parrotEcho': { loss: string | number; ber: string | number }
+  'links.dmr.parrotHow': { id: string | number; slots: string | number; network: string | number }
+  'links.dmr.parrotSent': { ber: string | number; rssi: string | number }
+  'links.dmr.parrotTitle': Record<never, never>
+  'links.dmr.parrotWaiting': Record<never, never>
+  'links.dmr.range': { first: string | number; last: string | number }
+  'links.dmr.ranges': { ranges: string | number }
+  'links.dmr.selected': { tg: string | number }
+  'links.dmr.slot': { slot: string | number }
+  'links.dmr.switch': Record<never, never>
+  'links.dmr.switched': { slot: string | number; tg: string | number }
+  'links.dmr.switching': { slot: string | number; tg: string | number }
+  'links.dmr.talkgroup': Record<never, never>
+  'links.dmr.unknown': Record<never, never>
+  'links.goAhead': Record<never, never>
+  'links.loading': Record<never, never>
+  'links.noChange': { logs: string | number }
+  'links.signIn': Record<never, never>
+  'links.unavailable': Record<never, never>
+  'links.wait': Record<never, never>
+  'links.ysf.current': { reflector: string | number }
+  'links.ysf.find': Record<never, never>
+  'links.ysf.findParrot': Record<never, never>
+  'links.ysf.linkTo': Record<never, never>
+  'links.ysf.linkedNow': { reflector: string | number }
+  'links.ysf.linking': { reflector: string | number }
+  'links.ysf.matches': { total: number; shown: number }
+  'links.ysf.noMatch': Record<never, never>
+  'links.ysf.none': Record<never, never>
+  'links.ysf.placeholder': Record<never, never>
+  'links.ysf.results': Record<never, never>
+  'links.ysf.typeToFind': Record<never, never>
+  'links.ysf.unlink': Record<never, never>
+  'links.ysf.unlinkedNow': Record<never, never>
+  'links.ysf.unlinking': Record<never, never>
   'live.agoMinutes': { n: number }
   'live.agoSeconds': { n: number }
   'live.label': { state: string | number; known: string | number; ago: string | number }
@@ -234,6 +277,9 @@ export interface Messages {
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
+  'networks.dmrTitle': Record<never, never>
+  'networks.off': { mode: string | number }
+  'networks.ysfTitle': Record<never, never>
   'request.busy': Record<never, never>
   'request.conflict': Record<never, never>
   'request.failed': Record<never, never>
@@ -403,6 +449,7 @@ export interface Messages {
   'settings.radio.modem': Record<never, never>
   'settings.radio.modemNull': Record<never, never>
   'settings.radio.modemSerial': Record<never, never>
+  'settings.radio.modemSx1255': Record<never, never>
   'settings.radio.modemTitle': Record<never, never>
   'settings.radio.offset': Record<never, never>
   'settings.radio.offsetCustom': Record<never, never>
@@ -510,4 +557,64 @@ export interface Messages {
   'status.reports': { status: string | number; logs: string | number }
   'status.version': { version: string | number }
   'status.ysfLinked': { reflector: string | number }
+  'system.bytes': { amount: string | number; unit: string | number }
+  'system.duration.days': { d: string | number; h: string | number }
+  'system.duration.hours': { h: string | number; m: string | number }
+  'system.duration.minutes': { m: string | number }
+  'system.duration.seconds': { s: string | number }
+  'system.exit.code': { code: string | number }
+  'system.exit.signal': { signal: string | number }
+  'system.hostfiles.checked': { ago: string | number }
+  'system.hostfiles.dated': { ago: string | number }
+  'system.hostfiles.entries': { n: number }
+  'system.hostfiles.name.dmrIds': Record<never, never>
+  'system.hostfiles.name.fcsRooms': Record<never, never>
+  'system.hostfiles.name.talkgroups': Record<never, never>
+  'system.hostfiles.name.ysfHosts': Record<never, never>
+  'system.hostfiles.source.download': { host: string | number }
+  'system.hostfiles.source.image': Record<never, never>
+  'system.hostfiles.source.off': Record<never, never>
+  'system.hostfiles.state.current': Record<never, never>
+  'system.hostfiles.state.failed': Record<never, never>
+  'system.hostfiles.state.missing': Record<never, never>
+  'system.hostfiles.state.notYet': Record<never, never>
+  'system.hostfiles.state.shipped': Record<never, never>
+  'system.hostfiles.state.stale': Record<never, never>
+  'system.hostfiles.title': Record<never, never>
+  'system.loading': Record<never, never>
+  'system.logs.text': Record<never, never>
+  'system.logs.title': Record<never, never>
+  'system.modem.cpu': Record<never, never>
+  'system.modem.firmware': Record<never, never>
+  'system.modem.modes': Record<never, never>
+  'system.modem.none': Record<never, never>
+  'system.modem.overflows': Record<never, never>
+  'system.modem.overflowsText': { rx: string | number; tx: string | number; adc: string | number; dac: string | number }
+  'system.modem.port': Record<never, never>
+  'system.modem.portSpeed': { port: string | number; speed: string | number }
+  'system.modem.protocol': Record<never, never>
+  'system.modem.readOnly': Record<never, never>
+  'system.modem.tcxo': Record<never, never>
+  'system.modem.title': Record<never, never>
+  'system.resources.budgets': { container: string | number }
+  'system.resources.cpu': Record<never, never>
+  'system.resources.cpuText': { pct: string | number; budget: string | number }
+  'system.resources.disk': Record<never, never>
+  'system.resources.diskText': { free: string | number; total: string | number }
+  'system.resources.files': Record<never, never>
+  'system.resources.memory': Record<never, never>
+  'system.resources.ofBudget': { used: string | number; budget: string | number }
+  'system.resources.title': Record<never, never>
+  'system.resources.uptime': Record<never, never>
+  'system.services.lastExit': { how: string | number }
+  'system.services.log': { name: string | number }
+  'system.services.restarts': { n: number }
+  'system.services.title': Record<never, never>
+  'system.summary': Record<never, never>
+  'system.title': Record<never, never>
+  'system.versions.about': Record<never, never>
+  'system.versions.built': Record<never, never>
+  'system.versions.image': Record<never, never>
+  'system.versions.title': Record<never, never>
+  'system.versions.unknown': Record<never, never>
 }

@@ -294,7 +294,8 @@ describe('cards (desktop)', () => {
     expect(within(radio).getByText(/RSSI, recent RF calls: /)).toBeInTheDocument()
     const nets = screen.getByRole('region', { name: 'Networks' })
     expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('Gateway reporting')
-    expect(within(nets).getByRole('button', { name: /Change reflector/ })).toBeDisabled()
+    // Changing the reflector needs a session (#241): not for this viewer.
+    expect(within(nets).queryByRole('button', { name: /Change reflector/ })).toBeNull()
     expect(within(nets).getByRole('link', { name: 'Open Networks' })).toHaveAttribute('href', '/networks')
     const services = screen.getByRole('region', { name: 'Services' })
     expect(within(services).getByText('2/3 reporting')).toBeInTheDocument()

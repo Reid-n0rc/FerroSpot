@@ -13,9 +13,17 @@ size_max_growth_percent = 10
 # Measured by the Resources workflow on main at 429da1d plus this check's own
 # PR (#114), 2026-12-17. A local arm64 build on Docker Desktop measured
 # image_gzip_bytes_arm64 = 47647715 (0.3% less) and web_gzip_bytes = 73908.
-image_gzip_bytes_amd64 = 46929003
+# Raised with armv7 below for DStarGateway (#13): CI measured 51630599 on
+# PR #393 (10.0 % over the old value).
+image_gzip_bytes_amd64 = 51630599
 image_gzip_bytes_arm64 = 47814394
-image_gzip_bytes_armv7 = 41882710
+# Raised by DStarGateway (#13, decision 79): the binary (about 1.0 MB on
+# armv7) and its AMBE voice files (511 KB) in the G4KLX layer, with no new
+# runtime package (libcurl is stubbed out). Main had grown to about 9 % over
+# the old value without a raise; this PR took armv7 to 10.2 %. Measured by
+# CI's size job on PR #393: armv7 46148520, arm64 52265444 (arm64 still
+# within 10 %, so left as it is; amd64 is raised above).
+image_gzip_bytes_armv7 = 46148520
 # #115 (service run state, PR #122): the services decoder, the run-state
 # words for the Services card and its polling hook add about 0.8 KB gzipped
 # over main (81,238 bytes after #119, #120, #121 and #133), past the 10% over
@@ -77,7 +85,19 @@ image_gzip_bytes_armv7 = 41882710
 # `scripts/size-check.sh web web/dist` after merging main at 22362a2:
 # 174749 there, 181180 here; after merging main at 618f2be (with GPS,
 # the duck and the YSF picker): 192640 there, 198907 here.
-web_gzip_bytes = 198907
+# Raised by link control (#241, decision 77): the LinkControl chunk (about
+# 4.2 KB with its CSS, loaded with the Networks page or when a sheet opens),
+# the Networks page chunk (0.6 KB), and in the main bundle the lazy wrapper,
+# the card's button and the link strings. Main had also grown since the last
+# measurement. No dependency added. Measured locally with
+# `scripts/size-check.sh web web/dist`: 219900.
+# Raised by the System page (#126): its chunk (about 3.4 KB with its CSS,
+# loaded only when /system is opened, replacing the placeholder) and about
+# 2 KB in the main bundle, the English `system.*` messages (decision 60
+# bundles English whole). No dependency added. Measured locally with
+# `scripts/size-check.sh web web/dist` after merging main (219900 there):
+# 225515 here.
+web_gzip_bytes = 225515
 # Translations (docs/i18n.md, decision 75): each web/src/i18n/<lang>.json is
 # its own chunk, assets/i18n-<lang>-<hash>.js, loaded only when that
 # language is shown. They are left out of web_gzip_bytes, so a new language
