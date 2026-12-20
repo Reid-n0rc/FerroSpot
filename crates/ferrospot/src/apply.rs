@@ -741,6 +741,15 @@ pub fn metrics_settings(paths: &Paths) -> ferrospot_config::model::Metrics {
         .map_or_else(Default::default, |c| c.metrics)
 }
 
+/// `[web]` of the config on disk (#205): the defaults (no trusted proxy)
+/// without a file or with one that doesn't load (fails closed).
+pub fn web_settings(paths: &Paths) -> ferrospot_config::model::Web {
+    std::fs::read_to_string(&paths.config)
+        .ok()
+        .and_then(|text| ferrospot_config::load_toml(&text).ok())
+        .map_or_else(Default::default, |c| c.web)
+}
+
 /// Where the DMR ID database comes from, per the config on disk; `None`
 /// without a valid config.
 pub fn dmr_id_source(paths: &Paths) -> Option<crate::dmrid::Source> {

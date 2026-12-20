@@ -167,7 +167,8 @@ that also needs `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1`; remove it afterwards
 (the log says when). Over plain HTTP the password and session cookie cross
 the network unencrypted: turn on HTTPS (see *HTTPS* below) or use a
 TLS-terminating reverse proxy beyond a trusted LAN. Details:
-[`docs/auth.md`](docs/auth.md).
+[`docs/auth.md`](docs/auth.md); behind a proxy, see
+[`docs/reverse-proxy.md`](docs/reverse-proxy.md).
 
 ## Configuration
 
@@ -201,6 +202,8 @@ which come from fixed-size buffers in the G4KLX programs:
 | `web.tls.port` | 1 to 65535 (8443 by default), not the HTTP port |
 | `web.tls.cert_file`, `web.tls.key_file` | both or neither; a path inside the container starting with `/` (no `..`), at most 4096 bytes; the file a regular PEM file of at most 1 MB |
 | `web.tls.extra_names` | 16 host names |
+| `web.trusted_proxies` | 32 IP addresses or ranges (`10.0.0.0/24`, `fd00::/8`); never every address (`/0`) |
+| `web.public_url` | an `http://` or `https://` URL with a host, an optional port and path; no user name, query or fragment |
 | `station.cw_id.callsign` | 1 to 16 upper-case letters, digits and `/` (default: `station.callsign`) |
 | `dmr.beacons.duration_s`, `dmr.beacons.interval_s` | duration 1 to 60 s (3 by default); for `mode = "timed"`, interval 10 to 3600 s (60 by default) and longer than the duration |
 | `ysf.startup` | 1 to 64 characters; when YSF is on, one that starts with `FCS` (any case) is an FCS room and must be `FCS` in upper case followed by 5 digits, e.g. `FCS00290` (any other form never links, and one shorter than 6 can abort YSFGateway on a resolver that answers every name). Any other startup is a YSF reflector and must be named as YSFGateway names it, `<country>-<name>` from `YSFHosts.json` (e.g. `US-KCWide`, any case; not `KCWide` alone, and not the 5-digit ID): applying or validating a config refuses a name that isn't in the host file and suggests the right one ("Did you mean US-KCWide?"). Without the host file it is only a warning, and a config already on disk keeps working with a warning on the dashboard |

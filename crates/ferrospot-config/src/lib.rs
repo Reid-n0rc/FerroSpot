@@ -12,6 +12,7 @@ pub mod ini;
 pub mod layout;
 pub mod model;
 pub mod options;
+pub mod proxy;
 pub mod render;
 pub mod secrets;
 pub mod source_url;
