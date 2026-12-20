@@ -32,9 +32,7 @@ export interface Messages {
   'config.errors.more': { first: string | number; rest: number }
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.firstStart.chip': Record<never, never>
-  'dashboard.firstStart.meanwhile': Record<never, never>
   'dashboard.firstStart.owner': Record<never, never>
-  'dashboard.firstStart.quickStartLink': Record<never, never>
   'dashboard.firstStart.setupLink': Record<never, never>
   'dashboard.firstStart.title': Record<never, never>
   'dashboard.firstStart.viewer': Record<never, never>

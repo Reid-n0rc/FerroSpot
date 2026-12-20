@@ -10,7 +10,7 @@ import Link from '../Link.tsx'
 import { useConfigStatus } from '../queries.ts'
 import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
-import { QUICK_START_URL, SETUP_PATH } from './firstStartText.ts'
+import { SETUP_PATH } from './firstStartText.ts'
 
 const STATION = feedSlice('station')
 
@@ -39,13 +39,6 @@ function OwnerFirstStart() {
           <Icon name="settings" />
           {t('dashboard.firstStart.setupLink')}
         </Link>
-      </p>
-      <p className="detail">{t('dashboard.firstStart.meanwhile')}</p>
-      <p className="detail">
-        <a href={QUICK_START_URL} target="_blank" rel="noreferrer">
-          {t('dashboard.firstStart.quickStartLink')}
-          <span className="visually-hidden"> {t('lookup.newTab')}</span>
-        </a>
       </p>
     </Card>
   )

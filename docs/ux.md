@@ -430,19 +430,19 @@ device class, so it is above the fold on a 360×640 phone. It is built from the
 tile kit (a titled region with an `h2`, a warn *Not set up* chip) and goes
 away by itself once a config exists. Its texts are whole sentences in the
 message catalogue, under the `dashboard.firstStart.*` keys of
-`web/src/i18n/en.json` (the screen-reader note on the quick start link is
-`lookup.newTab`); its links are in `web/src/dashboard/firstStartText.ts`.
+`web/src/i18n/en.json`; its link's target is in
+`web/src/dashboard/firstStartText.ts`.
 
 - **Signed in** (the config status says `present: false`): *This hotspot has
   no settings yet, so it is not on the air. Set up your station: your
   callsign, DMR ID, radio and networks.*, a *Set up your station* link styled
-  as a secondary button to `/settings` (the Station page is first there), and,
-  until the settings can be saved from the browser (#40, #125), *Settings
-  can't be saved from the browser yet. See step 4.1 of the quick start for how
-  to write the settings file on the hotspot until then.* with a *Quick start,
-  step 4.1* link to `docs/quick-start.md` on GitHub (new tab, said so to
-  screen readers). A config with a mistake shows no card: the System health
-  card's *Configuration* row says what is wrong.
+  as a secondary button to `/settings`, its only link. The settings list
+  (h1 *Settings*) has the Station page first; with no config file each page
+  says *This hotspot has no settings yet. Fill in the Station and Radio pages,
+  then apply.*, and applying writes the first config (decision 62). The link
+  goes to the list rather than straight to the Station page so the owner sees
+  every page a first config may touch. A config with a mistake shows no card:
+  the System health card's *Configuration* row says what is wrong.
 - **Anonymous viewer** (decision 53): the config status is for signed-in
   users, so the card goes by the live status instead: a snapshot without the
   config's station facts means no valid config is applied. It says *This

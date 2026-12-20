@@ -10,7 +10,9 @@ import { feedSource } from '../connection.ts'
 import type { Snapshot } from '../feed.ts'
 import { t } from '../i18n/index.ts'
 import { plainLanguageProblems } from '../plain-language.ts'
-import { QUICK_START_URL, SETUP_PATH } from './firstStartText.ts'
+import schema from '../fixtures/config-schema.json'
+import { resetEditor } from '../settings/store.ts'
+import { SETUP_PATH } from './firstStartText.ts'
 
 /** The card's English, from the catalogue (dashboard.firstStart.*). */
 const T = {
@@ -18,9 +20,6 @@ const T = {
   chip: t('dashboard.firstStart.chip'),
   owner: t('dashboard.firstStart.owner'),
   setupLink: t('dashboard.firstStart.setupLink'),
-  meanwhile: t('dashboard.firstStart.meanwhile'),
-  quickStartLink: t('dashboard.firstStart.quickStartLink'),
-  newTab: t('lookup.newTab'),
   viewer: t('dashboard.firstStart.viewer'),
 }
 
@@ -100,6 +99,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   FakeEventSource.last = undefined
   resetAuth()
+  resetEditor()
   delete (window as { matchMedia?: unknown }).matchMedia
 })
 
@@ -109,7 +109,8 @@ describe('first start, signed in', () => {
   })
 
   it('says what is missing, before the cards, with a link to set up', async () => {
-    mockFetch({ '/api/v1/auth/session': SIGNED_IN })
+    // No config file yet: the editor's GET says 404 (the mock's default).
+    mockFetch({ '/api/v1/auth/session': SIGNED_IN, '/api/v1/config/schema': schema })
     render(<App />)
     await settle()
     expect(card()).toBeNull()
@@ -124,23 +125,26 @@ describe('first start, signed in', () => {
     expect(within(tile).getByRole('heading', { level: 2, name: T.title })).toBeInTheDocument()
     expect(within(tile).getByText(T.chip)).toBeInTheDocument()
     expect(within(tile).getByText(T.owner)).toBeInTheDocument()
-    expect(within(tile).getByText(T.meanwhile)).toBeInTheDocument()
     // Before every card in document order.
     const first = screen.getByRole('region', { name: 'Now' })
     expect(tile.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
+    // Its one link: the settings are saved from the browser (#40), so there
+    // is no way round them to point at.
     const link = within(tile).getByRole('link', { name: T.setupLink })
+    expect(within(tile).getAllByRole('link')).toEqual([link])
     expect(link).toHaveAttribute('href', SETUP_PATH)
-    // The quick start, in a new tab, said so to screen readers.
-    const quick = within(tile).getByRole('link', { name: /quick start/i })
-    expect(quick).toHaveAttribute('href', QUICK_START_URL)
-    expect(quick).toHaveAttribute('target', '_blank')
-    expect(quick).toHaveAccessibleName(/^Quick start, step 4\.1\s*\(opens in a new tab\)$/)
 
-    // The link goes to the settings, in place.
+    // The link goes to the settings, in place, with the station first.
     fireEvent.click(link)
     expect(window.location.pathname).toBe(SETUP_PATH)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/settings|set ?up/i)
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/settings|set ?up/i)
+    const pages = within(screen.getByRole('navigation', { name: t('settings.nav') })).getAllByRole('link')
+    expect(pages[0]).toHaveAccessibleName(new RegExp(`^${t('settings.page.station')}`))
+
+    // On a fresh install the Station page starts the first config.
+    fireEvent.click(pages[0]!)
+    expect(await screen.findByText(t('settings.load.missing'))).toBeInTheDocument()
   })
 
   it('shows on the phone pages too, between the toolbar and the cards', async () => {
@@ -262,8 +266,7 @@ describe('first start, not signed in', () => {
 describe('first start wording (NFR-11)', () => {
   it('is plain language, and the owner’s says what to do next', () => {
     expect(plainLanguageProblems({ text: T.chip, detail: T.owner }, { problem: true })).toEqual([])
-    expect(plainLanguageProblems({ text: T.setupLink, detail: T.meanwhile }, { problem: true })).toEqual([])
-    expect(plainLanguageProblems({ text: T.quickStartLink, detail: T.newTab }, { problem: false })).toEqual([])
+    expect(plainLanguageProblems({ text: T.setupLink, detail: T.owner }, { problem: true })).toEqual([])
     expect(plainLanguageProblems({ text: T.chip, detail: T.viewer }, { problem: false })).toEqual([])
   })
 

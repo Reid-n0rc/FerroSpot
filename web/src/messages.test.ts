@@ -101,14 +101,6 @@ const ROWS: Row[] = [
     problem: true,
   },
   {
-    name: 'first start card, until settings can be saved (#109)',
-    message: () => ({
-      text: t('dashboard.firstStart.setupLink'),
-      detail: t('dashboard.firstStart.meanwhile'),
-    }),
-    problem: true,
-  },
-  {
     name: 'first start card, anonymous viewer (#109)',
     message: () => ({
       text: t('dashboard.firstStart.chip'),
