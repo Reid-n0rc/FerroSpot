@@ -92,6 +92,13 @@ pub struct State {
     pub idle: apply::idle::Policy,
     /// Bounds the applies waiting for idle at once ([`MAX_IDLE_WAITS`]).
     pub idle_waits: Semaphore,
+    /// `[gps]` of the applied config (#284); updated after each apply.
+    pub gps_source: watch::Sender<Option<crate::gps::Source>>,
+    /// The latest from gpsd.
+    pub gps: Arc<crate::gps::Tracker>,
+    /// How long Settings → GPS's connection test waits
+    /// ([`crate::gps::http::TEST_WAIT`]; shorter in tests).
+    pub gps_test_wait: std::time::Duration,
 }
 
 impl State {
@@ -113,7 +120,9 @@ impl State {
         let dmr_ids = watch::Sender::new(apply::dmr_id_source(&paths));
         let talkgroups = watch::Sender::new(apply::talkgroup_source(&paths));
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
+        let gps_source = watch::Sender::new(apply::gps_source(&paths));
         let feed = Arc::new(Feed::default());
+        let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
         let paths_config = paths.config.clone();
@@ -141,6 +150,9 @@ impl State {
             )),
             idle: apply::idle::Policy::default(),
             idle_waits: Semaphore::new(MAX_IDLE_WAITS),
+            gps_source,
+            gps,
+            gps_test_wait: crate::gps::http::TEST_WAIT,
         }
     }
 }
@@ -180,6 +192,12 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route(crate::stream::PATH, get(crate::stream::handler))
         .api_route("/api/v1/config/status", get(config_status))
         .api_route("/api/v1/services", get(crate::supervise::get))
+        .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
+        .api_route(
+            crate::gps::http::SETTINGS_PATH,
+            get(crate::gps::http::settings_get).put(crate::gps::http::settings_put),
+        )
+        .api_route(crate::gps::http::TEST_PATH, post(crate::gps::http::test))
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
@@ -591,6 +609,9 @@ pub(crate) fn config_put_response(
             state
                 .talkgroups
                 .send_if_modified(|s| replace_if_changed(s, apply::talkgroup_source(&state.paths)));
+            state
+                .gps_source
+                .send_if_modified(|s| replace_if_changed(s, apply::gps_source(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });

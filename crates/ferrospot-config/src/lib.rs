@@ -5,6 +5,7 @@
 pub mod band_plan;
 pub mod diagnostic;
 pub mod diff;
+pub mod gps;
 pub mod hosts;
 pub mod ini;
 pub mod model;
@@ -19,7 +20,9 @@ use std::borrow::Cow;
 pub use diagnostic::{Diagnostic, ParseError};
 pub use diff::{Change, ChangeKind, Changes, diff};
 pub use model::Config;
-pub use validate::{ValidationError, is_tls_path, validate, validate_https, warnings};
+pub use validate::{
+    ValidationError, is_tls_path, validate, validate_gps, validate_https, warnings,
+};
 
 /// Errors raised while loading a configuration file.
 #[derive(thiserror::Error)]

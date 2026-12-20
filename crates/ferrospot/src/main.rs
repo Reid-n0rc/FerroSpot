@@ -15,6 +15,7 @@ mod apply;
 mod auth;
 mod dmrid;
 mod feed;
+mod gps;
 mod host;
 mod info;
 mod stream;
@@ -252,6 +253,8 @@ async fn main() -> anyhow::Result<()> {
     // Talkgroup names for a layout-3 Nextion (#219).
     let talkgroups = talkgroups::Updater::new(state.paths.hostfiles_dir.clone());
     tokio::spawn(talkgroups.run(state.talkgroups.subscribe()));
+    // The gpsd client (#284): idle unless `[gps] enabled`.
+    gps::start(&state);
     // The update check's daily schedule (#259): idle unless `[updates] check_daily`.
     tokio::spawn(Arc::clone(&state.about).run_daily(std::time::Duration::from_secs(3600)));
 

@@ -6,7 +6,8 @@
 //! bus or UDP port and address, and each DMR network's master address and
 //! port (a private master's LAN address, for instance). The typed stream
 //! loses its `config` (which settings have mistakes), `apply` (what was
-//! changed) and `log` events.
+//! changed) and `log` events, and its `gps` event and snapshot part carry
+//! the position only as precisely as `[gps] location_precision` allows.
 
 use axum::Extension;
 use serde_json::Value;
@@ -52,11 +53,14 @@ pub fn redact_status(v: &mut Value) {
     }
 }
 
-/// The typed stream's `snapshot` data for a viewer: the status redacted,
-/// without the config status and logs.
+/// The typed stream's `snapshot` data for a viewer: the status and GPS
+/// redacted, without the config status and logs.
 pub fn redact_snapshot(v: &mut Value) {
     if let Some(status) = v.get_mut("status") {
         redact_status(status);
+    }
+    if let Some(gps) = v.get_mut("gps") {
+        crate::gps::redact(gps);
     }
     remove(v, "config");
     remove(v, "logs");
@@ -74,6 +78,9 @@ pub fn snapshot_data(data: &str) -> String {
 pub fn event_data(kind: Kind, data: &str) -> Option<String> {
     if !may_see(kind) {
         return None;
+    }
+    if kind == Kind::Gps {
+        return Some(crate::gps::viewer_data(data));
     }
     if kind != Kind::Modem {
         return Some(data.to_owned());

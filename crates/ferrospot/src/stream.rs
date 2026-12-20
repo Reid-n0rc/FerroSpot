@@ -70,6 +70,8 @@ pub enum Kind {
     Config,
     Apply,
     Log,
+    /// GPS from gpsd (#284).
+    Gps,
 }
 
 impl Kind {
@@ -83,6 +85,7 @@ impl Kind {
             Self::Config => "config",
             Self::Apply => "apply",
             Self::Log => "log",
+            Self::Gps => "gps",
         }
     }
 
@@ -97,12 +100,13 @@ impl Kind {
             Self::Config => "config",
             Self::Apply => "apply",
             Self::Log => "log",
+            Self::Gps => "gps",
         }
     }
 
     /// Every event type. A new one also goes in `HISTORY_STREAM_URL`'s topic
     /// list (web/src/feed.ts), or the Activity page's stream won't get it.
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Call,
         Self::Modem,
         Self::Link,
@@ -111,6 +115,7 @@ impl Kind {
         Self::Config,
         Self::Apply,
         Self::Log,
+        Self::Gps,
     ];
 
     const fn bit(self) -> u16 {
@@ -204,9 +209,10 @@ struct Inner {
     ring_bytes: usize,
     history: History,
     live: HashMap<(String, Option<u8>), Live>,
-    /// The last `config` and `service` data, for the snapshot.
+    /// The last `config`, `service` and `gps` data, for the snapshot.
     config: Option<Value>,
     services: Option<Value>,
+    gps: Option<Value>,
 }
 
 /// The stream's state, owned by the feed: sequence numbers, the replay
@@ -391,6 +397,16 @@ impl Hub {
         }
     }
 
+    /// Publish a `gps` event (#284), if the data changed. The tracker
+    /// already limits how often it calls this.
+    pub fn gps(&self, data: Value) {
+        let mut inner = self.lock();
+        if inner.gps.as_ref() != Some(&data) {
+            inner.push(&self.tx, Kind::Gps, &data);
+            inner.gps = Some(data);
+        }
+    }
+
     /// Publish an `apply` event.
     pub fn apply(&self, data: &Value) {
         self.lock().push(&self.tx, Kind::Apply, data);
@@ -429,6 +445,7 @@ impl Hub {
             "health": health(snapshot.connected),
             "config": inner.config,
             "services": inner.services,
+            "gps": inner.gps,
         });
         if topics.has(Kind::Log) {
             data["logs"] = log::recent();
