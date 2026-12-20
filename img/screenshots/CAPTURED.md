@@ -20,6 +20,14 @@ dark), `settings-ysf-startup-mobile` and `settings-ysf-picker-mobile`
 then open after typing `us` with the first reflector active. The others are
 unchanged.
 
+Refreshed for #369 (a larger, easier-to-spot duck) on 2026-12-20 from `npm
+run build:demo` with Playwright 1.66 (the pinned `mcr.microsoft.com/playwright`
+image), light scheme, reduced motion, the duck forced on with
+`window.__ferrospotDuck`: `duck-desktop` (1280×800 at 2×, `/about?duck=now`:
+the duck at 64 px) and, new, `duck-mobile` (iPhone 15 profile, `/?duck=now`:
+48 px in the dashboard header's free space). The others are unchanged (the
+duck is off under automation).
+
 Refreshed for #334 (the rusty duck easter egg) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
 pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark

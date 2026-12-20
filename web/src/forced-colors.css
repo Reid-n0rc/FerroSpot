@@ -55,4 +55,9 @@
   .activity-list li[data-active] .arow {
     border-inline-start: 0.25rem solid Highlight;
   }
+
+  /* The rusty duck's shadow would be a grey smudge on Canvas. */
+  .duck-icon {
+    filter: none;
+  }
 }

@@ -4,8 +4,17 @@
 // control, image, card (anything with a background, border or shadow) and
 // nothing outside `<main>` on top (the status bar, the sidebar, a sheet).
 
-/** The duck's box, in CSS pixels. */
-export const DUCK_SIZE = 40
+/** The duck's box on a phone, in CSS pixels: the smallest it gets. */
+export const DUCK_SIZE = 48
+/** The largest box, on a wide desktop window. */
+export const DUCK_MAX = 68
+
+/** The duck's box for a viewport `width` (CSS px) and root font size: like
+ * `clamp(48px, 2rem + 2.5vw, 68px)`, so about 48 px on a phone, 64 px on a
+ * 1280 px window and 68 px on a full-HD one (#369). Read once per visit. */
+export function duckSize(width: number, rem = 16): number {
+  return Math.round(Math.min(DUCK_MAX, Math.max(DUCK_SIZE, 2 * rem + 0.025 * width)))
+}
 /** Kept clear around the box, so it never touches a card's edge. */
 export const MARGIN = 8
 
@@ -72,9 +81,16 @@ export function samples(size = DUCK_SIZE): number[] {
   return out
 }
 
-/** Every sampled point of the box at `spot`, with its margin, is empty. */
-export function boxFree(spot: Spot, main: Element, hit: HitTest, style: StyleOf, ignore?: Element | null): boolean {
-  const steps = samples()
+/** Every sampled point of a `size` box at `spot`, with its margin, is empty. */
+export function boxFree(
+  spot: Spot,
+  main: Element,
+  hit: HitTest,
+  style: StyleOf,
+  ignore?: Element | null,
+  size = DUCK_SIZE,
+): boolean {
+  const steps = samples(size)
   return steps.every((dx) => steps.every((dy) => freeStack(hit(spot.x + dx, spot.y + dy), main, style, ignore)))
 }
 
@@ -83,6 +99,8 @@ export interface FindOptions {
   hit: HitTest
   style: StyleOf
   viewport: { width: number; height: number }
+  /** The duck's box this visit (duckSize()). */
+  size?: number
   tries?: number
 }
 
@@ -95,16 +113,19 @@ export const SCAN = 2 * STEP
  * rarely hit (about 1 % of an iPhone 15's main area, #366), every spot on a
  * `SCAN` grid in random order. A miss usually costs one hit test, so even a
  * full desktop page is a few thousand. */
-export function findSpot(main: Element, { random, hit, style, viewport, tries = 12 }: FindOptions): Spot | null {
+export function findSpot(
+  main: Element,
+  { random, hit, style, viewport, size = DUCK_SIZE, tries = 12 }: FindOptions,
+): Spot | null {
   const r = main.getBoundingClientRect()
   const left = Math.max(r.left, 0) + MARGIN
   const top = Math.max(r.top, 0) + MARGIN
-  const width = Math.min(r.right, viewport.width) - MARGIN - DUCK_SIZE - left
-  const height = Math.min(r.bottom, viewport.height) - MARGIN - DUCK_SIZE - top
+  const width = Math.min(r.right, viewport.width) - MARGIN - size - left
+  const height = Math.min(r.bottom, viewport.height) - MARGIN - size - top
   if (width < 0 || height < 0) return null
   for (let i = 0; i < tries; i++) {
     const spot = { x: Math.round(left + random() * width), y: Math.round(top + random() * height) }
-    if (boxFree(spot, main, hit, style)) return spot
+    if (boxFree(spot, main, hit, style, null, size)) return spot
   }
   const grid: Spot[] = []
   for (let dy = 0; dy <= height; dy += SCAN) {
@@ -115,5 +136,5 @@ export function findSpot(main: Element, { random, hit, style, viewport, tries = 
     const j = Math.floor(random() * (i + 1))
     ;[grid[i], grid[j]] = [grid[j]!, grid[i]!]
   }
-  return grid.find((spot) => boxFree(spot, main, hit, style)) ?? null
+  return grid.find((spot) => boxFree(spot, main, hit, style, null, size)) ?? null
 }

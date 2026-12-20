@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../i18n/index.ts'
 import DuckIcon from './DuckIcon.tsx'
-import { boxFree, DUCK_SIZE, findSpot, type Spot } from './place.ts'
+import { boxFree, duckSize, findSpot, type Spot } from './place.ts'
 import { quack } from './quack.ts'
 import { createSchedule, TIMING, type Schedule, type Timing } from './schedule.ts'
 
@@ -19,17 +19,26 @@ const still = () => typeof window.matchMedia === 'function' && window.matchMedia
 const hit = (x: number, y: number) => document.elementsFromPoint(x, y)
 const style = (el: Element) => getComputedStyle(el)
 const mainArea = () => document.getElementById('main')
+const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 
+/** Where the duck stands this visit, and how big it is. */
+interface Visit extends Spot {
+  size: number
+}
+
+// A pop and a one-time wiggle, so it gets noticed (#369); none with
+// reduced motion.
 const ARRIVE: Keyframe[] = [
-  { opacity: 0, transform: 'rotate(-8deg)' },
-  { opacity: 1, transform: 'rotate(7deg)' },
-  { transform: 'rotate(-4deg)' },
+  { opacity: 0, transform: 'scale(0.6) rotate(-10deg)' },
+  { opacity: 1, transform: 'scale(1.08) rotate(9deg)' },
+  { transform: 'rotate(-7deg)' },
+  { transform: 'rotate(4deg)' },
   { transform: 'none' },
 ]
 const HOP: Keyframe[] = [{ transform: 'none' }, { opacity: 1, transform: 'translateY(-14px)' }, { opacity: 0 }]
 
 export default function Duck({ timing }: { timing?: Partial<Timing> }) {
-  const [spot, setSpot] = useState<Spot | null>(null)
+  const [spot, setSpot] = useState<Visit | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const hovered = useRef(false)
   const leaving = useRef(false)
@@ -42,17 +51,20 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
       visible: () => document.visibilityState !== 'hidden',
       show: () => {
         const main = mainArea()
+        // Its size for this visit, from the viewport (place.ts duckSize).
+        const size = duckSize(window.innerWidth, rem())
         const at =
           main &&
           findSpot(main, {
             random: Math.random,
             hit,
             style,
+            size,
             viewport: { width: window.innerWidth, height: window.innerHeight },
           })
         if (!at) return false
         leaving.current = false
-        setSpot(at)
+        setSpot({ ...at, size })
         return true
       },
       hide: () => away(),
@@ -86,11 +98,11 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
     if (!spot) return
     const el = button.current
     if (el && typeof el.animate === 'function' && !still()) {
-      el.animate(ARRIVE, { duration: 900, easing: 'ease-out' })
+      el.animate(ARRIVE, { duration: 1_100, easing: 'ease-out' })
     }
     const check = setInterval(() => {
       const main = mainArea()
-      if (!main || !boxFree(spot, main, hit, style, el)) leave()
+      if (!main || !boxFree(spot, main, hit, style, el, spot.size)) leave()
     }, RECHECK_MS)
     window.addEventListener('resize', leave)
     document.addEventListener('scroll', leave, { capture: true, passive: true })
@@ -130,8 +142,8 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
         position: 'fixed',
         left: spot.x,
         top: spot.y,
-        width: DUCK_SIZE,
-        height: DUCK_SIZE,
+        width: spot.size,
+        height: spot.size,
         padding: 0,
         border: 0,
         borderRadius: 8,

@@ -63,6 +63,9 @@ describe('the duck', () => {
     const button = duck()!
     expect(button).toHaveAttribute('type', 'button')
     expect(button.style.position).toBe('fixed')
+    // Sized for this viewport (jsdom's 1024 px window): 2rem + 2.5vw.
+    expect(button.style.width).toBe('58px')
+    expect(button.style.height).toBe('58px')
     // Last in main, so it comes after the page's own controls.
     expect(document.getElementById('main')!.lastElementChild).toBe(button)
     tick(4_999)
@@ -256,5 +259,12 @@ describe('Show the duck', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }))
     expect(box).toBeChecked()
     expect(window.localStorage.getItem(DUCK_KEY)).toBeNull()
+  })
+
+  it('is 48 px on a phone-wide window (#369)', () => {
+    vi.stubGlobal('innerWidth', 393)
+    mount()
+    tick(1_000)
+    expect(duck()!.style.width).toBe('48px')
   })
 })

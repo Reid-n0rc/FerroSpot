@@ -12,18 +12,24 @@ import { issue, TARGETS } from './targets.ts'
 const NAME = 'Rubber duck antenna. Quack!'
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 
-/** Count AudioContexts made and notes started, without making any sound. */
+/** Count quacks (each resumes the shared context once) and the notes they
+ * start, without making any sound. */
 function countQuacks(page: Page) {
   return page.addInitScript(() => {
-    const w = window as unknown as { __quacks: number; AudioContext: typeof AudioContext }
+    const w = window as unknown as { __quacks: number; __notes: number; AudioContext: typeof AudioContext }
     w.__quacks = 0
+    w.__notes = 0
     const Real = w.AudioContext
     w.AudioContext = class extends Real {
+      override resume() {
+        w.__quacks++
+        return super.resume()
+      }
       override createOscillator() {
         const o = super.createOscillator()
         const start = o.start.bind(o)
         o.start = (when?: number) => {
-          w.__quacks++
+          w.__notes++
           start(when)
         }
         return o
@@ -89,6 +95,9 @@ test.describe('rusty duck', { annotation: issue(334) }, () => {
     const main = (await page.locator('main').boundingBox())!
     expect(box.width).toBeGreaterThanOrEqual(24)
     expect(box.height).toBeGreaterThanOrEqual(24)
+    // Sized for a wide window (#369): 2rem + 2.5vw, capped at 68 px.
+    // (Its layout size: the arrival wiggle transforms the box.)
+    expect(await duck.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight])).toEqual([68, 68])
     expect(box.x).toBeGreaterThanOrEqual(main.x)
     expect(box.y).toBeGreaterThanOrEqual(main.y)
     expect(box.x + box.width).toBeLessThanOrEqual(main.x + main.width)
@@ -115,5 +124,6 @@ test.describe('rusty duck', { annotation: issue(334) }, () => {
     await duck.click()
     await expect(duck).toHaveCount(0, { timeout: 2_000 })
     expect(await page.evaluate(() => (window as unknown as { __quacks: number }).__quacks)).toBe(1)
+    expect(await page.evaluate(() => (window as unknown as { __notes: number }).__notes)).toBeGreaterThan(0)
   })
 })
