@@ -1079,7 +1079,9 @@ vertical scroll.
      fits on one screen there is a single page and no page nav. A card
      taller than the screen gets a page of its own and is cut at its foot.
      Cards that change height (a longer call list, the lazy Satellites
-     card) repack the pages. While editing the layout the stored pages are
+     card) repack the pages. A folded card counts at its open height, so
+     folding or opening a card leaves every card on its page: the cards
+     under it move up, none jumps to another page. While editing the layout the stored pages are
      shown, which the edit controls move cards between.
    - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
      `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next

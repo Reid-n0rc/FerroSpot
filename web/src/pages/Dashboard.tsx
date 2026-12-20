@@ -16,6 +16,7 @@ import {
   moveInPage,
   moveTo,
   moveToPage,
+  openHeight,
   packPages,
   saveLayout,
   savePage,
@@ -212,7 +213,7 @@ function usePackedPages(
       const page = el.querySelector<HTMLElement>('.pager-page')
       const gap = page ? parseFloat(getComputedStyle(page).rowGap) || 0 : 0
       const heights = new Map<string, number>()
-      slots().forEach((slot) => heights.set(slot.dataset.card!, slot.offsetHeight))
+      slots().forEach((slot) => heights.set(slot.dataset.card!, openHeight(slot)))
       // Three px: the page's 1 px padding, which keeps focus rings inside it,
       // and a pixel so rounding never wraps a card into a column off the page.
       const height = (item: Item) => heights.get(item) ?? 0
