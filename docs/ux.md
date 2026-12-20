@@ -826,7 +826,7 @@ follows with #228.
 antenna, the stubby whip of a handheld without the radio, in rust tones (a
 Rust pun) with a tiny bill at its tip, turns up in an empty spot of the
 main area for 5 to 30 seconds (random). Clicking it plays a short quack
-through the browser and it hops away.
+through the browser with a *Quack!* speech bubble, and then it hops away.
 
 - **Where:** only on empty space in `<main>`. A random spot in its visible
   part is checked with `document.elementsFromPoint` every 8 px over the
@@ -885,6 +885,50 @@ through the browser and it hops away.
   both formants, a 250-350 Hz fundamental moving under 20 %, 0.25-0.45 s,
   no clipping) and not robotic (cycle-to-cycle jitter over 0.5 %). Only on
   a click, never on its own; without audio it stays silent.
+- **Speech bubble** (#372): a click shows a bubble saying *Quack!*
+  (`t('duck.quack')`), its tail pointing at the duck, for as long as the
+  sound plays: `quack()` reports the real length (the recording's duration
+  over its playback rate, or the synthesis's length), with a minimum of
+  1.2 s, and after the 2-3 quack series until 0.4 s after the last quack.
+  The duck stays while it shows; then it hops away. A second click while it
+  shows plays another quack and starts the bubble over. It pops in gently
+  (220 ms), and just appears with `prefers-reduced-motion`.
+  - *Scale:* the button carries `--duck-size` (its size this visit), and
+    every measure of the bubble is a multiple of it or of its own font
+    (`BUBBLE` in `place.ts`, drawn by `web/src/duck/Bubble.css`): font
+    0.3 × the duck (14 px at 48, 20 px at 68), padding 0.25 × 0.55 em, a
+    0.5 em tail in the bubble's fill and edge, its near edge just past the
+    bill (right), the head (left) or above the head. The text stays on
+    one line (`white-space: nowrap`) and the bubble sizes to it, so a
+    longer translation makes it wider, never clipped.
+  - *Colours:* `--duck-bubble-bg`, `--duck-bubble-fg`, `--duck-bubble-edge`
+    follow the duck's scheme: a dark rust bubble with cream text on the
+    light theme, a cream bubble with dark text on the dark one; text at
+    least 4.5:1 on the fill, the fill at least 3:1 on the page and the cards
+    (`contrast.ts`), with a soft shadow. Forced colours: Canvas with
+    CanvasText and a CanvasText border, no shadow (`forced-colors.css`).
+  - *Room, tablet and desktop (600 px and up):* the duck's spot is only
+    taken with room for the bubble too. The text's width in the active
+    language is measured once in an offscreen span at the bubble's font,
+    and the sides are tried in order, right, left, above (left first in a
+    right-to-left language, the tail mirrored), with the same free-space
+    check as the duck's box; the first free side is kept for the click.
+  - *Phones (under 600 px):* the duck is placed alone, as before, so it
+    still finds the small gaps of a phone page. On the click a free side is
+    looked for the same way; with none, the side inside the viewport that
+    covers the least content, but never a control (link, button, field,
+    tab); with none of those either, no bubble, and the quack still plays.
+  - It is `position: absolute` inside the fixed button and only ever
+    placed wholly inside the viewport, so it never scrolls the page or
+    shifts the layout.
+  - *Translations:* `duck.quack` asks translators for their language's own
+    duck sound, not a literal translation (German *Quak!*, French *Coin
+    coin !*, Spanish *¡Cuac!*, Japanese *ガーガー*); they arrive through
+    Weblate (decision 57).
+  - *Accessibility:* decorative: `aria-hidden`, `pointer-events: none`, no
+    live region (the button's name already says *Quack!*); the strict axe
+    run is clean with it shown, in both themes, on a phone and a desktop
+    (`web/e2e/duck.e2e.ts`).
 - **Accessibility:** a real `<button>` named *Rubber duck antenna. Quack!*,
   48 to 68 px square (never under the 24 px target minimum), with the usual focus ring. It is the last element
   of `<main>`, so it never sits between a page's controls in the Tab order,
@@ -897,9 +941,10 @@ through the browser and it hops away.
   the UX suite, `scripts/screenshots.sh`), so screenshots and axe runs stay
   the same; tests force it on with `window.__ferrospotDuck`
   (`web/e2e/duck.e2e.ts`).
-- **Cost:** its code (`web/src/duck/`) is a separate chunk of about 2.6 KiB
-  gzip, fetched only once the page is idle; the first load carries only the
-  setting and the loader.
+- **Cost:** its code (`web/src/duck/`) is a separate chunk of about 5.1 KiB
+  gzip (3.9 KiB before the speech bubble) plus the bubble's 0.4 KiB style
+  sheet, both fetched only once the page is idle; the first load carries
+  only the setting and the loader.
 - **Never in the way:** if its chunk can't load (gone after an update, or
   answered with HTML by a CDN) or it throws while drawing, the duck just
   doesn't come: one `console.debug` line, nothing on the page, no reload,

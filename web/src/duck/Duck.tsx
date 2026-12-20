@@ -1,13 +1,17 @@
 // The rusty duck itself (docs/ux.md "Easter eggs"), loaded by DuckHost after
 // the page is idle. Now and then it waddles into empty space in the main
-// area, stays a few seconds and leaves; a click plays a quack and it hops
-// away. It is a plain button at the end of <main>, so keyboard users reach
-// it after the page's own controls and it never takes focus.
-import { useEffect, useRef, useState } from 'react'
+// area, stays a few seconds and leaves; a click plays a quack with a
+// "Quack!" speech bubble (#372), and once that is over it hops away. It is a
+// plain button at the end of <main>, so keyboard users reach it after the
+// page's own controls and it never takes focus.
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { TABLET_QUERY } from '../deviceClass.ts'
 import { t } from '../i18n/index.ts'
+import Bubble from './Bubble.tsx'
 import DuckIcon from './DuckIcon.tsx'
-import { boxFree, duckSize, findSpot, type Spot } from './place.ts'
+import { boxFree, bubbleSide, bubbleSize, duckSize, findSpot, type Placed, type Side } from './place.ts'
 import { prefetchQuack, quack } from './quack.ts'
+import { BUBBLE_MIN_MS, bubbleMs, textEm } from './speech.ts'
 import { createSchedule, TIMING, type Schedule, type Timing } from './schedule.ts'
 
 /** While on screen, the spot is checked again this often (a card grew,
@@ -20,9 +24,16 @@ const hit = (x: number, y: number) => document.elementsFromPoint(x, y)
 const style = (el: Element) => getComputedStyle(el)
 const mainArea = () => document.getElementById('main')
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+const rtl = () => document.documentElement.dir === 'rtl'
+const viewport = () => ({ width: window.innerWidth, height: window.innerHeight })
+/** A tablet or desktop window: the bubble's room is kept when the duck is
+ * placed. Phones place the duck alone and find room for it on the click. */
+const wide = () => typeof window.matchMedia !== 'function' || window.matchMedia(TABLET_QUERY).matches
+/** The bubble for this visit's duck, in the active language. */
+const bubbleFor = (size: number) => bubbleSize(size, textEm(t('duck.quack')))
 
 /** Where the duck stands this visit, and how big it is. */
-interface Visit extends Spot {
+interface Visit extends Placed {
   size: number
 }
 
@@ -43,6 +54,10 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
   const hovered = useRef(false)
   const leaving = useRef(false)
   const schedule = useRef<Schedule | null>(null)
+  // The bubble on show: its side, and a count that remounts it on a re-click.
+  const [bubble, setBubble] = useState<{ side: Side; n: number } | null>(null)
+  const bubbleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const clicks = useRef(0)
 
   useEffect(() => {
     const s = createSchedule({
@@ -60,7 +75,8 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
             hit,
             style,
             size,
-            viewport: { width: window.innerWidth, height: window.innerHeight },
+            viewport: viewport(),
+            ...(wide() ? { bubble: bubbleFor(size), rtl: rtl() } : {}),
           })
         if (!at) return false
         leaving.current = false
@@ -70,7 +86,7 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
         return true
       },
       hide: () => away(),
-      held: () => hovered.current || document.activeElement === button.current,
+      held: () => hovered.current || document.activeElement === button.current || bubbleTimer.current !== undefined,
     })
     schedule.current = s
     const onVisibility = () => s.visibilityChanged()
@@ -88,6 +104,9 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
   function away() {
     if (button.current && document.activeElement === button.current) mainArea()?.focus({ preventScroll: true })
     hovered.current = false
+    clearTimeout(bubbleTimer.current)
+    bubbleTimer.current = undefined
+    setBubble(null)
     setSpot(null)
   }
   function leave() {
@@ -110,6 +129,7 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
     document.addEventListener('scroll', leave, { capture: true, passive: true })
     return () => {
       clearInterval(check)
+      clearTimeout(bubbleTimer.current)
       window.removeEventListener('resize', leave)
       document.removeEventListener('scroll', leave, { capture: true })
     }
@@ -119,16 +139,59 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
 
   if (!spot) return null
 
-  const onClick = () => {
-    if (leaving.current) return
+  /** Hop away (or just go, with reduced motion). */
+  function hop() {
     leaving.current = true
-    quack()
     const el = button.current
     if (el && typeof el.animate === 'function' && !still()) {
       el.animate(HOP, { duration: 450, easing: 'ease-out', fill: 'forwards' }).finished.then(leave, leave)
     } else {
       leave()
     }
+  }
+
+  /** The bubble's side for a click: the first free one (on a tablet or
+   * desktop, the one kept when the duck was placed), else (a phone) the
+   * least crowded one that covers no control; null when there is none. */
+  function side(): Side | null {
+    const main = mainArea()
+    if (!main) return null
+    return bubbleSide(spot!, spot!.size, bubbleFor(spot!.size), main, {
+      hit,
+      style,
+      viewport: viewport(),
+      rtl: rtl(),
+      ignore: button.current,
+    })
+  }
+
+  const onClick = () => {
+    if (leaving.current) return
+    // A click while the bubble shows restarts it, on the same side.
+    const at = bubble?.side ?? side()
+    if (!at) {
+      // No room for the bubble: the quack still plays.
+      quack()
+      hop()
+      return
+    }
+    const n = ++clicks.current
+    const since = Date.now()
+    const until = (ms: number) => {
+      clearTimeout(bubbleTimer.current)
+      bubbleTimer.current = setTimeout(() => {
+        bubbleTimer.current = undefined
+        setBubble(null)
+        hop()
+      }, ms)
+    }
+    until(BUBBLE_MIN_MS)
+    // The real length of what plays, once it starts (a late answer from an
+    // earlier click doesn't count).
+    quack(undefined, undefined, (p) => {
+      if (n === clicks.current && bubbleTimer.current !== undefined) until(Math.max(0, bubbleMs(p) - (Date.now() - since)))
+    })
+    setBubble({ side: at, n })
   }
 
   return (
@@ -153,9 +216,11 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
         color: 'var(--fg)',
         cursor: 'pointer',
         zIndex: 1,
-      }}
+        '--duck-size': `${spot.size}px`,
+      } as CSSProperties}
     >
       <DuckIcon />
+      {bubble && <Bubble key={bubble.n} side={bubble.side} still={still()} />}
     </button>
   )
 }

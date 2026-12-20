@@ -235,6 +235,27 @@ describe('the recorded quack (CC0, web/src/about/components.ts)', () => {
     expect(FakeAudio.played[1]!.at).toBeGreaterThan(FakeAudio.played[0]!.at)
   })
 
+  it('tells how long it plays: the recording over its playback rate (#372)', async () => {
+    const played = vi.fn()
+    quack(make, () => 0.99, played)
+    await settle()
+    // One quack at 0.92 + 0.99 × 0.16 = 1.0784, after a 10 ms lead.
+    expect(played).toHaveBeenCalledTimes(1)
+    expect(played.mock.calls[0]![0].count).toBe(1)
+    expect(played.mock.calls[0]![0].seconds).toBeCloseTo(0.01 + 0.36 / 1.0784, 4)
+  })
+
+  it('tells how long a series plays, up to the end of its last quack (#372)', async () => {
+    const rolls = [0, 0.9, 0.5, 0.5]
+    let i = 0
+    const played = vi.fn()
+    quack(make, () => rolls[i++] ?? 0.5, played)
+    await settle()
+    // Three quacks at rates 1, 0.95 and 0.9025, 60 ms apart.
+    const seconds = 0.01 + 0.36 / 1 + 0.06 + 0.36 / 0.95 + 0.06 + 0.36 / 0.9025
+    expect(played).toHaveBeenCalledWith({ seconds: expect.closeTo(seconds, 4), count: 3 })
+  })
+
   it.each([
     ['the fetch fails', () => fetched.mockRejectedValueOnce(new Error('offline'))],
     ['the server answers an error', () => fetched.mockResolvedValueOnce(new Response('', { status: 404 }))],
@@ -280,9 +301,15 @@ describe('quack', () => {
     const voices = vi.spyOn(FakeAudio.prototype, 'createPeriodicWave')
     const rolls = [0, 0.1]
     let i = 0
-    quack(FakeAudio as unknown as new () => AudioContext, () => rolls[i++] ?? 0.5)
+    const played = vi.fn()
+    quack(FakeAudio as unknown as new () => AudioContext, () => rolls[i++] ?? 0.5, played)
     await settle()
     expect(voices).toHaveBeenCalledTimes(2)
+    // Its length too: two synthesised quacks of 0.29-0.35 s, 60 ms apart (#372).
+    const { seconds, count } = played.mock.calls[0]![0]
+    expect(count).toBe(2)
+    expect(seconds).toBeGreaterThan(0.01 + 2 * 0.288 + 0.06 - 0.001)
+    expect(seconds).toBeLessThan(0.01 + 2 * 0.352 + 0.06 + 0.001)
   })
 
   it('ignores a context that refuses to resume', async () => {
