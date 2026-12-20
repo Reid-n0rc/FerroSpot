@@ -110,6 +110,16 @@ extra_names = []
 check_daily = false
 url = "https://api.github.com/repos/gx1400/FerroSpot"
 
+[gps]
+enabled = false
+host = ""
+port = 2947
+device = ""
+use_location = true
+min_fix = "3d"
+location_precision = "grid6"
+sky_card = false
+
 [metrics]
 enabled = false
 allow = []
