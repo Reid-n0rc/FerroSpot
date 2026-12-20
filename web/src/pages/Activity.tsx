@@ -6,6 +6,7 @@
 // reduction (#178, activity/noise.ts): kerchunks hidden unless asked for,
 // the live call on top, and an optional row per station.
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import CallDetail, { LateEntry } from '../activity/CallDetail.tsx'
 import {
   callFilter,
@@ -313,17 +314,21 @@ function CallList({
   const hint = useId()
   const [view, setView] = useState({ top: 0, height: window.innerHeight })
   const [rowH, setRowH] = useState(DEFAULT_ROW_PX)
-  const [focus, setFocus] = useState(0)
+  // The focused row by its call's key, and where it was: calls arriving at
+  // the top move it down, and the arrow keys move from where it is now, not
+  // from where it was when it got focus.
+  const [focus, setFocus] = useState<{ i: number; key?: string }>({ i: 0 })
   const onRowFocus = useCallback(
     (i: number, key: string) => {
-      setFocus(i)
+      setFocus({ i, key })
       onPin(key)
     },
     [onPin],
   )
-  /** The row an arrow key moved to, focused once it is drawn. */
-  const moveTo = useRef<number>(undefined)
-  const current = Math.min(focus, rows.length - 1)
+  /** The row an arrow key moved to, by key, focused once it is drawn. */
+  const moveTo = useRef<string>(undefined)
+  const at = focus.key === undefined ? -1 : rows.findIndex((r) => r.key === focus.key)
+  const current = at >= 0 ? at : Math.min(focus.i, rows.length - 1)
 
   // Follow the scroll and the window size.
   useEffect(() => {
@@ -341,7 +346,14 @@ function CallList({
       }
       setView((v) => (v.top === next.top && v.height === next.height ? v : next))
     }
-    let frame = 0
+    // The first measure waits for the frame the list is first drawn in: read
+    // here, its layout would be forced inside the task that rendered the
+    // calls, one long task with both on a slow phone (BUDGETS.load). Applied
+    // at once (flushSync), so that frame is painted with the measured rows.
+    let frame = requestAnimationFrame(() => {
+      frame = 0
+      flushSync(measure)
+    })
     const schedule = () => {
       if (frame === 0) {
         frame = requestAnimationFrame(() => {
@@ -350,7 +362,6 @@ function CallList({
         })
       }
     }
-    measure()
     const target = scroller ?? window
     target.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
@@ -368,7 +379,8 @@ function CallList({
   // After an arrow key, focus the row it moved to (drawn now, as the pin).
   useLayoutEffect(() => {
     if (moveTo.current === undefined) return
-    list.current?.querySelector<HTMLElement>(`[data-index="${moveTo.current}"] button`)?.focus()
+    const i = rows.findIndex((r) => r.key === moveTo.current)
+    list.current?.querySelector<HTMLElement>(`[data-index="${i}"] button`)?.focus()
     moveTo.current = undefined
   })
 
@@ -377,8 +389,9 @@ function CallList({
     const next = moveFocus(e.key, current, rows.length, Math.floor(view.height / rowH) - 1)
     if (next === undefined) return
     e.preventDefault()
-    moveTo.current = next
-    setFocus(next)
+    const key = rows[next]!.key
+    moveTo.current = key
+    setFocus({ i: next, key })
   }
   return (
     <div className="activity-calls">

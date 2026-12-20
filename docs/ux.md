@@ -84,6 +84,29 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 | Advanced | The raw TOML editor, with the same validation and preview | Depends |
 | Security | *Show the dashboard without signing in* (`[auth] anonymous_view`, decision 53); later users, API keys and sign-in (#183, #204) | None |
 
+### The settings editor (#40, decision 62)
+
+Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/settings/`). Screen, Profiles and Advanced are still demo prototypes, and Security has its own page. Every page works the same way:
+
+- **Generated from the schema.** `GET /api/v1/config/schema` (the Rust model's JSON Schema) says what each setting is: its type, range, choices, default, whether it is a secret, and which variant a table is (a serial or a `null` modem, the embedded or an external broker). `settings/pages.ts` only groups the settings by task and names them through the catalogue (`settings.*` in `en.json`), so a new setting or a changed range in `model.rs` reaches the form without a change in the web code. A setting the current variant doesn't have is left out by itself: no port for a `null` modem, no server fields for the embedded broker. Some fields show only while they apply, e.g. beacon timing for timed beacons. Choosing a variant keeps the settings both variants share, and going back to the saved variant brings its saved settings back.
+- **Fields.** Each field follows the form rules above, with these controls:
+  - switches for on/off;
+  - drop-downs whose choices are in words, with *Not set* for an optional one;
+  - number fields that read what you type and say what is wrong (*Enter a number from 0 to 15.*); frequencies are typed in MHz and stored in Hz;
+  - two boxes for DMR slots.
+
+  Callsigns, IDs, hosts and paths are monospace and `translate="no"`.
+- **One draft for all pages.** Edits on Station and on Networks are reviewed and applied together. Moving between pages keeps them, and leaving the page with unsaved changes asks first (`beforeunload`).
+- **Checked as you type.** About 400 ms after the last change, the draft goes to `POST /config/validate`. Each diagnostic shows at the field its `path` names, in the hotspot's words plus its hint (#108). It shows once the field has been left, and at once for a mistake that was already in the saved config. A mistake on another page is listed under *Mistakes on other pages*, with a link to that page. A valid draft that differs from the saved config then goes to `POST /config/preview`.
+- **Review bar.** A sticky bar at the foot of the page sums the draft up in a polite status line: *1 change · restarts MMDVM-Host, DMRGateway and YSFGateway*, or *2 mistakes to fix before applying*. It has *Discard changes* and *Review and apply*, which stays disabled until the draft is valid and changes something.
+- **Review sheet.** It shows what changes (each setting by its page's name, `old → new`, a secret only as *Changed (hidden)*) and what restarts. When a call is on air on a mode those restarts would cut off (the preview's `busy`, #179), it warns *A call is on air on DMR. Applying now cuts it off.* and offers *Apply when the call ends* (primary) and *Apply now (interrupts the call)*. The first sends `PUT /api/v1/config?when=idle` and the sheet's status line says *Waiting for the call on DMR to end. Nothing is changed until then.*, with *Apply now instead* and *Stop waiting* (which aborts the request, so nothing is applied). The answer is announced in the same line: *Applied. Restarted DMRGateway.*, a service that didn't restart, the call still going after the server's 10 minutes, or the mistakes the hotspot found (shown at their fields).
+- **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
+- **Comments survive.** Saving keeps the comments and layout of a hand-edited `ferrospot.toml` (#320).
+- **Radio-scoped** (decision 32): the pages ask `configBase(useCurrentRadio())` for the API, so a hub changes that one function.
+- **Extension point for #172.** A section in `pages.ts` can name its own component (`render`), which gets the same props as the generic one. The Radio page's *Frequencies* section is the one #172 replaces with the duplex switch, the standard offset and the band-check override.
+- **Not yet:** a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), the YSF startup reflector picked from the host files (it is typed for now), host-file freshness (System, #126), and the Advanced raw TOML editor.
+- **Demo:** `demo/config.ts` answers the config API in the tab, as the server words it. It runs a few of the server's checks, a preview against the applied config with the server's restart rules, and `?when=idle` that waits for the scenario's call to end.
+
 ### System sections
 
 From #126, one page with sections in this order (most urgent first), each a tile with its own loading, empty and error state. On a phone the sections are collapsible and the first unhealthy one opens by itself.
@@ -276,7 +299,7 @@ leaves too little room for every pill) the bar shows the Live pill, the host
 pill (and the short frequency pill from 600 px), Now and one combined health
 pill. What doesn't fit folds into a `+N` on the health pill (fixed per
 device class, so nothing is measured and nothing scrolls sideways at
-360 px); while a call is on air a phone and the tablet bar fold the host pill too,
+360 px; the tablet bar also folds the frequency by measurement, below); while a call is on air a phone and the tablet bar fold the host pill too,
 and a healthy health pill shows only its tick and `+N` (its name stays
 *Status: Healthy, 3 more*; a problem keeps its words), so Now keeps the room
 for the direction, a whole callsign and the timer; tapping it opens a sheet with the host, frequency, Now, the modem,
@@ -302,7 +325,25 @@ for the host and frequency pills, "Hotspot ferro-pi5"), never an
 1440 px the *Search* button shows only its icon (same name and shortcut)
 and Now keeps a minimum width (11rem while a call is on air, where the
 host pill gives way first with an ellipsis), so the full bar fits from
-1280 px. Phones use a little less padding and gap, so a 360 px bar holds a
+1280 px.
+
+**The bar never ends past its edge** (#324, decision 65). The pills' widths
+come from live data (two DMR networks with talkgroups on both slots, a long
+YSF room, a split frequency), so on the tablet bar and the full bar a pill
+folds into the health pill's `+N` whenever the bar's contents are wider
+than the bar: the last first (YSF, DMR, modem, then the frequency; Live and
+the host pill stay, the host shrinks with an ellipsis instead). On the full
+bar the health pill then shows with its `+N`, and its sheet lists what
+folded. Search and *Sign in* are never pushed out or squeezed: Search keeps
+its 44 px target and its name *Search, Ctrl K*. The fold is measured in an
+animation frame before the bar is painted and set as attributes, with only
+the count rendered afterwards (not in React's commit, which would lengthen
+the first load's longest task), only when the contents or a
+size change (never on the timer's tick), and not at all on phones, whose
+fixed fold already fits.
+`e2e/statusbar.e2e.ts` pins the stream to the widest realistic contents and
+checks 1024, 1280, 1366, 1440 and 1600 px, both themes, sidebar expanded
+and collapsed. Phones use a little less padding and gap, so a 360 px bar holds a
 whole callsign beside the Live, status and search controls.
 
 **Lost-contact banner** (#111): after 2 s without contact with the hotspot, a
@@ -349,8 +390,9 @@ Default order:
 2. **Activity:** the last 8 calls (6 on phone and tablet pages; another
    number in [Display settings](#display-settings)), with
    All/RF/Network filters on desktop, plus a **heartbeat bar**: the last 60
-   minutes as thin slots, coloured by mode,
-   empty when quiet (the Uptime Kuma idea). Tapping a call opens its detail
+   minutes as thin slots, coloured by mode (YSF, P25 and M17 slots also
+   striped), empty when quiet (the Uptime Kuma idea), with a key of the modes
+   heard under it. Tapping a call opens its detail
    sheet. "Show all" goes to Activity. Kerchunks are always left out here,
    with a link under the list (*3 short key-ups (under 1.5 s) hidden*) to
    Activity showing them; the call on air is the top row (see
@@ -569,12 +611,45 @@ tabs; *Reset to defaults* puts all of them back.
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
+| Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
 `localStorage` key, checked on read (a missing, old or hand-edited value falls
 back to its default), kept for the page when storage refuses a write, and
 followed across tabs. Other per-browser choices (the status bar's pills,
 #186) use the same module.
+
+## Announcing new calls
+
+Sighted operators see a caller in the status bar and on the Now card the
+moment a call starts; a screen reader hears nothing unless it goes looking.
+*Announce new calls* (Display settings, under *Screen readers*; off by
+default, kept in this browser, `ferrospot.announce`, #313) adds one polite
+live region (`role="status"`, atomic, visually hidden) that says who started
+a call: **"A B 0 S I M on DMR, TG 91"**.
+
+- **Only call starts.** A call is announced once, when it first shows up
+  on air; its end, its timer, the on-air counter and every other stream
+  update say nothing. Calls already there when the page loads or the setting
+  is turned on, and calls first seen already ended, are never announced.
+- **The callsign is spelled out** in the region's text, one character at a
+  time: read as a word, "AB0SIM" comes out as "ab-zero-sim" in most voices.
+  The text is the only thing a live region reads (an `aria-label` on a span
+  inside it is ignored by most screen readers and forbidden by ARIA), so
+  the spelling has to be in it. Only the callsign's first word, at most 12
+  characters (a DMR talker alias can carry a sentence). The mode and the
+  talkgroup, room or reflector are read as written (never translated).
+- **Rate limit:** at most one announcement every 10 s. Calls that start in
+  between are summarised when the 10 s are up: the newest call and a count,
+  *"W 1 A W on YSF, ALL, and 2 more calls"*.
+- **Never while typing:** while focus is in a text field, a text area or an
+  editable region (the palette's search, Activity's filter, a settings
+  form), announcements wait until it leaves; held calls older than 30 s are
+  dropped, because they would sound current.
+- The region empties 5 s after it speaks, so the old text isn't found again
+  when reading the page. It is independent of `prefers-reduced-motion`
+  (nothing moves). On the Activity page the result count is announced too, as
+  before.
 
 ## Callsign lookup links
 
@@ -655,7 +730,9 @@ vertical scroll.
 - **Colour:** neutral UI with one accent. Status tones stay as defined in
   `tokens.css` (4.5:1; every pair checked by `web/src/contrast.test.ts`, see
   [Accessibility standard](#accessibility-standard)). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
-  with the mode label. RX green, TX red.
+  with the mode label; YSF, P25 and M17 marks (heartbeat slots, mode swatches)
+  are striped, the others solid, and the hues stay apart with colour-blindness
+  too (decision 63). RX green, TX red.
 - **Icons:** one consistent line icon set, bundled as SVG with no web font or
   CDN (the CSP allows only `self`).
 - **Brand:** two marks from one drawing (decision 45). The large mark (the
@@ -769,11 +846,12 @@ Decision 54: for every UI change this is a **critical review item**, checked lik
 - **Names:** every control, link, landmark, dialog and form field has an accessible name; the name contains the visible text (WCAG 2.5.3), and icon-only buttons carry `aria-label`. Status pills and chips expose their full state in words (*DMRGateway: Stopped*).
 - **Images and icons:** meaningful images have alt text that says what they show or do; decorative ones (`BrandIcon` next to the product name, icons next to a text label) are `alt=""` or `aria-hidden="true"`.
 - **Colour:** 4.5:1 for text, 3:1 for large text (24 px, or 18.7 px bold), icons, borders, focus rings and chart marks against their background, in both themes. Mode hues and status tones never carry meaning alone: each has a symbol or word.
+- **Colour-blindness:** marks that sit side by side and differ only by mode (heartbeat slots, mode swatches) stay apart for colour-blind operators (decision 63). Every pair of mode hues, in both themes, keeps a CIEDE2000 distance of at least 25 with normal vision and 12 with full protanopia, deuteranopia or tritanopia (Machado 2009), and 15 there for two modes drawn in the same pattern: YSF, P25 and M17 are striped, DMR, D-Star and NXDN solid, so each pair that comes closest (D-Star/M17, P25/NXDN, DMR/YSF) also differs in shape. The heartbeat bar has a key of the modes heard. `contrast.test.ts` checks the distances (`modeDistances` in `web/src/contrast.ts`); a new mode needs its hue and pattern to pass them.
 - **Colour pairs:** every foreground/background pair the UI draws from `tokens.css` is listed in `web/src/contrast.ts` and checked in both themes by `contrast.test.ts`, so a token change that drops a pair below its ratio fails CI; a component that puts a token on a new background adds its row there. Edges that identify a control (inputs, selects, switch tracks) use `--border-control` (3:1 against every surface and the sunken fill); `--border` and `--border-strong` are for decorative card and divider lines only. Labels on `--accent-solid` use `--on-accent`: white in light mode, dark ink in dark mode, where white on the brand blue is 4.1:1 (decision 59). No meaning comes from opacity: a faded mark or label is checked at the colour it paints.
 - **Keyboard and focus:** everything works with the keyboard alone, in a logical order, with no trap and a visible focus ring; sheets and dialogs move focus in and give it back.
 - **Touch:** targets at least 24 × 24 px, 44 px for primary actions on phones.
-- **Forced colours:** in Windows high contrast and other forced-colour modes every mark stays visible and every state stays apart: filled marks (heartbeat bars, mode swatches, the live dot) are drawn in `CanvasText`, pressed, current and selected items use `Highlight`/`HighlightText`, badges get an edge and the call on air a bar at its start (`web/src/forced-colors.css`, loaded last; nothing in it applies outside `@media (forced-colors: active)`).
-- **Live data:** the stream updates regions politely (`aria-live="polite"`) and summarises (a new call, not every timer tick); nothing flashes more than 3 times a second.
+- **Forced colours:** in Windows high contrast and other forced-colour modes every mark stays visible and every state stays apart: filled marks (heartbeat bars, mode swatches, the live dot) are drawn in `CanvasText` (striped ones keep their stripes, a mask), pressed, current and selected items use `Highlight`/`HighlightText`, badges get an edge and the call on air a bar at its start (`web/src/forced-colors.css`, loaded last; nothing in it applies outside `@media (forced-colors: active)`).
+- **Live data:** the stream updates regions politely (`aria-live="polite"`) and summarises (a new call, not every timer tick); nothing flashes more than 3 times a second. New calls are announced only when the user turns it on ([Announcing new calls](#announcing-new-calls)); the on-air timer is never in a live region.
 - **Motion:** transitions are short and off under `prefers-reduced-motion`.
 - **Checks:** the UX suite's axe tests (both themes, every page, plus the call sheet, palette, display settings and edit mode), keyboard journeys, and a manual screen-reader pass named in the PR. Known gaps live in `web/e2e/gaps.ts` with their issue, only with the maintainer's agreement.
   - axe runs every WCAG 2.0, 2.1 and 2.2 level A and AA rule, including `target-size`, which axe ships turned off, and a finding of any impact fails (`web/e2e/budgets.ts`): axe's impact rates how much one element hurts, not whether the criterion is met.
