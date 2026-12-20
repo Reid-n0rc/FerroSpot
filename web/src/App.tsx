@@ -38,6 +38,8 @@ const Security = lazyPage(() => import('./pages/Security.tsx'))
 const Settings = lazyPage(() => import('./settings/Settings.tsx'))
 // System → Logs (#28): loaded when first opened.
 const Logs = lazyPage(() => import('./pages/Logs.tsx'))
+// The System page (#126): loaded when first opened.
+const System = lazyPage(() => import('./pages/System.tsx'))
 // Networks and its link control (#241): loaded when first opened.
 const Networks = lazyPage(() => import('./pages/Networks.tsx'))
 
@@ -59,6 +61,13 @@ function Page({ route, path }: { route?: Route; path: string }) {
         {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
         <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
       </div>
+    )
+  }
+  if (route.id === 'system') {
+    return (
+      <Suspense fallback={loading}>
+        <System />
+      </Suspense>
     )
   }
   if (route.id === 'networks') {
@@ -138,7 +147,21 @@ export default function App() {
       firstRender.current = false
       return
     }
-    main.current?.querySelector<HTMLElement>('h1')?.focus()
+    const root = main.current
+    const h1 = root?.querySelector<HTMLElement>('h1')
+    if (h1 || !root) {
+      h1?.focus()
+      return
+    }
+    // A page in its own chunk draws its heading once the chunk is in.
+    const watch = new MutationObserver(() => {
+      const late = root.querySelector<HTMLElement>('h1')
+      if (!late) return
+      watch.disconnect()
+      late.focus()
+    })
+    watch.observe(root, { childList: true, subtree: true })
+    return () => watch.disconnect()
   }, [route])
 
   useEffect(() => {

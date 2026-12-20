@@ -448,6 +448,7 @@ export interface Messages {
   'settings.radio.modem': Record<never, never>
   'settings.radio.modemNull': Record<never, never>
   'settings.radio.modemSerial': Record<never, never>
+  'settings.radio.modemSx1255': Record<never, never>
   'settings.radio.modemTitle': Record<never, never>
   'settings.radio.offset': Record<never, never>
   'settings.radio.offsetCustom': Record<never, never>
@@ -555,4 +556,64 @@ export interface Messages {
   'status.reports': { status: string | number; logs: string | number }
   'status.version': { version: string | number }
   'status.ysfLinked': { reflector: string | number }
+  'system.bytes': { amount: string | number; unit: string | number }
+  'system.duration.days': { d: string | number; h: string | number }
+  'system.duration.hours': { h: string | number; m: string | number }
+  'system.duration.minutes': { m: string | number }
+  'system.duration.seconds': { s: string | number }
+  'system.exit.code': { code: string | number }
+  'system.exit.signal': { signal: string | number }
+  'system.hostfiles.checked': { ago: string | number }
+  'system.hostfiles.dated': { ago: string | number }
+  'system.hostfiles.entries': { n: number }
+  'system.hostfiles.name.dmrIds': Record<never, never>
+  'system.hostfiles.name.fcsRooms': Record<never, never>
+  'system.hostfiles.name.talkgroups': Record<never, never>
+  'system.hostfiles.name.ysfHosts': Record<never, never>
+  'system.hostfiles.source.download': { host: string | number }
+  'system.hostfiles.source.image': Record<never, never>
+  'system.hostfiles.source.off': Record<never, never>
+  'system.hostfiles.state.current': Record<never, never>
+  'system.hostfiles.state.failed': Record<never, never>
+  'system.hostfiles.state.missing': Record<never, never>
+  'system.hostfiles.state.notYet': Record<never, never>
+  'system.hostfiles.state.shipped': Record<never, never>
+  'system.hostfiles.state.stale': Record<never, never>
+  'system.hostfiles.title': Record<never, never>
+  'system.loading': Record<never, never>
+  'system.logs.text': Record<never, never>
+  'system.logs.title': Record<never, never>
+  'system.modem.cpu': Record<never, never>
+  'system.modem.firmware': Record<never, never>
+  'system.modem.modes': Record<never, never>
+  'system.modem.none': Record<never, never>
+  'system.modem.overflows': Record<never, never>
+  'system.modem.overflowsText': { rx: string | number; tx: string | number; adc: string | number; dac: string | number }
+  'system.modem.port': Record<never, never>
+  'system.modem.portSpeed': { port: string | number; speed: string | number }
+  'system.modem.protocol': Record<never, never>
+  'system.modem.readOnly': Record<never, never>
+  'system.modem.tcxo': Record<never, never>
+  'system.modem.title': Record<never, never>
+  'system.resources.budgets': { container: string | number }
+  'system.resources.cpu': Record<never, never>
+  'system.resources.cpuText': { pct: string | number; budget: string | number }
+  'system.resources.disk': Record<never, never>
+  'system.resources.diskText': { free: string | number; total: string | number }
+  'system.resources.files': Record<never, never>
+  'system.resources.memory': Record<never, never>
+  'system.resources.ofBudget': { used: string | number; budget: string | number }
+  'system.resources.title': Record<never, never>
+  'system.resources.uptime': Record<never, never>
+  'system.services.lastExit': { how: string | number }
+  'system.services.log': { name: string | number }
+  'system.services.restarts': { n: number }
+  'system.services.title': Record<never, never>
+  'system.summary': Record<never, never>
+  'system.title': Record<never, never>
+  'system.versions.about': Record<never, never>
+  'system.versions.built': Record<never, never>
+  'system.versions.image': Record<never, never>
+  'system.versions.title': Record<never, never>
+  'system.versions.unknown': Record<never, never>
 }

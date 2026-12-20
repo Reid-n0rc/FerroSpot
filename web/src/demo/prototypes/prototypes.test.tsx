@@ -157,67 +157,6 @@ describe('settings prototype', () => {
   })
 })
 
-describe('system prototype', () => {
-  it('shows segmented tabs for the sections; the selected one is active', () => {
-    show('/system')
-    const tabs = within(screen.getByRole('tablist', { name: 'System sections' })).getAllByRole('tab')
-    expect(tabs.map((t) => t.textContent)).toEqual(['Services', 'Logs', 'Versions', 'Host files', 'Resources', 'Modem'])
-    expect(screen.getByRole('region', { name: 'Services' })).toHaveAttribute('data-active', 'true')
-    fireEvent.click(tabs[2]!)
-    expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('region', { name: 'Versions' })).toHaveAttribute('data-active', 'true')
-    expect(screen.getByRole('region', { name: 'Services' })).not.toHaveAttribute('data-active')
-    expect(screen.getByRole('region', { name: 'Resources' })).toHaveTextContent('122 of 512 MiB')
-    expect(screen.getByRole('region', { name: 'Host files' })).toHaveTextContent('Stale')
-    expect(screen.getByRole('region', { name: 'Modem' })).toHaveTextContent('Open')
-  })
-
-  it('shows the run state of each service from the supervisor (#115)', async () => {
-    const reply = {
-      services: [
-        { name: 'mmdvm-host', state: 'running', for_secs: 60 },
-        { name: 'dmrgateway', state: 'running', for_secs: 60 },
-        { name: 'ysfgateway', state: 'stopped' },
-      ],
-    }
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(reply)))))
-    show('/system')
-    const services = screen.getByRole('region', { name: 'Services' })
-    expect(await within(services).findAllByText('Running')).toHaveLength(2)
-    expect(within(services).getByText('Stopped')).toBeInTheDocument()
-    expect(within(services).getAllByText(/^Up \d+ (s|min)/)).toHaveLength(2)
-  })
-
-  it('restarts a service: the status bar slot shows it, then clears', () => {
-    vi.useFakeTimers()
-    show('/system')
-    const services = screen.getByRole('region', { name: 'Services' })
-    // Without the supervisor's answer, the feed alone.
-    expect(within(services).getByText('Reporting')).toBeInTheDocument()
-    expect(within(services).getAllByText('No messages yet')).toHaveLength(2)
-    fireEvent.click(within(services).getAllByRole('button', { name: 'Restart' })[1]!)
-    expect(screen.getByTestId('activity')).toHaveTextContent('DMRGateway')
-    act(() => vi.advanceTimersByTime(3000))
-    expect(screen.getByTestId('activity')).toHaveTextContent('idle')
-  })
-
-  it('points its Logs tab at the built Logs page (#28)', () => {
-    show('/system')
-    const logs = screen.getByRole('region', { name: 'Logs' })
-    expect(within(logs).getByRole('link', { name: 'Open Logs' })).toHaveAttribute('href', '/system/logs')
-  })
-
-  it('works before the first snapshot', () => {
-    show('/system', { stream: 'connecting' })
-    expect(screen.getByRole('region', { name: 'Modem' })).toHaveTextContent('Waiting')
-  })
-
-  it('shows a modem problem', () => {
-    show('/system', { stream: 'open', snapshot: { ...FEED.snapshot!, modem_open: false, modem_problem: 'No reply' } })
-    expect(screen.getByRole('region', { name: 'Modem' })).toHaveTextContent('No reply')
-  })
-})
-
 describe('setup prototype', () => {
   it('validates callsigns', () => {
     expect(validCallsign('N0CALL')).toBe(true)
