@@ -1,5 +1,14 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #334 (the rusty duck easter egg) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels, clock pinned to 12:00:20Z: `display-settings-desktop`
+(1280×800) and `display-settings-mobile` (390×844), scrolled to the new *Show
+the duck* setting. Added `duck-desktop` (1280×800 at 2×, `/about?duck=now`,
+real clock): the duck in an empty spot. The others are unchanged (the duck is
+off under automation, so no other page changes).
+
 Added for #40 (the settings editor, decision 62) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data; the demo's own config API,
 `web/src/demo/config.ts`) with Playwright 1.66 (Chromium, the pinned
