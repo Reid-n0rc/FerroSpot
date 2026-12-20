@@ -839,9 +839,11 @@ async fn sample(state: Weak<State>, every: Duration) {
         }
         let scan_dir = state.services.scan_dir().map(Path::to_path_buf);
         drop(state);
-        if let Ok(now) = tokio::task::spawn_blocking(move || statuses(scan_dir.as_deref())).await {
-            global().sample_services(&now);
-        }
+        // Nothing to compare if the read panicked.
+        let now = tokio::task::spawn_blocking(move || statuses(scan_dir.as_deref()))
+            .await
+            .unwrap_or_default();
+        global().sample_services(&now);
         tokio::time::sleep(every).await;
     }
 }
