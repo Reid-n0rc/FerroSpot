@@ -818,8 +818,7 @@ through the browser and it hops away.
   above it but plain layout boxes (no text, control, image, list item or
   table, nothing with a background, border or shadow, i.e. no card, and
   nothing outside `<main>`: status bar, sidebar, sheets). The phone
-  dashboard's swipe pages (`role="tabpanel"`) count as layout.
-  If its code fails to load, there is simply no duck; the page carries on. Twelve tries, else
+  dashboard's swipe pages (`role="tabpanel"`) count as layout. Twelve tries, else
   it skips that visit. It is `position: fixed` (no layout shift, no scroll)
   and leaves when the window resizes, the page scrolls, or a once-a-second
   check finds something under it (a card grew, a sheet opened).
@@ -847,6 +846,10 @@ through the browser and it hops away.
 - **Cost:** its code (`web/src/duck/`) is a separate chunk of about 2.6 KiB
   gzip, fetched only once the page is idle; the first load carries only the
   setting and the loader.
+- **Never in the way:** if its chunk can't load (gone after an update, or
+  answered with HTML by a CDN) or it throws while drawing, the duck just
+  doesn't come: one `console.debug` line, nothing on the page, no reload,
+  and the page's error screen never sees it (#364, `web/src/duck/safe.ts`).
 
 ## Small screens: curate, then page
 

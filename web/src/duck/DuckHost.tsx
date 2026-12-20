@@ -1,20 +1,15 @@
 // Mounts the rusty duck (docs/ux.md "Easter eggs") at the end of <main>.
 // Its code is a separate chunk, fetched once the page is idle, so it never
-// weighs on the first load.
+// weighs on the first load. A duck that fails to load or draw is left out
+// quietly (safe.ts); it never takes the page down.
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { usePref } from '../prefs/store.ts'
 import { whenIdle } from './idle.ts'
 import { duckEnv, duckPref, duckTiming, duckWanted } from './pref.ts'
+import DuckBoundary from './DuckBoundary.tsx'
+import { safeDuck } from './safe.ts'
 
-// A chunk that fails to load (a deploy in progress, a stale tab, a cache
-// serving HTML for it) means no duck this time, never a page error: the
-// duck sits inside <main>'s error boundary.
-const Duck = lazy(() =>
-  import('./Duck.tsx').catch((err: unknown) => {
-    console.warn('FerroSpot: the duck did not load', err)
-    return { default: () => null }
-  }),
-)
+const Duck = lazy(safeDuck(() => import('./Duck.tsx')))
 
 export default function DuckHost() {
   const [setting] = usePref(duckPref)
@@ -25,8 +20,10 @@ export default function DuckHost() {
   const [idle, setIdle] = useState(false)
   useEffect(() => (on && !idle ? whenIdle(() => setIdle(true)) : undefined), [on, idle])
   return on && idle ? (
-    <Suspense fallback={null}>
-      <Duck timing={duckTiming(env)} />
-    </Suspense>
+    <DuckBoundary>
+      <Suspense fallback={null}>
+        <Duck timing={duckTiming(env)} />
+      </Suspense>
+    </DuckBoundary>
   ) : null
 }

@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import BrandLockup from './BrandLockup.tsx'
+import { lazyPage } from './chunk.ts'
 import ConnectionBanner from './ConnectionBanner.tsx'
 import { feedSlice, useConnectionLost, useFeedSlice } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
@@ -24,18 +25,19 @@ import StatusBar from './StatusBar.tsx'
 // `MODE` is a build-time constant, so normal builds drop this import and its
 // chunk; their routes keep the placeholder page.
 const Prototype =
-  import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
+  import.meta.env.MODE === 'demo' ? lazyPage(() => import('./demo/prototypes/index.tsx')) : undefined
 
 const HOST = feedSlice('host')
+// Each page chunk reloads the page once if an update removed it (chunk.ts).
 // About and Attributions (#259): one chunk, loaded when first opened.
-const About = lazy(() => import('./pages/About.tsx'))
-const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
+const About = lazyPage(() => import('./pages/About.tsx'))
+const Attributions = lazyPage(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
 // Settings → Security (decision 53): loaded when first opened.
-const Security = lazy(() => import('./pages/Security.tsx'))
+const Security = lazyPage(() => import('./pages/Security.tsx'))
 // Settings and its config pages (#40): one chunk, loaded when first opened.
-const Settings = lazy(() => import('./settings/Settings.tsx'))
+const Settings = lazyPage(() => import('./settings/Settings.tsx'))
 // System → Logs (#28): loaded when first opened.
-const Logs = lazy(() => import('./pages/Logs.tsx'))
+const Logs = lazyPage(() => import('./pages/Logs.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
