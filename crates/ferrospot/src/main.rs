@@ -17,6 +17,7 @@ mod dmrid;
 mod feed;
 mod host;
 mod info;
+mod layout;
 mod metrics;
 mod stream;
 mod supervise;
@@ -91,6 +92,11 @@ struct Args {
     )]
     accounts: PathBuf,
 
+    /// Directory of the dashboard layouts: each account's and the station
+    /// default (#296). No secrets.
+    #[arg(long, env = "FSP_LAYOUTS_DIR", default_value = "/data/layouts")]
+    layouts_dir: PathBuf,
+
     /// Look DMR IDs or callsigns up in the DMR ID database on disk, print
     /// each with the time it took, then exit; `bench` times 10,000 lookups.
     #[arg(long, value_name = "ID_OR_CALLSIGN", num_args = 1..)]
@@ -162,6 +168,7 @@ async fn main() -> anyhow::Result<()> {
         embedded_mqtt_port: args.mqtt_port,
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
+        layouts_dir: args.layouts_dir,
     };
     // `--render-only` (the render-config oneshot) runs with the container's
     // environment too: a refused FSP_LISTEN must not keep the radio services

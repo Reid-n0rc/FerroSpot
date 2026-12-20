@@ -43,6 +43,14 @@ export function setDemoAuth(state: DemoAuth, anonymousView = true): void {
   demoAnonymous = anonymousView
 }
 
+/** The demo account's dashboard layout (#296), kept in this tab only; the
+ * demo has no station default. */
+let demoLayout: unknown = null
+
+export function resetDemoLayout(): void {
+  demoLayout = null
+}
+
 function demoSession(): Response {
   if (demoAuth === 'signed-in') {
     return json({
@@ -147,7 +155,19 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return json(demoAuth === 'signed-in' ? demoAbout : { build: demoAbout.build })
       case '/api/v1/auth/settings':
         return json({ anonymous_view: demoAnonymous })
+      case '/api/v1/me/layout':
+        return demoAuth === 'signed-in' ? json(demoLayout) : json({ error: 'Sign in first.' }, 401)
+      case '/api/v1/layout/default':
+        return json(null)
     }
+  }
+  if (m === 'PUT' && path === '/api/v1/me/layout' && demoAuth === 'signed-in') {
+    try {
+      demoLayout = JSON.parse(body ?? '')
+    } catch {
+      return json({ error: 'Not a layout.' }, 400)
+    }
+    return new Response(null, { status: 204 })
   }
   if (m === 'PUT' && path === '/api/v1/auth/settings') {
     // Kept in this tab only, like everything in the demo.

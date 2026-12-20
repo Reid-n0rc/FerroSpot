@@ -94,6 +94,8 @@ pub struct State {
     pub idle_waits: Semaphore,
     /// `[metrics]` of the applied config (#299).
     pub metrics: crate::metrics::Settings,
+    /// The dashboard layouts on disk (#296).
+    pub layouts: crate::layout::Store,
     /// How often `/metrics` looks at the services for restarts
     /// ([`crate::metrics::SAMPLE_INTERVAL`]; shorter in tests).
     pub metrics_sample: std::time::Duration,
@@ -122,6 +124,7 @@ impl State {
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
         let paths_config = paths.config.clone();
+        let layouts = crate::layout::Store::new(paths.layouts_dir.clone());
         auth.set_anonymous_view(apply::anonymous_view(&paths));
         crate::metrics::mark_start();
         let metrics = crate::metrics::Settings::default();
@@ -150,6 +153,7 @@ impl State {
             idle: apply::idle::Policy::default(),
             idle_waits: Semaphore::new(MAX_IDLE_WAITS),
             metrics,
+            layouts,
             metrics_sample: crate::metrics::SAMPLE_INTERVAL,
         }
     }
@@ -192,6 +196,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/services", get(crate::supervise::get))
         .api_route(crate::metrics::PATH, get(crate::metrics::handler))
         .merge(crate::about::routes(Arc::clone(&state.about)))
+        .merge(crate::layout::routes())
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)

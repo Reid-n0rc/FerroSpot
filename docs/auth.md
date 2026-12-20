@@ -110,6 +110,8 @@ router answers has a row.
 | `GET /api/v1/health`, `GET /api/v1/auth/session`, `POST /api/v1/auth/setup`, `/login`, `/logout` | Anyone |
 | `GET /api/v1/status`, `/status/stream`, `/stream`, `/services` | Viewers (see below) and signed-in users |
 | `GET /api/v1/about` | Viewers get the build facts only; signed-in users also the update settings and the last check |
+| `GET /api/v1/layout/default` (#296) | Viewers and signed-in users: the station's default dashboard layout |
+| `GET`/`PUT /api/v1/me/layout`, `PUT /api/v1/layout/default` (#296) | Signed in: an account's own layout, never a viewer's (and, with #183, never an API key's); the default needs an admin |
 | `GET`/`PUT /api/v1/config`, `GET /api/v1/config/status`, `/config/schema`, `POST /config/validate`, `/config/preview` | Signed in |
 | `POST /api/v1/about/check-update`, `GET`/`PUT /api/v1/auth/settings`, `GET /api/v1/https` | Signed in |
 | `GET /metrics` (#299, decision 61) | A signed-in session, or a source address in `[metrics] allow`; never the anonymous view (`Access::Scrape`). `404` while `[metrics] enabled` is off. API keys with `metrics:read` later (#183) |

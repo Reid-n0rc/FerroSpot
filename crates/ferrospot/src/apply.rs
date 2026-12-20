@@ -70,6 +70,8 @@ pub struct Paths {
     pub require_memory: bool,
     /// Host files (`YSFHosts.json`) that `ysf.startup` is checked against.
     pub hostfiles_dir: PathBuf,
+    /// Dashboard layouts (#296, `crate::layout`).
+    pub layouts_dir: PathBuf,
 }
 
 /// File name of the display account's password (`init-mqtt-secret` writes
@@ -850,6 +852,7 @@ pub(crate) mod tests {
                 embedded_mqtt_port: 1883,
                 require_memory: false,
                 hostfiles_dir: root.join("hostfiles"),
+                layouts_dir: root.join("layouts"),
             };
             Self { root, paths }
         }
