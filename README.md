@@ -683,8 +683,9 @@ Each phase and release is a
 ## License
 
 FerroSpot is licensed under the GNU General Public License v3.0 or later
-(`LICENSE`). The image also contains the G4KLX programs, licensed GPL-2.0-or-later;
-their exact source is the commit pinned under `upstream/`.
+(`LICENSE`). The image also contains the G4KLX programs and F4FXL's DStarGateway,
+licensed GPL-2.0-or-later; their exact source is the commit pinned under `upstream/`
+(DStarGateway with the two one-line fixes in `container/build-g4klx.sh`).
 
 Reflector data in the image (`/usr/share/ferrospot/hostfiles/`) and on the
 public host-file site (<https://hostfiles.nz0p.com>, built by
