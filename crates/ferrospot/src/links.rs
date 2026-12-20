@@ -1,0 +1,403 @@
+//! Link control (#241, decision 77): link and unlink a reflector, set or
+//! clear a talkgroup, from the web UI or a script, on the running hotspot.
+//!
+//! One **link provider** per mode ([`Provider`], listed in [`PROVIDERS`]).
+//! The routes are the same for every mode:
+//!
+//! - `GET /api/v1/links`: every provider's mode, what it can do on this
+//!   hotspot ([`Capabilities`]) and its link state.
+//! - `POST /api/v1/links/{mode}` with a [`LinkRequest`]
+//!   (`{"action": "link", "target": "US-KCWide"}`, `{"action": "unlink"}`,
+//!   DMR with a `slot`): `202 Accepted` once the command is sent; the result
+//!   arrives as the stream's `link` event (decision 44), so every open page
+//!   sees it. A provider that changes the config instead answers like
+//!   `PUT /api/v1/config?when=idle`.
+//!
+//! A provider turns a request into a [`Plan`]: a remote command published on
+//! the embedded broker ([`Plan::Command`], YSF and DMR), or a new config
+//! applied once no call is on air ([`Plan::Config`], a mode whose gateway has
+//! no live command, e.g. M17). docs/architecture.md → *Link control* is the
+//! contract a new provider follows.
+//!
+//! Signed in only (`auth::policy::ROUTES`; the `links:control` scope with API
+//! keys, #183), never the anonymous view. While a call is on air on the mode a
+//! live command is refused with `409` and `"confirm_required": true` unless
+//! the request says `"confirm": true`: linking or unlinking then ends what
+//! people are listening to.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::{Path, State as AxState};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use ferrospot_config::model::{Config, Mqtt};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::app::State;
+use crate::apply::Paths;
+use crate::auth::policy::RouterExt as _;
+use crate::feed::{CommandError, Feed, Snapshot};
+
+mod dmr;
+mod ysf;
+
+#[cfg(test)]
+mod tests;
+
+pub const PATH: &str = "/api/v1/links";
+pub const MODE_PATH: &str = "/api/v1/links/{mode}";
+
+/// Largest request body: an action, a target and a slot.
+const BODY_LIMIT: usize = 1024;
+
+/// Every link provider. A new mode adds its module and one entry here.
+pub static PROVIDERS: &[&dyn Provider] = &[&ysf::Ysf, &dmr::Dmr];
+
+/// How a provider changes the link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum How {
+    /// A remote command to the running gateway: takes effect at once, no
+    /// restart.
+    Live,
+    /// A config change, applied once no call is on air: the gateway restarts
+    /// (#179).
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "for providers that change the config (M17); tests use it until one lands"
+        )
+    )]
+    Restart,
+    /// Not on this hotspot (mode off, external broker, no rule to change):
+    /// [`Capabilities::reason`] says why.
+    Unavailable,
+}
+
+/// What a provider can do on this hotspot.
+#[derive(Debug, Clone, Serialize)]
+pub struct Capabilities {
+    pub how: How,
+    /// Why it is [`How::Unavailable`], in plain words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The `action`s a `POST` takes (`link`, `unlink`).
+    pub actions: Vec<Action>,
+    /// What a `target` may be; mode-specific, for the UI's picker.
+    pub targets: Value,
+    /// How to run a parrot (echo) test, `None` without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parrot: Option<Value>,
+}
+
+impl Capabilities {
+    /// A provider that can do nothing here, because of `reason`.
+    pub fn unavailable(reason: impl Into<String>) -> Self {
+        Self {
+            how: How::Unavailable,
+            reason: Some(reason.into()),
+            actions: Vec::new(),
+            targets: Value::Null,
+            parrot: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Link,
+    Unlink,
+}
+
+/// The body of `POST /api/v1/links/{mode}`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkRequest {
+    pub action: Action,
+    /// What to link to (a reflector, room or talkgroup), for `link`.
+    #[serde(default)]
+    pub target: Option<String>,
+    /// The DMR slot (1 or 2).
+    #[serde(default)]
+    pub slot: Option<u8>,
+    /// Go ahead although a call is on air on this mode.
+    #[serde(default)]
+    pub confirm: bool,
+}
+
+/// What a provider reads to decide.
+pub struct Context<'a> {
+    /// The applied config.
+    pub config: &'a Config,
+    /// Its text, for a provider that edits it ([`Plan::Config`]).
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "for providers that change the config (M17); tests use it until one lands"
+        )
+    )]
+    pub config_text: &'a str,
+    pub paths: &'a Paths,
+}
+
+impl Context<'_> {
+    /// Whether remote commands can be sent: only on the embedded broker,
+    /// where only FerroSpot's own account may publish (decision 11).
+    pub fn commands(&self) -> bool {
+        matches!(self.config.mqtt, Mqtt::Embedded)
+    }
+}
+
+/// Why commands can't be sent with an external broker, for
+/// [`Capabilities::unavailable`].
+pub const EXTERNAL_BROKER: &str = "Live link changes need the hotspot's built-in message server, and this hotspot uses an outside one. Choose the built-in one in Settings to change links from here.";
+
+/// What runs after a command is sent, e.g. to remember what was set.
+pub type Then = Box<dyn FnOnce(&Feed) + Send>;
+
+/// What a request comes to.
+pub enum Plan {
+    /// Publish each payload on `topic` (`<service>/<topic>`, e.g.
+    /// `ysf-gateway/command`), then run `then` (to remember what was set).
+    Command {
+        topic: &'static str,
+        payloads: Vec<String>,
+        then: Option<Then>,
+    },
+    /// Apply this config text once no call it would interrupt is on air.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "for providers that change the config (M17); tests use it until one lands"
+        )
+    )]
+    Config { toml: String },
+}
+
+/// A refused request: the status and a plain-language sentence with a next
+/// step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    pub status: StatusCode,
+    pub message: String,
+}
+
+impl Refusal {
+    pub fn new(status: StatusCode, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            message: message.into(),
+        }
+    }
+
+    /// A target the provider doesn't know (`422`).
+    pub fn target(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::UNPROCESSABLE_ENTITY, message)
+    }
+}
+
+/// One mode's link control. See docs/architecture.md → *Link control*.
+pub trait Provider: Sync {
+    /// The `{mode}` of the route, lower case (`ysf`, `dmr`, `m17`, `dstar`).
+    fn mode(&self) -> &'static str;
+    /// The mode's name in the feed's calls (`YSF`), for the on-air check.
+    fn call_mode(&self) -> &'static str;
+    /// Whether the mode is on in `config`.
+    fn enabled(&self, config: &Config) -> bool;
+    /// What it can do with this config (only asked while it is enabled).
+    fn capabilities(&self, ctx: &Context<'_>) -> Capabilities;
+    /// Its link state, from the live snapshot.
+    fn state(&self, snapshot: &Snapshot) -> Value;
+    /// What `request` comes to, or why not.
+    fn plan(&self, ctx: &Context<'_>, request: &LinkRequest) -> Result<Plan, Refusal>;
+}
+
+pub fn routes() -> Router<Arc<State>> {
+    Router::new()
+        .api_route(PATH, get(list))
+        .api_route(MODE_PATH, post(change))
+        .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT))
+}
+
+fn refuse(status: StatusCode, message: &str) -> Response {
+    (status, Json(json!({ "error": message }))).into_response()
+}
+
+const NO_CONFIG: &str = "This hotspot has no working settings yet. Set it up in Settings first.";
+
+/// The applied config and its text, when there is a valid one.
+fn load(paths: &Paths) -> Option<(Config, String)> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    Some((config, text))
+}
+
+/// One provider's entry in `GET /api/v1/links`.
+fn entry(
+    p: &dyn Provider,
+    loaded: Option<&(Config, String)>,
+    paths: &Paths,
+    s: &Snapshot,
+) -> Value {
+    let caps = match loaded {
+        None => Capabilities::unavailable(NO_CONFIG),
+        Some((config, _)) if !p.enabled(config) => Capabilities::unavailable(format!(
+            "{} is off on this hotspot. Turn it on in Settings → Modes to change its links.",
+            p.call_mode()
+        )),
+        Some((config, text)) => p.capabilities(&Context {
+            config,
+            config_text: text,
+            paths,
+        }),
+    };
+    json!({
+        "mode": p.mode(),
+        "call_mode": p.call_mode(),
+        "capabilities": caps,
+        "state": p.state(s),
+    })
+}
+
+async fn list(AxState(state): AxState<Arc<State>>) -> Response {
+    let loaded = load(&state.paths);
+    let snapshot = state.feed.snapshot();
+    let providers: Vec<Value> = PROVIDERS
+        .iter()
+        .map(|p| entry(*p, loaded.as_ref(), &state.paths, &snapshot))
+        .collect();
+    Json(json!({ "providers": providers })).into_response()
+}
+
+async fn change(
+    AxState(state): AxState<Arc<State>>,
+    Path(mode): Path<String>,
+    body: Bytes,
+) -> Response {
+    let Some(provider) = PROVIDERS.iter().find(|p| p.mode() == mode) else {
+        return refuse(
+            StatusCode::NOT_FOUND,
+            "This hotspot can't change links for that mode. Choose YSF or DMR.",
+        );
+    };
+    let Ok(request) = serde_json::from_slice::<LinkRequest>(&body) else {
+        return refuse(
+            StatusCode::BAD_REQUEST,
+            "The request didn't say what to change. Reload the page and try again.",
+        );
+    };
+    run(&state, *provider, &request).await
+}
+
+/// Check, plan and carry out `request` on `provider`.
+pub(crate) async fn run(
+    state: &Arc<State>,
+    provider: &dyn Provider,
+    request: &LinkRequest,
+) -> Response {
+    let Some((config, text)) = load(&state.paths) else {
+        return refuse(StatusCode::CONFLICT, NO_CONFIG);
+    };
+    let ctx = Context {
+        config: &config,
+        config_text: &text,
+        paths: &state.paths,
+    };
+    if !provider.enabled(&config) {
+        return refuse(
+            StatusCode::CONFLICT,
+            &format!(
+                "{} is off on this hotspot. Turn it on in Settings → Modes first.",
+                provider.call_mode()
+            ),
+        );
+    }
+    let caps = provider.capabilities(&ctx);
+    if caps.how == How::Unavailable {
+        let reason = caps.reason.as_deref().unwrap_or(NO_CONFIG);
+        return refuse(StatusCode::CONFLICT, reason);
+    }
+    if caps.how == How::Live && !request.confirm {
+        let busy = state.feed.busy_modes(crate::apply::idle::HANG_TIME);
+        if busy.contains(provider.call_mode()) {
+            let answer = json!({
+                "error": format!(
+                    "A {} call is on air. Changing the link now cuts it off for everyone listening. Try again when it ends, or confirm to go ahead.",
+                    provider.call_mode()
+                ),
+                "busy": [provider.call_mode()],
+                "confirm_required": true,
+            });
+            return (StatusCode::CONFLICT, Json(answer)).into_response();
+        }
+    }
+    let plan = match provider.plan(&ctx, request) {
+        Ok(plan) => plan,
+        Err(r) => return refuse(r.status, &r.message),
+    };
+    match plan {
+        Plan::Command {
+            topic,
+            payloads,
+            then,
+        } => {
+            for payload in &payloads {
+                if let Err(e) = state.feed.command(topic, payload) {
+                    return refuse(StatusCode::SERVICE_UNAVAILABLE, not_sent(e));
+                }
+            }
+            if let Some(then) = then {
+                then(&state.feed);
+            }
+            let audit = format!(
+                "link control: {} {:?} target={:?} slot={:?} on {topic}: {}",
+                provider.mode(),
+                request.action,
+                request.target.as_deref().unwrap_or(""),
+                request.slot,
+                payloads.join(" | ")
+            );
+            tracing::info!(target: "ferrospot::audit", "{audit}");
+            (
+                StatusCode::ACCEPTED,
+                Json(json!({
+                    "mode": provider.mode(),
+                    "action": request.action,
+                    "how": How::Live,
+                    "sent": payloads,
+                })),
+            )
+                .into_response()
+        }
+        Plan::Config { toml } => {
+            let audit = format!(
+                "link control: {} {:?} target={:?}: config change when idle",
+                provider.mode(),
+                request.action,
+                request.target.as_deref().unwrap_or("")
+            );
+            tracing::info!(target: "ferrospot::audit", "{audit}");
+            crate::app::apply_body(state, Bytes::from(toml), true).await
+        }
+    }
+}
+
+fn not_sent(e: CommandError) -> &'static str {
+    match e {
+        CommandError::NotConnected => {
+            "The hotspot's services aren't connected right now, so nothing was changed. Wait a minute and try again."
+        }
+        CommandError::Failed => {
+            "The hotspot is too busy to take the change right now, so nothing was changed. Try again in a moment."
+        }
+    }
+}
