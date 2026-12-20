@@ -770,6 +770,14 @@ pub fn talkgroup_source(paths: &Paths) -> Option<crate::talkgroups::Source> {
     Some(crate::talkgroups::Source::from_config(&config))
 }
 
+/// `[gps]` and the station position, per the config on disk (#284); `None`
+/// without a valid config.
+pub fn gps_source(paths: &Paths) -> Option<crate::gps::Source> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    Some(crate::gps::Source::from_config(&config))
+}
+
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet.
 pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report>, ApplyError> {
