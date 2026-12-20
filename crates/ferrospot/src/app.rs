@@ -22,6 +22,7 @@ use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
 mod preview;
+mod reflectors;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -189,6 +190,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/status/stream", get(status_stream))
         .api_route(crate::stream::PATH, get(crate::stream::handler))
         .api_route("/api/v1/config/status", get(config_status))
+        .api_route(reflectors::PATH, get(reflectors::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
         .api_route(crate::metrics::PATH, get(crate::metrics::handler))
         .merge(crate::about::routes(Arc::clone(&state.about)))
@@ -208,6 +210,8 @@ pub fn router_with(state: State, extra: Router) -> Router {
 enum CachePolicy {
     Default,
     NoStore,
+    /// Kept by the browser but checked each time (`ETag`): the reflector list.
+    Revalidate,
     Stream,
 }
 
@@ -215,6 +219,8 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
+    } else if path == reflectors::PATH {
+        CachePolicy::Revalidate
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
     } else {
@@ -246,6 +252,12 @@ async fn security_headers(req: Request, next: Next) -> Response {
         CachePolicy::NoStore => {
             headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+        }
+        CachePolicy::Revalidate => {
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            );
         }
         CachePolicy::Default => {}
     }
