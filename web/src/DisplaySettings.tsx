@@ -13,6 +13,7 @@ import {
   KERCHUNKS,
   LOOKUPS,
   ROWS,
+  SATELLITES,
   UNITS,
   useDisplayPrefs,
   WINDOWS,
@@ -24,8 +25,12 @@ import { usePref } from './prefs/store.ts'
 import { PILL_IDS, PILL_NAMES, resetPills, setPillShown, useHiddenPills } from './statusBarPrefs.ts'
 import { useStore } from './store.ts'
 import { themeLabel, useThemePref, type ThemePref } from './theme.ts'
+import { t } from './i18n/index.ts'
 
 const whole = (v: boolean) => v
+
+const satellitesLabel = (v: DisplayPrefs['satellites']) =>
+  v === 'shown' ? t('gps.display.shown') : v === 'folded' ? t('gps.display.folded') : t('gps.display.hidden')
 
 /** The button beside the theme toggle. `before` runs first (the status
  * sheet closes itself, so the two sheets don't stack). */
@@ -254,6 +259,14 @@ export default function DisplaySettings() {
       />
       <StatusBarSettings />
       <CardSettings />
+      <Choice
+        legend={t('gps.display.legend')}
+        value={prefs.satellites}
+        options={SATELLITES.map((v) => [v, satellitesLabel(v)] as const)}
+        onChange={set('satellites')}
+        testId="set-satellites"
+        hint={t('gps.display.hint')}
+      />
       <p>
         <button
           type="button"

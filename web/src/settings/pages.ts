@@ -14,6 +14,7 @@ import type { MessageKey } from '../i18n/index.ts'
 import type { Messages } from '../i18n/keys.gen.ts'
 import type { Scale } from './model.ts'
 import { isTable, type Doc } from './toml.ts'
+import GpsTest from '../gps/GpsTest.tsx'
 
 /** A catalogue key without parameters. */
 export type Key = { [K in MessageKey]: keyof Messages[K] extends never ? K : never }[MessageKey]
@@ -241,6 +242,41 @@ export const PAGES: readonly PageSpec[] = [
       },
     ],
   },
+  {
+    // #284: the gpsd server, how the position is used and shown, the card.
+    page: 'gps',
+    sections: [
+      {
+        intro: 'gps.settings.intro',
+        fields: [
+          { path: 'gps.enabled', label: 'gps.settings.enabled' },
+          { path: 'gps.host', label: 'gps.settings.host', help: 'gps.settings.hostHint', mono: true, autoComplete: 'off', when: on('gps.enabled') },
+          { path: 'gps.port', label: 'gps.settings.port', when: on('gps.enabled') },
+          { path: 'gps.device', label: 'gps.settings.device', help: 'gps.settings.deviceHint', mono: true, autoComplete: 'off', when: on('gps.enabled') },
+        ],
+      },
+      { fields: [], render: GpsTest },
+      {
+        title: 'gps.settings.positionTitle',
+        fields: [
+          { path: 'gps.use_location', label: 'gps.settings.useLocation' },
+          { path: 'gps.min_fix', label: 'gps.settings.minFix', options: { '3d': 'gps.settings.minFix3d', '2d': 'gps.settings.minFix2d' } },
+          {
+            path: 'gps.location_precision',
+            label: 'gps.settings.precision',
+            help: 'gps.settings.precisionHint',
+            options: {
+              grid6: 'gps.settings.precision.grid6',
+              grid4: 'gps.settings.precision.grid4',
+              exact: 'gps.settings.precision.exact',
+              off: 'gps.settings.precision.off',
+            },
+          },
+          { path: 'gps.sky_card', label: 'gps.settings.skyCard', help: 'gps.settings.skyCardHelp' },
+        ],
+      },
+    ],
+  },
 ]
 
 /** Every settings page's name and one-line summary in the catalogue, in
@@ -257,6 +293,7 @@ export const PAGE_WORDS: Readonly<Record<string, { title: Key; summary: Key }>> 
   profiles: { title: 'settings.page.profiles', summary: 'settings.page.profilesSummary' },
   advanced: { title: 'settings.page.advanced', summary: 'settings.page.advancedSummary' },
   security: { title: 'settings.page.security', summary: 'settings.page.securitySummary' },
+  gps: { title: 'settings.page.gps', summary: 'settings.page.gpsSummary' },
 }
 
 /** Settings pages built on this engine (routes.ts). */
