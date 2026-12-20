@@ -136,13 +136,20 @@ export async function waitForLogs(page: Page, n = 1, timeout = 60_000) {
     .toBeGreaterThanOrEqual(n)
 }
 
+/** Wait until the About pages have loaded what they fetch (the version,
+ * the notice lists): until then they show a skeleton (`aria-busy`). */
+export async function waitForLoaded(page: Page, timeout = 60_000) {
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0, { timeout })
+}
+
 /** Wait for the live data a route shows (calls on the dashboard and the
- * Activity page, lines on the Logs page), so checks see the page as people
- * do, not its skeleton. */
+ * Activity page, lines on the Logs page, the About pages' lists), so checks
+ * see the page as people do, not its skeleton. */
 export async function waitForRouteData(page: Page, route: Route) {
   if (route.path === '/') await waitForCalls(page, 3)
   else if (route.path === '/activity') await waitForActivity(page, 3)
   else if (route.path === '/system/logs') await waitForLogs(page, 1)
+  else if (route.path.startsWith('/about')) await waitForLoaded(page)
 }
 
 /** Record a number on the test so it shows in the HTML and JSON reports. */
