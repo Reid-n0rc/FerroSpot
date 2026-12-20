@@ -243,6 +243,20 @@ fn is_secret_path(path: &[Step]) -> bool {
     secret_paths().iter().any(|p| p.as_slice() == path)
 }
 
+/// Whether the setting at `path`, in [`crate::Diagnostic::path`]'s form
+/// (`dmr.networks[1].password`), is a `writeOnly` setting: the same test as
+/// [`redact`], for the preview's diff.
+#[must_use]
+pub fn is_secret_setting(path: &str) -> bool {
+    let mut steps = Vec::new();
+    for part in path.split('.') {
+        let (key, indices) = part.split_once('[').unwrap_or((part, ""));
+        steps.push(Step::Key(key.to_owned()));
+        steps.extend(indices.matches(']').map(|_| Step::Each));
+    }
+    is_secret_path(&steps)
+}
+
 /// Whether `old` is the same destination as `new`: every [`IDENTITY`] field
 /// set in either is equal in both.
 fn same_identity(new: &Map<String, Value>, old: &Map<String, Value>) -> bool {
@@ -440,19 +454,27 @@ mod tests {
                     .join(".")
             })
             .collect();
-        assert_eq!(
-            shown,
-            [
-                "dmr.networks.[].password",
-                "mqtt.password",
-                "web.tls.key_file"
-            ]
-        );
+        assert_eq!(shown, ["dmr.networks.[].password", "mqtt.password"]);
     }
+
+    #[test]
+    fn is_secret_setting_reads_diagnostic_paths() {
+        assert!(is_secret_setting("mqtt.password"));
+        assert!(is_secret_setting("dmr.networks[1].password"));
+        assert!(!is_secret_setting("dmr.networks[1].address"));
+        assert!(!is_secret_setting("dmr.networks.password"));
+        assert!(!is_secret_setting("web.tls.key_file"));
+        assert!(!is_secret_setting("mqtt.username"));
+    }
+
+    /// Settings whose name looks secret but which hold a path: where a file
+    /// is, not what is in it (decision 80).
+    const PATHS: [&str; 1] = ["key_file"];
 
     /// Every setting whose name looks secret is `writeOnly`, so a new
     /// `token` or `api_key` without the marker fails here instead of being
-    /// returned by the API.
+    /// returned by the API. The paths in [`PATHS`] are the exceptions, and
+    /// they stay unmarked.
     #[test]
     fn every_secret_looking_setting_is_write_only() {
         /// Every property of every table anywhere in the schema.
@@ -475,9 +497,51 @@ mod tests {
         names(&schema, &mut out);
         assert!(out.len() > 40, "walked too little of the schema: {out:?}");
         for (name, write_only) in out {
-            if crate::diagnostic::is_secret_key(&name) && name != OPTIONS {
+            if PATHS.contains(&name.as_str()) {
+                assert!(!write_only, "`{name}` is a path, not a secret");
+            } else if crate::diagnostic::is_secret_key(&name) && name != OPTIONS {
                 assert!(write_only, "`{name}` looks secret but isn't writeOnly");
             }
+        }
+    }
+
+    /// A key file's path is shown and sent back as it is (decision 80); the
+    /// real secrets beside it stay hidden.
+    #[test]
+    fn key_file_round_trips_unmasked() {
+        let text = format!(
+            "{}\n[web.tls]\ncert_file = \"/data/tls-acme/fullchain.pem\"\n\
+             key_file = \"/data/tls-acme/privkey.pem\"\nport = 443\n",
+            with_all_secrets()
+        );
+        let shown = redacted_toml(&text).unwrap();
+        assert!(
+            shown.contains("key_file = \"/data/tls-acme/privkey.pem\""),
+            "{shown}"
+        );
+        for secret in SECRETS {
+            assert!(!shown.contains(secret), "{secret} in {shown}");
+        }
+        let back = parse(&shown);
+        assert_eq!(back.web.tls, parse(&text).web.tls);
+        // Sent back, it needs nothing from the stored file.
+        assert_eq!(
+            parse(&restore(&shown, Some(&text)).unwrap()).web.tls,
+            back.web.tls
+        );
+    }
+
+    /// Each real secret reads as the placeholder, not only "not the value".
+    #[test]
+    fn each_real_secret_reads_as_the_placeholder() {
+        let shown = parse(&redacted_toml(&with_all_secrets()).unwrap());
+        let crate::model::Mqtt::External { password, .. } = &shown.mqtt else {
+            panic!("the fixture has an external broker");
+        };
+        assert_eq!(password.as_deref(), Some(PLACEHOLDER));
+        assert_ne!(shown.dmr.networks.len(), 0);
+        for net in &shown.dmr.networks {
+            assert_eq!(net.password.as_deref(), Some(PLACEHOLDER), "{}", net.name);
         }
     }
 
