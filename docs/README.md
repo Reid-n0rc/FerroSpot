@@ -14,7 +14,7 @@
 | [Style guide](style-guide.md) | Coding, scripting, container, CI, commit, and documentation conventions |
 | [Host preparation](host-prep.md) | One-time host setup per hardware platform |
 | [Nextion displays](nextion.md) | Nextion wiring and settings, screen layouts, and which screen field shows what (decision 43) |
-| [D-Star](dstar.md) | D-Star settings, DStarGateway's host files, link control and which network logins need a registration (decision 77) |
+| [D-Star](dstar.md) | D-Star settings, DStarGateway's host files, link control and which network logins need a registration (decision 79) |
 | [Reverse proxies](reverse-proxy.md) | Running behind Caddy, nginx or Traefik: trusted proxies, forwarded headers, the public URL, stream timeouts and security notes (decision 68, #205) |
 | [Observability](observability.md) | Prometheus metrics at `/metrics`: turning it on, who may scrape, every metric, scrape configs and alert examples (decision 61, #299) |
 | [Host files](hostfiles.md) | The verified upstream source of each host file (DMR IDs, reflectors, talkgroups), its format, terms and checks (FR-10, #11) |

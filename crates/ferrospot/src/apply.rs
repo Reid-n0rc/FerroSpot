@@ -81,7 +81,7 @@ pub struct Paths {
 /// it beside the internal one).
 pub const MQTT_DISPLAY_PASS_FILE: &str = "mqtt-display.pass";
 
-/// File name of `DStarGateway`'s remote-control password (decision 77),
+/// File name of `DStarGateway`'s remote-control password (decision 79),
 /// which `init-mqtt-secret` writes beside the broker's.
 pub const DSTAR_REMOTE_PASS_FILE: &str = "dstar-remote.pass";
 

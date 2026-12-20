@@ -130,7 +130,7 @@ echo "ok: binaries present"
 	fail "missing FCS rooms file /usr/local/share/ysfgateway/FCSRooms.txt"
 echo "ok: FCS rooms file present"
 
-# DStarGateway's voice announcements (decision 77), and no libcurl: its
+# DStarGateway's voice announcements (decision 79), and no libcurl: its
 # host-file download is a stub, so the library must not be needed.
 "$engine" exec "$name" sh -c 'test -s /usr/local/share/dstargateway.d/en_GB.ambe && test -s /usr/local/share/dstargateway.d/en_GB.indx' ||
 	fail "missing DStarGateway voice files in /usr/local/share/dstargateway.d"

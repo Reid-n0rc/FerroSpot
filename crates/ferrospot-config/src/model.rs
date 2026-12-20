@@ -18,7 +18,7 @@ pub struct Config {
     pub dmr: Dmr,
     #[serde(default)]
     pub ysf: Ysf,
-    /// D-Star through `DStarGateway` (`[dstar]`, decision 77), off by default.
+    /// D-Star through `DStarGateway` (`[dstar]`, decision 79), off by default.
     #[serde(default)]
     pub dstar: Dstar,
     #[serde(default)]
@@ -935,7 +935,7 @@ const fn default_https_port() -> u16 {
     8443
 }
 
-/// D-Star mode settings, including `DStarGateway` (decision 77).
+/// D-Star mode settings, including `DStarGateway` (decision 79).
 ///
 /// The gateway's callsign is `station.callsign` (at most 7 characters for
 /// D-Star, which adds the module letter as the 8th). Reflectors are named as

@@ -164,7 +164,7 @@ pub(crate) mod tests {
             ("gps", format!("{FULL}\n[gps]\nsky_card = true\n")),
             // Read by `/metrics` alone (#299).
             ("metrics", format!("{FULL}\n[metrics]\nenabled = true\n")),
-            // MMDVM-Host's D-Star sections and DStarGateway (decision 77).
+            // MMDVM-Host's D-Star sections and DStarGateway (decision 79).
             ("dstar", format!("{FULL}\n[dstar]\nenabled = true\n")),
         ]
     }

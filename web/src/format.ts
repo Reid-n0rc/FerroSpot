@@ -165,10 +165,10 @@ export const SERVICES: [string, string][] = [
 export const OPTIONAL_SERVICES: ReadonlySet<string> = new Set(['mmdvm-display', 'dstar-gateway'])
 
 /** Optional services left out altogether while they are off: DStarGateway
- * (decision 77) is off on every hotspot without D-Star. */
+ * (decision 79) is off on every hotspot without D-Star. */
 export const HIDDEN_WHEN_OFF: ReadonlySet<string> = new Set(['dstar-gateway'])
 
-/** Services that publish nothing on MQTT (DStarGateway, decision 77), so
+/** Services that publish nothing on MQTT (DStarGateway, decision 79), so
  * their rows never say "No messages yet". */
 export const SILENT_SERVICES: ReadonlySet<string> = new Set(['dstar-gateway'])
 

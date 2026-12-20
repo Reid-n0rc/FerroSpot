@@ -1,4 +1,4 @@
-//! D-Star host files for `DStarGateway` (decision 77), written by FerroSpot
+//! D-Star host files for `DStarGateway` (decision 79), written by FerroSpot
 //! from the `DVRef` reflector snapshot (`reflectors.json`, decision 12), never
 //! by the gateway's own downloader.
 //!

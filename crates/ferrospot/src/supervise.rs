@@ -418,7 +418,7 @@ mod tests {
                 ("ysfgateway", RunState::Off, Some(8)),
                 // `[display] type = "none"`.
                 ("mmdvm-display", RunState::Off, Some(8)),
-                // D-Star off (decision 77).
+                // D-Star off (decision 79).
                 ("dstargateway", RunState::Off, Some(8)),
             ]
         );

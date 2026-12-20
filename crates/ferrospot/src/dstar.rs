@@ -1,4 +1,4 @@
-//! D-Star (decision 77): the host files `DStarGateway` reads, written from
+//! D-Star (decision 79): the host files `DStarGateway` reads, written from
 //! the `DVRef` snapshot by `ferrospot --dstar-hosts <dir>`, which the
 //! `dstargateway` service runs before it starts the gateway.
 

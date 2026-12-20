@@ -1,7 +1,7 @@
 # D-Star
 
 FerroSpot runs D-Star through MMDVM-Host's D-Star mode and F4FXL's
-**DStarGateway** (decision 77), which links the hotspot to a reflector
+**DStarGateway** (decision 79), which links the hotspot to a reflector
 module. D-Star is off by default.
 
 ## Config

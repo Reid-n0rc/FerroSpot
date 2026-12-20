@@ -467,7 +467,7 @@
     },
     "Dstar": {
       "additionalProperties": false,
-      "description": "D-Star mode settings, including `DStarGateway` (decision 77).\n\nThe gateway's callsign is `station.callsign` (at most 7 characters for\nD-Star, which adds the module letter as the 8th). Reflectors are named as\nD-Star radios name them: three letters for the protocol, three for the\nreflector, a space and the module, such as `XRF757 C` (`DExtra`),\n`DCS001 C` (DCS), `XLX020 A` (XLX, over DCS) or `REF001 C` (`DPlus`).",
+      "description": "D-Star mode settings, including `DStarGateway` (decision 79).\n\nThe gateway's callsign is `station.callsign` (at most 7 characters for\nD-Star, which adds the module letter as the 8th). Reflectors are named as\nD-Star radios name them: three letters for the protocol, three for the\nreflector, a space and the module, such as `XRF757 C` (`DExtra`),\n`DCS001 C` (DCS), `XLX020 A` (XLX, over DCS) or `REF001 C` (`DPlus`).",
       "properties": {
         "ack_reply": {
           "default": true,
@@ -1217,7 +1217,7 @@
         "reconnect": "never",
         "startup": null
       },
-      "description": "D-Star through `DStarGateway` (`[dstar]`, decision 77), off by default."
+      "description": "D-Star through `DStarGateway` (`[dstar]`, decision 79), off by default."
     },
     "gps": {
       "$ref": "#/$defs/Gps",

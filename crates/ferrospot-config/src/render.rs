@@ -20,7 +20,7 @@ pub const DEFAULT_DSTAR_STATE_DIR: &str = "/run/ferrospot/dstargateway";
 /// per line), read after FerroSpot's and winning over them.
 pub const DSTAR_CUSTOM_HOSTS_DIR: &str = "/config/dstar-hosts/";
 
-/// `DStarGateway`'s remote-control port, on loopback only (decision 77).
+/// `DStarGateway`'s remote-control port, on loopback only (decision 79).
 pub const DSTAR_REMOTE_PORT: u16 = 4242;
 
 /// Username of the internal service account on the embedded broker. The
@@ -58,7 +58,7 @@ pub struct Runtime {
     /// Password of [`DISPLAY_MQTT_USER`], generated on first start. Only
     /// read when a display is configured on the embedded broker.
     pub display_mqtt_password: String,
-    /// Password of `DStarGateway`'s remote control (decision 77), generated
+    /// Password of `DStarGateway`'s remote control (decision 79), generated
     /// on first start. Only read while D-Star is on.
     pub dstar_remote_password: String,
     /// [`DEFAULT_DSTAR_STATE_DIR`] unless a test moves it.
@@ -530,7 +530,7 @@ fn dstar_text(s: &str, max: usize) -> String {
     kept.trim().to_owned()
 }
 
-/// Render `DStarGateway.cfg` (decision 77). The config must already be
+/// Render `DStarGateway.cfg` (decision 79). The config must already be
 /// validated.
 ///
 /// The gateway talks to MMDVM-Host as one homebrew repeater on loopback.
@@ -675,7 +675,7 @@ fn dmr_beacons(ini: &mut Ini, config: &Config) {
     }
 }
 
-/// MMDVM-Host's `[D-Star]` section (decision 77), written with D-Star off too.
+/// MMDVM-Host's `[D-Star]` section (decision 79), written with D-Star off too.
 fn dstar_host_section(ini: &mut Ini, config: &Config) {
     let dstar = &config.dstar;
     ini.section("D-Star")

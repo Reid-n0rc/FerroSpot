@@ -125,7 +125,7 @@ describe('shownServices', () => {
     expect(shownServices(heard, none).map(([id]) => id)).toEqual(['mmdvm-host', 'mmdvm-display'])
   })
 
-  it('leaves DStarGateway out while D-Star is off, and shows it when it runs (decision 77)', () => {
+  it('leaves DStarGateway out while D-Star is off, and shows it when it runs (decision 79)', () => {
     const dstar = [rows[0], ['dstar-gateway', 'DStarGateway', undefined]] as const
     const state =
       (s: ServiceRun['state']) =>

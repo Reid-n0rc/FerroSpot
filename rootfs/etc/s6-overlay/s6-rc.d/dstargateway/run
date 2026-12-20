@@ -1,5 +1,5 @@
 #!/command/with-contenv sh
-# DStarGateway (decision 77): D-Star reflector linking. `[dstar] enabled =
+# DStarGateway (decision 79): D-Star reflector linking. `[dstar] enabled =
 # false` (the default) renders no DStarGateway.cfg, so this idles. The
 # gateway's state (Links.log) and the host files FerroSpot writes for it live
 # in memory; your own host files go in /config/dstar-hosts/ and win.
