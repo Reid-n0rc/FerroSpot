@@ -258,3 +258,22 @@ fn host_file_parses_as_m17_gateway_reads_it() {
     assert_eq!(hosts[0].address, "107.191.121.105");
     assert_eq!(hosts[1].port, 17000);
 }
+
+#[test]
+fn with_link_sets_or_clears_only_the_link() {
+    let linked = with_link(EXAMPLE, Some(("M17-XOR", "A"))).unwrap();
+    let config = crate::load_toml(&linked).unwrap();
+    assert_eq!(config.m17.reflector.as_deref(), Some("M17-XOR"));
+    assert_eq!(config.m17.module.as_deref(), Some("A"));
+    let mut expected = example();
+    expected.m17.reflector = Some("M17-XOR".into());
+    expected.m17.module = Some("A".into());
+    assert_eq!(config, expected);
+    let unlinked = crate::load_toml(&with_link(&linked, None).unwrap()).unwrap();
+    assert_eq!((unlinked.m17.reflector, unlinked.m17.module), (None, None));
+    // No [m17] table yet: one is made.
+    let made = with_link("[station]\ncallsign = \"N0CALL\"\n", Some(("M17-M17", "C"))).unwrap();
+    assert!(made.contains("[m17]"), "{made}");
+    assert_eq!(with_link("not = [toml", None), None);
+    assert_eq!(with_link("m17 = 1\n", None), None);
+}
