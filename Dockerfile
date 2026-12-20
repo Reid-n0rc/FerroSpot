@@ -115,8 +115,10 @@ RUN CARGO_ABOUT_VERSION="${CARGO_ABOUT_VERSION}" node /src/third-party-notices.m
 FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.26.12-trixie@sha256:b2c8c53becd3d01a624909c470eb30447fd04bbdd6785b24dfc6ec9842f73045 AS go
 # m17-gateway's Go modules, fetched here (this image has the CA roots; the
 # g4klx-source stage doesn't). go.sum pins every module's hash, and the build
-# below runs offline from this cache.
-COPY upstream/m17/go.mod upstream/m17/go.sum /m17/
+# below runs offline from this cache. The go.mod/go.sum are container/m17's:
+# upstream's with patched modules (container/m17/README.md), hashed into the
+# artifact's tag by g4klx-pin.sh.
+COPY container/m17/go.mod container/m17/go.sum /m17/
 RUN GOMODCACHE=/go-mod GOFLAGS=-mod=readonly GOTOOLCHAIN=local go -C /m17 mod download
 
 # --- G4KLX programs at the pinned submodule commits, cross-compiled ---------
@@ -129,6 +131,7 @@ RUN apt-get update \
 ARG TARGETPLATFORM
 RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev libgcc-14-dev libmosquitto-dev
 COPY upstream /src
+COPY container/m17/go.mod container/m17/go.sum /src/m17/
 COPY container/build-g4klx.sh /usr/local/lib/g4klx/build-g4klx.sh
 COPY container/oled /usr/local/lib/g4klx/oled
 # Submodule commits, passed in by CI (`git submodule status`).
