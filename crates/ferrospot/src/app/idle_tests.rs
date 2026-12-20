@@ -220,3 +220,115 @@ async fn an_invalid_config_does_not_wait_and_gets_the_usual_errors() {
     assert!(body["errors"].is_array(), "{body}");
     assert_eq!(rig.config(), FULL);
 }
+
+#[tokio::test]
+async fn a_waiting_apply_is_listed_in_the_services_answer() {
+    let rig = Rig::new("idle-listed", Duration::from_secs(30), |_| {});
+    rig.feed.apply("mmdvm-host", DMR_START, "t1");
+    let app = rig.app.clone();
+    let feed = Arc::clone(&rig.feed);
+    let lister = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        let res = app
+            .oneshot(
+                Request::get("/api/v1/services")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        feed.apply("mmdvm-host", DMR_END, "t2");
+        body["waiting"].clone()
+    });
+    let (status, _) = rig.put("?when=idle", dmr_change()).await;
+    assert_eq!(status, StatusCode::OK);
+    let waiting = lister.await.unwrap();
+    assert_eq!(waiting.as_array().map(Vec::len), Some(1), "{waiting}");
+    assert_eq!(waiting[0]["job"], "apply");
+    assert_eq!(
+        waiting[0]["services"],
+        serde_json::json!(["mmdvm-host", "dmrgateway"])
+    );
+    assert_eq!(waiting[0]["modes"], serde_json::json!(["DMR"]));
+    assert_eq!(rig.feed.waits().list(), Vec::new());
+}
+
+async fn health_from(rig: &Rig, peer: [u8; 4]) -> serde_json::Value {
+    let mut req = Request::get("/api/v1/health").body(Body::empty()).unwrap();
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+            peer, 4000,
+        ))));
+    let res = rig.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn health_reports_busy_modes_to_loopback_or_while_the_view_is_open() {
+    let rig = Rig::new("idle-health", Duration::from_secs(30), |s| {
+        s.auth.set_anonymous_view(false);
+    });
+    assert_eq!(
+        health_from(&rig, [127, 0, 0, 1]).await["busy"],
+        serde_json::json!([])
+    );
+    rig.feed.apply("mmdvm-host", DMR_START, "t1");
+    assert_eq!(
+        health_from(&rig, [127, 0, 0, 1]).await["busy"],
+        serde_json::json!(["DMR"])
+    );
+    // From the network, only while anonymous viewers see the calls anyway.
+    let remote = health_from(&rig, [192, 168, 1, 9]).await;
+    assert!(remote.get("busy").is_none(), "{remote}");
+    assert_eq!(remote["status"], "ok");
+}
+
+/// `ferrospot --wait-idle` against the real server over TCP.
+#[tokio::test]
+async fn wait_idle_follows_the_server_over_http() {
+    let rig = Rig::new("idle-cli", Duration::from_secs(30), |s| {
+        s.auth.set_anonymous_view(false);
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = rig.app.clone();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    let cli = |max: Duration| {
+        tokio::task::spawn_blocking(move || {
+            let mut out = Vec::new();
+            let rc = crate::waitidle::run(addr, max, &mut out);
+            (rc, String::from_utf8(out).unwrap())
+        })
+    };
+    // Idle: at once.
+    assert_eq!(
+        cli(Duration::from_secs(10)).await.unwrap(),
+        (0, String::new())
+    );
+    // A call that doesn't end in time.
+    rig.feed.apply("mmdvm-host", DMR_START, "t1");
+    let (rc, out) = cli(Duration::from_millis(600)).await.unwrap();
+    assert_eq!(rc, crate::waitidle::EX_TEMPFAIL, "{out}");
+    // A call that ends: the wait ends with it (and the 20 ms hang time).
+    let waiting = cli(Duration::from_secs(10));
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    rig.feed.apply("mmdvm-host", DMR_END, "t2");
+    let (rc, out) = waiting.await.unwrap();
+    assert_eq!(rc, 0, "{out}");
+    assert!(
+        out.starts_with("a call is in progress on DMR; waiting"),
+        "{out}"
+    );
+    assert!(out.ends_with("the call ended\n"), "{out}");
+}

@@ -9,7 +9,8 @@
 //! restarted) and no longer makes its mode busy, so a lost message can't
 //! hold back every restart forever.
 //!
-//! Time is passed in ([`Activity`]) or read from `tokio::time` ([`until_idle`]),
+//! Time is passed in ([`Activity`]) or read from `tokio::time`
+//! ([`restart_when_idle`]),
 //! so the tests run on a paused clock.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -126,33 +127,148 @@ pub enum Outcome {
     ShuttingDown,
 }
 
-/// Wait until no mode that restarting `services` would interrupt is busy,
-/// at most `policy.bound`. Returns at once when nothing is busy.
-pub async fn until_idle<S: AsRef<str>>(
+/// A restart waiting for a call to end, as `GET /api/v1/services` and the
+/// stream's `services` payload list it (`waiting`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Wait {
+    /// Who asks for the restart: `apply` (a config apply "when idle") or
+    /// `dmr_ids` (the DMR ID database, data flow 4).
+    pub job: &'static str,
+    /// The services it would restart.
+    pub services: Vec<String>,
+    /// The busy modes it waits for, as of the last look.
+    pub modes: Vec<String>,
+    /// Unix seconds: when the wait started, and when it gives up.
+    pub since: u64,
+    pub until: u64,
+}
+
+/// The restarts waiting for idle right now. One per [`Feed`], so every
+/// page that reads the feed can show them.
+#[derive(Debug, Default)]
+pub struct Waits {
+    list: std::sync::Mutex<Vec<(u64, Wait)>>,
+    next: std::sync::atomic::AtomicU64,
+}
+
+impl Waits {
+    /// The waits in progress, oldest first.
+    pub fn list(&self) -> Vec<Wait> {
+        self.locked().iter().map(|(_, w)| w.clone()).collect()
+    }
+
+    /// The list, also after a panic elsewhere held the lock: entries are
+    /// whole values, so none can be half written.
+    fn locked(&self) -> std::sync::MutexGuard<'_, Vec<(u64, Wait)>> {
+        self.list
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn add(&self, wait: Wait) -> WaitEntry<'_> {
+        let id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.locked().push((id, wait));
+        WaitEntry { waits: self, id }
+    }
+}
+
+/// Removes its wait from the list when dropped, also when the waiting
+/// future is (a client that gives up on an apply "when idle").
+struct WaitEntry<'a> {
+    waits: &'a Waits,
+    id: u64,
+}
+
+impl WaitEntry<'_> {
+    fn set_modes(&self, modes: &[String]) {
+        // One entry, there for as long as `self` lives.
+        for (_, w) in self
+            .waits
+            .locked()
+            .iter_mut()
+            .filter(|(id, _)| *id == self.id)
+        {
+            w.modes = modes.to_vec();
+        }
+    }
+}
+
+impl Drop for WaitEntry<'_> {
+    fn drop(&mut self) {
+        self.waits.locked().retain(|(id, _)| *id != self.id);
+    }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The one gate every restart FerroSpot starts by itself goes through
+/// (#179): wait until no mode that restarting `services` would interrupt is
+/// busy, at most `policy.bound`, looking every `policy.poll`. Returns at
+/// once, without a log line, when nothing is busy. Otherwise it logs when it
+/// starts waiting and how the wait ended, and lists itself in the feed's
+/// [`Waits`] meanwhile. `job` names the caller in both.
+pub async fn restart_when_idle<S: AsRef<str>>(
     feed: &Feed,
+    job: &'static str,
     services: &[S],
     policy: Policy,
     shutdown: &mut watch::Receiver<bool>,
 ) -> Outcome {
-    let deadline = Instant::now() + policy.bound;
-    let mut waited = false;
+    let mut busy = affected(feed.busy_modes(policy.hang), services);
+    if busy.is_empty() {
+        return Outcome::Idle { waited: false };
+    }
+    let start = Instant::now();
+    let deadline = start + policy.bound;
+    let names: Vec<String> = services.iter().map(|s| s.as_ref().to_owned()).collect();
+    let msg = format!(
+        "{job}: a call is in progress on {}; restarting {} when it ends (at most {} s)",
+        busy.join(" and "),
+        names.join(", "),
+        policy.bound.as_secs()
+    );
+    tracing::info!("{msg}");
+    let since = unix_now();
+    let entry = feed.waits().add(Wait {
+        job,
+        services: names,
+        modes: busy.clone(),
+        since,
+        until: since + policy.bound.as_secs(),
+    });
     loop {
-        let busy = affected(feed.busy_modes(policy.hang), services);
-        if busy.is_empty() {
-            return Outcome::Idle { waited };
-        }
         let now = Instant::now();
         if now >= deadline {
+            let msg = format!(
+                "{job}: still busy on {} after {} s; not restarting now",
+                busy.join(" and "),
+                policy.bound.as_secs()
+            );
+            tracing::info!("{msg}");
             return Outcome::Busy(busy);
-        }
-        if !waited {
-            tracing::info!(modes = ?busy, "a call is in progress; waiting for it to end before restarting");
-            waited = true;
         }
         tokio::select! {
             () = tokio::time::sleep(policy.poll.min(deadline - now)) => {}
             // A closed channel means the server is going away too.
             _ = shutdown.wait_for(|stop| *stop) => return Outcome::ShuttingDown,
+        }
+        let next = affected(feed.busy_modes(policy.hang), services);
+        if next.is_empty() {
+            let msg = format!(
+                "{job}: the call ended; restarting after {} s",
+                start.elapsed().as_secs()
+            );
+            tracing::info!("{msg}");
+            drop(entry);
+            return Outcome::Idle { waited: true };
+        }
+        if next != busy {
+            entry.set_modes(&next);
+            busy = next;
         }
     }
 }
@@ -258,12 +374,12 @@ mod tests {
         let feed = Feed::default();
         let (_tx, mut rx) = watch::channel(false);
         let start = Instant::now();
-        let out = until_idle(&feed, &["mmdvm-host"], policy(), &mut rx).await;
+        let out = restart_when_idle(&feed, "test", &["mmdvm-host"], policy(), &mut rx).await;
         assert_eq!(out, Outcome::Idle { waited: false });
         assert_eq!(Instant::now(), start);
         // A busy mode the restarts don't touch doesn't wait either.
         feed.apply("mmdvm-host", DMR_START, "t1");
-        let out = until_idle(&feed, &["ysfgateway"], policy(), &mut rx).await;
+        let out = restart_when_idle(&feed, "test", &["ysfgateway"], policy(), &mut rx).await;
         assert_eq!(out, Outcome::Idle { waited: false });
     }
 
@@ -280,7 +396,7 @@ mod tests {
                 feed.apply("mmdvm-host", DMR_END, "t2");
             })
         };
-        let out = until_idle(&feed, &["dmrgateway"], policy(), &mut rx).await;
+        let out = restart_when_idle(&feed, "test", &["dmrgateway"], policy(), &mut rx).await;
         assert_eq!(out, Outcome::Idle { waited: true });
         let took = Instant::now() - start;
         assert!(
@@ -296,7 +412,7 @@ mod tests {
         let (_tx, mut rx) = watch::channel(false);
         feed.apply("mmdvm-host", DMR_START, "t1");
         let start = Instant::now();
-        let out = until_idle(&feed, &["mosquitto"], policy(), &mut rx).await;
+        let out = restart_when_idle(&feed, "test", &["mosquitto"], policy(), &mut rx).await;
         assert_eq!(out, Outcome::Busy(vec!["DMR".to_owned()]));
         assert_eq!(Instant::now() - start, Duration::from_mins(10));
     }
@@ -310,13 +426,180 @@ mod tests {
             tokio::time::sleep(Duration::from_secs(3)).await;
             tx.send_replace(true);
         });
-        let out = until_idle(&feed, &["mmdvm-host"], policy(), &mut rx).await;
+        let out = restart_when_idle(&feed, "test", &["mmdvm-host"], policy(), &mut rx).await;
         assert_eq!(out, Outcome::ShuttingDown);
         stopper.await.unwrap();
         // A closed channel ends it too.
         let (tx, mut rx) = watch::channel(false);
         drop(tx);
-        let out = until_idle(&feed, &["mmdvm-host"], policy(), &mut rx).await;
+        let out = restart_when_idle(&feed, "test", &["mmdvm-host"], policy(), &mut rx).await;
         assert_eq!(out, Outcome::ShuttingDown);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wait_lists_itself_until_it_ends() {
+        let feed = std::sync::Arc::new(Feed::default());
+        let (_tx, mut rx) = watch::channel(false);
+        feed.apply("mmdvm-host", DMR_START, "t1");
+        let watcher = {
+            let feed = std::sync::Arc::clone(&feed);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let list = feed.waits().list();
+                assert_eq!(list.len(), 1, "{list:?}");
+                let w = &list[0];
+                assert_eq!(
+                    (w.job, w.services.as_slice(), w.modes.as_slice()),
+                    (
+                        "test",
+                        ["dmrgateway".to_owned()].as_slice(),
+                        ["DMR".to_owned()].as_slice()
+                    )
+                );
+                assert_eq!(w.until - w.since, 600);
+                assert_eq!(
+                    serde_json::to_value(w).unwrap()["job"],
+                    serde_json::json!("test")
+                );
+                feed.apply("mmdvm-host", DMR_END, "t2");
+            })
+        };
+        let out = restart_when_idle(&feed, "test", &["dmrgateway"], policy(), &mut rx).await;
+        assert_eq!(out, Outcome::Idle { waited: true });
+        watcher.await.unwrap();
+        assert_eq!(feed.waits().list(), Vec::new());
+        // Nothing to wait for: never listed.
+        let out = restart_when_idle(&feed, "test", &["ysfgateway"], policy(), &mut rx).await;
+        assert_eq!(out, Outcome::Idle { waited: false });
+        assert_eq!(feed.waits().list(), Vec::new());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_listed_modes_follow_the_feed_and_a_dropped_wait_leaves_the_list() {
+        const YSF_START: &[u8] = br#"{"YSF":{"timestamp":"t3","source":"rf","action":"start","src_callsign":"K1AB","dg-id":0}}"#;
+        let feed = std::sync::Arc::new(Feed::default());
+        let (_tx, mut rx) = watch::channel(false);
+        feed.apply("mmdvm-host", DMR_START, "t1");
+        let checker = {
+            let feed = std::sync::Arc::clone(&feed);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                feed.apply("mmdvm-host", YSF_START, "t3");
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                assert_eq!(feed.waits().list()[0].modes, ["DMR", "YSF"]);
+            })
+        };
+        // The client gives up after 3 s: the wait goes away with it.
+        let wait = restart_when_idle(&feed, "test", &["mmdvm-host"], policy(), &mut rx);
+        assert!(
+            tokio::time::timeout(Duration::from_secs(3), wait)
+                .await
+                .is_err()
+        );
+        checker.await.unwrap();
+        assert_eq!(feed.waits().list(), Vec::new());
+    }
+
+    /// The simulator's traffic (crate `ferrospot-sim`), played into a feed in
+    /// (paused) real time.
+    fn play(feed: &std::sync::Arc<Feed>, seconds: f64) -> (Vec<f64>, tokio::task::JoinHandle<()>) {
+        use ferrospot_sim::capture::Event;
+        let records = ferrospot_sim::scenario::generate(7, seconds);
+        let starts = records
+            .iter()
+            .filter(|r| {
+                let Event::Mqtt { topic, payload } = &r.event;
+                topic == "mmdvm-host/json"
+                    && ["DMR", "YSF"]
+                        .iter()
+                        .any(|m| payload[m]["action"] == "start")
+            })
+            .map(|r| r.t)
+            .collect();
+        let feed = std::sync::Arc::clone(feed);
+        let player = tokio::spawn(async move {
+            let t0 = Instant::now();
+            for rec in records {
+                tokio::time::sleep_until(t0 + Duration::from_secs_f64(rec.t)).await;
+                let Event::Mqtt { topic, payload } = rec.event;
+                let service = topic.strip_suffix("/json").unwrap_or(&topic).to_owned();
+                feed.apply(&service, &serde_json::to_vec(&payload).unwrap(), "now");
+            }
+        });
+        (starts, player)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn simulated_calls_hold_a_restart_until_the_feed_is_idle() {
+        let feed = std::sync::Arc::new(Feed::default());
+        let (_tx, mut rx) = watch::channel(false);
+        let (starts, player) = play(&feed, 300.0);
+        let first = *starts.first().expect("the simulator makes calls");
+        let t0 = Instant::now();
+        tokio::time::sleep_until(t0 + Duration::from_secs_f64(first + 0.01)).await;
+        assert!(!feed.busy_modes(HANG_TIME).is_empty(), "a call is on air");
+        // Sample the feed as the gate does, to know when it last saw a call.
+        let last_busy = std::sync::Arc::new(std::sync::Mutex::new(Instant::now()));
+        let sampler = {
+            let (feed, last_busy) = (
+                std::sync::Arc::clone(&feed),
+                std::sync::Arc::clone(&last_busy),
+            );
+            tokio::spawn(async move {
+                loop {
+                    if !feed.busy_modes(HANG_TIME).is_empty() {
+                        *last_busy.lock().unwrap() = Instant::now();
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            })
+        };
+        let start = Instant::now();
+        let out =
+            restart_when_idle(&feed, "test", &["mmdvm-host"], Policy::default(), &mut rx).await;
+        let done = Instant::now();
+        sampler.abort();
+        assert_eq!(out, Outcome::Idle { waited: true });
+        assert!(
+            feed.busy_modes(HANG_TIME).is_empty(),
+            "idle when it returns"
+        );
+        assert!(done - start >= HANG_TIME, "at least the hang time");
+        let since_busy = done - *last_busy.lock().unwrap();
+        assert!(
+            since_busy <= POLL + Duration::from_millis(100),
+            "within a poll of going idle: {since_busy:?}"
+        );
+        // Idle: a restart goes ahead at once, no wait.
+        let out =
+            restart_when_idle(&feed, "test", &["mmdvm-host"], Policy::default(), &mut rx).await;
+        assert_eq!(
+            (out, Instant::now()),
+            (Outcome::Idle { waited: false }, done)
+        );
+        player.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_maximum_wait_applies_to_simulated_calls() {
+        let feed = std::sync::Arc::new(Feed::default());
+        let (_tx, mut rx) = watch::channel(false);
+        let (starts, player) = play(&feed, 300.0);
+        let t0 = Instant::now();
+        tokio::time::sleep_until(t0 + Duration::from_secs_f64(starts[0] + 0.01)).await;
+        let bound = Duration::from_millis(1500);
+        let policy = Policy {
+            bound,
+            ..Policy::default()
+        };
+        let start = Instant::now();
+        let out = restart_when_idle(&feed, "test", &["mmdvm-host"], policy, &mut rx).await;
+        assert!(
+            matches!(&out, Outcome::Busy(modes) if !modes.is_empty()),
+            "{out:?}"
+        );
+        assert_eq!(Instant::now() - start, bound);
+        assert_eq!(feed.waits().list(), Vec::new());
+        player.await.unwrap();
     }
 }

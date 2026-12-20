@@ -9,7 +9,7 @@ import App from './App.tsx'
 import Link from './Link.tsx'
 import { navigate, replace, usePathname } from './location.ts'
 import { BUILT_SETTINGS, ROUTES, SECTIONS } from './routes.ts'
-import { setServiceActivity } from './serviceActivity.ts'
+import { setRestartWaits, setServiceActivity } from './serviceActivity.ts'
 import Sidebar, { ThemeToggle } from './Sidebar.tsx'
 import { loadCollapsed, saveCollapsed, SIDEBAR_KEY } from './sidebarPrefs.ts'
 import { THEME_KEY } from './theme.ts'
@@ -293,6 +293,36 @@ describe('service activity slot', () => {
     expect(slot).toHaveTextContent('mmdvm-host, ysf-gateway')
     act(() => setServiceActivity({ state: 'idle' }))
     expect(slot).toBeEmptyDOMElement()
+  })
+
+  it("doesn't take the server's restart held for a call into the slot (#179)", () => {
+    render(<App />)
+    act(() => setRestartWaits([{ job: 'dmr_ids', services: ['mmdvm-host'], modes: ['DMR'], since: 0, until: 600 }]))
+    expect(screen.getByTestId('service-activity')).toBeEmptyDOMElement()
+    act(() => setRestartWaits([]))
+  })
+})
+
+describe('restart notice (#179)', () => {
+  it('says on every page which call a restart waits for, in a polite live region', () => {
+    go('/activity')
+    render(<App />)
+    const notice = screen.getByTestId('restart-notice')
+    expect(notice).toHaveAttribute('aria-live', 'polite')
+    expect(notice).toBeEmptyDOMElement()
+    const until = Date.UTC(2026, 11, 19, 18, 30, 0) / 1000
+    act(() => setRestartWaits([{ job: 'dmr_ids', services: ['mmdvm-host'], modes: ['DMR'], since: until - 600, until }]))
+    expect(notice).toHaveTextContent(
+      /^Waiting for the call on DMR to end before restarting MMDVM-Host\. The hotspot waits until \d\d:\d\d:\d\d at most\.$/,
+    )
+    act(() => setRestartWaits([]))
+    expect(notice).toBeEmptyDOMElement()
+  })
+
+  it('is left out of the kiosk view', () => {
+    go('/simple')
+    render(<App />)
+    expect(screen.queryByTestId('restart-notice')).toBeNull()
   })
 })
 
