@@ -7,7 +7,7 @@ import { DisplaySettingsHost } from './DisplaySettings.tsx'
 import { displaySheet } from './displaySheet.ts'
 import StatusBar from './StatusBar.tsx'
 import { linkPills, modeKey, nowSlot, statusBarModel } from './statusBar.ts'
-import { barClass, resetPills, STATUS_BAR_KEY } from './statusBarPrefs.ts'
+import { barClass, foldOrder, resetPills, STATUS_BAR_KEY } from './statusBarPrefs.ts'
 
 // The shared connection (connection.ts) is replaced by a fixed feed.
 const conn = vi.hoisted(() => ({
@@ -512,5 +512,62 @@ describe('radio pills (#186)', () => {
     expect(screen.queryByTestId('sb-more')).toBeNull()
     unmount()
     expect(listeners.size).toBe(0)
+  })
+
+  it('folds the last pills into +N when they would push Search out of the full bar (#324)', () => {
+    setWidth(1440)
+    // jsdom has no layout: the bar is 40 px too narrow while DMR and YSF
+    // both show, and fits with one of them folded.
+    const shownPills = (bar: HTMLElement) =>
+      [...bar.querySelectorAll('[data-testid^="sb-link-"]')].filter((p) => !p.closest('[data-fold]')).length
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('status-bar') ? 960 + 20 * shownPills(this) : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('status-bar') ? 990 : 0
+    })
+    try {
+      show(full())
+      const bar = screen.getByRole('banner')
+      expect(bar).toHaveAttribute('data-folded')
+      // YSF, the last pill, folds first; DMR stays.
+      expect(screen.getByRole('button', { name: /^YSF/, hidden: true })).toHaveAttribute('data-fold')
+      expect(screen.getByRole('button', { name: /^DMR/ })).not.toHaveAttribute('data-fold')
+      expect(screen.getByTestId('health-pill')).toHaveAccessibleName('Status: Healthy, 1 more')
+      fireEvent.click(screen.getByTestId('health-pill'))
+      const sheet = screen.getByRole('dialog', { name: 'Hotspot status' })
+      expect(within(sheet).getByText('YSF').nextSibling).toHaveTextContent('DEMO-REFLECTOR')
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('folds the modem pill and the frequency too when the bar is narrower still (#324)', () => {
+    setWidth(1440)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('status-bar') ? 2000 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('status-bar') ? 990 : 0
+    })
+    try {
+      show(full())
+      expect(screen.queryByTestId('sb-modem')).toBeNull()
+      expect(screen.getByTestId('sb-freq')).toHaveAttribute('data-fold')
+      expect(screen.getByTestId('sb-host')).not.toHaveAttribute('data-fold')
+      // Frequency, modem, DMR and YSF.
+      expect(screen.getByTestId('sb-more')).toHaveTextContent('+4')
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+})
+
+describe('foldOrder (#324)', () => {
+  it('folds the bar\'s own pills, the last first, never Live or the host', () => {
+    const all = ['live', 'host', 'freq', 'modem', 'dmr', 'ysf'] as const
+    expect(foldOrder(all, 'desktop')).toEqual(['ysf', 'dmr', 'modem', 'freq'])
+    expect(foldOrder(all, 'tablet')).toEqual(['freq'])
+    expect(foldOrder(all, 'phone')).toEqual([])
   })
 })

@@ -804,6 +804,11 @@ main[data-kiosk] {
     display: none;
   }
 
+  /* Pills folded by measurement (#324) are counted on the health pill. */
+  .status-bar[data-folded] .sb-health {
+    display: inline-flex;
+  }
+
   .sb-now {
     min-width: 6rem;
   }
@@ -825,6 +830,13 @@ main[data-kiosk] {
 }
 
 .sb-freq-short {
+  display: none;
+}
+
+/* A pill folded because the bar is too narrow for it (#324, statusBarFold.ts):
+ * out of the bar and the accessibility tree, counted in +N, listed in the
+ * status sheet. */
+.status-bar [data-fold] {
   display: none;
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { loginUrl, useAuth } from './auth/session.ts'
 import { useConnectionLost, useStatusFeed } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
@@ -24,7 +24,8 @@ import { AboutLink, ThemeToggle } from './Sidebar.tsx'
 import { activityStatus, useServiceActivity } from './serviceActivity.ts'
 import type { Status } from './status.ts'
 import { statusBarModel, type NowSlot } from './statusBar.ts'
-import { barClass, foldedCount, useFullBar, useHiddenPills, type PillId } from './statusBarPrefs.ts'
+import { useOverflowFold } from './statusBarFold.ts'
+import { barClass, foldedCount, foldOrder, useFullBar, useHiddenPills, type PillId } from './statusBarPrefs.ts'
 import Pill from './tiles/Pill.tsx'
 import StatusChip from './tiles/StatusChip.tsx'
 import ToneIcon from './ToneIcon.tsx'
@@ -90,16 +91,19 @@ function StatusPill({ label, status, testId }: { label: string; status: Status; 
 function RadioPillButton({
   pill,
   short,
+  folded,
   onOpen,
 }: {
   pill: RadioPill
   short: boolean | 'on-air'
+  folded?: boolean
   onOpen: () => void
 }) {
   return (
     <button
       type="button"
       className={`sb-pill-button sb-${pill.id}`}
+      data-fold={folded || undefined}
       onClick={onOpen}
       aria-haspopup="dialog"
       translate="no"
@@ -124,9 +128,15 @@ function RadioPillButton({
 
 /** A mode pill (#186): the link state's tone and words, then its values,
  * all visible and read out as shown. */
-function ModePillButton({ pill, onOpen }: { pill: ModePill; onOpen: () => void }) {
+function ModePillButton({ pill, folded, onOpen }: { pill: ModePill; folded: boolean; onOpen: () => void }) {
   return (
-    <button type="button" className="sb-pill-button" onClick={onOpen} aria-haspopup="dialog">
+    <button
+      type="button"
+      className="sb-pill-button"
+      data-fold={folded || undefined}
+      onClick={onOpen}
+      aria-haspopup="dialog"
+    >
       <Pill
         size="md"
         tone={pill.status.tone}
@@ -209,7 +219,17 @@ export default function StatusBar({
   // sheet lists it), so the caller stays readable (#269).
   const onAir = model.now.active
   const hostInBar = !!host && !(device !== 'desktop' && onAir)
-  const folded = foldedCount(present, device) + (host && !hostInBar ? 1 : 0)
+  // Pills that would push Search or Sign in out of the bar fold too, the
+  // last first (#324): their widths come from live data.
+  const bar = useRef<HTMLElement>(null)
+  const foldable = foldOrder(present, device)
+  const fit = useOverflowFold(
+    bar,
+    foldable.length,
+    JSON.stringify([device, onAir, hostInBar && host?.text, freq?.text, modes.map((m) => [m.status.text, m.values])]),
+  )
+  const squeezed = new Set(foldable.slice(0, fit))
+  const folded = foldedCount(present, device) + (host && !hostInBar ? 1 : 0) + fit
   const customiseButton = (
     <button type="button" className="button" onClick={customise}>
       Customise status bar
@@ -273,7 +293,7 @@ export default function StatusBar({
   }
 
   return (
-    <header className="status-bar" data-on-air={onAir || undefined}>
+    <header ref={bar} className="status-bar" data-on-air={onAir || undefined} data-folded={fit > 0 || undefined}>
       {shown('live') && <LivePill />}
       {/* Station slot: shown once the callsign is known (the snapshot doesn't carry it yet). */}
       {callsign && (
@@ -288,14 +308,17 @@ export default function StatusBar({
         <RadioPillButton
           pill={freq}
           short={device !== 'desktop' || (onAir && 'on-air')}
+          folded={squeezed.has('freq')}
           onOpen={() => setOpen('freq')}
         />
       )}
       <Now now={model.now} />
       <div className="sb-slots">
-        {shown('modem') && <StatusPill label="Modem" status={model.modem} testId="sb-modem" />}
+        {shown('modem') && !squeezed.has('modem') && (
+          <StatusPill label="Modem" status={model.modem} testId="sb-modem" />
+        )}
         {modes.map((m) => (
-          <ModePillButton key={m.id} pill={m} onOpen={() => setOpen(m.id)} />
+          <ModePillButton key={m.id} pill={m} folded={squeezed.has(m.id)} onOpen={() => setOpen(m.id)} />
         ))}
         {model.feedProblem && <StatusPill label="Feed" status={model.feedProblem} testId="sb-feed" />}
         <button
