@@ -39,6 +39,18 @@ scheme, 2× pixels, clock pinned to 12:00:20Z: `display-settings-desktop`
 section. The announcement itself is spoken, not shown. The others are
 unchanged.
 
+Added for #284 (GPS from gpsd) on 2026-12-19 from `npm run build:demo`
+(simulated gpsd at a made-up point; no real station) with Playwright 1.66
+(Chromium, the pinned `mcr.microsoft.com/playwright` image,
+`--disable-dev-shm-usage`), 2× pixels, clock fixed at 2026-12-19 12:00:20Z:
+`dashboard-satellites-desktop` (dark) and `dashboard-satellites-desktop-light`
+(1280×800, scrolled to the card), `dashboard-health-gps-desktop` (System
+health opened, scrolled to the GPS rows), `settings-gps-desktop` (after
+*Test connection*) and `settings-gps-mobile` (390×844). The demo now offers
+the Satellites card, so it also sits last in the desktop grid below the fold
+of `dashboard-desktop`; that image is otherwise unchanged and was not
+re-taken.
+
 Refreshed for #312 (mode hues retuned for colour-blind operators; YSF, P25
 and M17 heartbeat slots and mode swatches striped; a key of the modes heard
 under the heartbeat bar) on 2026-12-19 from `npm run build:demo` (simulated,

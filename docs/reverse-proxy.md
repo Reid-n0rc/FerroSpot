@@ -89,6 +89,7 @@ These results are used for:
 | Sign-in limits | Counted per resolved client, not per proxy, so one guessing client doesn't lock everyone out. |
 | `[metrics] allow` | Checks the resolved client's address; an unknown client never passes. |
 | Log lines | `signed in` and `failed sign-in` show the resolved client, or `unknown`. |
+| HTTPS redirect (`[web.tls] redirect_http`) | Not applied when the proxy says the browser used HTTPS (`https` forwarded, or an https `public_url`): the browser is on HTTPS already. A request from the proxy that says `http`, or none, and every request from anyone else, is redirected as without a proxy. |
 
 The proxy's own `Host` is still checked so that a proxy which passes a
 client's `X-Forwarded-Host` through can't open the API to any name. Caddy,
@@ -99,6 +100,24 @@ add its name to `FSP_ALLOWED_HOSTS`.
 
 FerroSpot's own HTTPS marker (`ViaTls`, decision 24) is not changed by a
 proxy: it still means "came over FerroSpot's own TLS listener".
+
+## Checking it
+
+`GET /api/v1/https` (signed in only; viewers of the anonymous dashboard get
+`401` and see none of it) has a `proxy` object next to the HTTPS fields:
+
+```json
+"proxy": { "trusted": 2, "public_url": "https://hotspot.example.net", "via_https": true }
+```
+
+- `trusted`: how many addresses or ranges are trusted proxies in effect
+  (from `FSP_TRUSTED_PROXIES` or the config file). `0` means forwarded
+  headers are ignored.
+- `public_url`: the public URL in effect, or `null`.
+- `via_https`: this request came through a trusted proxy that said the
+  browser used HTTPS. Open the API through the proxy: `true` there and
+  `false` at the LAN address shows the proxy is trusted and passes the
+  scheme on.
 
 ## Streams and timeouts
 
@@ -220,5 +239,10 @@ services:
   the port talks to FerroSpot directly; their forwarded headers are ignored
   (they aren't a trusted proxy), and they still need to sign in.
 - **`redirect_http`** (`[web.tls]`) redirects plain HTTP to FerroSpot's own
-  HTTPS port. Leave it off when the proxy talks plain HTTP to FerroSpot, or
-  every request through the proxy is redirected.
+  HTTPS port. Requests from a trusted proxy that says the browser used
+  HTTPS are served, not redirected, so it can stay on behind a proxy that
+  terminates HTTPS. A proxy that isn't in `trusted_proxies`, or doesn't
+  send `X-Forwarded-Proto: https` (or `Forwarded: proto=https`, or set an
+  https `public_url`), still gets every request redirected to FerroSpot's
+  HTTPS port, which the browser usually can't reach through the proxy:
+  leave `redirect_http` off for such a setup.

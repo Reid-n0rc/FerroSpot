@@ -180,16 +180,40 @@ impl Https {
     }
 
     /// Start following `config` and serve `router` over HTTPS when it says
-    /// so. Returns the router for plain HTTP, with the optional redirect.
-    pub fn start(&self, config: watch::Receiver<Option<HttpsSettings>>, router: Router) -> Router {
-        let _ = self.inner.router.set(router.clone());
+    /// so.
+    pub fn start(&self, config: watch::Receiver<Option<HttpsSettings>>, router: Router) {
+        let _ = self.inner.router.set(router);
         let task = tokio::spawn(run(Arc::clone(&self.inner), config));
         *self
             .inner
             .task
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
+    }
+
+    /// `router` with the optional redirect to HTTPS, for plain HTTP. Put it
+    /// inside [`crate::proxy::layer`] ([`crate::proxy::edge_with`]): it
+    /// reads the [`crate::proxy::Resolved`].
+    pub fn redirect(&self, router: Router) -> Router {
         redirect::layer(router, self.clone())
+    }
+
+    /// As `main` serves `app`: over HTTPS behind [`crate::proxy::edge`]
+    /// when `config` says so ([`Https::start`]), and returned for plain
+    /// HTTP behind the same edge with the redirect between the proxy
+    /// resolution and the `Host` check, so a trusted proxy's HTTPS isn't
+    /// redirected (#205) and certificate names are still redirected before
+    /// the `Host` check would refuse them on plain HTTP.
+    pub fn serve(
+        &self,
+        config: watch::Receiver<Option<HttpsSettings>>,
+        app: Router,
+        proxy: Arc<crate::proxy::Settings>,
+    ) -> Router {
+        let allow = Arc::clone(&self.inner.allow);
+        let tls = crate::proxy::edge(app.clone(), Arc::clone(&allow), Arc::clone(&proxy));
+        self.start(config, tls);
+        crate::proxy::edge_with(app, allow, proxy, |r| self.redirect(r))
     }
 
     /// Stop HTTPS (at process shutdown).
