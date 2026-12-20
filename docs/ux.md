@@ -633,7 +633,7 @@ follows with #228.
 
 ## Easter eggs
 
-**The rusty duck** (#334, decision 64). Now and then a small rubber-duck
+**The rusty duck** (#334, decision 65). Now and then a small rubber-duck
 antenna, the stubby whip of a handheld without the radio, in rust tones (a
 Rust pun) with a tiny bill at its tip, turns up in an empty spot of the
 main area for 5 to 30 seconds (random). Clicking it plays a short quack
