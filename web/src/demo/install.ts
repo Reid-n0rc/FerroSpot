@@ -7,6 +7,7 @@ import { sameCall } from '../events.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
+import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoReflectors } from './reflectors.ts'
 import { snapshotAt } from './scenario.ts'
 
@@ -240,7 +241,7 @@ export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
 /** The stream's first event: the status, the history it has (the demo's
  * calls) and the REST status a page would otherwise fetch. A viewer's has
  * no `config`, as the server's (`auth/viewer.rs`, decision 53). */
-export function demoStreamSnapshot(status: Snapshot): unknown {
+export function demoStreamSnapshot(status: Snapshot, logsAt?: number): unknown {
   return {
     status,
     history: { calls: status.last_heard, minutes: [], samples: [] },
@@ -248,11 +249,20 @@ export function demoStreamSnapshot(status: Snapshot): unknown {
     ...(demoAuth === 'signed-in' && { config: configStatus }),
     services: null,
     gps: demoGps(Date.now(), demoAuth !== 'signed-in'),
+    // With `?topics=log` (#28): every line kept, as the server's `logs`.
+    ...(logsAt !== undefined && { logs: demoLogHistory(logsAt) }),
   }
 }
 
+/** Whether a stream URL asks for the `log` topic. */
+export const wantsLogs = (url: string): boolean =>
+  (new URL(url, 'http://demo').searchParams.get('topics') ?? '').split(',').some((t) => t.trim() === 'log')
+
 /** EventSource for the typed stream: a `snapshot`, then each second the
- * events for what changed, with ids, and a `heartbeat` every 5 s. */
+ * events for what changed, with ids, and a `heartbeat` every 5 s. With the
+ * `log` topic, the snapshot has the log and new lines come as `log` events
+ * without ids (#28). A viewer asking for it gets an error, as the server's
+ * 401 (decision 53). */
 export class DemoEventSource extends EventTarget {
   static readonly CONNECTING = 0
   static readonly OPEN = 1
@@ -271,13 +281,22 @@ export class DemoEventSource extends EventTarget {
   private gps: ReturnType<typeof setInterval> | undefined
   private last: Snapshot | undefined
   private seq = 0
+  /** With the `log` topic: the time up to which lines were sent. */
+  private logsSent: number | undefined
   lastEventId = ''
 
   constructor(url: string | URL) {
     super()
     this.url = String(url)
+    const logs = wantsLogs(this.url)
     setTimeout(() => {
       if (this.readyState === 2) return
+      if (logs && demoAuth !== 'signed-in') {
+        this.readyState = 2
+        this.dispatch(new Event('error'))
+        return
+      }
+      if (logs) this.logsSent = Date.now()
       this.readyState = 1
       this.dispatch(new Event('open'))
       this.tick()
@@ -319,11 +338,18 @@ export class DemoEventSource extends EventTarget {
     const prev = this.last
     this.last = next
     if (!prev) {
-      this.send('snapshot', demoStreamSnapshot(next))
+      this.send('snapshot', demoStreamSnapshot(next, this.logsSent))
       return
     }
     // The server only sends what changed; so does the demo.
     for (const ev of demoEvents(prev, next)) this.send(ev.name, ev.data)
+    if (this.logsSent !== undefined) {
+      const now = Date.now()
+      for (const line of demoLogsBetween(this.logsSent, now)) {
+        this.dispatch(new MessageEvent('log', { data: JSON.stringify(line) }))
+      }
+      this.logsSent = now
+    }
   }
 
   close() {

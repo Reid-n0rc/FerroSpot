@@ -52,6 +52,10 @@ export interface Messages {
   'display.announce.legend': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
+  'display.zone.hint': Record<never, never>
+  'display.zone.legend': Record<never, never>
+  'display.zone.local': Record<never, never>
+  'display.zone.utc': Record<never, never>
   'duck.button': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
@@ -168,6 +172,47 @@ export interface Messages {
   'live.skew': { dir: string | number; amount: string | number }
   'live.skewMinutes': { n: string | number }
   'live.staleDetail': { quiet: string | number; ago: string | number }
+  'logs.announce': Record<never, never>
+  'logs.announceText': { n: number; problems: number }
+  'logs.back': Record<never, never>
+  'logs.clearFilters': Record<never, never>
+  'logs.copied': { n: number }
+  'logs.copy': Record<never, never>
+  'logs.copyFailed': Record<never, never>
+  'logs.count': { filtered: string | number; shown: number; total: number; paused: string | number }
+  'logs.download': Record<never, never>
+  'logs.downloaded': { n: number }
+  'logs.empty': Record<never, never>
+  'logs.filter.allServices': Record<never, never>
+  'logs.filter.label': Record<never, never>
+  'logs.filter.level': Record<never, never>
+  'logs.filter.search': Record<never, never>
+  'logs.filter.searchPlaceholder': Record<never, never>
+  'logs.filter.service': Record<never, never>
+  'logs.footer': { n: number }
+  'logs.level.debug': Record<never, never>
+  'logs.level.error': Record<never, never>
+  'logs.level.info': Record<never, never>
+  'logs.level.warning': Record<never, never>
+  'logs.levelOption.debug': Record<never, never>
+  'logs.levelOption.error': Record<never, never>
+  'logs.levelOption.info': Record<never, never>
+  'logs.levelOption.warning': Record<never, never>
+  'logs.list.hint': Record<never, never>
+  'logs.list.label': Record<never, never>
+  'logs.loading': Record<never, never>
+  'logs.noMatch': Record<never, never>
+  'logs.open': Record<never, never>
+  'logs.pause': Record<never, never>
+  'logs.resume': { n: number }
+  'logs.state.connecting': Record<never, never>
+  'logs.state.live': Record<never, never>
+  'logs.state.paused': Record<never, never>
+  'logs.state.reconnecting': Record<never, never>
+  'logs.summaryText': Record<never, never>
+  'logs.unreachable': Record<never, never>
+  'logs.zone': { zone: string | number }
+  'logs.zoneChange': Record<never, never>
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }

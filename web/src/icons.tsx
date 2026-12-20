@@ -120,6 +120,11 @@ const ICONS = {
   external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
   // log-out (sign out)
   logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
+  // The Logs page (#28): pause and resume following, copy, download.
+  pause: [rr(6, 4, 4, 16, 1), rr(14, 4, 4, 16, 1)],
+  play: ['M6 4l14 8-14 8Z'],
+  copy: [rr(8, 8, 14, 14, 2), 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'],
+  download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
 } satisfies Record<string, string[]>
 
 export type IconName = keyof typeof ICONS
