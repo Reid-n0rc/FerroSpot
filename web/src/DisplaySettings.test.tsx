@@ -45,6 +45,8 @@ describe('display settings', () => {
 
     fireEvent.click(within(sheet()).getByRole('radio', { name: '12-hour' }))
     expect(document.documentElement.dataset.clock).toBe('12h')
+    fireEvent.click(within(sheet()).getByRole('radio', { name: 'UTC' }))
+    expect(within(sheet()).getByRole('radio', { name: "This device's" })).not.toBeChecked()
     fireEvent.click(within(sheet()).getByRole('radio', { name: 'Both' }))
     fireEvent.change(within(sheet()).getByLabelText('Short key-ups (kerchunks)'), { target: { value: '3' } })
     fireEvent.change(within(sheet()).getByLabelText('Calls on the Activity card'), { target: { value: '12' } })
@@ -55,6 +57,7 @@ describe('display settings', () => {
     expect(within(sheet()).getByLabelText('Callsign lookup links')).toHaveAccessibleDescription(/Nothing is sent/)
     expect(JSON.parse(window.localStorage.getItem(DISPLAY_KEY)!)).toEqual({
       clock: '12h',
+      zone: 'utc',
       units: 'both',
       window: '7d',
       rows: 12,
