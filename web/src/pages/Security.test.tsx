@@ -76,7 +76,7 @@ describe('Security settings', () => {
   it('shows a load error', async () => {
     fetchMock.mockImplementationOnce(async () => reply({}, 500))
     render(<Security />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 500')
+    expect(await screen.findByRole('alert')).toHaveTextContent('ran into a problem')
   })
 
   it('is a page of its own under Settings', async () => {

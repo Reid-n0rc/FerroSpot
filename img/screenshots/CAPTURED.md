@@ -50,6 +50,14 @@ dark), the new `activity-filters-mobile` (390×844, light, *Filters*
 opened), `activity-desktop` and `activity-stations-desktop` (1280×800,
 dark). The others are unchanged.
 
+Refreshed for the UI polish pass (#339: disclosure summaries 44 px tall on
+touch screens) on 2026-12-19 from `npm run build:demo` (simulated, made-up
+data) with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`, touch emulated), clock pinned to 12:00:20Z,
+reduced motion, 360×640 at 2× pixels: `login-mobile` (`/login?demo-login`),
+`setup-mobile` (`/?demo-setup`), `about-mobile` (light) and
+`about-dark-mobile`. The others are unchanged.
+
 Refreshed for the UI polish pass (#339: a caller name that fits fewer
 than about three letters is left out instead of showing `A…`) on
 2026-12-19 from `npm run build:demo` (simulated, made-up data) with
