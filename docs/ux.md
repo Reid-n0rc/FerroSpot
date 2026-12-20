@@ -269,7 +269,21 @@ Always at the top of every page except the kiosk view, 48 px:
 | Modem | Open / closed / problem pill. |
 | Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: the logged-in network's name (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: the linked room or *Unlinked*, the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
 | Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Broker unreachable* or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
-| Applying | The service-activity slot that already exists (#33). |
+| Applying | The service-activity slot that already exists (#33), around the editor's own apply. |
+
+**Restart notice** (#179, `RestartNotice.tsx`). While the hotspot holds a
+service restart back so it doesn't cut off a call (an apply *when idle*, a
+DMR ID update), a one-line strip under the status bar (and under the lost-contact
+banner when that shows, on every page but the kiosk view) says *Waiting for the call
+on DMR to end before restarting MMDVM-Host. The hotspot waits until
+14:32:05 at most.* (the display settings' clock). It comes from the server's `waiting`
+list, so every page shows it, also for automatic jobs no page asked for. A
+strip and not a status-bar pill: at 1280 px the full bar is already full,
+and on a phone a pill would squeeze Now while the very call it waits for is
+on air. Pending tone (`--pending-fg` on `--pending-bg`, checked in
+`contrast.ts`), icon plus words, wraps on narrow screens; a polite live
+region (not a second `role="status"`) announces it once when it appears.
+The demo shows it from 82 to 114 s of each 3-minute loop.
 
 Below 1280 px (phones, tablets, and desktop windows where the sidebar
 leaves too little room for every pill) the bar shows the Live pill, the host

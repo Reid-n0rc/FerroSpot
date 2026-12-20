@@ -48,18 +48,16 @@ describe('service activity', () => {
   it('names the modes, the services and the latest give-up time (#179)', () => {
     expect(waitStatus([wait()], iso)).toEqual({
       tone: 'pending',
-      text: 'Waiting for the call on DMR to end',
-      detail: 'then restarts MMDVM-Host, DMRGateway; waits until at 1970-01-01T00:26:40.000Z at most',
+      text: 'Waiting for the call on DMR to end before restarting MMDVM-Host, DMRGateway.',
+      detail: 'The hotspot waits until at 1970-01-01T00:26:40.000Z at most.',
     })
     const two = waitStatus(
       [wait(), wait({ job: 'dmr_ids', services: ['mmdvm-host', 'something-new'], modes: ['YSF', 'DMR'], until: 2_000 })],
       iso,
     )
-    expect(two?.text).toBe('Waiting for the call on DMR, YSF to end')
-    expect(two?.detail).toBe(
-      'then restarts MMDVM-Host, DMRGateway, something-new; waits until at 1970-01-01T00:33:20.000Z at most',
-    )
-    expect(waitStatus([wait({ modes: [] })], iso)?.text).toBe('Waiting for calls to end')
+    expect(two?.text).toBe('Waiting for the call on DMR, YSF to end before restarting MMDVM-Host, DMRGateway, something-new.')
+    expect(two?.detail).toBe('The hotspot waits until at 1970-01-01T00:33:20.000Z at most.')
+    expect(waitStatus([wait({ modes: [] })], iso)?.text).toBe('Waiting for calls to end before restarting MMDVM-Host, DMRGateway.')
   })
 
   it('keeps the waits in a store that components follow', () => {

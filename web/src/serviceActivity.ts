@@ -2,7 +2,8 @@
 // every page. The config editor (#40) sets it around an apply; anything can
 // read it. A tiny external store, so setting it doesn't re-render the tree.
 // Beside it, the restarts the server holds back until a call ends (#179),
-// from the live stream: an apply "when idle" or an automatic job.
+// from the live stream (an apply "when idle" or an automatic job), which
+// the notice under the status bar shows.
 import { useSyncExternalStore } from 'react'
 import type { RestartWait } from './decode.ts'
 import { list } from './format.ts'
@@ -68,8 +69,8 @@ const SERVICE_NAMES: Record<string, string> = {
 
 const unique = (items: string[]) => [...new Set(items)]
 
-/** Header status for the restarts waiting for a call to end, or `undefined`
- * when there are none. `clock` formats the give-up time (the display
+/** What the restart notice says about the restarts waiting for a call to
+ * end (`RestartNotice.tsx`), or `undefined` when there are none. `clock` formats the give-up time (the display
  * settings' clock). */
 export function waitStatus(
   waits: readonly RestartWait[],
@@ -81,8 +82,11 @@ export function waitStatus(
   const until = new Date(Math.max(...waits.map((w) => w.until)) * 1000).toISOString()
   return {
     tone: 'pending',
-    text: modes.length > 0 ? t('services.waitingForCall', { modes: list(modes) }) : t('services.waitingForCalls'),
-    detail: t('services.waitingDetail', { services: list(services), time: clock(until) }),
+    text:
+      modes.length > 0
+        ? t('services.waitingForCall', { modes: list(modes), services: list(services) })
+        : t('services.waitingForCalls', { services: list(services) }),
+    detail: t('services.waitingDetail', { time: clock(until) }),
   }
 }
 
