@@ -15,7 +15,7 @@ size_max_growth_percent = 10
 # image_gzip_bytes_arm64 = 47647715 (0.3% less) and web_gzip_bytes = 73908.
 image_gzip_bytes_amd64 = 46929003
 image_gzip_bytes_arm64 = 47814394
-# Raised by DStarGateway (#13, decision 77): the binary (about 1.0 MB on
+# Raised by DStarGateway (#13, decision 79): the binary (about 1.0 MB on
 # armv7) and its AMBE voice files (511 KB) in the G4KLX layer, with no new
 # runtime package (libcurl is stubbed out). Main had grown to about 9 % over
 # the old value without a raise; this PR took armv7 to 10.2 %. Measured by

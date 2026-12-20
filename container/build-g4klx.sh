@@ -140,7 +140,7 @@ fi
 install -D -m 0644 "$rooms" "$out/usr/local/share/ysfgateway/FCSRooms.txt"
 echo "build-g4klx.sh: FCSRooms.txt with $count FCS rooms"
 
-# DStarGateway (F4FXL, GPL-2.0-or-later, decision 77): the headless D-Star
+# DStarGateway (F4FXL, GPL-2.0-or-later, decision 79): the headless D-Star
 # gateway for reflector linking. Its only optional library is libcurl, for
 # its built-in host-file download. FerroSpot writes the D-Star host files
 # itself (decision 12, AGENTS.md "no vendor proxy") and renders every
@@ -173,7 +173,7 @@ grep -q 'tm->tm_sec, type,$' "$hl" || {
 	exit 1
 }
 sed -i 's/tm->tm_sec, type,$/tm->tm_sec, type.c_str(),/' "$hl"
-# The remote-control port (link/unlink, decision 77) binds the gateway's
+# The remote-control port (link/unlink, decision 79) binds the gateway's
 # outgoing address, which must stay "any" for the reflectors; with host
 # networking that would open it to the LAN. Bind it to loopback, where
 # FerroSpot's link provider is the only client.
