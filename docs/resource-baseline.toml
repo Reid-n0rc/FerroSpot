@@ -54,4 +54,12 @@ image_gzip_bytes_armv7 = 41882710
 # load grows by that 1.9 KB only. Measured locally with
 # `scripts/size-check.sh web web/dist`: 117345 on main at 7cdd092 (with #260),
 # 147422 here.
-web_gzip_bytes = 147422
+# Raised by the settings editor (#40, decision 62): the Settings chunk
+# (about 11.2 KB gzipped JS and 1.5 KB CSS, loaded only when Settings is
+# opened: schema-driven fields, the in-house TOML reader and writer, the
+# draft store, the review sheet) and about 4 KB in the main bundle, the
+# English `settings.*` messages of the catalogue (decision 60 bundles English
+# whole). No dependency added. Main had grown to 157837 (7.1 % over 147422)
+# without a raise. Measured locally with `scripts/size-check.sh web web/dist`
+# after merging main at baf3894: 174749 here.
+web_gzip_bytes = 174749

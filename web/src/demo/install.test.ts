@@ -244,10 +244,11 @@ describe('installDemo', () => {
     const res = await window.fetch('/api/v1/health')
     expect(await res.json()).toEqual({ status: 'ok', version: 'demo' })
     const url = new URL('/api/v1/config', location.href)
+    // The settings pages' config API (demo/config.ts): an empty config is refused.
     const put = await window.fetch(new Request(url, { method: 'PUT' }))
-    expect(put.status).toBe(403)
+    expect(put.status).toBe(422)
     const post = await window.fetch('/api/v1/config/validate', { method: 'POST' })
-    expect(await post.json()).toEqual({ valid: true, errors: [] })
+    expect((await post.json()).valid).toBe(false)
     expect(realFetch).not.toHaveBeenCalled()
   })
 

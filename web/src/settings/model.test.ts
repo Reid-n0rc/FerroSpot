@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import { plainLanguageProblems } from '../plain-language.ts'
+import { byPath, checkText, deepEqual, diagnosticText, errorsAt, getIn, readNumber, setIn, shownNumber, shownOn } from './model.ts'
+import type { Setting } from './schema.ts'
+
+const int = (over: Partial<Setting> = {}): Setting => ({ kind: 'integer', optional: false, secret: false, ...over })
+
+describe('the draft', () => {
+  it('reads and writes settings by path, sharing what did not change', () => {
+    const doc = { a: { b: 1 }, list: [{ n: 'x' }], keep: { k: true } }
+    expect(getIn(doc, ['a', 'b'])).toBe(1)
+    expect(getIn(doc, ['list', 0, 'n'])).toBe('x')
+    expect(getIn(doc, ['list', 'n'])).toBeUndefined()
+    expect(getIn(doc, ['a', 0])).toBeUndefined()
+    const next = setIn(doc, ['list', 0, 'n'], 'y')
+    expect(getIn(next, ['list', 0, 'n'])).toBe('y')
+    expect(next.keep).toBe(doc.keep)
+    expect(doc.list[0]!.n).toBe('x')
+    expect(setIn(doc, ['a', 'b'], undefined)).toEqual({ a: {}, list: [{ n: 'x' }], keep: { k: true } })
+    expect(setIn({}, ['new', 'deep'], 2)).toEqual({ new: { deep: 2 } })
+    expect(setIn({}, ['l', 1, 'v'], 3)).toEqual({ l: [undefined, { v: 3 }] })
+  })
+
+  it('compares documents by value, ignoring unset settings', () => {
+    expect(deepEqual({ a: [1, { b: 2 }], c: undefined }, { a: [1, { b: 2 }] })).toBe(true)
+    expect(deepEqual({ a: [1] }, { a: [2] })).toBe(false)
+    expect(deepEqual({ a: [1] }, { a: [1, 2] })).toBe(false)
+    expect(deepEqual({ a: 1 }, { b: 1 })).toBe(false)
+    expect(deepEqual([1], { 0: 1 })).toBe(false)
+    expect(deepEqual('a', 'a')).toBe(true)
+  })
+})
+
+describe('numbers', () => {
+  it('shows hertz as megahertz and reads them back', () => {
+    expect(shownNumber(438_800_000, 'MHz')).toBe('438.8')
+    expect(shownNumber(438_812_500, 'MHz')).toBe('438.8125')
+    expect(shownNumber(undefined)).toBe('')
+    expect(shownNumber(12)).toBe('12')
+    expect(readNumber('438,8', int({ min: 1, max: 2e9 }), 'MHz')).toEqual({ value: 438_800_000 })
+    expect(readNumber(' 7 ', int())).toEqual({ value: 7 })
+  })
+
+  it('says what is wrong with a typed number', () => {
+    expect(readNumber('', int())).toEqual({ error: 'Enter a value: this setting is needed.' })
+    expect(readNumber('', int({ optional: true }))).toEqual({})
+    expect(readNumber('12a', int())).toEqual({ error: 'Enter a whole number, without a decimal point.' })
+    expect(readNumber('x', int(), 'MHz')).toEqual({ error: 'Enter a number, e.g. 438.8.' })
+    expect(readNumber('x', int({ kind: 'number' }))).toEqual({ error: 'Enter a number, e.g. 438.8.' })
+    expect(readNumber('1.5', int())).toEqual({ error: 'Enter a whole number, without a decimal point.' })
+    expect(readNumber('1.5', int({ kind: 'number' }))).toEqual({ value: 1.5 })
+    expect(readNumber('16', int({ min: 0, max: 15 }))).toEqual({ error: 'Enter a number from 0 to 15.' })
+    expect(readNumber('-1', int({ min: 0 }))).toEqual({ error: 'Enter 0 or more.' })
+    expect(readNumber('300', int({ max: 255 }))).toEqual({ error: 'Enter 255 or less.' })
+    expect(readNumber('3000', int({ min: 1, max: 2e9 }), 'MHz').error).toBe('Enter a number from 0.000001 to 2000.')
+  })
+
+  it('needs text where a setting is required', () => {
+    expect(checkText(' ', { kind: 'string', optional: false, secret: false })).toBe('Enter a value: this setting is needed.')
+    expect(checkText('', { kind: 'string', optional: true, secret: false })).toBeUndefined()
+  })
+
+  it('words every check plainly, with what to do', () => {
+    for (const text of [
+      readNumber('', int()).error!,
+      readNumber('x', int()).error!,
+      readNumber('9', int({ min: 0, max: 5 })).error!,
+    ]) {
+      expect(plainLanguageProblems({ text: 'Mistake', detail: text }, { problem: true }), text).toEqual([])
+    }
+  })
+})
+
+describe("the hotspot's diagnostics", () => {
+  const d = { path: 'dmr.networks[0].name', message: 'must not be `empty`', kind: 'invalid_value', hint: 'Give it a name.' }
+
+  it('read as one sentence with the hint', () => {
+    expect(diagnosticText(d)).toBe('must not be “empty”. Give it a name.')
+    expect(diagnosticText({ ...d, hint: undefined, message: 'Done.' })).toBe('Done.')
+  })
+
+  it('are found by the field they are about, and the page that shows it', () => {
+    const map = byPath([d, { ...d, message: 'second' }, { ...d, path: 'station.callsign' }])
+    expect(errorsAt(map, ['dmr', 'networks', 0, 'name'])).toHaveLength(2)
+    expect(errorsAt(map, ['station', 'callsign'])).toHaveLength(1)
+    expect(errorsAt(map, ['ysf'])).toEqual([])
+    expect(shownOn('dmr.networks[0].name', [], ['dmr.networks'])).toBe(true)
+    expect(shownOn('dmr.networks', [], ['dmr.networks'])).toBe(true)
+    expect(shownOn('dmr.networks.x', [], ['dmr.networks'])).toBe(true)
+    expect(shownOn('station.callsign', ['station.callsign'], [])).toBe(true)
+    expect(shownOn('rf.region', ['station.callsign'], ['dmr.networks'])).toBe(false)
+  })
+})
