@@ -70,6 +70,8 @@ pub const ROUTES: &[Rule] = &[
     rule("PUT", "/api/v1/config", Access::SignedIn),
     rule("GET", "/api/v1/config/status", Access::SignedIn),
     rule("GET", "/api/v1/config/schema", Access::SignedIn),
+    // The band plan the Radio page pairs frequencies from (#172).
+    rule("GET", "/api/v1/config/band-plan", Access::SignedIn),
     rule("POST", "/api/v1/config/validate", Access::SignedIn),
     rule("POST", "/api/v1/config/preview", Access::SignedIn),
     // Settings → Security: the anonymous view on or off.

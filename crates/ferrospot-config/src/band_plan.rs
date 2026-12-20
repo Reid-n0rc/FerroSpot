@@ -39,13 +39,16 @@
 //! frequency in the wrong band; whether a licence allows a frequency is a
 //! national matter that only the licensee can answer (decision 40).
 
+use serde::Serialize;
+
 use crate::model::Region;
 
 const KHZ: u64 = 1_000;
 const MHZ: u64 = 1_000_000;
 
 /// Which side of the transmit frequency the paired receive frequency lies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Direction {
     /// Receive above transmit (`+`).
     Up,
@@ -83,7 +86,7 @@ impl Direction {
 }
 
 /// Output frequencies the band plan pairs with inputs at one offset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Segment {
     /// Lowest output (transmit) frequency of the segment, in hertz.
     pub tx_low_hz: u64,
@@ -103,7 +106,7 @@ impl Segment {
 }
 
 /// The offset for an output frequency outside every listed segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct DefaultOffset {
     pub offset_hz: u64,
     /// `None` when the plan leaves the direction to local option: then the
@@ -114,7 +117,7 @@ pub struct DefaultOffset {
 }
 
 /// One amateur band in one region.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Band {
     /// Common name, e.g. `70 cm`.
     pub name: &'static str,
@@ -458,6 +461,36 @@ pub fn standard_rx(region: Region, tx_hz: u64) -> Result<StandardPair, NoStandar
         .ok_or(NoStandard::NoFit(band, offset_hz))
 }
 
+/// Every region's bands, as `GET /api/v1/config/band-plan` serves them to
+/// the Radio page (#172), which pairs the frequencies from them as
+/// [`standard_rx`] does: `{"itu1": {"name": "ITU Region 1", "bands": [...]},
+/// ...}`, frequencies in hertz, directions `up`/`down` (`null`: local
+/// option). The web's copy of [`standard_rx`] is checked against this one
+/// through the fixtures in `web/src/fixtures/` (see the tests).
+#[must_use]
+pub fn plan_json() -> serde_json::Value {
+    let mut out = serde_json::Map::new();
+    for region in [Region::Itu1, Region::Itu2, Region::Itu3] {
+        out.insert(
+            region.key().to_owned(),
+            serde_json::json!({ "name": region.name(), "bands": region.bands() }),
+        );
+    }
+    serde_json::Value::Object(out)
+}
+
+impl Region {
+    /// The region as the config writes it: `itu1`, `itu2` or `itu3`.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Itu1 => "itu1",
+            Self::Itu2 => "itu2",
+            Self::Itu3 => "itu3",
+        }
+    }
+}
+
 /// `hz` in megahertz with at least three decimals, e.g. `438.650 MHz` or
 /// `145.7875 MHz`.
 #[must_use]
@@ -583,6 +616,9 @@ mod tests {
             "2 m (144-146 MHz), 70 cm (430-440 MHz) or 23 cm (1240-1300 MHz)"
         );
         assert_eq!(Region::Itu3.name(), "ITU Region 3");
+        for r in ALL {
+            assert_eq!(serde_json::to_value(r).unwrap(), r.key());
+        }
     }
 
     #[test]
@@ -678,6 +714,78 @@ mod tests {
         }
         assert_eq!(rx(r, 224 * MHZ), Err(NoStandard::OutsideBands));
         assert_eq!(rx(r, 915 * MHZ), Err(NoStandard::OutsideBands));
+    }
+
+    /// Writes `web/src/fixtures/<name>` with `UPDATE_GOLDEN=1`, else checks it.
+    fn golden(name: &str, value: &serde_json::Value) {
+        let mut text = serde_json::to_string_pretty(value).unwrap();
+        text.push('\n');
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../web/src/fixtures")
+            .join(name);
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(&path, &text).unwrap(); // coverage: ignore runs only with UPDATE_GOLDEN=1
+        }
+        let want = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
+    }
+
+    /// The plan as the server sends it (the demo answers with this file).
+    #[test]
+    fn plan_matches_the_web_fixture() {
+        let plan = plan_json();
+        assert_eq!(plan["itu2"]["bands"][2]["name"], "70 cm");
+        assert_eq!(
+            plan["itu2"]["bands"][2]["default_offset"]["direction"],
+            serde_json::Value::Null
+        );
+        assert_eq!(plan["itu1"]["bands"][0]["segments"][0]["direction"], "down");
+        golden("band-plan.json", &plan);
+    }
+
+    /// [`standard_rx`] at every band, segment and allocation edge, one
+    /// step either side of it and a few frequencies between, so the web's
+    /// copy (`settings/radio/bandPlan.ts`) is checked against this one.
+    #[test]
+    fn standard_pairs_match_the_web_fixture() {
+        let mut cases = Vec::new();
+        for region in ALL {
+            let mut points = vec![100 * MHZ, 160 * MHZ, 2_000 * MHZ];
+            for band in region.bands() {
+                let mid = band.low_hz.midpoint(band.high_hz);
+                points.extend([band.low_hz, band.high_hz, mid, mid + 12_500]);
+                for s in band.segments {
+                    points.extend([
+                        s.tx_low_hz,
+                        s.tx_high_hz,
+                        s.tx_low_hz.midpoint(s.tx_high_hz),
+                    ]);
+                }
+            }
+            let mut edges: Vec<u64> = points.clone();
+            for p in &points {
+                edges.extend([p - 1, p + 1, p - 12_500, p + 12_500]);
+            }
+            edges.sort_unstable();
+            edges.dedup();
+            for tx in edges {
+                let result = match standard_rx(region, tx) {
+                    Ok(p) => {
+                        serde_json::json!({ "rx_hz": p.rx_hz, "direction": p.direction, "offset_hz": p.offset_hz, "band": p.band.name })
+                    }
+                    Err(NoStandard::OutsideBands) => serde_json::json!({ "error": "outside" }),
+                    Err(NoStandard::NoOffset(b)) => {
+                        serde_json::json!({ "error": "no_offset", "band": b.name })
+                    }
+                    Err(NoStandard::NoFit(b, o)) => {
+                        serde_json::json!({ "error": "no_fit", "band": b.name, "offset_hz": o })
+                    }
+                };
+                cases.push(serde_json::json!([region.key(), tx, result]));
+            }
+        }
+        assert!(cases.len() > 300, "{}", cases.len());
+        golden("band-plan-cases.json", &serde_json::Value::Array(cases));
     }
 
     #[test]
