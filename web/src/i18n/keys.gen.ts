@@ -50,6 +50,9 @@ export interface Messages {
   'display.announce.hint': { seconds: string | number }
   'display.announce.label': Record<never, never>
   'display.announce.legend': Record<never, never>
+  'display.duck.hint': Record<never, never>
+  'display.duck.label': Record<never, never>
+  'duck.button': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
   'format.ago.minutes': { n: string | number }
