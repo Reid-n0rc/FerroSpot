@@ -430,8 +430,9 @@ Default order:
 2. **Activity:** the last 8 calls (6 on phone and tablet pages; another
    number in [Display settings](#display-settings)), with
    All/RF/Network filters on desktop, plus a **heartbeat bar**: the last 60
-   minutes as thin slots, coloured by mode,
-   empty when quiet (the Uptime Kuma idea). Tapping a call opens its detail
+   minutes as thin slots, coloured by mode (YSF, P25 and M17 slots also
+   striped), empty when quiet (the Uptime Kuma idea), with a key of the modes
+   heard under it. Tapping a call opens its detail
    sheet. "Show all" goes to Activity. Kerchunks are always left out here,
    with a link under the list (*3 short key-ups (under 1.5 s) hidden*) to
    Activity showing them; the call on air is the top row (see
@@ -738,7 +739,9 @@ vertical scroll.
 - **Colour:** neutral UI with one accent. Status tones stay as defined in
   `tokens.css` (4.5:1; every pair checked by `web/src/contrast.test.ts`, see
   [Accessibility standard](#accessibility-standard)). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
-  with the mode label. RX green, TX red.
+  with the mode label; YSF, P25 and M17 marks (heartbeat slots, mode swatches)
+  are striped, the others solid, and the hues stay apart with colour-blindness
+  too (decision 63). RX green, TX red.
 - **Icons:** one consistent line icon set, bundled as SVG with no web font or
   CDN (the CSP allows only `self`).
 - **Brand:** two marks from one drawing (decision 45). The large mark (the
@@ -852,10 +855,11 @@ Decision 54: for every UI change this is a **critical review item**, checked lik
 - **Names:** every control, link, landmark, dialog and form field has an accessible name; the name contains the visible text (WCAG 2.5.3), and icon-only buttons carry `aria-label`. Status pills and chips expose their full state in words (*DMRGateway: Stopped*).
 - **Images and icons:** meaningful images have alt text that says what they show or do; decorative ones (`BrandIcon` next to the product name, icons next to a text label) are `alt=""` or `aria-hidden="true"`.
 - **Colour:** 4.5:1 for text, 3:1 for large text (24 px, or 18.7 px bold), icons, borders, focus rings and chart marks against their background, in both themes. Mode hues and status tones never carry meaning alone: each has a symbol or word.
+- **Colour-blindness:** marks that sit side by side and differ only by mode (heartbeat slots, mode swatches) stay apart for colour-blind operators (decision 63). Every pair of mode hues, in both themes, keeps a CIEDE2000 distance of at least 25 with normal vision and 12 with full protanopia, deuteranopia or tritanopia (Machado 2009), and 15 there for two modes drawn in the same pattern: YSF, P25 and M17 are striped, DMR, D-Star and NXDN solid, so each pair that comes closest (D-Star/M17, P25/NXDN, DMR/YSF) also differs in shape. The heartbeat bar has a key of the modes heard. `contrast.test.ts` checks the distances (`modeDistances` in `web/src/contrast.ts`); a new mode needs its hue and pattern to pass them.
 - **Colour pairs:** every foreground/background pair the UI draws from `tokens.css` is listed in `web/src/contrast.ts` and checked in both themes by `contrast.test.ts`, so a token change that drops a pair below its ratio fails CI; a component that puts a token on a new background adds its row there. Edges that identify a control (inputs, selects, switch tracks) use `--border-control` (3:1 against every surface and the sunken fill); `--border` and `--border-strong` are for decorative card and divider lines only. Labels on `--accent-solid` use `--on-accent`: white in light mode, dark ink in dark mode, where white on the brand blue is 4.1:1 (decision 59). No meaning comes from opacity: a faded mark or label is checked at the colour it paints.
 - **Keyboard and focus:** everything works with the keyboard alone, in a logical order, with no trap and a visible focus ring; sheets and dialogs move focus in and give it back.
 - **Touch:** targets at least 24 × 24 px, 44 px for primary actions on phones.
-- **Forced colours:** in Windows high contrast and other forced-colour modes every mark stays visible and every state stays apart: filled marks (heartbeat bars, mode swatches, the live dot) are drawn in `CanvasText`, pressed, current and selected items use `Highlight`/`HighlightText`, badges get an edge and the call on air a bar at its start (`web/src/forced-colors.css`, loaded last; nothing in it applies outside `@media (forced-colors: active)`).
+- **Forced colours:** in Windows high contrast and other forced-colour modes every mark stays visible and every state stays apart: filled marks (heartbeat bars, mode swatches, the live dot) are drawn in `CanvasText` (striped ones keep their stripes, a mask), pressed, current and selected items use `Highlight`/`HighlightText`, badges get an edge and the call on air a bar at its start (`web/src/forced-colors.css`, loaded last; nothing in it applies outside `@media (forced-colors: active)`).
 - **Live data:** the stream updates regions politely (`aria-live="polite"`) and summarises (a new call, not every timer tick); nothing flashes more than 3 times a second.
 - **Motion:** transitions are short and off under `prefers-reduced-motion`.
 - **Checks:** the UX suite's axe tests (both themes, every page, plus the call sheet, palette, display settings and edit mode), keyboard journeys, and a manual screen-reader pass named in the PR. Known gaps live in `web/e2e/gaps.ts` with their issue, only with the maintainer's agreement.

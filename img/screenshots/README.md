@@ -30,6 +30,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Forced colours (Windows high contrast, #311): dashboard (dark) and Activity with a call on air (light) | ![forced colours, dashboard, desktop](forced-colors-dashboard-desktop.png) ![forced colours, activity, desktop](forced-colors-activity-desktop.png) | |
 | Display settings (sidebar; the status sheet on phones) | ![display settings, desktop](display-settings-desktop.png) | ![display settings, phone](display-settings-mobile.png) |
 | Dashboard, phone pages 2 to 4 | | ![Activity page](dashboard-mobile-page2.png) ![Radio page](dashboard-mobile-page3.png) ![Modes & Networks page](dashboard-mobile-page4.png) |
+| Activity card, light and dark (#312): the heartbeat bar's key of the modes heard; YSF, P25 and M17 marks striped | ![Activity card, light](dashboard-card-activity-light.png) ![Activity card, dark](dashboard-card-activity.png) | |
 | Dashboard cards (#38): Radio, Modes, Networks | ![Radio card](dashboard-card-radio.png) ![Modes card](dashboard-card-modes.png) ![Networks card](dashboard-card-networks.png) | |
 | Dashboard, tablet (820×1180) | ![dashboard, tablet](dashboard-tablet.png) | |
 | Dashboard, tablet pages 2 and 3: Radio & Modes, Networks & Services | ![radio and modes, tablet](dashboard-tablet-page2.png) ![networks and services, tablet](dashboard-tablet-page3.png) | |
