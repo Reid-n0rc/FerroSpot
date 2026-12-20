@@ -25,6 +25,7 @@ import {
   type Load,
 } from './status.ts'
 import { liveStatus } from './live.ts'
+import { t } from './i18n/index.ts'
 import { connectionStatus } from './statusBar.ts'
 
 /** Issue that rewrites the dashboard's problem messages. */
@@ -285,6 +286,12 @@ const ROWS: Row[] = [
     message: () => summaryStatus([{ tone: 'error', text: 'x' }, { tone: 'warn', text: 'y' }]),
     problem: false,
   },
+  // The Logs page (#28).
+  { name: 'logs: unreachable', message: () => ({ text: t('logs.unreachable') }), problem: true },
+  { name: 'logs: copy refused', message: () => ({ text: t('logs.copyFailed') }), problem: true },
+  { name: 'logs: empty', message: () => ({ text: t('logs.empty') }), problem: false },
+  { name: 'logs: no match', message: () => ({ text: t('logs.noMatch') }), problem: false },
+  { name: 'logs: reconnecting', message: () => ({ text: t('logs.state.reconnecting') }), problem: false },
   // How a call ended: information about someone else's transmission.
   ...['lost', 'timeout', 'rejected', 'superseded'].map(
     (state): Row => ({

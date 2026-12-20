@@ -378,7 +378,7 @@ describe('demo stream events (#146)', () => {
 
   it('starts with the status, its calls as history and the REST status', () => {
     const status = { ...BASE, last_heard: [CALL] }
-    expect(demoStreamSnapshot(status, 0)).toEqual({
+    expect(demoStreamSnapshot(status, undefined, 0)).toEqual({
       status,
       history: { calls: [CALL], minutes: [], samples: [] },
       health: { status: 'ok', version: 'demo', broker_connected: true },
