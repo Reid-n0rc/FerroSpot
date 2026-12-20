@@ -13,6 +13,7 @@ import {
   demoResponse,
   installDemo,
   markTitle,
+  resetDemoLayout,
   setDemoAuth,
   setDemoStall,
 } from './install.ts'
@@ -40,6 +41,27 @@ describe('demo About page (#259)', () => {
     ])
     const check = await demoResponse('POST', '/api/v1/about/check-update', 5_000).json()
     expect(check).toMatchObject({ checked_at: 5, status: 'up_to_date', branch: { newer: false } })
+  })
+})
+
+describe('demo dashboard layouts (#296)', () => {
+  afterEach(() => {
+    setDemoAuth('signed-in')
+    resetDemoLayout()
+  })
+
+  it('keeps the demo account’s layout in this tab and has no station default', async () => {
+    expect(await demoResponse('GET', '/api/v1/me/layout').json()).toBeNull()
+    expect(await demoResponse('GET', '/api/v1/layout/default').json()).toBeNull()
+    const layout = { version: 1, desktop: { order: ['activity'], hidden: [] } }
+    expect(demoResponse('PUT', '/api/v1/me/layout', 0, JSON.stringify(layout)).status).toBe(204)
+    expect(await demoResponse('GET', '/api/v1/me/layout').json()).toEqual(layout)
+    expect(demoResponse('PUT', '/api/v1/me/layout', 0, '{').status).toBe(400)
+    // A viewer has no account layout.
+    setDemoAuth('signed-out')
+    expect(demoResponse('GET', '/api/v1/me/layout').status).toBe(401)
+    expect(demoResponse('PUT', '/api/v1/me/layout', 0, '{}').status).toBe(404)
+    expect(await demoResponse('GET', '/api/v1/layout/default').json()).toBeNull()
   })
 })
 

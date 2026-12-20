@@ -812,6 +812,7 @@ const ANONYMOUS_ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/v1/stream"),
     ("GET", "/api/v1/services"),
     ("GET", "/api/v1/about"),
+    ("GET", "/api/v1/layout/default"),
     ("GET", "/api/v1/gps"),
 ];
 

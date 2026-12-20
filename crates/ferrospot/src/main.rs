@@ -18,6 +18,7 @@ mod feed;
 mod gps;
 mod host;
 mod info;
+mod layout;
 mod metrics;
 mod proxy;
 mod stream;
@@ -93,6 +94,11 @@ struct Args {
         default_value = "/data/secrets/accounts.json"
     )]
     accounts: PathBuf,
+
+    /// Directory of the dashboard layouts: each account's and the station
+    /// default (#296). No secrets.
+    #[arg(long, env = "FSP_LAYOUTS_DIR", default_value = "/data/layouts")]
+    layouts_dir: PathBuf,
 
     /// Look DMR IDs or callsigns up in the DMR ID database on disk, print
     /// each with the time it took, then exit; `bench` times 10,000 lookups.
@@ -174,6 +180,7 @@ async fn main() -> anyhow::Result<()> {
         embedded_mqtt_port: args.mqtt_port,
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
+        layouts_dir: args.layouts_dir.clone(),
         fcs_rooms: ferrospot_config::render::FCS_ROOMS_FILE.into(),
     };
     // `--render-only` (the render-config oneshot) runs with the container's

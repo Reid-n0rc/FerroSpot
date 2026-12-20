@@ -4,7 +4,13 @@
 // the chevron works from the keyboard, and reduced motion turns the fold's
 // transition off.
 import { expect, test, type Page } from '@playwright/test'
+import { authHeaders, resetLayout } from './auth.ts'
 import { TARGETS } from './targets.ts'
+
+// Folds follow the account (#296): every test starts from the defaults and
+// leaves them for the next file.
+test.beforeEach(({ request }) => resetLayout(request, TARGETS.sim))
+test.afterEach(({ request }) => resetLayout(request, TARGETS.sim))
 
 const CARDS_KEY = 'ferrospot.dashboard.cards'
 
@@ -87,12 +93,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
     })
 
     test('every card folds to one header row with its pills, with no gaps', async ({ page }) => {
+      // Folded in this browser and on the account (#296), so the first
+      // paint is already folded and the hotspot's copy agrees.
+      const collapsed = ['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health']
+      const res = await page.request.put(`${TARGETS.sim}/api/v1/me/layout`, {
+        data: { version: 1, folded: { collapsed } },
+        headers: authHeaders(TARGETS.sim),
+      })
+      expect(res.status()).toBe(204)
+      await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [CARDS_KEY, JSON.stringify({ collapsed })])
       await openDashboard(page)
-      await page.evaluate(
-        (k) => localStorage.setItem(k, JSON.stringify({ collapsed: ['now', 'activity', 'radio', 'modes', 'networks', 'services', 'health'] })),
-        CARDS_KEY,
-      )
-      await page.reload()
       await expect(page.getByRole('region', { name: 'Now' })).toBeVisible()
       for (const name of ['Now', 'Activity', 'Radio', 'Modes', 'Networks', 'Services', 'System health']) {
         const card = page.getByRole('region', { name })
