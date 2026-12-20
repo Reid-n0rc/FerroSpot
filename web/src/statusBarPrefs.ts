@@ -34,6 +34,12 @@ export const IN_BAR: Record<DeviceClass, ReadonlySet<PillId>> = {
 export const foldedCount = (present: readonly PillId[], device: DeviceClass): number =>
   present.filter((id) => !IN_BAR[device].has(id)).length
 
+/** The pills in the bar on `device` that fold by measurement when the bar
+ * is too narrow for them (#324): the last first. Live and the host pill
+ * stay (the host shrinks with an ellipsis instead). */
+export const foldOrder = (present: readonly PillId[], device: DeviceClass): PillId[] =>
+  present.filter((id) => id !== 'host' && id !== 'live' && IN_BAR[device].has(id)).reverse()
+
 /** The full bar (every pill in a row) needs this much: from 1024 px the
  * sidebar takes 220 px, so 1024-1279 px lays the bar out as on a tablet. */
 export const FULL_BAR_QUERY = '(min-width: 1280px)'
