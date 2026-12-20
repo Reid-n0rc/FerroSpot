@@ -21,7 +21,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Detail sheet of a DMR ID the database doesn't know | ![unknown caller, desktop](activity-sheet-unknown-desktop.png) | |
 | Activity, latest per station | ![activity per station, desktop](activity-stations-desktop.png) | |
 | Forced colours (Windows high contrast, #311): dashboard (dark) and Activity with a call on air (light) | ![forced colours, dashboard, desktop](forced-colors-dashboard-desktop.png) ![forced colours, activity, desktop](forced-colors-activity-desktop.png) | |
-| Display settings (sidebar; the status sheet on phones) | ![display settings, desktop](display-settings-desktop.png) | ![display settings, phone](display-settings-mobile.png) |
+| Display settings (sidebar; the status sheet on phones), scrolled to *Screen readers: Announce new calls* (#313) | ![display settings, desktop](display-settings-desktop.png) | ![display settings, phone](display-settings-mobile.png) |
 | Dashboard, phone pages 2 to 4 | | ![Activity page](dashboard-mobile-page2.png) ![Radio page](dashboard-mobile-page3.png) ![Modes & Networks page](dashboard-mobile-page4.png) |
 | Dashboard cards (#38): Radio, Modes, Networks | ![Radio card](dashboard-card-radio.png) ![Modes card](dashboard-card-modes.png) ![Networks card](dashboard-card-networks.png) | |
 | Dashboard, tablet (820×1180) | ![dashboard, tablet](dashboard-tablet.png) | |

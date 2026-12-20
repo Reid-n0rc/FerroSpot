@@ -3,6 +3,7 @@ import BrandLockup from './BrandLockup.tsx'
 import ConnectionBanner from './ConnectionBanner.tsx'
 import { feedSlice, useConnectionLost, useFeedSlice } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
+import CallAnnouncer from './CallAnnouncer.tsx'
 import { DisplaySettingsHost } from './DisplaySettings.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
@@ -151,6 +152,7 @@ export default function App() {
         </div>
       )}
       <DisplaySettingsHost />
+      <CallAnnouncer />
     </>
   )
 }

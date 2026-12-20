@@ -1,5 +1,14 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #313 (*Announce new calls*, the *Screen readers* section of
+display settings) on 2026-12-19 from `npm run build:demo` (simulated,
+made-up data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels, clock pinned to 12:00:20Z: `display-settings-desktop`
+(1280×800) and `display-settings-mobile` (390×844), scrolled to the new
+section. The announcement itself is spoken, not shown. The others are
+unchanged.
+
 Refreshed for #186 (status bar pills: host, frequency, DMR/YSF mode pills on
 the shared `tiles/Pill.tsx`; the *Status bar* section in display settings) on
 2026-12-19 from `npm run build:demo` (simulated, made-up data: host
