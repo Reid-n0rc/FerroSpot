@@ -64,7 +64,7 @@ export function Field({ spec, path, editor, errors, entry }: FieldProps) {
   return (
     <div className="cfg-field" data-kind={kind} data-path={key}>
       {kind === 'slots' || kind === 'secret' ? null : <label htmlFor={id}>{label}</label>}
-      {kind === 'boolean' ? (
+      {kind === 'boolean' || kind === 'secret' || kind === 'slots' ? (
         control
       ) : (
         <span className="cfg-control">
