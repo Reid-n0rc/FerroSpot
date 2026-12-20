@@ -1,13 +1,28 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { audioCtor, quack, QUACK, resetQuack, voice } from './quack.ts'
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { audioCtor, prefetchQuack, quack, QUACK, resetQuack, voice } from './quack.ts'
 import { FakeAudio, OfflineAudio } from './test-audio.ts'
+
+const SAVED = { ...QUACK }
+const fetched = vi.fn(async (_url: string) => new Response(new Uint8Array([1, 2, 3])))
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetched)
+})
 
 afterEach(() => {
   resetQuack()
+  Object.assign(QUACK, SAVED)
   FakeAudio.made = 0
   FakeAudio.started = []
+  FakeAudio.played = []
+  FakeAudio.decodes = true
+  fetched.mockClear()
   vi.unstubAllGlobals()
 })
+
+/** Let the fetch and decode promises settle. */
+const settle = () => new Promise((r) => setTimeout(r, 0))
 
 const RATE = 48_000
 
@@ -104,6 +119,31 @@ function measure(x: Float32Array) {
   }
 }
 
+/** Cycle-to-cycle jitter: the period found about once a cycle (short-window
+ * autocorrelation, interpolated), then the mean change between neighbours
+ * over the mean period, where the quack is loud. */
+function jitter(x: Float32Array) {
+  const [lo, hi, w] = [Math.floor(RATE / 450), Math.ceil(RATE / 180), 320]
+  const loud = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0) * 0.3
+  const periods: number[] = []
+  for (let s = 0; s + w + hi < x.length; s += 160) {
+    if (x.subarray(s, s + w).every((v) => Math.abs(v) < loud)) continue
+    const r = (l: number) => {
+      let sum = 0
+      for (let i = s; i < s + w; i++) sum += x[i]! * x[i + l]!
+      return sum
+    }
+    let lag = lo
+    for (let l = lo; l <= hi; l++) if (r(l) > r(lag)) lag = l
+    const [a, b, c] = [r(lag - 1), r(lag), r(lag + 1)]
+    periods.push(lag + (a - c) / (2 * (a - 2 * b + c)))
+  }
+  const steps = periods.slice(1).map((p, i) => Math.abs(p - periods[i]!))
+  return steps.reduce((a, d) => a + d, 0) / steps.length / (periods.reduce((a, p) => a + p, 0) / periods.length)
+}
+
+const energy = (x: Float32Array) => x.reduce((a, v) => a + v * v, 0)
+
 describe('the quack sounds like a duck, not a mew (#369)', () => {
   // Several random variations, each rendered offline.
   it.each([1, 2, 3, 4, 5])('variation %i', (seed) => {
@@ -137,6 +177,95 @@ describe('the quack sounds like a duck, not a mew (#369)', () => {
   })
 })
 
+describe('the quack sounds natural, not robotic (#369)', () => {
+  it('is not perfectly periodic: cycle-to-cycle jitter over 0.5 %', () => {
+    const natural = jitter(render(seeded(11)))
+    // The same quack held perfectly steady, to show the measure works.
+    Object.assign(QUACK, { jitter: 0, shimmer: 0, breath: 0 })
+    const steady = jitter(render(seeded(11)))
+    console.info('jitter', { natural: +natural.toFixed(4), steady: +steady.toFixed(4) })
+    expect(natural).toBeGreaterThan(0.005)
+    expect(steady).toBeLessThan(0.005)
+  })
+
+  it('breathes 12-18 dB under the voice', () => {
+    Object.assign(QUACK, { voice: 0 })
+    const breath = energy(render(seeded(3)))
+    Object.assign(QUACK, { voice: SAVED.voice, breath: 0 })
+    const voiced = energy(render(seeded(3)))
+    const db = 10 * Math.log10(breath / voiced)
+    console.info('breath dB', +db.toFixed(1))
+    expect(db).toBeGreaterThan(-18)
+    expect(db).toBeLessThan(-12)
+  })
+})
+
+describe('the recorded quack (CC0, web/src/about/components.ts)', () => {
+  const make = FakeAudio as unknown as new () => AudioContext
+
+  it('is fetched once, only when asked (the duck appears), never on import', async () => {
+    expect(fetched).not.toHaveBeenCalled()
+    await prefetchQuack()
+    await prefetchQuack()
+    expect(fetched).toHaveBeenCalledTimes(1)
+    expect(String(fetched.mock.calls[0]![0])).toMatch(/quack.*\.mp3/)
+  })
+
+  it('plays from a click at a random rate of 0.92-1.08', async () => {
+    expect(quack(make, () => 0.99)).toBe(true)
+    await settle()
+    expect(FakeAudio.played).toHaveLength(1)
+    expect(FakeAudio.played[0]!.rate).toBeGreaterThanOrEqual(0.92)
+    expect(FakeAudio.played[0]!.rate).toBeLessThanOrEqual(1.08)
+    // Decoded once, on the shared context.
+    quack(make, () => 0.99)
+    await settle()
+    expect(FakeAudio.played).toHaveLength(2)
+  })
+
+  it('now and then plays the descending series, each lower', async () => {
+    const rolls = [0, 0.9, 0.5, 0.5]
+    let i = 0
+    quack(make, () => rolls[i++] ?? 0.5)
+    await settle()
+    const rates = FakeAudio.played.map((p) => p.rate)
+    expect(rates).toHaveLength(3)
+    expect(rates[1]!).toBeLessThan(rates[0]!)
+    expect(rates[2]!).toBeLessThan(rates[1]!)
+    expect(FakeAudio.played[1]!.at).toBeGreaterThan(FakeAudio.played[0]!.at)
+  })
+
+  it.each([
+    ['the fetch fails', () => fetched.mockRejectedValueOnce(new Error('offline'))],
+    ['the server answers an error', () => fetched.mockResolvedValueOnce(new Response('', { status: 404 }))],
+    ['the bytes are not audio (a deploy answered HTML)', () => (FakeAudio.decodes = false)],
+  ])('falls back to the synthesis when %s', async (_why, fail) => {
+    fail()
+    const synth = vi.spyOn(FakeAudio.prototype, 'createOscillator')
+    expect(quack(make, () => 0.99)).toBe(true)
+    await settle()
+    expect(FakeAudio.played).toHaveLength(0)
+    expect(synth).toHaveBeenCalled()
+  })
+
+  it('stays silent when even playing fails', async () => {
+    const failing = class extends FakeAudio {
+      override createBufferSource(): never {
+        throw new Error('gone')
+      }
+    } as unknown as new () => AudioContext
+    expect(quack(failing)).toBe(true)
+    await settle()
+  })
+
+  it('is served from /assets/, which the demo revalidates instead of pinning (#364)', () => {
+    const headers = readFileSync('demo/_headers', 'utf8')
+    const rule = headers.slice(headers.indexOf('/assets/*'))
+    expect(rule).toMatch(/Cache-Control: public, max-age=0, must-revalidate/)
+    expect(rule).not.toMatch(/immutable/)
+  })
+})
+
 describe('quack', () => {
   it('plays on one shared context', () => {
     const make = FakeAudio as unknown as new () => AudioContext
@@ -146,13 +275,14 @@ describe('quack', () => {
     expect(FakeAudio.started).toEqual([2, 2])
   })
 
-  it('now and then quacks twice', () => {
-    const make = FakeAudio as unknown as new () => AudioContext
-    const rolls = [0.5, 0.5, 0.5, QUACK.double - 0.01]
+  it('synthesises the series too, each quack quieter', async () => {
+    FakeAudio.decodes = false
+    const voices = vi.spyOn(FakeAudio.prototype, 'createPeriodicWave')
+    const rolls = [0, 0.1]
     let i = 0
-    expect(quack(make, () => rolls[i++] ?? 0.5)).toBe(true)
-    // The last roll chose a second voice, which rolls again.
-    expect(i).toBeGreaterThan(rolls.length)
+    quack(FakeAudio as unknown as new () => AudioContext, () => rolls[i++] ?? 0.5)
+    await settle()
+    expect(voices).toHaveBeenCalledTimes(2)
   })
 
   it('ignores a context that refuses to resume', async () => {

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { t } from '../i18n/index.ts'
 import DuckIcon from './DuckIcon.tsx'
 import { boxFree, duckSize, findSpot, type Spot } from './place.ts'
-import { quack } from './quack.ts'
+import { prefetchQuack, quack } from './quack.ts'
 import { createSchedule, TIMING, type Schedule, type Timing } from './schedule.ts'
 
 /** While on screen, the spot is checked again this often (a card grew,
@@ -65,6 +65,8 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
         if (!at) return false
         leaving.current = false
         setSpot({ ...at, size })
+        // The recorded quack, once, now that someone may click it.
+        void prefetchQuack()
         return true
       },
       hide: () => away(),

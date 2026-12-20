@@ -134,8 +134,8 @@ class Oscillator extends Scheduled {
   }
 }
 
-class BandPass extends Node {
-  type = 'bandpass'
+class Biquad extends Node {
+  type: 'bandpass' | 'lowpass' = 'lowpass'
   readonly frequency = new Param(this.ctx.sampleRate, 350)
   readonly Q = new Param(this.ctx.sampleRate, 1)
   private x1 = 0
@@ -144,11 +144,25 @@ class BandPass extends Node {
   private y2 = 0
   protected override compute(i: number) {
     const w0 = (2 * Math.PI * this.frequency.read(i)) / this.ctx.sampleRate
-    const alpha = Math.sin(w0) / (2 * this.Q.read(i))
+    const [cos, sin] = [Math.cos(w0), Math.sin(w0)]
+    const q = this.Q.read(i)
+    // Band-pass: Q is linear; low-pass: Q is in dB (the Web Audio spec).
+    const band = this.type === 'bandpass'
+    const alpha = band ? sin / (2 * q) : sin / (2 * 10 ** (q / 20))
+    const [b0, b1, b2] = band ? [alpha, 0, -alpha] : [(1 - cos) / 2, 1 - cos, (1 - cos) / 2]
     const x = this.input(i)
-    const y = (alpha * x - alpha * this.x2 + 2 * Math.cos(w0) * this.y1 - (1 - alpha) * this.y2) / (1 + alpha)
+    const y = (b0 * x + b1 * this.x1 + b2 * this.x2 + 2 * cos * this.y1 - (1 - alpha) * this.y2) / (1 + alpha)
     ;[this.x2, this.x1, this.y2, this.y1] = [this.x1, x, this.y1, y]
     return y
+  }
+}
+
+class Delay extends Node {
+  readonly delayTime = new Param(this.ctx.sampleRate, 0)
+  private readonly past: number[] = []
+  protected override compute(i: number) {
+    this.past[i] = this.input(i)
+    return this.past[i - Math.round(this.delayTime.value * this.ctx.sampleRate)] ?? 0
   }
 }
 
@@ -161,9 +175,11 @@ class Gain extends Node {
 
 class BufferSource extends Scheduled {
   buffer: { getChannelData: (c: number) => Float32Array } | null = null
+  readonly playbackRate = new Param(this.ctx.sampleRate, 1)
   protected override compute(i: number) {
     if (!this.playing(i)) return 0
-    return this.buffer!.getChannelData(0)[i - Math.round(this.on * this.ctx.sampleRate)] ?? 0
+    const at = Math.floor((i - Math.round(this.on * this.ctx.sampleRate)) * this.playbackRate.value)
+    return this.buffer!.getChannelData(0)[at] ?? 0
   }
 }
 
@@ -184,7 +200,10 @@ export class OfflineAudio {
     return { real, imag }
   }
   createBiquadFilter() {
-    return new BandPass(this)
+    return new Biquad(this)
+  }
+  createDelay() {
+    return new Delay(this)
   }
   createGain() {
     return new Gain(this)
@@ -194,7 +213,7 @@ export class OfflineAudio {
   }
   createBuffer(_channels: number, length: number) {
     const data = new Float32Array(length)
-    return { getChannelData: () => data }
+    return { getChannelData: () => data, duration: length / this.sampleRate }
   }
   /** Every sample of the destination. */
   render(): Float32Array {
@@ -204,16 +223,36 @@ export class OfflineAudio {
   }
 }
 
-/** A browser AudioContext for component tests: counts contexts and quacks
- * (each quack resumes the context once). */
+/** A browser AudioContext for component tests: counts contexts, quacks
+ * (each quack resumes the context once) and recordings played. It decodes
+ * any bytes into a 0.36 s buffer, or fails like a browser given HTML when
+ * `FakeAudio.decodes` is false. */
 export class FakeAudio extends OfflineAudio {
   static made = 0
   static started: number[] = []
+  static decodes = true
+  static played: { rate: number; at: number }[] = []
   override currentTime = 2
   resume = vi.fn(() => {
     FakeAudio.started.push(this.currentTime)
     return Promise.resolve()
   })
+  /** What decodeAudioData made: the recording. */
+  private recording: unknown = null
+  decodeAudioData = vi.fn((_bytes: ArrayBuffer) => {
+    if (!FakeAudio.decodes) return Promise.reject(new Error('EncodingError'))
+    this.recording = this.createBuffer(1, 17_280)
+    return Promise.resolve(this.recording)
+  })
+  override createBufferSource() {
+    const src = super.createBufferSource()
+    const start = src.start.bind(src)
+    src.start = (t = 0) => {
+      if (src.buffer === this.recording) FakeAudio.played.push({ rate: src.playbackRate.value, at: t })
+      start(t)
+    }
+    return src
+  }
   constructor() {
     super(48_000, 0)
     FakeAudio.made++

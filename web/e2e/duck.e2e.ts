@@ -12,8 +12,8 @@ import { issue, TARGETS } from './targets.ts'
 const NAME = 'Rubber duck antenna. Quack!'
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 
-/** Count quacks (each resumes the shared context once) and the notes they
- * start, without making any sound. */
+/** Count quacks (each resumes the shared context once) and the sounds they
+ * start (headless Chromium plays to no device). */
 function countQuacks(page: Page) {
   return page.addInitScript(() => {
     const w = window as unknown as { __quacks: number; __notes: number; AudioContext: typeof AudioContext }
@@ -25,8 +25,9 @@ function countQuacks(page: Page) {
         w.__quacks++
         return super.resume()
       }
-      override createOscillator() {
-        const o = super.createOscillator()
+      // The recording plays from a buffer source; the synthesis, oscillators.
+      override createBufferSource() {
+        const o = super.createBufferSource()
         const start = o.start.bind(o)
         o.start = (when?: number) => {
           w.__notes++
@@ -72,9 +73,17 @@ test.describe('rusty duck', { annotation: issue(334) }, () => {
     await expect(page.getByTestId('duck')).toHaveCount(0)
   })
 
-  test('?duck=now brings it in at once', async ({ page }) => {
+  test('?duck=now brings it in at once, and only then fetches the recorded quack (#369)', async ({ page }) => {
+    const asked: string[] = []
+    page.on('request', (r) => {
+      if (/\/assets\/quack-[\w-]+\.mp3$/.test(r.url())) asked.push(r.url())
+    })
     await page.goto(`${TARGETS.sim}/about?duck=now`)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // Not with the page: the first load stays as it was.
+    expect(asked).toEqual([])
     await expect(page.getByRole('button', { name: NAME })).toBeVisible({ timeout: 15_000 })
+    await expect.poll(() => asked.length).toBe(1)
   })
 
   test('appears in empty space, is accessible, leaves, and quacks when clicked', async ({ page }) => {

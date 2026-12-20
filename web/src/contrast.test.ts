@@ -25,6 +25,21 @@ import {
 // Vitest stubs CSS imports, so read the file (tests run from web/).
 const tokens = parseTokens(readFileSync('src/tokens.css', 'utf8'))
 
+describe('the rusty duck (#369)', () => {
+  // A non-text graphic (WCAG 1.4.11): a dark duck on light, a white one on dark.
+  it.each(['light', 'dark'] as const)('its body is 3:1 on the page and the cards, %s', (scheme) => {
+    for (const bg of ['page', 'surface', 'raised']) {
+      expect(ratio(resolve(tokens, 'duck-body', scheme), resolve(tokens, bg, scheme)), bg).toBeGreaterThanOrEqual(NON_TEXT)
+    }
+    expect(PAIRS.filter((p) => p.fg === 'duck-body').map((p) => p.bg)).toEqual(['page', 'surface', 'raised'])
+  })
+
+  it('is dark on the light theme and light on the dark one', () => {
+    expect(luminance(resolve(tokens, 'duck-body', 'light'))).toBeLessThan(0.1)
+    expect(luminance(resolve(tokens, 'duck-body', 'dark'))).toBeGreaterThan(0.7)
+  })
+})
+
 describe('contrast helpers', () => {
   it('computes WCAG ratios', () => {
     expect(ratio(hex('#000'), hex('#fff'))).toBeCloseTo(21, 5)

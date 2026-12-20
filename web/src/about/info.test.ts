@@ -183,8 +183,10 @@ describe('components', () => {
       expect(c.url ?? 'https://', c.name).toMatch(/^https:\/\//)
     }
     const names = COMPONENTS.map((c) => c.name)
-    for (const must of ['MMDVM-Host', 'WPSD Nextion screens', 'Space Grotesk', 'DVRef reflector data', 'RadioID.net callsign data']) {
+    for (const must of ['MMDVM-Host', 'WPSD Nextion screens', 'Space Grotesk', 'DVRef reflector data', 'RadioID.net callsign data', 'Mallard quack recording']) {
       expect(names).toContain(must)
     }
+    // The duck's recording must stay public domain (#369): no attribution or share-alike terms.
+    expect(COMPONENTS.find((c) => c.name === 'Mallard quack recording')!.license).toBe('CC0-1.0')
   })
 })

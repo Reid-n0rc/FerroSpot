@@ -56,8 +56,16 @@
     border-inline-start: 0.25rem solid Highlight;
   }
 
-  /* The rusty duck's shadow would be a grey smudge on Canvas. */
+  /* The rusty duck in system colours: a button-face body outlined in
+   * button text; its shadow would be a grey smudge on Canvas. */
   .duck-icon {
+    forced-color-adjust: none;
     filter: none;
+    --duck-body: ButtonFace;
+    --duck-accent: ButtonText;
+    --duck-patina: ButtonText;
+    --duck-outline: ButtonText;
+    --duck-eye: ButtonText;
+    --duck-bill: ButtonText;
   }
 }

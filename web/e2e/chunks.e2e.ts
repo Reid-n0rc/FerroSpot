@@ -37,6 +37,30 @@ test.describe('missing chunks', { annotation: issue(364) }, () => {
     expect(drawErrors).toEqual([])
   })
 
+  test('a recorded quack that comes back as HTML falls back to the synthesis (#369)', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __synth: number; AudioContext: typeof AudioContext }
+      w.__synth = 0
+      const Real = w.AudioContext
+      w.AudioContext = class extends Real {
+        override createOscillator() {
+          w.__synth++
+          return super.createOscillator()
+        }
+      }
+    })
+    let asked = 0
+    await page.route('**/assets/quack-*.mp3', (route) => (asked++, asHtml(route)))
+    await page.goto(`${TARGETS.sim}/about?duck=now`)
+    const duck = page.getByTestId('duck')
+    await expect(duck).toBeVisible({ timeout: 15_000 })
+    await expect.poll(() => asked).toBe(1)
+    await duck.click()
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __synth: number }).__synth)).toBeGreaterThan(0)
+    await expect(page.getByTestId('crash')).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: 'About' })).toBeVisible()
+  })
+
   test('a page chunk gone after an update reloads the page once and the page shows', async ({ page }) => {
     // The first page (the old build) gets HTML for the chunk, the preload
     // and the import alike; the reloaded page (the new build) gets the chunk.

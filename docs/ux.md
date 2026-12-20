@@ -851,26 +851,42 @@ through the browser and it hops away.
   on a large high-DPI desktop (#369). The size is worked out once per visit
   (`duckSize` in `web/src/duck/place.ts`) and the free-space check uses it.
   It is a vector drawing that fills the button, so it stays crisp at any
-  pixel density. The whip is a mid rust (`#c2571a`, at least 3:1 on the
-  page and card colours of both themes, as is its text-colour outline;
-  `DuckIcon.test.tsx`) with a soft drop shadow (none in forced colours).
-- **Quack:** synthesised with Web Audio, so there is no sound file. A
-  mallard's quack is harsh, nasal and buzzy with little pitch movement (the
-  first version's clean pitch glide sounded like a cat's mew, #369): a
-  reedy many-harmonic wave at about 300 Hz, roughened by a 40-55 Hz
-  amplitude wobble, through two nasal formant band-passes (1150 Hz and
-  2500 Hz), a short band-passed noise burst at the onset, a nearly flat
-  pitch (a 3 % rise, then a 12 % drop as it fades) and a two-part
-  "qua-ack" envelope (a fast onset, a dip, the main body, a 50 ms fade),
-  about 0.32 s at a peak near 0.27. Each quack varies its pitch by ±2.5 %
-  and its length by ±10 %; one in five is a double quack. One shared
-  AudioContext. `quack.test.ts` renders it offline and checks it sounds
-  like a quack: spectral centroid 900-2500 Hz, energy at both formants, a
-  250-350 Hz fundamental moving under 20 %, 0.25-0.45 s, no clipping. Only
-  on a click, never on its own; if the browser has no audio it stays silent.
+  pixel density. Its colours are theme tokens (`--duck-body`,
+  `--duck-accent`, `--duck-patina`, `--duck-outline`, `--duck-eye`,
+  `--duck-bill` in `tokens.css`), so it follows the theme setting, the
+  system's included: a dark rust duck with rust ribs on the light theme, a
+  white rusty duck with rust accents and patina on the dark one. Its body is
+  at least 3:1 on the page and the card colours in both themes
+  (`contrast.ts`), with a soft drop shadow. In forced colours the tokens
+  become system colours (a button-face body outlined in button text) and
+  the shadow goes.
+- **Quack:** a short recording of a real mallard hen, public domain (CC0
+  1.0): one quack cut from ["Mallard Duck Quack Flying Away.wav" by
+  WavJunction.com](https://freesound.org/people/WavJunction.com/sounds/456770/)
+  on Freesound, trimmed to 0.36 s, mono, normalised to -3 dBFS with 8 ms
+  and 45 ms fades, as a 3 KB MP3 (64 kbps; plays everywhere, iOS Safari
+  included). It is listed on the Attributions page
+  (`web/src/about/components.ts`). The file is a hashed `/assets/` file,
+  fetched only when the duck first appears (never at page load, so the
+  first-load budgets don't move), decoded on the shared AudioContext at the
+  first click and played at a random rate of 0.92-1.08 and a slightly
+  varied level; one click in five plays the mallard's descending series of
+  2 or 3 quacks, each lower and quieter. If the recording can't be fetched
+  or decoded (offline, or a deploy answered HTML for it), a synthesised
+  quack plays instead: a reedy ~300 Hz buzz softened above 4.5 kHz, with
+  noise-driven pitch jitter (3 %) and amplitude shimmer (15 %), breath
+  through the same formants 16 dB under the voice, two nasal formants that
+  open on "qua" and close on "ack" (900 → 1300 → 1000 Hz and 2200 → 2700
+  → 2350 Hz), a damped beak click, a two-part envelope and a tiny room
+  (two quiet echoes at 31 and 47 ms), peaking near 0.27. The first version
+  was one clean pitch glide, which sounded like a cat's mew; a perfectly
+  steady one sounds robotic. `quack.test.ts` renders the synthesis offline
+  and checks that it is a quack (spectral centroid 900-2500 Hz, energy at
+  both formants, a 250-350 Hz fundamental moving under 20 %, 0.25-0.45 s,
+  no clipping) and not robotic (cycle-to-cycle jitter over 0.5 %). Only on
+  a click, never on its own; without audio it stays silent.
 - **Accessibility:** a real `<button>` named *Rubber duck antenna. Quack!*,
-  48 to 68 px square (never under the 24 px target minimum), with the usual focus ring, outlined in the text colour (so it
-  stands out on both themes and in forced colours). It is the last element
+  48 to 68 px square (never under the 24 px target minimum), with the usual focus ring. It is the last element
   of `<main>`, so it never sits between a page's controls in the Tab order,
   it never takes focus, and when it leaves while focused, focus goes back
   to `<main>`. Nothing is announced when it appears: it is a joke, not news.

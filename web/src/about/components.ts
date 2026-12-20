@@ -101,4 +101,12 @@ export const COMPONENTS: readonly Component[] = [
     credit: 'Callsign data from RadioID.net.',
     url: 'https://radioid.net/api_use_policy',
   },
+  {
+    name: 'Mallard quack recording',
+    license: 'CC0-1.0',
+    what:
+      "The rusty duck's quack (#369): one hen quack cut from \"Mallard Duck Quack Flying Away.wav\" by WavJunction.com " +
+      'on Freesound, trimmed to 0.36 s, faded in and out, normalised and encoded as a 3 KB MP3. Public domain; no credit required.',
+    url: 'https://freesound.org/people/WavJunction.com/sounds/456770/',
+  },
 ]
