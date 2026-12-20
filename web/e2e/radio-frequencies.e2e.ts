@@ -11,6 +11,9 @@ import { issue, TARGETS } from './targets.ts'
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 
 async function axeClean(page: Page, include = '.cfg-content') {
+  // The section at the top, so no control sits under the sticky review bar
+  // (axe's target-size counts a sticky bar as part of the page).
+  if (include === '.cfg-content') await page.getByRole('heading', { name: 'Frequencies' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     const { violations } = await new AxeBuilder({ page })
