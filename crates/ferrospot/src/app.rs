@@ -46,6 +46,7 @@ const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self'; style-src
     form-action 'self'; frame-ancestors 'none'";
 
 const SEC_FETCH_SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
+const X_ACCEL_BUFFERING: HeaderName = HeaderName::from_static("x-accel-buffering");
 
 /// Built frontend (`web/dist`), compiled into the binary in release builds.
 #[derive(RustEmbed)]
@@ -98,6 +99,9 @@ pub struct State {
     /// How often `/metrics` looks at the services for restarts
     /// ([`crate::metrics::SAMPLE_INTERVAL`]; shorter in tests).
     pub metrics_sample: std::time::Duration,
+    /// Trusted reverse proxies and the public URL (#205), from `[web]` of
+    /// the applied config and `FSP_TRUSTED_PROXIES` / `FSP_PUBLIC_URL`.
+    pub proxy: Arc<crate::proxy::Settings>,
 }
 
 impl State {
@@ -127,6 +131,10 @@ impl State {
         crate::metrics::mark_start();
         let metrics = crate::metrics::Settings::default();
         metrics.set(&apply::metrics_settings(&paths));
+        let proxy = Arc::new(crate::proxy::Settings::new(
+            crate::proxy::Env::from_process(),
+        ));
+        proxy.set(&apply::web_settings(&paths));
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -152,6 +160,7 @@ impl State {
             idle_waits: Semaphore::new(MAX_IDLE_WAITS),
             metrics,
             metrics_sample: crate::metrics::SAMPLE_INTERVAL,
+            proxy,
         }
     }
 }
@@ -228,6 +237,12 @@ async fn security_headers(req: Request, next: Next) -> Response {
     };
 
     let mut res = next.run(req).await;
+    // Any event stream, also one a future route adds, gets the stream
+    // policy: proxies must neither buffer nor cache it (#205).
+    let cache = match res.headers().get(header::CONTENT_TYPE) {
+        Some(t) if t.as_bytes().starts_with(b"text/event-stream") => CachePolicy::Stream,
+        _ => cache,
+    };
     let headers = res.headers_mut();
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     headers.insert(
@@ -248,6 +263,9 @@ async fn security_headers(req: Request, next: Next) -> Response {
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("no-cache, no-transform"),
             );
+            // nginx buffers responses by default, which would hold events
+            // back until its buffer fills; this turns that off per response.
+            headers.insert(X_ACCEL_BUFFERING, HeaderValue::from_static("no"));
         }
         CachePolicy::NoStore => {
             headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -292,30 +310,45 @@ fn parse_origin(origin: &str) -> Option<(&str, &str)> {
     Some((scheme, authority))
 }
 
-fn origin_matches(origin: &str, request: &Authority) -> bool {
+/// Whether `origin` is the request's own: same host and port, and, when a
+/// trusted proxy said which scheme the browser used (`https`), that scheme.
+/// Without a proxy the scheme isn't compared, as before #205.
+fn origin_matches(origin: &str, request: &Authority, https: Option<bool>) -> bool {
     let Some((scheme, authority)) = parse_origin(origin) else {
         return false;
     };
     let Some((o_host, o_port)) = crate::host::split_host(authority) else {
         return false;
     };
-    if o_host != request.host {
+    let o_https = scheme.eq_ignore_ascii_case("https");
+    if o_host != request.host || https.is_some_and(|h| h != o_https) {
         return false;
     }
-    let default_port = if scheme.eq_ignore_ascii_case("https") {
-        443
-    } else {
-        80
-    };
+    let default_port = if o_https { 443 } else { 80 };
     o_port.unwrap_or(default_port) == request.port.unwrap_or(default_port)
+}
+
+/// Whether `origin` is the configured public URL's (`[web] public_url`).
+fn origin_is_public(origin: &str, public: &ferrospot_config::proxy::PublicUrl) -> bool {
+    let Some((scheme, authority)) = parse_origin(origin) else {
+        return false;
+    };
+    let o_https = scheme.eq_ignore_ascii_case("https");
+    let default_port = if o_https { 443 } else { 80 };
+    crate::host::split_host(authority).is_some_and(|(host, port)| {
+        o_https == public.https
+            && host == public.host
+            && port.unwrap_or(default_port) == public.port
+    })
 }
 
 /// CSRF / browser-origin defence on `/api/*`.
 ///
 /// Enforces `Sec-Fetch-Site` and `Origin` when present (browsers send them;
 /// non-browser CLI tools like `curl` typically omit them). Runs inside
-/// [`crate::host::check`], which supplies the request's [`Authority`]; without
-/// one, any `Origin` is refused.
+/// [`crate::host::check`], which supplies the request's [`Authority`] (behind
+/// a trusted proxy, the host the browser asked for); without one, any
+/// `Origin` is refused unless it is `[web] public_url`'s origin.
 async fn api_origin_guard(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     if path == "/api" || path.starts_with("/api/") {
@@ -339,10 +372,13 @@ async fn api_origin_guard(req: Request, next: Next) -> Response {
                 tracing::warn!(path, "rejected API request with duplicate Origin headers");
                 return forbidden_origin();
             }
+            let resolved = crate::proxy::Resolved::of(req.extensions());
             let ok = origin_val.to_str().is_ok_and(|origin| {
-                req.extensions()
-                    .get::<Authority>()
-                    .is_some_and(|request| origin_matches(origin, request))
+                req.extensions().get::<Authority>().is_some_and(|request| {
+                    origin_matches(origin, request, resolved.forwarded_https)
+                }) || resolved
+                    .public_url()
+                    .is_some_and(|public| origin_is_public(origin, public))
             });
             if !ok {
                 tracing::warn!(
@@ -610,6 +646,7 @@ pub(crate) fn config_put_response(
                 .auth
                 .set_anonymous_view(apply::anonymous_view(&state.paths));
             state.metrics.set(&apply::metrics_settings(&state.paths));
+            state.proxy.set(&apply::web_settings(&state.paths));
             state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
