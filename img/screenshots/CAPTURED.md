@@ -39,6 +39,17 @@ times in UTC: `logs-desktop` (1280×800, light), `logs-dark-desktop`,
 (360×740, dark, scrolled to the log) and `display-settings-zone-mobile`
 (the new *Time zone* choice). `scripts/screenshots.sh` now also takes
 `logs-desktop` and `logs-mobile` from an image.
+
+Refreshed for the UI polish pass (decision 71: on phones the Activity
+filters other than the callsign search fold behind *Filters*; the source
+chips are pills) on 2026-12-19 from `npm run build:demo` (simulated,
+made-up data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), clock
+pinned to 12:00:20Z, reduced motion, 2× pixels: `activity-mobile` (390×844,
+dark), the new `activity-filters-mobile` (390×844, light, *Filters*
+opened), `activity-desktop` and `activity-stations-desktop` (1280×800,
+dark). The others are unchanged.
+
 Refreshed for #313 (*Announce new calls*, the *Screen readers* section of
 display settings) on 2026-12-19 from `npm run build:demo` (simulated,
 made-up data) with Playwright 1.66 (Chromium, the pinned

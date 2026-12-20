@@ -624,7 +624,14 @@ and the shell keeps working.
   shows while any is on. The filters live in the query string
   (`/activity?call=N0CALL&source=rf`), so the palette links straight to a
   callsign, a view can be bookmarked and a reload keeps it; changing one
-  replaces the history entry instead of adding one.
+  replaces the history entry instead of adding one. **Below 600 px** only the
+  callsign search shows, with a *Filters* button under it (sliders icon,
+  *Filters (2)* while two of the others are on, `aria-expanded`) that opens
+  the rest in place, so the first calls show on a 360 px phone without
+  scrolling (decision 71). A link that brings filters other than the
+  callsign (`?source=rf`, `?view=stations`) opens them, so the reason the
+  list is narrowed is in sight. The source chips are at least 3.5 rem wide,
+  so *All* and *RF* are pills like *Network*, not circles.
 - **Above the list:** a heartbeat bar of the matching calls (the last 60
   minutes, as on the dashboard) and a polite status line, "Showing 12 of 50
   calls".
