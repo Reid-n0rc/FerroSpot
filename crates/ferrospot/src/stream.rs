@@ -270,6 +270,7 @@ fn link_state(s: &Snapshot) -> Value {
 impl Inner {
     fn push(&mut self, tx: &broadcast::Sender<Arc<Event>>, kind: Kind, data: &Value) {
         self.seq += 1;
+        crate::metrics::global().stream_event();
         let event = Arc::new(Event {
             seq: self.seq,
             kind,
@@ -656,6 +657,14 @@ async fn next_log(rx: &mut Option<broadcast::Receiver<Arc<str>>>) -> Arc<str> {
     }
 }
 
+/// How many events a receive error says were missed (`/metrics`).
+fn missed(e: &broadcast::error::RecvError) -> u64 {
+    match e {
+        broadcast::error::RecvError::Lagged(n) => *n,
+        broadcast::error::RecvError::Closed => 0,
+    }
+}
+
 /// One client's stream.
 struct Client {
     state: Arc<State>,
@@ -695,7 +704,10 @@ impl Client {
                 }
                 // The sender lives in the feed, which this client keeps
                 // alive, so the only error is falling behind.
-                recv = self.rx.recv() => recv.map_or(Next::Lagged, Next::Event),
+                recv = self.rx.recv() => recv.map_or_else(|e| {
+                    crate::metrics::global().sse_dropped(missed(&e));
+                    Next::Lagged
+                }, Next::Event),
                 line = next_log(&mut self.log_rx) => Next::Log(line),
                 _ = self.beat.tick() => Next::Heartbeat,
             };
@@ -771,6 +783,7 @@ pub async fn handler(
         return unavailable("server is shutting down");
     }
     let Ok(permit) = Arc::clone(&state.sse_permits).try_acquire_owned() else {
+        crate::metrics::global().sse_rejected();
         return unavailable("too many status stream subscribers");
     };
     let hub = state.feed.hub();
