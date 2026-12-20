@@ -47,10 +47,13 @@ const nav = () => screen.getByRole('navigation', { name: 'Main' })
 describe('routing', () => {
   // About and Attributions load lazily with their own text (About.test.tsx).
   // So do Settings → Security (Security.test.tsx), the config editor's
-  // pages (settings/Settings.test.tsx) and System → Logs (Logs.test.tsx).
+  // pages (settings/Settings.test.tsx), System (System.test.tsx) and
+  // System → Logs (Logs.test.tsx).
   const PLAIN = ROUTES.filter(
     (r) =>
-      !['dashboard', 'about', 'attributions', 'settings', 'system-logs', 'networks'].includes(r.id) &&
+      !['dashboard', 'about', 'attributions', 'settings', 'system', 'system-logs', 'networks'].includes(
+        r.id,
+      ) &&
       !(r.id.startsWith('settings-') && BUILT_SETTINGS.has(r.id.slice('settings-'.length))),
   )
   it.each(PLAIN)('renders $path with its heading and title', (route) => {
@@ -103,7 +106,7 @@ describe('routing', () => {
     expect(nav()).toBeInTheDocument()
   })
 
-  it('follows back and forward (popstate) and replace()', () => {
+  it('follows back and forward (popstate) and replace()', async () => {
     render(<App />)
     act(() => navigate('/networks'))
     expect(screen.getByRole('heading', { level: 1, name: 'Networks' })).toBeInTheDocument()
@@ -111,7 +114,8 @@ describe('routing', () => {
       go('/system')
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
-    expect(screen.getByRole('heading', { level: 1, name: 'System' })).toBeInTheDocument()
+    // The System page is its own chunk (#126).
+    expect(await screen.findByRole('heading', { level: 1, name: 'System' })).toBeInTheDocument()
     act(() => replace('/activity'))
     expect(screen.getByRole('heading', { level: 1, name: 'Activity' })).toBeInTheDocument()
   })

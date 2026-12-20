@@ -248,7 +248,7 @@ describe('Logs page', () => {
     resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
     window.history.replaceState(null, '', '/system')
     render(<App />)
-    fireEvent.click(screen.getByRole('link', { name: 'Open the logs' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Open the logs' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Logs' })).toBeInTheDocument()
     expect(document.title).toBe('Logs · FerroSpot')
     expect(within(screen.getByTestId('page-system-logs')).getByRole('link', { name: 'System' })).toHaveAttribute('href', '/system')

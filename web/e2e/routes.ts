@@ -22,7 +22,6 @@ export interface Route {
 
 /** Issues that fill in today's placeholder pages (web/src/routes.ts). */
 const PLANNED: Readonly<Record<string, string>> = {
-  system: '#126, #28',
   settings: '#40, #125',
   'settings-profiles': '#43',
   simple: '#36',

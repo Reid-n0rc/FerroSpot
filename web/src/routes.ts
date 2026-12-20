@@ -98,7 +98,6 @@ export const ROUTES: readonly Route[] = [
     title: 'System',
     section: 'system',
     summary: 'Services, logs, versions, host files, resources and the modem.',
-    prototype: true,
     signIn: true,
   },
   {
