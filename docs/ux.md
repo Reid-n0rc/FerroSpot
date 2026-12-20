@@ -684,6 +684,7 @@ Copy for the current and planned tiles:
 - **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 8, 6 on phone and tablet pages; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
 - **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10).
+- **Text is translatable** ([i18n](i18n.md), NFR-14): every visible string and accessible name comes from `t()` and `web/src/i18n/en.json`, as one whole sentence with its plural forms, never pieced together; callsigns, IDs and mode names sit in `translate="no"`. A new component that renders a literal fails `npm run lint`. The sign-in and setup pages are the worked example.
 - **Prototype marker (demo only):** prototype pages carry a warn-tone "Prototype" chip next to the `h1` and a line saying "Not built yet. Nothing here is saved; this shows the planned page for feedback.", linking to the issue that builds it.
 
 ## Requirements found

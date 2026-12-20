@@ -1,4 +1,6 @@
 import { memo } from 'react'
+import { t } from '../i18n/index.ts'
+import { tRich } from '../i18n/rich.tsx'
 import Icon from '../icons.tsx'
 import { lookupLink } from '../lookup.ts'
 import { useDisplayPrefs } from '../prefs/display.ts'
@@ -25,7 +27,7 @@ function LookupLink({
   const [{ lookup }] = useDisplayPrefs()
   const link = lookupLink(callsign, lookup)
   if (!link) return reserve && lookup !== 'off' ? <span className="lookup-icon" aria-hidden="true" /> : null
-  const label = `${link.site} profile for ${link.call}, opens in a new tab`
+  const label = t('lookup.iconLabel', { site: link.site, call: link.call })
   return (
     <a
       className={`lookup-link lookup-${variant}`}
@@ -38,12 +40,11 @@ function LookupLink({
       data-testid="lookup-link"
     >
       <Icon name="external" />
-      {variant === 'text' && (
-        <>
-          Look up on {link.site}
-          <span className="visually-hidden"> (opens in a new tab)</span>
-        </>
-      )}
+      {variant === 'text' &&
+        tRich('lookup.text', {
+          site: link.site,
+          newTab: <span className="visually-hidden">{t('lookup.newTab')}</span>,
+        })}
     </a>
   )
 }

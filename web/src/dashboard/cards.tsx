@@ -5,6 +5,7 @@ import { useConnectionLost, useStatusFeed } from '../connection.ts'
 import { callsOf, type Call, type FeedOf, type Snapshot } from '../feed.ts'
 import CallDetail, { DirTag, LateEntry } from '../activity/CallDetail.tsx'
 import HeartbeatBar from '../activity/HeartbeatBar.tsx'
+import { t } from '../i18n/index.ts'
 import { isKerchunk, liveFirst } from '../activity/noise.ts'
 import { cardRows, thresholdText, useClock, useDisplayPrefs } from '../prefs/display.ts'
 import {
@@ -354,7 +355,7 @@ export function ActivityCard({
           {hidden > 0 && (
             <p className="detail kerchunk-note" data-testid="kerchunks-hidden">
               <Link to="/activity?kerchunks=show">
-                {hidden} short {hidden === 1 ? 'key-up' : 'key-ups'} (under {thresholdText(prefs.kerchunkS)}) hidden
+                {t('dashboard.lastHeard.kerchunksHidden', { hidden, threshold: thresholdText(prefs.kerchunkS) })}
               </Link>
             </p>
           )}
@@ -463,7 +464,7 @@ export const ModesCard = memo(function ModesCard({
   const faults = chips.filter((c) => c.state === 'fault').length
   const header = stale
     ? NOT_LIVE
-    : faults > 0 && <StatusChip tone="error" text={faults === 1 ? '1 fault' : `${faults} faults`} />
+    : faults > 0 && <StatusChip tone="error" text={t('dashboard.modes.faults', { count: faults })} />
   const collapse = useCardCollapse('modes', faults > 0)
   return (
     <Tile
