@@ -87,7 +87,7 @@
   min-height: 2.75rem;
   padding: 0 var(--space-3);
   box-sizing: border-box;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--sunken);
   color: var(--fg);
@@ -145,4 +145,43 @@
   padding: var(--space-6);
   text-align: center;
   color: var(--muted);
+}
+
+.auth-back a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* A 44 px touch target (NFR-11). */
+  min-height: 2.75rem;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+/* The header's "Sign in" (decision 53): shown to anonymous viewers. */
+.sign-in-button {
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+/* Phones: the lock alone, the word kept for screen readers, in the place of
+   the search button (the palette has little for a viewer), so the Now slot
+   keeps its room. */
+@media (max-width: 599px) {
+  .sign-in-button {
+    padding-inline: var(--space-2);
+  }
+
+  .sign-in-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .status-bar:has(.sign-in-button) .search-button {
+    display: none;
+  }
 }

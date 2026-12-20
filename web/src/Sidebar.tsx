@@ -55,15 +55,17 @@ export function AboutLink({ current, onClick }: { current?: boolean; onClick?: (
   )
 }
 
+/** Shown to someone signed in only; a viewer gets the header's "Sign in". */
 export function SignOutButton() {
   const auth = useAuth()
-  const who = auth.status === 'signed-in' ? auth.user.username : undefined
+  if (auth.status !== 'signed-in') return null
+  const who = auth.user.username
   return (
     <button
       type="button"
       className="nav-button"
       onClick={() => void signOut()}
-      title={who ? `Sign out (${who})` : 'Sign out'}
+      title={`Sign out (${who})`}
       data-testid="sign-out"
     >
       <Icon name="logout" />

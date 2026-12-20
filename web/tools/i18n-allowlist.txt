@@ -1,0 +1,28 @@
+# Files exempt from ferrospot/no-literal-strings (tools/eslint-plugin-i18n.mjs,
+# docs/i18n.md): every web/src file that still had literal UI text when the
+# rule came in (#307). The list only shrinks: a file leaves it once its text
+# goes through t(), and new files are never added. Phase B (#308) empties it.
+src/App.tsx
+src/BrandLockup.tsx
+src/ConnectionBanner.tsx
+src/DisplaySettings.tsx
+src/ErrorBoundary.tsx
+src/LivePill.tsx
+src/Palette.tsx
+src/Sheet.tsx
+src/Sidebar.tsx
+src/StatusBar.tsx
+src/activity/CallDetail.tsx
+src/activity/HeartbeatBar.tsx
+src/dashboard/cards.tsx
+src/dashboard/live.tsx
+src/pages/About.tsx
+src/pages/Activity.tsx
+src/pages/Dashboard.tsx
+src/pages/NotFound.tsx
+src/pages/Placeholder.tsx
+src/pages/Security.tsx
+src/tiles/Skeleton.tsx
+src/tiles/Stat.tsx
+src/tiles/Tile.tsx
+src/tiles/TileBoundary.tsx

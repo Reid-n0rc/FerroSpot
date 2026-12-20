@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import BrandLockup from './BrandLockup.tsx'
 import ConnectionBanner from './ConnectionBanner.tsx'
+import { feedSlice, useConnectionLost, useFeedSlice } from './connection.ts'
+import { radioName, useCurrentRadio } from './currentRadio.ts'
 import { DisplaySettingsHost } from './DisplaySettings.tsx'
-import { useConnectionLost } from './connection.ts'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
 import Palette from './Palette.tsx'
@@ -22,9 +23,12 @@ import StatusBar from './StatusBar.tsx'
 const Prototype =
   import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
 
+const HOST = feedSlice('host')
 // About and Attributions (#259): one chunk, loaded when first opened.
 const About = lazy(() => import('./pages/About.tsx'))
 const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
+// Settings → Security (decision 53): loaded when first opened.
+const Security = lazy(() => import('./pages/Security.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
@@ -36,12 +40,21 @@ function Page({ route, path }: { route?: Route; path: string }) {
   if (route.id === 'activity') return <Activity />
   if (route.id === 'about' || route.id === 'attributions') {
     return (
-      <>
+      // One column for the lockup and the page, centred in the main area, so
+      // the lockup sits on the page's centre line (#271).
+      <div className="about-column">
         {/* The About page's lockup, its largest paint: requested at once,
             beside the page's chunk instead of after it (#259). */}
         {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
         <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
-      </>
+      </div>
+    )
+  }
+  if (route.id === 'settings-security') {
+    return (
+      <Suspense fallback={loading}>
+        <Security />
+      </Suspense>
     )
   }
   if (route.prototype && Prototype) {
@@ -79,9 +92,12 @@ export default function App() {
     if (to) replace(to + window.location.search + window.location.hash)
   }, [path])
 
+  // The hotspot's name leads the title (#186), so tabs and windows of two
+  // hotspots differ: `ferro-pi5 · FerroSpot`.
+  const name = radioName(useCurrentRadio(), useFeedSlice(HOST).snapshot?.host)
   useEffect(() => {
-    document.title = documentTitle(route)
-  }, [route])
+    document.title = documentTitle(route, name)
+  }, [route, name])
 
   // After in-app navigation, move focus to the new page's heading so screen
   // readers announce it and Tab starts from the page, as on a full load.

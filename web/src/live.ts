@@ -3,6 +3,8 @@
 // unit-tested; LivePill.tsx draws it.
 import type { Link } from './connection.ts'
 import type { StreamState } from './feed.ts'
+import { fixed } from './format.ts'
+import { t } from './i18n/index.ts'
 import type { Status } from './status.ts'
 
 export type LiveState = 'connecting' | 'live' | 'stale' | 'reconnecting' | 'offline'
@@ -24,13 +26,11 @@ export function liveState(
 /** "1 second", "12 seconds", "3 minutes". */
 export function agoText(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
-  if (s < 120) return s === 1 ? '1 second' : `${s} seconds`
-  return `${Math.floor(s / 60)} minutes`
+  return s < 120 ? t('live.agoSeconds', { n: s }) : t('live.agoMinutes', { n: Math.floor(s / 60) })
 }
 
 /** The pill's chip: icon and words for every state, never colour alone. */
 export function liveStatus(state: LiveState, sinceEventMs?: number): Status {
-  const quiet = sinceEventMs === undefined ? '' : ` for ${agoText(sinceEventMs)}`
   switch (state) {
     case 'live':
       return { tone: 'ok', text: 'Live' }
@@ -38,7 +38,10 @@ export function liveStatus(state: LiveState, sinceEventMs?: number): Status {
       return {
         tone: 'warn',
         text: 'Stale',
-        detail: `No update from the hotspot${quiet}; values may be out of date. Wait, or try now.`,
+        detail: t('live.staleDetail', {
+          quiet: sinceEventMs === undefined ? 'no' : 'yes',
+          ago: sinceEventMs === undefined ? '' : agoText(sinceEventMs),
+        }),
       }
     case 'offline':
       return {
@@ -55,19 +58,8 @@ export function liveStatus(state: LiveState, sinceEventMs?: number): Status {
 
 /** The pill's accessible name: "Live connection, last update 2 seconds ago". */
 export function liveLabel(state: LiveState, sinceEventMs?: number): string {
-  const last = sinceEventMs === undefined ? '' : `, last update ${agoText(sinceEventMs)} ago`
-  switch (state) {
-    case 'live':
-      return `Live connection${last}`
-    case 'stale':
-      return `Stale connection${last}`
-    case 'offline':
-      return `Offline${last}`
-    case 'reconnecting':
-      return `Reconnecting${last}`
-    case 'connecting':
-      return 'Connecting to the hotspot'
-  }
+  const known = sinceEventMs !== undefined && state !== 'connecting'
+  return t('live.label', { state, known: known ? 'yes' : 'no', ago: known ? agoText(sinceEventMs) : '' })
 }
 
 /** What the live region says when the state changes to `state` (from a
@@ -86,6 +78,6 @@ export function skewText(skewMs?: number): string {
   if (skewMs === undefined) return 'Not known yet'
   if (Math.abs(skewMs) < 1000) return 'In step with this device'
   const s = Math.abs(skewMs) / 1000
-  const amount = s < 120 ? `${s.toFixed(1)} s` : `${Math.round(s / 60)} min`
-  return `Hotspot clock ${amount} ${skewMs > 0 ? 'ahead of' : 'behind'} this device`
+  const amount = s < 120 ? t('format.seconds', { s: fixed(s, 1) }) : t('live.skewMinutes', { n: Math.round(s / 60) })
+  return t('live.skew', { dir: skewMs > 0 ? 'ahead' : 'behind', amount })
 }

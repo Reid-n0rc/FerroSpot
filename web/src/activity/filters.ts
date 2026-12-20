@@ -6,6 +6,7 @@
 // `kerchunks=show`, and `view=stations` folds the list to one row per
 // station. Pure, unit-tested.
 import type { Call } from '../feed.ts'
+import { t } from '../i18n/index.ts'
 
 export type SourceFilter = 'all' | 'rf' | 'network'
 export type RangeFilter = 'all' | '15m' | '1h' | '24h'
@@ -123,8 +124,6 @@ export function filterOptions(calls: readonly Call[], f: Pick<Filters, 'mode' | 
   return { modes: rank(calls.map((c) => c.mode), f.mode), targets: rank(calls.map((c) => c.to), f.to) }
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-
 /** The result count in words, for the status line (announced politely).
  * `hidden`: kerchunks left out; `stations`: rows when folded per station. */
 export function resultSummary(
@@ -133,14 +132,12 @@ export function resultSummary(
   filtered: boolean,
   { hidden = 0, stations }: { hidden?: number; stations?: number } = {},
 ): string {
-  const base =
-    !filtered && hidden === 0
-      ? total === 1
-        ? 'Showing the only call'
-        : `Showing all ${total} calls`
-      : `Showing ${shown} of ${plural(total, 'call', 'calls')}`
-  const parts = [base]
-  if (stations !== undefined) parts.push(`from ${plural(stations, 'station', 'stations')}`)
-  if (hidden > 0) parts.push(`${plural(hidden, 'short key-up', 'short key-ups')} hidden`)
-  return parts.join(', ')
+  return t('activity.summary', {
+    filtered: filtered || hidden > 0 ? 'yes' : 'no',
+    shown,
+    total,
+    folded: stations === undefined ? 'no' : 'yes',
+    stations: stations ?? 0,
+    hidden,
+  })
 }

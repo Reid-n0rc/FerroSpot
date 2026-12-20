@@ -2,10 +2,12 @@
 // stream, and what installDemo changes in the page.
 import { waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { STREAM_URL } from '../feed.ts'
+import { STREAM_URL, type Call, type Snapshot } from '../feed.ts'
 import {
   DEMO_MARKER,
   DemoEventSource,
+  demoEvents,
+  demoStreamSnapshot,
   HEARTBEAT_MS,
   STALL_AFTER_MS,
   demoResponse,
@@ -33,6 +35,32 @@ describe('demo About page (#259)', () => {
 describe('demo sign-in (#10)', () => {
   afterEach(() => setDemoAuth('signed-in'))
 
+  it('shows a viewer what the server would (decision 53)', async () => {
+    const full = await demoResponse('GET', '/api/v1/status', 0).json()
+    expect(full.station.modem_port).toBeDefined()
+    expect(full.station.dmr.networks[0].address).toBeDefined()
+    expect((await demoResponse('GET', '/api/v1/about').json()).updates).toBeDefined()
+    setDemoAuth('signed-out')
+    const seen = await demoResponse('GET', '/api/v1/status', 0).json()
+    expect(seen.station.modem_port).toBeUndefined()
+    expect(seen.modem.port).toBeUndefined()
+    expect(seen.modem.connection).toBe(full.modem.connection)
+    expect(seen.station.dmr.networks[0]).toEqual({ name: full.station.dmr.networks[0].name, enabled: true, id: full.station.dmr.networks[0].id })
+    expect(seen.station.dmr_id).toBe(full.station.dmr_id)
+    expect((await demoResponse('GET', '/api/v1/about').json()).updates).toBeUndefined()
+  })
+
+  it('keeps Settings → Security in the tab', async () => {
+    const get = async () => demoResponse('GET', '/api/v1/auth/settings').json()
+    expect(await get()).toEqual({ anonymous_view: true })
+    expect(demoResponse('PUT', '/api/v1/auth/settings', 0, '{"anonymous_view":false}').status).toBe(200)
+    expect(await get()).toEqual({ anonymous_view: false })
+    expect(demoResponse('PUT', '/api/v1/auth/settings', 0, 'nonsense').status).toBe(422)
+    expect(demoResponse('PUT', '/api/v1/auth/settings').status).toBe(422)
+    demoResponse('PUT', '/api/v1/auth/settings', 0, '{"anonymous_view":true}')
+    expect(await get()).toEqual({ anonymous_view: true })
+  })
+
   it('starts signed in, and signing out and in works with anything', async () => {
     const session = async () => demoResponse('GET', '/api/v1/auth/session').json()
     expect(await session()).toEqual({
@@ -41,10 +69,11 @@ describe('demo sign-in (#10)', () => {
       csrf_token: 'demo',
     })
     expect(demoResponse('POST', '/api/v1/auth/logout').status).toBe(204)
-    expect(await session()).toEqual({ authenticated: false, setup_required: false })
+    // Signed out, the anonymous view is on (decision 53).
+    expect(await session()).toEqual({ authenticated: false, setup_required: false, anonymous_view: true })
     expect((await demoResponse('POST', '/api/v1/auth/login').json()).authenticated).toBe(true)
     setDemoAuth('setup')
-    expect(await session()).toEqual({ authenticated: false, setup_required: true })
+    expect(await session()).toEqual({ authenticated: false, setup_required: true, anonymous_view: false })
     expect(demoResponse('POST', '/api/v1/auth/setup').status).toBe(200)
     expect((await session()).authenticated).toBe(true)
   })
@@ -52,14 +81,15 @@ describe('demo sign-in (#10)', () => {
   it('opens on the sign-in or setup page from the URL', async () => {
     vi.stubGlobal('EventSource', class {})
     vi.stubGlobal('fetch', vi.fn())
-    for (const [query, setup] of [
-      ['?demo-login', false],
-      ['?demo-setup', true],
+    for (const [query, setup, anonymous] of [
+      ['?demo-login', false, false],
+      ['?demo-setup', true, false],
+      ['?demo-viewer', false, true],
     ] as const) {
       history.replaceState(null, '', query)
       installDemo()
       const body = await (await window.fetch('/api/v1/auth/session')).json()
-      expect(body).toEqual({ authenticated: false, setup_required: setup })
+      expect(body).toEqual({ authenticated: false, setup_required: setup, anonymous_view: anonymous })
       setDemoAuth('signed-in')
     }
     history.replaceState(null, '', '/')
@@ -102,19 +132,20 @@ describe('DemoEventSource', () => {
   })
 
   it('opens, sends a snapshot, and sends again only when it changes', () => {
-    const es = new DemoEventSource(new URL('http://localhost/api/v1/status/stream'))
-    expect(es.url).toBe('http://localhost/api/v1/status/stream')
+    const es = new DemoEventSource(new URL('http://localhost/api/v1/stream'))
+    expect(es.url).toBe('http://localhost/api/v1/stream')
     expect(es.readyState).toBe(es.CONNECTING)
     const onopen = vi.fn()
     es.onopen = onopen
     const seen: string[] = []
-    es.addEventListener('status', (ev) => seen.push((ev as MessageEvent<string>).data))
+    es.addEventListener('snapshot', (ev) => seen.push((ev as MessageEvent<string>).data))
 
     vi.advanceTimersByTime(150)
     expect(es.readyState).toBe(DemoEventSource.OPEN)
     expect(onopen).toHaveBeenCalledOnce()
     expect(seen).toHaveLength(1)
-    expect(JSON.parse(seen[0]!)).toHaveProperty('services')
+    expect(JSON.parse(seen[0]!).status).toHaveProperty('services')
+    expect(es.lastEventId).toBe('demo-1')
 
     // After close, no more ticks.
     const count = seen.length
@@ -125,7 +156,7 @@ describe('DemoEventSource', () => {
   })
 
   it('ticks every second while open', () => {
-    const es = new DemoEventSource('/api/v1/status/stream')
+    const es = new DemoEventSource('/api/v1/stream')
     const tick = vi.spyOn(es as unknown as { tick: () => void }, 'tick')
     vi.advanceTimersByTime(150)
     expect(tick).toHaveBeenCalledTimes(1)
@@ -135,7 +166,7 @@ describe('DemoEventSource', () => {
   })
 
   it('never opens when closed before the first tick', () => {
-    const es = new DemoEventSource('/api/v1/status/stream')
+    const es = new DemoEventSource('/api/v1/stream')
     const onopen = vi.fn()
     es.onopen = onopen
     es.close()
@@ -145,11 +176,11 @@ describe('DemoEventSource', () => {
   })
 
   it('sends a heartbeat every 5 s, and nothing once stalled (#187)', () => {
-    const es = new DemoEventSource('/api/v1/status/stream')
+    const es = new DemoEventSource('/api/v1/stream')
     const beats: string[] = []
     const frames = vi.fn()
     es.addEventListener('heartbeat', (ev) => beats.push((ev as MessageEvent<string>).data))
-    es.addEventListener('status', frames)
+    for (const name of ['snapshot', 'call', 'modem', 'link']) es.addEventListener(name, frames)
     vi.advanceTimersByTime(150 + HEARTBEAT_MS * 2)
     expect(beats).toHaveLength(2)
     expect(JSON.parse(beats[0]!)).toMatchObject({ interval_ms: HEARTBEAT_MS, version: 'demo' })
@@ -168,9 +199,9 @@ describe('DemoEventSource', () => {
 
   it('suppresses repeats of an unchanged snapshot', () => {
     vi.setSystemTime(Date.UTC(2026, 11, 17))
-    const es = new DemoEventSource('/api/v1/status/stream')
+    const es = new DemoEventSource('/api/v1/stream')
     const seen = vi.fn()
-    es.addEventListener('status', seen)
+    for (const name of ['snapshot', 'call', 'modem', 'link']) es.addEventListener(name, seen)
     vi.advanceTimersByTime(150)
     expect(seen).toHaveBeenCalledTimes(1)
     // Tick again at the same wall-clock time: identical data, no event.
@@ -239,7 +270,8 @@ describe('installDemo', () => {
   it('marks the page as a demo with a link to the project', () => {
     expect(document.title).toBe('FerroSpot (demo)')
     const banner = document.getElementById(DEMO_MARKER)
-    expect(banner?.getAttribute('role')).toBe('note')
+    expect(banner?.tagName).toBe('ASIDE')
+    expect(banner?.getAttribute('aria-label')).toBe('Demo')
     expect(banner?.textContent).toMatch(/simulated data/)
     expect(banner?.querySelector('a')?.href).toBe('https://github.com/gx1400/FerroSpot')
   })
@@ -253,9 +285,9 @@ describe('installDemo', () => {
     vi.useFakeTimers({ now: 1_000_000 })
     window.history.replaceState(null, '', '/?demo-stall')
     installDemo()
-    const es = new DemoEventSource('/api/v1/status/stream')
+    const es = new DemoEventSource('/api/v1/stream')
     const frames = vi.fn()
-    es.addEventListener('status', frames)
+    for (const name of ['snapshot', 'call', 'modem', 'link']) es.addEventListener(name, frames)
     vi.advanceTimersByTime(150)
     expect(frames).toHaveBeenCalledOnce()
     vi.advanceTimersByTime(STALL_AFTER_MS + 10_000)
@@ -272,5 +304,74 @@ describe('installDemo', () => {
     markTitle()
     markTitle()
     expect(document.title).toBe('FerroSpot (demo)')
+  })
+})
+
+describe('demo stream events (#146)', () => {
+  const CALL: Call = {
+    mode: 'DMR',
+    source: 'network',
+    slot: 2,
+    from: 'K0DEMO',
+    to: 'TG 91',
+    started: '2026-12-19T10:00:00Z',
+    state: 'start',
+  }
+  const BASE: Snapshot = { connected: true, services: {}, last_heard: [] }
+
+  it('sends a call as it starts, changes and ends, oldest first', () => {
+    const second = { ...CALL, from: 'K1ABC', started: '2026-12-19T10:00:05Z' }
+    const started = demoEvents(BASE, { ...BASE, last_heard: [second, CALL] })
+    expect(started.map((e) => (e.data as { call: Call }).call.from)).toEqual(['K0DEMO', 'K1ABC'])
+    expect(started.map((e) => (e.data as { action: string }).action)).toEqual(['start', 'start'])
+
+    const a = { ...BASE, last_heard: [CALL] }
+    expect(demoEvents(a, a)).toEqual([])
+    const louder = { ...CALL, rssi_dbm: -60 }
+    expect(demoEvents(a, { ...BASE, last_heard: [louder] })).toEqual([
+      { name: 'call', data: { action: 'update', call: louder } },
+    ])
+    const ended = { ...CALL, state: 'end', duration_s: 4 }
+    expect(demoEvents(a, { ...BASE, last_heard: [ended] })).toEqual([
+      { name: 'call', data: { action: 'end', call: ended } },
+    ])
+    // A call first seen already over (it was short) is an `end`.
+    expect(demoEvents(BASE, { ...BASE, last_heard: [ended] })[0]?.data).toMatchObject({
+      action: 'end',
+    })
+    // An ended call that changes again is an `update`.
+    const fixed = { ...ended, duration_s: 5 }
+    expect(
+      demoEvents({ ...BASE, last_heard: [ended] }, { ...BASE, last_heard: [fixed] })[0]?.data,
+    ).toMatchObject({ action: 'update' })
+  })
+
+  it('sends modem, link and health only when they change', () => {
+    const next: Snapshot = { ...BASE, connected: false, mode: 'DMR', ysf_link: 'FCS00290' }
+    const events = demoEvents(BASE, next)
+    expect(events.map((e) => e.name)).toEqual(['modem', 'link', 'health'])
+    expect(events[0]?.data).toMatchObject({ mode: 'DMR', radio: null })
+    expect(events[1]?.data).toMatchObject({ ysf_link: 'FCS00290', ysf_gateway: null })
+    expect(events[2]?.data).toEqual({ status: 'ok', version: 'demo', broker_connected: false })
+  })
+
+  it('starts with the status, its calls as history and the REST status', () => {
+    const status = { ...BASE, last_heard: [CALL] }
+    expect(demoStreamSnapshot(status)).toEqual({
+      status,
+      history: { calls: [CALL], minutes: [], samples: [] },
+      health: { status: 'ok', version: 'demo', broker_connected: true },
+      config: { present: true, valid: true },
+      services: null,
+    })
+  })
+
+  it("gives a viewer's snapshot no config status, as the server does (decision 53)", () => {
+    setDemoAuth('signed-out')
+    try {
+      expect(demoStreamSnapshot({ ...BASE, last_heard: [CALL] })).not.toHaveProperty('config')
+    } finally {
+      setDemoAuth('signed-in')
+    }
   })
 })

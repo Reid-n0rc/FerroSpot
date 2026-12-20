@@ -3,7 +3,8 @@
 // status stream are faked; nothing leaves the browser. Loaded by `main.tsx`
 // in `vite build --mode demo` only, so normal builds don't contain it.
 import type { ConfigStatus, Health } from '../api.ts'
-import { STREAM_URL } from '../feed.ts'
+import { sameCall } from '../events.ts'
+import { STREAM_URL, type Snapshot } from '../feed.ts'
 import { snapshotAt } from './scenario.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
@@ -26,14 +27,19 @@ export function setDemoStall(at: number): void {
   stallAt = at
 }
 
-/** Sign-in in the demo (#10): signed in from the start. `?demo-login` opens
- * on the sign-in page and `?demo-setup` on the first-run admin page; any
- * user name, password and setup code work there. */
+/** Sign-in in the demo (#10): signed in from the start. `?demo-viewer`
+ * opens as an anonymous viewer (decision 53), `?demo-login` on the sign-in
+ * page with the anonymous view off, and `?demo-setup` on the first-run admin
+ * page; any user name, password and setup code work there. */
 export type DemoAuth = 'signed-in' | 'signed-out' | 'setup'
 let demoAuth: DemoAuth = 'signed-in'
+/** `[auth] anonymous_view`: on, as on a new hotspot; Settings → Security
+ * changes it. */
+let demoAnonymous = true
 
-export function setDemoAuth(state: DemoAuth): void {
+export function setDemoAuth(state: DemoAuth, anonymousView = true): void {
   demoAuth = state
+  demoAnonymous = anonymousView
 }
 
 function demoSession(): Response {
@@ -44,7 +50,28 @@ function demoSession(): Response {
       csrf_token: 'demo',
     })
   }
-  return json({ authenticated: false, setup_required: demoAuth === 'setup' })
+  const setup = demoAuth === 'setup'
+  return json({ authenticated: false, setup_required: setup, anonymous_view: demoAnonymous && !setup })
+}
+
+/** The status as the hotspot tells it: without device paths and master
+ * addresses for a viewer, as the server does (`auth/viewer.rs`). */
+export function demoSnapshot(now: number): Snapshot {
+  const s = snapshotAt(now)
+  if (demoAuth === 'signed-in') return s
+  const out: Snapshot = { ...s }
+  if (s.modem) {
+    const { port: _port, address: _address, ...modem } = s.modem
+    out.modem = modem
+  }
+  if (s.station) {
+    const { modem_port: _modemPort, dmr, ...station } = s.station
+    out.station = {
+      ...station,
+      ...(dmr && { dmr: { ...dmr, networks: dmr.networks.map(({ address: _a, port: _p, ...n }) => n) } }),
+    }
+  }
+  return out
 }
 
 const health: Health = { status: 'ok', version: 'demo' }
@@ -97,7 +124,7 @@ const demoServices = {
 }
 
 /** The demo API: the read endpoints the UI uses, and harmless writes. */
-export function demoResponse(method: string, path: string, now = Date.now()): Response {
+export function demoResponse(method: string, path: string, now = Date.now(), body?: string): Response {
   const m = method.toUpperCase()
   if (m === 'GET') {
     switch (path) {
@@ -106,14 +133,25 @@ export function demoResponse(method: string, path: string, now = Date.now()): Re
       case '/api/v1/config/status':
         return json(configStatus)
       case '/api/v1/status':
-        return json(snapshotAt(now))
+        return json(demoSnapshot(now))
       case '/api/v1/services':
         return json(demoServices)
       case '/api/v1/auth/session':
         return demoSession()
       case '/api/v1/about':
-        return json(demoAbout)
+        return json(demoAuth === 'signed-in' ? demoAbout : { build: demoAbout.build })
+      case '/api/v1/auth/settings':
+        return json({ anonymous_view: demoAnonymous })
     }
+  }
+  if (m === 'PUT' && path === '/api/v1/auth/settings') {
+    // Kept in this tab only, like everything in the demo.
+    try {
+      demoAnonymous = (JSON.parse(body ?? '') as { anonymous_view?: unknown }).anonymous_view === true
+    } catch {
+      return json({ applied: false, error: 'Send {"anonymous_view": true} or false.' }, 422)
+    }
+    return json({ applied: true })
   }
   if (m === 'POST' && path === '/api/v1/about/check-update') {
     return json(demoCheck(now))
@@ -135,7 +173,66 @@ export function demoResponse(method: string, path: string, now = Date.now()): Re
   return json({ error: 'Not available in the demo' }, 404)
 }
 
-/** EventSource for the status stream: a snapshot every second while it changes. */
+/** One typed stream event (decision 44). */
+export interface DemoEvent {
+  name: string
+  data: unknown
+}
+
+const modemPart = (s: Snapshot) => ({
+  mode: s.mode ?? null,
+  modem_open: s.modem_open ?? null,
+  modem_problem: s.modem_problem ?? null,
+  modem: s.modem ?? null,
+  radio: s.radio ?? null,
+  modes: s.modes ?? null,
+  station: s.station ?? null,
+})
+
+const linkPart = (s: Snapshot) => ({
+  ysf_link: s.ysf_link ?? null,
+  dmr_networks: s.dmr_networks ?? null,
+  ysf_gateway: s.ysf_gateway ?? null,
+})
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** The events the server would send between two snapshots (`Hub::changed`
+ * in `stream.rs`): each new or changed call oldest first, then `modem`,
+ * `link` and `health` when their fields changed. */
+export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
+  const out: DemoEvent[] = []
+  for (const call of [...next.last_heard].reverse()) {
+    const old = prev.last_heard.find((c) => sameCall(c, call))
+    if (old && same(old, call)) continue
+    let action: string
+    if (!old) action = call.state === 'start' ? 'start' : 'end'
+    else action = old.state === 'start' && call.state !== 'start' ? 'end' : 'update'
+    out.push({ name: 'call', data: { action, call } })
+  }
+  if (!same(modemPart(prev), modemPart(next))) out.push({ name: 'modem', data: modemPart(next) })
+  if (!same(linkPart(prev), linkPart(next))) out.push({ name: 'link', data: linkPart(next) })
+  if (prev.connected !== next.connected) {
+    out.push({ name: 'health', data: { ...health, broker_connected: next.connected } })
+  }
+  return out
+}
+
+/** The stream's first event: the status, the history it has (the demo's
+ * calls) and the REST status a page would otherwise fetch. A viewer's has
+ * no `config`, as the server's (`auth/viewer.rs`, decision 53). */
+export function demoStreamSnapshot(status: Snapshot): unknown {
+  return {
+    status,
+    history: { calls: status.last_heard, minutes: [], samples: [] },
+    health: { ...health, broker_connected: status.connected },
+    ...(demoAuth === 'signed-in' && { config: configStatus }),
+    services: null,
+  }
+}
+
+/** EventSource for the typed stream: a `snapshot`, then each second the
+ * events for what changed, with ids, and a `heartbeat` every 5 s. */
 export class DemoEventSource extends EventTarget {
   static readonly CONNECTING = 0
   static readonly OPEN = 1
@@ -151,7 +248,9 @@ export class DemoEventSource extends EventTarget {
   onerror: ((ev: Event) => void) | null = null
   private timer: ReturnType<typeof setInterval> | undefined
   private beat: ReturnType<typeof setInterval> | undefined
-  private last = ''
+  private last: Snapshot | undefined
+  private seq = 0
+  lastEventId = ''
 
   constructor(url: string | URL) {
     super()
@@ -182,13 +281,24 @@ export class DemoEventSource extends EventTarget {
     this.dispatch(new MessageEvent('heartbeat', { data }))
   }
 
+  private send(name: string, data: unknown) {
+    this.lastEventId = `demo-${++this.seq}`
+    this.dispatch(
+      new MessageEvent(name, { data: JSON.stringify(data), lastEventId: this.lastEventId }),
+    )
+  }
+
   private tick() {
     if (Date.now() >= stallAt) return
-    const data = JSON.stringify(snapshotAt(Date.now()))
-    // The server only sends on change; so does the demo.
-    if (data === this.last) return
-    this.last = data
-    this.dispatch(new MessageEvent('status', { data }))
+    const next = demoSnapshot(Date.now())
+    const prev = this.last
+    this.last = next
+    if (!prev) {
+      this.send('snapshot', demoStreamSnapshot(next))
+      return
+    }
+    // The server only sends what changed; so does the demo.
+    for (const ev of demoEvents(prev, next)) this.send(ev.name, ev.data)
   }
 
   close() {
@@ -199,9 +309,11 @@ export class DemoEventSource extends EventTarget {
 }
 
 function showBanner() {
-  const bar = document.createElement('div')
+  // A labelled landmark, so it isn't content outside every landmark (axe
+  // `region`), and screen-reader users can find or skip it like the rest.
+  const bar = document.createElement('aside')
   bar.id = DEMO_MARKER
-  bar.setAttribute('role', 'note')
+  bar.setAttribute('aria-label', 'Demo')
   Object.assign(bar.style, {
     padding: '0.5rem 1rem',
     textAlign: 'center',
@@ -221,7 +333,8 @@ function showBanner() {
 export function installDemo() {
   const params = new URLSearchParams(window.location.search)
   if (params.has('demo-stall')) setDemoStall(Date.now() + STALL_AFTER_MS)
-  if (params.has('demo-login')) setDemoAuth('signed-out')
+  if (params.has('demo-viewer')) setDemoAuth('signed-out')
+  if (params.has('demo-login')) setDemoAuth('signed-out', false)
   if (params.has('demo-setup')) setDemoAuth('setup')
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -229,7 +342,8 @@ export function installDemo() {
     const url = new URL(req ? req.url : String(input), window.location.href)
     if (url.origin === window.location.origin && url.pathname.startsWith('/api/')) {
       const method = init?.method ?? req?.method ?? 'GET'
-      return Promise.resolve(demoResponse(method, url.pathname))
+      const body = typeof init?.body === 'string' ? init.body : undefined
+      return Promise.resolve(demoResponse(method, url.pathname, Date.now(), body))
     }
     return realFetch(input, init)
   }
