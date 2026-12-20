@@ -9,7 +9,7 @@ import App from './App.tsx'
 import Link from './Link.tsx'
 import { navigate, replace, usePathname } from './location.ts'
 import { ROUTES, SECTIONS } from './routes.ts'
-import { setServiceActivity } from './serviceActivity.ts'
+import { setRestartWaits, setServiceActivity } from './serviceActivity.ts'
 import Sidebar, { ThemeToggle } from './Sidebar.tsx'
 import { loadCollapsed, saveCollapsed, SIDEBAR_KEY } from './sidebarPrefs.ts'
 import { THEME_KEY } from './theme.ts'
@@ -287,6 +287,20 @@ describe('service activity slot', () => {
     expect(slot).toHaveTextContent('Restarting services')
     expect(slot).toHaveTextContent('mmdvm-host, ysf-gateway')
     act(() => setServiceActivity({ state: 'idle' }))
+    expect(slot).toBeEmptyDOMElement()
+  })
+
+  it("shows the server's restart held for a call, behind the editor's own apply (#179)", () => {
+    render(<App />)
+    const slot = screen.getByTestId('service-activity')
+    const until = Date.UTC(2026, 11, 19, 18, 30, 0) / 1000
+    act(() => setRestartWaits([{ job: 'dmr_ids', services: ['mmdvm-host'], modes: ['DMR'], since: until - 600, until }]))
+    expect(slot).toHaveTextContent('Waiting for the call on DMR to end')
+    expect(slot).toHaveTextContent(/then restarts MMDVM-Host; waits until \d\d:\d\d:\d\d at most/)
+    act(() => setServiceActivity({ state: 'applying' }))
+    expect(slot).toHaveTextContent('Applying configuration')
+    act(() => setServiceActivity({ state: 'idle' }))
+    act(() => setRestartWaits([]))
     expect(slot).toBeEmptyDOMElement()
   })
 })

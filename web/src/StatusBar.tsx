@@ -9,6 +9,7 @@ import Icon from './icons.tsx'
 import Link from './Link.tsx'
 import LivePill from './LivePill.tsx'
 import { usePathname, useSearch } from './location.ts'
+import { useClock } from './prefs/display.ts'
 import {
   dmrPill,
   freqPill,
@@ -21,7 +22,7 @@ import {
 import Sheet from './Sheet.tsx'
 import { useNow } from './ticker.ts'
 import { AboutLink, ThemeToggle } from './Sidebar.tsx'
-import { activityStatus, useServiceActivity } from './serviceActivity.ts'
+import { activityStatus, useRestartWaits, useServiceActivity, waitStatus } from './serviceActivity.ts'
 import type { Status } from './status.ts'
 import { statusBarModel, type NowSlot } from './statusBar.ts'
 import { barClass, foldedCount, useFullBar, useHiddenPills, type PillId } from './statusBarPrefs.ts'
@@ -29,10 +30,15 @@ import Pill from './tiles/Pill.tsx'
 import StatusChip from './tiles/StatusChip.tsx'
 import ToneIcon from './ToneIcon.tsx'
 
-/** Shown on every page while a config apply or service restart runs. The
+/** Shown on every page while a config apply or service restart runs, or
+ * while the server holds a restart back until a call ends (#179). The
  * live region is always rendered, so screen readers announce the change. */
 function ServiceActivityIndicator() {
-  const status = activityStatus(useServiceActivity())
+  const clock = useClock()
+  const activity = useServiceActivity()
+  const waits = useRestartWaits()
+  // The editor's own apply comes first; the server's waits otherwise.
+  const status = activityStatus(activity) ?? waitStatus(waits, clock)
   return (
     <div className="activity-slot" role="status" data-testid="service-activity">
       {status && (

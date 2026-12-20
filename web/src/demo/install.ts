@@ -5,7 +5,7 @@
 import type { ConfigStatus, Health } from '../api.ts'
 import { sameCall } from '../events.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
-import { snapshotAt } from './scenario.ts'
+import { snapshotAt, waitsAt } from './scenario.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
 export const DEMO_MARKER = 'ferrospot-demo-build'
@@ -139,7 +139,7 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
       case '/api/v1/status':
         return json(demoSnapshot(now))
       case '/api/v1/services':
-        return json(demoServices)
+        return json({ ...demoServices, waiting: waitsAt(now) })
       case '/api/v1/auth/session':
         return demoSession()
       case '/api/v1/about':
@@ -225,13 +225,15 @@ export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
 /** The stream's first event: the status, the history it has (the demo's
  * calls) and the REST status a page would otherwise fetch. A viewer's has
  * no `config`, as the server's (`auth/viewer.rs`, decision 53). */
-export function demoStreamSnapshot(status: Snapshot): unknown {
+export function demoStreamSnapshot(status: Snapshot, now = Date.now()): unknown {
   return {
     status,
     history: { calls: status.last_heard, minutes: [], samples: [] },
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: configStatus }),
-    services: null,
+    // Only the restarts waiting for a call (#179): the run state comes from
+    // `GET /api/v1/services`.
+    services: { waiting: waitsAt(now) },
   }
 }
 
@@ -253,6 +255,7 @@ export class DemoEventSource extends EventTarget {
   private timer: ReturnType<typeof setInterval> | undefined
   private beat: ReturnType<typeof setInterval> | undefined
   private last: Snapshot | undefined
+  private lastWaits = '[]'
   private seq = 0
   lastEventId = ''
 
@@ -294,15 +297,20 @@ export class DemoEventSource extends EventTarget {
 
   private tick() {
     if (Date.now() >= stallAt) return
-    const next = demoSnapshot(Date.now())
+    const now = Date.now()
+    const next = demoSnapshot(now)
     const prev = this.last
     this.last = next
+    const waits = JSON.stringify(waitsAt(now))
+    const waitsChanged = waits !== this.lastWaits
+    this.lastWaits = waits
     if (!prev) {
-      this.send('snapshot', demoStreamSnapshot(next))
+      this.send('snapshot', demoStreamSnapshot(next, now))
       return
     }
     // The server only sends what changed; so does the demo.
     for (const ev of demoEvents(prev, next)) this.send(ev.name, ev.data)
+    if (waitsChanged) this.send('service', { waiting: JSON.parse(waits) as unknown })
   }
 
   close() {

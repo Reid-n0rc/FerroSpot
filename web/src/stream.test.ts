@@ -338,6 +338,23 @@ describe('typed events (#146)', () => {
     expect(apply).toHaveBeenCalledTimes(1)
   })
 
+  it('hands on the restarts waiting for a call, from the snapshot and service events (#179)', () => {
+    const waits = vi.fn()
+    const on = { ...handlers(), waits }
+    openStatusStream('/s', on, frames().schedule)
+    const es = last()
+    const WAIT = { job: 'dmr_ids', services: ['mmdvm-host'], modes: ['DMR'], since: 100, until: 700 }
+    send(es, 'snapshot', { status: STATUS, services: { run: [], last_seen: {}, waiting: [WAIT] } })
+    expect(waits).toHaveBeenLastCalledWith([WAIT])
+    send(es, 'service', { run: [], last_seen: {}, waiting: [] })
+    expect(waits).toHaveBeenLastCalledWith([])
+    // A server without the list (older) says nothing about it.
+    send(es, 'service', { run: [], last_seen: {} })
+    send(es, 'snapshot', { status: STATUS, services: null })
+    expect(waits).toHaveBeenCalledTimes(2)
+    expect(on.unreadable).not.toHaveBeenCalled()
+  })
+
   it('works without the optional handlers', () => {
     const on = handlers()
     openStatusStream('/s', on, frames().schedule)

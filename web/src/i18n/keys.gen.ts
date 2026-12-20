@@ -62,6 +62,9 @@ export interface Messages {
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
   'services.restarting': { count: number }
+  'services.waitingDetail': { services: string | number; time: string | number }
+  'services.waitingForCall': { modes: string | number }
+  'services.waitingForCalls': Record<never, never>
   'status.networkDown': { others: number; name: string | number; reason: string | number }
   'status.problems': { count: number }
   'status.reports': { status: string | number }
