@@ -54,7 +54,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 |---|---|---|---|
 | **Dashboard** | `/` | Live overview: rearrangeable cards (below). | #36, #38 |
 | **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
-| **Networks** | `/networks` | DMR networks (login state, talkgroups), the YSF reflector (link and unlink, reflector picker), later P25/NXDN/M17 and a station map. | new |
+| **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, the parrot test. Later P25/NXDN/M17/D-Star providers and a station map. | #241 |
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
@@ -573,8 +573,9 @@ Default order:
    reports (#193); and the YSF reflector (*YSF*): *Linked to* the reflector once it
    answers, *Linking to* it until then (upstream's `linking` means asked
    for), *Relinking*, *Idle* when unlinked (with why), *Link failed*. A mode
-   that is off has no rows. The reflector quick switch is shown disabled
-   (*Soon*) until the link API lands.
+   that is off has no rows. Signed in, with YSF on, *Change reflector* opens
+   the YSF [link control](#link-control) in a sheet (#241); a viewer sees no
+   button.
 6. **Services:** a compact list with status pills; drill down to System.
 7. **System health:** folded to its header (an *OK* pill) when healthy,
    opened and moved first when degraded; it folds again by itself once
@@ -778,6 +779,42 @@ card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
   timer, on the card and the page.
 - **Context columns:** RF and Net are small neutral chips; an unknown
   duration is an empty cell, not a dash.
+
+## Link control
+
+Link control (#241, decision 77) changes a mode's link now, without a
+restart: the same control on the **Networks** page, in the Networks card's
+*Change reflector* sheet, and in the YSF and DMR pill sheets of the status
+bar. It is shown only to someone signed in (decision 53) and only offers what
+the hotspot's link provider says it can do (`GET /api/v1/links`); a mode the
+hotspot can't change says why in plain words (mode off, an outside message
+server, a slot whose talkgroup is picked from the radio).
+
+- **YSF:** the current link (*Linked to US-KCWide*, *Not linked*), a search
+  field over the same reflector list as Settings' startup picker (#353) with
+  at most 8 matches as *Link to …* buttons (name, ID and place in the
+  button's name), *Unlink* while linked, and *Find a parrot*, which searches
+  the list for parrot reflectors.
+- **DMR:** one group per slot. A slot with a dynamic talkgroup rule has a
+  *Talkgroup* number field with *Switch* (and *Clear* once FerroSpot switched
+  it), with the slot's range under it; a pass-all slot says the talkgroup is
+  picked by keying it up on the radio (a private call to 4000 drops it on
+  BrandMeister). On BrandMeister, *Parrot test* says how to call 9990 from the
+  radio and shows the last parrot call's BER and RSSI and the echo's loss.
+- **Progress and result:** one polite live region under the controls reads
+  *Linking to …*, then the result once the stream's `link` event shows it
+  (*Linked to …*), or after 20 s that the gateway hasn't reported a new link,
+  with System → Logs as a link. Buttons are disabled while a request runs.
+- **A call on air:** the hotspot answers `409`; the control then shows *A call
+  is on air. Changing the link now cuts it off for everyone listening.* with
+  *Change it anyway* and *Wait*, and moves focus to the question.
+- **Failures** are the server's plain sentence when it passes the
+  plain-language check (#108), otherwise the status's wording.
+- The control is its own chunk outside the Networks page, loaded when a sheet
+  opens. The demo answers the requests in the tab and "links" after 1.5 s;
+  DMR slot 2 has a dynamic rule there, slot 1 passes every talkgroup.
+
+![Networks page with the link control](../img/screenshots/networks-desktop.png)
 
 ## Display settings
 

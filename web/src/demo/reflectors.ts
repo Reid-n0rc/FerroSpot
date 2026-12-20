@@ -10,6 +10,7 @@ const YSF: [string, string, string][] = [
   ['56070', 'FR-Wires-X France', 'France'],
   ['42430', 'US-Alabama Link', 'Alabama'],
   ['09104', 'IT-YSF Italia', 'Italia'],
+  ['00002', 'XX-Parrot', 'Parrot / test'],
 ]
 const FCS: [string, string][] = [
   ['FCS00100', 'Repeater'],
