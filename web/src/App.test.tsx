@@ -201,7 +201,7 @@ describe('live feed', () => {
     render(<App />)
     const es = FakeEventSource.last
     es?.emit('snapshot', { status: { connected: false, services: {}, last_heard: [] } })
-    expect(within(screen.getByTestId('feed')).getByText('Broker unreachable')).toBeInTheDocument()
+    expect(within(screen.getByTestId('feed')).getByText('Radio not reporting')).toBeInTheDocument()
     expect(screen.getByText('No radio activity yet.')).toBeInTheDocument()
     es?.emit('error')
     expect(within(screen.getByTestId('feed')).getByText('Disconnected')).toBeInTheDocument()
@@ -381,7 +381,11 @@ describe('status mapping', () => {
         stream: 'open',
         snapshot: { ...snap, modem_open: false, modem_problem: 'no reply' },
       }),
-    ).toEqual({ tone: 'error', text: 'Closed', detail: 'no reply' })
+    ).toEqual({
+      tone: 'error',
+      text: 'Closed',
+      detail: 'no reply. Check the modem board is seated and its port in Settings → Radio; System → Logs says more.',
+    })
     expect(modeStatus({ stream: 'open', snapshot: { ...snap, mode: 'idle' } }).text).toBe('Idle')
     expect(modeStatus({ stream: 'open', snapshot: { ...snap, mode: 'lockout' } }).tone).toBe('warn')
   })
@@ -400,7 +404,7 @@ describe('status mapping', () => {
         state: 'ok',
         data: { present: true, valid: false, error: 'bad callsign' },
       }),
-    ).toEqual({ tone: 'error', text: 'Invalid', detail: 'bad callsign' })
+    ).toEqual({ tone: 'error', text: 'Invalid', detail: "The config file has a mistake the hotspot couldn't point to. Open Settings to check it; System → Logs has what the hotspot found." })
   })
 
   it('treats a non-ok health status as degraded', () => {

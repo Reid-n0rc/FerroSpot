@@ -324,9 +324,21 @@ fi
 
 if [ "$soak" != 1 ]; then
 	clients=$(b load_sse_clients)
-	echo "load: ${clients} SSE clients, config apply, $(b load_put_kib) KiB PUT"
+	echo "load: ${clients} SSE clients, 6 sign-ins, config apply, $(b load_put_kib) KiB PUT"
 	sse_clients "$clients" 25
 	sleep 3
+	# Sign-ins (#7): each one checks the password with Argon2id, a 19 MiB
+	# block that must go back to the system afterwards, not stay in a malloc
+	# arena (rootfs ferrospot/run). One hash runs at a time.
+	i=0
+	while [ "$i" -lt 6 ]; do
+		FSP_CURL=hc fsp_sign_in "$engine" "$name" "$api" "/tmp/fsp-login.$i" >/dev/null || fail "sign-in $i"
+		i=$((i + 1))
+	done
+	sample "$fsp_pid" >"$work/login.sample"
+	read -r _ login_rss <"$work/login.sample"
+	row "ferrospot RSS, after 6 sign-ins" "$(awk -v k="$login_rss" 'BEGIN { printf "%.1f\n", k / 1024 }')" \
+		"$(b ferrospot_rss_mib)" MiB
 	ex cat /config/ferrospot.toml >"$work/cfg.toml"
 	sed 's/^color_code = 1$/color_code = 2/' "$work/cfg.toml" >"$work/apply.toml"
 	cmp -s "$work/cfg.toml" "$work/apply.toml" && fail "could not change color_code in the config"

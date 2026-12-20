@@ -12,6 +12,9 @@ export type Load<T> =
 
 export type Tone = 'ok' | 'warn' | 'error' | 'pending'
 
+/** A reason from the feed as a sentence of its own: "No answer" → "No answer." */
+const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`)
+
 export interface Status {
   tone: Tone
   text: string
@@ -33,8 +36,8 @@ export function healthStatus(health: Load<Health>): Status {
           }
         : {
             tone: 'warn',
-            text: 'Degraded',
-            detail: t('status.reports', { status: health.data.status }),
+            text: t('status.health.degraded'),
+            detail: t('status.reports', { status: health.data.status, logs: t('request.place.logs') }),
           }
   }
 }
@@ -54,11 +57,14 @@ export function configStatus(config: Load<ConfigStatus>): Status {
         }
       }
       if (!config.data.valid) {
+        // Without diagnostics the server's text is a parser's or a dotted
+        // key path; the page says where to look instead.
         return {
           tone: 'error',
           text: 'Invalid',
           detail:
-            describeConfigErrors(config.data.errors, config.data.more) ?? config.data.error ?? 'Unknown error',
+            describeConfigErrors(config.data.errors, config.data.more) ??
+            t('status.config.invalidUnknown', { logs: t('request.place.logs') }),
         }
       }
       {
@@ -74,8 +80,8 @@ export function feedStatus(feed: FeedOf<'connected'>): Status {
   if (feed.stream === 'error') {
     return {
       tone: 'error',
-      text: 'Disconnected',
-      detail: 'Reconnecting to the server…',
+      text: t('status.feed.lost'),
+      detail: t('status.feed.lostDetail'),
     }
   }
   if (feed.unreadable) {
@@ -91,8 +97,8 @@ export function feedStatus(feed: FeedOf<'connected'>): Status {
   if (!feed.snapshot.connected) {
     return {
       tone: 'warn',
-      text: 'Broker unreachable',
-      detail: 'No MQTT connection',
+      text: t('status.feed.silent'),
+      detail: t('status.feed.silentDetail', { logs: t('request.place.logs') }),
     }
   }
   return { tone: 'ok', text: 'Live' }
@@ -108,10 +114,20 @@ export function modemStatus(feed: FeedOf<'modem_open' | 'modem_problem'>): Statu
       detail: 'MMDVM-Host reports the modem when it opens it',
     }
   }
-  const detail = s.modem_problem
-  return s.modem_open
-    ? { tone: detail ? 'warn' : 'ok', text: 'Open', ...(detail && { detail }) }
-    : { tone: 'error', text: 'Closed', ...(detail && { detail }) }
+  const problem = s.modem_problem
+  const logs = t('request.place.logs')
+  if (s.modem_open) {
+    return problem
+      ? { tone: 'warn', text: 'Open', detail: t('status.modem.openProblem', { problem: sentence(problem), logs }) }
+      : { tone: 'ok', text: 'Open' }
+  }
+  return {
+    tone: 'error',
+    text: 'Closed',
+    detail: problem
+      ? t('status.modem.closedWhy', { problem: sentence(problem), logs })
+      : t('status.modem.closed', { logs }),
+  }
 }
 
 /** MMDVM-Host's mode: idle, a digital mode in use, or a fault/lockout. */
@@ -122,9 +138,9 @@ export function modeStatus(feed: FeedOf<'mode'>): Status {
     case 'idle':
       return { tone: 'pending', text: 'Idle' }
     case 'error':
-      return { tone: 'error', text: 'Error' }
+      return { tone: 'error', text: 'Error', detail: t('status.mode.error', { logs: t('request.place.logs') }) }
     case 'lockout':
-      return { tone: 'warn', text: 'Lockout' }
+      return { tone: 'warn', text: 'Lockout', detail: t('status.mode.lockout') }
     default:
       return { tone: 'ok', text: mode }
   }

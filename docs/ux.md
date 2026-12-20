@@ -367,7 +367,7 @@ Always at the top of every page except the kiosk view, 48 px:
 | Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px, and on the full bar below 1440 px while a call is on air, the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio (radio RX = hotspot TX, radio TX = hotspot RX) and the radio's offset. |
 | Modem | Open / closed / problem pill. |
 | Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: the logged-in network's name (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: the linked room or *Unlinked*, the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
-| Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Broker unreachable* or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
+| Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Radio not reporting* (the radio programs stopped sending reports; was *Broker unreachable*, #108) or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
 | Applying | The service-activity slot that already exists (#33), around the editor's own apply. |
 
 **Restart notice** (#179, `RestartNotice.tsx`). While the hotspot holds a
@@ -895,23 +895,34 @@ through the browser with a *Quack!* speech bubble, and then it hops away.
   The duck stays while it shows; then it hops away. A second click while it
   shows plays another quack and starts the bubble over. It pops in gently
   (220 ms), and just appears with `prefers-reduced-motion`.
-  - *Scale:* the button carries `--duck-size` (its size this visit), and
-    every measure of the bubble is a multiple of it or of its own font
-    (`BUBBLE` in `place.ts`, drawn by `web/src/duck/Bubble.css`): font
-    0.3 × the duck (14 px at 48, 20 px at 68), padding 0.25 × 0.55 em, a
-    0.5 em tail in the bubble's fill and edge, its near edge just past the
-    bill (right), the head (left) or above the head. The text stays on
-    one line (`white-space: nowrap`) and the bubble sizes to it, so a
-    longer translation makes it wider, never clipped.
-  - *Colours:* `--duck-bubble-bg`, `--duck-bubble-fg`, `--duck-bubble-edge`
-    follow the duck's scheme: a dark rust bubble with cream text on the
-    light theme, a cream bubble with dark text on the dark one; text at
-    least 4.5:1 on the fill, the fill at least 3:1 on the page and the cards
-    (`contrast.ts`), with a soft shadow. Forced colours: Canvas with
-    CanvasText and a CanvasText border, no shadow (`forced-colors.css`).
+  - *Typography:* the bubble's text follows the UI type scale, set like
+    the pills (the maintainer found the earlier free-sized 700 text looked
+    foreign): `--font-sans` at 600, `--text-xs` (12 px) beside a duck under
+    60 px (phones, tablets) and `--text-sm` (14 px) from 60 px (desktop),
+    so it still grows with the duck but never lands between the scale's
+    steps or near the 20 px page heading. Line height 1.5 and padding
+    0.33 × 0.8 em give a pill's 28 px box at 12 px (32 px at 14 px);
+    radius `--radius-control`.
+  - *Scale:* the button carries `--duck-size` (its size this visit); where
+    the bubble stands and its tail are multiples of it (`BUBBLE` in
+    `place.ts`, drawn by `web/src/duck/Bubble.css`): a 0.15 × duck tail in
+    the bubble's fill and edge, its near edge just past the bill (right),
+    the head (left) or above the head. The text stays on one line
+    (`white-space: nowrap`) and the bubble sizes to it, so a longer
+    translation makes it wider, never clipped.
+  - *Colours:* the UI's inverse surface pair, so it reads as a UI element:
+    `--duck-bubble-bg` is `--fg` and `--duck-bubble-fg` is `--surface`
+    (a near-black bubble with white text on the light theme, a light grey
+    one with dark text on the dark theme), and `--duck-bubble-edge` is a
+    1 px edge in the duck's rust (`--duck-accent`), so it still belongs to
+    the duck. Text 17.5:1 (light) / 14.8:1 (dark) on the fill; fill and
+    edge at least 3:1 on the page and the cards (edge 4.1-4.5:1 light,
+    4.0-4.7:1 dark; `contrast.ts`). No shadow, like the pills. Forced
+    colours: Canvas with CanvasText and a CanvasText border
+    (`forced-colors.css`).
   - *Room, tablet and desktop (600 px and up):* the duck's spot is only
     taken with room for the bubble too. The text's width in the active
-    language is measured once in an offscreen span at the bubble's font,
+    language is measured once in an offscreen span at the bubble's weight,
     and the sides are tried in order, right, left, above (left first in a
     right-to-left language, the tail mirrored), with the same free-space
     check as the duck's box; the first free side is kept for the click.
@@ -1065,7 +1076,7 @@ Copy for the current and planned tiles:
 - **Hover:** hover styles (a button's background, a row's tint) sit inside `@media (hover: hover)`, so on a touch screen a tapped button doesn't keep its hover background; pressed and focus states stay for everyone. `hover.test.ts` checks every stylesheet.
 - **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 8, 6 on phone and tablet pages; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
-- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console): *The hotspot ran into a problem answering. Try again in a minute; if it keeps happening, restart the hotspot.*, *The hotspot doesn't offer this yet. Update FerroSpot on the hotspot, then reload the page.* (a 404 from an older server), *This needs another account.* (403); `web/src/httpError.ts`, #339.
+- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). Dashboard rows follow the same rule (#108): *Degraded* says to wait and then open System → Logs; an invalid config without a line or setting says where to look instead of showing the parser's text; a closed modem, a mode fault and a lockout each say what to check; *Disconnected* says to check the hotspot if it lasts. The error screen tells a page that failed to draw (*This page hit a problem*) from a piece of the page that didn't download even after the one automatic reload (#365): *Part of this page didn't load* says the hotspot may have been updated or the connection dropped, and to reload. Screenshots: `dashboard-problems-desktop`, `crash-chunk-mobile`. A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console): *The hotspot ran into a problem answering. Try again in a minute; if it keeps happening, restart the hotspot.*, *The hotspot doesn't offer this yet. Update FerroSpot on the hotspot, then reload the page.* (a 404 from an older server), *This needs another account.* (403); `web/src/httpError.ts`, #339.
 - **Disclosures** (`<details>`): the summary line is a target like any other, 44 px tall on touch screens and 24 px with a mouse (*Show as text*, the licence texts, *Forgot the password?*, *Where is the setup code?*).
 - **Text is translatable** ([i18n](i18n.md), NFR-14): every visible string and accessible name comes from `t()` and `web/src/i18n/en.json`, as one whole sentence with its plural forms, never pieced together; callsigns, IDs and mode names sit in `translate="no"`. A new component that renders a literal fails `npm run lint`. The sign-in and setup pages are the worked example.
 - **Prototype marker (demo only):** prototype pages carry a warn-tone "Prototype" chip next to the `h1` and a line saying "Not built yet. Nothing here is saved; this shows the planned page for feedback.", linking to the issue that builds it.

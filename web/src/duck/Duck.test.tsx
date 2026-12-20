@@ -346,20 +346,39 @@ describe('the speech bubble (#372)', () => {
     fireEvent.click(duck()!)
     // Inside the button, so Bubble.css measures it from --duck-size.
     expect(duck()!.contains(bubble())).toBe(true)
+    // A small duck's bubble is set at the pills' --text-xs.
+    expect(bubble()!.dataset.step).toBe('xs')
+  })
+
+  it('steps its text up to --text-sm beside a large desktop duck', () => {
+    vi.stubGlobal('innerWidth', 1920)
+    mount()
+    tick(1_000)
+    expect(duck()!.style.getPropertyValue('--duck-size')).toBe('68px')
+    fireEvent.click(duck()!)
+    expect(bubble()!.dataset.step).toBe('sm')
   })
 
   it('is drawn in the multiples of the duck\'s size the free-space check uses', () => {
     const at = (k: number) => `calc(var(--duck-size) * ${k})`
     const rule = (sel: string) => new RegExp(`${sel.replace(/[.[\]'=:]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`).exec(BUBBLE_CSS)![1]!
-    expect(rule('.duck-bubble')).toContain(`font: 700 ${at(BUBBLE.font)} / ${BUBBLE.line} var(--font-sans);`)
+    // Its text on the UI's type scale, like the pills: 600, --text-xs, --text-sm beside a large duck.
+    expect(rule('.duck-bubble')).toContain(`font: 600 var(--text-xs) / ${BUBBLE.line} var(--font-sans);`)
+    expect(rule(".duck-bubble[data-step='sm']")).toContain('font-size: var(--text-sm);')
+    const scale = readFileSync('src/tokens.css', 'utf8')
+    expect(scale).toContain(`--text-xs: ${BUBBLE.xs}rem;`)
+    expect(scale).toContain(`--text-sm: ${BUBBLE.sm}rem;`)
     expect(rule('.duck-bubble')).toContain(`padding: ${BUBBLE.padY}em ${BUBBLE.padX}em;`)
+    expect(rule('.duck-bubble')).toContain('border: 1px solid var(--duck-bubble-edge);')
+    expect(rule('.duck-bubble')).toContain('border-radius: var(--radius-control);')
+    expect(rule('.duck-bubble::after')).toContain(`width: ${at(BUBBLE.tail)};`)
     expect(rule('.duck-bubble')).toContain(`top: ${at(BUBBLE.mid)};`)
     expect(rule(".duck-bubble[data-side='right']")).toContain(`left: ${at(BUBBLE.right)};`)
     expect(rule(".duck-bubble[data-side='left']")).toContain(`right: ${at(+(1 - BUBBLE.left).toFixed(2))};`)
     expect(rule(".duck-bubble[data-side='above']")).toContain(`bottom: ${at(+(1 - BUBBLE.above).toFixed(2))};`)
     // The tail sticks out towards the duck: mirrored left and right.
-    expect(rule(".duck-bubble[data-side='right']::after")).toContain('left: -0.3em;')
-    expect(rule(".duck-bubble[data-side='left']::after")).toContain('right: -0.3em;')
+    expect(rule(".duck-bubble[data-side='right']::after")).toContain(`left: ${at(-BUBBLE.tailOut)};`)
+    expect(rule(".duck-bubble[data-side='left']::after")).toContain(`right: ${at(-BUBBLE.tailOut)};`)
   })
 
   it('takes the free side kept when the duck was placed; left first, tail mirrored, in RTL', () => {
