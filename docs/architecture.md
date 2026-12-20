@@ -533,6 +533,27 @@ systemd starts at boot, and `compose.example.yaml`).
   (`G4KLX_IMAGE`), CI verifies the attestation before use and builds from
   source while the pin is stale; `G4KLX_FROM=source` builds locally from the
   submodules. `scripts/g4klx-pin.sh` computes, checks and updates the pin.
+- Image layers (#256): the runtime stage goes from rarely to often changed, so
+  a hotspot's update downloads only the top layers. Podman and Docker fetch a
+  layer only when they don't hold a blob with the same digest, whatever its
+  position; but a build reuses a cached layer only when every layer below it
+  is cached too, and a layer built again gets new file times, so a new digest.
+  The order: Debian base; packages and the `ferrospot` account (changes with
+  the base image); the weekly `apt-get upgrade`, which holds only the packages
+  updated since the base snapshot; s6-overlay and the `/run` ownership; the
+  G4KLX programs; examples; `rootfs/`; the Rust third-party notices; the DVRef
+  host files; the `ferrospot` binary with the web UI last. Compressed sizes
+  and what each kind of update downloads:
+
+  | Update | Before (`:main` today) | Measured after (amd64, local build with cache) |
+  |---|---|---|
+  | Any merge (no build cache yet) | 17.9 MB of 51.4 MB per arm64 pull: 8 of 10 layers new on every build; rig-zero pulled 18.9 MB (interface counters) for `sha-892cf8f` → `sha-38db2c4` | n/a |
+  | Code or web change, same week | | 4.41 MB, 1 of 11 layers (the binary); the old order with #255's cache: 4.43 MB, 5 layers |
+  | Weekly upgrade, no code change | | 7.75 MB, 5 of 11 layers; the old order: 12.53 MB |
+  | DVRef refresh only | | the host-file layer alone (0.37 MB on arm64 today): a layer copied again from a cached stage keeps its digest, as the binary and G4KLX layers did in the weekly case |
+
+  The first update to this layout downloads every layer from the packages
+  upward once.
 - Build cache (#255, decision 46): a `type=registry` cache in GHCR
   (`ghcr.io/gx1400/ferrospot-cache`), written only from `main`, read by every
   build; pull requests keep a PR-scoped GHA cache that `cache-prune.yml`

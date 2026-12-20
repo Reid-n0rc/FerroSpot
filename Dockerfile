@@ -16,7 +16,7 @@
 # source while the pin is stale (an upstream bump not yet published).
 # G4KLX_FROM=source compiles the submodules here instead (local/dev builds).
 ARG G4KLX_FROM=prebuilt
-ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:unpublished
+ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:63f9ec4a3a986e89d979388d@sha256:614650564fde94d15c5e3f2ef012ba3deecb51d2809ece64775a7081926caeaa
 
 FROM --platform=$BUILDPLATFORM docker.io/tonistiigi/xx:1.10.0@sha256:40fe21f44bb8cddf1eb1226db190d0a984118f62ee02a91b77d99448d28264a6 AS xx
 
@@ -175,23 +175,41 @@ RUN set -eux; \
     tar -C /out -Jxpf /tmp/arch.tar.xz
 
 # --- Runtime ------------------------------------------------------------------
+# Layers go from rarely to often changed (#256), so a hotspot's update pulls
+# only the top ones: a registry blob is shared by content, but a build can only
+# reuse a cached layer when every layer below it is cached too. Measured
+# compressed sizes per platform are in docs/architecture.md ("Image layers").
 FROM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ARG FSP_UID=1000
-# `upgrade` pulls Debian security fixes published after the base snapshot.
+# Packages and accounts: changes only with the base image or this list. The
+# weekly upgrade below brings the packages up to date.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates libmosquitto1 mosquitto \
+ && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old /var/lib/dpkg/*-old \
+ && groupadd --gid "${FSP_UID}" ferrospot \
+ && useradd --uid "${FSP_UID}" --gid ferrospot --no-create-home --home-dir /data --shell /usr/sbin/nologin ferrospot \
+ && mkdir -p /config /data /backup /usr/local/lib/ferrospot \
+ && chown ferrospot:ferrospot /config /data /backup \
+ && chmod 0700 /config /data /backup \
+ && find / -xdev -perm /6000 -exec chmod a-s {} +
+# `upgrade` pulls Debian security fixes published after the base snapshot, so
+# this layer holds only the packages that changed since then.
 # UPGRADE_EPOCH (CI passes the ISO week, scripts/upstream-refs.sh) is part of
 # this step's cache key, so a cached layer is reused within a week at most and
 # the weekly scheduled build always runs the upgrade again (#255).
+# The setuid strip runs again because an upgraded package brings its setuid
+# tools (su, passwd, mount, ...) back. s6-overlay is copied in after it on
+# purpose: s6-overlay-suexec must stay setuid.
+# The broker is moved because AppArmor matches programs by path. Rootless Podman
+# runs containers unconfined, so a host with its own profile for
+# /usr/sbin/mosquitto (Ubuntu 26.04 has one) applied it to ours and denied our
+# config file. A symlink wouldn't help: AppArmor sees the real path. It moves
+# here, after the upgrade, so an upgraded broker is the one that runs.
 ARG UPGRADE_EPOCH=none
 RUN echo "upgrade epoch: ${UPGRADE_EPOCH}" \
  && apt-get update \
  && apt-get upgrade -y \
- && apt-get install -y --no-install-recommends ca-certificates libmosquitto1 mosquitto \
- && rm -rf /var/lib/apt/lists/* \
- && groupadd --gid "${FSP_UID}" ferrospot \
- && useradd --uid "${FSP_UID}" --gid ferrospot --no-create-home --home-dir /data --shell /usr/sbin/nologin ferrospot \
- && mkdir -p /config /data /backup \
- && chown ferrospot:ferrospot /config /data /backup \
- && chmod 0700 /config /data /backup \
+ && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old /var/lib/dpkg/*-old \
  && find / -xdev -perm /6000 -exec chmod a-s {} + \
  && mkdir -p /usr/local/lib/ferrospot \
  && mv /usr/sbin/mosquitto /usr/local/lib/ferrospot/mosquitto \
@@ -199,27 +217,27 @@ RUN echo "upgrade epoch: ${UPGRADE_EPOCH}" \
  && cp /usr/share/zoneinfo/Etc/UTC /etc/localtime
 # The step above strips Debian's setuid tools (su, passwd, mount, ...). s6-overlay
 # is copied in after it on purpose: s6-overlay-suexec must stay setuid.
-# The broker is moved because AppArmor matches programs by path. Rootless Podman
-# runs containers unconfined, so a host with its own profile for
-# /usr/sbin/mosquitto (Ubuntu 26.04 has one) applied it to ours and denied our
-# config file. A symlink wouldn't help: AppArmor sees the real path.
 # /etc/localtime becomes a plain file (still UTC) so that compose's read-only
 # mount of the host's /etc/localtime lands on it (#220): over Debian's symlink
 # it would land on zoneinfo/Etc/UTC instead, and `TZ=UTC` would show local time.
 COPY --from=s6 /out/ /
-COPY --from=g4klx /out/ /
-COPY --from=rust /out/ /
-COPY --from=notices-json /out/ /
-COPY rootfs/ /
-# Example configs (simulator.toml = null modem, for FSP_SIMULATOR=1).
-COPY examples/ /usr/share/ferrospot/examples/
-# DVRef host-file snapshot (filled by the image workflow; may be just README).
-COPY hostfiles/ /usr/share/ferrospot/hostfiles/
 # s6-overlay as non-root needs to own /run. /run/ferrospot is the mount point of
 # an optional tmpfs; it gets the tmpfs mode because older runc versions copy the mode of
-# the existing directory on a restart.
+# the existing directory on a restart. Nothing copied in later writes to /run.
 RUN chown -R ferrospot:ferrospot /run \
  && install -d -o ferrospot -g ferrospot -m 1777 /run/ferrospot
+# Changes with an upstream bump.
+COPY --from=g4klx /out/ /
+# Example configs (simulator.toml = null modem, for FSP_SIMULATOR=1).
+COPY examples/ /usr/share/ferrospot/examples/
+COPY rootfs/ /
+# Rust third-party notices: change with Cargo.lock.
+COPY --from=notices-json /out/ /
+# DVRef host-file snapshot (filled by the image workflow; may be just README).
+# Below the binary: it changes with the DVRef data, not with our code.
+COPY hostfiles/ /usr/share/ferrospot/hostfiles/
+# ferrospot and the web UI in it: changes with nearly every merge, so last.
+COPY --from=rust /out/ /
 
 LABEL org.opencontainers.image.title="FerroSpot" \
       org.opencontainers.image.description="Containerized MMDVM digital voice hotspot" \
