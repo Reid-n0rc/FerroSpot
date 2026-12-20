@@ -14,6 +14,7 @@ import {
   isFiltered,
   isNarrowed,
   MAX_FILTER_LENGTH,
+  moreFiltersOn,
   NO_FILTERS,
   parseFilters,
   RANGES,
@@ -27,6 +28,8 @@ import { isKerchunk, latestPerStation, liveFirst } from '../activity/noise.ts'
 import { moveFocus, rowWindow } from '../activity/virtual.ts'
 import { useNotLive, wantFullHistory } from '../connection.ts'
 import type { Call } from '../feed.ts'
+import { t } from '../i18n/index.ts'
+import Icon from '../icons.tsx'
 import { callDuration, callKeys, callMode, callNote, callSource, isActive } from '../format.ts'
 import { thresholdText, useClock, useDisplayPrefs, windowMs, WINDOWS } from '../prefs/display.ts'
 import { replace, useSearch } from '../location.ts'
@@ -188,6 +191,11 @@ function FilterBar({
   const id = useId()
   const { modes, targets } = useMemo(() => filterOptions(calls, filters), [calls, filters])
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch })
+  // Phones (decision 67): everything but the callsign search folds behind
+  // *Filters*, so the first calls show without scrolling. A link that brings
+  // filters with it opens them, so the user sees why the list is narrowed.
+  const on = moreFiltersOn(filters)
+  const [more, setMore] = useState(on > 0)
   return (
     <form className="activity-filters" role="search" aria-label="Filter calls" onSubmit={(e) => e.preventDefault()}>
       <div className="field field-call">
@@ -204,83 +212,97 @@ function FilterBar({
           onChange={(e) => set({ call: e.target.value })}
         />
       </div>
-      <div className="field">
-        <label htmlFor={`${id}-mode`}>Mode</label>
-        <select id={`${id}-mode`} value={filters.mode} onChange={(e) => set({ mode: e.target.value })}>
-          <option value="">All modes</option>
-          {modes.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-to`}>Target</label>
-        <select id={`${id}-to`} value={filters.to} onChange={(e) => set({ to: e.target.value })}>
-          <option value="">All targets</option>
-          {targets.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-range`}>Time</label>
-        <select
-          id={`${id}-range`}
-          value={filters.range}
-          onChange={(e) => set({ range: e.target.value as Filters['range'] })}
-        >
-          {RANGES.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <span className="field-label" id={`${id}-source`}>
-          Source
-        </span>
-        <div className="chips" role="group" aria-labelledby={`${id}-source`}>
-          {SOURCES.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className="chip"
-              aria-pressed={filters.source === value}
-              onClick={() => set({ source: value })}
-            >
-              {label}
-            </button>
-          ))}
+      <button
+        type="button"
+        className="button activity-more-toggle"
+        aria-expanded={more}
+        aria-controls={`${id}-more`}
+        onClick={() => setMore(!more)}
+        data-testid="more-filters"
+      >
+        <Icon name="sliders" />
+        {t('activity.filters.more', { count: on })}
+        <Icon name={more ? 'up' : 'down'} />
+      </button>
+      <div id={`${id}-more`} className="activity-more" data-open={more || undefined}>
+        <div className="field">
+          <label htmlFor={`${id}-mode`}>Mode</label>
+          <select id={`${id}-mode`} value={filters.mode} onChange={(e) => set({ mode: e.target.value })}>
+            <option value="">All modes</option>
+            {modes.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
         </div>
-      </div>
-      <fieldset className="field activity-view">
-        <legend className="field-label">Show</legend>
-        {kerchunkS > 0 && (
+        <div className="field">
+          <label htmlFor={`${id}-to`}>Target</label>
+          <select id={`${id}-to`} value={filters.to} onChange={(e) => set({ to: e.target.value })}>
+            <option value="">All targets</option>
+            {targets.map((target) => (
+              <option key={target} value={target}>
+                {target}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-range`}>Time</label>
+          <select
+            id={`${id}-range`}
+            value={filters.range}
+            onChange={(e) => set({ range: e.target.value as Filters['range'] })}
+          >
+            {RANGES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <span className="field-label" id={`${id}-source`}>
+            Source
+          </span>
+          <div className="chips" role="group" aria-labelledby={`${id}-source`}>
+            {SOURCES.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className="chip"
+                aria-pressed={filters.source === value}
+                onClick={() => set({ source: value })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <fieldset className="field activity-view">
+          <legend className="field-label">Show</legend>
+          {kerchunkS > 0 && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!filters.kerchunks}
+                onChange={(e) => set({ kerchunks: !e.target.checked })}
+                data-testid="hide-kerchunks"
+              />
+              Hide key-ups under {thresholdText(kerchunkS)}
+            </label>
+          )}
           <label className="check">
             <input
               type="checkbox"
-              checked={!filters.kerchunks}
-              onChange={(e) => set({ kerchunks: !e.target.checked })}
-              data-testid="hide-kerchunks"
+              checked={filters.stations}
+              onChange={(e) => set({ stations: e.target.checked })}
+              data-testid="per-station"
             />
-            Hide key-ups under {thresholdText(kerchunkS)}
+            Latest per station
           </label>
-        )}
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={filters.stations}
-            onChange={(e) => set({ stations: e.target.checked })}
-            data-testid="per-station"
-          />
-          Latest per station
-        </label>
-      </fieldset>
+        </fieldset>
+      </div>
       {isFiltered(filters) && (
         <button type="button" className="button ghost activity-clear" onClick={() => onChange(NO_FILTERS)}>
           Clear filters

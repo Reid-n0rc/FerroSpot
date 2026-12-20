@@ -1,6 +1,9 @@
 {
   "@@locale": "en",
 
+  "activity.filters.more": "{count, plural, =0 {Filters} other {Filters ({count, number})}}",
+  "@activity.filters.more": { "description": "Activity page on phones: button that shows or hides the filters other than the callsign search (mode, target, time, source, view options). count is how many of them are on; 0 shows just the word." },
+
   "activity.summary": "{filtered, select, no {{total, plural, =1 {Showing the only call} other {Showing all # calls}}} other {Showing {shown, number} of {total, plural, one {# call} other {# calls}}}}{folded, select, yes {, from {stations, plural, one {# station} other {# stations}}} other {}}{hidden, plural, =0 {} one {, # short key-up hidden} other {, # short key-ups hidden}}",
   "@activity.summary": {
     "description": "Activity page status line, read out by screen readers when it changes. filtered: no = no filter and nothing hidden (all calls shown), yes = a filter is on. folded: yes when calls are grouped per station (then stations is the number of rows). hidden: short key-ups (kerchunks, very short transmissions) left out."
