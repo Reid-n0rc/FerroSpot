@@ -272,6 +272,28 @@ export interface Messages {
   'settings.unit.mhz': Record<never, never>
   'settings.unit.min': Record<never, never>
   'settings.unit.s': Record<never, never>
+  'settings.ysfPick.capped': { shown: number; total: number }
+  'settings.ysfPick.count': { count: number }
+  'settings.ysfPick.countsOnly': { ysf: number; fcs: number }
+  'settings.ysfPick.currentFcs': { meta: string | number }
+  'settings.ysfPick.currentYsf': { meta: string | number }
+  'settings.ysfPick.fcsGroup': Record<never, never>
+  'settings.ysfPick.fresh': { ysf: number; fcs: number; age: string | number }
+  'settings.ysfPick.listLabel': Record<never, never>
+  'settings.ysfPick.loadFailed': { error: string | number }
+  'settings.ysfPick.loading': Record<never, never>
+  'settings.ysfPick.noMatch': Record<never, never>
+  'settings.ysfPick.none': Record<never, never>
+  'settings.ysfPick.notListed': Record<never, never>
+  'settings.ysfPick.openHostfiles': Record<never, never>
+  'settings.ysfPick.placeholder': Record<never, never>
+  'settings.ysfPick.retry': Record<never, never>
+  'settings.ysfPick.showList': Record<never, never>
+  'settings.ysfPick.stale': { count: number }
+  'settings.ysfPick.useTyped': { value: string | number }
+  'settings.ysfPick.ysfGroup': Record<never, never>
+  'settings.ysfPick.ysfMissing': Record<never, never>
+  'settings.ysfPick.ysfUnreadable': Record<never, never>
   'status.networkDown': { others: number; name: string | number; reason: string | number }
   'status.problems': { count: number }
   'status.reports': { status: string | number }

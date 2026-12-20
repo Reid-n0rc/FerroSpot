@@ -21,6 +21,7 @@ import type { MessageKey } from '../i18n/index.ts'
 import type { Messages } from '../i18n/keys.gen.ts'
 import type { Scale } from './model.ts'
 import { isTable, type Doc } from './toml.ts'
+import StartupSection from './ysf/StartupSection.tsx'
 
 /** A catalogue key without parameters. */
 export type Key = { [K in MessageKey]: keyof Messages[K] extends never ? K : never }[MessageKey]
@@ -215,6 +216,8 @@ export const PAGES: readonly PageSpec[] = [
       {
         mode: 'ysf',
         title: 'settings.networks.ysfTitle',
+        // A searchable list from the host files, free text kept (#353).
+        render: StartupSection,
         fields: [{ path: 'ysf.startup', label: 'settings.networks.startup', help: 'settings.networks.startupHelp', mono: true }],
       },
     ],
