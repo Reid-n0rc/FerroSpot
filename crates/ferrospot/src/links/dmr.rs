@@ -1,0 +1,243 @@
+//! DMR link control: `DMRGateway`'s dynamic talkgroup control on
+//! `dmr-gateway/dynamic` (`[Dynamic TG Control] Enable=1`, always rendered).
+//! In the pinned DMRGateway (`CDMRGateway::processDynamicTGControl`,
+//! upstream/DMRGateway/DMRGateway.cpp, and `CRewriteDynTGRF::tgChange`,
+//! upstream/DMRGateway/RewriteDynTGRF.cpp):
+//!
+//! - `DynTG <slot> <tg>` selects talkgroup `tg` for every `TGDynRewrite`
+//!   rule on `slot` whose range holds it, as a private call to `tg` from a
+//!   radio would; `DynTG <slot> <disconnect PC>` clears it.
+//!
+//! That is the only talkgroup command the pinned programs have, and it only
+//! acts on a `TGDynRewrite` rule: on such a slot the radio stays on the rule's
+//! talkgroup (`to TG`, e.g. 9) and the gateway carries it to and from the
+//! selected one. Nothing transmits on RF, and nothing is sent to the network
+//! either: a network that subscribes talkgroups on traffic (`BrandMeister`'s
+//! dynamic groups) starts sending the new talkgroup after the next key-up.
+//! A slot that passes every talkgroup (`PassAllTG`) has no rule, so there the
+//! radio picks the talkgroup by keying it up, and `BrandMeister`'s static
+//! talkgroups are its API's job (#352).
+//!
+//! `DMRGateway` doesn't report the selection, so FerroSpot remembers what it
+//! set (`dmr_selected_tg` in the snapshot and the `link` event). A selection
+//! made from the radio, or a gateway restart, isn't seen.
+//!
+//! **Parrot:** `BrandMeister`'s echo is a private call to 9990 from the radio
+//! (the hotspot can't originate one); it plays the call back a few seconds
+//! later. The capability says which slots carry private calls to it.
+
+use std::collections::BTreeSet;
+
+use ferrospot_config::model::{Config, DmrNetwork};
+use serde_json::{Value, json};
+
+use super::{
+    Action, Capabilities, Context, EXTERNAL_BROKER, How, LinkRequest, Plan, Provider, Refusal,
+};
+use crate::feed::Snapshot;
+
+pub struct Dmr;
+
+pub const TOPIC: &str = "dmr-gateway/dynamic";
+
+/// `BrandMeister`'s parrot (echo test) private-call ID.
+pub const PARROT_ID: u32 = 9990;
+
+/// One `TGDynRewrite` rule of an enabled network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Rule<'a> {
+    network: &'a str,
+    slot: u8,
+    from: u32,
+    /// The last talkgroup of the range.
+    to: u32,
+    disc: u32,
+    status: u32,
+    exclude: &'a [u32],
+}
+
+impl Rule<'_> {
+    fn holds(&self, tg: u32) -> bool {
+        (self.from..=self.to).contains(&tg)
+            && tg != self.disc
+            && tg != self.status
+            && !self.exclude.contains(&tg)
+    }
+}
+
+/// The rules `DMRGateway` acts on: enabled networks, slots 1 and 2, a range
+/// of at least one (it reads `slot,from,disc,status,toTG,range[,excl…]`).
+fn rules(config: &Config) -> Vec<Rule<'_>> {
+    config
+        .dmr
+        .networks
+        .iter()
+        .filter(|n| n.enabled)
+        .flat_map(|n| {
+            n.tg_dyn_rewrite.iter().filter_map(move |r| {
+                let (&[slot, from, disc, status, _to_tg, range], exclude) =
+                    r.split_first_chunk::<6>()?;
+                let slot = u8::try_from(slot).ok().filter(|s| *s == 1 || *s == 2)?;
+                let to = from.checked_add(range.checked_sub(1)?)?;
+                Some(Rule {
+                    network: &n.name,
+                    slot,
+                    from,
+                    to,
+                    disc,
+                    status,
+                    exclude,
+                })
+            })
+        })
+        .collect()
+}
+
+/// The slots the hotspot carries: both in duplex, slot 2 in simplex
+/// (MMDVM-Host's simplex DMR is slot 2).
+fn slots(config: &Config) -> Vec<u8> {
+    if config.station.duplex {
+        vec![1, 2]
+    } else {
+        vec![2]
+    }
+}
+
+fn is_brandmeister(n: &DmrNetwork) -> bool {
+    n.address.to_ascii_lowercase().contains("brandmeister")
+}
+
+/// The parrot capability: the slots whose private calls go to a
+/// `BrandMeister` network (`PassAllPC`), or `None` without one.
+fn parrot(config: &Config) -> Option<Value> {
+    let carried = slots(config);
+    let bm: Vec<&DmrNetwork> = config
+        .dmr
+        .networks
+        .iter()
+        .filter(|n| n.enabled && is_brandmeister(n))
+        .collect();
+    let slots: BTreeSet<u8> = bm
+        .iter()
+        .flat_map(|n| n.pass_all_pc.iter().copied())
+        .filter(|s| carried.contains(s))
+        .collect();
+    let network = bm.first()?;
+    (!slots.is_empty()).then(|| {
+        json!({
+            "how": "radio",
+            "private_call": PARROT_ID,
+            "slots": slots,
+            "network": network.name,
+        })
+    })
+}
+
+impl Provider for Dmr {
+    fn mode(&self) -> &'static str {
+        "dmr"
+    }
+
+    fn call_mode(&self) -> &'static str {
+        "DMR"
+    }
+
+    fn enabled(&self, config: &Config) -> bool {
+        config.dmr.enabled
+    }
+
+    fn capabilities(&self, ctx: &Context<'_>) -> Capabilities {
+        let rules = rules(ctx.config);
+        let per_slot: Vec<Value> = slots(ctx.config)
+            .into_iter()
+            .map(|slot| {
+                let on: Vec<&Rule> = rules.iter().filter(|r| r.slot == slot).collect();
+                if on.is_empty() {
+                    return json!({ "slot": slot, "how": "radio" });
+                }
+                let networks: BTreeSet<&str> = on.iter().map(|r| r.network).collect();
+                json!({
+                    "slot": slot,
+                    "how": "live",
+                    "ranges": on.iter().map(|r| [r.from, r.to]).collect::<Vec<_>>(),
+                    "networks": networks,
+                })
+            })
+            .collect();
+        let live = per_slot.iter().any(|s| s["how"] == "live");
+        let parrot = parrot(ctx.config);
+        let mut caps = if !ctx.commands() {
+            Capabilities::unavailable(EXTERNAL_BROKER)
+        } else if live {
+            Capabilities {
+                how: How::Live,
+                reason: None,
+                actions: vec![Action::Link, Action::Unlink],
+                targets: Value::Null,
+                parrot: None,
+            }
+        } else {
+            Capabilities::unavailable(
+                "On this hotspot the talkgroup is picked from the radio: key up the talkgroup on its slot. To change it from here, add a dynamic talkgroup rule to the DMR network in Settings → Networks.",
+            )
+        };
+        caps.targets = json!({ "kind": "talkgroups", "slots": per_slot });
+        caps.parrot = parrot;
+        caps
+    }
+
+    fn state(&self, snapshot: &Snapshot) -> Value {
+        json!({
+            "networks": snapshot.dmr_networks,
+            "selected": snapshot.dmr_selected_tg,
+        })
+    }
+
+    fn plan(&self, ctx: &Context<'_>, request: &LinkRequest) -> Result<Plan, Refusal> {
+        let rules = rules(ctx.config);
+        let carried = slots(ctx.config);
+        let live: BTreeSet<u8> = rules
+            .iter()
+            .map(|r| r.slot)
+            .filter(|s| carried.contains(s))
+            .collect();
+        let slot = match request.slot {
+            Some(slot) if live.contains(&slot) => slot,
+            Some(_) => {
+                return Err(Refusal::target(
+                    "That slot has no dynamic talkgroup rule, so its talkgroup is picked from the radio. Choose another slot.",
+                ));
+            }
+            // One slot to change: no need to say which.
+            None if live.len() == 1 => *live.first().unwrap_or(&2),
+            None => return Err(Refusal::target("Choose slot 1 or slot 2.")),
+        };
+        let on: Vec<&Rule> = rules.iter().filter(|r| r.slot == slot).collect();
+        let (payloads, selected) = match request.action {
+            Action::Link => {
+                let tg = request
+                    .target
+                    .as_deref()
+                    .map(str::trim)
+                    .and_then(|t| t.parse::<u32>().ok())
+                    .ok_or_else(|| Refusal::target("Enter the talkgroup number, like 91."))?;
+                if !on.iter().any(|r| r.holds(tg)) {
+                    return Err(Refusal::target(format!(
+                        "Talkgroup {tg} isn't one this slot can switch to. Choose a talkgroup in its range."
+                    )));
+                }
+                (vec![format!("DynTG {slot} {tg}")], Some(tg))
+            }
+            Action::Unlink => {
+                let discs: BTreeSet<u32> = on.iter().map(|r| r.disc).collect();
+                let payloads = discs.iter().map(|d| format!("DynTG {slot} {d}")).collect();
+                (payloads, None)
+            }
+        };
+        Ok(Plan::Command {
+            topic: TOPIC,
+            payloads,
+            then: Some(Box::new(move |feed| feed.set_dmr_selected(slot, selected))),
+        })
+    }
+}
