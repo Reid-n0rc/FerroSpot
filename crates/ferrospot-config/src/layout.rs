@@ -19,7 +19,7 @@
 
 use std::borrow::Cow;
 
-use toml_edit::{ArrayOfTables, Decor, DocumentMut, Item, Table, Value};
+use toml_edit::{ArrayOfTables, Decor, DocumentMut, Item, Key, Table, Value};
 
 use crate::Config;
 
@@ -29,6 +29,9 @@ enum Seg {
     Key(String),
     Index(usize),
 }
+
+/// Keys added while merging: the path of their table and the key.
+type Added = Vec<(Vec<Seg>, String)>;
 
 /// `submitted` written onto the layout of `stored` (the config file now):
 /// the text to save. Borrows `submitted` when there is no stored file, when
@@ -54,25 +57,20 @@ pub fn keep_layout<'a>(stored: Option<&str>, submitted: &'a str) -> Cow<'a, str>
     );
     // Leave out every added key that changes nothing, deepest first, so the
     // round trip's defaults don't land in the file.
-    for path in added.iter().rev() {
-        let Some((Seg::Key(last), parent)) = path.split_last() else {
-            continue;
-        };
-        let Some(removed) = table_at(doc.as_table_mut(), parent).and_then(|t| t.remove(last))
-        else {
-            continue;
-        };
-        if !loads_to(&doc, &want) {
-            // Needed: put it back where it was (added keys come last).
-            if let Some(t) = table_at(doc.as_table_mut(), parent) {
-                t.insert(last, removed);
-            }
+    for (parent, key) in added.iter().rev() {
+        let removed = table_at(doc.as_table_mut(), parent).and_then(|t| t.remove(key));
+        // Needed after all: put it back (added keys come last anyway).
+        if let Some(item) = removed
+            && !loads_to(&doc, &want)
+            && let Some(t) = table_at(doc.as_table_mut(), parent)
+        {
+            t.insert(key, item);
         }
     }
     if loads_to(&doc, &want) {
         Cow::Owned(doc.to_string())
     } else {
-        Cow::Borrowed(submitted)
+        Cow::Borrowed(submitted) // coverage: ignore safety net: no known document merges to a different config
     }
 }
 
@@ -118,7 +116,7 @@ fn pick_decor(old: &Decor, new: &Decor) -> Decor {
     }
 }
 
-fn merge_table(old: &mut Table, new: &Table, path: &mut Vec<Seg>, added: &mut Vec<Vec<Seg>>) {
+fn merge_table(old: &mut Table, new: &Table, path: &mut Vec<Seg>, added: &mut Added) {
     let gone: Vec<String> = old
         .iter()
         .map(|(k, _)| k.to_owned())
@@ -139,11 +137,9 @@ fn merge_table(old: &mut Table, new: &Table, path: &mut Vec<Seg>, added: &mut Ve
         } else {
             let mut item = new_item.clone();
             unposition(&mut item);
-            match new.key(key) {
-                Some(k) => old.insert_formatted(k, item),
-                None => old.insert(key, item),
-            };
-            added.push(path.clone());
+            let formatted = new.key(key).cloned().unwrap_or_else(|| Key::new(key));
+            old.insert_formatted(&formatted, item);
+            added.push((path[..path.len() - 1].to_vec(), key.to_owned()));
         }
         path.pop();
     }
@@ -166,7 +162,7 @@ fn unposition_table(table: &mut Table) {
     }
 }
 
-fn merge_item(old: &mut Item, new: &Item, path: &mut Vec<Seg>, added: &mut Vec<Vec<Seg>>) {
+fn merge_item(old: &mut Item, new: &Item, path: &mut Vec<Seg>, added: &mut Added) {
     match (&mut *old, new) {
         (Item::Table(o), Item::Table(n)) => {
             *o.decor_mut() = pick_decor(o.decor(), n.decor());
@@ -223,7 +219,7 @@ fn merge_tables(
     old: &mut ArrayOfTables,
     new: &ArrayOfTables,
     path: &mut Vec<Seg>,
-    added: &mut Vec<Vec<Seg>>,
+    added: &mut Added,
 ) {
     let mut pool: Vec<Option<Table>> = old.iter().cloned().map(Some).collect();
     // The stored entries' positions, in file order, handed out in the new

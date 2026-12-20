@@ -150,6 +150,21 @@ fn a_new_network_is_added_after_the_stored_ones_and_a_removed_one_goes() {
 }
 
 #[test]
+fn a_network_added_at_the_end_comes_after_the_stored_ones() {
+    let submitted = round_trip(STORED, |t| {
+        format!(
+            "{t}\n[[dmr.networks]]\nname = \"FreeDMR\"\naddress = \"free.example.org\"\npassword = \"free-secret\"\n"
+        )
+    });
+    let saved = keep_layout(Some(STORED), &submitted);
+    assert_eq!(config(&saved), config(&submitted));
+    let tgif = saved.find("tgif-secret").unwrap();
+    let free = saved.find("free-secret").unwrap();
+    assert!(tgif < free, "{saved}");
+    assert!(saved.contains("# then TGIF"), "{saved}");
+}
+
+#[test]
 fn an_inline_table_stays_inline_and_takes_the_new_values() {
     let submitted = round_trip(STORED, |t| t.replace("interval_s = 60", "interval_s = 120"));
     let saved = keep_layout(Some(STORED), &submitted);
