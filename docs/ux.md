@@ -893,23 +893,34 @@ through the browser with a *Quack!* speech bubble, and then it hops away.
   The duck stays while it shows; then it hops away. A second click while it
   shows plays another quack and starts the bubble over. It pops in gently
   (220 ms), and just appears with `prefers-reduced-motion`.
-  - *Scale:* the button carries `--duck-size` (its size this visit), and
-    every measure of the bubble is a multiple of it or of its own font
-    (`BUBBLE` in `place.ts`, drawn by `web/src/duck/Bubble.css`): font
-    0.3 × the duck (14 px at 48, 20 px at 68), padding 0.25 × 0.55 em, a
-    0.5 em tail in the bubble's fill and edge, its near edge just past the
-    bill (right), the head (left) or above the head. The text stays on
-    one line (`white-space: nowrap`) and the bubble sizes to it, so a
-    longer translation makes it wider, never clipped.
-  - *Colours:* `--duck-bubble-bg`, `--duck-bubble-fg`, `--duck-bubble-edge`
-    follow the duck's scheme: a dark rust bubble with cream text on the
-    light theme, a cream bubble with dark text on the dark one; text at
-    least 4.5:1 on the fill, the fill at least 3:1 on the page and the cards
-    (`contrast.ts`), with a soft shadow. Forced colours: Canvas with
-    CanvasText and a CanvasText border, no shadow (`forced-colors.css`).
+  - *Typography:* the bubble's text follows the UI type scale, set like
+    the pills (the maintainer found the earlier free-sized 700 text looked
+    foreign): `--font-sans` at 600, `--text-xs` (12 px) beside a duck under
+    60 px (phones, tablets) and `--text-sm` (14 px) from 60 px (desktop),
+    so it still grows with the duck but never lands between the scale's
+    steps or near the 20 px page heading. Line height 1.5 and padding
+    0.33 × 0.8 em give a pill's 28 px box at 12 px (32 px at 14 px);
+    radius `--radius-control`.
+  - *Scale:* the button carries `--duck-size` (its size this visit); where
+    the bubble stands and its tail are multiples of it (`BUBBLE` in
+    `place.ts`, drawn by `web/src/duck/Bubble.css`): a 0.15 × duck tail in
+    the bubble's fill and edge, its near edge just past the bill (right),
+    the head (left) or above the head. The text stays on one line
+    (`white-space: nowrap`) and the bubble sizes to it, so a longer
+    translation makes it wider, never clipped.
+  - *Colours:* the UI's inverse surface pair, so it reads as a UI element:
+    `--duck-bubble-bg` is `--fg` and `--duck-bubble-fg` is `--surface`
+    (a near-black bubble with white text on the light theme, a light grey
+    one with dark text on the dark theme), and `--duck-bubble-edge` is a
+    1 px edge in the duck's rust (`--duck-accent`), so it still belongs to
+    the duck. Text 17.5:1 (light) / 14.8:1 (dark) on the fill; fill and
+    edge at least 3:1 on the page and the cards (edge 4.1-4.5:1 light,
+    4.0-4.7:1 dark; `contrast.ts`). No shadow, like the pills. Forced
+    colours: Canvas with CanvasText and a CanvasText border
+    (`forced-colors.css`).
   - *Room, tablet and desktop (600 px and up):* the duck's spot is only
     taken with room for the bubble too. The text's width in the active
-    language is measured once in an offscreen span at the bubble's font,
+    language is measured once in an offscreen span at the bubble's weight,
     and the sides are tried in order, right, left, above (left first in a
     right-to-left language, the tail mirrored), with the same free-space
     check as the duck's box; the first free side is kept for the click.

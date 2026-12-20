@@ -113,16 +113,24 @@ export function boxFree(
 /** Where the bubble goes against the duck. */
 export type Side = 'right' | 'left' | 'above'
 
-/** The bubble's measures, as multiples of the duck's size (`--duck-size`)
- * or of its own font size (em), so it reads the same at 48 and 68 px.
- * Duck.tsx draws it with these; the free-space check uses them too. */
+/** The bubble's measures. Its text is on the UI's type scale, like the
+ * pills (600 weight): --text-xs beside a small duck, --text-sm from
+ * `smFrom` px, so it still grows with the duck. Line height and padding are
+ * of that font (em; a pill's 28 px box at 12 px); where it stands and its
+ * tail are multiples of the duck's size (`--duck-size`). Bubble.css draws it
+ * with these (Duck.test.tsx checks); the free-space check uses them too. */
 export const BUBBLE = {
-  /** Font size, of the duck's size. */
-  font: 0.3,
+  /** The type-scale step (tokens.css) by duck size, in rem. */
+  xs: 0.75,
+  sm: 0.875,
+  smFrom: 60,
   /** Line height and padding, em. */
-  line: 1.2,
-  padX: 0.55,
-  padY: 0.25,
+  line: 1.5,
+  padX: 0.8,
+  padY: 0.33,
+  /** The tail's side and how far it sticks out, of the duck's size. */
+  tail: 0.15,
+  tailOut: 0.09,
   /** Its near edge against the duck's box, of the duck's size: left of
    * the bill, right of the head, above the head; its middle at eye height. */
   right: 0.86,
@@ -136,10 +144,13 @@ export interface BubbleSize {
   height: number
 }
 
+/** The type-scale step of the bubble's text beside a duck of `size` px. */
+export const bubbleStep = (size: number): 'xs' | 'sm' => (size >= BUBBLE.smFrom ? 'sm' : 'xs')
+
 /** The bubble around a text `textEm` wide at 1 em, for a duck of `size` px
- * (with its 1 px edge). */
-export function bubbleSize(size: number, textEm: number): BubbleSize {
-  const font = size * BUBBLE.font
+ * and a root font of `rem` px (with its 1 px edge). */
+export function bubbleSize(size: number, textEm: number, rem = 16): BubbleSize {
+  const font = BUBBLE[bubbleStep(size)] * rem
   return {
     width: Math.ceil(font * (textEm + 2 * BUBBLE.padX) + 2),
     height: Math.ceil(font * (BUBBLE.line + 2 * BUBBLE.padY) + 2),
