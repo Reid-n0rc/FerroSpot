@@ -76,7 +76,9 @@ test('picking a language loads it: translated text, English for the rest, never 
     }),
   )
   const group = await openPicker(page)
-  await group.getByRole('radio', { name: new RegExp(`^${first!.label.split(' (')[0]}`) }).check()
+  // click(), not check(): the app draws again in the new language, so the
+  // radio check() would wait to see checked is gone, and its group renamed.
+  await group.getByRole('radio', { name: new RegExp(`^${first!.label.split(' (')[0]}`) }).click()
   await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${first!.code}`))
   const translated = page.getByRole('dialog', { name: 'Display settings' }).getByRole('group', { name: 'Ŀàńĝüàĝé' })
   await expect(translated).toBeVisible()
@@ -86,7 +88,7 @@ test('picking a language loads it: translated text, English for the rest, never 
   await expect(translated.getByRole('radio', { checked: true })).toBeFocused()
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('')
   // Back to Automatic: English again.
-  await translated.getByRole('radio', { name: 'Automatic' }).check()
+  await translated.getByRole('radio', { name: 'Automatic' }).click()
   await expect(page.locator('html')).toHaveAttribute('lang', /^en/)
 })
 

@@ -40,6 +40,8 @@ const Settings = lazyPage(() => import('./settings/Settings.tsx'))
 const Logs = lazyPage(() => import('./pages/Logs.tsx'))
 // The System page (#126): loaded when first opened.
 const System = lazyPage(() => import('./pages/System.tsx'))
+// Networks and its link control (#241): loaded when first opened.
+const Networks = lazyPage(() => import('./pages/Networks.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
@@ -65,6 +67,13 @@ function Page({ route, path }: { route?: Route; path: string }) {
     return (
       <Suspense fallback={loading}>
         <System />
+      </Suspense>
+    )
+  }
+  if (route.id === 'networks') {
+    return (
+      <Suspense fallback={loading}>
+        <Networks route={route} />
       </Suspense>
     )
   }
