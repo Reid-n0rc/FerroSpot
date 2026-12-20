@@ -1,7 +1,5 @@
 // Mock data of the demo prototypes. Callsigns, IDs, servers and passwords are
 // made up; any match with a real station is a coincidence.
-import { clock } from '../../format.ts'
-import type { Call } from '../../feed.ts'
 import type { Field } from './hooks.tsx'
 
 export const TOML = `[station]
@@ -154,21 +152,6 @@ export const RESOURCES: [string, number, string][] = [
   ['SD card', 41, '6.1 of 14.8 GB'],
   ['Temperature', 52, '52 °C'],
 ]
-
-/** Mock log lines, newest first: the live calls plus a fixed history. */
-export function logLines(calls: readonly Call[], now: number): string[] {
-  const live = calls.map(
-    (c) => `${clock(c.started)} MMDVM-Host  ${c.mode} ${c.source === 'rf' ? 'RF' : 'network'} ${c.state === 'start' ? 'voice header' : 'end of voice'} from ${c.from} to ${c.to}`,
-  )
-  // The fixed history starts before the oldest live call, so the log stays in time order.
-  const oldest = Math.min(now, ...calls.map((c) => Date.parse(c.started)).filter((t) => !Number.isNaN(t)))
-  const history = Array.from({ length: 120 }, (_, i) => {
-    const t = new Date(oldest - (i + 1) * 47_000).toISOString()
-    const what = ['DMRGateway  ping to the network answered', 'YSFGateway  reflector poll OK', 'MMDVM-Host  modem status OK'][i % 3]
-    return `${clock(t)} ${what}`
-  })
-  return [...live, ...history]
-}
 
 export const STEPS = ['Station', 'Modem', 'Modes & network', 'Review'] as const
 

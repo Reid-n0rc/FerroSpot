@@ -490,6 +490,8 @@ pub struct Feed {
     hub: crate::stream::Hub,
     /// When each mode last had a call on air (#179).
     activity: Mutex<crate::apply::idle::Activity>,
+    /// The restarts waiting for a call to end (#179).
+    waits: crate::apply::idle::Waits,
 }
 
 impl Default for Feed {
@@ -500,6 +502,7 @@ impl Default for Feed {
             callers: RwLock::new(None),
             hub: crate::stream::Hub::default(),
             activity: Mutex::default(),
+            waits: crate::apply::idle::Waits::default(),
         }
     }
 }
@@ -547,6 +550,11 @@ impl Feed {
         self.activity
             .lock()
             .map_or_else(|_| BTreeSet::new(), |a| a.busy(now, hang))
+    }
+
+    /// The restarts waiting for a call to end (`apply/idle.rs`).
+    pub fn waits(&self) -> &crate::apply::idle::Waits {
+        &self.waits
     }
 
     /// The DMR ID database in use, if any.

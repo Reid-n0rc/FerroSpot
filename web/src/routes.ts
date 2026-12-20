@@ -42,8 +42,8 @@ export const SECTIONS: readonly Section[] = [
 
 /** Settings sub-pages, in the order of the settings list. */
 export const SETTINGS_PAGES: readonly { page: string; title: string; summary: string }[] = [
-  { page: 'station', title: 'Station', summary: 'Callsign, DMR ID, hotspot name and location.' },
-  { page: 'radio', title: 'Radio', summary: 'Modem, port, frequencies and power.' },
+  { page: 'station', title: 'Station', summary: 'Callsign, DMR ID, description and position.' },
+  { page: 'radio', title: 'Radio', summary: 'Modem, port and frequencies.' },
   { page: 'modes', title: 'Modes', summary: 'Which digital modes the hotspot runs.' },
   { page: 'networks', title: 'Networks', summary: 'DMR network and YSF reflector logins.' },
   { page: 'mqtt', title: 'MQTT', summary: 'The broker the services report to.' },
@@ -99,6 +99,14 @@ export const ROUTES: readonly Route[] = [
     section: 'system',
     summary: 'Services, logs, versions, host files, resources and the modem.',
     prototype: true,
+    signIn: true,
+  },
+  {
+    id: 'system-logs',
+    path: '/system/logs',
+    title: 'Logs',
+    section: 'system',
+    summary: 'Every service’s log, live: filter, search, pause, copy and download.',
     signIn: true,
   },
   {

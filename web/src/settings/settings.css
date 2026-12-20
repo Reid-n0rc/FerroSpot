@@ -217,6 +217,64 @@
   margin-block-start: 0.15rem;
 }
 
+/* Under a field: "Changed, was …  Undo" and "Default: …  Reset to default".
+ * Words, not a colour, say a field is changed; the edge beside it only
+ * repeats that. */
+.cfg-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.cfg-was,
+.cfg-default {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+
+.cfg-field:has(.cfg-was) {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 3px solid var(--accent-solid);
+}
+
+/* A text button that reads as a link: 24 px tall at least (WCAG 2.5.8),
+ * 44 px where the pointer is a finger. */
+.cfg-link {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .cfg-link {
+    min-height: 2.75rem;
+  }
+}
+
+.cfg-secret-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.cfg-secret-state {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .cfg-saved {
   display: inline-flex;
   align-items: center;

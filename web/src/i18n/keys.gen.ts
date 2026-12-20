@@ -1,5 +1,6 @@
 // Generated from en.json by `npm run i18n` (tools/i18n-keys.ts). Do not edit.
 export interface Messages {
+  'activity.filters.more': { count: number }
   'activity.summary': { filtered: string | number; total: number; shown: number; folded: string | number; stations: number; hidden: number }
   'announce.call': { more: number; callsign: string | number; mode: string | number; target: string | number }
   'announce.callNoTarget': { more: number; callsign: string | number; mode: string | number }
@@ -52,6 +53,10 @@ export interface Messages {
   'display.announce.legend': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
+  'display.zone.hint': Record<never, never>
+  'display.zone.legend': Record<never, never>
+  'display.zone.local': Record<never, never>
+  'display.zone.utc': Record<never, never>
   'duck.button': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
@@ -168,10 +173,54 @@ export interface Messages {
   'live.skew': { dir: string | number; amount: string | number }
   'live.skewMinutes': { n: string | number }
   'live.staleDetail': { quiet: string | number; ago: string | number }
+  'logs.announce': Record<never, never>
+  'logs.announceText': { n: number; problems: number }
+  'logs.back': Record<never, never>
+  'logs.clearFilters': Record<never, never>
+  'logs.copied': { n: number }
+  'logs.copy': Record<never, never>
+  'logs.copyFailed': Record<never, never>
+  'logs.count': { filtered: string | number; shown: number; total: number; paused: string | number }
+  'logs.download': Record<never, never>
+  'logs.downloaded': { n: number }
+  'logs.empty': Record<never, never>
+  'logs.filter.allServices': Record<never, never>
+  'logs.filter.label': Record<never, never>
+  'logs.filter.level': Record<never, never>
+  'logs.filter.search': Record<never, never>
+  'logs.filter.searchPlaceholder': Record<never, never>
+  'logs.filter.service': Record<never, never>
+  'logs.footer': { n: number }
+  'logs.level.debug': Record<never, never>
+  'logs.level.error': Record<never, never>
+  'logs.level.info': Record<never, never>
+  'logs.level.warning': Record<never, never>
+  'logs.levelOption.debug': Record<never, never>
+  'logs.levelOption.error': Record<never, never>
+  'logs.levelOption.info': Record<never, never>
+  'logs.levelOption.warning': Record<never, never>
+  'logs.list.hint': Record<never, never>
+  'logs.list.label': Record<never, never>
+  'logs.loading': Record<never, never>
+  'logs.noMatch': Record<never, never>
+  'logs.open': Record<never, never>
+  'logs.pause': Record<never, never>
+  'logs.resume': { n: number }
+  'logs.state.connecting': Record<never, never>
+  'logs.state.live': Record<never, never>
+  'logs.state.paused': Record<never, never>
+  'logs.state.reconnecting': Record<never, never>
+  'logs.summaryText': Record<never, never>
+  'logs.unreachable': Record<never, never>
+  'logs.zone': { zone: string | number }
+  'logs.zoneChange': Record<never, never>
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
   'services.restarting': { count: number }
+  'services.waitingDetail': { time: string | number }
+  'services.waitingForCall': { modes: string | number; services: string | number }
+  'services.waitingForCalls': { services: string | number }
   'settings.api.failed': { status: string | number }
   'settings.api.fileBroken': Record<never, never>
   'settings.api.forbidden': Record<never, never>
@@ -207,8 +256,15 @@ export interface Messages {
   'settings.elsewhere.item': { setting: string | number; problem: string | number }
   'settings.elsewhere.open': { page: string | number }
   'settings.elsewhere.title': Record<never, never>
+  'settings.field.default': { value: string | number }
+  'settings.field.none': Record<never, never>
   'settings.field.notSet': Record<never, never>
+  'settings.field.off': Record<never, never>
+  'settings.field.on': Record<never, never>
+  'settings.field.reset': Record<never, never>
   'settings.field.slot': { n: string | number }
+  'settings.field.undo': Record<never, never>
+  'settings.field.was': { value: string | number }
   'settings.hostfiles.dmrIds': Record<never, never>
   'settings.hostfiles.dmrIdsHelp': Record<never, never>
   'settings.hostfiles.dmrIdsTitle': Record<never, never>
@@ -356,6 +412,9 @@ export interface Messages {
   'settings.review.wholeEntry': Record<never, never>
   'settings.secret.change': Record<never, never>
   'settings.secret.keep': Record<never, never>
+  'settings.secret.notSet': Record<never, never>
+  'settings.secret.pending': Record<never, never>
+  'settings.secret.replacing': Record<never, never>
   'settings.secret.saved': Record<never, never>
   'settings.secret.show': Record<never, never>
   'settings.service.broker': Record<never, never>
@@ -366,15 +425,21 @@ export interface Messages {
   'settings.station.dmrId': Record<never, never>
   'settings.station.dmrIdHelp': Record<never, never>
   'settings.station.height': Record<never, never>
+  'settings.station.heightHelp': Record<never, never>
+  'settings.station.identityTitle': Record<never, never>
   'settings.station.latitude': Record<never, never>
   'settings.station.latitudeHelp': Record<never, never>
   'settings.station.location': Record<never, never>
   'settings.station.locationHelp': Record<never, never>
   'settings.station.longitude': Record<never, never>
   'settings.station.longitudeHelp': Record<never, never>
+  'settings.station.positionIntro': Record<never, never>
+  'settings.station.positionTitle': Record<never, never>
   'settings.station.url': Record<never, never>
+  'settings.station.urlHelp': Record<never, never>
   'settings.title': Record<never, never>
   'settings.unit.baud': Record<never, never>
+  'settings.unit.deg': Record<never, never>
   'settings.unit.m': Record<never, never>
   'settings.unit.mhz': Record<never, never>
   'settings.unit.min': Record<never, never>
