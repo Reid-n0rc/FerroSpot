@@ -23,7 +23,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | About (`/about`, #259): lockup, version, update check, links | ![about, desktop (full page)](about-desktop.png) | ![about, phone](about-mobile.png) |
 | About, dark theme | ![about, dark, desktop (full page)](about-dark-desktop.png) | ![about, dark, phone](about-dark-mobile.png) |
 | Attributions (`/about/attributions`) | ![attributions, desktop](attributions-desktop.png) | |
-| Activity (`/activity`); on a phone only the callsign search shows, the other filters fold behind *Filters* (decision 67) | ![activity, desktop](activity-desktop.png) | ![activity, phone (cards)](activity-mobile.png) ![Filters opened, phone](activity-filters-mobile.png) |
+| Activity (`/activity`); on a phone only the callsign search shows, the other filters fold behind *Filters* (decision 70) | ![activity, desktop](activity-desktop.png) | ![activity, phone (cards)](activity-mobile.png) ![Filters opened, phone](activity-filters-mobile.png) |
 | Activity, filtered (Network, callsign K0) and the detail sheet of a named late entry (name and location from the DMR ID database) | ![activity filtered, desktop](activity-filtered-desktop.png) | ![call detail sheet, phone](activity-sheet-mobile.png) |
 | Detail sheet of a DMR ID the database doesn't know | ![unknown caller, desktop](activity-sheet-unknown-desktop.png) | |
 | Activity, latest per station | ![activity per station, desktop](activity-stations-desktop.png) | |

@@ -88,7 +88,7 @@ export function filtersQuery(f: Filters): string {
 export const isFiltered = (f: Filters) => filtersQuery(f) !== ''
 
 /** How many filters other than the callsign search are on: the count on the
- * phone's *Filters* button, which folds them away (decision 67). */
+ * phone's *Filters* button, which folds them away (decision 70). */
 export const moreFiltersOn = (f: Filters) =>
   [f.mode !== '', f.to !== '', f.source !== 'all', f.range !== 'all', f.kerchunks, f.stations].filter(Boolean).length
 

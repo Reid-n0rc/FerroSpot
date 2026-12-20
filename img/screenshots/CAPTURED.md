@@ -1,6 +1,6 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
-Refreshed for the UI polish pass (decision 67: on phones the Activity
+Refreshed for the UI polish pass (decision 70: on phones the Activity
 filters other than the callsign search fold behind *Filters*; the source
 chips are pills) on 2026-12-19 from `npm run build:demo` (simulated,
 made-up data) with Playwright 1.66 (Chromium, the pinned
