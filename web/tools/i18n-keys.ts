@@ -3,15 +3,16 @@
 // file is out of date. Node runs this TypeScript directly (type stripping).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkCatalogue, generateKeys, type Arb } from './i18n.ts'
+import { checkCatalogueFiles, generateKeys, type Arb } from './i18n.ts'
 
 const dir = join(import.meta.dirname, '../src/i18n')
-const read = (f: string) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as Arb
-const source = read('en.json')
-const problems = checkCatalogue(source).map((p) => `en.json ${p}`)
-for (const f of readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'en.json').sort()) {
-  problems.push(...checkCatalogue(read(f), source).map((p) => `${f} ${p}`))
-}
+const files = Object.fromEntries(
+  readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => [f, readFileSync(join(dir, f), 'utf8')]),
+)
+const problems = checkCatalogueFiles(files)
+const source = JSON.parse(files['en.json']!) as Arb
 const out = join(dir, 'keys.gen.ts')
 const want = generateKeys(source)
 let have = ''

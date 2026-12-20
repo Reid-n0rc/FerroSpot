@@ -1,5 +1,6 @@
 // Generated from en.json by `npm run i18n` (tools/i18n-keys.ts). Do not edit.
 export interface Messages {
+  'about.checkFailed': { logs: string | number }
   'about.loading': Record<never, never>
   'about.retry': Record<never, never>
   'activity.filters.more': { count: number }
@@ -30,11 +31,19 @@ export interface Messages {
   'auth.signIn.forgotHelp': { file: string | number }
   'auth.signIn.submit': Record<never, never>
   'auth.signIn.title': Record<never, never>
+  'auth.signIn.wrong': Record<never, never>
   'auth.unreachable.body': Record<never, never>
   'auth.unreachable.retry': Record<never, never>
   'auth.unreachable.title': Record<never, never>
   'config.errors.at': { column: string | number; line: string | number; problem: string | number }
   'config.errors.more': { first: string | number; rest: number }
+  'crash.chunk.next': Record<never, never>
+  'crash.chunk.title': Record<never, never>
+  'crash.next': Record<never, never>
+  'crash.reload': Record<never, never>
+  'crash.retry': Record<never, never>
+  'crash.title': Record<never, never>
+  'crash.unaffected': Record<never, never>
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
@@ -55,11 +64,16 @@ export interface Messages {
   'display.announce.legend': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
+  'display.language.auto': Record<never, never>
+  'display.language.hint': { threshold: string | number }
+  'display.language.legend': Record<never, never>
+  'display.language.option': { name: string | number; percent: string | number }
   'display.zone.hint': Record<never, never>
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>
   'display.zone.utc': Record<never, never>
   'duck.button': Record<never, never>
+  'duck.quack': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
   'format.ago.minutes': { n: string | number }
@@ -169,6 +183,49 @@ export interface Messages {
   'gps.settings.testOk': { receivers: number; server: string | number }
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
+  'links.busy': Record<never, never>
+  'links.change': Record<never, never>
+  'links.changeTitle': Record<never, never>
+  'links.dmr.clear': Record<never, never>
+  'links.dmr.cleared': { slot: string | number }
+  'links.dmr.clearing': { slot: string | number }
+  'links.dmr.fromRadio': { slot: string | number }
+  'links.dmr.noneSelected': Record<never, never>
+  'links.dmr.parrotEcho': { loss: string | number; ber: string | number }
+  'links.dmr.parrotHow': { id: string | number; slots: string | number; network: string | number }
+  'links.dmr.parrotSent': { ber: string | number; rssi: string | number }
+  'links.dmr.parrotTitle': Record<never, never>
+  'links.dmr.parrotWaiting': Record<never, never>
+  'links.dmr.range': { first: string | number; last: string | number }
+  'links.dmr.ranges': { ranges: string | number }
+  'links.dmr.selected': { tg: string | number }
+  'links.dmr.slot': { slot: string | number }
+  'links.dmr.switch': Record<never, never>
+  'links.dmr.switched': { slot: string | number; tg: string | number }
+  'links.dmr.switching': { slot: string | number; tg: string | number }
+  'links.dmr.talkgroup': Record<never, never>
+  'links.dmr.unknown': Record<never, never>
+  'links.goAhead': Record<never, never>
+  'links.loading': Record<never, never>
+  'links.noChange': { logs: string | number }
+  'links.signIn': Record<never, never>
+  'links.unavailable': Record<never, never>
+  'links.wait': Record<never, never>
+  'links.ysf.current': { reflector: string | number }
+  'links.ysf.find': Record<never, never>
+  'links.ysf.findParrot': Record<never, never>
+  'links.ysf.linkTo': Record<never, never>
+  'links.ysf.linkedNow': { reflector: string | number }
+  'links.ysf.linking': { reflector: string | number }
+  'links.ysf.matches': { total: number; shown: number }
+  'links.ysf.noMatch': Record<never, never>
+  'links.ysf.none': Record<never, never>
+  'links.ysf.placeholder': Record<never, never>
+  'links.ysf.results': Record<never, never>
+  'links.ysf.typeToFind': Record<never, never>
+  'links.ysf.unlink': Record<never, never>
+  'links.ysf.unlinkedNow': Record<never, never>
+  'links.ysf.unlinking': Record<never, never>
   'live.agoMinutes': { n: number }
   'live.agoSeconds': { n: number }
   'live.label': { state: string | number; known: string | number; ago: string | number }
@@ -219,14 +276,25 @@ export interface Messages {
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
+  'networks.dmrTitle': Record<never, never>
+  'networks.off': { mode: string | number }
+  'networks.ysfTitle': Record<never, never>
+  'request.busy': Record<never, never>
+  'request.conflict': Record<never, never>
   'request.failed': Record<never, never>
+  'request.failedLogs': { logs: string | number }
   'request.forbidden': Record<never, never>
   'request.missing': Record<never, never>
+  'request.noAnswer': Record<never, never>
+  'request.place.logs': Record<never, never>
+  'request.reason': { step: string | number; reason: string | number }
+  'request.refused': Record<never, never>
+  'request.tooLarge': Record<never, never>
+  'request.tooMany': Record<never, never>
   'services.restarting': { count: number }
   'services.waitingDetail': { time: string | number }
   'services.waitingForCall': { modes: string | number; services: string | number }
   'services.waitingForCalls': { services: string | number }
-  'settings.api.failed': { status: string | number }
   'settings.api.fileBroken': Record<never, never>
   'settings.api.forbidden': Record<never, never>
   'settings.api.timeout': Record<never, never>
@@ -471,9 +539,20 @@ export interface Messages {
   'settings.ysfPick.ysfGroup': Record<never, never>
   'settings.ysfPick.ysfMissing': Record<never, never>
   'settings.ysfPick.ysfUnreadable': Record<never, never>
+  'status.config.invalidUnknown': { logs: string | number }
+  'status.feed.lost': Record<never, never>
+  'status.feed.lostDetail': Record<never, never>
+  'status.feed.silent': Record<never, never>
+  'status.feed.silentDetail': { logs: string | number }
+  'status.health.degraded': Record<never, never>
+  'status.mode.error': { logs: string | number }
+  'status.mode.lockout': Record<never, never>
+  'status.modem.closed': { logs: string | number }
+  'status.modem.closedWhy': { problem: string | number; logs: string | number }
+  'status.modem.openProblem': { problem: string | number; logs: string | number }
   'status.networkDown': { others: number; name: string | number; reason: string | number }
   'status.problems': { count: number }
-  'status.reports': { status: string | number }
+  'status.reports': { status: string | number; logs: string | number }
   'status.version': { version: string | number }
   'status.ysfLinked': { reflector: string | number }
 }

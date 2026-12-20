@@ -1,0 +1,19 @@
+{
+  "@@locale": "en",
+  "greet": "Hello {name}",
+  "@greet": {
+    "description": "A greeting; {name} is a callsign."
+  },
+  "calls": "{count, plural, one {# call} other {# calls}}",
+  "@calls": {
+    "description": "How many calls."
+  },
+  "linked": "Linked to {reflector}",
+  "@linked": {
+    "description": "Status; {reflector} is a reflector name."
+  },
+  "title": "Sign in",
+  "@title": {
+    "description": "Page title."
+  }
+}

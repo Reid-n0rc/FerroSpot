@@ -61,6 +61,9 @@ pub const ROUTES: &[Rule] = &[
     rule("GET", "/api/v1/status/stream", Access::Viewer),
     rule("GET", "/api/v1/stream", Access::Viewer),
     rule("GET", "/api/v1/services", Access::Viewer),
+    // The System page (#126): how each service last ended, the update
+    // sources, the server's own figures. Never anonymous.
+    rule("GET", "/api/v1/system", Access::SignedIn),
     // Viewers get the build facts alone, not the update settings.
     rule("GET", "/api/v1/about", Access::Viewer),
     rule("POST", "/api/v1/about/check-update", Access::SignedIn),
@@ -92,6 +95,11 @@ pub const ROUTES: &[Rule] = &[
     rule("GET", "/api/v1/gps/settings", Access::SignedIn),
     rule("PUT", "/api/v1/gps/settings", Access::SignedIn),
     rule("POST", "/api/v1/gps/test", Access::SignedIn),
+    // Link control (#241): link, unlink and talkgroup changes on air. The
+    // `links:control` scope once API keys exist (#183); until then a session.
+    // Never the anonymous view, whatever `anonymous_view` says.
+    rule("GET", "/api/v1/links", Access::SignedIn),
+    rule("POST", "/api/v1/links/{mode}", Access::SignedIn),
     // Prometheus metrics (#299): never anonymous, even with the anonymous
     // view on; a scraper from `[metrics] allow` needs no session until API
     // keys (#183). Answers 404 while `[metrics] enabled` is off.
@@ -108,13 +116,27 @@ pub fn access(method: &Method, path: &str) -> Access {
     };
     ROUTES
         .iter()
-        .find(|r| r.path == path && r.method == method)
+        .find(|r| matches(r.path, path) && r.method == method)
         .map_or(Access::SignedIn, |r| r.access)
+}
+
+/// Whether a request for `path` is a call of the route `pattern`, where a
+/// `{name}` segment (axum's path parameter) stands for any one segment.
+fn matches(pattern: &str, path: &str) -> bool {
+    let mut want = pattern.split('/');
+    let mut got = path.split('/');
+    loop {
+        match (want.next(), got.next()) {
+            (None, None) => return true,
+            (Some(w), Some(g)) if w == g || (w.starts_with('{') && !g.is_empty()) => {}
+            _ => return false,
+        }
+    }
 }
 
 /// Whether [`ROUTES`] has a row for `path`.
 pub fn knows(path: &str) -> bool {
-    ROUTES.iter().any(|r| r.path == path)
+    ROUTES.iter().any(|r| matches(r.path, path))
 }
 
 /// Route registration that keeps the router and [`ROUTES`] in step.
@@ -144,5 +166,16 @@ mod tests {
             (r.method, r.path, r.access),
             ("PUT", "/api/v1/x", Access::SignedIn)
         );
+    }
+
+    #[test]
+    fn a_path_parameter_stands_for_one_segment() {
+        assert!(matches("/api/v1/links/{mode}", "/api/v1/links/ysf"));
+        assert!(!matches("/api/v1/links/{mode}", "/api/v1/links/"));
+        assert!(!matches("/api/v1/links/{mode}", "/api/v1/links"));
+        assert!(!matches("/api/v1/links/{mode}", "/api/v1/links/ysf/x"));
+        assert!(matches("/api/v1/links", "/api/v1/links"));
+        assert_eq!(access(&Method::POST, "/api/v1/links/dmr"), Access::SignedIn);
+        assert!(knows("/api/v1/links/{mode}") && knows("/api/v1/links/m17"));
     }
 }

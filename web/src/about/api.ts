@@ -142,7 +142,10 @@ export async function checkForUpdates(): Promise<Check> {
     sessionEnded()
     throw new Error(SIGNED_OUT_MESSAGE)
   }
-  if (!res.ok) throw new Error(requestFailed(CHECK_PATH, res.status))
+  if (!res.ok) {
+    const reply: unknown = await res.json().catch(() => undefined)
+    throw new Error(requestFailed(CHECK_PATH, res.status, { reply, logs: true }))
+  }
   return decodeCheck(await res.json())
 }
 

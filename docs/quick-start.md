@@ -20,7 +20,7 @@ with your own values. Anything not tried on the test beds is marked
 | Item | Tested | Notes |
 |---|---|---|
 | Raspberry Pi 5 | yes (4 GB) | 64-bit Raspberry Pi OS |
-| Raspberry Pi Zero 2 W | yes | The floor board (NFR-1). The test bed runs 32-bit Raspberry Pi OS Lite and the armv7 image; 64-bit is **untested** on the Zero |
+| Raspberry Pi Zero 2 W | yes | The floor board (NFR-1). The test bed runs 64-bit Raspberry Pi OS Lite and the arm64 image; 32-bit and the armv7 image are **untested** on a board |
 | Raspberry Pi 4, Pi 3 | **untested** | Same steps as the Zero 2 W ([host prep](host-prep.md), Pi 3/4 section) |
 | MMDVM_HS_Hat (simplex) | yes (v1.6.1, on the Zero) | `/dev/ttyAMA0` at 115200 baud, TCXO 14.7456 MHz |
 | MMDVM_HS_Dual_Hat (duplex) | yes (v1.6.1, on the Pi 5) | `/dev/ttyAMA0` at 115200 baud, TCXO 14.7456 MHz |
@@ -49,10 +49,10 @@ You also need:
 ## 2. Flash Raspberry Pi OS
 
 1. In Raspberry Pi Imager choose your board, then **Raspberry Pi OS Lite**
-   (trixie, Debian 13): **64-bit** for a Pi 5 (tested), Pi 4 or Pi 3
-   (**untested**). The Zero 2 W test bed runs the **32-bit** Lite (`armv7l`,
-   the armv7 image); 64-bit on the Zero is **untested** and uses more of its
-   512 MB.
+   (trixie, Debian 13): **64-bit** for a Pi 5 or a Zero 2 W (both tested),
+   Pi 4 or Pi 3 (**untested**). The Zero 2 W test bed runs the 64-bit Lite
+   (`aarch64`, the arm64 image) within the memory budgets; the 32-bit Lite
+   and the armv7 image are **untested** on a board.
 2. In the customisation settings set:
    - **Hostname**, for example `hotspot` (the Pi is then `hotspot.local`).
    - **User name and password** for your administrator account. Don't call
@@ -634,8 +634,8 @@ the newer image added settings to your config, the older one refuses them
   More in the README, *Simulator* and *Development*.
 - **A branch on a real rig.** CI publishes images only from `main` and
   release tags, so build your branch yourself for the rig's architecture
-  (`linux/arm64` for a 64-bit Pi, `linux/arm/v7` for the 32-bit Zero test
-  bed) and load it into `ferrospot`'s image store:
+  (`linux/arm64` for a 64-bit Pi, both test beds included, `linux/arm/v7`
+  for a 32-bit OS) and load it into `ferrospot`'s image store:
   ```sh
   git clone --recurse-submodules https://github.com/gx1400/FerroSpot.git && cd FerroSpot
   git switch my-branch && git submodule update --init

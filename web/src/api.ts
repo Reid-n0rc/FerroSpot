@@ -5,6 +5,7 @@ import { isGatewayError, reportContact } from './contact.ts'
 import { decodeConfigStatus, decodeHealth, decodeServices } from './decode.ts'
 import { withBase } from './base.ts'
 import { requestFailed } from './httpError.ts'
+import { noAnswer } from './httpError.ts'
 
 export interface Health {
   status: string
@@ -120,7 +121,12 @@ export async function getJson<T>(
       throw new Error(TIMEOUT_MESSAGE)
     }
     // No answer at all (not an abort by the caller): the Pi is out of reach.
-    if (err instanceof TypeError && !signal?.aborted) reportContact(false)
+    // The browser's own text ("Failed to fetch") is for the console.
+    if (err instanceof TypeError && !signal?.aborted) {
+      reportContact(false)
+      console.warn(`${path}: no answer`, err)
+      throw new Error(noAnswer())
+    }
     throw err
   } finally {
     clearTimeout(timer)

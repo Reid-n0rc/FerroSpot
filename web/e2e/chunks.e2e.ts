@@ -3,6 +3,7 @@
 // The duck is left out quietly; a page chunk reloads the page once, and only
 // a chunk that is still broken after that shows the error screen.
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { plainLanguageProblems } from '../src/plain-language.ts'
 import { issue, TARGETS } from './targets.ts'
 
 /** What Cloudflare Pages answers for a missing asset: its index.html. */
@@ -37,6 +38,30 @@ test.describe('missing chunks', { annotation: issue(364) }, () => {
     expect(drawErrors).toEqual([])
   })
 
+  test('a recorded quack that comes back as HTML falls back to the synthesis (#369)', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __synth: number; AudioContext: typeof AudioContext }
+      w.__synth = 0
+      const Real = w.AudioContext
+      w.AudioContext = class extends Real {
+        override createOscillator() {
+          w.__synth++
+          return super.createOscillator()
+        }
+      }
+    })
+    let asked = 0
+    await page.route('**/assets/quack-*.mp3', (route) => (asked++, asHtml(route)))
+    await page.goto(`${TARGETS.sim}/about?duck=now`)
+    const duck = page.getByTestId('duck')
+    await expect(duck).toBeVisible({ timeout: 15_000 })
+    await expect.poll(() => asked).toBe(1)
+    await duck.click()
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __synth: number }).__synth)).toBeGreaterThan(0)
+    await expect(page.getByTestId('crash')).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: 'About' })).toBeVisible()
+  })
+
   test('a page chunk gone after an update reloads the page once and the page shows', async ({ page }) => {
     // The first page (the old build) gets HTML for the chunk, the preload
     // and the import alike; the reloaded page (the new build) gets the chunk.
@@ -56,7 +81,10 @@ test.describe('missing chunks', { annotation: issue(364) }, () => {
     await page.route('**/assets/About-*.js', asHtml)
     const loads = countLoads(page)
     await page.goto(`${TARGETS.sim}/about`)
-    await expect(page.getByRole('heading', { name: 'This page hit a problem' })).toBeVisible({ timeout: 15_000 })
+    // Worded as a download problem with a next step, not as a bug (#108).
+    await expect(page.getByRole('heading', { name: "Part of this page didn't load" })).toBeVisible({ timeout: 15_000 })
+    const text = (await page.getByTestId('crash').textContent()) ?? ''
+    expect(plainLanguageProblems({ text }, { problem: true })).toEqual([])
     await page.waitForTimeout(2_000)
     expect(loads.n).toBe(2)
   })

@@ -19,10 +19,12 @@ mod gps;
 mod host;
 mod info;
 mod layout;
+mod links;
 mod metrics;
 mod proxy;
 mod stream;
 mod supervise;
+mod system;
 mod talkgroups;
 mod tls;
 mod waitidle;
@@ -267,6 +269,11 @@ async fn main() -> anyhow::Result<()> {
     // Talkgroup names for a layout-3 Nextion (#219).
     let talkgroups = talkgroups::Updater::new(state.paths.hostfiles_dir.clone());
     tokio::spawn(talkgroups.run(state.talkgroups.subscribe()));
+    // Restart counts for the System page (#126).
+    tokio::spawn(system::sample(
+        Arc::clone(&state.services),
+        system::SAMPLE_INTERVAL,
+    ));
     // The gpsd client (#284): idle unless `[gps] enabled`.
     gps::start(&state);
     // The update check's daily schedule (#259): idle unless `[updates] check_daily`.

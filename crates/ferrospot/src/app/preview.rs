@@ -73,7 +73,7 @@ fn internal_error(e: &dyn std::fmt::Display) -> Response {
     tracing::error!(error = %e, "config preview failed");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": "cannot preview the configuration; see server logs" })),
+        Json(json!({ "error": "Could not work out what the changes would do. Open System → Logs to see why, then try again." })),
     )
         .into_response()
 }
@@ -482,7 +482,7 @@ mod tests {
         let body = String::from_utf8(bytes.to_vec()).unwrap();
         assert_eq!(
             json(&body),
-            serde_json::json!({ "error": "cannot preview the configuration; see server logs" })
+            serde_json::json!({ "error": "Could not work out what the changes would do. Open System → Logs to see why, then try again." })
         );
     }
 
@@ -494,7 +494,7 @@ mod tests {
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(
             json(&body),
-            serde_json::json!({ "error": "cannot preview the configuration; see server logs" })
+            serde_json::json!({ "error": "Could not work out what the changes would do. Open System → Logs to see why, then try again." })
         );
         assert!(!body.contains("mqtt-internal"));
     }

@@ -1,6 +1,7 @@
 // Settings → Security (decision 53): whether the dashboard shows without
 // signing in. `GET`/`PUT /api/v1/auth/settings`, signed in only.
 import { getJson, SIGNED_OUT_MESSAGE } from '../api.ts'
+import { requestFailed } from '../httpError.ts'
 import { reportContact } from '../contact.ts'
 import { bool, object } from '../decode.ts'
 import { CSRF_HEADER, csrfToken, sessionEnded } from './session.ts'
@@ -37,11 +38,11 @@ export async function saveSecurity(settings: SecuritySettings): Promise<string |
     return SIGNED_OUT_MESSAGE
   }
   if (res.ok) return undefined
-  let error: unknown
+  let reply: unknown
   try {
-    error = ((await res.json()) as { error?: unknown }).error
+    reply = await res.json()
   } catch {
     // No readable reason: the status says enough.
   }
-  return typeof error === 'string' ? error : `The hotspot could not save it (HTTP ${res.status}).`
+  return requestFailed(SECURITY_PATH, res.status, { reply, logs: true })
 }

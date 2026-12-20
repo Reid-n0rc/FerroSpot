@@ -75,6 +75,21 @@ describe('under a base path', () => {
     expect(fetchMock).toHaveBeenCalledWith('/ferrospot/api/v1/health', expect.anything())
   })
 
+  it('lists and changes links under it', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url)
+        return new Response(JSON.stringify({ ok: true, sent: [] }), { headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    const links = await under('/ferrospot/', () => import('./links/api.ts'))
+    await links.getLinks().catch(() => undefined)
+    await links.postLink('YSF', { action: 'unlink' })
+    expect(urls).toEqual(['/ferrospot/api/v1/links', '/ferrospot/api/v1/links/YSF'])
+  })
+
   it('saves the dashboard layout under it', async () => {
     const urls: string[] = []
     vi.stubGlobal(

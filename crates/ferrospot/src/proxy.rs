@@ -31,7 +31,7 @@
 //!   element's `proto=` / `host=`. Without one, HTTPS is [`ViaTls`] and the
 //!   host is `Host`. The proxy must overwrite these headers, not append.
 //!
-//! **Base path** (#205 part B, decision 74). Two prefixes per request:
+//! **Base path** (#205 part B, decision 80). Two prefixes per request:
 //! - the *mount*, the path requests arrive under: `[web] base_path`
 //!   (`FSP_BASE_PATH` wins), else `public_url`'s path, else none. [`mount`]
 //!   strips it before anything else looks at the path, so every route,

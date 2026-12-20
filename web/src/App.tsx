@@ -38,6 +38,8 @@ const Security = lazyPage(() => import('./pages/Security.tsx'))
 const Settings = lazyPage(() => import('./settings/Settings.tsx'))
 // System → Logs (#28): loaded when first opened.
 const Logs = lazyPage(() => import('./pages/Logs.tsx'))
+// Networks and its link control (#241): loaded when first opened.
+const Networks = lazyPage(() => import('./pages/Networks.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
@@ -57,6 +59,13 @@ function Page({ route, path }: { route?: Route; path: string }) {
         {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
         <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
       </div>
+    )
+  }
+  if (route.id === 'networks') {
+    return (
+      <Suspense fallback={loading}>
+        <Networks route={route} />
+      </Suspense>
     )
   }
   if (route.id === 'system-logs') {

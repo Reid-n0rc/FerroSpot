@@ -1,13 +1,13 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
-import { stripNotes } from './tools/i18n.ts'
+import { catalogues, stripNotes } from './tools/i18n.ts'
 
 // Dev server proxies the API to a locally running `ferrospot` binary. It
 // listens on loopback only; run `ferrospot` with
 // FSP_ALLOWED_HOSTS=localhost:5173,127.0.0.1:5173 (README, never `*`).
 /**
- * One build for any base path (#205 part B, decision 74). With `base: './'`
+ * One build for any base path (#205 part B, decision 80). With `base: './'`
  * the bundle finds its chunks, preloads and CSS assets relative to itself,
  * wherever it is served; `index.html` keeps root paths (`/assets/…`), as
  * with `base: '/'`, and the server moves them under the base path when there
@@ -25,8 +25,10 @@ export function rootPathsInIndex(): Plugin {
 
 export default defineConfig({
   base: './',
-  // stripNotes: the catalogues' translator notes stay out of the bundle (docs/i18n.md).
-  plugins: [stripNotes(), react(), rootPathsInIndex()],
+  // stripNotes: the catalogues' translator notes stay out of the bundle;
+  // catalogues: the language list with coverage, and each translation as its
+  // own chunk loaded on demand (docs/i18n.md).
+  plugins: [stripNotes(), catalogues(), react(), rootPathsInIndex()],
   server: {
     host: '127.0.0.1',
     proxy: { '/api': 'http://127.0.0.1:8080' },

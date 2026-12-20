@@ -165,6 +165,10 @@ pub struct Snapshot {
     /// `YSFGateway`'s latest link message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ysf_gateway: Option<YsfGatewayLink>,
+    /// DMR slot → the talkgroup link control last selected there (#241;
+    /// `DynTG`, only on a slot with a `TGDynRewrite` rule).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub dmr_selected_tg: BTreeMap<u8, u32>,
     /// Frequencies and duplex, from the applied config.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub radio: Option<Radio>,
@@ -492,6 +496,19 @@ pub struct Feed {
     activity: Mutex<crate::apply::idle::Activity>,
     /// The restarts waiting for a call to end (#179).
     waits: crate::apply::idle::Waits,
+    /// The broker connection link control publishes remote commands on
+    /// (#241), while the feed is connected to the embedded broker.
+    commander: Mutex<Option<rumqttc::AsyncClient>>,
+}
+
+/// Why [`Feed::command`] sent nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandError {
+    /// Not connected to the embedded broker (an external broker never takes
+    /// commands, decision 11).
+    NotConnected,
+    /// The connection's queue is full or closed.
+    Failed,
 }
 
 impl Default for Feed {
@@ -503,6 +520,7 @@ impl Default for Feed {
             hub: crate::stream::Hub::default(),
             activity: Mutex::default(),
             waits: crate::apply::idle::Waits::default(),
+            commander: Mutex::new(None),
         }
     }
 }
@@ -564,6 +582,45 @@ impl Feed {
 
     pub fn hub(&self) -> &crate::stream::Hub {
         &self.hub
+    }
+
+    /// Publish a remote command (`payload` on `topic`, e.g.
+    /// `ysf-gateway/command`) on the embedded broker (#241).
+    pub fn command(&self, topic: &str, payload: &str) -> Result<(), CommandError> {
+        let client = self
+            .commander
+            .lock()
+            .ok()
+            .and_then(|c| c.clone())
+            .ok_or(CommandError::NotConnected)?;
+        client
+            .try_publish(
+                topic,
+                rumqttc::QoS::AtMostOnce,
+                false,
+                payload.as_bytes().to_vec(),
+            )
+            .map_err(|_| CommandError::Failed)
+    }
+
+    pub(crate) fn set_commander(&self, client: Option<rumqttc::AsyncClient>) {
+        if let Ok(mut slot) = self.commander.lock() {
+            *slot = client;
+        } // coverage: ignore the else side needs a poisoned lock, and nothing panics while holding it
+    }
+
+    /// Remember the talkgroup link control set on DMR `slot` (`None`:
+    /// cleared), so the `link` event shows it (#241). `DMRGateway` doesn't
+    /// report its dynamic talkgroup itself.
+    pub fn set_dmr_selected(&self, slot: u8, tg: Option<u32>) {
+        self.update(|s| {
+            let before = s.dmr_selected_tg.get(&slot).copied();
+            match tg {
+                Some(tg) => s.dmr_selected_tg.insert(slot, tg),
+                None => s.dmr_selected_tg.remove(&slot),
+            };
+            before != tg
+        });
     }
 
     /// How a typed stream starts after `last_id` (see `stream.rs`).
@@ -924,6 +981,7 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
         loop {
             tokio::select! {
                 changed = target.changed() => {
+                    feed.set_commander(None);
                     let _ = client.disconnect().await;
                     if changed.is_err() {
                         return;
@@ -938,6 +996,7 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                             tracing::warn!(error = %e, "feed: subscribe failed");
                         }
                         if t.remote_commands {
+                            feed.set_commander(Some(client.clone()));
                             // MMDVM-Host publishes "Modem" only when it opens the
                             // modem; ask again so a reconnect doesn't lose it.
                             let reply = t.response_topic();
@@ -975,6 +1034,7 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                     }
                     Ok(_) => {}
                     Err(e) => {
+                        feed.set_commander(None);
                         errors.report(&t, &connection_error(&e, tunnel.as_ref()));
                         feed.update(|s| std::mem::replace(&mut s.connected, false));
                         // A config change is picked up by the select above.
