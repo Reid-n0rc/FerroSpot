@@ -718,14 +718,22 @@ systemd starts at boot, and `compose.example.yaml`).
   (`disable-bt`); on a Pi 5, UART0 (`dtparam=uart0=on`). Either way, no serial
   console on that UART ([host prep](host-prep.md); Pi 5 and Zero 2 W tested
   2026-12-19).
-- **Radio kinds** (decision 51): `[modem] kind = "mmdvm"` (the serial modems
-  above, every MMDVM mode) or `kind = "sx1255"` (the M17 Project SX1255
-  shield, **M17 only**, 400–510 MHz). The SX1255 shield has no modem MCU: I/Q
+- **Radio kinds** (decision 51): `[modem] kind = "serial"` (the serial
+  modems above, every MMDVM mode), `kind = "null"` (no radio) or
+  `kind = "sx1255"` (the M17 Project SX1255 shield, **M17 only**, 400–510
+  MHz). The SX1255 shield has no modem MCU: I/Q
   over I2S (Pi as I2S slave), chip control over SPI (`/dev/spidev0.0`), reset on
   GPIO25, and the Pi does the modulation. m17-gateway (jancona/m17) drives it
-  directly from `/etc/m17-gateway.ini`, which is rendered from `ferrospot.toml`. It
-  reports over MQTT on `m17-gateway/json` and `m17-gateway/state/#`. Container
-  devices: `/dev/spidev0.0`, `/dev/gpiochip0`, `/dev/snd`. Planned in #273–#276.
+  directly from `m17-gateway.ini` in the rendered directory, which
+  `ferrospot_config::m17` renders from `[modem]` and `[m17]` (#273, golden
+  file `tests/golden/m17-gateway.ini`): `[Reflector]` from `m17.reflector` and
+  `m17.module` with `HostFile` = the bundled `M17Hosts.txt`, `[MQTT]` on the
+  embedded broker with its own account `fsp-m17`, `[Log] Level=INFO` to
+  standard error. With `kind = "sx1255"` no `MMDVM-Host.ini` is rendered, so
+  MMDVM-Host idles, and the snapshot's `modes` lists `M17` from the config
+  alone (DMR and YSF off). It reports over MQTT on `m17-gateway/json` and
+  `m17-gateway/state/#`. Container devices: `/dev/spidev0.0`,
+  `/dev/gpiochip0`, `/dev/snd`. Packaging in #16, the feed in #275.
 - **SX1255 / IQ via MMDVM-IQ (later, #277)**: MMDVM-IQ runs the MMDVM firmware
   as a host process and talks to MMDVM-Host over UDP; hardware access through
   SoapySDR. It would bring DMR/YSF to the same shield, but its Soapy driver

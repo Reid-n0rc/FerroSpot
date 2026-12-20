@@ -30,7 +30,7 @@ describe('settings from the schema', () => {
   })
 
   it('follows the variant the config holds', () => {
-    expect(at('modem.kind')).toMatchObject({ kind: 'choice', choices: ['serial', 'null'] })
+    expect(at('modem.kind')).toMatchObject({ kind: 'choice', choices: ['serial', 'null', 'sx1255'] })
     expect(at('mqtt.mode')).toMatchObject({ kind: 'choice', choices: ['embedded', 'external'] })
     expect(at('modem.port')).toMatchObject({ kind: 'string' })
     const none = { ...doc, modem: { kind: 'null' } }
