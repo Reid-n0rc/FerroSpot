@@ -50,6 +50,9 @@ export interface Messages {
   'display.announce.hint': { seconds: string | number }
   'display.announce.label': Record<never, never>
   'display.announce.legend': Record<never, never>
+  'display.duck.hint': Record<never, never>
+  'display.duck.label': Record<never, never>
+  'duck.button': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
   'format.ago.minutes': { n: string | number }
@@ -220,6 +223,10 @@ export interface Messages {
   'settings.load.loading': Record<never, never>
   'settings.load.missing': Record<never, never>
   'settings.load.retry': Record<never, never>
+  'settings.mode.hidden': { mode: string | number }
+  'settings.mode.offError': { mode: string | number; setting: string | number; problem: string | number }
+  'settings.mode.offErrorsTitle': Record<never, never>
+  'settings.mode.openModes': Record<never, never>
   'settings.modes.beaconDuration': Record<never, never>
   'settings.modes.beaconInterval': Record<never, never>
   'settings.modes.beacons': Record<never, never>
@@ -372,6 +379,28 @@ export interface Messages {
   'settings.unit.mhz': Record<never, never>
   'settings.unit.min': Record<never, never>
   'settings.unit.s': Record<never, never>
+  'settings.ysfPick.capped': { shown: number; total: number }
+  'settings.ysfPick.count': { count: number }
+  'settings.ysfPick.countsOnly': { ysf: number; fcs: number }
+  'settings.ysfPick.currentFcs': { meta: string | number }
+  'settings.ysfPick.currentYsf': { meta: string | number }
+  'settings.ysfPick.fcsGroup': Record<never, never>
+  'settings.ysfPick.fresh': { ysf: number; fcs: number; age: string | number }
+  'settings.ysfPick.listLabel': Record<never, never>
+  'settings.ysfPick.loadFailed': { error: string | number }
+  'settings.ysfPick.loading': Record<never, never>
+  'settings.ysfPick.noMatch': Record<never, never>
+  'settings.ysfPick.none': Record<never, never>
+  'settings.ysfPick.notListed': Record<never, never>
+  'settings.ysfPick.openHostfiles': Record<never, never>
+  'settings.ysfPick.placeholder': Record<never, never>
+  'settings.ysfPick.retry': Record<never, never>
+  'settings.ysfPick.showList': Record<never, never>
+  'settings.ysfPick.stale': { count: number }
+  'settings.ysfPick.useTyped': { value: string | number }
+  'settings.ysfPick.ysfGroup': Record<never, never>
+  'settings.ysfPick.ysfMissing': Record<never, never>
+  'settings.ysfPick.ysfUnreadable': Record<never, never>
   'status.networkDown': { others: number; name: string | number; reason: string | number }
   'status.problems': { count: number }
   'status.reports': { status: string | number }

@@ -104,7 +104,9 @@ Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/setting
 - **Comments survive.** Saving keeps the comments and layout of a hand-edited `ferrospot.toml` (#320).
 - **Radio-scoped** (decision 32): the pages ask `configBase(useCurrentRadio())` for the API, so a hub changes that one function.
 - **Extension point for #172.** A section in `pages.ts` can name its own component (`render`), which gets the same props as the generic one. The Radio page's *Frequencies* section is the one #172 replaces with the duplex switch, the standard offset and the band-check override.
-- **Not yet:** a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), the YSF startup reflector picked from the host files (it is typed for now), host-file freshness (System, #126), and the Advanced raw TOML editor.
+- **Mode sections follow the modes (#355).** A section that belongs to one mode says so in `pages.ts` (`mode: 'dmr'` on the DMR networks, `mode: 'ysf'` on the YSF reflector; D-Star, M17, P25 and NXDN sections do the same when they come) and shows only while that mode is on **in the draft**: switching YSF off in Modes takes the YSF section off Networks at once, switching it on brings it back. Hiding never touches a value: the TOML keeps it, the section comes back as it was, and the review lists only the `enabled` change. Where a section is hidden, one muted line says *YSF settings appear when YSF is on in Modes.* with an *Open Modes* link. A page made only of mode sections (Networks) leaves the settings list while none of its modes is on, except while it is open; opened from a bookmark, it shows the lines. A mistake in a hidden section isn't shown at a field; when the hotspot still refuses one (with a mode off it still checks what guards the file, such as control characters, #356), every page lists it under *Mistakes in modes that are off*, naming the mode (*YSF is off, but Startup reflector has a mistake the hotspot still refuses: …*) with *Open Modes*. The command palette lists pages, not sections, so it is unchanged.
+- **YSF startup reflector (#353).** Networks' *YSF reflector* section is its own component (`render`, `settings/ysf/`), loaded on a chunk of its own: a combobox (ARIA 1.2, `role="combobox"` with `aria-autocomplete="list"`, a `listbox` with `group`s) filled from the host files the hotspot parses (`GET /api/v1/hostfiles/ysf-reflectors`). The list opens on typing, ArrowDown/ArrowUp (Alt+ArrowDown opens without moving) or the chevron button (`tabindex=-1`, *Show reflectors*); arrows move the active option (`aria-activedescendant`, shown with the accent fill and a bar at its start, not colour alone), Enter picks it, Escape closes, and a second Escape puts the stored value back. Options: *None (stay unlinked)* while nothing is typed, *Use “…” as typed* when what is typed isn't listed, then *YSF reflectors* and *FCS rooms*, each with the name in monospace and its ID (the room's server) and description beside it. Typing filters by name, ID and description, with names and IDs that start with it first. At most 40 options per group are drawn, so ~4,000 entries stay quick on a phone; a polite status line says *12 matches* or *Showing 80 of 3,901 matches. Type more to narrow them.* It stores exactly what YSFGateway matches: `<country>-<name>` for a reflector, `FCS00290` for a room, nothing for *None*. Free text stays: what is typed is kept on Enter or when the field is left. Under the field: the chosen entry (*YSF reflector 32453 · Kansas City Wide*), or *Not in the host file. It is kept as typed …* (warn tone and icon) for a value the list doesn't have; the help; the hotspot's verdict; and the host file's state: *1,532 YSF reflectors and 3,001 FCS rooms, list updated 2 d ago.*, or, with *Open Host files*, *The reflector list is 45 days old …* (older than 30 days) or *The YSF reflector list (YSFHosts.json) isn't on the hotspot yet, so only FCS rooms are listed.* When the list doesn't load, typing still works and *Try again* asks again.
+- **Not yet:** a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), host-file freshness (System, #126), and the Advanced raw TOML editor.
 - **Demo:** `demo/config.ts` answers the config API in the tab, as the server words it. It runs a few of the server's checks, a preview against the applied config with the server's restart rules, and `?when=idle` that waits for the scenario's call to end.
 
 ### System sections
@@ -640,6 +642,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
+| Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
@@ -713,6 +716,48 @@ for a DMR ID with no callsign, a talkgroup, a reflector, `N0CALL` or
 nor the browser contacts the site until the link is opened (no API, no
 login, no proxy). A station-wide default for viewers who aren't signed in
 follows with #228.
+
+## Easter eggs
+
+**The rusty duck** (#334, decision 66). Now and then a small rubber-duck
+antenna, the stubby whip of a handheld without the radio, in rust tones (a
+Rust pun) with a tiny bill at its tip, turns up in an empty spot of the
+main area for 5 to 30 seconds (random). Clicking it plays a short quack
+through the browser and it hops away.
+
+- **Where:** only on empty space in `<main>`. A random spot in its visible
+  part is checked with `document.elementsFromPoint` every 8 px over the
+  40 px box and an 8 px margin: every point must hit `<main>` with nothing
+  above it but plain layout boxes (no text, control, image, list item or
+  table, nothing with a background, border or shadow, i.e. no card, and
+  nothing outside `<main>`: status bar, sidebar, sheets). Twelve tries, else
+  it skips that visit. It is `position: fixed` (no layout shift, no scroll)
+  and leaves when the window resizes, the page scrolls, or a once-a-second
+  check finds something under it (a card grew, a sheet opened).
+- **When:** not before 2 minutes after load, then 3 to 15 minutes apart
+  (random), counting only while the tab is visible; a hidden tab sends it
+  away. It stays while it has focus or the pointer is on it. It fades in
+  with a little waddle and hops on a click; with `prefers-reduced-motion`
+  it just appears and disappears.
+- **Quack:** synthesised with Web Audio (a sawtooth through a band-pass with
+  a quick pitch drop, 0.3 s, modest level), so there is no sound file. Only
+  on a click, never on its own; if the browser has no audio it stays silent.
+- **Accessibility:** a real `<button>` named *Rubber duck antenna. Quack!*,
+  40 × 40 px, with the usual focus ring, outlined in the text colour (so it
+  stands out on both themes and in forced colours). It is the last element
+  of `<main>`, so it never sits between a page's controls in the Tab order,
+  it never takes focus, and when it leaves while focused, focus goes back
+  to `<main>`. Nothing is announced when it appears: it is a joke, not news.
+- **Switching it off:** Display settings → *Show the duck* (on by default,
+  per browser), or `?duck=0` in the URL for a kiosk (`?duck=1` turns it on).
+  `?duck=now` brings it in after a second and every 10 to 30 seconds, to
+  show someone. It is always off under automation (`navigator.webdriver`:
+  the UX suite, `scripts/screenshots.sh`), so screenshots and axe runs stay
+  the same; tests force it on with `window.__ferrospotDuck`
+  (`web/e2e/duck.e2e.ts`).
+- **Cost:** its code (`web/src/duck/`) is a separate chunk of about 2.6 KiB
+  gzip, fetched only once the page is idle; the first load carries only the
+  setting and the loader.
 
 ## Small screens: curate, then page
 

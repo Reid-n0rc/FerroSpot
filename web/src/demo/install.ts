@@ -7,6 +7,7 @@ import { sameCall } from '../events.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
+import { demoReflectors } from './reflectors.ts'
 import { snapshotAt } from './scenario.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
@@ -152,6 +153,8 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return json(demoGps(now, demoAuth !== 'signed-in'))
       case '/api/v1/gps/settings':
         return json(demoGpsSettings)
+      case '/api/v1/hostfiles/ysf-reflectors':
+        return json(demoReflectors(now))
     }
   }
   if (m === 'PUT' && path === '/api/v1/auth/settings') {

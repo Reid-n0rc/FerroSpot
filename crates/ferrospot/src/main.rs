@@ -143,19 +143,21 @@ const OVERRIDE_WARNING: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set and no 
 const OVERRIDE_UNNEEDED: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can \
     be removed: an admin account exists, so settings and every change need a login";
 
+/// Logging to stderr (`RUST_LOG`, default `info`), and into the typed
+/// stream's `log` topic (#146).
+fn init_tracing() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+    use tracing_subscriber::util::SubscriberInitExt as _;
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .finish()
+        .with(stream::log::LogLayer)
+        .init();
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    {
-        use tracing_subscriber::layer::SubscriberExt as _;
-        use tracing_subscriber::util::SubscriberInitExt as _;
-        tracing_subscriber::fmt()
-            .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-            .finish()
-            // The typed stream's `log` topic (#146).
-            .with(stream::log::LogLayer)
-            .init();
-    }
-
+    init_tracing();
     let args = Args::parse();
     let paths = apply::Paths {
         config: args.config.clone(),
@@ -164,6 +166,7 @@ async fn main() -> anyhow::Result<()> {
         embedded_mqtt_port: args.mqtt_port,
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
+        fcs_rooms: ferrospot_config::render::FCS_ROOMS_FILE.into(),
     };
     // `--render-only` (the render-config oneshot) runs with the container's
     // environment too: a refused FSP_LISTEN must not keep the radio services

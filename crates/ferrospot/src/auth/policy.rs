@@ -76,6 +76,8 @@ pub const ROUTES: &[Rule] = &[
     rule("GET", "/api/v1/auth/settings", Access::SignedIn),
     rule("PUT", "/api/v1/auth/settings", Access::SignedIn),
     rule("GET", "/api/v1/https", Access::SignedIn),
+    // The YSF startup picker's reflector list (#353), part of Settings.
+    rule("GET", "/api/v1/hostfiles/ysf-reflectors", Access::SignedIn),
     // GPS (#284): viewers get the position only as precisely as
     // `[gps] location_precision` allows; the settings and the connection
     // test (which connects to a host the caller names) need a session.
