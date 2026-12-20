@@ -11,13 +11,19 @@
 
 .link-find {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 .link-find input,
 .link-tg input {
   min-height: 2.75rem;
   max-width: 100%;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
 }
 
 .link-find p,
