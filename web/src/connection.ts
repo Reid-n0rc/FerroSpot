@@ -6,6 +6,7 @@
 // The state lives in a small external store (store.ts, #35): components read
 // it through selectors, so a dashboard card re-renders only when the fields
 // it reads change (`useFeedSlice`), not on every frame.
+import { setGps } from './gps/gps.ts'
 import { recheckSession } from './auth/session.ts'
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { CONFIG_STATUS_KEY, fetchHealth, HEALTH_KEY, SERVICES_KEY, setStreamUp } from './queries.ts'
@@ -223,6 +224,7 @@ function start() {
     // Restarts change the run state at once; the next `service` check is up
     // to 5 s away (decision 44).
     apply: () => invalidate(SERVICES_KEY),
+    gps: setGps,
     heartbeat: (beat) => {
       feedDown = false
       reportContact(true)

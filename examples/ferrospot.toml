@@ -92,6 +92,21 @@ enabled = true
 # [auth]
 # anonymous_view = true
 
+# GPS from a gpsd server on your network (#284, docs/host-prep.md "GPS"):
+# the station position (shown to visitors who aren't signed in only as the
+# 6-character locator by default) and a check of the host clock. FerroSpot
+# only reads gpsd over TCP; the receiver stays with gpsd. Also in
+# Settings -> GPS. Off by default.
+# [gps]
+# enabled = true
+# host = "gpsd.lan"             # gpsd's host name or IP address
+# port = 2947
+# device = ""                   # only this gpsd device, e.g. "/dev/ttyACM0"
+# use_location = true           # GPS position instead of [station] latitude/longitude
+# min_fix = "3d"                # "2d" | "3d"
+# location_precision = "grid6"  # what visitors see: exact | grid6 | grid4 | off
+# sky_card = false              # optional Satellites card on the dashboard
+
 # Update check on the About page (decision 49): asks GitHub directly, only
 # when you press "Check for updates", or once a day with check_daily. These
 # are the defaults.

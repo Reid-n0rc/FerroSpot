@@ -8,6 +8,8 @@ import { announcePref } from './announce.ts'
 import AnnounceSetting from './AnnounceSetting.tsx'
 import { CARD_DEFAULTS, cardPref, PROBLEM_CARDS, setAllCollapsed, toggled } from './dashboard/collapse.ts'
 import { CARDS } from './dashboard/layout.ts'
+import { duckPref } from './duck/pref.ts'
+import DuckSetting from './duck/DuckSetting.tsx'
 import Icon from './icons.tsx'
 import {
   CLOCKS,
@@ -15,6 +17,7 @@ import {
   KERCHUNKS,
   LOOKUPS,
   ROWS,
+  SATELLITES,
   UNITS,
   useDisplayPrefs,
   WINDOWS,
@@ -26,8 +29,12 @@ import { usePref } from './prefs/store.ts'
 import { PILL_IDS, PILL_NAMES, resetPills, setPillShown, useHiddenPills } from './statusBarPrefs.ts'
 import { useStore } from './store.ts'
 import { themeLabel, useThemePref, type ThemePref } from './theme.ts'
+import { t } from './i18n/index.ts'
 
 const whole = (v: boolean) => v
+
+const satellitesLabel = (v: DisplayPrefs['satellites']) =>
+  v === 'shown' ? t('gps.display.shown') : v === 'folded' ? t('gps.display.folded') : t('gps.display.hidden')
 
 /** The button beside the theme toggle. `before` runs first (the status
  * sheet closes itself, so the two sheets don't stack). */
@@ -254,14 +261,24 @@ export default function DisplaySettings() {
         testId="set-units"
         hint="For distances, such as to other stations."
       />
+      <DuckSetting />
       <StatusBarSettings />
       <CardSettings />
       <AnnounceSetting />
+      <Choice
+        legend={t('gps.display.legend')}
+        value={prefs.satellites}
+        options={SATELLITES.map((v) => [v, satellitesLabel(v)] as const)}
+        onChange={set('satellites')}
+        testId="set-satellites"
+        hint={t('gps.display.hint')}
+      />
       <p>
         <button
           type="button"
           className="button"
           onClick={() => {
+            duckPref.set(true)
             update(DISPLAY_DEFAULTS)
             setTheme('system')
             resetPills()
