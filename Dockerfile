@@ -113,6 +113,11 @@ RUN CARGO_ABOUT_VERSION="${CARGO_ABOUT_VERSION}" node /src/third-party-notices.m
 # --- Go toolchain for m17-gateway (decision 51), on the build host ---------
 # Its FROM line is an input of the artifact's tag hash too (g4klx-pin.sh).
 FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.26.12-trixie@sha256:b2c8c53becd3d01a624909c470eb30447fd04bbdd6785b24dfc6ec9842f73045 AS go
+# m17-gateway's Go modules, fetched here (this image has the CA roots; the
+# g4klx-source stage doesn't). go.sum pins every module's hash, and the build
+# below runs offline from this cache.
+COPY upstream/m17/go.mod upstream/m17/go.sum /m17/
+RUN GOMODCACHE=/go-mod GOFLAGS=-mod=readonly GOTOOLCHAIN=local go -C /m17 mod download
 
 # --- G4KLX programs at the pinned submodule commits, cross-compiled ---------
 # Everything from here to the next FROM is an input of the artifact's tag hash.
@@ -146,16 +151,17 @@ RUN mkdir -p /out/usr/local/share/ferrospot \
 # -trimpath and an empty build ID keep the binary reproducible. Its voice
 # clips (link announcements, /INFO) and licence come along.
 COPY --from=go /usr/local/go /usr/local/go
+COPY --from=go /go-mod /tmp/go-mod
 ARG TARGETARCH
 ARG TARGETVARIANT
 ARG M17_REF=unknown
-RUN cd /src/m17/cmd/m17-gateway \
- && PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOFLAGS=-mod=readonly \
+RUN PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOFLAGS=-mod=readonly GOPROXY=off \
     GOCACHE=/tmp/go-cache GOMODCACHE=/tmp/go-mod CGO_ENABLED=0 GOOS=linux \
     GOARCH="${TARGETARCH}" GOARM="${TARGETVARIANT#v}" \
-    go build -trimpath -ldflags="-s -w -buildid=" -o /out/usr/local/bin/m17-gateway . \
+    go -C /src/m17/cmd/m17-gateway build -trimpath -ldflags="-s -w -buildid=" \
+      -o /out/usr/local/bin/m17-gateway . \
  && mkdir -p /out/usr/local/share/m17-gateway /out/usr/share/doc/m17-gateway \
- && cp -R audio /out/usr/local/share/m17-gateway/audio \
+ && cp -R /src/m17/cmd/m17-gateway/audio /out/usr/local/share/m17-gateway/audio \
  && cp /src/m17/LICENSE /out/usr/share/doc/m17-gateway/LICENSE \
  && printf '%s\n' "m17=${M17_REF}" >> /out/usr/local/share/ferrospot/g4klx-build-info \
  && rm -rf /tmp/go-cache /tmp/go-mod
