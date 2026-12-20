@@ -5,6 +5,7 @@ import {
   bubbleRect,
   bubbleSide,
   bubbleSize,
+  bubbleStep,
   DUCK_MAX,
   DUCK_SIZE,
   duckSize,
@@ -205,13 +206,16 @@ describe('the speech bubble (#372)', () => {
   const within = (x: number, y: number, r: Rect) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
   const area = (x: number, y: number, width: number, height: number): Rect => ({ x, y, width, height })
 
-  it('scales with the duck: every measure a multiple of its size', () => {
+  it('sets its text on the type scale, a step up beside a large duck', () => {
+    expect([48, 52, 59].map(bubbleStep)).toEqual(['xs', 'xs', 'xs'])
+    expect([60, 64, 68].map(bubbleStep)).toEqual(['sm', 'sm', 'sm'])
     const small = bubbleSize(48, 2.5)
     const large = bubbleSize(68, 2.5)
-    // Font 0.3 × size, padding and line in em, plus the 1 px edge.
-    expect(small).toEqual({ width: Math.ceil(48 * 0.3 * (2.5 + 2 * BUBBLE.padX) + 2), height: Math.ceil(48 * 0.3 * 1.7 + 2) })
-    expect((large.width - 2) / (small.width - 2)).toBeCloseTo(68 / 48, 1)
-    expect((large.height - 2) / (small.height - 2)).toBeCloseTo(68 / 48, 1)
+    // 12 px (--text-xs) beside the phone duck: a pill's 28 px box; 14 px (--text-sm) beside the desktop one.
+    expect(small).toEqual({ width: Math.ceil(12 * (2.5 + 2 * BUBBLE.padX) + 2), height: 28 })
+    expect(large).toEqual({ width: Math.ceil(14 * (2.5 + 2 * BUBBLE.padX) + 2), height: Math.ceil(14 * (BUBBLE.line + 2 * BUBBLE.padY) + 2) })
+    // With the user's larger root font it follows the rem scale.
+    expect(bubbleSize(48, 2.5, 20).height).toBe(Math.ceil(15 * (BUBBLE.line + 2 * BUBBLE.padY) + 2))
     // A longer translation makes it wider, never taller (one line).
     const long = bubbleSize(48, 9)
     expect(long.width).toBeGreaterThan(small.width)

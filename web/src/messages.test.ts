@@ -27,6 +27,7 @@ import {
   type Load,
 } from './status.ts'
 import { liveStatus } from './live.ts'
+import { connectionStatus as gpsConnection, type Gps } from './gps/gps.ts'
 import { t } from './i18n/index.ts'
 import { connectionStatus } from './statusBar.ts'
 
@@ -78,7 +79,6 @@ const ROWS: Row[] = [
     name: 'backend degraded',
     message: () => healthStatus({ state: 'ok', data: { status: 'starting', version: '0.1.0' } }),
     problem: true,
-    gap: WORDING,
   },
   // Configuration (System card).
   {
@@ -105,7 +105,6 @@ const ROWS: Row[] = [
         },
       }),
     problem: true,
-    gap: WORDING,
   },
   {
     // What the server sends since #110: where the mistake is and how to fix it.
@@ -166,20 +165,17 @@ const ROWS: Row[] = [
         },
       }),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'config invalid without a reason',
     message: () => configStatus({ state: 'ok', data: { present: true, valid: false } }),
     problem: true,
-    gap: WORDING,
   },
   // Live feed (System card).
   {
     name: 'live feed lost',
     message: () => feedStatus({ stream: 'error' }),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'live feed connecting',
@@ -190,7 +186,6 @@ const ROWS: Row[] = [
     name: 'radio services not reporting',
     message: () => feedStatus(feed({ connected: false })),
     problem: true,
-    gap: WORDING,
   },
   // Radio card.
   {
@@ -202,26 +197,22 @@ const ROWS: Row[] = [
     name: 'modem closed',
     message: () => modemStatus(feed({ modem_open: false })),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'modem closed with a reason',
     message: () => modemStatus(feed({ modem_open: false, modem_problem: 'No answer from modem' })),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'modem open with a problem',
     message: () => modemStatus(feed({ modem_open: true, modem_problem: 'Firmware is old' })),
     problem: true,
-    gap: WORDING,
   },
-  { name: 'mode error', message: () => modeStatus(feed({ mode: 'error' })), problem: true, gap: WORDING },
+  { name: 'mode error', message: () => modeStatus(feed({ mode: 'error' })), problem: true },
   {
     name: 'mode lockout',
     message: () => modeStatus(feed({ mode: 'lockout' })),
     problem: true,
-    gap: WORDING,
   },
   { name: 'reflector not linked', message: () => ysfLinkStatus(feed({})), problem: false },
   // DMR network login (#193): every reason DMRGateway gives, and none.
@@ -317,6 +308,31 @@ const ROWS: Row[] = [
   {
     name: 'settings: reflector list failed',
     message: () => ({ text: t('settings.ysfPick.loadFailed', { error: noAnswer() }) }),
+    problem: true,
+  },
+  // GPS (System health): every gpsd connection problem (#284).
+  ...(['silent', 'unreachable', 'closed', 'not_gpsd', 'refused'] as const).map(
+    (state): Row => ({
+      name: `gps: ${state}`,
+      message: () =>
+        gpsConnection({
+          enabled: true,
+          sky_card: false,
+          precision: 'grid6',
+          connection:
+            state === 'silent'
+              ? { state: 'silent', devices: 1, no_receiver: false, device_missing: false }
+              : { state: 'error', error: state, devices: 0, no_receiver: false, device_missing: false },
+        } as Gps),
+      problem: true,
+    }),
+  ),
+  // The error screen (ErrorBoundary.tsx): a page that failed to draw, and a
+  // page chunk that didn't load even after one reload (#365).
+  { name: 'error screen', message: () => ({ text: t('crash.title'), detail: t('crash.next') }), problem: true },
+  {
+    name: 'error screen: part of the page did not load',
+    message: () => ({ text: t('crash.chunk.title'), detail: t('crash.chunk.next') }),
     problem: true,
   },
   // The Logs page (#28).

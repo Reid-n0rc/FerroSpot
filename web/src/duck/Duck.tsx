@@ -30,7 +30,7 @@ const viewport = () => ({ width: window.innerWidth, height: window.innerHeight }
  * placed. Phones place the duck alone and find room for it on the click. */
 const wide = () => typeof window.matchMedia !== 'function' || window.matchMedia(TABLET_QUERY).matches
 /** The bubble for this visit's duck, in the active language. */
-const bubbleFor = (size: number) => bubbleSize(size, textEm(t('duck.quack')))
+const bubbleFor = (size: number) => bubbleSize(size, textEm(t('duck.quack')), rem())
 
 /** Where the duck stands this visit, and how big it is. */
 interface Visit extends Placed {
@@ -220,7 +220,7 @@ export default function Duck({ timing }: { timing?: Partial<Timing> }) {
       } as CSSProperties}
     >
       <DuckIcon />
-      {bubble && <Bubble key={bubble.n} side={bubble.side} still={still()} />}
+      {bubble && <Bubble key={bubble.n} side={bubble.side} size={spot.size} still={still()} />}
     </button>
   )
 }

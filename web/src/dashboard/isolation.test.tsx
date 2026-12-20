@@ -119,7 +119,7 @@ describe('per-card feed slices', () => {
   it('the broker link re-renders only System health', () => {
     frame({ ...BASE, connected: false })
     expect(rendered()).toEqual(['health'])
-    expect(screen.getByTestId('feed')).toHaveTextContent('Broker unreachable')
+    expect(screen.getByTestId('feed')).toHaveTextContent('Radio not reporting')
   })
 
   it('a new call re-renders the cards that show calls, not the others', () => {

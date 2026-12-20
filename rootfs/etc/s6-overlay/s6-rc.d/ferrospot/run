@@ -1,2 +1,10 @@
 #!/command/with-contenv sh
+# A fixed glibc mmap threshold (#7): each sign-in's Argon2id check takes a
+# 19 MiB block. With glibc's sliding threshold that block came from a malloc
+# arena and stayed there, so every arena a sign-in had used kept 19 MiB
+# (ferrospot at 70 MiB on the Pi 5 after a dozen sign-ins, budget 40). Above
+# 256 KiB, allocations are mmap'ed and go back to the system when freed.
+# An explicit MALLOC_MMAP_THRESHOLD_ in the container's environment wins.
+MALLOC_MMAP_THRESHOLD_=${MALLOC_MMAP_THRESHOLD_:-262144}
+export MALLOC_MMAP_THRESHOLD_
 exec ferrospot

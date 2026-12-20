@@ -50,6 +50,20 @@ describe('the rusty duck (#369)', () => {
     expect(PAIRS.some((p) => p.fg === 'duck-bubble-fg' && p.bg === 'duck-bubble-bg' && p.min === TEXT)).toBe(true)
   })
 
+  // It reads as a UI element: the inverse surface pair, edged in the duck's rust.
+  it.each(['light', 'dark'] as const)('its rust edge is 3:1 on the page and the cards, %s', (scheme) => {
+    for (const bg of ['page', 'surface', 'raised']) {
+      expect(ratio(resolve(tokens, 'duck-bubble-edge', scheme), resolve(tokens, bg, scheme)), bg).toBeGreaterThanOrEqual(NON_TEXT)
+    }
+    expect(PAIRS.filter((p) => p.fg === 'duck-bubble-edge').map((p) => p.bg)).toEqual(['page', 'surface', 'raised'])
+  })
+
+  it('uses the UI\'s inverse pair and the duck\'s rust, not tokens of its own', () => {
+    expect(tokens.get('duck-bubble-bg')).toBe('var(--fg)')
+    expect(tokens.get('duck-bubble-fg')).toBe('var(--surface)')
+    expect(tokens.get('duck-bubble-edge')).toBe('var(--duck-accent)')
+  })
+
   it('has a dark bubble with light text on the light theme, and the reverse on the dark one', () => {
     expect(luminance(resolve(tokens, 'duck-bubble-bg', 'light'))).toBeLessThan(0.1)
     expect(luminance(resolve(tokens, 'duck-bubble-fg', 'light'))).toBeGreaterThan(0.7)

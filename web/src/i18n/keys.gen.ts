@@ -37,6 +37,13 @@ export interface Messages {
   'auth.unreachable.title': Record<never, never>
   'config.errors.at': { column: string | number; line: string | number; problem: string | number }
   'config.errors.more': { first: string | number; rest: number }
+  'crash.chunk.next': Record<never, never>
+  'crash.chunk.title': Record<never, never>
+  'crash.next': Record<never, never>
+  'crash.reload': Record<never, never>
+  'crash.retry': Record<never, never>
+  'crash.title': Record<never, never>
+  'crash.unaffected': Record<never, never>
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
@@ -482,9 +489,20 @@ export interface Messages {
   'settings.ysfPick.ysfGroup': Record<never, never>
   'settings.ysfPick.ysfMissing': Record<never, never>
   'settings.ysfPick.ysfUnreadable': Record<never, never>
+  'status.config.invalidUnknown': { logs: string | number }
+  'status.feed.lost': Record<never, never>
+  'status.feed.lostDetail': Record<never, never>
+  'status.feed.silent': Record<never, never>
+  'status.feed.silentDetail': { logs: string | number }
+  'status.health.degraded': Record<never, never>
+  'status.mode.error': { logs: string | number }
+  'status.mode.lockout': Record<never, never>
+  'status.modem.closed': { logs: string | number }
+  'status.modem.closedWhy': { problem: string | number; logs: string | number }
+  'status.modem.openProblem': { problem: string | number; logs: string | number }
   'status.networkDown': { others: number; name: string | number; reason: string | number }
   'status.problems': { count: number }
-  'status.reports': { status: string | number }
+  'status.reports': { status: string | number; logs: string | number }
   'status.version': { version: string | number }
   'status.ysfLinked': { reflector: string | number }
 }

@@ -11,6 +11,18 @@ Security, the switch changed and *Save* answered 500). Both show the message
 with *System → Logs* as a link; axe (WCAG 2.x A/AA plus `target-size`) found
 nothing in either state, in both themes. The others are unchanged.
 
+Added for #108 (dashboard rows and the error screen say what to do) on
+2026-12-20 from `npm run build` (not the demo, whose simulated hotspot is
+healthy) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), reduced
+motion, 2× pixels, every `/api` answer mocked with `page.route` and one stream
+snapshot from a stand-in `EventSource`: `dashboard-problems-desktop`
+(1280×800, dark: the radio programs not reporting, the backend *starting*, an
+invalid config without a line, the modem closed and MMDVM-Host in *error*)
+and `crash-chunk-mobile` (390×844, dark, touch: `/about` with its page chunk
+answered as HTML, after the one reload). axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in either. The others are unchanged.
+
 Added for #355 (mode sections follow the modes) on 2026-12-20 from `npm run
 build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
 pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark

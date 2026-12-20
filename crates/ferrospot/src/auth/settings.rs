@@ -65,7 +65,7 @@ pub async fn put(
             tracing::error!(error = %e, "reading the config for the security settings failed");
             return refuse(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Could not read the configuration; see the server logs.",
+                "Could not read the configuration. Open System → Logs to see why, then try again.",
             );
         }
     };

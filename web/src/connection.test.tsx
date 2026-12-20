@@ -488,7 +488,12 @@ describe('typed stream extras (#146)', () => {
       status: SNAPSHOT,
       history: { calls: [CALL] },
       health: { status: 'ok', version: '9.9.9', broker_connected: true },
-      config: { present: true, valid: false, error: 'Pushed: the config has a mistake.' },
+      config: {
+        present: true,
+        valid: false,
+        error: 'x',
+        errors: [{ path: '', kind: 'syntax', message: 'Pushed: the config has a mistake.' }],
+      },
     })
     expect(feedSource.get().history).toEqual([CALL])
     await advance(0)

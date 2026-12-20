@@ -176,6 +176,11 @@ function bubbleFacts(page: Page) {
       box: { x: r.x, y: r.y, width: r.width, height: r.height },
       duck: duck.offsetWidth,
       font: parseFloat(s.fontSize),
+      weight: s.fontWeight,
+      lineHeight: parseFloat(s.lineHeight),
+      family: s.fontFamily,
+      bodyFamily: getComputedStyle(document.body).fontFamily,
+      edge: s.borderTopColor,
       // Its text on one line and inside its padding (the tail overflows on purpose).
       lines: (() => {
         const range = document.createRange()
@@ -197,10 +202,14 @@ function bubbleFacts(page: Page) {
 }
 
 const SIZES = [
-  { name: 'desktop', viewport: { width: 1600, height: 900 }, path: '/about', duck: 68 },
-  { name: 'phone', viewport: { width: 393, height: 852 }, path: '/about', duck: 48 },
+  { name: 'desktop', viewport: { width: 1600, height: 900 }, path: '/about', duck: 68, font: 14 },
+  { name: 'phone', viewport: { width: 393, height: 852 }, path: '/about', duck: 48, font: 12 },
 ] as const
-const COLOURS = { light: ['rgb(74, 35, 20)', 'rgb(255, 241, 220)'], dark: ['rgb(243, 235, 226)', 'rgb(42, 24, 16)'] } as const
+// The UI's inverse pair (--fg fill, --surface text) and the duck's rust edge.
+const COLOURS = {
+  light: ['rgb(22, 26, 31)', 'rgb(255, 255, 255)', 'rgb(194, 87, 26)'],
+  dark: ['rgb(232, 234, 237)', 'rgb(21, 24, 29)', 'rgb(200, 96, 42)'],
+} as const
 
 test.describe('the duck\'s speech bubble', { annotation: issue(372) }, () => {
   for (const size of SIZES) {
@@ -229,11 +238,15 @@ test.describe('the duck\'s speech bubble', { annotation: issue(372) }, () => {
         await expect(bubble).toHaveText('Quack!')
 
         const f = await bubbleFacts(page)
-        // Scaled to the duck: its font is 0.3 of the duck's size.
+        // On the UI type scale like the pills: the body's family at 600,
+        // --text-xs beside the phone duck, --text-sm beside the desktop one.
         expect(f.duck).toBe(size.duck)
-        expect(f.font).toBeCloseTo(0.3 * size.duck, 0)
+        expect(f.font).toBe(size.font)
+        expect(f.weight).toBe('600')
+        expect(f.family).toBe(f.bodyFamily)
+        expect(f.lineHeight).toBeCloseTo(1.5 * size.font, 0)
         // One line, not clipped, inside the viewport, nothing scrolls.
-        expect(f.box.height).toBeLessThan(0.3 * size.duck * 2)
+        expect(f.box.height).toBeLessThan(size.font * 3)
         expect(f.lines).toEqual({ count: 1, clipped: false })
         expect(f.box.x).toBeGreaterThanOrEqual(0)
         expect(f.box.y).toBeGreaterThanOrEqual(0)
@@ -245,7 +258,7 @@ test.describe('the duck\'s speech bubble', { annotation: issue(372) }, () => {
         expect(['right', 'left', 'above']).toContain(f.side)
         if (size.name === 'desktop') expect(f.text, 'content under the bubble').toEqual([])
         // Theme colours; decorative.
-        expect([f.bg, f.fg]).toEqual(COLOURS[scheme])
+        expect([f.bg, f.fg, f.edge]).toEqual(COLOURS[scheme])
         expect(f.hidden).toBe('true')
         expect(f.pointer).toBe('none')
 

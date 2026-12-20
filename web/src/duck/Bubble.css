@@ -1,21 +1,27 @@
 /* The duck's "Quack!" speech bubble (Bubble.tsx, docs/ux.md "Easter eggs",
- * #372). Loaded with the duck's chunk, never with the page. Every measure is
- * a multiple of the duck's size (--duck-size on the button) or of its own
- * font size; the multiples are BUBBLE in place.ts (Duck.test.tsx checks
- * they agree), which the free-space check uses. */
+ * #372). Loaded with the duck's chunk, never with the page. Its text is set
+ * like the UI's pills: the sans stack at 600, on the type scale (--text-xs
+ * beside a small duck, --text-sm beside a large one: data-step), with a
+ * pill's line height and padding in em. Where it stands and its tail are
+ * multiples of the duck's size (--duck-size on the button). The numbers are
+ * BUBBLE in place.ts (Duck.test.tsx checks they agree), which the
+ * free-space check uses. */
 .duck-bubble {
   position: absolute;
   top: calc(var(--duck-size) * 0.33);
   translate: 0 -50%;
-  font: 700 calc(var(--duck-size) * 0.3) / 1.2 var(--font-sans);
-  padding: 0.25em 0.55em;
-  border: max(1px, 0.05em) solid var(--duck-bubble-edge);
-  border-radius: 0.6em;
+  font: 600 var(--text-xs) / 1.5 var(--font-sans);
+  padding: 0.33em 0.8em;
+  border: 1px solid var(--duck-bubble-edge);
+  border-radius: var(--radius-control);
   background: var(--duck-bubble-bg);
   color: var(--duck-bubble-fg);
-  box-shadow: 0 0.1em 0.35em rgb(0 0 0 / 0.3);
   white-space: nowrap;
   pointer-events: none;
+}
+
+.duck-bubble[data-step='sm'] {
+  font-size: var(--text-sm);
 }
 
 .duck-bubble[data-side='right'] {
@@ -41,31 +47,31 @@
   content: '';
   position: absolute;
   top: 50%;
-  width: 0.5em;
-  height: 0.5em;
-  margin-top: -0.25em;
+  width: calc(var(--duck-size) * 0.15);
+  height: calc(var(--duck-size) * 0.15);
+  margin-top: calc(var(--duck-size) * -0.075);
   border: inherit;
   background: inherit;
   rotate: 45deg;
 }
 
 .duck-bubble[data-side='right']::after {
-  left: -0.3em;
+  left: calc(var(--duck-size) * -0.09);
   border-top-width: 0;
   border-right-width: 0;
 }
 
 .duck-bubble[data-side='left']::after {
-  right: -0.3em;
+  right: calc(var(--duck-size) * -0.09);
   border-bottom-width: 0;
   border-left-width: 0;
 }
 
 .duck-bubble[data-side='above']::after {
   top: auto;
-  bottom: -0.3em;
+  bottom: calc(var(--duck-size) * -0.09);
   left: 50%;
-  margin: 0 0 0 -0.25em;
+  margin: 0 0 0 calc(var(--duck-size) * -0.075);
   border-top-width: 0;
   border-left-width: 0;
 }
