@@ -308,3 +308,10 @@ Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright` image,
 Satellites card last), `dashboard-tablet` and `dashboard-tablet-page2`
 (820×1180, two columns filled top to bottom). `dashboard-tablet-page3` is
 gone: the tablet pages now fit on two. The others are unchanged.
+
+Added for #126 (the System page) on 2026-12-20 from `npm run build:demo`
+(simulated data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels, full page: `system-desktop` (1280 px) and `system-mobile` (390 px).
+They replace `prototype-system-desktop`, removed with the prototype. axe
+(WCAG 2.2 AA tags plus `target-size`) was clean on both, dark and light.

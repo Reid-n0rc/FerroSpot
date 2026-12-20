@@ -3,28 +3,17 @@
 // well translated into one). Every catalogue in the build is listed in its
 // own language with how much of it is translated, so translators can preview
 // partial work.
-import { useEffect, useId } from 'react'
+import { useId } from 'react'
 import { usePref } from '../prefs/store.ts'
 import { t } from './index.ts'
 import { tRich } from './rich.tsx'
 import { AUTO_COVERAGE, LANGUAGES, languagePref, type LanguageChoice, type LanguageInfo } from './language.ts'
 import { getLocale } from './locale.ts'
+import { keepFocus } from './keepFocus.ts'
 
-/** Picking a language remounts the app (LocaleRoot), the sheet included;
- * focus goes back to the picked choice if that happens soon after. */
-let refocus: { code: LanguageChoice; at: number } | undefined
-const REFOCUS_MS = 10_000
-const remember = (code: LanguageChoice) => {
-  refocus = { code, at: Date.now() }
-}
-/** The choice to focus on mounting, if it was picked just now. */
-const pendingRefocus = (): LanguageChoice | undefined =>
-  refocus && Date.now() - refocus.at <= REFOCUS_MS ? refocus.code : undefined
-/** Focus `code`'s radio button, once. */
-const refocusOn = (code: LanguageChoice) => {
-  refocus = undefined
-  document.querySelector<HTMLInputElement>(`[data-testid="language-${code}"]`)?.focus()
-}
+/** The id of `code`'s radio button: stable across remounts, so focus can
+ * come back to it after the app draws again in the new language. */
+const choiceId = (code: LanguageChoice) => `language-choice-${code}`
 
 const percent = (coverage: number) =>
   new Intl.NumberFormat(getLocale(), { style: 'percent', maximumFractionDigits: 0 }).format(coverage / 100)
@@ -33,15 +22,9 @@ export default function LanguageSetting({ languages = LANGUAGES }: { languages?:
   const [choice, setChoice] = usePref(languagePref)
   const name = useId()
   const hint = useId()
-  useEffect(() => {
-    const code = pendingRefocus()
-    if (code === undefined) return
-    // After the sheet's own first focus (dialog.ts) has run.
-    const timer = setTimeout(() => refocusOn(code))
-    return () => clearTimeout(timer)
-  }, [])
   const pick = (code: LanguageChoice) => {
-    remember(code)
+    // Picking remounts the app (LocaleRoot), this sheet included.
+    keepFocus(choiceId(code))
     setChoice(code)
   }
   const options: [LanguageChoice, LanguageInfo | undefined][] = [
@@ -56,6 +39,7 @@ export default function LanguageSetting({ languages = LANGUAGES }: { languages?:
           <label key={code} className="choice">
             <input
               type="radio"
+              id={choiceId(code)}
               name={name}
               value={code}
               checked={choice === code}
