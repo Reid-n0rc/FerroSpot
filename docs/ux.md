@@ -336,8 +336,9 @@ the host pill stay, the host shrinks with an ellipsis instead). On the full
 bar the health pill then shows with its `+N`, and its sheet lists what
 folded. Search and *Sign in* are never pushed out or squeezed: Search keeps
 its 44 px target and its name *Search, Ctrl K*. The fold is measured in an
-animation frame before the bar is painted (not in React's commit, which
-would lengthen the first load's longest task), only when the contents or a
+animation frame before the bar is painted and set as attributes, with only
+the count rendered afterwards (not in React's commit, which would lengthen
+the first load's longest task), only when the contents or a
 size change (never on the timer's tick), and not at all on phones, whose
 fixed fold already fits.
 `e2e/statusbar.e2e.ts` pins the stream to the widest realistic contents and
