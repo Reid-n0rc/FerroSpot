@@ -261,10 +261,10 @@ async fn main() -> anyhow::Result<()> {
     // Optional HTTPS listener (#100, decision 24); all of its logic is in
     // tls/. It binds FSP_LISTEN's IP, so check_listen above covers it.
     let https_settings = state.https.subscribe();
-    let https = tls::Https::new(tls::Options::new(listen), Arc::clone(&allow));
+    let https = tls::Https::new(tls::Options::new(listen), allow);
     let proxy = Arc::clone(&state.proxy);
-    let router = proxy::edge(app::router_with(state, https.router()), allow, proxy);
-    let router = https.start(https_settings, router);
+    let web_app = app::router_with(state, https.router());
+    let router = https.serve(https_settings, web_app, proxy);
 
     // The peer address feeds the client resolution (`proxy`), and through
     // it the login rate limits.

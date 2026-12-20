@@ -135,6 +135,27 @@ fn a_bad_environment_value_fails_closed() {
     );
 }
 
+/// A config file edited by hand can hold more than validation allows: the
+/// live list takes the first [`MAX_TRUSTED_PROXIES`], as from the
+/// environment.
+#[test]
+fn the_config_files_list_is_capped() {
+    let many: Vec<String> = (1..=MAX_TRUSTED_PROXIES + 8)
+        .map(|i| format!("10.0.{i}.1"))
+        .collect();
+    let refs: Vec<&str> = many.iter().map(String::as_str).collect();
+    let (t, errors) = Trust::effective(&web(&refs, X, None), &Env::default());
+    assert_eq!(errors, [] as [String; 0]);
+    assert_eq!(t.proxies.len(), MAX_TRUSTED_PROXIES);
+    let last = format!("10.0.{MAX_TRUSTED_PROXIES}.1");
+    assert!(t.trusts(ip(&last)));
+    let first_dropped = format!("10.0.{}.1", MAX_TRUSTED_PROXIES + 1);
+    assert!(!t.trusts(ip(&first_dropped)));
+    // Exactly the cap is kept whole.
+    let (t, _) = Trust::effective(&web(&refs[..MAX_TRUSTED_PROXIES], X, None), &Env::default());
+    assert_eq!(t.proxies.len(), MAX_TRUSTED_PROXIES);
+}
+
 #[test]
 fn settings_start_with_no_trust_and_follow_the_config() {
     let s = Settings::new(Env::default());
