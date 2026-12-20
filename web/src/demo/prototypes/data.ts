@@ -131,28 +131,6 @@ export const PROFILES = [
   { name: 'Club net', detail: 'YSF, linked to DEMO-REFLECTOR', active: false },
 ]
 
-export const SECTIONS = ['Services', 'Logs', 'Versions', 'Host files', 'Resources', 'Modem'] as const
-export type Section = (typeof SECTIONS)[number]
-
-/** How long the mock restart shows in the status bar. */
-export const RESTART_MS = 2500
-
-export const VERSIONS: [string, string][] = [
-  ['FerroSpot', 'demo'],
-  ['MMDVM-Host', '20240715 (pinned)'],
-  ['DMRGateway', '20240702 (pinned)'],
-  ['YSFGateway', '20240702 (pinned)'],
-  ['Modem firmware', 'MMDVM_HS 1.6.1'],
-  ['Mosquitto', '2.0.20'],
-]
-
-export const RESOURCES: [string, number, string][] = [
-  ['CPU', 7, '7 % of 4 cores'],
-  ['Memory', 24, '122 of 512 MiB'],
-  ['SD card', 41, '6.1 of 14.8 GB'],
-  ['Temperature', 52, '52 °C'],
-]
-
 export const STEPS = ['Station', 'Modem', 'Modes & network', 'Review'] as const
 
 /** A callsign as the wizard accepts it: 3–8 letters and digits with a digit. */

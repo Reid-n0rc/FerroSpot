@@ -1,0 +1,384 @@
+// Link control (#241, decision 77, docs/ux.md → Link control): link and
+// unlink a YSF reflector or FCS room, switch or clear a DMR talkgroup per
+// slot, and the parrot test, for one mode. The same control sits on the
+// Networks page, in the Networks card's sheet and in the mode pills' sheets.
+// It shows only what the hotspot's provider says it can do
+// (`GET /api/v1/links`), asks before cutting off a call on air (the server's
+// `409`), and tells the result from the live stream in a polite live region.
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useSignedIn } from '../auth/session.ts'
+import { feedSlice, useFeedSlice } from '../connection.ts'
+import type { Call, Snapshot } from '../feed.ts'
+import { t } from '../i18n/index.ts'
+import { getLocale } from '../i18n/locale.ts'
+import { logsPlace } from '../httpError.ts'
+import ProblemText from '../ProblemText.tsx'
+import { filterEntries, loadReflectors, type Entry, type Reflectors } from '../settings/ysf/reflectors.ts'
+import { postLink, type LinkRequest, type Provider } from './api.ts'
+import './links.css'
+import { refreshLinks, useProvider } from './store.ts'
+
+/** Most matches listed under the search field: typing more narrows them. */
+export const MAX_RESULTS = 8
+/** How long to wait for the gateway to report a new link. */
+export const SETTLE_MS = 20_000
+
+const FEED = feedSlice('ysf_link', 'ysf_gateway', 'last_heard')
+type LinkFeed = Pick<Snapshot, 'ysf_link' | 'ysf_gateway' | 'last_heard'> | undefined
+
+type Phase =
+  | { kind: 'idle' }
+  | { kind: 'busy'; text: string }
+  | { kind: 'waiting'; text: string; until: (s: LinkFeed) => boolean; done: string; started: number }
+  | { kind: 'done'; text: string }
+  | { kind: 'failed'; text: string }
+  | { kind: 'confirm'; text: string; request: LinkRequest; what: Pending }
+
+/** What a request is for, to word its progress and its result. */
+interface Pending {
+  /** Shown while it is sent: "Linking to US-KCWide…". */
+  sending: string
+  /** Shown once it worked. */
+  done: string
+  /** When set, the result is what the stream reports: wait for it. */
+  until?: (s: LinkFeed) => boolean
+}
+
+const sameName = (a: string | undefined, b: string) => (a ?? '').trim().toUpperCase() === b.trim().toUpperCase()
+
+/** Send link requests for `mode` and follow them to their result. */
+function useLinkAction(mode: string, feed: LinkFeed) {
+  const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
+  const run = async (request: LinkRequest, what: Pending) => {
+    setPhase({ kind: 'busy', text: what.sending })
+    const r = await postLink(mode, request)
+    if (!r.ok) {
+      setPhase(r.confirm ? { kind: 'confirm', text: r.message, request, what } : { kind: 'failed', text: r.message })
+      return
+    }
+    void refreshLinks()
+    setPhase(
+      what.until
+        ? { kind: 'waiting', text: what.sending, until: what.until, done: what.done, started: Date.now() }
+        : { kind: 'done', text: what.done },
+    )
+  }
+  // The stream says when the gateway has done it (state adjusted while
+  // rendering, as React recommends); give up after a while.
+  const waiting = phase.kind === 'waiting' ? phase : undefined
+  if (waiting?.until(feed)) setPhase({ kind: 'done', text: waiting.done })
+  useEffect(() => {
+    if (!waiting) return
+    const left = Math.max(0, waiting.started + SETTLE_MS - Date.now())
+    const timer = setTimeout(() => setPhase({ kind: 'failed', text: t('links.noChange', { logs: logsPlace() }) }), left)
+    return () => clearTimeout(timer)
+  }, [waiting, feed])
+  return {
+    phase,
+    busy: phase.kind === 'busy' || phase.kind === 'waiting',
+    run,
+    confirm: () => phase.kind === 'confirm' && void run({ ...phase.request, confirm: true }, phase.what),
+    cancel: () => setPhase({ kind: 'idle' }),
+  }
+}
+
+/** The request's progress and result, and the question while a call is on air. */
+function Progress({ action }: { action: ReturnType<typeof useLinkAction> }) {
+  const { phase } = action
+  const ask = useRef<HTMLParagraphElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (phase.kind === 'confirm') ask.current?.focus()
+  }, [phase.kind])
+  return (
+    <>
+      {phase.kind === 'confirm' && (
+        <div className="link-confirm" role="group" aria-labelledby={id}>
+          <p id={id} ref={ask} tabIndex={-1}>
+            {phase.text}
+          </p>
+          <div className="link-actions">
+            <button type="button" className="button primary" onClick={action.confirm}>
+              {t('links.goAhead')}
+            </button>
+            <button type="button" className="button" onClick={action.cancel}>
+              {t('links.wait')}
+            </button>
+          </div>
+        </div>
+      )}
+      {/* Always in the page, so a change of its text is announced. */}
+      <p className="link-progress" role="status" data-phase={phase.kind} data-testid="link-progress">
+        {(phase.kind === 'busy' || phase.kind === 'waiting' || phase.kind === 'done') && phase.text}
+        {phase.kind === 'failed' && <ProblemText text={phase.text} />}
+      </p>
+    </>
+  )
+}
+
+/** Link control for `mode` (`ysf`, `dmr`). Nothing for a viewer: changing a
+ * link needs a session (decision 53). */
+export default function LinkControl({ mode }: { mode: 'ysf' | 'dmr' }) {
+  const signedIn = useSignedIn()
+  const { provider, error } = useProvider(mode)
+  if (!signedIn) return null
+  if (!provider) {
+    return error ? (
+      <p className="detail link-unavailable">
+        <ProblemText text={error} />
+      </p>
+    ) : (
+      <p className="detail link-unavailable">{t('links.loading')}</p>
+    )
+  }
+  return (
+    <div className="link-control" data-mode={mode} data-testid={`link-control-${mode}`}>
+      {mode === 'ysf' ? <YsfControl provider={provider} /> : <DmrControl provider={provider} />}
+    </div>
+  )
+}
+
+/** Why a provider can't change links here. */
+function Unavailable({ provider }: { provider: Provider }) {
+  return <p className="detail link-unavailable">{provider.reason ?? t('links.unavailable')}</p>
+}
+
+// --- YSF ------------------------------------------------------------------
+
+function useReflectorList(): { list?: Reflectors; error?: string } {
+  const [state, setState] = useState<{ list?: Reflectors; error?: string }>({})
+  useEffect(() => {
+    let live = true
+    loadReflectors().then(
+      (list) => live && setState({ list }),
+      (err: unknown) => live && setState({ error: err instanceof Error ? err.message : String(err) }),
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  return state
+}
+
+function YsfControl({ provider }: { provider: Provider }) {
+  const feed = useFeedSlice(FEED).snapshot
+  const action = useLinkAction('ysf', feed)
+  const id = useId()
+  const [query, setQuery] = useState('')
+  const { list, error } = useReflectorList()
+  const linked = feed?.ysf_link
+  const matches = useMemo(
+    () => (list && query.trim() !== '' ? filterEntries(list, query, MAX_RESULTS) : undefined),
+    [list, query],
+  )
+  const results = matches ? [...matches.ysf, ...matches.fcs].slice(0, MAX_RESULTS) : []
+
+  const link = (e: Entry) =>
+    void action.run(
+      { action: 'link', target: e.value },
+      {
+        sending: t('links.ysf.linking', { reflector: e.value }),
+        done: t('links.ysf.linkedNow', { reflector: e.value }),
+        until: (s) => sameName(s?.ysf_link, e.value),
+      },
+    )
+  const unlink = () =>
+    void action.run(
+      { action: 'unlink' },
+      { sending: t('links.ysf.unlinking'), done: t('links.ysf.unlinkedNow'), until: (s) => !s?.ysf_link },
+    )
+
+  return (
+    <>
+      <p className="link-now" data-testid="link-now-ysf">
+        {linked ? t('links.ysf.current', { reflector: linked }) : t('links.ysf.none')}
+      </p>
+      {provider.how === 'unavailable' ? (
+        <Unavailable provider={provider} />
+      ) : (
+        <>
+          <div className="link-find">
+            <label htmlFor={id}>{t('links.ysf.find')}</label>
+            <input
+              id={id}
+              type="search"
+              className="mono"
+              autoComplete="off"
+              spellCheck={false}
+              translate="no"
+              aria-describedby={`${id}-count`}
+              placeholder={t('links.ysf.placeholder')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <p className="detail" id={`${id}-count`} role="status">
+              {error ? (
+                <ProblemText text={error} />
+              ) : matches ? (
+                matches.total === 0 ? (
+                  t('links.ysf.noMatch')
+                ) : (
+                  t('links.ysf.matches', { shown: results.length, total: matches.total })
+                )
+              ) : (
+                t('links.ysf.typeToFind')
+              )}
+            </p>
+          </div>
+          {results.length > 0 && (
+            <ul className="link-results" aria-label={t('links.ysf.results')}>
+              {results.map((e) => (
+                <li key={`${e.group}-${e.value}`}>
+                  <button type="button" className="button link-result" disabled={action.busy} onClick={() => link(e)}>
+                    <span className="link-verb">{t('links.ysf.linkTo')}</span>{' '}
+                    <span className="link-name" translate="no">
+                      {e.value}
+                    </span>{' '}
+                    <span className="detail">{e.detail ? `${e.id} · ${e.detail}` : e.id}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="link-actions">
+            {linked && (
+              <button type="button" className="button" disabled={action.busy} onClick={unlink}>
+                {t('links.ysf.unlink')}
+              </button>
+            )}
+            {provider.parrot?.search && (
+              <button type="button" className="button ghost" onClick={() => setQuery(provider.parrot!.search!)}>
+                {t('links.ysf.findParrot')}
+              </button>
+            )}
+          </div>
+          <Progress action={action} />
+        </>
+      )}
+    </>
+  )
+}
+
+// --- DMR ------------------------------------------------------------------
+
+/** "1 to 3999" or "1 to 99, 100 to 109". */
+const rangesText = (ranges: [number, number][]) =>
+  ranges.map(([a, b]) => (a === b ? String(a) : t('links.dmr.range', { first: a, last: b }))).join(', ')
+
+function DmrSlot({ provider, slot, action }: { provider: Provider; slot: Provider['slots'][number]; action: ReturnType<typeof useLinkAction> }) {
+  const id = useId()
+  const [tg, setTg] = useState('')
+  const selected = provider.selected[slot.slot]
+  const valid = /^\d{1,8}$/.test(tg.trim())
+  const link = () =>
+    void action.run(
+      { action: 'link', slot: slot.slot, target: tg.trim() },
+      { sending: t('links.dmr.switching', { slot: slot.slot, tg: tg.trim() }), done: t('links.dmr.switched', { slot: slot.slot, tg: tg.trim() }) },
+    )
+  const clear = () =>
+    void action.run(
+      { action: 'unlink', slot: slot.slot },
+      { sending: t('links.dmr.clearing', { slot: slot.slot }), done: t('links.dmr.cleared', { slot: slot.slot }) },
+    )
+  return (
+    <fieldset className="link-slot" data-testid={`link-slot-${slot.slot}`}>
+      <legend>{t('links.dmr.slot', { slot: slot.slot })}</legend>
+      {slot.how === 'radio' ? (
+        <p className="detail">{t('links.dmr.fromRadio', { slot: slot.slot })}</p>
+      ) : (
+        <>
+          <p className="link-now">
+            {selected !== undefined ? t('links.dmr.selected', { tg: selected }) : t('links.dmr.noneSelected')}
+          </p>
+          <form
+            className="link-tg"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (valid) link()
+            }}
+          >
+            <label htmlFor={id}>{t('links.dmr.talkgroup')}</label>
+            <input
+              id={id}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              className="mono"
+              aria-describedby={`${id}-range`}
+              value={tg}
+              onChange={(e) => setTg(e.target.value)}
+            />
+            <button type="submit" className="button primary" disabled={!valid || action.busy}>
+              {t('links.dmr.switch')}
+            </button>
+            {selected !== undefined && (
+              <button type="button" className="button" disabled={action.busy} onClick={clear}>
+                {t('links.dmr.clear')}
+              </button>
+            )}
+          </form>
+          <p className="detail" id={`${id}-range`}>
+            {t('links.dmr.ranges', { ranges: rangesText(slot.ranges) })}
+          </p>
+        </>
+      )}
+    </fieldset>
+  )
+}
+
+/** The newest DMR call to the parrot, and the echo after it. */
+function parrotCalls(calls: readonly Call[] | undefined, id: number): { sent?: Call; echo?: Call } {
+  const isParrot = (c: Call) => c.mode === 'DMR' && new RegExp(`\\b${id}\\b`).test(c.to)
+  const sent = calls?.find((c) => isParrot(c) && c.source === 'rf')
+  const echo = sent && calls?.find((c) => c.mode === 'DMR' && c.source !== 'rf' && new RegExp(`\\b${id}\\b`).test(c.from) && c.started >= sent.started)
+  return { sent, echo }
+}
+
+function ParrotResult({ id }: { id: number }) {
+  const calls = useFeedSlice(FEED).snapshot?.last_heard
+  const { sent, echo } = parrotCalls(calls, id)
+  if (!sent) return null
+  const num = (v: number | undefined, digits: number) => (v === undefined ? t('links.dmr.unknown') : v.toFixed(digits))
+  return (
+    <p className="detail" data-testid="parrot-result">
+      {t('links.dmr.parrotSent', { ber: num(sent.ber_pct, 1), rssi: num(sent.rssi_dbm, 0) })}{' '}
+      {echo ? t('links.dmr.parrotEcho', { loss: num(echo.loss_pct, 0), ber: num(echo.ber_pct, 1) }) : t('links.dmr.parrotWaiting')}
+    </p>
+  )
+}
+
+/** "1 or 2", in the page's language. */
+const either = (items: number[]) =>
+  new Intl.ListFormat(getLocale(), { type: 'disjunction' }).format(items.map(String))
+
+function DmrControl({ provider }: { provider: Provider }) {
+  const feed = useFeedSlice(FEED).snapshot
+  const action = useLinkAction('dmr', feed)
+  const heading = useId()
+  const parrot = provider.parrot
+  // Every slot is changed from the radio: the slots say so, not the reason.
+  const radioOnly = provider.slots.length > 0 && provider.slots.every((s) => s.how === 'radio')
+  const slots = provider.how === 'live' || radioOnly ? provider.slots : []
+  return (
+    <>
+      {provider.how === 'unavailable' && !radioOnly && <Unavailable provider={provider} />}
+      {slots.map((slot) => (
+        <DmrSlot key={slot.slot} provider={provider} slot={slot} action={action} />
+      ))}
+      {provider.how === 'live' && <Progress action={action} />}
+      {parrot?.how === 'radio' && parrot.privateCall !== undefined && (
+        <section className="link-parrot" aria-labelledby={heading}>
+          <h3 id={heading}>{t('links.dmr.parrotTitle')}</h3>
+          <p>
+            {t('links.dmr.parrotHow', {
+              id: parrot.privateCall,
+              slots: either(parrot.slots),
+              network: parrot.network ?? 'BrandMeister',
+            })}
+          </p>
+          <ParrotResult id={parrot.privateCall} />
+        </section>
+      )}
+    </>
+  )
+}

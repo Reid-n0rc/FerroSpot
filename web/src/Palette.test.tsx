@@ -123,7 +123,7 @@ describe('palette', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('filters as you type, moves with the arrows and goes with Enter', () => {
+  it('filters as you type, moves with the arrows and goes with Enter', async () => {
     render(<App />)
     openWithKeys()
     fireEvent.change(input(), { target: { value: 'sys' } })
@@ -137,7 +137,9 @@ describe('palette', () => {
     fireEvent.keyDown(input(), { key: 'Enter' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(window.location.pathname).toBe('/system')
-    expect(screen.getByRole('heading', { level: 1, name: 'System' })).toHaveFocus()
+    // The System page is its own chunk (#126): its heading takes focus once drawn.
+    const heading = await screen.findByRole('heading', { level: 1, name: 'System' })
+    await waitFor(() => expect(heading).toHaveFocus())
   })
 
   it('finds a callsign heard in the activity', () => {

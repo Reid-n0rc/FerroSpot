@@ -4,12 +4,14 @@
 // in `vite build --mode demo` only, so normal builds don't contain it.
 import type { ConfigStatus, Health } from '../api.ts'
 import { sameCall } from '../events.ts'
+import { demoLinksResponse, withDemoLinks } from './links.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoReflectors } from './reflectors.ts'
 import { snapshotAt, waitsAt } from './scenario.ts'
+import { demoSystem } from './system.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
 export const DEMO_MARKER = 'ferrospot-demo-build'
@@ -69,7 +71,7 @@ function demoSession(): Response {
 /** The status as the hotspot tells it: without device paths and master
  * addresses for a viewer, as the server does (`auth/viewer.rs`). */
 export function demoSnapshot(now: number): Snapshot {
-  const s = snapshotAt(now)
+  const s = withDemoLinks(snapshotAt(now), now)
   if (demoAuth === 'signed-in') return s
   const out: Snapshot = { ...s }
   if (s.modem) {
@@ -168,6 +170,8 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return json(demoGpsSettings)
       case '/api/v1/hostfiles/ysf-reflectors':
         return json(demoReflectors(now))
+      case '/api/v1/system':
+        return demoAuth === 'signed-in' ? json(demoSystem(now)) : json({ error: 'Sign in first.' }, 401)
     }
   }
   if (m === 'PUT' && path === '/api/v1/me/layout' && demoAuth === 'signed-in') {
@@ -210,6 +214,9 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
   if (m === 'PUT' && path === '/api/v1/config') {
     return json({ error: 'This is a demo: nothing is saved.' }, 403)
   }
+  // Link control (#241): signed in only, as on a hotspot.
+  const links = demoAuth === 'signed-in' ? demoLinksResponse(m, path, now, body) : undefined
+  if (links) return links
   return json({ error: 'Not available in the demo' }, 404)
 }
 
