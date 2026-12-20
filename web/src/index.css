@@ -368,15 +368,14 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 999px;
+  /* Full strength: a faded dot fell below 3:1 against the card (WCAG 1.4.11). */
   background: var(--muted);
-  opacity: 0.6;
   transition: width var(--motion) var(--ease), background-color var(--motion) var(--ease);
 }
 
 .pager-dots button[aria-selected='true']::after {
   width: 1.5rem;
   background: var(--accent);
-  opacity: 1;
 }
 
 /* --- Now card ---------------------------------------------------------------- */
@@ -955,7 +954,7 @@
   width: 100%;
   min-height: 2.75rem;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--sunken);
   color: var(--fg);
