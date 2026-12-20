@@ -623,6 +623,8 @@
   "@settings.radio.modemNull": { "description": "Modem choice: no modem, for testing." },
   "settings.radio.modemSerial": "On a serial port or USB",
   "@settings.radio.modemSerial": { "description": "Modem choice: a hat on the GPIO header or a USB modem." },
+  "settings.radio.modemSx1255": "SX1255 shield (M17 only)",
+  "@settings.radio.modemSx1255": { "description": "Modem choice: the M17 Project SX1255 radio shield, which runs only the M17 mode. Keep SX1255 and M17 as written." },
   "settings.radio.modemTitle": "Modem",
   "@settings.radio.modemTitle": { "description": "Section heading on the Radio page." },
   "settings.radio.offset": "Receive frequency on duplex",
