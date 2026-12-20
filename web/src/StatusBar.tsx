@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { loginUrl, useAuth } from './auth/session.ts'
 import { useConnectionLost, useStatusFeed } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
@@ -24,7 +24,8 @@ import { AboutLink, ThemeToggle } from './Sidebar.tsx'
 import { activityStatus, useServiceActivity } from './serviceActivity.ts'
 import type { Status } from './status.ts'
 import { statusBarModel, type NowSlot } from './statusBar.ts'
-import { barClass, foldedCount, useFullBar, useHiddenPills, type PillId } from './statusBarPrefs.ts'
+import { useOverflowFold } from './statusBarFold.ts'
+import { barClass, foldedCount, foldOrder, useFullBar, useHiddenPills, type PillId } from './statusBarPrefs.ts'
 import Pill from './tiles/Pill.tsx'
 import StatusChip from './tiles/StatusChip.tsx'
 import ToneIcon from './ToneIcon.tsx'
@@ -126,7 +127,7 @@ function RadioPillButton({
  * all visible and read out as shown. */
 function ModePillButton({ pill, onOpen }: { pill: ModePill; onOpen: () => void }) {
   return (
-    <button type="button" className="sb-pill-button" onClick={onOpen} aria-haspopup="dialog">
+    <button type="button" className="sb-pill-button" data-pill={pill.id} onClick={onOpen} aria-haspopup="dialog">
       <Pill
         size="md"
         tone={pill.status.tone}
@@ -154,6 +155,16 @@ function Rows({ rows }: { rows: readonly DetailRow[] }) {
 }
 
 type Open = PillId | 'status' | undefined
+
+/** Where `useOverflowFold` finds each pill it may fold (#324). */
+const FOLD_SELECTORS: Record<PillId, string> = {
+  live: '[data-testid="sb-live"]',
+  host: '[data-testid="sb-host"]',
+  freq: '[data-testid="sb-freq"]',
+  modem: '[data-testid="sb-modem"]',
+  dmr: '[data-pill="dmr"]',
+  ysf: '[data-pill="ysf"]',
+}
 
 const WAITING: Status = { tone: 'pending', text: 'Waiting' }
 
@@ -209,7 +220,16 @@ export default function StatusBar({
   // sheet lists it), so the caller stays readable (#269).
   const onAir = model.now.active
   const hostInBar = !!host && !(device !== 'desktop' && onAir)
-  const folded = foldedCount(present, device) + (host && !hostInBar ? 1 : 0)
+  // Pills that would push Search or Sign in out of the bar fold too, the
+  // last first (#324): their widths come from live data.
+  const bar = useRef<HTMLElement>(null)
+  const foldable = foldOrder(present, device)
+  const fit = useOverflowFold(
+    bar,
+    foldable.map((id) => FOLD_SELECTORS[id]),
+    JSON.stringify([device, onAir, hostInBar && host?.text, freq?.text, modes.map((m) => [m.status.text, m.values])]),
+  )
+  const folded = foldedCount(present, device) + (host && !hostInBar ? 1 : 0) + fit
   const customiseButton = (
     <button type="button" className="button" onClick={customise}>
       Customise status bar
@@ -273,7 +293,7 @@ export default function StatusBar({
   }
 
   return (
-    <header className="status-bar" data-on-air={onAir || undefined}>
+    <header ref={bar} className="status-bar" data-on-air={onAir || undefined}>
       {shown('live') && <LivePill />}
       {/* Station slot: shown once the callsign is known (the snapshot doesn't carry it yet). */}
       {callsign && (
