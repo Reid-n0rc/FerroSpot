@@ -131,6 +131,11 @@ describe('FrequencySection', () => {
     type(tx(), '442.1')
     expect(rf('rx_frequency_hz')).toBe(447_100_000)
     expect(rxBox()).toHaveValue('447.100')
+    // Simplex and back: a new transmit frequency gets its standard pair again.
+    fireEvent.click(screen.getByRole('switch', { name: 'Duplex' }))
+    expect(rf('rx_frequency_hz')).toBe(442_100_000)
+    fireEvent.click(screen.getByRole('switch', { name: 'Duplex' }))
+    expect(rf('rx_frequency_hz')).toBe(447_100_000)
     // Near the top of 70 cm the pair flips below.
     type(tx(), '448')
     expect(rf('rx_frequency_hz')).toBe(443_000_000)
@@ -150,6 +155,13 @@ describe('FrequencySection', () => {
     await open('3')
     expect(screen.getByRole('radio', { name: 'Standard for this band' })).toBeDisabled()
     expect(screen.getByText('The 70 cm band plan of ITU Region 3 has no single standard offset at 433.800 MHz. Choose Custom and type the receive frequency.')).toBeInTheDocument()
+  })
+
+  it('says when the standard offset would leave the band', async () => {
+    setDemoConfig(config('rx_frequency_hz = 915000000\ntx_frequency_hz = 915000000\nregion = "itu2"', true))
+    await open()
+    expect(screen.getByRole('radio', { name: 'Standard for this band' })).toBeDisabled()
+    expect(screen.getByText('The 25 MHz offset takes the receive frequency out of 33 cm (902.000–928.000 MHz) either way. Choose Custom and type the receive frequency.')).toBeInTheDocument()
   })
 
   it('needs a region for the standard offset and the band check', async () => {
