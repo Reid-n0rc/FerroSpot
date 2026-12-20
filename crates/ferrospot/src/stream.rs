@@ -516,8 +516,7 @@ async fn check(state: Weak<State>) {
             let seen = Instant::now();
             let new_run = last_run.as_ref() != Some(&run);
             if new_run || last_seen_sent.is_none_or(|t| t.elapsed() >= LAST_SEEN_INTERVAL) {
-                let last_seen = st.feed.snapshot().services;
-                hub.services(json!({ "run": run, "last_seen": last_seen }));
+                hub.services(services_payload(&st, &run));
                 last_seen_sent = Some(seen);
                 last_run = Some(run);
             }
@@ -532,8 +531,19 @@ async fn check(state: Weak<State>) {
     }
 }
 
+/// The `services` payload: the run state, the last-seen times and the
+/// restarts waiting for a call to end (#179).
+fn services_payload(state: &State, run: &Value) -> Value {
+    json!({
+        "run": run["run"],
+        "last_seen": state.feed.snapshot().services,
+        "waiting": run["waiting"],
+    })
+}
+
 /// The services' run state, without the seconds in that state (they change
-/// every second; the page counts them itself from `since`).
+/// every second; the page counts them itself from `since`), and the
+/// restarts waiting for idle, so a change in either is a new event.
 async fn services_now(state: &Arc<State>) -> Value {
     let report = crate::supervise::get(AxState(Arc::clone(state))).await.0;
     let now = unix_ms() / 1000;
@@ -548,7 +558,7 @@ async fn services_now(state: &Arc<State>) -> Value {
             })
         })
         .collect();
-    Value::Array(run)
+    json!({ "run": run, "waiting": report.waiting })
 }
 
 /// Read the config file's status and publish it if it changed.
@@ -778,7 +788,7 @@ pub async fn handler(
         // The first stream fills in the config and services before it starts.
         refresh_config(&state).await;
         let run = services_now(&state).await;
-        hub.services(json!({ "run": run, "last_seen": state.feed.snapshot().services }));
+        hub.services(services_payload(&state, &run));
         tokio::spawn(check(Arc::downgrade(&state)));
     }
     let last_id = headers

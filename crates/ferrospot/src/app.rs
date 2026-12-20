@@ -362,8 +362,20 @@ async fn require_toml_content_type(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-async fn health() -> Json<serde_json::Value> {
-    Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
+/// `busy` (#179): the modes with a call on air or within the hang time, for
+/// a check on the host before it restarts the container (`ferrospot
+/// --wait-idle`, the podman auto-update drop-in). Only to a caller on the
+/// hotspot itself (loopback), or to anyone while the dashboard is open to
+/// anonymous viewers, who see the calls anyway (decision 53).
+async fn health(
+    AxState(state): AxState<Arc<State>>,
+    client: crate::auth::http::Client,
+) -> Json<serde_json::Value> {
+    let mut answer = json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") });
+    if client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads() {
+        answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
+    }
+    Json(answer)
 }
 
 async fn config_schema() -> Json<serde_json::Value> {
@@ -544,10 +556,12 @@ async fn wait_for_idle(state: &Arc<State>, body: &Bytes) -> Result<bool, Respons
         .unwrap_or_default()
     };
     let mut shutdown = state.shutdown.clone();
-    match apply::idle::until_idle(&state.feed, &restarts, state.idle, &mut shutdown).await {
+    let outcome =
+        apply::idle::restart_when_idle(&state.feed, "apply", &restarts, state.idle, &mut shutdown)
+            .await;
+    match outcome {
         apply::idle::Outcome::Idle { waited } => Ok(waited),
         apply::idle::Outcome::Busy(busy) => {
-            tracing::info!(modes = ?busy, "apply when idle: still busy, nothing applied");
             let message = format!(
                 "A call is still in progress on {}, so nothing was changed. Apply now to interrupt it, or try again later.",
                 busy.join(" and ")
@@ -1256,7 +1270,7 @@ mod tests {
                 { "name": "dmrgateway", "state": "unknown" },
                 { "name": "ysfgateway", "state": "unknown" },
                 { "name": "mmdvm-display", "state": "unknown" },
-            ]})
+            ], "waiting": [] })
         );
 
         // Under s6: read from the status files.

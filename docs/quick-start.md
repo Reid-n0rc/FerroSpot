@@ -328,8 +328,24 @@ updates automatic. The timer runs daily; the test beds run it hourly:
 mkdir -p ~/.config/systemd/user/podman-auto-update.timer.d
 printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* *:20:00\nRandomizedDelaySec=300\n' \
   > ~/.config/systemd/user/podman-auto-update.timer.d/hourly.conf
+```
+
+An update restarts the container, which cuts off a call on air. To have
+each run wait for the call to end first (at most 10 minutes; if it goes on
+longer, that run is skipped and the next one tries again), add FerroSpot's
+pre-check to the auto-update service ([apply when
+idle](architecture.md#apply-when-idle), #179):
+
+```sh
+mkdir -p ~/.config/systemd/user/podman-auto-update.service.d
+curl -fsSL -o ~/.config/systemd/user/podman-auto-update.service.d/50-ferrospot-wait-idle.conf \
+  https://raw.githubusercontent.com/gx1400/FerroSpot/main/deploy/podman-auto-update.service.d/50-ferrospot-wait-idle.conf
 exit
 ```
+
+Back in your administrator login,
+`sudo journalctl _SYSTEMD_USER_UNIT=podman-auto-update.service` then shows
+`a call is in progress on DMR; waiting for it to end` when a run waited.
 
 ### 4.4 Start
 

@@ -21,6 +21,7 @@ mod stream;
 mod supervise;
 mod talkgroups;
 mod tls;
+mod waitidle;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]
@@ -94,6 +95,13 @@ struct Args {
     /// each with the time it took, then exit; `bench` times 10,000 lookups.
     #[arg(long, value_name = "ID_OR_CALLSIGN", num_args = 1..)]
     lookup_dmr_id: Vec<String>,
+
+    /// Wait at most this many seconds until the running server reports no
+    /// call on air, then exit: 0 when idle (or when it can't tell), 75 when
+    /// a call is still on. For a check on the host before it restarts the
+    /// container (`podman exec ferrospot ferrospot --wait-idle 600`, #179).
+    #[arg(long, value_name = "SECONDS")]
+    wait_idle: Option<u64>,
 }
 
 /// Exit code for a refused `FSP_LISTEN` (`EX_CONFIG` from sysexits.h). The s6
@@ -156,8 +164,8 @@ async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     let paths = apply::Paths {
         config: args.config.clone(),
-        rendered_dir: args.rendered_dir,
-        mqtt_internal_pass: args.mqtt_internal_pass,
+        rendered_dir: args.rendered_dir.clone(),
+        mqtt_internal_pass: args.mqtt_internal_pass.clone(),
         embedded_mqtt_port: args.mqtt_port,
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
@@ -165,15 +173,8 @@ async fn main() -> anyhow::Result<()> {
     // `--render-only` (the render-config oneshot) runs with the container's
     // environment too: a refused FSP_LISTEN must not keep the radio services
     // from getting their files, so it renders before the listen check.
-    if args.render_only {
-        return render_only(&paths);
-    }
-    if !args.lookup_dmr_id.is_empty() {
-        return dmrid::lookup_cli(
-            &paths.hostfiles_dir,
-            &args.lookup_dmr_id,
-            &mut std::io::stdout(),
-        );
+    if let Some(done) = one_shot(&args, &paths) {
+        return done;
     }
     // Before the server renders anything or binds.
     let accounts = auth::LocalAccounts::open(&args.accounts, auth::PasswordParams::DEFAULT)
@@ -247,7 +248,8 @@ async fn main() -> anyhow::Result<()> {
         info::Sources::new(state.paths.rendered_dir.clone()),
     ));
     // The DMR ID database (#184): load the copy on disk, then keep it current.
-    let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services);
+    let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services)
+        .with_shutdown(state.shutdown.clone());
     tokio::spawn(updater.run(state.dmr_ids.subscribe()));
     // Talkgroup names for a layout-3 Nextion (#219).
     let talkgroups = talkgroups::Updater::new(state.paths.hostfiles_dir.clone());
@@ -276,6 +278,32 @@ async fn main() -> anyhow::Result<()> {
     served
     // coverage: ignore-end
 }
+
+/// The modes that do one thing and exit instead of serving:
+/// `--render-only`, `--wait-idle`, `--lookup-dmr-id`.
+// coverage: ignore-start process wiring; each mode's function is tested on its own
+fn one_shot(args: &Args, paths: &apply::Paths) -> Option<anyhow::Result<()>> {
+    if args.render_only {
+        return Some(render_only(paths));
+    }
+    if let Some(secs) = args.wait_idle {
+        let rc = waitidle::run(
+            args.listen,
+            std::time::Duration::from_secs(secs),
+            &mut std::io::stdout(),
+        );
+        std::process::exit(rc);
+    }
+    if !args.lookup_dmr_id.is_empty() {
+        return Some(dmrid::lookup_cli(
+            &paths.hostfiles_dir,
+            &args.lookup_dmr_id,
+            &mut std::io::stdout(),
+        ));
+    }
+    None
+}
+// coverage: ignore-end
 
 /// `--render-only`: clean up after older versions, then render. Nothing has
 /// started yet, so there is nothing to restart.

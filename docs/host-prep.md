@@ -124,7 +124,8 @@ host.
    ```sh
    sudo systemctl --machine=ferrospot@.host --user enable --now podman-auto-update.timer
    ```
-   They also override the timer to run hourly; the
+   They also override the timer to run hourly, and add FerroSpot's
+   pre-check so an update waits for a call on air to end (#179); the
    [quick start](quick-start.md), steps 4.2 and 4.3, has the drop-ins.
 
    **Alternative: compose** (`podman compose up -d` with

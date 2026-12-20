@@ -44,17 +44,17 @@ yet; see [requirements](requirements.md) for status and the
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/v1/health` | Liveness and version |
+| GET | `/api/v1/health` | Liveness and version; plus `busy` (modes with a call on air or within the hang time) for loopback callers, or anyone while the anonymous view is on, for the auto-update pre-check ([apply when idle](#apply-when-idle)) |
 | GET | `/api/v1/config` | The config without its secrets (TOML, see [Secrets in the API](#secrets-in-the-api)): parsed and written out again, so comments and layout are not returned; `writeOnly` settings read `"********"` and passphrases inside `options` `[hidden]`. `404` without a file, `409` (no text from it) for a file that doesn't parse |
 | PUT | `/api/v1/config` | Apply a TOML config (`Content-Type: application/toml`, max 128 KiB): validate, write, render, restart changed services; returns what changed. `"********"` and `[hidden]` keep the stored secret. `?when=idle` first waits for the calls the restarts would interrupt to end (see [Apply when idle](#apply-when-idle)); `?when=now`, the default, applies at once |
 | GET | `/api/v1/status` | Open to anonymous viewers without the modem's port and address and the DMR masters' address and port (decision 53). Live status snapshot: the hotspot's `host` name (#186: read once at start from `/proc/sys/kernel/hostname`, control characters dropped, at most 64 characters; with host networking that is the Pi's own name, otherwise the container's `hostname:`/`HostName=`), broker connection, mode, modem (open, problem, firmware, protocol, connection, port, overflows), per-mode state, station facts from the applied config (`station`: DMR ID, modem kind and port, DMR colour code, timeslots and networks with their masters and ESSIDs; no secrets, decision 39), DMR network login (`dmr_networks.<name>.state`: `logged_in`, `unlinked`, `failed` or `unknown`, next to upstream's raw `action`, whose `linking` is the logged-in state; also set from DMRGateway's `Logged into DMR Network` status text, and `unlinked` with reason `stopped`/`starting` while DMRGateway restarts, #193) and YSF link state, RX/TX frequency and duplex, per-service last seen, last heard (50; a DMR caller is named from the DMR ID database when the call starts: `from` becomes the callsign, plus `name`, `location` (city, state, country) and `lookup`, `found` or `not_found`; a YSF caller gets `name` and `location` by callsign; without a database there is no `lookup`) |
 | GET | `/api/v1/status/stream` | Server-Sent Events: `status` event with the full snapshot now and after every change (bounded burst coalescing, max 32 concurrent subscribers, closes on graceful shutdown), and a `heartbeat` event every 5 s (`HEARTBEAT_INTERVAL`, #187; data `{"interval_ms":5000,"server_ms":<server clock, ms since the epoch>,"version":"<FerroSpot version>"}`; the first one interval after the first snapshot). The heartbeat replaces axum's keep-alive comment, so it also keeps proxies from closing a quiet stream. The web UI no longer uses it (#146 part 2); kept for the resource check (`scripts/resource-check.sh`) and the server tests until they move to `/api/v1/stream`. |
-| GET | `/api/v1/stream` | The typed live stream (decision 44, `stream.rs`). `?topics=` picks events from `calls`, `modem`, `links`, `services`, `health`, `config`, `apply`, `log`, plus `history` for the whole history in the `snapshot` (none: all but `log` and `history`; unknown: `400`). First a `snapshot` event: `{"status": <as /api/v1/status>, "history": {"calls": [newest first; without the `history` topic only the latest 8, as the dashboard shows], "minutes": [{"t","calls","rf","network","modes","on_air_s"}], "samples": [{"t","mode","slot","kind":"rssi"|"ber","value"}, only with the `history` topic]}, "health": {"status","version","broker_connected"}, "config": <as /api/v1/config/status>, "services": {"run": [{"name","state","since"}], "last_seen": {...}}}` (plus `"logs"` with the `log` topic). Then: `call` `{"action":"start"|"update"|"end","call":{...}}` (updates carry live `rssi_dbm`/`ber_pct`, at most 4 a second per call), `modem` (mode, modem, per-mode state, radio, station facts), `link` (`ysf_link`, `dmr_networks`, `ysf_gateway`), `service` (same shape as the snapshot's `services`; on a run-state change, or new last-seen times at most every 10 s), `health` (on broker connect and disconnect), `config` (the config status, after an apply or when the file on disk changes), `apply` (`{"applied":true,"config_changed","changed","restarted","restart_errors":<count>}` or `{"applied":false,"reason":"invalid"|"error"}`), `log` (`{"t","level","target","message"}`: FerroSpot's own warnings and errors, secret-named fields redacted, no id) and the `heartbeat` (as above, no id). Every other event has an id `<boot>-<seq>`; a reconnect with `Last-Event-ID` gets the missed events for its topics, or a fresh `snapshot` for its topics when they are gone. Open to anonymous viewers with the same redactions, without the `config`, `apply` and `log` events and the snapshot's `config` (decision 53, `auth/viewer.rs`). Shares the 32-subscriber limit, shutdown and session ending with `/api/v1/status/stream`. |
+| GET | `/api/v1/stream` | The typed live stream (decision 44, `stream.rs`). `?topics=` picks events from `calls`, `modem`, `links`, `services`, `health`, `config`, `apply`, `log`, plus `history` for the whole history in the `snapshot` (none: all but `log` and `history`; unknown: `400`). First a `snapshot` event: `{"status": <as /api/v1/status>, "history": {"calls": [newest first; without the `history` topic only the latest 8, as the dashboard shows], "minutes": [{"t","calls","rf","network","modes","on_air_s"}], "samples": [{"t","mode","slot","kind":"rssi"|"ber","value"}, only with the `history` topic]}, "health": {"status","version","broker_connected"}, "config": <as /api/v1/config/status>, "services": {"run": [{"name","state","since"}], "last_seen": {...}, "waiting": [...]}}` (plus `"logs"` with the `log` topic). Then: `call` `{"action":"start"|"update"|"end","call":{...}}` (updates carry live `rssi_dbm`/`ber_pct`, at most 4 a second per call), `modem` (mode, modem, per-mode state, radio, station facts), `link` (`ysf_link`, `dmr_networks`, `ysf_gateway`), `service` (same shape as the snapshot's `services`, with `waiting` as in `/api/v1/services`; on a run-state or `waiting` change, or new last-seen times at most every 10 s), `health` (on broker connect and disconnect), `config` (the config status, after an apply or when the file on disk changes), `apply` (`{"applied":true,"config_changed","changed","restarted","restart_errors":<count>}` or `{"applied":false,"reason":"invalid"|"error"}`), `log` (`{"t","level","target","message"}`: FerroSpot's own warnings and errors, secret-named fields redacted, no id) and the `heartbeat` (as above, no id). Every other event has an id `<boot>-<seq>`; a reconnect with `Last-Event-ID` gets the missed events for its topics, or a fresh `snapshot` for its topics when they are gone. Open to anonymous viewers with the same redactions, without the `config`, `apply` and `log` events and the snapshot's `config` (decision 53, `auth/viewer.rs`). Shares the 32-subscriber limit, shutdown and session ending with `/api/v1/status/stream`. |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
 | POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (200 with `warnings`, or 422 with `errors` and `more`, see below) |
 | POST | `/api/v1/config/preview` | What applying a TOML document (`Content-Type: application/toml`, max 128 KiB) would do, without applying it: the changed settings and the services that would restart (see below; 422 with `errors` and `more` like `validate` when invalid). Writes and restarts nothing |
 | GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line), `errors` (see below, without `excerpt`) and `more`; if valid, `warnings` (see below). Never echoes config contents |
-| GET | `/api/v1/services` | Run state of each managed service from the supervisor: `{"services": [{name, state, for_secs}]}`, one entry per managed service (`mosquitto`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `mmdvm-display`); `state` is `running`, `starting`, `waiting_for_config`, `off`, `waiting_for_network` (up, but waiting for DNS before it starts the program: the service directory has a `dns-wait` file, #143), `restarting`, `stopping`, `stopped` or `unknown`; `for_secs`, seconds since the last up/down change, only when known |
+| GET | `/api/v1/services` | Run state of each managed service from the supervisor: `{"services": [{name, state, for_secs}], "waiting": [...]}` (`waiting`: restarts held for a call, [apply when idle](#apply-when-idle)), one entry per managed service (`mosquitto`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `mmdvm-display`); `state` is `running`, `starting`, `waiting_for_config`, `off`, `waiting_for_network` (up, but waiting for DNS before it starts the program: the service directory has a `dns-wait` file, #143), `restarting`, `stopping`, `stopped` or `unknown`; `for_secs`, seconds since the last up/down change, only when known |
 | GET | `/api/v1/about` | The About page (#259, decision 49): `build` (version, commit, ref, build time, image tag, architecture and the pinned upstream commits, from the image's `FSP_BUILD_*` variables; anything missing is left out) and, signed in only (decision 53), `updates` (`check_daily`, `url`, and the `last` check if one ran since the start) |
 | GET, PUT | `/api/v1/auth/settings` | Settings → Security (decision 53): `{"anonymous_view": bool}` as the config file says; `PUT` sets `[auth] anonymous_view` in the file in place and applies it (`409` without a config file or with one that isn't TOML). Signed in; `PUT` needs the CSRF token |
 | POST | `/api/v1/about/check-update` | Run the update check now (`about.rs`): ask `[updates] url` on the GitHub API for the latest release and, for a branch build, the branch's newest commit; answers `{checked_at, automatic, status, release?, branch?, error?}` with `status` `up_to_date`, `update_available` or `error`. A second press within 60 s gets the same answer. Needs the CSRF token like every change |
@@ -143,10 +143,54 @@ nothing changed:
 | `503` | The server is shutting down |
 
 A call may start in the moment between the wait ending and the restart;
-that window is a few milliseconds. Automatic jobs use the same check: the
-DMR ID updater's one-off MMDVM-Host restart (data flow 4) waits for MMDVM-Host
-to be idle, logs once that it was deferred, and tries again at each poll
-(30 s), so it never forces a restart.
+that window is a few milliseconds.
+
+**One gate for every restart FerroSpot starts by itself.** All of them go
+through `apply::idle::restart_when_idle`: it returns at once when nothing
+the restarts would interrupt is busy; otherwise it logs `<job>: a call is
+in progress on DMR; restarting <services> when it ends (at most 600 s)`,
+waits (0.5 s polls, at most 10 minutes), and logs how the wait ended
+(`the call ended; restarting after N s` or `still busy on DMR after 600 s;
+not restarting now`). While it waits it is listed as `waiting` in
+`GET /api/v1/services` and in the live stream's `services` payload, so the
+status bar can say what is held back on any page:
+
+```json
+"waiting": [{ "job": "apply", "services": ["mmdvm-host", "dmrgateway"],
+              "modes": ["DMR"], "since": 1797563405, "until": 1797564005 }]
+```
+
+`job` is `apply` (a config apply with `?when=idle`) or `dmr_ids` (the DMR ID
+updater); `modes` follows the feed while it waits; `since`/`until` are Unix
+seconds (`until` is when it gives up). A client that drops a waiting apply
+removes its entry. Every restart path (#179):
+
+| Path | Restarts | Gate |
+|---|---|---|
+| `PUT /api/v1/config` (default `?when=now`) | the services whose file changed | none: the user chose "now"; the preview's `busy` lets a UI ask first |
+| `PUT /api/v1/config?when=idle` | the same | `restart_when_idle` (`apply`); `409` after the bound |
+| DMR ID updater, new `DMRIds.dat` (data flow 4) | `mmdvm-host` | `restart_when_idle` (`dmr_ids`); after the bound the next poll (30 s) waits again, so it never forces a restart |
+| BrandMeister talkgroups (`talkgroups.rs`, decision 52) | nothing: MMDVM-Display rereads `groups.txt` when its time stamp changes | not needed |
+| HTTPS certificate reload (`tls/`) | nothing: the listener swaps the certificate in, connections stay | not needed |
+| Startup reconcile (`main.rs`) | services whose file differs from the config on disk | none: it runs before the feed connects; after a container start the services start fresh anyway. Only a `ferrospot` process restart after a hand-edited config restarts a running service here |
+| Podman auto-update (host timer, #190) | the whole container | opt-in drop-in below |
+
+**Podman auto-update.** `podman auto-update` runs on the host, so FerroSpot
+can't hold it from inside. `/api/v1/health` adds `busy` (the modes with a
+call on air or within the hang time) for callers on loopback, and for
+everyone while the dashboard is open to anonymous viewers, who see the
+calls anyway (decision 53). `ferrospot --wait-idle <SECONDS>` asks it every
+0.5 s on `FSP_LISTEN` (all interfaces: loopback) and exits 0 once nothing is
+busy, 75 if a call is still on at the end, and 0 when it can't tell (no
+answer, or no `busy` for this caller), so a broken container still gets
+its update. [`deploy/podman-auto-update.service.d/50-ferrospot-wait-idle.conf`](../deploy/podman-auto-update.service.d/50-ferrospot-wait-idle.conf)
+runs it as an `ExecCondition=` of `podman-auto-update.service`
+(`podman exec ferrospot ferrospot --wait-idle 600`): exit 75 skips that run
+without failing the unit, and the timer tries again at its next run
+([quick start, step 4.3](quick-start.md#43-automatic-updates-every-hour)).
+The check runs before the pull, so a call that starts while the image
+downloads is still cut off; with a specific non-loopback `FSP_LISTEN` and
+the anonymous view off the check can't see calls and lets the update run.
 
 Station identification (#191, FR-19). MMDVM-Host.ini always has a
 `[CW Id]` section (`Enable`, `Time` in minutes, `Callsign`, which defaults to
@@ -442,8 +486,8 @@ Planned: host-file and backup endpoints.
    (`Feed::set_callers`), which also names the calls already listed. On start
    the server opens and checks the copy on disk and writes `DMRIds.dat` again
    if it went missing. When `DMRIds.dat` is new, MMDVM-Host is restarted once,
-   when no call is on air and none ended in the last 5 s ([apply when
-   idle](#apply-when-idle); with DMR on), because it rereads the file only
+   when no call is on air and none ended in the last 5 s (through the
+   restart gate of [apply when idle](#apply-when-idle); with DMR on), because it rereads the file only
    every `[DMR Id Lookup] Time` = 24 hours. **Index** (`dmrids.idx`, version
    1): a 72-byte header, then the records (callsign, first name, city as
    length-prefixed UTF-8, and a 16-bit state/country number), the IDs in
