@@ -1,0 +1,37 @@
+# FerroSpot example configuration for the M17 Project SX1255 shield (M17
+# only, through m17-gateway; decision 51). Copy to /config/ferrospot.toml and
+# edit. The container needs /dev/spidev0.0, /dev/gpiochip0 and /dev/snd
+# (docs/host-prep.md, "M17 Project SX1255 shield").
+
+[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = false
+
+[modem]
+kind = "sx1255"
+# Every key below is optional; these are m17-gateway's defaults for the shield.
+# spi_device = "/dev/spidev0.0"
+# gpio_chip = "gpiochip0"
+# reset_gpio = 25
+# alsa_capture_device = "hw:SX1255,0"    # default: the first I2S capture device
+lna_gain_db = 24                         # 0, 12, 24, 36, 42 or 48
+pga_gain_db = 0                          # 0 to 30, 2 dB steps
+# Transmit level, relative to the chip's full scale (the shield gives at most
+# +5 dBm): DAC 0, -3, -6 or -9 dB; mixer -37.5 to -7.5 dB in 2 dB steps.
+dac_gain_db = -9
+mixer_gain_db = -37.5
+frequency_correction_hz = 0
+
+[rf]
+# 400 to 510 MHz on this radio, and inside your amateur band.
+rx_frequency_hz = 433475000
+tx_frequency_hz = 433475000
+region = "itu2"
+
+[m17]
+enabled = true
+# callsign = "N0CALL H"                  # default: station.callsign
+reflector = "M17-M17"                    # a name from M17Hosts.txt; leave out for RF only
+module = "C"
+announce_links = true

@@ -293,7 +293,8 @@ describe('cards (desktop)', () => {
     expect(within(radio).getByText(/RSSI, recent RF calls: /)).toBeInTheDocument()
     const nets = screen.getByRole('region', { name: 'Networks' })
     expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('Gateway reporting')
-    expect(within(nets).getByRole('button', { name: /Change reflector/ })).toBeDisabled()
+    // Changing the reflector needs a session (#241): not for this viewer.
+    expect(within(nets).queryByRole('button', { name: /Change reflector/ })).toBeNull()
     expect(within(nets).getByRole('link', { name: 'Open Networks' })).toHaveAttribute('href', '/networks')
     const services = screen.getByRole('region', { name: 'Services' })
     expect(within(services).getByText('2/3 reporting')).toBeInTheDocument()
@@ -731,7 +732,7 @@ describe('layouts on the hotspot (#296)', () => {
   })
 })
 
-describe('pages by height and the tall, wide viewport (decision 78)', () => {
+describe('pages by height and the tall, wide viewport (decision 79)', () => {
   /** Lays out the pager in jsdom: the pager is `room` px tall, the nav 52 px
    * and each card as tall as `heights` says. */
   function mockLayout(room: number, heights: Record<string, number>) {

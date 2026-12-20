@@ -32,7 +32,7 @@ export function useDeviceClass(): DeviceClass {
 }
 
 /** A viewport with room for the dashboard grid below the desktop width
- * (decision 78): a phone browser's desktop mode (about 980 px wide, very
+ * (decision 79): a phone browser's desktop mode (about 980 px wide, very
  * tall) or a large tablet held upright. Whatever the pointer. */
 export const TALL_WIDE_QUERY = '(min-width: 900px) and (min-height: 900px)'
 

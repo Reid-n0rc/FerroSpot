@@ -169,7 +169,7 @@ export function fitPages(pages: readonly (readonly CardId[])[], device: PagedDev
   return out
 }
 
-/** Pages by height (decision 78): the items in order fill a page's
+/** Pages by height (decision 79): the items in order fill a page's
  * `columns` columns one after the other, top to bottom, as many to a column
  * as fit in `room` px with `gap` px between them (how the pager's flex
  * columns wrap). An item taller than a column gets one of its own. Only the

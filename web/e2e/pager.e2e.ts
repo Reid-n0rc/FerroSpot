@@ -1,4 +1,4 @@
-// The phone and tablet dashboard by height (decisions 76, 78): with every card
+// The phone and tablet dashboard by height (decisions 76, 79): with every card
 // on (the Satellites card offered too), the pager is one screen tall, packs
 // each page with as many cards as fit, in order, and still swipes; the
 // Satellites card is the last page. A tall, wide viewport (a phone browser's
