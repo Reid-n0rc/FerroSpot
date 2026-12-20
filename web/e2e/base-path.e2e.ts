@@ -1,4 +1,4 @@
-// The app behind a reverse proxy under a sub-path (#205 part B, decision 73):
+// The app behind a reverse proxy under a sub-path (#205 part B, decision 74):
 // the simulator at /ferrospot behind Caddy (scripts/ux-test.sh), one build
 // with no rebuild. A subset of the suite's flows, prefixed: the dashboard
 // and its live stream, navigation and lazy pages, a deep link, sign-in, and

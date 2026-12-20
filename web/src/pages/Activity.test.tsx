@@ -144,6 +144,33 @@ describe('Activity page: filters', () => {
     expect(within(form).queryByRole('button', { name: 'Clear filters' })).toBeNull()
   })
 
+  it('folds the filters but the search behind a Filters button that counts them (decision 71)', () => {
+    renderWith()
+    const toggle = screen.getByRole('button', { name: 'Filters' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const more = document.getElementById(toggle.getAttribute('aria-controls')!)!
+    expect(more).not.toHaveAttribute('data-open')
+    expect(within(more).getByLabelText('Mode')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(more).toHaveAttribute('data-open')
+    fireEvent.change(within(more).getByLabelText('Mode'), { target: { value: 'YSF' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Latest per station' }))
+    expect(toggle).toHaveAccessibleName('Filters (2)')
+    // The callsign search isn't one of them.
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'K' } })
+    expect(toggle).toHaveAccessibleName('Filters (2)')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('opens the folded filters when the link brings some', () => {
+    window.history.replaceState(null, '', '/activity?source=rf')
+    renderWith()
+    const toggle = screen.getByRole('button', { name: 'Filters (1)' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('opens with the filters in the URL (the palette links to a callsign) and follows changes', () => {
     window.history.replaceState(null, '', '/activity?call=W0SIM&mode=M17')
     renderWith()

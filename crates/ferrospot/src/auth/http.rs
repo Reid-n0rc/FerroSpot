@@ -133,7 +133,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
         });
         // FerroSpot's own TLS (decision 24), a trusted proxy's word or the
         // public URL. A forwarded scheme from anyone else is not read
-        // (decision 73): `trusted_proxies` is the way to say it.
+        // (decision 74): `trusted_proxies` is the way to say it.
         let https = resolved.via_tls || resolved.forwarded_https == Some(true) || public_https;
         if !https && says_https(&parts.headers) {
             warn_untrusted_https(&UNTRUSTED_HTTPS_WARNED);
@@ -148,7 +148,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
 
 /// Whether a request says the browser used HTTPS in a forwarded header
 /// (`X-Forwarded-Proto: https` or `Forwarded: proto=https`, any hop). Only
-/// for the upgrade warning: the cookie never trusts it (decision 73).
+/// for the upgrade warning: the cookie never trusts it (decision 74).
 fn says_https(headers: &HeaderMap) -> bool {
     let values = |name: header::HeaderName| {
         headers

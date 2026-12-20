@@ -930,7 +930,7 @@ async fn the_cookie_is_secure_when_the_browser_used_https() {
             .contains("; Secure")
     );
     // The family in effect is x-forwarded: a `Forwarded` header isn't
-    // read, and since decision 73 it no longer counts from anyone.
+    // read, and since decision 74 it no longer counts from anyone.
     let forwarded = [
         ("host", "hotspot.example.net"),
         ("forwarded", "for=203.0.113.7;proto=https"),

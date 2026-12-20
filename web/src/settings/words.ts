@@ -2,9 +2,9 @@
 import { t } from '../i18n/index.ts'
 import { getLocale } from '../i18n/locale.ts'
 import type { Change } from './api.ts'
-import { getIn } from './model.ts'
-import { PAGES } from './pages.ts'
-import { parsePath } from './schema.ts'
+import { deepEqual, getIn, shownNumber } from './model.ts'
+import { PAGES, type FieldSpec } from './pages.ts'
+import { parsePath, type Setting } from './schema.ts'
 import type { ApplyState, Editor } from './store.ts'
 import { isTable, type Doc } from './toml.ts'
 
@@ -52,6 +52,44 @@ export function settingName(path: string, draft: Doc): string {
     }
   }
   return path
+}
+
+/** A value as the field shows it, in words: *On*, a choice's words,
+ * `438.8 MHz`, *Not set*. */
+export function valueWords(value: unknown, setting: Setting, spec: FieldSpec): string {
+  if (value === undefined || value === null || value === '') return t('settings.field.notSet')
+  if (typeof value === 'boolean') return t(value ? 'settings.field.on' : 'settings.field.off')
+  if (Array.isArray(value)) return value.length ? list(value.map(String)) : t('settings.field.none')
+  if (typeof value === 'string' && setting.kind === 'choice') {
+    const words = spec.options?.[value]
+    return words ? t(words) : value
+  }
+  const text = typeof value === 'number' ? shownNumber(value, spec.scale) : String(value)
+  return spec.unit ? `${text} ${t(spec.unit)}` : text
+}
+
+/** What a field says under its help: the saved value while it is changed
+ * (with *Undo*), and the default while the value differs from it (with
+ * *Reset to default*). Neither for secrets, nor for an entry not saved
+ * yet; no default for switches (the switch is the reset), and none where
+ * the default is empty or the page says it means nothing (`noDefault`). */
+export function fieldMeta(f: {
+  spec: FieldSpec
+  setting: Setting
+  kind: string
+  value: unknown
+  saved: unknown
+  fresh: boolean
+}): { was?: string; default?: string } {
+  if (f.kind === 'secret') return {}
+  const out: { was?: string; default?: string } = {}
+  if (!f.fresh && !deepEqual(f.value ?? f.setting.default, f.saved ?? f.setting.default)) out.was = valueWords(f.saved ?? f.setting.default, f.setting, f.spec)
+  const d = f.setting.default
+  const meaningful = d !== undefined && d !== null && d !== '' && !(Array.isArray(d) && d.length === 0)
+  if (meaningful && !f.spec.noDefault && f.kind !== 'boolean' && f.kind !== 'slots' && f.value !== undefined && !deepEqual(f.value, d)) {
+    out.default = valueWords(d, f.setting, f.spec)
+  }
+  return out
 }
 
 export function changeText(c: Change): string {

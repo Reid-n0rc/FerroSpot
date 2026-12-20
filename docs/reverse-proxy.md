@@ -2,7 +2,7 @@
 
 FerroSpot can sit behind a reverse proxy such as Caddy, nginx or Traefik
 (#205, decision 68), on a host name of its own or under a sub-path such as
-`/ferrospot/` (decision 73). Behind one, FerroSpot's socket peer is the proxy, not
+`/ferrospot/` (decision 74). Behind one, FerroSpot's socket peer is the proxy, not
 the browser: without help it would count every visitor as the proxy for the
 sign-in limits, couldn't tell that the browser used HTTPS, and would check
 the proxy's `Host` instead of the name people typed. The settings below tell
@@ -89,7 +89,7 @@ These results are used for:
 |---|---|
 | `Host` check (decision 17) | The forwarded host (or `public_url`'s) **and** the proxy's own `Host` must both pass the allowlist; an omitted port means the browser's scheme's default. `public_url`'s host is always accepted. |
 | `Origin` check on `/api/*` | The browser's `Origin` must match the forwarded host, port and scheme, or `public_url`'s origin. |
-| Session cookie | Gets `Secure` when the browser used HTTPS: FerroSpot's own TLS, `https` from a trusted proxy or its `public_url`, or a request to `public_url`'s host when that is `https`. A forwarded scheme from anyone else no longer counts (decision 73; see the upgrade note below). Plain-HTTP visits at the hotspot's LAN address still get a cookie the browser keeps. Its `Path` is the base path (`/` without one). |
+| Session cookie | Gets `Secure` when the browser used HTTPS: FerroSpot's own TLS, `https` from a trusted proxy or its `public_url`, or a request to `public_url`'s host when that is `https`. A forwarded scheme from anyone else no longer counts (decision 74; see the upgrade note below). Plain-HTTP visits at the hotspot's LAN address still get a cookie the browser keeps. Its `Path` is the base path (`/` without one). |
 | Sign-in limits | Counted per resolved client, not per proxy, so one guessing client doesn't lock everyone out. |
 | `[metrics] allow` | Checks the resolved client's address; an unknown client never passes. |
 | Log lines | `signed in` and `failed sign-in` show the resolved client, or `unknown`. |
@@ -105,7 +105,7 @@ add its name to `FSP_ALLOWED_HOSTS`.
 FerroSpot's own HTTPS marker (`ViaTls`, decision 24) is not changed by a
 proxy: it still means "came over FerroSpot's own TLS listener".
 
-> **Upgrade note (decision 73).** Up to #205 part B, any peer's
+> **Upgrade note (decision 74).** Up to #205 part B, any peer's
 > `X-Forwarded-Proto: https` (or `Forwarded: proto=https`) made the session
 > cookie `Secure`. Now only a trusted proxy's does. A station behind a proxy
 > that ends TLS, without `trusted_proxies` set, keeps working, but its
@@ -136,7 +136,7 @@ proxy: it still means "came over FerroSpot's own TLS listener".
 ## Serving under a sub-path
 
 FerroSpot can share a host name with other sites, at a path such as
-`https://example.net/ferrospot/` (#205 part B, decision 73). The same image
+`https://example.net/ferrospot/` (#205 part B, decision 74). The same image
 serves any path; nothing is rebuilt. Two prefixes matter:
 
 - **Where requests arrive** (the *mount*): `[web] base_path`

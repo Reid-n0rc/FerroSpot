@@ -7,7 +7,7 @@ import { stripNotes } from './tools/i18n.ts'
 // listens on loopback only; run `ferrospot` with
 // FSP_ALLOWED_HOSTS=localhost:5173,127.0.0.1:5173 (README, never `*`).
 /**
- * One build for any base path (#205 part B, decision 73). With `base: './'`
+ * One build for any base path (#205 part B, decision 74). With `base: './'`
  * the bundle finds its chunks, preloads and CSS assets relative to itself,
  * wherever it is served; `index.html` keeps root paths (`/assets/…`), as
  * with `base: '/'`, and the server moves them under the base path when there

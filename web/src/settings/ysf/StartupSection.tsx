@@ -2,11 +2,12 @@
 // (pages.ts `render`). The picker and its list code load on their own chunk
 // when this section first shows, so the Settings pages' first paint doesn't
 // carry them; until then the heading and label hold the place.
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { lazyPage } from '../../chunk.ts'
 import { t } from '../../i18n/index.ts'
 import type { SectionProps } from '../Fields.tsx'
 
-const StartupPicker = lazy(() => import('./StartupPicker.tsx'))
+const StartupPicker = lazyPage(() => import('./StartupPicker.tsx'))
 
 export default function StartupSection(props: SectionProps) {
   const { section } = props

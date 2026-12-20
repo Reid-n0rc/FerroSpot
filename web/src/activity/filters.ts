@@ -87,6 +87,11 @@ export function filtersQuery(f: Filters): string {
 /** Anything other than the defaults: *Clear filters* shows. */
 export const isFiltered = (f: Filters) => filtersQuery(f) !== ''
 
+/** How many filters other than the callsign search are on: the count on the
+ * phone's *Filters* button, which folds them away (decision 71). */
+export const moreFiltersOn = (f: Filters) =>
+  [f.mode !== '', f.to !== '', f.source !== 'all', f.range !== 'all', f.kerchunks, f.stations].filter(Boolean).length
+
 /** A filter that leaves out calls by what they are (not the view options). */
 export const isNarrowed = (f: Filters) =>
   f.call !== '' || f.mode !== '' || f.to !== '' || f.source !== 'all' || f.range !== 'all'

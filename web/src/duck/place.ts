@@ -23,7 +23,10 @@ const CONTENT = new Set(
   'A BUTTON INPUT SELECT TEXTAREA LABEL SUMMARY DETAILS IMG SVG CANVAS VIDEO IFRAME LI TABLE PRE NAV ASIDE HEADER FOOTER DIALOG'.split(' '),
 )
 
-const LAYOUT_ROLES = new Set(['', 'none', 'presentation', 'region', 'main'])
+// `tabpanel`: the phone dashboard's swipe pages (`.pager-page`) are tab
+// panels that fill the page below their cards, so without it the duck
+// never found room on a phone.
+const LAYOUT_ROLES = new Set(['', 'none', 'presentation', 'region', 'main', 'tabpanel'])
 
 /** Fully transparent: `transparent` or any `rgba(…, 0)`. */
 const clear = (colour: string) => colour === '' || colour === 'transparent' || /,\s*0(\.0*)?\s*\)$/.test(colour)
@@ -83,8 +86,15 @@ export interface FindOptions {
   tries?: number
 }
 
-/** A random empty spot for the duck in `main`'s visible part, or null after
- * `tries` misses (the duck skips this visit). */
+/** The fallback scan's grid, in CSS pixels. */
+export const SCAN = 2 * STEP
+
+/** A random empty spot for the duck in `main`'s visible part, or null when
+ * there is none (the duck skips this visit). First `tries` random spots;
+ * then, since a phone dashboard has only a few small gaps that random tries
+ * rarely hit (about 1 % of an iPhone 15's main area, #366), every spot on a
+ * `SCAN` grid in random order. A miss usually costs one hit test, so even a
+ * full desktop page is a few thousand. */
 export function findSpot(main: Element, { random, hit, style, viewport, tries = 12 }: FindOptions): Spot | null {
   const r = main.getBoundingClientRect()
   const left = Math.max(r.left, 0) + MARGIN
@@ -96,5 +106,14 @@ export function findSpot(main: Element, { random, hit, style, viewport, tries = 
     const spot = { x: Math.round(left + random() * width), y: Math.round(top + random() * height) }
     if (boxFree(spot, main, hit, style)) return spot
   }
-  return null
+  const grid: Spot[] = []
+  for (let dy = 0; dy <= height; dy += SCAN) {
+    for (let dx = 0; dx <= width; dx += SCAN) grid.push({ x: Math.round(left + dx), y: Math.round(top + dy) })
+  }
+  // Fisher-Yates, so the duck doesn't always take the first gap.
+  for (let i = grid.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[grid[i], grid[j]] = [grid[j]!, grid[i]!]
+  }
+  return grid.find((spot) => boxFree(spot, main, hit, style)) ?? null
 }

@@ -1,4 +1,4 @@
-// The path the app is served under (#205 part B, decision 73): `/`, or such
+// The path the app is served under (#205 part B, decision 74): `/`, or such
 // as `/ferrospot/` behind a reverse proxy. The server names it in the page
 // (`<meta name="ferrospot-base">`, only under a base path), so one build
 // works at any path. Read once; the code keeps writing root paths such as

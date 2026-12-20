@@ -39,6 +39,33 @@ times in UTC: `logs-desktop` (1280×800, light), `logs-dark-desktop`,
 (360×740, dark, scrolled to the log) and `display-settings-zone-mobile`
 (the new *Time zone* choice). `scripts/screenshots.sh` now also takes
 `logs-desktop` and `logs-mobile` from an image.
+
+Refreshed for the UI polish pass (decision 71: on phones the Activity
+filters other than the callsign search fold behind *Filters*; the source
+chips are pills) on 2026-12-19 from `npm run build:demo` (simulated,
+made-up data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), clock
+pinned to 12:00:20Z, reduced motion, 2× pixels: `activity-mobile` (390×844,
+dark), the new `activity-filters-mobile` (390×844, light, *Filters*
+opened), `activity-desktop` and `activity-stations-desktop` (1280×800,
+dark). The others are unchanged.
+
+Refreshed for the UI polish pass (#339: disclosure summaries 44 px tall on
+touch screens) on 2026-12-19 from `npm run build:demo` (simulated, made-up
+data) with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`, touch emulated), clock pinned to 12:00:20Z,
+reduced motion, 360×640 at 2× pixels: `login-mobile` (`/login?demo-login`),
+`setup-mobile` (`/?demo-setup`), `about-mobile` (light) and
+`about-dark-mobile`. The others are unchanged.
+
+Refreshed for the UI polish pass (#339: a caller name that fits fewer
+than about three letters is left out instead of showing `A…`) on
+2026-12-19 from `npm run build:demo` (simulated, made-up data) with
+Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`), clock pinned to 12:00:20Z, reduced
+motion, dark scheme, 1280×800 at 2× pixels: `dashboard-desktop`. The
+others are unchanged.
+
 Refreshed for #313 (*Announce new calls*, the *Screen readers* section of
 display settings) on 2026-12-19 from `npm run build:demo` (simulated,
 made-up data) with Playwright 1.66 (Chromium, the pinned
@@ -73,6 +100,8 @@ scheme); `forced-colors-dashboard-desktop` and
 `forced-colors-activity-desktop` (1×, clock from 12:00Z) show the stripes
 surviving forced colours. The others are unchanged (their mode swatches and
 hues are the old ones until their next refresh).
+
+Refreshed for #337 (Settings polish, PR A: *Changed, was …* with *Undo*, *Default: …* with *Reset to default*, Station's *Identity* and *Position* sections, the new page summaries) on 2026-12-20 from `npm run build:demo` with Playwright 1.66, 1280×800 and 390×844 at 2×, with the same script and scenario as below: every `settings-*` image except `settings-security-*`.
 
 Added for #40 (the settings editor, decision 62) on 2026-12-19 from `npm run
 build:demo` (simulated, made-up data; the demo's own config API,

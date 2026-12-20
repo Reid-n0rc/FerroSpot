@@ -1,5 +1,8 @@
 // Generated from en.json by `npm run i18n` (tools/i18n-keys.ts). Do not edit.
 export interface Messages {
+  'about.loading': Record<never, never>
+  'about.retry': Record<never, never>
+  'activity.filters.more': { count: number }
   'activity.summary': { filtered: string | number; total: number; shown: number; folded: string | number; stations: number; hidden: number }
   'announce.call': { more: number; callsign: string | number; mode: string | number; target: string | number }
   'announce.callNoTarget': { more: number; callsign: string | number; mode: string | number }
@@ -216,6 +219,9 @@ export interface Messages {
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
+  'request.failed': Record<never, never>
+  'request.forbidden': Record<never, never>
+  'request.missing': Record<never, never>
   'services.restarting': { count: number }
   'services.waitingDetail': { time: string | number }
   'services.waitingForCall': { modes: string | number; services: string | number }
@@ -255,8 +261,15 @@ export interface Messages {
   'settings.elsewhere.item': { setting: string | number; problem: string | number }
   'settings.elsewhere.open': { page: string | number }
   'settings.elsewhere.title': Record<never, never>
+  'settings.field.default': { value: string | number }
+  'settings.field.none': Record<never, never>
   'settings.field.notSet': Record<never, never>
+  'settings.field.off': Record<never, never>
+  'settings.field.on': Record<never, never>
+  'settings.field.reset': Record<never, never>
   'settings.field.slot': { n: string | number }
+  'settings.field.undo': Record<never, never>
+  'settings.field.was': { value: string | number }
   'settings.hostfiles.dmrIds': Record<never, never>
   'settings.hostfiles.dmrIdsHelp': Record<never, never>
   'settings.hostfiles.dmrIdsTitle': Record<never, never>
@@ -404,6 +417,9 @@ export interface Messages {
   'settings.review.wholeEntry': Record<never, never>
   'settings.secret.change': Record<never, never>
   'settings.secret.keep': Record<never, never>
+  'settings.secret.notSet': Record<never, never>
+  'settings.secret.pending': Record<never, never>
+  'settings.secret.replacing': Record<never, never>
   'settings.secret.saved': Record<never, never>
   'settings.secret.show': Record<never, never>
   'settings.service.broker': Record<never, never>
@@ -414,15 +430,21 @@ export interface Messages {
   'settings.station.dmrId': Record<never, never>
   'settings.station.dmrIdHelp': Record<never, never>
   'settings.station.height': Record<never, never>
+  'settings.station.heightHelp': Record<never, never>
+  'settings.station.identityTitle': Record<never, never>
   'settings.station.latitude': Record<never, never>
   'settings.station.latitudeHelp': Record<never, never>
   'settings.station.location': Record<never, never>
   'settings.station.locationHelp': Record<never, never>
   'settings.station.longitude': Record<never, never>
   'settings.station.longitudeHelp': Record<never, never>
+  'settings.station.positionIntro': Record<never, never>
+  'settings.station.positionTitle': Record<never, never>
   'settings.station.url': Record<never, never>
+  'settings.station.urlHelp': Record<never, never>
   'settings.title': Record<never, never>
   'settings.unit.baud': Record<never, never>
+  'settings.unit.deg': Record<never, never>
   'settings.unit.m': Record<never, never>
   'settings.unit.mhz': Record<never, never>
   'settings.unit.min': Record<never, never>

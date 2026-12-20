@@ -72,7 +72,7 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 
 | Sub-page | Fields | Restarts |
 | --- | --- | --- |
-| Station | Callsign, DMR ID, location (grid or lat/long), description, URL | Everything that announces the station |
+| Station | *Identity* (callsign, DMR ID, description, web page), then *Position* (location, latitude and longitude in degrees, antenna height in metres) | Everything that announces the station |
 | Radio | Modem port and type, RX/TX frequency, offsets, power, duplex | MMDVM-Host |
 | Modes | One switch per mode, with that mode's options beside it (DMR colour code, slots; YSF options) | The mode's services |
 | Networks | DMR networks (BrandMeister, TGIF, others) with masked, write-only passwords; DMR rewrite rules in a readable editor; YSF startup reflector picked from the host files | DMRGateway, YSFGateway |
@@ -96,11 +96,12 @@ Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/setting
   - two boxes for DMR slots.
 
   Callsigns, IDs, hosts and paths are monospace and `translate="no"`.
+- **What changed, and the default** (#337). Under its help, a changed field says *Changed, was N0CALL* with *Undo*. *Undo* on the modem type brings the saved modem table back too. A field whose value differs from the schema's default says *Default: 10 min* with *Reset to default*, which sets the default as one more change in the draft. Neither shows for secrets, nor for a network that isn't saved yet. Switches get no default line, because the switch is the reset. Settings whose default means "not given" (latitude, longitude and height at 0) opt out with `noDefault` in `pages.ts`. The two lines are in the field's description (`aria-describedby`). Each button's name carries the setting (*Undo Colour code*), and the buttons are 24 px tall, 44 px under a coarse pointer.
 - **One draft for all pages.** Edits on Station and on Networks are reviewed and applied together. Moving between pages keeps them, and leaving the page with unsaved changes asks first (`beforeunload`).
 - **Checked as you type.** About 400 ms after the last change, the draft goes to `POST /config/validate`. Each diagnostic shows at the field its `path` names, in the hotspot's words plus its hint (#108). It shows once the field has been left, and at once for a mistake that was already in the saved config. A mistake on another page is listed under *Mistakes on other pages*, with a link to that page. A valid draft that differs from the saved config then goes to `POST /config/preview`.
 - **Review bar.** A sticky bar at the foot of the page sums the draft up in a polite status line: *1 change · restarts MMDVM-Host, DMRGateway and YSFGateway*, or *2 mistakes to fix before applying*. It has *Discard changes* and *Review and apply*, which stays disabled until the draft is valid and changes something.
 - **Review sheet.** It shows what changes (each setting by its page's name, `old → new`, a secret only as *Changed (hidden)*) and what restarts. When a call is on air on a mode those restarts would cut off (the preview's `busy`, #179), it warns *A call is on air on DMR. Applying now cuts it off.* and offers *Apply when the call ends* (primary) and *Apply now (interrupts the call)*. The first sends `PUT /api/v1/config?when=idle` and the sheet's status line says *Waiting for the call on DMR to end. Nothing is changed until then.*, with *Apply now instead* and *Stop waiting* (which aborts the request, so nothing is applied). The answer is announced in the same line: *Applied. Restarted DMRGateway.*, a service that didn't restart, the call still going after the server's 10 minutes, or the mistakes the hotspot found (shown at their fields).
-- **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
+- **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. Beside the label, a password field says where it stands: *Not set* (nothing stored), *Type the new one* (after *Change*), or *New, saved when you apply*. The same words are in the field's description. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
 - **Comments survive.** Saving keeps the comments and layout of a hand-edited `ferrospot.toml` (#320).
 - **Radio-scoped** (decision 32): the pages ask `configBase(useCurrentRadio())` for the API, so a hub changes that one function.
 - **Extension point for #172.** A section in `pages.ts` can name its own component (`render`), which gets the same props as the generic one. The Radio page's *Frequencies* section is the one #172 replaces with the duplex switch, the standard offset and the band-check override.
@@ -305,7 +306,11 @@ Screenshots: `img/screenshots/login-*.png`, `setup-*.png`.
 
 `/about` (#259, decision 49), linked from the sidebar tools, the phone status
 sheet and the command palette. It loads as a lazy chunk with
-`/about/attributions`, so the dashboard's bundle hardly grows. Signed-in users
+`/about/attributions`, so the dashboard's bundle hardly grows. While the
+build facts load, the Version section shows its heading and ten grey rows in
+the list's shape, so nothing moves when they arrive; a failed load (here or
+for a notices list on Attributions) says why in plain words with *Try again*
+(#339). Signed-in users
 only for now; once anonymous viewing (#228) lands it may be shown to anyone,
 without the update settings.
 
@@ -623,7 +628,14 @@ and the shell keeps working.
   shows while any is on. The filters live in the query string
   (`/activity?call=N0CALL&source=rf`), so the palette links straight to a
   callsign, a view can be bookmarked and a reload keeps it; changing one
-  replaces the history entry instead of adding one.
+  replaces the history entry instead of adding one. **Below 600 px** only the
+  callsign search shows, with a *Filters* button under it (sliders icon,
+  *Filters (2)* while two of the others are on, `aria-expanded`) that opens
+  the rest in place, so the first calls show on a 360 px phone without
+  scrolling (decision 71). A link that brings filters other than the
+  callsign (`?source=rf`, `?view=stations`) opens them, so the reason the
+  list is narrowed is in sight. The source chips are at least 3.5 rem wide,
+  so *All* and *RF* are pills like *Network*, not circles.
 - **Above the list:** a heartbeat bar of the matching calls (the last 60
   minutes, as on the dashboard) and a polite status line, "Showing 12 of 50
   calls".
@@ -637,7 +649,9 @@ and the shell keeps working.
   icon. Long text is cut with an ellipsis; nothing scrolls sideways.
 - **Caller names** (#184, decision 42): when the hotspot's DMR ID database
   knows a caller, the row shows the callsign, then the first name (muted, the
-  first thing cut when the row is narrow), then the DMR ID; an ID the
+  first thing cut when the row is narrow, and left out rather than cut to a
+  stub like `A…` once fewer than about three letters fit, #339), then the
+  DMR ID; an ID the
   database doesn't know stays a number. The detail sheet adds *Name* and
   *Location* rows and a "Callsign data from RadioID.net" link; for a DMR
   caller with no name it says why instead: "Not in the RadioID.net
@@ -803,8 +817,11 @@ through the browser and it hops away.
   40 px box and an 8 px margin: every point must hit `<main>` with nothing
   above it but plain layout boxes (no text, control, image, list item or
   table, nothing with a background, border or shadow, i.e. no card, and
-  nothing outside `<main>`: status bar, sidebar, sheets). Twelve tries, else
-  it skips that visit. It is `position: fixed` (no layout shift, no scroll)
+  nothing outside `<main>`: status bar, sidebar, sheets). The phone
+  dashboard's swipe pages (`role="tabpanel"`) count as layout. Twelve random
+  tries, then every spot on a 16 px grid of the visible part in random
+  order, because a phone dashboard has only small gaps that random tries
+  rarely hit (#366); with no free spot it skips that visit. It is `position: fixed` (no layout shift, no scroll)
   and leaves when the window resizes, the page scrolls, or a once-a-second
   check finds something under it (a card grew, a sheet opened).
 - **When:** not before 2 minutes after load, then 3 to 15 minutes apart
@@ -831,6 +848,10 @@ through the browser and it hops away.
 - **Cost:** its code (`web/src/duck/`) is a separate chunk of about 2.6 KiB
   gzip, fetched only once the page is idle; the first load carries only the
   setting and the loader.
+- **Never in the way:** if its chunk can't load (gone after an update, or
+  answered with HTML by a CDN) or it throws while drawing, the duck just
+  doesn't come: one `console.debug` line, nothing on the page, no reload,
+  and the page's error screen never sees it (#364, `web/src/duck/safe.ts`).
 
 ## Small screens: curate, then page
 
@@ -939,13 +960,14 @@ Copy for the current and planned tiles:
 - **Status:** `StatusChip` for any state, `Stat`/`StatGroup` for figures, `Callsign` for any callsign. Remote-station text in `<bdi>` (PR #119).
 - **Buttons:** one primary (accent fill) per view at most, e.g. *Apply*; secondary is outlined; destructive actions (*Restart*, *Restore*) are secondary with error-tone text and always confirm. Labels are verbs that say what happens ("Restart DMRGateway", not "OK").
 - **Confirmations:** a native `<dialog>` that says what will happen and for how long ("DMRGateway restarts. DMR is off the air for about 5 s."), with the safe choice focused first. Restarts and applies only; never for harmless actions.
-- **Forms:** label above the field, help text below it, the error below that with the error icon and what to do ("Enter a 7-digit DMR ID, e.g. 3100000"). Validate when a field loses focus, then live while the user fixes it. Errors from the server map onto fields (#110, #120). Secrets are write-only: the field shows "Saved (hidden)" and a *Change* button, never the value.
+- **Forms:** label above the field, help text below it, the error below that with the error icon and what to do ("Enter a 7-digit DMR ID, e.g. 3100000"). Validate when a field loses focus, then live while the user fixes it. Errors from the server map onto fields (#110, #120). Secrets are write-only: the field shows "Saved (hidden)" and a *Change* button, never the value; with none stored it says *Not set*. A changed field says what it was (*Changed, was 1*) with *Undo*, and a field whose value differs from the default says it (*Default: 1*) with *Reset to default*; the words carry the meaning, and an accent edge beside a changed field only repeats it.
 - **Saving settings:** edits collect into a sticky *Review changes* bar ("3 changes · restarts DMRGateway"). Review shows the diff (secrets masked) and the services that restart, then *Apply*. Leaving with unsaved changes asks first.
 - **Live figures:** `Stat` for a number, `Sparkline` for its recent trend (Grafana, Netdata). Charts update at most once a second, without animation, and never reflow the card.
 - **Hover:** hover styles (a button's background, a row's tint) sit inside `@media (hover: hover)`, so on a touch screen a tapped button doesn't keep its hover background; pressed and focus states stay for everyone. `hover.test.ts` checks every stylesheet.
 - **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 8, 6 on phone and tablet pages; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
-- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10).
+- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console): *The hotspot ran into a problem answering. Try again in a minute; if it keeps happening, restart the hotspot.*, *The hotspot doesn't offer this yet. Update FerroSpot on the hotspot, then reload the page.* (a 404 from an older server), *This needs another account.* (403); `web/src/httpError.ts`, #339.
+- **Disclosures** (`<details>`): the summary line is a target like any other, 44 px tall on touch screens and 24 px with a mouse (*Show as text*, the licence texts, *Forgot the password?*, *Where is the setup code?*).
 - **Text is translatable** ([i18n](i18n.md), NFR-14): every visible string and accessible name comes from `t()` and `web/src/i18n/en.json`, as one whole sentence with its plural forms, never pieced together; callsigns, IDs and mode names sit in `translate="no"`. A new component that renders a literal fails `npm run lint`. The sign-in and setup pages are the worked example.
 - **Prototype marker (demo only):** prototype pages carry a warn-tone "Prototype" chip next to the `h1` and a line saying "Not built yet. Nothing here is saved; this shows the planned page for feedback.", linking to the issue that builds it.
 
