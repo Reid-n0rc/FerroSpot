@@ -18,10 +18,13 @@ mod feed;
 mod gps;
 mod host;
 mod info;
+mod layout;
+mod links;
 mod metrics;
 mod proxy;
 mod stream;
 mod supervise;
+mod system;
 mod talkgroups;
 mod tls;
 mod waitidle;
@@ -93,6 +96,11 @@ struct Args {
         default_value = "/data/secrets/accounts.json"
     )]
     accounts: PathBuf,
+
+    /// Directory of the dashboard layouts: each account's and the station
+    /// default (#296). No secrets.
+    #[arg(long, env = "FSP_LAYOUTS_DIR", default_value = "/data/layouts")]
+    layouts_dir: PathBuf,
 
     /// Look DMR IDs or callsigns up in the DMR ID database on disk, print
     /// each with the time it took, then exit; `bench` times 10,000 lookups.
@@ -174,6 +182,7 @@ async fn main() -> anyhow::Result<()> {
         embedded_mqtt_port: args.mqtt_port,
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
+        layouts_dir: args.layouts_dir.clone(),
         fcs_rooms: ferrospot_config::render::FCS_ROOMS_FILE.into(),
     };
     // `--render-only` (the render-config oneshot) runs with the container's
@@ -260,6 +269,11 @@ async fn main() -> anyhow::Result<()> {
     // Talkgroup names for a layout-3 Nextion (#219).
     let talkgroups = talkgroups::Updater::new(state.paths.hostfiles_dir.clone());
     tokio::spawn(talkgroups.run(state.talkgroups.subscribe()));
+    // Restart counts for the System page (#126).
+    tokio::spawn(system::sample(
+        Arc::clone(&state.services),
+        system::SAMPLE_INTERVAL,
+    ));
     // The gpsd client (#284): idle unless `[gps] enabled`.
     gps::start(&state);
     // The update check's daily schedule (#259): idle unless `[updates] check_daily`.

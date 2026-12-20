@@ -21,6 +21,7 @@ export const JARGON = [
   'stack',
   'panicked',
   'HTTP',
+  'CSRF',
 ] as const
 
 /** Verbs that start a next step ("Check the cable", "Open Settings"). */
@@ -52,6 +53,8 @@ export const NEXT_STEP_VERBS = [
   'See',
   'Use',
   'Start',
+  'Sign in',
+  'Create',
 ] as const
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

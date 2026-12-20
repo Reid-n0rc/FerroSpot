@@ -88,7 +88,7 @@ describe('checkSession', () => {
 describe('signing in and out', () => {
   it('signs in, and reports wrong passwords and rate limits', async () => {
     fetchMock.mockResolvedValueOnce(reply({ error: 'Wrong user name or password.' }, 401))
-    expect(await signIn('admin', 'x')).toBe('Wrong user name or password.')
+    expect(await signIn('admin', 'x')).toBe('Wrong user name or password. Check both, then try again.')
     expect(authState().status).toBe('checking')
 
     fetchMock.mockResolvedValueOnce(reply({ error: 'slow down' }, 429))
@@ -113,12 +113,28 @@ describe('signing in and out', () => {
   })
 
   it('switches to the right page on a conflict', async () => {
-    fetchMock.mockResolvedValueOnce(reply({ error: 'no admin yet', setup_required: true }, 409))
-    expect(await signIn('admin', 'x')).toBe('no admin yet')
+    const noAdmin = 'There is no admin account yet. Create it with the setup code from the container log.'
+    fetchMock.mockResolvedValueOnce(reply({ error: noAdmin, setup_required: true }, 409))
+    expect(await signIn('admin', 'x')).toBe(noAdmin)
     expect(authState()).toEqual({ status: 'setup' })
-    fetchMock.mockResolvedValueOnce(reply({ error: 'An admin account already exists.' }, 409))
-    expect(await createAdmin('C', 'admin', 'pw')).toBe('An admin account already exists.')
+    fetchMock.mockResolvedValueOnce(reply({ error: 'An admin account already exists. Sign in instead.' }, 409))
+    expect(await createAdmin('C', 'admin', 'pw')).toBe('An admin account already exists. Sign in instead.')
     expect(authState()).toEqual({ status: 'signed-out' })
+  })
+
+  it('words the setup form\'s refusals with a next step (#108)', async () => {
+    // A rule the server states without a step gets one.
+    fetchMock.mockResolvedValueOnce(reply({ error: 'The password must be at least 12 characters long.' }, 422))
+    expect(await createAdmin('C', 'admin', 'pw')).toBe(
+      'The password must be at least 12 characters long. Correct it, then try again.',
+    )
+    // The server's own step is kept.
+    const wrongCode = 'That setup code is wrong or has expired. Use the newest "Setup code" line in the container log.'
+    fetchMock.mockResolvedValueOnce(reply({ error: wrongCode }, 403))
+    expect(await createAdmin('C', 'admin', 'a long password')).toBe(wrongCode)
+    // Technical words never reach the page.
+    fetchMock.mockResolvedValueOnce(reply({ error: 'internal server error' }, 500))
+    expect(await createAdmin('C', 'admin', 'a long password')).toMatch(/^The hotspot ran into a problem answering/)
   })
 
   it('creates the admin with the setup code', async () => {

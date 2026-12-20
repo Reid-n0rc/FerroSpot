@@ -4,6 +4,7 @@
 // in `vite build --mode demo` only, so normal builds don't contain it.
 import type { ConfigStatus, Health } from '../api.ts'
 import { sameCall } from '../events.ts'
+import { demoLinksResponse, withDemoLinks } from './links.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
@@ -46,6 +47,14 @@ export function setDemoAuth(state: DemoAuth, anonymousView = true): void {
   demoAnonymous = anonymousView
 }
 
+/** The demo account's dashboard layout (#296), kept in this tab only; the
+ * demo has no station default. */
+let demoLayout: unknown = null
+
+export function resetDemoLayout(): void {
+  demoLayout = null
+}
+
 function demoSession(): Response {
   if (demoAuth === 'signed-in') {
     return json({
@@ -70,7 +79,7 @@ export function setDemoFresh(on: boolean): void {
  * addresses for a viewer, as the server does (`auth/viewer.rs`), and
  * without the config's station facts on first start. */
 export function demoSnapshot(now: number): Snapshot {
-  const scripted = snapshotAt(now)
+  const scripted = withDemoLinks(snapshotAt(now), now)
   const { station: _station, ...unconfigured } = scripted
   const s: Snapshot = demoFresh ? unconfigured : scripted
   if (demoAuth === 'signed-in') return s
@@ -164,6 +173,10 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return json(demoAuth === 'signed-in' ? demoAbout : { build: demoAbout.build })
       case '/api/v1/auth/settings':
         return json({ anonymous_view: demoAnonymous })
+      case '/api/v1/me/layout':
+        return demoAuth === 'signed-in' ? json(demoLayout) : json({ error: 'Sign in first.' }, 401)
+      case '/api/v1/layout/default':
+        return json(null)
       case '/api/v1/gps':
         return json(demoGps(now, demoAuth !== 'signed-in'))
       case '/api/v1/gps/settings':
@@ -171,6 +184,14 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
       case '/api/v1/hostfiles/ysf-reflectors':
         return json(demoReflectors(now))
     }
+  }
+  if (m === 'PUT' && path === '/api/v1/me/layout' && demoAuth === 'signed-in') {
+    try {
+      demoLayout = JSON.parse(body ?? '')
+    } catch {
+      return json({ error: 'Not a layout.' }, 400)
+    }
+    return new Response(null, { status: 204 })
   }
   if (m === 'PUT' && path === '/api/v1/auth/settings') {
     // Kept in this tab only, like everything in the demo.
@@ -204,6 +225,9 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
   if (m === 'PUT' && path === '/api/v1/config') {
     return json({ error: 'This is a demo: nothing is saved.' }, 403)
   }
+  // Link control (#241): signed in only, as on a hotspot.
+  const links = demoAuth === 'signed-in' ? demoLinksResponse(m, path, now, body) : undefined
+  if (links) return links
   return json({ error: 'Not available in the demo' }, 404)
 }
 

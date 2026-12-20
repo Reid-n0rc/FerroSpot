@@ -1,11 +1,12 @@
 // The active locale (decision 55, docs/i18n.md): which language the UI is in,
-// set on <html lang dir>. Phase A picks it from the browser, else English;
-// the language picker and per-user setting come in phase B (#308). A tiny
-// external store, so components that format for the locale can subscribe.
+// set on <html lang dir>. A tiny external store, so components that format
+// for the locale can subscribe. Which language to use and loading its
+// catalogue: language.ts.
 import { useSyncExternalStore } from 'react'
+import { LANGUAGES as BUILT } from 'virtual:ferrospot/languages'
 
 /** Languages with a catalogue in the build. English is the source. */
-export const LANGUAGES: readonly string[] = ['en']
+export const LANGUAGES: readonly string[] = BUILT.map((l) => l.code)
 
 export type Catalogue = Readonly<Record<string, string>>
 
@@ -15,10 +16,8 @@ const RTL = /^(ar|arc|ckb|dv|fa|he|iw|ks|ps|sd|ug|ur|yi)(-|$)/i
 export const direction = (locale: string): 'ltr' | 'rtl' => (RTL.test(locale) ? 'rtl' : 'ltr')
 
 /** The first of the browser's languages we have a catalogue for, keeping its
- * region (`en-GB` formats dates the British way), else `en`. A language we
- * can't show isn't used even for formats: the page text would be English
- * under a foreign `lang`, and screen readers would read it wrongly. */
-export function pickLocale(wanted: readonly string[], have: readonly string[] = LANGUAGES): string {
+ * region (`en-GB` formats dates the British way), else `undefined`. */
+export function matchLocale(wanted: readonly string[], have: readonly string[] = LANGUAGES): string | undefined {
   for (const tag of wanted) {
     try {
       const canonical = Intl.getCanonicalLocales(tag)[0]!
@@ -27,8 +26,14 @@ export function pickLocale(wanted: readonly string[], have: readonly string[] = 
       // Not a language tag: try the next one.
     }
   }
-  return 'en'
+  return undefined
 }
+
+/** matchLocale(), else `en`. A language we can't show isn't used even for
+ * formats: the page text would be English under a foreign `lang`, and
+ * screen readers would read it wrongly. */
+export const pickLocale = (wanted: readonly string[], have: readonly string[] = LANGUAGES): string =>
+  matchLocale(wanted, have) ?? 'en'
 
 let locale = 'en'
 let messages: Catalogue = {}
@@ -50,11 +55,6 @@ export function setLocale(next: string, catalogue: Catalogue = {}): void {
   root.lang = next
   root.dir = direction(next)
   listeners.forEach((fn) => fn())
-}
-
-/** At start-up: the browser's languages, else English. */
-export function initLocale(): void {
-  setLocale(pickLocale(navigator.languages ?? [navigator.language]))
 }
 
 function subscribe(fn: () => void): () => void {

@@ -1,0 +1,11 @@
+{
+  "@@locale": "nl",
+  "@@last_modified": "2026-12-20T19:36:50Z",
+  "greet": "Hallo {name}",
+  "@greet": {},
+  "calls": "",
+  "title": "  ",
+  "@title": {
+    "description": ""
+  }
+}

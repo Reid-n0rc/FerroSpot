@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ErrorBoundary from './ErrorBoundary.tsx'
 
 let fail = true
+let failure = new Error('boom')
 function Fragile() {
-  if (fail) throw new Error('boom')
+  if (fail) throw failure
   return <p>Fine</p>
 }
 
 beforeEach(() => {
   fail = true
+  failure = new Error('boom')
   // React and the boundary log the caught error; keep test output clean.
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -19,6 +21,29 @@ afterEach(() => {
 })
 
 describe('ErrorBoundary', () => {
+  it.each([
+    'Failed to fetch dynamically imported module: /assets/Logs-old.js',
+    'Importing a module script failed.',
+    'error loading dynamically imported module: /assets/Logs-old.js',
+    'Unable to preload CSS for /assets/Logs-old.css',
+  ])('says part of the page did not load (#365): %s', (message) => {
+    failure = new TypeError(message)
+    render(
+      <ErrorBoundary>
+        <Fragile />
+      </ErrorBoundary>,
+    )
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveAccessibleName("Part of this page didn't load")
+    expect(alert).toHaveTextContent('The hotspot may have been updated, or the connection dropped')
+    expect(alert).toHaveTextContent('Reload the page; if it still fails, check the hotspot is on the network.')
+    expect(alert).not.toHaveTextContent('/assets/')
+    // Trying again draws the page, and a later bug reads as a bug.
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.getByText('Fine')).toBeInTheDocument()
+  })
+
   it('shows children while nothing fails', () => {
     fail = false
     render(

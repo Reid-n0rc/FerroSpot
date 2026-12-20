@@ -2,6 +2,7 @@
 // code from its container log and passes it, with a random password, in the
 // environment; global-setup.ts creates the admin accounts with them.
 import { readFileSync } from 'node:fs'
+import type { APIRequestContext } from '@playwright/test'
 
 /** Browser state with every instance's session cookie (playwright.config.ts). */
 export const AUTH_STATE = 'e2e/.auth/state.json'
@@ -26,4 +27,12 @@ export function authHeaders(url: string): Record<string, string> {
   const s = (JSON.parse(readFileSync(SESSIONS, 'utf8')) as Sessions)[url]
   if (!s) throw new Error(`no session for ${url}`)
   return { Cookie: `fsp_session=${s.id}`, 'X-CSRF-Token': s.csrf }
+}
+
+/** The admin of `url` back on the built-in dashboard layout (#296). The
+ * layout follows the account, and every test signs in as the same admin, so
+ * a test that changes the layout or folds a card resets it for the next. */
+export async function resetLayout(request: APIRequestContext, url: string): Promise<void> {
+  const res = await request.put(`${url}/api/v1/me/layout`, { data: { version: 1 }, headers: authHeaders(url) })
+  if (res.status() !== 204) throw new Error(`resetting the layout: HTTP ${res.status()}`)
 }

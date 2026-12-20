@@ -96,9 +96,9 @@ describe('check summary', () => {
   it('reports a failure', () => {
     expect(checkSummary(check({ status: 'error', error: 'the server answered HTTP 403' }))).toEqual({
       tone: 'error',
-      text: 'The check failed: the server answered HTTP 403.',
+      text: "The update check didn't get an answer from GitHub. Check the hotspot's internet connection, then try again; System → Logs says why.",
     })
-    expect(checkSummary(check({ status: 'error' })).text).toBe('The check failed: no reason given.')
+    expect(checkSummary(check({ status: 'error' })).text).toMatch(/^The update check didn't get an answer/)
   })
 })
 
@@ -183,8 +183,10 @@ describe('components', () => {
       expect(c.url ?? 'https://', c.name).toMatch(/^https:\/\//)
     }
     const names = COMPONENTS.map((c) => c.name)
-    for (const must of ['MMDVM-Host', 'WPSD Nextion screens', 'Space Grotesk', 'DVRef reflector data', 'RadioID.net callsign data']) {
+    for (const must of ['MMDVM-Host', 'WPSD Nextion screens', 'Space Grotesk', 'DVRef reflector data', 'RadioID.net callsign data', 'Mallard quack recording']) {
       expect(names).toContain(must)
     }
+    // The duck's recording must stay public domain (#369): no attribution or share-alike terms.
+    expect(COMPONENTS.find((c) => c.name === 'Mallard quack recording')!.license).toBe('CC0-1.0')
   })
 })

@@ -1,0 +1,81 @@
+// Link control requests (#241): decoding the providers and the answers to a change.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resetAuth } from '../auth/session.ts'
+import { decodeLinks, postLink } from './api.ts'
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  resetAuth()
+})
+
+describe('decodeLinks', () => {
+  it('keeps what it knows and drops the rest', () => {
+    const out = decodeLinks({
+      providers: [
+        {
+          mode: 'dmr',
+          capabilities: {
+            how: 'live',
+            reason: 'r',
+            actions: ['link', 'jump', 'unlink'],
+            targets: { slots: [{ slot: 2, how: 'live', ranges: [[1, 9], [3], 'x'] }, { how: 'live' }, 'x'] },
+            parrot: { how: 'radio', private_call: 9990, slots: [1, 'x'], network: 'BM', search: 's' },
+          },
+          state: { selected: { 2: 91, x: 1, 1: 'y' } },
+        },
+        { mode: 'ysf', call_mode: 'YSF', capabilities: { how: 'restart', parrot: { how: 'other' } } },
+        { mode: 'm17' },
+        { call_mode: 'no mode' },
+        'junk',
+      ],
+    })
+    expect(out).toEqual([
+      {
+        mode: 'dmr',
+        callMode: 'DMR',
+        how: 'live',
+        reason: 'r',
+        actions: ['link', 'unlink'],
+        slots: [{ slot: 2, how: 'live', ranges: [[1, 9]] }],
+        parrot: { how: 'radio', privateCall: 9990, slots: [1], network: 'BM', search: 's' },
+        selected: { 2: 91 },
+      },
+      { mode: 'ysf', callMode: 'YSF', how: 'restart', actions: [], slots: [], selected: {} },
+      { mode: 'm17', callMode: 'M17', how: 'unavailable', actions: [], slots: [], selected: {} },
+    ])
+    expect(() => decodeLinks({})).toThrow()
+    expect(() => decodeLinks(null)).toThrow()
+  })
+})
+
+describe('postLink', () => {
+  it('sends the CSRF token and reads each answer', async () => {
+    resetAuth({ status: 'signed-in', user: { username: 'a', role: 'admin' }, csrf: 'tok' })
+    const fetch = vi.fn(async () => json({ sent: ['UnLink', 3] }, 202))
+    vi.stubGlobal('fetch', fetch)
+    expect(await postLink('ysf', { action: 'unlink' })).toEqual({ ok: true, sent: ['UnLink'] })
+    expect(fetch).toHaveBeenCalledWith('/api/v1/links/ysf', expect.objectContaining({ method: 'POST', body: '{"action":"unlink"}' }))
+    const init = (fetch.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect((init.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok')
+
+    fetch.mockResolvedValueOnce(json({ confirm_required: true }, 409))
+    expect(await postLink('ysf', { action: 'unlink' })).toEqual({ ok: false, confirm: true, message: expect.stringContaining('A call is on air') })
+    fetch.mockResolvedValueOnce(json({ error: 'YSF is off on this hotspot. Turn it on in Settings → Modes first.' }, 409))
+    expect(await postLink('ysf', { action: 'unlink' })).toEqual({ ok: false, message: 'YSF is off on this hotspot. Turn it on in Settings → Modes first.' })
+    fetch.mockResolvedValueOnce(new Response('not json', { status: 202 }))
+    expect(await postLink('ysf', { action: 'unlink' })).toEqual({ ok: true, sent: [] })
+    fetch.mockResolvedValueOnce(json({}, 401))
+    expect(await postLink('ysf', { action: 'unlink' })).toEqual({ ok: false, message: 'Your session ended. Sign in again.' })
+    fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const r = await postLink('ysf', { action: 'unlink' })
+    expect(r.ok).toBe(false)
+  })
+
+  it('works without a session token too', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({}, 202)))
+    expect(await postLink('dmr', { action: 'unlink', slot: 2 })).toEqual({ ok: true, sent: [] })
+  })
+})

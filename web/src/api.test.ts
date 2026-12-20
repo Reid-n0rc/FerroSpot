@@ -61,9 +61,11 @@ describe('api', () => {
 
   it('says a failed reply in plain words and logs its status (#339)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    stubFetch(json('nope', 503))
+    stubFetch(json('nope', 500))
     await expect(getHealth()).rejects.toThrow(/^The hotspot ran into a problem answering\. Try again/)
-    expect(warn).toHaveBeenCalledWith('/api/v1/health: HTTP 503')
+    expect(warn).toHaveBeenCalledWith('/api/v1/health: HTTP 500')
+    stubFetch(json('nope', 503))
+    await expect(getHealth()).rejects.toThrow('The hotspot is starting up or shutting down. Wait a minute')
     stubFetch(json('nope', 404))
     await expect(getHealth()).rejects.toThrow("The hotspot doesn't offer this yet. Update FerroSpot")
     stubFetch(json('nope', 403))
@@ -134,8 +136,13 @@ describe('api', () => {
 
     it('no answer at all', async () => {
       reportContact(true)
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))))
-      await expect(getHealth()).rejects.toThrow('Failed to fetch')
+      // The browser's words go to the console; the page gets a next step.
+      await expect(getHealth()).rejects.toThrow(
+        'The hotspot did not answer. Check it is powered and on the network, then try again.',
+      )
+      expect(warn).toHaveBeenCalledWith('/api/v1/health: no answer', expect.any(TypeError))
       expect(isReachable()).toBe(false)
     })
 

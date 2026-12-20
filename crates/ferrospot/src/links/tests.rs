@@ -1,0 +1,611 @@
+//! Link control through the router, with a real session and the feed
+//! connected to an in-process broker that records what is published.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt as _;
+use serde_json::{Value, json};
+use tokio::sync::watch;
+use tower::ServiceExt as _;
+
+use super::*;
+use crate::app::router;
+use crate::apply::tests::{EXAMPLE, Recorder, TempLayout};
+use crate::auth::{Auth, LocalAccounts, PasswordParams};
+use crate::feed::coverage_tests::{FakeBroker, Seen, wait_for};
+use crate::feed::{BrokerTarget, Feed};
+
+const PW: &str = "correct horse battery";
+
+const HOSTS: &str = r#"{"reflectors": [
+  {"designator": "32453", "country": "US", "name": "KCWide", "use_xx_prefix": false,
+   "description": "Kansas City", "ipv4": "192.0.2.1", "ipv6": null, "port": 42000, "user_count": "010"},
+  {"designator": "00006", "country": "GR", "name": "HELLAS Zone A", "use_xx_prefix": false,
+   "description": null, "ipv4": "192.0.2.2", "ipv6": null, "port": 42000, "user_count": "000"}
+]}"#;
+
+/// A `BrandMeister` network whose slot-2 private calls go to it.
+const BM: &str = "\n[[dmr.networks]]\nname = \"BM\"\naddress = \"3102.master.brandmeister.network\"\nport = 62031\npassword = \"fixture-pw\"\npass_all_pc = [2]\n";
+
+struct Bed {
+    app: Router,
+    auth: Arc<Auth>,
+    feed: Arc<Feed>,
+    state: Arc<crate::app::State>,
+    t: TempLayout,
+    cookie: String,
+    csrf: String,
+}
+
+impl Bed {
+    /// A signed-in admin, `config` on disk, the host files in place, and the
+    /// feed not connected.
+    async fn new(tag: &str, config: &str) -> Self {
+        let t = TempLayout::new(tag);
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, config).unwrap();
+        std::fs::create_dir_all(&t.paths.hostfiles_dir).unwrap();
+        std::fs::write(t.paths.hostfiles_dir.join("YSFHosts.json"), HOSTS).unwrap();
+        std::fs::write(&t.paths.fcs_rooms, "# rooms\nFCS00290;Room 90;;;\n").unwrap();
+        let auth = Arc::new(Auth::new(Box::new(LocalAccounts::in_memory(
+            PasswordParams::TEST,
+        ))));
+        auth.ensure_setup_code();
+        let (_tx, rx) = watch::channel(false);
+        let state = crate::app::State::with_shutdown(
+            t.paths.clone(),
+            Arc::new(Recorder::default()),
+            rx,
+            Arc::clone(&auth),
+        );
+        let feed = Arc::clone(&state.feed);
+        let shared = Arc::new(crate::app::State::with_shutdown(
+            t.paths.clone(),
+            Arc::new(Recorder::default()),
+            watch::channel(false).1,
+            Arc::clone(&auth),
+        ));
+        let app = router(state);
+        let code = auth.current_setup_code().unwrap();
+        let res = app
+            .clone()
+            .oneshot(
+                Request::post("/api/v1/auth/setup")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({ "setup_code": code, "username": "Admin", "password": PW })
+                            .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::CREATED);
+        let cookie = res.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        Self {
+            app,
+            auth,
+            feed,
+            state: shared,
+            t,
+            cookie,
+            csrf: body["csrf_token"].as_str().unwrap().to_owned(),
+        }
+    }
+
+    /// Connect the feed to a fresh in-process broker.
+    async fn connect(&self) -> FakeBroker {
+        let mut broker = FakeBroker::start().await;
+        let target = BrokerTarget::from_config(&Mqtt::Embedded, broker.port, None);
+        let (tx, rx) = watch::channel(Some(target));
+        tokio::spawn(crate::feed::run(Arc::clone(&self.feed), rx));
+        // Keep the target alive for the test's length.
+        std::mem::forget(tx);
+        broker
+            .expect(|s| *s == Seen::Subscribe("+/json".into()))
+            .await;
+        wait_for(&self.feed, |s| s.connected).await;
+        broker
+    }
+
+    async fn send(&self, req: Request<Body>) -> (StatusCode, Value) {
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice(&bytes)
+                .unwrap_or(Value::String(String::from_utf8_lossy(&bytes).into_owned())),
+        )
+    }
+
+    async fn list(&self) -> Value {
+        let req = Request::get(PATH)
+            .header(header::COOKIE, &self.cookie)
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = self.send(req).await;
+        assert_eq!(status, StatusCode::OK);
+        body
+    }
+
+    async fn post(&self, mode: &str, body: Value) -> (StatusCode, Value) {
+        let req = Request::post(format!("{PATH}/{mode}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, &self.cookie)
+            .header("x-csrf-token", &self.csrf)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        self.send(req).await
+    }
+}
+
+fn provider<'a>(list: &'a Value, mode: &str) -> &'a Value {
+    list["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["mode"] == mode)
+        .unwrap()
+}
+
+fn published(topic: &str, payload: &str) -> impl Fn(&Seen) -> bool {
+    let want = Seen::Publish(topic.into(), payload.as_bytes().to_vec());
+    move |s| *s == want
+}
+
+#[tokio::test]
+async fn only_a_session_may_list_or_change_links() {
+    let bed = Bed::new("links-policy", EXAMPLE).await;
+    // The anonymous view is on, and still nobody signed in gets nothing.
+    assert!(bed.auth.anonymous_reads());
+    let get = Request::get(PATH).body(Body::empty()).unwrap();
+    assert_eq!(bed.send(get).await.0, StatusCode::UNAUTHORIZED);
+    let post = Request::post(format!("{PATH}/ysf"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(r#"{"action":"unlink"}"#))
+        .unwrap();
+    assert_eq!(bed.send(post).await.0, StatusCode::UNAUTHORIZED);
+    // Signed in, without the CSRF token: refused too.
+    let post = Request::post(format!("{PATH}/ysf"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, &bed.cookie)
+        .body(Body::from(r#"{"action":"unlink"}"#))
+        .unwrap();
+    assert_eq!(bed.send(post).await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn ysf_links_unlinks_and_joins_fcs_rooms_with_its_remote_commands() {
+    let bed = Bed::new("links-ysf", EXAMPLE).await;
+    let list = bed.list().await;
+    let ysf = provider(&list, "ysf");
+    assert_eq!(ysf["call_mode"], "YSF");
+    assert_eq!(ysf["capabilities"]["how"], "live");
+    assert_eq!(ysf["capabilities"]["actions"], json!(["link", "unlink"]));
+    assert_eq!(ysf["capabilities"]["targets"]["kind"], "ysf-reflectors");
+    assert_eq!(ysf["capabilities"]["parrot"]["how"], "link");
+    assert_eq!(ysf["state"], json!({ "linked": null, "gateway": null }));
+
+    let mut broker = bed.connect().await;
+    for (target, sent) in [
+        ("US-KCWide", "LinkYSF 32453"),
+        ("us-kcwide", "LinkYSF 32453"),
+        ("00006", "LinkYSF 00006"),
+        (" FCS00290 ", "LinkFCS 00290"),
+        ("fcs00290", "LinkFCS 00290"),
+    ] {
+        let (status, body) = bed
+            .post("ysf", json!({ "action": "link", "target": target }))
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{target}: {body}");
+        assert_eq!(body["sent"], json!([sent]));
+        assert_eq!(body["how"], "live");
+        broker.expect(published(ysf::TOPIC, sent)).await;
+    }
+    let (status, body) = bed.post("ysf", json!({ "action": "unlink" })).await;
+    assert_eq!(
+        (status, &body["sent"]),
+        (StatusCode::ACCEPTED, &json!(["UnLink"]))
+    );
+    broker.expect(published(ysf::TOPIC, "UnLink")).await;
+}
+
+#[tokio::test]
+async fn ysf_refuses_targets_it_does_not_know() {
+    let bed = Bed::new("links-ysf-bad", EXAMPLE).await;
+    for (target, says) in [
+        ("", "Choose a reflector"),
+        ("FCS0029", "five digits"),
+        ("FCS0029x", "five digits"),
+        ("FCS00999", "isn't in the hotspot's list of FCS rooms"),
+        ("US-Nowhere", "isn't in the YSF reflector list"),
+        ("99999", "isn't in the YSF reflector list"),
+    ] {
+        let (status, body) = bed
+            .post("ysf", json!({ "action": "link", "target": target }))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{target}");
+        assert!(
+            body["error"].as_str().unwrap().contains(says),
+            "{target}: {body}"
+        );
+    }
+    let (status, _) = bed.post("ysf", json!({ "action": "link" })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    std::fs::remove_file(bed.t.paths.hostfiles_dir.join("YSFHosts.json")).unwrap();
+    let (status, body) = bed
+        .post("ysf", json!({ "action": "link", "target": "US-KCWide" }))
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("reflector list yet")
+    );
+}
+
+#[tokio::test]
+async fn requests_that_cannot_be_carried_out_say_why() {
+    let bed = Bed::new("links-refusals", EXAMPLE).await;
+    let (status, body) = bed.post("nxdn", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("Choose YSF or DMR")
+    );
+    for bad in [
+        json!({ "action": "jump" }),
+        json!({ "action": "unlink", "extra": 1 }),
+    ] {
+        assert_eq!(bed.post("ysf", bad).await.0, StatusCode::BAD_REQUEST);
+    }
+    // The feed isn't connected: nothing can be sent.
+    let (status, body) = bed.post("ysf", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(body["error"].as_str().unwrap().contains("aren't connected"));
+
+    // A mode that is off.
+    std::fs::write(
+        &bed.t.paths.config,
+        EXAMPLE.replace("[ysf]\nenabled = true", "[ysf]\nenabled = false"),
+    )
+    .unwrap();
+    let (status, body) = bed.post("ysf", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body["error"].as_str().unwrap().starts_with("YSF is off"));
+    let ysf = bed.list().await;
+    assert_eq!(provider(&ysf, "ysf")["capabilities"]["how"], "unavailable");
+
+    // An external broker takes no commands (decision 11).
+    std::fs::write(
+        &bed.t.paths.config,
+        format!("{EXAMPLE}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n"),
+    )
+    .unwrap();
+    let list = bed.list().await;
+    for mode in ["ysf", "dmr"] {
+        let caps = &provider(&list, mode)["capabilities"];
+        assert_eq!(caps["how"], "unavailable");
+        assert_eq!(caps["reason"], EXTERNAL_BROKER);
+    }
+    let (status, body) = bed.post("ysf", json!({ "action": "unlink" })).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some(EXTERNAL_BROKER))
+    );
+
+    // No config at all.
+    std::fs::remove_file(&bed.t.paths.config).unwrap();
+    let list = bed.list().await;
+    assert_eq!(provider(&list, "ysf")["capabilities"]["reason"], NO_CONFIG);
+    let (status, body) = bed.post("dmr", json!({ "action": "unlink" })).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some(NO_CONFIG))
+    );
+}
+
+#[tokio::test]
+async fn a_call_on_air_needs_a_confirmation() {
+    let bed = Bed::new("links-busy", EXAMPLE).await;
+    let mut broker = bed.connect().await;
+    bed.feed.apply(
+        "mmdvm-host",
+        br#"{"YSF":{"timestamp":"t","src_callsign":"N0CALL","source":"rf","action":"start","dg-id":0}}"#,
+        "2026-12-20T20:00:00Z",
+    );
+    wait_for(&bed.feed, |s| {
+        s.last_heard.iter().any(|c| c.state == "start")
+    })
+    .await;
+    let (status, body) = bed.post("ysf", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["confirm_required"], true);
+    assert_eq!(body["busy"], json!(["YSF"]));
+    assert!(body["error"].as_str().unwrap().contains("cuts it off"));
+    // DMR isn't on air: its refusal is another one.
+    let (status, body) = bed
+        .post("dmr", json!({ "action": "unlink", "slot": 2 }))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body.get("confirm_required"), None);
+    let (status, _) = bed
+        .post("ysf", json!({ "action": "unlink", "confirm": true }))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    broker.expect(published(ysf::TOPIC, "UnLink")).await;
+}
+
+#[tokio::test]
+async fn dmr_without_a_dynamic_rule_is_changed_from_the_radio() {
+    let bed = Bed::new("links-dmr-radio", &format!("{EXAMPLE}{BM}")).await;
+    let list = bed.list().await;
+    let caps = &provider(&list, "dmr")["capabilities"];
+    assert_eq!(caps["how"], "unavailable");
+    assert!(
+        caps["reason"]
+            .as_str()
+            .unwrap()
+            .contains("picked from the radio")
+    );
+    // Simplex: slot 2 only.
+    assert_eq!(
+        caps["targets"]["slots"],
+        json!([{ "slot": 2, "how": "radio" }])
+    );
+    assert_eq!(
+        caps["parrot"],
+        json!({ "how": "radio", "private_call": 9990, "slots": [2], "network": "BM" })
+    );
+    let (status, _) = bed
+        .post(
+            "dmr",
+            json!({ "action": "link", "slot": 2, "target": "91" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    // Not `BrandMeister`: no parrot.
+    std::fs::write(
+        &bed.t.paths.config,
+        format!("{EXAMPLE}{}", BM.replace("brandmeister", "tgif")),
+    )
+    .unwrap();
+    let list = bed.list().await;
+    assert_eq!(provider(&list, "dmr")["capabilities"].get("parrot"), None);
+}
+
+#[tokio::test]
+async fn dmr_selects_and_clears_a_dynamic_talkgroup_per_slot() {
+    let rules = "tg_dyn_rewrite = [[2, 1, 4000, 5000, 9, 3999, 9], [1, 1, 4000, 5000, 9, 99], [1, 100, 4001, 5000, 9, 10]]\npass_all_pc = [1, 2]\n";
+    let config = format!(
+        "{}{}",
+        EXAMPLE.replace("duplex = false", "duplex = true"),
+        BM.replace("pass_all_pc = [2]\n", rules)
+    );
+    let bed = Bed::new("links-dmr-live", &config).await;
+    let list = bed.list().await;
+    let dmr = provider(&list, "dmr");
+    let caps = &dmr["capabilities"];
+    assert_eq!(caps["how"], "live");
+    assert_eq!(caps["parrot"]["slots"], json!([1, 2]));
+    assert_eq!(
+        caps["targets"]["slots"],
+        json!([
+            { "slot": 1, "how": "live", "ranges": [[1, 99], [100, 109]], "networks": ["BM"] },
+            { "slot": 2, "how": "live", "ranges": [[1, 3999]], "networks": ["BM"] },
+        ])
+    );
+    assert_eq!(dmr["state"], json!({ "networks": {}, "selected": {} }));
+
+    // Two live slots: say which.
+    let (status, body) = bed
+        .post("dmr", json!({ "action": "link", "target": "91" }))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"], "Choose slot 1 or slot 2.");
+    for (target, slot) in [("9", 2), ("4000", 2), ("abc", 2), ("5000", 1), ("200", 1)] {
+        let (status, _) = bed
+            .post(
+                "dmr",
+                json!({ "action": "link", "slot": slot, "target": target }),
+            )
+            .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{target} on {slot}"
+        );
+    }
+    let (status, _) = bed
+        .post(
+            "dmr",
+            json!({ "action": "link", "slot": 3, "target": "91" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let mut broker = bed.connect().await;
+    let (status, body) = bed
+        .post(
+            "dmr",
+            json!({ "action": "link", "slot": 2, "target": " 3100 " }),
+        )
+        .await;
+    assert_eq!(
+        (status, &body["sent"]),
+        (StatusCode::ACCEPTED, &json!(["DynTG 2 3100"]))
+    );
+    broker.expect(published(dmr::TOPIC, "DynTG 2 3100")).await;
+    assert_eq!(bed.feed.snapshot().dmr_selected_tg.get(&2), Some(&3100));
+    let list = bed.list().await;
+    assert_eq!(
+        provider(&list, "dmr")["state"]["selected"],
+        json!({ "2": 3100 })
+    );
+
+    // Slot 1 has two rules with different disconnect calls: both are sent.
+    let (status, body) = bed
+        .post("dmr", json!({ "action": "unlink", "slot": 1 }))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(body["sent"], json!(["DynTG 1 4000", "DynTG 1 4001"]));
+    broker.expect(published(dmr::TOPIC, "DynTG 1 4001")).await;
+    let (status, _) = bed
+        .post("dmr", json!({ "action": "unlink", "slot": 2 }))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    broker.expect(published(dmr::TOPIC, "DynTG 2 4000")).await;
+    assert!(bed.feed.snapshot().dmr_selected_tg.is_empty());
+}
+
+#[tokio::test]
+async fn dmr_with_one_live_slot_needs_no_slot_and_skips_bad_rules() {
+    // Simplex carries slot 2 only, so the slot-1 rule doesn't count.
+    let rules = "tg_dyn_rewrite = [[2, 1, 4000, 5000, 9, 3999], [1, 1, 4000, 5000, 9, 99]]\n";
+    let bed = Bed::new(
+        "links-dmr-one",
+        &format!("{EXAMPLE}{}", BM.replace("pass_all_pc = [2]\n", rules)),
+    )
+    .await;
+    let list = bed.list().await;
+    assert_eq!(
+        provider(&list, "dmr")["capabilities"]["targets"]["slots"],
+        json!([{ "slot": 2, "how": "live", "ranges": [[1, 3999]], "networks": ["BM"] }])
+    );
+    let mut broker = bed.connect().await;
+    let (status, _) = bed
+        .post("dmr", json!({ "action": "link", "target": "91" }))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    broker.expect(published(dmr::TOPIC, "DynTG 2 91")).await;
+    let (status, _) = bed
+        .post(
+            "dmr",
+            json!({ "action": "link", "slot": 1, "target": "91" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn a_full_queue_is_reported_as_nothing_sent() {
+    let bed = Bed::new("links-full", EXAMPLE).await;
+    let (client, events) =
+        rumqttc::AsyncClient::new(rumqttc::MqttOptions::new("t", "127.0.0.1", 1), 1);
+    drop(events);
+    bed.feed.set_commander(Some(client));
+    assert_eq!(
+        bed.feed.command("x/command", "y"),
+        Err(CommandError::Failed)
+    );
+    let (status, body) = bed.post("ysf", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(body["error"].as_str().unwrap().contains("too busy"));
+}
+
+/// A provider that changes the config, the way one for a gateway without
+/// live commands (M17) does.
+struct Restarting;
+
+impl Provider for Restarting {
+    fn mode(&self) -> &'static str {
+        "test"
+    }
+    fn call_mode(&self) -> &'static str {
+        "YSF"
+    }
+    fn enabled(&self, _: &Config) -> bool {
+        true
+    }
+    fn capabilities(&self, _: &Context<'_>) -> Capabilities {
+        Capabilities {
+            how: How::Restart,
+            reason: None,
+            actions: vec![Action::Link],
+            targets: Value::Null,
+            parrot: None,
+        }
+    }
+    fn state(&self, _: &Snapshot) -> Value {
+        Value::Null
+    }
+    fn plan(&self, ctx: &Context<'_>, _: &LinkRequest) -> Result<Plan, Refusal> {
+        Ok(Plan::Config {
+            toml: ctx.config_text.replace("color_code = 1", "color_code = 2"),
+        })
+    }
+}
+
+/// A provider that is never available.
+struct Never;
+
+impl Provider for Never {
+    fn mode(&self) -> &'static str {
+        "never"
+    }
+    fn call_mode(&self) -> &'static str {
+        "M17"
+    }
+    fn enabled(&self, _: &Config) -> bool {
+        true
+    }
+    fn capabilities(&self, _: &Context<'_>) -> Capabilities {
+        Capabilities {
+            how: How::Unavailable,
+            reason: None,
+            actions: Vec::new(),
+            targets: Value::Null,
+            parrot: None,
+        }
+    }
+    fn state(&self, _: &Snapshot) -> Value {
+        Value::Null
+    }
+    fn plan(&self, _: &Context<'_>, _: &LinkRequest) -> Result<Plan, Refusal> {
+        Err(Refusal::new(StatusCode::IM_A_TEAPOT, "unused"))
+    }
+}
+
+async fn body_of(res: Response) -> (StatusCode, Value) {
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+async fn a_config_plan_applies_like_put_config_when_idle() {
+    let bed = Bed::new("links-config", EXAMPLE).await;
+    // Nothing on air: the edited config is applied at once.
+    let request = LinkRequest {
+        action: Action::Link,
+        target: Some("x".into()),
+        slot: None,
+        confirm: false,
+    };
+    let (status, body) = body_of(run(&bed.state, &Restarting, &request).await).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["applied"], true);
+    let text = std::fs::read_to_string(&bed.t.paths.config).unwrap();
+    assert!(text.contains("color_code = 2"));
+    // Unavailable without a reason still says something.
+    let (status, body) = body_of(run(&bed.state, &Never, &request).await).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some(NO_CONFIG))
+    );
+}

@@ -1,0 +1,6 @@
+{
+  "@@locale": "de",
+  "greet": "Hallo {nam}",
+  "extra": "Extra",
+  "calls": "{count, plural, one {# Anruf}"
+}

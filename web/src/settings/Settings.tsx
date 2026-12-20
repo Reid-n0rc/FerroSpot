@@ -8,6 +8,7 @@ import { useCurrentRadio } from '../currentRadio.ts'
 import Icon from '../icons.tsx'
 import { t } from '../i18n/index.ts'
 import Link from '../Link.tsx'
+import ProblemText from '../ProblemText.tsx'
 import { SETTINGS_PAGES } from '../routes.ts'
 import { useStore } from '../store.ts'
 import ToneIcon from '../ToneIcon.tsx'
@@ -103,7 +104,7 @@ function Body({ e, spec }: { e: Editor; spec: PageSpec }) {
       <div className="cfg-load-error">
         <p className="cfg-error" role="alert">
           <ToneIcon tone="error" />
-          <span>{e.loadError}</span>
+          <span>{e.loadError && <ProblemText text={e.loadError} />}</span>
         </p>
         <button type="button" className="button" onClick={() => e.base && void loadEditor(e.base, true)}>
           {t('settings.load.retry')}

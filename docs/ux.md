@@ -54,7 +54,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 |---|---|---|---|
 | **Dashboard** | `/` | Live overview: rearrangeable cards (below). | #36, #38 |
 | **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
-| **Networks** | `/networks` | DMR networks (login state, talkgroups), the YSF reflector (link and unlink, reflector picker), later P25/NXDN/M17 and a station map. | new |
+| **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, the parrot test. Later P25/NXDN/M17/D-Star providers and a station map. | #241 |
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Networks (credentials), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
@@ -210,6 +210,54 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
   instead of one long scroll. Settings stays a list that drills down.
 - Keyboard: every target is reachable by Tab; `aria-current` marks the
   section; after navigation, focus moves to the page heading (as now).
+
+### Scrolling (decision 76, #375)
+
+Who scrolls the page depends on the device class (`deviceClass.ts`), so a
+phone's own **pull-to-refresh** works: Chrome on Android and Safari on iOS
+start it only from an overscroll of the document at its top.
+
+| Width | Scroller | Bars |
+|---|---|---|
+| < 1024 px (phone, tablet) | **The document.** `body` has its natural height (at least the viewport), no `overflow: hidden`. | Status bar `position: sticky` at the top (safe-area inset kept); the phone tab bar `position: fixed` at the bottom (safe-area inset), with its room kept free at the end of the app, so the page's last line is never under it; the tablet rail sticky beside the page, one viewport tall. The connection banner sticks under the status bar. |
+| ≥ 1024 px (desktop) | `<main>`, as before: the app fills the viewport and the bars never move. There is no pull-to-refresh on a desktop. | In the layout. |
+
+- **Dashboard** on phones and tablets: one viewport tall (`body` is
+  `100dvh` while it is shown), so the pager's pages fit between the status
+  bar and the tab bar or the screen's bottom edge, the document has nothing
+  to scroll, and a downward pull at its top reaches the browser. Sideways
+  swipes still turn the pages (`overscroll-behavior-x: contain` on the
+  track only), with the margins kept for the browser's back-swipe.
+- **Nothing between the page and the document** sets
+  `overscroll-behavior-y` or a `touch-action` that stops a vertical pan;
+  `touch-action: none` is on the edit mode's drag handles only. The
+  exceptions keep a nested scroll that is essential and contain it, so a
+  pull inside them never refreshes: sheets and the palette (the backdrop,
+  the sheet body and the palette list), the Logs viewer (it follows the
+  newest line) and the YSF reflector picker.
+- **Sheets and the palette** hold the page still while open
+  (`html:has(.overlay) { overflow: hidden }`): the document keeps its
+  position underneath and comes back as it was.
+- **Activity's windowed list** follows the document on phones and tablets
+  (`pageScroller`), so the list scrolls with the page and a pull at its top
+  refreshes; on a desktop it follows `<main>`.
+- **Navigation** starts the new page at its top (the document, and `<main>`
+  on a desktop); Back restores the browser's own position. Focus and in-page
+  jumps stop clear of the sticky bars (`scroll-margin` on the page's
+  controls, WCAG 2.4.11; not the document's `scroll-padding`, which moved
+  the page whenever a control in a sticky bar took focus). The skip link
+  and `main:focus` are unchanged.
+- The duck reads `<main>`'s visible rect and its hit test rejects spots under
+  the sticky bars; it leaves when the page scrolls. The status bar's fold
+  (#324) measures the bar's width only, which the scroll model doesn't change.
+- The tab bar is fixed rather than sticky so the page scrolls on its own
+  layer under it: a link passing under the bar is never counted as a
+  cramped target beside the tabs (axe `target-size`). A small link half
+  under the sticky status bar while scrolled can still be; at rest nothing
+  is under either bar.
+- The pull gesture itself is browser chrome: the e2e suite (`scroll.e2e.ts`)
+  checks the scroller, the sticky bars, the pager swipe and that a touch drag
+  at the top is not cancelled, but a real phone confirms the refresh.
 
 ## Signing in
 
@@ -367,7 +415,7 @@ Always at the top of every page except the kiosk view, 48 px:
 | Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px, and on the full bar below 1440 px while a call is on air, the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio (radio RX = hotspot TX, radio TX = hotspot RX) and the radio's offset. |
 | Modem | Open / closed / problem pill. |
 | Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: the logged-in network's name (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: the linked room or *Unlinked*, the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
-| Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Broker unreachable* or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
+| Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Radio not reporting* (the radio programs stopped sending reports; was *Broker unreachable*, #108) or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
 | Applying | The service-activity slot that already exists (#33), around the editor's own apply. |
 
 **Restart notice** (#179, `RestartNotice.tsx`). While the hotspot holds a
@@ -460,9 +508,25 @@ live card too and is marked the same way.
 A grid of **cards** the user can rearrange, hide and restore: "Edit layout"
 toggles drag handles and keyboard Move up/down, and "Reset layout" (shown
 while editing) restores the
-default. The layout is saved per device in `localStorage`, separately per
-device class (the phone pages and the desktop grid never overwrite each
-other); saving it to the hotspot can come later. On desktop the grid fills as
+default. The layout is kept separately per device class (the phone pages and
+the desktop grid never overwrite each other), with which cards are folded.
+**Signed in, it follows the account** (#296): it is saved on the hotspot
+(`/api/v1/me/layout`, about a second after the last change) and shows in any
+browser the user signs in on. The page still draws from this browser's copy in
+`localStorage` first, so it never waits for the network; when the hotspot's
+layout differs, the cards move to it once it arrives. Offline, the browser's
+copy stays, and a change made then is sent at the next load. The first time
+an account signs in with nothing saved on the hotspot, the layout this browser
+had becomes the account's, so nothing is lost; with nothing to migrate, the
+account shows the station default and saves nothing until the user edits.
+**Anonymous viewers** keep their layout in their own browser. Until they edit
+it (moving, hiding or folding a card), they follow the station default
+(`/api/v1/layout/default`, set by an admin), else the built-in one, on every
+load: when the admin changes the default for a kiosk or a shared tablet,
+every viewer that hasn't made a layout of their own sees the new one. A
+layout only taken from the default is never carried into an account. Cards this version doesn't know (a card only some stations have,
+or one a later version adds) keep their place in a saved layout; the dashboard
+leaves them out when it draws. On desktop the grid fills as
 many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
 columns. Cards keep their own height and the grid is **packed** (masonry):
 each card goes, in order, into the column that is free highest up, so a
@@ -509,8 +573,9 @@ Default order:
    reports (#193); and the YSF reflector (*YSF*): *Linked to* the reflector once it
    answers, *Linking to* it until then (upstream's `linking` means asked
    for), *Relinking*, *Idle* when unlinked (with why), *Link failed*. A mode
-   that is off has no rows. The reflector quick switch is shown disabled
-   (*Soon*) until the link API lands.
+   that is off has no rows. Signed in, with YSF on, *Change reflector* opens
+   the YSF [link control](#link-control) in a sheet (#241); a viewer sees no
+   button.
 6. **Services:** a compact list with status pills; drill down to System.
 7. **System health:** folded to its header (an *OK* pill) when healthy,
    opened and moved first when degraded; it folds again by itself once
@@ -520,7 +585,9 @@ Default order:
    connection problem in words), *GPS fix* (*3D fix* / *2D fix* / *No fix*,
    with satellites used of visible and ±metres; a warning while the fix is
    below *Minimum fix*), and *Clock* (*In step*, or *Off by 2.4 s* as a
-   warning above 1 s: FerroSpot only checks the host clock, chrony sets it).
+   warning above 1 s: FerroSpot only checks the host clock, chrony sets it;
+   measured against gpsd's `TOFF`, so a slow NMEA receiver's 1 s delay in
+   sending the fix doesn't count, #7).
 8. **Satellites** *(optional, #284)*: only while the hotspot offers it
    (Settings → GPS, *Offer the Satellites card*, off by default) and this
    browser's display settings keep it. The fix, satellites used and
@@ -680,7 +747,8 @@ and the shell keeps working.
   minutes, as on the dashboard) and a polite status line, "Showing 12 of 50
   calls".
 - **The list** is windowed: only the rows in view, plus a few either side,
-  are in the DOM, inside the page's own scroll (no nested scroll box). Rows
+  are in the DOM, inside the page's own scroll (no nested scroll box; the
+  document on phones and tablets, decision 76). Rows
   have one fixed height. On desktop it reads as a table (time, callsign and
   DMR ID, mode, target, RF/Net, duration) under a column header; where the
   list is narrower than 40 rem (phones, a portrait tablet with the rail) each
@@ -752,6 +820,42 @@ card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
 - **Context columns:** RF and Net are small neutral chips; an unknown
   duration is an empty cell, not a dash.
 
+## Link control
+
+Link control (#241, decision 77) changes a mode's link now, without a
+restart: the same control on the **Networks** page, in the Networks card's
+*Change reflector* sheet, and in the YSF and DMR pill sheets of the status
+bar. It is shown only to someone signed in (decision 53) and only offers what
+the hotspot's link provider says it can do (`GET /api/v1/links`); a mode the
+hotspot can't change says why in plain words (mode off, an outside message
+server, a slot whose talkgroup is picked from the radio).
+
+- **YSF:** the current link (*Linked to US-KCWide*, *Not linked*), a search
+  field over the same reflector list as Settings' startup picker (#353) with
+  at most 8 matches as *Link to …* buttons (name, ID and place in the
+  button's name), *Unlink* while linked, and *Find a parrot*, which searches
+  the list for parrot reflectors.
+- **DMR:** one group per slot. A slot with a dynamic talkgroup rule has a
+  *Talkgroup* number field with *Switch* (and *Clear* once FerroSpot switched
+  it), with the slot's range under it; a pass-all slot says the talkgroup is
+  picked by keying it up on the radio (a private call to 4000 drops it on
+  BrandMeister). On BrandMeister, *Parrot test* says how to call 9990 from the
+  radio and shows the last parrot call's BER and RSSI and the echo's loss.
+- **Progress and result:** one polite live region under the controls reads
+  *Linking to …*, then the result once the stream's `link` event shows it
+  (*Linked to …*), or after 20 s that the gateway hasn't reported a new link,
+  with System → Logs as a link. Buttons are disabled while a request runs.
+- **A call on air:** the hotspot answers `409`; the control then shows *A call
+  is on air. Changing the link now cuts it off for everyone listening.* with
+  *Change it anyway* and *Wait*, and moves focus to the question.
+- **Failures** are the server's plain sentence when it passes the
+  plain-language check (#108), otherwise the status's wording.
+- The control is its own chunk outside the Networks page, loaded when a sheet
+  opens. The demo answers the requests in the tab and "links" after 1.5 s;
+  DMR slot 2 has a dynamic rule there, slot 1 passes every talkgroup.
+
+![Networks page with the link control](../img/screenshots/networks-desktop.png)
+
 ## Display settings
 
 How this browser shows things, behind the sliders button beside the theme
@@ -762,6 +866,7 @@ tabs; *Reset to defaults* puts all of them back.
 
 | Setting | Choices (default first) | Used by |
 |---|---|---|
+| Language | Automatic, then every language with a catalogue, in its own name with how much is translated (*Deutsch (12 % translated)*) | Every page's text and `<html lang dir>` ([docs/i18n.md](i18n.md#translations-on-demand-phase-b-308-decision-75), decision 75). *Automatic* uses a browser language only when it is at least 80 % translated; a picked language shows its translated text and English for the rest, so translators can preview partial work |
 | Theme | System, Light, Dark | Every page (the same preference as the toggle) |
 | Clock | 24-hour, 12-hour | Every call time; the time columns widen for AM/PM |
 | Time zone | This device's, UTC | Call times and log lines (#28; hams often log in UTC) |
@@ -846,33 +951,126 @@ follows with #228.
 
 ## Easter eggs
 
-**The rusty duck** (#334, decision 66). Now and then a small rubber-duck
+**The rusty duck** (#334, #369, decision 66). Now and then a rubber-duck
 antenna, the stubby whip of a handheld without the radio, in rust tones (a
 Rust pun) with a tiny bill at its tip, turns up in an empty spot of the
 main area for 5 to 30 seconds (random). Clicking it plays a short quack
-through the browser and it hops away.
+through the browser with a *Quack!* speech bubble, and then it hops away.
 
 - **Where:** only on empty space in `<main>`. A random spot in its visible
   part is checked with `document.elementsFromPoint` every 8 px over the
-  40 px box and an 8 px margin: every point must hit `<main>` with nothing
+  duck's box (its size for this visit, below) and an 8 px margin: every point must hit `<main>` with nothing
   above it but plain layout boxes (no text, control, image, list item or
   table, nothing with a background, border or shadow, i.e. no card, and
   nothing outside `<main>`: status bar, sidebar, sheets). The phone
-  dashboard's swipe pages (`role="tabpanel"`) count as layout. Twelve tries, else
-  it skips that visit. It is `position: fixed` (no layout shift, no scroll)
+  dashboard's swipe pages (`role="tabpanel"`) count as layout. Twelve random
+  tries, then every spot on a 16 px grid of the visible part in random
+  order, because a phone dashboard has only small gaps that random tries
+  rarely hit (#366); with no free spot it skips that visit. It is `position: fixed` (no layout shift, no scroll)
   and leaves when the window resizes, the page scrolls, or a once-a-second
   check finds something under it (a card grew, a sheet opened).
 - **When:** not before 2 minutes after load, then 3 to 15 minutes apart
   (random), counting only while the tab is visible; a hidden tab sends it
   away. It stays while it has focus or the pointer is on it. It fades in
-  with a little waddle and hops on a click; with `prefers-reduced-motion`
-  it just appears and disappears.
-- **Quack:** synthesised with Web Audio (a sawtooth through a band-pass with
-  a quick pitch drop, 0.3 s, modest level), so there is no sound file. Only
-  on a click, never on its own; if the browser has no audio it stays silent.
+  with a little pop and a one-time wiggle, so it gets noticed, and hops on
+  a click; with `prefers-reduced-motion` it just appears and disappears.
+- **Size:** it grows with the window, like `clamp(48px, 2rem + 2.5vw,
+  68px)`: 48 px on a phone (little free room there), 64 px on a 1280 px
+  window, 68 px on a full-HD or larger one; a fixed 40 px was easy to miss
+  on a large high-DPI desktop (#369). The size is worked out once per visit
+  (`duckSize` in `web/src/duck/place.ts`) and the free-space check uses it.
+  It is a vector drawing that fills the button, so it stays crisp at any
+  pixel density. Its colours are theme tokens (`--duck-body`,
+  `--duck-accent`, `--duck-patina`, `--duck-outline`, `--duck-eye`,
+  `--duck-bill` in `tokens.css`), so it follows the theme setting, the
+  system's included: a dark rust duck with rust ribs on the light theme, a
+  white rusty duck with rust accents and patina on the dark one. Its body is
+  at least 3:1 on the page and the card colours in both themes
+  (`contrast.ts`), with a soft drop shadow. In forced colours the tokens
+  become system colours (a button-face body outlined in button text) and
+  the shadow goes.
+- **Quack:** a short recording of a real mallard hen, public domain (CC0
+  1.0): one quack cut from ["Mallard Duck Quack Flying Away.wav" by
+  WavJunction.com](https://freesound.org/people/WavJunction.com/sounds/456770/)
+  on Freesound, trimmed to 0.36 s, mono, normalised to -3 dBFS with 8 ms
+  and 45 ms fades, as a 3 KB MP3 (64 kbps; plays everywhere, iOS Safari
+  included). It is listed on the Attributions page
+  (`web/src/about/components.ts`). The file is a hashed `/assets/` file,
+  fetched only when the duck first appears (never at page load, so the
+  first-load budgets don't move), decoded on the shared AudioContext at the
+  first click and played at a random rate of 0.92-1.08 and a slightly
+  varied level; one click in five plays the mallard's descending series of
+  2 or 3 quacks, each lower and quieter. If the recording can't be fetched
+  or decoded (offline, or a deploy answered HTML for it), a synthesised
+  quack plays instead: a reedy ~300 Hz buzz softened above 4.5 kHz, with
+  noise-driven pitch jitter (3 %) and amplitude shimmer (15 %), breath
+  through the same formants 16 dB under the voice, two nasal formants that
+  open on "qua" and close on "ack" (900 → 1300 → 1000 Hz and 2200 → 2700
+  → 2350 Hz), a damped beak click, a two-part envelope and a tiny room
+  (two quiet echoes at 31 and 47 ms), peaking near 0.27. The first version
+  was one clean pitch glide, which sounded like a cat's mew; a perfectly
+  steady one sounds robotic. `quack.test.ts` renders the synthesis offline
+  and checks that it is a quack (spectral centroid 900-2500 Hz, energy at
+  both formants, a 250-350 Hz fundamental moving under 20 %, 0.25-0.45 s,
+  no clipping) and not robotic (cycle-to-cycle jitter over 0.5 %). Only on
+  a click, never on its own; without audio it stays silent.
+- **Speech bubble** (#372): a click shows a bubble saying *Quack!*
+  (`t('duck.quack')`), its tail pointing at the duck, for as long as the
+  sound plays: `quack()` reports the real length (the recording's duration
+  over its playback rate, or the synthesis's length), with a minimum of
+  1.2 s, and after the 2-3 quack series until 0.4 s after the last quack.
+  The duck stays while it shows; then it hops away. A second click while it
+  shows plays another quack and starts the bubble over. It pops in gently
+  (220 ms), and just appears with `prefers-reduced-motion`.
+  - *Typography:* the bubble's text follows the UI type scale, set like
+    the pills (the maintainer found the earlier free-sized 700 text looked
+    foreign): `--font-sans` at 600, `--text-xs` (12 px) beside a duck under
+    60 px (phones, tablets) and `--text-sm` (14 px) from 60 px (desktop),
+    so it still grows with the duck but never lands between the scale's
+    steps or near the 20 px page heading. Line height 1.5 and padding
+    0.33 × 0.8 em give a pill's 28 px box at 12 px (32 px at 14 px);
+    radius `--radius-control`.
+  - *Scale:* the button carries `--duck-size` (its size this visit); where
+    the bubble stands and its tail are multiples of it (`BUBBLE` in
+    `place.ts`, drawn by `web/src/duck/Bubble.css`): a 0.15 × duck tail in
+    the bubble's fill and edge, its near edge just past the bill (right),
+    the head (left) or above the head. The text stays on one line
+    (`white-space: nowrap`) and the bubble sizes to it, so a longer
+    translation makes it wider, never clipped.
+  - *Colours:* the UI's inverse surface pair, so it reads as a UI element:
+    `--duck-bubble-bg` is `--fg` and `--duck-bubble-fg` is `--surface`
+    (a near-black bubble with white text on the light theme, a light grey
+    one with dark text on the dark theme), and `--duck-bubble-edge` is a
+    1 px edge in the duck's rust (`--duck-accent`), so it still belongs to
+    the duck. Text 17.5:1 (light) / 14.8:1 (dark) on the fill; fill and
+    edge at least 3:1 on the page and the cards (edge 4.1-4.5:1 light,
+    4.0-4.7:1 dark; `contrast.ts`). No shadow, like the pills. Forced
+    colours: Canvas with CanvasText and a CanvasText border
+    (`forced-colors.css`).
+  - *Room, tablet and desktop (600 px and up):* the duck's spot is only
+    taken with room for the bubble too. The text's width in the active
+    language is measured once in an offscreen span at the bubble's weight,
+    and the sides are tried in order, right, left, above (left first in a
+    right-to-left language, the tail mirrored), with the same free-space
+    check as the duck's box; the first free side is kept for the click.
+  - *Phones (under 600 px):* the duck is placed alone, as before, so it
+    still finds the small gaps of a phone page. On the click a free side is
+    looked for the same way; with none, the side inside the viewport that
+    covers the least content, but never a control (link, button, field,
+    tab); with none of those either, no bubble, and the quack still plays.
+  - It is `position: absolute` inside the fixed button and only ever
+    placed wholly inside the viewport, so it never scrolls the page or
+    shifts the layout.
+  - *Translations:* `duck.quack` asks translators for their language's own
+    duck sound, not a literal translation (German *Quak!*, French *Coin
+    coin !*, Spanish *¡Cuac!*, Japanese *ガーガー*); they arrive through
+    Weblate (decision 57).
+  - *Accessibility:* decorative: `aria-hidden`, `pointer-events: none`, no
+    live region (the button's name already says *Quack!*); the strict axe
+    run is clean with it shown, in both themes, on a phone and a desktop
+    (`web/e2e/duck.e2e.ts`).
 - **Accessibility:** a real `<button>` named *Rubber duck antenna. Quack!*,
-  40 × 40 px, with the usual focus ring, outlined in the text colour (so it
-  stands out on both themes and in forced colours). It is the last element
+  48 to 68 px square (never under the 24 px target minimum), with the usual focus ring. It is the last element
   of `<main>`, so it never sits between a page's controls in the Tab order,
   it never takes focus, and when it leaves while focused, focus goes back
   to `<main>`. Nothing is announced when it appears: it is a joke, not news.
@@ -883,9 +1081,10 @@ through the browser and it hops away.
   the UX suite, `scripts/screenshots.sh`), so screenshots and axe runs stay
   the same; tests force it on with `window.__ferrospotDuck`
   (`web/e2e/duck.e2e.ts`).
-- **Cost:** its code (`web/src/duck/`) is a separate chunk of about 2.6 KiB
-  gzip, fetched only once the page is idle; the first load carries only the
-  setting and the loader.
+- **Cost:** its code (`web/src/duck/`) is a separate chunk of about 5.1 KiB
+  gzip (3.9 KiB before the speech bubble) plus the bubble's 0.4 KiB style
+  sheet, both fetched only once the page is idle; the first load carries
+  only the setting and the loader.
 - **Never in the way:** if its chunk can't load (gone after an update, or
   answered with HTML by a CDN) or it throws while drawing, the duck just
   doesn't come: one `console.debug` line, nothing on the page, no reload,
@@ -902,7 +1101,8 @@ vertical scroll.
    reachable from their own section page.
 2. **Phone (< 600 px): swipeable pages.** The dashboard is a row of pages,
    each fitting the viewport between the status bar and the bottom tab bar
-   with no vertical scrolling. Default pages: (1) Now: the live caller and a
+   with no vertical scrolling (the document stays one viewport tall, so
+   pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). Default pages: (1) Now: the live caller and a
    combined health line; (2) Activity: the last ~6 calls and the heartbeat
    bar, "Show all" goes to Activity; (3) Radio: modem, TRX, mode and the
    radio's facts; (4) Modes & Networks: the mode chips, the network logins
@@ -1004,7 +1204,7 @@ Copy for the current and planned tiles:
 - **Hover:** hover styles (a button's background, a row's tint) sit inside `@media (hover: hover)`, so on a touch screen a tapped button doesn't keep its hover background; pressed and focus states stay for everyone. `hover.test.ts` checks every stylesheet.
 - **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 8, 6 on phone and tablet pages; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
-- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console): *The hotspot ran into a problem answering. Try again in a minute; if it keeps happening, restart the hotspot.*, *The hotspot doesn't offer this yet. Update FerroSpot on the hotspot, then reload the page.* (a 404 from an older server), *This needs another account.* (403); `web/src/httpError.ts`, #339.
+- **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). Dashboard rows follow the same rule (#108): *Degraded* says to wait and then open System → Logs; an invalid config without a line or setting says where to look instead of showing the parser's text; a closed modem, a mode fault and a lockout each say what to check; *Disconnected* says to check the hotspot if it lasts. The error screen tells a page that failed to draw (*This page hit a problem*) from a piece of the page that didn't download even after the one automatic reload (#365): *Part of this page didn't load* says the hotspot may have been updated or the connection dropped, and to reload. Screenshots: `dashboard-problems-desktop`, `crash-chunk-mobile`. A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console). One helper words every failed request, `web/src/httpError.ts` (#339, #108), so no page writes its own: no answer (*The hotspot did not answer. Check it is powered and on the network, then try again.*), 400/422 (*The hotspot refused the request. Reload the page and try again…*), 403 (*This needs another account.*), 404 from an older server (*The hotspot doesn't offer this yet. Update FerroSpot…*), 409 (*Something changed on the hotspot in the meantime. Reload the page…*), 413 (*…Remove some of it, then try again.*), 429 (*Too many requests in a short time. Wait a minute…*), 503 (*The hotspot is starting up or shutting down. Wait a minute…*), other 5xx (*The hotspot ran into a problem answering.* plus *Open System → Logs to see why* when signed in, else *restart the hotspot*). The server's own reason is shown only when it is a plain sentence (capital first, full stop last, no paths, codes or jargon): whole when it already has a next step, else followed by *Correct it, then try again.* or *Reload the page, then try again.*; developer text (*internal server error*) stays in the console. When the API sends message codes (i18n phase B, #308, docs/i18n.md rule 5), the helper translates by `code` first. **Links:** where a message names System → Logs, those words link to the Logs page (`web/src/ProblemText.tsx`; the link's name is its visible text). Screenshots: `settings-load-failed-mobile`, `security-save-failed-desktop`.
 - **Disclosures** (`<details>`): the summary line is a target like any other, 44 px tall on touch screens and 24 px with a mouse (*Show as text*, the licence texts, *Forgot the password?*, *Where is the setup code?*).
 - **Text is translatable** ([i18n](i18n.md), NFR-14): every visible string and accessible name comes from `t()` and `web/src/i18n/en.json`, as one whole sentence with its plural forms, never pieced together; callsigns, IDs and mode names sit in `translate="no"`. A new component that renders a literal fails `npm run lint`. The sign-in and setup pages are the worked example.
 - **Prototype marker (demo only):** prototype pages carry a warn-tone "Prototype" chip next to the `h1` and a line saying "Not built yet. Nothing here is saved; this shows the planned page for feedback.", linking to the issue that builds it.

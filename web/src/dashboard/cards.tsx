@@ -68,6 +68,7 @@ import Stat, { StatGroup } from '../tiles/Stat.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
 import { modeChips, networkRows, radioFacts, trxState, type Trx } from './tiles.ts'
+import ChangeReflector from '../links/ChangeReflector.tsx'
 
 function StatusRow({ label, status, testId }: { label: string; status: Status; testId: string }) {
   return (
@@ -669,13 +670,7 @@ export const NetworksCard = memo(function NetworksCard({
           ))}
         </dl>
       )}
-      {variant === 'full' && (
-        <button type="button" className="button" disabled title="Coming soon: needs the link API">
-          <Icon name="link" />
-          Change reflector
-          <span className="soon">Soon</span>
-        </button>
-      )}
+      {variant === 'full' && <ChangeReflector ysfOn={rows.some((r) => r.id === 'ysf')} />}
     </Tile>
   )
 })

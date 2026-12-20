@@ -77,4 +77,18 @@ image_gzip_bytes_armv7 = 41882710
 # `scripts/size-check.sh web web/dist` after merging main at 22362a2:
 # 174749 there, 181180 here; after merging main at 618f2be (with GPS,
 # the duck and the YSF picker): 192640 there, 198907 here.
-web_gzip_bytes = 198907
+# Raised by link control (#241, decision 77): the LinkControl chunk (about
+# 4.2 KB with its CSS, loaded with the Networks page or when a sheet opens),
+# the Networks page chunk (0.6 KB), and in the main bundle the lazy wrapper,
+# the card's button and the link strings. Main had also grown since the last
+# measurement. No dependency added. Measured locally with
+# `scripts/size-check.sh web web/dist`: 219900.
+web_gzip_bytes = 219900
+# Translations (docs/i18n.md, decision 75): each web/src/i18n/<lang>.json is
+# its own chunk, assets/i18n-<lang>-<hash>.js, loaded only when that
+# language is shown. They are left out of web_gzip_bytes, so a new language
+# or more translated text never moves the app's ratchet. Instead the largest
+# one must stay under this ceiling (a `_max` key is a ceiling, not a
+# ratchet): 25 KiB gzip, about twice the English messages' share of the main
+# bundle today.
+web_catalogue_gzip_bytes_max = 25600

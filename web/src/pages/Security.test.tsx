@@ -93,7 +93,11 @@ describe('saveSecurity', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('offline'))
     expect(await saveSecurity({ anonymous_view: false })).toMatch(/did not answer/)
     fetchMock.mockResolvedValueOnce(new Response('nope', { status: 500 }))
-    expect(await saveSecurity({ anonymous_view: false })).toBe('The hotspot could not save it (HTTP 500).')
+    expect(await saveSecurity({ anonymous_view: false })).toBe(
+      'The hotspot ran into a problem answering. Open System → Logs to see why, then try again.',
+    )
+    fetchMock.mockResolvedValueOnce(reply({ error: 'internal server error' }, 500))
+    expect(await saveSecurity({ anonymous_view: false })).toMatch(/Open System → Logs/)
     fetchMock.mockResolvedValueOnce(reply({ error: 'Sign in first.' }, 401))
     expect(await saveSecurity({ anonymous_view: false })).toMatch(/Sign in again/)
     expect(authState()).toEqual({ status: 'signed-out', expired: true })

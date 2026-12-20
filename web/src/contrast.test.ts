@@ -25,6 +25,53 @@ import {
 // Vitest stubs CSS imports, so read the file (tests run from web/).
 const tokens = parseTokens(readFileSync('src/tokens.css', 'utf8'))
 
+describe('the rusty duck (#369)', () => {
+  // A non-text graphic (WCAG 1.4.11): a dark duck on light, a white one on dark.
+  it.each(['light', 'dark'] as const)('its body is 3:1 on the page and the cards, %s', (scheme) => {
+    for (const bg of ['page', 'surface', 'raised']) {
+      expect(ratio(resolve(tokens, 'duck-body', scheme), resolve(tokens, bg, scheme)), bg).toBeGreaterThanOrEqual(NON_TEXT)
+    }
+    expect(PAIRS.filter((p) => p.fg === 'duck-body').map((p) => p.bg)).toEqual(['page', 'surface', 'raised'])
+  })
+
+  it('is dark on the light theme and light on the dark one', () => {
+    expect(luminance(resolve(tokens, 'duck-body', 'light'))).toBeLessThan(0.1)
+    expect(luminance(resolve(tokens, 'duck-body', 'dark'))).toBeGreaterThan(0.7)
+  })
+
+  // Its speech bubble (#372): text on the fill, the fill against the page.
+  it.each(['light', 'dark'] as const)('its bubble text is 4.5:1 and its fill 3:1 on the page and cards, %s', (scheme) => {
+    const fill = resolve(tokens, 'duck-bubble-bg', scheme)
+    expect(ratio(resolve(tokens, 'duck-bubble-fg', scheme), fill)).toBeGreaterThanOrEqual(TEXT)
+    for (const bg of ['page', 'surface', 'raised']) {
+      expect(ratio(fill, resolve(tokens, bg, scheme)), bg).toBeGreaterThanOrEqual(NON_TEXT)
+    }
+    expect(PAIRS.filter((p) => p.fg === 'duck-bubble-bg').map((p) => p.bg)).toEqual(['page', 'surface', 'raised'])
+    expect(PAIRS.some((p) => p.fg === 'duck-bubble-fg' && p.bg === 'duck-bubble-bg' && p.min === TEXT)).toBe(true)
+  })
+
+  // It reads as a UI element: the inverse surface pair, edged in the duck's rust.
+  it.each(['light', 'dark'] as const)('its rust edge is 3:1 on the page and the cards, %s', (scheme) => {
+    for (const bg of ['page', 'surface', 'raised']) {
+      expect(ratio(resolve(tokens, 'duck-bubble-edge', scheme), resolve(tokens, bg, scheme)), bg).toBeGreaterThanOrEqual(NON_TEXT)
+    }
+    expect(PAIRS.filter((p) => p.fg === 'duck-bubble-edge').map((p) => p.bg)).toEqual(['page', 'surface', 'raised'])
+  })
+
+  it('uses the UI\'s inverse pair and the duck\'s rust, not tokens of its own', () => {
+    expect(tokens.get('duck-bubble-bg')).toBe('var(--fg)')
+    expect(tokens.get('duck-bubble-fg')).toBe('var(--surface)')
+    expect(tokens.get('duck-bubble-edge')).toBe('var(--duck-accent)')
+  })
+
+  it('has a dark bubble with light text on the light theme, and the reverse on the dark one', () => {
+    expect(luminance(resolve(tokens, 'duck-bubble-bg', 'light'))).toBeLessThan(0.1)
+    expect(luminance(resolve(tokens, 'duck-bubble-fg', 'light'))).toBeGreaterThan(0.7)
+    expect(luminance(resolve(tokens, 'duck-bubble-bg', 'dark'))).toBeGreaterThan(0.7)
+    expect(luminance(resolve(tokens, 'duck-bubble-fg', 'dark'))).toBeLessThan(0.1)
+  })
+})
+
 describe('contrast helpers', () => {
   it('computes WCAG ratios', () => {
     expect(ratio(hex('#000'), hex('#fff'))).toBeCloseTo(21, 5)

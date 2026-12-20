@@ -4,7 +4,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
+import { resetAuth } from '../auth/session.ts'
 import { layoutKey, pageKey } from '../dashboard/layout.ts'
+import { resetLayoutSync, SAVE_DELAY_MS } from '../dashboard/layoutSync.ts'
 import { deviceClass } from '../deviceClass.ts'
 import type { Call, Snapshot } from '../feed.ts'
 import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
@@ -289,7 +291,8 @@ describe('cards (desktop)', () => {
     expect(within(radio).getByText(/RSSI, recent RF calls: /)).toBeInTheDocument()
     const nets = screen.getByRole('region', { name: 'Networks' })
     expect(within(nets).getByTestId('dmr-link')).toHaveTextContent('Gateway reporting')
-    expect(within(nets).getByRole('button', { name: /Change reflector/ })).toBeDisabled()
+    // Changing the reflector needs a session (#241): not for this viewer.
+    expect(within(nets).queryByRole('button', { name: /Change reflector/ })).toBeNull()
     expect(within(nets).getByRole('link', { name: 'Open Networks' })).toHaveAttribute('href', '/networks')
     const services = screen.getByRole('region', { name: 'Services' })
     expect(within(services).getByText('2/3 reporting')).toBeInTheDocument()
@@ -671,5 +674,58 @@ describe('tablet dashboard', () => {
       changeListeners.forEach((fn) => fn())
     })
     expect(screen.queryByRole('tablist')).toBeNull()
+  })
+})
+
+describe('layouts on the hotspot (#296)', () => {
+  const titles = () => [...document.querySelectorAll('.card-slot h2')].map((h) => h.textContent)
+  const signedIn = () => resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
+  /** The hotspot answers the layout routes with `me` and `def`. */
+  function hotspot(me: unknown, def: unknown = null) {
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/v1/me/layout' && init?.method === 'PUT') return Promise.resolve(new Response(null, { status: 204 }))
+      if (url === '/api/v1/me/layout') return Promise.resolve(Response.json(me))
+      if (url === '/api/v1/layout/default') return Promise.resolve(Response.json(def))
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+  afterEach(() => {
+    resetLayoutSync()
+    resetAuth()
+  })
+
+  it('draws this browser’s layout first, then the account’s, without the cards it doesn’t know', async () => {
+    window.localStorage.setItem(layoutKey('desktop'), JSON.stringify({ order: ['health'], hidden: [] }))
+    hotspot({ version: 1, desktop: { order: ['activity', 'satellites', 'now'], hidden: ['m17-messages'] } })
+    signedIn()
+    render(<App />)
+    expect(titles()[0]).toBe('System health')
+    await act(async () => {})
+    expect(titles()).toEqual(['Activity', 'Now', 'Radio', 'Modes', 'Networks', 'Services', 'System health'])
+  })
+
+  it('sends a moved card to the account, keeping the cards it doesn’t know', async () => {
+    vi.useFakeTimers()
+    const fetchMock = hotspot({ version: 1, desktop: { order: ['activity', 'satellites', 'now'], hidden: [] } })
+    signedIn()
+    render(<App />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move Radio up' }))
+    await act(() => vi.advanceTimersByTimeAsync(SAVE_DELAY_MS))
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')
+    expect(JSON.parse(put![1]!.body as string).desktop.order.slice(0, 4)).toEqual(['activity', 'satellites', 'radio', 'now'])
+    vi.useRealTimers()
+  })
+
+  it('starts a viewer’s phone pages from the station default', async () => {
+    mockViewport(390)
+    hotspot(null, { version: 1, phone: { pages: [['activity'], ['now']], hidden: [] } })
+    resetAuth({ status: 'viewer' })
+    render(<App />)
+    await act(async () => {})
+    expect(screen.getAllByRole('tab')[0]).toHaveAttribute('aria-label', 'Page 1 of 4: Activity')
   })
 })
