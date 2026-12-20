@@ -14,7 +14,7 @@ test('a new device signs in, sees the dashboard, and signs out', { annotation: i
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await page.getByLabel('Password').fill('not the password')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Wrong user name or password.')
+  await expect(page.getByRole('alert')).toHaveText('Wrong user name or password. Check both, then try again.')
 
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
