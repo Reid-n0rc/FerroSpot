@@ -41,6 +41,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Dashboard, tablet (820×1180) | ![dashboard, tablet](dashboard-tablet.png) | |
 | Dashboard, tablet pages 2 and 3: Radio & Modes, Networks & Services | ![radio and modes, tablet](dashboard-tablet-page2.png) ![networks and services, tablet](dashboard-tablet-page3.png) | |
 | Lost contact with the hotspot (banner under the status bar) | | ![lost-contact banner, phone](lost-contact-mobile.png) |
+| A restart held for a call (#179): notice under the status bar, from the demo build at 90 s of its loop | ![restart notice, desktop](restart-notice-desktop.png) | ![restart notice, phone](restart-notice-mobile.png) |
 | Dashboard, Edit layout | ![edit layout](dashboard-edit-desktop.png) | |
 | Dashboard with folded cards (#260): Radio, Modes, Networks, Services and System health folded to their header with summary pills; dark and light | ![folded cards, desktop, dark](dashboard-collapsed-desktop.png) ![folded cards, desktop, light](dashboard-collapsed-desktop-light.png) | ![Modes and Networks folded, phone](dashboard-collapsed-mobile.png) |
 | Dashboard with folded cards, tablet: Modes folded beside Radio | ![folded Modes, tablet](dashboard-collapsed-tablet.png) | |

@@ -9,7 +9,7 @@ import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoReflectors } from './reflectors.ts'
-import { snapshotAt } from './scenario.ts'
+import { snapshotAt, waitsAt } from './scenario.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
 export const DEMO_MARKER = 'ferrospot-demo-build'
@@ -143,7 +143,7 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
       case '/api/v1/status':
         return json(demoSnapshot(now))
       case '/api/v1/services':
-        return json(demoServices)
+        return json({ ...demoServices, waiting: waitsAt(now) })
       case '/api/v1/auth/session':
         return demoSession()
       case '/api/v1/about':
@@ -241,13 +241,15 @@ export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
 /** The stream's first event: the status, the history it has (the demo's
  * calls) and the REST status a page would otherwise fetch. A viewer's has
  * no `config`, as the server's (`auth/viewer.rs`, decision 53). */
-export function demoStreamSnapshot(status: Snapshot, logsAt?: number): unknown {
+export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date.now()): unknown {
   return {
     status,
     history: { calls: status.last_heard, minutes: [], samples: [] },
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: configStatus }),
-    services: null,
+    // Only the restarts waiting for a call (#179): the run state comes from
+    // `GET /api/v1/services`.
+    services: { waiting: waitsAt(now) },
     gps: demoGps(Date.now(), demoAuth !== 'signed-in'),
     // With `?topics=log` (#28): every line kept, as the server's `logs`.
     ...(logsAt !== undefined && { logs: demoLogHistory(logsAt) }),
@@ -280,6 +282,7 @@ export class DemoEventSource extends EventTarget {
   private beat: ReturnType<typeof setInterval> | undefined
   private gps: ReturnType<typeof setInterval> | undefined
   private last: Snapshot | undefined
+  private lastWaits = '[]'
   private seq = 0
   /** With the `log` topic: the time up to which lines were sent. */
   private logsSent: number | undefined
@@ -334,17 +337,21 @@ export class DemoEventSource extends EventTarget {
 
   private tick() {
     if (Date.now() >= stallAt) return
-    const next = demoSnapshot(Date.now())
+    const now = Date.now()
+    const next = demoSnapshot(now)
     const prev = this.last
     this.last = next
+    const waits = JSON.stringify(waitsAt(now))
+    const waitsChanged = waits !== this.lastWaits
+    this.lastWaits = waits
     if (!prev) {
-      this.send('snapshot', demoStreamSnapshot(next, this.logsSent))
+      this.send('snapshot', demoStreamSnapshot(next, this.logsSent, now))
       return
     }
     // The server only sends what changed; so does the demo.
     for (const ev of demoEvents(prev, next)) this.send(ev.name, ev.data)
+    if (waitsChanged) this.send('service', { waiting: JSON.parse(waits) as unknown })
     if (this.logsSent !== undefined) {
-      const now = Date.now()
       for (const line of demoLogsBetween(this.logsSent, now)) {
         this.dispatch(new MessageEvent('log', { data: JSON.stringify(line) }))
       }

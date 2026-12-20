@@ -11,6 +11,7 @@ import type { Feed, Snapshot } from './feed.ts'
 import { BACK_TEXT, LOST_TEXT, LOST_TITLE } from './ConnectionBanner.tsx'
 import { callNote } from './format.ts'
 import { plainLanguageProblems, type Message } from './plain-language.ts'
+import { waitStatus } from './serviceActivity.ts'
 import { serviceStatus } from './services.ts'
 import {
   configStatus,
@@ -246,6 +247,14 @@ const ROWS: Row[] = [
     problem: true,
   },
   { name: 'back in contact', message: () => ({ text: BACK_TEXT }), problem: false },
+  // Restart held for a call (#179, the notice under the status bar): not a
+  // problem, the hotspot does it on purpose and ends it by itself.
+  {
+    name: 'restart waits for a call',
+    message: () =>
+      waitStatus([{ job: 'dmr_ids', services: ['mmdvm-host'], modes: ['DMR'], since: 0, until: 600 }], () => '14:32:05')!,
+    problem: false,
+  },
   {
     // Shown only with the banner above, which carries the next step (as the
     // summary line below points at its rows).

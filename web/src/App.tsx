@@ -17,6 +17,7 @@ import NotFound from './pages/NotFound.tsx'
 import Placeholder from './pages/Placeholder.tsx'
 import { documentTitle, matchRoute, redirectFor, type Route } from './routes.ts'
 import Sidebar from './Sidebar.tsx'
+import RestartNotice from './RestartNotice.tsx'
 import StatusBar from './StatusBar.tsx'
 
 // Clickable prototypes of screens not built yet (docs/ux.md, decision 21).
@@ -167,6 +168,7 @@ export default function App() {
           <div className="app-body">
             <StatusBar onSearch={openPalette} />
             <ConnectionBanner />
+            <RestartNotice />
             {page}
           </div>
           {palette && <Palette onClose={closePalette} />}

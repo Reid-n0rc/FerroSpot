@@ -4,6 +4,7 @@
 //
 // Callsigns and IDs are made up for the demo. Any match with a real station is
 // a coincidence.
+import type { RestartWait } from '../decode.ts'
 import type { Call, Snapshot } from '../feed.ts'
 
 /** One loop of the scenario, in seconds. */
@@ -47,6 +48,19 @@ export const DEMO_HOST = 'demo-hotspot'
 
 /** The simulated modem dropout: MMDVM-Host loses its modem, then recovers. */
 export const MODEM_DROPOUT = { from: 150, to: 166 }
+
+/** A DMR ID database update that waits for the DMR calls from 78 s to end
+ * (the call at 104 s keeps it waiting; each ends 5 s of hang time later),
+ * as the server's restart gate holds it (#179). Offsets in the loop. */
+export const DMR_IDS_WAIT = { from: 82, to: 114 }
+
+/** The restarts the server would list as `waiting` at `nowMs`. */
+export function waitsAt(nowMs: number): RestartWait[] {
+  const phase = (nowMs / 1000) % PERIOD_S
+  if (phase < DMR_IDS_WAIT.from || phase >= DMR_IDS_WAIT.to) return []
+  const since = Math.floor(nowMs / 1000 - (phase - DMR_IDS_WAIT.from))
+  return [{ job: 'dmr_ids', services: ['mmdvm-host'], modes: ['DMR'], since, until: since + 600 }]
+}
 
 interface Scripted {
   at: number

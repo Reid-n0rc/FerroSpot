@@ -249,6 +249,12 @@
 
   "services.restarting": "{count, plural, =0 {Restarting services} one {Restarting service} other {Restarting services}}",
   "@services.restarting": { "description": "Header badge while services restart; count is how many (0 when not known). The names follow in the detail." },
+  "services.waitingForCall": "Waiting for the call on {modes} to end before restarting {services}.",
+  "@services.waitingForCall": { "description": "Notice under the status bar while the hotspot holds a service restart back so it doesn't cut off a call (#179). modes is a list of digital-voice modes, such as DMR or DMR, YSF; services a list of program names, such as MMDVM-Host, DMRGateway (neither translated)." },
+  "services.waitingForCalls": "Waiting for calls to end before restarting {services}.",
+  "@services.waitingForCalls": { "description": "Notice under the status bar while the hotspot holds a service restart back for a call, when it doesn't say which mode. services is a list of program names (never translated)." },
+  "services.waitingDetail": "The hotspot waits until {time} at most.",
+  "@services.waitingDetail": { "description": "Second sentence of the waiting notice. time is the clock time when the hotspot stops waiting and leaves the restart for later." },
 
   "settings.api.failed": "The hotspot couldn't do that (error {status}). Try again; if it keeps happening, check the hotspot's log.",
   "@settings.api.failed": { "description": "A request to the hotspot failed. status is the numeric server status code." },

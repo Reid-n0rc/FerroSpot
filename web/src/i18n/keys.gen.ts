@@ -217,6 +217,9 @@ export interface Messages {
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
   'services.restarting': { count: number }
+  'services.waitingDetail': { time: string | number }
+  'services.waitingForCall': { modes: string | number; services: string | number }
+  'services.waitingForCalls': { services: string | number }
   'settings.api.failed': { status: string | number }
   'settings.api.fileBroken': Record<never, never>
   'settings.api.forbidden': Record<never, never>
