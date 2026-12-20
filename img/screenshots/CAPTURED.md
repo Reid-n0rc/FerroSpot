@@ -1,5 +1,19 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #312 (mode hues retuned for colour-blind operators; YSF, P25
+and M17 heartbeat slots and mode swatches striped; a key of the modes heard
+under the heartbeat bar) on 2026-12-19 from `npm run build:demo` (simulated,
+made-up data: only DMR and YSF, so only the YSF stripes show) with Playwright
+1.66 (Chromium, the pinned `mcr.microsoft.com/playwright` image,
+`--disable-dev-shm-usage`), clock pinned to 12:00:20Z, dark scheme, 2× pixels:
+`dashboard-desktop`, `dashboard-tablet`, `dashboard-mobile`,
+`activity-desktop`, `activity-mobile`, `dashboard-card-modes`, and the new
+`dashboard-card-activity` plus `dashboard-card-activity-light` (light
+scheme); `forced-colors-dashboard-desktop` and
+`forced-colors-activity-desktop` (1×, clock from 12:00Z) show the stripes
+surviving forced colours. The others are unchanged (their mode swatches and
+hues are the old ones until their next refresh).
+
 Refreshed for #186 (status bar pills: host, frequency, DMR/YSF mode pills on
 the shared `tiles/Pill.tsx`; the *Status bar* section in display settings) on
 2026-12-19 from `npm run build:demo` (simulated, made-up data: host

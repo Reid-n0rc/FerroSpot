@@ -30,13 +30,11 @@ export default function HeartbeatBar({ calls }: { calls: readonly Call[] }) {
       <p className="heartbeat-legend" aria-hidden="true">
         <span>60 min ago</span>
         {/* The key: each mode heard, with its hue and pattern (#312). */}
-        {hb.byMode.length > 0 && (
-          <span className="heartbeat-key">
-            {hb.byMode.map(([mode]) => (
-              <ModeTag key={mode} mode={mode} />
-            ))}
-          </span>
-        )}
+        <span className="heartbeat-key">
+          {hb.byMode.map(([mode]) => (
+            <ModeTag key={mode} mode={mode} />
+          ))}
+        </span>
         <span>now</span>
       </p>
     </div>

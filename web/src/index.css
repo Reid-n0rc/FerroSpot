@@ -606,8 +606,9 @@
 }
 
 .heartbeat-legend {
-  display: flex;
-  justify-content: space-between;
+  /* Ends at the edges, the key centred under the bar (#312). */
+  display: grid;
+  grid-template-columns: 1fr minmax(0, max-content) 1fr;
   gap: var(--space-2);
   margin: var(--space-1) 0 0;
   font-size: var(--text-xs);
@@ -615,7 +616,11 @@
 }
 
 .heartbeat-legend > span:not(.heartbeat-key) {
-  flex: none;
+  white-space: nowrap;
+}
+
+.heartbeat-legend > span:last-child {
+  justify-self: end;
 }
 
 .heartbeat-key {
