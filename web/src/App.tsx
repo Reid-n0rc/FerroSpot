@@ -3,6 +3,7 @@ import BrandLockup from './BrandLockup.tsx'
 import ConnectionBanner from './ConnectionBanner.tsx'
 import { feedSlice, useConnectionLost, useFeedSlice } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
+import CallAnnouncer from './CallAnnouncer.tsx'
 import { DisplaySettingsHost } from './DisplaySettings.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
@@ -30,6 +31,8 @@ const About = lazy(() => import('./pages/About.tsx'))
 const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
 // Settings → Security (decision 53): loaded when first opened.
 const Security = lazy(() => import('./pages/Security.tsx'))
+// Settings and its config pages (#40): one chunk, loaded when first opened.
+const Settings = lazy(() => import('./settings/Settings.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
@@ -55,6 +58,13 @@ function Page({ route, path }: { route?: Route; path: string }) {
     return (
       <Suspense fallback={loading}>
         <Security />
+      </Suspense>
+    )
+  }
+  if (route.id === 'settings' || (route.id.startsWith('settings-') && !route.prototype)) {
+    return (
+      <Suspense fallback={loading}>
+        <Settings page={route.id === 'settings' ? undefined : route.id.slice('settings-'.length)} />
       </Suspense>
     )
   }
@@ -153,6 +163,7 @@ export default function App() {
         </div>
       )}
       <DisplaySettingsHost />
+      <CallAnnouncer />
     </>
   )
 }

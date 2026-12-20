@@ -58,13 +58,16 @@
   --tx-solid: light-dark(#cf222e, #c9252d);
   --on-solid: #ffffff;
 
-  /* Mode hues, always shown with the mode label. */
-  --mode-dmr: light-dark(#6d3fd0, #b49cff);
-  --mode-ysf: light-dark(#0369a1, #5cc8f5);
-  --mode-dstar: light-dark(#9a5b00, #f5b94a);
-  --mode-p25: light-dark(#047857, #4fd6a5);
-  --mode-nxdn: light-dark(#be185d, #f58ac0);
-  --mode-m17: light-dark(#b93e0b, #ff9a62);
+  /* Mode hues, always shown with the mode label; YSF, P25 and M17 marks are
+   * also striped (shell.css). Tuned so every pair stays apart with
+   * protanopia, deuteranopia and tritanopia too (#312): the floors are in
+   * contrast.ts (MODE_DE), checked by contrast.test.ts. */
+  --mode-dmr: light-dark(#8434d7, #a796ff);
+  --mode-ysf: light-dark(#004677, #88dcff);
+  --mode-dstar: light-dark(#8b6401, #ffd06a);
+  --mode-p25: light-dark(#017964, #44b081);
+  --mode-nxdn: light-dark(#cd1e63, #ff8db9);
+  --mode-m17: light-dark(#842400, #ff722a);
   --mode-other: var(--muted);
 
   /* Spacing scale. */

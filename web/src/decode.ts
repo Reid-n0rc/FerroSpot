@@ -306,7 +306,7 @@ export const MAX_DIAGNOSTICS = 20
 
 /** One config mistake, as `Diagnostic` in `diagnostic.rs` serialises it:
  * `path`, `message` and `kind` always; position, excerpt and hint when known. */
-const diagnosticDecoder = object<ConfigDiagnostic>({
+export const diagnosticDecoder = object<ConfigDiagnostic>({
   path: text(),
   message: text(300),
   kind: text(),
@@ -317,7 +317,7 @@ const diagnosticDecoder = object<ConfigDiagnostic>({
 })
 
 /** `ValidationError` from `validate::warnings`: a path and a message. */
-const warningDecoder = object<ConfigWarning>({
+export const warningDecoder = object<ConfigWarning>({
   path: text(),
   message: text(300),
 })

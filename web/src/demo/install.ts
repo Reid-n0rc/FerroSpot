@@ -5,6 +5,7 @@
 import type { ConfigStatus, Health } from '../api.ts'
 import { sameCall } from '../events.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
+import { demoConfigResponse } from './config.ts'
 import { snapshotAt, waitsAt } from './scenario.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
@@ -355,7 +356,10 @@ export function installDemo() {
     if (url.origin === window.location.origin && url.pathname.startsWith('/api/')) {
       const method = init?.method ?? req?.method ?? 'GET'
       const body = typeof init?.body === 'string' ? init.body : undefined
-      return Promise.resolve(demoResponse(method, url.pathname, Date.now(), body))
+      // The settings pages' config API (#40) lives in its own module.
+      return demoConfigResponse(method, url, body, Date.now, init?.signal ?? undefined).then(
+        (r) => r ?? demoResponse(method, url.pathname, Date.now(), body),
+      )
     }
     return realFetch(input, init)
   }
