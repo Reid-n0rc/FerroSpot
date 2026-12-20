@@ -289,3 +289,12 @@ lookup icon), `activity-stations-desktop` (an icon per station, an empty slot
 for a bare DMR ID and for N0CALL), `activity-sheet-mobile` (*Look up on QRZ*
 in the detail sheet), `display-settings-desktop` and `display-settings-mobile`
 (scrolled to *Callsign lookup links*). The others are unchanged.
+
+Refreshed for decision 78 (phone and tablet pages by height, #375) on
+2026-12-20 from `npm run build:demo` (simulated, made-up data) with
+Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright` image,
+`--disable-dev-shm-usage`), dark scheme, 2× pixels, reduced motion:
+`dashboard-mobile` and `dashboard-mobile-page2` to `-page5` (390×844; the
+Satellites card last), `dashboard-tablet` and `dashboard-tablet-page2`
+(820×1180, two columns filled top to bottom). `dashboard-tablet-page3` is
+gone: the tablet pages now fit on two. The others are unchanged.
