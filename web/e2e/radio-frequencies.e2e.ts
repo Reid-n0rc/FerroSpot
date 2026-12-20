@@ -14,6 +14,9 @@ async function axeClean(page: Page, include = '.cfg-content') {
   // The section at the top, so no control sits under the sticky review bar
   // (axe's target-size counts a sticky bar as part of the page).
   if (include === '.cfg-content') await page.getByRole('heading', { name: 'Frequencies' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  // Let a sheet finish sliding in: it fades from opacity 0, and axe measures
+  // the half-faded text's contrast against the page behind it.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     const { violations } = await new AxeBuilder({ page })
