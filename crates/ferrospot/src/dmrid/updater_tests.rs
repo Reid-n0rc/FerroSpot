@@ -21,7 +21,11 @@ fn timing() -> Timing {
         retry: Duration::from_millis(40),
         retry_max: Duration::from_millis(120),
         poll: Duration::from_millis(20),
-        hang: Duration::from_millis(30),
+        idle: crate::apply::idle::Policy {
+            hang: Duration::from_millis(30),
+            bound: Duration::from_millis(300),
+            poll: Duration::from_millis(5),
+        },
         wake: Duration::from_millis(100),
         fetch: Timeouts {
             connect: Duration::from_secs(5),
@@ -168,6 +172,32 @@ async fn first_start_downloads_installs_and_restarts_mmdvm_host_once() {
     assert_eq!((s.count(), rig.restarts().len()), (1, 1));
     drop(rig.tx);
     rig.task.await.unwrap();
+}
+
+/// A call longer than the gate's bound: the wait gives up, is listed for
+/// the System page meanwhile, and the next poll waits again (#179).
+#[tokio::test]
+async fn a_long_call_defers_the_restart_past_the_bound_and_it_retries() {
+    let s = Server::always(ok(&csv_rows(30), "\"v1\"")).await;
+    let rig = Rig::start_in(
+        TempDir::new("long-call"),
+        Some(source(&s.url("/user.csv"))),
+        Recorder::default(),
+    );
+    rig.feed.apply("mmdvm-host", DMR_START, "t1");
+    eventually("the index", || rig.lookup(1_000_003).is_some()).await;
+    eventually("the listed wait", || {
+        rig.feed.waits().list().first().is_some_and(|w| {
+            w.job == "dmr_ids" && w.services == ["mmdvm-host"] && w.modes == ["DMR"]
+        })
+    })
+    .await;
+    // Past the 300 ms bound and a poll: still no restart, waiting again.
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert!(rig.restarts().is_empty(), "not during a call");
+    rig.feed.apply("mmdvm-host", DMR_END, "t2");
+    eventually("the restart", || rig.restarts() == ["mmdvm-host"]).await;
+    eventually("no wait listed", || rig.feed.waits().list().is_empty()).await;
 }
 
 #[tokio::test]

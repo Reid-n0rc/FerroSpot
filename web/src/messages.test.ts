@@ -11,6 +11,7 @@ import type { Feed, Snapshot } from './feed.ts'
 import { BACK_TEXT, LOST_TEXT, LOST_TITLE } from './ConnectionBanner.tsx'
 import { callNote } from './format.ts'
 import { plainLanguageProblems, type Message } from './plain-language.ts'
+import { waitStatus } from './serviceActivity.ts'
 import { serviceStatus } from './services.ts'
 import {
   configStatus,
@@ -24,6 +25,7 @@ import {
   type Load,
 } from './status.ts'
 import { liveStatus } from './live.ts'
+import { t } from './i18n/index.ts'
 import { connectionStatus } from './statusBar.ts'
 
 /** Issue that rewrites the dashboard's problem messages. */
@@ -245,6 +247,14 @@ const ROWS: Row[] = [
     problem: true,
   },
   { name: 'back in contact', message: () => ({ text: BACK_TEXT }), problem: false },
+  // Restart held for a call (#179, the notice under the status bar): not a
+  // problem, the hotspot does it on purpose and ends it by itself.
+  {
+    name: 'restart waits for a call',
+    message: () =>
+      waitStatus([{ job: 'dmr_ids', services: ['mmdvm-host'], modes: ['DMR'], since: 0, until: 600 }], () => '14:32:05')!,
+    problem: false,
+  },
   {
     // Shown only with the banner above, which carries the next step (as the
     // summary line below points at its rows).
@@ -276,6 +286,12 @@ const ROWS: Row[] = [
     message: () => summaryStatus([{ tone: 'error', text: 'x' }, { tone: 'warn', text: 'y' }]),
     problem: false,
   },
+  // The Logs page (#28).
+  { name: 'logs: unreachable', message: () => ({ text: t('logs.unreachable') }), problem: true },
+  { name: 'logs: copy refused', message: () => ({ text: t('logs.copyFailed') }), problem: true },
+  { name: 'logs: empty', message: () => ({ text: t('logs.empty') }), problem: false },
+  { name: 'logs: no match', message: () => ({ text: t('logs.noMatch') }), problem: false },
+  { name: 'logs: reconnecting', message: () => ({ text: t('logs.state.reconnecting') }), problem: false },
   // How a call ended: information about someone else's transmission.
   ...['lost', 'timeout', 'rejected', 'superseded'].map(
     (state): Row => ({

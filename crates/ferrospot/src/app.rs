@@ -94,6 +94,13 @@ pub struct State {
     pub idle: apply::idle::Policy,
     /// Bounds the applies waiting for idle at once ([`MAX_IDLE_WAITS`]).
     pub idle_waits: Semaphore,
+    /// `[gps]` of the applied config (#284); updated after each apply.
+    pub gps_source: watch::Sender<Option<crate::gps::Source>>,
+    /// The latest from gpsd.
+    pub gps: Arc<crate::gps::Tracker>,
+    /// How long Settings → GPS's connection test waits
+    /// ([`crate::gps::http::TEST_WAIT`]; shorter in tests).
+    pub gps_test_wait: std::time::Duration,
     /// `[metrics]` of the applied config (#299).
     pub metrics: crate::metrics::Settings,
     /// How often `/metrics` looks at the services for restarts
@@ -123,7 +130,9 @@ impl State {
         let dmr_ids = watch::Sender::new(apply::dmr_id_source(&paths));
         let talkgroups = watch::Sender::new(apply::talkgroup_source(&paths));
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
+        let gps_source = watch::Sender::new(apply::gps_source(&paths));
         let feed = Arc::new(Feed::default());
+        let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
         let paths_config = paths.config.clone();
@@ -158,6 +167,9 @@ impl State {
             )),
             idle: apply::idle::Policy::default(),
             idle_waits: Semaphore::new(MAX_IDLE_WAITS),
+            gps_source,
+            gps,
+            gps_test_wait: crate::gps::http::TEST_WAIT,
             metrics,
             metrics_sample: crate::metrics::SAMPLE_INTERVAL,
             proxy,
@@ -201,6 +213,12 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/config/status", get(config_status))
         .api_route(reflectors::PATH, get(reflectors::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
+        .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
+        .api_route(
+            crate::gps::http::SETTINGS_PATH,
+            get(crate::gps::http::settings_get).put(crate::gps::http::settings_put),
+        )
+        .api_route(crate::gps::http::TEST_PATH, post(crate::gps::http::test))
         .api_route(crate::metrics::PATH, get(crate::metrics::handler))
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
@@ -422,8 +440,20 @@ async fn require_toml_content_type(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-async fn health() -> Json<serde_json::Value> {
-    Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
+/// `busy` (#179): the modes with a call on air or within the hang time, for
+/// a check on the host before it restarts the container (`ferrospot
+/// --wait-idle`, the podman auto-update drop-in). Only to a caller on the
+/// hotspot itself (loopback), or to anyone while the dashboard is open to
+/// anonymous viewers, who see the calls anyway (decision 53).
+async fn health(
+    AxState(state): AxState<Arc<State>>,
+    client: crate::auth::http::Client,
+) -> Json<serde_json::Value> {
+    let mut answer = json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") });
+    if client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads() {
+        answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
+    }
+    Json(answer)
 }
 
 async fn config_schema() -> Json<serde_json::Value> {
@@ -604,10 +634,12 @@ async fn wait_for_idle(state: &Arc<State>, body: &Bytes) -> Result<bool, Respons
         .unwrap_or_default()
     };
     let mut shutdown = state.shutdown.clone();
-    match apply::idle::until_idle(&state.feed, &restarts, state.idle, &mut shutdown).await {
+    let outcome =
+        apply::idle::restart_when_idle(&state.feed, "apply", &restarts, state.idle, &mut shutdown)
+            .await;
+    match outcome {
         apply::idle::Outcome::Idle { waited } => Ok(waited),
         apply::idle::Outcome::Busy(busy) => {
-            tracing::info!(modes = ?busy, "apply when idle: still busy, nothing applied");
             let message = format!(
                 "A call is still in progress on {}, so nothing was changed. Apply now to interrupt it, or try again later.",
                 busy.join(" and ")
@@ -653,6 +685,9 @@ pub(crate) fn config_put_response(
             state
                 .talkgroups
                 .send_if_modified(|s| replace_if_changed(s, apply::talkgroup_source(&state.paths)));
+            state
+                .gps_source
+                .send_if_modified(|s| replace_if_changed(s, apply::gps_source(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });
@@ -1340,7 +1375,7 @@ mod tests {
                 { "name": "dmrgateway", "state": "unknown" },
                 { "name": "ysfgateway", "state": "unknown" },
                 { "name": "mmdvm-display", "state": "unknown" },
-            ]})
+            ], "waiting": [] })
         );
 
         // Under s6: read from the status files.

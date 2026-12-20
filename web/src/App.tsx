@@ -5,6 +5,7 @@ import { feedSlice, useConnectionLost, useFeedSlice } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
 import CallAnnouncer from './CallAnnouncer.tsx'
 import { DisplaySettingsHost } from './DisplaySettings.tsx'
+import DuckHost from './duck/DuckHost.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
 import Palette from './Palette.tsx'
@@ -16,6 +17,7 @@ import NotFound from './pages/NotFound.tsx'
 import Placeholder from './pages/Placeholder.tsx'
 import { documentTitle, matchRoute, redirectFor, type Route } from './routes.ts'
 import Sidebar from './Sidebar.tsx'
+import RestartNotice from './RestartNotice.tsx'
 import StatusBar from './StatusBar.tsx'
 
 // Clickable prototypes of screens not built yet (docs/ux.md, decision 21).
@@ -32,6 +34,8 @@ const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ defau
 const Security = lazy(() => import('./pages/Security.tsx'))
 // Settings and its config pages (#40): one chunk, loaded when first opened.
 const Settings = lazy(() => import('./settings/Settings.tsx'))
+// System → Logs (#28): loaded when first opened.
+const Logs = lazy(() => import('./pages/Logs.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
@@ -51,6 +55,13 @@ function Page({ route, path }: { route?: Route; path: string }) {
         {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
         <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
       </div>
+    )
+  }
+  if (route.id === 'system-logs') {
+    return (
+      <Suspense fallback={loading}>
+        <Logs />
+      </Suspense>
     )
   }
   if (route.id === 'settings-security') {
@@ -136,6 +147,8 @@ export default function App() {
       <ErrorBoundary resetKey={path}>
         <Page route={route} path={path} />
       </ErrorBoundary>
+      {/* The rusty duck easter egg, last in <main> (docs/ux.md). */}
+      <DuckHost />
     </main>
   )
 
@@ -155,6 +168,7 @@ export default function App() {
           <div className="app-body">
             <StatusBar onSearch={openPalette} />
             <ConnectionBanner />
+            <RestartNotice />
             {page}
           </div>
           {palette && <Palette onClose={closePalette} />}

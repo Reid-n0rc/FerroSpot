@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  decodeRestartWaits,
   cleanText,
   decodeConfigStatus,
   decodeHealth,
@@ -452,5 +453,24 @@ describe('decodeServices', () => {
   ])('rejects %s', (_, reply, message) => {
     expect(() => decodeServices(reply)).toThrow(DecodeError)
     expect(() => decodeServices(reply)).toThrow(message)
+  })
+})
+
+describe('decodeRestartWaits (#179)', () => {
+  const WAIT = { job: 'apply', services: ['mmdvm-host'], modes: ['DMR'], since: 10, until: 610 }
+
+  it('keeps each wait, cleaned and bounded', () => {
+    expect(decodeRestartWaits([WAIT, { ...WAIT, job: 'dmr\u202eids', extra: 1 }])).toEqual([
+      WAIT,
+      { ...WAIT, job: 'dmrids' },
+    ])
+    expect(decodeRestartWaits(Array.from({ length: 20 }, () => WAIT))).toHaveLength(8)
+    expect(decodeRestartWaits([])).toEqual([])
+  })
+
+  it('rejects a list that breaks the contract', () => {
+    expect(() => decodeRestartWaits(null)).toThrow('waiting: expected a list')
+    expect(() => decodeRestartWaits([{ ...WAIT, until: -1 }])).toThrow('waiting[0].until')
+    expect(() => decodeRestartWaits([{ ...WAIT, modes: 'DMR' }])).toThrow('waiting[0].modes')
   })
 })
