@@ -11,6 +11,7 @@ import {
   distance,
   KERCHUNK_DEFAULT_S,
   parseDisplayPrefs,
+  useLogClock,
   serializeDisplayPrefs,
   thresholdText,
   useClock,
@@ -24,15 +25,19 @@ afterEach(() => {
 })
 
 describe('display prefs', () => {
-  it('defaults to a 24-hour clock, metric units, 24 hours of history, 1.5 s kerchunks and QRZ lookups', () => {
+  it('defaults to a 24-hour clock, metric units, 24 hours of history, 1.5 s kerchunks, QRZ lookups and an open Satellites card', () => {
     expect(parseDisplayPrefs(null)).toEqual({
       clock: '24h',
+      zone: 'local',
       units: 'metric',
       window: '24h',
       rows: 'auto',
       kerchunkS: 1.5,
       lookup: 'qrz',
+      satellites: 'shown',
     })
+    expect(parseDisplayPrefs(JSON.stringify({ satellites: 'folded' })).satellites).toBe('folded')
+    expect(parseDisplayPrefs(JSON.stringify({ satellites: 'maybe' })).satellites).toBe('shown')
     expect(KERCHUNK_DEFAULT_S).toBe(1.5)
   })
 
@@ -42,6 +47,8 @@ describe('display prefs', () => {
     expect(parseDisplayPrefs(JSON.stringify({ rows: '12', kerchunkS: '1' }))).toEqual(DISPLAY_DEFAULTS)
     expect(parseDisplayPrefs(JSON.stringify({ lookup: 'off' }))).toEqual({ ...DISPLAY_DEFAULTS, lookup: 'off' })
     expect(parseDisplayPrefs(JSON.stringify({ lookup: 'evil.example' }))).toEqual(DISPLAY_DEFAULTS)
+    expect(parseDisplayPrefs(JSON.stringify({ zone: 'utc' }))).toEqual({ ...DISPLAY_DEFAULTS, zone: 'utc' })
+    expect(parseDisplayPrefs(JSON.stringify({ zone: 'Mars/Olympus' }))).toEqual(DISPLAY_DEFAULTS)
   })
 
   it('stores only the changes, under one key', () => {
@@ -66,6 +73,20 @@ describe('display prefs', () => {
     expect(result.current.prefs[0]).toEqual({ ...DISPLAY_DEFAULTS, clock: '12h', units: 'us' })
     expect(result.current.clock(iso)).toMatch(/[AP]M/i)
     expect(window.localStorage.getItem(DISPLAY_KEY)).toBe('{"clock":"12h","units":"us"}')
+  })
+
+  it('shows times in UTC when chosen (#28)', () => {
+    window.localStorage.removeItem(DISPLAY_KEY)
+    const { result } = renderHook(() => ({ prefs: useDisplayPrefs(), clock: useClock(), log: useLogClock() }))
+    const iso = '2026-12-19T15:04:05.678Z'
+    act(() => result.current.prefs[1]({ zone: 'utc' }))
+    expect(result.current.clock(iso)).toBe('15:04:05')
+    const [logClock, utc] = result.current.log
+    expect(utc).toBe(true)
+    expect(logClock(Date.parse(iso))).toBe('15:04:05.678')
+    act(() => result.current.prefs[1]({ zone: 'local' }))
+    expect(result.current.log[1]).toBe(false)
+    window.localStorage.removeItem(DISPLAY_KEY)
   })
 })
 

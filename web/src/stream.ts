@@ -21,7 +21,9 @@ import {
   decodeHealth,
   decodeHeartbeat,
   decodeHistoryCalls,
+  decodeRestartWaits,
   decodeSnapshot,
+  type RestartWait,
 } from './decode.ts'
 import { applyEvent, STATUS_EVENTS } from './events.ts'
 import type { Call, Heartbeat, Snapshot, StreamState } from './feed.ts'
@@ -38,6 +40,12 @@ export interface StreamHandlers {
   config?(c: ConfigStatus): void
   /** A config apply finished (`apply` event): REST data may have changed. */
   apply?(): void
+  /** The restarts waiting for a call to end (#179), from a `snapshot` or
+   * `service` event that lists them. */
+  waits?(w: RestartWait[]): void
+  /** The GPS state (#284), from a `snapshot` or `gps` event, unchecked
+   * (gps/gps.ts checks it); `null` without a config. */
+  gps?(data: unknown): void
   /** A `heartbeat` event (#187); `undefined` when its data failed the
    * checks: it still shows the stream is alive. */
   heartbeat?(b: Heartbeat | undefined): void
@@ -133,6 +141,10 @@ export function openStatusStream(
     if (history !== undefined) on.history?.(decodeHistoryCalls(history))
     if (isObject(data.health)) on.health?.(decodeHealth(data.health))
     if (isObject(data.config)) on.config?.(decodeConfigStatus(data.config))
+    if (isObject(data.services) && 'waiting' in data.services) {
+      on.waits?.(decodeRestartWaits(data.services.waiting))
+    }
+    if ('gps' in data) on.gps?.(data.gps)
   }
 
   const connect = () => {
@@ -158,6 +170,9 @@ export function openStatusStream(
         // status stays as it was (listen reports it unreadable).
         latest = applyEvent(latest, name, data)
         if (name === 'health' && isObject(data)) on.health?.(decodeHealth(data))
+        if (name === 'service' && isObject(data) && 'waiting' in data) {
+          on.waits?.(decodeRestartWaits(data.waiting))
+        }
         if (!scheduled && latest !== shown) {
           scheduled = true
           batch(flush)
@@ -166,6 +181,7 @@ export function openStatusStream(
     }
     listen('config', (data) => on.config?.(decodeConfigStatus(data)))
     listen('apply', () => on.apply?.())
+    listen('gps', (data) => on.gps?.(data))
     source.addEventListener('heartbeat', (ev) => {
       let beat: Heartbeat | undefined
       try {

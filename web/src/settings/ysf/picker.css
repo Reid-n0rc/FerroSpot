@@ -1,0 +1,98 @@
+/* The YSF startup picker (#353): a combobox with its list below the field. */
+
+/* The chevron sits inside the field's end, as on a native drop-down. */
+.ysf-pick .cfg-control {
+  position: relative;
+}
+
+.ysf-pick .cfg-control input[type='text'] {
+  padding-inline-end: 3rem;
+}
+
+.ysf-pick .ysf-toggle {
+  width: 2.25rem;
+  height: 2.25rem;
+  position: absolute;
+  inset-inline-end: 0.25rem;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.ysf-popup {
+  display: grid;
+  gap: var(--space-1);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: var(--shadow-raised);
+}
+
+.ysf-popup [role='listbox'] {
+  max-height: min(20rem, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1) 0;
+}
+
+.ysf-group {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.ysf-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.ysf-option[aria-selected='true'] {
+  background: var(--accent-bg);
+  color: var(--accent);
+  /* Not by colour alone: a bar at the start marks the active option. */
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ysf-name {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.ysf-meta {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.ysf-option[aria-selected='true'] .ysf-meta {
+  color: inherit;
+}
+
+.ysf-count {
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.ysf-file a {
+  color: var(--accent);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.ysf-file .button {
+  margin-inline-start: var(--space-1);
+}
+
+@media (forced-colors: active) {
+  .ysf-option[aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

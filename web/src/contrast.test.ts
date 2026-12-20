@@ -3,15 +3,23 @@ import { describe, expect, it } from 'vitest'
 import {
   check,
   colour,
+  deltaE2000,
   hex,
+  HUED_MODES,
+  labAs,
   luminance,
+  MACHADO,
   mix,
+  MODE_DE,
+  modeDistances,
   NON_TEXT,
   PAIRS,
   parseTokens,
   ratio,
   resolve,
+  STRIPED_MODES,
   TEXT,
+  VISIONS,
 } from './contrast.ts'
 
 // Vitest stubs CSS imports, so read the file (tests run from web/).
@@ -60,6 +68,74 @@ describe('design tokens meet WCAG 2.2 AA in both themes (decision 54)', () => {
     it(`${r.scheme}: ${name(r.fg)} on ${name(r.bg)} ≥ ${r.min}:1 (${r.where})`, () => {
       // No rounding: WCAG thresholds are exact (4.497:1 fails 4.5:1).
       expect(r.ratio, `${r.ratio.toFixed(3)}:1`).toBeGreaterThanOrEqual(r.min)
+    })
+  }
+})
+
+describe('colour-vision helpers', () => {
+  it('matches the CIEDE2000 reference pairs (Sharma, Wu and Dalal 2005)', () => {
+    const cases: [[number, number, number], [number, number, number], number][] = [
+      [[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425],
+      [[50, 0, 0], [50, -1, 2], 2.3669],
+      [[50, 2.49, -0.001], [50, -2.49, 0.0009], 7.1792],
+      [[50, 2.49, -0.001], [50, -2.49, 0.0011], 7.2195],
+      [[50, -0.001, 2.49], [50, 0.0009, -2.49], 4.8045],
+      [[50, 2.5, 0], [73, 25, -18], 27.1492],
+      [[50, 2.5, 0], [56, -27, -3], 31.903],
+      [[60.2574, -34.0099, 36.2677], [60.4626, -34.1751, 39.4387], 1.2644],
+      [[2.0776, 0.0795, -1.135], [0.9033, -0.0636, -0.5514], 0.9082],
+    ]
+    for (const [a, b, want] of cases) {
+      expect(deltaE2000(a, b)).toBeCloseTo(want, 4)
+      expect(deltaE2000(b, a)).toBeCloseTo(want, 4)
+    }
+    expect(deltaE2000([50, 0, 0], [50, 0, 0])).toBe(0)
+  })
+
+  it('converts sRGB to L*a*b* and keeps greys grey in every simulation', () => {
+    const white = labAs(hex('#ffffff'))
+    expect(white[0]).toBeCloseTo(100, 2)
+    expect(Math.abs(white[1]) + Math.abs(white[2])).toBeLessThan(0.05)
+    expect(labAs(hex('#000000'))).toEqual([0, 0, 0])
+    for (const m of Object.values(MACHADO)) for (const row of m) expect(row[0] + row[1] + row[2]).toBeCloseTo(1, 3)
+    for (const v of VISIONS) expect(deltaE2000(labAs(hex('#777777'), v), labAs(hex('#777777')))).toBeLessThan(0.5)
+  })
+
+  it('reproduces the confusions it guards against (the hues before #312)', () => {
+    // Light D-Star #9a5b00 and M17 #b93e0b: apart for most, one colour for deuteranopes.
+    const [dstar, m17, nxdn] = [hex('#9a5b00'), hex('#b93e0b'), hex('#be185d')]
+    const de = (a: typeof dstar, b: typeof dstar, v: (typeof VISIONS)[number]) => deltaE2000(labAs(a, v), labAs(b, v))
+    expect(de(dstar, m17, 'normal')).toBeGreaterThan(15)
+    expect(de(dstar, m17, 'deuteranopia')).toBeLessThan(2)
+    expect(de(dstar, m17, 'protanopia')).toBeLessThan(5)
+    // M17 and NXDN fell together for tritanopes.
+    expect(de(nxdn, m17, 'tritanopia')).toBeLessThan(3)
+  })
+})
+
+describe('mode hues stay apart with colour-blindness (#312)', () => {
+  const results = modeDistances(tokens)
+
+  it('stripes exactly the modes contrast.ts counts as striped', () => {
+    const shell = readFileSync('src/shell.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const block = /((?:\[data-mode='[a-z0-9]+'\],?\s*)+)\{\s*--mode-mask:/.exec(shell)?.[1] ?? ''
+    expect([...block.matchAll(/data-mode='([a-z0-9]+)'/g)].map((m) => m[1])).toEqual([...STRIPED_MODES])
+    expect(shell).toMatch(/\.mode-tag::before \{[^}]*mask-image: var\(--mode-mask, none\)/)
+    expect(readFileSync('src/index.css', 'utf8')).toMatch(/\.heartbeat-bar span\[data-mode\] \{[^}]*mask-image: var\(--mode-mask, none\)/)
+  })
+
+  it('checks every pair of modes in four visions and both schemes', () => {
+    const pairs = (HUED_MODES.length * (HUED_MODES.length - 1)) / 2
+    expect(results).toHaveLength(pairs * VISIONS.length * 2)
+    // Each confusable pair has one striped and one solid mode.
+    for (const [a, b] of [['dstar', 'm17'], ['p25', 'nxdn'], ['dmr', 'ysf']])
+      expect(STRIPED_MODES.includes(a!)).not.toBe(STRIPED_MODES.includes(b!))
+    expect(results.filter((r) => r.vision === 'normal').every((r) => r.min === MODE_DE.normal)).toBe(true)
+  })
+
+  for (const r of results) {
+    it(`${r.scheme}, ${r.vision}: ${r.a} and ${r.b} at least ΔE ${r.min}`, () => {
+      expect(r.de, `ΔE2000 ${r.de.toFixed(2)}`).toBeGreaterThanOrEqual(r.min)
     })
   }
 })

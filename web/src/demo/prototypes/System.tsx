@@ -1,17 +1,16 @@
 // System prototype: services, logs, versions, host files, resources and the
 // modem. On phones the sections are segmented tabs, not one long scroll.
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useStatusFeed } from '../../connection.ts'
-import { callsOf } from '../../feed.ts'
 import { useNow } from '../../ticker.ts'
 import { serviceList } from '../../format.ts'
 import { S6_NAME, serviceStatus, shownServices, useServiceRuns } from '../../services.ts'
 import { modemStatus } from '../../status.ts'
 import { setServiceActivity } from '../../serviceActivity.ts'
+import Link from '../../Link.tsx'
 import StatusChip from '../../tiles/StatusChip.tsx'
 import { ProtoFlag } from './common.tsx'
-import { logLines, RESOURCES, RESTART_MS, SECTIONS, VERSIONS, type Section } from './data.ts'
-import { usePages } from './hooks.tsx'
+import { RESOURCES, RESTART_MS, SECTIONS, VERSIONS, type Section } from './data.ts'
 
 function Services() {
   const feed = useStatusFeed()
@@ -44,31 +43,13 @@ function Services() {
   )
 }
 
+/** The Logs page is built (#28): the prototype's tab points there. */
 function Logs() {
-  const feed = useStatusFeed()
-  const [follow, setFollow] = useState(true)
-  const [frozen, setFrozen] = useState(() => Date.now())
-  // New log lines every 2 s, not on every tick.
-  const now = Math.floor(useNow() / 2000) * 2000
-  const t = follow ? now : frozen
-  const lines = useMemo(() => logLines(callsOf(feed.snapshot), t), [feed.snapshot, t])
-  const { items, controls } = usePages(lines, 20)
   return (
-    <>
-      <div className="proto-logbar">
-        <button type="button" className="chip" aria-pressed={follow} onClick={() => {
-            setFrozen(Date.now())
-            setFollow(!follow)
-          }}>
-          {follow ? 'Following' : 'Paused'}
-        </button>
-        <span className="detail">Newest first, 20 lines a page.</span>
-      </div>
-      <pre className="proto-log" data-testid="log" tabIndex={0}>
-        {items.join('\n')}
-      </pre>
-      {controls}
-    </>
+    <p>
+      Built: the live log of every service, with filters, search, pause, copy and download.{' '}
+      <Link to="/system/logs">Open Logs</Link>
+    </p>
   )
 }
 

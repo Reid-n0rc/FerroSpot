@@ -328,8 +328,24 @@ updates automatic. The timer runs daily; the test beds run it hourly:
 mkdir -p ~/.config/systemd/user/podman-auto-update.timer.d
 printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* *:20:00\nRandomizedDelaySec=300\n' \
   > ~/.config/systemd/user/podman-auto-update.timer.d/hourly.conf
+```
+
+An update restarts the container, which cuts off a call on air. To have
+each run wait for the call to end first (at most 10 minutes; if it goes on
+longer, that run is skipped and the next one tries again), add FerroSpot's
+pre-check to the auto-update service ([apply when
+idle](architecture.md#apply-when-idle), #179):
+
+```sh
+mkdir -p ~/.config/systemd/user/podman-auto-update.service.d
+curl -fsSL -o ~/.config/systemd/user/podman-auto-update.service.d/50-ferrospot-wait-idle.conf \
+  https://raw.githubusercontent.com/gx1400/FerroSpot/main/deploy/podman-auto-update.service.d/50-ferrospot-wait-idle.conf
 exit
 ```
+
+Back in your administrator login,
+`sudo journalctl _SYSTEMD_USER_UNIT=podman-auto-update.service` then shows
+`a call is in progress on DMR; waiting for it to end` when a run waited.
 
 ### 4.4 Start
 
@@ -348,6 +364,26 @@ sudo systemctl --machine=ferrospot@.host --user list-timers
 The first start pulls the image: about 5 s on the Pi 5, 40 s on the Zero
 2 W. `ferrospot` needs no `enable`; the quadlet starts it at every boot.
 `list-timers` shows `podman-auto-update.timer` with its next run.
+
+### 4.5 Optional: GPS from gpsd
+
+If a GPS receiver is attached to this Pi or to another machine on your
+network, FerroSpot can use it for the station position and to check the
+clock (a Pi without a real-time clock starts with the wrong time). Set up
+gpsd there first ([host prep, *GPS from gpsd*](host-prep.md#gps-from-gpsd-optional-any-board),
+which also covers chrony). Then, after the first login (step 5), turn it on
+in **Settings → GPS** and press **Test connection**, or add this to
+`ferrospot.toml` and restart `ferrospot`:
+
+```toml
+[gps]
+enabled = true
+host = "192.168.1.20"   # the gpsd machine; 127.0.0.1 for gpsd on this Pi
+```
+
+System health then shows *GPS*, *GPS fix* and *Clock*. Visitors who aren't
+signed in see the position only as its 6-character grid square
+(`location_precision`, README *GPS (gpsd)*).
 
 ## 5. First start and login
 
@@ -537,6 +573,11 @@ true`). To update by hand:
 sudo -iu ferrospot podman pull ghcr.io/gx1400/ferrospot:main
 sudo systemctl --machine=ferrospot@.host --user restart ferrospot
 ```
+
+**Monitoring.** To watch the hotspot from Prometheus or Grafana, turn on
+`/metrics` with `[metrics] enabled = true` and list the scraper's address in
+`allow` ([observability](observability.md)); it is off by default and never
+open to anonymous visitors.
 
 To update the quadlet itself, download it again as in step 4.2; your
 drop-in stays. A quadlet from before #220 has no `Timezone=local`, so a

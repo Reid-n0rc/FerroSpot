@@ -5,7 +5,11 @@
 import type { ConfigStatus, Health } from '../api.ts'
 import { sameCall } from '../events.ts'
 import { STREAM_URL, type Snapshot } from '../feed.ts'
-import { snapshotAt } from './scenario.ts'
+import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
+import { demoConfigResponse } from './config.ts'
+import { demoLogHistory, demoLogsBetween } from './logs.ts'
+import { demoReflectors } from './reflectors.ts'
+import { snapshotAt, waitsAt } from './scenario.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
 export const DEMO_MARKER = 'ferrospot-demo-build'
@@ -139,13 +143,19 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
       case '/api/v1/status':
         return json(demoSnapshot(now))
       case '/api/v1/services':
-        return json(demoServices)
+        return json({ ...demoServices, waiting: waitsAt(now) })
       case '/api/v1/auth/session':
         return demoSession()
       case '/api/v1/about':
         return json(demoAuth === 'signed-in' ? demoAbout : { build: demoAbout.build })
       case '/api/v1/auth/settings':
         return json({ anonymous_view: demoAnonymous })
+      case '/api/v1/gps':
+        return json(demoGps(now, demoAuth !== 'signed-in'))
+      case '/api/v1/gps/settings':
+        return json(demoGpsSettings)
+      case '/api/v1/hostfiles/ysf-reflectors':
+        return json(demoReflectors(now))
     }
   }
   if (m === 'PUT' && path === '/api/v1/auth/settings') {
@@ -167,6 +177,12 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
   if (m === 'POST' && path === '/api/v1/auth/logout') {
     demoAuth = 'signed-out'
     return new Response(null, { status: 204 })
+  }
+  if (m === 'POST' && path === '/api/v1/gps/test') {
+    return json(demoGpsProbe)
+  }
+  if (m === 'PUT' && path === '/api/v1/gps/settings') {
+    return json({ error: 'This is a demo: nothing is saved.' }, 403)
   }
   if (m === 'POST' && path === '/api/v1/config/validate') {
     return json({ valid: true, errors: [] })
@@ -225,18 +241,30 @@ export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
 /** The stream's first event: the status, the history it has (the demo's
  * calls) and the REST status a page would otherwise fetch. A viewer's has
  * no `config`, as the server's (`auth/viewer.rs`, decision 53). */
-export function demoStreamSnapshot(status: Snapshot): unknown {
+export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date.now()): unknown {
   return {
     status,
     history: { calls: status.last_heard, minutes: [], samples: [] },
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: configStatus }),
-    services: null,
+    // Only the restarts waiting for a call (#179): the run state comes from
+    // `GET /api/v1/services`.
+    services: { waiting: waitsAt(now) },
+    gps: demoGps(Date.now(), demoAuth !== 'signed-in'),
+    // With `?topics=log` (#28): every line kept, as the server's `logs`.
+    ...(logsAt !== undefined && { logs: demoLogHistory(logsAt) }),
   }
 }
 
+/** Whether a stream URL asks for the `log` topic. */
+export const wantsLogs = (url: string): boolean =>
+  (new URL(url, 'http://demo').searchParams.get('topics') ?? '').split(',').some((t) => t.trim() === 'log')
+
 /** EventSource for the typed stream: a `snapshot`, then each second the
- * events for what changed, with ids, and a `heartbeat` every 5 s. */
+ * events for what changed, with ids, and a `heartbeat` every 5 s. With the
+ * `log` topic, the snapshot has the log and new lines come as `log` events
+ * without ids (#28). A viewer asking for it gets an error, as the server's
+ * 401 (decision 53). */
 export class DemoEventSource extends EventTarget {
   static readonly CONNECTING = 0
   static readonly OPEN = 1
@@ -252,20 +280,35 @@ export class DemoEventSource extends EventTarget {
   onerror: ((ev: Event) => void) | null = null
   private timer: ReturnType<typeof setInterval> | undefined
   private beat: ReturnType<typeof setInterval> | undefined
+  private gps: ReturnType<typeof setInterval> | undefined
   private last: Snapshot | undefined
+  private lastWaits = '[]'
   private seq = 0
+  /** With the `log` topic: the time up to which lines were sent. */
+  private logsSent: number | undefined
   lastEventId = ''
 
   constructor(url: string | URL) {
     super()
     this.url = String(url)
+    const logs = wantsLogs(this.url)
     setTimeout(() => {
       if (this.readyState === 2) return
+      if (logs && demoAuth !== 'signed-in') {
+        this.readyState = 2
+        this.dispatch(new Event('error'))
+        return
+      }
+      if (logs) this.logsSent = Date.now()
       this.readyState = 1
       this.dispatch(new Event('open'))
       this.tick()
       this.timer = setInterval(() => this.tick(), TICK_MS)
       this.beat = setInterval(() => this.heartbeat(), HEARTBEAT_MS)
+      // The GPS as the server coalesces it: one `gps` event per 5 s.
+      this.gps = setInterval(() => {
+        if (Date.now() < stallAt) this.send('gps', demoGps(Date.now(), demoAuth !== 'signed-in'))
+      }, GPS_EVERY_MS)
     }, 150)
   }
 
@@ -294,21 +337,33 @@ export class DemoEventSource extends EventTarget {
 
   private tick() {
     if (Date.now() >= stallAt) return
-    const next = demoSnapshot(Date.now())
+    const now = Date.now()
+    const next = demoSnapshot(now)
     const prev = this.last
     this.last = next
+    const waits = JSON.stringify(waitsAt(now))
+    const waitsChanged = waits !== this.lastWaits
+    this.lastWaits = waits
     if (!prev) {
-      this.send('snapshot', demoStreamSnapshot(next))
+      this.send('snapshot', demoStreamSnapshot(next, this.logsSent, now))
       return
     }
     // The server only sends what changed; so does the demo.
     for (const ev of demoEvents(prev, next)) this.send(ev.name, ev.data)
+    if (waitsChanged) this.send('service', { waiting: JSON.parse(waits) as unknown })
+    if (this.logsSent !== undefined) {
+      for (const line of demoLogsBetween(this.logsSent, now)) {
+        this.dispatch(new MessageEvent('log', { data: JSON.stringify(line) }))
+      }
+      this.logsSent = now
+    }
   }
 
   close() {
     this.readyState = 2
     clearInterval(this.timer)
     clearInterval(this.beat)
+    clearInterval(this.gps)
   }
 }
 
@@ -347,7 +402,10 @@ export function installDemo() {
     if (url.origin === window.location.origin && url.pathname.startsWith('/api/')) {
       const method = init?.method ?? req?.method ?? 'GET'
       const body = typeof init?.body === 'string' ? init.body : undefined
-      return Promise.resolve(demoResponse(method, url.pathname, Date.now(), body))
+      // The settings pages' config API (#40) lives in its own module.
+      return demoConfigResponse(method, url, body, Date.now, init?.signal ?? undefined).then(
+        (r) => r ?? demoResponse(method, url.pathname, Date.now(), body),
+      )
     }
     return realFetch(input, init)
   }

@@ -87,10 +87,40 @@
   font: inherit;
 }
 
-/* As tall as the inputs beside them, so the row lines up. */
+/* As tall as the inputs beside them, so the row lines up. A floor on the
+ * width keeps the short ones (All, RF) pills instead of circles. */
 .activity-filters .chip,
 .activity-clear {
   min-height: 2.75rem;
+}
+
+.activity-filters .chip {
+  min-width: 3.5rem;
+}
+
+/* Phones (decision 71): the filters other than the callsign search fold
+ * behind *Filters*; from 600 px they sit in the row as before. */
+.activity-more {
+  display: contents;
+}
+
+.activity-more-toggle {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .activity-more-toggle {
+    display: inline-flex;
+  }
+
+  .activity-more:not([data-open]) {
+    display: none;
+  }
+
+  /* The toggle and Clear filters share a line under the search. */
+  .activity-filters .field-call {
+    flex-basis: 100%;
+  }
 }
 
 .activity-count {

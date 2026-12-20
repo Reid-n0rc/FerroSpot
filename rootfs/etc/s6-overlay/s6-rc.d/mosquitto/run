@@ -142,8 +142,11 @@ topic write mmdvm-display/log
 topic write mmdvm-display/json
 topic write mmdvm-info/command
 
-# Internal services always keep full access.
+# Internal services always keep full access. The # wildcard doesn't match
+# \$SYS topics, so FerroSpot reads the broker's own log (log_dest topic) by
+# name, for its Logs page (#28).
 user ${internal_user}
+topic read \$SYS/broker/log/#
 topic readwrite #
 EOF
 
@@ -154,6 +157,9 @@ EOF
 	echo "acl_file ${run}/acl"
 	echo "persistence false"
 	echo "log_dest stdout"
+	# Also as $SYS/broker/log/<E|W|N>, which only the internal account
+	# reads: FerroSpot's Logs page (#28). Kept in memory there, not on disk.
+	echo "log_dest topic"
 	echo "log_type error"
 	echo "log_type warning"
 	echo "log_type notice"

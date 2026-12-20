@@ -25,6 +25,9 @@ pub enum Access {
     Viewer,
     /// A session (and, for a change, its CSRF token).
     SignedIn,
+    /// `/metrics` (#299): a session, or a source address in
+    /// `[metrics] allow`; never the anonymous view (`crate::metrics::gate`).
+    Scrape,
 }
 
 /// One route of the API.
@@ -73,6 +76,19 @@ pub const ROUTES: &[Rule] = &[
     rule("GET", "/api/v1/auth/settings", Access::SignedIn),
     rule("PUT", "/api/v1/auth/settings", Access::SignedIn),
     rule("GET", "/api/v1/https", Access::SignedIn),
+    // The YSF startup picker's reflector list (#353), part of Settings.
+    rule("GET", "/api/v1/hostfiles/ysf-reflectors", Access::SignedIn),
+    // GPS (#284): viewers get the position only as precisely as
+    // `[gps] location_precision` allows; the settings and the connection
+    // test (which connects to a host the caller names) need a session.
+    rule("GET", "/api/v1/gps", Access::Viewer),
+    rule("GET", "/api/v1/gps/settings", Access::SignedIn),
+    rule("PUT", "/api/v1/gps/settings", Access::SignedIn),
+    rule("POST", "/api/v1/gps/test", Access::SignedIn),
+    // Prometheus metrics (#299): never anonymous, even with the anonymous
+    // view on; a scraper from `[metrics] allow` needs no session until API
+    // keys (#183). Answers 404 while `[metrics] enabled` is off.
+    rule("GET", "/metrics", Access::Scrape),
 ];
 
 /// Who may call `method` on `path`: its row in [`ROUTES`], or
@@ -96,7 +112,7 @@ pub fn knows(path: &str) -> bool {
 
 /// Route registration that keeps the router and [`ROUTES`] in step.
 pub trait RouterExt<S> {
-    /// [`Router::route`] for an API path, which must have a row in
+    /// [`Router::route`] for an API path (or `/metrics`), which must have a row in
     /// [`ROUTES`] (a missing one panics at startup, so every test catches it).
     #[must_use]
     fn api_route(self, path: &'static str, handler: MethodRouter<S>) -> Self;

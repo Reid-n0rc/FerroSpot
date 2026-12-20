@@ -70,6 +70,8 @@ pub enum Kind {
     Config,
     Apply,
     Log,
+    /// GPS from gpsd (#284).
+    Gps,
 }
 
 impl Kind {
@@ -83,6 +85,7 @@ impl Kind {
             Self::Config => "config",
             Self::Apply => "apply",
             Self::Log => "log",
+            Self::Gps => "gps",
         }
     }
 
@@ -97,12 +100,13 @@ impl Kind {
             Self::Config => "config",
             Self::Apply => "apply",
             Self::Log => "log",
+            Self::Gps => "gps",
         }
     }
 
     /// Every event type. A new one also goes in `HISTORY_STREAM_URL`'s topic
     /// list (web/src/feed.ts), or the Activity page's stream won't get it.
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Call,
         Self::Modem,
         Self::Link,
@@ -111,6 +115,7 @@ impl Kind {
         Self::Config,
         Self::Apply,
         Self::Log,
+        Self::Gps,
     ];
 
     const fn bit(self) -> u16 {
@@ -204,9 +209,10 @@ struct Inner {
     ring_bytes: usize,
     history: History,
     live: HashMap<(String, Option<u8>), Live>,
-    /// The last `config` and `service` data, for the snapshot.
+    /// The last `config`, `service` and `gps` data, for the snapshot.
     config: Option<Value>,
     services: Option<Value>,
+    gps: Option<Value>,
 }
 
 /// The stream's state, owned by the feed: sequence numbers, the replay
@@ -270,6 +276,7 @@ fn link_state(s: &Snapshot) -> Value {
 impl Inner {
     fn push(&mut self, tx: &broadcast::Sender<Arc<Event>>, kind: Kind, data: &Value) {
         self.seq += 1;
+        crate::metrics::global().stream_event();
         let event = Arc::new(Event {
             seq: self.seq,
             kind,
@@ -391,6 +398,16 @@ impl Hub {
         }
     }
 
+    /// Publish a `gps` event (#284), if the data changed. The tracker
+    /// already limits how often it calls this.
+    pub fn gps(&self, data: Value) {
+        let mut inner = self.lock();
+        if inner.gps.as_ref() != Some(&data) {
+            inner.push(&self.tx, Kind::Gps, &data);
+            inner.gps = Some(data);
+        }
+    }
+
     /// Publish an `apply` event.
     pub fn apply(&self, data: &Value) {
         self.lock().push(&self.tx, Kind::Apply, data);
@@ -429,6 +446,7 @@ impl Hub {
             "health": health(snapshot.connected),
             "config": inner.config,
             "services": inner.services,
+            "gps": inner.gps,
         });
         if topics.has(Kind::Log) {
             data["logs"] = log::recent();
@@ -516,8 +534,7 @@ async fn check(state: Weak<State>) {
             let seen = Instant::now();
             let new_run = last_run.as_ref() != Some(&run);
             if new_run || last_seen_sent.is_none_or(|t| t.elapsed() >= LAST_SEEN_INTERVAL) {
-                let last_seen = st.feed.snapshot().services;
-                hub.services(json!({ "run": run, "last_seen": last_seen }));
+                hub.services(services_payload(&st, &run));
                 last_seen_sent = Some(seen);
                 last_run = Some(run);
             }
@@ -532,8 +549,19 @@ async fn check(state: Weak<State>) {
     }
 }
 
+/// The `services` payload: the run state, the last-seen times and the
+/// restarts waiting for a call to end (#179).
+fn services_payload(state: &State, run: &Value) -> Value {
+    json!({
+        "run": run["run"],
+        "last_seen": state.feed.snapshot().services,
+        "waiting": run["waiting"],
+    })
+}
+
 /// The services' run state, without the seconds in that state (they change
-/// every second; the page counts them itself from `since`).
+/// every second; the page counts them itself from `since`), and the
+/// restarts waiting for idle, so a change in either is a new event.
 async fn services_now(state: &Arc<State>) -> Value {
     let report = crate::supervise::get(AxState(Arc::clone(state))).await.0;
     let now = unix_ms() / 1000;
@@ -548,7 +576,7 @@ async fn services_now(state: &Arc<State>) -> Value {
             })
         })
         .collect();
-    Value::Array(run)
+    json!({ "run": run, "waiting": report.waiting })
 }
 
 /// Read the config file's status and publish it if it changed.
@@ -656,6 +684,14 @@ async fn next_log(rx: &mut Option<broadcast::Receiver<Arc<str>>>) -> Arc<str> {
     }
 }
 
+/// How many events a receive error says were missed (`/metrics`).
+fn missed(e: &broadcast::error::RecvError) -> u64 {
+    match e {
+        broadcast::error::RecvError::Lagged(n) => *n,
+        broadcast::error::RecvError::Closed => 0,
+    }
+}
+
 /// One client's stream.
 struct Client {
     state: Arc<State>,
@@ -695,7 +731,10 @@ impl Client {
                 }
                 // The sender lives in the feed, which this client keeps
                 // alive, so the only error is falling behind.
-                recv = self.rx.recv() => recv.map_or(Next::Lagged, Next::Event),
+                recv = self.rx.recv() => recv.map_or_else(|e| {
+                    crate::metrics::global().sse_dropped(missed(&e));
+                    Next::Lagged
+                }, Next::Event),
                 line = next_log(&mut self.log_rx) => Next::Log(line),
                 _ = self.beat.tick() => Next::Heartbeat,
             };
@@ -771,6 +810,7 @@ pub async fn handler(
         return unavailable("server is shutting down");
     }
     let Ok(permit) = Arc::clone(&state.sse_permits).try_acquire_owned() else {
+        crate::metrics::global().sse_rejected();
         return unavailable("too many status stream subscribers");
     };
     let hub = state.feed.hub();
@@ -778,7 +818,7 @@ pub async fn handler(
         // The first stream fills in the config and services before it starts.
         refresh_config(&state).await;
         let run = services_now(&state).await;
-        hub.services(json!({ "run": run, "last_seen": state.feed.snapshot().services }));
+        hub.services(services_payload(&state, &run));
         tokio::spawn(check(Arc::downgrade(&state)));
     }
     let last_id = headers

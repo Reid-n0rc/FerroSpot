@@ -42,8 +42,8 @@ export const SECTIONS: readonly Section[] = [
 
 /** Settings sub-pages, in the order of the settings list. */
 export const SETTINGS_PAGES: readonly { page: string; title: string; summary: string }[] = [
-  { page: 'station', title: 'Station', summary: 'Callsign, DMR ID, hotspot name and location.' },
-  { page: 'radio', title: 'Radio', summary: 'Modem, port, frequencies and power.' },
+  { page: 'station', title: 'Station', summary: 'Callsign, DMR ID, description and position.' },
+  { page: 'radio', title: 'Radio', summary: 'Modem, port and frequencies.' },
   { page: 'modes', title: 'Modes', summary: 'Which digital modes the hotspot runs.' },
   { page: 'networks', title: 'Networks', summary: 'DMR network and YSF reflector logins.' },
   { page: 'mqtt', title: 'MQTT', summary: 'The broker the services report to.' },
@@ -52,10 +52,21 @@ export const SETTINGS_PAGES: readonly { page: string; title: string; summary: st
   { page: 'profiles', title: 'Profiles', summary: 'Saved configurations you can switch between.' },
   { page: 'advanced', title: 'Advanced', summary: 'The raw configuration as TOML.' },
   { page: 'security', title: 'Security', summary: 'Who may look at the dashboard without signing in.' },
+  { page: 'gps', title: 'GPS', summary: 'Position and clock check from a gpsd server, and the Satellites card.' },
 ]
 
-/** Settings pages that are built, not placeholders or demo prototypes. */
-const BUILT_SETTINGS = new Set(['security'])
+/** Settings pages that are built, not placeholders or demo prototypes: the
+ * config editor's pages (`settings/pages.ts`, #40) and Security. */
+export const BUILT_SETTINGS: ReadonlySet<string> = new Set([
+  'station',
+  'radio',
+  'modes',
+  'networks',
+  'mqtt',
+  'hostfiles',
+  'security',
+  'gps',
+])
 
 // Placeholders are filled in by later issues: networks (new),
 // system #126/#28, settings #40/#125/#43, simple #36, setup #127.
@@ -91,6 +102,14 @@ export const ROUTES: readonly Route[] = [
     signIn: true,
   },
   {
+    id: 'system-logs',
+    path: '/system/logs',
+    title: 'Logs',
+    section: 'system',
+    summary: 'Every service’s log, live: filter, search, pause, copy and download.',
+    signIn: true,
+  },
+  {
     id: 'settings',
     path: '/settings',
     title: 'Settings',
@@ -98,7 +117,6 @@ export const ROUTES: readonly Route[] = [
     summary:
       'Station, radio, modes, networks, MQTT, host files, the screen, profiles and the raw TOML, checked as ' +
       'you type, with a preview of what changes before you apply.',
-    prototype: true,
     signIn: true,
   },
   ...SETTINGS_PAGES.map(

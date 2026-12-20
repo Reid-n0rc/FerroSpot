@@ -6,6 +6,7 @@ import {
   filtersQuery,
   isFiltered,
   isNarrowed,
+  moreFiltersOn,
   matchesCall,
   MAX_FILTER_LENGTH,
   NO_FILTERS,
@@ -63,6 +64,11 @@ describe('parseFilters / filtersQuery', () => {
   })
 
   it('tells narrowing filters from view options', () => {
+    expect(moreFiltersOn(NO_FILTERS)).toBe(0)
+    expect(moreFiltersOn({ ...NO_FILTERS, call: 'N0CALL' })).toBe(0)
+    expect(
+      moreFiltersOn({ call: 'X', mode: 'DMR', to: 'TG 9', source: 'rf', range: '1h', kerchunks: true, stations: true }),
+    ).toBe(6)
     expect(isNarrowed(NO_FILTERS)).toBe(false)
     expect(isNarrowed({ ...NO_FILTERS, kerchunks: true, stations: true })).toBe(false)
     for (const f of [{ call: 'N0' }, { mode: 'YSF' }, { to: 'TG 9' }, { source: 'rf' }, { range: '1h' }] as const) {

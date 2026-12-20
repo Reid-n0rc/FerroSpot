@@ -1,0 +1,1193 @@
+{
+  "$defs": {
+    "AuthSettings": {
+      "additionalProperties": false,
+      "description": "Sign-in settings (`[auth]`, decision 53). Signing in is always needed for\nsettings and for every change; this section only decides who may look.",
+      "properties": {
+        "anonymous_view": {
+          "default": true,
+          "description": "Show the dashboard, Activity, network and mode status, the live stream\nand the health summary to anyone who opens the web UI, read-only,\nwithout signing in. Turn it off to require sign-in for every page and\nAPI call.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "BandCheck": {
+      "description": "Whether the frequencies must lie in an amateur band.",
+      "oneOf": [
+        {
+          "enum": [
+            "enforce"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "override",
+          "description": "Accept frequencies outside the band plan (shown as a warning).",
+          "type": "string"
+        }
+      ]
+    },
+    "BeaconMode": {
+      "description": "When MMDVM-Host sends DMR roaming beacons.",
+      "oneOf": [
+        {
+          "const": "off",
+          "description": "No beacons.",
+          "type": "string"
+        },
+        {
+          "const": "network",
+          "description": "When the DMR network asks for one.",
+          "type": "string"
+        },
+        {
+          "const": "timed",
+          "description": "Every `interval_s` seconds.",
+          "type": "string"
+        }
+      ]
+    },
+    "CwId": {
+      "additionalProperties": false,
+      "description": "Station identification in Morse code (CW), sent by the modem while the\nhotspot is idle (MMDVM-Host `[CW Id]`).\n\nMost licences require a station that transmits to identify, typically at\nleast every 10 minutes; a hotspot relaying network traffic is such a\nstation. Left out, CW ID is off, as it was before this setting existed:\nFerroSpot then reports \"station identification is off\" for a hotspot with\na modem. New configs (the example file) turn it on.",
+      "properties": {
+        "callsign": {
+          "default": null,
+          "description": "Callsign to send, by default `station.callsign`: 1 to 16 upper-case\nletters, digits and `/`, e.g. `N0CALL/P`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "default": false,
+          "description": "Send the CW ID.",
+          "type": "boolean"
+        },
+        "interval_min": {
+          "default": 10,
+          "description": "Minutes between IDs, 1 to 60 (10 by default). MMDVM-Host sends the\nfirst one after a quarter of this, and none while it is transmitting.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Display": {
+      "description": "A status display (decision 28): MMDVM-Display shows the idle screen and\nevery call, reading MMDVM-Host's events from MQTT.\n\n`none` (the default) leaves the `mmdvm-display` service idle. `oled` drives\na 128x64 I2C OLED on `/dev/i2c-1` in the container, at address 0x3C. The\ncontainer needs that device and the host's `i2c` group (see\ndocs/host-prep.md).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "none",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "brightness": {
+              "default": 0,
+              "description": "Contrast from 1 to 255; 0 (the default) keeps the controller's own.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "invert": {
+              "default": false,
+              "description": "White background, dark text.",
+              "type": "boolean"
+            },
+            "logo_screensaver": {
+              "default": true,
+              "description": "Show the MMDVM logo while idle (on by default); with `scroll`, the\nidle screen scrolls, which spares the OLED from burn-in.",
+              "type": "boolean"
+            },
+            "oled_type": {
+              "default": 3,
+              "description": "Controller: 3 for the 0.96\" SSD1306 (the default), 6 for the 1.3\"\nSH1106.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rotate": {
+              "default": false,
+              "description": "Turn the picture by 180 degrees, for a display mounted upside down.",
+              "type": "boolean"
+            },
+            "scroll": {
+              "default": true,
+              "description": "Scroll the mode banner (on by default).",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "oled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A Nextion touch screen (decision 43), for example one flashed with the\nWPSD screens in `assets/nextion/wpsd/`.",
+          "properties": {
+            "brightness": {
+              "default": 50,
+              "description": "Backlight during a call, 0 to 100 (%); 50 by default.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "clock": {
+              "default": true,
+              "description": "Show the date and time while idle (on by default).",
+              "type": "boolean"
+            },
+            "fahrenheit": {
+              "default": false,
+              "description": "Show the CPU temperature in °F instead of °C.",
+              "type": "boolean"
+            },
+            "idle_brightness": {
+              "default": 20,
+              "description": "Backlight while idle, 0 to 100 (%); 20 by default.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "port": {
+              "default": "modem",
+              "description": "`modem` (the default): the screen is on the modem's Nextion\nheader (`MMDVM_HS` hats), and the data goes through MMDVM-Host to\nthe modem. Otherwise the screen's serial device, e.g.\n`/dev/ttyUSB0`, which must be passed to the container.",
+              "type": "string"
+            },
+            "screen_layout": {
+              "default": 3,
+              "description": "Which fields are sent: 0 = G4KLX, 2 = ON7LDS, 3 = ON7LDS DIY (the\ndefault; the WPSD screens' IP address, CPU temperature and\nfrequencies need it).",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sleep_when_idle": {
+              "default": 0,
+              "description": "Seconds idle before the screen sleeps; 0 (the default) never. A\ncall or a touch wakes it. Screen layout 3 only.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "speed": {
+              "default": 9600,
+              "description": "Baud rate of a screen on its own serial device (ignored with\n`modem`): 9600 (the default) up to 921600, as set in the screen.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "nextion",
+              "type": "string"
+            },
+            "utc": {
+              "default": false,
+              "description": "Show the clock in UTC instead of the container's local time.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Dmr": {
+      "additionalProperties": false,
+      "description": "DMR mode settings.",
+      "properties": {
+        "beacons": {
+          "$ref": "#/$defs/DmrBeacons",
+          "default": {
+            "duration_s": 3,
+            "interval_s": 60,
+            "mode": "off"
+          },
+          "description": "DMR roaming beacons (`[dmr.beacons]`): short idle transmissions that\nlet radios find the hotspot. Off by default."
+        },
+        "color_code": {
+          "default": 1,
+          "description": "DMR colour code (0..=15).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "networks": {
+          "default": [],
+          "description": "Networks `DMRGateway` connects to (`[[dmr.networks]]`), in routing\norder: the first network whose rules match a call gets it. At most\n16 networks.",
+          "items": {
+            "$ref": "#/$defs/DmrNetwork"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "DmrBeacons": {
+      "additionalProperties": false,
+      "description": "DMR roaming beacons (MMDVM-Host `[DMR] Beacons`, `BeaconInterval`,\n`BeaconDuration`). Sent only with DMR on, while the hotspot is idle.",
+      "properties": {
+        "duration_s": {
+          "default": 3,
+          "description": "Seconds each beacon lasts, 1 to 60 (3 by default); with `timed`,\nshorter than `interval_s`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval_s": {
+          "default": 60,
+          "description": "Seconds between timed beacons, 10 to 3600 (60 by default). Only for\n`timed`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mode": {
+          "$ref": "#/$defs/BeaconMode",
+          "default": "off",
+          "description": "`off` (the default), `network` or `timed`."
+        }
+      },
+      "type": "object"
+    },
+    "DmrIds": {
+      "additionalProperties": false,
+      "description": "The DMR ID database used to show a caller's callsign, name and location,\nand rendered as MMDVM-Host's `DMRIds.dat`. Downloaded from `RadioID.net`\nonce a day, around 06:00 UTC, only when the file changed; the last good\ncopy is kept in `/data/hostfiles`.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Download the database. When off, a copy already downloaded is still\nused.",
+          "type": "boolean"
+        },
+        "url": {
+          "default": "https://radioid.net/static/user.csv",
+          "description": "Where to download it from: an `http://` or `https://` URL of a CSV\nfile in `RadioID.net`'s `user.csv` format (a header row with at\nleast `RADIO_ID` and `CALLSIGN`). At most 512 bytes.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "DmrNetwork": {
+      "additionalProperties": false,
+      "description": "One `DMRGateway` network (`[DMR Network N]`). Routing fields map 1:1 to\n`DMRGateway`'s rewrite keys; see its sample `DMRGateway.ini`. Each routing\nfield may hold at most 128 entries.",
+      "properties": {
+        "address": {
+          "description": "Master server hostname (RFC 1123 plus `_`, optionally with a trailing dot) or IP\naddress, without a port.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "id": {
+          "default": null,
+          "description": "Network-specific ID (e.g. a 9-digit ESSID); defaults to `station.dmr_id`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id_rewrite": {
+          "default": [],
+          "description": "`IdRewrite`: RF ID, network ID.",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "location": {
+          "default": false,
+          "description": "Send the station position to this network.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Short name shown in logs and the dashboard, e.g. `BM`.",
+          "type": "string"
+        },
+        "options": {
+          "default": null,
+          "description": "Network options string (e.g. TGIF/BrandMeister static talkgroups), 1 to\n291 bytes (`DMRGateway` sends it from a 300-byte buffer). The limit is\nin bytes, not characters: letters with accents and emoji take 2 to 4\nbytes each.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pass_all_pc": {
+          "default": [],
+          "description": "Slots whose private-call traffic all goes to this network (`PassAllPC`).",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "pass_all_tg": {
+          "default": [],
+          "description": "Slots whose talkgroup traffic all goes to this network (`PassAllTG`).",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "password": {
+          "default": null,
+          "description": "Hotspot password for this network, 1 to 256 bytes. Stored in plain text here and in\nthe rendered `DMRGateway.ini` (`DMRGateway` needs it); never logged.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "writeOnly": true
+        },
+        "pc_rewrite": {
+          "default": [],
+          "description": "`PCRewrite`: from slot, from ID, to slot, to ID, range.",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "minItems": 5,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "port": {
+          "default": 62031,
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "src_rewrite": {
+          "default": [],
+          "description": "`SrcRewrite`: from slot, from ID, to slot, to TG, range.",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "minItems": 5,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "tg_dyn_rewrite": {
+          "default": [],
+          "description": "`TGDynRewrite`: slot, from TG, disconnect PC, status PC, to TG, range,\nthen any talkgroups to exclude (at most 42 numbers per entry).",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "tg_rewrite": {
+          "default": [],
+          "description": "`TGRewrite`: from slot, from TG, to slot, to TG, range.",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "minItems": 5,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "type_rewrite": {
+          "default": [],
+          "description": "`TypeRewrite`: from slot, from TG, to slot, to ID, range.",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "minItems": 5,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "address"
+      ],
+      "type": "object"
+    },
+    "ForwardedHeaders": {
+      "description": "Which forwarded headers are read from a trusted proxy (`[web]\nforwarded_headers`).",
+      "oneOf": [
+        {
+          "const": "forwarded",
+          "description": "`Forwarded` only (RFC 7239).",
+          "type": "string"
+        },
+        {
+          "const": "x-forwarded",
+          "description": "`X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` only.",
+          "type": "string"
+        },
+        {
+          "const": "both",
+          "description": "Both families, which must name the same hops, scheme and host; a\nrequest where they differ has an unknown client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Gps": {
+      "additionalProperties": false,
+      "description": "A gpsd server to read the position and the time from (`[gps]`, #284).\nOff by default.\n\nThe position replaces `[station]` latitude and longitude for the\ndashboard (and later the map and APRS) while gpsd has a good enough fix.\nThe time is only compared with the host clock and shown in System health:\nFerroSpot never sets the clock (see docs/host-prep.md for chrony).",
+      "properties": {
+        "device": {
+          "default": "",
+          "description": "Only use this gpsd device, e.g. `/dev/ttyACM0`, when gpsd serves more\nthan one receiver. Empty (the default): any.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Connect to gpsd. Off by default.",
+          "type": "boolean"
+        },
+        "host": {
+          "default": "",
+          "description": "gpsd's host name or IP address, without a port, e.g. `gpsd.lan` or\n`192.168.1.20` (`127.0.0.1` when gpsd runs on this host). Needed when\n`enabled` is on.",
+          "type": "string"
+        },
+        "location_precision": {
+          "$ref": "#/$defs/LocationPrecision",
+          "default": "grid6",
+          "description": "How precisely people who aren't signed in see the station position\n(and later APRS and exports): `grid6` (the default, a Maidenhead\nsquare about 5 × 2.5 km), `grid4` (about 200 × 100 km), `exact` or\n`off` (not shown). Signed-in users always see it exactly. Applies to\nthe `[station]` position too."
+        },
+        "min_fix": {
+          "$ref": "#/$defs/MinFix",
+          "default": "3d",
+          "description": "The fix the position needs before it is used: `3d` (the default) or\n`2d`."
+        },
+        "port": {
+          "default": 2947,
+          "description": "gpsd's TCP port, 2947 by default.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sky_card": {
+          "default": false,
+          "description": "Offer the optional Satellites card on the dashboard (a sky plot of\nthe satellites in view). Off by default.",
+          "type": "boolean"
+        },
+        "use_location": {
+          "default": true,
+          "description": "Use the GPS position as the station position, instead of `[station]`\n`latitude` and `longitude`, while gpsd has a fix of at least\n`min_fix`. On by default.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Hostfiles": {
+      "additionalProperties": false,
+      "description": "Lists the hotspot downloads from their upstreams (FR-10, NFR-3).",
+      "properties": {
+        "dmr_ids": {
+          "$ref": "#/$defs/DmrIds",
+          "default": {
+            "enabled": true,
+            "url": "https://radioid.net/static/user.csv"
+          }
+        },
+        "talkgroups": {
+          "$ref": "#/$defs/Talkgroups",
+          "default": {
+            "enabled": true,
+            "url": "https://api.brandmeister.network/v2/talkgroup"
+          }
+        }
+      },
+      "type": "object"
+    },
+    "Https": {
+      "additionalProperties": false,
+      "description": "Optional HTTPS for the web UI and API (`[web.tls]`, decision 24), with\nyour own certificate and key files, for example renewed by acme.sh,\ncertbot, lego or a reverse proxy, or with a self-signed certificate\nFerroSpot makes for itself. Off until both files are set or\n`self_signed` is on; own files win when both are configured. Plain\nHTTP keeps working when it is on. HTTPS listens on the same address as\n`FSP_LISTEN`, so it is reachable from the network only when HTTP is.\n`FSP_TLS_CERT_FILE`, `FSP_TLS_KEY_FILE`, `FSP_TLS_SELF_SIGNED`,\n`FSP_TLS_PORT` and `FSP_TLS_REDIRECT_HTTP` override these settings.",
+      "properties": {
+        "cert_file": {
+          "default": null,
+          "description": "The PEM certificate (with its chain), as a path inside the\ncontainer, e.g. `/certs/fullchain.pem`. Re-read when it changes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extra_names": {
+          "default": [],
+          "description": "Extra names (hostnames or IP addresses) the `Host` check accepts\nover HTTPS, at most 16, e.g. a name your router forwards to this\nhotspot. The certificate's own names are accepted automatically.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "key_file": {
+          "default": null,
+          "description": "The PEM private key, as a path inside the container. Only the path\nis stored here, never the key; it is still write-only like every\nsecret-looking setting (decision 36).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "writeOnly": true
+        },
+        "port": {
+          "default": 8443,
+          "description": "HTTPS port (1 to 65535, default 8443). A non-root process can't use\n443 without a change on the host.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "redirect_http": {
+          "default": false,
+          "description": "Redirect plain HTTP requests to HTTPS once HTTPS is serving. Off by\ndefault: HTTP keeps serving as before. `/api/v1/health` is never\nredirected (decision 24).",
+          "type": "boolean"
+        },
+        "self_signed": {
+          "default": false,
+          "description": "Serve a certificate FerroSpot makes for itself (browsers warn until\nyou accept it once) when no certificate files are set. Its key is\nkept in `/data/tls/self-signed/` and stays the same when the\ncertificate is made again (new names or addresses, renewal), so\nkey pins keep working; browsers warn again after each new\ncertificate. Off by default.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "LocationPrecision": {
+      "description": "How precisely others may see the station position.",
+      "oneOf": [
+        {
+          "const": "exact",
+          "description": "The position as measured.",
+          "type": "string"
+        },
+        {
+          "const": "grid6",
+          "description": "The 6-character Maidenhead locator, e.g. `EM48sp`: its centre.",
+          "type": "string"
+        },
+        {
+          "const": "grid4",
+          "description": "The 4-character Maidenhead locator, e.g. `EM48`: its centre.",
+          "type": "string"
+        },
+        {
+          "const": "off",
+          "description": "Not shown at all.",
+          "type": "string"
+        }
+      ]
+    },
+    "Metrics": {
+      "additionalProperties": false,
+      "description": "Prometheus metrics at `GET /metrics` (#299, decision 61): process,\nservices, modem, calls and airtime per mode, network links, the live\nstream, HTTP requests and host files. Never callsigns, DMR IDs or\naddresses. **Off by default.** It is never open to anonymous visitors,\nwhatever `[auth] anonymous_view` says: a signed-in session, or a request\nfrom an address in `allow`, until API keys with a `metrics:read` scope\nexist (#183).",
+      "properties": {
+        "allow": {
+          "default": [],
+          "description": "Addresses a scraper may fetch the metrics from without signing in:\nIP addresses or ranges such as `127.0.0.1` or `192.168.1.0/24`, at\nmost 32. Empty (the default): a signed-in session only. Behind a\nreverse proxy every client has the proxy's address, unless the proxy\nis in `[web] trusted_proxies`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Serve `GET /metrics`. Off: it answers 404.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "MinFix": {
+      "description": "The fix the GPS position needs before it is used.",
+      "oneOf": [
+        {
+          "const": "2d",
+          "description": "Latitude and longitude, no height.",
+          "type": "string"
+        },
+        {
+          "const": "3d",
+          "description": "Latitude, longitude and height.",
+          "type": "string"
+        }
+      ]
+    },
+    "Modem": {
+      "description": "How MMDVM-Host reaches the modem.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "UART modem: GPIO hat (`/dev/ttyAMA0`) or USB (`/dev/serial/by-id/...`).",
+          "properties": {
+            "kind": {
+              "const": "serial",
+              "type": "string"
+            },
+            "port": {
+              "description": "Device path under `/dev/`, at most 256 bytes. Each part may hold\nletters, digits and `-`, `_`, `.`, `:`, `+`; no `..`.",
+              "type": "string"
+            },
+            "speed": {
+              "default": 115200,
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "port"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "No modem; for testing the stack without hardware.",
+          "properties": {
+            "kind": {
+              "const": "null",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Mqtt": {
+      "description": "Which MQTT broker the services publish to.\n\n`embedded` (the default) is the broker inside the container. Its bind\naddress, port, ACL and extra users are set with `FSP_MQTT_*` environment\nvariables (see the README), not here.\n\n`external` connects every service directly to your own broker. The G4KLX\nprograms don't support TLS, so they always connect to `port` unencrypted:\nkeep the broker on a trusted LAN or VPN. `tls` covers only FerroSpot's own\nclient. The G4KLX programs subscribe to `<prefix>/<service>/command`:\nauthentication and ACLs on that broker are your responsibility.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "embedded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ca_file": {
+              "default": null,
+              "description": "PEM file with the CA that signed the broker's certificate, by\ndefault the system's CA bundle. Needs `tls`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "host": {
+              "description": "Hostname (RFC 1123 plus `_`: letters, digits, `-`, `_` and dots, optionally with\na trailing dot) or IP address, without a port.",
+              "type": "string"
+            },
+            "mode": {
+              "const": "external",
+              "type": "string"
+            },
+            "password": {
+              "default": null,
+              "description": "1 to 256 bytes. Stored in plain text in this file and in the\nrendered INI files.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "writeOnly": true
+            },
+            "port": {
+              "default": 1883,
+              "description": "Port without TLS. The G4KLX programs always use this one.",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tls": {
+              "default": false,
+              "description": "Connect FerroSpot's own client (the dashboard's live feed) over TLS.",
+              "type": "boolean"
+            },
+            "tls_port": {
+              "default": null,
+              "description": "Port of the broker's TLS listener, 8883 by default. Needs `tls`.",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "topic_prefix": {
+              "default": null,
+              "description": "Topic prefix, e.g. `ferrospot/N0CALL`; topics become\n`<prefix>/<service>/<topic>`. At most 64 ASCII bytes, without\nwildcards, spaces or empty levels: the G4KLX programs build topics\nin a 100-byte buffer.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "username": {
+              "default": null,
+              "description": "1 to 256 bytes; set it together with `password`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "mode",
+            "host"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "OffsetMode": {
+      "description": "How the receive frequency of a duplex hotspot is chosen.",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "The band plan's standard offset and direction for the transmit\nfrequency.",
+          "type": "string"
+        },
+        {
+          "const": "custom",
+          "description": "Any receive frequency the user sets.",
+          "type": "string"
+        }
+      ]
+    },
+    "Region": {
+      "description": "ITU region (Radio Regulations, Article 5, Section I).",
+      "enum": [
+        "itu1",
+        "itu2",
+        "itu3"
+      ],
+      "type": "string"
+    },
+    "Rf": {
+      "additionalProperties": false,
+      "description": "Radio frequencies in hertz, and the band plan they are checked against.",
+      "properties": {
+        "band_check": {
+          "$ref": "#/$defs/BandCheck",
+          "default": "enforce",
+          "description": "`enforce` (the default) or `override`, which turns the band check off.\nOnly for a licence that allows frequencies outside the band plan: the\nlicensee alone is responsible for transmitting only where it allows."
+        },
+        "offset": {
+          "$ref": "#/$defs/OffsetMode",
+          "default": "custom",
+          "description": "`custom` (the default): `rx_frequency_hz` is used as written.\n`standard`: on a duplex hotspot `rx_frequency_hz` must be the band\nplan's standard pair for `tx_frequency_hz` in `region`."
+        },
+        "region": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Region"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ITU region the hotspot is in: `itu1` (Europe, Africa, the Middle East\nand northern Asia), `itu2` (the Americas) or `itu3` (the rest of Asia\nand the Pacific). With a region set, both frequencies must lie in one\namateur band of that region. Left out, the band check is skipped and\nthe dashboard asks for a region."
+        },
+        "rx_frequency_hz": {
+          "description": "Receive frequency, from 1 Hz to 2 GHz (2000000000). On a duplex\nhotspot this is the frequency radios transmit on (the input).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tx_frequency_hz": {
+          "description": "Transmit frequency, from 1 Hz to 2 GHz (2000000000): the one radios\nlisten on (the output). Must equal the receive frequency on a simplex\nhotspot.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rx_frequency_hz",
+        "tx_frequency_hz"
+      ],
+      "type": "object"
+    },
+    "Station": {
+      "additionalProperties": false,
+      "description": "Operator identity, and the station details networks show in their\nlistings (`DMRGateway` and `YSFGateway` `[Info]`).",
+      "properties": {
+        "callsign": {
+          "description": "Amateur radio callsign, e.g. `N0CALL`.",
+          "type": "string"
+        },
+        "cw_id": {
+          "$ref": "#/$defs/CwId",
+          "default": {
+            "callsign": null,
+            "enabled": false,
+            "interval_min": 10
+          },
+          "description": "Station identification in CW (`[station.cw_id]`)."
+        },
+        "description": {
+          "default": "",
+          "description": "Free-text description shown by networks (at most 64 characters).",
+          "type": "string"
+        },
+        "dmr_id": {
+          "description": "DMR radio ID (1..=16777215).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "duplex": {
+          "default": false,
+          "description": "Duplex hotspot (separate RX and TX frequencies).",
+          "type": "boolean"
+        },
+        "height_m": {
+          "default": 0,
+          "description": "Antenna height above ground in metres.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "latitude": {
+          "default": 0.0,
+          "description": "Latitude in decimal degrees (-90..=90).",
+          "format": "double",
+          "type": "number"
+        },
+        "location": {
+          "default": "",
+          "description": "Town or grid shown by networks, e.g. `Springfield, IL` (at most 64\ncharacters).",
+          "type": "string"
+        },
+        "longitude": {
+          "default": 0.0,
+          "description": "Longitude in decimal degrees (-180..=180).",
+          "format": "double",
+          "type": "number"
+        },
+        "url": {
+          "default": "",
+          "description": "Web page for the station (optional, at most 64 characters). The scheme\nmay be left out; `javascript:` and `data:` are refused.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "callsign",
+        "dmr_id"
+      ],
+      "type": "object"
+    },
+    "Talkgroups": {
+      "additionalProperties": false,
+      "description": "Talkgroup names for a Nextion screen with layout 3 (#219), written as\n`groups.txt` for MMDVM-Display. Downloaded from `BrandMeister`'s public\nAPI once a week, at a time fixed per hotspot, and only while DMR and a\nlayout-3 Nextion are on; the last good copy is kept in `/data/hostfiles`.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Download the names. When off, a copy already downloaded is still\nused.",
+          "type": "boolean"
+        },
+        "url": {
+          "default": "https://api.brandmeister.network/v2/talkgroup",
+          "description": "Where to download them from: an `http://` or `https://` URL of a JSON\nobject mapping talkgroup numbers to names (`{\"91\": \"World-wide\"}`),\nas `BrandMeister`'s API returns it. At most 512 bytes.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Updates": {
+      "additionalProperties": false,
+      "description": "Checking for a newer FerroSpot (#259, decision 49). The check asks the\nupstream directly, never a FerroSpot server: the latest release, and for\na build of a branch (such as `main`) that branch's newest commit. It runs\nwhen someone presses \"Check for updates\" on the About page and, only if\n`check_daily` is on, once a day. Nothing is installed: images arrive\nthrough Podman's auto-update or a pull.",
+      "properties": {
+        "check_daily": {
+          "default": false,
+          "description": "Also check once a day by itself. Off by default.",
+          "type": "boolean"
+        },
+        "url": {
+          "default": "https://api.github.com/repos/gx1400/FerroSpot",
+          "description": "The GitHub API URL of the repository to check: `/releases/latest`\nand `/branches/<branch>` are asked below it. An `http://` or\n`https://` URL, at most 512 bytes.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Web": {
+      "additionalProperties": false,
+      "description": "The web UI and API server.",
+      "properties": {
+        "forwarded_headers": {
+          "$ref": "#/$defs/ForwardedHeaders",
+          "default": "x-forwarded",
+          "description": "Which forwarded headers a trusted proxy's request is read from:\n`x-forwarded` (the default: `X-Forwarded-For`, `-Proto` and `-Host`,\nas Caddy, nginx and Traefik send them), `forwarded` (RFC 7239) or\n`both` (the two must agree). Pick one your proxy always sets or\noverwrites."
+        },
+        "public_url": {
+          "default": null,
+          "description": "The address people use to reach this hotspot through the proxy,\nsuch as `https://hotspot.example.net` (http or https, a host, an\noptional port and path, no query). Optional; when set, it is the\nbrowser's host and scheme for requests through a trusted proxy (the\nforwarded host and scheme are not read), and its name passes the\n`Host` check. `FSP_PUBLIC_URL` overrides it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tls": {
+          "$ref": "#/$defs/Https",
+          "default": {
+            "cert_file": null,
+            "extra_names": [],
+            "key_file": null,
+            "port": 8443,
+            "redirect_http": false,
+            "self_signed": false
+          }
+        },
+        "trusted_proxies": {
+          "default": [],
+          "description": "Reverse proxies whose forwarded headers are believed (#205,\ndecision 68): IP addresses or ranges such as `127.0.0.1`,\n`172.16.0.0/12` or `fd00::/8`, at most 32, never every address\n(`/0`). Only a request whose own connection comes from one of them\nmay say who the client is, whether it used HTTPS and which name it\nasked for. Empty (the default): forwarded headers are ignored from\neveryone. `FSP_TRUSTED_PROXIES` (comma-separated) overrides it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Ysf": {
+      "additionalProperties": false,
+      "description": "System Fusion (YSF) mode settings, including `YSFGateway`.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "inactivity_timeout_min": {
+          "default": 10,
+          "description": "Minutes without traffic before unlinking (0 = never).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "options": {
+          "default": null,
+          "description": "DG-ID bookings sent to the reflector, e.g. `20;21;` (at most 36 bytes:\n`YSFGateway` sends no more to a YSF reflector and overruns its buffer\npast 38 for an FCS room).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revert": {
+          "default": false,
+          "description": "Relink to `startup` after the inactivity timeout.",
+          "type": "boolean"
+        },
+        "startup": {
+          "default": null,
+          "description": "Reflector to link at start: a YSF reflector as `YSFGateway` names it\nfrom `YSFHosts.json`, `<country>-<name>` such as `US-KCWide`\n(any case; `XX-<name>` for the few listed that way; not the 5-digit\nID, which `YSFGateway` doesn't look up at start), or an FCS room:\n`FCS` (upper case) followed by 5 digits, the server and the room,\nsuch as `FCS00290` (room 90 on FCS002). A YSF name is checked against\nthe host file when the config is applied.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "suffix": {
+          "default": "RPT",
+          "description": "Callsign suffix `YSFGateway` reports (`RPT` or `ND`).",
+          "type": "string"
+        },
+        "wires_x_passthrough": {
+          "default": false,
+          "description": "Pass WiRES-X commands from the radio to the reflector.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Top-level FerroSpot configuration.\n\nText values must not hold control characters. A value with `#`, a quote at\neither end or a trailing space is put in double quotes in the rendered INI\nfiles, because the G4KLX programs would otherwise cut it short.",
+  "properties": {
+    "auth": {
+      "$ref": "#/$defs/AuthSettings",
+      "default": {
+        "anonymous_view": true
+      },
+      "description": "Sign-in and who may look without it (`[auth]`)."
+    },
+    "display": {
+      "$ref": "#/$defs/Display",
+      "default": {
+        "type": "none"
+      },
+      "description": "A status display driven by MMDVM-Display (`[display]`), off by default."
+    },
+    "dmr": {
+      "$ref": "#/$defs/Dmr",
+      "default": {
+        "beacons": {
+          "duration_s": 3,
+          "interval_s": 60,
+          "mode": "off"
+        },
+        "color_code": 1,
+        "enabled": false,
+        "networks": []
+      }
+    },
+    "gps": {
+      "$ref": "#/$defs/Gps",
+      "default": {
+        "device": "",
+        "enabled": false,
+        "host": "",
+        "location_precision": "grid6",
+        "min_fix": "3d",
+        "port": 2947,
+        "sky_card": false,
+        "use_location": true
+      },
+      "description": "Position and a clock check from a gpsd server (`[gps]`, #284), off\nby default."
+    },
+    "hostfiles": {
+      "$ref": "#/$defs/Hostfiles",
+      "default": {
+        "dmr_ids": {
+          "enabled": true,
+          "url": "https://radioid.net/static/user.csv"
+        },
+        "talkgroups": {
+          "enabled": true,
+          "url": "https://api.brandmeister.network/v2/talkgroup"
+        }
+      }
+    },
+    "metrics": {
+      "$ref": "#/$defs/Metrics",
+      "default": {
+        "allow": [],
+        "enabled": false
+      },
+      "description": "The Prometheus `/metrics` endpoint (`[metrics]`, #299), off by default."
+    },
+    "modem": {
+      "$ref": "#/$defs/Modem"
+    },
+    "mqtt": {
+      "$ref": "#/$defs/Mqtt",
+      "default": {
+        "mode": "embedded"
+      }
+    },
+    "rf": {
+      "$ref": "#/$defs/Rf"
+    },
+    "station": {
+      "$ref": "#/$defs/Station"
+    },
+    "updates": {
+      "$ref": "#/$defs/Updates",
+      "default": {
+        "check_daily": false,
+        "url": "https://api.github.com/repos/gx1400/FerroSpot"
+      },
+      "description": "The About page's update check (`[updates]`, #259)."
+    },
+    "web": {
+      "$ref": "#/$defs/Web",
+      "default": {
+        "forwarded_headers": "x-forwarded",
+        "public_url": null,
+        "tls": {
+          "cert_file": null,
+          "extra_names": [],
+          "key_file": null,
+          "port": 8443,
+          "redirect_http": false,
+          "self_signed": false
+        },
+        "trusted_proxies": []
+      },
+      "description": "The web UI and API server (`[web]`)."
+    },
+    "ysf": {
+      "$ref": "#/$defs/Ysf",
+      "default": {
+        "enabled": false,
+        "inactivity_timeout_min": 10,
+        "options": null,
+        "revert": false,
+        "startup": null,
+        "suffix": "RPT",
+        "wires_x_passthrough": false
+      }
+    }
+  },
+  "required": [
+    "station",
+    "modem",
+    "rf"
+  ],
+  "title": "Config",
+  "type": "object"
+}

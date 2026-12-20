@@ -72,15 +72,18 @@ impl Harness {
         })
     }
 
-    /// As `main` serves it: the app router with the HTTPS API, sign-in,
-    /// origin guard and security headers, behind the `Host` check.
+    /// As `main` serves it ([`Https::serve`]): the app router with the
+    /// HTTPS API, sign-in, origin guard and security headers, behind the
+    /// proxy resolution and the `Host` check.
     pub(crate) fn full_stack(tag: &str, state: crate::app::State) -> Self {
-        Self::build(tag, None, settings::Env::default(), |https| {
-            let allow = Arc::clone(&https.inner.allow);
-            crate::app::router_with(state, https.router()).layer(
-                axum::middleware::from_fn_with_state(allow, crate::host::check),
-            )
-        })
+        let proxy = Arc::clone(&state.proxy);
+        Self::build_with(
+            tag,
+            None,
+            settings::Env::default(),
+            |https| crate::app::router_with(state, https.router()),
+            Some(proxy),
+        )
     }
 
     fn build(
@@ -88,6 +91,17 @@ impl Harness {
         settings: Option<HttpsSettings>,
         env: settings::Env,
         app: impl FnOnce(&Https) -> Router,
+    ) -> Self {
+        Self::build_with(tag, settings, env, app, None)
+    }
+
+    /// With `proxy`, `app` is served as `main` serves it; without, bare.
+    fn build_with(
+        tag: &str,
+        settings: Option<HttpsSettings>,
+        env: settings::Env,
+        app: impl FnOnce(&Https) -> Router,
+        proxy: Option<Arc<crate::proxy::Settings>>,
     ) -> Self {
         let dir = temp_dir(tag);
         let http_port = free_port();
@@ -103,7 +117,12 @@ impl Harness {
         let https = Https::new(opts, Arc::clone(&allow));
         let (tx, rx) = watch::channel(settings);
         let app = app(&https);
-        let http = https.start(rx, app);
+        let http = if let Some(proxy) = proxy {
+            https.serve(rx, app, proxy)
+        } else {
+            https.start(rx, app.clone());
+            https.redirect(app)
+        };
         Self {
             https,
             http,
@@ -847,5 +866,209 @@ async fn only_the_https_listener_marks_requests() {
         .await
         .unwrap();
     assert!(res.ends_with("via-tls=true"), "{res}");
+    h.https.shutdown().await;
+}
+
+// --- Behind a reverse proxy (#205) --------------------------------------------
+
+/// The trusted proxy in these tests.
+const PROXY: &str = "10.0.0.2";
+
+/// Proxy settings trusting [`PROXY`], with `public_url` if given.
+fn proxy_settings(public_url: Option<&str>) -> Arc<crate::proxy::Settings> {
+    let settings = Arc::new(crate::proxy::Settings::new(crate::proxy::Env::default()));
+    settings.set(&ferrospot_config::model::Web {
+        trusted_proxies: vec![PROXY.into()],
+        public_url: public_url.map(str::to_owned),
+        ..ferrospot_config::model::Web::default()
+    });
+    settings
+}
+
+/// `app` on plain HTTP as `main` serves it: the proxy resolution, the
+/// redirect, the `Host` check.
+fn plain_edge(h: &Harness, app: Router, proxy: Arc<crate::proxy::Settings>) -> Router {
+    crate::proxy::edge_with(app, Arc::clone(&h.allow), proxy, |r| h.https.redirect(r))
+}
+
+/// A bare app with the HTTPS status route.
+fn bare_app(h: &Harness) -> Router {
+    Router::new()
+        .route("/hello", axum::routing::get(|| async { "hello" }))
+        .route("/api/v1/health", axum::routing::get(|| async { "ok" }))
+        .merge(h.https.router())
+}
+
+/// One request from `peer` with `headers`; the status, `Location` and
+/// body.
+async fn from_peer(
+    app: &Router,
+    path: &str,
+    peer: &str,
+    headers: &[(&str, &str)],
+) -> (StatusCode, Option<String>, String) {
+    let mut b = Request::get(path);
+    for (k, v) in headers {
+        b = b.header(*k, *v);
+    }
+    let mut req = b.body(Body::empty()).unwrap();
+    req.extensions_mut().insert(axum::extract::ConnectInfo(
+        format!("{peer}:40000").parse::<SocketAddr>().unwrap(),
+    ));
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|l| l.to_str().unwrap().to_owned());
+    let body = http_body_util::BodyExt::collect(res.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    (
+        status,
+        location,
+        String::from_utf8_lossy(&body).into_owned(),
+    )
+}
+
+#[tokio::test]
+async fn a_trusted_proxys_https_is_not_redirected() {
+    let h = Harness::new("r-proxy", None);
+    let app = plain_edge(&h, bare_app(&h), proxy_settings(None));
+    let host = format!("127.0.0.1:{}", h.http_port);
+    let ours = "https://127.0.0.1:8443/hello".to_owned();
+    let get = |peer: &'static str, proto: Option<&'static str>| {
+        let (app, host) = (app.clone(), host.clone());
+        async move {
+            let mut headers = vec![("host", host.as_str())];
+            if let Some(p) = proto {
+                headers.push(("x-forwarded-proto", p));
+            }
+            let (status, location, _) = from_peer(&app, "/hello", peer, &headers).await;
+            (status, location)
+        }
+    };
+
+    // Redirect off (the default): everything is served, as before.
+    assert_eq!(get(PROXY, Some("https")).await, (StatusCode::OK, None));
+    assert_eq!(get(PROXY, Some("http")).await, (StatusCode::OK, None));
+    assert_eq!(get("192.168.1.9", None).await, (StatusCode::OK, None));
+
+    h.https.inner.redirect_port.store(8443, Ordering::Relaxed);
+    // The browser is on HTTPS at the proxy: served, no loop.
+    assert_eq!(get(PROXY, Some("https")).await, (StatusCode::OK, None));
+    // The proxy says plain http, or nothing: redirected as before.
+    let redirected = (StatusCode::PERMANENT_REDIRECT, Some(ours));
+    assert_eq!(get(PROXY, Some("http")).await, redirected);
+    assert_eq!(get(PROXY, None).await, redirected);
+    // Anyone else can't claim HTTPS.
+    assert_eq!(get("192.168.1.9", Some("https")).await, redirected);
+    assert_eq!(get("192.168.1.9", None).await, redirected);
+    // The health check stays unredirected.
+    let (status, location, _) =
+        from_peer(&app, "/api/v1/health", "192.168.1.9", &[("host", &host)]).await;
+    assert_eq!((status, location), (StatusCode::OK, None));
+
+    // An https public URL is the proxy's word for every request through it.
+    let app = plain_edge(
+        &h,
+        bare_app(&h),
+        proxy_settings(Some("https://hotspot.example.net")),
+    );
+    let (status, location, _) = from_peer(&app, "/hello", PROXY, &[("host", &host)]).await;
+    assert_eq!((status, location), (StatusCode::OK, None));
+    let (status, _, _) = from_peer(&app, "/hello", "192.168.1.9", &[("host", &host)]).await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
+    h.https.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_status_route_reports_the_proxy() {
+    let h = Harness::new("api-proxy", None);
+    let host = format!("127.0.0.1:{}", h.http_port);
+    let json = |body: &str| serde_json::from_str::<serde_json::Value>(body).unwrap();
+
+    // Without the proxy layer (and with no trust): nothing is trusted.
+    let (status, _, body) = from_peer(&h.http, "/api/v1/https", "127.0.0.1", &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        json(&body)["proxy"],
+        serde_json::json!({ "trusted": 0, "public_url": null, "via_https": false })
+    );
+
+    let app = plain_edge(&h, bare_app(&h), proxy_settings(None));
+    // A direct request.
+    let (status, _, body) = from_peer(&app, "/api/v1/https", "127.0.0.1", &[("host", &host)]).await;
+    assert_eq!(status, StatusCode::OK);
+    let direct = json(&body);
+    assert_eq!(
+        direct["proxy"],
+        serde_json::json!({ "trusted": 1, "public_url": null, "via_https": false })
+    );
+    // The existing fields are unchanged.
+    assert_eq!(direct["state"], "off");
+    assert_eq!(direct["redirect_http"], false);
+    // Through the trusted proxy over HTTPS, and over plain HTTP.
+    let https = [("host", host.as_str()), ("x-forwarded-proto", "https")];
+    let (_, _, body) = from_peer(&app, "/api/v1/https", PROXY, &https).await;
+    assert_eq!(json(&body)["proxy"]["via_https"], true);
+    let http = [("host", host.as_str()), ("x-forwarded-proto", "http")];
+    let (_, _, body) = from_peer(&app, "/api/v1/https", PROXY, &http).await;
+    assert_eq!(json(&body)["proxy"]["via_https"], false);
+    // An untrusted peer can't claim it.
+    let (_, _, body) = from_peer(&app, "/api/v1/https", "192.168.1.9", &https).await;
+    assert_eq!(json(&body)["proxy"]["via_https"], false);
+
+    // With a public URL, path and port kept, default port dropped.
+    for (url, shown) in [
+        (
+            "https://hotspot.example.net/",
+            "https://hotspot.example.net",
+        ),
+        (
+            "http://Hotspot.example.net:8000/ferrospot",
+            "http://hotspot.example.net:8000/ferrospot",
+        ),
+    ] {
+        let app = plain_edge(&h, bare_app(&h), proxy_settings(Some(url)));
+        let (status, _, body) =
+            from_peer(&app, "/api/v1/https", "127.0.0.1", &[("host", &host)]).await;
+        assert_eq!(status, StatusCode::OK, "{url}");
+        assert_eq!(json(&body)["proxy"]["public_url"], shown, "{url}");
+    }
+    h.https.shutdown().await;
+}
+
+/// The route is signed in only (decision 53): a viewer gets none of it, the
+/// proxy fields included, even through a trusted proxy over HTTPS.
+#[tokio::test]
+async fn viewers_get_no_https_status() {
+    let h = Harness::new("api-viewer", None);
+    let t = crate::apply::tests::TempLayout::new("api-viewer-state");
+    let auth = Arc::new(crate::auth::Auth::new(Box::new(
+        crate::auth::LocalAccounts::in_memory(crate::auth::PasswordParams::TEST),
+    )));
+    auth.identities
+        .create_admin("admin", "correct horse battery")
+        .unwrap();
+    assert!(auth.anonymous_reads(), "the anonymous view is on");
+    let (_tx, rx) = watch::channel(false);
+    let state = crate::app::State::with_shutdown(
+        t.paths.clone(),
+        Arc::new(crate::apply::tests::Recorder::default()),
+        rx,
+        auth,
+    );
+    let app = crate::app::router_with(state, h.https.router());
+    let app = plain_edge(&h, app, proxy_settings(Some("https://hotspot.example.net")));
+    let host = format!("127.0.0.1:{}", h.http_port);
+    let https = [("host", host.as_str()), ("x-forwarded-proto", "https")];
+    let (status, _, body) = from_peer(&app, "/api/v1/https", PROXY, &https).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(!body.contains("hotspot.example.net"), "{body}");
+    // The dashboard itself is open to viewers.
+    let (status, _, _) = from_peer(&app, "/api/v1/status", PROXY, &https).await;
+    assert_eq!(status, StatusCode::OK);
     h.https.shutdown().await;
 }

@@ -57,6 +57,8 @@ pub struct Status {
     pub stamp: u64,
     /// Process id; 0 when down.
     pub pid: u64,
+    /// Wait status of the last exit (`/metrics`, #299).
+    pub wstat: u16,
     pub finishing: bool,
     pub want_up: bool,
     pub ready: bool,
@@ -88,6 +90,7 @@ pub fn parse(bytes: &[u8]) -> Option<Status> {
     Some(Status {
         stamp,
         pid,
+        wstat: u16::from_be_bytes([bytes[32], bytes[33]]),
         finishing: flags & FLAG_FINISHING != 0,
         want_up: flags & FLAG_WANT_UP != 0,
         ready: flags & FLAG_READY != 0,
@@ -158,9 +161,12 @@ pub struct Service {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Report {
     pub services: Vec<Service>,
+    /// Restarts waiting for a call to end (#179, `apply/idle.rs`).
+    pub waiting: Vec<crate::apply::idle::Wait>,
 }
 
-fn read_status(service_dir: &Path) -> Option<Status> {
+/// The status file of the service in `service_dir`.
+pub(crate) fn read_status(service_dir: &Path) -> Option<Status> {
     let path = service_dir.join("supervise").join("status");
     // Only a regular file of the right size: never block on a FIFO or read
     // a large file.
@@ -256,12 +262,15 @@ pub async fn get(AxState(state): AxState<Arc<crate::app::State>>) -> Json<Report
         tokio::task::spawn_blocking(move || read_all(scan_dir.as_deref(), &rendered_dir, now))
             .await
             .ok();
-    Json(report(services))
+    let mut report = report(services);
+    report.waiting = state.feed.waits().list();
+    Json(report)
 }
 
 /// The answer for a read that finished, or all unknown if it panicked.
 fn report(services: Option<Vec<Service>>) -> Report {
     Report {
+        waiting: Vec::new(),
         services: services
             .unwrap_or_else(|| MANAGED.iter().map(|&(_, name)| unknown(name)).collect()),
     }
@@ -303,6 +312,7 @@ mod tests {
 
         let down = parse(&DOWN).unwrap();
         assert_eq!(down.pid, 0);
+        assert_eq!(down.wstat, 0x0f, "killed by SIGTERM");
         assert!(!down.want_up && down.ready);
         assert_eq!(classify(&down, false, Configured::Yes), RunState::Stopped);
     }

@@ -1,5 +1,123 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #355 (mode sections follow the modes) on 2026-12-20 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, reduced motion, 2× pixels, clock pinned to 2026-12-19 12:02:30Z:
+`settings-networks-ysf-off-desktop` (1280×800) and
+`settings-networks-ysf-off-mobile` (390×844), YSF switched off on Modes in
+the draft, then Networks opened from the settings list and scrolled to the
+hint. The others are unchanged.
+
+Added for #353 (the YSF startup reflector picker) on 2026-12-20 from `npm run
+build:demo` (simulated, made-up data; the demo's reflector list,
+`web/src/demo/reflectors.ts`) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), reduced
+motion, 2× pixels, clock pinned to 2026-12-19 12:02:30Z:
+`settings-ysf-startup-desktop` and `settings-ysf-picker-desktop` (1280×800,
+dark), `settings-ysf-startup-mobile` and `settings-ysf-picker-mobile`
+(390×844, light): Networks scrolled to the YSF reflector section, closed,
+then open after typing `us` with the first reflector active. The others are
+unchanged.
+
+Refreshed for #334 (the rusty duck easter egg) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels, clock pinned to 12:00:20Z: `display-settings-desktop`
+(1280×800) and `display-settings-mobile` (390×844), scrolled to the new *Show
+the duck* setting (re-taken after merging #313, whose *Screen readers*
+section is further down the sheet). Added `duck-desktop` (1280×800 at 2×, `/about?duck=now`,
+real clock): the duck in an empty spot. The others are unchanged (the duck is
+off under automation, so no other page changes).
+
+Added for #28 (System → Logs, decision 69) on 2026-12-20 from `npm run
+build:demo` (simulated, made-up log lines that follow the demo scenario)
+with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`), 2× pixels, clock pinned to 12:00:20Z,
+times in UTC: `logs-desktop` (1280×800, light), `logs-dark-desktop`,
+`logs-filtered-desktop` (warnings and errors, paused), `logs-mobile`
+(360×740, dark, scrolled to the log) and `display-settings-zone-mobile`
+(the new *Time zone* choice). `scripts/screenshots.sh` now also takes
+`logs-desktop` and `logs-mobile` from an image.
+
+Refreshed for the UI polish pass (decision 71: on phones the Activity
+filters other than the callsign search fold behind *Filters*; the source
+chips are pills) on 2026-12-19 from `npm run build:demo` (simulated,
+made-up data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), clock
+pinned to 12:00:20Z, reduced motion, 2× pixels: `activity-mobile` (390×844,
+dark), the new `activity-filters-mobile` (390×844, light, *Filters*
+opened), `activity-desktop` and `activity-stations-desktop` (1280×800,
+dark). The others are unchanged.
+
+Refreshed for the UI polish pass (#339: disclosure summaries 44 px tall on
+touch screens) on 2026-12-19 from `npm run build:demo` (simulated, made-up
+data) with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`, touch emulated), clock pinned to 12:00:20Z,
+reduced motion, 360×640 at 2× pixels: `login-mobile` (`/login?demo-login`),
+`setup-mobile` (`/?demo-setup`), `about-mobile` (light) and
+`about-dark-mobile`. The others are unchanged.
+
+Refreshed for the UI polish pass (#339: a caller name that fits fewer
+than about three letters is left out instead of showing `A…`) on
+2026-12-19 from `npm run build:demo` (simulated, made-up data) with
+Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`), clock pinned to 12:00:20Z, reduced
+motion, dark scheme, 1280×800 at 2× pixels: `dashboard-desktop`. The
+others are unchanged.
+
+Refreshed for #313 (*Announce new calls*, the *Screen readers* section of
+display settings) on 2026-12-19 from `npm run build:demo` (simulated,
+made-up data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, 2× pixels, clock pinned to 12:00:20Z: `display-settings-desktop`
+(1280×800) and `display-settings-mobile` (390×844), scrolled to the new
+section. The announcement itself is spoken, not shown. The others are
+unchanged.
+
+Added for #284 (GPS from gpsd) on 2026-12-19 from `npm run build:demo`
+(simulated gpsd at a made-up point; no real station) with Playwright 1.66
+(Chromium, the pinned `mcr.microsoft.com/playwright` image,
+`--disable-dev-shm-usage`), 2× pixels, clock fixed at 2026-12-19 12:00:20Z:
+`dashboard-satellites-desktop` (dark) and `dashboard-satellites-desktop-light`
+(1280×800, scrolled to the card), `dashboard-health-gps-desktop` (System
+health opened, scrolled to the GPS rows), `settings-gps-desktop` (after
+*Test connection*) and `settings-gps-mobile` (390×844). The demo now offers
+the Satellites card, so it also sits last in the desktop grid below the fold
+of `dashboard-desktop`; that image is otherwise unchanged and was not
+re-taken.
+
+Refreshed for #312 (mode hues retuned for colour-blind operators; YSF, P25
+and M17 heartbeat slots and mode swatches striped; a key of the modes heard
+under the heartbeat bar) on 2026-12-19 from `npm run build:demo` (simulated,
+made-up data: only DMR and YSF, so only the YSF stripes show) with Playwright
+1.66 (Chromium, the pinned `mcr.microsoft.com/playwright` image,
+`--disable-dev-shm-usage`), clock pinned to 12:00:20Z, dark scheme, 2× pixels:
+`dashboard-desktop`, `dashboard-tablet`, `dashboard-mobile`,
+`activity-desktop`, `activity-mobile`, `dashboard-card-modes`, and the new
+`dashboard-card-activity` plus `dashboard-card-activity-light` (light
+scheme); `forced-colors-dashboard-desktop` and
+`forced-colors-activity-desktop` (1×, clock from 12:00Z) show the stripes
+surviving forced colours. The others are unchanged (their mode swatches and
+hues are the old ones until their next refresh).
+
+Refreshed for #337 (Settings polish, PR A: *Changed, was …* with *Undo*, *Default: …* with *Reset to default*, Station's *Identity* and *Position* sections, the new page summaries) on 2026-12-20 from `npm run build:demo` with Playwright 1.66, 1280×800 and 390×844 at 2×, with the same script and scenario as below: every `settings-*` image except `settings-security-*`.
+
+Added for #40 (the settings editor, decision 62) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data; the demo's own config API,
+`web/src/demo/config.ts`) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), 2× pixels
+(1280×800, 390×844), reduced motion, clock pinned to 2026-12-19 12:00Z plus
+the scenario's second 150 (nobody on air) or 80 (a DMR call on air, for
+`settings-busy-mobile` and `settings-waiting-*`): `settings-station-*`,
+`settings-radio-*`, `settings-modes-desktop`, `settings-networks-*` (light and
+dark), `settings-mqtt-desktop`, `settings-hostfiles-desktop`,
+`settings-mistake-mobile` (callsign `n0 rc`, left), `settings-changed-desktop`
+(callsign and location changed: the review bar), `settings-review-*`,
+`settings-applied-mobile`, `settings-busy-mobile` and `settings-waiting-*`.
+`prototype-settings-mobile` is gone: Station is built. The others are
+unchanged.
+
 Refreshed for #186 (status bar pills: host, frequency, DMR/YSF mode pills on
 the shared `tiles/Pill.tsx`; the *Status bar* section in display settings) on
 2026-12-19 from `npm run build:demo` (simulated, made-up data: host

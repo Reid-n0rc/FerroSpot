@@ -306,7 +306,7 @@ export const MAX_DIAGNOSTICS = 20
 
 /** One config mistake, as `Diagnostic` in `diagnostic.rs` serialises it:
  * `path`, `message` and `kind` always; position, excerpt and hint when known. */
-const diagnosticDecoder = object<ConfigDiagnostic>({
+export const diagnosticDecoder = object<ConfigDiagnostic>({
   path: text(),
   message: text(300),
   kind: text(),
@@ -317,7 +317,7 @@ const diagnosticDecoder = object<ConfigDiagnostic>({
 })
 
 /** `ValidationError` from `validate::warnings`: a path and a message. */
-const warningDecoder = object<ConfigWarning>({
+export const warningDecoder = object<ConfigWarning>({
   path: text(),
   message: text(300),
 })
@@ -380,3 +380,28 @@ const servicesDecoder = object<ServicesReply>({
 })
 
 export const decodeServices = (v: unknown): ServicesReply => servicesDecoder(v, 'services')
+
+/** A restart the server holds back until a call ends (#179): `waiting` in
+ * `GET /api/v1/services` and the stream's `services` payload. `since` and
+ * `until` (when it gives up) are Unix seconds. */
+export interface RestartWait {
+  job: string
+  services: string[]
+  modes: string[]
+  since: number
+  until: number
+}
+
+/** The server lets four applies wait at once, plus its own jobs. */
+export const MAX_RESTART_WAITS = 8
+
+const restartWaitDecoder = object<RestartWait>({
+  job: text(32),
+  services: array(text(32), 8),
+  modes: array(text(16), 8),
+  since: count,
+  until: count,
+})
+
+export const decodeRestartWaits = (v: unknown): RestartWait[] =>
+  array(restartWaitDecoder, MAX_RESTART_WAITS)(v, 'waiting')

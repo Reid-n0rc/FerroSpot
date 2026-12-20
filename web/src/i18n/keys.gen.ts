@@ -1,6 +1,11 @@
 // Generated from en.json by `npm run i18n` (tools/i18n-keys.ts). Do not edit.
 export interface Messages {
+  'about.loading': Record<never, never>
+  'about.retry': Record<never, never>
+  'activity.filters.more': { count: number }
   'activity.summary': { filtered: string | number; total: number; shown: number; folded: string | number; stations: number; hidden: number }
+  'announce.call': { more: number; callsign: string | number; mode: string | number; target: string | number }
+  'announce.callNoTarget': { more: number; callsign: string | number; mode: string | number }
   'auth.field.password': Record<never, never>
   'auth.field.passwordAgain': Record<never, never>
   'auth.field.passwordHint': { min: number }
@@ -45,6 +50,16 @@ export interface Messages {
   'dashboard.ysf.linking': { reflector: string | number }
   'dashboard.ysf.over': { protocol: string | number }
   'dashboard.ysf.relinking': { reflector: string | number }
+  'display.announce.hint': { seconds: string | number }
+  'display.announce.label': Record<never, never>
+  'display.announce.legend': Record<never, never>
+  'display.duck.hint': Record<never, never>
+  'display.duck.label': Record<never, never>
+  'display.zone.hint': Record<never, never>
+  'display.zone.legend': Record<never, never>
+  'display.zone.local': Record<never, never>
+  'display.zone.utc': Record<never, never>
+  'duck.button': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
   'format.ago.minutes': { n: string | number }
@@ -52,16 +67,410 @@ export interface Messages {
   'format.ago.seconds': { n: string | number }
   'format.ago.unknown': Record<never, never>
   'format.seconds': { s: string | number }
+  'gps.card.azimuth': Record<never, never>
+  'gps.card.clock': Record<never, never>
+  'gps.card.compass.e': Record<never, never>
+  'gps.card.compass.n': Record<never, never>
+  'gps.card.compass.s': Record<never, never>
+  'gps.card.compass.w': Record<never, never>
+  'gps.card.dbhz': { value: string | number }
+  'gps.card.degrees': { value: string | number }
+  'gps.card.dop': Record<never, never>
+  'gps.card.elevation': Record<never, never>
+  'gps.card.fix': Record<never, never>
+  'gps.card.legendSize': Record<never, never>
+  'gps.card.legendUnused': Record<never, never>
+  'gps.card.legendUsed': Record<never, never>
+  'gps.card.list': Record<never, never>
+  'gps.card.locator': Record<never, never>
+  'gps.card.no': Record<never, never>
+  'gps.card.noSky': Record<never, never>
+  'gps.card.position': Record<never, never>
+  'gps.card.positionGrid': { locator: string | number }
+  'gps.card.positionHidden': Record<never, never>
+  'gps.card.prn': Record<never, never>
+  'gps.card.satellites': Record<never, never>
+  'gps.card.satellitesValue': { used: string | number; visible: string | number }
+  'gps.card.sky': { used: number; unused: number }
+  'gps.card.snr': Record<never, never>
+  'gps.card.system': Record<never, never>
+  'gps.card.title': Record<never, never>
+  'gps.card.used': Record<never, never>
+  'gps.card.waiting': Record<never, never>
+  'gps.card.yes': Record<never, never>
+  'gps.clock.off': { offset: string | number }
+  'gps.clock.offDetail': { dir: string | number; offset: string | number }
+  'gps.clock.ok': Record<never, never>
+  'gps.clock.okDetail': { dir: string | number; offset: string | number }
+  'gps.clock.unchecked': Record<never, never>
+  'gps.clock.uncheckedDetail': Record<never, never>
+  'gps.conn.connected': Record<never, never>
+  'gps.conn.connecting': Record<never, never>
+  'gps.conn.deviceMissing': Record<never, never>
+  'gps.conn.deviceMissingDetail': Record<never, never>
+  'gps.conn.noReceiver': Record<never, never>
+  'gps.conn.noReceiverDetail': Record<never, never>
+  'gps.conn.release': { release: string | number }
+  'gps.conn.silent': Record<never, never>
+  'gps.conn.silentDetail': Record<never, never>
+  'gps.display.folded': Record<never, never>
+  'gps.display.hidden': Record<never, never>
+  'gps.display.hint': Record<never, never>
+  'gps.display.legend': Record<never, never>
+  'gps.display.shown': Record<never, never>
+  'gps.error.closed': Record<never, never>
+  'gps.error.closed.detail': Record<never, never>
+  'gps.error.not_gpsd': Record<never, never>
+  'gps.error.not_gpsd.detail': Record<never, never>
+  'gps.error.refused': Record<never, never>
+  'gps.error.refused.detail': Record<never, never>
+  'gps.error.silent': Record<never, never>
+  'gps.error.silent.detail': Record<never, never>
+  'gps.error.unreachable': Record<never, never>
+  'gps.error.unreachable.detail': Record<never, never>
+  'gps.fix.2d': Record<never, never>
+  'gps.fix.3d': Record<never, never>
+  'gps.fix.detail': { used: number; visible: number; eph: string | number }
+  'gps.fix.none': Record<never, never>
+  'gps.fix.noneDetail': Record<never, never>
+  'gps.fix.notUsed': { detail: string | number }
+  'gps.health.clock': Record<never, never>
+  'gps.health.connection': Record<never, never>
+  'gps.health.fix': Record<never, never>
+  'gps.pill.2d': Record<never, never>
+  'gps.pill.3d': Record<never, never>
+  'gps.pill.eph': { m: string | number }
+  'gps.pill.sats': { used: string | number; visible: string | number }
+  'gps.pill.state': { fix: string | number; detail: string | number }
+  'gps.position': { lat: string | number; ns: string | number; lon: string | number; ew: string | number }
+  'gps.seconds': { value: string | number }
+  'gps.settings.device': Record<never, never>
+  'gps.settings.deviceHint': Record<never, never>
+  'gps.settings.enabled': Record<never, never>
+  'gps.settings.host': Record<never, never>
+  'gps.settings.hostHint': Record<never, never>
+  'gps.settings.intro': Record<never, never>
+  'gps.settings.minFix': Record<never, never>
+  'gps.settings.minFix2d': Record<never, never>
+  'gps.settings.minFix3d': Record<never, never>
+  'gps.settings.port': Record<never, never>
+  'gps.settings.positionTitle': Record<never, never>
+  'gps.settings.precision': Record<never, never>
+  'gps.settings.precision.exact': Record<never, never>
+  'gps.settings.precision.grid4': Record<never, never>
+  'gps.settings.precision.grid6': Record<never, never>
+  'gps.settings.precision.off': Record<never, never>
+  'gps.settings.precisionHint': Record<never, never>
+  'gps.settings.skyCard': Record<never, never>
+  'gps.settings.skyCardHelp': Record<never, never>
+  'gps.settings.test': Record<never, never>
+  'gps.settings.testFix': { mode: string | number; fixName: string | number }
+  'gps.settings.testHelp': Record<never, never>
+  'gps.settings.testOk': { receivers: number; server: string | number }
+  'gps.settings.testing': Record<never, never>
+  'gps.settings.useLocation': Record<never, never>
   'live.agoMinutes': { n: number }
   'live.agoSeconds': { n: number }
   'live.label': { state: string | number; known: string | number; ago: string | number }
   'live.skew': { dir: string | number; amount: string | number }
   'live.skewMinutes': { n: string | number }
   'live.staleDetail': { quiet: string | number; ago: string | number }
+  'logs.announce': Record<never, never>
+  'logs.announceText': { n: number; problems: number }
+  'logs.back': Record<never, never>
+  'logs.clearFilters': Record<never, never>
+  'logs.copied': { n: number }
+  'logs.copy': Record<never, never>
+  'logs.copyFailed': Record<never, never>
+  'logs.count': { filtered: string | number; shown: number; total: number; paused: string | number }
+  'logs.download': Record<never, never>
+  'logs.downloaded': { n: number }
+  'logs.empty': Record<never, never>
+  'logs.filter.allServices': Record<never, never>
+  'logs.filter.label': Record<never, never>
+  'logs.filter.level': Record<never, never>
+  'logs.filter.search': Record<never, never>
+  'logs.filter.searchPlaceholder': Record<never, never>
+  'logs.filter.service': Record<never, never>
+  'logs.footer': { n: number }
+  'logs.level.debug': Record<never, never>
+  'logs.level.error': Record<never, never>
+  'logs.level.info': Record<never, never>
+  'logs.level.warning': Record<never, never>
+  'logs.levelOption.debug': Record<never, never>
+  'logs.levelOption.error': Record<never, never>
+  'logs.levelOption.info': Record<never, never>
+  'logs.levelOption.warning': Record<never, never>
+  'logs.list.hint': Record<never, never>
+  'logs.list.label': Record<never, never>
+  'logs.loading': Record<never, never>
+  'logs.noMatch': Record<never, never>
+  'logs.open': Record<never, never>
+  'logs.pause': Record<never, never>
+  'logs.resume': { n: number }
+  'logs.state.connecting': Record<never, never>
+  'logs.state.live': Record<never, never>
+  'logs.state.paused': Record<never, never>
+  'logs.state.reconnecting': Record<never, never>
+  'logs.summaryText': Record<never, never>
+  'logs.unreachable': Record<never, never>
+  'logs.zone': { zone: string | number }
+  'logs.zoneChange': Record<never, never>
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
+  'request.failed': Record<never, never>
+  'request.forbidden': Record<never, never>
+  'request.missing': Record<never, never>
   'services.restarting': { count: number }
+  'services.waitingDetail': { time: string | number }
+  'services.waitingForCall': { modes: string | number; services: string | number }
+  'services.waitingForCalls': { services: string | number }
+  'settings.api.failed': { status: string | number }
+  'settings.api.fileBroken': Record<never, never>
+  'settings.api.forbidden': Record<never, never>
+  'settings.api.timeout': Record<never, never>
+  'settings.api.unreachable': Record<never, never>
+  'settings.api.unreadable': Record<never, never>
+  'settings.apply.apply': Record<never, never>
+  'settings.apply.applying': Record<never, never>
+  'settings.apply.done': Record<never, never>
+  'settings.apply.doneRestartFailed': { count: number }
+  'settings.apply.doneRestarted': { services: string | number }
+  'settings.apply.nowInstead': Record<never, never>
+  'settings.apply.nowInterrupt': Record<never, never>
+  'settings.apply.refused': Record<never, never>
+  'settings.apply.stillBusy': { modes: string | number }
+  'settings.apply.stopWaiting': Record<never, never>
+  'settings.apply.waiting': Record<never, never>
+  'settings.apply.waitingFor': { modes: string | number }
+  'settings.apply.whenIdle': Record<never, never>
+  'settings.check.atLeast': { min: string | number }
+  'settings.check.atMost': { max: string | number }
+  'settings.check.between': { min: string | number; max: string | number }
+  'settings.check.number': Record<never, never>
+  'settings.check.required': Record<never, never>
+  'settings.check.wholeNumber': Record<never, never>
+  'settings.check.withHint': { problem: string | number; hint: string | number }
+  'settings.cwId.callsign': Record<never, never>
+  'settings.cwId.callsignHelp': Record<never, never>
+  'settings.cwId.enabled': Record<never, never>
+  'settings.cwId.interval': Record<never, never>
+  'settings.cwId.intro': Record<never, never>
+  'settings.cwId.title': Record<never, never>
+  'settings.elsewhere.item': { setting: string | number; problem: string | number }
+  'settings.elsewhere.open': { page: string | number }
+  'settings.elsewhere.title': Record<never, never>
+  'settings.field.default': { value: string | number }
+  'settings.field.none': Record<never, never>
+  'settings.field.notSet': Record<never, never>
+  'settings.field.off': Record<never, never>
+  'settings.field.on': Record<never, never>
+  'settings.field.reset': Record<never, never>
+  'settings.field.slot': { n: string | number }
+  'settings.field.undo': Record<never, never>
+  'settings.field.was': { value: string | number }
+  'settings.hostfiles.dmrIds': Record<never, never>
+  'settings.hostfiles.dmrIdsHelp': Record<never, never>
+  'settings.hostfiles.dmrIdsTitle': Record<never, never>
+  'settings.hostfiles.dmrIdsUrl': Record<never, never>
+  'settings.hostfiles.talkgroups': Record<never, never>
+  'settings.hostfiles.talkgroupsHelp': Record<never, never>
+  'settings.hostfiles.talkgroupsTitle': Record<never, never>
+  'settings.hostfiles.talkgroupsUrl': Record<never, never>
+  'settings.list.empty': Record<never, never>
+  'settings.list.remove': { name: string | number }
+  'settings.list.unnamed': { n: string | number }
+  'settings.load.loading': Record<never, never>
+  'settings.load.missing': Record<never, never>
+  'settings.load.retry': Record<never, never>
+  'settings.mode.hidden': { mode: string | number }
+  'settings.mode.offError': { mode: string | number; setting: string | number; problem: string | number }
+  'settings.mode.offErrorsTitle': Record<never, never>
+  'settings.mode.openModes': Record<never, never>
+  'settings.modes.beaconDuration': Record<never, never>
+  'settings.modes.beaconInterval': Record<never, never>
+  'settings.modes.beacons': Record<never, never>
+  'settings.modes.beaconsHelp': Record<never, never>
+  'settings.modes.beaconsNetwork': Record<never, never>
+  'settings.modes.beaconsOff': Record<never, never>
+  'settings.modes.beaconsTimed': Record<never, never>
+  'settings.modes.colorCode': Record<never, never>
+  'settings.modes.colorCodeHelp': Record<never, never>
+  'settings.modes.dmr': Record<never, never>
+  'settings.modes.dmrTitle': Record<never, never>
+  'settings.modes.inactivity': Record<never, never>
+  'settings.modes.inactivityHelp': Record<never, never>
+  'settings.modes.revert': Record<never, never>
+  'settings.modes.suffix': Record<never, never>
+  'settings.modes.suffixHelp': Record<never, never>
+  'settings.modes.wiresX': Record<never, never>
+  'settings.modes.ysf': Record<never, never>
+  'settings.modes.ysfOptions': Record<never, never>
+  'settings.modes.ysfOptionsHelp': Record<never, never>
+  'settings.modes.ysfTitle': Record<never, never>
+  'settings.mqtt.caFile': Record<never, never>
+  'settings.mqtt.caFileHelp': Record<never, never>
+  'settings.mqtt.embedded': Record<never, never>
+  'settings.mqtt.external': Record<never, never>
+  'settings.mqtt.host': Record<never, never>
+  'settings.mqtt.mode': Record<never, never>
+  'settings.mqtt.modeHelp': Record<never, never>
+  'settings.mqtt.password': Record<never, never>
+  'settings.mqtt.port': Record<never, never>
+  'settings.mqtt.tls': Record<never, never>
+  'settings.mqtt.tlsHelp': Record<never, never>
+  'settings.mqtt.tlsPort': Record<never, never>
+  'settings.mqtt.topicPrefix': Record<never, never>
+  'settings.mqtt.topicPrefixHelp': Record<never, never>
+  'settings.mqtt.username': Record<never, never>
+  'settings.nav': Record<never, never>
+  'settings.networks.add': Record<never, never>
+  'settings.networks.address': Record<never, never>
+  'settings.networks.addressHelp': Record<never, never>
+  'settings.networks.dmrIntro': Record<never, never>
+  'settings.networks.dmrTitle': Record<never, never>
+  'settings.networks.enabled': Record<never, never>
+  'settings.networks.id': Record<never, never>
+  'settings.networks.idHelp': Record<never, never>
+  'settings.networks.location': Record<never, never>
+  'settings.networks.name': Record<never, never>
+  'settings.networks.nameHelp': Record<never, never>
+  'settings.networks.options': Record<never, never>
+  'settings.networks.optionsHelp': Record<never, never>
+  'settings.networks.passPc': Record<never, never>
+  'settings.networks.passTg': Record<never, never>
+  'settings.networks.password': Record<never, never>
+  'settings.networks.passwordHelp': Record<never, never>
+  'settings.networks.port': Record<never, never>
+  'settings.networks.rewriteNote': Record<never, never>
+  'settings.networks.startup': Record<never, never>
+  'settings.networks.startupHelp': Record<never, never>
+  'settings.networks.ysfTitle': Record<never, never>
+  'settings.page.advanced': Record<never, never>
+  'settings.page.advancedSummary': Record<never, never>
+  'settings.page.gps': Record<never, never>
+  'settings.page.gpsSummary': Record<never, never>
+  'settings.page.hostfiles': Record<never, never>
+  'settings.page.hostfilesSummary': Record<never, never>
+  'settings.page.modes': Record<never, never>
+  'settings.page.modesSummary': Record<never, never>
+  'settings.page.mqtt': Record<never, never>
+  'settings.page.mqttSummary': Record<never, never>
+  'settings.page.networks': Record<never, never>
+  'settings.page.networksSummary': Record<never, never>
+  'settings.page.profiles': Record<never, never>
+  'settings.page.profilesSummary': Record<never, never>
+  'settings.page.radio': Record<never, never>
+  'settings.page.radioSummary': Record<never, never>
+  'settings.page.screen': Record<never, never>
+  'settings.page.screenSummary': Record<never, never>
+  'settings.page.security': Record<never, never>
+  'settings.page.securitySummary': Record<never, never>
+  'settings.page.station': Record<never, never>
+  'settings.page.stationSummary': Record<never, never>
+  'settings.pick': Record<never, never>
+  'settings.pickHelp': Record<never, never>
+  'settings.radio.duplex': Record<never, never>
+  'settings.radio.duplexHelp': Record<never, never>
+  'settings.radio.frequencyTitle': Record<never, never>
+  'settings.radio.itu1': Record<never, never>
+  'settings.radio.itu2': Record<never, never>
+  'settings.radio.itu3': Record<never, never>
+  'settings.radio.modem': Record<never, never>
+  'settings.radio.modemNull': Record<never, never>
+  'settings.radio.modemSerial': Record<never, never>
+  'settings.radio.modemTitle': Record<never, never>
+  'settings.radio.offset': Record<never, never>
+  'settings.radio.offsetCustom': Record<never, never>
+  'settings.radio.offsetStandard': Record<never, never>
+  'settings.radio.port': Record<never, never>
+  'settings.radio.portHelp': Record<never, never>
+  'settings.radio.region': Record<never, never>
+  'settings.radio.regionHelp': Record<never, never>
+  'settings.radio.rx': Record<never, never>
+  'settings.radio.rxHelp': Record<never, never>
+  'settings.radio.speed': Record<never, never>
+  'settings.radio.tx': Record<never, never>
+  'settings.radio.txHelp': Record<never, never>
+  'settings.review.added': { value: string | number }
+  'settings.review.busy': { modes: string | number }
+  'settings.review.changed': { from: string | number; to: string | number }
+  'settings.review.changesTitle': Record<never, never>
+  'settings.review.checking': Record<never, never>
+  'settings.review.close': Record<never, never>
+  'settings.review.discard': Record<never, never>
+  'settings.review.inList': { entry: string | number; setting: string | number }
+  'settings.review.more': { count: number }
+  'settings.review.noRestarts': Record<never, never>
+  'settings.review.none': Record<never, never>
+  'settings.review.open': Record<never, never>
+  'settings.review.problems': { count: number }
+  'settings.review.removed': Record<never, never>
+  'settings.review.restarts': { services: string | number }
+  'settings.review.restartsTitle': Record<never, never>
+  'settings.review.secretChanged': Record<never, never>
+  'settings.review.set': Record<never, never>
+  'settings.review.summary': { count: number }
+  'settings.review.summaryRestarts': { count: number; services: string | number }
+  'settings.review.title': Record<never, never>
+  'settings.review.wholeEntry': Record<never, never>
+  'settings.secret.change': Record<never, never>
+  'settings.secret.keep': Record<never, never>
+  'settings.secret.notSet': Record<never, never>
+  'settings.secret.pending': Record<never, never>
+  'settings.secret.replacing': Record<never, never>
+  'settings.secret.saved': Record<never, never>
+  'settings.secret.show': Record<never, never>
+  'settings.service.broker': Record<never, never>
+  'settings.station.callsign': Record<never, never>
+  'settings.station.callsignHelp': Record<never, never>
+  'settings.station.description': Record<never, never>
+  'settings.station.descriptionHelp': Record<never, never>
+  'settings.station.dmrId': Record<never, never>
+  'settings.station.dmrIdHelp': Record<never, never>
+  'settings.station.height': Record<never, never>
+  'settings.station.heightHelp': Record<never, never>
+  'settings.station.identityTitle': Record<never, never>
+  'settings.station.latitude': Record<never, never>
+  'settings.station.latitudeHelp': Record<never, never>
+  'settings.station.location': Record<never, never>
+  'settings.station.locationHelp': Record<never, never>
+  'settings.station.longitude': Record<never, never>
+  'settings.station.longitudeHelp': Record<never, never>
+  'settings.station.positionIntro': Record<never, never>
+  'settings.station.positionTitle': Record<never, never>
+  'settings.station.url': Record<never, never>
+  'settings.station.urlHelp': Record<never, never>
+  'settings.title': Record<never, never>
+  'settings.unit.baud': Record<never, never>
+  'settings.unit.deg': Record<never, never>
+  'settings.unit.m': Record<never, never>
+  'settings.unit.mhz': Record<never, never>
+  'settings.unit.min': Record<never, never>
+  'settings.unit.s': Record<never, never>
+  'settings.ysfPick.capped': { shown: number; total: number }
+  'settings.ysfPick.count': { count: number }
+  'settings.ysfPick.countsOnly': { ysf: number; fcs: number }
+  'settings.ysfPick.currentFcs': { meta: string | number }
+  'settings.ysfPick.currentYsf': { meta: string | number }
+  'settings.ysfPick.fcsGroup': Record<never, never>
+  'settings.ysfPick.fresh': { ysf: number; fcs: number; age: string | number }
+  'settings.ysfPick.listLabel': Record<never, never>
+  'settings.ysfPick.loadFailed': { error: string | number }
+  'settings.ysfPick.loading': Record<never, never>
+  'settings.ysfPick.noMatch': Record<never, never>
+  'settings.ysfPick.none': Record<never, never>
+  'settings.ysfPick.notListed': Record<never, never>
+  'settings.ysfPick.openHostfiles': Record<never, never>
+  'settings.ysfPick.placeholder': Record<never, never>
+  'settings.ysfPick.retry': Record<never, never>
+  'settings.ysfPick.showList': Record<never, never>
+  'settings.ysfPick.stale': { count: number }
+  'settings.ysfPick.useTyped': { value: string | number }
+  'settings.ysfPick.ysfGroup': Record<never, never>
+  'settings.ysfPick.ysfMissing': Record<never, never>
+  'settings.ysfPick.ysfUnreadable': Record<never, never>
   'status.networkDown': { others: number; name: string | number; reason: string | number }
   'status.problems': { count: number }
   'status.reports': { status: string | number }

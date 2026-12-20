@@ -2,6 +2,7 @@
 // HttpOnly cookie, which this code never sees; it only learns whether there
 // is one, and the CSRF token to send with every change.
 import { createStore, useStore } from '../store.ts'
+import { requestFailed } from '../httpError.ts'
 
 export interface User {
   username: string
@@ -171,7 +172,7 @@ async function post(path: string, body: unknown): Promise<string | undefined> {
   }
   return (
     MESSAGES[res.status] ??
-    (typeof reply.error === 'string' ? reply.error : `Sign-in failed (HTTP ${res.status}).`)
+    (typeof reply.error === 'string' ? reply.error : requestFailed(path, res.status))
   )
 }
 

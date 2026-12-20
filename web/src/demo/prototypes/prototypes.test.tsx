@@ -1,11 +1,11 @@
 // Demo prototypes (docs/ux.md, "Prototypes and requirements discovery"):
 // every page carries the Prototype marker and saves nothing.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Feed } from '../../feed.ts'
 import { matchRoute, ROUTES, SETTINGS_PAGES } from '../../routes.ts'
 import { setServiceActivity, useServiceActivity } from '../../serviceActivity.ts'
-import { STEPS, validCallsign, logLines } from './data.ts'
+import { STEPS, validCallsign } from './data.ts'
 import Prototype from './index.tsx'
 
 // The shared connection (connection.ts) is replaced by a fixed feed.
@@ -201,18 +201,10 @@ describe('system prototype', () => {
     expect(screen.getByTestId('activity')).toHaveTextContent('idle')
   })
 
-  it('pages the log 20 lines at a time and can pause following', async () => {
+  it('points its Logs tab at the built Logs page (#28)', () => {
     show('/system')
-    const log = screen.getByTestId('log')
-    expect(log.textContent?.split('\n')).toHaveLength(20)
-    expect(log).toHaveTextContent('voice header from N0CALL to TG 91')
     const logs = screen.getByRole('region', { name: 'Logs' })
-    expect(within(logs).getByText('Page 1 of 7')).toBeInTheDocument()
-    fireEvent.click(within(logs).getByRole('button', { name: 'Older' }))
-    expect(within(logs).getByText('Page 2 of 7')).toBeInTheDocument()
-    fireEvent.click(within(logs).getByRole('button', { name: 'Newer' }))
-    fireEvent.click(within(logs).getByRole('button', { name: 'Following' }))
-    await waitFor(() => expect(within(logs).getByRole('button', { name: 'Paused' })).toHaveAttribute('aria-pressed', 'false'))
+    expect(within(logs).getByRole('link', { name: 'Open Logs' })).toHaveAttribute('href', '/system/logs')
   })
 
   it('works before the first snapshot', () => {
@@ -223,13 +215,6 @@ describe('system prototype', () => {
   it('shows a modem problem', () => {
     show('/system', { stream: 'open', snapshot: { ...FEED.snapshot!, modem_open: false, modem_problem: 'No reply' } })
     expect(screen.getByRole('region', { name: 'Modem' })).toHaveTextContent('No reply')
-  })
-
-  it('builds log lines from calls, newest first', () => {
-    const lines = logLines(FEED.snapshot!.last_heard, Date.now())
-    expect(lines[0]).toMatch(/MMDVM-Host {2}DMR RF voice header from N0CALL/)
-    expect(lines[1]).toMatch(/YSF network end of voice from K0DEMO/)
-    expect(lines).toHaveLength(122)
   })
 })
 

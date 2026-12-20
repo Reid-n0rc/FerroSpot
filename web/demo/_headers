@@ -7,5 +7,12 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   X-Robots-Tag: noindex
 
+# No year-long `immutable` here, unlike the appliance (app.rs): Pages answers
+# a missing asset with index.html (200, its single-page fallback) and this
+# rule would pin that HTML under the chunk's name for a year, at the
+# Cloudflare edge and in browsers. It happened to the duck chunk right after a
+# deploy: every later visitor got HTML for it and the page crashed. Revalidated
+# instead (an ETag check, 304 when unchanged), so a bad answer lasts one
+# request.
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=0, must-revalidate

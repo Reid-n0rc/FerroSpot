@@ -124,11 +124,23 @@
   font-size: var(--text-sm);
 }
 
+/* *Forgot the password?*, *Where is the setup code?*: 44 px tall on touch
+ * screens, 24 px with a mouse (#339; they were one 18 px line). */
 .auth-help summary {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding-block: 0.75rem;
   cursor: pointer;
   color: var(--accent);
   font-size: var(--text-sm);
   font-weight: 500;
+}
+
+@media (pointer: fine) {
+  .auth-help summary {
+    min-height: 1.5rem;
+    padding-block: 0.15rem;
+  }
 }
 
 .auth-help p {

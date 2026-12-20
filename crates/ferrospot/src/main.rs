@@ -15,12 +15,16 @@ mod apply;
 mod auth;
 mod dmrid;
 mod feed;
+mod gps;
 mod host;
 mod info;
+mod metrics;
+mod proxy;
 mod stream;
 mod supervise;
 mod talkgroups;
 mod tls;
+mod waitidle;
 
 /// FerroSpot config API and dashboard server.
 #[derive(Debug, Parser)]
@@ -94,6 +98,13 @@ struct Args {
     /// each with the time it took, then exit; `bench` times 10,000 lookups.
     #[arg(long, value_name = "ID_OR_CALLSIGN", num_args = 1..)]
     lookup_dmr_id: Vec<String>,
+
+    /// Wait at most this many seconds until the running server reports no
+    /// call on air, then exit: 0 when idle (or when it can't tell), 75 when
+    /// a call is still on. For a check on the host before it restarts the
+    /// container (`podman exec ferrospot ferrospot --wait-idle 600`, #179).
+    #[arg(long, value_name = "SECONDS")]
+    wait_idle: Option<u64>,
 }
 
 /// Exit code for a refused `FSP_LISTEN` (`EX_CONFIG` from sysexits.h). The s6
@@ -140,40 +151,36 @@ const OVERRIDE_WARNING: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is set and no 
 const OVERRIDE_UNNEEDED: &str = "FSP_ALLOW_UNAUTHENTICATED_NETWORK is no longer needed and can \
     be removed: an admin account exists, so settings and every change need a login";
 
+/// Logging to stderr (`RUST_LOG`, default `info`), and into the typed
+/// stream's `log` topic (#146).
+fn init_tracing() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+    use tracing_subscriber::util::SubscriberInitExt as _;
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .finish()
+        .with(stream::log::LogLayer)
+        .init();
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    {
-        use tracing_subscriber::layer::SubscriberExt as _;
-        use tracing_subscriber::util::SubscriberInitExt as _;
-        tracing_subscriber::fmt()
-            .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-            .finish()
-            // The typed stream's `log` topic (#146).
-            .with(stream::log::LogLayer)
-            .init();
-    }
-
+    init_tracing();
     let args = Args::parse();
     let paths = apply::Paths {
         config: args.config.clone(),
-        rendered_dir: args.rendered_dir,
-        mqtt_internal_pass: args.mqtt_internal_pass,
+        rendered_dir: args.rendered_dir.clone(),
+        mqtt_internal_pass: args.mqtt_internal_pass.clone(),
         embedded_mqtt_port: args.mqtt_port,
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
+        fcs_rooms: ferrospot_config::render::FCS_ROOMS_FILE.into(),
     };
     // `--render-only` (the render-config oneshot) runs with the container's
     // environment too: a refused FSP_LISTEN must not keep the radio services
     // from getting their files, so it renders before the listen check.
-    if args.render_only {
-        return render_only(&paths);
-    }
-    if !args.lookup_dmr_id.is_empty() {
-        return dmrid::lookup_cli(
-            &paths.hostfiles_dir,
-            &args.lookup_dmr_id,
-            &mut std::io::stdout(),
-        );
+    if let Some(done) = one_shot(&args, &paths) {
+        return done;
     }
     // Before the server renders anything or binds.
     let accounts = auth::LocalAccounts::open(&args.accounts, auth::PasswordParams::DEFAULT)
@@ -247,11 +254,14 @@ async fn main() -> anyhow::Result<()> {
         info::Sources::new(state.paths.rendered_dir.clone()),
     ));
     // The DMR ID database (#184): load the copy on disk, then keep it current.
-    let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services);
+    let updater = dmrid::Updater::new(hostfiles_dir, Arc::clone(&state.feed), updater_services)
+        .with_shutdown(state.shutdown.clone());
     tokio::spawn(updater.run(state.dmr_ids.subscribe()));
     // Talkgroup names for a layout-3 Nextion (#219).
     let talkgroups = talkgroups::Updater::new(state.paths.hostfiles_dir.clone());
     tokio::spawn(talkgroups.run(state.talkgroups.subscribe()));
+    // The gpsd client (#284): idle unless `[gps] enabled`.
+    gps::start(&state);
     // The update check's daily schedule (#259): idle unless `[updates] check_daily`.
     tokio::spawn(Arc::clone(&state.about).run_daily(std::time::Duration::from_secs(3600)));
 
@@ -259,12 +269,13 @@ async fn main() -> anyhow::Result<()> {
     // Optional HTTPS listener (#100, decision 24); all of its logic is in
     // tls/. It binds FSP_LISTEN's IP, so check_listen above covers it.
     let https_settings = state.https.subscribe();
-    let https = tls::Https::new(tls::Options::new(listen), Arc::clone(&allow));
-    let router = app::router_with(state, https.router())
-        .layer(axum::middleware::from_fn_with_state(allow, host::check));
-    let router = https.start(https_settings, router);
+    let https = tls::Https::new(tls::Options::new(listen), allow);
+    let proxy = Arc::clone(&state.proxy);
+    let web_app = app::router_with(state, https.router());
+    let router = https.serve(https_settings, web_app, proxy);
 
-    // The peer address feeds the login rate limits.
+    // The peer address feeds the client resolution (`proxy`), and through
+    // it the login rate limits.
     let served = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
@@ -276,6 +287,32 @@ async fn main() -> anyhow::Result<()> {
     served
     // coverage: ignore-end
 }
+
+/// The modes that do one thing and exit instead of serving:
+/// `--render-only`, `--wait-idle`, `--lookup-dmr-id`.
+// coverage: ignore-start process wiring; each mode's function is tested on its own
+fn one_shot(args: &Args, paths: &apply::Paths) -> Option<anyhow::Result<()>> {
+    if args.render_only {
+        return Some(render_only(paths));
+    }
+    if let Some(secs) = args.wait_idle {
+        let rc = waitidle::run(
+            args.listen,
+            std::time::Duration::from_secs(secs),
+            &mut std::io::stdout(),
+        );
+        std::process::exit(rc);
+    }
+    if !args.lookup_dmr_id.is_empty() {
+        return Some(dmrid::lookup_cli(
+            &paths.hostfiles_dir,
+            &args.lookup_dmr_id,
+            &mut std::io::stdout(),
+        ));
+    }
+    None
+}
+// coverage: ignore-end
 
 /// `--render-only`: clean up after older versions, then render. Nothing has
 /// started yet, so there is nothing to restart.

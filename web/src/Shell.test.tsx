@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import Link from './Link.tsx'
 import { navigate, replace, usePathname } from './location.ts'
-import { ROUTES, SECTIONS } from './routes.ts'
-import { setServiceActivity } from './serviceActivity.ts'
+import { BUILT_SETTINGS, ROUTES, SECTIONS } from './routes.ts'
+import { setRestartWaits, setServiceActivity } from './serviceActivity.ts'
 import Sidebar, { ThemeToggle } from './Sidebar.tsx'
 import { loadCollapsed, saveCollapsed, SIDEBAR_KEY } from './sidebarPrefs.ts'
 import { THEME_KEY } from './theme.ts'
@@ -46,8 +46,13 @@ const nav = () => screen.getByRole('navigation', { name: 'Main' })
 
 describe('routing', () => {
   // About and Attributions load lazily with their own text (About.test.tsx).
-  // So does Settings → Security (Security.test.tsx).
-  const PLAIN = ROUTES.filter((r) => !['dashboard', 'about', 'attributions', 'settings-security'].includes(r.id))
+  // So do Settings → Security (Security.test.tsx), the config editor's
+  // pages (settings/Settings.test.tsx) and System → Logs (Logs.test.tsx).
+  const PLAIN = ROUTES.filter(
+    (r) =>
+      !['dashboard', 'about', 'attributions', 'settings', 'system-logs'].includes(r.id) &&
+      !(r.id.startsWith('settings-') && BUILT_SETTINGS.has(r.id.slice('settings-'.length))),
+  )
   it.each(PLAIN)('renders $path with its heading and title', (route) => {
     go(route.path)
     render(<App />)
@@ -64,17 +69,17 @@ describe('routing', () => {
     expect(document.title).toBe('FerroSpot')
   })
 
-  it('accepts a trailing slash', () => {
+  it('accepts a trailing slash', async () => {
     go('/settings/')
     render(<App />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
   })
 
   it.each([
     ['/links', '/networks', 'Networks'],
     ['/config', '/settings', 'Settings'],
     ['/profiles', '/settings/profiles', 'Profiles'],
-  ])('redirects %s to %s, replacing the history entry', (from, to, title) => {
+  ])('redirects %s to %s, replacing the history entry', async (from, to, title) => {
     go(`${from}?x=1#y`)
     const push = vi.spyOn(window.history, 'pushState')
     render(<App />)
@@ -82,7 +87,7 @@ describe('routing', () => {
     expect(window.location.search).toBe('?x=1')
     expect(window.location.hash).toBe('#y')
     expect(push).not.toHaveBeenCalled()
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
   })
 
   it('shows a not-found page for unknown paths, with the path escaped', () => {
@@ -288,6 +293,36 @@ describe('service activity slot', () => {
     expect(slot).toHaveTextContent('mmdvm-host, ysf-gateway')
     act(() => setServiceActivity({ state: 'idle' }))
     expect(slot).toBeEmptyDOMElement()
+  })
+
+  it("doesn't take the server's restart held for a call into the slot (#179)", () => {
+    render(<App />)
+    act(() => setRestartWaits([{ job: 'dmr_ids', services: ['mmdvm-host'], modes: ['DMR'], since: 0, until: 600 }]))
+    expect(screen.getByTestId('service-activity')).toBeEmptyDOMElement()
+    act(() => setRestartWaits([]))
+  })
+})
+
+describe('restart notice (#179)', () => {
+  it('says on every page which call a restart waits for, in a polite live region', () => {
+    go('/activity')
+    render(<App />)
+    const notice = screen.getByTestId('restart-notice')
+    expect(notice).toHaveAttribute('aria-live', 'polite')
+    expect(notice).toBeEmptyDOMElement()
+    const until = Date.UTC(2026, 11, 19, 18, 30, 0) / 1000
+    act(() => setRestartWaits([{ job: 'dmr_ids', services: ['mmdvm-host'], modes: ['DMR'], since: until - 600, until }]))
+    expect(notice).toHaveTextContent(
+      /^Waiting for the call on DMR to end before restarting MMDVM-Host\. The hotspot waits until \d\d:\d\d:\d\d at most\.$/,
+    )
+    act(() => setRestartWaits([]))
+    expect(notice).toBeEmptyDOMElement()
+  })
+
+  it('is left out of the kiosk view', () => {
+    go('/simple')
+    render(<App />)
+    expect(screen.queryByTestId('restart-notice')).toBeNull()
   })
 })
 

@@ -34,6 +34,15 @@ export const STATIC_ITEMS: readonly PaletteItem[] = [
     }),
   ),
   { id: 'go-simple', label: 'Simple view', hint: 'Kiosk', group: 'Go to', icon: 'monitor', to: '/simple' },
+  {
+    id: 'go-logs',
+    label: 'Logs',
+    hint: 'System',
+    group: 'Go to',
+    icon: 'system',
+    to: '/system/logs',
+    keywords: 'log journal errors warnings debug mmdvm dmrgateway ysfgateway mosquitto broker',
+  },
   ...SETTINGS_PAGES.map(
     (p): PaletteItem => ({
       id: `settings-${p.page}`,

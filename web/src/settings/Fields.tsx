@@ -1,0 +1,446 @@
+// The generic form controls of the settings pages (#40), drawn from the
+// JSON Schema (schema.ts) and the page lists (pages.ts). Label above the
+// field, help below it, the error below that (docs/ux.md "Forms"); errors
+// show once the field has been left, then live while it is fixed.
+import { useId, useState, type ReactNode } from 'react'
+import type { ConfigDiagnostic } from '../api.ts'
+import Icon from '../icons.tsx'
+import { t } from '../i18n/index.ts'
+import ToneIcon from '../ToneIcon.tsx'
+import { deepEqual, diagnosticText, getIn, PLACEHOLDER, readNumber, shownNumber, checkText } from './model.ts'
+import type { FieldSpec, ListSpec, SectionSpec } from './pages.ts'
+import { newTable, pathText, resolve, schemaAt, settingAt, tagOf, variant, type Path, type Setting } from './schema.ts'
+import { setLocalError, setValue, type Editor } from './store.ts'
+import { isTable, type Doc, type Value } from './toml.ts'
+import { fieldMeta } from './words.ts'
+
+/** What a section (generic or a page's own, see pages.ts) is drawn from. */
+export interface SectionProps {
+  section: SectionSpec
+  editor: Editor
+  /** The diagnostics for each field, by path text. */
+  errors: Map<string, ConfigDiagnostic[]>
+}
+
+interface FieldProps {
+  spec: FieldSpec
+  path: Path
+  editor: Editor
+  errors: Map<string, ConfigDiagnostic[]>
+  entry?: Doc
+  /** In a list entry that isn't in the saved config yet: no "was". */
+  fresh?: boolean
+}
+
+/** Back to the saved value. The field that picks a variant (`modem.kind`)
+ * brings the whole saved table back, as choosing it again would. */
+function undo(path: Path, editor: Editor) {
+  const parent = path.slice(0, -1)
+  const root = editor.schema!
+  const ps = resolve(schemaAt(root, parent, editor.draft).schema, root)
+  if (ps?.oneOf && tagOf(ps, root) === path[path.length - 1]) setValue(parent, getIn(editor.saved, parent))
+  else setValue(path, getIn(editor.saved, path))
+}
+
+/** One setting: label, control, unit, help, what it was and its default,
+ * and the error. */
+export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) {
+  const id = useId()
+  const [left, setLeft] = useState(false)
+  const schema = editor.schema!
+  const setting = settingAt(schema, path, editor.draft)
+  if (!setting || setting.kind === 'table' || (spec.when && !spec.when(editor.draft, entry))) return null
+  const value = getIn(editor.draft, path)
+  const key = pathText(path)
+  const unchanged = deepEqual(value, getIn(editor.saved, path))
+  const problems = [
+    ...(editor.local[key] ? [editor.local[key]] : []),
+    ...(errors.get(key) ?? []).map(diagnosticText),
+  ]
+  // Mistakes already in the saved config show at once; new ones once the
+  // field is left.
+  const shown = left || unchanged ? problems : []
+  const kind = setting.secret ? 'secret' : spec.control ?? setting.kind
+  const label = t(spec.label)
+  const m = fieldMeta({ spec, setting, kind, value, saved: getIn(editor.saved, path), fresh: !!fresh })
+  const hint = spec.help && `${id}-help`
+  const unit = spec.unit && `${id}-unit`
+  const err = shown.length ? `${id}-error` : undefined
+  const was = m.was !== undefined ? `${id}-was` : undefined
+  const dflt = m.default !== undefined ? `${id}-default` : undefined
+  const describedBy = [unit, hint, was, dflt, err].filter(Boolean).join(' ') || undefined
+  const props: ControlProps = { id, spec, path, setting, value, describedBy, invalid: shown.length > 0, onLeave: () => setLeft(true), editor }
+  let control: ReactNode
+  if (kind === 'boolean') control = <Switch {...props} />
+  else if (kind === 'choice') control = <Choice {...props} />
+  else if (kind === 'integer' || kind === 'number') control = <NumberInput {...props} />
+  else if (kind === 'secret') control = <Secret {...props} label={label} />
+  else if (kind === 'slots') control = <Slots {...props} label={label} />
+  else if (kind === 'string') control = <TextInput {...props} />
+  else return null // coverage: ignore no page lists a value list without a control; such a setting is kept as it is
+  return (
+    <div className="cfg-field" data-kind={kind} data-path={key}>
+      {kind === 'slots' || kind === 'secret' ? null : <label htmlFor={id}>{label}</label>}
+      {kind === 'boolean' || kind === 'secret' || kind === 'slots' ? (
+        control
+      ) : (
+        <span className="cfg-control">
+          {control}
+          {spec.unit && (
+            <span className="cfg-unit" id={unit} translate="no">
+              {t(spec.unit)}
+            </span>
+          )}
+        </span>
+      )}
+      {spec.help && (
+        <span className="detail cfg-help" id={hint}>
+          {t(spec.help)}
+        </span>
+      )}
+      {(was || dflt) && (
+        <span className="cfg-meta">
+          {was && (
+            <span className="cfg-was">
+              <span id={was}>{t('settings.field.was', { value: m.was! })}</span>
+              <button type="button" className="cfg-link" onClick={() => undo(path, editor)}>
+                {t('settings.field.undo')}{' '}
+                <span className="visually-hidden">{label}</span>
+              </button>
+            </span>
+          )}
+          {dflt && (
+            <span className="cfg-default">
+              <span id={dflt}>{t('settings.field.default', { value: m.default! })}</span>
+              <button type="button" className="cfg-link" onClick={() => setValue(path, setting.default as Value)}>
+                {t('settings.field.reset')}{' '}
+                <span className="visually-hidden">{label}</span>
+              </button>
+            </span>
+          )}
+        </span>
+      )}
+      {err && (
+        <span className="cfg-error" id={err}>
+          <ToneIcon tone="error" />
+          <span>{shown.join(' ')}</span>
+        </span>
+      )}
+    </div>
+  )
+}
+
+interface ControlProps {
+  id: string
+  spec: FieldSpec
+  path: Path
+  setting: Setting
+  value: Value | undefined
+  describedBy?: string
+  invalid: boolean
+  onLeave: () => void
+  editor: Editor
+}
+
+const common = (p: ControlProps) => ({
+  id: p.id,
+  'aria-describedby': p.describedBy,
+  'aria-invalid': p.invalid || undefined,
+  onBlur: p.onLeave,
+})
+
+function Switch(p: ControlProps) {
+  const on = typeof p.value === 'boolean' ? p.value : p.setting.default === true
+  return (
+    <input
+      {...common(p)}
+      type="checkbox"
+      role="switch"
+      className="cfg-switch"
+      checked={on}
+      onChange={(e) => setValue(p.path, e.target.checked)}
+    />
+  )
+}
+
+function Choice(p: ControlProps) {
+  const current = typeof p.value === 'string' ? p.value : typeof p.setting.default === 'string' ? p.setting.default : ''
+  const change = (v: string) => {
+    const parent = p.path.slice(0, -1)
+    const field = String(p.path[p.path.length - 1])
+    const root = p.editor.schema!
+    const ps = resolve(schemaAt(root, parent, p.editor.draft).schema, root)
+    // The field that picks a variant (`modem.kind`): the table becomes that
+    // variant, keeping the settings both have.
+    if (ps?.oneOf && tagOf(ps, root) === field) {
+      const old = getIn(p.editor.draft, parent)
+      const saved = getIn(p.editor.saved, parent)
+      const next = variant(ps, root, { [field]: v })
+      // Back to the saved variant: its saved settings come back too.
+      const keep = { ...(isTable(saved) ? saved : {}), ...(isTable(old) ? old : {}) }
+      setValue(parent, newTable(next, root, keep))
+    } else {
+      setValue(p.path, v === '' ? undefined : v)
+    }
+  }
+  return (
+    <select {...common(p)} value={current} onChange={(e) => change(e.target.value)} className={p.spec.mono ? 'mono' : undefined}>
+      {(p.setting.optional && p.setting.default == null) || current === '' ? <option value="">{t('settings.field.notSet')}</option> : null}
+      {p.setting.choices?.map((c) => {
+        const words = p.spec.options?.[c]
+        return (
+          <option key={c} value={c} translate={words ? undefined : 'no'}>
+            {words ? t(words) : c}
+          </option>
+        )
+      })}
+    </select>
+  )
+}
+
+/** The text a number field shows: what was typed while it can't be read
+ * yet, else the value. */
+function NumberInput(p: ControlProps) {
+  const shown = shownNumber(p.value, p.spec.scale)
+  // What was typed, while it differs from how the value is shown (`438.`,
+  // `12a`); a value set from elsewhere (discard) replaces it.
+  const [typed, setTyped] = useState<string>()
+  const [seen, setSeen] = useState(shown)
+  if (seen !== shown) {
+    setSeen(shown)
+    if (typed !== undefined && readNumber(typed, p.setting, p.spec.scale).value !== p.value) setTyped(undefined)
+  }
+  // Discarded while it held a mistake: the saved value shows again.
+  if (typed !== undefined && !p.editor.local[pathText(p.path)] && readNumber(typed, p.setting, p.spec.scale).error) {
+    setTyped(undefined)
+  }
+  return (
+    <input
+      {...common(p)}
+      type="text"
+      inputMode={p.setting.kind === 'integer' && !p.spec.scale ? 'numeric' : 'decimal'}
+      autoComplete="off"
+      spellCheck={false}
+      className={p.spec.mono ? 'mono' : undefined}
+      value={typed ?? shown}
+      onChange={(e) => {
+        setTyped(e.target.value)
+        const r = readNumber(e.target.value, p.setting, p.spec.scale)
+        if (r.error) setLocalError(p.path, r.error)
+        else setValue(p.path, r.value)
+      }}
+    />
+  )
+}
+
+function TextInput(p: ControlProps) {
+  const value = typeof p.value === 'string' ? p.value : ''
+  return (
+    <input
+      {...common(p)}
+      type="text"
+      value={value}
+      autoComplete={p.spec.autoComplete}
+      spellCheck={p.spec.mono ? false : undefined}
+      translate={p.spec.mono ? 'no' : undefined}
+      className={p.spec.mono ? 'mono' : undefined}
+      onChange={(e) => {
+        const v = e.target.value
+        const missing = checkText(v, p.setting)
+        setLocalError(p.path, missing)
+        if (!missing) setValue(p.path, v === '' && p.setting.optional ? undefined : v)
+      }}
+    />
+  )
+}
+
+/** Write-only (docs/ux.md "Forms"): a stored secret shows "Saved (hidden)"
+ * and *Change*, never the value; the API keeps it while the placeholder is
+ * sent back (decision 36). */
+function Secret(p: ControlProps & { label: string }) {
+  const stored = p.value === PLACEHOLDER
+  const [editing, setEditing] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const labelId = `${p.id}-label`
+  if (stored && !editing) {
+    return (
+      <>
+        <span className="cfg-label" id={labelId}>
+          {p.label}
+        </span>
+        <span className="cfg-secret">
+          <span className="cfg-saved">
+            <Icon name="lock" />
+            {t('settings.secret.saved')}
+          </span>
+          <button
+            type="button"
+            className="button"
+            aria-describedby={[labelId, p.describedBy].filter(Boolean).join(' ')}
+            onClick={() => setEditing(true)}
+          >
+            {t('settings.secret.change')}
+          </button>
+        </span>
+      </>
+    )
+  }
+  const value = typeof p.value === 'string' && p.value !== PLACEHOLDER ? p.value : ''
+  const stateId = `${p.id}-state`
+  // Said beside the label, so an empty box is never mistaken for a saved
+  // password: none yet, or the new one waiting for *Apply*.
+  const state = value ? t('settings.secret.pending') : editing ? t('settings.secret.replacing') : t('settings.secret.notSet')
+  return (
+    <>
+      <span className="cfg-secret-head">
+        <label htmlFor={p.id}>{p.label}</label>
+        <span className="cfg-secret-state" id={stateId}>
+          {state}
+        </span>
+      </span>
+      <span className="cfg-secret">
+        <input
+          {...common(p)}
+          aria-describedby={[stateId, p.describedBy].filter(Boolean).join(' ')}
+          type={visible ? 'text' : 'password'}
+          autoComplete={p.spec.autoComplete ?? 'new-password'}
+          spellCheck={false}
+          // The saved one is replaced only once something is typed.
+          value={value}
+          autoFocus={editing}
+          onChange={(e) => setValue(p.path, e.target.value === '' ? (editing ? PLACEHOLDER : undefined) : e.target.value)}
+        />
+        <button
+          type="button"
+          className="icon-button"
+          aria-pressed={visible}
+          aria-label={t('settings.secret.show')}
+          onClick={() => setVisible(!visible)}
+        >
+          <Icon name={visible ? 'hide' : 'show'} />
+        </button>
+        {editing && (
+          <button
+            type="button"
+            className="button ghost"
+            onClick={() => {
+              setEditing(false)
+              setValue(p.path, PLACEHOLDER)
+            }}
+          >
+            {t('settings.secret.keep')}
+          </button>
+        )}
+      </span>
+    </>
+  )
+}
+
+/** DMR slots 1 and 2 as two boxes (`pass_all_tg = [1, 2]`). */
+function Slots(p: ControlProps & { label: string }) {
+  const slots = Array.isArray(p.value) ? p.value.filter((v): v is number => typeof v === 'number') : []
+  return (
+    <fieldset className="cfg-slots" aria-describedby={p.describedBy}>
+      <legend>{p.label}</legend>
+      {[1, 2].map((n) => (
+        <label key={n} className="cfg-check">
+          <input
+            type="checkbox"
+            checked={slots.includes(n)}
+            onChange={(e) => {
+              const next = e.target.checked ? [...slots, n].sort() : slots.filter((s) => s !== n)
+              setValue(p.path, next)
+            }}
+          />
+          {t('settings.field.slot', { n })}
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+/** The generic section: its fields, in order. */
+export function Section({ section, editor, errors }: SectionProps) {
+  const Own = section.render
+  if (Own) return <Own section={section} editor={editor} errors={errors} />
+  const fields = section.fields.map((f) => (
+    <Field key={f.path} spec={f} path={f.path.split('.')} editor={editor} errors={errors} />
+  ))
+  return (
+    <SectionFrame title={section.title} intro={section.intro}>
+      {fields}
+    </SectionFrame>
+  )
+}
+
+function SectionFrame({ title, intro, children }: { title?: SectionSpec['title']; intro?: SectionSpec['intro']; children: ReactNode }) {
+  const id = useId()
+  if (!title) return <div className="cfg-section">{children}</div>
+  return (
+    <section className="cfg-section" aria-labelledby={id}>
+      <h2 id={id}>{t(title)}</h2>
+      {intro && <p className="detail">{t(intro)}</p>}
+      {children}
+    </section>
+  )
+}
+
+/** An editable list of tables: one block per entry, *Add* and *Remove*. */
+export function List({ list, editor, errors }: { list: ListSpec; editor: Editor; errors: Map<string, ConfigDiagnostic[]> }) {
+  const id = useId()
+  const path = list.path.split('.')
+  const entries = getIn(editor.draft, path)
+  const items = Array.isArray(entries) ? entries.filter(isTable) : []
+  const root = editor.schema!
+  const add = () => {
+    const entrySchema = resolve(schemaAt(root, [...path, items.length], editor.draft).schema, root)
+    setValue(path, [...items, newTable(entrySchema, root)])
+  }
+  return (
+    <section className="cfg-section" aria-labelledby={id}>
+      <h2 id={id}>{t(list.title)}</h2>
+      {list.intro && <p className="detail">{t(list.intro)}</p>}
+      {items.length === 0 && <p className="empty">{t('settings.list.empty')}</p>}
+      {items.map((entry, i) => {
+        const name = typeof entry[list.name] === 'string' && entry[list.name] !== '' ? (entry[list.name] as string) : t('settings.list.unnamed', { n: i + 1 })
+        const own = errors.get(pathText([...path, i])) ?? []
+        const fresh = getIn(editor.saved, [...path, i]) === undefined
+        return (
+          <ListEntry key={i} name={name} onRemove={() => setValue(path, items.filter((_, j) => j !== i))} removeLabel={t('settings.list.remove', { name })}>
+            {own.length > 0 && (
+              <p className="cfg-error">
+                <ToneIcon tone="error" />
+                <span>{own.map(diagnosticText).join(' ')}</span>
+              </p>
+            )}
+            {list.fields.map((f) => (
+              <Field key={f.path} spec={f} path={[...path, i, ...f.path.split('.')]} editor={editor} errors={errors} entry={entry} fresh={fresh} />
+            ))}
+          </ListEntry>
+        )
+      })}
+      <div className="cfg-actions">
+        <button type="button" className="button" onClick={add}>
+          {t(list.add)}
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function ListEntry({ name, onRemove, removeLabel, children }: { name: string; onRemove: () => void; removeLabel: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section className="cfg-entry" aria-labelledby={id}>
+      <div className="cfg-entry-head">
+        <h3 id={id}>
+          <bdi translate="no">{name}</bdi>
+        </h3>
+        <button type="button" className="button cfg-danger" onClick={onRemove}>
+          {removeLabel}
+        </button>
+      </div>
+      {children}
+    </section>
+  )
+}

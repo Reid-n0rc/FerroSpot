@@ -92,12 +92,34 @@ enabled = true
 # [auth]
 # anonymous_view = true
 
+# GPS from a gpsd server on your network (#284, docs/host-prep.md "GPS"):
+# the station position (shown to visitors who aren't signed in only as the
+# 6-character locator by default) and a check of the host clock. FerroSpot
+# only reads gpsd over TCP; the receiver stays with gpsd. Also in
+# Settings -> GPS. Off by default.
+# [gps]
+# enabled = true
+# host = "gpsd.lan"             # gpsd's host name or IP address
+# port = 2947
+# device = ""                   # only this gpsd device, e.g. "/dev/ttyACM0"
+# use_location = true           # GPS position instead of [station] latitude/longitude
+# min_fix = "3d"                # "2d" | "3d"
+# location_precision = "grid6"  # what visitors see: exact | grid6 | grid4 | off
+# sky_card = false              # optional Satellites card on the dashboard
+
 # Update check on the About page (decision 49): asks GitHub directly, only
 # when you press "Check for updates", or once a day with check_daily. These
 # are the defaults.
 # [updates]
 # check_daily = false
 # url = "https://api.github.com/repos/gx1400/FerroSpot"
+
+# Prometheus metrics at GET /metrics (decision 61, docs/observability.md). Off
+# by default; never open to anonymous visitors: a signed-in session, or a
+# scraper from an address listed in allow (IP addresses or ranges).
+# [metrics]
+# enabled = false
+# allow = ["127.0.0.1"]
 
 # MQTT: the embedded broker is the default (bind/port/ACL via FSP_MQTT_* env).
 # To publish straight to your own broker instead (you manage its auth and
@@ -114,6 +136,14 @@ enabled = true
 # tls = true                             # FerroSpot's own client only
 # tls_port = 8883                        # the broker's TLS listener
 # ca_file = "/config/broker-ca.pem"      # default: the system's CA bundle
+
+# Behind a reverse proxy (docs/reverse-proxy.md): the proxies whose
+# X-Forwarded-* / Forwarded headers are believed, and the address people use.
+# Leave out when there is no proxy: forwarded headers are then ignored.
+# [web]
+# trusted_proxies = ["127.0.0.1", "::1"]   # FSP_TRUSTED_PROXIES overrides
+# forwarded_headers = "x-forwarded"        # or "forwarded", "both"; one your proxy overwrites
+# public_url = "https://hotspot.example.net"   # FSP_PUBLIC_URL overrides
 
 # HTTPS for the web UI and API with your own certificate, e.g. renewed by
 # acme.sh or certbot on the host (README "HTTPS"). Mount the files read-only

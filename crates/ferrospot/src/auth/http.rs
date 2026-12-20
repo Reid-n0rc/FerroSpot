@@ -10,12 +10,12 @@
 //! [`require_login`] applies [`policy::ROUTES`] to every API request.
 
 use std::convert::Infallible;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Request, State as AxState};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Request, State as AxState};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
@@ -62,8 +62,12 @@ pub async fn require_login(
     next: Next,
 ) -> Response {
     let path = req.uri().path();
-    let api = path == "/api" || path.starts_with("/api/");
+    // `/metrics` is outside `/api` but in the table, so it is checked too.
+    let api = path == "/api" || path.starts_with("/api/") || policy::knows(path);
     let access = policy::access(req.method(), path);
+    if access == Access::Scrape {
+        return crate::metrics::gate(&state, req, next).await;
+    }
     if !api || access == Access::Public || state.auth.is_open() {
         return next.run(req).await;
     }
@@ -93,11 +97,10 @@ pub async fn require_login(
     next.run(req).await
 }
 
-/// Where a request comes from, as far as this server can tell.
-///
-/// Behind a reverse proxy the socket peer is the proxy; resolving the real
-/// client from forwarded headers needs a trusted-proxy list (#205), so until
-/// then every client behind one proxy shares its rate limit.
+/// Where a request comes from, as far as this server can tell: the client
+/// address [`crate::proxy`] resolved (the socket peer, or behind a trusted
+/// reverse proxy the forwarded client; `None` when unknown, which counts as
+/// one shared `unknown` rate-limit key), and whether the browser talks HTTPS.
 #[derive(Debug, Clone, Copy)]
 pub struct Client {
     pub addr: Option<IpAddr>,
@@ -112,15 +115,26 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
         parts: &mut Parts,
         _: &S,
     ) -> impl Future<Output = Result<Self, Infallible>> + Send {
-        let addr = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|c| c.0.ip());
-        // FerroSpot's own TLS (decision 24), or a TLS-terminating proxy.
-        let via_tls = parts.extensions.get::<crate::host::ViaTls>().is_some();
+        let resolved = crate::proxy::Resolved::of(&parts.extensions);
+        // The public URL counts only for requests to its own host: the same
+        // hotspot opened at its LAN address over plain HTTP must still get
+        // a cookie the browser keeps.
+        let public_https = resolved.public_url().is_some_and(|u| {
+            u.https
+                && parts
+                    .extensions
+                    .get::<crate::host::Authority>()
+                    .is_some_and(|a| a.host == u.host)
+        });
         std::future::ready(Ok(Self {
-            addr,
-            https: via_tls || is_https(&parts.headers),
+            addr: resolved.client,
+            // FerroSpot's own TLS (decision 24), a trusted proxy's word, the
+            // public URL, or any TLS-terminating proxy's header (stricter
+            // only, so believed from anyone).
+            https: resolved.via_tls
+                || resolved.forwarded_https == Some(true)
+                || public_https
+                || is_https(&parts.headers),
         }))
     }
 }
@@ -215,6 +229,7 @@ fn error(status: StatusCode, message: &str) -> Response {
 }
 
 fn too_many(retry_after: Duration) -> Response {
+    crate::metrics::global().login_failed(crate::metrics::LoginFailure::RateLimited);
     let mut res = error(
         StatusCode::TOO_MANY_REQUESTS,
         "Too many failed attempts. Wait a few minutes, then try again.",
@@ -303,6 +318,7 @@ async fn setup(
         return too_many(wait);
     }
     if !auth.check_setup_code(&body.setup_code) {
+        crate::metrics::global().login_failed(crate::metrics::LoginFailure::SetupCode);
         auth.by_address.fail(&key);
         tracing::warn!(client = %key, "wrong setup code");
         return error(
@@ -375,6 +391,7 @@ async fn login(
     if body.password.len() > super::MAX_PASSWORD_BYTES
         || body.username.chars().count() > super::MAX_USERNAME_CHARS
     {
+        crate::metrics::global().login_failed(crate::metrics::LoginFailure::Password);
         return error(StatusCode::UNAUTHORIZED, "Wrong user name or password.");
     }
     let addr_key = client.key();
@@ -402,6 +419,7 @@ async fn login(
         tracing::info!(username = %identity.username, client = %addr_key, "signed in");
         sign_in(&auth, identity, client, StatusCode::OK)
     } else {
+        crate::metrics::global().login_failed(crate::metrics::LoginFailure::Password);
         auth.by_address.fail(&addr_key);
         auth.by_account.fail(&account_key);
         // Not the user name: it may be a password typed into the wrong field.

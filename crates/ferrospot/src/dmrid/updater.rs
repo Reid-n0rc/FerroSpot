@@ -30,6 +30,7 @@ use super::index::{BuildError, Builder, Built, Index, TempFile};
 use super::{DAT_FILE, INDEX_FILE, Lookup, META_FILE};
 use crate::apply::Services;
 use crate::feed::Feed;
+use crate::metrics::{CopyInUse, Fetch, HostFile};
 
 /// What the config says about the download.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,11 +87,12 @@ pub struct Timing {
     /// First retry after a failure; doubles up to `retry_max`.
     pub retry: Duration,
     pub retry_max: Duration,
-    /// How often a pending MMDVM-Host restart checks for a call in progress.
+    /// How soon a pending MMDVM-Host restart tries again after a wait for
+    /// idle gave up.
     pub poll: Duration,
-    /// How long after a call MMDVM-Host still counts as busy
-    /// (`apply::idle::HANG_TIME`).
-    pub hang: Duration,
+    /// The wait for idle before that restart (`apply::idle`: 5 s hang time,
+    /// at most 10 minutes).
+    pub idle: crate::apply::idle::Policy,
     /// Longest sleep before the schedule is worked out again (the clock of
     /// a board without a real-time clock jumps at its first time sync).
     pub wake: Duration,
@@ -104,7 +106,7 @@ impl Default for Timing {
             retry: Duration::from_mins(10),
             retry_max: Duration::from_hours(6),
             poll: Duration::from_secs(30),
-            hang: crate::apply::idle::HANG_TIME,
+            idle: crate::apply::idle::Policy::default(),
             wake: Duration::from_secs(3600),
             fetch: Timeouts::default(),
         }
@@ -187,6 +189,18 @@ fn write_dat(dir: &Path, index: &Index, host: &str) -> io::Result<()> {
     tmp.install(&dir.join(DAT_FILE))
 }
 
+/// Tell `/metrics` about the copy `meta` describes.
+fn copy_in_use(meta: &Meta) {
+    crate::metrics::global().hostfile_copy(
+        HostFile::DmrIds,
+        CopyInUse {
+            fetched: meta.fetched,
+            checked: meta.checked,
+            entries: meta.entries,
+        },
+    );
+}
+
 /// What the updater knows between attempts.
 #[derive(Debug, Default)]
 struct State {
@@ -195,8 +209,6 @@ struct State {
     index: bool,
     /// `DMRIds.dat` is new: restart MMDVM-Host once, between calls.
     restart: bool,
-    /// The pending restart has been put off for a call (logged once).
-    deferred: bool,
     /// When to try next, if not at the daily time.
     retry_at: Option<Instant>,
     failures: u32,
@@ -217,6 +229,8 @@ pub struct Updater {
     services: Arc<dyn Services>,
     ca_file: Option<PathBuf>,
     timing: Timing,
+    /// The server's shutdown signal, which ends a wait for idle.
+    shutdown: Option<watch::Receiver<bool>>,
     /// Seconds added to 06:00 UTC, fixed per process.
     jitter: u64,
 }
@@ -229,8 +243,15 @@ impl Updater {
             services,
             ca_file: None,
             timing: Timing::default(),
+            shutdown: None,
             jitter: random() % MAX_JITTER,
         }
+    }
+
+    /// End a wait for idle when the server shuts down.
+    pub fn with_shutdown(mut self, shutdown: watch::Receiver<bool>) -> Self {
+        self.shutdown = Some(shutdown);
+        self
     }
 
     #[cfg(test)]
@@ -274,6 +295,9 @@ impl Updater {
         .unwrap_or_default();
         let (meta, index, restart) = loaded;
         let have = index.is_some();
+        if let Some(m) = meta.as_ref().filter(|_| have) {
+            copy_in_use(m);
+        }
         if let Some(index) = index {
             tracing::info!(ids = index.len(), "DMR ID database loaded");
             self.feed
@@ -283,7 +307,6 @@ impl Updater {
             meta,
             index: have,
             restart,
-            deferred: false,
             retry_at: None,
             failures: 0,
         }
@@ -359,25 +382,31 @@ impl Updater {
         wait
     }
 
-    /// Restart MMDVM-Host so it reads the new `DMRIds.dat`, unless a call is
-    /// on air or ended less than the hang time ago (#179); then the next poll
-    /// tries again. Nothing forces it: MMDVM-Host rereads the file within a
-    /// day anyway.
+    /// Restart MMDVM-Host so it reads the new `DMRIds.dat`, through the
+    /// restart-when-idle gate (#179): a call on air or one that ended less
+    /// than the hang time ago holds it, at most `timing.idle.bound`; if the
+    /// call goes on longer, the next poll tries again. Nothing forces it:
+    /// MMDVM-Host rereads the file within a day anyway.
     async fn try_restart(&self, src: Option<&Source>, state: &mut State) {
-        let busy =
-            crate::apply::idle::affected(self.feed.busy_modes(self.timing.hang), &["mmdvm-host"]);
-        if !busy.is_empty() {
-            if !state.deferred {
-                tracing::info!(modes = ?busy, "DMR ID database: MMDVM-Host restart deferred until the call ends");
-                state.deferred = true;
-            }
+        if !src.is_some_and(|s| s.dmr) {
+            state.restart = false;
+            return;
+        }
+        // Without a server shutdown channel (tests), one that never fires.
+        let (_keep, never) = watch::channel(false);
+        let mut shutdown = self.shutdown.clone().unwrap_or(never);
+        let outcome = crate::apply::idle::restart_when_idle(
+            &self.feed,
+            "dmr_ids",
+            &["mmdvm-host"],
+            self.timing.idle,
+            &mut shutdown,
+        )
+        .await;
+        if !matches!(outcome, crate::apply::idle::Outcome::Idle { .. }) {
             return;
         }
         state.restart = false;
-        state.deferred = false;
-        if !src.is_some_and(|s| s.dmr) {
-            return;
-        }
         let services = Arc::clone(&self.services);
         match tokio::task::spawn_blocking(move || services.restart("mmdvm-host")).await {
             Ok(Ok(())) => {
@@ -399,6 +428,7 @@ impl Updater {
                 state.retry_at = None;
             }
             Err(e) => {
+                crate::metrics::global().hostfile_fetch(HostFile::DmrIds, Fetch::Failed);
                 let delay = if let FetchError::RateLimited {
                     retry_after: Some(d),
                     ..
@@ -459,6 +489,8 @@ impl Updater {
                 if let Err(e) = write_meta(&self.dir, &meta) {
                     tracing::warn!(error = %e, "DMR ID database: cannot save the check time");
                 }
+                copy_in_use(&meta);
+                crate::metrics::global().hostfile_fetch(HostFile::DmrIds, Fetch::NotModified);
                 state.meta = Some(meta);
                 tracing::info!("DMR ID database is current");
                 return Ok(());
@@ -496,6 +528,8 @@ impl Updater {
         let (index, had_dat) = installed;
         self.feed
             .set_callers(Some(Arc::new(index) as Arc<dyn Lookup>));
+        copy_in_use(&new_meta);
+        crate::metrics::global().hostfile_fetch(HostFile::DmrIds, Fetch::Updated);
         state.meta = Some(new_meta);
         state.index = true;
         state.restart |= !had_dat;
