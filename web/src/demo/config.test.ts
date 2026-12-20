@@ -1,0 +1,117 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEMO_CONFIG, demoCheck, demoConfigResponse, demoPreview, DEMO_IDLE_BOUND_MS, resetDemoConfig } from './config.ts'
+import { parseToml } from '../settings/toml.ts'
+import { PERIOD_S, snapshotAt } from './scenario.ts'
+
+const url = (path: string) => new URL(path, 'http://demo.example')
+const busyAt = () => {
+  for (let s = 0; s < PERIOD_S; s++) if (snapshotAt(s * 1000).last_heard.some((c) => c.state === 'start' && c.mode === 'DMR')) return s * 1000
+  throw new Error('no call in the scenario')
+}
+
+beforeEach(resetDemoConfig)
+afterEach(() => vi.useRealTimers())
+
+describe('the demo config API', () => {
+  it('shows the config with its password hidden, and the schema', async () => {
+    const text = await (await demoConfigResponse('GET', url('/api/v1/config'), undefined))!.text()
+    expect(text).toContain('callsign = "N0CALL"')
+    expect(text).toContain('password = "********"')
+    expect(text).not.toContain('demo-password')
+    expect(text).toContain('latitude = 39.7817')
+    const schema = await (await demoConfigResponse('GET', url('/api/v1/config/schema'), undefined))!.json()
+    expect(schema.properties).toHaveProperty('station')
+  })
+
+  it('leaves other requests to the rest of the demo', async () => {
+    expect(await demoConfigResponse('GET', url('/api/v1/config/status'), undefined)).toBeUndefined()
+    expect(await demoConfigResponse('GET', url('/api/v1/health'), undefined)).toBeUndefined()
+    expect(await demoConfigResponse('DELETE', url('/api/v1/config'), undefined)).toBeUndefined()
+    expect(await demoConfigResponse('POST', url('/api/v1/config/other'), DEMO_CONFIG)).toBeUndefined()
+  })
+
+  it('checks a few settings in the words the server uses', async () => {
+    const bad = await demoConfigResponse('POST', url('/api/v1/config/validate'), 'not = [toml')
+    expect(bad!.status).toBe(422)
+    expect((await bad!.json()).errors[0].kind).toBe('syntax')
+    const doc = parseToml(DEMO_CONFIG)
+    expect(demoCheck(doc)).toEqual([])
+    const wrong = parseToml(DEMO_CONFIG.replace('N0CALL', 'n0call').replace('1234567', '0').replace('433800000', '0').replace('name = "BM"', 'name = ""').replace('demo.master.example', ''))
+    expect(demoCheck(wrong).map((e) => e.path)).toEqual([
+      'station.callsign',
+      'station.dmr_id',
+      'rf.tx_frequency_hz',
+      'dmr.networks[0].name',
+      'dmr.networks[0].address',
+    ])
+    expect(demoCheck({}).map((e) => e.path)).toEqual(['station.callsign', 'station.dmr_id', 'rf.rx_frequency_hz', 'rf.tx_frequency_hz'])
+    const ok = await demoConfigResponse('POST', url('/api/v1/config/validate'), DEMO_CONFIG.replace(/password = .*/, 'password = "********"'))
+    expect(await ok!.json()).toEqual({ valid: true, errors: [], warnings: [] })
+  })
+
+  it('previews the changes, secrets hidden, with the restarts and calls on air', () => {
+    const doc = parseToml(
+      DEMO_CONFIG.replace('demo-password', 'other')
+        .replace('color_code = 1', 'color_code = 2')
+        .replace('startup = "DEMO-REFLECTOR"', '')
+        .replace('[ysf]', '[mqtt]\nmode = "embedded"\n\n[hostfiles.dmr_ids]\nenabled = false\n\n[ysf]'),
+    )
+    const p = demoPreview(doc, busyAt())
+    expect(p.changes).toEqual([
+      { path: 'dmr.color_code', kind: 'changed', old: 1, new: 2, secret: false },
+      { path: 'dmr.networks[0].password', kind: 'changed', old: null, new: null, secret: true },
+      { path: 'hostfiles.dmr_ids.enabled', kind: 'added', old: null, new: false, secret: false },
+      { path: 'mqtt.mode', kind: 'added', old: null, new: 'embedded', secret: false },
+      { path: 'ysf.startup', kind: 'removed', old: 'DEMO-REFLECTOR', new: null, secret: false },
+    ])
+    expect(p.restarts).toEqual(['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway'])
+    expect(p.busy).toContain('DMR')
+    const station = demoPreview(parseToml(DEMO_CONFIG.replace('N0CALL', 'N0RC').replace('/dev/ttyAMA0', '/dev/ttyUSB0')), 0)
+    expect(station.restarts).toEqual(['mmdvm-host', 'dmrgateway', 'ysfgateway'])
+    const ysfOnly = demoPreview(parseToml(DEMO_CONFIG.replace('DEMO-REFLECTOR', 'US-KCWide')), 0)
+    expect(ysfOnly.restarts).toEqual(['mmdvm-host', 'ysfgateway'])
+    expect(demoPreview(parseToml(DEMO_CONFIG.replace('[ysf]', '[display]\ntype = "none"\n\n[ysf]')), 0).restarts).toEqual([])
+  })
+
+  it('applies, keeping the saved password behind the placeholder', async () => {
+    const sent = DEMO_CONFIG.replace('demo-password', '********').replace('N0CALL', 'N0RC')
+    const r = await demoConfigResponse('PUT', url('/api/v1/config'), sent)
+    expect(await r!.json()).toMatchObject({ applied: true, report: { config_changed: true, restart_errors: [] } })
+    const text = await (await demoConfigResponse('GET', url('/api/v1/config'), undefined))!.text()
+    expect(text).toContain('N0RC')
+    // The password stayed: a preview of the same text with it changes nothing.
+    expect(demoPreview(parseToml(DEMO_CONFIG.replace('N0CALL', 'N0RC')), 0).changes).toEqual([])
+    // A renamed network doesn't keep it.
+    const renamed = await demoConfigResponse('POST', url('/api/v1/config/preview'), sent.replace('name = "BM"', 'name = "BM2"'))
+    expect((await renamed!.json()).changes.map((c: { path: string }) => c.path)).toContain('dmr.networks[0].password')
+  })
+
+  it('waits for the call to end with ?when=idle, and gives up after a bound', async () => {
+    vi.useFakeTimers()
+    let now = busyAt()
+    const sent = DEMO_CONFIG.replace('color_code = 1', 'color_code = 5')
+    const late = demoConfigResponse('PUT', url('/api/v1/config?when=idle'), sent, () => now)
+    await vi.advanceTimersByTimeAsync(1000)
+    now = 0 // nobody on air at the loop's start
+    while (demoPreview(parseToml(sent), now).busy.length) now += 1000
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await (await late)!.json()).toMatchObject({ applied: true, waited: true })
+
+    now = busyAt()
+    const never = demoConfigResponse('PUT', url('/api/v1/config?when=idle'), sent.replace('color_code = 5', 'color_code = 6'), () => now)
+    await vi.advanceTimersByTimeAsync(DEMO_IDLE_BOUND_MS + 1000)
+    const r = (await never)!
+    expect(r.status).toBe(409)
+    expect((await r.json()).busy).toContain('DMR')
+
+    const ctrl = new AbortController()
+    const stopped = demoConfigResponse('PUT', url('/api/v1/config?when=idle'), sent.replace('color_code = 5', 'color_code = 7'), () => now, ctrl.signal)
+    ctrl.abort()
+    const caught = stopped.catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await caught).toBeInstanceOf(DOMException)
+
+    const quick = await demoConfigResponse('PUT', url('/api/v1/config?when=now'), sent, () => now)
+    expect(await quick!.json()).toMatchObject({ applied: true, waited: false })
+  })
+})

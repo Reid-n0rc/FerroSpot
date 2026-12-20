@@ -27,9 +27,9 @@ it('installs the demo, then renders the app', async () => {
   expect(document.title).toMatch(/\(demo\)$/)
 
   // Prototype routes load the demo prototypes instead of the placeholder.
-  window.history.pushState(null, '', '/settings/station')
+  window.history.pushState(null, '', '/settings/screen')
   window.dispatchEvent(new PopStateEvent('popstate'))
   await waitFor(() => expect(root.textContent).toContain('Prototype'))
-  expect(root.querySelector('[data-testid="page-settings-station"]')).toBeNull()
+  expect(root.querySelector('[data-testid="page-settings-screen"]')).toBeNull()
   window.history.replaceState(null, '', '/')
 })

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import Link from './Link.tsx'
 import { navigate, replace, usePathname } from './location.ts'
-import { ROUTES, SECTIONS } from './routes.ts'
+import { BUILT_SETTINGS, ROUTES, SECTIONS } from './routes.ts'
 import { setServiceActivity } from './serviceActivity.ts'
 import Sidebar, { ThemeToggle } from './Sidebar.tsx'
 import { loadCollapsed, saveCollapsed, SIDEBAR_KEY } from './sidebarPrefs.ts'
@@ -46,8 +46,13 @@ const nav = () => screen.getByRole('navigation', { name: 'Main' })
 
 describe('routing', () => {
   // About and Attributions load lazily with their own text (About.test.tsx).
-  // So does Settings → Security (Security.test.tsx).
-  const PLAIN = ROUTES.filter((r) => !['dashboard', 'about', 'attributions', 'settings-security'].includes(r.id))
+  // So do Settings → Security (Security.test.tsx) and the config editor's
+  // pages (settings/Settings.test.tsx).
+  const PLAIN = ROUTES.filter(
+    (r) =>
+      !['dashboard', 'about', 'attributions', 'settings'].includes(r.id) &&
+      !(r.id.startsWith('settings-') && BUILT_SETTINGS.has(r.id.slice('settings-'.length))),
+  )
   it.each(PLAIN)('renders $path with its heading and title', (route) => {
     go(route.path)
     render(<App />)
@@ -64,17 +69,17 @@ describe('routing', () => {
     expect(document.title).toBe('FerroSpot')
   })
 
-  it('accepts a trailing slash', () => {
+  it('accepts a trailing slash', async () => {
     go('/settings/')
     render(<App />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
   })
 
   it.each([
     ['/links', '/networks', 'Networks'],
     ['/config', '/settings', 'Settings'],
     ['/profiles', '/settings/profiles', 'Profiles'],
-  ])('redirects %s to %s, replacing the history entry', (from, to, title) => {
+  ])('redirects %s to %s, replacing the history entry', async (from, to, title) => {
     go(`${from}?x=1#y`)
     const push = vi.spyOn(window.history, 'pushState')
     render(<App />)
@@ -82,7 +87,7 @@ describe('routing', () => {
     expect(window.location.search).toBe('?x=1')
     expect(window.location.hash).toBe('#y')
     expect(push).not.toHaveBeenCalled()
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
   })
 
   it('shows a not-found page for unknown paths, with the path escaped', () => {
