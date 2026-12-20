@@ -159,10 +159,28 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     if let Err(why) = HttpUrl::parse(&config.updates.url) {
         errors.push(ValidationError::new("updates.url", why));
     }
+    validate_metrics(&config.metrics, &mut errors);
     validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));
 
     errors
+}
+
+/// Most `[metrics] allow` entries.
+pub const MAX_METRICS_ALLOW: usize = 32;
+
+fn validate_metrics(metrics: &crate::model::Metrics, errors: &mut Vec<ValidationError>) {
+    if metrics.allow.len() > MAX_METRICS_ALLOW {
+        errors.push(ValidationError::new(
+            "metrics.allow",
+            format!("at most {MAX_METRICS_ALLOW} entries"),
+        ));
+    }
+    for (i, entry) in metrics.allow.iter().take(MAX_METRICS_ALLOW).enumerate() {
+        if let Err(why) = crate::cidr::Cidr::parse(entry) {
+            errors.push(ValidationError::new(&format!("metrics.allow[{i}]"), why));
+        }
+    }
 }
 
 const MAX_EXTRA_NAMES: usize = 16;
@@ -1005,6 +1023,7 @@ mod tests {
             auth: crate::model::AuthSettings::default(),
             web: crate::model::Web::default(),
             updates: crate::model::Updates::default(),
+            metrics: crate::model::Metrics::default(),
         }
     }
 
@@ -1086,6 +1105,25 @@ mod tests {
         .unwrap();
         assert!(!c.updates.check_daily, "the daily check is off by default");
         assert_eq!(c.updates.url, crate::model::DEFAULT_UPDATES_URL);
+    }
+
+    #[test]
+    fn metrics_are_off_by_default_and_allow_only_address_ranges() {
+        let c = valid();
+        assert!(!c.metrics.enabled, "off by default (#299)");
+        assert_eq!(c.metrics.allow, Vec::<String>::new());
+        let mut c = valid();
+        c.metrics.enabled = true;
+        c.metrics.allow = vec!["127.0.0.1".into(), "10.0.0.0/8".into(), "fd00::/8".into()];
+        assert_eq!(validate(&c), Vec::new());
+        c.metrics.allow = vec!["127.0.0.1".into(), "hotspot.lan".into()];
+        let errors = validate(&c);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].path, "metrics.allow[1]");
+        c.metrics.allow = vec!["10.0.0.1".into(); MAX_METRICS_ALLOW + 1];
+        let errors = validate(&c);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].path, "metrics.allow");
     }
 
     #[test]
