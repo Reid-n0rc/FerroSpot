@@ -62,6 +62,16 @@ export const fixed = (n: number, digits: number) =>
 export const list = (items: string[]) =>
   cached('list', (l) => new Intl.ListFormat(l, { type: 'unit', style: 'short' })).format(items)
 
+/** Steps that make the live feed's formatters (the 24- and 12-hour clocks,
+ * one-decimal seconds, short lists) for the active locale ahead of first
+ * use, one formatter per step (see i18n/warm.ts). */
+export const formatSteps = (): (() => unknown)[] => [
+  () => clock(new Date(0).toISOString()),
+  () => clock(new Date(0).toISOString(), true),
+  () => fixed(0, 1),
+  () => list(['a', 'b']),
+]
+
 /** `just now`, `12 s ago`, `3 min ago`, `2 h ago`, `4 d ago`. */
 export function age(iso: string, now: number): string {
   const when = parse(iso)
