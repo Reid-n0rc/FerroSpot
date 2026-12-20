@@ -9,13 +9,53 @@
   box-sizing: border-box;
 }
 
-/* The app fills the viewport below anything placed before it (the demo
- * banner) and scrolls inside <main>, so the bars never move. */
+/* Who scrolls (decision 76, #375). Phones and tablets: the document, so the
+ * browser's own pull-to-refresh works (it starts only from the root
+ * scroller); the status bar, the tab bar and the rail are sticky. The
+ * dashboard there is one viewport tall (its pager fits the screen), so a
+ * pull at its top reaches the document too. From 1024 px (no
+ * pull-to-refresh) the app fills the viewport below anything placed before
+ * it (the demo banner) and scrolls inside <main>, so the bars never move. */
 body {
   display: flex;
   flex-direction: column;
+  min-height: 100dvh;
+}
+
+body:has(.dashboard:is([data-device='phone'], [data-device='tablet'])) {
   height: 100dvh;
+}
+
+/* Whatever takes focus in the page is scrolled clear of the sticky bars
+ * (WCAG 2.4.11). On the controls, not as the document's scroll-padding:
+ * that also moved the page whenever a control in a sticky bar took focus.
+ * Not inside the nested scrollers, which have no bars over them. */
+main :is(a[href], button, input, select, textarea, summary, [tabindex]):not(.log-scroll *, .ysf-popup *) {
+  scroll-margin-top: calc(var(--statusbar-h) + env(safe-area-inset-top) + var(--space-2));
+  scroll-margin-bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom) + var(--space-2));
+}
+
+/* A sheet or the palette holds the page still while it is open; its own
+ * list scrolls, and a pull inside it never refreshes the page. */
+html:has(.overlay) {
   overflow: hidden;
+}
+
+@media (min-width: 600px) {
+  main :is(a[href], button, input, select, textarea, summary, [tabindex]):not(.log-scroll *, .ysf-popup *) {
+    scroll-margin-bottom: 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  body {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  main :is(a[href], button, input, select, textarea, summary, [tabindex]):not(.log-scroll *, .ysf-popup *) {
+    scroll-margin-top: 0;
+  }
 }
 
 #root {
@@ -95,6 +135,8 @@ kbd {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* The fixed tab bar's room: its 3.5rem links, its border and the inset. */
+  padding-bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom));
 }
 
 .app-body {
@@ -109,7 +151,6 @@ main {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
   width: 100%;
   padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right)) var(--space-4)
     max(var(--space-4), env(safe-area-inset-left));
@@ -130,6 +171,13 @@ main[data-kiosk] {
   order: 2;
   flex: none;
   display: flex;
+  /* At the screen's foot while the document scrolls (decision 76). Fixed,
+   * not sticky: the page scrolls on its own layer below it, so a link
+   * passing under the bar is never a cramped target beside its tabs
+   * (axe target-size). .app keeps the bar's room free. */
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
   background: var(--surface);
   border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
@@ -203,11 +251,19 @@ main[data-kiosk] {
 @media (min-width: 600px) {
   .app {
     flex-direction: row;
+    padding-bottom: 0;
   }
 
   .sidebar {
     order: 0;
     flex-direction: column;
+    /* Beside the page while it scrolls: one viewport tall, and no taller
+     * than the app on the one-viewport dashboard (decision 76). */
+    position: sticky;
+    inset: 0 auto auto;
+    align-self: flex-start;
+    height: 100dvh;
+    max-height: 100%;
     width: var(--rail-w);
     padding: var(--space-3) var(--space-2) max(var(--space-3), env(safe-area-inset-bottom));
     border-top: 0;
@@ -361,6 +417,10 @@ main[data-kiosk] {
 
 .status-bar {
   flex: none;
+  /* Stays at the top while the document scrolls (decision 76). */
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -875,6 +935,10 @@ main[data-kiosk] {
   position: fixed;
   inset: 0;
   z-index: 40;
+  /* A pull on the backdrop or inside the sheet never reaches the page
+   * (pull-to-refresh, decision 76). */
+  overflow: hidden;
+  overscroll-behavior: contain;
   display: flex;
   align-items: flex-end;
   background: rgb(0 0 0 / 0.6);
@@ -911,6 +975,7 @@ main[data-kiosk] {
 
 .sheet-body {
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
@@ -998,6 +1063,7 @@ main[data-kiosk] {
   padding: var(--space-2);
   list-style: none;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .palette-list li {
@@ -1298,7 +1364,8 @@ main[data-kiosk] .page h1 {
 
 .connection-banner {
   position: sticky;
-  top: 0;
+  /* Under the sticky status bar while the document scrolls (decision 76). */
+  top: calc(var(--statusbar-h) + env(safe-area-inset-top));
   z-index: 10;
   display: flex;
   flex-wrap: wrap;
@@ -1347,4 +1414,27 @@ main[data-kiosk] .page h1 {
 .duck-icon {
   display: block;
   filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.45));
+}
+
+/* From 1024 px <main> is the scroller and the bars sit in the layout
+ * (decision 76): last, so it wins over the phone-first rules above. */
+@media (min-width: 1024px) {
+  main {
+    overflow-y: auto;
+  }
+
+  .sidebar,
+  .status-bar {
+    position: static;
+  }
+
+  .sidebar {
+    height: auto;
+    max-height: none;
+    align-self: stretch;
+  }
+
+  .connection-banner {
+    top: 0;
+  }
 }

@@ -211,6 +211,54 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
 - Keyboard: every target is reachable by Tab; `aria-current` marks the
   section; after navigation, focus moves to the page heading (as now).
 
+### Scrolling (decision 76, #375)
+
+Who scrolls the page depends on the device class (`deviceClass.ts`), so a
+phone's own **pull-to-refresh** works: Chrome on Android and Safari on iOS
+start it only from an overscroll of the document at its top.
+
+| Width | Scroller | Bars |
+|---|---|---|
+| < 1024 px (phone, tablet) | **The document.** `body` has its natural height (at least the viewport), no `overflow: hidden`. | Status bar `position: sticky` at the top (safe-area inset kept); the phone tab bar `position: fixed` at the bottom (safe-area inset), with its room kept free at the end of the app, so the page's last line is never under it; the tablet rail sticky beside the page, one viewport tall. The connection banner sticks under the status bar. |
+| ≥ 1024 px (desktop) | `<main>`, as before: the app fills the viewport and the bars never move. There is no pull-to-refresh on a desktop. | In the layout. |
+
+- **Dashboard** on phones and tablets: one viewport tall (`body` is
+  `100dvh` while it is shown), so the pager's pages fit between the status
+  bar and the tab bar or the screen's bottom edge, the document has nothing
+  to scroll, and a downward pull at its top reaches the browser. Sideways
+  swipes still turn the pages (`overscroll-behavior-x: contain` on the
+  track only), with the margins kept for the browser's back-swipe.
+- **Nothing between the page and the document** sets
+  `overscroll-behavior-y` or a `touch-action` that stops a vertical pan;
+  `touch-action: none` is on the edit mode's drag handles only. The
+  exceptions keep a nested scroll that is essential and contain it, so a
+  pull inside them never refreshes: sheets and the palette (the backdrop,
+  the sheet body and the palette list), the Logs viewer (it follows the
+  newest line) and the YSF reflector picker.
+- **Sheets and the palette** hold the page still while open
+  (`html:has(.overlay) { overflow: hidden }`): the document keeps its
+  position underneath and comes back as it was.
+- **Activity's windowed list** follows the document on phones and tablets
+  (`pageScroller`), so the list scrolls with the page and a pull at its top
+  refreshes; on a desktop it follows `<main>`.
+- **Navigation** starts the new page at its top (the document, and `<main>`
+  on a desktop); Back restores the browser's own position. Focus and in-page
+  jumps stop clear of the sticky bars (`scroll-margin` on the page's
+  controls, WCAG 2.4.11; not the document's `scroll-padding`, which moved
+  the page whenever a control in a sticky bar took focus). The skip link
+  and `main:focus` are unchanged.
+- The duck reads `<main>`'s visible rect and its hit test rejects spots under
+  the sticky bars; it leaves when the page scrolls. The status bar's fold
+  (#324) measures the bar's width only, which the scroll model doesn't change.
+- The tab bar is fixed rather than sticky so the page scrolls on its own
+  layer under it: a link passing under the bar is never counted as a
+  cramped target beside the tabs (axe `target-size`). A small link half
+  under the sticky status bar while scrolled can still be; at rest nothing
+  is under either bar.
+- The pull gesture itself is browser chrome: the e2e suite (`scroll.e2e.ts`)
+  checks the scroller, the sticky bars, the pager swipe and that a touch drag
+  at the top is not cancelled, but a real phone confirms the refresh.
+
 ## Signing in
 
 Decision 33, #10. The page asks the server who is signed in
@@ -658,7 +706,8 @@ and the shell keeps working.
   minutes, as on the dashboard) and a polite status line, "Showing 12 of 50
   calls".
 - **The list** is windowed: only the rows in view, plus a few either side,
-  are in the DOM, inside the page's own scroll (no nested scroll box). Rows
+  are in the DOM, inside the page's own scroll (no nested scroll box; the
+  document on phones and tablets, decision 76). Rows
   have one fixed height. On desktop it reads as a table (time, callsign and
   DMR ID, mode, target, RF/Net, duration) under a column header; where the
   list is narrower than 40 rem (phones, a portrait tablet with the rail) each
@@ -975,7 +1024,8 @@ vertical scroll.
    reachable from their own section page.
 2. **Phone (< 600 px): swipeable pages.** The dashboard is a row of pages,
    each fitting the viewport between the status bar and the bottom tab bar
-   with no vertical scrolling. Default pages: (1) Now: the live caller and a
+   with no vertical scrolling (the document stays one viewport tall, so
+   pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). Default pages: (1) Now: the live caller and a
    combined health line; (2) Activity: the last ~6 calls and the heartbeat
    bar, "Show all" goes to Activity; (3) Radio: modem, TRX, mode and the
    radio's facts; (4) Modes & Networks: the mode chips, the network logins
