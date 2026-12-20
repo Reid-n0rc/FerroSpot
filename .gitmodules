@@ -13,3 +13,6 @@
 [submodule "upstream/ArduiPi_OLED"]
 	path = upstream/ArduiPi_OLED
 	url = https://github.com/hallard/ArduiPi_OLED
+[submodule "upstream/DStarGateway"]
+	path = upstream/DStarGateway
+	url = https://github.com/F4FXL/DStarGateway
