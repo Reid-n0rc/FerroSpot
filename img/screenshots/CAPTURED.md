@@ -1,5 +1,19 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #311 (contrast tokens: control edges in `--border-control`, dark
+ink on the dark theme's primary buttons) on 2026-12-19 from `npm run
+build:demo` (simulated, made-up data) with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark
+scheme, clock fixed at 2026-12-19 12:00Z: `login-dark-desktop` (1280×800) and
+`login-dark-mobile` (360×640 at 2×, `/login?demo-viewer`; the *Sign in* label
+in dark ink), `activity-filtered-desktop` (1280×800 at 2×,
+`/activity?call=K0&source=network`; the field and select edges),
+`prototype-settings-mobile` (`/settings/station`), `prototype-settings-screen-desktop`
+and `prototype-settings-screen-mobile` (390×844 at 2×). The darker
+edges also show on the display-settings selects and the phone dashboard's
+pager dots; those images are left to #210, which refreshes them; the others
+are unchanged.
+
 Added for #311 (forced colours) on 2026-12-19 from `npm run build:demo`
 (simulated, made-up data) with Playwright 1.66 (Chromium, the pinned
 `mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`) emulating
