@@ -47,10 +47,11 @@ const nav = () => screen.getByRole('navigation', { name: 'Main' })
 describe('routing', () => {
   // About and Attributions load lazily with their own text (About.test.tsx).
   // So do Settings → Security (Security.test.tsx), the config editor's
-  // pages (settings/Settings.test.tsx) and System → Logs (Logs.test.tsx).
+  // pages (settings/Settings.test.tsx), System (System.test.tsx) and
+  // System → Logs (Logs.test.tsx).
   const PLAIN = ROUTES.filter(
     (r) =>
-      !['dashboard', 'about', 'attributions', 'settings', 'system-logs'].includes(r.id) &&
+      !['dashboard', 'about', 'attributions', 'settings', 'system', 'system-logs'].includes(r.id) &&
       !(r.id.startsWith('settings-') && BUILT_SETTINGS.has(r.id.slice('settings-'.length))),
   )
   it.each(PLAIN)('renders $path with its heading and title', (route) => {
