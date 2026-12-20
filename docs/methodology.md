@@ -195,6 +195,39 @@ Image builds share one build cache (#255, decision 46):
   newest merge. GitHub keeps one pending run per group, so the newest commit
   builds next and intermediate commits may get no `sha-` tag.
 
+### Prebuilt G4KLX programs
+
+The G4KLX C++ programs change only with an upstream bump, so they are built
+once and reused (#255, decision 47):
+
+- `.github/workflows/g4klx.yml` builds the Dockerfile's `g4klx-artifact` target
+  (`FROM scratch`, only `/out` plus `/usr/local/share/ferrospot/g4klx-build-info`)
+  for amd64, arm64 and armv7 and pushes it as
+  `ghcr.io/gx1400/ferrospot-g4klx:<hash>`. `<hash>` (`scripts/g4klx-pin.sh hash`)
+  covers every input: the `upstream/` submodule commits, `.gitmodules`,
+  `container/build-g4klx.sh`, `container/oled/`, the `xx` line and the whole
+  `g4klx-source` stage (base image digest, packages, steps). It runs on `main`
+  only, and only when that tag is not published yet; it pushes by digest,
+  attests provenance (plus BuildKit's SBOM and provenance) and tags the
+  digest last. Pull requests that change the workflow or the pin script build
+  the artifact without pushing.
+- The Dockerfile pins it: `ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:<hash>@sha256:<digest>`.
+  Every CI image build runs `scripts/g4klx-pin.sh select` first: when the pin
+  matches the inputs it verifies the pinned digest's attestation
+  (`gh attestation verify`: this repo, signer `g4klx.yml`, ref
+  `refs/heads/main`, GitHub-hosted runner; a failure stops the build) and
+  builds with `G4KLX_FROM=prebuilt`; when the pin is stale it builds with
+  `G4KLX_FROM=source`, so an image never ships programs that don't match the
+  submodules. Local builds: `--build-arg G4KLX_FROM=source` compiles them as
+  before.
+- **Upstream bump flow:** the bump PR changes the submodules; the Lint job
+  warns that the pin is stale and the image builds compile from source. After
+  the merge, `g4klx.yml` publishes the artifact for the new hash. Then, in its
+  own small PR, run `scripts/g4klx-pin.sh update` (looks up the digest in
+  GHCR and rewrites the `ARG` line) and commit the Dockerfile. Once the
+  artifact is published, the Lint job fails any PR whose pin is still stale,
+  so the pin PR must not wait.
+
 Measured wall times (GitHub-hosted runners, #255). Before: `main` on
 2026-12-19, when the GHA cache was over its limit. After: PR #257, first run
 with no cache at all (worst case), then a rerun of the same commit (warm PR
@@ -229,6 +262,63 @@ A code change rebuilds only the workspace crates per platform (cargo-chef;
 locally 3 crates instead of 298), the web bundle if `web/` changed, the Rust
 third-party notices, and the layers after them; Debian, G4KLX and the Rust
 dependencies stay cached.
+
+### Docs-only fast path
+
+`ci.yml`'s first job, *Changed paths*, lists the files a pull request changes
+(`git diff --name-only <base>...HEAD`) and passes them to
+`scripts/ci-changes.sh` (tested in `scripts/shell-tests.sh`). When every
+path is documentation (`docs/**`, any `*.md`, `img/**`), the Rust, cargo-deny,
+web, diff-coverage and image jobs are skipped. `CI OK` counts a job skipped
+this way as passed, and any other skip as a failure, so auto-merge still
+works. Lint and the secret scan always run. Pushes to `main`, the merge queue
+and the schedule always run everything; so does an empty or failed diff.
+Image, UX and Resources were already limited to code paths by their own
+`paths` filters.
+
+Before (the last 8 docs-only PRs merged by 2026-12-19, #160 to #282): 6.3
+to 14.3 runner-minutes per CI run (median 8.0), of which 5.7 to 13.9 (median
+7.3) in jobs the fast path skips; the image build and smoke test were about 4
+of them. After: *Changed paths*, lint, the secret scan and `CI OK`, about 1
+runner-minute.
+
+### One amd64 image per CI run
+
+A pull request used to build the same amd64 image four times: in `ci.yml`'s
+smoke test, `ux.yml`, Resources' amd64 size job and `image.yml`'s scan
+(#256). On a web-only PR (#283, 2026-12-19) those build steps took 199, 126,
+365 and 173 s, 14 minutes of the push's 57 runner-minutes. Now `ci.yml`'s
+*Image build (amd64)* job builds it once, with the same caches, and uploads
+it as the artifact `image-amd64` (kept one day). *Image smoke test*, the UX
+suite (moved from `ux.yml`, which keeps the weekly soak) and *Image size
+(amd64)* (moved from `resources.yml`, which keeps arm64 and armv7) download
+it and `docker load` it. The scan in `image.yml` still builds its own,
+because it bundles the verified host-file snapshot, and Resources builds
+arm64 natively and armv7.
+
+### Merge queue
+
+Setup notes for the maintainer (#256; not enabled yet). With a queue, a pull
+request is tested once more against the merge result in the queue, so
+nobody needs to merge `main` into a branch to stay current, and a semantic
+conflict between two PRs that each passed alone is caught before it lands.
+
+1. `ci.yml` already runs on `merge_group`. In a merge group every job runs
+   (no fast path, no UX suite, no size check), and `CI OK` reports as usual.
+   `image.yml`, `ux.yml` and `resources.yml` don't run there; they keep
+   running on the pull requests themselves.
+2. In the `main protection` ruleset, add *Require merge queue*: merge method
+   *Merge commit* (the repo's habit), build concurrency 5, minimum group size
+   1, maximum 5, wait 5 minutes for a group to fill, *Only merge non-failing
+   pull requests*, status check timeout 60 minutes. `CI OK` stays the one
+   required check; leave *Require branches to be up to date* off.
+3. Auto-merge then means "add to the queue when ready": `gh pr merge --auto
+   --merge` works unchanged, and the agents' `push_pr.sh` needs no change.
+4. Agents stop merging `main` into their branches except for a real
+   conflict ([Merging `main`](#merging-main-into-a-branch)).
+5. Expect a queued PR to merge about one `CI OK` run (8 to 10 minutes) after
+   it is ready. `push` CI on `main` then repeats what the queue just tested; it
+   still publishes the image and keeps the coverage history.
 
 ## Testing strategy
 
@@ -369,8 +459,9 @@ the run as the `rust-lcov` and `web-lcov` artifacts (14 days).
 The end-to-end UX suite (#95; NFR-1, NFR-11) runs the real image with the
 simulator and drives it with headless Chromium (Playwright). CI runs it on
 every PR that touches `web/`, `crates/`, `rootfs/` or the `Dockerfile`
-(`.github/workflows/ux.yml`), and a 10-minute memory run weekly; the
-Playwright report is uploaded as the `playwright-report` artifact.
+(`ci.yml`, job `ux`, on the image that workflow builds once), and a 10-minute
+memory run weekly (`.github/workflows/ux.yml`); the Playwright report is
+uploaded as the `playwright-report` artifact.
 
 Run it locally (Docker or Podman; Node only for `npm ci`):
 

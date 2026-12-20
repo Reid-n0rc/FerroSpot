@@ -143,6 +143,8 @@ export interface StationSettings {
 export interface Snapshot {
   /** Whether the server's feed is connected to the MQTT broker. */
   connected: boolean
+  /** The hotspot's host name (#186): the host pill and the page title. */
+  host?: string
   mode?: string
   modem_open?: boolean
   modem_problem?: string

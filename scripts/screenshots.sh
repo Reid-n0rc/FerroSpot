@@ -65,6 +65,8 @@ trap cleanup EXIT
 PAGES="dashboard /
 activity /activity
 about /about
+settings-station /settings/station
+settings-networks /settings/networks
 settings-security /settings/security"
 
 cp "$root/examples/simulator.toml" "$cfg/ferrospot.toml"

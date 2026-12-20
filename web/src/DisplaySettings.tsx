@@ -21,6 +21,7 @@ import {
 import Sheet from './Sheet.tsx'
 import { displaySheet, openDisplaySettings } from './displaySheet.ts'
 import { usePref } from './prefs/store.ts'
+import { PILL_IDS, PILL_NAMES, resetPills, setPillShown, useHiddenPills } from './statusBarPrefs.ts'
 import { useStore } from './store.ts'
 import { themeLabel, useThemePref, type ThemePref } from './theme.ts'
 
@@ -174,6 +175,31 @@ function CardSettings() {
   )
 }
 
+/** Status bar pills (#186): each one on or off in this browser. Problems
+ * (the Feed pill, the lost-contact banner) always show. */
+function StatusBarSettings() {
+  const hidden = useHiddenPills()
+  return (
+    <fieldset className="setting" data-testid="set-status-bar">
+      <legend>Status bar</legend>
+      <div className="setting-choices">
+        {PILL_IDS.map((id) => (
+          <label key={id} className="choice">
+            <input
+              type="checkbox"
+              checked={!hidden.has(id)}
+              onChange={(e) => setPillShown(id, e.target.checked)}
+              data-testid={`show-pill-${id}`}
+            />
+            {PILL_NAMES[id]}
+          </label>
+        ))}
+      </div>
+      <p className="detail">Problems always show. On phones and tablets, what doesn't fit is counted on the status pill.</p>
+    </fieldset>
+  )
+}
+
 export default function DisplaySettings() {
   const [prefs, update] = useDisplayPrefs()
   const [theme, setTheme] = useThemePref()
@@ -226,6 +252,7 @@ export default function DisplaySettings() {
         testId="set-units"
         hint="For distances, such as to other stations."
       />
+      <StatusBarSettings />
       <CardSettings />
       <p>
         <button
@@ -234,6 +261,7 @@ export default function DisplaySettings() {
           onClick={() => {
             update(DISPLAY_DEFAULTS)
             setTheme('system')
+            resetPills()
             cardPref.set({ collapsed: [...CARD_DEFAULTS.collapsed], openOnProblems: [...CARD_DEFAULTS.openOnProblems] })
           }}
           data-testid="reset-display"

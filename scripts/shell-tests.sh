@@ -1,7 +1,8 @@
 #!/bin/sh
 # Unit tests for the repo's shell scripts: the container helpers in
 # rootfs/usr/local/lib/ferrospot/, the mosquitto s6 run script,
-# scripts/upstream-refs.sh, scripts/gha-cache-prune.sh (stub gh) and
+# scripts/upstream-refs.sh, scripts/gha-cache-prune.sh (stub gh),
+# scripts/ci-changes.sh and
 # scripts/screenshots.sh (its argument checks and container-engine handling,
 # with stub docker and podman).
 #
@@ -740,6 +741,48 @@ s=$(prune)
 run "$s" gx1400/FerroSpot --force
 expect "exits 2" status_is 2
 
+# --- scripts/ci-changes.sh ----------------------------------------------
+
+changes() {
+	begin "ci-changes: $1"
+	rc=0
+	printf '%s' "$2" | sh "$root/scripts/ci-changes.sh" >"$out" 2>&1 || rc=$?
+}
+
+changes "docs only" 'docs/ux.md
+README.md
+img/screenshots/a.png
+web/README.md
+'
+expect "exits 0" status_is 0
+expect "no code" has "$out" "code=false"
+expect "no UX" has "$out" "ux=false"
+
+changes "a web change" 'docs/ux.md
+web/src/App.tsx
+'
+expect "code" has "$out" "code=true"
+expect "UX" has "$out" "ux=true"
+
+changes "a script change" 'scripts/smoke-test.sh'
+expect "code (no trailing newline)" has "$out" "code=true"
+expect "no UX" has "$out" "ux=false"
+
+changes "the Dockerfile" 'Dockerfile
+'
+expect "code" has "$out" "code=true"
+expect "UX" has "$out" "ux=true"
+
+changes "a workflow" '.github/workflows/resources.yml
+'
+expect "code" has "$out" "code=true"
+expect "no UX" has "$out" "ux=false"
+
+changes "nothing to compare" ''
+expect "exits 0" status_is 0
+expect "runs everything" has "$out" "code=true"
+expect "with UX" has "$out" "ux=true"
+
 # --- scripts/upstream-refs.sh -------------------------------------------
 
 sha1=0123456789abcdef0123456789abcdef01234567
@@ -790,6 +833,30 @@ s=$(refs)
 run env GIT_STATUS=" $sha1 upstream/MMDVMHost" FSP_UPGRADE_EPOCH=2026-W51 "$s"
 expect "exits 0" status_is 0
 expect "uses the override" has "$out" "UPGRADE_EPOCH=2026-W51"
+
+begin "upstream-refs: G4KLX build args"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" G4KLX_FROM=prebuilt G4KLX_INPUTS=0123abcd "$s"
+expect "exits 0" status_is 0
+expect "G4KLX_FROM" has "$out" "G4KLX_FROM=prebuilt"
+expect "G4KLX_INPUTS" has "$out" "G4KLX_INPUTS=0123abcd"
+
+begin "upstream-refs: no G4KLX build args unless asked"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" "$s"
+expect "no G4KLX_FROM" lacks "$out" "G4KLX_FROM="
+
+begin "upstream-refs: invalid G4KLX_FROM"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" G4KLX_FROM=elsewhere G4KLX_INPUTS=00 "$s"
+expect "exits 1" status_is 1
+expect "says why" has "$out" "invalid G4KLX_FROM 'elsewhere'"
+
+begin "upstream-refs: invalid G4KLX_INPUTS"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" G4KLX_FROM=source G4KLX_INPUTS='00
+X=1' "$s"
+expect "exits 1" status_is 1
 
 begin "upstream-refs: invalid upgrade epoch"
 s=$(refs)
@@ -927,7 +994,7 @@ expect "Playwright: calling user, no capabilities" matches "$capture" \
 	"*\\[--user\\] \\[$(id -u):$(id -g)\\]*\\[--cap-drop=ALL\\]*\\[--security-opt=no-new-privileges:true\\]*"
 expect "Playwright image pinned by digest" has "$sb/bin/engine.log" \
 	'[mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9]'
-expect "port, setup code and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[7Q4K-M2XD\] \[dashboard\] \[/\] \[activity\] \[/activity\] \[about\] \[/about\] \[settings-security\] \[/settings/security\]'
+expect "port, setup code and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[7Q4K-M2XD\] \[dashboard\] \[/\] \[activity\] \[/activity\] \[about\] \[/about\] \[settings-station\] \[/settings/station\] \[settings-networks\] \[/settings/networks\] \[settings-security\] \[/settings/security\]'
 expect "reads the setup code from FerroSpot's log" has "$sb/bin/engine.log" "docker [logs] [$name]"
 expect "Playwright CLI version, hash and viewports unchanged" matches "$capture" \
 	'*playwright-core-1.66.0.tgz*56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c*--viewport-size=1280,800*--device="Pixel 7"*'

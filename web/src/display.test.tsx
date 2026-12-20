@@ -1,5 +1,5 @@
 // Display cases the first coverage report showed untested (issue #72).
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import type { Call, Feed } from './feed.ts'
@@ -121,6 +121,43 @@ describe('App services list', () => {
     )
     expect(order.every((i) => i >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+})
+
+describe('Display row (#217)', () => {
+  const emitStatus = () =>
+    FakeEventSource.last?.emit('status', { connected: true, services: {}, last_heard: [] })
+  const servicesText = async () =>
+    (await screen.findByRole('heading', { name: 'Services' })).closest('section')?.textContent ?? ''
+
+  it('is left out while nothing reports a display', async () => {
+    render(<App />)
+    emitStatus()
+    expect(await servicesText()).not.toContain('Display')
+  })
+
+  it('reads Off when the supervisor says no display is set up', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.endsWith('/api/v1/services')
+            ? new Response(JSON.stringify({ services: [{ name: 'mmdvm-display', state: 'off' }] }), {
+                headers: { 'Content-Type': 'application/json' },
+              })
+            : new Response('not found', { status: 404 }),
+        ),
+      ),
+    )
+    render(<App />)
+    emitStatus()
+    await waitFor(async () => expect(await servicesText()).toContain('Display'))
+    expect(await servicesText()).toContain('Turned off in your configuration')
+    // Folded, the pills leave the display out: off says nothing about health.
+    fireEvent.click(screen.getByRole('button', { name: 'Services details' }))
+    const pills = await screen.findByTestId('services-pills')
+    expect([...pills.querySelectorAll('.pill-text')].map((p) => p.textContent)).not.toContain('display')
+    expect(pills.textContent).toContain('host')
   })
 })
 

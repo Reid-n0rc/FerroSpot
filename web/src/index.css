@@ -625,6 +625,8 @@
 .heartbeat-bar span[data-mode] {
   height: 100%;
   background: var(--hue, var(--mode-other));
+  /* Striped for some modes (shell.css, #312). */
+  mask-image: var(--mode-mask, none);
 }
 
 /* A minute with only kerchunks (#178): still shown, but faded. */
@@ -634,12 +636,29 @@
 }
 
 .heartbeat-legend {
-  display: flex;
-  justify-content: space-between;
+  /* Ends at the edges, the key centred under the bar (#312). */
+  display: grid;
+  grid-template-columns: 1fr minmax(0, max-content) 1fr;
   gap: var(--space-2);
   margin: var(--space-1) 0 0;
   font-size: var(--text-xs);
   color: var(--muted);
+}
+
+.heartbeat-legend > span:not(.heartbeat-key) {
+  white-space: nowrap;
+}
+
+.heartbeat-legend > span:last-child {
+  justify-self: end;
+}
+
+.heartbeat-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--space-3);
+  min-width: 0;
 }
 
 .heartbeat-summary {

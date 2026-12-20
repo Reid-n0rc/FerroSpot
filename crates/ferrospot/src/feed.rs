@@ -36,8 +36,10 @@ pub const LAST_HEARD_MAX: usize = 50;
 /// Known FerroSpot services permitted in [`Snapshot::services`]; messages from
 /// any other are dropped. These are the MQTT names that
 /// `ferrospot_config::render` passes to `mqtt_section`, so a gateway added
-/// there (P25, NXDN, M17) must be added here too.
-const KNOWN_SERVICES: &[&str] = &["mmdvm-host", "dmr-gateway", "ysf-gateway"];
+/// there (P25, NXDN, M17) must be added here too. `mmdvm-display` (#217)
+/// connects as its own account, `fsp-display` (`mqtt_section_as`, decision
+/// 28); only the time of its last message is kept, for the Services card.
+const KNOWN_SERVICES: &[&str] = &["mmdvm-host", "dmr-gateway", "ysf-gateway", "mmdvm-display"];
 
 /// Maximum length (in Unicode scalar values) of any ingested string field.
 const MAX_FIELD_LEN: usize = 128;
@@ -140,6 +142,10 @@ impl Call {
 pub struct Snapshot {
     /// Whether the feed is connected to the broker.
     pub connected: bool,
+    /// The hotspot's name: the host name it runs on (#186), so browser
+    /// windows of two hotspots differ. `None` when it can't be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
     /// MMDVM-Host mode (`idle`, `DMR`, `YSF`, …).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
@@ -172,6 +178,31 @@ pub struct Snapshot {
     pub services: BTreeMap<String, String>,
     /// Newest first.
     pub last_heard: VecDeque<Call>,
+}
+
+/// Longest host name kept (a DNS label is at most 63 bytes, a full name 253).
+const MAX_HOST_LEN: usize = 64;
+
+/// The host name as the kernel reports it. With host networking (the compose
+/// example and the quadlet) that is the Pi's own name; otherwise the
+/// container's (`hostname:` in compose, `HostName=` in a quadlet).
+#[must_use]
+pub fn host_name() -> Option<String> {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .ok()
+        .and_then(|raw| clean_host_name(&raw))
+}
+
+/// A host name for display: control characters dropped, trimmed, at most
+/// [`MAX_HOST_LEN`] characters; `None` if nothing is left.
+fn clean_host_name(raw: &str) -> Option<String> {
+    let name: String = raw
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_HOST_LEN)
+        .collect();
+    (!name.is_empty()).then_some(name)
 }
 
 fn sanitize_str(s: &str) -> String {
@@ -489,6 +520,15 @@ impl Feed {
         self.update(|s| s.set_config(config));
     }
 
+    /// Set the hotspot's name ([`host_name`]).
+    pub fn set_host(&self, host: Option<String>) {
+        self.update(|s| {
+            let changed = s.host != host;
+            s.host = host;
+            changed
+        });
+    }
+
     /// Use the DMR ID database `ids` from now on, and name the calls
     /// already listed that it knows.
     pub fn set_callers(&self, ids: Option<Arc<dyn Lookup>>) {
@@ -543,6 +583,7 @@ impl Feed {
     /// Fold one `<service>/json` message into the snapshot, and keep
     /// MMDVM-Host's RSSI and BER samples for the typed stream (#146).
     pub(crate) fn apply(&self, service: &str, payload: &[u8], now: &str) {
+        crate::metrics::global().feed_message(service);
         let ids = self.callers();
         self.update(|s| s.apply_with(service, payload, now, ids.as_deref()));
         if service != "mmdvm-host" {
@@ -572,6 +613,7 @@ impl Feed {
             if changed {
                 // With the snapshot still locked: see `Hub::changed`.
                 self.hub.changed(&before, &s);
+                crate::metrics::global().observe(&before, &s);
                 if let Ok(mut activity) = self.activity.lock() {
                     let now = tokio::time::Instant::now();
                     activity.observe(&on_air(&before), &on_air(&s), now);
@@ -918,6 +960,32 @@ mod tests {
 
     const DMR_START: &str = r#"{"DMR":{"timestamp":"2026-12-16T16:40:00.000Z","source":"rf","action":"start","slot":2,"src_id":1234567,"dst_id":91,"group":"yes","src_info":"N0CALL"}}"#;
     const DMR_END: &str = r#"{"DMR":{"timestamp":"2026-12-16T16:40:05.000Z","action":"end","slot":2,"duration":5.1,"ber":0.4,"rssi":{"min":-60,"max":-50,"ave":-55}}}"#;
+
+    #[test]
+    fn host_name_is_cleaned_and_set_once() {
+        assert_eq!(clean_host_name("ferro-pi5\n").as_deref(), Some("ferro-pi5"));
+        assert_eq!(clean_host_name(" a\u{7}b ").as_deref(), Some("ab"));
+        assert_eq!(clean_host_name(" \n"), None);
+        assert_eq!(
+            clean_host_name(&"x".repeat(300)).unwrap().len(),
+            MAX_HOST_LEN
+        );
+        // The kernel's name, as on any Linux host running the tests.
+        assert!(host_name().is_some_and(|n| !n.is_empty()));
+
+        let feed = Feed::default();
+        let mut rx = feed.subscribe();
+        feed.set_host(Some("ferro-pi5".into()));
+        assert_eq!(feed.snapshot().host.as_deref(), Some("ferro-pi5"));
+        assert!(rx.try_recv().is_ok(), "a new name is a change");
+        feed.set_host(Some("ferro-pi5".into()));
+        assert!(rx.try_recv().is_err(), "the same name is not");
+        let json = serde_json::to_value(feed.snapshot()).unwrap();
+        assert_eq!(json["host"], "ferro-pi5");
+        feed.set_host(None);
+        let json = serde_json::to_value(feed.snapshot()).unwrap();
+        assert!(json.get("host").is_none());
+    }
 
     #[test]
     fn modem_reply_is_wrapped_and_applied() {

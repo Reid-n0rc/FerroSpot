@@ -18,6 +18,7 @@ import {
   callRssi,
   callSource,
   isActive,
+  OPTIONAL_SERVICES,
   serviceList,
 } from '../format.ts'
 import Icon from '../icons.tsx'
@@ -35,7 +36,14 @@ import {
   type Load,
   type Status,
 } from '../status.ts'
-import { S6_NAME, serviceStatus, servicesSummary, useServiceRuns, type ServiceRun } from '../services.ts'
+import {
+  S6_NAME,
+  serviceStatus,
+  servicesSummary,
+  shownServices,
+  useServiceRuns,
+  type ServiceRun,
+} from '../services.ts'
 import { direction, statusBarModel } from '../statusBar.ts'
 import { useNow } from '../ticker.ts'
 import { useCardCollapse } from './collapse.ts'
@@ -702,9 +710,13 @@ interface Listed {
   reports?: boolean
 }
 
+/** The folded card's pills. An optional service that is off (no display set
+ * up, #217) is left out: it says nothing about the hotspot's health, and a
+ * sixth pill wraps the folded card to a third line on desktop. */
 function ServicesSummary({ listed, stale }: { listed: readonly Listed[]; stale?: boolean }) {
   const now = useNow()
-  const services = listed.map(({ id, name, last, run, reports }) => ({
+  const shown = listed.filter(({ id, run }) => !(OPTIONAL_SERVICES.has(id) && run?.state === 'off'))
+  const services = shown.map(({ id, name, last, run, reports }) => ({
     id,
     name,
     status: serviceStatus(run, last, now, reports),
@@ -722,11 +734,13 @@ export function ServicesCard({
   snapshot?: Pick<Snapshot, Fields<typeof SERVICES_FIELDS>>
   stale?: boolean
 }) {
-  const { rows, hidden } = useMemo(() => serviceList(snapshot), [snapshot])
+  const fromFeed = useMemo(() => serviceList(snapshot), [snapshot])
   const runs = useServiceRuns()
   // Supervisor state for a row; services only the feed knows have none.
   const run = (id: string): ServiceRun | undefined =>
     Object.hasOwn(S6_NAME, id) ? runs.find((r) => r.name === S6_NAME[id]) : undefined
+  const rows = shownServices(fromFeed.rows, run)
+  const { hidden } = fromFeed
   const broker = run('mqtt-broker')
   const showBroker = broker !== undefined && broker.state !== 'unknown'
   const summary = servicesSummary(

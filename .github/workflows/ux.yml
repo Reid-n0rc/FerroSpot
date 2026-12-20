@@ -4,17 +4,9 @@ name: UX
 # web/e2e against it with the simulator (scripts/ux-test.sh). Performance
 # budgets, smooth updates, page memory, accessibility, keyboard use, key flows
 # and the headless operator journey. Budgets: web/e2e/budgets.ts.
+# Pull requests run the suite in ci.yml (job ux) on the image that workflow
+# builds once (#256); this workflow keeps the weekly soak and manual runs.
 on:
-  pull_request:
-    paths:
-      - web/**
-      - crates/**
-      - rootfs/**
-      - Dockerfile
-      - examples/simulator.toml
-      - scripts/ux-test.sh
-      - scripts/run-when-configured-test.sh
-      - .github/workflows/ux.yml
   # Weekly 10-minute page-memory soak: a leak in a dashboard left open for
   # days only shows over a long run, which is too slow for every PR (PRs run
   # 60 s). Weekly rather than nightly to keep CI minutes low; nothing is
@@ -40,6 +32,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,8 +53,18 @@ jobs:
       - name: Shell tests for run-when-configured
         run: scripts/run-when-configured-test.sh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Prebuilt G4KLX artifact when the pin matches the inputs (after verifying
+      # its attestation), else compile from source (#255, scripts/g4klx-pin.sh).
+      - name: G4KLX artifact or source
+        id: g4klx
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/g4klx-pin.sh select >> "$GITHUB_OUTPUT"
       - name: Submodule refs as build args
         id: refs
+        env:
+          G4KLX_FROM: ${{ steps.g4klx.outputs.from }}
+          G4KLX_INPUTS: ${{ steps.g4klx.outputs.inputs }}
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

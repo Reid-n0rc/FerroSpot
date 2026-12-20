@@ -1,6 +1,7 @@
 #!/bin/sh
 # Tests for the scripts the image workflow's scan and publish jobs run:
-# image-platforms.sh, check-cargo-crates.sh, image-scan.sh and image-tag.sh.
+# image-platforms.sh, check-cargo-crates.sh, image-scan.sh, image-tag.sh, and
+# g4klx-pin.sh (stub git, curl and gh).
 # `docker` and `grype` are replaced by stubs, so no daemon or registry is
 # needed. Needs jq.
 # Run from the repo root: scripts/test-image-scripts.sh
@@ -168,6 +169,126 @@ expect_fail "scan: no platforms fails" run_scan < /dev/null
 printf '%s\n' "$(d 1)" > "$tmp/bad.tsv"
 expect_fail "scan: a line without a platform fails" run_scan < "$tmp/bad.tsv"
 expect_fail "scan: usage error" "$here/image-scan.sh" "$tmp/bin/grype" < /dev/null
+
+# --- g4klx-pin.sh ---------------------------------------------------------------
+# A fixture repo with stub git (submodule status), curl (GHCR) and gh
+# (attestation verify).
+fx="$tmp/g4klx"
+mkdir -p "$fx/container/oled" "$fx/bin"
+printf '#!/bin/sh\necho build\n' > "$fx/container/build-g4klx.sh"
+printf 'int shim;\n' > "$fx/container/oled/shim.c"
+printf '[submodule "upstream/MMDVMHost"]\n' > "$fx/.gitmodules"
+write_dockerfile() {
+	cat > "$fx/Dockerfile" <<EOF
+ARG G4KLX_FROM=prebuilt
+ARG G4KLX_IMAGE=${1}
+FROM --platform=\$BUILDPLATFORM docker.io/tonistiigi/xx:1@sha256:aa AS xx
+FROM --platform=\$BUILDPLATFORM docker.io/library/node:1@sha256:bb AS web
+RUN npm ci
+FROM --platform=\$BUILDPLATFORM docker.io/library/debian:1@sha256:cc AS g4klx-source
+# a comment
+RUN apt-get install -y ${2:-clang}
+
+COPY upstream /src
+FROM scratch AS g4klx-artifact
+EOF
+}
+cat > "$fx/bin/git" <<'STUB'
+#!/bin/sh
+[ "$1 $2" = "submodule status" ] || exit 9
+printf ' %s upstream/MMDVMHost (v1.0-1-gabc)\n+%s upstream/DMRGateway\n' "${SUB1:-1111111111111111111111111111111111111111}" 2222222222222222222222222222222222222222
+STUB
+cat > "$fx/bin/curl" <<'STUB'
+#!/bin/sh
+for a in "$@"; do url=$a; done
+case "$url" in
+*/token*) printf '{"token":"t0k"}\nhttp_code=%s\n' "${TOKEN_CODE:-200}" ;;
+*/manifests/*)
+	printf 'HTTP/2 %s\r\ndocker-content-digest: %s\r\n\r\nhttp_code=%s\n' \
+		"${MANIFEST_CODE:-200}" "${STUB_DIGEST:-}" "${MANIFEST_CODE:-200}"
+	echo "${url##*/}" >> "$CURL_LOG"
+	;;
+*) exit 7 ;;
+esac
+STUB
+cat > "$fx/bin/gh" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$GH_LOG"
+exit "${GH_RC:-0}"
+STUB
+chmod 0755 "$fx/bin/git" "$fx/bin/curl" "$fx/bin/gh"
+pin() {
+	(cd "$fx" && PATH="$fx/bin:$PATH" CURL_LOG="$tmp/curl.log" GH_LOG="$tmp/gh.log" "$here/g4klx-pin.sh" "$@")
+}
+
+write_dockerfile ghcr.io/gx1400/ferrospot-g4klx:unpublished
+h0=$(pin hash)
+case "$h0" in
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) pass "pin: hash is 24 hex digits" ;;
+*) fail "pin: unexpected hash '$h0'" ;;
+esac
+if [ "$(pin hash)" = "$h0" ]; then pass "pin: hash is stable"; else fail "pin: hash changed between runs"; fi
+hash_differs() {
+	name=$1
+	h=$(pin hash)
+	if [ "$h" != "$h0" ]; then pass "pin: $name changes the hash"; else fail "pin: $name keeps the hash"; fi
+}
+hash_same() {
+	name=$1
+	h=$(pin hash)
+	if [ "$h" = "$h0" ]; then pass "pin: $name keeps the hash"; else fail "pin: $name changes the hash"; fi
+}
+h=$(cd "$fx" && SUB1=3333333333333333333333333333333333333333 PATH="$fx/bin:$PATH" "$here/g4klx-pin.sh" hash)
+if [ "$h" != "$h0" ]; then pass "pin: a submodule bump changes the hash"; else fail "pin: a submodule bump keeps the hash"; fi
+printf '# changed\n' >> "$fx/container/build-g4klx.sh"; hash_differs "build-g4klx.sh"
+printf '#!/bin/sh\necho build\n' > "$fx/container/build-g4klx.sh"; hash_same "restoring build-g4klx.sh"
+printf 'int more;\n' > "$fx/container/oled/new.c"; hash_differs "a new oled file"
+rm -f "$fx/container/oled/new.c"
+write_dockerfile ghcr.io/gx1400/ferrospot-g4klx:unpublished clang-19; hash_differs "a build package"
+write_dockerfile ghcr.io/gx1400/ferrospot-g4klx:other; hash_same "the pin line"
+sed 's/# a comment/# another comment/; s/npm ci/npm install/' "$fx/Dockerfile" > "$tmp/df" && cat "$tmp/df" > "$fx/Dockerfile"
+hash_same "a comment or another stage"
+sed 's/sha256:aa AS xx/sha256:ab AS xx/' "$fx/Dockerfile" > "$tmp/df" && cat "$tmp/df" > "$fx/Dockerfile"
+hash_differs "the xx image"
+
+dg=$(d 7)
+write_dockerfile "ghcr.io/gx1400/ferrospot-g4klx:$h0@$dg"
+if [ "$(pin pinned)" = "$h0 $dg" ]; then pass "pin: pinned tag and digest"; else fail "pin: pinned printed '$(pin pinned)'"; fi
+if pin check > /dev/null 2>&1; then pass "pin: check passes when the pin matches"; else fail "pin: check fails on a matching pin"; fi
+: > "$tmp/gh.log"
+if out=$(pin select 2> "$tmp/err") && [ "$out" = "from=prebuilt
+inputs=$h0" ]; then
+	pass "pin: select uses the verified artifact"
+else
+	fail "pin: select printed '$out': $(cat "$tmp/err")"
+fi
+expected="attestation verify oci://ghcr.io/gx1400/ferrospot-g4klx@$dg --repo gx1400/FerroSpot --signer-workflow gx1400/FerroSpot/.github/workflows/g4klx.yml --source-ref refs/heads/main --deny-self-hosted-runners"
+if [ "$(cat "$tmp/gh.log")" = "$expected" ]; then pass "pin: select verifies signer workflow and ref"; else fail "pin: gh called as '$(cat "$tmp/gh.log")'"; fi
+GH_RC=1 expect_fail "pin: select fails when the attestation does not verify" pin select
+
+write_dockerfile "ghcr.io/gx1400/ferrospot-g4klx:0000@$dg"
+if out=$(pin select 2> /dev/null) && [ "$out" = "from=source
+inputs=$h0" ]; then pass "pin: select builds from source when stale"; else fail "pin: stale select printed '$out'"; fi
+set +e
+STUB_DIGEST=$(d 8) pin check > /dev/null 2>&1; rc=$?
+TOKEN_CODE=403 pin check > /dev/null 2>&1; rc3=$?
+MANIFEST_CODE=404 pin check > /dev/null 2>&1; rc4=$?
+MANIFEST_CODE=500 pin check > /dev/null 2>&1; rc5=$?
+set -e
+if [ "$rc" = 1 ]; then pass "pin: stale + published fails (1)"; else fail "pin: stale + published exited $rc"; fi
+if [ "$rc3" = 3 ]; then pass "pin: stale + unpublished package passes with a warning (3)"; else fail "pin: unpublished package exited $rc3"; fi
+if [ "$rc4" = 3 ]; then pass "pin: stale + unpublished tag passes with a warning (3)"; else fail "pin: unpublished tag exited $rc4"; fi
+if [ "$rc5" = 2 ]; then pass "pin: a registry error is an error (2)"; else fail "pin: registry error exited $rc5"; fi
+: > "$tmp/curl.log"
+if STUB_DIGEST=$(d 9) pin update > /dev/null 2>&1 && [ "$(pin pinned)" = "$h0 $(d 9)" ]; then
+	pass "pin: update pins the published digest"
+else
+	fail "pin: update left '$(pin pinned)'"
+fi
+if [ "$(cat "$tmp/curl.log")" = "$h0" ]; then pass "pin: update looked up the current hash"; else fail "pin: looked up '$(cat "$tmp/curl.log")'"; fi
+STUB_DIGEST=bogus expect_fail "pin: update refuses a malformed digest" pin update
+MANIFEST_CODE=404 expect_fail "pin: update fails when not published" pin update
+expect_fail "pin: usage error" pin nonsense
 
 if [ "$failures" -ne 0 ]; then
 	echo "$failures test(s) failed" >&2

@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import BrandLockup from './BrandLockup.tsx'
 import ConnectionBanner from './ConnectionBanner.tsx'
+import { feedSlice, useConnectionLost, useFeedSlice } from './connection.ts'
+import { radioName, useCurrentRadio } from './currentRadio.ts'
 import { DisplaySettingsHost } from './DisplaySettings.tsx'
-import { useConnectionLost } from './connection.ts'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
 import Palette from './Palette.tsx'
@@ -22,11 +23,14 @@ import StatusBar from './StatusBar.tsx'
 const Prototype =
   import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
 
+const HOST = feedSlice('host')
 // About and Attributions (#259): one chunk, loaded when first opened.
 const About = lazy(() => import('./pages/About.tsx'))
 const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
 // Settings → Security (decision 53): loaded when first opened.
 const Security = lazy(() => import('./pages/Security.tsx'))
+// Settings and its config pages (#40): one chunk, loaded when first opened.
+const Settings = lazy(() => import('./settings/Settings.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
@@ -52,6 +56,13 @@ function Page({ route, path }: { route?: Route; path: string }) {
     return (
       <Suspense fallback={loading}>
         <Security />
+      </Suspense>
+    )
+  }
+  if (route.id === 'settings' || (route.id.startsWith('settings-') && !route.prototype)) {
+    return (
+      <Suspense fallback={loading}>
+        <Settings page={route.id === 'settings' ? undefined : route.id.slice('settings-'.length)} />
       </Suspense>
     )
   }
@@ -90,9 +101,12 @@ export default function App() {
     if (to) replace(to + window.location.search + window.location.hash)
   }, [path])
 
+  // The hotspot's name leads the title (#186), so tabs and windows of two
+  // hotspots differ: `ferro-pi5 · FerroSpot`.
+  const name = radioName(useCurrentRadio(), useFeedSlice(HOST).snapshot?.host)
   useEffect(() => {
-    document.title = documentTitle(route)
-  }, [route])
+    document.title = documentTitle(route, name)
+  }, [route, name])
 
   // After in-app navigation, move focus to the new page's heading so screen
   // readers announce it and Tab starts from the page, as on a full load.
