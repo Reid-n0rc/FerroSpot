@@ -2,14 +2,25 @@
    room, one on a phone. */
 
 .system-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: var(--space-4);
-  align-items: start;
+  /* Columns, not a grid: a short card (Logs) doesn't leave a gap beside
+     the tall Services card. The reading order is the DOM's. */
+  columns: 2 22rem;
+  column-gap: var(--space-4);
+}
+
+.system-card {
+  break-inside: avoid;
+  margin-bottom: var(--space-4);
 }
 
 .system-card p {
   margin: 0 0 0.5rem;
+  font-size: var(--text-sm);
+}
+
+.system-rows dt,
+.system-rows dd {
+  font-size: var(--text-sm);
 }
 
 .system-list {
@@ -39,7 +50,7 @@
 }
 
 .system-item .detail {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* The log link sits under the name, with a full-size target (WCAG 2.5.8). */

@@ -4,7 +4,7 @@
 // (decision 53). Read-only for now; restart and refresh follow.
 import type { ReactNode } from 'react'
 import { getAbout } from '../about/api.ts'
-import { shortCommit } from '../about/info.ts'
+import { shortCommit, when } from '../about/info.ts'
 import { feedSlice, useFeedSlice } from '../connection.ts'
 import { age } from '../format.ts'
 import { t } from '../i18n/index.ts'
@@ -102,6 +102,12 @@ function Services({ report }: { report: SystemReport }) {
   )
 }
 
+/** The build time in this device's words; as sent if it doesn't parse. */
+function builtText(iso: string): string {
+  const ms = Date.parse(iso)
+  return Number.isNaN(ms) ? iso : when(ms / 1000)
+}
+
 function Versions() {
   const about = useQuery(ABOUT_SIGNED_IN_KEY, getAbout)
   return (
@@ -112,7 +118,7 @@ function Versions() {
             rows={[
               ['FerroSpot', build.commit ? `${build.version} (${shortCommit(build.commit)})` : build.version],
               ...(build.image_tag ? [[t('system.versions.image'), `${build.image_tag} · ${build.arch}`] as [string, string]] : []),
-              ...(build.built ? [[t('system.versions.built'), build.built] as [string, string]] : []),
+              ...(build.built ? [[t('system.versions.built'), builtText(build.built)] as [string, string]] : []),
               ...build.upstream.map(
                 (u): [string, ReactNode] => [u.name, u.commit ? <span key="v" className="mono">{shortCommit(u.commit)}</span> : t('system.versions.unknown')],
               ),

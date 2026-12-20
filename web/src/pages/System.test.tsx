@@ -75,12 +75,19 @@ describe('System page', () => {
     const versions = card('Versions')
     expect(await within(versions).findByText('0.1.0 (0123456)')).toBeInTheDocument()
     expect(versions).toHaveTextContent('main · arm64')
+    expect(versions).toHaveTextContent('2026')
     expect(versions).toHaveTextContent('MMDVM-Host0123456')
     expect(versions).toHaveTextContent('DMRGatewayNot recorded')
     expect(within(versions).getByRole('link', { name: 'About FerroSpot, updates and licences' })).toHaveAttribute(
       'href',
       '/about',
     )
+  })
+
+  it('shows a build time it cannot read as sent', async () => {
+    routes['/api/v1/about'] = () => reply({ build: { ...BUILD, built: 'yesterday' } })
+    render(<System />)
+    expect(await within(card('Versions')).findByText('yesterday')).toBeInTheDocument()
   })
 
   it('shows each host file with its source, entries, age and state', async () => {
@@ -92,7 +99,7 @@ describe('System page', () => {
     expect(ids).toHaveTextContent('312,407 entries')
     expect(ids).toHaveTextContent('checked 3 h ago')
     expect(ids).toHaveTextContent('Current')
-    expect(within(files).getByTestId('system-hostfile-talkgroups')).toHaveTextContent('Last download failed')
+    expect(within(files).getByTestId('system-hostfile-talkgroups')).toHaveTextContent('Download failed')
     const ysf = within(files).getByTestId('system-hostfile-ysf_hosts')
     expect(ysf).toHaveTextContent('Comes with FerroSpot')
     expect(ysf).toHaveTextContent('dated 4 d ago')

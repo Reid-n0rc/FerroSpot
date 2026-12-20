@@ -50,7 +50,7 @@ describe('system model', () => {
     const s = NOW / 1000
     expect(hostFileStatus(row({}), NOW).text).toBe('Not downloaded yet')
     expect(hostFileStatus(row({ source: 'image', file: 'ysf_hosts' }), NOW)).toEqual({ tone: 'warn', text: 'Missing' })
-    expect(hostFileStatus(row({ entries: 5, last_ok: false }), NOW).text).toBe('Last download failed')
+    expect(hostFileStatus(row({ entries: 5, last_ok: false }), NOW).text).toBe('Download failed')
     expect(hostFileStatus(row({ entries: 5, checked: s - 4 * 86_400 }), NOW).text).toBe('Out of date')
     expect(hostFileStatus(row({ entries: 5, fetched: s - 86_400 }), NOW).text).toBe('Current')
     expect(hostFileStatus(row({ entries: 5 }), NOW).text).toBe('Current')

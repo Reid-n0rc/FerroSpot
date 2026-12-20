@@ -885,7 +885,7 @@
   "@system.hostfiles.state.missing": { "description": "Host file state: the file isn't on the hotspot." },
   "system.hostfiles.state.notYet": "Not downloaded yet",
   "@system.hostfiles.state.notYet": { "description": "Host file state: the hotspot hasn't downloaded it yet, or doesn't need it." },
-  "system.hostfiles.state.failed": "Last download failed",
+  "system.hostfiles.state.failed": "Download failed",
   "@system.hostfiles.state.failed": { "description": "Host file state: the last download didn't work; the copy in use is older." },
   "system.hostfiles.state.stale": "Out of date",
   "@system.hostfiles.state.stale": { "description": "Host file state: not confirmed current for several days." },
