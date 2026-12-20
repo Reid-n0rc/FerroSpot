@@ -339,20 +339,6 @@
   gap: var(--space-4);
 }
 
-.proto-log {
-  height: 22rem;
-  margin: var(--space-2) 0;
-  padding: var(--space-3);
-  overflow: auto;
-  border-radius: var(--radius-control);
-  background: var(--sunken);
-  border: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
-
-.proto-logbar,
 .proto-pages {
   display: flex;
   align-items: center;

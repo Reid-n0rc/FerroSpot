@@ -114,12 +114,70 @@ Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/setting
 From #126, one page with sections in this order (most urgent first), each a tile with its own loading, empty and error state. On a phone the sections are collapsible and the first unhealthy one opens by itself.
 
 1. **Services**: each service's state and uptime (#115, #122), its last message, a *Restart* button (#112) and a link to its log. The dashboard's Services card already shows the run state (#122), and a *Display* row for the OLED or Nextion screen (#217): *Off* when `[display]` is `none`, left out entirely when nothing can tell whether there is one.
-2. **Logs**: per-service live log with filter, pause and a download that leaves out secrets (#28).
+2. **Logs**: per-service live log with filter, pause and a download that leaves out secrets (#28). *Built as its own page, [`/system/logs`](#logs-page)*; the System page links to it.
 3. **Versions**: FerroSpot, image digest, each G4KLX program's pinned commit, with a *Copy for a bug report* button. The [About page](#about-page) has them since #259; this section can link there.
 4. **Host files**: age of each list, last refresh result, *Refresh now* within decision 12's limits.
 5. **Resources**: memory and CPU against decision 22's budgets, SD-card write rate.
 6. **Modem**: firmware, protocol version, TCXO, recent modem problems.
 7. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
+
+### Logs page
+
+`/system/logs` (#28, decision 69), signed in only (decision 53): every
+service's log, live, from the typed stream's `log` topic. The hotspot keeps
+the last 300 lines of MMDVM-Host, DMRGateway, YSFGateway, MMDVM-Display,
+Mosquitto and FerroSpot each, in memory, and masks anything credential-like
+before it keeps a line (decision 64). So the page, a copy and a download
+can't show one.
+
+- **Filters**, kept in the address so a link can open one service's log
+  (`?service=dmr-gateway&level=warning&q=login`):
+  - *Service*: all, or one of the six.
+  - *Level*: everything (debug too), info and up (the default), warnings and
+    errors, or errors only.
+  - *Search*: text in the line or the service's name, in any case.
+  - *Clear filters* appears once one is set, and again in the "No lines
+    match" state.
+- **Lines**: oldest first, newest at the bottom, in monospace: time, service,
+  level in words, message.
+  - The time is `HH:MM:SS.mmm` in the display settings' clock style and
+    *Time zone*, and the count line says which zone, with a link to change it.
+  - Warnings and errors have their level word in the tone and a bar at the
+    row's start. The message stays plain, and the word carries the meaning.
+  - Every row has the same height and only the rows in view are drawn
+    (`activity/virtual.ts`, no library), so a fast stream doesn't freeze the
+    page. The page keeps at most 3,000 lines.
+  - On a desktop a long line scrolls sideways inside the box, like a
+    terminal, never the page.
+  - On a phone the time, service and level sit above the message, which
+    wraps to three lines and is cut with an ellipsis after that. A screen
+    reader, Copy and Download get the whole line.
+- **Following and pausing**: the box follows the newest line until the user
+  scrolls up from it or presses *Pause*. Paused, the view is frozen: lines
+  are still collected, the chip says *Paused* and the button says
+  *Resume, 12 new lines*. *Resume* jumps back to the newest line and follows
+  again.
+- **Copy** and **Download** take the lines the filters show (not only the
+  rows drawn), one per line, as
+  `2026-12-19T16:40:00.123Z DMRGateway warning BM, Login to the master has failed`.
+  The time is ISO 8601 in UTC or with the local offset, as the time zone
+  setting says. The file is `ferrospot-logs-<host>-<YYYYMMDD-HHMM>.txt`, and
+  the result is said in a polite status line.
+- **Connection**: a chip says *Connecting*, *Live*, *Paused* or
+  *Reconnecting*. After a drop the page opens a new stream, whose snapshot
+  brings the hotspot's whole history again. Log lines have no event id, so
+  a resumed stream would skip lines.
+- **Keyboard and screen readers**: the log box is one Tab stop, a region
+  named *Log lines, oldest first*. Arrow keys, Page Up/Down, Home and End
+  scroll it, and its hidden description says so. Rows carry
+  `aria-posinset`/`aria-setsize` of the filtered list. The box is not a live
+  region, so nothing announces every line. An opt-in *Announce new lines*
+  (off by default) says politely, at most every 10 s, how many lines came
+  and how many were warnings or errors.
+
+Screenshots: `img/screenshots/logs-desktop.png`, `logs-dark-desktop.png`,
+`logs-filtered-desktop.png` (warnings and errors, paused), `logs-mobile.png`,
+`display-settings-zone-mobile.png`.
 
 ## Navigation
 
@@ -222,6 +280,17 @@ gone: the large mark replaces it.
   changed). The result shows below in plain words (*Saved. Every page now
   needs a sign-in.*); errors from the server (no config yet, a config that
   isn't TOML) are shown as sent.
+- **Settings → GPS** (`/settings/gps`, a page of the settings editor,
+  #284): *Use GPS from gpsd*, then (while on) the gpsd host and port (2947)
+  and an optional device for a gpsd with several receivers; *Test
+  connection* tries the draft's host, port and device without saving
+  (*gpsd 3.25 answers with 1 receiver. Fix: 3D fix.*, that no receiver is
+  attached, or the problem, in a polite status line). *Position and
+  dashboard*: *Use the GPS position as the station position*, *Minimum
+  fix* (3D or 2D), *Position shown to visitors* (grid square, large grid
+  square, exact, hidden; signed-in users always see it exactly) and *Offer
+  the Satellites card*. Changes go through the review bar like every other
+  page; `[gps]` restarts nothing.
 - **Can't reach the hotspot**: if the session check gets no answer, a card
   says so with *Try again*.
 
@@ -426,7 +495,27 @@ Default order:
 6. **Services:** a compact list with status pills; drill down to System.
 7. **System health:** folded to its header (an *OK* pill) when healthy,
    opened and moved first when degraded; it folds again by itself once
-   healthy (*Open on problems*, below).
+   healthy (*Open on problems*, below). With `[gps]` on (#284) it has three
+   more rows: *GPS* (*Connected*, *Connecting*, *No GPS receiver* when gpsd
+   answers but has none attached, *Device not found*, *No data*, or the
+   connection problem in words), *GPS fix* (*3D fix* / *2D fix* / *No fix*,
+   with satellites used of visible and ±metres; a warning while the fix is
+   below *Minimum fix*), and *Clock* (*In step*, or *Off by 2.4 s* as a
+   warning above 1 s: FerroSpot only checks the host clock, chrony sets it).
+8. **Satellites** *(optional, #284)*: only while the hotspot offers it
+   (Settings → GPS, *Offer the Satellites card*, off by default) and this
+   browser's display settings keep it. The fix, satellites used and
+   visible, HDOP/PDOP, the position (exact when signed in; the grid
+   square's centre, or nothing, for visitors, per *Position shown to
+   visitors*), the locator and the clock offset, beside a small sky plot
+   (SVG drawn in the browser, no chart library: north up, rings at 0°,
+   30° and 60°; a filled dot is used in the fix, a ring is not, larger is
+   stronger; its text alternative gives the counts) and a *Satellite list*
+   table behind a disclosure. No history graphs, SNR series or trails.
+   Until the card catalogue (#296) it is not a layout card: it comes last
+   in the desktop grid, is not on the phone/tablet pages, and is hidden or
+   folded from the display settings rather than *Edit layout*. The
+   catalogue should list it as an optional card and drop that setting.
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -467,6 +556,7 @@ The tile kit (#34, `web/src/tiles/Tile.tsx`):
   | Networks | one pill per network: *BM*, *YSF US-KCWide* once linked, the state in words when it needs a look (*BM Auth failed*) |
   | Services | one tiny pill per service with a short name: *mqtt host dmrgw ysfgw* (`display` once it is listed and not *Off*: a hotspot without a screen keeps four pills, so the folded card stays two lines in a desktop column) |
   | System health | *OK*, *Checking*, or the number of rows that need a look (⚠ *2*) |
+  | Satellites | the fix, used/visible and the error estimate: *3D · 9/14 · ±4 m* (read out as *3D fix: 9 satellites used of 14 visible, ±4 m*) |
 
   Pills use the status bar's pill style and tones (`.pill`, `status.ts`,
   #186) through `tiles/Pill.tsx`: a per-tone symbol and text, never colour
@@ -613,6 +703,7 @@ tabs; *Reset to defaults* puts all of them back.
 |---|---|---|
 | Theme | System, Light, Dark | Every page (the same preference as the toggle) |
 | Clock | 24-hour, 12-hour | Every call time; the time columns widen for AM/PM |
+| Time zone | This device's, UTC | Call times and log lines (#28; hams often log in UTC) |
 | Short key-ups (kerchunks) | Under 1.5 s, Show them, under 1, 2 or 3 s | The Activity card and page, the heartbeat bar |
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
@@ -622,6 +713,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 | Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |
+| Satellites card | Open, Folded, Hidden | The optional [Satellites card](#dashboard) (#284), while the hotspot offers it; until the card catalogue (#296) |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
 `localStorage` key, checked on read (a missing, old or hand-edited value falls
@@ -767,9 +859,10 @@ vertical scroll.
    pushes its last cards on to the next page.
 5. **Long lists are paginated** (pages of about 20 with page controls), end
    in a bounded "Show more", or are a windowed list with a fixed bound. No
-   endless infinite scroll: logs and prototype lists are paginated, and the
-   Activity page draws only the rows in view of a history that is capped
-   (see [Activity page](#activity-page)), so nothing loads as you scroll.
+   endless infinite scroll: prototype lists are paginated, and the Activity
+   and [Logs](#logs-page) pages draw only the rows in view of a history
+   that is capped (see [Activity page](#activity-page)), so nothing loads as
+   you scroll.
 
 ## Visual language
 
@@ -832,6 +925,7 @@ Copy for the current and planned tiles:
 | Networks | none | "No networks: DMR and YSF are off. Turn a mode on in Settings → Modes." (a row per network while a mode is on) |
 | Services | none | n/a (the known services are always listed) |
 | System health | none | n/a (always has rows) |
+| Satellites | none | "Waiting for gpsd." while connecting; "No satellites reported yet." in place of the sky plot |
 
 ## Component conventions
 
@@ -855,7 +949,7 @@ Interactions in this page map that `docs/requirements.md` and the open issues do
 1. **Change links at runtime** (Networks page): link or unlink the YSF reflector and add or drop dynamic DMR talkgroups without a config apply, through the gateways' existing remote-command interfaces over the local MQTT bus (decisions 6 and 11), with no new listener. No issue covers it; #41 covers only pausing modes.
 2. **Station identity from the API:** the header and tab title need the callsign (and DMR ID) without reading the whole config, which returns secrets (#10, #65). Proposed: add them to `GET /api/v1/config/status` or the status snapshot.
 3. **`/settings` replaces `/config`**, with a redirect from the old path so bookmarks keep working. *Built in #129.*
-4. **UTC or local time:** hams log in UTC; the UI should show times in either, chosen per browser in Settings → Display.
+4. **UTC or local time:** hams log in UTC; the UI should show times in either, chosen per browser in Settings → Display. *Built in #28*: *Time zone* in [Display settings](#display-settings).
 5. **Kiosk view without sign-in:** settled by decision 53 (#228): with the anonymous view on (the default), `/simple` and the read-only status work on a kiosk nobody signs in to, without config, secrets, logs or control actions. With it off, a kiosk needs a session (a read-only API key arrives with #183).
 6. **Unhealthy-state summary for the nav:** one cheap signal (in the status snapshot) that says whether anything on the System page needs attention, so every page can show the System nav dot without loading the System page's data.
 7. **Copy versions for a bug report** (System → Versions): one button that copies FerroSpot's version, image digest, pinned upstream commits and the board, with no secrets.

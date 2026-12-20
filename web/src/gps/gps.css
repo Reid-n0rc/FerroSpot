@@ -1,0 +1,130 @@
+/* The Satellites card (#284). Colours are the theme's tokens, so both themes
+   keep WCAG 2.2 AA contrast; used and unused differ by shape (filled versus
+   ring), not only colour. */
+.sky-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.sky {
+  margin: 0 auto;
+  flex: 1 1 9rem;
+  max-width: 13rem;
+}
+
+.sky-card > .facts {
+  flex: 2 1 14rem;
+}
+
+.sky svg[role='img'] {
+  display: block;
+  width: 100%;
+  max-width: 13rem;
+  height: auto;
+}
+
+.sky-grid circle,
+.sky-grid line {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.sky-compass text {
+  fill: var(--muted);
+  font-size: 9px;
+  text-anchor: middle;
+}
+
+.sat {
+  stroke-width: 1.5;
+}
+
+.sat-used {
+  fill: var(--accent);
+  /* A rim in the card's colour keeps neighbouring dots apart. */
+  stroke: var(--surface);
+}
+
+.sat-unused {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+
+.sky-legend {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.sky-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.legend-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.sky-empty {
+  margin: 0;
+}
+
+.sat-list {
+  flex: 1 1 100%;
+}
+
+.sat-list .table-scroll {
+  overflow-x: auto;
+}
+
+.sat-list summary {
+  cursor: pointer;
+  min-height: 24px;
+  padding-block: 0.25rem;
+}
+
+.sat-list table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.sat-list th,
+.sat-list td {
+  text-align: start;
+  padding: 0.2rem 0.5rem 0.2rem 0;
+}
+
+.sky-card .fact dd {
+  align-items: flex-start;
+}
+
+/* Long values (the position, the clock) take the whole row. */
+.sky-card .fact[data-fact='position'],
+.sky-card .fact[data-fact='clock'] {
+  grid-column: 1 / -1;
+}
+
+.sky-card .fact[data-fact='clock'] dd {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.sky-legend {
+  font-size: var(--text-xs);
+}
+
+.sat-list summary {
+  font-size: var(--text-sm);
+}

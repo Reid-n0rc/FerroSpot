@@ -53,6 +53,10 @@ export interface Messages {
   'display.announce.legend': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
+  'display.zone.hint': Record<never, never>
+  'display.zone.legend': Record<never, never>
+  'display.zone.local': Record<never, never>
+  'display.zone.utc': Record<never, never>
   'duck.button': Record<never, never>
   'format.ago.days': { n: string | number }
   'format.ago.hours': { n: string | number }
@@ -61,12 +65,155 @@ export interface Messages {
   'format.ago.seconds': { n: string | number }
   'format.ago.unknown': Record<never, never>
   'format.seconds': { s: string | number }
+  'gps.card.azimuth': Record<never, never>
+  'gps.card.clock': Record<never, never>
+  'gps.card.compass.e': Record<never, never>
+  'gps.card.compass.n': Record<never, never>
+  'gps.card.compass.s': Record<never, never>
+  'gps.card.compass.w': Record<never, never>
+  'gps.card.dbhz': { value: string | number }
+  'gps.card.degrees': { value: string | number }
+  'gps.card.dop': Record<never, never>
+  'gps.card.elevation': Record<never, never>
+  'gps.card.fix': Record<never, never>
+  'gps.card.legendSize': Record<never, never>
+  'gps.card.legendUnused': Record<never, never>
+  'gps.card.legendUsed': Record<never, never>
+  'gps.card.list': Record<never, never>
+  'gps.card.locator': Record<never, never>
+  'gps.card.no': Record<never, never>
+  'gps.card.noSky': Record<never, never>
+  'gps.card.position': Record<never, never>
+  'gps.card.positionGrid': { locator: string | number }
+  'gps.card.positionHidden': Record<never, never>
+  'gps.card.prn': Record<never, never>
+  'gps.card.satellites': Record<never, never>
+  'gps.card.satellitesValue': { used: string | number; visible: string | number }
+  'gps.card.sky': { used: number; unused: number }
+  'gps.card.snr': Record<never, never>
+  'gps.card.system': Record<never, never>
+  'gps.card.title': Record<never, never>
+  'gps.card.used': Record<never, never>
+  'gps.card.waiting': Record<never, never>
+  'gps.card.yes': Record<never, never>
+  'gps.clock.off': { offset: string | number }
+  'gps.clock.offDetail': { dir: string | number; offset: string | number }
+  'gps.clock.ok': Record<never, never>
+  'gps.clock.okDetail': { dir: string | number; offset: string | number }
+  'gps.clock.unchecked': Record<never, never>
+  'gps.clock.uncheckedDetail': Record<never, never>
+  'gps.conn.connected': Record<never, never>
+  'gps.conn.connecting': Record<never, never>
+  'gps.conn.deviceMissing': Record<never, never>
+  'gps.conn.deviceMissingDetail': Record<never, never>
+  'gps.conn.noReceiver': Record<never, never>
+  'gps.conn.noReceiverDetail': Record<never, never>
+  'gps.conn.release': { release: string | number }
+  'gps.conn.silent': Record<never, never>
+  'gps.conn.silentDetail': Record<never, never>
+  'gps.display.folded': Record<never, never>
+  'gps.display.hidden': Record<never, never>
+  'gps.display.hint': Record<never, never>
+  'gps.display.legend': Record<never, never>
+  'gps.display.shown': Record<never, never>
+  'gps.error.closed': Record<never, never>
+  'gps.error.closed.detail': Record<never, never>
+  'gps.error.not_gpsd': Record<never, never>
+  'gps.error.not_gpsd.detail': Record<never, never>
+  'gps.error.refused': Record<never, never>
+  'gps.error.refused.detail': Record<never, never>
+  'gps.error.silent': Record<never, never>
+  'gps.error.silent.detail': Record<never, never>
+  'gps.error.unreachable': Record<never, never>
+  'gps.error.unreachable.detail': Record<never, never>
+  'gps.fix.2d': Record<never, never>
+  'gps.fix.3d': Record<never, never>
+  'gps.fix.detail': { used: number; visible: number; eph: string | number }
+  'gps.fix.none': Record<never, never>
+  'gps.fix.noneDetail': Record<never, never>
+  'gps.fix.notUsed': { detail: string | number }
+  'gps.health.clock': Record<never, never>
+  'gps.health.connection': Record<never, never>
+  'gps.health.fix': Record<never, never>
+  'gps.pill.2d': Record<never, never>
+  'gps.pill.3d': Record<never, never>
+  'gps.pill.eph': { m: string | number }
+  'gps.pill.sats': { used: string | number; visible: string | number }
+  'gps.pill.state': { fix: string | number; detail: string | number }
+  'gps.position': { lat: string | number; ns: string | number; lon: string | number; ew: string | number }
+  'gps.seconds': { value: string | number }
+  'gps.settings.device': Record<never, never>
+  'gps.settings.deviceHint': Record<never, never>
+  'gps.settings.enabled': Record<never, never>
+  'gps.settings.host': Record<never, never>
+  'gps.settings.hostHint': Record<never, never>
+  'gps.settings.intro': Record<never, never>
+  'gps.settings.minFix': Record<never, never>
+  'gps.settings.minFix2d': Record<never, never>
+  'gps.settings.minFix3d': Record<never, never>
+  'gps.settings.port': Record<never, never>
+  'gps.settings.positionTitle': Record<never, never>
+  'gps.settings.precision': Record<never, never>
+  'gps.settings.precision.exact': Record<never, never>
+  'gps.settings.precision.grid4': Record<never, never>
+  'gps.settings.precision.grid6': Record<never, never>
+  'gps.settings.precision.off': Record<never, never>
+  'gps.settings.precisionHint': Record<never, never>
+  'gps.settings.skyCard': Record<never, never>
+  'gps.settings.skyCardHelp': Record<never, never>
+  'gps.settings.test': Record<never, never>
+  'gps.settings.testFix': { mode: string | number; fixName: string | number }
+  'gps.settings.testHelp': Record<never, never>
+  'gps.settings.testOk': { receivers: number; server: string | number }
+  'gps.settings.testing': Record<never, never>
+  'gps.settings.useLocation': Record<never, never>
   'live.agoMinutes': { n: number }
   'live.agoSeconds': { n: number }
   'live.label': { state: string | number; known: string | number; ago: string | number }
   'live.skew': { dir: string | number; amount: string | number }
   'live.skewMinutes': { n: string | number }
   'live.staleDetail': { quiet: string | number; ago: string | number }
+  'logs.announce': Record<never, never>
+  'logs.announceText': { n: number; problems: number }
+  'logs.back': Record<never, never>
+  'logs.clearFilters': Record<never, never>
+  'logs.copied': { n: number }
+  'logs.copy': Record<never, never>
+  'logs.copyFailed': Record<never, never>
+  'logs.count': { filtered: string | number; shown: number; total: number; paused: string | number }
+  'logs.download': Record<never, never>
+  'logs.downloaded': { n: number }
+  'logs.empty': Record<never, never>
+  'logs.filter.allServices': Record<never, never>
+  'logs.filter.label': Record<never, never>
+  'logs.filter.level': Record<never, never>
+  'logs.filter.search': Record<never, never>
+  'logs.filter.searchPlaceholder': Record<never, never>
+  'logs.filter.service': Record<never, never>
+  'logs.footer': { n: number }
+  'logs.level.debug': Record<never, never>
+  'logs.level.error': Record<never, never>
+  'logs.level.info': Record<never, never>
+  'logs.level.warning': Record<never, never>
+  'logs.levelOption.debug': Record<never, never>
+  'logs.levelOption.error': Record<never, never>
+  'logs.levelOption.info': Record<never, never>
+  'logs.levelOption.warning': Record<never, never>
+  'logs.list.hint': Record<never, never>
+  'logs.list.label': Record<never, never>
+  'logs.loading': Record<never, never>
+  'logs.noMatch': Record<never, never>
+  'logs.open': Record<never, never>
+  'logs.pause': Record<never, never>
+  'logs.resume': { n: number }
+  'logs.state.connecting': Record<never, never>
+  'logs.state.live': Record<never, never>
+  'logs.state.paused': Record<never, never>
+  'logs.state.reconnecting': Record<never, never>
+  'logs.summaryText': Record<never, never>
+  'logs.unreachable': Record<never, never>
+  'logs.zone': { zone: string | number }
+  'logs.zoneChange': Record<never, never>
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
@@ -187,6 +334,8 @@ export interface Messages {
   'settings.networks.ysfTitle': Record<never, never>
   'settings.page.advanced': Record<never, never>
   'settings.page.advancedSummary': Record<never, never>
+  'settings.page.gps': Record<never, never>
+  'settings.page.gpsSummary': Record<never, never>
   'settings.page.hostfiles': Record<never, never>
   'settings.page.hostfilesSummary': Record<never, never>
   'settings.page.modes': Record<never, never>

@@ -1,7 +1,10 @@
 //! Optional redirect from plain HTTP to HTTPS (`redirect_http`, off by
 //! default). Applied to the HTTP listener only, and only while HTTPS is
 //! serving. The health check is never redirected: container health checks
-//! use plain HTTP.
+//! use plain HTTP. Nor is a request from a trusted reverse proxy that says
+//! the browser used HTTPS (#205): the browser is on HTTPS already, and
+//! redirecting would loop. It runs inside [`crate::proxy::layer`]
+//! ([`crate::proxy::edge_with`]) to read that.
 
 use axum::Router;
 use axum::extract::{Request, State};
@@ -21,7 +24,7 @@ async fn redirect(State(https): State<Https>, req: Request, next: Next) -> Respo
         return next.run(req).await;
     };
     let path = req.uri().path();
-    if path == "/api/v1/health" {
+    if path == "/api/v1/health" || crate::proxy::Resolved::of(req.extensions()).via_https_proxy() {
         return next.run(req).await;
     }
     // Only for names the Host check accepts; the rest get its 403.

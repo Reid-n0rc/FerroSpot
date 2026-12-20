@@ -819,11 +819,14 @@ export function HealthCard({
   health,
   config,
   feed,
+  gps,
 }: {
   health: Load<Health>
   /** Absent for an anonymous viewer (decision 53): no Configuration row. */
   config?: Load<ConfigStatus>
   feed: FeedOf<Fields<typeof HEALTH_FIELDS>>
+  /** GPS connection, fix and clock rows while `[gps]` is on (#284). */
+  gps?: [string, Status, string][]
 }) {
   return (
     <SystemHealth
@@ -831,6 +834,7 @@ export function HealthCard({
         ['Backend', healthStatus(health), 'health'],
         ...(config ? [['Configuration', configStatus(config), 'config'] as [string, Status, string]] : []),
         ['Live feed', feedStatus(feed), 'feed'],
+        ...(gps ?? []),
       ]}
     />
   )
