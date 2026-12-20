@@ -3,10 +3,12 @@
 //! G4KLX programs read.
 
 pub mod band_plan;
+pub mod cidr;
 pub mod diagnostic;
 pub mod diff;
 pub mod hosts;
 pub mod ini;
+pub mod layout;
 pub mod model;
 pub mod options;
 pub mod render;

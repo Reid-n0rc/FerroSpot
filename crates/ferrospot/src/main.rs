@@ -17,6 +17,7 @@ mod dmrid;
 mod feed;
 mod host;
 mod info;
+mod metrics;
 mod stream;
 mod supervise;
 mod talkgroups;

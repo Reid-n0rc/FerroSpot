@@ -30,6 +30,7 @@ use super::index::{BuildError, Builder, Built, Index, TempFile};
 use super::{DAT_FILE, INDEX_FILE, Lookup, META_FILE};
 use crate::apply::Services;
 use crate::feed::Feed;
+use crate::metrics::{CopyInUse, Fetch, HostFile};
 
 /// What the config says about the download.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,6 +189,18 @@ fn write_dat(dir: &Path, index: &Index, host: &str) -> io::Result<()> {
     tmp.install(&dir.join(DAT_FILE))
 }
 
+/// Tell `/metrics` about the copy `meta` describes.
+fn copy_in_use(meta: &Meta) {
+    crate::metrics::global().hostfile_copy(
+        HostFile::DmrIds,
+        CopyInUse {
+            fetched: meta.fetched,
+            checked: meta.checked,
+            entries: meta.entries,
+        },
+    );
+}
+
 /// What the updater knows between attempts.
 #[derive(Debug, Default)]
 struct State {
@@ -282,6 +295,9 @@ impl Updater {
         .unwrap_or_default();
         let (meta, index, restart) = loaded;
         let have = index.is_some();
+        if let Some(m) = meta.as_ref().filter(|_| have) {
+            copy_in_use(m);
+        }
         if let Some(index) = index {
             tracing::info!(ids = index.len(), "DMR ID database loaded");
             self.feed
@@ -412,6 +428,7 @@ impl Updater {
                 state.retry_at = None;
             }
             Err(e) => {
+                crate::metrics::global().hostfile_fetch(HostFile::DmrIds, Fetch::Failed);
                 let delay = if let FetchError::RateLimited {
                     retry_after: Some(d),
                     ..
@@ -472,6 +489,8 @@ impl Updater {
                 if let Err(e) = write_meta(&self.dir, &meta) {
                     tracing::warn!(error = %e, "DMR ID database: cannot save the check time");
                 }
+                copy_in_use(&meta);
+                crate::metrics::global().hostfile_fetch(HostFile::DmrIds, Fetch::NotModified);
                 state.meta = Some(meta);
                 tracing::info!("DMR ID database is current");
                 return Ok(());
@@ -509,6 +528,8 @@ impl Updater {
         let (index, had_dat) = installed;
         self.feed
             .set_callers(Some(Arc::new(index) as Arc<dyn Lookup>));
+        copy_in_use(&new_meta);
+        crate::metrics::global().hostfile_fetch(HostFile::DmrIds, Fetch::Updated);
         state.meta = Some(new_meta);
         state.index = true;
         state.restart |= !had_dat;

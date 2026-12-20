@@ -33,6 +33,7 @@ use tokio::time::Instant;
 
 use crate::dmrid::fetch::{self, Consumer, FetchError, Outcome, Timeouts};
 use crate::dmrid::index::TempFile;
+use crate::metrics::{CopyInUse, Fetch, HostFile};
 
 #[cfg(test)]
 mod tests;
@@ -268,6 +269,18 @@ fn write_meta(dir: &Path, meta: &Meta) -> io::Result<()> {
     write_file(dir, META_FILE, &serde_json::to_vec_pretty(meta)?)
 }
 
+/// Tell `/metrics` about the copy `meta` describes.
+fn copy_in_use(meta: &Meta) {
+    crate::metrics::global().hostfile_copy(
+        HostFile::Talkgroups,
+        CopyInUse {
+            fetched: meta.fetched,
+            checked: meta.checked,
+            entries: meta.entries,
+        },
+    );
+}
+
 /// What the updater knows between attempts.
 #[derive(Debug)]
 struct State {
@@ -319,9 +332,13 @@ impl Updater {
             slot: random() % WEEK,
             ..Meta::default()
         });
+        let have = self.dir.join(GROUPS_FILE).is_file();
+        if have {
+            copy_in_use(&meta);
+        }
         State {
             meta,
-            have: self.dir.join(GROUPS_FILE).is_file(),
+            have,
             retry_at: None,
             failures: 0,
         }
@@ -397,6 +414,7 @@ impl Updater {
                 state.retry_at = None;
             }
             Err(e) => {
+                crate::metrics::global().hostfile_fetch(HostFile::Talkgroups, Fetch::Failed);
                 let delay = match &e {
                     FetchError::RateLimited {
                         retry_after: Some(d),
@@ -443,6 +461,8 @@ impl Updater {
             if let Err(e) = write_meta(&self.dir, &state.meta) {
                 tracing::warn!(error = %e, "talkgroup names: cannot save the check time");
             }
+            copy_in_use(&state.meta);
+            crate::metrics::global().hostfile_fetch(HostFile::Talkgroups, Fetch::NotModified);
             tracing::info!("talkgroup names are current");
             return Ok(());
         };
@@ -473,6 +493,8 @@ impl Updater {
         .await
         .map_err(|e| FetchError::Consumer(e.to_string()))? // coverage: ignore the write task doesn't panic
         .map_err(|e| FetchError::Consumer(format!("writing {GROUPS_FILE}: {e}")))?;
+        copy_in_use(&meta);
+        crate::metrics::global().hostfile_fetch(HostFile::Talkgroups, Fetch::Updated);
         state.meta = meta;
         state.have = true;
         let msg = format!("talkgroup names updated: {} in {GROUPS_FILE}", groups.len());
