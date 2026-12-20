@@ -1,6 +1,8 @@
 // Generated from en.json by `npm run i18n` (tools/i18n-keys.ts). Do not edit.
 export interface Messages {
   'activity.summary': { filtered: string | number; total: number; shown: number; folded: string | number; stations: number; hidden: number }
+  'announce.call': { more: number; callsign: string | number; mode: string | number; target: string | number }
+  'announce.callNoTarget': { more: number; callsign: string | number; mode: string | number }
   'auth.field.password': Record<never, never>
   'auth.field.passwordAgain': Record<never, never>
   'auth.field.passwordHint': { min: number }
@@ -45,6 +47,9 @@ export interface Messages {
   'dashboard.ysf.linking': { reflector: string | number }
   'dashboard.ysf.over': { protocol: string | number }
   'dashboard.ysf.relinking': { reflector: string | number }
+  'display.announce.hint': { seconds: string | number }
+  'display.announce.label': Record<never, never>
+  'display.announce.legend': Record<never, never>
   'display.zone.hint': Record<never, never>
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>

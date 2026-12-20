@@ -4,6 +4,8 @@
 // hotspot. One sheet for the app, opened from the sidebar or the status
 // sheet (`openDisplaySettings`), so it never opens on top of another sheet.
 import { useCallback, useEffect, useId, type ReactNode } from 'react'
+import { announcePref } from './announce.ts'
+import AnnounceSetting from './AnnounceSetting.tsx'
 import { CARD_DEFAULTS, cardPref, PROBLEM_CARDS, setAllCollapsed, toggled } from './dashboard/collapse.ts'
 import { CARDS } from './dashboard/layout.ts'
 import Icon from './icons.tsx'
@@ -264,6 +266,7 @@ export default function DisplaySettings() {
       />
       <StatusBarSettings />
       <CardSettings />
+      <AnnounceSetting />
       <p>
         <button
           type="button"
@@ -272,6 +275,7 @@ export default function DisplaySettings() {
             update(DISPLAY_DEFAULTS)
             setTheme('system')
             resetPills()
+            announcePref.set(false)
             cardPref.set({ collapsed: [...CARD_DEFAULTS.collapsed], openOnProblems: [...CARD_DEFAULTS.openOnProblems] })
           }}
           data-testid="reset-display"

@@ -6,6 +6,15 @@
     "description": "Activity page status line, read out by screen readers when it changes. filtered: no = no filter and nothing hidden (all calls shown), yes = a filter is on. folded: yes when calls are grouped per station (then stations is the number of rows). hidden: short key-ups (kerchunks, very short transmissions) left out."
   },
 
+  "announce.call": "{more, plural, =0 {{callsign} on {mode}, {target}} one {{callsign} on {mode}, {target}, and # more call} other {{callsign} on {mode}, {target}, and # more calls}}",
+  "@announce.call": {
+    "description": "Read out by screen readers when a call starts (only with Display settings, Announce new calls, on). callsign is the caller spelled out letter by letter (A B 0 S I M), mode the mode name (DMR, YSF, M17: never translated), target the talkgroup, room or reflector (TG 91: never translated). more counts the other calls that started since the last announcement (at most one every 10 seconds), 0 for none."
+  },
+  "announce.callNoTarget": "{more, plural, =0 {{callsign} on {mode}} one {{callsign} on {mode}, and # more call} other {{callsign} on {mode}, and # more calls}}",
+  "@announce.callNoTarget": {
+    "description": "As announce.call, for a call without a talkgroup, room or reflector."
+  },
+
   "auth.loading": "Loading…",
   "@auth.loading": { "description": "Shown for a moment while the browser checks whether you are signed in." },
   "auth.pageTitle": "{title} · FerroSpot",
@@ -105,6 +114,12 @@
   "@display.zone.utc": { "description": "Display settings choice: times in UTC (Coordinated Universal Time), as many radio amateurs log. Use the usual abbreviation in your language." },
   "display.zone.hint": "For call times and log lines. Many hams log in UTC.",
   "@display.zone.hint": { "description": "Hint under the time zone choice. Hams are radio amateurs." },
+  "display.announce.legend": "Screen readers",
+  "@display.announce.legend": { "description": "Display settings: heading of the group with the screen reader options." },
+  "display.announce.label": "Announce new calls",
+  "@display.announce.label": { "description": "Display settings checkbox, off by default: screen readers say when a call starts." },
+  "display.announce.hint": "When a call starts, screen readers say the caller, mode and talkgroup or room. At most once every {seconds} seconds (the rest are summarised), never while you type in a field, and never the on-air timer.",
+  "@display.announce.hint": { "description": "Hint under the Announce new calls checkbox. seconds is the rate limit (10)." },
 
   "format.ago.now": "just now",
   "@format.ago.now": { "description": "A time less than two seconds ago." },

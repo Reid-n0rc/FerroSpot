@@ -652,12 +652,45 @@ tabs; *Reset to defaults* puts all of them back.
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
+| Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
 `localStorage` key, checked on read (a missing, old or hand-edited value falls
 back to its default), kept for the page when storage refuses a write, and
 followed across tabs. Other per-browser choices (the status bar's pills,
 #186) use the same module.
+
+## Announcing new calls
+
+Sighted operators see a caller in the status bar and on the Now card the
+moment a call starts; a screen reader hears nothing unless it goes looking.
+*Announce new calls* (Display settings, under *Screen readers*; off by
+default, kept in this browser, `ferrospot.announce`, #313) adds one polite
+live region (`role="status"`, atomic, visually hidden) that says who started
+a call: **"A B 0 S I M on DMR, TG 91"**.
+
+- **Only call starts.** A call is announced once, when it first shows up
+  on air; its end, its timer, the on-air counter and every other stream
+  update say nothing. Calls already there when the page loads or the setting
+  is turned on, and calls first seen already ended, are never announced.
+- **The callsign is spelled out** in the region's text, one character at a
+  time: read as a word, "AB0SIM" comes out as "ab-zero-sim" in most voices.
+  The text is the only thing a live region reads (an `aria-label` on a span
+  inside it is ignored by most screen readers and forbidden by ARIA), so
+  the spelling has to be in it. Only the callsign's first word, at most 12
+  characters (a DMR talker alias can carry a sentence). The mode and the
+  talkgroup, room or reflector are read as written (never translated).
+- **Rate limit:** at most one announcement every 10 s. Calls that start in
+  between are summarised when the 10 s are up: the newest call and a count,
+  *"W 1 A W on YSF, ALL, and 2 more calls"*.
+- **Never while typing:** while focus is in a text field, a text area or an
+  editable region (the palette's search, Activity's filter, a settings
+  form), announcements wait until it leaves; held calls older than 30 s are
+  dropped, because they would sound current.
+- The region empties 5 s after it speaks, so the old text isn't found again
+  when reading the page. It is independent of `prefers-reduced-motion`
+  (nothing moves). On the Activity page the result count is announced too, as
+  before.
 
 ## Callsign lookup links
 
@@ -860,7 +893,7 @@ Decision 54: for every UI change this is a **critical review item**, checked lik
 - **Keyboard and focus:** everything works with the keyboard alone, in a logical order, with no trap and a visible focus ring; sheets and dialogs move focus in and give it back.
 - **Touch:** targets at least 24 × 24 px, 44 px for primary actions on phones.
 - **Forced colours:** in Windows high contrast and other forced-colour modes every mark stays visible and every state stays apart: filled marks (heartbeat bars, mode swatches, the live dot) are drawn in `CanvasText` (striped ones keep their stripes, a mask), pressed, current and selected items use `Highlight`/`HighlightText`, badges get an edge and the call on air a bar at its start (`web/src/forced-colors.css`, loaded last; nothing in it applies outside `@media (forced-colors: active)`).
-- **Live data:** the stream updates regions politely (`aria-live="polite"`) and summarises (a new call, not every timer tick); nothing flashes more than 3 times a second.
+- **Live data:** the stream updates regions politely (`aria-live="polite"`) and summarises (a new call, not every timer tick); nothing flashes more than 3 times a second. New calls are announced only when the user turns it on ([Announcing new calls](#announcing-new-calls)); the on-air timer is never in a live region.
 - **Motion:** transitions are short and off under `prefers-reduced-motion`.
 - **Checks:** the UX suite's axe tests (both themes, every page, plus the call sheet, palette, display settings and edit mode), keyboard journeys, and a manual screen-reader pass named in the PR. Known gaps live in `web/e2e/gaps.ts` with their issue, only with the maintainer's agreement.
   - axe runs every WCAG 2.0, 2.1 and 2.2 level A and AA rule, including `target-size`, which axe ships turned off, and a finding of any impact fails (`web/e2e/budgets.ts`): axe's impact rates how much one element hurts, not whether the criterion is met.
