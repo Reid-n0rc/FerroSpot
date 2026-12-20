@@ -60,6 +60,20 @@ impl fmt::Display for ValidationError {
     }
 }
 
+/// The URLs the hotspot downloads from: each must be fetchable.
+fn validate_urls(config: &Config, errors: &mut Vec<ValidationError>) {
+    for (path, url) in [
+        ("hostfiles.dmr_ids.url", &config.hostfiles.dmr_ids.url),
+        ("hostfiles.talkgroups.url", &config.hostfiles.talkgroups.url),
+        ("updates.url", &config.updates.url),
+        ("dmr.brandmeister_api", &config.dmr.brandmeister_api),
+    ] {
+        if let Err(why) = HttpUrl::parse(url) {
+            errors.push(ValidationError::new(path, why));
+        }
+    }
+}
+
 /// Validate a parsed config. An empty result means it is valid.
 #[must_use]
 pub fn validate(config: &Config) -> Vec<ValidationError> {
@@ -157,15 +171,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     }
     validate_ysf(&config.ysf, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
-    if let Err(why) = HttpUrl::parse(&config.hostfiles.dmr_ids.url) {
-        errors.push(ValidationError::new("hostfiles.dmr_ids.url", why));
-    }
-    if let Err(why) = HttpUrl::parse(&config.hostfiles.talkgroups.url) {
-        errors.push(ValidationError::new("hostfiles.talkgroups.url", why));
-    }
-    if let Err(why) = HttpUrl::parse(&config.updates.url) {
-        errors.push(ValidationError::new("updates.url", why));
-    }
+    validate_urls(config, &mut errors);
     validate_metrics(&config.metrics, &mut errors);
     validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));
@@ -1093,6 +1099,7 @@ mod tests {
                 color_code: 1,
                 networks: vec![network("BM")],
                 beacons: DmrBeacons::default(),
+                brandmeister_api: crate::model::DEFAULT_BRANDMEISTER_API.into(),
             },
             ysf: Ysf::default(),
             m17: crate::model::M17::default(),
@@ -1169,6 +1176,15 @@ mod tests {
             assert_eq!(errors.len(), 1, "{bad}: {errors:?}");
             assert_eq!(errors[0].path, path, "{bad}");
         }
+    }
+
+    #[test]
+    fn brandmeister_api_must_be_fetchable() {
+        let mut c = valid();
+        c.dmr.brandmeister_api = "ftp://api.brandmeister.network/v2".into();
+        let errors = validate(&c);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].path, "dmr.brandmeister_api");
     }
 
     #[test]

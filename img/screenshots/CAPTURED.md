@@ -1,5 +1,14 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #413 (BrandMeister statics, brief help) on 2026-12-20 from
+`npm run build:demo` with Playwright 1.66 (Chromium, the pinned image),
+reduced motion, signed in: `networks-desktop`, `networks-mobile` (390×844,
+2×, touch) and their `-dark` versions with Help text: Detailed (the
+default), and `networks-brief-desktop` / `networks-brief-mobile` with Brief
+(*How this works* closed). The demo's DMR slots carry a static talkgroup
+each. axe (WCAG 2.x A/AA plus `target-size`) found nothing in any of the
+eight states.
+
 Added for #241 (link control) on 2026-12-20 from `npm run build:demo` with
 Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright` image,
 `--disable-dev-shm-usage`), reduced motion, signed in (the demo default):

@@ -15,6 +15,10 @@ export type UnitsPref = 'metric' | 'us' | 'both'
 export type WindowPref = '1h' | '24h' | '7d' | 'all'
 export type RowsPref = 'auto' | 5 | 8 | 12 | 20
 export type SatellitesPref = 'shown' | 'folded' | 'hidden'
+/** Help text: `detailed` opens each *How this works* disclosure, `brief`
+ * keeps them closed. Generic; only link control reads it so far
+ * (docs/ux.md → Display settings). */
+export type HelpPref = 'detailed' | 'brief'
 
 export interface DisplayPrefs {
   clock: ClockPref
@@ -35,6 +39,8 @@ export interface DisplayPrefs {
    * folded to its pill, or not shown. Until the card catalogue (#296) this
    * is how a browser opts out of it. */
   satellites: SatellitesPref
+  /** Help text: disclosures open (`detailed`, new users) or closed. */
+  help: HelpPref
 }
 
 export const DISPLAY_KEY = 'ferrospot.display'
@@ -51,6 +57,7 @@ export const DISPLAY_DEFAULTS: DisplayPrefs = {
   kerchunkS: KERCHUNK_DEFAULT_S,
   lookup: 'qrz',
   satellites: 'shown',
+  help: 'detailed',
 }
 
 export const CLOCKS: readonly [ClockPref, string][] = [
@@ -93,6 +100,7 @@ export const LOOKUPS: readonly [LookupSite, string][] = [
 ]
 
 export const SATELLITES: readonly SatellitesPref[] = ['shown', 'folded', 'hidden']
+export const HELPS: readonly HelpPref[] = ['detailed', 'brief']
 
 const first = <V>(list: readonly (readonly [V, ...unknown[]])[]) => list.map(([v]) => v)
 
@@ -105,6 +113,7 @@ const FIELDS = {
   kerchunkS: oneOf(first(KERCHUNKS)),
   lookup: oneOf(first(LOOKUPS)),
   satellites: oneOf(SATELLITES),
+  help: oneOf(HELPS),
 }
 
 export const parseDisplayPrefs = (stored: string | null): DisplayPrefs =>
