@@ -1,5 +1,7 @@
 // Display formatting for the live feed. Pure functions, unit-tested.
 import type { Call, Snapshot } from './feed.ts'
+import { t } from './i18n/index.ts'
+import { getLocale } from './i18n/locale.ts'
 
 function parse(iso: string): number | undefined {
   const t = Date.parse(iso)
@@ -13,41 +15,51 @@ export const CLOCK_OPTIONS: Intl.DateTimeFormatOptions = {
   hour12: false,
 }
 
-/** One formatter per clock style for every `clock()` call, made on first
- * use. The same output as `toLocaleTimeString([], CLOCK_OPTIONS)`, which
- * builds a new formatter on each call: on a slow phone that was most of each
- * live update (#154). */
-const clockFormats = new Map<boolean, Intl.DateTimeFormat>()
-
-/** Local wall-clock time, `HH:MM:SS`, or `h:MM:SS AM` with `hour12` (the
- * display settings' 12-hour clock, #178). */
-export function clock(iso: string, hour12 = false): string {
-  const t = parse(iso)
-  if (t === undefined) return '—'
-  let f = clockFormats.get(hour12)
-  if (!f) {
-    f = new Intl.DateTimeFormat([], { ...CLOCK_OPTIONS, hour12, ...(hour12 && { hour: 'numeric' }) })
-    clockFormats.set(hour12, f)
-  }
-  return f.format(t)
+/** One formatter per locale and clock style for every `clock()` call, made
+ * on first use. The same output as `toLocaleTimeString(locale,
+ * CLOCK_OPTIONS)`, which builds a new formatter on each call: on a slow phone
+ * that was most of each live update (#154). */
+const formats = new Map<string, Intl.DateTimeFormat | Intl.NumberFormat | Intl.ListFormat>()
+function cached<T extends Intl.DateTimeFormat | Intl.NumberFormat | Intl.ListFormat>(key: string, make: (locale: string) => T): T {
+  const locale = getLocale()
+  let f = formats.get(`${key}|${locale}`) as T | undefined
+  if (!f) formats.set(`${key}|${locale}`, (f = make(locale)))
+  return f
 }
+
+/** Local wall-clock time in the active locale (docs/i18n.md), `HH:MM:SS`,
+ * or `h:MM:SS AM` with `hour12` (the display settings' 12-hour clock, #178). */
+export function clock(iso: string, hour12 = false): string {
+  const when = parse(iso)
+  if (when === undefined) return '—'
+  const options = { ...CLOCK_OPTIONS, hour12, ...(hour12 && { hour: 'numeric' as const }) }
+  return cached(`clock${hour12}`, (l) => new Intl.DateTimeFormat(l, options)).format(when)
+}
+
+/** `n` with exactly `digits` decimals in the active locale: `4.2`, `4,2`. */
+export const fixed = (n: number, digits: number) =>
+  cached(`fixed${digits}`, (l) => new Intl.NumberFormat(l, { minimumFractionDigits: digits, maximumFractionDigits: digits })).format(n)
+
+/** `3 DMR, 1 YSF`: a list of short items in the active locale. */
+export const list = (items: string[]) =>
+  cached('list', (l) => new Intl.ListFormat(l, { type: 'unit', style: 'short' })).format(items)
 
 /** `just now`, `12 s ago`, `3 min ago`, `2 h ago`, `4 d ago`. */
 export function age(iso: string, now: number): string {
-  const t = parse(iso)
-  if (t === undefined) return 'unknown'
-  const s = Math.max(0, Math.round((now - t) / 1000))
-  if (s < 2) return 'just now'
-  if (s < 60) return `${s} s ago`
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
-  return `${Math.floor(s / 86400)} d ago`
+  const when = parse(iso)
+  if (when === undefined) return t('format.ago.unknown')
+  const s = Math.max(0, Math.round((now - when) / 1000))
+  if (s < 2) return t('format.ago.now')
+  if (s < 60) return t('format.ago.seconds', { n: s })
+  if (s < 3600) return t('format.ago.minutes', { n: Math.floor(s / 60) })
+  if (s < 86400) return t('format.ago.hours', { n: Math.floor(s / 3600) })
+  return t('format.ago.days', { n: Math.floor(s / 86400) })
 }
 
 /** `4.2 s`, `1:05`; `—` for a negative or non-finite time. */
 export function seconds(s: number): string {
   if (!Number.isFinite(s) || s < 0) return '—'
-  if (s < 60) return `${s.toFixed(1)} s`
+  if (s < 60) return t('format.seconds', { s: fixed(s, 1) })
   const m = Math.floor(s / 60)
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 }
@@ -74,9 +86,9 @@ export const callRssi = (c: Call) =>
   c.rssi_dbm === undefined ? '—' : `${String(c.rssi_dbm).replace('-', '\u2212')} dBm`
 
 /** Packet loss (network calls only). */
-export const callLoss = (c: Call) => (c.loss_pct === undefined ? '—' : `${c.loss_pct.toFixed(1)} %`)
+export const callLoss = (c: Call) => (c.loss_pct === undefined ? '—' : `${fixed(c.loss_pct, 1)} %`)
 
-export const callBer = (c: Call) => (c.ber_pct === undefined ? '—' : `${c.ber_pct.toFixed(1)} %`)
+export const callBer = (c: Call) => (c.ber_pct === undefined ? '—' : `${fixed(c.ber_pct, 1)} %`)
 
 /** End states other than a clean end, as shown to the user. A `Map`, so a
  * state such as `constructor` finds nothing instead of an inherited member. */

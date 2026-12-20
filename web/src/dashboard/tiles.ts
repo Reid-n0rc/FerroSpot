@@ -3,6 +3,7 @@
 // cards.tsx only lay these out.
 import { callsOf, type DmrMaster, type NetworkLink, type Snapshot, type YsfGatewayLink } from '../feed.ts'
 import { isActive } from '../format.ts'
+import { t } from '../i18n/index.ts'
 import { dmrNetworkStatus, NETWORK_REASONS, networkState, SEE_NETWORKS, type Status, type Tone } from '../status.ts'
 import { direction, modeKey, type Direction } from '../statusBar.ts'
 
@@ -77,7 +78,7 @@ export function dmrRowStatus(link: NetworkLink | undefined, gatewayUp: boolean):
   switch (networkState(link)) {
     case 'logged_in':
       return link.module
-        ? { tone: 'ok', text: 'Linked', detail: `XLX module ${link.module}` }
+        ? { tone: 'ok', text: 'Linked', detail: t('dashboard.dmr.xlxModule', { module: link.module }) }
         : { tone: 'ok', text: 'Logged in' }
     case 'failed':
       return link.reason === 'auth'
@@ -89,7 +90,7 @@ export function dmrRowStatus(link: NetworkLink | undefined, gatewayUp: boolean):
         ? { tone: 'pending', text: 'Logging in', detail: reason }
         : { tone: 'warn', text: 'Not logged in', detail: reason }
     default:
-      return { tone: 'pending', text: 'Unknown', detail: `DMRGateway reports “${link.action}”` }
+      return { tone: 'pending', text: 'Unknown', detail: t('dashboard.gatewayReports', { gateway: 'DMRGateway', action: link.action }) }
   }
 }
 
@@ -106,9 +107,9 @@ export function ysfRowStatus(
   linked: string | undefined,
   gatewayUp: boolean,
 ): Status {
-  const to = (r?: string) => (r ? ` to ${r}` : '')
+  const reflector = link?.reflector || 'none'
   if (!link) {
-    if (linked) return { tone: 'ok', text: `Linked to ${linked}` }
+    if (linked) return { tone: 'ok', text: t('dashboard.ysf.linked', { reflector: linked }) }
     return gatewayUp
       ? { tone: 'pending', text: 'Idle', detail: 'Not linked to a reflector' }
       : { tone: 'pending', text: 'No report', detail: 'YSFGateway has not reported yet' }
@@ -117,12 +118,12 @@ export function ysfRowStatus(
   switch (link.action) {
     case 'linking':
       return link.reason === 'established'
-        ? { tone: 'ok', text: `Linked${to(link.reflector)}`, ...(protocol && { detail: `Over ${protocol}` }) }
-        : { tone: 'pending', text: `Linking${to(link.reflector)}`, detail: 'Waiting for the reflector to answer' }
+        ? { tone: 'ok', text: t('dashboard.ysf.linked', { reflector }), ...(protocol && { detail: t('dashboard.ysf.over', { protocol }) }) }
+        : { tone: 'pending', text: t('dashboard.ysf.linking', { reflector }), detail: 'Waiting for the reflector to answer' }
     case 'relinking':
       return {
         tone: 'warn',
-        text: `Relinking${to(link.reflector)}`,
+        text: t('dashboard.ysf.relinking', { reflector }),
         detail: 'The reflector stopped answering; the gateway links again by itself.',
       }
     case 'unlinked':
@@ -131,10 +132,10 @@ export function ysfRowStatus(
       return {
         tone: 'error',
         text: 'Link failed',
-        detail: `Could not link${to(link.reflector)}. Check the reflector in Settings → Networks.`,
+        detail: t('dashboard.ysf.failed', { reflector }),
       }
     default:
-      return { tone: 'pending', text: 'Unknown', detail: `YSFGateway reports “${link.action}”` }
+      return { tone: 'pending', text: 'Unknown', detail: t('dashboard.gatewayReports', { gateway: 'YSFGateway', action: link.action }) }
   }
 }
 
@@ -223,7 +224,8 @@ export function trxState(s: Pick<Snapshot, 'modem_open' | 'mode' | 'last_heard'>
   const call = live ? callsOf(s).find(isActive) : undefined
   if (call) {
     const dir = direction(call)
-    return { tone: 'ok', dir, text: dir, detail: dir === 'RX' ? `${call.mode} from a radio` : `${call.mode} from the network` }
+    const detail = t(dir === 'RX' ? 'dashboard.trx.fromRadio' : 'dashboard.trx.fromNetwork', { mode: call.mode })
+    return { tone: 'ok', dir, text: dir, detail }
   }
   if (s.modem_open === undefined) return { tone: 'pending', text: 'Unknown' }
   return { tone: 'ok', text: 'Listening' }
@@ -266,7 +268,7 @@ function dmrId(id: number, networks: readonly DmrMaster[]): Fact {
     .map((n) => {
       const nid = n.id as number
       const essid = Math.floor(nid / 100) === id ? `ESSID ${String(nid % 100).padStart(2, '0')}` : `ID ${nid}`
-      return `${essid} on ${n.name}`
+      return t('dashboard.radio.essid', { id: essid, network: n.name })
     })
   return { id: 'dmr-id', label: 'DMR ID', value: String(id), mono: true, ...(others.length > 0 && { detail: others.join(', ') }) }
 }
@@ -328,7 +330,7 @@ export function radioFacts(s: RadioSnapshot | undefined): Fact[] {
     const masters = dmr.networks.filter((n) => n.enabled)
     facts.push({
       id: 'masters',
-      label: masters.length === 1 ? 'Master' : 'Masters',
+      label: t('dashboard.radio.masters', { count: masters.length }),
       value: masters.length === 0 ? 'None' : masters.map(masterText).join(', '),
       mono: masters.length > 0,
     })

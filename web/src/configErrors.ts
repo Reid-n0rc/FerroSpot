@@ -2,6 +2,7 @@
 // wrong. How to fix it." (NFR-11). The server's diagnostics are untrusted
 // JSON, so every field is checked before use.
 import type { ConfigDiagnostic } from './api.ts'
+import { t } from './i18n/index.ts'
 
 const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0
 
@@ -26,15 +27,13 @@ const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`)
 
 /** One line for a single diagnostic. */
 export function describeDiagnostic(d: ConfigDiagnostic): string {
-  const where =
-    d.line === undefined
-      ? ''
-      : d.column === undefined
-        ? `Line ${d.line}: `
-        : `Line ${d.line}, column ${d.column}: `
   // Validation messages ("must be …") need the setting they are about.
+  // The server's English is joined here until it sends codes (phase B, #308).
   const what = d.path && d.message.startsWith('must ') ? `${d.path} ${d.message}` : d.message
-  const parts = [where + sentence(unquote(what))]
+  const problem = sentence(unquote(what))
+  const parts = [
+    d.line === undefined ? problem : t('config.errors.at', { line: d.line, column: d.column ?? 'none', problem }),
+  ]
   if (d.hint) parts.push(unquote(d.hint))
   return parts.join(' ')
 }
@@ -47,7 +46,5 @@ export function describeConfigErrors(errors: unknown, more?: unknown): string | 
   const [first] = usable
   if (!first) return undefined
   const rest = usable.length - 1 + (isCount(more) ? more : 0)
-  const tail =
-    rest === 0 ? '' : rest === 1 ? ' And 1 more problem.' : ` And ${rest} more problems.`
-  return describeDiagnostic(first) + tail
+  return t('config.errors.more', { first: describeDiagnostic(first), rest })
 }
