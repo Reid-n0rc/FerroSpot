@@ -12,7 +12,6 @@
 use std::convert::Infallible;
 use std::net::IpAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
@@ -131,24 +130,24 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
                     .get::<crate::host::Authority>()
                     .is_some_and(|a| a.host == u.host)
         });
-        // FerroSpot's own TLS (decision 24), a trusted proxy's word or the
-        // public URL. A forwarded scheme from anyone else is not read
-        // (decision 74): `trusted_proxies` is the way to say it.
-        let https = resolved.via_tls || resolved.forwarded_https == Some(true) || public_https;
-        if !https && says_https(&parts.headers) {
-            warn_untrusted_https(&UNTRUSTED_HTTPS_WARNED);
-        }
         std::future::ready(Ok(Self {
             addr: resolved.client,
-            https,
+            // FerroSpot's own TLS (decision 24), a trusted proxy's word, the
+            // public URL, or any TLS-terminating proxy's header (stricter
+            // only, so believed from anyone).
+            https: resolved.via_tls
+                || resolved.forwarded_https == Some(true)
+                || public_https
+                || says_https(&parts.headers),
             cookie_path: resolved.cookie_path().to_owned(),
         }))
     }
 }
 
-/// Whether a request says the browser used HTTPS in a forwarded header
-/// (`X-Forwarded-Proto: https` or `Forwarded: proto=https`, any hop). Only
-/// for the upgrade warning: the cookie never trusts it (decision 74).
+/// Whether the browser talks HTTPS: `X-Forwarded-Proto: https` or
+/// `Forwarded: proto=https` (any hop) from a TLS-terminating proxy. Trusting
+/// these from anyone is safe here: they can only make the cookie stricter
+/// (`Secure`), and only on the response to the sender's own request.
 fn says_https(headers: &HeaderMap) -> bool {
     let values = |name: header::HeaderName| {
         headers
@@ -163,28 +162,6 @@ fn says_https(headers: &HeaderMap) -> bool {
         .iter()
         .any(|p| p == "https")
         || values(header::FORWARDED).iter().any(|p| p == "proto=https")
-}
-
-/// Set once the warning below has been logged.
-static UNTRUSTED_HTTPS_WARNED: AtomicBool = AtomicBool::new(false);
-
-/// What [`warn_untrusted_https`] logs, once per process.
-pub const UNTRUSTED_HTTPS_WARNING: &str = "a request said the browser used HTTPS \
-    (X-Forwarded-Proto or Forwarded) but came from a peer that isn't a trusted proxy, so the \
-    session cookie is not marked Secure. Behind a reverse proxy that ends TLS, set [web] \
-    trusted_proxies (FSP_TRUSTED_PROXIES) to the proxy's address, or [web] public_url \
-    (FSP_PUBLIC_URL) to its https address (docs/reverse-proxy.md). Logged once.";
-
-/// Log [`UNTRUSTED_HTTPS_WARNING`] the first time only; whether it did.
-/// Until #205 part B any peer's forwarded `https` made the cookie
-/// `Secure`; a station behind a TLS proxy without `trusted_proxies` loses
-/// that, and this says how to get it back (NFR-12).
-fn warn_untrusted_https(warned: &AtomicBool) -> bool {
-    if warned.swap(true, Ordering::Relaxed) {
-        return false;
-    }
-    tracing::warn!("{UNTRUSTED_HTTPS_WARNING}");
-    true
 }
 
 impl Client {
@@ -479,11 +456,11 @@ async fn logout(
 }
 
 #[cfg(test)]
-mod warn_tests {
+mod https_tests {
     use super::*;
 
     #[test]
-    fn a_forwarded_https_from_anyone_is_recognised_for_the_warning() {
+    fn a_forwarded_https_from_any_hop_counts() {
         let with = |pairs: &[(&'static str, &'static str)]| {
             let mut h = HeaderMap::new();
             for (k, v) in pairs {
@@ -498,16 +475,5 @@ mod warn_tests {
         assert!(with(&[("forwarded", "proto=http, proto=https")]));
         assert!(!with(&[("x-forwarded-proto", "http")]));
         assert!(!with(&[("forwarded", "for=1.2.3.4;proto=http")]));
-    }
-
-    #[test]
-    fn the_warning_is_logged_once() {
-        let warned = AtomicBool::new(false);
-        assert!(warn_untrusted_https(&warned));
-        assert!(!warn_untrusted_https(&warned));
-        assert!(!warn_untrusted_https(&warned));
-        for what in ["trusted_proxies", "public_url", "not marked Secure"] {
-            assert!(UNTRUSTED_HTTPS_WARNING.contains(what), "{what}");
-        }
     }
 }

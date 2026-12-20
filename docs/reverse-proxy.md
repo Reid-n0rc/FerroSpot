@@ -89,7 +89,7 @@ These results are used for:
 |---|---|
 | `Host` check (decision 17) | The forwarded host (or `public_url`'s) **and** the proxy's own `Host` must both pass the allowlist; an omitted port means the browser's scheme's default. `public_url`'s host is always accepted. |
 | `Origin` check on `/api/*` | The browser's `Origin` must match the forwarded host, port and scheme, or `public_url`'s origin. |
-| Session cookie | Gets `Secure` when the browser used HTTPS: FerroSpot's own TLS, `https` from a trusted proxy or its `public_url`, or a request to `public_url`'s host when that is `https`. A forwarded scheme from anyone else no longer counts (decision 74; see the upgrade note below). Plain-HTTP visits at the hotspot's LAN address still get a cookie the browser keeps. Its `Path` is the base path (`/` without one). |
+| Session cookie | Gets `Secure` when the browser used HTTPS: FerroSpot's own TLS, `https` from a trusted proxy or its `public_url`, or a request to `public_url`'s host when that is `https`. `X-Forwarded-Proto: https` or `Forwarded: proto=https` from anyone also counts (stricter only). Plain-HTTP visits at the hotspot's LAN address still get a cookie the browser keeps. Its `Path` is the base path (`/` without one). |
 | Sign-in limits | Counted per resolved client, not per proxy, so one guessing client doesn't lock everyone out. |
 | `[metrics] allow` | Checks the resolved client's address; an unknown client never passes. |
 | Log lines | `signed in` and `failed sign-in` show the resolved client, or `unknown`. |
@@ -104,16 +104,6 @@ add its name to `FSP_ALLOWED_HOSTS`.
 
 FerroSpot's own HTTPS marker (`ViaTls`, decision 24) is not changed by a
 proxy: it still means "came over FerroSpot's own TLS listener".
-
-> **Upgrade note (decision 74).** Up to #205 part B, any peer's
-> `X-Forwarded-Proto: https` (or `Forwarded: proto=https`) made the session
-> cookie `Secure`. Now only a trusted proxy's does. A station behind a proxy
-> that ends TLS, without `trusted_proxies` set, keeps working, but its
-> cookie is no longer marked `Secure`; FerroSpot logs one warning
-> (`a request said the browser used HTTPS ... but came from a peer that isn't
-> a trusted proxy`) the first time it sees such a request. Set
-> `trusted_proxies` to the proxy's address, or `public_url` to its https
-> address, to get `Secure` back.
 
 ## Checking it
 

@@ -929,26 +929,25 @@ async fn the_cookie_is_secure_when_the_browser_used_https() {
             .await
             .contains("; Secure")
     );
-    // The family in effect is x-forwarded: a `Forwarded` header isn't
-    // read, and since decision 74 it no longer counts from anyone.
+    // Not the family in effect, but a forwarded `https` makes the cookie
+    // stricter only, so it counts from anyone.
     let forwarded = [
         ("host", "hotspot.example.net"),
         ("forwarded", "for=203.0.113.7;proto=https"),
     ];
     assert!(
-        !logout_cookie(&e, PROXY, &forwarded)
+        logout_cookie(&e, PROXY, &forwarded)
             .await
-            .contains("Secure")
+            .contains("; Secure")
     );
-    // Nor does any forwarded scheme from a peer that isn't a trusted proxy.
     for untrusted in [
         [("host", "127.0.0.1:8080"), ("x-forwarded-proto", "https")],
         [("host", "127.0.0.1:8080"), ("forwarded", "proto=https")],
     ] {
         assert!(
-            !logout_cookie(&e, "192.168.1.9", &untrusted)
+            logout_cookie(&e, "192.168.1.9", &untrusted)
                 .await
-                .contains("Secure"),
+                .contains("; Secure"),
             "{untrusted:?}"
         );
     }

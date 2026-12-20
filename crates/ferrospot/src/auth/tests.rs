@@ -305,10 +305,7 @@ async fn login_logout_and_csrf() {
         "{set}"
     );
     assert!(set.contains("; Path=/;"), "the path it was set on: {set}");
-    assert!(
-        !set.contains("Secure"),
-        "an untrusted peer's X-Forwarded-Proto doesn't count (decision 74): {set}"
-    );
+    assert!(set.ends_with("; Secure"), "{set}");
     assert_eq!(
         send(&app, session_get(Some(&cookie))).await.body["authenticated"],
         false,
@@ -331,18 +328,17 @@ async fn login_logout_and_csrf() {
     assert_eq!(r.status, StatusCode::NO_CONTENT);
 }
 
-/// A forwarded scheme from a peer that isn't a trusted proxy no longer makes
-/// the cookie `Secure` (decision 74): only FerroSpot's own TLS, a trusted
-/// proxy's `https` or an https `public_url` do (see `proxy/tests.rs`).
+/// A forwarded `https` from any TLS-terminating proxy makes the cookie
+/// `Secure`: stricter only, so believed from anyone.
 #[tokio::test]
-async fn untrusted_forwarded_https_does_not_make_cookies_secure() {
+async fn https_sessions_get_secure_cookies() {
     for (tag, name, value) in [
         (
-            "auth-fwd",
+            "auth-https",
             "forwarded",
             "for=10.0.0.1;proto=https;host=hotspot.lan",
         ),
-        ("auth-xfp", "x-forwarded-proto", "https"),
+        ("auth-https-xfp", "x-forwarded-proto", "https"),
     ] {
         let t = TempLayout::new(tag);
         let auth = auth();
@@ -358,7 +354,7 @@ async fn untrusted_forwarded_https_does_not_make_cookies_secure() {
         let r = send(&app, req).await;
         assert_eq!(r.status, StatusCode::CREATED);
         let set = r.headers[header::SET_COOKIE].to_str().unwrap();
-        assert!(!set.contains("Secure"), "{name}: {set}");
+        assert!(set.ends_with("; Secure"), "{name}: {set}");
     }
 }
 
