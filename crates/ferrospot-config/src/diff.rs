@@ -522,7 +522,7 @@ mod tests {
     fn a_table_replacing_a_plain_value_reports_both() {
         let mut w = Walker::default();
         w.walk(
-            &mut "x".into(),
+            &mut "mqtt".into(),
             Some(&json!(1)),
             Some(&json!({ "a": 2, "password": "p" })),
             false,
@@ -536,9 +536,9 @@ mod tests {
         assert_eq!(
             got,
             [
-                ("x", ChangeKind::Removed, false),
-                ("x.a", ChangeKind::Added, false),
-                ("x.password", ChangeKind::Added, true),
+                ("mqtt", ChangeKind::Removed, false),
+                ("mqtt.a", ChangeKind::Added, false),
+                ("mqtt.password", ChangeKind::Added, true),
             ]
         );
         let mut w = Walker::default();
