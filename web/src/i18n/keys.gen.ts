@@ -1,5 +1,7 @@
 // Generated from en.json by `npm run i18n` (tools/i18n-keys.ts). Do not edit.
 export interface Messages {
+  'about.loading': Record<never, never>
+  'about.retry': Record<never, never>
   'activity.summary': { filtered: string | number; total: number; shown: number; folded: string | number; stations: number; hidden: number }
   'announce.call': { more: number; callsign: string | number; mode: string | number; target: string | number }
   'announce.callNoTarget': { more: number; callsign: string | number; mode: string | number }
@@ -66,6 +68,9 @@ export interface Messages {
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
+  'request.failed': Record<never, never>
+  'request.forbidden': Record<never, never>
+  'request.missing': Record<never, never>
   'services.restarting': { count: number }
   'settings.api.failed': { status: string | number }
   'settings.api.fileBroken': Record<never, never>

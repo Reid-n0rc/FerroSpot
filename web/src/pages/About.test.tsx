@@ -150,7 +150,7 @@ describe('About page', () => {
     routes['POST /api/v1/about/check-update'] = () => reply({}, 500)
     fireEvent.click(button)
     await waitFor(() => expect(screen.getByTestId('update-status')).toHaveAttribute('data-tone', 'error'))
-    expect(screen.getByTestId('update-status')).toHaveTextContent('HTTP 500')
+    expect(screen.getByTestId('update-status')).toHaveTextContent('ran into a problem')
   })
 
   it('shows the last daily check and a build with little known', async () => {
@@ -174,7 +174,8 @@ describe('About page', () => {
   it('says when the hotspot did not answer, and a thrown non-error', async () => {
     routes['GET /api/v1/about'] = () => reply({}, 500)
     render(<About />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 500')
+    expect(await screen.findByRole('alert')).toHaveTextContent('ran into a problem')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('HTTP')
     expect(screen.getByRole('link', { name: /Report a problem/ }).getAttribute('href')).toContain(
       encodeURIComponent('version unknown'),
     )
@@ -260,13 +261,48 @@ describe('Attributions page', () => {
     expect(screen.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/about')
   })
 
+  it('holds the place of the Version list with a skeleton while it loads (#339)', () => {
+    routes['GET /api/v1/about'] = () => new Promise<Response>(() => {})
+    render(<About />)
+    const loading = screen.getByTestId('about-loading')
+    expect(loading).toHaveAttribute('aria-busy', 'true')
+    expect(within(loading).getByRole('heading', { name: 'Version' })).toBeInTheDocument()
+    expect(within(loading).getByText('Loading the version details…')).toBeInTheDocument()
+    expect(loading.querySelectorAll('.about-fact-skeleton')).toHaveLength(10)
+  })
+
+  it('asks again after a failed load with Try again', async () => {
+    routes['GET /api/v1/about'] = () => reply({}, 500)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    render(<About />)
+    const alert = await screen.findByRole('alert')
+    routes['GET /api/v1/about'] = () =>
+      reply({ build: BUILD, updates: { check_daily: false, url: 'https://api.github.com/repos/gx1400/FerroSpot' } })
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByTestId('about-version')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('asks again for a list that failed', async () => {
+    let fail = true
+    routes['GET /third-party/npm.json'] = () =>
+      fail ? reply({}, 500) : reply({ source: 'package-lock.json', packages: [], texts: [] })
+    routes['GET /third-party/rust.json'] = () => new Promise<Response>(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    render(<Attributions />)
+    const alert = await screen.findByRole('alert')
+    fail = false
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/0 packages, listed by package-lock.json/)).toBeInTheDocument()
+  })
+
   it('says when a list could not be read', async () => {
     routes['GET /third-party/npm.json'] = () => reply({}, 500)
     routes['GET /third-party/rust.json'] = () => {
       throw 'odd'
     }
     render(<Attributions />)
-    expect(await screen.findByText('/third-party/npm.json: HTTP 500')).toBeInTheDocument()
+    expect(await screen.findByText(/^The hotspot ran into a problem/)).toBeInTheDocument()
     expect(await screen.findByText('odd')).toBeInTheDocument()
   })
 

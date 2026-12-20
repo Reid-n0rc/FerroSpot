@@ -1,5 +1,13 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for the UI polish pass (#339: disclosure summaries 44 px tall on
+touch screens) on 2026-12-19 from `npm run build:demo` (simulated, made-up
+data) with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`, touch emulated), clock pinned to 12:00:20Z,
+reduced motion, 360×640 at 2× pixels: `login-mobile` (`/login?demo-login`),
+`setup-mobile` (`/?demo-setup`), `about-mobile` (light) and
+`about-dark-mobile`. The others are unchanged.
+
 Refreshed for #313 (*Announce new calls*, the *Screen readers* section of
 display settings) on 2026-12-19 from `npm run build:demo` (simulated,
 made-up data) with Playwright 1.66 (Chromium, the pinned

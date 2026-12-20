@@ -64,7 +64,6 @@ const ROWS: Row[] = [
     name: 'backend answers with an error',
     message: async () => healthStatus(await apiError(() => getHealth(), serverError)),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'backend unreachable',
@@ -83,7 +82,6 @@ const ROWS: Row[] = [
     name: 'config status unavailable',
     message: async () => configStatus(await apiError(() => getConfigStatus(), serverError)),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'first start, no config yet',
