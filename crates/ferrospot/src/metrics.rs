@@ -18,14 +18,14 @@
 //! [`Access::Scrape`]: crate::auth::policy::Access::Scrape
 
 use std::collections::BTreeMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, RwLock, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::Json;
-use axum::extract::{ConnectInfo, Request, State as AxState};
+use axum::extract::{Request, State as AxState};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -467,10 +467,8 @@ pub async fn gate(state: &Arc<State>, mut req: Request, next: Next) -> Response 
         req.extensions_mut().insert(crate::auth::Principal::User);
         return next.run(req).await;
     }
-    let addr = req
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|c| c.0.ip());
+    // Behind a trusted reverse proxy, the forwarded client (#205).
+    let addr = crate::proxy::Resolved::of(req.extensions()).client;
     if state.metrics.allows(addr) {
         return next.run(req).await;
     }
