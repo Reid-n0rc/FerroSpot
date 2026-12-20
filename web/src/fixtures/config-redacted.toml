@@ -109,3 +109,7 @@ extra_names = []
 [updates]
 check_daily = false
 url = "https://api.github.com/repos/gx1400/FerroSpot"
+
+[metrics]
+enabled = false
+allow = []
