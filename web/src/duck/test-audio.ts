@@ -231,6 +231,8 @@ export class FakeAudio extends OfflineAudio {
   static made = 0
   static started: number[] = []
   static decodes = true
+  /** The decoded recording's length, seconds. */
+  static seconds = 0.36
   static played: { rate: number; at: number }[] = []
   override currentTime = 2
   resume = vi.fn(() => {
@@ -241,7 +243,7 @@ export class FakeAudio extends OfflineAudio {
   private recording: unknown = null
   decodeAudioData = vi.fn((_bytes: ArrayBuffer) => {
     if (!FakeAudio.decodes) return Promise.reject(new Error('EncodingError'))
-    this.recording = this.createBuffer(1, 17_280)
+    this.recording = this.createBuffer(1, Math.round(FakeAudio.seconds * this.sampleRate))
     return Promise.resolve(this.recording)
   })
   override createBufferSource() {

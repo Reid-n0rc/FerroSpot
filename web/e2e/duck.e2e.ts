@@ -128,11 +128,142 @@ test.describe('rusty duck', { annotation: issue(334) }, () => {
     expect(await page.evaluate(() => (window as unknown as { __quacks: number }).__quacks)).toBe(0)
     await expect(duck).toHaveCount(0, { timeout: 10_000 })
 
-    // The next visit: a click quacks once and the duck hops away.
+    // The next visit: a click quacks once, shows its bubble while the quack
+    // plays (at least 1.2 s), and the duck hops away after it (#372).
     await expect(duck).toBeVisible({ timeout: 15_000 })
     await duck.click()
-    await expect(duck).toHaveCount(0, { timeout: 2_000 })
+    const bubble = page.getByTestId('duck-bubble')
+    await expect(bubble).toBeVisible()
+    await expect(bubble).toHaveText('Quack!')
+    await page.waitForTimeout(900)
+    await expect(bubble).toBeVisible()
+    await expect(duck).toHaveCount(0, { timeout: 5_000 })
     expect(await page.evaluate(() => (window as unknown as { __quacks: number }).__quacks)).toBe(1)
     expect(await page.evaluate(() => (window as unknown as { __notes: number }).__notes)).toBeGreaterThan(0)
   })
+})
+
+/** Every decoded quack becomes `seconds` of silence, so the bubble, which
+ * follows the sound's real length, stays while axe runs (#372). */
+function longQuack(page: Page, seconds: number) {
+  return page.addInitScript((s) => {
+    AudioContext.prototype.decodeAudioData = function (this: AudioContext) {
+      return Promise.resolve(this.createBuffer(1, Math.round(s * this.sampleRate), this.sampleRate))
+    } as typeof AudioContext.prototype.decodeAudioData
+  }, seconds)
+}
+
+/** The bubble's and the duck's boxes, the bubble's font size and colours,
+ * and the controls or text it covers. */
+function bubbleFacts(page: Page) {
+  return page.evaluate(() => {
+    const duck = document.querySelector<HTMLElement>('[data-testid="duck"]')!
+    const b = document.querySelector<HTMLElement>('[data-testid="duck-bubble"]')!
+    const r = b.getBoundingClientRect()
+    const s = getComputedStyle(b)
+    const controls = 'a, button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"], [tabindex]:not([tabindex="-1"])'
+    const text = 'h1, h2, h3, p, li, img, svg, nav, aside, header'
+    const under = (sel: string) =>
+      [...document.querySelectorAll(sel)]
+        .filter((el) => !duck.contains(el))
+        .filter((el) => {
+          const o = el.getBoundingClientRect()
+          return o.width > 0 && o.height > 0 && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top
+        })
+        .map((el) => el.outerHTML.slice(0, 80))
+    return {
+      side: b.dataset.side,
+      box: { x: r.x, y: r.y, width: r.width, height: r.height },
+      duck: duck.offsetWidth,
+      font: parseFloat(s.fontSize),
+      // Its text on one line and inside its padding (the tail overflows on purpose).
+      lines: (() => {
+        const range = document.createRange()
+        range.selectNodeContents(b.firstChild!)
+        const rects = [...range.getClientRects()].filter((x) => x.width > 0)
+        const pad = parseFloat(s.paddingLeft) + parseFloat(s.paddingRight)
+        return { count: rects.length, clipped: range.getBoundingClientRect().width > b.clientWidth - pad + 0.5 }
+      })(),
+      bg: s.backgroundColor,
+      fg: s.color,
+      hidden: b.getAttribute('aria-hidden'),
+      pointer: s.pointerEvents,
+      viewport: { width: innerWidth, height: innerHeight },
+      scroll: { x: document.scrollingElement!.scrollWidth > innerWidth, main: document.querySelector('main')!.scrollTop },
+      controls: under(controls),
+      text: under(text),
+    }
+  })
+}
+
+const SIZES = [
+  { name: 'desktop', viewport: { width: 1600, height: 900 }, path: '/about', duck: 68 },
+  { name: 'phone', viewport: { width: 393, height: 852 }, path: '/about', duck: 48 },
+] as const
+const COLOURS = { light: ['rgb(74, 35, 20)', 'rgb(255, 241, 220)'], dark: ['rgb(243, 235, 226)', 'rgb(42, 24, 16)'] } as const
+
+test.describe('the duck\'s speech bubble', { annotation: issue(372) }, () => {
+  for (const size of SIZES) {
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`shows "Quack!" by the duck while it quacks, ${size.name}, ${scheme}`, async ({ page }) => {
+        await page.setViewportSize(size.viewport)
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+        await longQuack(page, 6)
+        await page.addInitScript(() => {
+          ;(window as unknown as { __ferrospotDuck: object }).__ferrospotDuck = {
+            force: true,
+            timing: { first: 2_500, show: [60_000, 60_000], gap: [1_000, 1_000] },
+          }
+        })
+        await page.goto(`${TARGETS.sim}${size.path}`)
+        // The page drawn first, so nothing loads in under the duck later
+        // (which sends it away, bubble and all).
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        const duck = page.getByRole('button', { name: NAME })
+        await expect(duck).toBeVisible({ timeout: 30_000 })
+        await duck.click()
+        const shown = Date.now()
+        const bubble = page.getByTestId('duck-bubble')
+        await expect(bubble).toBeVisible()
+        await expect(bubble).toHaveText('Quack!')
+
+        const f = await bubbleFacts(page)
+        // Scaled to the duck: its font is 0.3 of the duck's size.
+        expect(f.duck).toBe(size.duck)
+        expect(f.font).toBeCloseTo(0.3 * size.duck, 0)
+        // One line, not clipped, inside the viewport, nothing scrolls.
+        expect(f.box.height).toBeLessThan(0.3 * size.duck * 2)
+        expect(f.lines).toEqual({ count: 1, clipped: false })
+        expect(f.box.x).toBeGreaterThanOrEqual(0)
+        expect(f.box.y).toBeGreaterThanOrEqual(0)
+        expect(f.box.x + f.box.width).toBeLessThanOrEqual(f.viewport.width)
+        expect(f.box.y + f.box.height).toBeLessThanOrEqual(f.viewport.height)
+        expect(f.scroll).toEqual({ x: false, main: 0 })
+        // Never over a control; on a tablet or desktop over nothing at all.
+        expect(f.controls, 'controls under the bubble').toEqual([])
+        expect(['right', 'left', 'above']).toContain(f.side)
+        if (size.name === 'desktop') expect(f.text, 'content under the bubble').toEqual([])
+        // Theme colours; decorative.
+        expect([f.bg, f.fg]).toEqual(COLOURS[scheme])
+        expect(f.hidden).toBe('true')
+        expect(f.pointer).toBe('none')
+
+        // Accessibility with the bubble shown (decision 54): every rule, every impact.
+        const violations = (
+          await new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } }).withTags(WCAG).analyze()
+        ).violations
+        expect(triage(violations, BUDGETS.a11yFailImpacts, AXE_GAPS).fresh).toEqual([])
+        expect(unnamed(await page.locator('body').ariaSnapshot()).map((m) => m.line)).toEqual([])
+        await expect(bubble).toBeVisible()
+
+        // Gone once the sound is over (6 s at a rate of 0.92-1.08, or now and
+        // then the 2-3 quack series), and the duck with it.
+        await expect(bubble).toHaveCount(0, { timeout: 25_000 })
+        const lasted = Date.now() - shown
+        expect(lasted).toBeGreaterThan(5_000)
+        await expect(duck).toHaveCount(0, { timeout: 2_000 })
+      })
+    }
+  }
 })

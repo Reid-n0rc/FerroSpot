@@ -47,6 +47,12 @@
   --duck-outline: light-dark(#1c0d06, #2a1810);
   --duck-eye: light-dark(#fff1dc, #1d0c04);
   --duck-bill: #f5a03a;
+  /* Its "Quack!" speech bubble (#372) follows the same scheme: a dark
+   * bubble with light text on the light theme, the reverse on the dark one.
+   * Text 4.5:1 on the fill; the fill 3:1 on the page and the cards. */
+  --duck-bubble-bg: light-dark(#4a2314, #f3ebe2);
+  --duck-bubble-fg: light-dark(#fff1dc, #2a1810);
+  --duck-bubble-edge: light-dark(#1c0d06, #fffaf3);
 
   /* Status tones: text/background pairs with at least 4.5:1 contrast. */
   --ok-fg: light-dark(#116329, #7ee2a0);
