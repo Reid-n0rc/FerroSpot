@@ -33,6 +33,11 @@ pub const INTERNAL_MQTT_USER: &str = "fsp-internal";
 /// requests to `mmdvm-info/command`; it can't control the hotspot.
 pub const DISPLAY_MQTT_USER: &str = "fsp-display";
 
+/// Username m17-gateway logs in with on the embedded broker (decision 51).
+/// Its ACL lets it publish only under `m17-gateway/`; it can't control the
+/// hotspot.
+pub const M17_MQTT_USER: &str = "fsp-m17";
+
 /// MQTT name `ferrospot` answers MMDVM-Display's info requests under
 /// (`<name>/command`, replies on `<name>/json`), as MMDVM-Info would.
 pub const INFO_MQTT_NAME: &str = "mmdvm-info";
@@ -63,6 +68,9 @@ pub struct Runtime {
     pub dstar_remote_password: String,
     /// [`DEFAULT_DSTAR_STATE_DIR`] unless a test moves it.
     pub dstar_state_dir: String,
+    /// Password of [`M17_MQTT_USER`], generated on first start. Only read
+    /// when M17 runs on the embedded broker.
+    pub m17_mqtt_password: String,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -74,6 +82,7 @@ impl std::fmt::Debug for Runtime {
             .field("display_mqtt_password", &"<redacted>")
             .field("dstar_remote_password", &"<redacted>")
             .field("dstar_state_dir", &self.dstar_state_dir)
+            .field("m17_mqtt_password", &"<redacted>")
             .finish()
     }
 }
@@ -89,6 +98,7 @@ impl Runtime {
             display_mqtt_password: String::new(),
             dstar_remote_password: String::new(),
             dstar_state_dir: DEFAULT_DSTAR_STATE_DIR.into(),
+            m17_mqtt_password: String::new(),
         }
     }
 }
@@ -171,6 +181,44 @@ fn mqtt_section_as(
     }
 }
 
+/// m17-gateway's `[MQTT]` section: its own keys (`Enable`, `Host`, booleans
+/// as `true`/`false`, `LogLevel`) and, on the embedded broker, its own
+/// account ([`M17_MQTT_USER`]).
+pub(crate) fn m17_mqtt_section(ini: &mut Ini, config: &Config, rt: &Runtime) {
+    ini.section("MQTT").set("Enable", true);
+    match &config.mqtt {
+        Mqtt::Embedded => {
+            ini.set("Host", "127.0.0.1")
+                .set("Port", rt.embedded_mqtt_port)
+                .set("Auth", true)
+                .set("Username", M17_MQTT_USER)
+                .set("Password", &rt.m17_mqtt_password);
+        }
+        Mqtt::External {
+            host,
+            port,
+            username,
+            password,
+            ..
+        } => {
+            ini.set("Host", host).set("Port", port);
+            match (username, password) {
+                (Some(user), Some(pass)) => {
+                    ini.set("Auth", true)
+                        .set("Username", user)
+                        .set("Password", pass);
+                }
+                _ => {
+                    ini.set("Auth", false);
+                }
+            }
+        }
+    }
+    ini.set("Keepalive", 60)
+        .set("Name", mqtt_name_of(config, "m17-gateway"))
+        .set("LogLevel", "INFO");
+}
+
 /// A service's MQTT name: its topics are `<name>/<topic>`.
 fn mqtt_name(topic_prefix: Option<&str>, service: &str) -> String {
     match topic_prefix {
@@ -221,10 +269,21 @@ impl std::fmt::Debug for RenderedFile {
 /// produced when its mode is enabled; without the file, its service idles
 /// (`run-when-configured`). The config must already be validated.
 pub fn render_all(config: &Config, rt: &Runtime) -> Result<Vec<RenderedFile>, IniError> {
-    let mut files = vec![RenderedFile {
-        name: "MMDVM-Host.ini",
-        contents: mmdvm_host_ini(config, rt)?,
-    }];
+    let mut files = Vec::new();
+    // m17-gateway drives the SX1255 itself; MMDVM-Host has no modem there,
+    // so it gets no file and idles.
+    if !matches!(config.modem, Modem::Sx1255(_)) {
+        files.push(RenderedFile {
+            name: "MMDVM-Host.ini",
+            contents: mmdvm_host_ini(config, rt)?,
+        });
+    }
+    if let Some(contents) = crate::m17::m17_gateway_ini(config, rt)? {
+        files.push(RenderedFile {
+            name: crate::m17::M17_GATEWAY_INI,
+            contents,
+        });
+    }
     if config.dmr.enabled {
         files.push(RenderedFile {
             name: "DMRGateway.ini",
@@ -754,7 +813,9 @@ pub fn mmdvm_host_ini(config: &Config, rt: &Runtime) -> Result<String, IniError>
                 .set("UARTPort", port)
                 .set("UARTSpeed", speed);
         }
-        Modem::Null => {
+        // No MMDVM modem on an SX1255 radio: `render_all` leaves this file
+        // out there, so MMDVM-Host doesn't run.
+        Modem::Null | Modem::Sx1255(_) => {
             ini.set("Protocol", "null");
         }
     }

@@ -738,6 +738,46 @@
         }
       ]
     },
+    "M17": {
+      "additionalProperties": false,
+      "description": "M17 settings (`[m17]`), run by m17-gateway (decision 51). Off by default.",
+      "properties": {
+        "announce_links": {
+          "default": true,
+          "description": "Speak on the air when the link is made, lost or refused (on by\ndefault, as upstream). `/INFO` answers either way.",
+          "type": "boolean"
+        },
+        "callsign": {
+          "default": null,
+          "description": "Callsign m17-gateway links and transmits with, by default\n`station.callsign`. A suffix after a space, `-`, `/` or `.` is\nallowed (`N0CALL H`, `N0CALL-1`), at most 9 characters in all.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "module": {
+          "default": null,
+          "description": "The reflector's module, one letter `A` to `Z`. Needed with\n`reflector`: reflectors don't accept a link without one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reflector": {
+          "default": null,
+          "description": "The reflector to link to, by its name in `M17Hosts.txt` such as\n`M17-M17`. Left out, the hotspot runs RF only: nothing goes to or\ncomes from the network.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Metrics": {
       "additionalProperties": false,
       "description": "Prometheus metrics at `GET /metrics` (#299, decision 61): process,\nservices, modem, calls and airtime per mode, network links, the live\nstream, HTTP requests and host files. Never callsigns, DMR IDs or\naddresses. **Off by default.** It is never open to anonymous visitors,\nwhatever `[auth] anonymous_view` says: a signed-in session, or a request\nfrom an address in `allow`, until API keys with a `metrics:read` scope\nexist (#183).",
@@ -774,7 +814,7 @@
       ]
     },
     "Modem": {
-      "description": "How MMDVM-Host reaches the modem.",
+      "description": "The radio: an MMDVM modem MMDVM-Host reaches, or the SX1255 shield.",
       "oneOf": [
         {
           "additionalProperties": false,
@@ -807,6 +847,90 @@
           "properties": {
             "kind": {
               "const": "null",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The M17 Project SX1255 shield (#268, decision 51): I/Q over I2S,\ncontrol over SPI, 400 to 510 MHz. m17-gateway drives it, so this\nradio runs **M17 only** (`[m17]`); MMDVM-Host doesn't run. Every key\nis optional, with m17-gateway's defaults for the shield.",
+          "properties": {
+            "alsa_capture_device": {
+              "default": null,
+              "description": "Where received I/Q comes from: `hw:CARD,DEVICE` such as\n`hw:SX1255,0`, or empty for m17-gateway's choice (the first I2S\ncapture device).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "alsa_playback_device": {
+              "default": null,
+              "description": "Where transmitted I/Q goes, as `alsa_capture_device`; empty uses the\ncapture device's card, so HDMI audio is never picked.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dac_gain_db": {
+              "default": -3,
+              "description": "Transmit DAC gain in dB: 0, -3 (the default), -6 or -9. With\n`mixer_gain_db` it sets the transmit level, relative to the chip's\nfull scale (not dBm at the antenna; the shield gives at most +5 dBm).",
+              "format": "int8",
+              "maximum": 127,
+              "minimum": -128,
+              "type": "integer"
+            },
+            "frequency_correction_hz": {
+              "default": 0,
+              "description": "Reference oscillator correction in Hz, added to both frequencies,\n-32768 to 32767 (0 by default). If the radio transmits high, use a\nnegative value.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "gpio_chip": {
+              "default": "gpiochip0",
+              "description": "The GPIO chip the reset line is on, `gpiochip0` by default.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "sx1255",
+              "type": "string"
+            },
+            "lna_gain_db": {
+              "default": 24,
+              "description": "Receive LNA gain in dB: 0, 12, 24 (the default), 36, 42 or 48. There\nis no AGC; a nearby 1 W handheld overloads the receiver at 36 and up.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "mixer_gain_db": {
+              "default": -11.5,
+              "description": "Transmit mixer gain in dB, -37.5 to -7.5 in 2 dB steps (-37.5,\n-35.5, ... -7.5); -11.5 by default.",
+              "format": "double",
+              "type": "number"
+            },
+            "pga_gain_db": {
+              "default": 0,
+              "description": "Receive PGA gain in dB, 0 (the default) to 30 in 2 dB steps.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reset_gpio": {
+              "default": 25,
+              "description": "The reset line's number on `gpio_chip` (on a Raspberry Pi the BCM\nnumber, not the header pin), 0 to 63; 25 on the shield.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "spi_device": {
+              "default": "/dev/spidev0.0",
+              "description": "The chip's SPI device, `/dev/spidev0.0` by default.",
               "type": "string"
             }
           },
@@ -1245,6 +1369,17 @@
           "url": "https://api.brandmeister.network/v2/talkgroup"
         }
       }
+    },
+    "m17": {
+      "$ref": "#/$defs/M17",
+      "default": {
+        "announce_links": true,
+        "callsign": null,
+        "enabled": false,
+        "module": null,
+        "reflector": null
+      },
+      "description": "M17 through m17-gateway (`[m17]`, decision 51), off by default."
     },
     "metrics": {
       "$ref": "#/$defs/Metrics",

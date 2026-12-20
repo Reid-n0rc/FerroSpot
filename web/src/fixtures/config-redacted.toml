@@ -89,6 +89,10 @@ ack_reply = true
 enabled = false
 server = "ircv4.openquad.net"
 
+[m17]
+enabled = false
+announce_links = true
+
 [mqtt]
 mode = "embedded"
 

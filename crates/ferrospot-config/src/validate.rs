@@ -118,9 +118,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
             "must be between 0 and 15",
         ));
     }
-    if !config.dmr.enabled && !config.ysf.enabled && !config.dstar.enabled {
-        errors.push(ValidationError::new("", "enable at least one mode"));
-    }
+    validate_modes(config, &mut errors);
 
     validate_station_info(config, &mut errors);
     validate_station_id(config, &mut errors);
@@ -583,7 +581,8 @@ pub fn warnings(config: &Config) -> Vec<ValidationError> {
     }
     // A config from before #172 has no region: it still loads (NFR-12), and
     // this asks for one. A null modem transmits nothing, so it needs none.
-    if config.rf.region.is_none() && matches!(config.modem, Modem::Serial { .. }) {
+    if config.rf.region.is_none() && matches!(config.modem, Modem::Serial { .. } | Modem::Sx1255(_))
+    {
         warnings.push(ValidationError::new(
             "rf.region",
             "No ITU region is set, so FerroSpot can't check that the frequencies are in an \
@@ -955,6 +954,14 @@ pub fn is_dstar_reflector(s: &str) -> bool {
         && b[7].is_ascii_uppercase()
 }
 
+/// At least one mode on, and M17's own checks.
+fn validate_modes(config: &Config, errors: &mut Vec<ValidationError>) {
+    if !config.dmr.enabled && !config.ysf.enabled && !config.dstar.enabled && !config.m17.enabled {
+        errors.push(ValidationError::new("", "enable at least one mode"));
+    }
+    crate::m17::validate(config, errors);
+}
+
 fn validate_dstar(config: &Config, errors: &mut Vec<ValidationError>) {
     let dstar = &config.dstar;
     if !matches!(dstar.module.as_str(), "A" | "B" | "C" | "D" | "E") {
@@ -1156,6 +1163,7 @@ mod tests {
             },
             ysf: Ysf::default(),
             dstar: crate::model::Dstar::default(),
+            m17: crate::model::M17::default(),
             mqtt: Mqtt::Embedded,
             hostfiles: crate::model::Hostfiles::default(),
             display: Display::None,

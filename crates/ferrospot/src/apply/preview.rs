@@ -123,7 +123,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 16] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 17] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -166,6 +166,9 @@ pub(crate) mod tests {
             ("metrics", format!("{FULL}\n[metrics]\nenabled = true\n")),
             // MMDVM-Host's D-Star sections and DStarGateway (decision 79).
             ("dstar", format!("{FULL}\n[dstar]\nenabled = true\n")),
+            // `[m17]` runs only on an SX1255 radio (#273); on this MMDVM
+            // config it renders nothing, so nothing restarts.
+            ("m17", format!("{FULL}\n[m17]\nannounce_links = false\n")),
         ]
     }
 
@@ -198,7 +201,7 @@ pub(crate) mod tests {
             // Read by the server alone: no service restarts.
             let live = matches!(
                 *section,
-                "auth" | "hostfiles" | "web" | "updates" | "metrics" | "gps"
+                "auth" | "hostfiles" | "web" | "updates" | "metrics" | "gps" | "m17"
             );
             assert_eq!(p.restarts.is_empty(), live, "{section}: {:?}", p.restarts);
 
