@@ -299,3 +299,10 @@ lookup icon), `activity-stations-desktop` (an icon per station, an empty slot
 for a bare DMR ID and for N0CALL), `activity-sheet-mobile` (*Look up on QRZ*
 in the detail sheet), `display-settings-desktop` and `display-settings-mobile`
 (scrolled to *Callsign lookup links*). The others are unchanged.
+
+Added for #126 (the System page) on 2026-12-20 from `npm run build:demo`
+(simulated data) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), dark scheme,
+2× pixels, full page: `system-desktop` (1280 px) and `system-mobile` (390 px).
+They replace `prototype-system-desktop`, removed with the prototype. axe
+(WCAG 2.2 AA tags plus `target-size`) was clean on both, dark and light.
