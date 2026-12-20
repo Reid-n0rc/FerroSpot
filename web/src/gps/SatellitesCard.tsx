@@ -1,4 +1,4 @@
-// The optional Satellites card (#284, decision 66): the fix, satellites used
+// The optional Satellites card (#284, decision 67): the fix, satellites used
 // and visible, DOPs, position, locator and the clock offset, with a small
 // sky plot drawn here as SVG (no chart library). Shown while the hotspot
 // offers it (`[gps] sky_card`) and this browser's display settings keep it

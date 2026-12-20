@@ -443,7 +443,7 @@ Wiring, settings and which field shows what: [docs/nextion.md](docs/nextion.md).
 
 FerroSpot can take the station position and a check of the host clock from
 a [gpsd](https://gpsd.io/) server on the hotspot or elsewhere on your network
-(#284, decision 66). It only reads gpsd's JSON over TCP; the GPS receiver
+(#284, decision 67). It only reads gpsd's JSON over TCP; the GPS receiver
 stays with gpsd, so the container needs no device. Off by default; also in
 Settings → GPS, with a connection test. Setting up gpsd, and chrony to set the
 clock from it: [host prep, *GPS from gpsd*](docs/host-prep.md#gps-from-gpsd-optional-any-board).

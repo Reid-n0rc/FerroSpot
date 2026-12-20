@@ -1,4 +1,4 @@
-// GPS from gpsd (#284, decision 66): the typed stream's `gps` data
+// GPS from gpsd (#284, decision 67): the typed stream's `gps` data
 // (`crates/ferrospot/src/gps.rs`), checked, kept in a small store of its own
 // (so a `gps` event re-renders only what shows GPS), and turned into what
 // System health and the Satellites card show. Pure apart from the store.
