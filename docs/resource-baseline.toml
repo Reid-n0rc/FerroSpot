@@ -78,3 +78,11 @@ image_gzip_bytes_armv7 = 41882710
 # 174749 there, 181180 here; after merging main at 618f2be (with GPS,
 # the duck and the YSF picker): 192640 there, 198907 here.
 web_gzip_bytes = 198907
+# Translations (docs/i18n.md, decision 75): each web/src/i18n/<lang>.json is
+# its own chunk, assets/i18n-<lang>-<hash>.js, loaded only when that
+# language is shown. They are left out of web_gzip_bytes, so a new language
+# or more translated text never moves the app's ratchet. Instead the largest
+# one must stay under this ceiling (a `_max` key is a ceiling, not a
+# ratchet): 25 KiB gzip, about twice the English messages' share of the main
+# bundle today.
+web_catalogue_gzip_bytes_max = 25600

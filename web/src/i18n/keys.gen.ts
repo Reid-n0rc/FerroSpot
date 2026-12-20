@@ -64,6 +64,10 @@ export interface Messages {
   'display.announce.legend': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
+  'display.language.auto': Record<never, never>
+  'display.language.hint': { threshold: string | number }
+  'display.language.legend': Record<never, never>
+  'display.language.option': { name: string | number; percent: string | number }
   'display.zone.hint': Record<never, never>
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>

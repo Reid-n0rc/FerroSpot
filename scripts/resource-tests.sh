@@ -90,7 +90,7 @@ for k in limit_memory limit_cpus limit_pids memory_steady_mib memory_peak_mib fe
 	soak_growth_mib idle_seconds steady_seconds; do
 	expect "budgets has $k" quiet conf_get "$root/docs/resource-budgets.toml" "$k"
 done
-for k in size_max_growth_percent image_gzip_bytes_arm64 web_gzip_bytes; do
+for k in size_max_growth_percent image_gzip_bytes_arm64 web_gzip_bytes web_catalogue_gzip_bytes_max; do
 	expect "baseline has $k" quiet conf_get "$root/docs/resource-baseline.toml" "$k"
 done
 
@@ -324,6 +324,12 @@ expect "missing baseline fails" fails sz compare "$(fixture m3 'image_gzip_bytes
 expect "says what to add" grep -q 'add `image_gzip_bytes_armv7 = 5`' "$out"
 expect "shrinking passes" sz compare "$(fixture m4 'web_gzip_bytes = 50')" "$base"
 expect "and suggests lowering the baseline" grep -q 'lower the baseline to 50' "$out"
+expect "a _max key is a ceiling: under it passes" sz compare "$(fixture m5 'web_catalogue_gzip_bytes_max = 25600')" \
+	"$(fixture base2.toml 'size_max_growth_percent = 10
+web_catalogue_gzip_bytes_max = 25600')"
+expect "with no shrink hint" fails grep -q 'lower the baseline' "$out"
+expect "over the ceiling fails" fails sz compare "$(fixture m6 'web_catalogue_gzip_bytes_max = 25601')" "$work/base2.toml"
+expect "names the ceiling" grep -q 'web_catalogue_gzip_bytes_max.*OVER (ceiling)' "$out"
 expect "no command is a usage error" fails sz
 
 begin "size-check web"
@@ -336,6 +342,12 @@ expect "sum of per-file gzip sizes" grep -qx "web_gzip_bytes = $want" "$out"
 gzip -9 -k "$work/dist/assets/app.js"
 expect "measures with precompressed copies" sz web "$work/dist"
 expect "leaves the .gz copies out" grep -qx "web_gzip_bytes = $want" "$out"
+expect "no translations: a largest catalogue of 0" grep -qx "web_catalogue_gzip_bytes_max = 0" "$out"
+awk 'BEGIN { for (i = 0; i < 300; i++) print "\"k" i "\": \"v" i "\"," }' >"$work/dist/assets/i18n-de-abc.js"
+printf 'export default {}\n' >"$work/dist/assets/i18n-fr-def.js"
+expect "measures with translations" sz web "$work/dist"
+expect "leaves the translations out of the bundle" grep -qx "web_gzip_bytes = $want" "$out"
+expect "reports the largest translation" grep -qx "web_catalogue_gzip_bytes_max = $(gzip -9 -c "$work/dist/assets/i18n-de-abc.js" | wc -c)" "$out"
 expect "a directory without index.html fails" fails sz web "$work/dist/assets"
 
 begin "size-check image (stub engine)"

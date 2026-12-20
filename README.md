@@ -92,6 +92,10 @@ hat.
 Work is tracked in [GitHub issues](https://github.com/gx1400/FerroSpot/issues),
 with one milestone per roadmap phase.
 
+## Translate FerroSpot
+
+The web UI is translated on [Hosted Weblate](https://hosted.weblate.org/projects/ferrospot/): sign in there, pick a language and translate in the browser; no git needed. Translations arrive here as pull requests, and a language is picked automatically for browsers that ask for it once it is 80 % translated (until then, choose it in *Display settings → Language* to preview it). How it works: [docs/i18n.md](docs/i18n.md).
+
 ## Screenshots
 
 **Try it:** [ferrospot-demo.nz0p.com](https://ferrospot-demo.nz0p.com/) runs the current UI from `main` in your browser with simulated data (no radio, no server; decision 21).
