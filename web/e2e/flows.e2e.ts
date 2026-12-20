@@ -184,7 +184,7 @@ test.describe('Logs page (#28)', () => {
     for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer)
     const text = Buffer.concat(chunks).toString('utf8')
     expect(text.split('\n').length, 'one line per log line').toBeGreaterThan(1)
-    // The hotspot masks credentials before it keeps a line (decision 62).
+    // The hotspot masks credentials before it keeps a line (decision 63).
     expect(text).not.toMatch(/\b(pass(word)?|secret|token)\s*[=:]\s*(?!<redacted>)[^\s;,]/i)
   })
 })

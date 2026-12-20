@@ -54,7 +54,7 @@ image_gzip_bytes_armv7 = 41882710
 # load grows by that 1.9 KB only. Measured locally with
 # `scripts/size-check.sh web web/dist`: 117345 on main at 7cdd092 (with #260),
 # 147422 here.
-# Raised by the Logs page (#28, decision 63): the Logs chunk (about 4.9 KB
+# Raised by the Logs page (#28, decision 64): the Logs chunk (about 4.9 KB
 # with its CSS, loaded only when /system/logs is opened) and about 1.4 KB in
 # the main bundle (the route, its catalogue strings, four icons, the time
 # zone setting). No dependency added. Main had already grown to 157837
