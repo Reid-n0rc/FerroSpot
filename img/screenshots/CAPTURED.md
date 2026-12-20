@@ -1,5 +1,16 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #353 (the YSF startup reflector picker) on 2026-12-20 from `npm run
+build:demo` (simulated, made-up data; the demo's reflector list,
+`web/src/demo/reflectors.ts`) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), reduced
+motion, 2× pixels, clock pinned to 2026-12-19 12:02:30Z:
+`settings-ysf-startup-desktop` and `settings-ysf-picker-desktop` (1280×800,
+dark), `settings-ysf-startup-mobile` and `settings-ysf-picker-mobile`
+(390×844, light): Networks scrolled to the YSF reflector section, closed,
+then open after typing `us` with the first reflector active. The others are
+unchanged.
+
 Refreshed for the UI polish pass (#339: disclosure summaries 44 px tall on
 touch screens) on 2026-12-19 from `npm run build:demo` (simulated, made-up
 data) with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`

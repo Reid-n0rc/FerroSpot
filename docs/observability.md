@@ -31,7 +31,9 @@ request needs one of:
 - a source address in `[metrics] allow`: an IP address (`127.0.0.1`,
   `fd00::5`) or a range (`192.168.1.0/24`), at most 32 entries. Behind a
   reverse proxy every client has the proxy's address, so allow the proxy
-  only if the proxy itself restricts who reaches `/metrics`.
+  only if the proxy itself restricts who reaches `/metrics`, unless the
+  proxy is in `[web] trusted_proxies`: then the forwarded client's address
+  is checked ([reverse proxies](reverse-proxy.md)).
 
 Anything else gets `401`. With the endpoint off, an allowed address gets
 `404` and anyone else `401`. Once API keys exist (#183), a key with the

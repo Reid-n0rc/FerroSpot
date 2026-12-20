@@ -7,6 +7,10 @@
 //! characters, and compares the startup the same way. So `us-kcwide` links
 //! to `US-KCWide`, but `KCWide` alone or the reflector's 5-digit ID never
 //! does: IDs are only looked up when the radio asks for a reflector.
+//!
+//! The Settings picker for `ysf.startup` (#353) lists these names and the FCS
+//! rooms of `FCSRooms.txt` ([`parse_fcs_rooms`]), so it stores exactly what
+//! the gateway matches.
 
 use serde::Deserialize;
 
@@ -29,6 +33,8 @@ pub struct YsfReflector {
     pub id: String,
     /// `<country>-<name>`, or `XX-<name>`: what `ysf.startup` must say.
     pub name: String,
+    /// The host file's description (often the place), empty without one.
+    pub description: String,
     /// The name without the country.
     short: String,
 }
@@ -51,6 +57,8 @@ struct Entry {
     name: String,
     #[serde(default)]
     use_xx_prefix: bool,
+    #[serde(default)]
+    description: Option<String>,
 }
 
 /// How `YSFGateway` compares a name: ASCII upper case (`::toupper`), cut or
@@ -73,11 +81,18 @@ impl YsfHosts {
                 YsfReflector {
                     id: e.designator,
                     name: format!("{prefix}-{}", e.name),
+                    description: e.description.unwrap_or_default().trim().to_owned(),
                     short: e.name,
                 }
             })
             .collect();
         Ok(Self { reflectors })
+    }
+
+    /// Every reflector, in the file's order.
+    #[must_use]
+    pub fn reflectors(&self) -> &[YsfReflector] {
+        &self.reflectors
     }
 
     /// The reflector `YSFGateway` links to for `startup`, if any.
@@ -121,6 +136,39 @@ impl YsfHosts {
             }
         }
     }
+}
+
+/// One room of `FCSRooms.txt`: `ysf.startup` is its `id` (`FCS00290`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FcsRoom {
+    /// `FCS`, the 3-digit server and the 2-digit room.
+    pub id: String,
+    /// The room's name.
+    pub name: String,
+}
+
+/// The rooms in an `FCSRooms.txt` (`FCS00100;Repeater;FCS001 - Repeater;;;`),
+/// read as `CYSFGateway::readFCSRoomsFile` reads it: lines starting with `#`
+/// are skipped, the first two `;`-separated fields that aren't empty
+/// (`strtok`) are the room and its name. A line whose room isn't `FCS` and 5
+/// digits (the only form [`crate::validate`] accepts) or that has no name is
+/// left out; so is a room listed twice after its first line.
+#[must_use]
+pub fn parse_fcs_rooms(text: &str) -> Vec<FcsRoom> {
+    let mut seen = std::collections::BTreeSet::new();
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| {
+            let mut fields = line.split(';').filter(|f| !f.is_empty());
+            let id = fields.next()?.trim();
+            let name = fields.next()?.trim();
+            (crate::validate::is_fcs_room(id) && !name.is_empty()).then(|| FcsRoom {
+                id: id.to_owned(),
+                name: name.to_owned(),
+            })
+        })
+        .filter(|room| seen.insert(room.id.clone()))
+        .collect()
 }
 
 /// The startup `YSFGateway` would look up in `YSFHosts.json`: YSF on, a
@@ -283,6 +331,61 @@ mod tests {
         let mut off = config(Some("KCWide"));
         off.ysf.enabled = false;
         assert_eq!(check_ysf_startup(&off, Some(&hosts())), none);
+    }
+
+    #[test]
+    fn keeps_each_reflector_with_its_description() {
+        let h = hosts();
+        let all = h.reflectors();
+        assert_eq!(all.len(), 7);
+        assert_eq!(
+            (
+                all[0].id.as_str(),
+                all[0].name.as_str(),
+                all[0].description.as_str()
+            ),
+            ("32453", "US-KCWide", "KansasCityWide")
+        );
+        // No description, or `null`: empty.
+        assert_eq!(all[1].description, "");
+        let null = YsfHosts::parse(
+            r#"{"reflectors":[{"designator":"1","country":"US","name":"N","description":null}]}"#,
+        )
+        .unwrap();
+        assert_eq!(null.reflectors()[0].description, "");
+        assert_eq!(all[5].name, "XX-Germany");
+    }
+
+    #[test]
+    fn reads_fcs_rooms_like_ysf_gateway() {
+        let text = "# xreflector.net - FCS_Hosts.txt\n\
+            #\n\
+            FCS00100;Repeater;FCS001 - Repeater;;;\n\
+            FCS00290;  Room 90 ;;;\r\n\
+            ;;FCS00291;Empty fields first;\n\
+            FCS00292\n\
+            FCS00293;;\n\
+            FCS0029;Too short;\n\
+            fcs00294;Lower case;\n\
+            FCS0029X;Not digits;\n\
+            FCS00100;Listed again;\n\
+            FCS00295; ;\n\
+            \n\
+            garbage line without separators\n";
+        let rooms = parse_fcs_rooms(text);
+        let got: Vec<(&str, &str)> = rooms
+            .iter()
+            .map(|r| (r.id.as_str(), r.name.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("FCS00100", "Repeater"),
+                ("FCS00290", "Room 90"),
+                ("FCS00291", "Empty fields first"),
+            ]
+        );
+        assert_eq!(parse_fcs_rooms(""), Vec::<FcsRoom>::new());
     }
 
     #[test]
