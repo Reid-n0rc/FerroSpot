@@ -140,6 +140,71 @@ fi
 install -D -m 0644 "$rooms" "$out/usr/local/share/ysfgateway/FCSRooms.txt"
 echo "build-g4klx.sh: FCSRooms.txt with $count FCS rooms"
 
+# DStarGateway (F4FXL, GPL-2.0-or-later, decision 77): the headless D-Star
+# gateway for reflector linking. Its only optional library is libcurl, for
+# its built-in host-file download. FerroSpot writes the D-Star host files
+# itself (decision 12, AGENTS.md "no vendor proxy") and renders every
+# hostfileUrl empty, so that code never runs: it links against a stub that
+# always fails, and the image carries no libcurl (on the trixie-slim base it
+# would pull in 22 packages: Kerberos, LDAP, GnuTLS, SSH, ...). Upstream's
+# CPPFLAGS add -Werror, which clang's extra warnings would turn into build
+# failures, so they are replaced.
+dstar=$src/DStarGateway
+validate_ref "${DSTARGATEWAY_REF:-unknown}" DStarGateway
+printf '#pragma once\n#include <string>\nconst std::string gitversion("%s");\nconst std::string gitBranch("ferrospot");\n' \
+	"$(printf '%.7s' "${DSTARGATEWAY_REF:-unknown}")" >"$dstar/VersionInfo/GitVersion.h"
+cat >"$wrap_dir/curl-stub.c" <<'EOF'
+/* FerroSpot: libcurl stand-in for DStarGateway's host-file download, which
+ * FerroSpot never enables. curl_easy_init failing makes the download report
+ * "using previous file", as on a failed fetch. */
+#include <stddef.h>
+void *curl_easy_init(void) { return NULL; }
+int curl_easy_setopt(void *curl, int option, ...) { (void)curl; (void)option; return 2; }
+int curl_easy_perform(void *curl) { (void)curl; return 2; }
+void curl_easy_cleanup(void *curl) { (void)curl; }
+EOF
+# Two local fixes, each failing the build when its line moved, so a bump
+# that changes it is noticed. Upstream passes a std::string to a printf-style
+# format in the header logger, which g++ accepts (undefined behaviour) and
+# clang refuses: "call will abort at runtime". Pass its C string instead.
+hl=$dstar/Common/HeaderLogger.cpp
+grep -q 'tm->tm_sec, type,$' "$hl" || {
+	echo "build-g4klx.sh: HeaderLogger.cpp no longer has the line to fix; check upstream" >&2
+	exit 1
+}
+sed -i 's/tm->tm_sec, type,$/tm->tm_sec, type.c_str(),/' "$hl"
+# The remote-control port (link/unlink, decision 77) binds the gateway's
+# outgoing address, which must stay "any" for the reflectors; with host
+# networking that would open it to the LAN. Bind it to loopback, where
+# FerroSpot's link provider is the only client.
+th=$dstar/DStarGateway/DStarGatewayThread.cpp
+grep -q 'new CRemoteHandler(m_remotePassword, m_remotePort, m_gatewayAddress)' "$th" || {
+	echo "build-g4klx.sh: DStarGatewayThread.cpp no longer creates the remote handler as expected; check upstream" >&2
+	exit 1
+}
+sed -i 's/new CRemoteHandler(m_remotePassword, m_remotePort, m_gatewayAddress)/new CRemoteHandler(m_remotePassword, m_remotePort, "127.0.0.1")/' "$th"
+"$wrap_dir/xx-clang" -O2 -Wall -Wextra -Werror -c "$wrap_dir/curl-stub.c" -o "$wrap_dir/curl-stub.o"
+llvm-ar rcs "$wrap_dir/libcurl-stub.a" "$wrap_dir/curl-stub.o"
+make -C "$dstar" -j"$(nproc)" -o VersionInfo/GitVersion.h DStarGateway/dstargateway \
+	CC="$wrap_dir/xx-clang++" AR=llvm-ar \
+	CPPFLAGS="-O2 -W -Wall -Wno-unused-parameter -std=c++17" \
+	LDFLAGS="$wrap_dir/libcurl-stub.a -pthread"
+xx-verify "$dstar/DStarGateway/dstargateway"
+installed=$out/usr/local/bin/dstargateway
+install -D -m 0755 "$dstar/DStarGateway/dstargateway" "$installed"
+llvm-strip --strip-unneeded "$installed"
+verify_hardening "$installed"
+if llvm-readelf -d "$installed" | grep -q 'libcurl'; then
+	echo "build-g4klx.sh: dstargateway links libcurl" >&2
+	exit 1
+fi
+# The voice announcements (AMBE) for every language DStarGateway speaks. Its
+# bundled host files are from 2019 and are not shipped: FerroSpot writes them.
+for f in "$dstar"/Data/*.ambe "$dstar"/Data/*.indx; do
+	install -D -m 0644 "$f" "$out/usr/local/share/dstargateway.d/${f##*/}"
+done
+echo "build-g4klx.sh: dstargateway with $(find "$out/usr/local/share/dstargateway.d" -name '*.ambe' | wc -l) AMBE files"
+
 # ArduiPi_OLED (the OLED driver MMDVM-Display uses), as a static library.
 # Its own bcm2835.c maps /dev/mem, which needs root; FerroSpot's shim does the
 # same over /dev/i2c-N instead (decision 28). Upstream's Makefile also forces

@@ -44,6 +44,13 @@ export const COMPONENTS: readonly Component[] = [
     url: 'https://github.com/g4klx/MMDVM-Display',
   },
   {
+    name: 'DStarGateway',
+    license: 'GPL-2.0-or-later',
+    what: 'Connects D-Star to its reflectors. Built without libcurl: FerroSpot writes its host files.',
+    credit: 'Geoffrey Merck, F4FXL / KC3FRA, porting the ircDDBGateway of Jonathan Naylor, G4KLX.',
+    url: 'https://github.com/F4FXL/DStarGateway',
+  },
+  {
     name: 'ArduiPi_OLED',
     license: 'BSD-3-Clause',
     what: "The OLED driver MMDVM-Display uses, with Adafruit's graphics library.",
