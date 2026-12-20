@@ -1,0 +1,18 @@
+/* Settings → GPS's connection test (#284). */
+.gps-test {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.gps-test-ok {
+  color: var(--ok-fg);
+}
+
+.gps-test-error {
+  color: var(--error-fg);
+}
+
+.gps-test-ok:empty,
+.gps-test-error:empty {
+  display: none;
+}

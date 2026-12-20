@@ -52,6 +52,7 @@ export const SETTINGS_PAGES: readonly { page: string; title: string; summary: st
   { page: 'profiles', title: 'Profiles', summary: 'Saved configurations you can switch between.' },
   { page: 'advanced', title: 'Advanced', summary: 'The raw configuration as TOML.' },
   { page: 'security', title: 'Security', summary: 'Who may look at the dashboard without signing in.' },
+  { page: 'gps', title: 'GPS', summary: 'Position and clock check from a gpsd server, and the Satellites card.' },
 ]
 
 /** Settings pages that are built, not placeholders or demo prototypes: the
@@ -64,6 +65,7 @@ export const BUILT_SETTINGS: ReadonlySet<string> = new Set([
   'mqtt',
   'hostfiles',
   'security',
+  'gps',
 ])
 
 // Placeholders are filled in by later issues: networks (new),

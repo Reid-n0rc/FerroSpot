@@ -50,6 +50,7 @@ describe('routes (docs/ux.md page map)', () => {
       'profiles',
       'advanced',
       'security',
+      'gps',
     ])
     expect(new Set(ROUTES.map((r) => r.id)).size).toBe(ROUTES.length)
   })

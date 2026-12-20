@@ -62,10 +62,19 @@ image_gzip_bytes_armv7 = 41882710
 # whole). No dependency added. Main had grown to 157837 (7.1 % over 147422)
 # without a raise. Measured locally with `scripts/size-check.sh web web/dist`
 # after merging main at baf3894: 174749 here.
+# Raised by GPS (#284, decision 67): the Satellites card and its sky plot
+# as a chunk of their own (about 2.3 KB, loaded only while the hotspot
+# offers the card and the browser shows it), Settings → GPS on the settings
+# editor (its page list and connection test in the Settings chunk, about
+# 0.7 KB), and about 4 KB in the main bundle: the GPS store and System
+# health rows (gps/gps.ts), the display setting, and the English messages
+# for all of it (decision 60 bundles English whole). Measured locally with
+# `scripts/size-check.sh web web/dist`: 174749 on #331, 182249 here.
 # Raised by the Logs page (#28, decision 69): the Logs chunk (about 4.9 KB
 # with its CSS, loaded only when /system/logs is opened) and about 1.4 KB in
 # the main bundle (the route, its catalogue strings, four icons, the time
 # zone setting). No dependency added. Measured locally with
 # `scripts/size-check.sh web web/dist` after merging main at 22362a2:
-# 174749 there, 181180 here.
-web_gzip_bytes = 181180
+# 174749 there, 181180 here; 191591 after merging main at 618f2be (GPS,
+# the duck and the YSF picker in it too).
+web_gzip_bytes = 191591

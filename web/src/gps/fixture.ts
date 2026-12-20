@@ -1,0 +1,40 @@
+// Test data: the server's `gps` view (gps.rs `Tracker::view`) for a 3D fix,
+// at the gpsd regression capture's point (not a real station).
+export const WIRE = {
+  enabled: true,
+  sky_card: true,
+  location_precision: 'grid6',
+  location: { source: 'gps', lat: 44.06901, lon: -121.314246, alt_m: 1123, locator: 'CN94ib' },
+  connection: {
+    state: 'connected',
+    since: 1,
+    error: null,
+    message: null,
+    release: '3.27.5',
+    devices: 1,
+    no_receiver: false,
+    device: '/dev/ttyACM0',
+    device_missing: false,
+  },
+  fix: {
+    mode: '3d',
+    lat: 44.06901,
+    lon: -121.314246,
+    alt_m: 1123,
+    speed_mps: 0,
+    track_deg: null,
+    eph_m: 4,
+    epv_m: 7,
+    used: 9,
+    visible: 14,
+    hdop: 0.9,
+    pdop: 1.6,
+    good: true,
+  },
+  clock: { offset_ms: 120, warn: false },
+  satellites: [
+    [2, 0, 41, 64, 44, true],
+    [18, 0, 255, 9, null, false],
+  ],
+}
+

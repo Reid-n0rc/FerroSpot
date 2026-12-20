@@ -25,7 +25,7 @@ afterEach(() => {
 })
 
 describe('display prefs', () => {
-  it('defaults to a 24-hour clock, metric units, 24 hours of history, 1.5 s kerchunks and QRZ lookups', () => {
+  it('defaults to a 24-hour clock, metric units, 24 hours of history, 1.5 s kerchunks, QRZ lookups and an open Satellites card', () => {
     expect(parseDisplayPrefs(null)).toEqual({
       clock: '24h',
       zone: 'local',
@@ -34,7 +34,10 @@ describe('display prefs', () => {
       rows: 'auto',
       kerchunkS: 1.5,
       lookup: 'qrz',
+      satellites: 'shown',
     })
+    expect(parseDisplayPrefs(JSON.stringify({ satellites: 'folded' })).satellites).toBe('folded')
+    expect(parseDisplayPrefs(JSON.stringify({ satellites: 'maybe' })).satellites).toBe('shown')
     expect(KERCHUNK_DEFAULT_S).toBe(1.5)
   })
 

@@ -48,6 +48,12 @@ pass_all_pc = [1, 2]
 [ysf]
 enabled = true
 startup = "DEMO-REFLECTOR"
+
+[gps]
+enabled = true
+host = "gpsd.local"
+port = 2947
+sky_card = true
 `
 
 /** The secrets the server never sends back (`writeOnly` in the schema). */

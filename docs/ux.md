@@ -280,6 +280,17 @@ gone: the large mark replaces it.
   changed). The result shows below in plain words (*Saved. Every page now
   needs a sign-in.*); errors from the server (no config yet, a config that
   isn't TOML) are shown as sent.
+- **Settings → GPS** (`/settings/gps`, a page of the settings editor,
+  #284): *Use GPS from gpsd*, then (while on) the gpsd host and port (2947)
+  and an optional device for a gpsd with several receivers; *Test
+  connection* tries the draft's host, port and device without saving
+  (*gpsd 3.25 answers with 1 receiver. Fix: 3D fix.*, that no receiver is
+  attached, or the problem, in a polite status line). *Position and
+  dashboard*: *Use the GPS position as the station position*, *Minimum
+  fix* (3D or 2D), *Position shown to visitors* (grid square, large grid
+  square, exact, hidden; signed-in users always see it exactly) and *Offer
+  the Satellites card*. Changes go through the review bar like every other
+  page; `[gps]` restarts nothing.
 - **Can't reach the hotspot**: if the session check gets no answer, a card
   says so with *Try again*.
 
@@ -484,7 +495,27 @@ Default order:
 6. **Services:** a compact list with status pills; drill down to System.
 7. **System health:** folded to its header (an *OK* pill) when healthy,
    opened and moved first when degraded; it folds again by itself once
-   healthy (*Open on problems*, below).
+   healthy (*Open on problems*, below). With `[gps]` on (#284) it has three
+   more rows: *GPS* (*Connected*, *Connecting*, *No GPS receiver* when gpsd
+   answers but has none attached, *Device not found*, *No data*, or the
+   connection problem in words), *GPS fix* (*3D fix* / *2D fix* / *No fix*,
+   with satellites used of visible and ±metres; a warning while the fix is
+   below *Minimum fix*), and *Clock* (*In step*, or *Off by 2.4 s* as a
+   warning above 1 s: FerroSpot only checks the host clock, chrony sets it).
+8. **Satellites** *(optional, #284)*: only while the hotspot offers it
+   (Settings → GPS, *Offer the Satellites card*, off by default) and this
+   browser's display settings keep it. The fix, satellites used and
+   visible, HDOP/PDOP, the position (exact when signed in; the grid
+   square's centre, or nothing, for visitors, per *Position shown to
+   visitors*), the locator and the clock offset, beside a small sky plot
+   (SVG drawn in the browser, no chart library: north up, rings at 0°,
+   30° and 60°; a filled dot is used in the fix, a ring is not, larger is
+   stronger; its text alternative gives the counts) and a *Satellite list*
+   table behind a disclosure. No history graphs, SNR series or trails.
+   Until the card catalogue (#296) it is not a layout card: it comes last
+   in the desktop grid, is not on the phone/tablet pages, and is hidden or
+   folded from the display settings rather than *Edit layout*. The
+   catalogue should list it as an optional card and drop that setting.
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -525,6 +556,7 @@ The tile kit (#34, `web/src/tiles/Tile.tsx`):
   | Networks | one pill per network: *BM*, *YSF US-KCWide* once linked, the state in words when it needs a look (*BM Auth failed*) |
   | Services | one tiny pill per service with a short name: *mqtt host dmrgw ysfgw* (`display` once it is listed and not *Off*: a hotspot without a screen keeps four pills, so the folded card stays two lines in a desktop column) |
   | System health | *OK*, *Checking*, or the number of rows that need a look (⚠ *2*) |
+  | Satellites | the fix, used/visible and the error estimate: *3D · 9/14 · ±4 m* (read out as *3D fix: 9 satellites used of 14 visible, ±4 m*) |
 
   Pills use the status bar's pill style and tones (`.pill`, `status.ts`,
   #186) through `tiles/Pill.tsx`: a per-tone symbol and text, never colour
@@ -674,6 +706,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 | Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |
+| Satellites card | Open, Folded, Hidden | The optional [Satellites card](#dashboard) (#284), while the hotspot offers it; until the card catalogue (#296) |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
 `localStorage` key, checked on read (a missing, old or hand-edited value falls
@@ -885,6 +918,7 @@ Copy for the current and planned tiles:
 | Networks | none | "No networks: DMR and YSF are off. Turn a mode on in Settings → Modes." (a row per network while a mode is on) |
 | Services | none | n/a (the known services are always listed) |
 | System health | none | n/a (always has rows) |
+| Satellites | none | "Waiting for gpsd." while connecting; "No satellites reported yet." in place of the sky plot |
 
 ## Component conventions
 
