@@ -66,6 +66,11 @@ const UPSTREAMS: &[(&str, &str, &str)] = &[
         "FSP_BUILD_MMDVM_DISPLAY",
     ),
     (
+        "DStarGateway",
+        "https://github.com/F4FXL/DStarGateway",
+        "FSP_BUILD_DSTARGATEWAY",
+    ),
+    (
         "m17-gateway",
         "https://github.com/jancona/m17",
         "FSP_BUILD_M17",

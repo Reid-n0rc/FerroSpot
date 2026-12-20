@@ -13,12 +13,22 @@ size_max_growth_percent = 10
 # Measured by the Resources workflow on main at 429da1d plus this check's own
 # PR (#114), 2026-12-17. A local arm64 build on Docker Desktop measured
 # image_gzip_bytes_arm64 = 47647715 (0.3% less) and web_gzip_bytes = 73908.
+# Raised with armv7 below for DStarGateway (#13): CI measured 51630599 on
+# PR #393 (10.0 % over the old value).
+# Raised by DStarGateway (#13, decision 79): the binary (about 1.0 MB on
+# armv7) and its AMBE voice files (511 KB) in the G4KLX layer, with no new
+# runtime package (libcurl is stubbed out). Main had grown to about 9 % over
+# the old value without a raise; this PR took armv7 to 10.2 %. Measured by
+# CI's size job on PR #393: armv7 46148520, arm64 52265444 (arm64 still
+# within 10 %, so left as it is; amd64 is raised above).
 # Raised by m17-gateway (#274, decision 51, PR #398): the static Go binary
 # (about 7.8 MB uncompressed on amd64, about 3 MB gzipped per arch) with its
 # voice clips, on top of main's growth since 429da1d, which had used up part
 # of the 10% without a raise. Measured by CI's size jobs on #398's head
 # 37b9f4e (amd64 exact; arm64 and armv7 from the KiB the Size ratchet
 # printed, 53213.3 and 47454.2 KiB). Nothing else in the image changed.
+# DStarGateway (#393, above) merged meanwhile; with it the image stays
+# within 10% of these (CI re-checks).
 image_gzip_bytes_amd64 = 54155384
 image_gzip_bytes_arm64 = 54490419
 image_gzip_bytes_armv7 = 48593101
