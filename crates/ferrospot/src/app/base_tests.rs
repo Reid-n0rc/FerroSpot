@@ -68,10 +68,11 @@ fn index_html_moves_under_the_base_and_names_it() {
 #[tokio::test]
 async fn under_a_base_index_html_goes_out_rebased_and_uncompressed() {
     for path in ["/", "/activity", "/system/about"] {
-        let res = serve_static_at(path, true, "/ferrospot", lookup);
+        let res = serve_static_at(path, true, "/ferrospot", false, lookup);
         assert_eq!(res.status(), StatusCode::OK, "{path}");
         assert!(res.headers().get(header::CONTENT_ENCODING).is_none());
-        assert!(res.headers().get(header::VARY).is_none());
+        // A cache in front keeps one copy per forwarded prefix, and checks.
+        assert_eq!(res.headers()[header::VARY], "x-forwarded-prefix");
         assert_eq!(res.headers()[header::CACHE_CONTROL], "no-cache");
         assert!(
             res.headers()[header::CONTENT_TYPE]
@@ -84,20 +85,43 @@ async fn under_a_base_index_html_goes_out_rebased_and_uncompressed() {
         assert!(html.contains(r#"src="/ferrospot/assets/index-AbC123.js""#));
     }
     // Hashed assets as at the root: the gzip copy, a year, immutable.
-    let res = serve_static_at("/assets/index-AbC123.js", true, "/ferrospot", lookup);
+    let res = serve_static_at("/assets/index-AbC123.js", true, "/ferrospot", true, lookup);
     assert_eq!(res.headers()[header::CONTENT_ENCODING], "gzip");
     assert_eq!(
         res.headers()[header::CACHE_CONTROL],
         "public, max-age=31536000, immutable"
     );
+    assert_eq!(res.headers()[header::VARY], "accept-encoding");
     assert_eq!(&body(res).await[..], b"\x1f\x8bjs");
 }
 
 #[tokio::test]
 async fn at_the_root_index_html_is_served_as_built() {
-    let res = serve_static_at("/activity", true, "", lookup);
+    let res = serve_static_at("/activity", true, "", false, lookup);
     assert_eq!(res.headers()[header::CONTENT_ENCODING], "gzip");
+    assert_eq!(res.headers()[header::VARY], "accept-encoding");
     assert_eq!(&body(res).await[..], b"\x1f\x8bindex");
-    let res = serve_static_at("/", false, "", lookup);
+    let res = serve_static_at("/", false, "", false, lookup);
     assert_eq!(&body(res).await[..], INDEX.as_bytes());
+}
+
+/// With a trusted proxy configured, the page may be asked for with a
+/// forwarded prefix, so it varies with it even at the root.
+#[tokio::test]
+async fn behind_a_trusted_proxy_index_html_varies_with_the_prefix() {
+    let res = serve_static_at("/", true, "", true, lookup);
+    assert_eq!(
+        res.headers()[header::VARY],
+        "accept-encoding, x-forwarded-prefix"
+    );
+    assert_eq!(&body(res).await[..], b"\x1f\x8bindex");
+    // Without a gzip copy: the prefix only.
+    let plain = |p: &str| match p {
+        "index.html" => Some(Cow::Borrowed(INDEX.as_bytes())),
+        _ => None,
+    };
+    let res = serve_static_at("/", true, "", true, plain);
+    assert_eq!(res.headers()[header::VARY], "x-forwarded-prefix");
+    let res = serve_static_at("/", true, "", false, plain);
+    assert!(res.headers().get(header::VARY).is_none());
 }

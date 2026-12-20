@@ -38,7 +38,8 @@
 //!   check and log sees the same path as without a prefix; a request
 //!   outside it is `404`, except `/api/v1/health` (container health checks
 //!   and `--wait-idle` call the root), and the mount itself without its
-//!   trailing slash is redirected to it with one.
+//!   trailing slash is redirected (`307`, so no cache keeps an answer that
+//!   depends on the request's prefix) to it with one.
 //! - the *base*, the path the browser sees the app under: for a trusted
 //!   proxy's request `public_url`'s path when it is set, otherwise its
 //!   `X-Forwarded-Prefix` (only with the `x-forwarded` or `both` family,
@@ -724,8 +725,10 @@ pub async fn layer(
 /// ([`Resolved::mount`]). A request under it continues with the mount cut
 /// off its path, so the routes, the `Host` and origin checks, the sign-in
 /// policy, the metrics and the logs all see the path they see without one.
-/// The mount itself is redirected to the mount with a trailing slash;
-/// anything else outside it is `404`, except the health check at the root.
+/// The mount itself is redirected to the mount with a trailing slash, with
+/// `307`: its `Location` depends on the forwarded prefix, and unlike `308`
+/// a `307` is never cached without being told to; anything else outside it
+/// is `404`, except the health check at the root.
 pub async fn mount(mut req: Request, next: Next) -> Response {
     let resolved = Resolved::of(req.extensions());
     let mount = resolved.mount.as_str();
@@ -743,7 +746,7 @@ pub async fn mount(mut req: Request, next: Next) -> Response {
             let location = format!("{}/{query}", resolved.base);
             return match HeaderValue::try_from(location) {
                 Ok(location) => (
-                    StatusCode::PERMANENT_REDIRECT,
+                    StatusCode::TEMPORARY_REDIRECT,
                     [(header::LOCATION, location)],
                 )
                     .into_response(),

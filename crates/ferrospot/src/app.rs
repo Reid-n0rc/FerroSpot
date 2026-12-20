@@ -969,14 +969,23 @@ fn serve_static<F>(uri_path: &str, gzip_ok: bool, lookup: F) -> Response
 where
     F: Fn(&str) -> Option<Cow<'static, [u8]>>,
 {
-    serve_static_at(uri_path, gzip_ok, "", lookup)
+    serve_static_at(uri_path, gzip_ok, "", false, lookup)
 }
 
 /// [`serve_static`] for an app the browser sees under `base` (`""` or such
 /// as `/ferrospot`, #205 part B): `index.html` then goes out with its URLs
 /// under the base and the base named for the app ([`rebase_html`]),
-/// uncompressed (about 1 KB; the Pi doesn't compress at run time).
-fn serve_static_at<F>(uri_path: &str, gzip_ok: bool, base: &str, lookup: F) -> Response
+/// uncompressed (about 1 KB; the Pi doesn't compress at run time). With
+/// `proxied` (a trusted proxy is configured) or a base, `index.html` also
+/// says it varies with `X-Forwarded-Prefix`, so a cache in front never
+/// hands one prefix's page to another.
+fn serve_static_at<F>(
+    uri_path: &str,
+    gzip_ok: bool,
+    base: &str,
+    proxied: bool,
+    lookup: F,
+) -> Response
 where
     F: Fn(&str) -> Option<Cow<'static, [u8]>>,
 {
@@ -994,19 +1003,32 @@ where
         header::CACHE_CONTROL,
         static_cache_control(served).to_owned(),
     );
+    let by_prefix = served == "index.html" && (proxied || !base.is_empty());
     if served == "index.html" && !base.is_empty() {
-        return ([content_type, cache], rebase_html(&data, base)).into_response();
+        let vary = (header::VARY, "x-forwarded-prefix".to_owned());
+        return ([content_type, cache, vary], rebase_html(&data, base)).into_response();
     }
-    // The answer depends on Accept-Encoding only for files with a copy.
-    let vary = (header::VARY, "accept-encoding".to_owned());
-    match lookup(&format!("{served}.gz")) {
+    let copy = lookup(&format!("{served}.gz"));
+    // The answer depends on Accept-Encoding only for files with a copy, and
+    // on the forwarded prefix for the page behind a proxy.
+    let vary = match (copy.is_some(), by_prefix) {
+        (true, true) => "accept-encoding, x-forwarded-prefix",
+        (true, false) => "accept-encoding",
+        (false, true) => "x-forwarded-prefix",
+        (false, false) => "",
+    };
+    let mut res = match copy {
         Some(gz) if gzip_ok => {
             let encoding = (header::CONTENT_ENCODING, "gzip".to_owned());
-            ([content_type, cache, encoding, vary], gz).into_response()
+            ([content_type, cache, encoding], gz).into_response()
         }
-        Some(_) => ([content_type, cache, vary], data).into_response(),
-        None => ([content_type, cache], data).into_response(),
+        _ => ([content_type, cache], data).into_response(),
+    };
+    if !vary.is_empty() {
+        res.headers_mut()
+            .insert(header::VARY, HeaderValue::from_static(vary));
     }
+    res
 }
 
 /// How long a browser may keep an embedded file (#194). Vite writes every
@@ -1053,10 +1075,15 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
 }
 
 async fn static_asset(uri: Uri, headers: HeaderMap, req: Request) -> Response {
-    let base = crate::proxy::Resolved::of(req.extensions()).base;
-    serve_static_at(uri.path(), accepts_gzip(&headers), &base, |p| {
-        WebAssets::get(p).map(|f| f.data)
-    })
+    let resolved = crate::proxy::Resolved::of(req.extensions());
+    let proxied = resolved.trusted_proxies() > 0;
+    serve_static_at(
+        uri.path(),
+        accepts_gzip(&headers),
+        &resolved.base,
+        proxied,
+        |p| WebAssets::get(p).map(|f| f.data),
+    )
 }
 
 /// The meta element that tells the web app its base path

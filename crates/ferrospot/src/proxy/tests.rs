@@ -1447,7 +1447,8 @@ async fn the_mount_without_its_slash_is_redirected_to_it() {
             .map(|l| l.to_str().unwrap().to_owned())
     };
     let res = send(&e, req("GET", "/ferrospot", "127.0.0.1", &LOCAL)).await;
-    assert_eq!(res.status(), StatusCode::PERMANENT_REDIRECT);
+    // Temporary: the target depends on the request's forwarded prefix.
+    assert_eq!(res.status(), StatusCode::TEMPORARY_REDIRECT);
     assert_eq!(location(&res).as_deref(), Some("/ferrospot/"));
     let res = send(&e, req("GET", "/ferrospot?x=1", "127.0.0.1", &LOCAL)).await;
     assert_eq!(location(&res).as_deref(), Some("/ferrospot/?x=1"));
