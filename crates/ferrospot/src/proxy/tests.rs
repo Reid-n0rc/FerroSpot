@@ -190,6 +190,7 @@ fn the_trust_in_effect_is_summed_up_for_the_log() {
     ] {
         assert!(line.contains(want), "{want} in {line}");
     }
+    assert!(line.ends_with(", base path /"), "{line}");
     let (t, _) = Trust::effective(&web(&["::1"], F, None), &Env::default());
     let line = trust_summary(&t, &Env::default());
     assert!(
@@ -198,7 +199,17 @@ fn the_trust_in_effect_is_summed_up_for_the_log() {
     );
     let line = trust_summary(&Trust::default(), &Env::default());
     assert!(
-        line.contains("no trusted proxies, forwarded headers are ignored (public_url none)"),
+        line.contains(
+            "no trusted proxies, forwarded headers are ignored (public_url none, base path /)"
+        ),
+        "{line}"
+    );
+    // The base path in effect, and public_url's path with it.
+    let e = env(&[("FSP_BASE_PATH", "/ferrospot/")]);
+    let (t, _) = Trust::effective(&web(&[], X, Some("https://h.example.net/ferrospot")), &e);
+    let line = trust_summary(&t, &e);
+    assert!(
+        line.contains("public_url https://h.example.net/ferrospot, base path /ferrospot)"),
         "{line}"
     );
 }
@@ -918,15 +929,29 @@ async fn the_cookie_is_secure_when_the_browser_used_https() {
             .await
             .contains("; Secure")
     );
+    // The family in effect is x-forwarded: a `Forwarded` header isn't
+    // read, and since decision 73 it no longer counts from anyone.
     let forwarded = [
         ("host", "hotspot.example.net"),
         ("forwarded", "for=203.0.113.7;proto=https"),
     ];
     assert!(
-        logout_cookie(&e, PROXY, &forwarded)
+        !logout_cookie(&e, PROXY, &forwarded)
             .await
-            .contains("; Secure")
+            .contains("Secure")
     );
+    // Nor does any forwarded scheme from a peer that isn't a trusted proxy.
+    for untrusted in [
+        [("host", "127.0.0.1:8080"), ("x-forwarded-proto", "https")],
+        [("host", "127.0.0.1:8080"), ("forwarded", "proto=https")],
+    ] {
+        assert!(
+            !logout_cookie(&e, "192.168.1.9", &untrusted)
+                .await
+                .contains("Secure"),
+            "{untrusted:?}"
+        );
+    }
     let http = [
         ("host", "hotspot.example.net"),
         ("x-forwarded-proto", "http"),
@@ -1162,4 +1187,345 @@ async fn with_a_public_url_forwarded_host_and_scheme_are_not_read() {
     )
     .await;
     assert!(cookie.contains("; Secure"), "{cookie}");
+}
+
+// --- Base path (#205 part B) ------------------------------------------------
+
+fn based(base: Option<&str>, proxies: &[&str], h: ForwardedHeaders, url: Option<&str>) -> Web {
+    Web {
+        base_path: base.map(str::to_owned),
+        ..web(proxies, h, url)
+    }
+}
+
+fn effective(w: &Web, e: &Env) -> (Arc<Trust>, Vec<String>) {
+    let (t, errors) = Trust::effective(w, e);
+    (Arc::new(t), errors)
+}
+
+/// `(mount, base)` of a request from `peer` with `pairs`.
+fn prefixes(t: &Arc<Trust>, peer: &str, pairs: &[(&str, &str)]) -> (String, String) {
+    let r = resolve(t, Some(ip(peer)), false, &headers(pairs));
+    (r.mount, r.base)
+}
+
+fn pair(mount: &str, base: &str) -> (String, String) {
+    (mount.to_owned(), base.to_owned())
+}
+
+#[test]
+fn the_base_path_setting_is_where_requests_arrive_and_browsers_look() {
+    let (t, errors) = effective(&based(Some("ferrospot/"), &[], X, None), &Env::default());
+    assert_eq!(errors, [] as [String; 0]);
+    assert_eq!(t.mount(), "/ferrospot");
+    assert_eq!(
+        prefixes(&t, "192.0.2.1", &[]),
+        pair("/ferrospot", "/ferrospot")
+    );
+    // Unset or the root: none.
+    for w in [based(None, &[], X, None), based(Some("/"), &[], X, None)] {
+        let (t, _) = effective(&w, &Env::default());
+        assert_eq!(prefixes(&t, "192.0.2.1", &[]), pair("", ""));
+    }
+    // A file edited by hand past validation: ignored.
+    let (t, _) = effective(&based(Some("/a/../b"), &[], X, None), &Env::default());
+    assert_eq!(t.mount(), "");
+}
+
+#[test]
+fn fsp_base_path_wins_and_a_bad_one_is_ignored() {
+    let w = based(Some("/file"), &[], X, None);
+    let (t, errors) = effective(&w, &env(&[("FSP_BASE_PATH", " /env/ ")]));
+    assert_eq!((t.mount(), errors.len()), ("/env", 0));
+    let (t, errors) = effective(&w, &env(&[("FSP_BASE_PATH", "/")]));
+    assert_eq!((t.mount(), errors.len()), ("", 0), "the root, explicitly");
+    // Blank is unset: the file's.
+    let (t, _) = effective(&w, &env(&[("FSP_BASE_PATH", "  ")]));
+    assert_eq!(t.mount(), "/file");
+    let (t, errors) = effective(&w, &env(&[("FSP_BASE_PATH", "/a//b")]));
+    assert_eq!(
+        t.mount(),
+        "",
+        "fails closed to no base path, as FSP_PUBLIC_URL does"
+    );
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].starts_with("FSP_BASE_PATH must not have empty parts"));
+    assert!(errors[0].contains("ignored until fixed"));
+}
+
+#[test]
+fn public_urls_path_counts_and_a_mismatch_is_reported() {
+    let url = Some("https://h.example.net/ferrospot/");
+    // Unset base path: public_url's path is the mount too.
+    let (t, errors) = effective(&based(None, &[PROXY], X, url), &Env::default());
+    assert_eq!(errors, [] as [String; 0]);
+    assert_eq!(
+        prefixes(&t, "192.0.2.1", &[]),
+        pair("/ferrospot", "/ferrospot")
+    );
+    assert_eq!(prefixes(&t, PROXY, &[]), pair("/ferrospot", "/ferrospot"));
+    // The root: a proxy that strips the path. Direct requests use the root,
+    // the proxy's the public path.
+    let (t, _) = effective(&based(Some("/"), &[PROXY], X, url), &Env::default());
+    assert_eq!(prefixes(&t, "192.0.2.1", &[]), pair("", ""));
+    assert_eq!(prefixes(&t, PROXY, &[]), pair("", "/ferrospot"));
+    // public_url wins over a forwarded prefix, as over host and scheme.
+    let fwd = [("x-forwarded-prefix", "/other")];
+    assert_eq!(prefixes(&t, PROXY, &fwd), pair("", "/ferrospot"));
+    // An environment value that disagrees is reported (the file's can't be).
+    let (t, errors) = effective(
+        &based(None, &[PROXY], X, url),
+        &env(&[("FSP_BASE_PATH", "/other")]),
+    );
+    assert_eq!(t.mount(), "/other");
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].contains("public_url's path differ"), "{errors:?}");
+}
+
+#[test]
+fn x_forwarded_prefix_comes_from_trusted_proxies_only() {
+    let (t, _) = effective(&based(None, &[PROXY], X, None), &Env::default());
+    let fwd = [("x-forwarded-prefix", "/ferrospot/")];
+    assert_eq!(prefixes(&t, PROXY, &fwd), pair("", "/ferrospot"));
+    assert_eq!(prefixes(&t, "192.0.2.1", &fwd), pair("", ""), "untrusted");
+    // The nearest proxy's value; it must overwrite.
+    let two = [("x-forwarded-prefix", "/spoof, /ferrospot")];
+    assert_eq!(prefixes(&t, PROXY, &two), pair("", "/ferrospot"));
+    // In front of a mount the proxy passes through.
+    let (t, _) = effective(&based(Some("/inner"), &[PROXY], X, None), &Env::default());
+    assert_eq!(
+        prefixes(&t, PROXY, &fwd),
+        pair("/inner", "/ferrospot/inner")
+    );
+    // `both` reads it; `forwarded` has none and ignores it.
+    let (t, _) = effective(&based(None, &[PROXY], B, None), &Env::default());
+    assert_eq!(prefixes(&t, PROXY, &fwd), pair("", "/ferrospot"));
+    let (t, _) = effective(&based(None, &[PROXY], F, None), &Env::default());
+    assert_eq!(prefixes(&t, PROXY, &fwd), pair("", ""));
+}
+
+#[test]
+fn a_malformed_forwarded_prefix_is_ignored() {
+    let (t, _) = effective(&based(Some("/m"), &[PROXY], X, None), &Env::default());
+    for bad in [
+        "/../etc",
+        "/a/..",
+        "//evil.example",
+        "/a%2Fb",
+        "/a%2fb",
+        "/a?b",
+        "/a#b",
+        "/a b",
+        "/\"><script>",
+        "/x\\y",
+    ] {
+        let fwd = [("x-forwarded-prefix", bad)];
+        assert_eq!(prefixes(&t, PROXY, &fwd), pair("/m", "/m"), "{bad}");
+    }
+    // Not even a header value as text: as absent.
+    let mut h = HeaderMap::new();
+    h.insert(
+        X_FORWARDED_PREFIX,
+        HeaderValue::from_bytes(b"/f\xc3\xa9").unwrap(),
+    );
+    let r = resolve(&t, Some(ip(PROXY)), false, &h);
+    assert_eq!(r.base, "/m");
+    let long = format!("/{}", "a".repeat(64));
+    let fwd = [("x-forwarded-prefix", long.as_str())];
+    assert_eq!(prefixes(&t, PROXY, &fwd), pair("/m", "/m"));
+}
+
+#[test]
+fn the_cookie_path_is_the_base_or_the_root() {
+    let (t, _) = effective(&based(None, &[PROXY], X, None), &Env::default());
+    let r = resolve(&t, Some(ip(PROXY)), false, &HeaderMap::new());
+    assert_eq!(r.cookie_path(), "/");
+    let r = resolve(
+        &t,
+        Some(ip(PROXY)),
+        false,
+        &headers(&[("x-forwarded-prefix", "/hs")]),
+    );
+    assert_eq!(r.cookie_path(), "/hs");
+    assert_eq!(Resolved::of(&Extensions::new()).cookie_path(), "/");
+}
+
+/// The app under `/ferrospot`, as `main` serves it.
+fn mounted(name: &str) -> Edge {
+    let w = based(Some("/ferrospot"), &["10.0.0.0/24"], X, None);
+    edge_app(name, &w, "hotspot.example.net", None).0
+}
+
+async fn send(e: &Edge, r: Request) -> Response {
+    e.app.clone().oneshot(r).await.unwrap()
+}
+
+async fn text(res: Response) -> String {
+    let bytes = http_body_util::BodyExt::collect(res.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+const LOCAL: [(&str, &str); 1] = [("host", "127.0.0.1:8080")];
+
+#[tokio::test]
+async fn every_route_is_served_under_the_mount_and_nothing_outside() {
+    let e = mounted("base-routes");
+    let get = |path: &str| req("GET", path, "127.0.0.1", &LOCAL);
+    // The API.
+    let res = send(&e, get("/ferrospot/api/v1/auth/session")).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(text(res).await.contains("authenticated"));
+    // A stream, with its headers.
+    let res = send(&e, get("/ferrospot/api/v1/status/stream")).await;
+    assert_eq!(res.headers()[header::CONTENT_TYPE], "text/event-stream");
+    assert_eq!(
+        res.headers()[header::CACHE_CONTROL],
+        "no-cache, no-transform"
+    );
+    // The web app, also for a deep link, with the CSP unchanged: the page
+    // (or, with no web build, the static handler's own answer).
+    for path in [
+        "/ferrospot/",
+        "/ferrospot/activity",
+        "/ferrospot/system/about",
+    ] {
+        let res = send(&e, get(path)).await;
+        assert_eq!(
+            res.headers()[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap(),
+            crate::app::CSP_HEADER_VALUE,
+            "{path}"
+        );
+        let status = res.status();
+        let body = text(res).await;
+        assert!(
+            (status == StatusCode::OK && body.contains("ferrospot-base"))
+                || body == "web UI not built",
+            "{path}: {status} {body}"
+        );
+    }
+    // Outside the mount: 404, also for a path that only starts like it.
+    for path in [
+        "/api/v1/auth/session",
+        "/api/v1/status/stream",
+        "/",
+        "/activity",
+        "/ferrospotx/api/v1/health",
+        "/FerroSpot/api/v1/health",
+        "/%66errospot/api/v1/health",
+        "/metrics",
+    ] {
+        let res = send(&e, get(path)).await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(text(res).await, "", "{path}");
+    }
+}
+
+#[tokio::test]
+async fn the_health_check_answers_at_the_mount_and_the_root() {
+    let e = mounted("base-health");
+    for path in ["/api/v1/health", "/ferrospot/api/v1/health"] {
+        let res = send(&e, req("GET", path, "127.0.0.1", &LOCAL)).await;
+        assert_eq!(res.status(), StatusCode::OK, "{path}");
+        assert!(text(res).await.contains("\"status\":\"ok\""), "{path}");
+    }
+    // The root's is the health check only.
+    let res = send(&e, req("GET", "/api/v1/health/x", "127.0.0.1", &LOCAL)).await;
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_mount_without_its_slash_is_redirected_to_it() {
+    let e = mounted("base-slash");
+    let location = |res: &Response| {
+        res.headers()
+            .get(header::LOCATION)
+            .map(|l| l.to_str().unwrap().to_owned())
+    };
+    let res = send(&e, req("GET", "/ferrospot", "127.0.0.1", &LOCAL)).await;
+    assert_eq!(res.status(), StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(location(&res).as_deref(), Some("/ferrospot/"));
+    let res = send(&e, req("GET", "/ferrospot?x=1", "127.0.0.1", &LOCAL)).await;
+    assert_eq!(location(&res).as_deref(), Some("/ferrospot/?x=1"));
+    // Through a proxy that adds its own prefix: the browser's path.
+    let fwd = [
+        ("host", "hotspot.example.net"),
+        ("x-forwarded-prefix", "/radio"),
+    ];
+    let res = send(&e, req("GET", "/ferrospot", PROXY, &fwd)).await;
+    assert_eq!(location(&res).as_deref(), Some("/radio/ferrospot/"));
+}
+
+#[tokio::test]
+async fn the_checks_see_the_path_without_the_mount() {
+    let auth = Arc::new(Auth::new(Box::new(LocalAccounts::in_memory(
+        PasswordParams::TEST,
+    ))));
+    auth.identities
+        .create_admin("admin", "correct horse battery")
+        .unwrap();
+    let w = based(Some("/ferrospot"), &["10.0.0.0/24"], X, None);
+    let (e, _) = edge_app("base-checks", &w, "hotspot.example.net", Some(auth));
+    // The Host check.
+    let evil = [("host", "evil.example")];
+    let r = req("GET", "/ferrospot/api/v1/health", "127.0.0.1", &evil);
+    assert_eq!(status(&e, r).await, StatusCode::FORBIDDEN);
+    // The origin guard on /api.
+    let cross = [
+        ("host", "127.0.0.1:8080"),
+        ("origin", "http://evil.example"),
+    ];
+    let r = req("POST", "/ferrospot/api/v1/auth/logout", "127.0.0.1", &cross);
+    assert_eq!(status(&e, r).await, StatusCode::FORBIDDEN);
+    // The sign-in policy: a signed-in-only route.
+    let r = req("GET", "/ferrospot/api/v1/config", "127.0.0.1", &LOCAL);
+    assert_eq!(status(&e, r).await, StatusCode::UNAUTHORIZED);
+    // `/metrics` and its address list.
+    let allowed = [("host", "127.0.0.1:8080")];
+    let r = req("GET", "/ferrospot/metrics", "203.0.113.7", &allowed);
+    assert_eq!(status(&e, r).await, StatusCode::OK);
+    let r = req("GET", "/ferrospot/metrics", "192.0.2.50", &allowed);
+    assert_eq!(status(&e, r).await, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn the_cookie_path_follows_the_base() {
+    let e = mounted("base-cookie");
+    let set = |path: &'static str, peer: &'static str, pairs: Vec<(&'static str, &'static str)>| {
+        let app = e.app.clone();
+        async move {
+            let res = app.oneshot(req("POST", path, peer, &pairs)).await.unwrap();
+            assert_eq!(res.status(), StatusCode::NO_CONTENT, "{path}");
+            res.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let direct = set("/ferrospot/api/v1/auth/logout", "127.0.0.1", LOCAL.to_vec()).await;
+    assert!(direct.contains("; Path=/ferrospot;"), "{direct}");
+    let fwd = vec![
+        ("host", "hotspot.example.net"),
+        ("x-forwarded-prefix", "/radio"),
+    ];
+    let proxied = set("/ferrospot/api/v1/auth/logout", PROXY, fwd).await;
+    assert!(proxied.contains("; Path=/radio/ferrospot;"), "{proxied}");
+    // Without a base path: the root, as before.
+    let (plain, _) = edge_app("base-cookie-root", &proxied_web(), "", None);
+    let res = plain
+        .app
+        .clone()
+        .oneshot(req("POST", "/api/v1/auth/logout", "127.0.0.1", &LOCAL))
+        .await
+        .unwrap();
+    let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(cookie.contains("; Path=/;"), "{cookie}");
+}
+
+fn proxied_web() -> Web {
+    proxied()
 }

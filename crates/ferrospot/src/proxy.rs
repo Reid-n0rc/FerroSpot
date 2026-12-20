@@ -31,6 +31,21 @@
 //!   element's `proto=` / `host=`. Without one, HTTPS is [`ViaTls`] and the
 //!   host is `Host`. The proxy must overwrite these headers, not append.
 //!
+//! **Base path** (#205 part B, decision 73). Two prefixes per request:
+//! - the *mount*, the path requests arrive under: `[web] base_path`
+//!   (`FSP_BASE_PATH` wins), else `public_url`'s path, else none. [`mount`]
+//!   strips it before anything else looks at the path, so every route,
+//!   check and log sees the same path as without a prefix; a request
+//!   outside it is `404`, except `/api/v1/health` (container health checks
+//!   and `--wait-idle` call the root), and the mount itself without its
+//!   trailing slash is redirected to it with one.
+//! - the *base*, the path the browser sees the app under: for a trusted
+//!   proxy's request `public_url`'s path when it is set, otherwise its
+//!   `X-Forwarded-Prefix` (only with the `x-forwarded` or `both` family,
+//!   validated like `base_path`, ignored when malformed) in front of the
+//!   mount; for everyone else the mount. The session cookie's `Path`, the
+//!   redirects and the base the web app is told (`index.html`) use it.
+//!
 //! Header parsing is bounded for the Pi: both families are read lazily from
 //! the right, at most [`MAX_HOPS`] hops and [`MAX_FORWARDED_BYTES`] of
 //! `Forwarded`; beyond that the client is unknown.
@@ -45,13 +60,13 @@ use std::sync::{Arc, LazyLock, RwLock};
 
 use axum::Router;
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{Extensions, HeaderMap, HeaderName, header};
+use axum::http::{Extensions, HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use ferrospot_config::cidr::Cidr;
 use ferrospot_config::model::{ForwardedHeaders, Web};
 use ferrospot_config::proxy::{
-    MAX_TRUSTED_PROXIES, PublicUrl, parse_trusted_proxy, parse_trusted_proxy_list,
+    MAX_TRUSTED_PROXIES, PublicUrl, parse_base_path, parse_trusted_proxy, parse_trusted_proxy_list,
 };
 
 use crate::host::{Allowlist, ViaTls};
@@ -64,13 +79,15 @@ pub const MAX_FORWARDED_BYTES: usize = 8 * 1024;
 const X_FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
 const X_FORWARDED_PROTO: HeaderName = HeaderName::from_static("x-forwarded-proto");
 const X_FORWARDED_HOST: HeaderName = HeaderName::from_static("x-forwarded-host");
+const X_FORWARDED_PREFIX: HeaderName = HeaderName::from_static("x-forwarded-prefix");
 
-/// `FSP_TRUSTED_PROXIES` and `FSP_PUBLIC_URL` (unset or blank: use the
-/// config file).
+/// `FSP_TRUSTED_PROXIES`, `FSP_PUBLIC_URL` and `FSP_BASE_PATH` (unset or
+/// blank: use the config file).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Env {
     trusted_proxies: Option<String>,
     public_url: Option<String>,
+    base_path: Option<String>,
 }
 
 impl Env {
@@ -90,6 +107,7 @@ impl Env {
         Self {
             trusted_proxies: get("FSP_TRUSTED_PROXIES"),
             public_url: get("FSP_PUBLIC_URL"),
+            base_path: get("FSP_BASE_PATH"),
         }
     }
 }
@@ -100,6 +118,8 @@ pub struct Trust {
     pub proxies: Vec<Cidr>,
     pub headers: ForwardedHeaders,
     pub public_url: Option<PublicUrl>,
+    /// `base_path`, normalised (`""` is the root); `None` when unset.
+    pub base_path: Option<String>,
 }
 
 impl Trust {
@@ -136,14 +156,50 @@ impl Trust {
                 .as_deref()
                 .and_then(|u| PublicUrl::parse(u).ok()),
         };
+        let base_path = match &env.base_path {
+            Some(text) => parse_base_path(text)
+                .map_err(|why| {
+                    errors.push(format!("FSP_BASE_PATH {why}; it is ignored until fixed"));
+                })
+                .ok(),
+            None => web
+                .base_path
+                .as_deref()
+                .and_then(|b| parse_base_path(b).ok()),
+        };
+        // The file's pair was checked on apply; an environment value can't
+        // be, so say so here.
+        if let (Some(base), Some(url)) = (&base_path, &public_url)
+            && !base.is_empty()
+            && !url.path.is_empty()
+            && *base != url.path
+        {
+            errors.push(
+                "the base path and public_url's path differ; browsers behind the proxy \
+                 use public_url's path, so set both to the same path (or the base path to \
+                 / when the proxy strips it)"
+                    .to_owned(),
+            );
+        }
         (
             Self {
                 proxies,
                 headers: web.forwarded_headers,
                 public_url,
+                base_path,
             },
             errors,
         )
+    }
+
+    /// The path requests arrive under: `base_path`, else `public_url`'s
+    /// path, else the root (`""`).
+    #[must_use]
+    pub fn mount(&self) -> &str {
+        self.base_path
+            .as_deref()
+            .or_else(|| self.public_url.as_ref().map(|u| u.path.as_str()))
+            .unwrap_or_default()
     }
 
     /// Whether `ip` is a trusted proxy.
@@ -205,20 +261,24 @@ fn log_trust(trust: &Trust, env: &Env) {
 /// The startup line about proxy trust: counts, ranges and the public
 /// origin, never more.
 fn trust_summary(trust: &Trust, env: &Env) -> String {
-    let public_url = trust
-        .public_url
-        .as_ref()
-        .map_or_else(|| "none".to_owned(), PublicUrl::origin);
+    let public_url = trust.public_url.as_ref().map_or_else(
+        || "none".to_owned(),
+        |u| format!("{}{}", u.origin(), u.path),
+    );
+    let base = match trust.mount() {
+        "" => "/",
+        path => path,
+    };
     if trust.proxies.is_empty() {
         return format!(
             "reverse proxy: no trusted proxies, forwarded headers are ignored \
-             (public_url {public_url})"
+             (public_url {public_url}, base path {base})"
         );
     }
     let ranges: Vec<String> = trust.proxies.iter().map(ToString::to_string).collect();
     format!(
         "reverse proxy: forwarded headers are read from trusted proxies only: \
-         {} trusted ({}{}), forwarded_headers {}, public_url {public_url}",
+         {} trusted ({}{}), forwarded_headers {}, public_url {public_url}, base path {base}",
         ranges.len(),
         ranges.join(", "),
         if env.trusted_proxies.is_some() {
@@ -247,6 +307,12 @@ pub struct Resolved {
     pub forwarded_host: Option<String>,
     /// Came over FerroSpot's own TLS ([`ViaTls`]).
     pub via_tls: bool,
+    /// The path the request arrived under, which [`mount`] strips: `""` or
+    /// such as `/ferrospot`.
+    pub mount: String,
+    /// The path the browser sees the app under: `""` or such as
+    /// `/ferrospot`. The cookie's `Path`, redirects and `index.html` use it.
+    pub base: String,
     trust: Arc<Trust>,
 }
 
@@ -264,12 +330,25 @@ impl Resolved {
     }
 
     fn direct(peer: Option<IpAddr>, via_tls: bool, trust: &Arc<Trust>) -> Self {
+        let mount = trust.mount().to_owned();
         Self {
             client: peer,
             forwarded_https: None,
             forwarded_host: None,
             via_tls,
+            base: mount.clone(),
+            mount,
             trust: Arc::clone(trust),
+        }
+    }
+
+    /// The session cookie's `Path`: the base, or `/` at the root.
+    #[must_use]
+    pub fn cookie_path(&self) -> &str {
+        if self.base.is_empty() {
+            "/"
+        } else {
+            &self.base
         }
     }
 
@@ -342,6 +421,18 @@ pub fn resolve(
             (hops, same(x_proto, f_proto), same(x_host, f_host))
         }
     };
+    let mount = trust.mount().to_owned();
+    let base = match &trust.public_url {
+        Some(url) => url.path.clone(),
+        // `Forwarded` has no prefix, and a client could add an
+        // `X-Forwarded-Prefix` a proxy that writes only `Forwarded` passes on.
+        None if trust.headers == ForwardedHeaders::Forwarded => mount.clone(),
+        None => match rightmost(headers, &X_FORWARDED_PREFIX).map(|p| parse_base_path(&p)) {
+            Some(Ok(prefix)) => format!("{prefix}{mount}"),
+            // Malformed: as if absent; never part of a path we send.
+            Some(Err(_)) | None => mount.clone(),
+        },
+    };
     let (forwarded_https, forwarded_host) = match &trust.public_url {
         // The configured address wins: a proxy that appends instead of
         // overwriting can't let a client choose the host or scheme.
@@ -360,6 +451,8 @@ pub fn resolve(
         forwarded_https,
         forwarded_host,
         via_tls,
+        mount,
+        base,
         trust: Arc::clone(trust),
     }
 }
@@ -627,14 +720,70 @@ pub async fn layer(
     next.run(req).await
 }
 
-/// The outer edge both listeners serve: [`layer`] first, then the `Host`
-/// check, then `router`.
+/// Middleware, right after [`layer`]: serve the app under the mount
+/// ([`Resolved::mount`]). A request under it continues with the mount cut
+/// off its path, so the routes, the `Host` and origin checks, the sign-in
+/// policy, the metrics and the logs all see the path they see without one.
+/// The mount itself is redirected to the mount with a trailing slash;
+/// anything else outside it is `404`, except the health check at the root.
+pub async fn mount(mut req: Request, next: Next) -> Response {
+    let resolved = Resolved::of(req.extensions());
+    let mount = resolved.mount.as_str();
+    if mount.is_empty() {
+        return next.run(req).await;
+    }
+    let path = req.uri().path();
+    let rest = match path.strip_prefix(mount) {
+        Some(rest) if rest.starts_with('/') => rest.to_owned(),
+        Some("") => {
+            let query = req
+                .uri()
+                .query()
+                .map_or_else(String::new, |q| format!("?{q}"));
+            let location = format!("{}/{query}", resolved.base);
+            return match HeaderValue::try_from(location) {
+                Ok(location) => (
+                    StatusCode::PERMANENT_REDIRECT,
+                    [(header::LOCATION, location)],
+                )
+                    .into_response(),
+                // coverage: ignore a parsed Uri's query is always a valid header value
+                Err(_) => StatusCode::BAD_REQUEST.into_response(),
+            };
+        }
+        _ if path == HEALTH_PATH => return next.run(req).await,
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let rest = match req.uri().query() {
+        Some(q) => format!("{rest}?{q}"),
+        None => rest,
+    };
+    let mut parts = req.uri().clone().into_parts();
+    match rest.parse() {
+        Ok(pq) => parts.path_and_query = Some(pq),
+        // coverage: ignore a suffix of a valid path and query is valid too
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    }
+    match Uri::from_parts(parts) {
+        Ok(uri) => *req.uri_mut() = uri,
+        // coverage: ignore the parts came from a valid Uri
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    }
+    next.run(req).await
+}
+
+/// The health check, also answered at the root under a mount.
+pub const HEALTH_PATH: &str = "/api/v1/health";
+
+/// The outer edge both listeners serve: [`layer`] first, then [`mount`],
+/// then the `Host` check, then `router`.
 pub fn edge(router: Router, allow: Arc<Allowlist>, settings: Arc<Settings>) -> Router {
     edge_with(router, allow, settings, std::convert::identity)
 }
 
 /// [`edge`] with `between` wrapped around the `Host` check: it runs after
-/// [`layer`], so it can read the [`Resolved`], and before the `Host` check.
+/// [`layer`] and [`mount`], so it can read the [`Resolved`] and sees the
+/// path without the mount, and before the `Host` check.
 /// The plain-HTTP listener puts its HTTPS redirect there.
 pub fn edge_with(
     router: Router,
@@ -646,7 +795,12 @@ pub fn edge_with(
         allow,
         crate::host::check,
     ));
-    between(checked).layer(axum::middleware::from_fn_with_state(settings, layer))
+    // `Router::layer` runs after routing, so the rewritten path must reach
+    // a router of its own: the inner one, as the outer one's fallback.
+    Router::new()
+        .fallback_service(between(checked))
+        .layer(axum::middleware::from_fn(mount))
+        .layer(axum::middleware::from_fn_with_state(settings, layer))
 }
 
 #[cfg(test)]

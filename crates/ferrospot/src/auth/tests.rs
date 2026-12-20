@@ -13,7 +13,7 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 
-use super::http::{Client, csrf_ok, is_https, session_id};
+use super::http::{Client, csrf_ok, session_id};
 use super::*;
 use crate::app::{State, router};
 use crate::apply::tests::{Recorder, TempLayout};
@@ -304,7 +304,11 @@ async fn login_logout_and_csrf() {
         set.starts_with("fsp_session=;") && set.contains("Max-Age=0"),
         "{set}"
     );
-    assert!(set.ends_with("; Secure"), "{set}");
+    assert!(set.contains("; Path=/;"), "the path it was set on: {set}");
+    assert!(
+        !set.contains("Secure"),
+        "an untrusted peer's X-Forwarded-Proto doesn't count (decision 73): {set}"
+    );
     assert_eq!(
         send(&app, session_get(Some(&cookie))).await.body["authenticated"],
         false,
@@ -327,25 +331,35 @@ async fn login_logout_and_csrf() {
     assert_eq!(r.status, StatusCode::NO_CONTENT);
 }
 
+/// A forwarded scheme from a peer that isn't a trusted proxy no longer makes
+/// the cookie `Secure` (decision 73): only FerroSpot's own TLS, a trusted
+/// proxy's `https` or an https `public_url` do (see `proxy/tests.rs`).
 #[tokio::test]
-async fn https_sessions_get_secure_cookies() {
-    let t = TempLayout::new("auth-https");
-    let auth = auth();
-    auth.ensure_setup_code();
-    let app = app_with(&t, &auth);
-    let code = auth.current_setup_code().unwrap();
-    let mut req = json_req(
-        "/api/v1/auth/setup",
-        &json!({ "setup_code": code, "username": "admin", "password": PW }),
-    );
-    req.headers_mut().insert(
-        "forwarded",
-        HeaderValue::from_static("for=10.0.0.1;proto=https;host=hotspot.lan"),
-    );
-    let r = send(&app, req).await;
-    assert_eq!(r.status, StatusCode::CREATED);
-    let set = r.headers[header::SET_COOKIE].to_str().unwrap();
-    assert!(set.ends_with("; Secure"), "{set}");
+async fn untrusted_forwarded_https_does_not_make_cookies_secure() {
+    for (tag, name, value) in [
+        (
+            "auth-fwd",
+            "forwarded",
+            "for=10.0.0.1;proto=https;host=hotspot.lan",
+        ),
+        ("auth-xfp", "x-forwarded-proto", "https"),
+    ] {
+        let t = TempLayout::new(tag);
+        let auth = auth();
+        auth.ensure_setup_code();
+        let app = app_with(&t, &auth);
+        let code = auth.current_setup_code().unwrap();
+        let mut req = json_req(
+            "/api/v1/auth/setup",
+            &json!({ "setup_code": code, "username": "admin", "password": PW }),
+        );
+        req.headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+        let r = send(&app, req).await;
+        assert_eq!(r.status, StatusCode::CREATED);
+        let set = r.headers[header::SET_COOKIE].to_str().unwrap();
+        assert!(!set.contains("Secure"), "{name}: {set}");
+    }
 }
 
 /// FerroSpot's own HTTPS listener marks its requests with `ViaTls`; that
@@ -530,22 +544,6 @@ fn the_setup_code_is_renewed_when_expired_or_burned_and_dropped_after_setup() {
 
 #[test]
 fn request_helpers() {
-    let mut h = HeaderMap::new();
-    assert!(!is_https(&h));
-    h.insert("x-forwarded-proto", HeaderValue::from_static("HTTPS, http"));
-    assert!(is_https(&h));
-    let mut h = HeaderMap::new();
-    h.insert(
-        "forwarded",
-        HeaderValue::from_static("for=1.2.3.4;proto=\"https\""),
-    );
-    assert!(is_https(&h));
-    h.insert(
-        "forwarded",
-        HeaderValue::from_static("proto=http, proto=https"),
-    );
-    assert!(!is_https(&h), "the first (client-side) hop counts");
-
     let id = "a".repeat(64);
     let mut h = HeaderMap::new();
     h.append(header::COOKIE, HeaderValue::from_static("theme=dark"));
@@ -591,6 +589,7 @@ fn rate_limit_keys_group_ipv6_by_64() {
         Client {
             addr: addr.map(|a| a.parse::<IpAddr>().unwrap()),
             https: false,
+            cookie_path: "/".into(),
         }
         .key()
     };

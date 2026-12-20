@@ -824,6 +824,15 @@ pub struct Web {
     /// `Host` check. `FSP_PUBLIC_URL` overrides it.
     #[serde(default)]
     pub public_url: Option<String>,
+    /// Serve the whole app under this sub-path, such as `/ferrospot`, for a
+    /// reverse proxy that passes the path through unchanged (#205 part B).
+    /// Letters, digits, `- . _ ~` between single slashes, at most 64
+    /// characters; `/` means the root. Unset: `public_url`'s path, else the
+    /// root. A proxy that strips the path instead sends `X-Forwarded-Prefix`
+    /// (set `base_path = "/"` then if `public_url` has a path).
+    /// `FSP_BASE_PATH` overrides it.
+    #[serde(default)]
+    pub base_path: Option<String>,
 }
 
 /// Which forwarded headers are read from a trusted proxy (`[web]
