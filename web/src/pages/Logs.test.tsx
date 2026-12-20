@@ -102,6 +102,15 @@ describe('Logs page', () => {
     expect(rows()).toHaveLength(4)
     fireEvent.change(screen.getByTestId('logs-service'), { target: { value: 'dmr-gateway' } })
     expect(window.location.search).toBe('?service=dmr-gateway&level=debug')
+    fireEvent.change(screen.getByTestId('logs-level'), { target: { value: 'error' } })
+    expect(window.location.search).toBe('?service=dmr-gateway&level=error')
+    fireEvent.change(screen.getByTestId('logs-search'), { target: { value: 'login' } })
+    expect(window.location.search).toBe('?service=dmr-gateway&level=error&q=login')
+    // Enter in the search field doesn't reload the page.
+    const form = screen.getByRole('search', { name: 'Filter log lines' })
+    expect(fireEvent.submit(form)).toBe(false)
+    fireEvent.click(within(form).getByRole('button', { name: 'Clear filters' }))
+    expect(window.location.search).toBe('')
   })
 
   it('reads the filters from the URL and says when nothing matches', () => {
@@ -121,6 +130,8 @@ describe('Logs page', () => {
     expect(screen.getByRole('button', { name: 'Download' })).toBeDisabled()
     // Two ways: in the filter bar and in the empty state.
     expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(2)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[1]!)
+    expect(window.location.search).toBe('')
   })
 
   it('pauses, counts what comes meanwhile, and resumes', () => {
