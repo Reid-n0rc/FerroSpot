@@ -94,6 +94,15 @@ describe('demo sign-in (#10)', () => {
     expect(await get()).toEqual({ anonymous_view: true })
   })
 
+  it('answers the GPS as a simulated gpsd would (#284)', async () => {
+    const gps = await demoResponse('GET', '/api/v1/gps', 0).json()
+    expect(gps).toMatchObject({ enabled: true, sky_card: true, fix: { mode: '3d', used: 10, visible: 14 } })
+    expect(gps.location.locator).toBe('EM48vp')
+    expect(await demoResponse('GET', '/api/v1/gps/settings').json()).toMatchObject({ enabled: true, port: 2947 })
+    expect(await demoResponse('POST', '/api/v1/gps/test').json()).toMatchObject({ ok: true, devices: ['/dev/ttyACM0'] })
+    expect(demoResponse('PUT', '/api/v1/gps/settings', 0, '{}').status).toBe(403)
+  })
+
   it('starts signed in, and signing out and in works with anything', async () => {
     const session = async () => demoResponse('GET', '/api/v1/auth/session').json()
     expect(await session()).toEqual({
@@ -397,13 +406,19 @@ describe('demo stream events (#146)', () => {
       health: { status: 'ok', version: 'demo', broker_connected: true },
       config: { present: true, valid: true },
       services: null,
+      gps: expect.objectContaining({ enabled: true, sky_card: true }),
     })
   })
 
   it("gives a viewer's snapshot no config status, as the server does (decision 53)", () => {
     setDemoAuth('signed-out')
     try {
-      expect(demoStreamSnapshot({ ...BASE, last_heard: [CALL] })).not.toHaveProperty('config')
+      const snap = demoStreamSnapshot({ ...BASE, last_heard: [CALL] }) as { gps: { fix: object; connection: object; location: { locator: string; alt_m?: number } } }
+      expect(snap).not.toHaveProperty('config')
+      // The grid square only, as `gps::redact` gives a viewer (#284).
+      expect(snap.gps.fix).not.toHaveProperty('lat')
+      expect(snap.gps.connection).not.toHaveProperty('device')
+      expect(snap.gps.location).toEqual({ source: 'gps', lat: 38.645833, lon: -90.208333, locator: 'EM48vp' })
     } finally {
       setDemoAuth('signed-in')
     }

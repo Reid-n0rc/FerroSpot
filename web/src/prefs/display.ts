@@ -11,6 +11,7 @@ export type ClockPref = '24h' | '12h'
 export type UnitsPref = 'metric' | 'us' | 'both'
 export type WindowPref = '1h' | '24h' | '7d' | 'all'
 export type RowsPref = 'auto' | 5 | 8 | 12 | 20
+export type SatellitesPref = 'shown' | 'folded' | 'hidden'
 
 export interface DisplayPrefs {
   clock: ClockPref
@@ -26,6 +27,10 @@ export interface DisplayPrefs {
   kerchunkS: number
   /** Where callsign lookup links go, or off (#297). */
   lookup: LookupSite
+  /** The optional Satellites card (#284), while the hotspot offers it: open,
+   * folded to its pill, or not shown. Until the card catalogue (#296) this
+   * is how a browser opts out of it. */
+  satellites: SatellitesPref
 }
 
 export const DISPLAY_KEY = 'ferrospot.display'
@@ -40,6 +45,7 @@ export const DISPLAY_DEFAULTS: DisplayPrefs = {
   rows: 'auto',
   kerchunkS: KERCHUNK_DEFAULT_S,
   lookup: 'qrz',
+  satellites: 'shown',
 }
 
 export const CLOCKS: readonly [ClockPref, string][] = [
@@ -78,6 +84,8 @@ export const LOOKUPS: readonly [LookupSite, string][] = [
   ['off', 'Off'],
 ]
 
+export const SATELLITES: readonly SatellitesPref[] = ['shown', 'folded', 'hidden']
+
 const first = <V>(list: readonly (readonly [V, ...unknown[]])[]) => list.map(([v]) => v)
 
 const FIELDS = {
@@ -87,6 +95,7 @@ const FIELDS = {
   rows: oneOf(first(ROWS)),
   kerchunkS: oneOf(first(KERCHUNKS)),
   lookup: oneOf(first(LOOKUPS)),
+  satellites: oneOf(SATELLITES),
 }
 
 export const parseDisplayPrefs = (stored: string | null): DisplayPrefs =>
