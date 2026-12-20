@@ -239,6 +239,7 @@ async fn a_3d_capture_gives_the_position_the_sky_and_the_clock() {
     assert_eq!(view["connection"]["devices"], 1);
     assert_eq!(view["connection"]["device"], "/dev/ttyACM0");
     assert_eq!(view["connection"]["device_missing"], false);
+    assert_eq!(view["connection"]["no_receiver"], false);
     assert_eq!(view["fix"]["good"], true);
     let lat = view["fix"]["lat"].as_f64().unwrap();
     assert!((lat - 44.069).abs() < 0.001, "{lat}");
@@ -255,6 +256,30 @@ async fn a_3d_capture_gives_the_position_the_sky_and_the_clock() {
     let offset = view["clock"]["offset_ms"].as_i64().unwrap();
     assert!((100..=1000).contains(&offset), "{offset}");
     assert_eq!(view["clock"]["warn"], false);
+}
+
+#[tokio::test]
+async fn a_live_qlg2_capture_with_its_by_id_device() {
+    const QLG2: &str = include_str!("fixtures/session-qlg2.jsonl");
+    let (addr, _) = fake_gpsd(vec![session(QLG2, 100)]).await;
+    let tracker = tracker();
+    let src = Source {
+        device: "/dev/serial/by-id/usb-QRP_Labs_QLG2_GNSS_RX_00000000001A-if00".into(),
+        ..source(addr)
+    };
+    let view = until(&tracker, &src, "a 3D fix with satellites", |v| {
+        v["fix"]["mode"] == "3d" && v["fix"]["visible"].as_u64() > Some(10)
+    })
+    .await;
+    assert_eq!(view["connection"]["release"], "3.27.5");
+    assert_eq!(view["connection"]["device_missing"], false);
+    assert_eq!(view["location"]["source"], "gps");
+    assert_eq!(
+        view["location"]["locator"], "CN94ib",
+        "the scrubbed position"
+    );
+    assert!(view["fix"]["used"].as_u64().unwrap() >= 10, "{view}");
+    assert!(view["fix"]["hdop"].as_f64().unwrap() < 1.0);
 }
 
 #[tokio::test]
@@ -426,6 +451,8 @@ async fn without_a_receiver_gpsd_may_stay_quiet() {
     })
     .await;
     assert_eq!(view["connection"]["devices"], 0);
+    assert_eq!(view["connection"]["no_receiver"], true);
+    assert_eq!(view["connection"]["error"], Value::Null, "not an error");
     tokio::time::sleep(FAST.silent + FAST.reconnect + Duration::from_millis(200)).await;
     assert_eq!(tracker.view()["connection"]["state"], "connected");
     assert_eq!(accepts.load(Ordering::SeqCst), 1, "no reconnect");

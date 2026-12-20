@@ -439,6 +439,45 @@ type = "nextion"   # port = "modem" and screen_layout = 3 by default
 
 Wiring, settings and which field shows what: [docs/nextion.md](docs/nextion.md).
 
+### GPS (gpsd)
+
+FerroSpot can take the station position and a check of the host clock from
+a [gpsd](https://gpsd.io/) server on the hotspot or elsewhere on your network
+(#284, decision 64). It only reads gpsd's JSON over TCP; the GPS receiver
+stays with gpsd, so the container needs no device. Off by default; also in
+Settings → GPS, with a connection test. Setting up gpsd, and chrony to set the
+clock from it: [host prep, *GPS from gpsd*](docs/host-prep.md#gps-from-gpsd-optional-any-board).
+
+```toml
+[gps]
+enabled = true
+host = "gpsd.lan"              # or an IP; 127.0.0.1 when gpsd runs on the hotspot
+# port = 2947
+# device = ""                  # only this gpsd device, e.g. "/dev/ttyACM0"
+# use_location = true          # GPS position instead of [station] latitude/longitude
+# min_fix = "3d"               # "2d" | "3d": the fix the position needs
+# location_precision = "grid6" # what visitors who aren't signed in see: exact | grid6 | grid4 | off
+# sky_card = false             # the optional Satellites card on the dashboard
+```
+
+- **Position:** with a fix of at least `min_fix`, the GPS position is the
+  station position (the dashboard's locator; later the map, #176, and the
+  APRS beacon, #236); without one, `[station]` latitude and longitude. It is
+  not written into MMDVM-Host's or the gateways' `[Info]`: they keep the
+  configured position.
+- **Privacy:** an exact position is personal data. Signed-in users see it
+  exactly; anonymous viewers (decision 53) only as `location_precision`
+  allows: by default the 6-character Maidenhead locator (about 5 × 2.5 km),
+  shown as its centre, with no height, speed or heading. The same rule
+  applies to the `[station]` position. FerroSpot never logs coordinates.
+- **Clock:** gpsd's fix times are compared with the host clock and the
+  median offset of the last fixes shows in System health, as a warning above
+  1 s. FerroSpot never sets the clock (it runs without root): use chrony on
+  the host ([host prep](docs/host-prep.md#gps-from-gpsd-optional-any-board)).
+- **A missing or silent gpsd** is a warning in System health, never an error:
+  FerroSpot retries from 1 s, doubling up to a minute, and reconnects when
+  gpsd has said nothing for a minute while it serves a receiver.
+
 ### YSF says "Waiting for network"
 
 YSFGateway looks up `fcs999.xreflector.net` when it starts and stops if it

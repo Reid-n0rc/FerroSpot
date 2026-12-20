@@ -15,5 +15,10 @@ gpsd in `../tests.rs`.
   gpsd_json(5), as gpsd 3.25 sends them.
 - `session-2d.jsonl` is the same capture with `mode` 2 and the heights
   removed (a receiver that has only a 2D fix).
+- `session-qlg2.jsonl` is a live capture (2026-12-19) from the maintainer's
+  gpsd 3.27.5 with a QRP Labs QLG2 (NMEA0183, by-id device path): two `TPV`s
+  a second, `SKY` reports mostly without `satellites` or `nSat`. Every
+  latitude and longitude was moved to the neo-m8n capture's point (keeping
+  the jitter), so the fixture holds no real station position.
 - `session-nofix.jsonl` is the header, then `TPV`s with `mode` 1 (no fix,
   time only) and the capture's first sky view, in which no satellite is used.

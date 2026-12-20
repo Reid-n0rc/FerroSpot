@@ -111,7 +111,8 @@ router answers has a row.
 | `GET /api/v1/status`, `/status/stream`, `/stream`, `/services` | Viewers (see below) and signed-in users |
 | `GET /api/v1/about` | Viewers get the build facts only; signed-in users also the update settings and the last check |
 | `GET`/`PUT /api/v1/config`, `GET /api/v1/config/status`, `/config/schema`, `POST /config/validate`, `/config/preview` | Signed in |
-| `POST /api/v1/about/check-update`, `GET`/`PUT /api/v1/auth/settings`, `GET /api/v1/https` | Signed in |
+| `GET /api/v1/gps` | Viewers get the position only as `[gps] location_precision` allows (default the 6-character locator) and no device path; signed-in users all of it (#284) |
+| `POST /api/v1/about/check-update`, `GET`/`PUT /api/v1/auth/settings`, `GET /api/v1/https`, `GET`/`PUT /api/v1/gps/settings`, `POST /api/v1/gps/test` | Signed in |
 | Anything else, and every route added later without a row (logs, audit, users and keys, exports) | Signed in |
 
 **What a viewer doesn't get.** The status snapshot (REST and both streams)

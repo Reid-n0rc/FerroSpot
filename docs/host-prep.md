@@ -303,6 +303,95 @@ the I2S slave) and is set up over SPI. It does M17 only, in 400–510 MHz
 Measured receiving with m17-gateway (10 min): Pi 4 and CM4 8.3 % of one core,
 Pi Zero 2 W 20.7 %, about 10–11 MiB RSS on each.
 
+## GPS from gpsd (optional, any board)
+
+FerroSpot can read the station position and the time from a
+[gpsd](https://gpsd.io/) server (#284, decision 64): on the hotspot itself
+with a USB GPS receiver, or on another machine on your network that has one.
+FerroSpot is only a gpsd **client** over TCP (port 2947). The receiver stays
+with gpsd, so the container needs no device, no group and no extra rights,
+and nothing changes in its options.
+
+FerroSpot **checks** the host clock against GPS time and warns in System
+health above 1 s; it never sets the clock (it runs without root). A Pi has no
+real-time clock and starts with the time it had at shutdown until NTP answers,
+which upsets DMR and YSF timing. To set the clock from GPS, use chrony as
+below.
+
+> Status: the FerroSpot side is tested against gpsd's own recorded sessions
+> (`crates/ferrospot/src/gps/fixtures/`); a live gpsd on the test beds and the
+> chrony setup below are **untested** (NFR-10). The chrony lines are gpsd's
+> documented ones (gpsd's *Time Service HOWTO*).
+
+1. **gpsd on the machine with the receiver** (Raspberry Pi OS / Debian):
+   ```sh
+   sudo apt install -y gpsd gpsd-clients
+   ```
+   In `/etc/default/gpsd`, name the receiver and start reading it at boot,
+   not only when a client connects (`-n`), so chrony always gets time:
+   ```text
+   DEVICES="/dev/ttyACM0"
+   GPSD_OPTIONS="-n"
+   USBAUTO="false"
+   ```
+   Check it with `gpsmon` or `cgps -s`: a `3D` fix and the satellites in view.
+2. **Only if FerroSpot runs on another machine:** let gpsd listen on the
+   network. Debian starts gpsd through `gpsd.socket`, which listens on
+   loopback only. Add an override:
+   ```sh
+   sudo mkdir -p /etc/systemd/system/gpsd.socket.d
+   sudo tee /etc/systemd/system/gpsd.socket.d/listen.conf <<'CONF'
+   [Socket]
+   ListenStream=
+   ListenStream=/run/gpsd.sock
+   ListenStream=0.0.0.0:2947
+   CONF
+   sudo systemctl daemon-reload
+   sudo systemctl restart gpsd.socket gpsd
+   ```
+   gpsd has no login, and anyone who can reach port 2947 gets your exact
+   position: keep it on your LAN (firewall the port from anywhere else).
+   From the hotspot, `nc -w 3 <gpsd-host> 2947` must print a line starting
+   with `{"class":"VERSION"`.
+3. **chrony from gpsd** (on the machine with the receiver), so that host's
+   clock follows GPS. `sudo apt install -y chrony` (it replaces
+   `systemd-timesyncd`), then add to `/etc/chrony/chrony.conf`:
+   ```text
+   # Time from the NMEA sentences, through gpsd's shared memory. Coarse
+   # (tens of milliseconds, depending on the receiver): measure the offset
+   # against internet servers with `chronyc sourcestats` and set it here.
+   refclock SHM 0 refid NMEA offset 0.0 delay 0.2 noselect
+   # With a receiver that has a PPS output wired to the host: gpsd writes
+   # each pulse to this socket, and that is accurate to microseconds.
+   #refclock SOCK /run/chrony.ttyACM0.sock refid PPS precision 1e-7 prefer
+   # Serve the time to your LAN (your network's range).
+   allow 192.168.0.0/16
+   ```
+   Then `sudo systemctl restart chrony gpsd`. `chronyc sources` lists `NMEA`
+   (and `PPS`); `chronyc tracking` shows the offset. Without PPS, keep at
+   least one internet server in the file and NMEA as `noselect`: NMEA time
+   alone is too coarse to discipline a clock well, but it is fine for
+   FerroSpot's check.
+4. **Other hosts** (a hotspot without the receiver): point their NTP client at
+   the machine from step 3. With the Pi's default `systemd-timesyncd`:
+   ```sh
+   sudo mkdir -p /etc/systemd/timesyncd.conf.d
+   printf '[Time]\nNTP=<gpsd-host>\n' | sudo tee /etc/systemd/timesyncd.conf.d/gps.conf
+   sudo systemctl restart systemd-timesyncd
+   timedatectl timesync-status
+   ```
+   With chrony there, `server <gpsd-host> iburst prefer` in `chrony.conf`.
+5. **FerroSpot:** `[gps] enabled = true` and `host = "<gpsd-host>"`
+   (`127.0.0.1` when gpsd runs on the hotspot itself; the container uses the
+   host's network), in the config file or in Settings → GPS, which has a
+   connection test. The README's *GPS (gpsd)* lists every setting. System
+   health then shows the gpsd connection, the fix and the clock offset.
+
+The cost on the hotspot is small: one TCP connection, about one `TPV` and one
+`SKY` line (each under 2 KB of JSON) a second, and only the latest of each is
+kept. The browser draws the optional Satellites card; the server sends the
+page an update at most every 5 s.
+
 ## Later phases
 
 - SX1255 shield via MMDVM-IQ for DMR/YSF (#277).

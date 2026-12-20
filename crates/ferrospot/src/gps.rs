@@ -436,6 +436,10 @@ impl Tracker {
             "message": match conn { Conn::Error(p) => Some(p.message()), _ => None },
             "release": inner.release,
             "devices": inner.devices.len(),
+            // gpsd answers but serves no receiver: a state of its own, not
+            // an error, and no reconnecting (gpsd reports one when it
+            // comes back).
+            "no_receiver": matches!(conn, Conn::Connected | Conn::Silent) && inner.devices.is_empty(),
             "device": inner.devices.first(),
             // A device asked for that gpsd doesn't serve.
             "device_missing": !source.device.is_empty()
