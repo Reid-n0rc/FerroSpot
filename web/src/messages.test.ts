@@ -6,7 +6,9 @@
 // pass while the gap is open and fail once the wording is fixed: then delete
 // the `gap` field. Never add a `gap` to make a new message pass.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getConfigStatus, getHealth } from './api.ts'
+import { getConfigStatus, getHealth, SIGNED_OUT_MESSAGE, TIMEOUT_MESSAGE, UNREADABLE_MESSAGE } from './api.ts'
+import { checkSummary } from './about/info.ts'
+import { httpErrorMessage, noAnswer } from './httpError.ts'
 import type { Feed, Snapshot } from './feed.ts'
 import { BACK_TEXT, LOST_TEXT, LOST_TITLE } from './ConnectionBanner.tsx'
 import { callNote } from './format.ts'
@@ -72,7 +74,6 @@ const ROWS: Row[] = [
     name: 'backend unreachable',
     message: async () => healthStatus(await apiError(() => getHealth(), offline)),
     problem: true,
-    gap: WORDING,
   },
   {
     name: 'backend degraded',
@@ -274,6 +275,40 @@ const ROWS: Row[] = [
     name: 'summary with problems',
     message: () => summaryStatus([{ tone: 'error', text: 'x' }, { tone: 'warn', text: 'y' }]),
     problem: false,
+  },
+  // Every failed request (httpError.ts, #108): each status, signed in or not.
+  ...[400, 403, 404, 409, 413, 422, 429, 500, 502, 503].flatMap((status): Row[] => [
+    { name: `request failed: ${status}`, message: () => ({ text: httpErrorMessage(status) }), problem: true },
+    {
+      name: `request failed: ${status}, signed in`,
+      message: () => ({ text: httpErrorMessage(status, { logs: true }) }),
+      problem: true,
+    },
+  ]),
+  { name: 'request: no answer', message: () => ({ text: noAnswer() }), problem: true },
+  { name: 'request: timed out', message: () => ({ text: TIMEOUT_MESSAGE }), problem: true },
+  { name: 'request: unreadable reply', message: () => ({ text: UNREADABLE_MESSAGE }), problem: true },
+  { name: 'request: session ended', message: () => ({ text: SIGNED_OUT_MESSAGE }), problem: true },
+  {
+    name: 'request: server reason without a step',
+    message: () => ({ text: httpErrorMessage(422, { reply: { error: 'The password must be at least 12 characters long.' } }) }),
+    problem: true,
+  },
+  {
+    name: 'request: developer text from the server',
+    message: () => ({ text: httpErrorMessage(500, { reply: { error: 'failed to render configuration; see server logs' } }) }),
+    problem: true,
+  },
+  { name: 'sign-in: wrong password', message: () => ({ text: t('auth.signIn.wrong') }), problem: true },
+  {
+    name: 'about: update check failed',
+    message: () => checkSummary({ status: 'error', error: 'unexpected answer HTTP 304', checked_at: 't', automatic: false } as never),
+    problem: true,
+  },
+  {
+    name: 'settings: reflector list failed',
+    message: () => ({ text: t('settings.ysfPick.loadFailed', { error: noAnswer() }) }),
+    problem: true,
   },
   // GPS (System health): every gpsd connection problem (#284).
   ...(['silent', 'unreachable', 'closed', 'not_gpsd', 'refused'] as const).map(

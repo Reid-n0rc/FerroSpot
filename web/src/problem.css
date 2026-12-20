@@ -1,0 +1,7 @@
+/* The place in a problem's next step (ProblemText.tsx): a link in the
+ * accent colour, underlined so it doesn't rely on colour (decision 54),
+ * whatever the message's own colour. */
+.problem-link {
+  color: var(--accent);
+  text-decoration: underline;
+}
