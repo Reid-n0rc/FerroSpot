@@ -750,8 +750,7 @@ pub async fn mount(mut req: Request, next: Next) -> Response {
                     [(header::LOCATION, location)],
                 )
                     .into_response(),
-                // coverage: ignore a parsed Uri's query is always a valid header value
-                Err(_) => StatusCode::BAD_REQUEST.into_response(),
+                Err(_) => StatusCode::BAD_REQUEST.into_response(), // coverage: ignore a parsed Uri's query is always a valid header value
             };
         }
         _ if path == HEALTH_PATH => return next.run(req).await,
@@ -764,13 +763,11 @@ pub async fn mount(mut req: Request, next: Next) -> Response {
     let mut parts = req.uri().clone().into_parts();
     match rest.parse() {
         Ok(pq) => parts.path_and_query = Some(pq),
-        // coverage: ignore a suffix of a valid path and query is valid too
-        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(), // coverage: ignore a suffix of a valid path and query is valid too
     }
     match Uri::from_parts(parts) {
         Ok(uri) => *req.uri_mut() = uri,
-        // coverage: ignore the parts came from a valid Uri
-        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(), // coverage: ignore the parts came from a valid Uri
     }
     next.run(req).await
 }
