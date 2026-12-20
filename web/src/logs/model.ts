@@ -1,4 +1,4 @@
-// The Logs page's data (#28, decision 61): the services' log lines as the
+// The Logs page's data (#28, decision 62): the services' log lines as the
 // typed stream's `log` topic sends them, a bounded buffer, the filters and
 // the text a copy or download gets. Pure functions, unit-tested.
 //
