@@ -232,6 +232,16 @@ and with it reconcile and the feed broker). Any other startup is a YSF
 reflector name (at start the gateway only looks a name up; it looks up IDs
 only on reconnect, which FerroSpot renders off).
 
+The same rule covers the rest of a switched-off mode (#356). Settings hides a
+mode while it is off, so with DMR off the `[[dmr.networks]]` entries, and with
+YSF off the startup text, are checked only for what guards the stored file:
+no control characters, and the same length and count caps (16 networks, the
+rewrite lists, the 64-character startup). The checks that only matter once the
+gateway runs (an empty value, a host's shape, ports, IDs, unique names, rewrite
+slots and ranges) wait until the mode is turned on, and run before anything is
+rendered. This only loosens validation, so every config that loaded before
+still loads (NFR-12).
+
 YSF startup reflector (#192). `CYSFReflectors::load` names each
 `YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`
 is set), upper-cases it and pads or cuts it to 16 bytes; `findByName`
