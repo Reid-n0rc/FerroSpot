@@ -869,9 +869,17 @@ async fn app_with_admin(t: &TempLayout) -> (Router, Arc<Auth>, String, String) {
 fn the_anonymous_rows_of_the_table_are_exactly_the_allowlist() {
     let mut open: Vec<(&str, &str)> = ROUTES
         .iter()
-        .filter(|r| r.access != Access::SignedIn)
+        .filter(|r| matches!(r.access, Access::Public | Access::Viewer))
         .map(|r| (r.method, r.path))
         .collect();
+    // `/metrics` needs a session or an allowed address, never the anonymous
+    // view (#299); `metrics::tests` covers it.
+    let scrape: Vec<(&str, &str)> = ROUTES
+        .iter()
+        .filter(|r| r.access == Access::Scrape)
+        .map(|r| (r.method, r.path))
+        .collect();
+    assert_eq!(scrape, [("GET", "/metrics")]);
     let mut allowed = ANONYMOUS_ALLOWED.to_vec();
     open.sort_unstable();
     allowed.sort_unstable();
