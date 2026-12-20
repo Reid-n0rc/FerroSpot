@@ -10,7 +10,9 @@ import { useSignedIn } from '../auth/session.ts'
 import { feedSlice, useFeedSlice } from '../connection.ts'
 import Icon from '../icons.tsx'
 import Link from '../Link.tsx'
-import { useQuery } from '../query.ts'
+import Skeleton from '../tiles/Skeleton.tsx'
+import { t } from '../i18n/index.ts'
+import { invalidate, useQuery } from '../query.ts'
 import type { Load } from '../status.ts'
 import {
   checkForUpdates,
@@ -137,6 +139,44 @@ function Version({ build, firmware }: { build: Build; firmware?: string }) {
   )
 }
 
+/** Rows in the Version list: five build facts, the four G4KLX programs and
+ * the modem firmware. The skeleton draws as many, so nothing moves when the
+ * facts arrive (#339). */
+const VERSION_ROWS = 10
+
+/** The Version section's shape while the build facts load. */
+function VersionSkeleton() {
+  return (
+    <section className="about-section" aria-labelledby="about-version" aria-busy="true" data-testid="about-loading">
+      <div className="about-head">
+        <h2 id="about-version">Version</h2>
+      </div>
+      <p className="visually-hidden">{t('about.loading')}</p>
+      <div className="about-facts" aria-hidden="true">
+        {Array.from({ length: VERSION_ROWS }, (_, i) => (
+          <div key={i} className="about-fact about-fact-skeleton">
+            <span className="skeleton-line" />
+            <span className="skeleton-line" />
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** A failed load: the plain reason (api.ts) and a way to ask again. */
+function LoadError({ message, retry }: { message: string; retry: () => void }) {
+  return (
+    <div className="about-error" role="alert">
+      <p>{message}</p>
+      <button type="button" className="button" onClick={retry}>
+        <Icon name="reset" />
+        {t('about.retry')}
+      </button>
+    </div>
+  )
+}
+
 function Updates({ settings, build }: { settings: UpdateSettings; build: Build }) {
   const [check, setCheck] = useState<Check | undefined>(settings.last)
   const [busy, setBusy] = useState(false)
@@ -233,7 +273,8 @@ function Links({ version }: { version: string }) {
 export default function About() {
   const signedIn = useSignedIn()
   // Signing in changes what the server answers (the update settings).
-  const about = useQuery(signedIn ? `${ABOUT_KEY}:signed-in` : ABOUT_KEY, getAbout)
+  const key = signedIn ? `${ABOUT_KEY}:signed-in` : ABOUT_KEY
+  const about = useQuery(key, getAbout)
   const firmware = useFeedSlice(modemSlice).snapshot?.modem?.firmware
   const build = about.state === 'ok' ? about.data.build : undefined
   return (
@@ -247,12 +288,8 @@ export default function About() {
         FerroSpot runs a digital voice hotspot (MMDVM-Host and its gateways) in one container, with this
         dashboard to watch and set it up.
       </p>
-      {about.state === 'loading' && <p className="empty">Loading…</p>}
-      {about.state === 'error' && (
-        <p className="about-error" role="alert">
-          {about.message}
-        </p>
-      )}
+      {about.state === 'loading' && <VersionSkeleton />}
+      {about.state === 'error' && <LoadError message={about.message} retry={() => invalidate(key)} />}
       {about.state === 'ok' && (
         <>
           <Version build={about.data.build} firmware={firmware} />
@@ -296,8 +333,9 @@ function LicenceText({ notices, t }: { notices: Notices; t: NoticeText }) {
 
 /** A notices file, loaded once per visit (no refresh on focus: it doesn't
  * change while the server runs, and the Rust one is about 340 KB). */
-function useNotices(url: string): Load<Notices | undefined> {
+function useNotices(url: string): [Load<Notices | undefined>, () => void] {
   const [state, setState] = useState<Load<Notices | undefined>>({ state: 'loading' })
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const ctrl = new AbortController()
     getNotices(url, ctrl.signal).then(
@@ -307,17 +345,25 @@ function useNotices(url: string): Load<Notices | undefined> {
       },
     )
     return () => ctrl.abort()
-  }, [url])
-  return state
+  }, [url, attempt])
+  const retry = () => {
+    setState({ state: 'loading' })
+    setAttempt((n) => n + 1)
+  }
+  return [state, retry]
 }
 
 function NoticeList({ title, url, missing }: { title: string; url: string; missing: string }) {
-  const notices = useNotices(url)
+  const [notices, retry] = useNotices(url)
   return (
     <section className="about-section" aria-labelledby={`notices-${title}`}>
       <h2 id={`notices-${title}`}>{title}</h2>
-      {notices.state === 'loading' && <p className="empty">Loading…</p>}
-      {notices.state === 'error' && <p className="about-error">{notices.message}</p>}
+      {notices.state === 'loading' && (
+        <div aria-busy="true">
+          <Skeleton lines={4} />
+        </div>
+      )}
+      {notices.state === 'error' && <LoadError message={notices.message} retry={retry} />}
       {notices.state === 'ok' && !notices.data && <p className="empty">{missing}</p>}
       {notices.state === 'ok' && notices.data && (
         <>

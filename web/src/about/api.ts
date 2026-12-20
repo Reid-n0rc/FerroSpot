@@ -15,6 +15,7 @@ import {
   type Decoder,
 } from '../decode.ts'
 import { getJson, SIGNED_OUT_MESSAGE } from '../api.ts'
+import { requestFailed } from '../httpError.ts'
 
 /** One pinned upstream program (`Upstream` in about.rs). */
 export interface Upstream {
@@ -140,7 +141,7 @@ export async function checkForUpdates(): Promise<Check> {
     sessionEnded()
     throw new Error(SIGNED_OUT_MESSAGE)
   }
-  if (!res.ok) throw new Error(`The hotspot could not run the check (HTTP ${res.status}).`)
+  if (!res.ok) throw new Error(requestFailed(CHECK_PATH, res.status))
   return decodeCheck(await res.json())
 }
 
@@ -200,7 +201,7 @@ export const RUST_NOTICES = '/third-party/rust.json'
 export async function getNotices(url: string, signal?: AbortSignal): Promise<Notices | undefined> {
   const res = await fetch(url, { signal, headers: { Accept: 'application/json' } })
   if (res.status === 404) return undefined
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`)
+  if (!res.ok) throw new Error(requestFailed(url, res.status))
   if (!res.headers.get('Content-Type')?.includes('json')) return undefined
   return decodeNotices(await res.json())
 }
