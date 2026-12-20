@@ -103,6 +103,8 @@ pub struct State {
     pub gps_test_wait: std::time::Duration,
     /// `[metrics]` of the applied config (#299).
     pub metrics: crate::metrics::Settings,
+    /// The dashboard layouts on disk (#296).
+    pub layouts: crate::layout::Store,
     /// How often `/metrics` looks at the services for restarts
     /// ([`crate::metrics::SAMPLE_INTERVAL`]; shorter in tests).
     pub metrics_sample: std::time::Duration,
@@ -136,6 +138,7 @@ impl State {
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
         let paths_config = paths.config.clone();
+        let layouts = crate::layout::Store::new(paths.layouts_dir.clone());
         auth.set_anonymous_view(apply::anonymous_view(&paths));
         crate::metrics::mark_start();
         let metrics = crate::metrics::Settings::default();
@@ -171,6 +174,7 @@ impl State {
             gps,
             gps_test_wait: crate::gps::http::TEST_WAIT,
             metrics,
+            layouts,
             metrics_sample: crate::metrics::SAMPLE_INTERVAL,
             proxy,
         }
@@ -221,6 +225,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route(crate::gps::http::TEST_PATH, post(crate::gps::http::test))
         .api_route(crate::metrics::PATH, get(crate::metrics::handler))
         .merge(crate::about::routes(Arc::clone(&state.about)))
+        .merge(crate::layout::routes())
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)

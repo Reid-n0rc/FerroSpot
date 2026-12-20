@@ -26,6 +26,7 @@ import {
   type PagedLayout,
   type Variant,
 } from '../dashboard/layout.ts'
+import { layoutChanged, useLayoutSync } from '../dashboard/layoutSync.ts'
 import { reducedMotion, useDeviceClass } from '../deviceClass.ts'
 import Icon, { type IconName } from '../icons.tsx'
 
@@ -87,8 +88,15 @@ function Toolbar({
 
 // --- Desktop: the rearrangeable grid ------------------------------------------
 
-function DesktopGrid({ render }: { render: RenderCard }) {
+function DesktopGrid({ render, revision }: { render: RenderCard; revision: number }) {
   const [layout, setLayoutState] = useState<Layout>(() => loadLayout(window.localStorage))
+  const [seen, setSeen] = useState(revision)
+  if (seen !== revision) {
+    // A layout from the hotspot replaced this browser's (set during render,
+    // so the old order is never painted).
+    setSeen(revision)
+    setLayoutState(loadLayout(window.localStorage))
+  }
   const [editing, setEditing] = useState(false)
   const [dragging, setDragging] = useState<CardId | null>(null)
   const grid = useRef<HTMLDivElement>(null)
@@ -96,6 +104,7 @@ function DesktopGrid({ render }: { render: RenderCard }) {
   const setLayout = (next: Layout) => {
     saveLayout(window.localStorage, next)
     setLayoutState(next)
+    layoutChanged()
   }
   const visible = layout.order.filter((id) => !layout.hidden.includes(id))
 
@@ -275,12 +284,18 @@ function Pager({
   )
 }
 
-function PagedDashboard({ device, render }: { device: PagedDevice; render: RenderCard }) {
+function PagedDashboard({ device, render, revision }: { device: PagedDevice; render: RenderCard; revision: number }) {
   const [layout, setLayoutState] = useState<PagedLayout>(() => loadPaged(window.localStorage, device))
+  const [seen, setSeen] = useState(revision)
+  if (seen !== revision) {
+    setSeen(revision)
+    setLayoutState(loadPaged(window.localStorage, device))
+  }
   const [editing, setEditing] = useState(false)
   const edit = (next: PagedLayout) => {
     savePaged(window.localStorage, device, next)
     setLayoutState(next)
+    layoutChanged()
   }
   return (
     <>
@@ -304,12 +319,15 @@ const render: RenderCard = (id, variant) => <LiveCard id={id} variant={variant} 
  * never re-renders the page or the layout around the cards. */
 export default function Dashboard() {
   const device = useDeviceClass()
+  // Signed in, the layout follows the account; viewers start from the
+  // station default (#296).
+  const revision = useLayoutSync()
   return (
     <div className="dashboard" data-device={device}>
       {device === 'desktop' ? (
-        <DesktopGrid render={render} />
+        <DesktopGrid render={render} revision={revision} />
       ) : (
-        <PagedDashboard key={device} device={device} render={render} />
+        <PagedDashboard key={device} device={device} render={render} revision={revision} />
       )}
     </div>
   )
