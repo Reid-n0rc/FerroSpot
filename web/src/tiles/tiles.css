@@ -250,9 +250,31 @@
   flex: none;
 }
 
+/* Too narrow for about three letters, the name drops out of sight instead
+ * of showing a stub like `A…` (#339): it is a one-line wrapping box, and a
+ * name that can't keep its minimum width wraps to the hidden second line.
+ * The empty, full-height `::before` holds the first line. Screen readers still read it,
+ * as they read a cut name. */
 .call-who .caller-name,
 .arow-who .caller-name {
   flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  height: 1lh;
+}
+
+.call-who .caller-name::before,
+.arow-who .caller-name::before {
+  content: '';
+  height: 100%;
+}
+
+.call-who .caller-name bdi,
+.arow-who .caller-name bdi {
+  flex: 1 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* --- Stat ----------------------------------------------------------------- */

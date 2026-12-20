@@ -1,9 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import BrandLockup from './BrandLockup.tsx'
+import { lazyPage } from './chunk.ts'
 import ConnectionBanner from './ConnectionBanner.tsx'
 import { feedSlice, useConnectionLost, useFeedSlice } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
+import CallAnnouncer from './CallAnnouncer.tsx'
 import { DisplaySettingsHost } from './DisplaySettings.tsx'
+import DuckHost from './duck/DuckHost.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { replace, usePathname } from './location.ts'
 import Palette from './Palette.tsx'
@@ -15,22 +18,26 @@ import NotFound from './pages/NotFound.tsx'
 import Placeholder from './pages/Placeholder.tsx'
 import { documentTitle, matchRoute, redirectFor, type Route } from './routes.ts'
 import Sidebar from './Sidebar.tsx'
+import RestartNotice from './RestartNotice.tsx'
 import StatusBar from './StatusBar.tsx'
 
 // Clickable prototypes of screens not built yet (docs/ux.md, decision 21).
 // `MODE` is a build-time constant, so normal builds drop this import and its
 // chunk; their routes keep the placeholder page.
 const Prototype =
-  import.meta.env.MODE === 'demo' ? lazy(() => import('./demo/prototypes/index.tsx')) : undefined
+  import.meta.env.MODE === 'demo' ? lazyPage(() => import('./demo/prototypes/index.tsx')) : undefined
 
 const HOST = feedSlice('host')
+// Each page chunk reloads the page once if an update removed it (chunk.ts).
 // About and Attributions (#259): one chunk, loaded when first opened.
-const About = lazy(() => import('./pages/About.tsx'))
-const Attributions = lazy(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
+const About = lazyPage(() => import('./pages/About.tsx'))
+const Attributions = lazyPage(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
 // Settings → Security (decision 53): loaded when first opened.
-const Security = lazy(() => import('./pages/Security.tsx'))
+const Security = lazyPage(() => import('./pages/Security.tsx'))
 // Settings and its config pages (#40): one chunk, loaded when first opened.
-const Settings = lazy(() => import('./settings/Settings.tsx'))
+const Settings = lazyPage(() => import('./settings/Settings.tsx'))
+// System → Logs (#28): loaded when first opened.
+const Logs = lazyPage(() => import('./pages/Logs.tsx'))
 
 const loading = <p className="empty">Loading…</p>
 
@@ -50,6 +57,13 @@ function Page({ route, path }: { route?: Route; path: string }) {
         {route.id === 'about' && <BrandLockup className="about-lockup" priority />}
         <Suspense fallback={loading}>{route.id === 'about' ? <About /> : <Attributions />}</Suspense>
       </div>
+    )
+  }
+  if (route.id === 'system-logs') {
+    return (
+      <Suspense fallback={loading}>
+        <Logs />
+      </Suspense>
     )
   }
   if (route.id === 'settings-security') {
@@ -135,6 +149,8 @@ export default function App() {
       <ErrorBoundary resetKey={path}>
         <Page route={route} path={path} />
       </ErrorBoundary>
+      {/* The rusty duck easter egg, last in <main> (docs/ux.md). */}
+      <DuckHost />
     </main>
   )
 
@@ -154,12 +170,14 @@ export default function App() {
           <div className="app-body">
             <StatusBar onSearch={openPalette} />
             <ConnectionBanner />
+            <RestartNotice />
             {page}
           </div>
           {palette && <Palette onClose={closePalette} />}
         </div>
       )}
       <DisplaySettingsHost />
+      <CallAnnouncer />
     </>
   )
 }

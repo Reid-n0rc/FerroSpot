@@ -60,7 +60,7 @@ fn topics_default_to_everything_but_log_and_history() {
         err.starts_with("Unknown topic \"bogus\". Use any of: calls, modem"),
         "{err}"
     );
-    assert!(err.ends_with(", log, history."), "{err}");
+    assert!(err.ends_with(", log, gps, history."), "{err}");
 }
 
 #[test]
@@ -661,14 +661,25 @@ async fn logs_only_when_asked_for() {
     let app = router(state(&t));
     // Other tests log into the same sink at the same time, so check only
     // what holds whatever they do.
-    log::publish(&json!({ "level": "WARN", "message": "before the stream" }));
+    log::publish(
+        log::FERROSPOT,
+        log::Severity::Warning,
+        "before the stream",
+        None,
+    );
     let mut body = open(&app, get("/api/v1/stream?topics=log")).await;
     let snap = next(&mut body).await.unwrap();
     assert_ne!(snap.data["logs"].as_array().unwrap().len(), 0);
-    log::publish(&json!({ "level": "ERROR", "message": "during the stream" }));
+    log::g4klx(
+        "ysf-gateway",
+        b"E: 2026-12-19 16:40:00.000 during the stream",
+    );
     let f = until(&mut body, "log").await;
     assert_eq!(f.id, None);
-    assert!(f.data["level"].is_string(), "{f:?}");
+    assert!(
+        f.data["level"].is_string() && f.data["service"].is_string(),
+        "{f:?}"
+    );
 }
 
 #[tokio::test]
@@ -800,7 +811,12 @@ async fn a_log_reader_that_falls_behind_skips_ahead() {
     let mut body = open(&app, get("/api/v1/stream?topics=log")).await;
     next(&mut body).await.unwrap();
     for i in 0..100 {
-        log::publish(&json!({ "level": "WARN", "message": format!("flood {i}") }));
+        log::publish(
+            log::MOSQUITTO,
+            log::Severity::Warning,
+            &format!("flood {i}"),
+            None,
+        );
     }
     let f = until(&mut body, "log").await;
     assert!(f.data["message"].as_str().is_some(), "{f:?}");

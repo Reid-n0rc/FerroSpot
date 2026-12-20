@@ -144,6 +144,33 @@ describe('Activity page: filters', () => {
     expect(within(form).queryByRole('button', { name: 'Clear filters' })).toBeNull()
   })
 
+  it('folds the filters but the search behind a Filters button that counts them (decision 71)', () => {
+    renderWith()
+    const toggle = screen.getByRole('button', { name: 'Filters' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const more = document.getElementById(toggle.getAttribute('aria-controls')!)!
+    expect(more).not.toHaveAttribute('data-open')
+    expect(within(more).getByLabelText('Mode')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(more).toHaveAttribute('data-open')
+    fireEvent.change(within(more).getByLabelText('Mode'), { target: { value: 'YSF' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Latest per station' }))
+    expect(toggle).toHaveAccessibleName('Filters (2)')
+    // The callsign search isn't one of them.
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'K' } })
+    expect(toggle).toHaveAccessibleName('Filters (2)')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('opens the folded filters when the link brings some', () => {
+    window.history.replaceState(null, '', '/activity?source=rf')
+    renderWith()
+    const toggle = screen.getByRole('button', { name: 'Filters (1)' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('opens with the filters in the URL (the palette links to a callsign) and follows changes', () => {
     window.history.replaceState(null, '', '/activity?call=W0SIM&mode=M17')
     renderWith()
@@ -217,6 +244,24 @@ describe('Activity page: keyboard', () => {
     // Other keys are left to the browser.
     const other = fireEvent.keyDown(document.activeElement!, { key: 'a' })
     expect(other).toBe(true)
+  })
+
+  it('moves from the focused call when new calls arrive above it', () => {
+    const many = Array.from({ length: 5 }, (_, i) => makeCall(100 + i * 30, { from: `K${i}ABC` }))
+    renderWith(many)
+    act(() => rows()[1]!.focus())
+    expect(document.activeElement).toHaveTextContent('K1ABC')
+    // Two calls start while it has focus: it is now the fourth row.
+    sendCalls([makeCall(5, { from: 'NEW1' }), makeCall(10, { from: 'NEW2' }), ...many])
+    expect(document.activeElement).toHaveTextContent('K1ABC')
+    expect(document.activeElement!.closest('li')).toHaveAttribute('aria-posinset', '4')
+    // Still the one Tab stop, and the arrows move on from it.
+    expect(rows().filter((r) => r.tabIndex === 0)).toEqual([document.activeElement])
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toHaveTextContent('K2ABC')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    expect(document.activeElement).toHaveTextContent('K0ABC')
   })
 })
 

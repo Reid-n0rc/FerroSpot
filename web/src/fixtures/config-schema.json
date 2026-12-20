@@ -465,6 +465,76 @@
       ],
       "type": "object"
     },
+    "ForwardedHeaders": {
+      "description": "Which forwarded headers are read from a trusted proxy (`[web]\nforwarded_headers`).",
+      "oneOf": [
+        {
+          "const": "forwarded",
+          "description": "`Forwarded` only (RFC 7239).",
+          "type": "string"
+        },
+        {
+          "const": "x-forwarded",
+          "description": "`X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` only.",
+          "type": "string"
+        },
+        {
+          "const": "both",
+          "description": "Both families, which must name the same hops, scheme and host; a\nrequest where they differ has an unknown client.",
+          "type": "string"
+        }
+      ]
+    },
+    "Gps": {
+      "additionalProperties": false,
+      "description": "A gpsd server to read the position and the time from (`[gps]`, #284).\nOff by default.\n\nThe position replaces `[station]` latitude and longitude for the\ndashboard (and later the map and APRS) while gpsd has a good enough fix.\nThe time is only compared with the host clock and shown in System health:\nFerroSpot never sets the clock (see docs/host-prep.md for chrony).",
+      "properties": {
+        "device": {
+          "default": "",
+          "description": "Only use this gpsd device, e.g. `/dev/ttyACM0`, when gpsd serves more\nthan one receiver. Empty (the default): any.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Connect to gpsd. Off by default.",
+          "type": "boolean"
+        },
+        "host": {
+          "default": "",
+          "description": "gpsd's host name or IP address, without a port, e.g. `gpsd.lan` or\n`192.168.1.20` (`127.0.0.1` when gpsd runs on this host). Needed when\n`enabled` is on.",
+          "type": "string"
+        },
+        "location_precision": {
+          "$ref": "#/$defs/LocationPrecision",
+          "default": "grid6",
+          "description": "How precisely people who aren't signed in see the station position\n(and later APRS and exports): `grid6` (the default, a Maidenhead\nsquare about 5 × 2.5 km), `grid4` (about 200 × 100 km), `exact` or\n`off` (not shown). Signed-in users always see it exactly. Applies to\nthe `[station]` position too."
+        },
+        "min_fix": {
+          "$ref": "#/$defs/MinFix",
+          "default": "3d",
+          "description": "The fix the position needs before it is used: `3d` (the default) or\n`2d`."
+        },
+        "port": {
+          "default": 2947,
+          "description": "gpsd's TCP port, 2947 by default.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sky_card": {
+          "default": false,
+          "description": "Offer the optional Satellites card on the dashboard (a sky plot of\nthe satellites in view). Off by default.",
+          "type": "boolean"
+        },
+        "use_location": {
+          "default": true,
+          "description": "Use the GPS position as the station position, instead of `[station]`\n`latitude` and `longitude`, while gpsd has a fix of at least\n`min_fix`. On by default.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "Hostfiles": {
       "additionalProperties": false,
       "description": "Lists the hotspot downloads from their upstreams (FR-10, NFR-3).",
@@ -536,13 +606,38 @@
       },
       "type": "object"
     },
+    "LocationPrecision": {
+      "description": "How precisely others may see the station position.",
+      "oneOf": [
+        {
+          "const": "exact",
+          "description": "The position as measured.",
+          "type": "string"
+        },
+        {
+          "const": "grid6",
+          "description": "The 6-character Maidenhead locator, e.g. `EM48sp`: its centre.",
+          "type": "string"
+        },
+        {
+          "const": "grid4",
+          "description": "The 4-character Maidenhead locator, e.g. `EM48`: its centre.",
+          "type": "string"
+        },
+        {
+          "const": "off",
+          "description": "Not shown at all.",
+          "type": "string"
+        }
+      ]
+    },
     "Metrics": {
       "additionalProperties": false,
       "description": "Prometheus metrics at `GET /metrics` (#299, decision 61): process,\nservices, modem, calls and airtime per mode, network links, the live\nstream, HTTP requests and host files. Never callsigns, DMR IDs or\naddresses. **Off by default.** It is never open to anonymous visitors,\nwhatever `[auth] anonymous_view` says: a signed-in session, or a request\nfrom an address in `allow`, until API keys with a `metrics:read` scope\nexist (#183).",
       "properties": {
         "allow": {
           "default": [],
-          "description": "Addresses a scraper may fetch the metrics from without signing in:\nIP addresses or ranges such as `127.0.0.1` or `192.168.1.0/24`, at\nmost 32. Empty (the default): a signed-in session only. Behind a\nreverse proxy every client has the proxy's address.",
+          "description": "Addresses a scraper may fetch the metrics from without signing in:\nIP addresses or ranges such as `127.0.0.1` or `192.168.1.0/24`, at\nmost 32. Empty (the default): a signed-in session only. Behind a\nreverse proxy every client has the proxy's address, unless the proxy\nis in `[web] trusted_proxies`.",
           "items": {
             "type": "string"
           },
@@ -555,6 +650,21 @@
         }
       },
       "type": "object"
+    },
+    "MinFix": {
+      "description": "The fix the GPS position needs before it is used.",
+      "oneOf": [
+        {
+          "const": "2d",
+          "description": "Latitude and longitude, no height.",
+          "type": "string"
+        },
+        {
+          "const": "3d",
+          "description": "Latitude, longitude and height.",
+          "type": "string"
+        }
+      ]
     },
     "Modem": {
       "description": "How MMDVM-Host reaches the modem.",
@@ -869,6 +979,19 @@
       "additionalProperties": false,
       "description": "The web UI and API server.",
       "properties": {
+        "forwarded_headers": {
+          "$ref": "#/$defs/ForwardedHeaders",
+          "default": "x-forwarded",
+          "description": "Which forwarded headers a trusted proxy's request is read from:\n`x-forwarded` (the default: `X-Forwarded-For`, `-Proto` and `-Host`,\nas Caddy, nginx and Traefik send them), `forwarded` (RFC 7239) or\n`both` (the two must agree). Pick one your proxy always sets or\noverwrites."
+        },
+        "public_url": {
+          "default": null,
+          "description": "The address people use to reach this hotspot through the proxy,\nsuch as `https://hotspot.example.net` (http or https, a host, an\noptional port and path, no query). Optional; when set, it is the\nbrowser's host and scheme for requests through a trusted proxy (the\nforwarded host and scheme are not read), and its name passes the\n`Host` check. `FSP_PUBLIC_URL` overrides it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "tls": {
           "$ref": "#/$defs/Https",
           "default": {
@@ -879,6 +1002,14 @@
             "redirect_http": false,
             "self_signed": false
           }
+        },
+        "trusted_proxies": {
+          "default": [],
+          "description": "Reverse proxies whose forwarded headers are believed (#205,\ndecision 68): IP addresses or ranges such as `127.0.0.1`,\n`172.16.0.0/12` or `fd00::/8`, at most 32, never every address\n(`/0`). Only a request whose own connection comes from one of them\nmay say who the client is, whether it used HTTPS and which name it\nasked for. Empty (the default): forwarded headers are ignored from\neveryone. `FSP_TRUSTED_PROXIES` (comma-separated) overrides it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -964,6 +1095,20 @@
         "networks": []
       }
     },
+    "gps": {
+      "$ref": "#/$defs/Gps",
+      "default": {
+        "device": "",
+        "enabled": false,
+        "host": "",
+        "location_precision": "grid6",
+        "min_fix": "3d",
+        "port": 2947,
+        "sky_card": false,
+        "use_location": true
+      },
+      "description": "Position and a clock check from a gpsd server (`[gps]`, #284), off\nby default."
+    },
     "hostfiles": {
       "$ref": "#/$defs/Hostfiles",
       "default": {
@@ -1011,6 +1156,8 @@
     "web": {
       "$ref": "#/$defs/Web",
       "default": {
+        "forwarded_headers": "x-forwarded",
+        "public_url": null,
         "tls": {
           "cert_file": null,
           "extra_names": [],
@@ -1018,7 +1165,8 @@
           "port": 8443,
           "redirect_http": false,
           "self_signed": false
-        }
+        },
+        "trusted_proxies": []
       },
       "description": "The web UI and API server (`[web]`)."
     },

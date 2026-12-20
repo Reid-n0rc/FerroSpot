@@ -70,6 +70,8 @@ pub struct Paths {
     pub require_memory: bool,
     /// Host files (`YSFHosts.json`) that `ysf.startup` is checked against.
     pub hostfiles_dir: PathBuf,
+    /// `YSFGateway`'s FCS room list, offered by the startup picker (#353).
+    pub fcs_rooms: PathBuf,
 }
 
 /// File name of the display account's password (`init-mqtt-secret` writes
@@ -741,6 +743,15 @@ pub fn metrics_settings(paths: &Paths) -> ferrospot_config::model::Metrics {
         .map_or_else(Default::default, |c| c.metrics)
 }
 
+/// `[web]` of the config on disk (#205): the defaults (no trusted proxy)
+/// without a file or with one that doesn't load (fails closed).
+pub fn web_settings(paths: &Paths) -> ferrospot_config::model::Web {
+    std::fs::read_to_string(&paths.config)
+        .ok()
+        .and_then(|text| ferrospot_config::load_toml(&text).ok())
+        .map_or_else(Default::default, |c| c.web)
+}
+
 /// Where the DMR ID database comes from, per the config on disk; `None`
 /// without a valid config.
 pub fn dmr_id_source(paths: &Paths) -> Option<crate::dmrid::Source> {
@@ -755,6 +766,14 @@ pub fn talkgroup_source(paths: &Paths) -> Option<crate::talkgroups::Source> {
     let text = std::fs::read_to_string(&paths.config).ok()?;
     let config = ferrospot_config::load_toml(&text).ok()?;
     Some(crate::talkgroups::Source::from_config(&config))
+}
+
+/// `[gps]` and the station position, per the config on disk (#284); `None`
+/// without a valid config.
+pub fn gps_source(paths: &Paths) -> Option<crate::gps::Source> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    Some(crate::gps::Source::from_config(&config))
 }
 
 /// Re-render from the config file on disk (at startup, or after a hand
@@ -850,6 +869,7 @@ pub(crate) mod tests {
                 embedded_mqtt_port: 1883,
                 require_memory: false,
                 hostfiles_dir: root.join("hostfiles"),
+                fcs_rooms: root.join("FCSRooms.txt"),
             };
             Self { root, paths }
         }

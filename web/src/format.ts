@@ -28,12 +28,30 @@ function cached<T extends Intl.DateTimeFormat | Intl.NumberFormat | Intl.ListFor
 }
 
 /** Local wall-clock time in the active locale (docs/i18n.md), `HH:MM:SS`,
- * or `h:MM:SS AM` with `hour12` (the display settings' 12-hour clock, #178). */
-export function clock(iso: string, hour12 = false): string {
+ * or `h:MM:SS AM` with `hour12` (the display settings' 12-hour clock, #178).
+ * `utc`: in UTC instead of this device's time zone (the display settings'
+ * time zone, #28). */
+export function clock(iso: string, hour12 = false, utc = false): string {
   const when = parse(iso)
   if (when === undefined) return '—'
-  const options = { ...CLOCK_OPTIONS, hour12, ...(hour12 && { hour: 'numeric' as const }) }
-  return cached(`clock${hour12}`, (l) => new Intl.DateTimeFormat(l, options)).format(when)
+  return clockFormat(hour12, utc, false).format(when)
+}
+
+function clockFormat(hour12: boolean, utc: boolean, ms: boolean): Intl.DateTimeFormat {
+  const options: Intl.DateTimeFormatOptions = {
+    ...CLOCK_OPTIONS,
+    hour12,
+    ...(hour12 && { hour: 'numeric' as const }),
+    ...(utc && { timeZone: 'UTC' }),
+    ...(ms && { fractionalSecondDigits: 3 as const }),
+  }
+  return cached(`clock${hour12}${utc}${ms}`, (l) => new Intl.DateTimeFormat(l, options))
+}
+
+/** A log line's time (#28): `16:40:00.123`, as `clock()` with milliseconds;
+ * `t` is milliseconds since the epoch. */
+export function logClock(t: number, hour12 = false, utc = false): string {
+  return Number.isFinite(t) ? clockFormat(hour12, utc, true).format(t) : '—'
 }
 
 /** `n` with exactly `digits` decimals in the active locale: `4.2`, `4,2`. */
@@ -43,6 +61,16 @@ export const fixed = (n: number, digits: number) =>
 /** `3 DMR, 1 YSF`: a list of short items in the active locale. */
 export const list = (items: string[]) =>
   cached('list', (l) => new Intl.ListFormat(l, { type: 'unit', style: 'short' })).format(items)
+
+/** Steps that make the live feed's formatters (the 24- and 12-hour clocks,
+ * one-decimal seconds, short lists) for the active locale ahead of first
+ * use, one formatter per step (see i18n/warm.ts). */
+export const formatSteps = (): (() => unknown)[] => [
+  () => clock(new Date(0).toISOString()),
+  () => clock(new Date(0).toISOString(), true),
+  () => fixed(0, 1),
+  () => list(['a', 'b']),
+]
 
 /** `just now`, `12 s ago`, `3 min ago`, `2 h ago`, `4 d ago`. */
 export function age(iso: string, now: number): string {

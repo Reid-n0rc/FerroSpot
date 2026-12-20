@@ -1,0 +1,210 @@
+/* System → Logs (#28): filters, actions and the windowed log box. Every row
+ * has the same height (activity/virtual.ts); a long line scrolls sideways
+ * inside the box, like a terminal, never the page. */
+
+.logs-page .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.logs-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.logs-title h1 {
+  margin-bottom: 0;
+}
+
+.logs-page .page-summary {
+  margin-top: var(--space-1);
+}
+
+.logs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.logs-filters .field {
+  flex: 1 1 8.5rem;
+  min-width: 0;
+}
+
+.logs-filters .field-search {
+  flex: 2 1 14rem;
+}
+
+.logs-filters label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.logs-filters input,
+.logs-filters select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--fg);
+  font: inherit;
+}
+
+.logs-clear {
+  min-height: 2.75rem;
+}
+
+.logs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.logs-announce {
+  margin-inline-start: auto;
+}
+
+.logs-count {
+  margin: var(--space-3) 0 0;
+}
+
+/* A text button inside a sentence: looks like a link, a full-size target. */
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.logs-page [data-testid='logs-message']:empty {
+  display: none;
+}
+
+.log-scroll {
+  position: relative;
+  height: clamp(16rem, 62vh, 48rem);
+  overflow: auto;
+  margin-top: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overscroll-behavior: contain;
+}
+
+.log-list {
+  position: relative;
+  min-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-row {
+  position: absolute;
+  left: 0;
+  min-width: 100%;
+  height: 1.75rem;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.75rem;
+  white-space: pre;
+  color: var(--fg);
+}
+
+.log-time,
+.log-service {
+  color: var(--muted);
+}
+
+.log-service {
+  display: inline-block;
+  min-width: 13ch;
+}
+
+.log-level {
+  display: inline-block;
+  min-width: 8ch;
+  font-weight: 600;
+}
+
+/* The level is always in words; the tone only repeats it. */
+.log-row[data-level='debug'] .log-level {
+  color: var(--muted);
+}
+
+/* Warnings and errors: the level word in its tone and a bar at the row's
+ * start, so they stand out when scanning; the message stays plain. */
+.log-row[data-level='warning'] .log-level {
+  color: var(--warn-fg);
+}
+
+.log-row[data-level='error'] .log-level {
+  color: var(--error-fg);
+}
+
+.log-row[data-level='warning'] {
+  box-shadow: inset 3px 0 0 var(--warn-fg);
+}
+
+.log-row[data-level='error'] {
+  box-shadow: inset 3px 0 0 var(--error-fg);
+}
+
+.logs-end {
+  margin-top: var(--space-3);
+}
+
+/* Phones: no sideways scrolling in the box. The time, service and level
+ * on a line of their own, the message below on up to three lines (cut with
+ * an ellipsis after that; Copy and Download have it whole, and a screen
+ * reader reads it whole). */
+@media (max-width: 599px) {
+  .log-row {
+    right: 0;
+    height: 5.75rem;
+    padding-top: 0.25rem;
+    line-height: 1.35rem;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .log-service {
+    min-width: 0;
+  }
+
+  .log-message {
+    display: -webkit-box;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  .logs-announce {
+    margin-inline-start: 0;
+  }
+}

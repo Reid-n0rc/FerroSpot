@@ -224,6 +224,52 @@ describe('Settings', () => {
     expect(screen.getByText('Saved (hidden)')).toBeInTheDocument()
   })
 
+  it('says what a changed field was, undoes it, and resets to the default', async () => {
+    render(<Settings page="modes" />)
+    const cc = await screen.findByLabelText('Colour code')
+    const saved = (cc as HTMLInputElement).value
+    expect(screen.queryByText(/^Changed, was/)).not.toBeInTheDocument()
+    fireEvent.change(cc, { target: { value: '7' } })
+    expect(screen.getByText(`Changed, was ${saved}`)).toBeInTheDocument()
+    expect(cc).toHaveAccessibleDescription(new RegExp(`Changed, was ${saved}`))
+    expect(screen.getByText('Default: 1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Colour code' }))
+    expect(cc).toHaveValue(saved)
+    expect(screen.queryByText(/^Changed, was/)).not.toBeInTheDocument()
+    fireEvent.change(cc, { target: { value: '7' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default Colour code' }))
+    expect(cc).toHaveValue('1')
+    expect(screen.queryByText('Default: 1')).not.toBeInTheDocument()
+    // A switch says what it was, but has no default to reset to.
+    fireEvent.click(screen.getByRole('switch', { name: 'YSF on' }))
+    expect(screen.getAllByText(/^Changed, was (On|Off)$/).length).toBeGreaterThan(0)
+  })
+
+  it('undoes a modem type change with the saved port', async () => {
+    render(<Settings page="radio" />)
+    const modem = await screen.findByLabelText('Modem type')
+    fireEvent.change(modem, { target: { value: 'null' } })
+    expect(screen.getByText('Changed, was On a serial port or USB')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Modem type' }))
+    expect(screen.getByLabelText('Port')).toHaveValue('/dev/ttyAMA0')
+    expect(editor.get().draft).toEqual(editor.get().saved)
+  })
+
+  it('says whether a password is set', async () => {
+    render(<Settings page="networks" />)
+    await screen.findByRole('heading', { name: 'BM' })
+    fireEvent.click(screen.getByRole('button', { name: 'Add a DMR network' }))
+    const pw = screen.getAllByLabelText('Password')[0]!
+    expect(pw).toHaveAccessibleDescription(/^Not set/)
+    fireEvent.change(pw, { target: { value: 'x' } })
+    expect(pw).toHaveAccessibleDescription(/^New, saved when you apply/)
+    // A new entry has nothing saved to go back to.
+    fireEvent.change(screen.getAllByLabelText('Port')[1]!, { target: { value: '62032' } })
+    expect(screen.queryByText(/^Changed, was/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    expect(screen.getAllByLabelText('Password')[0]).toHaveAccessibleDescription(/^Type the new one/)
+  })
+
   it('adds and removes networks, with their own mistakes', async () => {
     render(<Settings page="networks" />)
     await screen.findByRole('heading', { name: 'BM' })
@@ -292,6 +338,84 @@ describe('Settings', () => {
     expect(within(list).getByText(/DMR ID: must be from 1 to 16777215/)).toBeInTheDocument()
     expect(within(list).getByRole('link', { name: 'Open Station' })).toHaveAttribute('href', '/settings/station')
     unmount()
+  })
+
+  it('shows a mode\'s sections only while the mode is on in the draft, keeping their values (#355)', async () => {
+    const { unmount } = render(<Settings page="networks" />)
+    expect(await screen.findByLabelText('Startup reflector')).toHaveValue('DEMO-REFLECTOR')
+    expect(screen.queryByText(/settings appear when/)).not.toBeInTheDocument()
+    unmount()
+
+    // Turned off in Modes: the section goes, a line says where it went.
+    const modes = render(<Settings page="modes" />)
+    fireEvent.click(await screen.findByRole('switch', { name: 'YSF on' }))
+    modes.unmount()
+    render(<Settings page="networks" />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Networks' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Startup reflector')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'YSF reflector' })).not.toBeInTheDocument()
+    const hint = screen.getByText(/YSF settings appear when YSF is on in Modes\./)
+    expect(within(hint).getByRole('link', { name: 'Open Modes' })).toHaveAttribute('href', '/settings/modes')
+    // DMR is still on: its networks stay.
+    expect(screen.getByRole('heading', { name: 'DMR networks' })).toBeInTheDocument()
+    // The value is kept: the draft changes only the switch.
+    expect(editor.get().draft).toMatchObject({ ysf: { enabled: false, startup: 'DEMO-REFLECTOR' } })
+    await settle()
+    expect(screen.getByTestId('config-bar')).toHaveTextContent('1 change')
+    fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+    const sheet = screen.getByRole('dialog', { name: 'Review changes' })
+    expect(within(sheet).queryByText(/DEMO-REFLECTOR/)).not.toBeInTheDocument()
+    fireEvent.keyDown(sheet, { key: 'Escape' })
+  })
+
+  it('brings a mode\'s section back with its old value, and drops an empty page from the list (#355)', async () => {
+    const modes = render(<Settings page="modes" />)
+    fireEvent.click(await screen.findByRole('switch', { name: 'YSF on' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'DMR on' }))
+    // Neither mode on: Networks leaves the list, Modes stays.
+    let nav = screen.getByRole('navigation', { name: 'Settings pages' })
+    expect(within(nav).queryByRole('link', { name: /Networks/ })).not.toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /Modes/ })).toBeInTheDocument()
+    modes.unmount()
+    // Opened anyway (a bookmark): it says why it is empty, and lists itself.
+    const net = render(<Settings page="networks" />)
+    expect(await screen.findByText(/DMR settings appear when DMR is on in Modes\./)).toBeInTheDocument()
+    expect(screen.getByText(/YSF settings appear when YSF is on in Modes\./)).toBeInTheDocument()
+    nav = screen.getByRole('navigation', { name: 'Settings pages' })
+    expect(within(nav).getByRole('link', { name: /Networks/ })).toHaveAttribute('aria-current', 'page')
+    net.unmount()
+
+    const again = render(<Settings page="modes" />)
+    fireEvent.click(await screen.findByRole('switch', { name: 'YSF on' }))
+    nav = screen.getByRole('navigation', { name: 'Settings pages' })
+    expect(within(nav).getByRole('link', { name: /Networks/ })).toBeInTheDocument()
+    again.unmount()
+    render(<Settings page="networks" />)
+    expect(await screen.findByLabelText('Startup reflector')).toHaveValue('DEMO-REFLECTOR')
+    expect(screen.queryByRole('heading', { name: 'DMR networks' })).not.toBeInTheDocument()
+  })
+
+  it('names the mode when the hotspot refuses a setting of a mode that is off (#355)', async () => {
+    serve((method, url) =>
+      method === 'POST' && url.pathname === '/api/v1/config/validate'
+        ? new Response(JSON.stringify({ valid: false, errors: [{ path: 'ysf.startup', kind: 'invalid_value', message: 'must not be empty' }], more: 0 }), {
+            status: 422,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : undefined,
+    )
+    const modes = render(<Settings page="modes" />)
+    fireEvent.click(await screen.findByRole('switch', { name: 'YSF on' }))
+    await settle()
+    // On every page, Modes included: not under "other pages", and not hidden.
+    const off = screen.getByRole('region', { name: 'Mistakes in modes that are off' })
+    expect(off).toHaveTextContent('YSF is off, but Startup reflector has a mistake the hotspot still refuses: must not be empty')
+    expect(within(off).getByRole('link', { name: 'Open Modes' })).toHaveAttribute('href', '/settings/modes')
+    expect(screen.queryByRole('region', { name: 'Mistakes on other pages' })).not.toBeInTheDocument()
+    modes.unmount()
+    render(<Settings page="networks" />)
+    expect(await screen.findByRole('region', { name: 'Mistakes in modes that are off' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Startup reflector')).not.toBeInTheDocument()
   })
 
   it('says when the settings cannot be read, and tries again', async () => {

@@ -95,7 +95,7 @@ describe('signing in and out', () => {
     expect(await signIn('admin', 'x')).toMatch(/^Too many failed attempts/)
 
     fetchMock.mockResolvedValueOnce(reply(undefined, 500))
-    expect(await signIn('admin', 'x')).toBe('Sign-in failed (HTTP 500).')
+    expect(await signIn('admin', 'x')).toMatch(/^The hotspot ran into a problem/)
 
     fetchMock.mockRejectedValueOnce(new TypeError('offline'))
     expect(await signIn('admin', 'x')).toMatch(/did not answer/)

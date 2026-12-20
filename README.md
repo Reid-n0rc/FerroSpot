@@ -167,7 +167,8 @@ that also needs `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1`; remove it afterwards
 (the log says when). Over plain HTTP the password and session cookie cross
 the network unencrypted: turn on HTTPS (see *HTTPS* below) or use a
 TLS-terminating reverse proxy beyond a trusted LAN. Details:
-[`docs/auth.md`](docs/auth.md).
+[`docs/auth.md`](docs/auth.md); behind a proxy, see
+[`docs/reverse-proxy.md`](docs/reverse-proxy.md).
 
 ## Configuration
 
@@ -201,6 +202,8 @@ which come from fixed-size buffers in the G4KLX programs:
 | `web.tls.port` | 1 to 65535 (8443 by default), not the HTTP port |
 | `web.tls.cert_file`, `web.tls.key_file` | both or neither; a path inside the container starting with `/` (no `..`), at most 4096 bytes; the file a regular PEM file of at most 1 MB |
 | `web.tls.extra_names` | 16 host names |
+| `web.trusted_proxies` | 32 IP addresses or ranges (`10.0.0.0/24`, `fd00::/8`); never every address (`/0`) |
+| `web.public_url` | an `http://` or `https://` URL with a host, an optional port and path; no user name, query or fragment |
 | `station.cw_id.callsign` | 1 to 16 upper-case letters, digits and `/` (default: `station.callsign`) |
 | `dmr.beacons.duration_s`, `dmr.beacons.interval_s` | duration 1 to 60 s (3 by default); for `mode = "timed"`, interval 10 to 3600 s (60 by default) and longer than the duration |
 | `ysf.startup` | 1 to 64 characters; when YSF is on, one that starts with `FCS` (any case) is an FCS room and must be `FCS` in upper case followed by 5 digits, e.g. `FCS00290` (any other form never links, and one shorter than 6 can abort YSFGateway on a resolver that answers every name). Any other startup is a YSF reflector and must be named as YSFGateway names it, `<country>-<name>` from `YSFHosts.json` (e.g. `US-KCWide`, any case; not `KCWide` alone, and not the 5-digit ID): applying or validating a config refuses a name that isn't in the host file and suggests the right one ("Did you mean US-KCWide?"). Without the host file it is only a warning, and a config already on disk keeps working with a warning on the dashboard |
@@ -439,6 +442,45 @@ type = "nextion"   # port = "modem" and screen_layout = 3 by default
 
 Wiring, settings and which field shows what: [docs/nextion.md](docs/nextion.md).
 
+### GPS (gpsd)
+
+FerroSpot can take the station position and a check of the host clock from
+a [gpsd](https://gpsd.io/) server on the hotspot or elsewhere on your network
+(#284, decision 67). It only reads gpsd's JSON over TCP; the GPS receiver
+stays with gpsd, so the container needs no device. Off by default; also in
+Settings → GPS, with a connection test. Setting up gpsd, and chrony to set the
+clock from it: [host prep, *GPS from gpsd*](docs/host-prep.md#gps-from-gpsd-optional-any-board).
+
+```toml
+[gps]
+enabled = true
+host = "gpsd.lan"              # or an IP; 127.0.0.1 when gpsd runs on the hotspot
+# port = 2947
+# device = ""                  # only this gpsd device, e.g. "/dev/ttyACM0"
+# use_location = true          # GPS position instead of [station] latitude/longitude
+# min_fix = "3d"               # "2d" | "3d": the fix the position needs
+# location_precision = "grid6" # what visitors who aren't signed in see: exact | grid6 | grid4 | off
+# sky_card = false             # the optional Satellites card on the dashboard
+```
+
+- **Position:** with a fix of at least `min_fix`, the GPS position is the
+  station position (the dashboard's locator; later the map, #176, and the
+  APRS beacon, #236); without one, `[station]` latitude and longitude. It is
+  not written into MMDVM-Host's or the gateways' `[Info]`: they keep the
+  configured position.
+- **Privacy:** an exact position is personal data. Signed-in users see it
+  exactly; anonymous viewers (decision 53) only as `location_precision`
+  allows: by default the 6-character Maidenhead locator (about 5 × 2.5 km),
+  shown as its centre, with no height, speed or heading. The same rule
+  applies to the `[station]` position. FerroSpot never logs coordinates.
+- **Clock:** gpsd's fix times are compared with the host clock and the
+  median offset of the last fixes shows in System health, as a warning above
+  1 s. FerroSpot never sets the clock (it runs without root): use chrony on
+  the host ([host prep](docs/host-prep.md#gps-from-gpsd-optional-any-board)).
+- **A missing or silent gpsd** is a warning in System health, never an error:
+  FerroSpot retries from 1 s, doubling up to a minute, and reconnects when
+  gpsd has said nothing for a minute while it serves a receiver.
+
 ### YSF says "Waiting for network"
 
 YSFGateway looks up `fcs999.xreflector.net` when it starts and stops if it
@@ -483,7 +525,9 @@ program started before the broker listens would never report.
 
 The embedded broker accepts packets of up to 64 KiB and 64 connections per
 listener, and queues at most 1000 messages or 1 MiB for a slow client. Its own
-`$SYS` statistics topics aren't readable with the default ACL.
+`$SYS` statistics topics aren't readable with the default ACL. Its log goes
+to the container's stdout and to `$SYS/broker/log/<level>`, which only
+`fsp-internal` reads, for the web UI's *System → Logs* (#28).
 
 **External broker (opt-in).** Set `[mqtt] mode = "external"` in the config
 (see `examples/ferrospot.toml`) to have every service connect directly to

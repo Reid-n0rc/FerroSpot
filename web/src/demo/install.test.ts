@@ -18,6 +18,17 @@ import {
   setDemoStall,
 } from './install.ts'
 
+describe('demo reflector list (#353)', () => {
+  it('answers the YSF startup picker with a fixture, its own reflector in it', async () => {
+    const now = Date.parse('2026-12-20T12:00:00Z')
+    const r = await demoResponse('GET', '/api/v1/hostfiles/ysf-reflectors', now).json()
+    expect(r.ysf.state).toBe('ok')
+    expect(r.ysf.generated_at).toBe('2026-12-18T12:00:00Z')
+    expect(r.ysf.entries).toContainEqual(['12345', 'DEMO-REFLECTOR', 'FerroSpot demo (made up)'])
+    expect(r.fcs.entries).toContainEqual(['FCS00290', 'Room 90'])
+  })
+})
+
 describe('demo About page (#259)', () => {
   it('answers the build facts and an up-to-date check', async () => {
     const about = await demoResponse('GET', '/api/v1/about').json()
@@ -60,6 +71,15 @@ describe('demo sign-in (#10)', () => {
     expect(demoResponse('PUT', '/api/v1/auth/settings').status).toBe(422)
     demoResponse('PUT', '/api/v1/auth/settings', 0, '{"anonymous_view":true}')
     expect(await get()).toEqual({ anonymous_view: true })
+  })
+
+  it('answers the GPS as a simulated gpsd would (#284)', async () => {
+    const gps = await demoResponse('GET', '/api/v1/gps', 0).json()
+    expect(gps).toMatchObject({ enabled: true, sky_card: true, fix: { mode: '3d', used: 10, visible: 14 } })
+    expect(gps.location.locator).toBe('EM48vp')
+    expect(await demoResponse('GET', '/api/v1/gps/settings').json()).toMatchObject({ enabled: true, port: 2947 })
+    expect(await demoResponse('POST', '/api/v1/gps/test').json()).toMatchObject({ ok: true, devices: ['/dev/ttyACM0'] })
+    expect(demoResponse('PUT', '/api/v1/gps/settings', 0, '{}').status).toBe(403)
   })
 
   it('starts signed in, and signing out and in works with anything', async () => {
@@ -399,19 +419,25 @@ describe('demo stream events (#146)', () => {
 
   it('starts with the status, its calls as history and the REST status', () => {
     const status = { ...BASE, last_heard: [CALL] }
-    expect(demoStreamSnapshot(status)).toEqual({
+    expect(demoStreamSnapshot(status, undefined, 0)).toEqual({
       status,
       history: { calls: [CALL], minutes: [], samples: [] },
       health: { status: 'ok', version: 'demo', broker_connected: true },
       config: { present: true, valid: true },
-      services: null,
+      services: { waiting: [] },
+      gps: expect.objectContaining({ enabled: true, sky_card: true }),
     })
   })
 
   it("gives a viewer's snapshot no config status, as the server does (decision 53)", () => {
     setDemoAuth('signed-out')
     try {
-      expect(demoStreamSnapshot({ ...BASE, last_heard: [CALL] })).not.toHaveProperty('config')
+      const snap = demoStreamSnapshot({ ...BASE, last_heard: [CALL] }) as { gps: { fix: object; connection: object; location: { locator: string; alt_m?: number } } }
+      expect(snap).not.toHaveProperty('config')
+      // The grid square only, as `gps::redact` gives a viewer (#284).
+      expect(snap.gps.fix).not.toHaveProperty('lat')
+      expect(snap.gps.connection).not.toHaveProperty('device')
+      expect(snap.gps.location).toEqual({ source: 'gps', lat: 38.645833, lon: -90.208333, locator: 'EM48vp' })
     } finally {
       setDemoAuth('signed-in')
     }

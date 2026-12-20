@@ -816,6 +816,11 @@ main[data-kiosk] {
     display: none;
   }
 
+  /* Pills folded by measurement (#324) are counted on the health pill. */
+  .status-bar[data-folded] .sb-health {
+    display: inline-flex;
+  }
+
   .sb-now {
     min-width: 6rem;
   }
@@ -837,6 +842,13 @@ main[data-kiosk] {
 }
 
 .sb-freq-short {
+  display: none;
+}
+
+/* A pill folded because the bar is too narrow for it (#324, statusBarFold.ts):
+ * out of the bar and the accessibility tree, counted in +N, listed in the
+ * status sheet. */
+.status-bar [data-fold] {
   display: none;
 }
 
@@ -1258,6 +1270,32 @@ main[data-kiosk] .page h1 {
 /* --- Lost contact with the hotspot (ConnectionBanner.tsx, #111) --------- */
 
 /* Sticky, so it stays in view however far the page is scrolled. */
+/* A restart held for a call (#179): one line under the status bar, in the
+ * pending tone the header's activity badge uses. */
+.restart-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) max(var(--space-4), env(safe-area-inset-right)) var(--space-2)
+    max(var(--space-4), env(safe-area-inset-left));
+  font-size: var(--text-sm);
+  color: var(--pending-fg);
+  background: var(--pending-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.restart-notice .badge-icon {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  margin-top: 0.15em;
+}
+
+.restart-notice strong {
+  font-weight: 600;
+}
+
 .connection-banner {
   position: sticky;
   top: 0;

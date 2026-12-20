@@ -161,6 +161,8 @@ pub struct Service {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Report {
     pub services: Vec<Service>,
+    /// Restarts waiting for a call to end (#179, `apply/idle.rs`).
+    pub waiting: Vec<crate::apply::idle::Wait>,
 }
 
 /// The status file of the service in `service_dir`.
@@ -260,12 +262,15 @@ pub async fn get(AxState(state): AxState<Arc<crate::app::State>>) -> Json<Report
         tokio::task::spawn_blocking(move || read_all(scan_dir.as_deref(), &rendered_dir, now))
             .await
             .ok();
-    Json(report(services))
+    let mut report = report(services);
+    report.waiting = state.feed.waits().list();
+    Json(report)
 }
 
 /// The answer for a read that finished, or all unknown if it panicked.
 fn report(services: Option<Vec<Service>>) -> Report {
     Report {
+        waiting: Vec::new(),
         services: services
             .unwrap_or_else(|| MANAGED.iter().map(|&(_, name)| unknown(name)).collect()),
     }

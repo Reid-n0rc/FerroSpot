@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import FirstStart from '../dashboard/FirstStart.tsx'
 import { LiveCard } from '../dashboard/live.tsx'
+import SatellitesSlot from '../gps/SatellitesSlot.tsx'
 import { useMasonry } from '../dashboard/masonry.ts'
 import {
   CARDS,
@@ -160,6 +161,9 @@ function DesktopGrid({ render }: { render: RenderCard }) {
             {render(id, 'full')}
           </div>
         ))}
+        {/* Not a layout card until the card catalogue (#296): shown last,
+            while the hotspot offers it and the display settings keep it. */}
+        {!editing && <SatellitesSlot />}
       </div>
     </>
   )

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { decodeServices } from '../decode.ts'
 import { demoResponse } from './install.ts'
-import { DMR_NETWORK, HISTORY, MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt } from './scenario.ts'
+import { decodeRestartWaits } from '../decode.ts'
+import { DMR_IDS_WAIT, DMR_NETWORK, HISTORY, MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt, waitsAt } from './scenario.ts'
 
 const LOOP = PERIOD_S * 1000
 // Start of some loop, well after the epoch.
@@ -109,5 +110,30 @@ describe('demo API', () => {
     expect(demoResponse('PUT', '/api/v1/config').status).toBe(403)
     expect(demoResponse('GET', '/api/v1/config').status).toBe(404)
     expect(demoResponse('DELETE', '/api/v1/health').status).toBe(404)
+  })
+})
+
+describe('demo restart held for a call (#179)', () => {
+  const at = (s: number) => (10 * PERIOD_S + s) * 1000
+
+  it('waits while the DMR calls of 78 s and 104 s and their hang times last', () => {
+    expect(waitsAt(at(DMR_IDS_WAIT.from - 1))).toEqual([])
+    const [wait] = waitsAt(at(DMR_IDS_WAIT.from + 10))
+    expect(wait).toEqual({
+      job: 'dmr_ids',
+      services: ['mmdvm-host'],
+      modes: ['DMR'],
+      since: at(DMR_IDS_WAIT.from) / 1000,
+      until: at(DMR_IDS_WAIT.from) / 1000 + 600,
+    })
+    expect(waitsAt(at(DMR_IDS_WAIT.to))).toEqual([])
+    // It starts during the call of 78 s and ends the hang time after that of 104 s.
+    const onAir = (s: number) => snapshotAt(at(s)).last_heard.some((c) => c.mode === 'DMR' && c.state === 'start')
+    expect([onAir(DMR_IDS_WAIT.from), onAir(DMR_IDS_WAIT.to - 6), onAir(DMR_IDS_WAIT.to - 4)]).toEqual([true, true, false])
+  })
+
+  it('lists it in the services answer', async () => {
+    const body = (await demoResponse('GET', '/api/v1/services', at(90)).json()) as { waiting: unknown }
+    expect(decodeRestartWaits(body.waiting)).toHaveLength(1)
   })
 })

@@ -54,12 +54,25 @@ impl Cidr {
         mask(bits(ip), self.width(), self.prefix) == self.network()
     }
 
+    /// The prefix length (`32` or `128` for one address).
+    #[must_use]
+    pub const fn prefix(&self) -> u8 {
+        self.prefix
+    }
+
     const fn width(&self) -> u8 {
         if self.addr.is_ipv4() { 32 } else { 128 }
     }
 
     fn network(&self) -> u128 {
         mask(bits(self.addr), self.width(), self.prefix)
+    }
+}
+
+impl std::fmt::Display for Cidr {
+    /// `addr/prefix`, IPv6 compressed: `10.0.0.0/8`, `fd00::/8`, `::1/128`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}", self.addr, self.prefix)
     }
 }
 
@@ -109,6 +122,20 @@ mod tests {
         assert!(!v6.contains(ip("10.0.0.1")));
         assert!(Cidr::parse("::1").unwrap().contains(ip("::1")));
         assert!(Cidr::parse("::/0").unwrap().contains(ip("2001:db8::1")));
+    }
+
+    #[test]
+    fn ranges_show_as_written_with_their_prefix() {
+        for (text, shown, prefix) in [
+            ("10.0.0.0/8", "10.0.0.0/8", 8),
+            ("127.0.0.1", "127.0.0.1/32", 32),
+            ("FD00::/8", "fd00::/8", 8),
+            ("::1", "::1/128", 128),
+        ] {
+            let c = Cidr::parse(text).unwrap();
+            assert_eq!(c.to_string(), shown);
+            assert_eq!(c.prefix(), prefix);
+        }
     }
 
     #[test]

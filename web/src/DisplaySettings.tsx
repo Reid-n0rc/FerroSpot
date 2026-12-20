@@ -4,8 +4,12 @@
 // hotspot. One sheet for the app, opened from the sidebar or the status
 // sheet (`openDisplaySettings`), so it never opens on top of another sheet.
 import { useCallback, useEffect, useId, type ReactNode } from 'react'
+import { announcePref } from './announce.ts'
+import AnnounceSetting from './AnnounceSetting.tsx'
 import { CARD_DEFAULTS, cardPref, PROBLEM_CARDS, setAllCollapsed, toggled } from './dashboard/collapse.ts'
 import { CARDS } from './dashboard/layout.ts'
+import { duckPref } from './duck/pref.ts'
+import DuckSetting from './duck/DuckSetting.tsx'
 import Icon from './icons.tsx'
 import {
   CLOCKS,
@@ -13,11 +17,14 @@ import {
   KERCHUNKS,
   LOOKUPS,
   ROWS,
+  SATELLITES,
   UNITS,
   useDisplayPrefs,
   WINDOWS,
+  ZONES,
   type DisplayPrefs,
 } from './prefs/display.ts'
+import { t } from './i18n/index.ts'
 import Sheet from './Sheet.tsx'
 import { displaySheet, openDisplaySettings } from './displaySheet.ts'
 import { usePref } from './prefs/store.ts'
@@ -26,6 +33,9 @@ import { useStore } from './store.ts'
 import { themeLabel, useThemePref, type ThemePref } from './theme.ts'
 
 const whole = (v: boolean) => v
+
+const satellitesLabel = (v: DisplayPrefs['satellites']) =>
+  v === 'shown' ? t('gps.display.shown') : v === 'folded' ? t('gps.display.folded') : t('gps.display.hidden')
 
 /** The button beside the theme toggle. `before` runs first (the status
  * sheet closes itself, so the two sheets don't stack). */
@@ -212,6 +222,14 @@ export default function DisplaySettings() {
       <p className="detail display-intro">Kept in this browser only; other devices keep their own.</p>
       <Choice legend="Theme" value={theme} options={THEMES} onChange={setTheme} testId="set-theme" />
       <Choice legend="Clock" value={prefs.clock} options={CLOCKS} onChange={set('clock')} testId="set-clock" />
+      <Choice
+        legend={t('display.zone.legend')}
+        value={prefs.zone}
+        options={ZONES.map((z) => [z, t(z === 'utc' ? 'display.zone.utc' : 'display.zone.local')] as const)}
+        onChange={set('zone')}
+        testId="set-zone"
+        hint={t('display.zone.hint')}
+      />
       <Pick
         label="Short key-ups (kerchunks)"
         value={prefs.kerchunkS}
@@ -252,16 +270,28 @@ export default function DisplaySettings() {
         testId="set-units"
         hint="For distances, such as to other stations."
       />
+      <DuckSetting />
       <StatusBarSettings />
       <CardSettings />
+      <AnnounceSetting />
+      <Choice
+        legend={t('gps.display.legend')}
+        value={prefs.satellites}
+        options={SATELLITES.map((v) => [v, satellitesLabel(v)] as const)}
+        onChange={set('satellites')}
+        testId="set-satellites"
+        hint={t('gps.display.hint')}
+      />
       <p>
         <button
           type="button"
           className="button"
           onClick={() => {
+            duckPref.set(true)
             update(DISPLAY_DEFAULTS)
             setTheme('system')
             resetPills()
+            announcePref.set(false)
             cardPref.set({ collapsed: [...CARD_DEFAULTS.collapsed], openOnProblems: [...CARD_DEFAULTS.openOnProblems] })
           }}
           data-testid="reset-display"

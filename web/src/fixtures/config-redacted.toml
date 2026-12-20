@@ -100,6 +100,10 @@ logo_screensaver = false
 [auth]
 anonymous_view = true
 
+[web]
+trusted_proxies = []
+forwarded_headers = "x-forwarded"
+
 [web.tls]
 self_signed = false
 port = 8443
@@ -109,6 +113,16 @@ extra_names = []
 [updates]
 check_daily = false
 url = "https://api.github.com/repos/gx1400/FerroSpot"
+
+[gps]
+enabled = false
+host = ""
+port = 2947
+device = ""
+use_location = true
+min_fix = "3d"
+location_precision = "grid6"
+sky_card = false
 
 [metrics]
 enabled = false

@@ -22,6 +22,7 @@ use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
 mod preview;
+mod reflectors;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -45,6 +46,7 @@ const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self'; style-src
     form-action 'self'; frame-ancestors 'none'";
 
 const SEC_FETCH_SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
+const X_ACCEL_BUFFERING: HeaderName = HeaderName::from_static("x-accel-buffering");
 
 /// Built frontend (`web/dist`), compiled into the binary in release builds.
 #[derive(RustEmbed)]
@@ -92,11 +94,21 @@ pub struct State {
     pub idle: apply::idle::Policy,
     /// Bounds the applies waiting for idle at once ([`MAX_IDLE_WAITS`]).
     pub idle_waits: Semaphore,
+    /// `[gps]` of the applied config (#284); updated after each apply.
+    pub gps_source: watch::Sender<Option<crate::gps::Source>>,
+    /// The latest from gpsd.
+    pub gps: Arc<crate::gps::Tracker>,
+    /// How long Settings → GPS's connection test waits
+    /// ([`crate::gps::http::TEST_WAIT`]; shorter in tests).
+    pub gps_test_wait: std::time::Duration,
     /// `[metrics]` of the applied config (#299).
     pub metrics: crate::metrics::Settings,
     /// How often `/metrics` looks at the services for restarts
     /// ([`crate::metrics::SAMPLE_INTERVAL`]; shorter in tests).
     pub metrics_sample: std::time::Duration,
+    /// Trusted reverse proxies and the public URL (#205), from `[web]` of
+    /// the applied config and `FSP_TRUSTED_PROXIES` / `FSP_PUBLIC_URL`.
+    pub proxy: Arc<crate::proxy::Settings>,
 }
 
 impl State {
@@ -118,7 +130,9 @@ impl State {
         let dmr_ids = watch::Sender::new(apply::dmr_id_source(&paths));
         let talkgroups = watch::Sender::new(apply::talkgroup_source(&paths));
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
+        let gps_source = watch::Sender::new(apply::gps_source(&paths));
         let feed = Arc::new(Feed::default());
+        let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
         let paths_config = paths.config.clone();
@@ -126,6 +140,10 @@ impl State {
         crate::metrics::mark_start();
         let metrics = crate::metrics::Settings::default();
         metrics.set(&apply::metrics_settings(&paths));
+        let proxy = Arc::new(crate::proxy::Settings::new(
+            crate::proxy::Env::from_process(),
+        ));
+        proxy.set(&apply::web_settings(&paths));
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -149,8 +167,12 @@ impl State {
             )),
             idle: apply::idle::Policy::default(),
             idle_waits: Semaphore::new(MAX_IDLE_WAITS),
+            gps_source,
+            gps,
+            gps_test_wait: crate::gps::http::TEST_WAIT,
             metrics,
             metrics_sample: crate::metrics::SAMPLE_INTERVAL,
+            proxy,
         }
     }
 }
@@ -189,7 +211,14 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/status/stream", get(status_stream))
         .api_route(crate::stream::PATH, get(crate::stream::handler))
         .api_route("/api/v1/config/status", get(config_status))
+        .api_route(reflectors::PATH, get(reflectors::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
+        .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
+        .api_route(
+            crate::gps::http::SETTINGS_PATH,
+            get(crate::gps::http::settings_get).put(crate::gps::http::settings_put),
+        )
+        .api_route(crate::gps::http::TEST_PATH, post(crate::gps::http::test))
         .api_route(crate::metrics::PATH, get(crate::metrics::handler))
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .fallback(static_asset)
@@ -208,6 +237,8 @@ pub fn router_with(state: State, extra: Router) -> Router {
 enum CachePolicy {
     Default,
     NoStore,
+    /// Kept by the browser but checked each time (`ETag`): the reflector list.
+    Revalidate,
     Stream,
 }
 
@@ -215,6 +246,8 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
+    } else if path == reflectors::PATH {
+        CachePolicy::Revalidate
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
     } else {
@@ -222,6 +255,12 @@ async fn security_headers(req: Request, next: Next) -> Response {
     };
 
     let mut res = next.run(req).await;
+    // Any event stream, also one a future route adds, gets the stream
+    // policy: proxies must neither buffer nor cache it (#205).
+    let cache = match res.headers().get(header::CONTENT_TYPE) {
+        Some(t) if t.as_bytes().starts_with(b"text/event-stream") => CachePolicy::Stream,
+        _ => cache,
+    };
     let headers = res.headers_mut();
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     headers.insert(
@@ -242,10 +281,19 @@ async fn security_headers(req: Request, next: Next) -> Response {
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("no-cache, no-transform"),
             );
+            // nginx buffers responses by default, which would hold events
+            // back until its buffer fills; this turns that off per response.
+            headers.insert(X_ACCEL_BUFFERING, HeaderValue::from_static("no"));
         }
         CachePolicy::NoStore => {
             headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+        }
+        CachePolicy::Revalidate => {
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            );
         }
         CachePolicy::Default => {}
     }
@@ -280,30 +328,45 @@ fn parse_origin(origin: &str) -> Option<(&str, &str)> {
     Some((scheme, authority))
 }
 
-fn origin_matches(origin: &str, request: &Authority) -> bool {
+/// Whether `origin` is the request's own: same host and port, and, when a
+/// trusted proxy said which scheme the browser used (`https`), that scheme.
+/// Without a proxy the scheme isn't compared, as before #205.
+fn origin_matches(origin: &str, request: &Authority, https: Option<bool>) -> bool {
     let Some((scheme, authority)) = parse_origin(origin) else {
         return false;
     };
     let Some((o_host, o_port)) = crate::host::split_host(authority) else {
         return false;
     };
-    if o_host != request.host {
+    let o_https = scheme.eq_ignore_ascii_case("https");
+    if o_host != request.host || https.is_some_and(|h| h != o_https) {
         return false;
     }
-    let default_port = if scheme.eq_ignore_ascii_case("https") {
-        443
-    } else {
-        80
-    };
+    let default_port = if o_https { 443 } else { 80 };
     o_port.unwrap_or(default_port) == request.port.unwrap_or(default_port)
+}
+
+/// Whether `origin` is the configured public URL's (`[web] public_url`).
+fn origin_is_public(origin: &str, public: &ferrospot_config::proxy::PublicUrl) -> bool {
+    let Some((scheme, authority)) = parse_origin(origin) else {
+        return false;
+    };
+    let o_https = scheme.eq_ignore_ascii_case("https");
+    let default_port = if o_https { 443 } else { 80 };
+    crate::host::split_host(authority).is_some_and(|(host, port)| {
+        o_https == public.https
+            && host == public.host
+            && port.unwrap_or(default_port) == public.port
+    })
 }
 
 /// CSRF / browser-origin defence on `/api/*`.
 ///
 /// Enforces `Sec-Fetch-Site` and `Origin` when present (browsers send them;
 /// non-browser CLI tools like `curl` typically omit them). Runs inside
-/// [`crate::host::check`], which supplies the request's [`Authority`]; without
-/// one, any `Origin` is refused.
+/// [`crate::host::check`], which supplies the request's [`Authority`] (behind
+/// a trusted proxy, the host the browser asked for); without one, any
+/// `Origin` is refused unless it is `[web] public_url`'s origin.
 async fn api_origin_guard(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     if path == "/api" || path.starts_with("/api/") {
@@ -327,10 +390,13 @@ async fn api_origin_guard(req: Request, next: Next) -> Response {
                 tracing::warn!(path, "rejected API request with duplicate Origin headers");
                 return forbidden_origin();
             }
+            let resolved = crate::proxy::Resolved::of(req.extensions());
             let ok = origin_val.to_str().is_ok_and(|origin| {
-                req.extensions()
-                    .get::<Authority>()
-                    .is_some_and(|request| origin_matches(origin, request))
+                req.extensions().get::<Authority>().is_some_and(|request| {
+                    origin_matches(origin, request, resolved.forwarded_https)
+                }) || resolved
+                    .public_url()
+                    .is_some_and(|public| origin_is_public(origin, public))
             });
             if !ok {
                 tracing::warn!(
@@ -374,8 +440,20 @@ async fn require_toml_content_type(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-async fn health() -> Json<serde_json::Value> {
-    Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
+/// `busy` (#179): the modes with a call on air or within the hang time, for
+/// a check on the host before it restarts the container (`ferrospot
+/// --wait-idle`, the podman auto-update drop-in). Only to a caller on the
+/// hotspot itself (loopback), or to anyone while the dashboard is open to
+/// anonymous viewers, who see the calls anyway (decision 53).
+async fn health(
+    AxState(state): AxState<Arc<State>>,
+    client: crate::auth::http::Client,
+) -> Json<serde_json::Value> {
+    let mut answer = json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") });
+    if client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads() {
+        answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
+    }
+    Json(answer)
 }
 
 async fn config_schema() -> Json<serde_json::Value> {
@@ -556,10 +634,12 @@ async fn wait_for_idle(state: &Arc<State>, body: &Bytes) -> Result<bool, Respons
         .unwrap_or_default()
     };
     let mut shutdown = state.shutdown.clone();
-    match apply::idle::until_idle(&state.feed, &restarts, state.idle, &mut shutdown).await {
+    let outcome =
+        apply::idle::restart_when_idle(&state.feed, "apply", &restarts, state.idle, &mut shutdown)
+            .await;
+    match outcome {
         apply::idle::Outcome::Idle { waited } => Ok(waited),
         apply::idle::Outcome::Busy(busy) => {
-            tracing::info!(modes = ?busy, "apply when idle: still busy, nothing applied");
             let message = format!(
                 "A call is still in progress on {}, so nothing was changed. Apply now to interrupt it, or try again later.",
                 busy.join(" and ")
@@ -598,12 +678,16 @@ pub(crate) fn config_put_response(
                 .auth
                 .set_anonymous_view(apply::anonymous_view(&state.paths));
             state.metrics.set(&apply::metrics_settings(&state.paths));
+            state.proxy.set(&apply::web_settings(&state.paths));
             state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
             state
                 .talkgroups
                 .send_if_modified(|s| replace_if_changed(s, apply::talkgroup_source(&state.paths)));
+            state
+                .gps_source
+                .send_if_modified(|s| replace_if_changed(s, apply::gps_source(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });
@@ -878,6 +962,8 @@ pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<s
 /// goes out as that copy with `Content-Encoding: gzip` when the browser
 /// accepts gzip (`gzip_ok`): about a third of the bytes over a weak phone
 /// link, and the Pi never compresses at run time.
+///
+/// Caching (#194): see [`static_cache_control`].
 fn serve_static<F>(uri_path: &str, gzip_ok: bool, lookup: F) -> Response
 where
     F: Fn(&str) -> Option<Cow<'static, [u8]>>,
@@ -892,15 +978,34 @@ where
     };
     let mime = mime_guess::from_path(served).first_or_octet_stream();
     let content_type = (header::CONTENT_TYPE, mime.as_ref().to_owned());
+    let cache = (
+        header::CACHE_CONTROL,
+        static_cache_control(served).to_owned(),
+    );
     // The answer depends on Accept-Encoding only for files with a copy.
     let vary = (header::VARY, "accept-encoding".to_owned());
     match lookup(&format!("{served}.gz")) {
         Some(gz) if gzip_ok => {
             let encoding = (header::CONTENT_ENCODING, "gzip".to_owned());
-            ([content_type, encoding, vary], gz).into_response()
+            ([content_type, cache, encoding, vary], gz).into_response()
         }
-        Some(_) => ([content_type, vary], data).into_response(),
-        None => ([content_type], data).into_response(),
+        Some(_) => ([content_type, cache, vary], data).into_response(),
+        None => ([content_type, cache], data).into_response(),
+    }
+}
+
+/// How long a browser may keep an embedded file (#194). Vite writes every
+/// file under `assets/` with a content hash in its name, so a new image
+/// brings new names and an old name never changes: a year, `immutable`, and
+/// a repeat visit asks the Pi for nothing but `index.html`. Every other file
+/// (`index.html`, which names the current hashes, and the unhashed files from
+/// `web/public`) is `no-cache`: kept, but checked on each load, so the first
+/// load after an update already runs the new UI (NFR-12).
+fn static_cache_control(served: &str) -> &'static str {
+    if served.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
     }
 }
 
@@ -1270,7 +1375,7 @@ mod tests {
                 { "name": "dmrgateway", "state": "unknown" },
                 { "name": "ysfgateway", "state": "unknown" },
                 { "name": "mmdvm-display", "state": "unknown" },
-            ]})
+            ], "waiting": [] })
         );
 
         // Under s6: read from the status files.
@@ -1763,6 +1868,74 @@ mod tests {
         assert!(html.headers().get(header::CONTENT_ENCODING).is_none());
         assert!(html.headers().get(header::VARY).is_none());
         assert_eq!(&body(html).await[..], b"<!doctype html>");
+    }
+
+    #[tokio::test]
+    async fn security_headers_keep_the_static_cache_policy() {
+        // The middleware sets Cache-Control only for the API and the stream;
+        // a static file's own policy must reach the browser unchanged.
+        let app = Router::new()
+            .fallback(|uri: Uri| async move {
+                serve_static(uri.path(), false, |p| match p {
+                    "index.html" => Some(Cow::Borrowed(&b"<!doctype html>"[..])),
+                    "assets/app-Hash1.js" => Some(Cow::Borrowed(&b"1"[..])),
+                    _ => None,
+                })
+            })
+            .layer(middleware::from_fn(security_headers));
+        for (path, want) in [
+            (
+                "/assets/app-Hash1.js",
+                "public, max-age=31536000, immutable",
+            ),
+            ("/settings", "no-cache"),
+        ] {
+            let req = Request::get(path).body(Body::empty()).unwrap();
+            let res = app.clone().oneshot(req).await.unwrap();
+            assert_eq!(res.headers()[header::CACHE_CONTROL], want, "{path}");
+            assert_eq!(res.headers()[header::X_FRAME_OPTIONS], "DENY");
+        }
+    }
+
+    #[test]
+    fn hashed_assets_are_immutable_and_the_rest_is_revalidated() {
+        let lookup = |p: &str| match p {
+            "index.html" => Some(Cow::Borrowed(&b"<!doctype html>"[..])),
+            "favicon.svg" => Some(Cow::Borrowed(&b"<svg/>"[..])),
+            "assets/index-AbC123.js" => Some(Cow::Borrowed(&b"1"[..])),
+            "assets/index-AbC123.js.gz" => Some(Cow::Borrowed(&b"\x1f\x8b"[..])),
+            _ => None,
+        };
+        let cache = |path: &str, gzip: bool| {
+            serve_static(path, gzip, lookup).headers()[header::CACHE_CONTROL]
+                .to_str()
+                .unwrap()
+                .to_owned()
+        };
+        let year = "public, max-age=31536000, immutable";
+        // A hashed asset, as its gzip copy and as it is.
+        assert_eq!(cache("/assets/index-AbC123.js", true), year);
+        assert_eq!(cache("/assets/index-AbC123.js", false), year);
+        // index.html, asked for directly, at the root or as the fallback for
+        // a client route or an asset name that no longer exists.
+        for path in ["/index.html", "/", "/activity", "/assets/gone-Old999.js"] {
+            assert_eq!(cache(path, true), "no-cache", "{path}");
+        }
+        // An unhashed file from web/public.
+        assert_eq!(cache("/favicon.svg", true), "no-cache");
+        // Neither an API path nor a missing build gets a cache header.
+        assert!(
+            serve_static("/api/v1/x", true, lookup)
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .is_none()
+        );
+        assert!(
+            serve_static("/", true, |_| None)
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .is_none()
+        );
     }
 
     #[test]

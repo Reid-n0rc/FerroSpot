@@ -3,17 +3,22 @@
 // The theme keeps its own key (`theme.ts`, read before the first paint) and
 // is offered in the same sheet.
 import { useCallback } from 'react'
-import { clock } from '../format.ts'
+import { clock, logClock } from '../format.ts'
 import type { LookupSite } from '../lookup.ts'
 import { createPref, oneOf, parseJsonPref, serializeJsonPref, usePref, type PrefStorage } from './store.ts'
 
 export type ClockPref = '24h' | '12h'
+/** Which time zone times are shown in: this device's, or UTC (#28; hams
+ * often log in UTC, docs/ux.md "Requirements found" 4). */
+export type ZonePref = 'local' | 'utc'
 export type UnitsPref = 'metric' | 'us' | 'both'
 export type WindowPref = '1h' | '24h' | '7d' | 'all'
 export type RowsPref = 'auto' | 5 | 8 | 12 | 20
+export type SatellitesPref = 'shown' | 'folded' | 'hidden'
 
 export interface DisplayPrefs {
   clock: ClockPref
+  zone: ZonePref
   /** Distances (the station map): kilometres, miles or both. */
   units: UnitsPref
   /** How far back history goes: the Activity page now, the station map and
@@ -26,6 +31,10 @@ export interface DisplayPrefs {
   kerchunkS: number
   /** Where callsign lookup links go, or off (#297). */
   lookup: LookupSite
+  /** The optional Satellites card (#284), while the hotspot offers it: open,
+   * folded to its pill, or not shown. Until the card catalogue (#296) this
+   * is how a browser opts out of it. */
+  satellites: SatellitesPref
 }
 
 export const DISPLAY_KEY = 'ferrospot.display'
@@ -35,17 +44,22 @@ export const KERCHUNK_DEFAULT_S = 1.5
 
 export const DISPLAY_DEFAULTS: DisplayPrefs = {
   clock: '24h',
+  zone: 'local',
   units: 'metric',
   window: '24h',
   rows: 'auto',
   kerchunkS: KERCHUNK_DEFAULT_S,
   lookup: 'qrz',
+  satellites: 'shown',
 }
 
 export const CLOCKS: readonly [ClockPref, string][] = [
   ['24h', '24-hour'],
   ['12h', '12-hour'],
 ]
+/** The time zone choices; their labels come from the catalogue
+ * (`display.zone.*`). */
+export const ZONES: readonly ZonePref[] = ['local', 'utc']
 export const UNITS: readonly [UnitsPref, string][] = [
   ['metric', 'Metric (km)'],
   ['us', 'US (mi)'],
@@ -78,15 +92,19 @@ export const LOOKUPS: readonly [LookupSite, string][] = [
   ['off', 'Off'],
 ]
 
+export const SATELLITES: readonly SatellitesPref[] = ['shown', 'folded', 'hidden']
+
 const first = <V>(list: readonly (readonly [V, ...unknown[]])[]) => list.map(([v]) => v)
 
 const FIELDS = {
   clock: oneOf(first(CLOCKS)),
+  zone: oneOf(ZONES),
   units: oneOf(first(UNITS)),
   window: oneOf(first(WINDOWS)),
   rows: oneOf(first(ROWS)),
   kerchunkS: oneOf(first(KERCHUNKS)),
   lookup: oneOf(first(LOOKUPS)),
+  satellites: oneOf(SATELLITES),
 }
 
 export const parseDisplayPrefs = (stored: string | null): DisplayPrefs =>
@@ -107,10 +125,17 @@ export function useDisplayPrefs(): [DisplayPrefs, (patch: Partial<DisplayPrefs>)
   return [prefs, update]
 }
 
-/** `clock()` in the chosen 12- or 24-hour style. */
+/** `clock()` in the chosen 12- or 24-hour style and time zone. */
 export function useClock(): (iso: string) => string {
-  const [{ clock: style }] = useDisplayPrefs()
-  return useCallback((iso: string) => clock(iso, style === '12h'), [style])
+  const [{ clock: style, zone }] = useDisplayPrefs()
+  return useCallback((iso: string) => clock(iso, style === '12h', zone === 'utc'), [style, zone])
+}
+
+/** `logClock()` in the chosen style and time zone, and whether that is UTC. */
+export function useLogClock(): [(t: number) => string, boolean] {
+  const [{ clock: style, zone }] = useDisplayPrefs()
+  const utc = zone === 'utc'
+  return [useCallback((t: number) => logClock(t, style === '12h', utc), [style, utc]), utc]
 }
 
 /** How long the history window is, in ms (`Infinity` for everything kept). */

@@ -699,6 +699,7 @@ async fn every_api_route_but_health_and_sign_in_needs_a_session() {
         "/api/v1/config/status",
         "/api/v1/config/schema",
         "/api/v1/services",
+        "/api/v1/hostfiles/ysf-reflectors",
         "/api/v1/nope",
         "/api",
     ] {
@@ -811,6 +812,7 @@ const ANONYMOUS_ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/v1/stream"),
     ("GET", "/api/v1/services"),
     ("GET", "/api/v1/about"),
+    ("GET", "/api/v1/gps"),
 ];
 
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"];
