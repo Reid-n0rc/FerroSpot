@@ -165,6 +165,27 @@ jobs:
             | xargs -0 shellcheck
       - name: Shell script tests
         run: scripts/shell-tests.sh
+      # The Dockerfile's G4KLX_IMAGE pin must name the artifact of the current
+      # inputs (#255). A PR fails when that artifact is published but not
+      # pinned (run `scripts/g4klx-pin.sh update`); while it is not published
+      # yet (an upstream bump before its merge), builds use the source.
+      - name: G4KLX artifact pin
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set +e
+          scripts/g4klx-pin.sh check
+          rc=$?
+          set -e
+          case "$rc" in
+            0) ;;
+            3) echo "::warning::G4KLX pin is stale; the artifact is built on main after the merge, then run scripts/g4klx-pin.sh update" ;;
+            1)
+              echo "::error::G4KLX pin is stale and the artifact is published: run scripts/g4klx-pin.sh update and commit the Dockerfile"
+              [ "$EVENT" != pull_request ] || exit 1
+              ;;
+            *) exit "$rc" ;;
+          esac
 
   gitleaks:
     name: Secret scan (gitleaks)
@@ -183,14 +204,27 @@ jobs:
   image-smoke:
     name: Image build + smoke test (amd64)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Prebuilt G4KLX artifact when the pin matches the inputs (after verifying
+      # its attestation), else compile from source (#255, scripts/g4klx-pin.sh).
+      - name: G4KLX artifact or source
+        id: g4klx
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/g4klx-pin.sh select >> "$GITHUB_OUTPUT"
       - name: Submodule refs as build args
         id: refs
+        env:
+          G4KLX_FROM: ${{ steps.g4klx.outputs.from }}
+          G4KLX_INPUTS: ${{ steps.g4klx.outputs.inputs }}
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

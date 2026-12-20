@@ -791,6 +791,30 @@ run env GIT_STATUS=" $sha1 upstream/MMDVMHost" FSP_UPGRADE_EPOCH=2026-W51 "$s"
 expect "exits 0" status_is 0
 expect "uses the override" has "$out" "UPGRADE_EPOCH=2026-W51"
 
+begin "upstream-refs: G4KLX build args"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" G4KLX_FROM=prebuilt G4KLX_INPUTS=0123abcd "$s"
+expect "exits 0" status_is 0
+expect "G4KLX_FROM" has "$out" "G4KLX_FROM=prebuilt"
+expect "G4KLX_INPUTS" has "$out" "G4KLX_INPUTS=0123abcd"
+
+begin "upstream-refs: no G4KLX build args unless asked"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" "$s"
+expect "no G4KLX_FROM" lacks "$out" "G4KLX_FROM="
+
+begin "upstream-refs: invalid G4KLX_FROM"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" G4KLX_FROM=elsewhere G4KLX_INPUTS=00 "$s"
+expect "exits 1" status_is 1
+expect "says why" has "$out" "invalid G4KLX_FROM 'elsewhere'"
+
+begin "upstream-refs: invalid G4KLX_INPUTS"
+s=$(refs)
+run env GIT_STATUS=" $sha1 upstream/MMDVMHost" G4KLX_FROM=source G4KLX_INPUTS='00
+X=1' "$s"
+expect "exits 1" status_is 1
+
 begin "upstream-refs: invalid upgrade epoch"
 s=$(refs)
 run env GIT_STATUS=" $sha1 upstream/MMDVMHost" FSP_UPGRADE_EPOCH='2026-W51

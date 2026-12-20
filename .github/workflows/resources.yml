@@ -22,6 +22,8 @@ on:
       - scripts/resource-tests.sh
       - scripts/smoke-test.sh
       - scripts/lib/**
+      - scripts/g4klx-pin.sh
+      - scripts/upstream-refs.sh
       - docs/resource-budgets.toml
       - docs/resource-baseline.toml
       - .github/workflows/resources.yml
@@ -60,14 +62,27 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Image build args (submodule refs, upgrade week)
+      # Prebuilt G4KLX artifact when the pin matches the inputs (after verifying
+      # its attestation), else compile from source (#255, scripts/g4klx-pin.sh).
+      - name: G4KLX artifact or source
+        id: g4klx
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/g4klx-pin.sh select >> "$GITHUB_OUTPUT"
+      - name: Image build args (submodule refs, upgrade week, G4KLX)
         id: refs
+        env:
+          G4KLX_FROM: ${{ steps.g4klx.outputs.from }}
+          G4KLX_INPUTS: ${{ steps.g4klx.outputs.inputs }}
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
       # Native arm64 cache: written by the nightly soak on main (registry), and
       # by this PR's own runs (GHA, same repo only); see image.yml, env CACHE.
@@ -134,6 +149,9 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -142,8 +160,18 @@ jobs:
       - if: matrix.arch == 'armv7'
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Image build args (submodule refs, upgrade week)
+      # Prebuilt G4KLX artifact when the pin matches the inputs (after verifying
+      # its attestation), else compile from source (#255, scripts/g4klx-pin.sh).
+      - name: G4KLX artifact or source
+        id: g4klx
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/g4klx-pin.sh select >> "$GITHUB_OUTPUT"
+      - name: Image build args (submodule refs, upgrade week, G4KLX)
         id: refs
+        env:
+          G4KLX_FROM: ${{ steps.g4klx.outputs.from }}
+          G4KLX_INPUTS: ${{ steps.g4klx.outputs.inputs }}
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -204,14 +232,25 @@ jobs:
     permissions:
       contents: read
       packages: write
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Image build args (submodule refs, upgrade week)
+      # Prebuilt G4KLX artifact when the pin matches the inputs (after verifying
+      # its attestation), else compile from source (#255, scripts/g4klx-pin.sh).
+      - name: G4KLX artifact or source
+        id: g4klx
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/g4klx-pin.sh select >> "$GITHUB_OUTPUT"
+      - name: Image build args (submodule refs, upgrade week, G4KLX)
         id: refs
+        env:
+          G4KLX_FROM: ${{ steps.g4klx.outputs.from }}
+          G4KLX_INPUTS: ${{ steps.g4klx.outputs.inputs }}
         run: scripts/upstream-refs.sh >> "$GITHUB_OUTPUT"
       - if: github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

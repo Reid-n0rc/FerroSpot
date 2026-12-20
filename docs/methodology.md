@@ -195,6 +195,39 @@ Image builds share one build cache (#255, decision 46):
   newest merge. GitHub keeps one pending run per group, so the newest commit
   builds next and intermediate commits may get no `sha-` tag.
 
+### Prebuilt G4KLX programs
+
+The G4KLX C++ programs change only with an upstream bump, so they are built
+once and reused (#255, decision 47):
+
+- `.github/workflows/g4klx.yml` builds the Dockerfile's `g4klx-artifact` target
+  (`FROM scratch`, only `/out` plus `/usr/local/share/ferrospot/g4klx-build-info`)
+  for amd64, arm64 and armv7 and pushes it as
+  `ghcr.io/gx1400/ferrospot-g4klx:<hash>`. `<hash>` (`scripts/g4klx-pin.sh hash`)
+  covers every input: the `upstream/` submodule commits, `.gitmodules`,
+  `container/build-g4klx.sh`, `container/oled/`, the `xx` line and the whole
+  `g4klx-source` stage (base image digest, packages, steps). It runs on `main`
+  only, and only when that tag is not published yet; it pushes by digest,
+  attests provenance (plus BuildKit's SBOM and provenance) and tags the
+  digest last. Pull requests that change the workflow or the pin script build
+  the artifact without pushing.
+- The Dockerfile pins it: `ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:<hash>@sha256:<digest>`.
+  Every CI image build runs `scripts/g4klx-pin.sh select` first: when the pin
+  matches the inputs it verifies the pinned digest's attestation
+  (`gh attestation verify`: this repo, signer `g4klx.yml`, ref
+  `refs/heads/main`, GitHub-hosted runner; a failure stops the build) and
+  builds with `G4KLX_FROM=prebuilt`; when the pin is stale it builds with
+  `G4KLX_FROM=source`, so an image never ships programs that don't match the
+  submodules. Local builds: `--build-arg G4KLX_FROM=source` compiles them as
+  before.
+- **Upstream bump flow:** the bump PR changes the submodules; the Lint job
+  warns that the pin is stale and the image builds compile from source. After
+  the merge, `g4klx.yml` publishes the artifact for the new hash. Then, in its
+  own small PR, run `scripts/g4klx-pin.sh update` (looks up the digest in
+  GHCR and rewrites the `ARG` line) and commit the Dockerfile. Once the
+  artifact is published, the Lint job fails any PR whose pin is still stale,
+  so the pin PR must not wait.
+
 Measured wall times (GitHub-hosted runners, #255). Before: `main` on
 2026-12-19, when the GHA cache was over its limit. After: PR #257, first run
 with no cache at all (worst case), then a rerun of the same commit (warm PR

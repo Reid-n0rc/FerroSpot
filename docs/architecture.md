@@ -504,6 +504,13 @@ systemd starts at boot, and `compose.example.yaml`).
   (`rust-planner` stage writes the recipe), so the build cache keeps them
   until `Cargo.lock` changes. The runtime stage's `apt-get upgrade` is keyed
   on `UPGRADE_EPOCH` (ISO week), so its cached layer is never older than a week.
+- G4KLX artifact (#255, decision 47): the G4KLX programs come from
+  `ghcr.io/gx1400/ferrospot-g4klx`, built from the Dockerfile's
+  `g4klx-source` stage by `g4klx.yml` on `main` once per input hash and
+  attested; the Dockerfile pins it by tag (input hash) and digest
+  (`G4KLX_IMAGE`), CI verifies the attestation before use and builds from
+  source while the pin is stale; `G4KLX_FROM=source` builds locally from the
+  submodules. `scripts/g4klx-pin.sh` computes, checks and updates the pin.
 - Build cache (#255, decision 46): a `type=registry` cache in GHCR
   (`ghcr.io/gx1400/ferrospot-cache`), written only from `main`, read by every
   build; pull requests keep a PR-scoped GHA cache that `cache-prune.yml`
