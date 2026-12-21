@@ -22,6 +22,22 @@ export interface SlotCapability {
   how: 'live' | 'radio'
   /** Talkgroup ranges the slot can switch to, `[first, last]`. */
   ranges: [number, number][]
+  /** BrandMeister static talkgroups on this slot (#413): they stay whatever
+   * the radio does. Empty when there are none or they couldn't be read. */
+  statics: StaticTalkgroup[]
+}
+
+export interface StaticTalkgroup {
+  talkgroup: number
+  /** From the talkgroup host file, when the hotspot has it. */
+  name?: string
+}
+
+/** Where the statics came from (`targets.statics`). */
+export interface StaticsSource {
+  network: string
+  /** When the hotspot read them, ms since 1970. */
+  fetchedAt: number
 }
 
 /** How to run a parrot (echo) test. */
@@ -47,6 +63,8 @@ export interface Provider {
   actions: Action[]
   /** DMR: the slots. */
   slots: SlotCapability[]
+  /** DMR: where the slots' statics came from, when read. */
+  statics?: StaticsSource
   parrot?: Parrot
   /** DMR: the talkgroup selected per slot, as FerroSpot set it. */
   selected: Record<number, number>
@@ -62,8 +80,19 @@ function decodeSlots(v: unknown): SlotCapability[] {
     const ranges = Array.isArray(s.ranges)
       ? s.ranges.filter((r): r is [number, number] => Array.isArray(r) && r.length === 2 && r.every(isNum))
       : []
-    return [{ slot: s.slot, how: s.how === 'live' ? ('live' as const) : ('radio' as const), ranges }]
+    const statics = Array.isArray(s.statics)
+      ? s.statics.filter(isObj).flatMap((g): StaticTalkgroup[] => {
+          if (!isNum(g.talkgroup)) return []
+          return [typeof g.name === 'string' && g.name !== '' ? { talkgroup: g.talkgroup, name: g.name } : { talkgroup: g.talkgroup }]
+        })
+      : []
+    return [{ slot: s.slot, how: s.how === 'live' ? ('live' as const) : ('radio' as const), ranges, statics }]
   })
+}
+
+function decodeStatics(v: unknown): StaticsSource | undefined {
+  if (!isObj(v) || typeof v.network !== 'string' || !isNum(v.fetched_at)) return undefined
+  return { network: v.network, fetchedAt: v.fetched_at * 1000 }
 }
 
 function decodeParrot(v: unknown): Parrot | undefined {
@@ -102,6 +131,8 @@ export function decodeLinks(v: unknown): Provider[] {
       selected: decodeSelected(state.selected),
     }
     if (typeof caps.reason === 'string') out.reason = caps.reason
+    const statics = decodeStatics(isObj(caps.targets) ? caps.targets.statics : undefined)
+    if (statics) out.statics = statics
     const parrot = decodeParrot(caps.parrot)
     if (parrot) out.parrot = parrot
     return [out]

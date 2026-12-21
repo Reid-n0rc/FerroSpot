@@ -227,6 +227,11 @@
           },
           "description": "DMR roaming beacons (`[dmr.beacons]`): short idle transmissions that\nlet radios find the hotspot. Off by default."
         },
+        "brandmeister_api": {
+          "default": "https://api.brandmeister.network/v2",
+          "description": "`BrandMeister`'s public API, where the hotspot reads its static\ntalkgroups for the link control (`<url>/device/<id>/talkgroup`, no\nkey needed). An `http://` or `https://` URL, at most 512 bytes.",
+          "type": "string"
+        },
         "color_code": {
           "default": 1,
           "description": "DMR colour code (0..=15).",
@@ -1328,6 +1333,7 @@
           "interval_s": 60,
           "mode": "off"
         },
+        "brandmeister_api": "https://api.brandmeister.network/v2",
         "color_code": 1,
         "enabled": false,
         "networks": []
