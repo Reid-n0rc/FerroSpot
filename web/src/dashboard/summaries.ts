@@ -22,6 +22,7 @@ const SHORT_SERVICE: Record<string, string> = {
   'dmr-gateway': 'dmrgw',
   'ysf-gateway': 'ysfgw',
   'mmdvm-display': 'display',
+  'dstar-gateway': 'dstargw',
 }
 
 export interface ServiceState {

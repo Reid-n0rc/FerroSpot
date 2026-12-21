@@ -11,7 +11,7 @@
 //! Secret settings (those the JSON Schema marks `writeOnly`, as
 //! [`crate::secrets`] finds them, and everything below one) never carry a
 //! value: a change to one is reported with `secret: true` and `old` and `new`
-//! left out. A setting is never secret for its name alone (decision 80).
+//! left out. A setting is never secret for its name alone (decision 81).
 //! In an `options` string only the passphrase items are hidden
 //! ([`crate::options::mask`]), so the talkgroups stay readable; a change to
 //! the passphrase alone shows as `changed` with equal masked values.
@@ -603,7 +603,7 @@ mod tests {
 
     /// The diff masks the settings the schema marks `writeOnly`, so an
     /// editor shows password inputs for the same fields; a path such as
-    /// `web.tls.key_file` is shown (decision 80).
+    /// `web.tls.key_file` is shown (decision 81).
     #[test]
     fn masks_the_write_only_settings_and_shows_key_file() {
         let mut new = full();

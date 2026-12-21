@@ -80,6 +80,7 @@ const SNAPSHOT_KEYS = [
   'modem',
   'dmr_networks',
   'ysf_gateway',
+  'dstar_links',
   'radio',
   'modes',
   'station',

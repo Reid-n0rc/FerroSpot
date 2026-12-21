@@ -155,13 +155,23 @@ export const SERVICES: [string, string][] = [
   ['dmr-gateway', 'DMRGateway'],
   ['ysf-gateway', 'YSFGateway'],
   ['mmdvm-display', 'Display'],
+  ['dstar-gateway', 'DStarGateway'],
 ]
 
 /** Known services shown only once something reports them: the supervisor
  * knows the service, or it has sent a message. MMDVM-Display (#217) is `off`
  * on a hotspot without a screen; with no supervisor to say so, its row would
  * only ever read "No messages yet". */
-export const OPTIONAL_SERVICES: ReadonlySet<string> = new Set(['mmdvm-display'])
+export const OPTIONAL_SERVICES: ReadonlySet<string> = new Set(['mmdvm-display', 'dstar-gateway'])
+
+/** Optional services left out altogether while they are off: DStarGateway
+ * (decision 79) is off on every hotspot without D-Star, m17-gateway (#274) on
+ * every one without an M17 radio. */
+export const HIDDEN_WHEN_OFF: ReadonlySet<string> = new Set(['dstar-gateway', 'm17-gateway'])
+
+/** Services that publish nothing on MQTT (DStarGateway, decision 79), so
+ * their rows never say "No messages yet". */
+export const SILENT_SERVICES: ReadonlySet<string> = new Set(['dstar-gateway'])
 
 /** Services beyond the known ones that are listed; the rest are counted. */
 export const MAX_EXTRA_SERVICES = 8

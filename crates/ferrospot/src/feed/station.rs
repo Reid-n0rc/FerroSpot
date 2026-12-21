@@ -252,7 +252,9 @@ impl StationConfig {
             },
             // The modes FerroSpot configures, by MMDVM-Host's name for them.
             // M17 is listed only on a radio that runs it (the SX1255, where
-            // DMR and YSF are always off), from the config alone.
+            // DMR and YSF are always off), from the config alone; D-Star
+            // (decision 79) only once it is on, so a hotspot without it shows
+            // what it always did.
             modes: {
                 let mut modes: BTreeMap<String, bool> = [
                     ("DMR".to_owned(), config.dmr.enabled),
@@ -261,6 +263,9 @@ impl StationConfig {
                 .into();
                 if matches!(config.modem, Modem::Sx1255(_)) {
                     modes.insert("M17".to_owned(), config.m17.enabled);
+                }
+                if config.dstar.enabled {
+                    modes.insert("D-Star".to_owned(), true);
                 }
                 modes
             },

@@ -468,7 +468,7 @@ mod tests {
     }
 
     /// Settings whose name looks secret but which hold a path: where a file
-    /// is, not what is in it (decision 80).
+    /// is, not what is in it (decision 81).
     const PATHS: [&str; 1] = ["key_file"];
 
     /// Every setting whose name looks secret is `writeOnly`, so a new
@@ -505,7 +505,7 @@ mod tests {
         }
     }
 
-    /// A key file's path is shown and sent back as it is (decision 80); the
+    /// A key file's path is shown and sent back as it is (decision 81); the
     /// real secrets beside it stay hidden.
     #[test]
     fn key_file_round_trips_unmasked() {

@@ -50,6 +50,22 @@ async fn schema_is_served() {
 }
 
 #[tokio::test]
+async fn band_plan_is_served() {
+    let t = TempLayout::new("band-plan");
+    let req = Request::get("/api/v1/config/band-plan")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = call(app_with(&t, Recorder::default()), req).await;
+    assert_eq!(status, StatusCode::OK);
+    let plan = json(&body);
+    assert_eq!(plan["itu2"]["name"], "ITU Region 2");
+    assert_eq!(
+        plan["itu2"]["bands"][2]["default_offset"]["offset_hz"],
+        5_000_000
+    );
+}
+
+#[tokio::test]
 async fn non_utf8_bodies_are_rejected() {
     let t = TempLayout::new("utf8");
     for req in [

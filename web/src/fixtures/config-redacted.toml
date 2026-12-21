@@ -77,6 +77,18 @@ inactivity_timeout_min = 15
 revert = true
 wires_x_passthrough = false
 
+[dstar]
+enabled = false
+module = "B"
+reconnect = "never"
+language = "english_uk"
+dplus = false
+ack_reply = true
+
+[dstar.ircddb]
+enabled = false
+server = "ircv4.openquad.net"
+
 [m17]
 enabled = false
 announce_links = true
