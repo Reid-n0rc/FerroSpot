@@ -127,6 +127,28 @@ describe('Settings', () => {
     expect(screen.getByTestId('config-bar')).not.toHaveTextContent('Applied.')
   })
 
+  it('sets the station default for callsign lookup links on the Station page (#304)', async () => {
+    render(<Settings page="station" />)
+    expect(await screen.findByRole('heading', { name: 'Callsign lookup links' })).toBeInTheDocument()
+    const site = screen.getByLabelText('Default lookup site')
+    expect(site).toHaveDisplayValue('QRZ.com')
+    expect(site).toHaveAccessibleDescription(/visitors who aren't signed in.*A browser's own choice wins/)
+    expect(within(site).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'QRZ.com',
+      'HamQTH',
+      'RadioID.net',
+      'Off (no links)',
+    ])
+    fireEvent.change(site, { target: { value: 'off' } })
+    await settle()
+    expect(screen.getByTestId('config-bar')).toHaveTextContent('1 change · nothing restarts')
+    fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+    const sheet = screen.getByRole('dialog', { name: 'Review changes' })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }))
+    expect(await within(sheet).findByRole('status')).toHaveTextContent('Applied.')
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatch(/\[web\][^[]*lookup = "off"/)
+  })
+
   it('waits for the call to end when asked, and can apply now instead', async () => {
     now = busyMoment()
     render(<Settings page="networks" />)
@@ -243,6 +265,56 @@ describe('Settings', () => {
     // A switch says what it was, but has no default to reset to.
     fireEvent.click(screen.getByRole('switch', { name: 'YSF on' }))
     expect(screen.getAllByText(/^Changed, was (On|Off)$/).length).toBeGreaterThan(0)
+  })
+
+  it('calibrates the radio under the frequencies, for the kind of radio it is (#438)', async () => {
+    render(<Settings page="radio" />)
+    const rx = await screen.findByLabelText('Receive offset (RX)')
+    const section = screen.getByRole('region', { name: 'Calibration' })
+    // After the frequencies, with the words on what to do.
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings.indexOf('Calibration')).toBe(headings.indexOf('Frequencies') + 1)
+    expect(within(section).getByText(/aren't the duplex offset above/)).toBeInTheDocument()
+    expect(rx).toHaveValue('0')
+    expect(rx).toHaveAccessibleDescription(/^Hz Moves the frequency the hotspot listens on\. With a high BER on your calls, try -100 first/)
+    // A phone's number pad has no minus key.
+    expect(rx).toHaveAttribute('inputmode', 'text')
+    const tx = within(section).getByLabelText('Transmit offset (TX)')
+    expect(tx).toHaveAccessibleDescription(/If it transmits high, use a negative value/)
+    expect(within(section).queryByLabelText('Frequency correction')).not.toBeInTheDocument()
+    // Out of range in the browser, before the hotspot is asked.
+    fireEvent.change(tx, { target: { value: '12000' } })
+    fireEvent.blur(tx)
+    expect(screen.getByText('Enter a number from -10000 to 10000.')).toBeInTheDocument()
+    fireEvent.change(tx, { target: { value: '0' } })
+    fireEvent.change(rx, { target: { value: '-150' } })
+    await settle()
+    expect(editor.get().draft).toMatchObject({ modem: { rx_offset_hz: -150, tx_offset_hz: 0 } })
+    expect(screen.getByTestId('config-bar')).toHaveTextContent('1 change · restarts MMDVM-Host')
+    fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+    const sheet = screen.getByRole('dialog', { name: 'Review changes' })
+    expect(within(sheet).getByText('Receive offset (RX)')).toBeInTheDocument()
+    expect(within(sheet).getByText('0 → -150')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }))
+    expect(await within(sheet).findByRole('status')).toHaveTextContent('Applied. Restarted MMDVM-Host.')
+    expect(calls.find((c) => c.method === 'PUT')!.body).toContain('rx_offset_hz = -150')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }))
+    // The SX1255 has one correction for both frequencies; no modem, nothing
+    // to calibrate.
+    const modem = screen.getByLabelText('Modem type')
+    fireEvent.change(modem, { target: { value: 'sx1255' } })
+    expect(screen.queryByLabelText('Receive offset (RX)')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Frequency correction')).toHaveAccessibleDescription(/Moves both frequencies at once/)
+    fireEvent.change(modem, { target: { value: 'null' } })
+    expect(screen.queryByRole('heading', { name: 'Calibration' })).not.toBeInTheDocument()
+    // Back to the saved radio: its offsets come back with it.
+    fireEvent.change(modem, { target: { value: 'serial' } })
+    expect(screen.getByLabelText('Receive offset (RX)')).toHaveValue('-150')
+  })
+
+  it('keeps the number pad for numbers that are never negative', async () => {
+    render(<Settings page="modes" />)
+    expect(await screen.findByLabelText('Colour code')).toHaveAttribute('inputmode', 'numeric')
   })
 
   it('undoes a modem type change with the saved port', async () => {

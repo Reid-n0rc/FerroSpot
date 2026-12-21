@@ -29,11 +29,13 @@
 
 use std::collections::BTreeMap;
 
-use ferrospot_config::model::{Config, Modem};
+use ferrospot_config::model::{Config, LookupSite, Modem};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::capabilities;
+use crate::dmrid::Lookup;
+use crate::dmrid::check::{IdCheck, check};
 
 use super::{Snapshot, raw_str_of, sanitize_str, str_of, trimmed_str_of};
 
@@ -167,6 +169,17 @@ pub struct StationSettings {
     /// DMR settings, while DMR is enabled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dmr: Option<DmrSettings>,
+    /// `[web] lookup` (#304): where callsign lookup links go for browsers
+    /// that haven't chosen in Display settings, anonymous viewers included.
+    pub lookup: LookupSite,
+    /// The IDs above against `RadioID`'s database (#441, `dmrid/check.rs`);
+    /// absent while unknown: no database loaded yet, the download or DMR
+    /// off. Owner-only (`auth/viewer.rs`), like the config's mistakes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radioid: Option<IdCheck>,
+    /// The callsign the IDs are checked against; `None` turns the check off.
+    #[serde(skip)]
+    pub check_as: Option<String>,
 }
 
 /// DMR settings from the applied config.
@@ -248,12 +261,39 @@ impl StationSettings {
                 })
                 .collect(),
         });
+        // The download keeps the database current; a copy left on disk
+        // after it was turned off may be old, so it doesn't count.
+        let check_as = (config.hostfiles.dmr_ids.enabled && config.dmr.enabled)
+            .then(|| config.station.callsign.clone());
         Self {
             dmr_id,
             modem: modem.to_owned(),
             modem_port,
             dmr,
+            lookup: config.web.lookup,
+            radioid: None,
+            check_as,
         }
+    }
+
+    /// Check the station's IDs against the DMR ID database `ids` (#441).
+    /// Returns whether the result changed.
+    pub fn check_ids(&mut self, ids: &dyn Lookup) -> bool {
+        let next = self.check_as.as_deref().and_then(|callsign| {
+            let networks: Vec<(&str, u32)> = self
+                .dmr
+                .iter()
+                .flat_map(|d| &d.networks)
+                .filter(|n| n.enabled)
+                .filter_map(|n| n.id.map(|id| (n.name.as_str(), id)))
+                .collect();
+            check(callsign, self.dmr_id, &networks, ids)
+                .inspect_err(|e| tracing::warn!(error = %e, "DMR ID database: cannot check the station's IDs"))
+                .ok()
+        });
+        let changed = self.radioid != next;
+        self.radioid = next;
+        changed
     }
 }
 
@@ -675,6 +715,9 @@ mod tests {
                     }],
                     parrot: Vec::new(),
                 }),
+                lookup: LookupSite::Qrz,
+                radioid: None,
+                check_as: None,
             },
         }
     }
@@ -834,6 +877,7 @@ enabled = false
         assert_eq!(st.dmr_id, 3_137_136);
         assert_eq!(st.modem, "serial");
         assert_eq!(st.modem_port.as_deref(), Some("/dev/ttyAMA0"));
+        assert_eq!(st.lookup, LookupSite::Qrz, "no [web] lookup: QRZ.com");
         let dmr = st.dmr.clone().unwrap();
         assert_eq!(dmr.color_code, 3);
         assert_eq!(dmr.slots, [1, 2], "duplex carries both slots");
@@ -1314,8 +1358,25 @@ enabled = false
                         })
                         .to_vec(),
                 }),
+                // The longest value.
+                lookup: LookupSite::Radioid,
+                radioid: None,
+                check_as: None,
             },
         }));
+        // The ID check (#441): the station and every network, each listed
+        // for another callsign (the database's are at most 12 bytes).
+        s.station.as_mut().expect("set").radioid = Some(IdCheck {
+            callsign: long[..8].to_owned(),
+            ids: (0..17)
+                .map(|i| crate::dmrid::check::IdResult {
+                    id: 9_999_999,
+                    network: (i > 0).then(|| format!("{i:02}{}", &long[..30])),
+                    result: crate::dmrid::check::Verdict::Other,
+                    listed: Some(long[..12].to_owned()),
+                })
+                .collect(),
+        });
         let modem = json!({"Modem": {"timestamp": long, "open": false, "protocol": u64::MAX,
             "description": long, "cpu": long, "modes": vec![long.clone(); 50],
             "connection": long, "port": long, "speed": u64::MAX, "address": long,

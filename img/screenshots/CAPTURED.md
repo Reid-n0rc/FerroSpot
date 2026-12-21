@@ -336,3 +336,39 @@ Added for #126 (the System page) on 2026-12-20 from `npm run build:demo`
 2× pixels, full page: `system-desktop` (1280 px) and `system-mobile` (390 px).
 They replace `prototype-system-desktop`, removed with the prototype. axe
 (WCAG 2.2 AA tags plus `target-size`) was clean on both, dark and light.
+
+Added for #438 (calibration offsets) on 2026-12-21: demo build, interim per
+#461. `npm run build:demo` with Playwright 1.66 (Chromium), reduced motion,
+signed in: `settings-radio-calibration-desktop-{light,dark}` (1280×800, 2×)
+and `-mobile-{light,dark}` (Pixel 7): Settings › Radio › *Calibration* with
+the demo's serial modem and a fixture config with offsets RX −150 / TX +275.
+
+Added for #459 (tiles scroll within the tile) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium), signed
+in, the clock paused in an idle moment: `dashboard-satellites-scrolled-*`
+(the Satellites page, *Satellite list* open, the body scrolled part way, the
+fade at its foot) on `-mobile-` (Pixel 7) and `-tablet-` (768×1024, 2×), and
+`dashboard-pager-tablet-*` (a plain tablet page), each `light` and `dark`. No
+desktop shots: the desktop dashboard is unchanged.
+
+Added for #440 (network login help) on 2026-12-21: demo build, interim per
+#461. `npm run build:demo` with Playwright 1.66 (Chromium), reduced motion,
+signed in, the demo's stream rewritten in the tab so DMR network BM reports
+*Auth failed*: `dashboard-networks-auth-failed-*` (the Networks card and its
+*Check the password for BM* link) and `settings-networks-login-help-*`
+(Settings › Networks after that link, server `master.brandmeister.example`,
+a password typed with a trailing space), each `-desktop-` (1280×800, 2×) and
+`-mobile-` (Pixel 7) in `light` and `dark`.
+
+Added for #304 (station default lookup site) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, desktop (1280×800, 2×) and Pixel 7, light and
+dark: `display-settings-lookup-default-*` (the Display settings sheet at
+*Station default (QRZ.com)* and its hint) and `settings-station-lookup-*`
+(Settings › Station, *Callsign lookup links*).
+
+Added for #383 (heartbeat beyond the call cap) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, clock pinned to 12:00:20Z, desktop (1280×800, 2×)
+and Pixel 7, light and dark: `dashboard-heartbeat-partial-*`, the Activity
+card knowing only the last 15 minutes, the earlier ones dashed.

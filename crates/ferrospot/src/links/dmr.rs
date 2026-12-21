@@ -105,10 +105,6 @@ fn slots(config: &Config) -> Vec<u8> {
     }
 }
 
-pub(super) fn is_brandmeister(n: &DmrNetwork) -> bool {
-    n.address.to_ascii_lowercase().contains("brandmeister")
-}
-
 /// The parrot capability: the slots whose private calls go to a
 /// `BrandMeister` network (`PassAllPC`), or `None` without one.
 fn parrot(config: &Config) -> Option<Value> {
@@ -117,7 +113,7 @@ fn parrot(config: &Config) -> Option<Value> {
         .dmr
         .networks
         .iter()
-        .filter(|n| n.enabled && is_brandmeister(n))
+        .filter(|n| n.enabled && n.is_brandmeister())
         .collect();
     let slots: BTreeSet<u8> = bm
         .iter()
@@ -168,7 +164,7 @@ pub fn parrot_routes(config: &Config) -> Vec<(u8, String)> {
         .filter(|&slot| !enabled.iter().any(|n| rewrites_private(n, slot, PARROT_ID)))
         .filter_map(|slot| {
             let first = enabled.iter().find(|n| n.pass_all_pc.contains(&slot))?;
-            is_brandmeister(first).then(|| (slot, first.name.clone()))
+            first.is_brandmeister().then(|| (slot, first.name.clone()))
         })
         .collect()
 }
@@ -329,10 +325,12 @@ pass_all_pc = [1, 2]
 [[dmr.networks]]
 name = "BM"
 address = "3104.master.brandmeister.network"
+password = "p"
 pass_all_pc = [1, 2]
 [[dmr.networks]]
 name = "XLX"
 address = "xlx.example.org"
+password = "p"
 pass_all_pc = [1, 2]
 [ysf]
 enabled = false
