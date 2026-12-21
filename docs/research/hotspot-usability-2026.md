@@ -129,7 +129,7 @@ marks.
 
 | # | Problem | Software | Sources | Frequency | Sev. | FerroSpot today |
 |---|---|---|---|---|---|---|
-| 19 | High BER or no receive until the RX and TX offsets are tuned by hand; cheap TCXOs are hundreds of Hz off. | Pi-Star, WPSD, MMDVM_HS | HS1, SS1, QS1, WP1 | top complaint | 3 | **Not handled.** `render.rs` writes `RXOffset=0` and `TXOffset=0`; there is no setting. MMDVMCal is #14. |
+| 19 | High BER or no receive until the RX and TX offsets are tuned by hand; cheap TCXOs are hundreds of Hz off. | Pi-Star, WPSD, MMDVM_HS | HS1, SS1, QS1, WP1 | top complaint | 3 | **Partial.** `[modem] rx_offset_hz` and `tx_offset_hz`, in Settings → Radio → *Calibration* with help on which way to move (#438); no BER-guided check yet. MMDVMCal is #14. |
 | 20 | MMDVMCal ignores the configured TX offset; the frequency jumps and drifts with temperature. | Pi-Star 3.4.8 | SS1 | one-off | 2 | **Not handled** (#14). |
 | 21 | The wrong modem type or port is picked, so MMDVM-Host doesn't start (called "the most common" mistake). | Pi-Star, WPSD | WP1, WP2, QS1, RW1 | top complaint | 3 | **Partial.** No board list to pick from: the board and TCXO come from the firmware (Radio card, ux.md Dashboard §3); the port is still typed (quick-start §7). Detection is planned in #127 step 2 and #419. |
 | 22 | Users don't know their TCXO (14.7456 or 12.288 MHz). | WPSD | WP2 | one-off | 1 | **Handled.** Radio card and System → Modem show it from the firmware. |

@@ -200,6 +200,14 @@ function Choice(p: ControlProps) {
 
 /** The text a number field shows: what was typed while it can't be read
  * yet, else the value. */
+/** The on-screen keyboard for a number field. Phone number pads have no
+ * minus key, so a setting that can be negative (a calibration offset,
+ * a longitude) gets the full keyboard. */
+function inputMode(p: ControlProps): 'numeric' | 'decimal' | 'text' {
+  if (p.setting.min === undefined || p.setting.min < 0) return 'text'
+  return p.setting.kind === 'integer' && !p.spec.scale ? 'numeric' : 'decimal'
+}
+
 function NumberInput(p: ControlProps) {
   const shown = shownNumber(p.value, p.spec.scale)
   // What was typed, while it differs from how the value is shown (`438.`,
@@ -218,7 +226,7 @@ function NumberInput(p: ControlProps) {
     <input
       {...common(p)}
       type="text"
-      inputMode={p.setting.kind === 'integer' && !p.spec.scale ? 'numeric' : 'decimal'}
+      inputMode={inputMode(p)}
       autoComplete="off"
       spellCheck={false}
       className={p.spec.mono ? 'mono' : undefined}

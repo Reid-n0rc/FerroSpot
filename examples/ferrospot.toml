@@ -17,6 +17,11 @@ interval_min = 10
 kind = "serial"
 port = "/dev/ttyAMA0"
 speed = 115200
+# Calibration in Hz, -10000 to 10000: added to the receive and transmit
+# frequencies to correct the hat's crystal (high BER or no receive). If the
+# hotspot transmits high, use a negative value. Most hats need 0.
+# rx_offset_hz = 0
+# tx_offset_hz = 0
 
 [rf]
 rx_frequency_hz = 438800000

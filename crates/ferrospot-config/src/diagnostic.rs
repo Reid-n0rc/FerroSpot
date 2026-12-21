@@ -1166,6 +1166,26 @@ mod tests {
         assert_eq!(d.path, "dmr.networks[0].pass_all_tg");
     }
 
+    /// #438: a calibration offset out of range points at its line and says
+    /// what to change, in words.
+    #[test]
+    fn modem_offset_out_of_range() {
+        let text = BASE.replace("speed = 115200\n", "speed = 115200\ntx_offset_hz = 25000\n");
+        let d = assert_kind(
+            &text,
+            Kind::OutOfRange,
+            "tx_offset_hz",
+            "Change `tx_offset_hz`: it must be between -10000 and 10000 Hz",
+        );
+        assert_eq!(d.path, "modem.tx_offset_hz");
+        assert!(
+            d.hint
+                .as_deref()
+                .expect("a hint")
+                .ends_with("the frequency in [rf] is wrong.")
+        );
+    }
+
     #[test]
     fn out_of_range_number() {
         for value in ["300", "-1"] {
