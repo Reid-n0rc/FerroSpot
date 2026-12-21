@@ -1,0 +1,57 @@
+/* Settings → Radio → Frequencies (#172). Existing tokens only. */
+.cfg-offset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.cfg-offset legend {
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  margin-block-end: var(--space-1);
+}
+
+.cfg-field .cfg-radio {
+  font-size: inherit;
+  font-weight: 400;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+}
+
+.cfg-radio input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent-solid);
+}
+
+.cfg-radio-detail {
+  display: block;
+  margin-inline-start: calc(1.5rem + var(--space-2));
+  margin-block-end: var(--space-2);
+}
+
+.cfg-readout-line {
+  margin: 0;
+}
+
+.cfg-band-check .cfg-label {
+  font-weight: 600;
+}
+
+.cfg-band-check p {
+  margin: 0;
+}
+
+.cfg-confirm {
+  align-items: flex-start;
+  padding-block: var(--space-2);
+}
+
+.cfg-confirm input {
+  flex: none;
+}

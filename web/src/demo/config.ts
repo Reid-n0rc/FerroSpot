@@ -5,6 +5,8 @@
 // restart, and `?when=idle` waits for the scenario's call to end. Nothing
 // leaves the browser. Callsigns, IDs and passwords are made up.
 import schema from '../fixtures/config-schema.json'
+import bandPlan from '../fixtures/band-plan.json'
+import { bandProblems, decodeBandPlan, isRegion, standardRx } from '../settings/radio/bandPlan.ts'
 import { PLACEHOLDER } from '../settings/model.ts'
 import { isTable, parseToml, stringifyToml, type Doc, type Value } from '../settings/toml.ts'
 import { snapshotAt } from './scenario.ts'
@@ -64,6 +66,11 @@ let saved: Doc = parseToml(DEMO_CONFIG)
 /** Back to the demo's own config (tests). */
 export function resetDemoConfig(): void {
   saved = parseToml(DEMO_CONFIG)
+}
+
+/** A config of the test's own as the saved one (tests). */
+export function setDemoConfig(text: string): void {
+  saved = parseToml(text)
 }
 
 function json(body: unknown, status = 200): Response {
@@ -133,6 +140,7 @@ export function demoCheck(doc: Doc): Diagnostic[] {
       errors.push({ path: `rf.${key}`, kind: 'out_of_range', message: 'must be from 1 Hz to 2 GHz', hint: 'Enter the frequency in MHz, e.g. 438.8.' })
     }
   }
+  errors.push(...demoBandCheck(doc))
   const nets = isTable(doc.dmr) && Array.isArray(doc.dmr.networks) ? doc.dmr.networks : []
   nets.forEach((n, i) => {
     if (isTable(n) && (typeof n.name !== 'string' || n.name.trim() === '')) {
@@ -143,6 +151,43 @@ export function demoCheck(doc: Doc): Diagnostic[] {
     }
   })
   return errors
+}
+
+const PLAN = decodeBandPlan(bandPlan)!
+
+/** The band check (`validate_band`), in the server's words: frequencies in
+ * an amateur band of the region, the duplex pair in one band, and with the
+ * standard offset the standard pair. */
+export function demoBandCheck(doc: Doc): Diagnostic[] {
+  const rf = isTable(doc.rf) ? doc.rf : {}
+  const station = isTable(doc.station) ? doc.station : {}
+  const duplex = station.duplex === true
+  // Out-of-range frequencies have their own error and get no band one.
+  const inRange = (v: unknown) => (typeof v === 'number' && v >= 1 && v <= 2_000_000_000 ? v : undefined)
+  const tx = inRange(rf.tx_frequency_hz)
+  const rx = inRange(rf.rx_frequency_hz)
+  const out: Diagnostic[] = []
+  if (!duplex && tx !== undefined && rx !== undefined && rx !== tx) {
+    out.push({ path: 'rf.tx_frequency_hz', kind: 'invalid_value', message: 'must equal rx_frequency_hz on a simplex hotspot', hint: 'Turn duplex on, or use one frequency.' })
+  }
+  if (!isRegion(rf.region) || rf.band_check === 'override') return out
+  const region = rf.region
+  const name = PLAN[region].name
+  const list = PLAN[region].bands.map((b) => `${b.name} (${b.low_hz / 1e6}-${b.high_hz / 1e6} MHz)`).join(', ')
+  for (const p of bandProblems(PLAN, region, duplex, tx, duplex ? rx : undefined)) {
+    const path = p.field === 'tx' ? 'rf.tx_frequency_hz' : 'rf.rx_frequency_hz'
+    out.push(
+      p.problem === 'outside'
+        ? { path, kind: 'invalid_value', message: `must be inside an amateur band of ${name}: ${list}`, hint: 'Check the frequency, or set band_check = "override" if your licence allows it.' }
+        : { path, kind: 'invalid_value', message: `must be in the same band as tx_frequency_hz, ${p.band.name}` },
+    )
+  }
+  if (duplex && rf.offset === 'standard' && tx !== undefined) {
+    const pair = standardRx(PLAN, region, tx)
+    if (!pair.ok) out.push({ path: 'rf.offset', kind: 'invalid_value', message: 'must be "custom": there is no standard offset for this frequency' })
+    else if (pair.rx_hz !== rx) out.push({ path: 'rf.rx_frequency_hz', kind: 'invalid_value', message: `must be ${pair.rx_hz / 1e6} MHz, the standard pair` })
+  }
+  return out
 }
 
 /** Which services a changed setting restarts (`apply/impact.rs`, roughly). */
@@ -216,6 +261,8 @@ export async function demoConfigResponse(
     return new Response(shown(saved), { headers: { 'Content-Type': 'application/toml; charset=utf-8' } })
   }
   if (m === 'GET' && path === '/api/v1/config/schema') return json(schema)
+  // The band plan the Radio page pairs frequencies from (#172), as served.
+  if (m === 'GET' && path === '/api/v1/config/band-plan') return json(bandPlan)
   if (m !== 'POST' && m !== 'PUT') return undefined
   let doc: Doc
   try {

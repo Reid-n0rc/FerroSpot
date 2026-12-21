@@ -58,7 +58,7 @@ function ReviewSheet({ editor, onClose }: { editor: Editor; onClose: () => void 
       <p className="cfg-apply-status" role="status" data-state={a.state}>
         <ProblemText text={applyText(a) ?? ''} />
       </p>
-      <div className="cfg-actions">
+      <div className="cfg-actions cfg-review-actions">
         {done || !p ? (
           <button type="button" className="button primary" onClick={onClose}>
             {t('settings.review.close')}
@@ -103,23 +103,29 @@ export default function ReviewBar({ editor }: { editor: Editor }) {
   const dirty = isDirty(editor)
   const status = applyText(editor.apply)
   if (!dirty && !open && !status) return null
+  // The sheet is the bar's sibling, not its child: the sticky bar is a
+  // stacking context (z-index 5), and inside it the sheet's overlay would
+  // sit under the sticky status bar (z-index 20, decision 76), which then
+  // covers the sheet's header and its Close button.
   return (
-    <div className="cfg-bar" data-testid="config-bar">
-      {/* The sheet has its own status line while it is open. */}
-      <p className="cfg-bar-text" role={open ? undefined : 'status'}>
-        {dirty ? summary(editor) : status}
-      </p>
-      {dirty && (
-        <div className="cfg-actions">
-          <button type="button" className="button ghost" onClick={discard}>
-            {t('settings.review.discard')}
-          </button>
-          <button type="button" className="button primary" disabled={!canApply(editor)} onClick={() => setOpen(true)}>
-            {t('settings.review.open')}
-          </button>
-        </div>
-      )}
+    <>
+      <div className="cfg-bar" data-testid="config-bar">
+        {/* The sheet has its own status line while it is open. */}
+        <p className="cfg-bar-text" role={open ? undefined : 'status'}>
+          {dirty ? summary(editor) : status}
+        </p>
+        {dirty && (
+          <div className="cfg-actions">
+            <button type="button" className="button ghost" onClick={discard}>
+              {t('settings.review.discard')}
+            </button>
+            <button type="button" className="button primary" disabled={!canApply(editor)} onClick={() => setOpen(true)}>
+              {t('settings.review.open')}
+            </button>
+          </div>
+        )}
+      </div>
       {open && <ReviewSheet editor={editor} onClose={close} />}
-    </div>
+    </>
   )
 }
