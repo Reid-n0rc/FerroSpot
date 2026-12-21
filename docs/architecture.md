@@ -531,7 +531,7 @@ YSFGateway also pads the names it reports in its `link` messages to 16
 characters; the feed trims them, so `ysf_link` and `ysf_gateway.reflector`
 carry `US-KCWIDE`, not `US-KCWIDE       `.
 
-The YSF startup picker (#353). Settings → Networks picks `ysf.startup` from
+The YSF startup picker (#353). Settings → Network logins picks `ysf.startup` from
 `GET /api/v1/hostfiles/ysf-reflectors`, so it stores exactly what the pinned
 YSFGateway's `CYSFGateway::startupLinking` links to: a startup that begins
 with `FCS` goes to the FCS network as it is (`CFCSNetwork::writeLink`), so an

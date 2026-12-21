@@ -1,5 +1,5 @@
 // The station's DMR IDs against RadioID (#441): the words, the System health
-// row, the warnings on Settings → Station and → Networks, and the decoder.
+// row, the warnings on Settings → Station and → Network logins, and the decoder.
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeEventSource } from './activity/test-feed.ts'
@@ -133,7 +133,7 @@ describe('in the app', () => {
     expect(screen.queryByText(OTHER)).toBeNull()
   })
 
-  it("warns under a network's own ID on Settings → Networks", async () => {
+  it("warns under a network's own ID on Settings → Network logins", async () => {
     window.history.replaceState(null, '', '/settings/networks')
     render(<App />)
     const field = await screen.findByLabelText('Network ID')

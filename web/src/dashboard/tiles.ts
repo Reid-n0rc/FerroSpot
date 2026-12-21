@@ -145,7 +145,7 @@ export function ysfRowStatus(
 
 /** A BrandMeister master's address, by the server's rule (`is_brandmeister`,
  * links/dmr.rs). A viewer gets no address (decision 53), so it never says so.
- * Settings → Networks uses it too (networkLogin.ts). */
+ * Settings → Network logins uses it too (networkLogin.ts). */
 export const isBrandMeister = (address: unknown) => typeof address === 'string' && /brandmeister/i.test(address)
 
 export type NetworksSnapshot = Pick<Snapshot, 'dmr_networks' | 'ysf_gateway' | 'ysf_link' | 'station' | 'modes' | 'services'>
@@ -176,7 +176,7 @@ export function networkRows(s: NetworksSnapshot | undefined): NetworkRow[] {
       const net = configured.find((n) => n.name === name)
       const status: Status =
         net && !net.enabled
-          ? { tone: 'pending', text: 'Off', detail: 'Turned off in Settings → Networks' }
+          ? { tone: 'pending', text: 'Off', detail: 'Turned off in Settings → Network logins' }
           : dmrRowStatus(Object.hasOwn(reports, name) ? reports[name] : undefined, dmrUp, isBrandMeister(net?.address))
       rows.push({ id: `dmr-${name}`, label: `DMR ${name}`, status })
     }

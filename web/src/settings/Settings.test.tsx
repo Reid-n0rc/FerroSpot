@@ -423,7 +423,7 @@ describe('Settings', () => {
     fireEvent.click(await screen.findByRole('switch', { name: 'YSF on' }))
     modes.unmount()
     render(<Settings page="networks" />)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Networks' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Network logins' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Startup reflector')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'YSF reflector' })).not.toBeInTheDocument()
     const hint = screen.getByText(/YSF settings appear when YSF is on in Modes\./)
@@ -444,9 +444,9 @@ describe('Settings', () => {
     const modes = render(<Settings page="modes" />)
     fireEvent.click(await screen.findByRole('switch', { name: 'YSF on' }))
     fireEvent.click(screen.getByRole('switch', { name: 'DMR on' }))
-    // Neither mode on: Networks leaves the list, Modes stays.
+    // Neither mode on: Network logins leaves the list, Modes stays.
     let nav = screen.getByRole('navigation', { name: 'Settings pages' })
-    expect(within(nav).queryByRole('link', { name: /Networks/ })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: /Network logins/ })).not.toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: /Modes/ })).toBeInTheDocument()
     modes.unmount()
     // Opened anyway (a bookmark): it says why it is empty, and lists itself.
@@ -454,13 +454,13 @@ describe('Settings', () => {
     expect(await screen.findByText(/DMR settings appear when DMR is on in Modes\./)).toBeInTheDocument()
     expect(screen.getByText(/YSF settings appear when YSF is on in Modes\./)).toBeInTheDocument()
     nav = screen.getByRole('navigation', { name: 'Settings pages' })
-    expect(within(nav).getByRole('link', { name: /Networks/ })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: /Network logins/ })).toHaveAttribute('aria-current', 'page')
     net.unmount()
 
     const again = render(<Settings page="modes" />)
     fireEvent.click(await screen.findByRole('switch', { name: 'YSF on' }))
     nav = screen.getByRole('navigation', { name: 'Settings pages' })
-    expect(within(nav).getByRole('link', { name: /Networks/ })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /Network logins/ })).toBeInTheDocument()
     again.unmount()
     render(<Settings page="networks" />)
     expect(await screen.findByLabelText('Startup reflector')).toHaveValue('DEMO-REFLECTOR')

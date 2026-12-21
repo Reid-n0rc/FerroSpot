@@ -573,7 +573,7 @@ clears, check internet and DNS:
 **Settings says a DMR network needs a password.** DMRGateway can't start a
 network without one, and one such network used to stop every DMR network.
 Enter the hotspot password (BrandMeister: *Hotspot Security* in SelfCare) in
-Settings → Networks, or switch that network off. Until then that network
+Settings → Network logins, or switch that network off. Until then that network
 stays off: after an image update or a restart the hotspot starts without it,
 the other networks and YSF keep working, and the log says
 `DMR network "<name>" has no password; rendered switched off until one is set`

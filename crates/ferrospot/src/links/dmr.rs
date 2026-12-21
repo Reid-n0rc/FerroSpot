@@ -190,7 +190,7 @@ impl Provider for Dmr {
             }
         } else {
             Capabilities::unavailable(
-                "On this hotspot the talkgroup is picked from the radio: key up the talkgroup on its slot. To change it from here, add a dynamic talkgroup rule to the DMR network in Settings → Networks.",
+                "On this hotspot the talkgroup is picked from the radio: key up the talkgroup on its slot. To change it from here, add a dynamic talkgroup rule to the DMR network in Settings → Network logins.",
             )
         };
         caps.targets = json!({ "kind": "talkgroups", "slots": per_slot });
