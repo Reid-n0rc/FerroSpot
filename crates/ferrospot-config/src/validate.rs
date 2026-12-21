@@ -118,10 +118,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
             "must be between 0 and 15",
         ));
     }
-    if !config.dmr.enabled && !config.ysf.enabled && !config.m17.enabled {
-        errors.push(ValidationError::new("", "enable at least one mode"));
-    }
-    crate::m17::validate(config, &mut errors);
+    validate_modes(config, &mut errors);
 
     validate_station_info(config, &mut errors);
     validate_station_id(config, &mut errors);
@@ -156,6 +153,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         }
     }
     validate_ysf(&config.ysf, &mut errors);
+    validate_dstar(config, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
     if let Err(why) = HttpUrl::parse(&config.hostfiles.dmr_ids.url) {
         errors.push(ValidationError::new("hostfiles.dmr_ids.url", why));
@@ -937,6 +935,75 @@ fn validate_ysf(ysf: &Ysf, errors: &mut Vec<ValidationError>) {
     }
 }
 
+/// D-Star callsigns are 8 characters with the module letter last, so the
+/// station's own callsign can take at most 7 of them.
+const MAX_DSTAR_CALLSIGN: usize = 7;
+
+/// A D-Star reflector module as radios and `DStarGateway` name it: `REF`,
+/// `XRF`, `DCS` or `XLX`, three letters or digits, a space and the module
+/// letter, such as `XRF757 C`.
+#[must_use]
+pub fn is_dstar_reflector(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 8
+        && matches!(&b[..3], b"REF" | b"XRF" | b"DCS" | b"XLX")
+        && b[3..6]
+            .iter()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && b[6] == b' '
+        && b[7].is_ascii_uppercase()
+}
+
+/// At least one mode on, and M17's own checks.
+fn validate_modes(config: &Config, errors: &mut Vec<ValidationError>) {
+    if !config.dmr.enabled && !config.ysf.enabled && !config.dstar.enabled && !config.m17.enabled {
+        errors.push(ValidationError::new("", "enable at least one mode"));
+    }
+    crate::m17::validate(config, errors);
+}
+
+fn validate_dstar(config: &Config, errors: &mut Vec<ValidationError>) {
+    let dstar = &config.dstar;
+    if !matches!(dstar.module.as_str(), "A" | "B" | "C" | "D" | "E") {
+        errors.push(ValidationError::new(
+            "dstar.module",
+            "must be one module letter from A to E (B on 70 cm, C on 2 m, A on 23 cm)",
+        ));
+    }
+    if let Some(startup) = &dstar.startup {
+        if !is_dstar_reflector(startup) {
+            errors.push(ValidationError::new(
+                "dstar.startup",
+                "must be a reflector and module such as XRF757 C, DCS001 C, XLX020 A or REF001 C",
+            ));
+        } else if startup.starts_with("REF") && !dstar.dplus {
+            errors.push(ValidationError::new(
+                "dstar.startup",
+                "a REF reflector needs dplus = true (and a callsign registered for DPlus)",
+            ));
+        }
+    } else if dstar.reconnect == crate::model::DstarReconnect::Fixed {
+        errors.push(ValidationError::new(
+            "dstar.reconnect",
+            "fixed needs a startup reflector to stay linked to",
+        ));
+    }
+    if dstar.ircddb.server.len() > 253 || !is_hostname(&dstar.ircddb.server) {
+        errors.push(ValidationError::new(
+            "dstar.ircddb.server",
+            "must be a hostname such as ircv4.openquad.net",
+        ));
+    }
+    if dstar.enabled && config.station.callsign.len() > MAX_DSTAR_CALLSIGN {
+        errors.push(ValidationError::new(
+            "station.callsign",
+            format!(
+                "must be at most {MAX_DSTAR_CALLSIGN} characters for D-Star, which adds the module letter"
+            ),
+        ));
+    }
+}
+
 fn validate_mqtt(mqtt: &Mqtt, errors: &mut Vec<ValidationError>) {
     let Mqtt::External {
         host,
@@ -1095,6 +1162,7 @@ mod tests {
                 beacons: DmrBeacons::default(),
             },
             ysf: Ysf::default(),
+            dstar: crate::model::Dstar::default(),
             m17: crate::model::M17::default(),
             mqtt: Mqtt::Embedded,
             hostfiles: crate::model::Hostfiles::default(),
@@ -1465,6 +1533,56 @@ mod tests {
         assert_eq!(
             paths(&c),
             ["station.location", "station.latitude", "station.longitude"]
+        );
+    }
+
+    #[test]
+    fn dstar_fields_are_checked() {
+        let mut c = valid();
+        c.dstar.enabled = true;
+        assert_eq!(validate(&c), Vec::new(), "D-Star alone is a mode");
+        c.dmr.enabled = false;
+        c.ysf.enabled = false;
+        assert_eq!(validate(&c), Vec::new());
+        for good in ["XRF757 C", "DCS001 C", "XLX020 A", "XLXUS1 B"] {
+            c.dstar.startup = Some(good.into());
+            assert_eq!(validate(&c), Vec::new(), "{good}");
+        }
+        for bad in [
+            "XRF757C",
+            "xrf757 c",
+            "YSF757 C",
+            "XRF75 C",
+            "XRF757 c",
+            "XRF757  C",
+        ] {
+            c.dstar.startup = Some(bad.into());
+            assert_eq!(paths(&c), ["dstar.startup"], "{bad}");
+        }
+        c.dstar.startup = Some("REF001 C".into());
+        assert_eq!(paths(&c), ["dstar.startup"], "REF needs dplus");
+        c.dstar.dplus = true;
+        assert_eq!(validate(&c), Vec::new());
+        c.dstar.startup = None;
+        c.dstar.reconnect = crate::model::DstarReconnect::Fixed;
+        c.dstar.module = "F".into();
+        c.dstar.ircddb.server = "not a host".into();
+        c.station.callsign = "N0CALLXY".into();
+        assert_eq!(
+            paths(&c),
+            [
+                "dstar.module",
+                "dstar.reconnect",
+                "dstar.ircddb.server",
+                "station.callsign"
+            ]
+        );
+        // Off, the callsign may be 8 characters again.
+        c.dstar.enabled = false;
+        c.dmr.enabled = true;
+        assert_eq!(
+            paths(&c),
+            ["dstar.module", "dstar.reconnect", "dstar.ircddb.server"]
         );
     }
 
