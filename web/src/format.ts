@@ -107,7 +107,9 @@ export function callDuration(c: Call, now: number): string {
 /** `DMR TS2`, `YSF`. */
 export const callMode = (c: Call) => (c.slot ? `${c.mode} TS${c.slot}` : c.mode)
 
-export const callSource = (c: Call) => (c.source === 'rf' ? 'RF' : 'Net')
+/** `RF` or `Network`: one word for each, everywhere (docs/ux.md, Terms). */
+export const callSource = (c: Pick<Call, 'source'>) =>
+  c.source === 'rf' ? t('activity.source.rf') : t('activity.source.network')
 
 /** RSSI (RF calls only). */
 export const callRssi = (c: Call) =>
