@@ -14,6 +14,7 @@ import Icon from './icons.tsx'
 import {
   CLOCKS,
   DISPLAY_DEFAULTS,
+  HELPS,
   KERCHUNKS,
   LOOKUPS,
   ROWS,
@@ -232,6 +233,14 @@ export default function DisplaySettings() {
         onChange={set('zone')}
         testId="set-zone"
         hint={t('display.zone.hint')}
+      />
+      <Choice
+        legend={t('display.help.legend')}
+        value={prefs.help}
+        options={HELPS.map((v) => [v, t(v === 'brief' ? 'display.help.brief' : 'display.help.detailed')] as const)}
+        onChange={set('help')}
+        testId="set-help"
+        hint={t('display.help.hint')}
       />
       <Pick
         label="Short key-ups (kerchunks)"

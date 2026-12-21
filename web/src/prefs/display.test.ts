@@ -35,7 +35,10 @@ describe('display prefs', () => {
       kerchunkS: 1.5,
       lookup: 'qrz',
       satellites: 'shown',
+      help: 'detailed',
     })
+    expect(parseDisplayPrefs(JSON.stringify({ help: 'brief' })).help).toBe('brief')
+    expect(parseDisplayPrefs(JSON.stringify({ help: 'loud' })).help).toBe('detailed')
     expect(parseDisplayPrefs(JSON.stringify({ satellites: 'folded' })).satellites).toBe('folded')
     expect(parseDisplayPrefs(JSON.stringify({ satellites: 'maybe' })).satellites).toBe('shown')
     expect(KERCHUNK_DEFAULT_S).toBe(1.5)

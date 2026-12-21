@@ -128,3 +128,8 @@
 .networks-mode h2 {
   margin: 0;
 }
+
+/* A slot changed from the radio, and a slot's statics: one line (#413). */
+.link-slot-line {
+  margin: 0;
+}
