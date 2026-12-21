@@ -478,6 +478,12 @@ async fn health(
         client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads();
     if local_or_open {
         answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
+        // For the container's health check (#190): `null` until MMDVM-Host
+        // reports the modem, and only with a serial modem configured.
+        let snapshot = state.feed.snapshot();
+        if snapshot.station.as_ref().is_some_and(|s| s.modem == "serial") {
+            answer["modem_open"] = json!(snapshot.modem_open);
+        }
     }
     let power = state.feed.hub().power().wire();
     if let Some(p) = power

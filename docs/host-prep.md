@@ -115,19 +115,18 @@ host.
    Imager's *Locale* setting sets the host's zone, `sudo timedatectl
    set-timezone <zone>` changes it. Log timestamps stay UTC.
 
-   **Automatic updates** are not on by default: the shipped
-   `ferrospot.container` has no `AutoUpdate=` line, so the image only changes
-   when you pull it.
-   [#190](https://github.com/gx1400/FerroSpot/issues/190) (*planned*) will make
-   updates automatic, with rollback. Until then, the test beds add
-   `AutoUpdate=registry` to the `[Container]` section of the drop-in and
-   enable Podman's timer, which runs `podman auto-update` daily:
+   **Automatic updates, with rollback** (#190): the shipped
+   `ferrospot.container` has `AutoUpdate=registry` and a health check, so
+   once Podman's timer is on, `podman auto-update` pulls each new image and
+   goes back to the previous one when the new container doesn't turn
+   healthy. Turn the timer on once (it runs daily):
    ```sh
    sudo systemctl --machine=ferrospot@.host --user enable --now podman-auto-update.timer
    ```
-   They also override the timer to run hourly, and add FerroSpot's
-   pre-check so an update waits for a call on air to end (#179); the
-   [quick start](quick-start.md), steps 4.2 and 4.3, has the drop-ins.
+   The test beds also run it hourly and add FerroSpot's pre-check, so an
+   update waits for a call on air to end (#179); the
+   [quick start](quick-start.md), steps 4.3 and 8, has the drop-ins and how
+   rollback works.
 
    **Alternative: compose** (`podman compose up -d` with
    `compose.example.yaml`, or Docker). Under rootless Podman,

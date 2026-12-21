@@ -19,6 +19,7 @@ mod dmrid;
 mod dstar;
 mod feed;
 mod gps;
+mod healthcheck;
 mod host;
 mod info;
 mod layout;
@@ -122,6 +123,13 @@ struct Args {
     /// container (`podman exec ferrospot ferrospot --wait-idle 600`, #179).
     #[arg(long, value_name = "SECONDS")]
     wait_idle: Option<u64>,
+
+    /// Check the running server, then exit: 0 when it answers and, with a
+    /// serial modem configured, the modem is open; 1 otherwise (asks again
+    /// every second for up to 20 s). The container's health check
+    /// (`HealthCmd=` in `deploy/ferrospot.container`, #190).
+    #[arg(long)]
+    health_check: bool,
 
     /// Write `DStarGateway`'s D-Star host files into this directory from
     /// the reflector snapshot in the host-files directory, then exit. The
@@ -335,7 +343,8 @@ fn start_followers(state: &app::State) {
 }
 
 /// The modes that do one thing and exit instead of serving:
-/// `--render-only`, `--dstar-hosts`, `--wait-idle`, `--lookup-dmr-id`.
+/// `--render-only`, `--dstar-hosts`, `--wait-idle`, `--health-check`,
+/// `--lookup-dmr-id`.
 // coverage: ignore-start process wiring; each mode's function is tested on its own
 fn one_shot(args: &Args, paths: &apply::Paths) -> Option<anyhow::Result<()>> {
     if args.render_only {
@@ -351,6 +360,9 @@ fn one_shot(args: &Args, paths: &apply::Paths) -> Option<anyhow::Result<()>> {
             &mut std::io::stdout(),
         );
         std::process::exit(rc);
+    }
+    if args.health_check {
+        std::process::exit(healthcheck::run(args.listen, &mut std::io::stdout()));
     }
     if !args.lookup_dmr_id.is_empty() {
         return Some(dmrid::lookup_cli(
