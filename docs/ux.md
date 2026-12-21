@@ -542,8 +542,9 @@ while editing) restores the
 default. *Hide X* hands its keyboard focus on (#480): to the next card's
 *Hide* button, else the previous card's, else the new *Show X* chip, else
 *Done*, never to a phone page that isn't shown (inert); a polite status line
-says *X hidden. Show it again from Hidden cards*. The layout is kept separately per device class (the phone pages and
-the desktop grid never overwrite each other), with which cards are folded.
+says *X hidden. Show it again from Hidden cards*, cleared when editing ends.
+The layout is kept separately per device class (the phone pages and the
+desktop grid never overwrite each other), with which cards are folded.
 **Signed in, it follows the account** (#296): it is saved on the hotspot
 (`/api/v1/me/layout`, about a second after the last change) and shows in any
 browser the user signs in on. The page still draws from this browser's copy in

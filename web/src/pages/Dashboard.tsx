@@ -69,9 +69,16 @@ interface Said {
 
 /** Hiding a card in edit mode takes its *Hide* button with it: once the new
  * layout is drawn, the keyboard focus it had moves on (`focusAfterHide`), and
- * the status line says where the card went. `toolbar` is the Toolbar's root. */
-function useHide(toolbar: RefObject<HTMLDivElement | null>) {
+ * the status line says where the card went, until edit mode ends. `toolbar` is
+ * the Toolbar's root. */
+function useHide(toolbar: RefObject<HTMLDivElement | null>, editing: boolean) {
   const [said, setSaid] = useState<Said>({ n: 0, text: '' })
+  // Each edit session starts silent: the last one's message isn't new news.
+  const [was, setWas] = useState(editing)
+  if (was !== editing) {
+    setWas(editing)
+    if (!editing && said.text !== '') setSaid({ n: said.n, text: '' })
+  }
   const refocus = useRef<{ card: CardId; order: readonly CardId[] } | null>(null)
   useLayoutEffect(() => {
     const want = refocus.current
@@ -156,7 +163,7 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   const [dragging, setDragging] = useState<CardId | null>(null)
   const grid = useRef<HTMLDivElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
-  const { said, hid } = useHide(toolbar)
+  const { said, hid } = useHide(toolbar, editing)
   useMasonry(grid)
   const setLayout = (next: Layout) => {
     saveLayout(window.localStorage, next)
@@ -494,7 +501,7 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
   }
   const [editing, setEditing] = useState(false)
   const toolbar = useRef<HTMLDivElement>(null)
-  const { said, hid } = useHide(toolbar)
+  const { said, hid } = useHide(toolbar, editing)
   const edit = (next: PagedLayout) => {
     savePaged(window.localStorage, device, next)
     setLayoutState(next)

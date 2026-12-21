@@ -576,8 +576,10 @@ describe('desktop layout manager', () => {
       within(screen.getByRole('group', { name: 'Hidden cards' })).getByRole('button', { name: 'Show Services' }),
     )
     expect(status()).toHaveTextContent('Services hidden. Show it again from Hidden cards')
-    // Done empties the status line.
+    // Done empties the status line, and the next edit session starts silent.
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(status()).toHaveTextContent(/^$/)
+    edit()
     expect(status()).toHaveTextContent(/^$/)
   })
 
