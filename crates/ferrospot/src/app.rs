@@ -250,6 +250,25 @@ enum CachePolicy {
     Stream,
 }
 
+/// The headers every response of the app carries: no framing, no sniffing,
+/// no referrer, and the CSP. Also used by responses made before the app's
+/// own layers run (the `Host` check's 403, [`crate::host::check`]).
+pub(crate) fn set_security_headers(headers: &mut HeaderMap) {
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CSP_HEADER_VALUE),
+    );
+}
+
 async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
@@ -270,19 +289,7 @@ async fn security_headers(req: Request, next: Next) -> Response {
         _ => cache,
     };
     let headers = res.headers_mut();
-    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    headers.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(CSP_HEADER_VALUE),
-    );
+    set_security_headers(headers);
     match cache {
         CachePolicy::Stream => {
             headers.insert(

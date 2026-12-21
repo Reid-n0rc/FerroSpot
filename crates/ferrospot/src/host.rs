@@ -23,6 +23,9 @@
 //! Requests without a `Host` header pass: browsers always send one.
 //! Behind a trusted reverse proxy ([`crate::proxy`], #205) the forwarded host
 //! is checked as well as `Host`, and `[web] public_url`'s host always passes.
+//! A host that isn't allowed gets `403 Forbidden`, which names it and the
+//! setting to change: a page for a browser, JSON for an API client
+//! ([`reject`], #444).
 
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, RwLock};
@@ -32,6 +35,8 @@ use axum::http::{StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
+
+mod reject;
 
 /// The host a request was sent to, set by [`check`] as a request extension so
 /// that later middleware doesn't parse the headers again. Absent when the
@@ -294,13 +299,7 @@ pub async fn check(State(allow): State<Arc<Allowlist>>, mut req: Request, next: 
             path = %req.uri().path(),
             "rejected request with unexpected Host header"
         );
-        return (
-            StatusCode::FORBIDDEN,
-            axum::Json(json!({
-                "error": "unexpected Host header; add it to FSP_ALLOWED_HOSTS if this is intended"
-            })),
-        )
-            .into_response();
+        return reject::forbidden(req.headers(), req.uri().path(), effective);
     }
 
     if let Some((host, port)) = authority.and_then(split_host) {
