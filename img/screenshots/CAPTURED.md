@@ -401,3 +401,12 @@ and `settings-station-id-other-*` (Settings › Station, the DMR ID not in
 RadioID / listed for N0CALX), and `settings-networks-id-missing-*` and
 `settings-networks-id-other-*` (Settings › Networks, BM's own ID 310000101
 with the same two warnings).
+
+Added for #127 part B2 (first-run setup) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, desktop (1280×800, 2×) and Pixel 7, light and
+dark: `station-setup-station-*`, `station-setup-modem-*` and
+`station-setup-network-*` (the first three steps as they open),
+`station-setup-review-*` (the review after the callsign was changed to
+N0NEW) and `station-setup-mistake-*` (Station after *Fix on Station*, with
+an invalid callsign). Not `setup-*`, which is the admin account page.
