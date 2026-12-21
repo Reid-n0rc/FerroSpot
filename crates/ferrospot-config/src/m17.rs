@@ -325,5 +325,26 @@ pub fn parse_hosts(text: &str) -> Vec<M17Reflector> {
     out
 }
 
+/// `text` with `[m17] reflector` and `module` set to `link`, or both removed
+/// for `None` (RF only): what M17 link control applies, since m17-gateway
+/// has no live command (#280). Every other value stays as it is; comments
+/// are dropped, as with `PUT /api/v1/config`. `None` when `text` isn't TOML.
+#[must_use]
+pub fn with_link(text: &str, link: Option<(&str, &str)>) -> Option<String> {
+    let mut doc: toml::Table = text.parse().ok()?;
+    let entry = doc
+        .entry("m17")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    let m17 = entry.as_table_mut()?;
+    if let Some((reflector, module)) = link {
+        m17.insert("reflector".into(), reflector.into());
+        m17.insert("module".into(), module.into());
+    } else {
+        m17.remove("reflector");
+        m17.remove("module");
+    }
+    toml::to_string(&doc).ok()
+}
+
 #[cfg(test)]
 mod tests;
