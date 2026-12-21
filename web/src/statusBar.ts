@@ -1,7 +1,8 @@
 // What the status bar shows (docs/ux.md, "Status bar"), derived from the live
 // feed snapshot. Pure, unit-tested; StatusBar.tsx only draws it.
 import { callsOf, type Call, type Feed } from './feed.ts'
-import { callDuration, callMode, isActive } from './format.ts'
+import { age, callDuration, callMode, isActive } from './format.ts'
+import { t } from './i18n/index.ts'
 import { dmrNetworkStatus, feedStatus, modemStatus, summaryStatus, type Status } from './status.ts'
 
 /** RX: the hotspot hears a station on RF. TX: it transmits a network call on
@@ -9,7 +10,13 @@ import { dmrNetworkStatus, feedStatus, modemStatus, summaryStatus, type Status }
 export type Direction = 'RX' | 'TX'
 
 export type NowSlot =
-  | { active: false; text: string }
+  | {
+      active: false
+      /** In words: `Idle`, or `Idle · last heard N0CALL 2 min ago`. */
+      text: string
+      /** The last call heard, for the slot to set the callsign apart (#130). */
+      last?: { from: string; ago: string }
+    }
   | {
       active: true
       dir: Direction
@@ -45,8 +52,15 @@ export const direction = (c: Call): Direction => (c.source === 'rf' ? 'RX' : 'TX
 export const modeKey = (mode: string) => mode.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 export function nowSlot(feed: Feed, now: number): NowSlot {
-  const call = callsOf(feed.snapshot).find(isActive)
-  if (!call) return { active: false, text: 'Idle' }
+  const calls = callsOf(feed.snapshot)
+  const call = calls.find(isActive)
+  if (!call) {
+    const last = calls[0]
+    if (!last) return { active: false, text: t('statusBar.idle') }
+    const ago = age(last.started, now)
+    const text = t('statusBar.idleLastHeard', { callsign: last.from, ago })
+    return { active: false, text, last: { from: last.from, ago } }
+  }
   return {
     active: true,
     dir: direction(call),
@@ -71,8 +85,8 @@ export function linkPills(feed: Feed): LinkPill[] {
   }
   const dmr = dmrNetworkStatus(feed, true)
   const ysf: Status = s.ysf_link
-    ? { tone: 'ok', text: s.ysf_link }
-    : { tone: 'pending', text: 'Unlinked' }
+    ? { tone: 'ok', text: t('statusBar.state.linked') }
+    : { tone: 'warn', text: t('statusBar.state.unlinked') }
   return [
     { id: 'dmr', label: 'DMR', status: dmr },
     { id: 'ysf', label: 'YSF', status: ysf },
@@ -100,7 +114,8 @@ export function statusBarModel(feed: Feed, now: number, lost = false): StatusBar
   const modem = modemStatus(feed)
   const links = linkPills(feed)
   const connection = connectionStatus(feed, lost)
-  // Not being linked is a choice, not a fault: links only count when they warn.
+  // A link still waiting for its first report isn't a fault; an unlinked
+  // mode is degraded (#130) and counts.
   const linkFaults = links.map((l) => l.status).filter((st) => st.tone !== 'pending')
   const summary = summaryStatus([modem, connection, ...linkFaults])
   const feedOnly = feedStatus(feed)
@@ -114,4 +129,20 @@ export function statusBarModel(feed: Feed, now: number, lost = false): StatusBar
     ...(feedProblem && { feedProblem }),
     health: summary.tone === 'ok' ? { tone: 'ok', text: 'Healthy' } : summary,
   }
+}
+
+/** The full bar's split (#130, docs/ux.md "Status bar"): a pill that isn't
+ * healthy shows in the bar; the healthy ones wait behind one quiet chip. */
+export function splitHealthy<T extends { status: Status }>(pills: readonly T[]): { problems: T[]; normal: T[] } {
+  return {
+    problems: pills.filter((p) => p.status.tone !== 'ok'),
+    normal: pills.filter((p) => p.status.tone === 'ok'),
+  }
+}
+
+/** The chip's words: *All systems normal* when nothing needs a look, else
+ * how many of the pills are fine; `undefined` when none is. */
+export function normalChipText(normal: number, problems: number): string | undefined {
+  if (normal === 0) return undefined
+  return problems === 0 ? t('statusBar.allNormal') : t('statusBar.someNormal', { count: normal })
 }

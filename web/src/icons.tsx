@@ -82,8 +82,8 @@ const ICONS = {
   close: ['M18 6 6 18', 'M6 6l12 12'],
   // rotate-ccw
   reset: ['M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8', 'M3 3v5h5'],
-  // layout-grid (edit layout)
-  layout: [rr(3, 3, 7, 7, 1), rr(14, 3, 7, 7, 1), rr(14, 14, 7, 7, 1), rr(3, 14, 7, 7, 1)],
+  // pencil (edit layout: not a grid, so it differs from the Dashboard tab, #130)
+  edit: ['M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z', 'm15 5 4 4'],
   // cpu (modem)
   modem: [
     rr(4, 4, 16, 16, 2),

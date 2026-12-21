@@ -181,7 +181,8 @@ export const NETWORK_REASONS: Record<string, string> = {
 export const SEE_NETWORKS = 'Check the network in Settings → Network logins.'
 
 /** DMR network login (#193), for the Networks card and the status bar.
- * `short`: the status bar's pill text (the network name when logged in). */
+ * `short`: the status bar's pill text (`Logged in`, the network names
+ * follow as the pill's values, #130). */
 export function dmrNetworkStatus(
   feed: FeedOf<'dmr_networks' | 'services'>,
   short = false,
@@ -199,7 +200,9 @@ export function dmrNetworkStatus(
   const down = nets.filter(([, l]) => networkState(l) !== 'logged_in')
   const names = (list: typeof nets) => list.map(([n]) => n).join(', ')
   if (down.length === 0) {
-    return short ? { tone: 'ok', text: names(nets) } : { tone: 'ok', text: 'Logged in', detail: names(nets) }
+    return short
+      ? { tone: 'ok', text: t('statusBar.state.loggedIn') }
+      : { tone: 'ok', text: 'Logged in', detail: names(nets) }
   }
   const [name, link] = down[0]!
   const reason = (link.reason && NETWORK_REASONS[link.reason]) || SEE_NETWORKS

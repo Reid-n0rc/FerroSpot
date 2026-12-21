@@ -1,10 +1,12 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { loginUrl, useAuth } from './auth/session.ts'
 import { useConnectionLost, useStatusFeed } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
 import { useDeviceClass } from './deviceClass.ts'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import { openDisplaySettings } from './displaySheet.ts'
+import { t } from './i18n/index.ts'
+import { tRich } from './i18n/rich.tsx'
 import Icon from './icons.tsx'
 import Link from './Link.tsx'
 import LivePill from './LivePill.tsx'
@@ -23,7 +25,7 @@ import { useNow } from './ticker.ts'
 import { AboutLink, ThemeToggle } from './Sidebar.tsx'
 import { activityStatus, useServiceActivity } from './serviceActivity.ts'
 import type { Status } from './status.ts'
-import { statusBarModel, type NowSlot } from './statusBar.ts'
+import { normalChipText, splitHealthy, statusBarModel, type NowSlot } from './statusBar.ts'
 import { useOverflowFold } from './statusBarFold.ts'
 import { barClass, foldedCount, foldOrder, useFullBar, useHiddenPills, type PillId } from './statusBarPrefs.ts'
 import Pill from './tiles/Pill.tsx'
@@ -50,9 +52,23 @@ function ServiceActivityIndicator() {
 
 function Now({ now }: { now: NowSlot }) {
   if (!now.active) {
+    // Idle, and who was on last (#130): the callsign is never translated.
+    const { last } = now
     return (
       <div className="sb-now" data-testid="now">
-        <span className="sb-now-idle">{now.text}</span>
+        <span className="sb-now-idle" title={now.text}>
+          <Icon name="radio" />
+          {last
+            ? tRich('statusBar.idleLastHeard', {
+                callsign: (
+                  <span className="callsign" translate="no">
+                    {last.from}
+                  </span>
+                ),
+                ago: last.ago,
+              })
+            : now.text}
+        </span>
       </div>
     )
   }
@@ -157,14 +173,65 @@ function Rows({ rows }: { rows: readonly DetailRow[] }) {
 
 type Open = PillId | 'status' | undefined
 
-/** Where `useOverflowFold` finds each pill it may fold (#324). */
+/** Where `useOverflowFold` finds each pill it may fold (#324): only the
+ * ones in the bar itself, never those behind the healthy chip (#130). */
 const FOLD_SELECTORS: Record<PillId, string> = {
   live: '[data-testid="sb-live"]',
   host: '[data-testid="sb-host"]',
   freq: '[data-testid="sb-freq"]',
-  modem: '[data-testid="sb-modem"]',
-  dmr: '[data-pill="dmr"]',
-  ysf: '[data-pill="ysf"]',
+  modem: '.sb-slots > [data-testid="sb-modem"]',
+  dmr: '.sb-slots > [data-pill="dmr"]',
+  ysf: '.sb-slots > [data-pill="ysf"]',
+}
+
+/** The full bar's one quiet chip for what is healthy (#130): *All systems
+ * normal*, or how many are while others need a look. A disclosure: hovering
+ * with a mouse shows the healthy pills under it, and pressing it (a tap,
+ * Enter or Space) keeps them open until pressed again or Escape. */
+function NormalChip({ text, children }: { text: string; children: ReactNode }) {
+  const [pinned, setPinned] = useState(false)
+  const [hover, setHover] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  const expanded = pinned || hover
+  const collapse = () => {
+    setPinned(false)
+    setHover(false)
+  }
+  // A touch also sends pointer events: only a mouse hovers.
+  const hovering = (on: boolean) => (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') setHover(on)
+  }
+  return (
+    <div
+      className="sb-normal"
+      onPointerEnter={hovering(true)}
+      onPointerLeave={hovering(false)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !expanded) return
+        collapse()
+        button.current?.focus()
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className="sb-pill-button"
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={() => (expanded ? collapse() : setPinned(true))}
+        data-testid="sb-normal"
+      >
+        <span className="pill" data-tone="ok">
+          <ToneIcon tone="ok" />
+          {text}
+        </span>
+      </button>
+      <div id={id} className="sb-normal-list" hidden={!expanded} data-testid="sb-normal-list">
+        {children}
+      </div>
+    </div>
+  )
 }
 
 const WAITING: Status = { tone: 'pending', text: 'Waiting' }
@@ -231,6 +298,41 @@ export default function StatusBar({
     JSON.stringify([device, onAir, hostInBar && host?.text, freq?.text, modes.map((m) => [m.status.text, m.values])]),
   )
   const folded = foldedCount(present, device) + (host && !hostInBar ? 1 : 0) + fit
+  // The full bar shows what needs a look; the healthy rest waits behind one
+  // chip (#130). The Live pill (or the Feed problem pill) speaks for a
+  // connection that isn't, so Feed joins the chip only while live.
+  const feedOk = model.connection.tone === 'ok'
+  const slotPills = [
+    ...(shown('modem')
+      ? [
+          {
+            status: model.modem,
+            node: <StatusPill key="modem" label={t('statusBar.label.modem')} status={model.modem} testId="sb-modem" />,
+          },
+        ]
+      : []),
+    ...modes.map((m) => ({
+      status: m.status,
+      node: <ModePillButton key={m.id} pill={m} onOpen={() => setOpen(m.id)} />,
+    })),
+    ...(!feedOk
+      ? []
+      : [
+          {
+            status: model.connection,
+            node: (
+              <StatusPill
+                key="feed"
+                label={t('statusBar.label.feed')}
+                status={model.connection}
+                testId="sb-feed-live"
+              />
+            ),
+          },
+        ]),
+  ]
+  const { problems, normal } = splitHealthy(slotPills)
+  const chipText = normalChipText(normal.length, problems.length + (feedOk ? 0 : 1))
   const customiseButton = (
     <button type="button" className="button" onClick={customise}>
       Customise status bar
@@ -249,7 +351,7 @@ export default function StatusBar({
               'Now',
               model.now.active
                 ? `${model.now.dir} ${model.now.mode} ${model.now.from} → ${model.now.to}`
-                : 'Idle',
+                : model.now.text,
             ] as const,
           ].map(([k, v]) => (
             <div className="status-row" key={k}>
@@ -315,11 +417,11 @@ export default function StatusBar({
       )}
       <Now now={model.now} />
       <div className="sb-slots">
-        {shown('modem') && <StatusPill label="Modem" status={model.modem} testId="sb-modem" />}
-        {modes.map((m) => (
-          <ModePillButton key={m.id} pill={m} onOpen={() => setOpen(m.id)} />
-        ))}
-        {model.feedProblem && <StatusPill label="Feed" status={model.feedProblem} testId="sb-feed" />}
+        {problems.map((p) => p.node)}
+        {model.feedProblem && (
+          <StatusPill label={t('statusBar.label.feed')} status={model.feedProblem} testId="sb-feed" />
+        )}
+        {chipText && <NormalChip text={chipText}>{normal.map((p) => p.node)}</NormalChip>}
         <button
           type="button"
           className="sb-customise"
