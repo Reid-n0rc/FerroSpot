@@ -757,7 +757,10 @@ Planned: host-file and backup endpoints.
    each enabled network's own `id` (a 9-digit one without its two-digit
    ESSID; IDs of other lengths aren't checked), each one indexed lookup,
    against the callsign. The result, `ok`, `missing` or `other` (with the
-   callsign RadioID lists) per ID, is `station.radioid` in the status, the
+   callsign RadioID lists) per ID, each ID once and named after its first
+   login (the station before any network; a field's warning finds it by
+   base ID, so BM on the station's ID plus an ESSID warns too), is
+   `station.radioid` in the status, the
    snapshot and the `modem` event; it is absent while unknown (no database
    yet, the download or DMR off: a copy left from before the download was
    turned off may miss a new ID) and for anonymous viewers, since it says

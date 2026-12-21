@@ -11,11 +11,8 @@ const STATION = feedSlice('station')
 
 export default function StationIdWarning({ id, path, editor }: WarningProps) {
   const check = useFeedSlice(STATION).snapshot?.station?.radioid
-  // `[…, 'dmr', 'networks', i, 'id']` names its network; `station.dmr_id` none.
-  const name = path[0] === 'dmr' ? getIn(editor.draft, [...path.slice(0, -1), 'name']) : undefined
   const callsign = getIn(editor.draft, ['station', 'callsign'])
-  const named = path[0] !== 'dmr' || typeof name === 'string'
-  const problem = named && fieldProblem(check, getIn(editor.draft, path), callsign, name as string | undefined)
+  const problem = fieldProblem(check, getIn(editor.draft, path), callsign)
   if (!problem) return null
   return (
     <span className="cfg-warn" id={id}>

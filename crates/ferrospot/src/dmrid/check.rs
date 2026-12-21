@@ -31,8 +31,8 @@ pub enum Verdict {
 pub struct IdResult {
     /// The ID looked up: the login ID, without its ESSID.
     pub id: u32,
-    /// The DMR network that logs in with it (its own `id`); absent for the
-    /// station's DMR ID.
+    /// The first DMR network that logs in with it (its own `id`); absent
+    /// for the station's DMR ID, which comes first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub network: Option<String>,
     pub result: Verdict,
@@ -193,7 +193,10 @@ mod tests {
         assert_eq!(radioid_base(310_996), None, "a repeater's 6 digits");
         assert_eq!(radioid_base(0), None);
         let ids = fake();
-        // BM logs in with the station's ID plus ESSID 01: the same ID, once.
+        // BM logs in with the station's ID plus ESSID 01: the same ID, once,
+        // under the station; DMR+ with TGIF's ID plus another ESSID: once,
+        // under TGIF. Each network's ID field finds its result by base ID
+        // (`fieldProblem`, web/src/stationId.ts), so BM's and DMR+'s warn too.
         let r = check(
             "N0CALL",
             3_100_000,
@@ -201,6 +204,7 @@ mod tests {
                 ("BM", 310_000_001),
                 ("TGIF", 310_000_101),
                 ("FreeDMR", 31_000_001),
+                ("DMR+", 310_000_102),
             ],
             &ids,
         )

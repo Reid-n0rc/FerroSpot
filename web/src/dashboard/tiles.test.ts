@@ -79,7 +79,7 @@ describe('DMR network rows', () => {
   })
 
   it('adds that a new BrandMeister account waits for approval when BrandMeister refuses the login (#441)', () => {
-    const note = /new BrandMeister account can take 24 to 48 hours/
+    const note = /approve new accounts by hand: it usually takes about a day, sometimes more than two/
     expect(dmrRowStatus(link({ action: 'failed', reason: 'login' }), true, true).detail).toMatch(note)
     expect(dmrRowStatus(link({ action: 'failed', reason: 'login' }), true).detail).not.toMatch(note)
     expect(dmrRowStatus(link({ action: 'failed', reason: 'timeout' }), true, true).detail).not.toMatch(note)

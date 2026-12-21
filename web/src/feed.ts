@@ -162,7 +162,7 @@ export interface DmrSettings {
 export interface IdResult {
   /** The ID looked up: the login ID without its ESSID. */
   id: number
-  /** The DMR network that logs in with it; absent for the station's DMR ID. */
+  /** The first DMR network that logs in with it; absent for the station's DMR ID, which comes first. */
   network?: string
   /** `ok`, `missing` (not in RadioID) or `other` (listed for another callsign). */
   result: 'ok' | 'missing' | 'other'

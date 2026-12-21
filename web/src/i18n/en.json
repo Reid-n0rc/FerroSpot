@@ -117,7 +117,7 @@
   "@dashboard.trx.fromRadio": { "description": "Receiving a call over the air. mode is DMR, YSF and so on." },
   "dashboard.trx.fromNetwork": "{mode} from the network",
   "@dashboard.trx.fromNetwork": { "description": "Transmitting a call that came from the internet. mode is DMR, YSF and so on." },
-  "dashboard.dmr.bmApproval": "A new BrandMeister account can take 24 to 48 hours to be approved.",
+  "dashboard.dmr.bmApproval": "BrandMeister's volunteers approve new accounts by hand: it usually takes about a day, sometimes more than two.",
   "@dashboard.dmr.bmApproval": { "description": "Networks card: added after the reason when a BrandMeister network refused the login (Login failed). BrandMeister is a network name (never translated)." },
   "dashboard.dmr.xlxModule": "XLX module {module}",
   "@dashboard.dmr.xlxModule": { "description": "The XLX reflector module (a letter) the DMR network is linked to." },

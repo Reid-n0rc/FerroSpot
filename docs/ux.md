@@ -580,8 +580,12 @@ Default order:
    ones in routing order (then any other DMRGateway reports): *Logged in*, *Linked*
    (an XLX module), *Auth failed* (wrong password) or *Login failed* with
    the reason and what to do (a BrandMeister master that refused the ID adds
-   that a new BrandMeister account can take 24 to 48 hours to be approved,
-   #441), *Not logged in*, *Logging in* while
+   that BrandMeister's volunteers approve new accounts by hand, which usually
+   takes about a day and sometimes more than two, #441; sources: BrandMeister's
+   [account recovery](https://help.brandmeister.network/dashboard/recover-account/)
+   help, "approximately 24 hours", and its
+   [registration](https://help.brandmeister.network/dashboard/register-for-an-account)
+   help, "may take longer than 48 hours"), *Not logged in*, *Logging in* while
    DMRGateway restarts, *Off* for a network turned off, *Waiting* until it
    reports (#193); and the YSF reflector (*YSF*): *Linked to* the reflector once it
    answers, *Linking to* it until then (upstream's `linking` means asked
