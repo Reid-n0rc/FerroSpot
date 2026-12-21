@@ -374,11 +374,19 @@ mod tests {
     fn the_web_knows_the_call_caps() {
         let path =
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/src/decode.ts");
-        let ts = std::fs::read_to_string(path).unwrap();
+        let ts = std::fs::read_to_string(path).expect("web/src/decode.ts is readable");
         let web = |name: &str| -> usize {
             let line = format!("export const {name} = ");
-            let rest = &ts[ts.find(&line).unwrap() + line.len()..];
-            rest.lines().next().unwrap().trim().parse().unwrap()
+            let at = ts
+                .find(&line)
+                .expect("each cap is `export const NAME = <number>` in web/src/decode.ts");
+            let rest = &ts[at + line.len()..];
+            rest.lines()
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .parse()
+                .expect("each cap in web/src/decode.ts is a plain number")
         };
         assert_eq!(web("MAX_CALLS"), crate::feed::LAST_HEARD_MAX);
         assert_eq!(web("DASHBOARD_HISTORY_CALLS"), DASHBOARD_CALLS);
