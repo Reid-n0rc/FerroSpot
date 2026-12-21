@@ -150,6 +150,25 @@ mod tests {
         assert!(!body.to_string().contains("down"), "{body}");
     }
 
+    /// A supervisor whose restart panics, so the blocking task fails.
+    #[derive(Debug)]
+    struct Panics;
+
+    impl crate::apply::Services for Panics {
+        fn restart(&self, _service: &str) -> Result<(), String> {
+            panic!("the supervisor panicked");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_restart_that_panics_is_502_too() {
+        let t = TempLayout::new("restart-panic");
+        let app = super::super::router(State::new(t.paths.clone(), Arc::new(Panics)));
+        let (status, body) = call(app, post("/api/v1/services/mmdvm-host/restart")).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert_eq!(body, json!({ "error": FAILED }));
+    }
+
     #[tokio::test]
     async fn shutting_down_is_503_and_restarts_nothing() {
         let t = TempLayout::new("restart-shutdown");
