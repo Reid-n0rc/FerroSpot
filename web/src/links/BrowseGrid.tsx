@@ -7,7 +7,7 @@
 // row a *pick* button and a *star* toggle in cells of their own, so the star
 // is a real button without nesting controls in an option. Arrow keys, Page
 // Up/Down, Home and End move between rows, Left and Right between the two
-// buttons.
+// buttons, and typing a name's first letters jumps to it.
 import {
   useCallback,
   useEffect,
@@ -22,12 +22,14 @@ import { moveFocus, rowWindow } from '../activity/virtual.ts'
 import { t } from '../i18n/index.ts'
 import Icon from '../icons.tsx'
 import './browse-grid.css'
-import { regionName, type Row, type Target } from './targets.ts'
+import { regionName, typeAhead, type Row, type Target } from './targets.ts'
 
 /** A row's height until the first one is measured (CSS sets the real one). */
 export const DEFAULT_ROW_PX = 56
 /** The view's height until it is measured (jsdom never measures). */
 export const DEFAULT_VIEW_PX = 384
+/** Type-ahead forgets what was typed after this long without a key. */
+export const TYPE_AHEAD_MS = 700
 
 export interface BrowseGridProps {
   rows: readonly Row[]
@@ -96,6 +98,7 @@ export default function BrowseGrid(props: BrowseGridProps) {
   const cur = rows.length === 0 ? -1 : at >= 0 ? at : Math.min(focus.i, rows.length - 1)
   /** Focus the cell at `cur` after the next render (it is drawn then). */
   const moveTo = useRef(false)
+  const typed = useRef({ text: '', at: 0 })
 
   // Back to the top when the filters change.
   useEffect(() => {
@@ -118,14 +121,35 @@ export default function BrowseGrid(props: BrowseGridProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault()
+      typed.current = { text: '', at: 0 }
       go(cur, e.key === 'ArrowLeft' ? 0 : 1)
       return
     }
     const next = moveFocus(e.key, cur, rows.length, Math.max(1, Math.floor(view.height / rowH) - 1))
     if (next !== undefined) {
       e.preventDefault()
+      // Moving ends a typed name: a space after it presses the button.
+      typed.current = { text: '', at: 0 }
       go(next, focus.col)
+      return
     }
+    // Type-ahead: letters, digits and the like, not shortcuts; a space only
+    // while a name is being typed and a name goes on with it (otherwise it
+    // presses the button: picks the row or toggles its star).
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return
+    const now = Date.now()
+    const fresh = now - typed.current.at > TYPE_AHEAD_MS
+    if (e.key === ' ' && (fresh || typeAhead(rows, cur, typed.current.text + ' ') < 0)) {
+      typed.current = { text: '', at: 0 }
+      return
+    }
+    const text = (fresh ? '' : typed.current.text) + e.key
+    typed.current = { text, at: now }
+    // A repeated first letter steps through the names that start with it.
+    const repeat = text.length > 1 && [...text].every((ch) => ch === text[0])
+    const found = repeat ? typeAhead(rows, cur + 1, e.key) : typeAhead(rows, text.length === 1 ? cur + 1 : cur, text)
+    e.preventDefault()
+    if (found >= 0) go(found, 0)
   }
 
   const pick = (row: Row) => {
@@ -133,8 +157,9 @@ export default function BrowseGrid(props: BrowseGridProps) {
   }
   const star = (row: Row, i: number) => {
     onStar(row)
-    // The row goes: focus the star that takes its place.
-    if (starRemoves && row.favourite) {
+    // The row goes: focus the star that takes its place. The last one goes
+    // with the grid (TargetBrowser focuses the *Favourites* chip).
+    if (starRemoves && row.favourite && rows.length > 1) {
       moveTo.current = true
       setFocus({ key: undefined, i: Math.max(0, Math.min(i, rows.length - 2)), col: 1 })
     }
