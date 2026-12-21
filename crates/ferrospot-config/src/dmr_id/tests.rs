@@ -119,3 +119,63 @@ fn login_ids_wait_while_dmr_is_off() {
         .replace("[dmr]\nenabled = true", "[dmr]\nenabled = false");
     assert_eq!(refused(&toml::from_str(&off).expect("parses"), None), []);
 }
+
+#[test]
+fn a_login_id_in_the_station_id_gets_a_fix() {
+    let pistar = text(319_257_703, BM, None);
+    let fix = proposal(&pistar).expect("a fix");
+    assert_eq!(
+        fix,
+        Fix {
+            field: "station.dmr_id",
+            old: 319_257_703,
+            station_id: 3_192_577,
+            login_id: 319_257_703,
+            network: 0,
+            network_name: "BM".into(),
+        }
+    );
+    let fixed = with_fix(&pistar).expect("fixed");
+    let config = load_toml(&fixed).expect("valid once fixed");
+    assert_eq!(config.station.dmr_id, 3_192_577);
+    assert_eq!(config.dmr.networks[0].id, Some(319_257_703));
+    // Only the two values changed: the example's comments stay.
+    assert_eq!(fixed.lines().count(), pistar.lines().count() + 1);
+    assert!(fixed.contains("dmr_id = 3192577\n"));
+}
+
+#[test]
+fn no_fix_unless_it_splits_and_one_network_takes_it() {
+    for (station, address, id) in [
+        (319_257_700, BM, None),              // suffix 00
+        (31_925_701, BM, None),               // 8 digits
+        (319_257_703, "tgif.network", None),  // no BrandMeister network
+        (319_257_703, BM, Some(319_257_704)), // it has another login ID
+        (3_192_577, BM, None),                // nothing to fix
+    ] {
+        assert_eq!(proposal(&text(station, address, id)), None, "{station}");
+        assert_eq!(with_fix(&text(station, address, id)), None, "{station}");
+    }
+    let two = text(319_257_703, BM, None)
+        + &format!("[[dmr.networks]]\nname = \"BM2\"\naddress = \"{BM}\"\npassword = \"pw\"\n");
+    assert_eq!(proposal(&two), None);
+    assert_eq!(proposal("not toml ["), None);
+    // The network already has that login ID: only the station ID changes.
+    let fix = proposal(&text(319_257_703, BM, Some(319_257_703))).expect("a fix");
+    assert_eq!((fix.station_id, fix.login_id), (3_192_577, 319_257_703));
+}
+
+#[test]
+fn a_fix_keeps_comments_or_writes_inline_tables_out_again() {
+    let commented = text(319_257_703, BM, Some(319_257_703))
+        .replace("dmr_id = 319257703", "dmr_id = 319257703 # from Pi-Star");
+    let fixed = with_fix(&commented).expect("fixed");
+    assert!(fixed.contains("dmr_id = 3192577 # from Pi-Star"), "{fixed}");
+
+    let inline = EXAMPLE.replace("dmr_id = 1234567", "dmr_id = 319257703").replace(
+        "[dmr]\nenabled = true",
+        &format!("[dmr]\nenabled = true\nnetworks = [{{ name = \"BM\", address = \"{BM}\", password = \"pw\" }}]"),
+    );
+    let config = load_toml(&with_fix(&inline).expect("fixed")).expect("valid");
+    assert_eq!(config.dmr.networks[0].id, Some(319_257_703));
+}

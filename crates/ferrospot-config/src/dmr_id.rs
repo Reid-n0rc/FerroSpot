@@ -8,8 +8,14 @@
 //! loading with it (NFR-12): [`refused`] is checked only for a config being
 //! applied, and only for a value that differs from the stored one. A value
 //! kept from the stored config is a warning, never rewritten.
+//!
+//! A station ID that is a `BrandMeister` login ID (a `Pi-Star` habit) gets a
+//! [`Fix`] proposed, made only when the user confirms it ([`with_fix`]).
 
 use std::ops::RangeInclusive;
+
+use serde::Serialize;
+use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use crate::model::{Config, DmrNetwork};
 use crate::validate::ValidationError;
@@ -131,6 +137,102 @@ pub fn refused(config: &Config, stored: Option<&str>) -> Vec<ValidationError> {
         .filter(|(_, field)| !kept(*field))
         .map(|(e, _)| e)
         .collect()
+}
+
+/// The fix proposed for a station ID that is a `BrandMeister` login ID: its
+/// first 7 digits become the station ID and the whole value that network's
+/// login ID. Shown before anything is applied; nothing is cut off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Fix {
+    /// The setting with the login ID: `station.dmr_id`.
+    pub field: &'static str,
+    /// Its value now.
+    pub old: u32,
+    /// The station ID it becomes.
+    pub station_id: u32,
+    /// The login ID the network gets.
+    pub login_id: u32,
+    /// That network's index in `dmr.networks`.
+    pub network: usize,
+    /// That network's name.
+    pub network_name: String,
+}
+
+/// The fix for `config`, if its station ID splits cleanly and exactly one
+/// `BrandMeister` network can take the login ID (it has none, or that one).
+/// Otherwise `None`, and the station ID's error stands.
+#[must_use]
+pub fn proposed_fix(config: &Config) -> Option<Fix> {
+    let old = config.station.dmr_id;
+    let station_id = split(old)?;
+    let mut takers = config
+        .dmr
+        .networks
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.is_brandmeister() && n.id.is_none_or(|id| id == old));
+    let (network, net) = takers.next()?;
+    if takers.next().is_some() {
+        return None;
+    }
+    Some(Fix {
+        field: "station.dmr_id",
+        old,
+        station_id,
+        login_id: old,
+        network,
+        network_name: net.name.clone(),
+    })
+}
+
+/// [`proposed_fix`] for a config document; `None` if it doesn't parse.
+#[must_use]
+pub fn proposal(text: &str) -> Option<Fix> {
+    proposed_fix(&toml::from_str(text).ok()?)
+}
+
+/// `text` with its proposed fix made, once the user has confirmed it.
+/// Only the two values change, so comments and layout stay; a layout that
+/// edit can't handle (inline network tables) is written out again instead.
+/// `None` when there is no fix to make.
+#[must_use]
+pub fn with_fix(text: &str) -> Option<String> {
+    let mut config: Config = toml::from_str(text).ok()?;
+    let fix = proposed_fix(&config)?;
+    config.station.dmr_id = fix.station_id;
+    config.dmr.networks[fix.network].id = Some(fix.login_id);
+    let edited = edit(text, &fix);
+    if edited
+        .as_deref()
+        .and_then(|t| toml::from_str::<Config>(t).ok())
+        == Some(config.clone())
+    {
+        return edited;
+    }
+    toml::to_string(&config).ok()
+}
+
+/// The line edits behind [`with_fix`]; its caller checks the result.
+fn edit(text: &str, fix: &Fix) -> Option<String> {
+    let mut doc: DocumentMut = text.parse().ok()?;
+    set(
+        doc.get_mut("station")?.as_table_like_mut()?,
+        "dmr_id",
+        fix.station_id,
+    );
+    let networks = doc.get_mut("dmr")?.get_mut("networks")?;
+    let net = networks.as_array_of_tables_mut()?.get_mut(fix.network)?;
+    set(net, "id", fix.login_id);
+    Some(doc.to_string())
+}
+
+/// Sets `key` to `n`, keeping the old value's comment.
+fn set(table: &mut dyn TableLike, key: &str, n: u32) {
+    let mut value = Value::from(i64::from(n));
+    if let Some(old) = table.get(key).and_then(Item::as_value) {
+        *value.decor_mut() = old.decor().clone();
+    }
+    table.insert(key, Item::Value(value));
 }
 
 #[cfg(test)]

@@ -549,6 +549,8 @@ async fn config_validate(
         return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
     }
     let allow_unknown = crate::capabilities::allows_unknown(query.as_deref());
+    let body = confirmed_fix(query.as_deref(), body);
+    let sent = body.clone();
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
         let stored = std::fs::read(&state.config_path).ok();
@@ -581,11 +583,13 @@ async fn config_validate(
             "warnings": warnings,
         }))
         .into_response(),
-        Ok(Err(d)) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({ "valid": false, "errors": d.errors, "more": d.more })),
-        )
-            .into_response(),
+        Ok(Err(d)) => {
+            let refused = (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({ "valid": false, "errors": d.errors, "more": d.more })),
+            );
+            with_fix_proposal(refused.into_response(), &sent).await
+        }
         Err(e) => {
             tracing::error!(error = %e, "validate task failed");
             (
@@ -655,6 +659,7 @@ async fn config_put(
             .into_response();
     };
     let allow_unknown = crate::capabilities::allows_unknown(query.as_deref());
+    let body = confirmed_fix(query.as_deref(), body);
     let st = Arc::clone(&state);
     let checked = body.clone();
     let modes = tokio::task::spawn_blocking(move || {
@@ -676,24 +681,55 @@ async fn config_put(
         )
             .into_response();
     }
-    let response = apply_body(&state, body, when_idle).await;
+    let response = apply_body(&state, body.clone(), when_idle).await;
     if modes.warnings.is_empty() || !response.status().is_success() {
-        return response;
+        return with_fix_proposal(response, &body).await;
     }
-    with_warnings(response, &modes.warnings).await
+    with_field(response, "warnings", json!(modes.warnings)).await
 }
 
-/// An applied answer with the mode check's `warnings` (#419) added.
-async fn with_warnings(
-    response: Response,
-    warnings: &[ferrospot_config::ValidationError],
-) -> Response {
+/// `body` with the DMR ID fix made when the query has `fix=dmr_id`: the
+/// user confirmed the fix a refused answer offered (#490, decision 97).
+/// Unchanged when there is none to make.
+pub(crate) fn confirmed_fix(query: Option<&str>, body: Bytes) -> Bytes {
+    if !query
+        .unwrap_or_default()
+        .split('&')
+        .any(|p| p == "fix=dmr_id")
+    {
+        return body;
+    }
+    std::str::from_utf8(&body)
+        .ok()
+        .and_then(ferrospot_config::dmr_id::with_fix)
+        .map_or(body, Bytes::from)
+}
+
+/// A refused answer (422) for `body` with the DMR ID fix proposed for it as
+/// `fix`, when there is one (#490): sent again with `?fix=dmr_id`, it is
+/// applied with the fix. Any other answer is returned as it is.
+pub(crate) async fn with_fix_proposal(response: Response, body: &[u8]) -> Response {
+    if response.status() != StatusCode::UNPROCESSABLE_ENTITY {
+        return response;
+    }
+    let fix = std::str::from_utf8(body)
+        .ok()
+        .and_then(ferrospot_config::dmr_id::proposal);
+    match fix {
+        Some(fix) => with_field(response, "fix", json!(fix)).await,
+        None => response,
+    }
+}
+
+/// A JSON answer with `key` set to `value`: the mode check's `warnings`
+/// (#419), a proposed `fix` (#490).
+async fn with_field(response: Response, key: &str, value: serde_json::Value) -> Response {
     let (mut parts, body) = response.into_parts();
     let bytes = axum::body::to_bytes(body, usize::MAX)
         .await
         .unwrap_or_default();
     let mut answer: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    answer["warnings"] = json!(warnings);
+    answer[key] = value;
     parts.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(parts, axum::body::Body::from(answer.to_string()))
 }
