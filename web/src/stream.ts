@@ -140,12 +140,13 @@ export function openStatusStream(
   const onSnapshot = (data: unknown) => {
     if (!isObject(data)) throw new TypeError('snapshot: expected an object')
     const snapshot = decodeSnapshot(data.status)
+    // The history's radio (#181) is checked like the status's, before
+    // anything is applied, so a bad one leaves the frame wholly unread.
+    if (isObject(data.history)) decodeRadioId(data.history.radio_id, 'history.radio_id')
     // From now on events apply to this.
     shown = latest = snapshot
     attempt = 0
     on.snapshot(snapshot)
-    // The history's radio (#181) is checked like the status's.
-    if (isObject(data.history)) decodeRadioId(data.history.radio_id, 'history.radio_id')
     const history = isObject(data.history) ? data.history.calls : undefined
     if (history !== undefined) on.history?.(decodeHistoryCalls(history))
     if (isObject(data.health)) on.health?.(decodeHealth(data.health))

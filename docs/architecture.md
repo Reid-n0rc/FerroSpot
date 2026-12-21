@@ -850,8 +850,11 @@ event carry it.
 - **Where:** `FSP_RADIO_ID_FILE` (default `/data/radio-id`), one line, mode
   0600, written atomically like the other `/data` files.
 - **Lifecycle:** read once at start. Missing: a new id is made and saved (one
-  `info` line). Unreadable or not an id: one warning, then a new id is saved.
-  If it can't be saved (a read-only `/data`): one warning, and the id lasts
+  `info` line). Read but not an id (including not text): one warning, then a
+  new id is saved. There but unreadable (permissions after a restore, a failing
+  card): one warning, a new id for this run only, and the file is left as it
+  is, so fixing it brings the old id back rather than making a new radio. If
+  a new id can't be saved (a read-only `/data`): one warning, and the id lasts
   until the next restart; FerroSpot runs on. So the file is written once in a
   radio's life (decision 22), and an upgrade keeps it (NFR-12).
 - **A new radio:** deleting the file (or a fresh `/data`) makes the hotspot a

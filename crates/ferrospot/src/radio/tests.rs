@@ -1,7 +1,7 @@
 //! Tests for the radio id (#181 part A): its form, and its file.
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::*;
 
@@ -11,6 +11,15 @@ fn temp_dir(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     dir
+}
+
+/// Whether `dir` can be written despite its mode, as root can (the same probe
+/// as `apply/tmpfs_tests.rs`).
+fn ignores_modes(dir: &Path) -> bool {
+    let probe = dir.join(".probe");
+    let writable = std::fs::write(&probe, "").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    writable
 }
 
 fn fixed() -> RadioId {
@@ -105,6 +114,12 @@ fn a_read_only_data_dir_keeps_the_id_in_memory() {
     let dir = temp_dir("readonly");
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).expect("chmod");
     let path = dir.join("radio-id");
+    // Root ignores the mode bits, so there's nothing to check as root.
+    if ignores_modes(&dir) {
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+        let _ = std::fs::remove_dir_all(dir);
+        return;
+    }
     let (id, outcome) = resolve(&path, fixed);
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("chmod");
     assert_eq!(id, fixed());
@@ -123,15 +138,44 @@ fn a_read_only_data_dir_keeps_the_id_in_memory() {
 #[test]
 fn an_unreadable_file_that_cant_be_replaced_is_both_reasons() {
     let dir = temp_dir("unreadable");
-    // A directory where the file should be: it can't be read or replaced.
+    // A directory where the file should be: it can't be read, so it is left
+    // alone and the new id lasts this run only.
     let path = dir.join("radio-id");
     std::fs::create_dir_all(path.join("x")).expect("dir");
     let (id, outcome) = resolve(&path, fixed);
     assert_eq!(id, fixed());
-    assert!(
-        matches!(&outcome, Outcome::Unsaved { why: Some(_), .. }),
-        "{outcome:?}"
-    );
+    assert!(matches!(&outcome, Outcome::Unread(_)), "{outcome:?}");
+    assert!(path.join("x").is_dir());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_file_that_cant_be_read_is_kept_for_when_it_can() {
+    let dir = temp_dir("eacces");
+    let path = dir.join("radio-id");
+    let (id, _) = resolve(&path, fixed);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+    // Root reads it anyway, so there's nothing to check as root.
+    let root = std::fs::read(&path).is_ok();
+    let (run_only, outcome) = resolve(&path, || RadioId::from_bytes([7; 16]));
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+    if !root {
+        assert_eq!(run_only, RadioId::from_bytes([7; 16]));
+        assert!(matches!(&outcome, Outcome::Unread(_)), "{outcome:?}");
+    }
+    // Readable again, it still holds the first id.
+    assert_eq!(resolve(&path, fixed), (id, Outcome::Kept));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_file_that_isnt_text_is_replaced() {
+    let dir = temp_dir("binary");
+    let path = dir.join("radio-id");
+    std::fs::write(&path, [0xff, 0xfe, 0x00]).expect("write");
+    let (id, outcome) = resolve(&path, fixed);
+    assert_eq!(id, fixed());
+    assert!(matches!(outcome, Outcome::Replaced(_)), "{outcome:?}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -165,5 +209,14 @@ fn each_outcome_says_what_happened() {
             true,
             format!("the radio id file can't be used (bad), and {tail}")
         )
+    );
+    assert_eq!(
+        message(&Outcome::Unread("denied".into())),
+        Some((
+            true,
+            "the radio id file can't be read (denied): this run uses a new id until the next \
+             restart, and the file is left as it is. Fix its permissions to keep the id"
+                .to_owned()
+        ))
     );
 }

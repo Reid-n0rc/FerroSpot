@@ -105,6 +105,11 @@ enum Outcome {
     /// A new id that couldn't be saved (`error`), after the old file couldn't
     /// be used (`why`) if there was one: this run only.
     Unsaved { why: Option<String>, error: String },
+    /// The file is there but can't be read (why): a new id for this run only,
+    /// and the file is left as it is, so fixing its permissions (or the card)
+    /// brings the old id back. Never replaced, or the hotspot would turn into
+    /// a new radio for good (decision 32).
+    Unread(String),
 }
 
 /// The id in `path`, or a new one from `fresh` saved there.
@@ -115,7 +120,9 @@ fn resolve(path: &Path, fresh: impl FnOnce() -> RadioId) -> (RadioId, Outcome) {
             None => Some("it doesn't hold a radio id".to_owned()),
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => Some(e.to_string()),
+        // Read, but not text: not an id, so it is replaced like any other.
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Some(e.to_string()),
+        Err(e) => return (fresh(), Outcome::Unread(e.to_string())),
     };
     let id = fresh();
     let outcome = match crate::apply::write_private(path, format!("{id}\n").as_bytes()) {
@@ -153,6 +160,13 @@ fn message(outcome: &Outcome) -> Option<(bool, String)> {
                 ),
             ))
         }
+        Outcome::Unread(why) => Some((
+            true,
+            format!(
+                "the radio id file can't be read ({why}): this run uses a new id until the \
+                 next restart, and the file is left as it is. Fix its permissions to keep the id"
+            ),
+        )),
     }
 }
 
