@@ -165,6 +165,11 @@ pub struct Snapshot {
     /// `YSFGateway`'s latest link message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ysf_gateway: Option<YsfGatewayLink>,
+    /// `DStarGateway`'s links (decision 79), read over its remote control
+    /// every few seconds while D-Star is on; `None` while off or when it
+    /// doesn't answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dstar_links: Option<Vec<crate::dstar::remote::Link>>,
     /// DMR slot → the talkgroup link control last selected there (#241;
     /// `DynTG`, only on a slot with a `TGDynRewrite` rule).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -306,6 +311,11 @@ impl Snapshot {
                 }
                 "YSF" if service == "mmdvm-host" => {
                     if self.ysf(body, &ts, ids) {
+                        changed = true;
+                    }
+                }
+                "D-Star" if service == "mmdvm-host" => {
+                    if self.dstar(body, &ts, ids) {
                         changed = true;
                     }
                 }
@@ -481,6 +491,56 @@ impl Snapshot {
             _ => false,
         }
     }
+
+    /// MMDVM-Host's `D-Star` messages (decision 79): the caller as D-Star
+    /// radios show it, MYCALL with its suffix (`N0CALL/ID51`), and URCALL as
+    /// the target (`CQCQCQ`, or a command such as `XRF757CL`). A network
+    /// call to everyone shows the reflector it came from instead of
+    /// `CQCQCQ`.
+    fn dstar(&mut self, body: &Value, ts: &str, ids: Option<&dyn Lookup>) -> bool {
+        let Some(action) = raw_str_of(body, "action") else {
+            return false;
+        };
+        match action {
+            "start" | "late_entry" => {
+                let call = trimmed_str_of(body, "src_callsign").unwrap_or_default();
+                let from = match trimmed_str_of(body, "src_ext").filter(|e| !e.is_empty()) {
+                    Some(ext) => format!("{call}/{ext}"),
+                    None => call,
+                };
+                let urcall = trimmed_str_of(body, "dst_callsign").unwrap_or_default();
+                let reflector = trimmed_str_of(body, "reflector").filter(|r| !r.is_empty());
+                let to = match reflector {
+                    Some(r) if urcall.is_empty() || urcall == "CQCQCQ" => r,
+                    _ => urcall,
+                };
+                self.start(
+                    Call {
+                        mode: "D-Star".into(),
+                        source: str_of(body, "source").unwrap_or_default(),
+                        slot: None,
+                        from,
+                        from_id: None,
+                        name: None,
+                        location: None,
+                        lookup: None,
+                        to,
+                        started: ts.to_owned(),
+                        duration_s: None,
+                        ber_pct: None,
+                        loss_pct: None,
+                        rssi_dbm: None,
+                        state: "start".into(),
+                        late_entry: action == "late_entry",
+                    },
+                    ids,
+                );
+                true
+            }
+            "end" | "lost" | "rejected" | "invalid" => self.finish("D-Star", None, body, action),
+            _ => false,
+        }
+    }
 }
 
 /// Shared feed state: the snapshot, a channel announcing changes, and the
@@ -573,6 +633,15 @@ impl Feed {
     /// The restarts waiting for a call to end (`apply/idle.rs`).
     pub fn waits(&self) -> &crate::apply::idle::Waits {
         &self.waits
+    }
+
+    /// Set `DStarGateway`'s links (`crate::dstar`).
+    pub fn set_dstar_links(&self, links: Option<Vec<crate::dstar::remote::Link>>) {
+        self.update(|s| {
+            let changed = s.dstar_links != links;
+            s.dstar_links = links;
+            changed
+        });
     }
 
     /// The DMR ID database in use, if any.

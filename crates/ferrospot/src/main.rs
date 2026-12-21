@@ -265,6 +265,7 @@ async fn main() -> anyhow::Result<()> {
     let updater_services = Arc::clone(&services);
     let state = app::State::with_shutdown(paths, services, shutdown_rx, auth);
     tokio::spawn(feed::run(Arc::clone(&state.feed), state.broker.subscribe()));
+    dstar::spawn_poller(state.paths.clone(), Arc::clone(&state.feed));
     tokio::spawn(info::run(
         state.broker.subscribe(),
         info::Sources::new(state.paths.rendered_dir.clone()),

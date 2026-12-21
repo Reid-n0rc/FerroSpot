@@ -138,6 +138,13 @@ describe('shownServices', () => {
       'dstar-gateway',
     ])
   })
+
+  it('leaves m17-gateway out while it is off (#274)', () => {
+    const m17 = [rows[0], ['m17-gateway', 'm17-gateway', undefined]] as const
+    const off = (id: string): ServiceRun | undefined =>
+      id === 'm17-gateway' ? { name: 'm17-gateway', state: 'off' } : undefined
+    expect(shownServices(m17, off).map(([id]) => id)).toEqual(['mmdvm-host'])
+  })
 })
 
 describe('useServiceRuns', () => {
