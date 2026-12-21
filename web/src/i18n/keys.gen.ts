@@ -46,6 +46,9 @@ export interface Messages {
   'crash.unaffected': Record<never, never>
   'dashboard.dmr.bmApproval': Record<never, never>
   'dashboard.dmr.checkLogin': { network: string | number }
+  'dashboard.dmr.noReply': Record<never, never>
+  'dashboard.dmr.noReplyDetail': Record<never, never>
+  'dashboard.dmr.noReplyHelp': Record<never, never>
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }

@@ -42,6 +42,15 @@ pub const M17_MQTT_USER: &str = "fsp-m17";
 /// (`<name>/command`, replies on `<name>/json`), as MMDVM-Info would.
 pub const INFO_MQTT_NAME: &str = "mmdvm-info";
 
+/// Seconds MMDVM-Host stays in a mode after an RF call ends
+/// (`[General] RFModeHang`); the CW ID timer waits at least this long after
+/// a call (decision 92).
+pub const RF_MODE_HANG_S: u32 = 10;
+
+/// Seconds MMDVM-Host stays in a mode after a network call ends
+/// (`[General] NetModeHang`).
+pub const NET_MODE_HANG_S: u32 = 3;
+
 /// Where the container keeps the downloaded host files.
 pub const DEFAULT_HOSTFILES_DIR: &str = "/data/hostfiles";
 
@@ -772,8 +781,8 @@ pub fn mmdvm_host_ini(config: &Config, rt: &Runtime) -> Result<String, IniError>
         .set("Id", config.station.dmr_id)
         .set("Timeout", 180)
         .set("Duplex", flag(config.station.duplex))
-        .set("RFModeHang", 10)
-        .set("NetModeHang", 3)
+        .set("RFModeHang", RF_MODE_HANG_S)
+        .set("NetModeHang", NET_MODE_HANG_S)
         .set("Daemon", 0);
 
     ini.section("Log")

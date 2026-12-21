@@ -328,6 +328,10 @@ export const feedSource = {
   subscribe: (fn: () => void): (() => void) => store.subscribe(fn),
 }
 
+/** The hotspot's clock now, ms since the epoch: this browser's, corrected by
+ * the last heartbeat's skew (#446). Not a hook: it doesn't re-render. */
+export const hotspotNow = (): number => Date.now() + (store.get().link.skewMs ?? 0)
+
 /** Whether contact with the hotspot has been lost (after the grace period). */
 export function useConnectionLost(): boolean {
   return useStore(store, selectLost)
