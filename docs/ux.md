@@ -599,6 +599,12 @@ Default order:
    warning above 1 s: FerroSpot only checks the host clock, chrony sets it;
    measured against gpsd's `TOFF`, so a slow NMEA receiver's 1 s delay in
    sending the fix doesn't count, #7).
+   On a Raspberry Pi whose supply dipped below what it needs (#443) it has
+   a *Power* row, a warning: *Under-voltage seen*, with what to do: use the
+   official 5 V supply (2.5 A for a Zero 2 W or 3B+) with a short, thick
+   cable, and power the modem hat from the Pi. It stays until FerroSpot
+   restarts, since a weak supply comes back under load. Elsewhere, and
+   while the supply has been fine, the row is absent.
 8. **Satellites** *(optional, #284)*: only while the hotspot offers it
    (Settings → GPS, *Offer the Satellites card*, off by default) and this
    browser's display settings keep it. The fix, satellites used and

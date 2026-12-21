@@ -297,6 +297,18 @@ describe('REST decoders', () => {
       version: '0.1.0',
     })
     expect(() => decodeHealth({ status: 1, version: '0.1.0' })).toThrow('health.status')
+    // Under-voltage (#443): a word this UI doesn't know says nothing.
+    for (const under_voltage of ['ok', 'seen'] as const) {
+      expect(decodeHealth({ status: 'ok', version: '0.1.0', under_voltage })).toEqual({
+        status: 'ok',
+        version: '0.1.0',
+        under_voltage,
+      })
+    }
+    expect(decodeHealth({ status: 'ok', version: '0.1.0', under_voltage: 'throttled' })).toEqual({
+      status: 'ok',
+      version: '0.1.0',
+    })
     expect(() => decodeHealth('ok')).toThrow(DecodeError)
     expect(
       decodeHeartbeat({ interval_ms: 5000, server_ms: 1797654634623, version: '0.1.0' }),

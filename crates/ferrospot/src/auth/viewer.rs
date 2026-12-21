@@ -8,6 +8,10 @@
 //! loses its `config` (which settings have mistakes), `apply` (what was
 //! changed) and `log` events, and its `gps` event and snapshot part carry
 //! the position only as precisely as `[gps] location_precision` allows.
+//!
+//! `health` keeps `under_voltage` (#443): it tells only that the hotspot is a
+//! Raspberry Pi whose supply dipped, nothing about where it is or how it is
+//! set up, and a visitor told the hotspot is flaky deserves the reason.
 
 use axum::Extension;
 use serde_json::Value;
@@ -159,6 +163,11 @@ mod tests {
         for kind in [Kind::Call, Kind::Link, Kind::Service, Kind::Health] {
             assert_eq!(event_data(kind, "{\"a\":1}").as_deref(), Some("{\"a\":1}"));
         }
+        let health = json!({ "status": "ok", "broker_connected": true, "under_voltage": "seen" });
+        assert_eq!(
+            event_data(Kind::Health, &health.to_string()),
+            Some(health.to_string())
+        );
         let modem =
             json!({ "mode": "idle", "modem": status()["modem"], "station": status()["station"] });
         let v: Value =

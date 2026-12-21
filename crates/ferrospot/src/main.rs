@@ -23,6 +23,7 @@ mod info;
 mod layout;
 mod links;
 mod metrics;
+mod power;
 mod proxy;
 mod stream;
 mod supervise;
@@ -282,6 +283,14 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(system::sample(
         Arc::clone(&state.services),
         system::SAMPLE_INTERVAL,
+    ));
+    // Under-voltage on a Raspberry Pi (#443): nothing to read elsewhere.
+    tokio::spawn(power::watch(
+        power::Hwmon::new(power::HWMON_DIR),
+        Arc::clone(&state.feed),
+        power::POLL_INTERVAL,
+        power::DISCOVER_INTERVAL,
+        state.shutdown.clone(),
     ));
     // The gpsd client (#284): idle unless `[gps] enabled`.
     gps::start(&state);
