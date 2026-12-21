@@ -344,3 +344,9 @@ in, the clock paused in an idle moment: `dashboard-satellites-scrolled-*`
 fade at its foot) on `-mobile-` (Pixel 7) and `-tablet-` (768×1024, 2×), and
 `dashboard-pager-tablet-*` (a plain tablet page), each `light` and `dark`. No
 desktop shots: the desktop dashboard is unchanged.
+
+Added for #383 (heartbeat beyond the call cap) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, clock pinned to 12:00:20Z, desktop (1280×800, 2×)
+and Pixel 7, light and dark: `dashboard-heartbeat-partial-*`, the Activity
+card knowing only the last 15 minutes, the earlier ones dashed.
