@@ -3,15 +3,12 @@
 // and this browser keeps it, so a dashboard without it loads none of it.
 import { Suspense } from 'react'
 import { lazyPage } from '../chunk.ts'
-import { useDisplayPrefs } from '../prefs/display.ts'
-import { useSkyCardOffered } from './gps.ts'
+import { useSatellitesShown } from './shown.ts'
 
 const LiveSatellites = lazyPage(() => import('./SatellitesCard.tsx'))
 
 export default function SatellitesSlot() {
-  const offered = useSkyCardOffered()
-  const [{ satellites }] = useDisplayPrefs()
-  if (!offered || satellites === 'hidden') return null
+  if (!useSatellitesShown()) return null
   return (
     <Suspense fallback={null}>
       <LiveSatellites />

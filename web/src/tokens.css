@@ -110,6 +110,8 @@
   --radius-control: 0.5rem;
   --content-width: 100rem;
   --statusbar-h: 3rem;
+  /* The phone's bottom tab bar: its 3.5rem links and its top border. */
+  --tabbar-h: calc(3.5rem + 1px);
   --sidebar-w: 13.75rem;
   --rail-w: 4rem;
   --motion: 160ms;
