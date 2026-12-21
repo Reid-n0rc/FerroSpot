@@ -66,7 +66,14 @@
 }
 
 .map-view .leaflet-popup-content {
-  margin: var(--space-3);
+  margin: var(--space-2) var(--space-3);
+}
+
+/* While a station's details are open, the zoom buttons and the credit step
+   aside: a small card map has no room beside them (Leaflet keeps its
+   controls above its panes). */
+.map-view[data-open] .leaflet-control-container {
+  visibility: hidden;
 }
 
 .map-details-head {

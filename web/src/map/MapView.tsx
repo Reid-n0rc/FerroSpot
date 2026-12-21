@@ -119,7 +119,7 @@ export default function MapView({ settings, stations, home, selected, onSelect, 
 
   return (
     <>
-      <div ref={el} className="map-view" data-testid="map-view" />
+      <div ref={el} className="map-view" data-testid="map-view" data-open={open ? '' : undefined} />
       {state && open && createPortal(details, state.body)}
     </>
   )

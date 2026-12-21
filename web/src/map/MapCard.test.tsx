@@ -102,6 +102,8 @@ describe('MapBody', () => {
     expect(entry).toHaveAttribute('aria-expanded', 'true')
     const details = screen.getByTestId('map-details')
     expect(container.querySelector('.leaflet-popup-pane')).toContainElement(details)
+    // The zoom buttons and the credit step aside while it is open.
+    expect(screen.getByTestId('map-view')).toHaveAttribute('data-open')
     expect(within(details).getByRole('heading', { name: 'N1CALL' })).toHaveFocus()
     expect(details).toHaveTextContent('NameAnn')
     expect(details).toHaveTextContent('Last heard3 min ago')
@@ -112,6 +114,7 @@ describe('MapBody', () => {
     expect(screen.queryByTestId('map-details')).not.toBeInTheDocument()
     expect(entry).toHaveFocus()
     expect(entry).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('map-view')).not.toHaveAttribute('data-open')
     // The close button does the same.
     fireEvent.click(entry)
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))

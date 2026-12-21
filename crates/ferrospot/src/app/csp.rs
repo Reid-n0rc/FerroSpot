@@ -46,8 +46,8 @@ impl Csp {
     pub(crate) fn set(&self, map: Option<&WebMap>) {
         // The origin is a checked host and port (`HttpUrl`), so the value is
         // always a valid header; the plain policy stays if it ever weren't.
-        let value = HeaderValue::from_str(&policy(map))
-            .unwrap_or_else(|_| HeaderValue::from_static(CSP_HEADER_VALUE));
+        let plain = HeaderValue::from_static(CSP_HEADER_VALUE);
+        let value = HeaderValue::from_str(&policy(map)).unwrap_or(plain);
         *self
             .0
             .write()

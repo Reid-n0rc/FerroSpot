@@ -401,3 +401,13 @@ and `settings-station-id-other-*` (Settings › Station, the DMR ID not in
 RadioID / listed for N0CALX), and `settings-networks-id-missing-*` and
 `settings-networks-id-other-*` (Settings › Networks, BM's own ID 310000101
 with the same two warnings).
+
+Added for #176 part B1 (the Map card) on 2026-12-21: demo build, interim per
+#461. `npm run build:demo` with Playwright 1.66 (Chromium), reduced motion,
+signed in, the clock paused 1.5 s into the demo's loop, desktop (1280×800,
+2×) and Pixel 7, light and dark. Every request off 127.0.0.1 was refused, so
+no OpenStreetMap tile was fetched and the card shows its offline line:
+`dashboard-map-*` (the Map card with the demo's positions and the hotspot's
+diamond, the list and *How this works*; on the phone, the pager's last page)
+and `dashboard-map-details-desktop-*` (a station's details opened from the
+list, the zoom buttons hidden while they are open).
