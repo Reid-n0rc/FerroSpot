@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAuth } from '../auth/session.ts'
 import type { Call, Snapshot } from '../feed.ts'
+import { DISPLAY_DEFAULTS, displayPref, parseDisplayPrefs } from '../prefs/display.ts'
 import { resetReflectors } from '../settings/ysf/reflectors.ts'
 import LinkControl, { SETTLE_MS } from './LinkControl.tsx'
 import { resetLinks } from './store.ts'
@@ -150,7 +151,7 @@ describe('YSF', () => {
     ui('ysf')
     fireEvent.click(await screen.findByRole('button', { name: 'Unlink' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Wait' }))
-    expect(screen.queryByRole('group')).toBeNull()
+    expect(screen.queryByRole('group', { name: /call is on air/ })).toBeNull()
     expect(posts).toHaveLength(1)
   })
 
@@ -210,14 +211,63 @@ describe('DMR', () => {
     expect(await screen.findByText('Slot 2 no longer carries a switched talkgroup.')).toBeInTheDocument()
   })
 
-  it('tells how slot 1 is picked from the radio, and how to run the parrot test', async () => {
+  it('says in one line that slot 1 is picked from the radio, and briefly how to run the parrot test', async () => {
     ui('dmr')
-    const slot1 = await screen.findByRole('group', { name: 'Slot 1' })
-    expect(within(slot1).getByText(/picked from your radio/)).toBeInTheDocument()
+    const slot1 = await screen.findByTestId('link-slot-1')
+    expect(slot1).toHaveTextContent('Slot 1 · Talkgroups: key up from your radio')
     expect(within(slot1).queryByLabelText('Talkgroup')).toBeNull()
-    const parrot = screen.getByRole('region', { name: 'Parrot test' })
-    expect(parrot).toHaveTextContent('Make a private call to 9990 on slot 1 or 2 from your radio')
+    const parrot = screen.getByRole('region', { name: 'Parrot: private call 9990 from your radio' })
     expect(within(parrot).queryByTestId('parrot-result')).toBeNull()
+    // The details: open by default (Help text: Detailed).
+    const help = screen.getByTestId('link-help-dmr')
+    expect(help).toHaveProperty('open', true)
+    expect(help).toHaveTextContent('Make a private call to 9990 on slot 1 or 2 from your radio')
+    expect(help).toHaveTextContent('A private call to 4000 drops a dynamic talkgroup; statics stay.')
+    expect(help).not.toHaveTextContent('static talkgroup stays')
+    expect(help).not.toHaveTextContent('Statics as')
+  })
+
+  it("shows each slot's BrandMeister statics, with their names and where they came from", async () => {
+    providers = [
+      YSF,
+      {
+        ...DMR,
+        capabilities: {
+          ...DMR.capabilities,
+          targets: {
+            kind: 'talkgroups',
+            slots: [
+              { slot: 1, how: 'radio', statics: [{ talkgroup: 312752, name: null }] },
+              { slot: 2, how: 'live', ranges: [[1, 3999]], networks: ['BM'], statics: [{ talkgroup: 313136, name: 'Missouri' }, { talkgroup: 91 }] },
+            ],
+            statics: { network: 'BM', source: 'brandmeister_api', fetched_at: 1_766_000_000, editable: false },
+          },
+        },
+      },
+    ]
+    ui('dmr')
+    expect(await screen.findByTestId('link-slot-1')).toHaveTextContent('Slot 1 · Static: TG 312752 · Other talkgroups: key up from your radio')
+    const slot2 = screen.getByRole('group', { name: 'Slot 2' })
+    expect(slot2).toHaveTextContent('Static: TG 313136 Missouri, TG 91')
+    const help = screen.getByTestId('link-help-dmr')
+    expect(help).toHaveTextContent('A static talkgroup stays on its slot whatever your radio does.')
+    expect(help).toHaveTextContent(/Statics as BM lists them, read at \d\d:\d\d/)
+  })
+
+  it('keeps How this works closed with Help text: Brief', async () => {
+    localStorage.setItem('ferrospot.display', JSON.stringify({ help: 'brief' }))
+    displayPref.set(parseDisplayPrefs(localStorage.getItem('ferrospot.display')))
+    try {
+      ui('dmr')
+      expect(await screen.findByTestId('link-help-dmr')).toHaveProperty('open', false)
+      ui('ysf')
+      expect(await screen.findByTestId('link-help-ysf')).toHaveProperty('open', false)
+      act(() => displayPref.set({ ...displayPref.get(), help: 'detailed' }))
+      expect(screen.getByTestId('link-help-dmr')).toHaveProperty('open', true)
+    } finally {
+      displayPref.set(DISPLAY_DEFAULTS)
+      localStorage.clear()
+    }
   })
 
   it("shows the parrot call's signal and its echo", async () => {
@@ -255,7 +305,7 @@ describe('DMR', () => {
       },
     ]
     ui('dmr')
-    expect(await screen.findByRole('group', { name: 'Slot 2' })).toHaveTextContent(/picked from your radio/)
+    expect(await screen.findByTestId('link-slot-2')).toHaveTextContent('Slot 2 · Talkgroups: key up from your radio')
     expect(screen.queryByText('Picked from the radio.')).toBeNull()
     expect(screen.queryByTestId('link-progress')).toBeNull()
   })

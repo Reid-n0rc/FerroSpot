@@ -715,6 +715,19 @@ pub struct Dmr {
     /// let radios find the hotspot. Off by default.
     #[serde(default)]
     pub beacons: DmrBeacons,
+    /// `BrandMeister`'s public API, where the hotspot reads its static
+    /// talkgroups for the link control (`<url>/device/<id>/talkgroup`, no
+    /// key needed). An `http://` or `https://` URL, at most 512 bytes.
+    #[serde(default = "default_brandmeister_api")]
+    pub brandmeister_api: String,
+}
+
+/// `BrandMeister`'s public API, version 2 (docs/architecture.md → *Link
+/// control*).
+pub const DEFAULT_BRANDMEISTER_API: &str = "https://api.brandmeister.network/v2";
+
+fn default_brandmeister_api() -> String {
+    DEFAULT_BRANDMEISTER_API.into()
 }
 
 impl Default for Dmr {
@@ -724,6 +737,7 @@ impl Default for Dmr {
             color_code: default_color_code(),
             networks: Vec::new(),
             beacons: DmrBeacons::default(),
+            brandmeister_api: default_brandmeister_api(),
         }
     }
 }
@@ -1008,10 +1022,9 @@ pub struct Https {
     #[serde(default)]
     pub cert_file: Option<String>,
     /// The PEM private key, as a path inside the container. Only the path
-    /// is stored here, never the key; it is still write-only like every
-    /// secret-looking setting (decision 36).
+    /// is stored here, never the key, so it is shown like `cert_file`
+    /// (decision 82: a path is not a secret).
     #[serde(default)]
-    #[schemars(extend("writeOnly" = true))]
     pub key_file: Option<String>,
     /// Serve a certificate FerroSpot makes for itself (browsers warn until
     /// you accept it once) when no certificate files are set. Its key is
