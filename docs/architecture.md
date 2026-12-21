@@ -246,7 +246,8 @@ channel was busy and is free again, or after 30 s of quiet. A new timer
 when the last ID went out, so an ID is due at the first gap 1 min after it
 starts. Nothing is written to the SD card for it (#93), and a FerroSpot
 restarting more often than that sends none, so a restart loop can't cause
-an ID storm. A config apply that turns the timer off stops it. The callsign is
+an ID storm. A channel with no gap at all still holds the ID off; #485's
+part B forces it at the limit. A config apply that turns the timer off stops it. The callsign is
 the validated one, checked again (1 to 16 of `A-Z`, `0-9`, `/`) before it
 goes into the command. The state machine (`Timer`) takes the time as
 input; its tests run on a fake clock, and an end-to-end test plays three
