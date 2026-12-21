@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEMO_CONFIG, demoCheck, demoConfigResponse, demoPreview, DEMO_IDLE_BOUND_MS, resetDemoConfig } from './config.ts'
+import { DEMO_CONFIG, demoBandCheck, demoCheck, demoConfigResponse, demoPreview, DEMO_IDLE_BOUND_MS, resetDemoConfig } from './config.ts'
 import { parseToml } from '../settings/toml.ts'
 import { PERIOD_S, snapshotAt } from './scenario.ts'
 
@@ -47,6 +47,20 @@ describe('the demo config API', () => {
     expect(demoCheck({}).map((e) => e.path)).toEqual(['station.callsign', 'station.dmr_id', 'rf.rx_frequency_hz', 'rf.tx_frequency_hz'])
     const ok = await demoConfigResponse('POST', url('/api/v1/config/validate'), DEMO_CONFIG.replace(/password = .*/, 'password = "********"'))
     expect(await ok!.json()).toEqual({ valid: true, errors: [], warnings: [] })
+  })
+
+  it('runs the band check as the server does (#172)', () => {
+    const doc = (rf: string, duplex = true) => parseToml(DEMO_CONFIG.replace('duplex = true', `duplex = ${duplex}`).replace(/\[rf\][^[]*/, `[rf]\n${rf}\n\n`))
+    const paths = (rf: string, duplex = true) => demoBandCheck(doc(rf, duplex)).map((e) => e.path)
+    expect(paths('rx_frequency_hz = 438800000\ntx_frequency_hz = 433800000\nregion = "itu2"')).toEqual([])
+    expect(paths('rx_frequency_hz = 438800000\ntx_frequency_hz = 433800000\nregion = "itu2"', false)).toEqual(['rf.tx_frequency_hz'])
+    expect(paths('rx_frequency_hz = 470000000\ntx_frequency_hz = 470000000\nregion = "itu2"')).toEqual(['rf.tx_frequency_hz', 'rf.rx_frequency_hz'])
+    expect(paths('rx_frequency_hz = 438800000\ntx_frequency_hz = 146520000\nregion = "itu2"')).toEqual(['rf.rx_frequency_hz'])
+    expect(paths('rx_frequency_hz = 470000000\ntx_frequency_hz = 470000000\nregion = "itu2"\nband_check = "override"')).toEqual([])
+    expect(paths('rx_frequency_hz = 470000000\ntx_frequency_hz = 470000000')).toEqual([])
+    expect(paths('rx_frequency_hz = 438800000\ntx_frequency_hz = 433800000\nregion = "itu2"\noffset = "standard"')).toEqual([])
+    expect(paths('rx_frequency_hz = 438900000\ntx_frequency_hz = 433800000\nregion = "itu2"\noffset = "standard"')).toEqual(['rf.rx_frequency_hz'])
+    expect(paths('rx_frequency_hz = 438800000\ntx_frequency_hz = 433800000\nregion = "itu3"\noffset = "standard"')).toEqual(['rf.offset'])
   })
 
   it('previews the changes, secrets hidden, with the restarts and calls on air', () => {

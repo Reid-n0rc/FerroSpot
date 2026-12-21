@@ -698,6 +698,7 @@ async fn every_api_route_but_health_and_sign_in_needs_a_session() {
         "/api/v1/config",
         "/api/v1/config/status",
         "/api/v1/config/schema",
+        "/api/v1/config/band-plan",
         "/api/v1/services",
         "/api/v1/hostfiles/ysf-reflectors",
         "/api/v1/nope",
