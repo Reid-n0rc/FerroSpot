@@ -1,7 +1,7 @@
 // Dashboard (docs/ux.md, "Dashboard" and "Small screens: curate, then page"):
 // cards, skeletons and error boundaries, the desktop layout manager, and the
 // curated, paged phone and tablet dashboards.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
@@ -939,7 +939,6 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
     act(() => setGps(WIRE))
     // A layout card: its slot is there (and measured) at once, with a page of its own.
     expect(labels().at(-1)).toBe('Page 4 of 4: Satellites')
-    await waitFor(() => expect(labels().at(-1)).toBe('Page 4 of 4: Satellites'))
     expect(screen.getByRole('region', { name: 'Satellites', hidden: true })).toBeInTheDocument()
     // While editing, the stored pages: Satellites is a layout card with a page of its own.
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
