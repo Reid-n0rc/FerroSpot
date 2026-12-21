@@ -1,0 +1,16 @@
+#!/command/with-contenv sh
+# DStarGateway (decision 79): D-Star reflector linking. `[dstar] enabled =
+# false` (the default) renders no DStarGateway.cfg, so this idles. The
+# gateway's state (Links.log) and the host files FerroSpot writes for it live
+# in memory; your own host files go in /config/dstar-hosts/ and win.
+ini=${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/DStarGateway.cfg
+state=/run/ferrospot/dstargateway
+if [ -f "$ini" ]; then
+	mkdir -p "$state/hosts"
+	# The reflector lists, from the DVRef snapshot in /data/hostfiles. Without
+	# them the gateway still starts, and links only to reflectors in the
+	# custom host files.
+	ferrospot --dstar-hosts "$state/hosts" ||
+		echo "dstargateway: no D-Star host files from the reflector snapshot (reason above); only /config/dstar-hosts/ is read" >&2
+fi
+exec /usr/local/lib/ferrospot/run-when-configured "$ini" dstargateway
