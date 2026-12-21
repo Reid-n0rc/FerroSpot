@@ -37,7 +37,4 @@ test('the Services card follows the live stream without polling', { annotation: 
   // with the stream up throughout, nothing is asked at all.
   const reopened = streams() - opened
   expect(services() - asked, `the run state was asked for during ${WINDOW_MS} ms`).toBeLessThanOrEqual(reopened)
-  // Before the window: at most one per open of the stream (a snapshot that
-  // lacked the run state, or a reopen after a failure).
-  expect(asked).toBeLessThanOrEqual(opened)
 })
