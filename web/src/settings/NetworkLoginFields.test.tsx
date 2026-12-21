@@ -1,4 +1,4 @@
-// Settings → Networks: help per network kind, password warnings and the
+// Settings → Network logins: help per network kind, password warnings and the
 // link from the Networks card (#440), against the demo's config API.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,7 +36,7 @@ afterEach(() => {
 
 const field = (path: string) => document.querySelector<HTMLElement>(`[data-path="${path}"]`)
 
-describe('Settings → Networks login help', () => {
+describe('Settings → Network logins help', () => {
   it('names the secret of the network the typed address points at', async () => {
     render(<Settings page="networks" />)
     const server = await screen.findByLabelText('Server')
@@ -99,7 +99,7 @@ describe('Settings → Networks login help', () => {
   })
 })
 
-describe('Settings → Networks opened from the Networks card', () => {
+describe('Settings → Network logins opened from the Networks card', () => {
   it('brings the named network’s password into view and focuses it', async () => {
     const scrolled = vi.fn()
     Element.prototype.scrollIntoView = scrolled

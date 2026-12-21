@@ -49,7 +49,7 @@ describe('dmrNetworkStatus', () => {
     expect(dmrNetworkStatus(both).detail).toMatch(/^BM \(\+1 more\): The DMR gateway stopped/)
     // A reason the UI doesn't know, or none, still points somewhere.
     const odd = dmrNetworkStatus(nets({ BM: { action: 'x', state: 'unknown', reason: 'weird' } }))
-    expect(odd).toEqual({ tone: 'warn', text: 'Not logged in', detail: 'BM: Check the network in Settings → Networks.' })
+    expect(odd).toEqual({ tone: 'warn', text: 'Not logged in', detail: 'BM: Check the network in Settings → Network logins.' })
     expect(dmrNetworkStatus(nets({ BM: { action: 'failed' } }), true)).toMatchObject({ text: 'Login failed' })
   })
 })

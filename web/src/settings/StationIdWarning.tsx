@@ -1,6 +1,6 @@
 // The warning under a DMR ID field when RadioID's database disagrees with it
 // (#441, stationId.ts): the station's ID on Settings → Station, a network's
-// own ID on Settings → Networks (`warning` in pages.ts).
+// own ID on Settings → Network logins (`warning` in pages.ts).
 import { feedSlice, useFeedSlice } from '../connection.ts'
 import { fieldProblem } from '../stationId.ts'
 import ToneIcon from '../ToneIcon.tsx'

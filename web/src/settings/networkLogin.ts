@@ -1,4 +1,4 @@
-// A DMR network's login on Settings → Networks (#440): help that names the
+// A DMR network's login on Settings → Network logins (#440): help that names the
 // right secret for the network the draft's address points at, and warnings
 // (never errors: the hotspot still takes the value) for passwords that
 // BrandMeister is known to refuse. Messages never contain the password.
@@ -59,7 +59,7 @@ export function passwordAdvice(value: Value | undefined, entry?: Doc): Key[] {
   return advice
 }
 
-/** On Settings → Networks opened from a link that names a network
+/** On Settings → Network logins opened from a link that names a network
  * (`?network=BM`, the Networks card's *Auth failed*): once the draft is in,
  * bring that network's password into view and focus it, once per link. */
 export function useLoginFocus(e: Editor): void {
