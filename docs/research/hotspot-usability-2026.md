@@ -170,7 +170,7 @@ marks.
 
 | # | Problem | Software | Sources | Frequency | Sev. | FerroSpot today |
 |---|---|---|---|---|---|---|
-| 45 | The dashboard can't be found: `.local` doesn't resolve, the address changed, guest-network isolation, slow first boot. | Pi-Star, WPSD | WP1, WP4, DH2, QS1 | top complaint | 3 | **Partial.** The host name comes from Raspberry Pi Imager (quick-start §2). FerroSpot adds a trap of its own: an address not in `FSP_ALLOWED_HOSTS` gets a 403 (quick-start §7). |
+| 45 | The dashboard can't be found: `.local` doesn't resolve, the address changed, guest-network isolation, slow first boot. | Pi-Star, WPSD | WP1, WP4, DH2, QS1 | top complaint | 3 | **Partial.** The host name comes from Raspberry Pi Imager (quick-start §2). FerroSpot adds a trap of its own: an address not in `FSP_ALLOWED_HOSTS` gets a 403, which names the address and the line to add (#444); quick-start §5.1 says how to find the Pi. |
 | 46 | Wi-Fi won't join: interface down, special characters or spaces in the SSID, phone tethering settings. | Pi-Star | RW1, OA1, QS1 | recurring | 3 | **Not applicable.** Wi-Fi belongs to the host OS (quick-start §2, §3.1); there is no fallback access point. |
 | 47 | Wi-Fi drops and needs a power cycle. | Pi-Star | OA1 | one-off | 2 | **Partial.** Power save off (#196, quick-start §3.1). |
 | 48 | UDP modes break behind CGNAT, symmetric NAT or strict firewalls: no link, one-way audio. | WPSD, Pi-Star | WP4, DH1, QS1 | recurring | 3 | **Partial.** Quick-start §7 names the ports; the UI says nothing. |
