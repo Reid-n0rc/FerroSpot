@@ -22,6 +22,7 @@ import type { Messages } from '../i18n/keys.gen.ts'
 import type { Scale } from './model.ts'
 import { isTable, type Doc } from './toml.ts'
 import GpsTest from '../gps/GpsTest.tsx'
+import HostfilesCredit from './HostfilesCredit.tsx'
 import FrequencySection from './radio/FrequencySection.tsx'
 import StartupSection from './ysf/StartupSection.tsx'
 
@@ -280,6 +281,8 @@ export const PAGES: readonly PageSpec[] = [
           { path: 'hostfiles.talkgroups.url', label: 'settings.hostfiles.talkgroupsUrl', mono: true },
         ],
       },
+      // #429: DVRef's credit and the generator that builds the lists.
+      { fields: [], render: HostfilesCredit },
     ],
   },
   {

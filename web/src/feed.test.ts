@@ -83,6 +83,7 @@ const SNAPSHOT_KEYS = [
   'dstar_links',
   'radio',
   'modes',
+  'capabilities',
   'station',
   'services',
   'last_heard',

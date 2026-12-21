@@ -123,6 +123,21 @@ export interface ModeState {
   paused?: boolean
 }
 
+/** Whether the radio can run a mode (#419, `capabilities.rs`). */
+export interface Capability {
+  /** `supported`, `unsupported_by_modem`, `unsupported_by_software` or
+   * `unknown`; the decoder refuses anything else. */
+  status: string
+  /** Protocol 1 firmware lists no modes: MMDVM-Host's assumption. */
+  assumed?: boolean
+  /** `unsupported_by_modem`: `mmdvm` (with firmware and protocol when known) or `sx1255`. */
+  radio?: string
+  firmware?: string
+  protocol?: number
+  /** `unsupported_by_software`: what is missing, e.g. `p25_gateway` or `m17_on_mmdvm`. */
+  needs?: string
+}
+
 /** One DMR network from the applied config and its master server. */
 export interface DmrMaster {
   /** The name DMRGateway reports it by (the key in `dmr_networks`). */
@@ -170,6 +185,8 @@ export interface Snapshot {
   radio?: Radio
   /** MMDVM mode name (`DMR`, `YSF`) → its state. */
   modes?: Record<string, ModeState>
+  /** Every mode FerroSpot knows → whether the radio can run it (#419). */
+  capabilities?: Record<string, Capability>
   /** Station facts from the applied config. */
   station?: StationSettings
   /** Service name → timestamp of its last message. */

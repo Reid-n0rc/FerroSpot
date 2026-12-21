@@ -234,6 +234,7 @@ describe('services card', () => {
       },
     })
     render(<App />)
+    // A snapshot without the run state: the card asks REST for it.
     FakeEventSource.last?.emit('snapshot', { status: SNAPSHOT })
     const row = (id: string) => screen.getByTestId(`service-${id}`)
     expect(
@@ -248,17 +249,21 @@ describe('services card', () => {
   })
 
   it('shows services waiting for a config, and hides an unknown broker', async () => {
-    mockFetch({
-      '/api/v1/services': {
-        services: [
-          { name: 'mosquitto', state: 'unknown' },
-          { name: 'mmdvm-host', state: 'waiting_for_config', for_secs: 5 },
-          { name: 'dmrgateway', state: 'off', for_secs: 5 },
-          { name: 'ysfgateway', state: 'starting', for_secs: 1 },
+    mockFetch({})
+    render(<App />)
+    // The run state as the stream sends it (#146).
+    const since = Math.floor(Date.now() / 1000) - 10
+    FakeEventSource.last?.emit('snapshot', {
+      status: SNAPSHOT,
+      services: {
+        run: [
+          { name: 'mosquitto', state: 'unknown', since: null },
+          { name: 'mmdvm-host', state: 'waiting_for_config', since },
+          { name: 'dmrgateway', state: 'off', since },
+          { name: 'ysfgateway', state: 'starting', since },
         ],
       },
     })
-    render(<App />)
     const row = (id: string) => screen.getByTestId(`service-${id}`)
     expect(await within(row('mmdvm-host')).findByText('Waiting for setup')).toBeInTheDocument()
     expect(within(row('dmr-gateway')).getByText('Off')).toBeInTheDocument()

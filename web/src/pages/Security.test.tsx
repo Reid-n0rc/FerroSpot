@@ -1,5 +1,5 @@
 // Settings → Security (decision 53): the anonymous view on or off.
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { authState, resetAuth } from '../auth/session.ts'
@@ -79,12 +79,15 @@ describe('Security settings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('ran into a problem')
   })
 
-  it('is a page of its own under Settings', async () => {
+  it('opens in the Settings shell, beside the list (#429)', async () => {
     window.history.replaceState(null, '', '/settings/security')
     render(<App />)
     expect(await screen.findByRole('heading', { level: 1, name: 'Security' })).toBeInTheDocument()
     expect(screen.getByTestId('page-settings-security')).toHaveTextContent('Who may look at the dashboard')
     expect(screen.getByRole('link', { name: 'Settings' , current: false })).toBeInTheDocument()
+    const list = screen.getByRole('navigation', { name: 'Settings pages' })
+    expect(within(list).getByRole('link', { current: 'page' })).toHaveAttribute('href', '/settings/security')
+    expect(await screen.findByTestId('anonymous-view')).toBeChecked()
   })
 })
 

@@ -280,7 +280,7 @@ async fn requests_that_cannot_be_carried_out_say_why() {
         body["error"]
             .as_str()
             .unwrap()
-            .contains("Choose YSF or DMR")
+            .contains("Choose YSF, DMR, D-Star or M17")
     );
     for bad in [
         json!({ "action": "jump" }),
@@ -915,4 +915,118 @@ async fn dstar_dplus_targets_and_a_call_that_panics() {
     )
     .await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+}
+
+const SX1255: &str = include_str!("../../../../examples/sx1255.toml");
+const M17_HOSTS: &str = "# M17Hosts.txt\nM17-M17 192.0.2.10 17000\nM17-XOR 192.0.2.11 17000\n";
+
+#[tokio::test]
+async fn m17_links_and_unlinks_through_the_config_when_idle() {
+    let bed = Bed::new("links-m17", SX1255).await;
+    std::fs::write(bed.t.paths.hostfiles_dir.join("M17Hosts.txt"), M17_HOSTS).unwrap();
+    let list = bed.list().await;
+    let m17 = provider(&list, "m17");
+    assert_eq!(m17["call_mode"], "M17");
+    assert_eq!(m17["capabilities"]["how"], "restart");
+    assert_eq!(
+        m17["capabilities"]["targets"]["reflectors"],
+        json!(["M17-M17", "M17-XOR"])
+    );
+    assert_eq!(
+        m17["capabilities"]["targets"]["current"],
+        json!({"reflector": "M17-M17", "module": "C"})
+    );
+    assert_eq!(m17["capabilities"]["parrot"]["destination"], "/ECHO");
+    // No M17 feed state yet.
+    assert_eq!(m17["state"], json!({ "linked": null }));
+    // YSF and DMR are off on this radio.
+    assert_eq!(provider(&list, "ysf")["capabilities"]["how"], "unavailable");
+
+    let (status, body) = bed
+        .post("m17", json!({"action": "link", "target": "m17-xor a"}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["applied"], true);
+    let config =
+        ferrospot_config::load_toml(&std::fs::read_to_string(&bed.t.paths.config).unwrap())
+            .unwrap();
+    assert_eq!(config.m17.reflector.as_deref(), Some("M17-XOR"));
+    assert_eq!(config.m17.module.as_deref(), Some("A"));
+    let ini = std::fs::read_to_string(bed.t.paths.rendered_dir.join("m17-gateway.ini")).unwrap();
+    assert!(
+        ini.contains("[Reflector]\nName=M17-XOR\nModule=A\n"),
+        "{ini}"
+    );
+
+    let (status, body) = bed.post("m17", json!({"action": "unlink"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let config =
+        ferrospot_config::load_toml(&std::fs::read_to_string(&bed.t.paths.config).unwrap())
+            .unwrap();
+    assert_eq!((config.m17.reflector, config.m17.module), (None, None));
+}
+
+#[tokio::test]
+async fn m17_refuses_targets_it_does_not_know() {
+    let bed = Bed::new("links-m17-bad", SX1255).await;
+    // No reflector list yet.
+    let (status, body) = bed
+        .post("m17", json!({"action": "link", "target": "M17-M17 C"}))
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert_eq!(
+        provider(&bed.list().await, "m17")["capabilities"]["targets"]["reflectors"],
+        json!([])
+    );
+    std::fs::write(bed.t.paths.hostfiles_dir.join("M17Hosts.txt"), M17_HOSTS).unwrap();
+    for (target, says) in [
+        ("M17-M17", "a reflector and a module"),
+        ("M17-M17 C D", "a reflector and a module"),
+        ("M17-M17 7", "one letter"),
+        ("M17-NOPE C", "isn't in the M17 reflector list"),
+    ] {
+        let (status, body) = bed
+            .post("m17", json!({"action": "link", "target": target}))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{target}: {body}");
+        assert!(
+            body["error"].as_str().unwrap().contains(says),
+            "{target}: {body}"
+        );
+    }
+    let (status, _) = bed.post("m17", json!({"action": "link"})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    // An MMDVM hotspot has M17 off.
+    let other = Bed::new("links-m17-off", EXAMPLE).await;
+    let (status, _) = other.post("m17", json!({"action": "unlink"})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        provider(&other.list().await, "m17")["capabilities"]["how"],
+        "unavailable"
+    );
+}
+
+#[test]
+fn m17_state_reads_the_feeds_link_when_there_is_one() {
+    let snapshot = Snapshot::default();
+    assert_eq!(m17::M17.state(&snapshot), json!({ "linked": null }));
+    let ctx_text = "not toml [";
+    let paths = crate::apply::tests::TempLayout::new("m17-plan")
+        .paths
+        .clone();
+    let config = ferrospot_config::load_toml(SX1255).unwrap();
+    let ctx = Context {
+        config: &config,
+        config_text: ctx_text,
+        paths: &paths,
+        statics: None,
+    };
+    let request = LinkRequest {
+        action: Action::Unlink,
+        target: None,
+        slot: None,
+        confirm: false,
+    };
+    let refusal = m17::M17.plan(&ctx, &request).err().unwrap();
+    assert_eq!(refusal.status, StatusCode::CONFLICT);
 }

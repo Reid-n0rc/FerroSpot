@@ -7,6 +7,7 @@ import {
   DEMO_MARKER,
   DemoEventSource,
   demoEvents,
+  demoRun,
   demoStreamSnapshot,
   HEARTBEAT_MS,
   STALL_AFTER_MS,
@@ -18,6 +19,9 @@ import {
   setDemoFresh,
   setDemoStall,
 } from './install.ts'
+import { decodeServiceRuns, decodeServices } from '../decode.ts'
+import { serviceRuns, streamRuns } from '../services.ts'
+import { DMR_IDS_WAIT, PERIOD_S } from './scenario.ts'
 
 describe('demo reflector list (#353)', () => {
   it('answers the YSF startup picker with a fixture, its own reflector in it', async () => {
@@ -280,6 +284,38 @@ describe('DemoEventSource', () => {
     expect(beats).toHaveLength(3)
   })
 
+  it('sends the run state in the snapshot and each service event, as the server does (#146)', async () => {
+    // A whole number of scenario periods after a real date.
+    const at = (sec: number) => (Math.ceil(Date.UTC(2026, 11, 17) / 1000 / PERIOD_S) * PERIOD_S + sec) * 1000
+    vi.setSystemTime(at(DMR_IDS_WAIT.from - 2))
+    const es = new DemoEventSource('/api/v1/stream')
+    const snapshots: string[] = []
+    const services: string[] = []
+    es.addEventListener('snapshot', (ev) => snapshots.push((ev as MessageEvent<string>).data))
+    es.addEventListener('service', (ev) => services.push((ev as MessageEvent<string>).data))
+    vi.advanceTimersByTime(150)
+    const first = JSON.parse(snapshots[0]!) as { services: { run: unknown } }
+    const now = Date.now()
+    // What the card shows from it is what `GET /api/v1/services` gives,
+    // to the 10 s the server rounds `since` to.
+    const rest = serviceRuns(decodeServices(await demoResponse('GET', '/api/v1/services', now).json()), now)
+    const pushed = streamRuns(decodeServiceRuns(first.services.run))
+    expect(pushed.map(({ name, state }) => ({ name, state }))).toEqual(rest.map(({ name, state }) => ({ name, state })))
+    pushed.forEach((r, i) => {
+      const since = rest[i]?.since
+      if (since === undefined) expect(r.since).toBeUndefined()
+      else expect(since - r.since!).toBeGreaterThanOrEqual(0)
+      if (since !== undefined) expect(since - r.since!).toBeLessThan(10_000)
+    })
+    // The restart held for a call starts: a `service` event, with the run state.
+    vi.advanceTimersByTime(5_000)
+    expect(services).toHaveLength(1)
+    const event = JSON.parse(services[0]!) as { run: unknown; waiting: unknown[] }
+    expect(event.waiting).toHaveLength(1)
+    expect(decodeServiceRuns(event.run)).toEqual(decodeServiceRuns(demoRun(Date.now())))
+    es.close()
+  })
+
   it('suppresses repeats of an unchanged snapshot', () => {
     vi.setSystemTime(Date.UTC(2026, 11, 17))
     const es = new DemoEventSource('/api/v1/stream')
@@ -446,7 +482,7 @@ describe('demo stream events (#146)', () => {
       history: { calls: [CALL], minutes: [], samples: [] },
       health: { status: 'ok', version: 'demo', broker_connected: true },
       config: { present: true, valid: true },
-      services: { waiting: [] },
+      services: { run: demoRun(0), waiting: [] },
       gps: expect.objectContaining({ enabled: true, sky_card: true }),
     })
   })

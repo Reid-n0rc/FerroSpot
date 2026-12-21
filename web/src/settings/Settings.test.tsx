@@ -452,3 +452,76 @@ describe('Settings', () => {
     await waitFor(() => expect(screen.getByText('bad.')).toBeInTheDocument())
   })
 })
+
+describe('every settings page in the shell (#429)', () => {
+  it.each([
+    ['screen', 'Screen', 125],
+    ['profiles', 'Profiles', 43],
+    ['advanced', 'Advanced', undefined],
+  ])('%s, not built yet, opens in the tile beside the list', async (page, title, issue) => {
+    window.history.replaceState(null, '', `/settings/${page}`)
+    render(<App />)
+    const heading = await screen.findByRole('heading', { level: 1, name: title })
+    const shell = screen.getByTestId(`page-settings-${page}`)
+    expect(shell).toHaveAttribute('data-page', page)
+    const nav = within(shell).getByRole('navigation', { name: 'Settings pages' })
+    expect(within(nav).getByRole('link', { current: 'page' })).toHaveAttribute('href', `/settings/${page}`)
+    const tile = heading.closest('section')!
+    expect(tile).toHaveClass('cfg-content')
+    expect(within(tile).getByText('Not built yet.')).toBeInTheDocument()
+    const link = within(tile).queryByRole('link', { name: /issue/ })
+    if (issue === undefined) {
+      expect(link).toBeNull()
+    } else {
+      // The visible text leads the name; the new-tab note follows it.
+      expect(link).toHaveAccessibleName(new RegExp(`^Follow its progress in issue #${issue} on GitHub ?\\(opens in a new tab\\)$`))
+      expect(link).toHaveAttribute('href', `https://github.com/gx1400/FerroSpot/issues/${issue}`)
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+  })
+
+  it('moves focus to the tile heading, and keeps the draft bar off pages that do not edit it', async () => {
+    serve((_method, url) =>
+      url.pathname === '/api/v1/auth/settings' ? new Response(JSON.stringify({ anonymous_view: true }), { status: 200 }) : undefined,
+    )
+    window.history.replaceState(null, '', '/settings/station')
+    render(<App />)
+    fireEvent.change(await screen.findByLabelText('Callsign'), { target: { value: 'K0NEW' } })
+    await settle()
+    expect(screen.getByRole('button', { name: 'Review and apply' })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Settings pages' })
+    fireEvent.click(within(nav).getByRole('link', { name: /^Security/ }))
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Security' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(heading.closest('section')).toHaveClass('cfg-content')
+    expect(await screen.findByTestId('anonymous-view')).toBeChecked()
+    expect(screen.queryByRole('button', { name: 'Review and apply' })).toBeNull()
+    // Back on a config page, the draft and its bar are still there.
+    fireEvent.click(within(nav).getByRole('link', { name: /^Station/ }))
+    expect(await screen.findByLabelText('Callsign')).toHaveValue('K0NEW')
+    expect(screen.getByRole('button', { name: 'Review and apply' })).toBeInTheDocument()
+  })
+
+  it('credits DVRef on Host files and links the generator', async () => {
+    window.history.replaceState(null, '', '/settings/hostfiles')
+    render(<App />)
+    const credit = await screen.findByTestId('hostfiles-credit')
+    expect(within(credit).getByRole('heading', { name: 'Where the reflector lists come from' })).toBeInTheDocument()
+    expect(credit.textContent?.replace(/ \(opens in a new tab\)/g, '')).toContain(
+      'Reflector data provided by DVRef (CC BY 4.0), modified by FerroSpot.',
+    )
+    const links = within(credit).getAllByRole('link')
+    expect(links.map((a) => [a.textContent?.replace(/ \(opens in a new tab\)$/, ''), a.getAttribute('href')])).toEqual([
+      ['DVRef', 'https://dvref.com/'],
+      ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
+      ['acceptable use policy', 'https://dvref.com/aup/'],
+      ['dvHostFileGeneration', 'https://github.com/gx1400/dvHostFileGeneration'],
+    ])
+    for (const a of links) {
+      expect(a).toHaveAttribute('target', '_blank')
+      expect(a).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(a.getAttribute('aria-label')).toBeNull()
+    }
+    expect(credit).toHaveTextContent('To run your own host-file source, self-host it with that generator.')
+  })
+})

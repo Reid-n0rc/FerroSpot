@@ -407,10 +407,15 @@ export interface Messages {
   'settings.freq.standardOutside': { freq: string | number; region: string | number }
   'settings.freq.tx': Record<never, never>
   'settings.freq.txHelp': Record<never, never>
+  'settings.hostfiles.aup': { aup: string | number }
+  'settings.hostfiles.aupLink': Record<never, never>
+  'settings.hostfiles.credit': { dvref: string | number; licence: string | number }
   'settings.hostfiles.dmrIds': Record<never, never>
   'settings.hostfiles.dmrIdsHelp': Record<never, never>
   'settings.hostfiles.dmrIdsTitle': Record<never, never>
   'settings.hostfiles.dmrIdsUrl': Record<never, never>
+  'settings.hostfiles.generator': { generator: string | number }
+  'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>
   'settings.hostfiles.talkgroupsTitle': Record<never, never>
@@ -484,6 +489,8 @@ export interface Messages {
   'settings.networks.startup': Record<never, never>
   'settings.networks.startupHelp': Record<never, never>
   'settings.networks.ysfTitle': Record<never, never>
+  'settings.notBuilt': Record<never, never>
+  'settings.notBuiltIssue': { issue: string | number }
   'settings.page.advanced': Record<never, never>
   'settings.page.advancedSummary': Record<never, never>
   'settings.page.gps': Record<never, never>

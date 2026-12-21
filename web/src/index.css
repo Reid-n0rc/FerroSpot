@@ -447,12 +447,11 @@
   font-size: var(--text-sm);
 }
 
-/* Name and location from the DMR ID database, under the callsign. */
+/* Name and location from the DMR ID database, under the callsign; a long
+   one wraps in a narrow card rather than being cut (#428). */
 .now-name {
   margin: var(--space-1) 0 0 !important;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* Callsign lookup link (#297): an icon the size of the icon buttons (44 px

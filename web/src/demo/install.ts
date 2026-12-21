@@ -155,6 +155,16 @@ const demoServices = {
   ],
 }
 
+/** `demoServices` as the stream's `services.run` sends it (`services_now` in
+ * `stream.rs`): `since` in Unix seconds, rounded down to 10 s; `null` when
+ * unknown. */
+export const demoRun = (now: number) =>
+  demoServices.services.map((s) => ({
+    name: s.name,
+    state: s.state,
+    since: 'for_secs' in s ? Math.floor((Math.floor(now / 1000) - s.for_secs) / 10) * 10 : null,
+  }))
+
 /** The demo API: the read endpoints the UI uses, and harmless writes. */
 export function demoResponse(method: string, path: string, now = Date.now(), body?: string): Response {
   const m = method.toUpperCase()
@@ -290,9 +300,8 @@ export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date
     history: { calls: status.last_heard, minutes: [], samples: [] },
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: demoConfig() }),
-    // Only the restarts waiting for a call (#179): the run state comes from
-    // `GET /api/v1/services`.
-    services: { waiting: waitsAt(now) },
+    // The run state and the restarts waiting for a call (#179).
+    services: { run: demoRun(now), waiting: waitsAt(now) },
     gps: demoGps(Date.now(), demoAuth !== 'signed-in'),
     // With `?topics=log` (#28): every line kept, as the server's `logs`.
     ...(logsAt !== undefined && { logs: demoLogHistory(logsAt) }),
@@ -393,7 +402,7 @@ export class DemoEventSource extends EventTarget {
     }
     // The server only sends what changed; so does the demo.
     for (const ev of demoEvents(prev, next)) this.send(ev.name, ev.data)
-    if (waitsChanged) this.send('service', { waiting: JSON.parse(waits) as unknown })
+    if (waitsChanged) this.send('service', { run: demoRun(now), waiting: JSON.parse(waits) as unknown })
     if (this.logsSent !== undefined) {
       for (const line of demoLogsBetween(this.logsSent, now)) {
         this.dispatch(new MessageEvent('log', { data: JSON.stringify(line) }))
