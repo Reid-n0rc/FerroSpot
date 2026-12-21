@@ -67,12 +67,13 @@ describe('what a field says under its help', () => {
 
 describe('the review words', () => {
   it('name the services, the broker in words', () => {
-    expect(['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display', 'other'].map(serviceName)).toEqual([
+    expect(['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display', 'dstargateway', 'other'].map(serviceName)).toEqual([
       'the message bus',
       'MMDVM-Host',
       'DMRGateway',
       'YSFGateway',
       'MMDVM-Display',
+      'DStarGateway',
       'other',
     ])
   })
