@@ -260,6 +260,77 @@ describe('BrowseGrid', () => {
     expect(tabbable[0]).toHaveAccessibleName(/^DE-Germany/)
   })
 
+  it('jumps to a name as its first letters are typed', () => {
+    const { grid } = ui()
+    within(grid()).getAllByRole('button')[0]!.focus()
+    let at = 1000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => at)
+    const type = (key: string, gap = 50) => {
+      at += gap
+      return fireEvent.keyDown(active(), { key })
+    }
+    type('u')
+    expect(active()).toHaveAccessibleName(/^US-KCWide/)
+    type('x', 5000)
+    expect(active()).toHaveAccessibleName(/^XX-World/)
+    // A repeated letter steps through the names that start with it.
+    type('d', 5000)
+    expect(active()).toHaveAccessibleName(/^DE-Bayern/)
+    type('d')
+    expect(active()).toHaveAccessibleName(/^DE-Germany/)
+    // Several letters: the first name that starts with them.
+    type('f', 5000)
+    type('c')
+    type('s')
+    expect(active()).toHaveAccessibleName(/^FCS00290/)
+    // A space no name goes on with presses the button, typed name or not.
+    type('d', 5000)
+    expect(type(' ')).toBe(true)
+    expect(type(' ', 5000)).toBe(true)
+    // No match leaves focus where it was.
+    type('q', 5000)
+    expect(active()).toHaveAccessibleName(/^DE-Bayern/)
+    clock.mockRestore()
+  })
+
+  it('types a space only where a name goes on with one; after the arrows Space presses the star', () => {
+    const targets = [
+      target('fcs', 'Kansas City', 'FCS001'),
+      target('fcs', 'Kansas', 'FCS002'),
+      target('ysf', 'US-KCWide', '32453'),
+    ]
+    const { grid } = ui({ rows: rowsOf(targets) })
+    within(grid()).getAllByRole('button')[0]!.focus()
+    let at = 1000
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => at)
+    const type = (key: string, gap = 50) => {
+      at += gap
+      return fireEvent.keyDown(active(), { key })
+    }
+    // From Kansas, a first letter looks from the next row on.
+    for (const ch of 'kansas') type(ch)
+    expect(active()).toHaveAccessibleName(/^Kansas City/)
+    // "Kansas City" goes on with the space: it is typed, not pressed.
+    expect(type(' ')).toBe(false)
+    type('c')
+    expect(active()).toHaveAccessibleName(/^Kansas City/)
+    // Moving to the star ends the typed name: Space right after it toggles
+    // the star (the key isn't taken), though "kansas " would still match.
+    type('k', 5000)
+    for (const ch of 'ansas') type(ch)
+    type('ArrowRight')
+    expect(active()).toHaveAccessibleName('Favourite Kansas')
+    expect(type(' ')).toBe(true)
+    // So do the row keys.
+    type('ArrowLeft')
+    type('k', 5000)
+    for (const ch of 'ansas') type(ch)
+    type('ArrowDown')
+    type('ArrowUp')
+    expect(type(' ')).toBe(true)
+    clock.mockRestore()
+  })
+
   it('stars a row in place where unstarring keeps it', () => {
     const { onStar, grid } = ui({ rows: rowsOf(LIST, { favourites: ['DE-GERMANY'] }) })
     const star = screen.getByRole('button', { name: 'Favourite DE-Germany' })
