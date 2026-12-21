@@ -44,6 +44,7 @@ export interface Messages {
   'crash.retry': Record<never, never>
   'crash.title': Record<never, never>
   'crash.unaffected': Record<never, never>
+  'dashboard.dmr.bmApproval': Record<never, never>
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
@@ -561,6 +562,12 @@ export interface Messages {
   'settings.station.dmrIdHelp': Record<never, never>
   'settings.station.height': Record<never, never>
   'settings.station.heightHelp': Record<never, never>
+  'settings.station.idHealth': Record<never, never>
+  'settings.station.idHealthMissing': Record<never, never>
+  'settings.station.idHealthOther': Record<never, never>
+  'settings.station.idListedOther': { id: string | number; listed: string | number; callsign: string | number }
+  'settings.station.idMissing': { id: string | number }
+  'settings.station.idOnNetwork': { network: string | number; problem: string | number }
   'settings.station.identityTitle': Record<never, never>
   'settings.station.latitude': Record<never, never>
   'settings.station.latitudeHelp': Record<never, never>

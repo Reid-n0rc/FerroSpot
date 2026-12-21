@@ -816,6 +816,7 @@ export function HealthCard({
   config,
   feed,
   gps,
+  station,
 }: {
   health: Load<Health>
   /** Absent for an anonymous viewer (decision 53): no Configuration row. */
@@ -823,6 +824,8 @@ export function HealthCard({
   feed: FeedOf<Fields<typeof HEALTH_FIELDS>>
   /** GPS connection, fix and clock rows while `[gps]` is on (#284). */
   gps?: [string, Status, string][]
+  /** The DMR ID row while RadioID disagrees with it (#441, stationId.ts). */
+  station?: [string, Status, string][]
 }) {
   return (
     <SystemHealth
@@ -831,6 +834,7 @@ export function HealthCard({
         ...(config ? [['Configuration', configStatus(config), 'config'] as [string, Status, string]] : []),
         ['Live feed', feedStatus(feed), 'feed'],
         ...(gps ?? []),
+        ...(station ?? []),
       ]}
     />
   )
