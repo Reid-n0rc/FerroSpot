@@ -315,6 +315,35 @@ mod tests {
         assert!(matches!(load_toml(&text), Err(LoadError::Parse(_))));
     }
 
+    /// #438, NFR-12: a config from before the calibration offsets loads as
+    /// it did, with both at 0.
+    #[test]
+    fn configs_without_modem_offsets_load_unchanged() {
+        let base = include_str!("../../../examples/ferrospot.toml");
+        let config = load_toml(base).expect("the example loads");
+        assert_eq!(
+            config.modem,
+            model::Modem::Serial {
+                port: "/dev/ttyAMA0".into(),
+                speed: 115_200,
+                rx_offset_hz: 0,
+                tx_offset_hz: 0,
+            }
+        );
+        let set = base.replace(
+            "speed = 115200\n",
+            "speed = 115200\nrx_offset_hz = -150\ntx_offset_hz = 275\n",
+        );
+        assert!(matches!(
+            load_toml(&set).expect("offsets load").modem,
+            model::Modem::Serial {
+                rx_offset_hz: -150,
+                tx_offset_hz: 275,
+                ..
+            }
+        ));
+    }
+
     #[test]
     fn anonymous_view_is_on_by_default_and_fails_closed() {
         let base = include_str!("../../../examples/ferrospot.toml");
