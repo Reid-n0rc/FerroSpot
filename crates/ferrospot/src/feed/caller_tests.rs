@@ -252,10 +252,12 @@ enabled = true
 name = "BM"
 address = "3104.master.brandmeister.network"
 id = {dmr_id}01
+password = "p"
 [[dmr.networks]]
 name = "TGIF"
 address = "tgif.network"
 id = 3027335
+password = "p"
 [[dmr.networks]]
 name = "Off"
 enabled = false
