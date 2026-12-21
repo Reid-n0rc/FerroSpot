@@ -9,12 +9,14 @@ describe('folded card summaries (#260)', () => {
         { id: 'dmr-gateway', name: 'DMRGateway', status: { tone: 'error', text: 'Stopped' } },
         { id: 'mqtt-broker', name: 'MQTT broker', status: { tone: 'pending', text: 'Restarting' } },
         { id: 'other', name: 'other', status: { tone: 'ok', text: 'Reporting' } },
+        { id: 'm17-gateway', name: 'm17-gateway', status: { tone: 'ok', text: 'Reporting' } },
       ]),
     ).toEqual([
       { id: 'mmdvm-host', tone: 'ok', text: 'host', state: 'MMDVM-Host: Running' },
       { id: 'dmr-gateway', tone: 'error', text: 'dmrgw', state: 'DMRGateway: Stopped' },
       { id: 'mqtt-broker', tone: 'pending', text: 'mqtt', state: 'MQTT broker: Restarting' },
       { id: 'other', tone: 'ok', text: 'other', state: 'other: Reporting' },
+      { id: 'm17-gateway', tone: 'ok', text: 'm17gw', state: 'm17-gateway: Reporting' },
     ])
   })
 

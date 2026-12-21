@@ -19,6 +19,7 @@ import {
   callSource,
   isActive,
   OPTIONAL_SERVICES,
+  rssiNotReported,
   serviceList,
   SILENT_SERVICES,
 } from '../format.ts'
@@ -221,7 +222,16 @@ export function NowCard({
           ) : active ? (
             <StatGroup>
               <Stat label="On air" value={callDuration(active, now)} />
-              <Stat label="RSSI" value={active.rssi_dbm === undefined ? undefined : callRssi(active)} />
+              <Stat
+                label="RSSI"
+                value={
+                  rssiNotReported(active)
+                    ? t('format.rssiNotReported')
+                    : active.rssi_dbm === undefined
+                      ? undefined
+                      : callRssi(active)
+                }
+              />
               {/* Measured here for RF calls only (#178). */}
               {active.source === 'rf' && (
                 <Stat label="BER" value={active.ber_pct === undefined ? undefined : callBer(active)} />
@@ -556,6 +566,8 @@ export const RadioCard = memo(function RadioCard({
     .slice(0, 12)
     .map((c) => c.rssi_dbm as number)
     .reverse()
+  // An M17 hotspot's RF calls carry no RSSI (#275): say so, not an empty line.
+  const noRssi = rssi.length === 0 && calls.some(rssiNotReported)
   // BER is measured here only for RF calls (#178).
   const ber = calls
     .filter((c) => c.source === 'rf' && c.ber_pct !== undefined)
@@ -618,7 +630,13 @@ export const RadioCard = memo(function RadioCard({
       <div className="spark-row">
         <div>
           <span className="stat-label">RSSI, RF calls</span>
-          <Sparkline values={rssi} label="RSSI, recent RF calls" format={fmtDbm} />
+          {noRssi ? (
+            <span className="detail" data-testid="rssi-not-reported">
+              {t('dashboard.radio.rssiNotReported')}
+            </span>
+          ) : (
+            <Sparkline values={rssi} label="RSSI, recent RF calls" format={fmtDbm} />
+          )}
         </div>
         <div>
           <span className="stat-label">BER, RF calls</span>
@@ -632,8 +650,10 @@ export const RadioCard = memo(function RadioCard({
 
 // --- Networks --------------------------------------------------------------
 
-/** Test ids kept from the first Networks card: `dmr-link`, `ysf-link`. */
-const rowTestId = (id: string) => (id === 'ysf' ? 'ysf-link' : id === 'dmr' ? 'dmr-link' : `dmr-link-${id.slice(4)}`)
+/** Test ids kept from the first Networks card: `dmr-link`, `ysf-link`;
+ * `m17-link` for the M17 reflector (#275). */
+const rowTestId = (id: string) =>
+  id === 'ysf' || id === 'm17' || id === 'dmr' ? `${id}-link` : `dmr-link-${id.slice(4)}`
 
 /** Quick start §7's advice for a DMR network whose parrot call got nothing
  * back (#446): opens the docs in a new tab. */
@@ -655,8 +675,9 @@ function loginLink(id: string, failed: Set<string>): ReactNode {
   )
 }
 
-/** One row per DMR network and the YSF reflector (#38). `noReply`: the DMR
- * network whose parrot call got nothing back (#446, parrotReply.ts). */
+/** One row per DMR network, the YSF reflector (#38) and the M17 reflector
+ * (#275). `noReply`: the DMR network whose parrot call got nothing back
+ * (#446, parrotReply.ts). */
 export const NetworksCard = memo(function NetworksCard({
   feed,
   variant = 'full',

@@ -467,6 +467,47 @@ describe('activity noise reduction (#178)', () => {
     expect(within(sheet).getByText('Packet loss')).toBeInTheDocument()
   })
 
+  it('says an M17 hotspot reports no RSSI: Now card, Radio card and the sheet; links its reflector (#275)', () => {
+    render(<App />)
+    const m17: Call[] = [
+      { mode: 'M17', source: 'rf', from: 'N0CALL', to: 'M17-M17 C', started: started(2), state: 'start' },
+      { mode: 'M17', source: 'rf', from: 'KC0DEMO', to: 'M17-M17 C', started: started(60), duration_s: 9, ber_pct: 2.4, state: 'lost' },
+      { mode: 'M17', source: 'network', from: 'K0DEMO', to: 'ALL', started: started(90), duration_s: 12, state: 'end', late_entry: true },
+    ]
+    feed({
+      connected: true,
+      mode: 'M17',
+      modem_open: true,
+      modem: { firmware: 'SX1255', modes: ['M17'], connection: 'spi', port: '/dev/spidev0.0' },
+      modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: true, supported: true } },
+      m17_gateway: { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: started(600) },
+      services: { 'm17-gateway': started(1) },
+      last_heard: m17,
+    })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('RSSI').nextSibling).toHaveTextContent('Not reported')
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    expect(within(radio).getByTestId('rssi-not-reported')).toHaveTextContent('Not reported: M17 calls carry no RSSI')
+    expect(within(radio).queryByText(/RSSI, recent RF calls/)).toBeNull()
+    expect(within(radio).getByTestId('fact-modem-kind')).toHaveTextContent('SX1255')
+    expect(within(radio).getByTestId('fact-port')).toHaveTextContent('/dev/spidev0.0')
+    const modes = screen.getByRole('region', { name: 'Modes' })
+    expect(within(modes).getByTestId('mode-m17')).toHaveTextContent('M17')
+    const nets = screen.getByRole('region', { name: 'Networks' })
+    expect(within(nets).getByTestId('m17-link')).toHaveTextContent('Linked to M17-M17 C')
+    expect(within(nets).queryByTestId('dmr-link')).toBeNull()
+    const services = screen.getByRole('region', { name: 'Services' })
+    expect(within(services).getByText('m17-gateway')).toBeInTheDocument()
+    fireEvent.click(within(activity()).getByRole('button', { name: /KC0DEMO/ }))
+    const sheet = screen.getByRole('dialog', { name: 'KC0DEMO' })
+    expect(within(sheet).getByText('RSSI').nextSibling).toHaveTextContent('Not reported')
+    expect(within(sheet).getByText('BER').nextSibling).toHaveTextContent('2.4 %')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    // A network call has no RSSI in any mode: no row at all.
+    fireEvent.click(within(activity()).getByRole('button', { name: /K0DEMO/ }))
+    expect(within(screen.getByRole('dialog', { name: 'K0DEMO' })).queryByText('RSSI')).toBeNull()
+  })
+
   it('leaves the duration empty when it is unknown', () => {
     render(<App />)
     feed({ ...SNAP, last_heard: [{ ...CALLS[2]!, duration_s: undefined }] })

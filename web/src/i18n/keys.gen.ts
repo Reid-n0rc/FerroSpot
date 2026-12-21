@@ -57,9 +57,25 @@ export interface Messages {
   'dashboard.heartbeat.partial': { summary: string | number }
   'dashboard.heartbeat.summary': { total: number; minutes: number; modes: string | number; short: number }
   'dashboard.lastHeard.kerchunksHidden': { hidden: number; threshold: string | number }
+  'dashboard.m17.failed': Record<never, never>
+  'dashboard.m17.failedDetail': { reason: string | number; reflector: string | number }
+  'dashboard.m17.idle': Record<never, never>
+  'dashboard.m17.linked': { reflector: string | number }
+  'dashboard.m17.linking': { reflector: string | number }
+  'dashboard.m17.noReport': Record<never, never>
+  'dashboard.m17.noReportDetail': Record<never, never>
+  'dashboard.m17.relinking': { reflector: string | number }
+  'dashboard.m17.relinkingDetail': Record<never, never>
+  'dashboard.m17.unknown': Record<never, never>
+  'dashboard.m17.unlinked': { reason: string | number }
+  'dashboard.m17.waiting': Record<never, never>
   'dashboard.modes.faults': { count: number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.masters': { count: number }
+  'dashboard.radio.noFirmware': Record<never, never>
+  'dashboard.radio.noFirmwareDetail': Record<never, never>
+  'dashboard.radio.rssiNotReported': Record<never, never>
+  'dashboard.radio.spiModem': Record<never, never>
   'dashboard.tileScroll': { title: string | number }
   'dashboard.title': Record<never, never>
   'dashboard.trx.fromNetwork': { mode: string | number }
@@ -98,6 +114,7 @@ export interface Messages {
   'format.ago.now': Record<never, never>
   'format.ago.seconds': { n: string | number }
   'format.ago.unknown': Record<never, never>
+  'format.rssiNotReported': Record<never, never>
   'format.seconds': { s: string | number }
   'gps.card.azimuth': Record<never, never>
   'gps.card.clock': Record<never, never>
