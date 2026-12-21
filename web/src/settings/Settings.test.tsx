@@ -85,7 +85,7 @@ describe('Settings', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
     fireEvent.click(within(nav).getByRole('link', { name: /Radio/ }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Radio' })).toBeInTheDocument()
-    expect(await screen.findByLabelText('Transmit frequency')).toHaveValue('433.8')
+    expect(await screen.findByLabelText('Transmit frequency (TX)')).toHaveValue('433.800')
     expect(within(nav).getByRole('link', { name: /Radio/ })).toHaveAttribute('aria-current', 'page')
   })
 
@@ -298,7 +298,7 @@ describe('Settings', () => {
 
   it('reads numbers as typed, frequencies in MHz, and says what is wrong', async () => {
     render(<Settings page="radio" />)
-    const rx = await screen.findByLabelText('Receive frequency')
+    const rx = await screen.findByLabelText('Receive frequency (RX)')
     expect(rx).toHaveAccessibleDescription(/MHz/)
     fireEvent.change(rx, { target: { value: '438.' } })
     expect(rx).toHaveValue('438.')
@@ -308,7 +308,7 @@ describe('Settings', () => {
     await settle()
     expect(screen.getByTestId('config-bar')).toHaveTextContent('1 mistake')
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
-    expect(rx).toHaveValue('438.8')
+    expect(rx).toHaveValue('438.800')
     fireEvent.change(rx, { target: { value: '438.9' } })
     await settle()
     expect(editor.get().draft).toMatchObject({ rf: { rx_frequency_hz: 438_900_000 } })
@@ -323,9 +323,9 @@ describe('Settings', () => {
     fireEvent.change(region, { target: { value: '' } })
     expect(editor.get().draft).not.toHaveProperty('rf.region')
     // Duplex off: no offset choice.
-    expect(screen.getByLabelText('Receive frequency on duplex')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Offset' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('switch', { name: 'Duplex' }))
-    expect(screen.queryByLabelText('Receive frequency on duplex')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Offset' })).not.toBeInTheDocument()
   })
 
   it('points to mistakes on other pages', async () => {

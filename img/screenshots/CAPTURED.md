@@ -42,6 +42,18 @@ scheme, reduced motion, 2× pixels, clock pinned to 2026-12-19 12:02:30Z:
 the draft, then Networks opened from the settings list and scrolled to the
 hint. The others are unchanged.
 
+Refreshed and added for #172 (Settings → Radio → Frequencies) on 2026-12-20
+from `npm run build:demo` (the demo hotspot: duplex, TX 433.800 / RX 438.800,
+Region 2) with Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright`
+image, `--disable-dev-shm-usage`), reduced motion, 2× pixels, 1280×800 and
+390×844: `settings-radio-desktop` and `settings-radio-mobile` (light, as
+saved, refreshed), `settings-radio-standard-desktop` (light) and
+`settings-radio-standard-dark-mobile` (Standard chosen, TX 442.1),
+`settings-radio-band-error-{dark-desktop,mobile}` (TX 470 refused),
+`settings-radio-override-{dark-desktop,mobile}` (the confirmation sheet) and
+`settings-radio-override-on-{dark-desktop,mobile}` (override in the draft).
+Strict axe ran on each state in the same run. The others are unchanged.
+
 Added for #353 (the YSF startup reflector picker) on 2026-12-20 from `npm run
 build:demo` (simulated, made-up data; the demo's reflector list,
 `web/src/demo/reflectors.ts`) with Playwright 1.66 (Chromium, the pinned
@@ -299,6 +311,15 @@ lookup icon), `activity-stations-desktop` (an icon per station, an empty slot
 for a bare DMR ID and for N0CALL), `activity-sheet-mobile` (*Look up on QRZ*
 in the detail sheet), `display-settings-desktop` and `display-settings-mobile`
 (scrolled to *Callsign lookup links*). The others are unchanged.
+
+Refreshed for decision 81 (phone and tablet pages by height, #375) on
+2026-12-20 from `npm run build:demo` (simulated, made-up data) with
+Playwright 1.66 (Chromium, the pinned `mcr.microsoft.com/playwright` image,
+`--disable-dev-shm-usage`), dark scheme, 2× pixels, reduced motion:
+`dashboard-mobile` and `dashboard-mobile-page2` to `-page5` (390×844; the
+Satellites card last), `dashboard-tablet` and `dashboard-tablet-page2`
+(820×1180, two columns filled top to bottom). `dashboard-tablet-page3` is
+gone: the tablet pages now fit on two. The others are unchanged.
 
 Added for #126 (the System page) on 2026-12-20 from `npm run build:demo`
 (simulated data) with Playwright 1.66 (Chromium, the pinned
