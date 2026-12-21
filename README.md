@@ -166,7 +166,10 @@ The read-only view leaves out device paths and master addresses; which API
 route needs what is one table in [`docs/auth.md`](docs/auth.md#anonymous-read-only-view).
 
 To reach the UI from the LAN, set `FSP_LISTEN=0.0.0.0:8080` and
-`FSP_ALLOWED_HOSTS` to the hotspot's address. Until the admin account exists,
+`FSP_ALLOWED_HOSTS` to the hotspot's address and name, the ones you type in
+the browser. Any other gets a page that names it and the line to add; how to
+find the Pi's address is in the
+[quick start, 5.1](docs/quick-start.md#51-find-the-hotspot-on-your-network). Until the admin account exists,
 that also needs `FSP_ALLOW_UNAUTHENTICATED_NETWORK=1`; remove it afterwards
 (the log says when). Over plain HTTP the password and session cookie cross
 the network unencrypted: turn on HTTPS (see *HTTPS* below) or use a

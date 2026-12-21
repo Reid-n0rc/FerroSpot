@@ -78,6 +78,39 @@ describe('DMR network rows', () => {
     expect(dmrRowStatus(link({ action: 'failed' }), true).detail).toMatch(/Settings → Networks/)
   })
 
+  it('adds that a new BrandMeister account waits for approval when BrandMeister refuses the login (#441)', () => {
+    const note = /approve new accounts by hand: it usually takes about a day, sometimes more than two/
+    expect(dmrRowStatus(link({ action: 'failed', reason: 'login' }), true, true).detail).toMatch(note)
+    expect(dmrRowStatus(link({ action: 'failed', reason: 'login' }), true).detail).not.toMatch(note)
+    expect(dmrRowStatus(link({ action: 'failed', reason: 'timeout' }), true, true).detail).not.toMatch(note)
+    // On the card: by the master's address, as the server tells BrandMeister.
+    const rows = networkRows({
+      services: { 'dmr-gateway': 't' },
+      modes: { DMR: { enabled: true }, YSF: { enabled: false } },
+      station: {
+        dmr_id: 1234567,
+        modem: 'serial',
+        dmr: {
+          color_code: 1,
+          slots: [2],
+          networks: [
+            { name: 'BM', enabled: true, address: '3104.master.BrandMeister.network', port: 62031 },
+            { name: 'TGIF', enabled: true, address: 'tgif.network', port: 62031 },
+            { name: 'Viewer', enabled: true },
+          ],
+        },
+      },
+      dmr_networks: Object.fromEntries(
+        ['BM', 'TGIF', 'Viewer'].map((n) => [n, { action: 'failed', state: 'failed', reason: 'login', since: 't' }]),
+      ),
+    })
+    expect(rows.map((r) => [r.id, r.status.text, note.test(r.status.detail ?? '')])).toEqual([
+      ['dmr-BM', 'Login failed', true],
+      ['dmr-TGIF', 'Login failed', false],
+      ['dmr-Viewer', 'Login failed', false],
+    ])
+  })
+
   it('logging in again after a restart is not a fault; other unlinks warn', () => {
     expect(dmrRowStatus(link({ action: 'unlinked', reason: 'starting' }), true)).toMatchObject({ tone: 'pending', text: 'Logging in' })
     expect(dmrRowStatus(link({ action: 'unlinked', reason: 'timeout' }), true)).toMatchObject({ tone: 'warn', text: 'Not logged in' })

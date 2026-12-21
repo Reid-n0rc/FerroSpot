@@ -7,6 +7,7 @@
 // (validate.rs): the Settings pages and the review don't show the hotspot's
 // warnings yet, and these need the draft as it is typed.
 import { useEffect, useRef } from 'react'
+import { isBrandMeister } from '../dashboard/tiles.ts'
 import { useSearch } from '../location.ts'
 import { linkedNetwork } from './loginLink.ts'
 import { PLACEHOLDER } from './model.ts'
@@ -18,12 +19,12 @@ import { isTable, type Doc, type Value } from './toml.ts'
 export type NetworkKind = 'brandmeister' | 'tgif'
 
 /** A heuristic on the typed address: BrandMeister by the server's rule
- * (`is_brandmeister`, links/dmr.rs), `brandmeister` anywhere in it; TGIF by
- * `tgif` anywhere in it (`tgif.network`), which the server doesn't check.
- * Anything else has no kind. */
+ * (`isBrandMeister`, shared with the Networks card); TGIF by `tgif` anywhere
+ * in it (`tgif.network`), which the server doesn't check. Anything else has
+ * no kind. */
 export function networkKind(address: unknown): NetworkKind | undefined {
   if (typeof address !== 'string') return undefined
-  if (/brandmeister/i.test(address)) return 'brandmeister'
+  if (isBrandMeister(address)) return 'brandmeister'
   if (/tgif/i.test(address)) return 'tgif'
   return undefined
 }
