@@ -685,6 +685,11 @@ export interface Messages {
   'statusBar.idleLastHeard': { callsign: string | number; ago: string | number }
   'statusBar.label.feed': Record<never, never>
   'statusBar.label.modem': Record<never, never>
+  'statusBar.m17.linkedName': { reflector: string | number }
+  'statusBar.m17.notLinked': Record<never, never>
+  'statusBar.m17.reflector': Record<never, never>
+  'statusBar.m17.stateName': { state: string | number }
+  'statusBar.pillName.m17': Record<never, never>
   'statusBar.someNormal': { count: number }
   'statusBar.state.linked': Record<never, never>
   'statusBar.state.loggedIn': Record<never, never>

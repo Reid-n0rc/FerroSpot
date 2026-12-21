@@ -15,6 +15,7 @@ import {
   dmrPill,
   freqPill,
   hostPill,
+  m17Pill,
   ysfPill,
   type DetailRow,
   type ModePill,
@@ -186,6 +187,7 @@ const FOLD_SELECTORS: Record<PillId, string> = {
   modem: '.sb-slots > [data-testid="sb-modem"]',
   dmr: '.sb-slots > [data-pill="dmr"]',
   ysf: '.sb-slots > [data-pill="ysf"]',
+  m17: '.sb-slots > [data-pill="m17"]',
 }
 
 /** The full bar's one quiet chip for what is healthy (#130): *All systems
@@ -278,7 +280,11 @@ export default function StatusBar({
   const shown = (id: PillId) => !hidden.has(id)
   const host = shown('host') ? hostPill(radioName(radio, s?.host)) : undefined
   const freq = shown('freq') ? freqPill(s?.radio) : undefined
-  const modes = [shown('dmr') && dmrPill(s, WAITING), shown('ysf') && ysfPill(s, WAITING)].filter(
+  const modes = [
+    shown('dmr') && dmrPill(s, WAITING),
+    shown('ysf') && ysfPill(s, WAITING),
+    shown('m17') && m17Pill(s),
+  ].filter(
     (p): p is ModePill => !!p,
   )
   // What the bar can't show at this size, counted on the health pill.

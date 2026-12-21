@@ -12,6 +12,7 @@ import { demoConfigResponse } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoModemPorts, demoModemProbe } from './modem.ts'
 import { demoReflectors } from './reflectors.ts'
+import { m17HourAt, m17SnapshotAt } from './m17.ts'
 import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
 import { demoSystem } from './system.ts'
 
@@ -70,10 +71,19 @@ function demoSession(): Response {
   return json({ authenticated: false, setup_required: setup, anonymous_view: demoAnonymous && !setup })
 }
 
+/** Which hotspot the demo simulates: the default MMDVM duplex hat, or with
+ * `?demo-m17` an M17 hotspot (#275) where m17-gateway drives an SPI radio. */
+export type DemoHotspot = 'mmdvm' | 'm17'
+let demoHotspot: DemoHotspot = 'mmdvm'
+
+export function setDemoHotspot(hotspot: DemoHotspot): void {
+  demoHotspot = hotspot
+}
+
 /** The status as the hotspot tells it: without device paths and master
  * addresses for a viewer, as the server does (`auth/viewer.rs`). */
 export function demoSnapshot(now: number): Snapshot {
-  const s = withDemoLinks(snapshotAt(now), now)
+  const s = demoHotspot === 'm17' ? m17SnapshotAt(now) : withDemoLinks(snapshotAt(now), now)
   if (demoAuth === 'signed-in') return s
   const out: Snapshot = { ...s }
   if (s.modem) {
@@ -140,14 +150,26 @@ const demoServices = {
       for_secs: 86_400,
     })),
     { name: 'mmdvm-display', state: 'off' },
+    { name: 'm17-gateway', state: 'off' },
   ],
 }
 
-/** `demoServices` as the stream's `services.run` sends it (`services_now` in
+/** An M17 hotspot (decision 51): the broker and m17-gateway run;
+ * MMDVM-Host, the DMR and YSF gateways and the display are off. */
+const m17Services = {
+  services: [
+    { name: 'mosquitto', state: 'running', for_secs: 86_400 },
+    ...['mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display'].map((name) => ({ name, state: 'off' })),
+    { name: 'm17-gateway', state: 'running', for_secs: 86_400 },
+  ],
+}
+
+/** The hotspot's services (`demoServices`, or `m17Services` with
+ * `?demo-m17`) as the stream's `services.run` sends it (`services_now` in
  * `stream.rs`): `since` in Unix seconds, rounded down to 10 s; `null` when
  * unknown. */
 export const demoRun = (now: number) =>
-  demoServices.services.map((s) => ({
+  (demoHotspot === 'm17' ? m17Services : demoServices).services.map((s) => ({
     name: s.name,
     state: s.state,
     since: 'for_secs' in s ? Math.floor((Math.floor(now / 1000) - s.for_secs) / 10) * 10 : null,
@@ -165,7 +187,7 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
       case '/api/v1/status':
         return json(demoSnapshot(now))
       case '/api/v1/services':
-        return json({ ...demoServices, waiting: waitsAt(now) })
+        return json({ ...(demoHotspot === 'm17' ? m17Services : demoServices), waiting: waitsAt(now) })
       case '/api/v1/auth/session':
         return demoSession()
       case '/api/v1/about':
@@ -259,6 +281,7 @@ const linkPart = (s: Snapshot) => ({
   ysf_link: s.ysf_link ?? null,
   dmr_networks: s.dmr_networks ?? null,
   ysf_gateway: s.ysf_gateway ?? null,
+  m17_gateway: s.m17_gateway ?? null,
 })
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -289,7 +312,8 @@ export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
  * server's) and the REST status a page would otherwise fetch. A viewer's has
  * no `config`, as the server's (`auth/viewer.rs`, decision 53). */
 export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date.now(), whole = false): unknown {
-  const calls = whole ? hourAt(now) : status.last_heard.slice(0, DASHBOARD_HISTORY_CALLS)
+  const hour = demoHotspot === 'm17' ? m17HourAt : hourAt
+  const calls = whole ? hour(now) : status.last_heard.slice(0, DASHBOARD_HISTORY_CALLS)
   return {
     status,
     history: { calls, minutes: [], samples: [], radio_id: DEMO_RADIO_ID },
@@ -446,6 +470,7 @@ export function installDemo() {
   if (params.has('demo-viewer')) setDemoAuth('signed-out')
   if (params.has('demo-login')) setDemoAuth('signed-out', false)
   if (params.has('demo-setup')) setDemoAuth('setup')
+  if (params.has('demo-m17')) setDemoHotspot('m17')
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : null

@@ -378,7 +378,10 @@ The demo (decision 21) starts signed in; `?demo-viewer` opens as an anonymous
 viewer (the status without device paths and master addresses, as the server
 sends it), `?demo-login` on the sign-in page with the anonymous view off and
 `?demo-setup` on the first-run page, where anything is accepted. Settings →
-Security works in the demo and keeps its setting in the tab.
+Security works in the demo and keeps its setting in the tab. `?demo-m17`
+shows an M17 hotspot instead (#275, decision 51): m17-gateway on an SX1255
+radio over SPI, linked to a reflector module that drops and relinks once a
+loop, with RF and network M17 calls (a late entry, a lost call) and no RSSI.
 Screenshots: `img/screenshots/login-*.png`, `setup-*.png`.
 
 ## About page
@@ -445,7 +448,7 @@ Always at the top of every page except the kiosk view, 48 px:
 | Host | Which hotspot this is (#186): the snapshot's `host` (the host name; with host networking the Pi's own), later the radio's display name from the current-radio context (decision 32, #181). Neutral styling, accessible name *Hotspot ferro-pi5*; it also leads the page title (`ferro-pi5 · FerroSpot`) so browser tabs and windows of two hotspots differ. Its sheet explains where the name comes from. |
 | Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px, and on the full bar below 1440 px while a call is on air, the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio (radio RX = hotspot TX, radio TX = hotspot RX) and the radio's offset. |
 | Modem | `Modem · Open`, `· Closed` or a problem. |
-| Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: *Logged in* and the networks' names (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR · Logged in · BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: *Linked* and the room, *Linking* (grey) or *Unlinked* (amber: YSF is on but its calls go nowhere, so it counts as a problem), the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
+| Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: *Logged in* and the networks' names (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR · Logged in · BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: *Linked* and the room, *Linking* (grey) or *Unlinked* (amber: YSF is on but its calls go nowhere, so it counts as a problem), the protocol in the sheet. **M17** (#275, on an M17 hotspot only: the config turns M17 on, or m17-gateway reports): *Linked* and the reflector and module (*M17-M17 C*), *Linking* (grey) or *Unlinked* (amber, as for YSF), or the link's trouble in words (*Link failed*, *Relinking to …*); the sheet names the reflector. D-Star module and reflector when that mode lands (#13). |
 | Feed problem | Replaced by the Live pill for the connection itself (#187). Behind the healthy chip (below) it reads `Feed · Live`. A *Feed* pill shows in the bar only for a problem behind a live stream: *Radio not reporting* (the radio programs stopped sending reports; was *Broker unreachable*, #108) or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
 | Applying | The service-activity slot that already exists (#33), around the editor's own apply. |
 
@@ -523,8 +526,9 @@ host pill gives way first with an ellipsis), so the full bar fits from
 come from live data (two DMR networks with talkgroups on both slots, a long
 YSF room, a split frequency), so on the tablet bar and the full bar a pill
 folds into the health pill's `+N` whenever the bar's contents are wider
-than the bar: the last first (YSF, DMR, modem, then the frequency; Live and
-the host pill stay, the host shrinks with an ellipsis instead). On the full
+than the bar: the last first (M17 on an M17 hotspot, YSF, DMR, modem, then
+the frequency; Live and the host pill stay, the host shrinks with an
+ellipsis instead). On the full
 bar the health pill then shows with its `+N`, and its sheet lists what
 folded. Search and *Sign in* are never pushed out or squeezed: Search keeps
 its 44 px target and its name *Search, Ctrl K*. The fold is measured in an
@@ -979,7 +983,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Units | Metric (km), US (mi), both | Distances (station map) |
 | Help text | Detailed, Brief | Whether *How this works* disclosures start open (#413, decision 85). Generic, but **only link control uses it so far** (Networks page, the Networks card's and pill sheets); Settings field hints and first start can follow |
 | Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
-| Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
+| Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF, M17 (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | *Station default (QRZ.com)* (names whatever the station's default is, *Station default (no links)* for Off), QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station*. The hint says which applies: *follows the station default* or *uses its own choice* (#304) |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 | Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |

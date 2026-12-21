@@ -151,6 +151,19 @@ describe('status bar model', () => {
     expect(dmr({ dmr_networks: { BM: { action: 'linking', since: 't' } } })).toEqual({ tone: 'ok', text: 'Logged in' })
   })
 
+  it('adds the M17 reflector on an M17 hotspot only (#275)', () => {
+    expect(linkPills(open(snap())).map((l) => l.id)).toEqual(['dmr', 'ysf'])
+    const m17 = linkPills(
+      open(
+        snap({
+          services: { 'm17-gateway': 't' },
+          m17_gateway: { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' },
+        }),
+      ),
+    )
+    expect(m17[2]).toEqual({ id: 'm17', label: 'M17', status: { tone: 'ok', text: 'Linked' } })
+  })
+
   it('waits before the first snapshot', () => {
     expect(linkPills({ stream: 'connecting' }).map((l) => l.status.text)).toEqual(['Waiting', 'Waiting'])
     expect(statusBarModel({ stream: 'connecting' }, NOW).health.text).toBe('Checking')
@@ -519,6 +532,33 @@ describe('radio pills (#186)', () => {
     expect(screen.getByTestId('sb-link-dmr')).toBeInTheDocument()
   })
 
+  it('shows the M17 reflector pill with its sheet on an M17 hotspot, and turns it off (#275)', () => {
+    setWidth(1440)
+    show(
+      open(
+        snap({
+          modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: true } },
+          services: { 'm17-gateway': 't' },
+          m17_gateway: { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' },
+        }),
+      ),
+    )
+    expect(screen.queryByTestId('sb-link-dmr')).toBeNull()
+    const pill = screen.getByTestId('sb-link-m17')
+    expect(pill).toHaveTextContent('M17 · Linked · M17-M17 C')
+    expect(pill).toHaveAttribute('title', 'M17 linked to M17-M17 C')
+    // Healthy, so behind the chip (#130): open it to reach the pill.
+    expect(pill.closest('[data-testid="sb-normal-list"]')).not.toBeNull()
+    fireEvent.click(screen.getByTestId('sb-normal'))
+    fireEvent.click(screen.getByRole('button', { name: /^M17\s*Linked\s*M17-M17 C/ }))
+    const sheet = screen.getByRole('dialog', { name: 'M17' })
+    expect(within(sheet).getByText('Reflector').nextSibling).toHaveTextContent('M17-M17 C')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Customise status bar' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'M17 (reflector)' }))
+    expect(screen.queryByTestId('sb-link-m17')).toBeNull()
+    expect(window.localStorage.getItem(STATUS_BAR_KEY)).toBe('["m17"]')
+  })
+
   it('turns pills off per browser in the display settings, from the bar and from a pill sheet', () => {
     show(full())
     fireEvent.click(screen.getByRole('button', { name: 'Customise status bar' }))
@@ -670,6 +710,38 @@ describe('radio pills (#186)', () => {
     }
   })
 
+  it('folds the M17 reflector pill into +N when it would push Search out (#275, #324)', async () => {
+    setWidth(1440)
+    // Too narrow by one pill: the M17 pill, unlinked so in the bar and the last, folds.
+    const shownPills = (bar: HTMLElement) =>
+      [...bar.querySelectorAll('[data-testid^="sb-link-"]')].filter((p) => !p.closest('[data-fold]')).length
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('status-bar') ? 960 + 40 * shownPills(this) : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('status-bar') ? 990 : 0
+    })
+    try {
+      show(
+        open(
+          snap({
+            modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: true } },
+            services: { 'm17-gateway': 't' },
+            m17_gateway: { action: 'unlinked', reason: 'timer', since: 't' },
+          }),
+        ),
+      )
+      await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+      expect(screen.getByRole('banner')).toHaveAttribute('data-folded')
+      expect(screen.getByRole('button', { name: /^M17/, hidden: true })).toHaveAttribute('data-fold')
+      fireEvent.click(screen.getByTestId('health-pill'))
+      const sheet = screen.getByRole('dialog', { name: 'Hotspot status' })
+      expect(within(sheet).getByText('M17').nextSibling).toHaveTextContent('Unlinked')
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
   it('folds the modem pill and the frequency too when the bar is narrower still (#324)', async () => {
     setWidth(1440)
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
@@ -726,5 +798,7 @@ describe('foldOrder (#324)', () => {
     expect(foldOrder(all, 'desktop')).toEqual(['ysf', 'dmr', 'modem', 'freq'])
     expect(foldOrder(all, 'tablet')).toEqual(['freq'])
     expect(foldOrder(all, 'phone')).toEqual([])
+    // On an M17 hotspot its reflector pill is the last, so it folds first.
+    expect(foldOrder([...all, 'm17'], 'desktop')).toEqual(['m17', 'ysf', 'dmr', 'modem', 'freq'])
   })
 })
