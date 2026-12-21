@@ -20,6 +20,7 @@
 | [Host files](hostfiles.md) | The verified upstream source of each host file (DMR IDs, reflectors, talkgroups), its format, terms and checks (FR-10, #11) |
 | [Resource budgets](resource-budgets.toml) | Memory, CPU and SD-card write budgets for the floor board (NFR-1, decision 22), read by `scripts/resource-check.sh` |
 | [Size baseline](resource-baseline.toml) | Image and web bundle sizes for the size ratchet, read by `scripts/size-check.sh` |
+| [Hotspot usability research, 2026](research/hotspot-usability-2026.md) | What operators struggle with in Pi-Star, WPSD and similar hotspots, and what it means for FerroSpot's layout, setup and workflows (#418) |
 | [Agent practices](agent-practices.md) | Optional advice for running AI agents here: splitting work, watchdogs, reviews |
 
 UI screenshots for review: [`img/screenshots/`](../img/screenshots/).
