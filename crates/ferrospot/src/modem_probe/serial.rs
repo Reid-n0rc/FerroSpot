@@ -201,14 +201,49 @@ mod tests {
         );
     }
 
+    /// What Linux checks before letting a second open through `TIOCEXCL`:
+    /// `CAP_SYS_ADMIN` (bit 21 of `CapEff`) in the initial user namespace
+    /// (an identity `uid_map`). Root in a rootless container has euid 0 but
+    /// neither, and root in an ordinary container lacks the capability (#483).
+    fn may_break_exclusive() -> bool {
+        let read = |path| std::fs::read_to_string(path).unwrap_or_default();
+        initial_namespace(&read("/proc/self/uid_map")) && has_sys_admin(&read("/proc/self/status"))
+    }
+
+    fn initial_namespace(uid_map: &str) -> bool {
+        uid_map.split_whitespace().eq(["0", "0", "4294967295"])
+    }
+
+    fn has_sys_admin(status: &str) -> bool {
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix("CapEff:"))
+            .and_then(|caps| u64::from_str_radix(caps.trim(), 16).ok())
+            .is_some_and(|caps| caps & (1 << 21) != 0)
+    }
+
+    #[test]
+    fn only_initial_namespace_sys_admin_breaks_exclusive() {
+        assert!(initial_namespace("         0          0 4294967295\n"));
+        // Rootless Podman: container root is a host user.
+        assert!(!initial_namespace("         0         99          1\n"));
+        assert!(!initial_namespace(""));
+        assert!(has_sys_admin("Name:\tx\nCapEff:\t000001ffffffffff\n"));
+        // Docker's default set: root without CAP_SYS_ADMIN.
+        assert!(!has_sys_admin("CapEff:\t00000000a80425fb\n"));
+        assert!(!has_sys_admin("CapEff:\tnot hex\n"));
+        assert!(!has_sys_admin(""));
+    }
+
     #[test]
     fn holds_the_port_alone_and_never_waits_past_the_deadline() {
         // Nobody serves the other side, so the send buffer fills.
         let pty = Pty::open().expect("pty");
         let mut port = Serial.open(pty.path()).expect("open");
         // TIOCEXCL: another open is refused while the probe holds the port.
-        // Root may still open it, and macOS ignores it on a pseudo-terminal.
-        let exclusive = cfg!(target_os = "linux") && !rustix::process::geteuid().is_root();
+        // macOS ignores it on a pseudo-terminal, and Linux lets the open
+        // through only with CAP_SYS_ADMIN in the initial user namespace.
+        let exclusive = cfg!(target_os = "linux") && !may_break_exclusive();
         let again = Serial.open(pty.path()).err();
         assert_eq!(again, exclusive.then_some(Unavailable::InUse));
         port.set_speed(57_600).expect("speed");
