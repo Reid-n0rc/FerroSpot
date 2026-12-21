@@ -201,6 +201,8 @@ export interface Messages {
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
   'help.howThisWorks': Record<never, never>
+  'links.browse.recentTag': Record<never, never>
+  'links.browse.star': { name: string | number }
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>
