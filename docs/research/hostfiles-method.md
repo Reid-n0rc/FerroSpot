@@ -3,8 +3,8 @@
 Research for #431, 2026-12-20. It compares the ways a hotspot can get the
 reflector host files its gateways read (`YSFHosts.json`, `P25Hosts.json`,
 `NXDNHosts.json`, `M17Hosts.txt`), measures what each costs on the floor
-board (NFR-1), and recommends one. The recommendation is **decision 87,
-Proposed**: the maintainer makes the choice. Nothing here is code; the
+board (NFR-1), and recommends one. The recommendation was accepted as
+**decision 87** (Hermes, delegated by Derek, 2026-12-20). Nothing here is code; the
 host-file updater (#11) implements the chosen method.
 
 ## The constraint
@@ -245,7 +245,7 @@ request every 22 s, well under the site's suggested rule of 30 requests in
 
 ## Recommendation
 
-**Option 2b, with 3 and 5 kept** (decision 87, Proposed):
+**Option 2b, with 3 and 5 kept** (accepted as decision 87):
 
 1. The default source is `https://hostfiles.nz0p.com/reflectors.json`, in
    config and overridable. Hotspots never call DVRef.
