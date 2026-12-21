@@ -12,9 +12,11 @@ import type { Call, Snapshot } from '../feed.ts'
 import { t } from '../i18n/index.ts'
 import { getLocale } from '../i18n/locale.ts'
 import { logsPlace } from '../httpError.ts'
+import HelpDetails from '../HelpDetails.tsx'
+import { useClock } from '../prefs/display.ts'
 import ProblemText from '../ProblemText.tsx'
 import { filterEntries, loadReflectors, type Entry, type Reflectors } from '../settings/ysf/reflectors.ts'
-import { postLink, type LinkRequest, type Provider } from './api.ts'
+import { postLink, type LinkRequest, type Provider, type StaticTalkgroup } from './api.ts'
 import './links.css'
 import { refreshLinks, useProvider } from './store.ts'
 
@@ -255,6 +257,9 @@ function YsfControl({ provider }: { provider: Provider }) {
           <Progress action={action} />
         </>
       )}
+      <HelpDetails testId="link-help-ysf">
+        <p>{t('links.ysf.how')}</p>
+      </HelpDetails>
     </>
   )
 }
@@ -264,6 +269,41 @@ function YsfControl({ provider }: { provider: Provider }) {
 /** "1 to 3999" or "1 to 99, 100 to 109". */
 const rangesText = (ranges: [number, number][]) =>
   ranges.map(([a, b]) => (a === b ? String(a) : t('links.dmr.range', { first: a, last: b }))).join(', ')
+
+/** "Static: TG 313136 Missouri, TG 91 World-wide": numbers and names are
+ * never translated. */
+function StaticsText({ statics }: { statics: StaticTalkgroup[] }) {
+  return (
+    <>
+      {t('links.dmr.static')}{' '}
+      {statics.map((s, i) => (
+        <span key={s.talkgroup} translate="no">
+          {i > 0 && ', '}
+          {t('links.dmr.tg', { tg: s.talkgroup })}
+          {s.name && ` ${s.name}`}
+        </span>
+      ))}
+    </>
+  )
+}
+
+/** A slot changed from the radio: one line, its statics first. */
+function RadioSlot({ slot }: { slot: Provider['slots'][number] }) {
+  const has = slot.statics.length > 0
+  return (
+    <p className="link-slot-line" data-testid={`link-slot-${slot.slot}`}>
+      <strong>{t('links.dmr.slot', { slot: slot.slot })}</strong>
+      {' · '}
+      {has && (
+        <>
+          <StaticsText statics={slot.statics} />
+          {' · '}
+        </>
+      )}
+      {t(has ? 'links.dmr.keyUpOthers' : 'links.dmr.keyUp')}
+    </p>
+  )
+}
 
 function DmrSlot({ provider, slot, action }: { provider: Provider; slot: Provider['slots'][number]; action: ReturnType<typeof useLinkAction> }) {
   const id = useId()
@@ -280,13 +320,16 @@ function DmrSlot({ provider, slot, action }: { provider: Provider; slot: Provide
       { action: 'unlink', slot: slot.slot },
       { sending: t('links.dmr.clearing', { slot: slot.slot }), done: t('links.dmr.cleared', { slot: slot.slot }) },
     )
+  if (slot.how === 'radio') return <RadioSlot slot={slot} />
   return (
     <fieldset className="link-slot" data-testid={`link-slot-${slot.slot}`}>
       <legend>{t('links.dmr.slot', { slot: slot.slot })}</legend>
-      {slot.how === 'radio' ? (
-        <p className="detail">{t('links.dmr.fromRadio', { slot: slot.slot })}</p>
-      ) : (
-        <>
+      <>
+          {slot.statics.length > 0 && (
+            <p className="link-slot-line">
+              <StaticsText statics={slot.statics} />
+            </p>
+          )}
           <p className="link-now">
             {selected !== undefined ? t('links.dmr.selected', { tg: selected }) : t('links.dmr.noneSelected')}
           </p>
@@ -320,8 +363,7 @@ function DmrSlot({ provider, slot, action }: { provider: Provider; slot: Provide
           <p className="detail" id={`${id}-range`}>
             {t('links.dmr.ranges', { ranges: rangesText(slot.ranges) })}
           </p>
-        </>
-      )}
+      </>
     </fieldset>
   )
 }
@@ -355,6 +397,7 @@ function DmrControl({ provider }: { provider: Provider }) {
   const feed = useFeedSlice(FEED).snapshot
   const action = useLinkAction('dmr', feed)
   const heading = useId()
+  const clock = useClock()
   const parrot = provider.parrot
   // Every slot is changed from the radio: the slots say so, not the reason.
   const radioOnly = provider.slots.length > 0 && provider.slots.every((s) => s.how === 'radio')
@@ -368,7 +411,15 @@ function DmrControl({ provider }: { provider: Provider }) {
       {provider.how === 'live' && <Progress action={action} />}
       {parrot?.how === 'radio' && parrot.privateCall !== undefined && (
         <section className="link-parrot" aria-labelledby={heading}>
-          <h3 id={heading}>{t('links.dmr.parrotTitle')}</h3>
+          <p id={heading}>{t('links.dmr.parrotBrief', { id: parrot.privateCall })}</p>
+          <ParrotResult id={parrot.privateCall} />
+        </section>
+      )}
+      <HelpDetails testId="link-help-dmr">
+        {slots.some((s) => s.statics.length > 0) && <p>{t('links.dmr.howStatic')}</p>}
+        <p>{t('links.dmr.howDynamic')}</p>
+        <p>{t('links.dmr.drop4000')}</p>
+        {parrot?.how === 'radio' && parrot.privateCall !== undefined && (
           <p>
             {t('links.dmr.parrotHow', {
               id: parrot.privateCall,
@@ -376,9 +427,13 @@ function DmrControl({ provider }: { provider: Provider }) {
               network: parrot.network ?? 'BrandMeister',
             })}
           </p>
-          <ParrotResult id={parrot.privateCall} />
-        </section>
-      )}
+        )}
+        {provider.statics && (
+          <p className="detail">
+            {t('links.dmr.staticsFrom', { network: provider.statics.network, time: clock(new Date(provider.statics.fetchedAt).toISOString()) })}
+          </p>
+        )}
+      </HelpDetails>
     </>
   )
 }

@@ -30,6 +30,9 @@ const HOSTS: &str = r#"{"reflectors": [
 /// A `BrandMeister` network whose slot-2 private calls go to it.
 const BM: &str = "\n[[dmr.networks]]\nname = \"BM\"\naddress = \"3102.master.brandmeister.network\"\nport = 62031\npassword = \"fixture-pw\"\npass_all_pc = [2]\n";
 
+/// Nothing listens on the discard port: connection refused at once.
+const OFFLINE: &str = "http://127.0.0.1:9/v2";
+
 struct Bed {
     app: Router,
     auth: Arc<Auth>,
@@ -44,6 +47,17 @@ impl Bed {
     /// A signed-in admin, `config` on disk, the host files in place, and the
     /// feed not connected.
     async fn new(tag: &str, config: &str) -> Self {
+        // Never `BrandMeister`'s real API: a closed local port unless the
+        // test serves one.
+        let config = &if config.contains("brandmeister_api") {
+            config.to_owned()
+        } else {
+            config.replacen(
+                "[dmr]\n",
+                &format!("[dmr]\nbrandmeister_api = \"{OFFLINE}\"\n"),
+                1,
+            )
+        };
         let t = TempLayout::new(tag);
         std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
         std::fs::write(&t.paths.config, config).unwrap();
@@ -608,6 +622,151 @@ async fn a_config_plan_applies_like_put_config_when_idle() {
         (status, body["error"].as_str()),
         (StatusCode::CONFLICT, Some(NO_CONFIG))
     );
+}
+
+// --- BrandMeister statics (#413) ------------------------------------------
+
+use crate::dmrid::tests::fetch_tests::{Reply, Server, ok, status};
+
+/// rig-pi5's answer, trimmed (`GET /v2/device/319257703/talkgroup`).
+const STATICS: &str = r#"[{"talkgroup":"312752","slot":"1","repeaterid":"319257703"},{"talkgroup":"313136","slot":"2","repeaterid":"319257703"}]"#;
+
+fn bm_with(api: &str, duplex: bool) -> String {
+    format!(
+        "{}{}",
+        EXAMPLE
+            .replace("duplex = false", &format!("duplex = {duplex}"))
+            .replacen(
+                "[dmr]\n",
+                &format!("[dmr]\nbrandmeister_api = \"{api}\"\n"),
+                1
+            ),
+        BM.replace(
+            "pass_all_pc = [2]\n",
+            "id = 319257703\npass_all_tg = [1, 2]\npass_all_pc = [1, 2]\n"
+        )
+    )
+}
+
+#[tokio::test]
+async fn dmr_lists_brandmeister_statics_per_slot_with_names() {
+    let server = Server::start(|_, _| ok(STATICS, "\"x\"")).await;
+    let bed = Bed::new("links-statics", &bm_with(&server.url("/v2/"), true)).await;
+    std::fs::write(
+        bed.t.paths.hostfiles_dir.join("groups.txt"),
+        "{\n\"313136\": \"Missouri Statewide\"\n}\n",
+    )
+    .unwrap();
+    let list = bed.list().await;
+    let targets = &provider(&list, "dmr")["capabilities"]["targets"];
+    assert_eq!(
+        targets["slots"],
+        json!([
+            { "slot": 1, "how": "radio", "statics": [{ "talkgroup": 312_752, "name": null }] },
+            { "slot": 2, "how": "radio", "statics": [{ "talkgroup": 313_136, "name": "Missouri Statewide" }] },
+        ])
+    );
+    assert_eq!(targets["statics"]["source"], "brandmeister_api");
+    assert_eq!(targets["statics"]["network"], "BM");
+    assert_eq!(targets["statics"]["editable"], false);
+    assert!(targets["statics"]["fetched_at"].as_u64().unwrap() > 1_700_000_000);
+    assert!(
+        server
+            .request(0)
+            .starts_with("get /v2/device/319257703/talkgroup http/1.1"),
+        "{}",
+        server.request(0)
+    );
+    // Cached: the second list asks nobody.
+    let again = bed.list().await;
+    assert_eq!(provider(&again, "dmr")["capabilities"]["targets"], *targets);
+    assert_eq!(server.count(), 1);
+}
+
+#[tokio::test]
+async fn dmr_statics_that_cannot_be_read_show_nothing_and_back_off() {
+    let server = Server::start(|_, _| status(500, "")).await;
+    let bed = Bed::new("links-statics-fail", &bm_with(&server.url("/v2"), true)).await;
+    for _ in 0..2 {
+        let list = bed.list().await;
+        let caps = &provider(&list, "dmr")["capabilities"];
+        assert_eq!(caps.get("error"), None);
+        assert_eq!(caps["targets"].get("statics"), None);
+        assert_eq!(
+            caps["targets"]["slots"],
+            json!([{ "slot": 1, "how": "radio" }, { "slot": 2, "how": "radio" }])
+        );
+    }
+    // Backing off: one try only.
+    assert_eq!(server.count(), 1);
+}
+
+#[tokio::test]
+async fn simplex_statics_on_slot_zero_show_on_slot_two() {
+    let server = Server::start(|_, _| ok(r#"[{"talkgroup":91,"slot":0}]"#, "\"x\"")).await;
+    let config = ferrospot_config::load_toml(&bm_with(&server.url("/v2"), false)).unwrap();
+    let s = statics::read(&config, std::path::Path::new("/nonexistent"))
+        .await
+        .unwrap();
+    assert_eq!(
+        s.talkgroups,
+        vec![statics::Static {
+            slot: 0,
+            talkgroup: 91,
+            name: None
+        }]
+    );
+    let bed = Bed::new("links-statics-simplex", &bm_with(&server.url("/v2"), false)).await;
+    let list = bed.list().await;
+    assert_eq!(
+        provider(&list, "dmr")["capabilities"]["targets"]["slots"],
+        json!([{ "slot": 2, "how": "radio", "statics": [{ "talkgroup": 91, "name": null }] }])
+    );
+}
+
+#[tokio::test]
+async fn statics_need_a_brandmeister_network_and_a_good_answer() {
+    // Not `BrandMeister`: nothing asked.
+    let tgif =
+        ferrospot_config::load_toml(&bm_with(OFFLINE, true).replace("master.brandmeister", "tgif"))
+            .unwrap();
+    assert_eq!(
+        statics::read(&tgif, std::path::Path::new("/nonexistent")).await,
+        None
+    );
+    // A 304, an answer that isn't the list, and no answer at all.
+    for reply in [
+        status(304, ""),
+        ok("{\"talkgroup\": 91}", "\"x\""),
+        Reply::Silent,
+    ] {
+        let server = Server::start(move |_, _| reply.clone()).await;
+        let config = ferrospot_config::load_toml(&bm_with(&server.url("/v2"), true)).unwrap();
+        assert_eq!(
+            statics::read(&config, std::path::Path::new("/nonexistent")).await,
+            None
+        );
+    }
+}
+
+#[test]
+fn statics_parse_numbers_or_strings_and_skip_the_rest() {
+    let list = statics::parse(
+        br#"[{"talkgroup":"91","slot":"1"},{"talkgroup":3100,"slot":2},{"talkgroup":"91","slot":"1"},
+            {"talkgroup":"x","slot":"1"},{"talkgroup":"0","slot":"1"},{"talkgroup":"92","slot":"3"},{"slot":"1"}]"#,
+    )
+    .unwrap();
+    assert_eq!(list, vec![(1, 91), (2, 3100)]);
+    assert!(statics::parse(b"nope").is_err());
+}
+
+#[test]
+fn statics_back_off_doubling_to_half_an_hour() {
+    use std::time::Duration;
+    assert_eq!(statics::backoff(1), Duration::from_secs(30));
+    assert_eq!(statics::backoff(2), Duration::from_mins(1));
+    assert_eq!(statics::backoff(4), Duration::from_mins(4));
+    assert_eq!(statics::backoff(99), statics::MAX_BACKOFF);
 }
 
 #[tokio::test]
