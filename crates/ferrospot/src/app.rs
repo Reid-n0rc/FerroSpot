@@ -149,6 +149,7 @@ impl State {
         let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
+        feed.set_radio_id(&crate::radio::load(&paths.radio_id));
         let paths_config = paths.config.clone();
         let layouts = crate::layout::Store::new(paths.layouts_dir.clone());
         auth.set_anonymous_view(apply::anonymous_view(&paths));

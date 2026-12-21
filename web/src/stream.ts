@@ -21,6 +21,7 @@ import {
   decodeHealth,
   decodeHeartbeat,
   decodeHistoryCalls,
+  decodeRadioId,
   decodeRestartWaits,
   decodeServiceRuns,
   decodeSnapshot,
@@ -143,6 +144,8 @@ export function openStatusStream(
     shown = latest = snapshot
     attempt = 0
     on.snapshot(snapshot)
+    // The history's radio (#181) is checked like the status's.
+    if (isObject(data.history)) decodeRadioId(data.history.radio_id, 'history.radio_id')
     const history = isObject(data.history) ? data.history.calls : undefined
     if (history !== undefined) on.history?.(decodeHistoryCalls(history))
     if (isObject(data.health)) on.health?.(decodeHealth(data.health))

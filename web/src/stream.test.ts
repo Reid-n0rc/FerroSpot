@@ -413,6 +413,17 @@ describe('typed events (#146)', () => {
     expect(on.unreadable).not.toHaveBeenCalled()
   })
 
+  it("checks the history's radio id (#181)", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const on = { ...handlers(), history: vi.fn() }
+    openStatusStream('/s', on, frames().schedule)
+    send(last(), 'snapshot', { status: STATUS, history: { calls: [], radio_id: '0DEM0RAD10000000000000000Z' } })
+    expect(on.history).toHaveBeenCalledWith([])
+    send(last(), 'snapshot', { status: STATUS, history: { calls: [], radio_id: 7 } })
+    expect(on.unreadable).toHaveBeenCalledTimes(1)
+    expect(on.history).toHaveBeenCalledTimes(1)
+  })
+
   it('reports a snapshot that is not an object', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const on = handlers()
