@@ -1,8 +1,9 @@
 // The first-run setup (#127 part B), against the real image: its steps, Back
 // and Next, mistakes sent back to their step, the progress kept over a
 // reload, the dashboard's one trip to it and a viewer who is never sent.
-// Nothing here applies: the simulator's settings stay as they are for the
-// rest of the suite, and its saved progress is cleared after each test.
+// Nothing here applies, so every instance's settings stay as they are for
+// the rest of the suite. The simulator's /config is read-only, so the saved
+// progress is tried on the operator journey's writable one, and cleared.
 import { expect, test, type Page } from '@playwright/test'
 import { authHeaders } from './auth.ts'
 import { issue, TARGETS } from './targets.ts'
@@ -19,11 +20,6 @@ async function openSetup(page: Page, base = SIM) {
 }
 
 test.describe('setup steps', () => {
-  test.afterEach(async ({ request }) => {
-    const res = await request.delete(`${SIM}/api/v1/setup/draft`, { headers: authHeaders(SIM) })
-    expect(res.status()).toBe(204)
-  })
-
   test('four steps with Back and Next, the heading taking the focus', { annotation: issue(127) }, async ({ page }) => {
     await openSetup(page)
     await expect(stepTitle(page)).toHaveText('Station')
@@ -61,19 +57,33 @@ test.describe('setup steps', () => {
     await expect(page.getByLabel('Callsign', { exact: true })).toHaveAttribute('aria-invalid', 'true')
   })
 
-  test('a reload carries on where the user was, with what they typed', async ({ page }) => {
-    await openSetup(page)
+  test('a reload carries on where the user was, with what they typed', async ({ page, request }) => {
+    const base = TARGETS.journey
+    await openSetup(page, base)
     await page.getByLabel('Callsign', { exact: true }).fill('N0SET')
     await page.getByRole('button', { name: 'Next: Modem' }).click()
     await expect(stepTitle(page)).toHaveText('Modem')
     // The move saves at once; wait for it to land before the reload.
     await expect
-      .poll(async () => (await page.request.get(`${SIM}/api/v1/setup/draft`)).json())
+      .poll(async () => (await page.request.get(`${base}/api/v1/setup/draft`)).json())
       .toMatchObject({ step: 'modem', config: { station: { callsign: 'N0SET' } } })
     await page.reload()
     await expect(stepTitle(page)).toHaveText('Modem', { timeout: 15_000 })
     await steps(page).getByRole('button', { name: /Station/ }).click()
     await expect(page.getByLabel('Callsign', { exact: true })).toHaveValue('N0SET')
+    const res = await request.delete(`${base}/api/v1/setup/draft`, { headers: authHeaders(base) })
+    expect(res.status()).toBe(204)
+  })
+
+  test('a read-only /config: the setup goes on, saying its progress is not kept', async ({ page, request }) => {
+    await openSetup(page)
+    await page.getByLabel('Callsign', { exact: true }).fill('N0SET')
+    await page.getByRole('button', { name: 'Next: Modem' }).click()
+    await expect(page.getByText(/Your progress wasn't saved on the hotspot/)).toBeVisible()
+    await expect(stepTitle(page)).toHaveText('Modem')
+    // Nothing to clear, and clearing it still works.
+    const res = await request.delete(`${SIM}/api/v1/setup/draft`, { headers: authHeaders(SIM) })
+    expect(res.status()).toBe(204)
   })
 })
 
