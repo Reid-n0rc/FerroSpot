@@ -169,13 +169,18 @@ export function fitPages(pages: readonly (readonly CardId[])[], device: PagedDev
   return out
 }
 
-/** A card's height as if it were open: a folded card keeps the room its body
- * needs, so folding or opening a card never moves it, or the cards after it,
- * to another page under the user's finger (decision 81). The body's inner box
- * clips while folded, so its scrollHeight is the open body's height. */
-export function openHeight(slot: HTMLElement): number {
-  const inner = slot.querySelector<HTMLElement>('.tile[data-collapsed] > .tile-body > .tile-body-inner')
-  return inner ? slot.offsetHeight - inner.clientHeight + inner.scrollHeight : slot.offsetHeight
+/** A card's height for packing the pages (decision 81). A card folded after
+ * it was seen open keeps the room it had open (`open`, filled here), so
+ * folding a card never moves it, or the cards after it, to another page
+ * under the user's finger. A card that has been folded since it appeared
+ * (Health's "All OK" line) packs at its folded height. */
+export function packHeight(slot: HTMLElement, open: Map<string, number>): number {
+  const card = slot.dataset.card ?? ''
+  if (!slot.querySelector('.tile[data-collapsed]')) {
+    open.set(card, slot.offsetHeight)
+    return slot.offsetHeight
+  }
+  return Math.max(slot.offsetHeight, open.get(card) ?? 0)
 }
 
 /** Pages by height (decision 81): the items in order fill a page's

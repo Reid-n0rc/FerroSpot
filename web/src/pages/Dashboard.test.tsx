@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
-import { layoutKey, openHeight, pageKey } from '../dashboard/layout.ts'
+import { layoutKey, packHeight, pageKey } from '../dashboard/layout.ts'
 import { resetLayoutSync, SAVE_DELAY_MS } from '../dashboard/layoutSync.ts'
 import { deviceClass } from '../deviceClass.ts'
 import type { Call, Snapshot } from '../feed.ts'
@@ -763,17 +763,21 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
     expect(labels()).toEqual(['Page 1 of 3: Now', 'Page 2 of 3: Activity', 'Page 3 of 3: Radio & Modes & Networks'])
   })
 
-  it('packs a folded card by its open height, so folding moves no card to another page', () => {
+  it('packs a card folded after it was seen open at its open height, one folded from the start at its folded height', () => {
     const slot = document.createElement('div')
-    slot.innerHTML =
-      '<section class="tile" data-collapsed="true"><div class="tile-body"><div class="tile-body-inner"></div></div></section>'
-    const inner = slot.querySelector<HTMLElement>('.tile-body-inner')!
-    vi.spyOn(slot, 'offsetHeight', 'get').mockReturnValue(48)
-    vi.spyOn(inner, 'clientHeight', 'get').mockReturnValue(0)
-    vi.spyOn(inner, 'scrollHeight', 'get').mockReturnValue(366)
-    expect(openHeight(slot)).toBe(414)
-    slot.querySelector('.tile')!.removeAttribute('data-collapsed')
-    expect(openHeight(slot)).toBe(48)
+    slot.dataset.card = 'radio'
+    slot.innerHTML = '<section class="tile"></section>'
+    const tile = slot.querySelector('.tile')!
+    let height = 414
+    vi.spyOn(slot, 'offsetHeight', 'get').mockImplementation(() => height)
+    const open = new Map<string, number>()
+    expect(packHeight(slot, open)).toBe(414)
+    tile.setAttribute('data-collapsed', 'true')
+    height = 48
+    expect(packHeight(slot, open)).toBe(414)
+    expect(packHeight(slot, new Map())).toBe(48)
+    delete slot.dataset.card
+    expect(packHeight(slot, new Map())).toBe(48)
   })
 
   it('shows every card on one page, without the page nav, when they fit', () => {

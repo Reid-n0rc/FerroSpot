@@ -168,7 +168,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
           expect(Math.min(chevron!.width, chevron!.height)).toBeGreaterThanOrEqual(44)
         }
         await page.reload()
-        await expect(page.locator(`#dash-page-${index}`).getByRole('button', { name: 'Radio details' })).toHaveAttribute(
+        // Folded from the start, Radio packs at its folded height, so it may
+        // sit on an earlier page now.
+        await expect(page.getByTestId('radio-toggle')).toHaveAttribute(
           'aria-expanded',
           'false',
         )

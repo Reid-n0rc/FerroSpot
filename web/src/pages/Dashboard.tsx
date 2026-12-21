@@ -16,7 +16,7 @@ import {
   moveInPage,
   moveTo,
   moveToPage,
-  openHeight,
+  packHeight,
   packPages,
   saveLayout,
   savePage,
@@ -200,6 +200,7 @@ function usePackedPages(
 ): Item[][] | null {
   const [packed, setPacked] = useState<Item[][] | null>(null)
   const nav = useRef(52)
+  const open = useRef(new Map<string, number>())
   const key = items.join(' ')
   useLayoutEffect(() => {
     const el = pager.current
@@ -213,7 +214,7 @@ function usePackedPages(
       const page = el.querySelector<HTMLElement>('.pager-page')
       const gap = page ? parseFloat(getComputedStyle(page).rowGap) || 0 : 0
       const heights = new Map<string, number>()
-      slots().forEach((slot) => heights.set(slot.dataset.card!, openHeight(slot)))
+      slots().forEach((slot) => heights.set(slot.dataset.card!, packHeight(slot, open.current)))
       // Three px: the page's 1 px padding, which keeps focus rings inside it,
       // and a pixel so rounding never wraps a card into a column off the page.
       const height = (item: Item) => heights.get(item) ?? 0
