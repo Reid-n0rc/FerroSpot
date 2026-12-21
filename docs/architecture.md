@@ -681,9 +681,10 @@ Planned: host-file and backup endpoints.
    broker only.
 4. **Host files.** Each image bundles the host-file set built by
    dvHostFileGeneration, seeded into `/data/hostfiles` on start. The hotspot's
-   own updater, fetching DVRef's anonymous tier and the talkgroup lists on a
-   schedule, is still to come (#11); it can use that repo's `dvhostfiles`
-   crate as a library for the same checks. The DMR ID database is its first
+   own updater for the reflector lists and the talkgroup lists is still to
+   come (#11). A hotspot never calls DVRef; the method proposed in decision 87
+   (#431) fetches `reflectors.json` from project hosting and renders the
+   gateway files with the pinned `dvhostfiles` crate. The DMR ID database is its first
    part (#184, decision 42; sources and checks in [host files](hostfiles.md)):
    `dmrid/updater.rs` downloads `RadioID.net`'s `user.csv` once a day at
    06:00 UTC plus a fixed per-process delay of up to 15 minutes (10 to 60 s
