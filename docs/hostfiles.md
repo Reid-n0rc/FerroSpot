@@ -1,9 +1,12 @@
 # Host files: upstream sources
 
 The lists a hotspot needs (DMR IDs, talkgroups, reflector hosts) and where
-FerroSpot gets each of them. Every source is fetched directly from its
-upstream by the hotspot, with the URL in the config and overridable, and no
-FerroSpot server in between (NFR-3, FR-10). This page is the verified source
+FerroSpot gets each of them. Every source is fetched by the hotspot with the
+URL in the config and overridable (NFR-3, FR-10). DMR IDs and talkgroups
+come directly from their upstream. Reflector lists are the exception:
+hotspots never call DVRef, and get the lists from the project's host-file
+site instead (see [reflector lists](#reflector-lists-dvref-through-project-hosting)).
+This page is the verified source
 table of the host-file updater (#11); a row is only marked verified once
 someone has fetched the file, read its format and read the publisher's terms.
 
@@ -12,10 +15,47 @@ someone has fetched the file, read its format and read the publisher's terms.
 | List | Upstream | Format | Size (Dec 2026) | Cadence | Terms | Verified | Used by |
 |---|---|---|---|---|---|---|---|
 | DMR IDs → callsign, first name, city, state, country | `RadioID.net`: `https://radioid.net/static/user.csv` (same file at `https://database.radioid.net/static/user.csv`) | CSV, header `RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY`, `\r\n` line ends, ASCII; fields may be quoted (`"La Victoria Aragua"`); `LAST_NAME` is always empty; sorted by ID; no compression offered | 17.2 MB, 320,208 IDs | Regenerated daily from 05:00 UTC; `ETag` and `Last-Modified` on every response, 304 to a conditional GET | [API and Data Use Policy](https://radioid.net/api_use_policy) (18 Nov 2026), see below | 2026-12-19, #184 | FerroSpot's caller names (`dmrids.idx`) and MMDVM-Host's `DMRIds.dat` |
-| YSF, P25, NXDN, M17, URF, D-Star reflectors; DMR networks | DVRef anonymous API (`https://dvref.com/api/v2/...`) | JSON envelope with `data`, `_dvref_metadata` | YSF 1774 entries (961 KB) | At most once per endpoint every 6 h | CC BY 4.0, [AUP](https://dvref.com/aup/) | Decision 12 (#11) | Bundled snapshot today; the hotspot fetch is #11 |
+| YSF, P25, NXDN, M17, URF, D-Star reflectors; DMR networks | DVRef's registry, through project hosting: `https://hostfiles.nz0p.com/` (built by [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) from DVRef's API with the project token). Hotspots never call DVRef. Which file the hotspot takes is decision 87: `reflectors.json`, rendered on the hotspot | `reflectors.json` (canonical, `format` 1) and the gateway files `YSFHosts.json`, `P25Hosts.json`, `NXDNHosts.json`, `M17Hosts.txt`; no D-Star file while DVRef's D-Star listings are paused | `reflectors.json` 2.0 MB (256 KB brotli); the four gateway files 723 KB; YSF 1783, P25 538, NXDN 487, M17 182, URF 162, DMR networks 200 | Site rebuilt every 2 h, deployed when a byte changes; clients at most hourly, every 6 h suggested; weak `ETag`, 304 to a conditional GET; `max-age=3600` | CC BY 4.0, credit and "modified" note, no endorsement; DVRef [AUP](https://dvref.com/aup/); the site's rules, see below | Site read 2026-12-20, #431; the hotspot fetch is #11 | Bundled snapshot (`hostfiles-data` branch) today; the hotspot fetch is #11 |
 | BrandMeister talkgroup names | `BrandMeister`'s public API: `https://api.brandmeister.network/v2/talkgroup` (`talkgroup.all` in its [API docs](https://api.brandmeister.network/docs)) | JSON object, talkgroup number → name (`{"91":"World-wide",...}`), UTF-8 with `\u` escapes; a few names end in `\r\n`; registered talkgroups only (no name for TG 313136) | 45 KB, 1852 talkgroups | No `ETag`/`Last-Modified`, `cache-control: no-cache`; `x-ratelimit-limit: 60` | No published terms, see below | 2026-12-19, #219 | MMDVM-Display's `groups.txt` (Nextion layout 3) |
 | DMR talkgroups (TGIF) | Not chosen yet | | | | | No (#11) | |
 | FCS rooms (number → name) | `FCSRooms.txt` in the pinned YSFClients submodule (`upstream/YSFClients/YSFGateway/`), maintained there from xreflector.net's `FCS_Hosts.txt`; built into the image, not downloaded | Text, `#` comments, then `FCS<5 digits>;<name>;<description>;;;` per line | 3,001 rooms, 99 KB | With each YSFClients bump | GPL-2.0-or-later, as YSFClients (`LICENCE` there) | 2026-12-19, #142 | YSFGateway's `[FCS Network] Rooms` (WiRES-X room names) |
+
+## Reflector lists (DVRef through project hosting)
+
+**Who calls DVRef.** Only project infrastructure: dvHostFileGeneration's
+CI, with the project's token, or a self-hoster's own generator. Hotspots
+never do, and neither does FerroSpot's CI: the image takes its snapshot from
+dvHostFileGeneration's `hostfiles-data` branch on GitHub. The maintainer set
+this on #431 (2026-12-20): "DVRef terms say that we need to [provide]
+hosting for the project, can't have individual clients all phone to dvref."
+It replaces the per-hotspot anonymous fetch of decision 12. The method the
+hotspot uses is decision 87 ([research](research/hostfiles-method.md)).
+
+**DVRef's terms on file.**
+
+- AUP, <https://dvref.com/aup/>, as quoted on #431 by Hermes (2026-12-20):
+  "You may copy, modify, publish, redistribute, archive, mirror, and build
+  upon the data", with credit; it asks for caching rather than repeated
+  downloads.
+- **Open:** the exact AUP or API-guide
+  (<https://dvref.com/docs/api-guide/>) sentence that limits client fan-out,
+  with its section and date. DVRef's pages refuse automated fetches (`403`
+  on 2026-12-20), so this has to be copied in by someone with a browser.
+
+**The site's rules** (<https://hostfiles.nz0p.com/>, read 2026-12-20):
+"Fetch each file at most once per hour" (every 6 hours or daily is fine),
+send conditional requests and a `User-Agent` naming the software and
+version, "Keep your last good copy and carry on with it if a download
+fails"; "There is no uptime guarantee"; clients that ignore the rules "may
+be rate-limited or blocked". The URL is in the config, so a self-hosted
+generator can replace it.
+
+**Attribution.** The Host files page and every rendered file say "Reflector
+data provided by DVRef, https://dvref.com/ (CC BY 4.0), modified", with no
+DVRef name or logo as branding and no implied endorsement. The generator
+already writes the credit, licence and "modified" note into each file: a
+comment block in `M17Hosts.txt`, `_attribution`, `_license` and `_modified`
+fields in the JSON files (and `ATTRIBUTION.txt` on the site).
 
 ## FCS rooms (YSFGateway)
 
