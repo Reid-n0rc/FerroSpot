@@ -180,6 +180,10 @@ pub struct Snapshot {
     /// MMDVM mode name (`DMR`, `YSF`) → its state; from the applied config.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub modes: BTreeMap<String, ModeState>,
+    /// Every mode FerroSpot knows → whether the radio can run it, and if not
+    /// why (#419, `crate::capabilities`): from the applied `[modem] kind`
+    /// and MMDVM-Host's report on the modem.
+    pub capabilities: crate::capabilities::Capabilities,
     /// Station facts from the applied config (DMR ID, modem, DMR settings).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub station: Option<StationSettings>,

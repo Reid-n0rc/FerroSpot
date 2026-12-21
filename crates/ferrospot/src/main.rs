@@ -13,6 +13,7 @@ mod about;
 mod app;
 mod apply;
 mod auth;
+mod capabilities;
 mod dmrid;
 mod dstar;
 mod feed;

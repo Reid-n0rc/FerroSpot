@@ -181,6 +181,15 @@ describe('decodeSnapshot: station state (#37)', () => {
     expect(decodeSnapshot(structuredClone(station))).toEqual(station)
   })
 
+  it('reads mode capabilities and refuses an unknown status (#419)', () => {
+    const caps = {
+      DMR: { status: 'supported', assumed: true },
+      M17: { status: 'unsupported_by_software', needs: 'm17_on_mmdvm' },
+    }
+    expect(decodeSnapshot({ ...SNAPSHOT, capabilities: caps }).capabilities).toEqual(caps)
+    expect(() => decodeSnapshot({ ...SNAPSHOT, capabilities: { DMR: { status: 'maybe' } } })).toThrow()
+  })
+
   it('takes every optional station field, and leaves out absent ones', () => {
     const full = {
       ...SNAPSHOT,

@@ -33,6 +33,8 @@ use ferrospot_config::model::{Config, Modem};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::capabilities;
+
 use super::{Snapshot, raw_str_of, sanitize_str, str_of, trimmed_str_of};
 
 /// Most `DMRGateway` networks kept; messages naming more are dropped.
@@ -519,6 +521,15 @@ impl Snapshot {
                 state.fault = fault;
                 changed = true;
             }
+        }
+        let kind = self.station.as_ref().map(|s| s.modem.as_str());
+        let capabilities = capabilities::Capabilities(capabilities::all(capabilities::radio_of(
+            kind,
+            self.modem.as_ref(),
+        )));
+        if self.capabilities != capabilities {
+            self.capabilities = capabilities;
+            changed = true;
         }
         changed
     }
