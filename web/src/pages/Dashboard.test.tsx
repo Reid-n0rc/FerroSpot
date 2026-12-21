@@ -550,6 +550,33 @@ describe('desktop layout manager', () => {
     expect(screen.queryByRole('button', { name: 'Reset layout' })).toBeNull()
   })
 
+  it('keeps the keyboard focus when a Show chip goes: next chip, previous chip, the card, then Done', () => {
+    render(<App />)
+    feed()
+    edit()
+    const show = (name: string) => {
+      const chip = screen.getByRole('button', { name: `Show ${name}` })
+      chip.focus()
+      fireEvent.click(chip)
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Modes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Services' }))
+    // The next chip in Add card.
+    show('Modes')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show Services' }))
+    // The last chip: the one before it.
+    show('Services')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show Radio' }))
+    // None left: the shown card's own Hide button.
+    show('Radio')
+    expect(screen.queryByRole('group', { name: 'Add card' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Radio' }))
+    expect(within(document.querySelector<HTMLElement>('.dash-toolbar')!).getByRole('status')).toHaveTextContent(
+      'Radio added to the dashboard',
+    )
+  })
+
   it('restores a saved layout on load', () => {
     window.localStorage.setItem(layoutKey('desktop'), JSON.stringify({ order: ['health', 'now'], hidden: ['services'] }))
     render(<App />)
@@ -871,8 +898,14 @@ describe('phone dashboard: curated pages', () => {
     expect(tabs()).toHaveLength(4)
     fireEvent.click(screen.getByRole('button', { name: 'Hide Activity' }))
     expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Show Activity' }))
+    // The card comes back on the last page, which isn't shown (inert): the
+    // focus the chip had goes to Done.
+    const chip = screen.getByRole('button', { name: 'Show Activity' })
+    chip.focus()
+    fireEvent.click(chip)
     expect(screen.getByRole('region', { name: 'Activity' })).toBeInTheDocument()
+    expect(document.querySelector('[data-card="activity"]')!.closest('.pager-page')).toHaveAttribute('inert')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }))
     expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
     expect(tabs()).toHaveLength(4)

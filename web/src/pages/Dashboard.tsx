@@ -70,18 +70,31 @@ function Toolbar({
   onReset: () => void
 }) {
   const [said, setSaid] = useState({ n: 0, text: '' })
+  const root = useRef<HTMLDivElement>(null)
+  const done = useRef<HTMLButtonElement>(null)
+  // A used chip goes away with its card's return: the keyboard focus it had
+  // moves on (docs/ux.md, keyboard and focus) once the new layout is drawn.
+  const refocus = useRef<{ card: CardId; chips: CardId[] } | null>(null)
   const show = (id: CardId) => {
+    const i = hidden.indexOf(id)
+    refocus.current = { card: id, chips: [hidden[i + 1], hidden[i - 1]].filter((c) => c !== undefined) }
     onShow(id)
     const text = t('dashboard.addCard.shown', { card: CARDS[id].title })
     setSaid((s) => ({ n: s.n + 1, text }))
   }
+  useLayoutEffect(() => {
+    const want = refocus.current
+    if (!want) return
+    refocus.current = null
+    if (!document.activeElement || document.activeElement === document.body) moveFocus(root.current, want, done.current)
+  })
   return (
-    <div className="dash-toolbar">
+    <div className="dash-toolbar" ref={root}>
       <h1 tabIndex={-1}>Dashboard</h1>
       {editing && hidden.length > 0 && (
         <div className="chips" role="group" aria-label={t('dashboard.addCard.group')}>
           {hidden.map((id) => (
-            <button key={id} type="button" className="chip" onClick={() => show(id)}>
+            <button key={id} type="button" className="chip" data-show={id} onClick={() => show(id)}>
               <Icon name="show" />
               {t('dashboard.addCard.show', { card: CARDS[id].title })}
             </button>
@@ -113,13 +126,32 @@ function Toolbar({
             Reset layout
           </button>
         )}
-        <button type="button" className="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>
+        <button type="button" className="button" ref={done} aria-pressed={editing} onClick={() => setEditing(!editing)}>
           <Icon name="layout" />
           {editing ? 'Done' : 'Edit layout'}
         </button>
       </div>
     </div>
   )
+}
+
+/** Where focus goes after a *Show* chip is used: the next chip in Add card,
+ * else the one before it; with none left, the shown card's *Hide* button (not
+ * on a phone page that isn't shown: it is inert); else *Done*. */
+function moveFocus(toolbar: HTMLElement | null, want: { card: CardId; chips: CardId[] }, done: HTMLElement | null) {
+  const hideLabel = `Hide ${CARDS[want.card].title}`
+  const targets = [
+    ...want.chips.map((c) => toolbar?.querySelector<HTMLElement>(`[data-show="${c}"]`)),
+    [...(toolbar?.parentElement?.querySelectorAll<HTMLElement>(`[data-card="${want.card}"] .edit-bar button`) ?? [])].find(
+      (b) => b.getAttribute('aria-label') === hideLabel,
+    ),
+    done,
+  ]
+  for (const el of targets) {
+    if (!el || el.closest('[inert]')) continue
+    el.focus()
+    if (document.activeElement === el) return
+  }
 }
 
 // --- Desktop: the rearrangeable grid ------------------------------------------
