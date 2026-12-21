@@ -20,6 +20,8 @@ import type {
   DmrSettings,
   DstarLink,
   Heartbeat,
+  IdCheck,
+  IdResult,
   ModeState,
   ModemInfo,
   NetworkLink,
@@ -292,11 +294,25 @@ const dmrSettingsDecoder = object<DmrSettings>({
   networks: array(dmrMasterDecoder, MAX_NETWORKS),
 })
 
+const idResultDecoder = object<IdResult>({
+  id: count,
+  network: optional(text()),
+  result: oneOf(['ok', 'missing', 'other'] as const),
+  listed: optional(text()),
+})
+
+const idCheckDecoder = object<IdCheck>({
+  callsign: text(),
+  // The station's ID and one per network.
+  ids: array(idResultDecoder, MAX_NETWORKS + 1),
+})
+
 const stationDecoder = object<StationSettings>({
   dmr_id: count,
   modem: text(),
   modem_port: optional(text()),
   dmr: optional(dmrSettingsDecoder),
+  radioid: optional(idCheckDecoder),
 })
 
 const snapshotDecoder = object<Snapshot>({
