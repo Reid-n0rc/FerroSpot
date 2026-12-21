@@ -27,8 +27,10 @@ import type {
   NetworkLink,
   Overflows,
   ParrotRoute,
+  Position,
   Radio,
   Snapshot,
+  StationPosition,
   StationSettings,
   YsfGatewayLink,
 } from './feed.ts'
@@ -179,6 +181,17 @@ export const object =
 const callerLookup: Decoder<CallerLookup | undefined> = (v) =>
   v === 'found' || v === 'not_found' ? v : undefined
 
+/** A number within ±`max`: a latitude (90) or longitude (180). */
+const degrees =
+  (max: number): Decoder<number> =>
+  (v, path) => {
+    const n = finite(v, path)
+    if (Math.abs(n) > max) throw new DecodeError(path, `degrees within ±${max}`)
+    return n
+  }
+
+const positionDecoder = object<Position>({ lat: degrees(90), lon: degrees(180) })
+
 const callDecoder = object<Call>({
   mode: text(),
   source: text(),
@@ -196,6 +209,7 @@ const callDecoder = object<Call>({
   rssi_dbm: optional(finite),
   state: text(),
   late_entry: optional(bool),
+  position: optional(positionDecoder),
 })
 
 /** Most DMR networks kept (the server's `MAX_NETWORKS`, `feed/station.rs`). */
@@ -407,6 +421,21 @@ export const DASHBOARD_HISTORY_CALLS = 8
 /** The `history.calls` of a `snapshot` event (#146), newest first. */
 export const decodeHistoryCalls = (v: unknown): Call[] =>
   array(callDecoder, MAX_HISTORY_CALLS)(v, 'history.calls')
+/** Stations with a position the server keeps (`POSITIONS_MAX`,
+ * `stream/history.rs`). */
+export const MAX_POSITIONS = 500
+const stationPositionDecoder = object<StationPosition>({
+  from: text(),
+  from_id: optional(count),
+  name: optional(text()),
+  mode: text(),
+  lat: degrees(90),
+  lon: degrees(180),
+  t: count,
+})
+/** The `history.positions` of a `snapshot` event (#176), newest first. */
+export const decodeHistoryPositions = (v: unknown): StationPosition[] =>
+  boundedArray(stationPositionDecoder, MAX_POSITIONS)(v, 'history.positions')
 export const decodeHealth = (v: unknown): Health => healthDecoder(v, 'health')
 export const decodeHeartbeat = (v: unknown): Heartbeat => heartbeatDecoder(v, 'heartbeat')
 export const decodeConfigStatus = (v: unknown): ConfigStatus =>

@@ -5,6 +5,7 @@ import {
   decodeConfigStatus,
   decodeHealth,
   decodeHeartbeat,
+  decodeHistoryPositions,
   decodeServiceRuns,
   decodeServices,
   decodeSnapshot,
@@ -14,6 +15,7 @@ import {
   MAX_MODEM_MODES,
   MAX_MODES,
   MAX_NETWORKS,
+  MAX_POSITIONS,
   MAX_SERVICE_STATES,
   MAX_SERVICES,
   MAX_TEXT,
@@ -55,6 +57,14 @@ describe('decodeSnapshot', () => {
     const late = { ...CALL, state: 'start', late_entry: true }
     expect(decodeSnapshot({ ...SNAPSHOT, last_heard: [late] }).last_heard[0]).toEqual(late)
     expect(() => decodeSnapshot({ ...SNAPSHOT, last_heard: [{ ...CALL, late_entry: 'yes' }] })).toThrow(DecodeError)
+  })
+
+  it('keeps a position a caller sent and rejects one off the globe (#176)', () => {
+    const at = { ...CALL, position: { lat: -33.9, lon: 151.2 } }
+    expect(decodeSnapshot({ ...SNAPSHOT, last_heard: [at] }).last_heard[0]).toEqual(at)
+    for (const position of [{ lat: 91, lon: 0 }, { lat: 0, lon: -180.5 }, { lat: '1', lon: 2 }, { lat: 1 }]) {
+      expect(() => decodeSnapshot({ ...SNAPSHOT, last_heard: [{ ...CALL, position }] })).toThrow(DecodeError)
+    }
   })
 
   it('leaves out absent and null optional fields and drops unknown ones', () => {
@@ -523,5 +533,20 @@ describe('decodeRestartWaits (#179)', () => {
     expect(() => decodeRestartWaits(null)).toThrow('waiting: expected a list')
     expect(() => decodeRestartWaits([{ ...WAIT, until: -1 }])).toThrow('waiting[0].until')
     expect(() => decodeRestartWaits([{ ...WAIT, modes: 'DMR' }])).toThrow('waiting[0].modes')
+  })
+})
+
+describe('decodeHistoryPositions (#176)', () => {
+  const P = { from: 'N0CALL', from_id: 1234567, name: 'Demo', mode: 'DMR', lat: 39.1, lon: -94.5, t: 1766335200 }
+
+  it('keeps each station position and rejects a bad one or too many', () => {
+    expect(decodeHistoryPositions([P, { ...P, from: 'N1CALL', from_id: null, name: undefined }])).toEqual([
+      P,
+      { from: 'N1CALL', mode: 'DMR', lat: 39.1, lon: -94.5, t: 1766335200 },
+    ])
+    expect(() => decodeHistoryPositions([{ ...P, lat: -90.1 }])).toThrow(DecodeError)
+    expect(() => decodeHistoryPositions([{ ...P, t: 1.5 }])).toThrow(DecodeError)
+    expect(() => decodeHistoryPositions(Array.from({ length: MAX_POSITIONS + 1 }, () => P))).toThrow(DecodeError)
+    expect(() => decodeHistoryPositions({})).toThrow(DecodeError)
   })
 })

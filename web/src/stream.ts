@@ -21,6 +21,7 @@ import {
   decodeHealth,
   decodeHeartbeat,
   decodeHistoryCalls,
+  decodeHistoryPositions,
   decodeRestartWaits,
   decodeServiceRuns,
   decodeSnapshot,
@@ -28,7 +29,7 @@ import {
   type StreamServiceRun,
 } from './decode.ts'
 import { applyEvent, STATUS_EVENTS } from './events.ts'
-import type { Call, Heartbeat, Snapshot, StreamState } from './feed.ts'
+import type { Call, Heartbeat, Snapshot, StationPosition, StreamState } from './feed.ts'
 import { withBase } from './base.ts'
 
 export interface StreamHandlers {
@@ -37,6 +38,9 @@ export interface StreamHandlers {
   snapshot(s: Snapshot): void
   /** The call history a `snapshot` event carries (#146), newest first. */
   history?(calls: Call[]): void
+  /** Each station's latest position a `snapshot` event carries (#176),
+   * newest first. */
+  positions?(positions: StationPosition[]): void
   /** The hotspot's health, from a `snapshot` or `health` event. */
   health?(h: Health): void
   /** The config status, from a `snapshot` or `config` event. */
@@ -145,6 +149,8 @@ export function openStatusStream(
     on.snapshot(snapshot)
     const history = isObject(data.history) ? data.history.calls : undefined
     if (history !== undefined) on.history?.(decodeHistoryCalls(history))
+    const positions = isObject(data.history) ? data.history.positions : undefined
+    if (positions !== undefined) on.positions?.(decodeHistoryPositions(positions))
     if (isObject(data.health)) on.health?.(decodeHealth(data.health))
     if (isObject(data.config)) on.config?.(decodeConfigStatus(data.config))
     if (isObject(data.services) && 'waiting' in data.services) {

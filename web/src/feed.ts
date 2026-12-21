@@ -36,6 +36,26 @@ export interface Call {
   /** Heard from the middle (no header): the duration is short of the
    * transmission, so it is never a kerchunk (#178). Absent when not late. */
   late_entry?: boolean
+  /** Where the caller is, when its radio sent a position during the call
+   * (#176); never looked up from a callsign or ID. */
+  position?: Position
+}
+
+/** A position a station sent, in degrees (`feed/position.rs`). */
+export interface Position {
+  lat: number
+  lon: number
+}
+
+/** A station's latest position, from the stream's history (#176,
+ * `StationPosition` in `stream/history.rs`). */
+export interface StationPosition extends Position {
+  from: string
+  from_id?: number
+  name?: string
+  mode: string
+  /** When it was sent, in Unix seconds. */
+  t: number
 }
 
 /** Overflow counts from MMDVM-Host's latest report (`feed/station.rs`). */

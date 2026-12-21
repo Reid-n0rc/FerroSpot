@@ -1,13 +1,14 @@
 //! In-memory history for the typed stream (#146): the last hour of calls,
-//! per-minute counters for the heartbeat bar and a few minutes of RSSI/BER
-//! samples. Nothing is written to disk (SD-card budget, #93), and every part
-//! has a hard cap on entries; the calls also have a cap on bytes.
+//! per-minute counters for the heartbeat bar, a few minutes of RSSI/BER
+//! samples and each station's latest position (#176). Nothing is written to
+//! disk (SD-card budget, #93), and every part has a hard cap on entries; the
+//! calls also have a cap on bytes.
 
 use std::collections::{BTreeMap, VecDeque};
 
 use serde::Serialize;
 
-use crate::feed::Call;
+use crate::feed::{Call, Position};
 
 /// How far back the call history and the minute counters go.
 pub const HISTORY_SECS: u64 = 60 * 60;
@@ -23,6 +24,9 @@ pub const SAMPLES_SECS: u64 = 5 * 60;
 /// Most samples kept. MMDVM-Host sends one RSSI and one BER sample a second
 /// per RF transmission, so five minutes of one call fit.
 pub const SAMPLES_MAX: usize = 600;
+/// Most stations whose latest position is kept, whatever its age (#176):
+/// the one heard longest ago goes first.
+pub const POSITIONS_MAX: usize = 500;
 /// Calls in the default `snapshot`: as many as the dashboard's Activity
 /// card shows (#234). The whole history needs the `history` topic.
 pub const DASHBOARD_CALLS: usize = 8;
@@ -63,6 +67,33 @@ pub struct Sample {
     pub value: f64,
 }
 
+/// A station's latest position (#176), from the last call that carried
+/// one.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StationPosition {
+    pub from: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_id: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub mode: String,
+    pub lat: f64,
+    pub lon: f64,
+    /// Unix time it was last sent, in seconds.
+    pub t: u64,
+}
+
+impl StationPosition {
+    /// The same station: by DMR ID when the call has one (its callsign may
+    /// come later from the database), else by callsign.
+    fn is(&self, call: &Call) -> bool {
+        match call.from_id {
+            Some(id) => self.from_id == Some(id),
+            None => self.from_id.is_none() && self.from == call.from,
+        }
+    }
+}
+
 /// What a call is known by while it changes: mode, slot, start and caller.
 pub fn same_call(a: &Call, b: &Call) -> bool {
     a.mode == b.mode && a.slot == b.slot && a.started == b.started && a.from == b.from
@@ -75,6 +106,8 @@ pub struct History {
     calls_bytes: usize,
     minutes: VecDeque<Minute>,
     samples: VecDeque<Sample>,
+    /// Newest first, one per station.
+    positions: VecDeque<StationPosition>,
 }
 
 /// The history as the `snapshot` event sends it.
@@ -86,6 +119,8 @@ pub struct HistoryView {
     pub minutes: Vec<Minute>,
     /// Oldest first.
     pub samples: Vec<Sample>,
+    /// Each station's latest position, newest first (#176).
+    pub positions: Vec<StationPosition>,
 }
 
 fn json_len(call: &Call) -> usize {
@@ -123,7 +158,27 @@ impl History {
             }
             CallAction::Update => {}
         }
+        if let Some(at) = call.position {
+            self.position(call, at, now);
+        }
         self.trim(now);
+    }
+
+    /// Keep `at` as the latest position of `call`'s station.
+    fn position(&mut self, call: &Call, at: Position, now: u64) {
+        if let Some(i) = self.positions.iter().position(|p| p.is(call)) {
+            self.positions.remove(i);
+        }
+        self.positions.push_front(StationPosition {
+            from: call.from.clone(),
+            from_id: call.from_id,
+            name: call.name.clone(),
+            mode: call.mode.clone(),
+            lat: at.lat,
+            lon: at.lon,
+            t: now,
+        });
+        self.positions.truncate(POSITIONS_MAX);
     }
 
     /// Record an RSSI or BER sample.
@@ -184,6 +239,7 @@ impl History {
                 .collect(),
             minutes: self.minutes.iter().cloned().collect(),
             samples: Vec::new(),
+            positions: self.positions.iter().cloned().collect(),
         }
     }
 
@@ -192,6 +248,7 @@ impl History {
             calls: self.calls.iter().map(|(_, _, c)| c.clone()).collect(),
             minutes: self.minutes.iter().cloned().collect(),
             samples: self.samples.iter().cloned().collect(),
+            positions: self.positions.iter().cloned().collect(),
         }
     }
 
@@ -230,7 +287,17 @@ impl History {
             .iter()
             .map(|s| std::mem::size_of::<Sample>() + s.mode.capacity())
             .sum();
-        calls + minutes + samples
+        let positions: usize = self
+            .positions
+            .iter()
+            .map(|p| {
+                std::mem::size_of::<StationPosition>()
+                    + p.from.capacity()
+                    + p.mode.capacity()
+                    + p.name.as_ref().map_or(0, String::capacity)
+            })
+            .sum();
+        calls + minutes + samples + positions
     }
 }
 
@@ -256,6 +323,7 @@ mod tests {
             rssi_dbm: None,
             state: "start".into(),
             late_entry: false,
+            position: None,
         }
     }
 
@@ -366,6 +434,59 @@ mod tests {
         let v = h.view();
         assert_eq!(v.samples.len(), 1);
         assert_eq!(v.samples[0].kind, "ber");
+    }
+
+    #[test]
+    fn positions_are_one_per_station_newest_first_and_capped() {
+        let mut h = History::default();
+        let at = |lat| Some(Position { lat, lon: -94.5 });
+        let mut c = call("1234567", "t1", "rf");
+        c.from_id = Some(1_234_567);
+        c.position = at(39.0);
+        h.call(CallAction::Start, &c, 100);
+        // The database names the caller later: still the same station.
+        c.from = "N0CALL".into();
+        c.position = at(39.1);
+        h.call(CallAction::Update, &c, 105);
+        let mut ysf = call("N0CALL", "t2", "rf");
+        ysf.mode = "YSF".into();
+        ysf.slot = None;
+        ysf.position = at(38.0);
+        h.call(CallAction::Start, &ysf, 110);
+        h.call(CallAction::Start, &call("N1CALL", "t3", "rf"), 120);
+        let v = h.dashboard_view();
+        let got: Vec<_> = v
+            .positions
+            .iter()
+            .map(|p| (p.from.as_str(), p.mode.as_str(), p.lat, p.t))
+            .collect();
+        assert_eq!(
+            got,
+            [("N0CALL", "YSF", 38.0, 110), ("N0CALL", "DMR", 39.1, 105)],
+            "a call without a position adds none"
+        );
+        // Older than the call history: positions stay until pushed out.
+        h.call(
+            CallAction::Start,
+            &call("X", "t4", "rf"),
+            HISTORY_SECS + 200,
+        );
+        assert_eq!(h.view().positions.len(), 2);
+        for i in 0..POSITIONS_MAX {
+            let mut c = call(&format!("S{i}"), "t", "network");
+            c.slot = None;
+            c.mode = "YSF".into();
+            c.position = at(1.0);
+            h.call(CallAction::Start, &c, HISTORY_SECS + 300);
+        }
+        let v = h.view();
+        assert_eq!(v.positions.len(), POSITIONS_MAX);
+        assert_eq!(v.positions[0].from, format!("S{}", POSITIONS_MAX - 1));
+        assert!(
+            v.positions.iter().all(|p| p.from != "N0CALL"),
+            "the oldest went first"
+        );
+        assert!(h.approx_bytes() > POSITIONS_MAX * std::mem::size_of::<StationPosition>());
     }
 
     /// The web tells a snapshot cut short at the server's caps from a whole
