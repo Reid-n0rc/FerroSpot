@@ -32,8 +32,6 @@ const HOST = feedSlice('host')
 // About and Attributions (#259): one chunk, loaded when first opened.
 const About = lazyPage(() => import('./pages/About.tsx'))
 const Attributions = lazyPage(() => import('./pages/About.tsx').then((m) => ({ default: m.Attributions })))
-// Settings → Security (decision 53): loaded when first opened.
-const Security = lazyPage(() => import('./pages/Security.tsx'))
 // Settings and its config pages (#40): one chunk, loaded when first opened.
 const Settings = lazyPage(() => import('./settings/Settings.tsx'))
 // System → Logs (#28): loaded when first opened.
@@ -84,14 +82,10 @@ function Page({ route, path }: { route?: Route; path: string }) {
       </Suspense>
     )
   }
-  if (route.id === 'settings-security') {
-    return (
-      <Suspense fallback={loading}>
-        <Security />
-      </Suspense>
-    )
-  }
-  if (route.id === 'settings' || (route.id.startsWith('settings-') && !route.prototype)) {
+  // Every settings page, built or not, opens in the Settings shell: the
+  // list beside the page on desktop (#429). Security and the pages not
+  // built yet draw their own content in its tile (settings/Settings.tsx).
+  if (route.id === 'settings' || route.id.startsWith('settings-')) {
     return (
       <Suspense fallback={loading}>
         <Settings page={route.id === 'settings' ? undefined : route.id.slice('settings-'.length)} />
