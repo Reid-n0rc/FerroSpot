@@ -266,7 +266,9 @@ describe('cards (desktop)', () => {
     render(<App />)
     feed({ ...SNAP, last_heard: CALLS.slice(1) })
     const now = screen.getByRole('region', { name: 'Now' })
-    expect(within(now).getByText('Idle')).toBeInTheDocument()
+    // Idle has one home, the status bar (#130): the card shows who and when.
+    expect(within(now).queryByText('Idle')).toBeNull()
+    expect(within(now).getByText('Last heard')).toBeInTheDocument()
     expect(within(now).getByText('K0DEMO')).toBeInTheDocument()
     expect(within(now).getByTestId('now-last')).toHaveTextContent('1 min ago · 6.0 s')
   })
@@ -523,6 +525,25 @@ describe('desktop layout manager', () => {
   const titles = () => [...document.querySelectorAll('.card-slot h2')].map((h) => h.textContent)
   const edit = () => fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
 
+  it('has a hidden page title and Edit layout as an icon button (#130)', () => {
+    render(<App />)
+    feed()
+    // The sidebar says where you are; screen readers still get the h1.
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toHaveClass('visually-hidden')
+    const button = screen.getByRole('button', { name: 'Edit layout' })
+    expect(button).toHaveClass('icon-button')
+    expect(button).toHaveAttribute('title', 'Edit layout')
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    expect(button).toHaveTextContent('')
+    expect(button.querySelector('svg.icon')).not.toBeNull()
+    // The same button says Done while editing, so focus stays on it.
+    button.focus()
+    fireEvent.click(button)
+    expect(button).toHaveAccessibleName('Done')
+    expect(button).not.toHaveAttribute('title')
+    expect(button).toHaveFocus()
+  })
+
   it('moves, hides, restores and resets cards, saving per device', () => {
     render(<App />)
     feed()
@@ -601,6 +622,9 @@ describe('phone dashboard: curated pages', () => {
     expect(tabs()[0]).toHaveAttribute('aria-selected', 'true')
     // The Now page carries the combined health line; compact cards drop extras.
     expect(screen.getByTestId('health-line')).toHaveTextContent('Healthy')
+    // Kept on the phone (#130): the only place its pills show at a glance, worded as they are.
+    expect(screen.getByTestId('health-line')).toHaveTextContent('Modem · Open')
+    expect(screen.getByTestId('health-line')).toHaveTextContent('YSF · Linked')
     expect(within(activity()).queryByRole('group', { name: 'Source' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Change reflector/ })).toBeNull()
     expect(screen.queryByText(/RSSI, recent RF calls/)).toBeNull()

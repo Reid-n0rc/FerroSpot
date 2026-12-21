@@ -2,7 +2,7 @@
 // status never relies on colour alone.
 import type { ConfigStatus, Health } from './api.ts'
 import { describeConfigErrors } from './configErrors.ts'
-import type { FeedOf, NetworkLink } from './feed.ts'
+import type { FeedOf, NetworkLink, Snapshot } from './feed.ts'
 import { t } from './i18n/index.ts'
 
 export type Load<T> =
@@ -181,7 +181,8 @@ export const NETWORK_REASONS: Record<string, string> = {
 export const SEE_NETWORKS = 'Check the network in Settings → Network logins.'
 
 /** DMR network login (#193), for the Networks card and the status bar.
- * `short`: the status bar's pill text (the network name when logged in). */
+ * `short`: the status bar's pill text (`Logged in`, the network names
+ * follow as the pill's values, #130). */
 export function dmrNetworkStatus(
   feed: FeedOf<'dmr_networks' | 'services'>,
   short = false,
@@ -199,7 +200,9 @@ export function dmrNetworkStatus(
   const down = nets.filter(([, l]) => networkState(l) !== 'logged_in')
   const names = (list: typeof nets) => list.map(([n]) => n).join(', ')
   if (down.length === 0) {
-    return short ? { tone: 'ok', text: names(nets) } : { tone: 'ok', text: 'Logged in', detail: names(nets) }
+    return short
+      ? { tone: 'ok', text: t('statusBar.state.loggedIn') }
+      : { tone: 'ok', text: 'Logged in', detail: names(nets) }
   }
   const [name, link] = down[0]!
   const reason = (link.reason && NETWORK_REASONS[link.reason]) || SEE_NETWORKS
@@ -232,3 +235,17 @@ export function summaryStatus(statuses: Status[]): Status {
 
 /** Whether a group needs attention (shown expanded and first). */
 export const isDegraded = (s: Status) => s.tone === 'warn' || s.tone === 'error'
+
+/** Whether a mode is on: on unless the snapshot says it's off. */
+export const modeEnabled = (s: Snapshot | undefined, mode: string) => s?.modes?.[mode]?.enabled !== false
+
+/** YSF's link state, shared by the status bar and the YSF pill so they can't
+ * disagree (#130): *Linked*, *Linking* (waiting, not a fault) while the
+ * gateway is linking, else *Unlinked*, which is degraded. `room` is the
+ * linked or requested reflector. */
+export function ysfLinkState(s: Snapshot): { status: Status; room?: string } {
+  if (s.ysf_link) return { status: { tone: 'ok', text: t('statusBar.state.linked') }, room: s.ysf_link }
+  const room = s.ysf_gateway?.action === 'linking' ? s.ysf_gateway.reflector : undefined
+  if (room) return { status: { tone: 'pending', text: t('dashboard.ysf.linking', { reflector: 'none' }) }, room }
+  return { status: { tone: 'warn', text: t('statusBar.state.unlinked') } }
+}

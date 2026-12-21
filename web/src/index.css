@@ -96,9 +96,16 @@
   white-space: nowrap;
 }
 
+/* Healthy is quiet (#130), as the status bar's pills: an outline, muted
+ * words and the tick in the ok colour. */
 .badge[data-tone='ok'] {
+  color: var(--muted);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.badge[data-tone='ok'] > .badge-icon {
   color: var(--ok-fg);
-  background: var(--ok-bg);
 }
 
 .badge[data-tone='warn'] {
