@@ -20,6 +20,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/')
   vi.unstubAllGlobals()
   resetAuth()
   resetLinks()
@@ -27,6 +28,7 @@ afterEach(() => {
 
 describe('Networks page', () => {
   it('shows the links to a viewer, without controls', async () => {
+    window.history.replaceState(null, '', '/networks')
     resetAuth({ status: 'viewer' })
     conn.snapshot = {
       services: { 'ysf-gateway': '2026-12-20T20:00:00Z' },
@@ -45,6 +47,11 @@ describe('Networks page', () => {
     // What's linked shows signed out too (#509); the controls are a sign-in line.
     expect(await within(ysf).findByTestId('link-now-ysf')).toHaveTextContent('Linked to US-KCWide')
     expect(within(ysf).getByTestId('link-sign-in-ysf')).toHaveTextContent('Sign in to change links.')
+    // Signing in returns to this page (UI criteria E, line 16).
+    expect(within(within(ysf).getByTestId('link-sign-in-ysf')).getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/login?next=%2Fnetworks',
+    )
     expect(within(ysf).queryByRole('searchbox')).toBeNull()
   })
 
