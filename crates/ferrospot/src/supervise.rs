@@ -402,6 +402,7 @@ mod tests {
             "dmrgateway",
             "ysfgateway",
             "mmdvm-display",
+            "dstargateway",
         ] {
             s.status(svc, &UP);
         }
@@ -417,6 +418,8 @@ mod tests {
                 ("ysfgateway", RunState::Off, Some(8)),
                 // `[display] type = "none"`.
                 ("mmdvm-display", RunState::Off, Some(8)),
+                // D-Star off (decision 79).
+                ("dstargateway", RunState::Off, Some(8)),
             ]
         );
         s.rendered("MMDVM-Display.ini", "");
@@ -477,7 +480,13 @@ mod tests {
     #[test]
     fn no_config_yet_reads_waiting() {
         let s = Scan::new("sv-wait");
-        for svc in ["mmdvm-host", "dmrgateway", "ysfgateway", "mmdvm-display"] {
+        for svc in [
+            "mmdvm-host",
+            "dmrgateway",
+            "ysfgateway",
+            "mmdvm-display",
+            "dstargateway",
+        ] {
             s.status(svc, &UP);
         }
         let states: Vec<_> = s.read().into_iter().map(|(_, st, _)| st).collect();
@@ -485,6 +494,7 @@ mod tests {
             states,
             [
                 RunState::Unknown, // no mosquitto status file
+                RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
                 RunState::WaitingForConfig,

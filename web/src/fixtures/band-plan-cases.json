@@ -1,0 +1,4023 @@
+[
+  [
+    "itu1",
+    99987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    99999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    100000000,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    100000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    100012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    143987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    143999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    144000000,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 144600000
+    }
+  ],
+  [
+    "itu1",
+    144000001,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 144600001
+    }
+  ],
+  [
+    "itu1",
+    144012500,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 144612500
+    }
+  ],
+  [
+    "itu1",
+    144987500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144387500
+    }
+  ],
+  [
+    "itu1",
+    144999999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144399999
+    }
+  ],
+  [
+    "itu1",
+    145000000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144400000
+    }
+  ],
+  [
+    "itu1",
+    145000001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144400001
+    }
+  ],
+  [
+    "itu1",
+    145012499,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144412499
+    }
+  ],
+  [
+    "itu1",
+    145012500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144412500
+    }
+  ],
+  [
+    "itu1",
+    145012501,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144412501
+    }
+  ],
+  [
+    "itu1",
+    145025000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144425000
+    }
+  ],
+  [
+    "itu1",
+    145562500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144962500
+    }
+  ],
+  [
+    "itu1",
+    145574999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144974999
+    }
+  ],
+  [
+    "itu1",
+    145575000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144975000
+    }
+  ],
+  [
+    "itu1",
+    145575001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144975001
+    }
+  ],
+  [
+    "itu1",
+    145587500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144987500
+    }
+  ],
+  [
+    "itu1",
+    145671750,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145071750
+    }
+  ],
+  [
+    "itu1",
+    145684249,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145084249
+    }
+  ],
+  [
+    "itu1",
+    145684250,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145084250
+    }
+  ],
+  [
+    "itu1",
+    145684251,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145084251
+    }
+  ],
+  [
+    "itu1",
+    145696750,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145096750
+    }
+  ],
+  [
+    "itu1",
+    145781000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145181000
+    }
+  ],
+  [
+    "itu1",
+    145793499,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145193499
+    }
+  ],
+  [
+    "itu1",
+    145793500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145193500
+    }
+  ],
+  [
+    "itu1",
+    145793501,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145193501
+    }
+  ],
+  [
+    "itu1",
+    145806000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145206000
+    }
+  ],
+  [
+    "itu1",
+    145987500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145387500
+    }
+  ],
+  [
+    "itu1",
+    145999999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145399999
+    }
+  ],
+  [
+    "itu1",
+    146000000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145400000
+    }
+  ],
+  [
+    "itu1",
+    146000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    146012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    159987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    159999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    160000000,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    160000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    160012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    429987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    429999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    430000000,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    430000001,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    430012500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    430024999,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    430025000,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431625000
+    }
+  ],
+  [
+    "itu1",
+    430025001,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431625001
+    }
+  ],
+  [
+    "itu1",
+    430037500,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431637500
+    }
+  ],
+  [
+    "itu1",
+    430187500,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431787500
+    }
+  ],
+  [
+    "itu1",
+    430199999,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431799999
+    }
+  ],
+  [
+    "itu1",
+    430200000,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431800000
+    }
+  ],
+  [
+    "itu1",
+    430200001,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431800001
+    }
+  ],
+  [
+    "itu1",
+    430212500,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431812500
+    }
+  ],
+  [
+    "itu1",
+    430362500,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431962500
+    }
+  ],
+  [
+    "itu1",
+    430374999,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431974999
+    }
+  ],
+  [
+    "itu1",
+    430375000,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 431975000
+    }
+  ],
+  [
+    "itu1",
+    430375001,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    430387500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    434987500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    434999999,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    435000000,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    435000001,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    435012499,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    435012500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    435012501,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    435025000,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    438637500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    438649999,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    438650000,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431050000
+    }
+  ],
+  [
+    "itu1",
+    438650001,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431050001
+    }
+  ],
+  [
+    "itu1",
+    438662500,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431062500
+    }
+  ],
+  [
+    "itu1",
+    439106250,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431506250
+    }
+  ],
+  [
+    "itu1",
+    439118749,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431518749
+    }
+  ],
+  [
+    "itu1",
+    439118750,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431518750
+    }
+  ],
+  [
+    "itu1",
+    439118751,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431518751
+    }
+  ],
+  [
+    "itu1",
+    439131250,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431531250
+    }
+  ],
+  [
+    "itu1",
+    439575000,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431975000
+    }
+  ],
+  [
+    "itu1",
+    439587499,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431987499
+    }
+  ],
+  [
+    "itu1",
+    439587500,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 7600000,
+      "rx_hz": 431987500
+    }
+  ],
+  [
+    "itu1",
+    439587501,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    439600000,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    439987500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    439999999,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    440000000,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    440000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    440012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    1239987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    1239999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    1240000000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1240000001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1240012500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1242012500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1242024999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1242025000,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270025000
+    }
+  ],
+  [
+    "itu1",
+    1242025001,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270025001
+    }
+  ],
+  [
+    "itu1",
+    1242037500,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270037500
+    }
+  ],
+  [
+    "itu1",
+    1242350000,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270350000
+    }
+  ],
+  [
+    "itu1",
+    1242362499,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270362499
+    }
+  ],
+  [
+    "itu1",
+    1242362500,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270362500
+    }
+  ],
+  [
+    "itu1",
+    1242362501,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270362501
+    }
+  ],
+  [
+    "itu1",
+    1242375000,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270375000
+    }
+  ],
+  [
+    "itu1",
+    1242687500,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270687500
+    }
+  ],
+  [
+    "itu1",
+    1242699999,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270699999
+    }
+  ],
+  [
+    "itu1",
+    1242700000,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 28000000,
+      "rx_hz": 1270700000
+    }
+  ],
+  [
+    "itu1",
+    1242700001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1242712500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1258137500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1258149999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1258150000,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1293150000
+    }
+  ],
+  [
+    "itu1",
+    1258150001,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1293150001
+    }
+  ],
+  [
+    "itu1",
+    1258162500,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1293162500
+    }
+  ],
+  [
+    "itu1",
+    1258737500,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1293737500
+    }
+  ],
+  [
+    "itu1",
+    1258749999,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1293749999
+    }
+  ],
+  [
+    "itu1",
+    1258750000,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1293750000
+    }
+  ],
+  [
+    "itu1",
+    1258750001,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1293750001
+    }
+  ],
+  [
+    "itu1",
+    1258762500,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1293762500
+    }
+  ],
+  [
+    "itu1",
+    1259337500,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1294337500
+    }
+  ],
+  [
+    "itu1",
+    1259349999,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1294349999
+    }
+  ],
+  [
+    "itu1",
+    1259350000,
+    {
+      "band": "23 cm",
+      "direction": "up",
+      "offset_hz": 35000000,
+      "rx_hz": 1294350000
+    }
+  ],
+  [
+    "itu1",
+    1259350001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1259362500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1269987500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1269999999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1270000000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1270000001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1270012499,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1270012500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1270012501,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1270025000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1296987500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1296999999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1297000000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291000000
+    }
+  ],
+  [
+    "itu1",
+    1297000001,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291000001
+    }
+  ],
+  [
+    "itu1",
+    1297012500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291012500
+    }
+  ],
+  [
+    "itu1",
+    1297225000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291225000
+    }
+  ],
+  [
+    "itu1",
+    1297237499,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291237499
+    }
+  ],
+  [
+    "itu1",
+    1297237500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291237500
+    }
+  ],
+  [
+    "itu1",
+    1297237501,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291237501
+    }
+  ],
+  [
+    "itu1",
+    1297250000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291250000
+    }
+  ],
+  [
+    "itu1",
+    1297462500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291462500
+    }
+  ],
+  [
+    "itu1",
+    1297474999,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291474999
+    }
+  ],
+  [
+    "itu1",
+    1297475000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 6000000,
+      "rx_hz": 1291475000
+    }
+  ],
+  [
+    "itu1",
+    1297475001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1297487500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1299987500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1299999999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1300000000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu1",
+    1300000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    1300012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    1999987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    1999999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    2000000000,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    2000000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu1",
+    2000012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    99987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    99999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    100000000,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    100000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    100012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    143987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    143999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    144000000,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 144600000
+    }
+  ],
+  [
+    "itu2",
+    144000001,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 144600001
+    }
+  ],
+  [
+    "itu2",
+    144012500,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 144612500
+    }
+  ],
+  [
+    "itu2",
+    145187500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144587500
+    }
+  ],
+  [
+    "itu2",
+    145199999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144599999
+    }
+  ],
+  [
+    "itu2",
+    145200000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144600000
+    }
+  ],
+  [
+    "itu2",
+    145200001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144600001
+    }
+  ],
+  [
+    "itu2",
+    145212500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144612500
+    }
+  ],
+  [
+    "itu2",
+    145337500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144737500
+    }
+  ],
+  [
+    "itu2",
+    145349999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144749999
+    }
+  ],
+  [
+    "itu2",
+    145350000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144750000
+    }
+  ],
+  [
+    "itu2",
+    145350001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144750001
+    }
+  ],
+  [
+    "itu2",
+    145362500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144762500
+    }
+  ],
+  [
+    "itu2",
+    145487500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144887500
+    }
+  ],
+  [
+    "itu2",
+    145499999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144899999
+    }
+  ],
+  [
+    "itu2",
+    145500000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144900000
+    }
+  ],
+  [
+    "itu2",
+    145500001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144900001
+    }
+  ],
+  [
+    "itu2",
+    145512500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 144912500
+    }
+  ],
+  [
+    "itu2",
+    145987500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145387500
+    }
+  ],
+  [
+    "itu2",
+    145999999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145399999
+    }
+  ],
+  [
+    "itu2",
+    146000000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145400000
+    }
+  ],
+  [
+    "itu2",
+    146000001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145400001
+    }
+  ],
+  [
+    "itu2",
+    146012499,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145412499
+    }
+  ],
+  [
+    "itu2",
+    146012500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145412500
+    }
+  ],
+  [
+    "itu2",
+    146012501,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145412501
+    }
+  ],
+  [
+    "itu2",
+    146025000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145425000
+    }
+  ],
+  [
+    "itu2",
+    146587500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145987500
+    }
+  ],
+  [
+    "itu2",
+    146599999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 145999999
+    }
+  ],
+  [
+    "itu2",
+    146600000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146000000
+    }
+  ],
+  [
+    "itu2",
+    146600001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146000001
+    }
+  ],
+  [
+    "itu2",
+    146612500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146012500
+    }
+  ],
+  [
+    "itu2",
+    146782500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146182500
+    }
+  ],
+  [
+    "itu2",
+    146794999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146194999
+    }
+  ],
+  [
+    "itu2",
+    146795000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146195000
+    }
+  ],
+  [
+    "itu2",
+    146795001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146195001
+    }
+  ],
+  [
+    "itu2",
+    146807500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146207500
+    }
+  ],
+  [
+    "itu2",
+    146977500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146377500
+    }
+  ],
+  [
+    "itu2",
+    146987500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146387500
+    }
+  ],
+  [
+    "itu2",
+    146989999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146389999
+    }
+  ],
+  [
+    "itu2",
+    146990000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146390000
+    }
+  ],
+  [
+    "itu2",
+    146990001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146390001
+    }
+  ],
+  [
+    "itu2",
+    146999999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146399999
+    }
+  ],
+  [
+    "itu2",
+    147000000,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147600000
+    }
+  ],
+  [
+    "itu2",
+    147000001,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147600001
+    }
+  ],
+  [
+    "itu2",
+    147002500,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147602500
+    }
+  ],
+  [
+    "itu2",
+    147012500,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147612500
+    }
+  ],
+  [
+    "itu2",
+    147182500,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147782500
+    }
+  ],
+  [
+    "itu2",
+    147194999,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147794999
+    }
+  ],
+  [
+    "itu2",
+    147195000,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147795000
+    }
+  ],
+  [
+    "itu2",
+    147195001,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147795001
+    }
+  ],
+  [
+    "itu2",
+    147207500,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147807500
+    }
+  ],
+  [
+    "itu2",
+    147377500,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147977500
+    }
+  ],
+  [
+    "itu2",
+    147389999,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147989999
+    }
+  ],
+  [
+    "itu2",
+    147390000,
+    {
+      "band": "2 m",
+      "direction": "up",
+      "offset_hz": 600000,
+      "rx_hz": 147990000
+    }
+  ],
+  [
+    "itu2",
+    147390001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146790001
+    }
+  ],
+  [
+    "itu2",
+    147402500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146802500
+    }
+  ],
+  [
+    "itu2",
+    147577500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146977500
+    }
+  ],
+  [
+    "itu2",
+    147589999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146989999
+    }
+  ],
+  [
+    "itu2",
+    147590000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146990000
+    }
+  ],
+  [
+    "itu2",
+    147590001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 146990001
+    }
+  ],
+  [
+    "itu2",
+    147602500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 147002500
+    }
+  ],
+  [
+    "itu2",
+    147782500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 147182500
+    }
+  ],
+  [
+    "itu2",
+    147794999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 147194999
+    }
+  ],
+  [
+    "itu2",
+    147795000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 147195000
+    }
+  ],
+  [
+    "itu2",
+    147795001,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 147195001
+    }
+  ],
+  [
+    "itu2",
+    147807500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 147207500
+    }
+  ],
+  [
+    "itu2",
+    147987500,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 147387500
+    }
+  ],
+  [
+    "itu2",
+    147999999,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 147399999
+    }
+  ],
+  [
+    "itu2",
+    148000000,
+    {
+      "band": "2 m",
+      "direction": "down",
+      "offset_hz": 600000,
+      "rx_hz": 147400000
+    }
+  ],
+  [
+    "itu2",
+    148000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    148012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    159987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    159999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    160000000,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    160000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    160012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    219987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    219999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    220000000,
+    {
+      "band": "1.25 m",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 221600000
+    }
+  ],
+  [
+    "itu2",
+    220000001,
+    {
+      "band": "1.25 m",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 221600001
+    }
+  ],
+  [
+    "itu2",
+    220012500,
+    {
+      "band": "1.25 m",
+      "direction": "up",
+      "offset_hz": 1600000,
+      "rx_hz": 221612500
+    }
+  ],
+  [
+    "itu2",
+    222487500,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 220887500
+    }
+  ],
+  [
+    "itu2",
+    222499999,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 220899999
+    }
+  ],
+  [
+    "itu2",
+    222500000,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 220900000
+    }
+  ],
+  [
+    "itu2",
+    222500001,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 220900001
+    }
+  ],
+  [
+    "itu2",
+    222512499,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 220912499
+    }
+  ],
+  [
+    "itu2",
+    222512500,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 220912500
+    }
+  ],
+  [
+    "itu2",
+    222512501,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 220912501
+    }
+  ],
+  [
+    "itu2",
+    222525000,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 220925000
+    }
+  ],
+  [
+    "itu2",
+    223837500,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222237500
+    }
+  ],
+  [
+    "itu2",
+    223849999,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222249999
+    }
+  ],
+  [
+    "itu2",
+    223850000,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222250000
+    }
+  ],
+  [
+    "itu2",
+    223850001,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222250001
+    }
+  ],
+  [
+    "itu2",
+    223862500,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222262500
+    }
+  ],
+  [
+    "itu2",
+    224412500,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222812500
+    }
+  ],
+  [
+    "itu2",
+    224424999,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222824999
+    }
+  ],
+  [
+    "itu2",
+    224425000,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222825000
+    }
+  ],
+  [
+    "itu2",
+    224425001,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222825001
+    }
+  ],
+  [
+    "itu2",
+    224437500,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 222837500
+    }
+  ],
+  [
+    "itu2",
+    224987500,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 223387500
+    }
+  ],
+  [
+    "itu2",
+    224999999,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 223399999
+    }
+  ],
+  [
+    "itu2",
+    225000000,
+    {
+      "band": "1.25 m",
+      "direction": "down",
+      "offset_hz": 1600000,
+      "rx_hz": 223400000
+    }
+  ],
+  [
+    "itu2",
+    225000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    225012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    419987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    419999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    420000000,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 425000000
+    }
+  ],
+  [
+    "itu2",
+    420000001,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 425000001
+    }
+  ],
+  [
+    "itu2",
+    420012500,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 425012500
+    }
+  ],
+  [
+    "itu2",
+    434987500,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 439987500
+    }
+  ],
+  [
+    "itu2",
+    434999999,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 439999999
+    }
+  ],
+  [
+    "itu2",
+    435000000,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 440000000
+    }
+  ],
+  [
+    "itu2",
+    435000001,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 440000001
+    }
+  ],
+  [
+    "itu2",
+    435012499,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 440012499
+    }
+  ],
+  [
+    "itu2",
+    435012500,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 440012500
+    }
+  ],
+  [
+    "itu2",
+    435012501,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 440012501
+    }
+  ],
+  [
+    "itu2",
+    435025000,
+    {
+      "band": "70 cm",
+      "direction": "up",
+      "offset_hz": 5000000,
+      "rx_hz": 440025000
+    }
+  ],
+  [
+    "itu2",
+    449987500,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 5000000,
+      "rx_hz": 444987500
+    }
+  ],
+  [
+    "itu2",
+    449999999,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 5000000,
+      "rx_hz": 444999999
+    }
+  ],
+  [
+    "itu2",
+    450000000,
+    {
+      "band": "70 cm",
+      "direction": "down",
+      "offset_hz": 5000000,
+      "rx_hz": 445000000
+    }
+  ],
+  [
+    "itu2",
+    450000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    450012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    901987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    901999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    902000000,
+    {
+      "band": "33 cm",
+      "direction": "up",
+      "offset_hz": 25000000,
+      "rx_hz": 927000000
+    }
+  ],
+  [
+    "itu2",
+    902000001,
+    {
+      "band": "33 cm",
+      "direction": "up",
+      "offset_hz": 25000000,
+      "rx_hz": 927000001
+    }
+  ],
+  [
+    "itu2",
+    902012500,
+    {
+      "band": "33 cm",
+      "direction": "up",
+      "offset_hz": 25000000,
+      "rx_hz": 927012500
+    }
+  ],
+  [
+    "itu2",
+    914987500,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    914999999,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    915000000,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    915000001,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    915012499,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    915012500,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    915012501,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    915025000,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    926987500,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    926999999,
+    {
+      "band": "33 cm",
+      "error": "no_fit",
+      "offset_hz": 25000000
+    }
+  ],
+  [
+    "itu2",
+    927000000,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902000000
+    }
+  ],
+  [
+    "itu2",
+    927000001,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902000001
+    }
+  ],
+  [
+    "itu2",
+    927012500,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902012500
+    }
+  ],
+  [
+    "itu2",
+    927025000,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902025000
+    }
+  ],
+  [
+    "itu2",
+    927037499,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902037499
+    }
+  ],
+  [
+    "itu2",
+    927037500,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902037500
+    }
+  ],
+  [
+    "itu2",
+    927037501,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902037501
+    }
+  ],
+  [
+    "itu2",
+    927050000,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902050000
+    }
+  ],
+  [
+    "itu2",
+    927062500,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902062500
+    }
+  ],
+  [
+    "itu2",
+    927074999,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902074999
+    }
+  ],
+  [
+    "itu2",
+    927075000,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902075000
+    }
+  ],
+  [
+    "itu2",
+    927075001,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902075001
+    }
+  ],
+  [
+    "itu2",
+    927087500,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902087500
+    }
+  ],
+  [
+    "itu2",
+    927112500,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902112500
+    }
+  ],
+  [
+    "itu2",
+    927124999,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902124999
+    }
+  ],
+  [
+    "itu2",
+    927125000,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902125000
+    }
+  ],
+  [
+    "itu2",
+    927125001,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902125001
+    }
+  ],
+  [
+    "itu2",
+    927137500,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902137500
+    }
+  ],
+  [
+    "itu2",
+    927550000,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902550000
+    }
+  ],
+  [
+    "itu2",
+    927562499,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902562499
+    }
+  ],
+  [
+    "itu2",
+    927562500,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902562500
+    }
+  ],
+  [
+    "itu2",
+    927562501,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902562501
+    }
+  ],
+  [
+    "itu2",
+    927575000,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902575000
+    }
+  ],
+  [
+    "itu2",
+    927987500,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902987500
+    }
+  ],
+  [
+    "itu2",
+    927999999,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 902999999
+    }
+  ],
+  [
+    "itu2",
+    928000000,
+    {
+      "band": "33 cm",
+      "direction": "down",
+      "offset_hz": 25000000,
+      "rx_hz": 903000000
+    }
+  ],
+  [
+    "itu2",
+    928000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    928012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    1239987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    1239999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    1240000000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1240000001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1240012500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1269987500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1269999999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1270000000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1270000001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1270012499,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1270012500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1270012501,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1270025000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1281987500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1281999999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1282000000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1270000000
+    }
+  ],
+  [
+    "itu2",
+    1282000001,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1270000001
+    }
+  ],
+  [
+    "itu2",
+    1282012500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1270012500
+    }
+  ],
+  [
+    "itu2",
+    1284987500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1272987500
+    }
+  ],
+  [
+    "itu2",
+    1284999999,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1272999999
+    }
+  ],
+  [
+    "itu2",
+    1285000000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1273000000
+    }
+  ],
+  [
+    "itu2",
+    1285000001,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1273000001
+    }
+  ],
+  [
+    "itu2",
+    1285012500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1273012500
+    }
+  ],
+  [
+    "itu2",
+    1287987500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1275987500
+    }
+  ],
+  [
+    "itu2",
+    1287999999,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1275999999
+    }
+  ],
+  [
+    "itu2",
+    1288000000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 12000000,
+      "rx_hz": 1276000000
+    }
+  ],
+  [
+    "itu2",
+    1288000001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1288012500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1289987500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1289999999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1290000000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1270000000
+    }
+  ],
+  [
+    "itu2",
+    1290000001,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1270000001
+    }
+  ],
+  [
+    "itu2",
+    1290012500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1270012500
+    }
+  ],
+  [
+    "itu2",
+    1291987500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1271987500
+    }
+  ],
+  [
+    "itu2",
+    1291999999,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1271999999
+    }
+  ],
+  [
+    "itu2",
+    1292000000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1272000000
+    }
+  ],
+  [
+    "itu2",
+    1292000001,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1272000001
+    }
+  ],
+  [
+    "itu2",
+    1292012500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1272012500
+    }
+  ],
+  [
+    "itu2",
+    1293987500,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1273987500
+    }
+  ],
+  [
+    "itu2",
+    1293999999,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1273999999
+    }
+  ],
+  [
+    "itu2",
+    1294000000,
+    {
+      "band": "23 cm",
+      "direction": "down",
+      "offset_hz": 20000000,
+      "rx_hz": 1274000000
+    }
+  ],
+  [
+    "itu2",
+    1294000001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1294012500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1299987500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1299999999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1300000000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu2",
+    1300000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    1300012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    1999987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    1999999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    2000000000,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    2000000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu2",
+    2000012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    99987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    99999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    100000000,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    100000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    100012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    143987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    143999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    144000000,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    144000001,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    144012500,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    145987500,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    145999999,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    146000000,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    146000001,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    146012499,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    146012500,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    146012501,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    146025000,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    147987500,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    147999999,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    148000000,
+    {
+      "band": "2 m",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    148000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    148012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    159987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    159999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    160000000,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    160000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    160012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    419987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    419999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    420000000,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    420000001,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    420012500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    434987500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    434999999,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    435000000,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    435000001,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    435012499,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    435012500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    435012501,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    435025000,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    449987500,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    449999999,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    450000000,
+    {
+      "band": "70 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    450000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    450012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    1239987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    1239999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    1240000000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1240000001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1240012500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1269987500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1269999999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1270000000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1270000001,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1270012499,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1270012500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1270012501,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1270025000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1299987500,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1299999999,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1300000000,
+    {
+      "band": "23 cm",
+      "error": "no_offset"
+    }
+  ],
+  [
+    "itu3",
+    1300000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    1300012500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    1999987500,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    1999999999,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    2000000000,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    2000000001,
+    {
+      "error": "outside"
+    }
+  ],
+  [
+    "itu3",
+    2000012500,
+    {
+      "error": "outside"
+    }
+  ]
+]

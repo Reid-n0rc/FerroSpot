@@ -119,7 +119,7 @@ for pair in mosquitto:running mmdvm-host:waiting_for_config dmrgateway:waiting_f
 done
 echo "ok: API reports the services' run state"
 
-for bin in MMDVM-Host DMRGateway YSFGateway MMDVM-Display ferrospot ferrospot-sim mosquitto_passwd \
+for bin in MMDVM-Host DMRGateway YSFGateway MMDVM-Display dstargateway ferrospot ferrospot-sim mosquitto_passwd \
 	/usr/local/lib/ferrospot/mosquitto; do
 	"$engine" exec "$name" sh -c "command -v ${bin}" >/dev/null || fail "missing ${bin}"
 done
@@ -129,6 +129,14 @@ echo "ok: binaries present"
 "$engine" exec "$name" sh -c 'grep -q "^FCS[0-9]\{5\};" /usr/local/share/ysfgateway/FCSRooms.txt' ||
 	fail "missing FCS rooms file /usr/local/share/ysfgateway/FCSRooms.txt"
 echo "ok: FCS rooms file present"
+
+# DStarGateway's voice announcements (decision 79), and no libcurl: its
+# host-file download is a stub, so the library must not be needed.
+"$engine" exec "$name" sh -c 'test -s /usr/local/share/dstargateway.d/en_GB.ambe && test -s /usr/local/share/dstargateway.d/en_GB.indx' ||
+	fail "missing DStarGateway voice files in /usr/local/share/dstargateway.d"
+"$engine" exec "$name" sh -c 'ls /usr/lib/*/libcurl* 2>/dev/null' | grep -q . &&
+	fail "the image ships libcurl, which nothing should need"
+echo "ok: DStarGateway data present, no libcurl"
 
 ENGINE=$engine sh "$(dirname "$0")/mqtt-acl-test.sh" "$name" "${MQTT_PORT:-18830}" ||
 	fail "MQTT ACL checks"
