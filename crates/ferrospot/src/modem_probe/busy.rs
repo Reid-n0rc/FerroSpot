@@ -9,7 +9,10 @@
 //! - **A port the config gives to something else**, always: a Nextion
 //!   screen's own `[display] port`, and the `[gps] device` while `[gps]` is
 //!   enabled. (The modem's own `port` is the rendered one above; the SX1255
-//!   radio uses SPI, not a serial port.)
+//!   radio uses SPI, not a serial port.) They are read even from a config
+//!   with mistakes, since the last good render may still be using them; a
+//!   config file that can't be read or isn't TOML refuses every port (fails
+//!   closed). No config file yet (first run) assigns none.
 //!
 //! Ports are compared after symlinks, so `serial0` and `ttyAMA0` are the
 //! same port. The rule is checked under the serial lock, which applies take
@@ -18,8 +21,6 @@
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-
-use ferrospot_config::model::{Display, NEXTION_PORT_MODEM};
 
 use super::Refusal;
 use crate::app::State;
@@ -35,12 +36,13 @@ pub struct Station {
 }
 
 /// The ports in use now.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Taken {
     /// The modem's port, while MMDVM-Host may hold it.
     held: Option<PathBuf>,
-    /// Ports the config gives to the screen or the GPS.
-    assigned: Vec<PathBuf>,
+    /// Ports the config gives to the screen or the GPS; `None` when the
+    /// config can't be read, which refuses every port.
+    assigned: Option<Vec<PathBuf>>,
 }
 
 impl Taken {
@@ -49,7 +51,11 @@ impl Taken {
         if self.held.as_deref() == Some(target) {
             return Err(Refusal::InUse);
         }
-        if self.assigned.iter().any(|p| p == target) {
+        if self
+            .assigned
+            .as_ref()
+            .is_none_or(|ports| ports.iter().any(|p| p == target))
+        {
             return Err(Refusal::Assigned);
         }
         Ok(())
@@ -93,24 +99,16 @@ impl Station {
         }
     }
 
-    /// The ports the config gives to the screen or the GPS.
-    fn assigned(&self) -> Vec<PathBuf> {
-        let Ok(text) = std::fs::read_to_string(&self.config) else {
-            return Vec::new();
+    /// The ports the config gives to the screen or the GPS, read leniently;
+    /// `None` when the config file can't be read or isn't TOML.
+    fn assigned(&self) -> Option<Vec<PathBuf>> {
+        let text = match std::fs::read_to_string(&self.config) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+            Err(_) => return None,
         };
-        let Ok((config, _)) = ferrospot_config::load_stored_toml(&text) else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        if let Display::Nextion { port, .. } = &config.display
-            && port != NEXTION_PORT_MODEM
-        {
-            out.push(real(port));
-        }
-        if config.gps.enabled && !config.gps.device.is_empty() {
-            out.push(real(&config.gps.device));
-        }
-        out
+        let ports = ferrospot_config::assigned_ports(&text)?;
+        Some(ports.iter().map(|p| real(p)).collect())
     }
 }
 
@@ -189,7 +187,13 @@ mod tests {
         // Nothing rendered or configured yet.
         assert_eq!(
             (station.modem_port(), station.taken()),
-            (None, Taken::default())
+            (
+                None,
+                Taken {
+                    held: None,
+                    assigned: Some(Vec::new())
+                }
+            )
         );
 
         let ini = format!("[Modem]\nUARTPort={}\n", dev.join("serial0").display());
@@ -217,8 +221,34 @@ mod tests {
             format!("{example}\n[display]\ntype = \"nextion\"\n"),
         )
         .unwrap();
-        assert_eq!(station.taken().assigned, Vec::<PathBuf>::new());
+        assert_eq!(station.taken().assigned, Some(Vec::new()));
+
+        // A mistake elsewhere (#472 review): the last good render may still
+        // run gpsd on its port, so it stays taken.
+        std::fs::write(
+            &t.paths.config,
+            "[station]\ncallsign = 5\n\n[gps]\nenabled = true\ndevice = \"/dev/fsp-gps\"\n",
+        )
+        .unwrap();
+        assert!(
+            ferrospot_config::load_stored_toml(&std::fs::read_to_string(&t.paths.config).unwrap())
+                .is_err()
+        );
+        assert_eq!(
+            station.taken().check(Path::new("/dev/fsp-gps")),
+            Err(Refusal::Assigned)
+        );
+        assert_eq!(station.taken().check(&port("ttyUSB9")), Ok(()));
+
+        // Not TOML, or unreadable: every port is refused.
         std::fs::write(&t.paths.config, "not toml").unwrap();
-        assert_eq!(station.taken().assigned, Vec::<PathBuf>::new());
+        assert_eq!(station.taken().assigned, None);
+        assert_eq!(
+            station.taken().check(&port("ttyUSB9")),
+            Err(Refusal::Assigned)
+        );
+        std::fs::remove_file(&t.paths.config).unwrap();
+        std::fs::create_dir(&t.paths.config).unwrap();
+        assert_eq!(station.taken().assigned, None);
     }
 }

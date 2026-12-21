@@ -24,10 +24,6 @@ mod info;
 mod layout;
 mod links;
 mod metrics;
-#[expect(
-    dead_code,
-    reason = "the routes that run the probe come in part A3 of #127"
-)]
 mod modem_probe;
 mod power;
 mod proxy;
