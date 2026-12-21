@@ -1106,6 +1106,41 @@ async fn the_typed_stream_tells_viewers_less() {
     assert!(end.is_none());
 }
 
+/// The open health route (#420, decision 86): the build's full version and
+/// commit only to a signed-in caller or while the anonymous view is on (the
+/// About page shows the build to viewers then); the network otherwise gets
+/// the bare Cargo.toml version, as before.
+#[tokio::test]
+async fn health_gives_the_full_version_only_to_those_who_see_the_build() {
+    let t = TempLayout::new("policy-health-version");
+    let (app, auth, cookie, _) = app_with_admin(&t).await;
+    let bare = env!("CARGO_PKG_VERSION");
+    let full = format!("{bare}-dev+unknown");
+
+    auth.set_anonymous_view(false);
+    let anonymous = send(&app, get("/api/v1/health")).await;
+    assert_eq!(anonymous.status, StatusCode::OK);
+    assert_eq!(anonymous.body["version"], bare);
+    assert!(
+        anonymous.body.get("revision").is_none(),
+        "{}",
+        anonymous.body
+    );
+    let user = send(&app, with_cookie(get("/api/v1/health"), &cookie)).await;
+    assert_eq!(user.body["version"], full.as_str());
+    assert_eq!(user.body["revision"], Value::Null);
+    // /api/v1/about stays closed to them as before.
+    assert_eq!(
+        send(&app, get("/api/v1/about")).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    auth.set_anonymous_view(true);
+    let viewer = send(&app, get("/api/v1/health")).await;
+    assert_eq!(viewer.body["version"], full.as_str());
+    assert!(viewer.body.get("revision").is_some(), "{}", viewer.body);
+}
+
 #[tokio::test]
 async fn the_security_settings_turn_the_anonymous_view_off_and_on() {
     let t = TempLayout::new("policy-settings");

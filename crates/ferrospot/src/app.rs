@@ -453,13 +453,24 @@ async fn require_toml_content_type(req: Request, next: Next) -> Response {
 /// --wait-idle`, the podman auto-update drop-in). Only to a caller on the
 /// hotspot itself (loopback), or to anyone while the dashboard is open to
 /// anonymous viewers, who see the calls anyway (decision 53).
+///
+/// The build's full version and its commit (#420, decision 86) go to the
+/// same callers and to a signed-in one; anyone else on the network gets the
+/// bare `Cargo.toml` version, as before, so this open route tells a scanner
+/// no more than it did.
 async fn health(
     AxState(state): AxState<Arc<State>>,
     client: crate::auth::http::Client,
+    headers: axum::http::HeaderMap,
 ) -> Json<serde_json::Value> {
-    let build = crate::about::current();
-    let mut answer = json!({ "status": "ok", "version": build.version, "revision": build.commit });
-    if client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads() {
+    let trusted = client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads();
+    let mut answer = json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") });
+    if trusted || crate::auth::http::current_session(&state.auth, &headers).is_some() {
+        let build = crate::about::current();
+        answer["version"] = json!(build.version);
+        answer["revision"] = json!(build.commit);
+    }
+    if trusted {
         answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
     }
     Json(answer)
@@ -1569,10 +1580,6 @@ mod tests {
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(body["status"], "ok");
-        // The build's version (#420): a test run has no FSP_BUILD_*.
-        let version = format!("{}-dev+unknown", env!("CARGO_PKG_VERSION"));
-        assert_eq!(body["version"], version.as_str());
-        assert_eq!(body["revision"], serde_json::Value::Null);
     }
 
     #[tokio::test]
