@@ -9,6 +9,7 @@ import { useSignedIn } from '../auth/session.ts'
 import { feedSlice, useFeedSlice, useNotLive } from '../connection.ts'
 import { useConfigStatus, useHealth } from '../queries.ts'
 import { healthRows, useGps } from '../gps/gps.ts'
+import { stationIdRows } from '../stationId.ts'
 import TileBoundary from '../tiles/TileBoundary.tsx'
 import { ActivityCard, HealthCard, ModesCard, NetworksCard, NowCard, RadioCard, ServicesCard } from './cards.tsx'
 import {
@@ -29,6 +30,7 @@ const RADIO = feedSlice(...RADIO_FIELDS)
 const NETWORKS = feedSlice(...NETWORKS_FIELDS)
 const SERVICES = feedSlice(...SERVICES_FIELDS)
 const HEALTH = feedSlice(...HEALTH_FIELDS)
+const STATION = feedSlice('station')
 
 /** Cards are marked not live while contact is lost (#111) or the stream has
  * gone quiet past two heartbeats (#187), once there are values to call stale. */
@@ -106,9 +108,11 @@ function SignedInHealth() {
   const config = useConfigStatus()
   const feed = useFeedSlice(HEALTH)
   const gps = useGps()
+  // RadioID's word on the DMR ID (#441); the server sends it to the owner only.
+  const station = useFeedSlice(STATION).snapshot?.station
   return (
-    <TileBoundary title="System health" resetKey={[health, config, feed, gps]}>
-      <HealthCard health={health} config={config} feed={feed} gps={healthRows(gps)} />
+    <TileBoundary title="System health" resetKey={[health, config, feed, gps, station]}>
+      <HealthCard health={health} config={config} feed={feed} gps={healthRows(gps)} station={stationIdRows(station)} />
     </TileBoundary>
   )
 }

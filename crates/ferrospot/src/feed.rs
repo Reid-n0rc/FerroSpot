@@ -600,9 +600,19 @@ impl Feed {
         self.changes.subscribe()
     }
 
-    /// Set what the snapshot takes from the applied config.
+    /// Set what the snapshot takes from the applied config, with its IDs
+    /// checked against the DMR ID database in use (#441).
     pub fn set_config(&self, config: Option<&StationConfig>) {
-        self.update(|s| s.set_config(config));
+        self.update(|s| {
+            // The database is read with the snapshot locked, so one that
+            // `set_callers` installs meanwhile is either used here or checks
+            // this config itself.
+            let mut config = config.cloned();
+            if let (Some(c), Some(ids)) = (config.as_mut(), self.callers()) {
+                c.station.check_ids(ids.as_ref());
+            }
+            s.set_config(config.as_ref())
+        });
     }
 
     /// Set the hotspot's name ([`host_name`]).
@@ -614,14 +624,21 @@ impl Feed {
         });
     }
 
-    /// Use the DMR ID database `ids` from now on, and name the calls
-    /// already listed that it knows.
+    /// Use the DMR ID database `ids` from now on, name the calls already
+    /// listed that it knows, and check the station's IDs against it (#441).
     pub fn set_callers(&self, ids: Option<Arc<dyn Lookup>>) {
         if let Ok(mut slot) = self.callers.write() {
             slot.clone_from(&ids);
         } // coverage: ignore the else side needs a poisoned lock, and nothing panics while holding it
         if let Some(ids) = ids {
-            self.update(|s| s.resolve_callers(ids.as_ref()));
+            self.update(|s| {
+                let named = s.resolve_callers(ids.as_ref());
+                let checked = s
+                    .station
+                    .as_mut()
+                    .is_some_and(|st| st.check_ids(ids.as_ref()));
+                named | checked
+            });
         }
     }
 

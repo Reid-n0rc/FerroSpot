@@ -1,7 +1,7 @@
 // DMR network login state (#193): what the Networks card and the status bar say.
 import { describe, expect, it } from 'vitest'
 import type { Feed, NetworkLink, Snapshot } from './feed.ts'
-import { dmrNetworkStatus, networkState } from './status.ts'
+import { dmrNetworkStatus, networkState, powerRows } from './status.ts'
 
 const SNAP: Snapshot = { connected: true, services: {}, last_heard: [] }
 const feed = (over: Partial<Snapshot>): Feed => ({ stream: 'open', snapshot: { ...SNAP, ...over } })
@@ -51,5 +51,19 @@ describe('dmrNetworkStatus', () => {
     const odd = dmrNetworkStatus(nets({ BM: { action: 'x', state: 'unknown', reason: 'weird' } }))
     expect(odd).toEqual({ tone: 'warn', text: 'Not logged in', detail: 'BM: Check the network in Settings → Networks.' })
     expect(dmrNetworkStatus(nets({ BM: { action: 'failed' } }), true)).toMatchObject({ text: 'Login failed' })
+  })
+})
+
+describe('powerRows (#443)', () => {
+  const health = (under_voltage?: 'ok' | 'seen') =>
+    ({ state: 'ok', data: { status: 'ok', version: '0.1.0', under_voltage } }) as const
+  it('is a warning row only once under-voltage was seen', () => {
+    expect(powerRows({ state: 'loading' })).toEqual([])
+    expect(powerRows({ state: 'error', message: 'x' })).toEqual([])
+    expect(powerRows(health())).toEqual([])
+    expect(powerRows(health('ok'))).toEqual([])
+    const rows = powerRows(health('seen'))
+    expect(rows).toEqual([['Power', { tone: 'warn', text: 'Under-voltage seen', detail: expect.any(String) }, 'power']])
+    expect(rows[0]?.[1].detail).toContain('power the modem hat from the Pi')
   })
 })

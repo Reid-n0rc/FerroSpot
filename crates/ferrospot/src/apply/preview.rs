@@ -66,7 +66,7 @@ pub fn preview(text: &str, paths: &Paths) -> Result<Preview, PreviewError> {
         ));
     }
     let (current, old) = current_config(paths)?;
-    let desired = super::plan(text, paths)?;
+    let desired = super::plan(&candidate, paths)?;
     let planned = super::snapshot_rendered(desired, paths)?;
     Ok(Preview {
         current,
