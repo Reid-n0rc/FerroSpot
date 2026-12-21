@@ -336,3 +336,11 @@ Added for #126 (the System page) on 2026-12-20 from `npm run build:demo`
 2× pixels, full page: `system-desktop` (1280 px) and `system-mobile` (390 px).
 They replace `prototype-system-desktop`, removed with the prototype. axe
 (WCAG 2.2 AA tags plus `target-size`) was clean on both, dark and light.
+
+Added for #459 (tiles scroll within the tile) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium), signed
+in, the clock paused in an idle moment: `dashboard-satellites-scrolled-*`
+(the Satellites page, *Satellite list* open, the body scrolled part way, the
+fade at its foot) on `-mobile-` (Pixel 7) and `-tablet-` (768×1024, 2×), and
+`dashboard-pager-tablet-*` (a plain tablet page), each `light` and `dark`. No
+desktop shots: the desktop dashboard is unchanged.
