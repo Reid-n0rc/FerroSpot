@@ -1,4 +1,4 @@
-// A link to one DMR network's login fields in Settings → Networks (#440):
+// A link to one DMR network's login fields in Settings → Network logins (#440):
 // the Networks card's *Auth failed* row points here. Kept free of imports so
 // the dashboard can build the link without loading the settings code.
 

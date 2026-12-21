@@ -75,7 +75,7 @@ describe('DMR network rows', () => {
   it('tells a wrong password from other refusals', () => {
     expect(dmrRowStatus(link({ action: 'failed', reason: 'auth' }), true)).toMatchObject({ tone: 'error', text: 'Auth failed', detail: expect.stringMatching(/password/) })
     expect(dmrRowStatus(link({ action: 'failed', reason: 'login' }), true)).toMatchObject({ tone: 'error', text: 'Login failed', detail: expect.stringMatching(/DMR ID/) })
-    expect(dmrRowStatus(link({ action: 'failed' }), true).detail).toMatch(/Settings → Networks/)
+    expect(dmrRowStatus(link({ action: 'failed' }), true).detail).toMatch(/Settings → Network logins/)
   })
 
   it('adds that a new BrandMeister account waits for approval when BrandMeister refuses the login (#441)', () => {
@@ -143,7 +143,7 @@ describe('YSF reflector row', () => {
     expect(ysfRowStatus(ysf('unlinked', 'timer'), undefined, true)).toMatchObject({ tone: 'pending', text: 'Idle', detail: expect.stringMatching(/without traffic/) })
     expect(ysfRowStatus(ysf('unlinked'), undefined, true).detail).toBe('Not linked to a reflector')
     expect(ysfRowStatus(ysf('failed'), undefined, true)).toMatchObject({ tone: 'error', text: 'Link failed', detail: expect.stringMatching(/US-KCWIDE/) })
-    expect(ysfRowStatus({ action: 'failed', since: 't' }, undefined, true).detail).toBe('Could not link. Check the reflector in Settings → Networks.')
+    expect(ysfRowStatus({ action: 'failed', since: 't' }, undefined, true).detail).toBe('Could not link. Check the reflector in Settings → Network logins.')
     expect(ysfRowStatus(ysf('odd'), undefined, true)).toMatchObject({ text: 'Unknown' })
   })
 
