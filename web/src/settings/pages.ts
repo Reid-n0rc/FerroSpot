@@ -23,6 +23,7 @@ import type { Scale } from './model.ts'
 import { isTable, type Doc } from './toml.ts'
 import GpsTest from '../gps/GpsTest.tsx'
 import HostfilesCredit from './HostfilesCredit.tsx'
+import StationIdWarning from './StationIdWarning.tsx'
 import FrequencySection from './radio/FrequencySection.tsx'
 import StartupSection from './ysf/StartupSection.tsx'
 
@@ -43,6 +44,8 @@ export interface FieldSpec {
   mono?: boolean
   /** Slot numbers (1 and 2) as two boxes instead of a list. */
   control?: 'slots'
+  /** A warning of its own under the help, e.g. RadioID's word on a DMR ID. */
+  warning?: ComponentType<import('./Fields.tsx').WarningProps>
   /** Shown only while this holds, e.g. beacon timing only for timed beacons. */
   when?: (doc: Doc, entry?: Doc) => boolean
   autoComplete?: string
@@ -105,7 +108,7 @@ export const PAGES: readonly PageSpec[] = [
         title: 'settings.station.identityTitle',
         fields: [
           { path: 'station.callsign', label: 'settings.station.callsign', help: 'settings.station.callsignHelp', mono: true, autoComplete: 'off' },
-          { path: 'station.dmr_id', label: 'settings.station.dmrId', help: 'settings.station.dmrIdHelp', mono: true },
+          { path: 'station.dmr_id', label: 'settings.station.dmrId', help: 'settings.station.dmrIdHelp', mono: true, warning: StationIdWarning },
           { path: 'station.description', label: 'settings.station.description', help: 'settings.station.descriptionHelp' },
           { path: 'station.url', label: 'settings.station.url', help: 'settings.station.urlHelp', mono: true },
         ],
@@ -242,7 +245,7 @@ export const PAGES: readonly PageSpec[] = [
             { path: 'address', label: 'settings.networks.address', help: 'settings.networks.addressHelp', mono: true },
             { path: 'port', label: 'settings.networks.port' },
             { path: 'password', label: 'settings.networks.password', help: 'settings.networks.passwordHelp', autoComplete: 'new-password' },
-            { path: 'id', label: 'settings.networks.id', help: 'settings.networks.idHelp', mono: true },
+            { path: 'id', label: 'settings.networks.id', help: 'settings.networks.idHelp', mono: true, warning: StationIdWarning },
             { path: 'pass_all_tg', label: 'settings.networks.passTg', control: 'slots' },
             { path: 'pass_all_pc', label: 'settings.networks.passPc', control: 'slots' },
             { path: 'options', label: 'settings.networks.options', help: 'settings.networks.optionsHelp', mono: true },

@@ -39,7 +39,8 @@ color_code = 1
 
 # DMR networks for DMRGateway, in routing order. A typical BrandMeister
 # hotspot passes all talkgroup and private-call traffic to it. The password
-# is the hotspot password from your network's self-care page.
+# is the hotspot password from your network's self-care page (BrandMeister:
+# Hotspot Security in SelfCare); an enabled network needs one.
 # [[dmr.networks]]
 # name = "BM"
 # address = "<your nearest BrandMeister master>"

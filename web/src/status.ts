@@ -21,6 +21,19 @@ export interface Status {
   detail?: string
 }
 
+/** System health's *Power* row (#443): only once the Pi reported
+ * under-voltage, with what to do about the supply. */
+export function powerRows(health: Load<Health>): [string, Status, string][] {
+  if (health.state !== 'ok' || health.data.under_voltage !== 'seen') return []
+  return [
+    [
+      t('status.power.label'),
+      { tone: 'warn', text: t('status.power.seen'), detail: t('status.power.advice') },
+      'power',
+    ],
+  ]
+}
+
 export function healthStatus(health: Load<Health>): Status {
   switch (health.state) {
     case 'loading':

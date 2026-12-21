@@ -160,6 +160,25 @@ export interface DmrSettings {
   networks: DmrMaster[]
 }
 
+/** One ID the station logs in with, as RadioID lists it (#441, `dmrid/check.rs`). */
+export interface IdResult {
+  /** The ID looked up: the login ID without its ESSID. */
+  id: number
+  /** The first DMR network that logs in with it; absent for the station's DMR ID, which comes first. */
+  network?: string
+  /** `ok`, `missing` (not in RadioID) or `other` (listed for another callsign). */
+  result: 'ok' | 'missing' | 'other'
+  /** For `other`: the callsign RadioID has for the ID. */
+  listed?: string
+}
+
+/** The station's IDs against RadioID's database. */
+export interface IdCheck {
+  /** The station's callsign they were checked against. */
+  callsign: string
+  ids: IdResult[]
+}
+
 /** Station facts from the applied config (`StationSettings`, feed/station.rs). */
 export interface StationSettings {
   dmr_id: number
@@ -170,6 +189,9 @@ export interface StationSettings {
   /** `[web] lookup` (#304): where callsign lookup links go for a browser
    * that hasn't chosen in Display settings. */
   lookup?: LookupSite
+  /** Absent while unknown (no database yet, the download or DMR off) and
+   * for an anonymous viewer (decision 53). */
+  radioid?: IdCheck
 }
 
 export interface Snapshot {
