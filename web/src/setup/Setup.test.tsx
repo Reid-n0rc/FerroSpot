@@ -78,6 +78,8 @@ describe('setup steps', () => {
     expect(steps().getByRole('button', { name: /Station/ })).toHaveAttribute('aria-current', 'step')
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
     expect(screen.getByLabelText('Callsign')).toHaveValue('N0CALL')
+    // The settings' sections sit under the step's heading.
+    expect(screen.getByRole('heading', { level: 3, name: 'Identity' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Next: Modem' }))
     expect(await stepHeading('Modem')).toHaveFocus()
