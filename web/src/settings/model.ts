@@ -50,6 +50,20 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   return false
 }
 
+/** What a variant switch keeps (`modem.kind`, `display.type`): the settings
+ * of the saved table and of the draft, the draft winning. Settings in
+ * `perVariant` mean something else in each variant (`display.brightness`
+ * is OLED contrast 0–255 but Nextion backlight %), so they come only from a
+ * table of the variant switched to; otherwise its default applies. */
+export function switchKeep(saved: Value | undefined, draft: Value | undefined, tag: string, to: string, perVariant: readonly string[] = []): Doc {
+  const own = (v: Value | undefined): Doc => {
+    if (!isTable(v)) return {}
+    if (v[tag] === to) return v
+    return Object.fromEntries(Object.entries(v).filter(([k]) => !perVariant.includes(k)))
+  }
+  return { ...own(saved), ...own(draft) }
+}
+
 /** How a number is shown and typed: hertz as megahertz (`438.8`). */
 export type Scale = 'MHz'
 const FACTOR: Readonly<Record<Scale, number>> = { MHz: 1e6 }
