@@ -100,7 +100,7 @@ extra=$(printf '%s\n' "$suid" | grep -v '/s6-overlay-suexec$' || true)
 echo "ok: no SUID/SGID entries besides s6-overlay-suexec"
 
 sleep 3 # let a crash-looping service show itself
-for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway mmdvm-display; do
+for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway mmdvm-display m17-gateway; do
 	st=$("$engine" exec "$name" /command/s6-svstat -o up,updownfor "/run/service/${svc}") ||
 		fail "no status for ${svc}"
 	# shellcheck disable=SC2086 # split "up updownfor" into $1 $2
@@ -113,13 +113,13 @@ echo "ok: s6 services up and stable"
 # runs, the radio programs idle until one is saved.
 services=$(curl -fsS -b "$jar" "${api}/api/v1/services") || fail "GET /api/v1/services"
 for pair in mosquitto:running mmdvm-host:waiting_for_config dmrgateway:waiting_for_config \
-	ysfgateway:waiting_for_config mmdvm-display:waiting_for_config; do
+	ysfgateway:waiting_for_config mmdvm-display:waiting_for_config m17-gateway:waiting_for_config; do
 	printf '%s' "$services" | grep -q "\"name\":\"${pair%%:*}\",\"state\":\"${pair#*:}\"" ||
 		fail "API reports ${pair%%:*} not ${pair#*:}: ${services}"
 done
 echo "ok: API reports the services' run state"
 
-for bin in MMDVM-Host DMRGateway YSFGateway MMDVM-Display dstargateway ferrospot ferrospot-sim mosquitto_passwd \
+for bin in MMDVM-Host DMRGateway YSFGateway MMDVM-Display dstargateway m17-gateway ferrospot ferrospot-sim mosquitto_passwd \
 	/usr/local/lib/ferrospot/mosquitto; do
 	"$engine" exec "$name" sh -c "command -v ${bin}" >/dev/null || fail "missing ${bin}"
 done
@@ -137,6 +137,10 @@ echo "ok: FCS rooms file present"
 "$engine" exec "$name" sh -c 'ls /usr/lib/*/libcurl* 2>/dev/null' | grep -q . &&
 	fail "the image ships libcurl, which nothing should need"
 echo "ok: DStarGateway data present, no libcurl"
+# m17-gateway's voice clips (decision 51): it won't start without AudioDir.
+"$engine" exec "$name" sh -c 'test -s /usr/local/share/m17-gateway/audio/speak.index' ||
+	fail "missing m17-gateway audio /usr/local/share/m17-gateway/audio"
+echo "ok: m17-gateway audio present"
 
 ENGINE=$engine sh "$(dirname "$0")/mqtt-acl-test.sh" "$name" "${MQTT_PORT:-18830}" ||
 	fail "MQTT ACL checks"

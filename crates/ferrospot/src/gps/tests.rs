@@ -396,9 +396,19 @@ async fn repeated_failures_keep_retrying() {
     tracker.configure(Some(&src));
     let t = Arc::clone(&tracker);
     let task = tokio::spawn(async move { client::connect_forever(&t, &src, FAST).await });
-    // A few retries at 20 to 60 ms.
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(tracker.view()["connection"]["error"], "unreachable");
+    // Retries come every 20 to 60 ms, and each starts as `connecting` with
+    // no error: a view read at a set time can land in that moment, or before
+    // the first failure on a slow runner (the coverage build). Wait for the
+    // error instead.
+    wait_view(&tracker, "unreachable", |v| {
+        v["connection"]["error"] == "unreachable"
+    })
+    .await;
+    // Still retrying: the failures don't end the loop. (Each retry shows
+    // `connecting` for a moment, with no error, so look at the task rather
+    // than at the view again.)
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!task.is_finished(), "connect_forever gave up");
     task.abort();
 }
 

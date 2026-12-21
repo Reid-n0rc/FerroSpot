@@ -24,6 +24,7 @@ export const S6_NAME: Record<string, string> = {
   'ysf-gateway': 'ysfgateway',
   'mmdvm-display': 'mmdvm-display',
   'dstar-gateway': 'dstargateway',
+  'm17-gateway': 'm17-gateway',
 }
 
 /** The rows to show: optional services (`OPTIONAL_SERVICES`, #217) only once
