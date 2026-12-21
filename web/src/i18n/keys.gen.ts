@@ -641,6 +641,33 @@ export interface Messages {
   'settings.ysfPick.ysfGroup': Record<never, never>
   'settings.ysfPick.ysfMissing': Record<never, never>
   'settings.ysfPick.ysfUnreadable': Record<never, never>
+  'setup.again': Record<never, never>
+  'setup.againText': Record<never, never>
+  'setup.againTitle': Record<never, never>
+  'setup.back': Record<never, never>
+  'setup.fixInSettings': Record<never, never>
+  'setup.fixOn': { step: string | number }
+  'setup.needed': Record<never, never>
+  'setup.neededDetail': Record<never, never>
+  'setup.next': { step: string | number }
+  'setup.notSaved': { reason: string | number }
+  'setup.nothingToApply': Record<never, never>
+  'setup.secretNote': Record<never, never>
+  'setup.step.modem': Record<never, never>
+  'setup.step.modemIntro': Record<never, never>
+  'setup.step.network': Record<never, never>
+  'setup.step.networkIntro': Record<never, never>
+  'setup.step.review': Record<never, never>
+  'setup.step.reviewIntro': Record<never, never>
+  'setup.step.station': Record<never, never>
+  'setup.step.stationIntro': Record<never, never>
+  'setup.stepCount': { n: string | number; total: string | number }
+  'setup.stepHasMistakes': { count: number }
+  'setup.stepMistakes': { count: number }
+  'setup.stepsLabel': Record<never, never>
+  'setup.summary': Record<never, never>
+  'setup.title': Record<never, never>
+  'setup.toDashboard': Record<never, never>
   'status.config.invalidUnknown': { logs: string | number }
   'status.feed.lost': Record<never, never>
   'status.feed.lostDetail': Record<never, never>

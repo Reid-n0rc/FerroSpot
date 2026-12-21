@@ -9,6 +9,7 @@ import {
   CALL_ROWS,
   expectRoute,
   openRoute,
+  stayOnDashboard,
   waitForActivity,
   LOG_ROWS,
   waitForCalls,
@@ -21,6 +22,7 @@ import { hostPort, issue, TARGETS } from './targets.ts'
 
 test.describe('first start with no config', () => {
   test('the dashboard loads and reports that nothing is configured', async ({ page }) => {
+    await stayOnDashboard(page)
     await page.goto(TARGETS.fresh)
     await expect(page.getByTestId('config')).toContainText(/not configured/i)
   })
@@ -57,11 +59,13 @@ test.describe('applying a config', () => {
 
 test.describe('invalid config', () => {
   test('the dashboard flags the config as invalid', async ({ page }) => {
+    await stayOnDashboard(page)
     await page.goto(TARGETS.invalid)
     await expect(page.getByTestId('config')).toContainText(/invalid/i)
   })
 
   test('shows the line and column of the mistake and how to fix it', async ({ page }) => {
+    await stayOnDashboard(page)
     await page.goto(TARGETS.invalid)
     const row = page.getByTestId('config')
     await expect(row).toContainText(/line \d+, column \d+/i)

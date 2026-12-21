@@ -69,7 +69,7 @@ export const BUILT_SETTINGS: ReadonlySet<string> = new Set([
 ])
 
 // Placeholders are filled in by later issues: networks (new),
-// system #126/#28, settings #40/#125/#43, simple #36, setup #127.
+// system #126/#28, settings #40/#125/#43, simple #36.
 export const ROUTES: readonly Route[] = [
   {
     id: 'dashboard',
@@ -151,9 +151,8 @@ export const ROUTES: readonly Route[] = [
   {
     id: 'setup',
     path: '/setup',
-    title: 'Setup',
+    title: 'Station setup',
     summary: 'Guided first-run setup: station, modem, modes and network.',
-    prototype: true,
     signIn: true,
   },
 ]

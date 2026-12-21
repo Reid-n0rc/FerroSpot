@@ -30,13 +30,24 @@ function Changes({ preview, draft }: { preview: Preview; draft: Doc }) {
 
 /** The sheet: the diff, the restarts, the call on air, and the apply. */
 function ReviewSheet({ editor, onClose }: { editor: Editor; onClose: () => void }) {
+  return (
+    <Sheet title={t('settings.review.title')} onClose={onClose} testId="config-review">
+      <ReviewBody editor={editor} onClose={onClose} />
+    </Sheet>
+  )
+}
+
+/** The diff, the restarts, the call on air, the apply and its result: the
+ * review sheet's content, and the setup's last step (#127). `onClose` is
+ * the *Done* button's, once there is nothing left to apply. */
+export function ReviewBody({ editor, onClose }: { editor: Editor; onClose: () => void }) {
   const p = editor.preview
   const a = editor.apply
   const busy = p?.busy ?? []
   const working = a.state === 'applying' || a.state === 'waiting'
   const done = a.state === 'done'
   return (
-    <Sheet title={t('settings.review.title')} onClose={onClose} testId="config-review">
+    <>
       {p && !done && (
         <>
           <h3>{t('settings.review.changesTitle')}</h3>
@@ -89,7 +100,7 @@ function ReviewSheet({ editor, onClose }: { editor: Editor; onClose: () => void 
           </button>
         )}
       </div>
-    </Sheet>
+    </>
   )
 }
 

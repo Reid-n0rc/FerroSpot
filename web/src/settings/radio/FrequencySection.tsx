@@ -13,7 +13,7 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { t } from '../../i18n/index.ts'
 import Sheet from '../../Sheet.tsx'
 import ToneIcon from '../../ToneIcon.tsx'
-import type { SectionProps } from '../Fields.tsx'
+import { SectionHeading, type SectionProps } from '../Fields.tsx'
 import { deepEqual, diagnosticText, getIn, readNumber } from '../model.ts'
 import { pathText, settingAt, type Path } from '../schema.ts'
 import { setLocalError, setValue, type Editor } from '../store.ts'
@@ -164,7 +164,7 @@ export default function FrequencySection({ section, editor, errors }: SectionPro
 
   return (
     <section className="cfg-section cfg-freq" aria-labelledby={heading}>
-      <h2 id={heading}>{section.title ? t(section.title) : t('settings.radio.frequencyTitle')}</h2>
+      <SectionHeading id={heading}>{section.title ? t(section.title) : t('settings.radio.frequencyTitle')}</SectionHeading>
       <DuplexSwitch on={duplex} onChange={setDuplex} editor={editor} errors={fieldErrors(DUPLEX)} />
       <FreqField
         path={TX}

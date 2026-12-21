@@ -61,7 +61,6 @@ describe('routes (docs/ux.md page map)', () => {
     expect(ROUTES.filter((r) => r.kiosk).map((r) => r.id)).toEqual(['simple'])
     expect(ROUTES.filter((r) => r.prototype).map((r) => r.id)).toEqual([
       ...SETTINGS_PAGES.filter((p) => !BUILT_SETTINGS.has(p.page)).map((p) => `settings-${p.page}`),
-      'setup',
     ])
     // Behind sign-in even while the anonymous view is on (decision 53).
     expect(ROUTES.filter((r) => r.signIn).map((r) => r.id)).toEqual([

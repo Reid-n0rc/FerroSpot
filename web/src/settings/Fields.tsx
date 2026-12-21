@@ -2,7 +2,7 @@
 // JSON Schema (schema.ts) and the page lists (pages.ts). Label above the
 // field, help below it, the error below that (docs/ux.md "Forms"); errors
 // show once the field has been left, then live while it is fixed.
-import { useId, useState, type ReactNode } from 'react'
+import { useContext, useId, useState, type ReactNode } from 'react'
 import type { ConfigDiagnostic } from '../api.ts'
 import Icon from '../icons.tsx'
 import { t } from '../i18n/index.ts'
@@ -13,6 +13,7 @@ import { newTable, pathText, resolve, schemaAt, settingAt, tagOf, variant, type 
 import { setLocalError, setValue, type Editor } from './store.ts'
 import { isTable, type Doc, type Value } from './toml.ts'
 import { fieldMeta } from './words.ts'
+import { HeadingLevel, RevealMistakes } from './headingLevel.ts'
 
 /** What a section (generic or a page's own, see pages.ts) is drawn from. */
 export interface SectionProps {
@@ -55,6 +56,7 @@ function undo(path: Path, editor: Editor) {
 export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) {
   const id = useId()
   const [left, setLeft] = useState(false)
+  const reveal = useContext(RevealMistakes)
   const schema = editor.schema!
   const setting = settingAt(schema, path, editor.draft)
   if (!setting || setting.kind === 'table' || (spec.when && !spec.when(editor.draft, entry))) return null
@@ -66,8 +68,8 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
     ...(errors.get(key) ?? []).map(diagnosticText),
   ]
   // Mistakes already in the saved config show at once; new ones once the
-  // field is left.
-  const shown = left || unchanged ? problems : []
+  // field is left, or at once where the page asks.
+  const shown = left || unchanged || reveal ? problems : []
   const kind = setting.secret ? 'secret' : spec.control ?? setting.kind
   const label = t(spec.label)
   const m = fieldMeta({ spec, setting, kind, value, saved: getIn(editor.saved, path), fresh: !!fresh })
@@ -387,6 +389,13 @@ function Slots(p: ControlProps & { label: string }) {
   )
 }
 
+/** A section's heading, `h2` unless the page says otherwise
+ * (`HeadingLevel`); `sub` for a list entry's, one deeper. */
+export function SectionHeading({ id, sub, children }: { id?: string; sub?: boolean; children: ReactNode }) {
+  const H = `h${useContext(HeadingLevel) + (sub ? 1 : 0)}` as 'h2'
+  return <H id={id}>{children}</H>
+}
+
 /** The generic section: its fields, in order. */
 export function Section({ section, editor, errors }: SectionProps) {
   const Own = section.render
@@ -406,7 +415,7 @@ function SectionFrame({ title, intro, children }: { title?: SectionSpec['title']
   if (!title) return <div className="cfg-section">{children}</div>
   return (
     <section className="cfg-section" aria-labelledby={id}>
-      <h2 id={id}>{t(title)}</h2>
+      <SectionHeading id={id}>{t(title)}</SectionHeading>
       {intro && <p className="detail">{t(intro)}</p>}
       {children}
     </section>
@@ -426,7 +435,7 @@ export function List({ list, editor, errors }: { list: ListSpec; editor: Editor;
   }
   return (
     <section className="cfg-section" aria-labelledby={id}>
-      <h2 id={id}>{t(list.title)}</h2>
+      <SectionHeading id={id}>{t(list.title)}</SectionHeading>
       {list.intro && <p className="detail">{t(list.intro)}</p>}
       {items.length === 0 && <p className="empty">{t('settings.list.empty')}</p>}
       {items.map((entry, i) => {
@@ -461,9 +470,9 @@ function ListEntry({ name, onRemove, removeLabel, children }: { name: string; on
   return (
     <section className="cfg-entry" aria-labelledby={id}>
       <div className="cfg-entry-head">
-        <h3 id={id}>
+        <SectionHeading id={id} sub>
           <bdi translate="no">{name}</bdi>
-        </h3>
+        </SectionHeading>
         <button type="button" className="button cfg-danger" onClick={onRemove}>
           {removeLabel}
         </button>
