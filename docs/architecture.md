@@ -255,11 +255,14 @@ port stays the same):
   naming the firmware and protocol (`must be false: this modem's firmware
   (MMDVM_HS_Hat-v1.6.1, protocol 2) doesn't support D-Star. ...`);
 - `unknown` (MMDVM-Host hasn't reported the modem yet): an error unless the
-  query has `unknown_modes=allow`, then a warning. The first config needs no
-  override: no modem has run yet to report;
+  query has `unknown_modes=allow`, then a warning. The first config and a
+  changed radio (another `[modem] kind` or serial port) need no override:
+  nothing has run that radio yet to report, so they only get the warning;
 - a mode that is already on in the config in use is only warned about, here
   and in `GET /api/v1/config/status`'s `warnings`, so a stored config never
   stops loading over it (NFR-12).
+
+An applied `PUT` carries these warnings in its answer as `warnings`.
 
 What never changes at run time stays in the config's own validation: DMR and
 YSF on the SX1255, M17 on anything else.

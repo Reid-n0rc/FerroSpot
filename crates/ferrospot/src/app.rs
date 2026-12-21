@@ -611,16 +611,17 @@ async fn config_put(
     let allow_unknown = crate::capabilities::allows_unknown(query.as_deref());
     let st = Arc::clone(&state);
     let checked = body.clone();
-    let refused = tokio::task::spawn_blocking(move || {
+    let modes = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&checked).unwrap_or_default();
         // A body that doesn't load is refused by the apply, with its errors.
         ferrospot_config::load_toml(text).map_or_else(
-            |_| Vec::new(),
-            |config| mode_check(&st, &config, allow_unknown).errors,
+            |_| crate::capabilities::Verdict::default(),
+            |config| mode_check(&st, &config, allow_unknown),
         )
     })
     .await
     .unwrap_or_default();
+    let refused = modes.errors;
     if !refused.is_empty() {
         crate::stream::apply_failed(&state, StatusCode::UNPROCESSABLE_ENTITY);
         return (
@@ -629,7 +630,26 @@ async fn config_put(
         )
             .into_response();
     }
-    apply_body(&state, body, when_idle).await
+    let response = apply_body(&state, body, when_idle).await;
+    if modes.warnings.is_empty() || !response.status().is_success() {
+        return response;
+    }
+    with_warnings(response, &modes.warnings).await
+}
+
+/// An applied answer with the mode check's `warnings` (#419) added.
+async fn with_warnings(
+    response: Response,
+    warnings: &[ferrospot_config::ValidationError],
+) -> Response {
+    let (mut parts, body) = response.into_parts();
+    let bytes = axum::body::to_bytes(body, usize::MAX)
+        .await
+        .unwrap_or_default();
+    let mut answer: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    answer["warnings"] = json!(warnings);
+    parts.headers.remove(header::CONTENT_LENGTH);
+    Response::from_parts(parts, axum::body::Body::from(answer.to_string()))
 }
 
 /// Apply the config `body` (UTF-8 TOML), now or once no call it would
@@ -1582,6 +1602,31 @@ mod tests {
             .unwrap();
         let (status, body) = call(app, req).await;
         assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    #[tokio::test]
+    async fn moving_from_the_sx1255_to_a_serial_modem_applies_with_a_warning() {
+        let t = TempLayout::new("modes-moved");
+        let app = app_in(&t);
+        let sx1255 = include_str!("../../../examples/sx1255.toml");
+        let (status, body) = call(app.clone(), put_toml(sx1255)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        // DMR and YSF weren't on, and no modem has reported the new radio.
+        let (status, body) = call(app, put_toml(EXAMPLE)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], true);
+        let warnings = body["warnings"].as_array().unwrap();
+        let paths: Vec<_> = warnings
+            .iter()
+            .map(|w| w["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(paths, ["dmr.enabled", "ysf.enabled"]);
+        assert!(
+            warnings[0]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("couldn't be checked")
+        );
     }
 
     #[tokio::test]

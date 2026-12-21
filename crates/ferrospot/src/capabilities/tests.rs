@@ -304,26 +304,44 @@ fn a_report_counts_only_for_the_same_port() {
         port: "/dev/ttyUSB0".into(),
         speed: 115_200,
     };
-    // The report is about the modem on /dev/ttyAMA0: unknown here.
-    let v = check(&new, Some(&applied), Some(&full_protocol_2()), false);
-    assert_eq!(paths(&v.errors), ["dstar.enabled"]);
-    assert!(v.errors[0].message.starts_with("can't be checked yet"));
+    // The report is about the modem on /dev/ttyAMA0, and nothing has run
+    // the new port yet: unknown, a warning without the override.
+    let v = check(&new, Some(&applied), Some(&hs_protocol_2_no_dstar()), false);
+    assert_eq!(paths(&v.errors), Vec::<&str>::new());
+    assert_eq!(paths(&v.warnings), ["dstar.enabled"]);
+    assert!(v.warnings[0].message.starts_with("couldn't be checked"));
     // The same port: the report decides.
     new.modem = applied.modem.clone();
     assert_eq!(
         check(&new, Some(&applied), Some(&full_protocol_2()), false),
         Verdict::default()
     );
-    // The applied config had no serial modem: every mode is new and unknown.
+    // The applied config had no serial modem: every mode is new and unknown,
+    // and needs no override.
     let mut null = applied.clone();
     null.modem = Modem::Null;
     null.dmr.enabled = false;
     null.ysf.enabled = false;
     null.dstar.enabled = false;
+    let v = check(&new, Some(&null), Some(&full_protocol_2()), false);
+    assert_eq!(paths(&v.errors), Vec::<&str>::new());
     assert_eq!(
-        paths(&check(&new, Some(&null), Some(&full_protocol_2()), true).warnings).len(),
-        3
+        paths(&v.warnings),
+        ["dstar.enabled", "dmr.enabled", "ysf.enabled"]
     );
+}
+
+#[test]
+fn moving_from_the_sx1255_to_an_mmdvm_modem_needs_no_override() {
+    let applied =
+        ferrospot_config::load_toml(include_str!("../../../../examples/sx1255.toml")).unwrap();
+    let new = example();
+    let v = check(&new, Some(&applied), None, false);
+    assert_eq!(paths(&v.errors), Vec::<&str>::new());
+    assert_eq!(paths(&v.warnings), ["dmr.enabled", "ysf.enabled"]);
+    assert!(same_radio(&new.modem, &example().modem));
+    assert!(!same_radio(&new.modem, &applied.modem));
+    assert!(same_radio(&Modem::Null, &Modem::Null));
 }
 
 #[test]

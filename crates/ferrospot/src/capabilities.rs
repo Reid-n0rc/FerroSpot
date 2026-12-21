@@ -1,4 +1,4 @@
-//! Which modes the connected radio can run (#419, decision 81): one answer
+//! Which modes the connected radio can run (#419, decision 83): one answer
 //! per mode, for the snapshot and for checking a config before it is applied.
 //!
 //! **Where the facts come from.** An MMDVM modem answers MMDVM-Host's
@@ -21,7 +21,7 @@
 //!
 //! [`check`] refuses turning on a mode the modem can't run, and one that
 //! can't be checked yet unless the caller allows it or it is the first
-//! config; a mode that is already on is only warned about, so a stored
+//! config or a changed radio; a mode that is already on is only warned about, so a stored
 //! config never stops loading over it.
 
 use std::collections::BTreeMap;
@@ -160,6 +160,15 @@ fn enabled(config: &Config) -> [(&'static str, bool, &'static str); 4] {
     ]
 }
 
+/// Whether two `[modem]` settings name the same radio: the same kind, and
+/// for a serial modem the same port.
+fn same_radio(a: &Modem, b: &Modem) -> bool {
+    match (a, b) {
+        (Modem::Serial { port: p, .. }, Modem::Serial { port: q, .. }) => p == q,
+        _ => std::mem::discriminant(a) == std::mem::discriminant(b),
+    }
+}
+
 /// What [`check`] found.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Verdict {
@@ -180,12 +189,13 @@ fn firmware_words(firmware: Option<&str>, protocol: Option<u64>) -> String {
 /// Check the modes `new` turns on against the radio: `applied` is the config
 /// in use (none before the first), `report` MMDVM-Host's report on its modem,
 /// `allow_unknown` the caller's override for modes that can't be checked yet
-/// (not needed before the first config: no modem has run to report).
+/// (not needed for the first config or a changed radio: nothing has run it
+/// to report).
 ///
 /// What the config's own validation already refuses is left to it: DMR and
 /// YSF on the SX1255, M17 on anything else. The report counts only while
 /// `new` keeps the serial port of `applied`: a different port may be another
-/// modem.
+/// modem, so a changed radio is unknown, with a warning only.
 #[must_use]
 pub fn check(
     new: &Config,
@@ -194,12 +204,11 @@ pub fn check(
     allow_unknown: bool,
 ) -> Verdict {
     let mut verdict = Verdict::default();
+    // A radio no modem report can be about yet: the first config, another
+    // `[modem] kind`, or another serial port.
+    let new_radio = !applied.is_some_and(|a| same_radio(&a.modem, &new.modem));
     let radio = match &new.modem {
-        Modem::Serial { port, .. } => {
-            let same = applied
-                .is_some_and(|a| matches!(&a.modem, Modem::Serial { port: p, .. } if p == port));
-            Radio::Mmdvm(report.filter(|_| same))
-        }
+        Modem::Serial { .. } => Radio::Mmdvm(report.filter(|_| !new_radio)),
         Modem::Null => return verdict,
         Modem::Sx1255(_) => Radio::Sx1255,
     };
@@ -246,9 +255,9 @@ pub fn check(
                 }
             }
             Capability::Unknown if !already => {
-                // Before the first config nothing has run the modem, so
-                // nothing could have reported it: no override is needed.
-                if allow_unknown || applied.is_none() {
+                // Nothing has run a new radio yet, so nothing could have
+                // reported it: no override is needed.
+                if allow_unknown || new_radio {
                     verdict.warnings.push(note(format!(
                         "couldn't be checked: the modem hasn't said yet whether its firmware supports {mode}"
                     )));
