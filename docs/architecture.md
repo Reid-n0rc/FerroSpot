@@ -104,8 +104,8 @@ row with a warn tone.
 | `busy` | Modes (`DMR`, `YSF`) with a call on air now, or one that ended within the hang time, that those restarts would interrupt (#179); `[]` when applying now cuts nobody off. A UI can then offer "apply now" or "apply when idle" |
 
 Secret settings (`writeOnly` in the JSON Schema: `mqtt.password` and
-`dmr.networks[].password`, the keys `diagnostic.rs` treats as secret) never
-carry a value: `secret` is `true` and `old` and `new` are `null`. In an
+`dmr.networks[].password`; never a setting for its name alone, decision 82)
+never carry a value: `secret` is `true` and `old` and `new` are `null`. In an
 `options` string (`dmr.networks[].options`, `ysf.options`) only the passphrase
 items are hidden, so the talkgroups stay readable: `TS1=1;PASS=abc;TS2=91` is
 shown as `TS1=1;PASS=[hidden];TS2=91`. A change to the passphrase alone is
@@ -340,15 +340,21 @@ JSON Schema marks `writeOnly` (today `dmr.networks[].password` and
 `mqtt.password`) with `"********"` and every passphrase item of an `options`
 string with `[hidden]`, and writes the settings out again. The secret
 settings are read from the schema's `writeOnly` markers
-(`ferrospot_config::secrets`), not from a list, and a test fails if a setting
-whose name looks secret (`diagnostic.rs`'s words: `password`, `token`,
-`key`, ...) isn't marked. Comments are not returned, because they could hold
+(`ferrospot_config::secrets`), not from a list or a name, and a test fails if
+a setting whose name looks secret (`diagnostic.rs`'s words: `password`,
+`token`, `key`, ...) isn't marked. Settings that hold a path are the named
+exception and stay unmarked: `web.tls.key_file` says where the private key
+is, which is no more secret than `cert_file` beside it; the key itself is
+never read into the config, copied, logged or returned (decision 82). The
+same `writeOnly` settings are the ones the preview's diff masks. Comments are not returned, because they could hold
 anything; neither is a file that doesn't parse (`409`, see
 `/api/v1/config/status`). A file that parses but has mistakes is returned, so
 it can be fixed.
 
-`PUT /api/v1/config` and `POST /api/v1/config/preview` fill the placeholders
-back in from the config file before anything else, so a client can GET,
+`PUT /api/v1/config`, `POST /api/v1/config/preview` and
+`POST /api/v1/config/validate` fill the placeholders back in from the config
+file before anything else (so the editor's check of a document it loaded
+validates the stored values, never `********`), so a client can GET,
 change the callsign and PUT the document back without touching a password:
 
 | Sent | Result |
