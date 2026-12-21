@@ -248,7 +248,8 @@ fn unix_ms() -> u64 {
 fn health(connected: bool) -> Value {
     json!({
         "status": "ok",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::about::current().version,
+        "revision": crate::about::current().commit,
         "broker_connected": connected,
     })
 }

@@ -1024,6 +1024,9 @@ async fn viewers_get_less_than_signed_in_users() {
     let user = send(&app, with_cookie(get("/api/v1/about"), &cookie)).await;
     assert!(viewer.body.get("updates").is_none(), "{}", viewer.body);
     assert_eq!(viewer.body["build"], user.body["build"]);
+    // The version, its commit and channel for scripts, to viewers too (#420).
+    assert_eq!(viewer.body["version"], user.body["build"]["version"]);
+    assert_eq!(viewer.body["channel"], "dev");
     assert!(user.body["updates"].is_object());
 
     // The config's status is for signed-in users.

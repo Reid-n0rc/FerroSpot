@@ -308,9 +308,14 @@ const snapshotDecoder = object<Snapshot>({
   last_heard: array(callDecoder, MAX_CALLS),
 })
 
-const healthDecoder = object<Health>({ status: text(), version: text() })
+/** The commit the hotspot was built from (#420): one that doesn't look like
+ * a commit id is left out rather than failing the whole answer. */
+const revision: Decoder<string | undefined> = (v) =>
+  typeof v === 'string' && /^[0-9a-f]{7,40}$/.test(v) ? v : undefined
 
-const heartbeatDecoder = object<Heartbeat>({ interval_ms: count, server_ms: count, version: text() })
+const healthDecoder = object<Health>({ status: text(), version: text(), revision })
+
+const heartbeatDecoder = object<Heartbeat>({ interval_ms: count, server_ms: count, version: text(), revision })
 
 /** Most config mistakes the server lists (`MAX_DIAGNOSTICS` in
  * `ferrospot-config/src/diagnostic.rs`); the rest are counted in `more`. */

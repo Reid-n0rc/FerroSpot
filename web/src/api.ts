@@ -10,6 +10,8 @@ import { noAnswer } from './httpError.ts'
 export interface Health {
   status: string
   version: string
+  /** The commit it was built from, when the build said (#420). */
+  revision?: string
 }
 
 /** One config mistake: where it is and how to fix it (NFR-11). `path` and

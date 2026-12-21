@@ -165,7 +165,7 @@ impl State {
             stream_check: crate::stream::CHECK_INTERVAL,
             https,
             about: Arc::new(crate::about::Checker::new(
-                crate::about::Build::from_env(),
+                crate::about::current().clone(),
                 paths_config,
             )),
             idle: apply::idle::Policy::default(),
@@ -457,7 +457,8 @@ async fn health(
     AxState(state): AxState<Arc<State>>,
     client: crate::auth::http::Client,
 ) -> Json<serde_json::Value> {
-    let mut answer = json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") });
+    let build = crate::about::current();
+    let mut answer = json!({ "status": "ok", "version": build.version, "revision": build.commit });
     if client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads() {
         answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
     }
@@ -805,7 +806,8 @@ pub(crate) fn heartbeat_data(interval: std::time::Duration) -> String {
     json!({
         "interval_ms": u64::try_from(interval.as_millis()).unwrap_or(u64::MAX),
         "server_ms": server_ms,
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::about::current().version,
+        "revision": crate::about::current().commit,
     })
     .to_string()
 }
@@ -1349,7 +1351,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("not a heartbeat: {text}"));
             let beat: serde_json::Value = serde_json::from_str(data.trim_end()).unwrap();
             assert_eq!(beat["interval_ms"], 50);
-            assert_eq!(beat["version"], env!("CARGO_PKG_VERSION"));
+            assert_eq!(beat["version"], crate::about::current().version);
             let server_ms = u128::from(beat["server_ms"].as_u64().unwrap());
             assert!(server_ms + 1000 >= before, "{server_ms} vs {before}");
         }
@@ -1567,6 +1569,10 @@ mod tests {
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(body["status"], "ok");
+        // The build's version (#420): a test run has no FSP_BUILD_*.
+        let version = format!("{}-dev+unknown", env!("CARGO_PKG_VERSION"));
+        assert_eq!(body["version"], version.as_str());
+        assert_eq!(body["revision"], serde_json::Value::Null);
     }
 
     #[tokio::test]
