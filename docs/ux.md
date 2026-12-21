@@ -641,6 +641,13 @@ The tile kit (#34, `web/src/tiles/Tile.tsx`):
   mouse, like every icon button).
 - **Body**, then a drill-down link in the footer of Activity, Networks and
   Services (hiding is in "Edit layout", so cards carry no menu).
+- **Nothing pokes past the card:** in the narrowest desktop column (about
+  305 px) and on a phone, content shrinks to the card's width and long
+  values wrap. A table that is still too wide (the Satellites card's
+  *Satellite list*, #428) scrolls sideways in its own region, which is
+  named after its disclosure and is reachable with Tab so the arrow keys
+  can scroll it. Its cells don't wrap, so a value keeps its unit
+  (*23 dB-Hz*).
 - **Folded** (collapsed): the header row only, about one line high (in a
   narrow column the pills may wrap to a second row), with **summary pills**
   in place of the status pill. They are drawn from the same values as the
