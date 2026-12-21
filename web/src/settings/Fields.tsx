@@ -198,8 +198,6 @@ function Choice(p: ControlProps) {
   )
 }
 
-/** The text a number field shows: what was typed while it can't be read
- * yet, else the value. */
 /** The on-screen keyboard for a number field. Phone number pads have no
  * minus key, so a setting that can be negative (a calibration offset,
  * a longitude) gets the full keyboard. */
@@ -208,6 +206,8 @@ function inputMode(p: ControlProps): 'numeric' | 'decimal' | 'text' {
   return p.setting.kind === 'integer' && !p.spec.scale ? 'numeric' : 'decimal'
 }
 
+/** The text a number field shows: what was typed while it can't be read
+ * yet, else the value. */
 function NumberInput(p: ControlProps) {
   const shown = shownNumber(p.value, p.spec.scale)
   // What was typed, while it differs from how the value is shown (`438.`,
