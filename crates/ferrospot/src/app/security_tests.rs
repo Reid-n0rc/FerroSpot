@@ -476,7 +476,10 @@ async fn any_event_stream_gets_the_stream_headers() {
             "/api/v1/other-stream",
             get(|| async { ([(header::CONTENT_TYPE, "text/event-stream")], "data: x\n\n") }),
         )
-        .layer(middleware::from_fn(security_headers));
+        .layer(middleware::from_fn_with_state(
+            Arc::new(csp::Csp::new(None)),
+            security_headers,
+        ));
     let res = app
         .oneshot(
             Request::get("/api/v1/other-stream")
@@ -491,4 +494,44 @@ async fn any_event_stream_gets_the_stream_headers() {
         "no-cache, no-transform"
     );
     assert!(res.headers().get(header::PRAGMA).is_none());
+}
+
+// --- The CSP and the map's tile server (decision 95, #176) ----------------
+
+async fn csp_of(app: Router) -> String {
+    let req = Request::get("/").body(Body::empty()).unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    res.headers()[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn the_csp_allows_the_configured_tile_server_and_follows_an_apply() {
+    let t = TempLayout::new("csp-map");
+    // No config: no map, the plain policy.
+    assert_eq!(csp_of(app_in(&t)).await, CSP_HEADER_VALUE);
+    // The example config leaves `[web.map]` at its defaults: OpenStreetMap.
+    std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+    std::fs::write(&t.paths.config, EXAMPLE).unwrap();
+    let state = Arc::new(State::new(t.paths.clone(), Arc::new(Recorder::default())));
+    assert!(
+        state
+            .csp
+            .get()
+            .to_str()
+            .unwrap()
+            .contains("img-src 'self' data: https://tile.openstreetmap.org;")
+    );
+    // An apply that turns the map off drops the origin from every response.
+    let off = format!("{EXAMPLE}\n[web.map]\nenabled = false\n");
+    let app = router(State::new(t.paths.clone(), Arc::new(Recorder::default())));
+    let req = Request::put("/api/v1/config")
+        .header(header::CONTENT_TYPE, TOML)
+        .body(Body::from(off))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(csp_of(app).await, CSP_HEADER_VALUE);
 }

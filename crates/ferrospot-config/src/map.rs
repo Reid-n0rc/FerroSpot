@@ -98,6 +98,23 @@ fn tile_url_error(url: &str) -> Option<&'static str> {
     None
 }
 
+impl WebMap {
+    /// Where the browser fetches tiles from, `https://<host>[:<port>]`, for
+    /// the CSP's `img-src` (decision 95); `None` while the map is off or the
+    /// URL isn't a valid tile URL.
+    #[must_use]
+    pub fn tile_origin(&self) -> Option<String> {
+        if !self.enabled || tile_url_error(&self.tile_url).is_some() {
+            return None;
+        }
+        let url = HttpUrl::parse(&self.tile_url).ok()?;
+        Some(format!(
+            "https://{}",
+            url.host_header().to_ascii_lowercase()
+        ))
+    }
+}
+
 /// Validate `[web.map]`. Paths start with `web.map`.
 pub(crate) fn validate(map: &WebMap, errors: &mut Vec<ValidationError>) {
     if let Some(why) = tile_url_error(&map.tile_url) {
@@ -153,6 +170,9 @@ mod tests {
             ("http://tile.example.org/{z}/{x}/{y}.png", "https://"),
             ("ftp://tile.example.org/{z}/{x}/{y}", "https://"),
             ("https://{s}.tile.example.org/{z}/{x}/{y}.png", "host"),
+            // The origin goes into the CSP (decision 95): `HttpUrl` allows
+            // only letters, digits, `.`, `-`, `_` and `:` in a host.
+            ("https://tile;script-src/{z}/{x}/{y}.png", "host name"),
             ("https://tile.example.org/{z}/{x}.png", "{z}, {x} and {y}"),
             ("https://tile.example.org/{z}/{x}/{y}.png\n", "control"),
             ("https://tile.example.org/{z}/{x}/{y}.png'", "quotes"),
@@ -162,6 +182,38 @@ mod tests {
             let got = tile_url_error(bad).expect("a bad tile URL is refused");
             assert!(got.contains(why), "{bad}: {got}");
         }
+    }
+
+    #[test]
+    fn the_tile_origin_is_scheme_host_and_port() {
+        let origin = |url: &str, enabled| {
+            WebMap {
+                enabled,
+                tile_url: url.into(),
+                ..WebMap::default()
+            }
+            .tile_origin()
+        };
+        assert_eq!(
+            WebMap::default().tile_origin().as_deref(),
+            Some("https://tile.openstreetmap.org")
+        );
+        assert_eq!(
+            origin(
+                "https://Tiles.Example.org:8443/osm/{z}/{x}/{y}.png?k=1",
+                true
+            )
+            .as_deref(),
+            Some("https://tiles.example.org:8443")
+        );
+        assert_eq!(
+            origin("https://[2001:db8::1]/{z}/{x}/{y}.png", true).as_deref(),
+            Some("https://[2001:db8::1]")
+        );
+        // Off, or not a valid tile URL: no origin at all.
+        assert_eq!(origin(DEFAULT_TILE_URL, false), None);
+        assert_eq!(origin("https://a;b/{z}/{x}/{y}", true), None);
+        assert_eq!(origin("http://tile.example.org/{z}/{x}/{y}", true), None);
     }
 
     #[test]

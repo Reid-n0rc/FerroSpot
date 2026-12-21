@@ -21,6 +21,7 @@ use crate::auth::{Auth, Principal};
 use crate::feed::{BrokerTarget, Feed};
 use crate::host::Authority;
 
+pub(crate) mod csp;
 mod preview;
 mod reflectors;
 mod restart;
@@ -119,6 +120,9 @@ pub struct State {
     /// Trusted reverse proxies and the public URL (#205), from `[web]` of
     /// the applied config and `FSP_TRUSTED_PROXIES` / `FSP_PUBLIC_URL`.
     pub proxy: Arc<crate::proxy::Settings>,
+    /// The CSP, with the map's tile server from `[web.map]` (decision 95);
+    /// updated after each apply.
+    pub csp: Arc<csp::Csp>,
 }
 
 impl State {
@@ -156,6 +160,7 @@ impl State {
             crate::proxy::Env::from_process(),
         ));
         proxy.set(&apply::web_settings(&paths));
+        let csp = Arc::new(csp::Csp::new(csp::map_settings(&paths).as_ref()));
         Self {
             config_path: paths.config.clone(),
             paths,
@@ -188,6 +193,7 @@ impl State {
             layouts,
             metrics_sample: crate::metrics::SAMPLE_INTERVAL,
             proxy,
+            csp,
         }
     }
 }
@@ -209,6 +215,7 @@ pub fn router(state: State) -> Router {
 /// the same sign-in, origin guard and security headers.
 pub fn router_with(state: State, extra: Router) -> Router {
     let state = Arc::new(state);
+    let csp = Arc::clone(&state.csp);
     // Who may call each route: `auth::policy::ROUTES` (decision 53).
     let config_write_routes = Router::new()
         .api_route("/api/v1/config", get(config_get).put(config_put))
@@ -249,7 +256,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
             crate::auth::http::require_login,
         ))
         .layer(middleware::from_fn(api_origin_guard))
-        .layer(middleware::from_fn(security_headers))
+        .layer(middleware::from_fn_with_state(csp, security_headers))
         .layer(middleware::from_fn(crate::metrics::count_requests))
 }
 
@@ -281,7 +288,11 @@ pub(crate) fn set_security_headers(headers: &mut HeaderMap) {
     );
 }
 
-async fn security_headers(req: Request, next: Next) -> Response {
+async fn security_headers(
+    AxState(csp): AxState<Arc<csp::Csp>>,
+    req: Request,
+    next: Next,
+) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
@@ -302,6 +313,7 @@ async fn security_headers(req: Request, next: Next) -> Response {
     };
     let headers = res.headers_mut();
     set_security_headers(headers);
+    headers.insert(header::CONTENT_SECURITY_POLICY, csp.get());
     match cache {
         CachePolicy::Stream => {
             headers.insert(
@@ -817,6 +829,7 @@ pub(crate) fn config_put_response(
                 .set_anonymous_view(apply::anonymous_view(&state.paths));
             state.metrics.set(&apply::metrics_settings(&state.paths));
             state.proxy.set(&apply::web_settings(&state.paths));
+            state.csp.set(csp::map_settings(&state.paths).as_ref());
             state
                 .dmr_ids
                 .send_if_modified(|s| replace_if_changed(s, apply::dmr_id_source(&state.paths)));
@@ -2298,7 +2311,10 @@ mod tests {
                     _ => None,
                 })
             })
-            .layer(middleware::from_fn(security_headers));
+            .layer(middleware::from_fn_with_state(
+                Arc::new(csp::Csp::new(None)),
+                security_headers,
+            ));
         for (path, want) in [
             (
                 "/assets/app-Hash1.js",
