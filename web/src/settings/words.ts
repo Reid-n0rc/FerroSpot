@@ -26,6 +26,8 @@ export function serviceName(service: string): string {
       return 'YSFGateway'
     case 'mmdvm-display':
       return 'MMDVM-Display'
+    case 'dstargateway':
+      return 'DStarGateway'
     default:
       return service
   }

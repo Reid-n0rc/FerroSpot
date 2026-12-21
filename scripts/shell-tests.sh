@@ -238,11 +238,14 @@ d="$sb/data/secrets/mqtt-display.pass"
 expect "display secret: 32 bytes" [ "$(wc -c <"$d" | tr -d ' ')" -eq 32 ]
 expect "display secret: mode 0600" mode_is "$d" "-rw-------"
 expect "display secret differs" [ "$(cat "$d")" != "$(cat "$f")" ]
+r="$sb/data/secrets/dstar-remote.pass"
+expect "D-Star remote secret: 32 bytes" [ "$(wc -c <"$r" | tr -d ' ')" -eq 32 ]
+expect "D-Star remote secret: mode 0600" mode_is "$r" "-rw-------"
 m="$sb/data/secrets/mqtt-m17.pass"
 expect "m17 secret: 32 bytes" [ "$(wc -c <"$m" | tr -d ' ')" -eq 32 ]
 expect "m17 secret: mode 0600" mode_is "$m" "-rw-------"
 expect "m17 secret differs" [ "$(cat "$m")" != "$(cat "$f")" ] && [ "$(cat "$m")" != "$(cat "$d")" ]
-expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 3 ]
+expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 4 ]
 
 begin "init-mqtt-secret: keeps an existing secret"
 s=$(secret_init)

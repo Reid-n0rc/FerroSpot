@@ -407,6 +407,7 @@ mod tests {
             "dmrgateway",
             "ysfgateway",
             "mmdvm-display",
+            "dstargateway",
             "m17-gateway",
         ] {
             s.status(svc, &UP);
@@ -423,6 +424,8 @@ mod tests {
                 ("ysfgateway", RunState::Off, Some(8)),
                 // `[display] type = "none"`.
                 ("mmdvm-display", RunState::Off, Some(8)),
+                // D-Star off (decision 79).
+                ("dstargateway", RunState::Off, Some(8)),
                 // Not an SX1255 radio.
                 ("m17-gateway", RunState::Off, Some(8)),
             ]
@@ -436,7 +439,7 @@ mod tests {
         s.rendered("m17-gateway.ini", "");
         let states: Vec<_> = s.read().into_iter().map(|(_, st, _)| st).collect();
         assert_eq!(states[1], RunState::Off);
-        assert_eq!(states[5], RunState::Running);
+        assert_eq!(states[6], RunState::Running);
         std::fs::remove_file(s.t.paths.rendered_dir.join("m17-gateway.ini")).unwrap();
         s.rendered("MMDVM-Host.ini", "");
 
@@ -500,6 +503,7 @@ mod tests {
             "dmrgateway",
             "ysfgateway",
             "mmdvm-display",
+            "dstargateway",
             "m17-gateway",
         ] {
             s.status(svc, &UP);
@@ -509,6 +513,7 @@ mod tests {
             states,
             [
                 RunState::Unknown, // no mosquitto status file
+                RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
