@@ -93,8 +93,10 @@ export function linkPills(feed: Feed): LinkPill[] {
 
 /** The connection slot: the app's shared connection state (connection.ts,
  * #111). `lost`: contact has been lost past the grace period, so the
- * lost-contact banner is up and every value on screen is the last known one. */
-export function connectionStatus(feed: Feed, lost: boolean): Status {
+ * lost-contact banner is up and every value on screen is the last known one.
+ * `stale`: no event for `STALE_INTERVALS` heartbeats, so the values may be
+ * out of date (#514), the same as the Live pill's *Stale*. */
+export function connectionStatus(feed: Feed, lost: boolean, stale = false): Status {
   if (lost) {
     return {
       tone: 'error',
@@ -105,13 +107,14 @@ export function connectionStatus(feed: Feed, lost: boolean): Status {
   if (feed.stream === 'error') {
     return { tone: 'warn', text: 'Reconnecting', detail: 'Reconnecting to the hotspot…' }
   }
+  if (stale) return { tone: 'warn', text: t('statusBar.feed.stale'), detail: t('statusBar.feed.staleDetail') }
   return feedStatus(feed)
 }
 
-export function statusBarModel(feed: Feed, now: number, lost = false): StatusBarModel {
+export function statusBarModel(feed: Feed, now: number, lost = false, stale = false): StatusBarModel {
   const modem = modemStatus(feed)
   const links = linkPills(feed)
-  const connection = connectionStatus(feed, lost)
+  const connection = connectionStatus(feed, lost, stale)
   // A link still waiting for its first report isn't a fault; an unlinked
   // mode is degraded (#130) and counts.
   const linkFaults = links.map((l) => l.status).filter((st) => st.tone !== 'pending')
@@ -138,9 +141,10 @@ export function splitHealthy<T extends { status: Status }>(pills: readonly T[]):
   }
 }
 
-/** The chip's words: *All systems normal* when nothing needs a look, else
- * how many of the pills are fine; `undefined` when none is. */
-export function normalChipText(normal: number, problems: number): string | undefined {
+/** The chip's words: *All systems normal* only when `allClear` (nothing in
+ * the bar needs a look and the health pill is healthy, #514), else how many
+ * of the pills behind it are fine; `undefined` when none is. */
+export function normalChipText(normal: number, allClear: boolean): string | undefined {
   if (normal === 0) return undefined
-  return problems === 0 ? t('statusBar.allNormal') : t('statusBar.someNormal', { count: normal })
+  return allClear ? t('statusBar.allNormal') : t('statusBar.someNormal', { count: normal })
 }
