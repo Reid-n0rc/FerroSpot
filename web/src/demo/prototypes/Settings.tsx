@@ -8,6 +8,7 @@ import StatusChip from '../../tiles/StatusChip.tsx'
 import { FieldRow, ProtoFlag } from './common.tsx'
 import { FORMS, PROFILES } from './data.ts'
 import { useDemoNotice } from './hooks.tsx'
+import './prototypes.css'
 
 function Profiles({ notify }: { notify: (what?: string) => void }) {
   return (
@@ -36,10 +37,61 @@ const HOSTFILES = [
   { name: 'YSF reflectors', age: 'Updated 3 days ago', tone: 'warn' as const, text: 'Stale' },
 ]
 
+/** A page's mock content, without its heading: the demo's Settings shell
+ * draws it in the page's tile for the pages not built yet (#429). */
+export function PrototypeBody({ page }: { page: string }) {
+  const [notice, notify] = useDemoNotice()
+  const form = FORMS[page]
+  return (
+    <>
+      <ProtoFlag />
+      {form?.note && <p className="detail">{form.note}</p>}
+      {page === 'hostfiles' && (
+        <ul className="proto-list">
+          {HOSTFILES.map((h) => (
+            <li key={h.name}>
+              <div>
+                <strong>{h.name}</strong>
+                <span className="detail">{h.age}</span>
+              </div>
+              <StatusChip tone={h.tone} text={h.text} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {page === 'modes' && (
+        <p className="detail">
+          Each mode keeps its colour everywhere: <ModeTag mode="DMR" /> <ModeTag mode="YSF" /> <ModeTag mode="M17" />
+        </p>
+      )}
+      {page === 'profiles' ? (
+        <Profiles notify={notify} />
+      ) : (
+        <form
+          className="proto-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            notify()
+          }}
+        >
+          {form?.fields.map((f) => <FieldRow key={f.label} field={f} />)}
+          <div className="proto-actions">
+            <button type="submit" className="button primary">
+              Save
+            </button>
+            <button type="reset" className="button ghost">
+              Discard changes
+            </button>
+          </div>
+        </form>
+      )}
+      {notice}
+    </>
+  )
+}
+
 export default function SettingsPrototype({ page }: { page?: string }) {
   const meta = SETTINGS_PAGES.find((p) => p.page === page)
-  const [notice, notify] = useDemoNotice()
-  const form = page ? FORMS[page] : undefined
   return (
     <div className="settings" data-page={meta ? page : undefined}>
       <nav className="settings-list" aria-label="Settings">
@@ -73,48 +125,7 @@ export default function SettingsPrototype({ page }: { page?: string }) {
               {meta.title}
             </h1>
             <p className="page-summary">{meta.summary}</p>
-            <ProtoFlag />
-            {form?.note && <p className="detail">{form.note}</p>}
-            {page === 'hostfiles' && (
-              <ul className="proto-list">
-                {HOSTFILES.map((h) => (
-                  <li key={h.name}>
-                    <div>
-                      <strong>{h.name}</strong>
-                      <span className="detail">{h.age}</span>
-                    </div>
-                    <StatusChip tone={h.tone} text={h.text} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {page === 'modes' && (
-              <p className="detail">
-                Each mode keeps its colour everywhere: <ModeTag mode="DMR" /> <ModeTag mode="YSF" /> <ModeTag mode="M17" />
-              </p>
-            )}
-            {page === 'profiles' ? (
-              <Profiles notify={notify} />
-            ) : (
-              <form
-                className="proto-form"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  notify()
-                }}
-              >
-                {form?.fields.map((f) => <FieldRow key={f.label} field={f} />)}
-                <div className="proto-actions">
-                  <button type="submit" className="button primary">
-                    Save
-                  </button>
-                  <button type="reset" className="button ghost">
-                    Discard changes
-                  </button>
-                </div>
-              </form>
-            )}
-            {notice}
+            <PrototypeBody page={meta.page} />
           </>
         ) : (
           <div className="settings-empty">

@@ -262,6 +262,7 @@ fn modem_state(s: &Snapshot) -> Value {
         "modem": s.modem,
         "radio": s.radio,
         "modes": s.modes,
+        "capabilities": s.capabilities,
         "station": s.station,
     })
 }
