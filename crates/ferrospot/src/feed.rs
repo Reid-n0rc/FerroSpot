@@ -146,6 +146,13 @@ pub struct Snapshot {
     /// windows of two hotspots differ. `None` when it can't be read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
+    /// This radio's stable id (#181, `crate::radio`), the same across
+    /// restarts and upgrades: what a fleet hub (#45) tells radios apart by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radio_id: Option<String>,
+    /// The radio's display name: the host name, until a setting can name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radio_name: Option<String>,
     /// MMDVM-Host mode (`idle`, `DMR`, `YSF`, …).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
@@ -619,11 +626,25 @@ impl Feed {
         });
     }
 
-    /// Set the hotspot's name ([`host_name`]).
+    /// Set the hotspot's name ([`host_name`]), which is also the radio's
+    /// display name (#181).
     pub fn set_host(&self, host: Option<String>) {
         self.update(|s| {
             let changed = s.host != host;
+            s.radio_name.clone_from(&host);
             s.host = host;
+            changed
+        });
+    }
+
+    /// Set the radio's id (#181): in the status, and on the stream's `call`
+    /// events and history.
+    pub fn set_radio_id(&self, id: &crate::radio::RadioId) {
+        self.hub.set_radio_id(id.as_str());
+        self.update(|s| {
+            let id = Some(id.to_string());
+            let changed = s.radio_id != id;
+            s.radio_id = id;
             changed
         });
     }
@@ -1219,6 +1240,17 @@ mod tests {
         feed.set_host(None);
         let json = serde_json::to_value(feed.snapshot()).unwrap();
         assert!(json.get("host").is_none());
+    }
+
+    #[test]
+    fn the_radio_is_named_after_the_host() {
+        let feed = Feed::default();
+        feed.set_host(Some("ferro-pi5".into()));
+        let json = serde_json::to_value(feed.snapshot()).expect("json");
+        assert_eq!(json["radio_name"], "ferro-pi5");
+        feed.set_host(None);
+        let json = serde_json::to_value(feed.snapshot()).expect("json");
+        assert!(json.get("radio_name").is_none(), "{json}");
     }
 
     #[test]

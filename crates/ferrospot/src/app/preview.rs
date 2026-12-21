@@ -476,12 +476,14 @@ mod tests {
     #[tokio::test]
     async fn nothing_is_written_or_restarted() {
         let s = Setup::applied("api-untouched");
+        // Starting writes the radio id (#181); previews write nothing.
+        let app = s.app();
         let before = tree(&s.t.root);
         for (_, text) in section_edits() {
-            let (status, _) = call(s.app(), preview_req(text)).await;
+            let (status, _) = call(app.clone(), preview_req(text)).await;
             assert_eq!(status, StatusCode::OK);
         }
-        let (status, _) = call(s.app(), preview_req("[station")).await;
+        let (status, _) = call(app, preview_req("[station")).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(tree(&s.t.root), before);
         assert_eq!(s.restarted(), Vec::<String>::new());
