@@ -15,8 +15,9 @@ to a first receive check. Where a step is the same as in the
 > **Don't transmit yet.** Transmitting on this radio hasn't been tested
 > (#278: decode quality and TX test plan). FerroSpot can't switch
 > m17-gateway's transmitter off (#279), so this guide leaves it nothing to
-> send: no reflector, no link announcements, no calls to `/ECHO` or
-> `/INFO`. Step 6 lists them. Wait for #278 before you change that.
+> send: no reflector, no link announcements, `duplex = false` (a duplex
+> hotspot repeats every call it hears), no calls to `/ECHO` or `/INFO`.
+> Step 6 lists them. Wait for #278 before you change that.
 
 ## 1. What you need
 
@@ -118,7 +119,7 @@ Edit it to this (receive only, see step 6):
 [station]
 callsign = "N0CALL"
 dmr_id = 1234567            # required by the config format; M17 doesn't use it
-duplex = false
+duplex = false              # simplex; a duplex hotspot repeats every call it hears
 
 [modem]
 kind = "sx1255"
@@ -195,6 +196,8 @@ stop it yet (#279). These settings send it something, so leave them as in
 step 4 until then:
 
 - a `reflector` (the reflector's traffic goes out on the air);
+- `duplex = true` (repeats every call it hears, with or without a
+  reflector; keep `duplex = false` and the same frequency twice);
 - `announce_links = true`, the default (spoken link changes);
 - a call to `/ECHO` (plays your call back) or `/INFO` (speaks the link
   status).
