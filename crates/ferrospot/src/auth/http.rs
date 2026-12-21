@@ -100,12 +100,16 @@ pub async fn require_login(
 /// Where a request comes from, as far as this server can tell: the client
 /// address [`crate::proxy`] resolved (the socket peer, or behind a trusted
 /// reverse proxy the forwarded client; `None` when unknown, which counts as
-/// one shared `unknown` rate-limit key), and whether the browser talks HTTPS.
-#[derive(Debug, Clone, Copy)]
+/// one shared `unknown` rate-limit key), whether the browser talks HTTPS,
+/// and the path the browser sees the app under.
+#[derive(Debug, Clone)]
 pub struct Client {
     pub addr: Option<IpAddr>,
     /// Served over HTTPS: the cookie gets `Secure`.
     pub https: bool,
+    /// The session cookie's `Path`: `/`, or the base path such as
+    /// `/ferrospot` (#205 part B).
+    pub cookie_path: String,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Client {
@@ -134,31 +138,30 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
             https: resolved.via_tls
                 || resolved.forwarded_https == Some(true)
                 || public_https
-                || is_https(&parts.headers),
+                || says_https(&parts.headers),
+            cookie_path: resolved.cookie_path().to_owned(),
         }))
     }
 }
 
 /// Whether the browser talks HTTPS: `X-Forwarded-Proto: https` or
-/// `Forwarded: proto=https` from a TLS-terminating proxy. Trusting these from
-/// anyone is safe here: they can only make the cookie stricter (`Secure`), and
-/// only on the response to the sender's own request.
-pub fn is_https(headers: &HeaderMap) -> bool {
-    let first = |name: &str| {
+/// `Forwarded: proto=https` (any hop) from a TLS-terminating proxy. Trusting
+/// these from anyone is safe here: they can only make the cookie stricter
+/// (`Secure`), and only on the response to the sender's own request.
+fn says_https(headers: &HeaderMap) -> bool {
+    let values = |name: header::HeaderName| {
         headers
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(',').next())
-            .map(str::trim)
-            .map(str::to_ascii_lowercase)
+            .get_all(name)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split([',', ';']))
+            .map(|v| v.trim().replace('"', "").to_ascii_lowercase())
+            .collect::<Vec<_>>()
     };
-    if first("x-forwarded-proto").is_some_and(|p| p == "https") {
-        return true;
-    }
-    first("forwarded").is_some_and(|f| {
-        f.split(';')
-            .any(|pair| pair.trim().replace('"', "") == "proto=https")
-    })
+    values(header::HeaderName::from_static("x-forwarded-proto"))
+        .iter()
+        .any(|p| p == "https")
+        || values(header::FORWARDED).iter().any(|p| p == "proto=https")
 }
 
 impl Client {
@@ -206,13 +209,14 @@ pub fn csrf_ok(headers: &HeaderMap, session: &Session) -> bool {
     }
 }
 
-fn cookie(value: &str, max_age: Duration, https: bool) -> HeaderValue {
-    let secure = if https { "; Secure" } else { "" };
+fn cookie(value: &str, max_age: Duration, client: &Client) -> HeaderValue {
+    let secure = if client.https { "; Secure" } else { "" };
+    let path = &client.cookie_path;
     let text = format!(
-        "{SESSION_COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{secure}",
+        "{SESSION_COOKIE}={value}; Path={path}; HttpOnly; SameSite=Strict; Max-Age={}{secure}",
         max_age.as_secs()
     );
-    // Hex IDs and fixed text only.
+    // Hex IDs, fixed text and a checked base path only.
     HeaderValue::from_str(&text).unwrap_or_else(|_| HeaderValue::from_static("")) // coverage: ignore always valid
 }
 
@@ -246,14 +250,17 @@ fn bad_body(rejection: &JsonRejection) -> Response {
 }
 
 /// Start a session for `identity`: 200 (or `status`) with the cookie.
-fn sign_in(auth: &Auth, identity: super::Identity, client: Client, status: StatusCode) -> Response {
+fn sign_in(
+    auth: &Auth,
+    identity: super::Identity,
+    client: &Client,
+    status: StatusCode,
+) -> Response {
     match auth.sessions.create(identity) {
         Ok((id, session)) => {
             let mut res = (status, Json(session_body(&session))).into_response();
-            res.headers_mut().insert(
-                header::SET_COOKIE,
-                cookie(&id, super::SESSION_MAX, client.https),
-            );
+            res.headers_mut()
+                .insert(header::SET_COOKIE, cookie(&id, super::SESSION_MAX, client));
             res
         }
         // coverage: ignore-start needs a failing system random source
@@ -338,7 +345,7 @@ async fn setup(
         Ok(Ok(identity)) => {
             auth.finish_setup();
             auth.by_address.clear(&key);
-            sign_in(&auth, identity, client, StatusCode::CREATED)
+            sign_in(&auth, identity, &client, StatusCode::CREATED)
         }
         Ok(Err(AuthError::AdminExists)) => error(
             StatusCode::CONFLICT,
@@ -417,7 +424,7 @@ async fn login(
         auth.by_address.clear(&addr_key);
         auth.by_account.clear(&account_key);
         tracing::info!(username = %identity.username, client = %addr_key, "signed in");
-        sign_in(&auth, identity, client, StatusCode::OK)
+        sign_in(&auth, identity, &client, StatusCode::OK)
     } else {
         crate::metrics::global().login_failed(crate::metrics::LoginFailure::Password);
         auth.by_address.fail(&addr_key);
@@ -444,6 +451,29 @@ async fn logout(
     }
     let mut res = StatusCode::NO_CONTENT.into_response();
     res.headers_mut()
-        .insert(header::SET_COOKIE, cookie("", Duration::ZERO, client.https));
+        .insert(header::SET_COOKIE, cookie("", Duration::ZERO, &client));
     res
+}
+
+#[cfg(test)]
+mod https_tests {
+    use super::*;
+
+    #[test]
+    fn a_forwarded_https_from_any_hop_counts() {
+        let with = |pairs: &[(&'static str, &'static str)]| {
+            let mut h = HeaderMap::new();
+            for (k, v) in pairs {
+                h.append(*k, HeaderValue::from_static(v));
+            }
+            says_https(&h)
+        };
+        assert!(!with(&[]));
+        assert!(with(&[("x-forwarded-proto", "https")]));
+        assert!(with(&[("x-forwarded-proto", "http, HTTPS")]));
+        assert!(with(&[("forwarded", "for=1.2.3.4;proto=\"https\"")]));
+        assert!(with(&[("forwarded", "proto=http, proto=https")]));
+        assert!(!with(&[("x-forwarded-proto", "http")]));
+        assert!(!with(&[("forwarded", "for=1.2.3.4;proto=http")]));
+    }
 }

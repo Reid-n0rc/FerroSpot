@@ -1032,8 +1032,13 @@ async fn the_status_route_reports_the_proxy() {
         ),
     ] {
         let app = plain_edge(&h, bare_app(&h), proxy_settings(Some(url)));
-        let (status, _, body) =
-            from_peer(&app, "/api/v1/https", "127.0.0.1", &[("host", &host)]).await;
+        // public_url's path is where the app is served (#205 part B).
+        let path = if url.ends_with("/ferrospot") {
+            "/ferrospot/api/v1/https"
+        } else {
+            "/api/v1/https"
+        };
+        let (status, _, body) = from_peer(&app, path, "127.0.0.1", &[("host", &host)]).await;
         assert_eq!(status, StatusCode::OK, "{url}");
         assert_eq!(json(&body)["proxy"]["public_url"], shown, "{url}");
     }
@@ -1070,5 +1075,40 @@ async fn viewers_get_no_https_status() {
     // The dashboard itself is open to viewers.
     let (status, _, _) = from_peer(&app, "/api/v1/status", PROXY, &https).await;
     assert_eq!(status, StatusCode::OK);
+    h.https.shutdown().await;
+}
+
+/// Under a base path (#205 part B) the redirect keeps it, and the health
+/// check is left alone at the mount and at the root.
+#[tokio::test]
+async fn the_redirect_keeps_the_base_path() {
+    let h = Harness::new("r-base", None);
+    let settings = Arc::new(crate::proxy::Settings::new(crate::proxy::Env::default()));
+    settings.set(&ferrospot_config::model::Web {
+        base_path: Some("/ferrospot".into()),
+        ..ferrospot_config::model::Web::default()
+    });
+    let app = plain_edge(&h, bare_app(&h), settings);
+    let host = format!("127.0.0.1:{}", h.http_port);
+    h.https.inner.redirect_port.store(8443, Ordering::Relaxed);
+    let (status, location, _) = from_peer(
+        &app,
+        "/ferrospot/hello?x=1",
+        "192.168.1.9",
+        &[("host", &host)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(
+        location.as_deref(),
+        Some("https://127.0.0.1:8443/ferrospot/hello?x=1")
+    );
+    for path in ["/ferrospot/api/v1/health", "/api/v1/health"] {
+        let (status, location, _) = from_peer(&app, path, "192.168.1.9", &[("host", &host)]).await;
+        assert_eq!((status, location), (StatusCode::OK, None), "{path}");
+    }
+    // Outside the mount: 404 before any redirect.
+    let (status, _, _) = from_peer(&app, "/hello", "192.168.1.9", &[("host", &host)]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     h.https.shutdown().await;
 }

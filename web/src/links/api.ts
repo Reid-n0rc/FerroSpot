@@ -3,6 +3,7 @@
 // only (auth/policy.rs). The result of a change arrives on the live stream
 // (`link` event); the reply only says the command went out.
 import { getJson, SIGNED_OUT_MESSAGE } from '../api.ts'
+import { withBase } from '../base.ts'
 import { CSRF_HEADER, csrfToken, sessionEnded } from '../auth/session.ts'
 import { reportContact } from '../contact.ts'
 import { noAnswer, requestFailed } from '../httpError.ts'
@@ -161,7 +162,7 @@ export async function postLink(mode: string, request: LinkRequest): Promise<Link
   if (csrf) headers[CSRF_HEADER] = csrf
   let res: Response
   try {
-    res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(request) })
+    res = await fetch(withBase(path), { method: 'POST', headers, body: JSON.stringify(request) })
   } catch {
     reportContact(false)
     return { ok: false, message: noAnswer() }

@@ -1,9 +1,10 @@
 #!/bin/sh
 # Run the end-to-end UX suite (web/e2e, issue #95) against a built image.
-# Starts four instances of the image on a private network (simulator with busy
-# traffic, first start, invalid config, and a writable first start for the
-# operator journey), then runs Playwright inside the pinned Playwright image,
-# which reaches them only over HTTP, like a phone on the Pi's network.
+# Starts five instances of the image on a private network (simulator with busy
+# traffic, first start, invalid config, a writable first start for the
+# operator journey, and a simulator under /ferrospot behind Caddy, #205), then
+# runs Playwright inside the pinned Playwright image, which reaches them only
+# over HTTP, like a phone on the Pi's network.
 # Usage: scripts/ux-test.sh <image> [playwright test arguments...]
 # Env: ENGINE=docker|podman, UX_SIM_SPEED (default 8), UX_SOAK_SECONDS
 #      (default: the PR length in web/e2e/budgets.ts).
@@ -22,6 +23,9 @@ engine=${ENGINE:-$(command -v docker >/dev/null 2>&1 && echo docker || echo podm
 # arm64 machines run it natively (emulated timings are meaningless). Must match
 # @playwright/test in web/package.json, whose version picks the browser build.
 playwright=mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+# The reverse proxy for the base-path run (#205 part B), by its multi-arch
+# index digest.
+caddy=docker.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 root=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=/dev/null # lib/fsp-auth.sh, checked on its own
 . "$root/scripts/lib/fsp-auth.sh"
@@ -56,7 +60,7 @@ esac
 
 # shellcheck disable=SC2329 # invoked by the EXIT trap below
 cleanup() {
-	for n in sim fresh invalid journey; do
+	for n in sim fresh invalid journey proxied caddy; do
 		"$engine" rm -f "fsp-ux-$n-$id" >/dev/null 2>&1 || true
 	done
 	"$engine" rm -f "fsp-ux-runner-$id" >/dev/null 2>&1 || true
@@ -97,6 +101,41 @@ start sim "$root/examples" ro \
 start fresh "$tmp/fresh" ro
 start invalid "$tmp/invalid" ro
 start journey "$tmp/journey" rw
+# The simulator under /ferrospot (#205 part B), reached only through Caddy,
+# which it trusts as a proxy (every private range: on this network that is
+# Caddy and the runner). Later -e values win over start()'s.
+start proxied "$root/examples" ro \
+	-e FSP_SIMULATOR=1 -e FSP_SIM_SPEED="$speed" -e FSP_SIM_SEED=7 \
+	-e FSP_CONFIG=/config/simulator.toml -e FSP_BASE_PATH=/ferrospot \
+	-e FSP_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fd00::/8 \
+	-e FSP_ALLOWED_HOSTS="fsp-ux-caddy-$id,fsp-ux-proxied-$id,127.0.0.1"
+# :8080 passes /ferrospot through (base_path); :8081 strips /edge in front of
+# it and says so in X-Forwarded-Prefix, as docs/reverse-proxy.md shows.
+mkdir -p "$tmp/caddy"
+cat >"$tmp/caddy/Caddyfile" <<CADDY
+{
+	admin off
+	auto_https off
+}
+:8080 {
+	handle /ferrospot* {
+		reverse_proxy fsp-ux-proxied-$id:8080
+	}
+	respond 404
+}
+:8081 {
+	handle_path /edge/* {
+		reverse_proxy fsp-ux-proxied-$id:8080 {
+			header_up X-Forwarded-Prefix /edge
+		}
+	}
+	respond 404
+}
+CADDY
+chmod 755 "$tmp/caddy"
+chmod 644 "$tmp/caddy/Caddyfile"
+"$engine" run -d --name "fsp-ux-caddy-$id" --network "$net" \
+	-v "$tmp/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy" >/dev/null
 
 # Headless (NFR-1): the image has no display stack or browser of its own.
 # shellcheck disable=SC2016 # expands inside the container
@@ -109,7 +148,7 @@ echo "ok: image has no display stack or browser"
 # First-run setup codes (#10): the suite creates each admin account with the
 # code from its log, as a person would, and a random password for this run.
 codes=
-for n in sim fresh invalid journey; do
+for n in sim fresh invalid journey proxied; do
 	i=0
 	until code=$(fsp_setup_code "$engine" "fsp-ux-$n-$id") && [ -n "$code" ]; do
 		i=$((i + 1))
@@ -133,11 +172,13 @@ status=0
 	-e FSP_UX_FRESH="http://fsp-ux-fresh-$id:8080" \
 	-e FSP_UX_INVALID="http://fsp-ux-invalid-$id:8080" \
 	-e FSP_UX_JOURNEY="http://fsp-ux-journey-$id:8080" \
+	-e FSP_UX_PROXIED="http://fsp-ux-caddy-$id:8080/ferrospot" \
+	-e FSP_UX_PROXIED_EDGE="http://fsp-ux-caddy-$id:8081/edge/ferrospot" \
 	-v "$root/web:/work" -w /work \
 	"$playwright" node node_modules/@playwright/test/cli.js test "$@" || status=$?
 
 if [ "$status" -ne 0 ]; then
-	for n in sim fresh invalid journey; do
+	for n in sim fresh invalid journey proxied caddy; do
 		echo "--- logs: $n" >&2
 		"$engine" logs "fsp-ux-$n-$id" 2>&1 | tail -20 >&2 || true
 	done

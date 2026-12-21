@@ -15,7 +15,15 @@ export const TARGETS = {
   invalid: env('FSP_UX_INVALID', 'http://127.0.0.1:18082'),
   /** First start with a writable config, for the operator journey. */
   journey: env('FSP_UX_JOURNEY', 'http://127.0.0.1:18083'),
+  /** The simulator under `/ferrospot` behind Caddy (#205 part B), which
+   * passes the path through (`[web] base_path`). */
+  proxied: env('FSP_UX_PROXIED', 'http://127.0.0.1:18084/ferrospot'),
 }
+
+/** The same instance at `/edge/ferrospot`, through a Caddy site that strips
+ * `/edge` and sends `X-Forwarded-Prefix: /edge`. Not in `TARGETS`: one
+ * instance, one admin account. */
+export const PROXIED_EDGE = env('FSP_UX_PROXIED_EDGE', 'http://127.0.0.1:18085/edge/ferrospot')
 
 /** Host and port of a target URL, for the cuttable proxy. */
 export function hostPort(url: string): { host: string; port: number } {

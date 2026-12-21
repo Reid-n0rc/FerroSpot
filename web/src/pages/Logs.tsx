@@ -10,7 +10,7 @@ import { openDisplaySettings } from '../displaySheet.ts'
 import { t } from '../i18n/index.ts'
 import Icon from '../icons.tsx'
 import Link from '../Link.tsx'
-import { replace, useSearch } from '../location.ts'
+import { currentPath, replace, useSearch } from '../location.ts'
 import {
   DEFAULT_FILTERS,
   downloadName,
@@ -62,7 +62,7 @@ export default function Logs() {
   const logs = useLogs()
   const search = useSearch()
   const filters = useMemo(() => parseFilters(search), [search])
-  const setFilters = useCallback((f: LogFilters) => replace(window.location.pathname + filtersQuery(f)), [])
+  const setFilters = useCallback((f: LogFilters) => replace(currentPath() + filtersQuery(f)), [])
   const [clock, utc] = useLogClock()
   const host = useFeedSlice(HOST).snapshot?.host
 

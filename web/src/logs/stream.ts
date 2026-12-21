@@ -7,6 +7,7 @@
 import { STREAM_URL } from '../feed.ts'
 import { retryDelay } from '../stream.ts'
 import { decodeLogLine, decodeLogLines, type LogLine } from './model.ts'
+import { withBase } from '../base.ts'
 
 export const LOG_STREAM_URL = `${STREAM_URL}?topics=log`
 
@@ -33,7 +34,7 @@ export function openLogStream(on: LogStreamHandlers, url = LOG_STREAM_URL): LogS
   const connect = () => {
     timer = undefined
     on.state('connecting')
-    const es = new EventSource(url)
+    const es = new EventSource(withBase(url))
     source = es
     es.addEventListener('snapshot', (ev) => {
       if (es !== source) return
