@@ -441,13 +441,36 @@ Always at the top of every page except the kiosk view, 48 px:
 |---|---|
 | Live | First in the bar on every screen size (#187): whether this page is in contact with its hotspot right now, from the stream's `heartbeat` event (every 5 s). **Live** (green dot that pulses once, ~300 ms, on each heartbeat; nothing moves in between or with `prefers-reduced-motion`), **Stale** (amber, no event for two intervals: values may be out of date, the live cards get the *Not live* styling), **Offline** (red, contact lost after the grace period, or no event for 30 s: the page reopens the stream with backoff), **Reconnecting** (within the grace period) and **Connecting**. Always icon + words. Accessible name *Live connection, last update 2 seconds ago*; a polite live region announces only going stale and coming back. Tapping it opens a sheet: last heartbeat, connected since, reconnects, the hotspot's clock against this device's, hotspot version, the interval, and *Retry now* when not live. |
 | Station | Callsign (and hotspot name if set). Not shown yet: the API doesn't provide the callsign (see [Requirements found](#requirements-found), item 2). |
-| Now | Idle, or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. Now shows what its own width allows (a container query, so the pills beside it never squeeze the caller away): the direction, caller and timer always, the mode from 15rem and the target from 18rem; the target gives way first, and a callsign that still doesn't fit ends in an ellipsis, never cut mid-letter (#269). The mode is in the Now card and the mode pills too. |
+| Now | *Idle · last heard N0CALL 2 min ago* with a radio icon (the last call in the feed and the shared relative time; just *Idle* until something has been heard, #130), or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. Now shows what its own width allows (a container query, so the pills beside it never squeeze the caller away): the direction, caller and timer always, the mode from 15rem and the target from 18rem; the target gives way first, and a callsign that still doesn't fit ends in an ellipsis, never cut mid-letter (#269). The mode is in the Now card and the mode pills too. |
 | Host | Which hotspot this is (#186): the snapshot's `host` (the host name; with host networking the Pi's own), later the radio's display name from the current-radio context (decision 32, #181). Neutral styling, accessible name *Hotspot ferro-pi5*; it also leads the page title (`ferro-pi5 · FerroSpot`) so browser tabs and windows of two hotspots differ. Its sheet explains where the name comes from. |
 | Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px, and on the full bar below 1440 px while a call is on air, the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio (radio RX = hotspot TX, radio TX = hotspot RX) and the radio's offset. |
-| Modem | Open / closed / problem pill. |
-| Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: the logged-in network's name (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: the linked room or *Unlinked*, the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
-| Feed problem | Replaced by the Live pill for the connection itself (#187). A *Feed* pill shows only for a problem behind a live stream: *Radio not reporting* (the radio programs stopped sending reports; was *Broker unreachable*, #108) or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
+| Modem | `Modem · Open`, `· Closed` or a problem. |
+| Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: *Logged in* and the networks' names (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR · Logged in · BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: *Linked* and the room, *Linking* (grey) or *Unlinked* (amber: YSF is on but its calls go nowhere, so it counts as a problem), the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
+| Feed problem | Replaced by the Live pill for the connection itself (#187). Behind the healthy chip (below) it reads `Feed · Live`. A *Feed* pill shows in the bar only for a problem behind a live stream: *Radio not reporting* (the radio programs stopped sending reports; was *Broker unreachable*, #108) or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
 | Applying | The service-activity slot that already exists (#33), around the editor's own apply. |
+
+**One wording, one home for each fact** (#130). Every status pill reads
+*label · state*, then its values: `Modem · Open`, `DMR · Logged in · BM`,
+`YSF · Linked · US-KCWide`, `Feed · Live` (the `·` isn't read out; the
+words go through `t()`). On the full bar the pills that need a look (any
+tone but healthy: a problem, a warning, or still waiting) show in the bar
+in their tone's colour; the healthy ones wait behind one quiet chip,
+*All systems normal*, or *3 normal* beside the pills that need a look.
+The chip is a disclosure button (`aria-expanded`, `aria-controls`): a
+mouse hovering over it shows its pills in a small raised panel under it,
+and a tap, a click, Enter or Space keeps them open until it is pressed again
+or Escape (which returns focus to the chip). The chip never says *All
+systems normal* while the page isn't live; the Live pill says why. Only the
+pills in the bar fold into `+N` (below), never those behind the chip.
+Healthy is quiet everywhere, in the bar and on the cards (`.pill`,
+`.badge`): an outline and muted words, with the tick in the ok colour;
+strong colour is kept for warnings and errors. Below the full bar the
+health pill keeps its short *Healthy* (the words wouldn't leave a phone
+room for the caller). Each fact has one primary home: *Idle* is the Now
+slot's (the Now card no longer repeats it), the modem's state is the Radio
+card's (the bar shows it only when it needs a look), and health is the
+bar's. The phone's Now page keeps its health line, worded like the pills,
+because a phone's bar folds the pills away.
 
 **Restart notice** (#179, `RestartNotice.tsx`). While the hotspot holds a
 service restart back so it doesn't cut off a call (an apply *when idle*, a
@@ -536,7 +559,11 @@ live card too and is marked the same way.
 
 ## Dashboard
 
-A grid of **cards** the user can rearrange, hide and restore: "Edit layout"
+A grid of **cards** the user can rearrange, hide and restore. The page has
+no visible title (the sidebar already says where you are) but keeps its
+`h1` for screen readers, visually hidden (#130, decision 54). "Edit layout"
+is an icon button (a pencil, not the Dashboard tab's grid; its name and
+tooltip are *Edit layout*, and it reads *Done* while editing) that
 toggles drag handles and keyboard Move up/down, and "Reset layout" (shown
 while editing) restores the
 default. *Hide X* hands its keyboard focus on (#480): to the next card's
@@ -1244,7 +1271,9 @@ vertical scroll.
   [Accessibility standard](#accessibility-standard)). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
   with the mode label; YSF, P25 and M17 marks (heartbeat slots, mode swatches)
   are striped, the others solid, and the hues stay apart with colour-blindness
-  too (decision 63). RX green, TX red.
+  too (decision 63). RX green, TX red. Healthy states are quiet (an outline,
+  muted words, a green tick); strong colour means a warning or an error
+  (#130). Sparklines draw in the accent, never a status colour.
 - **Icons:** one consistent line icon set, bundled as SVG with no web font or
   CDN (the CSP allows only `self`).
 - **Brand:** two marks from one drawing (decision 45). The large mark (the
@@ -1362,7 +1391,7 @@ Decision 54: for every UI change this is a **critical review item**, checked lik
 - **Colour:** 4.5:1 for text, 3:1 for large text (24 px, or 18.7 px bold), icons, borders, focus rings and chart marks against their background, in both themes. Mode hues and status tones never carry meaning alone: each has a symbol or word.
 - **Colour-blindness:** marks that sit side by side and differ only by mode (heartbeat slots, mode swatches) stay apart for colour-blind operators (decision 63). Every pair of mode hues, in both themes, keeps a CIEDE2000 distance of at least 25 with normal vision and 12 with full protanopia, deuteranopia or tritanopia (Machado 2009), and 15 there for two modes drawn in the same pattern: YSF, P25 and M17 are striped, DMR, D-Star and NXDN solid, so each pair that comes closest (D-Star/M17, P25/NXDN, DMR/YSF) also differs in shape. The heartbeat bar has a key of the modes heard. `contrast.test.ts` checks the distances (`modeDistances` in `web/src/contrast.ts`); a new mode needs its hue and pattern to pass them.
 - **Colour pairs:** every foreground/background pair the UI draws from `tokens.css` is listed in `web/src/contrast.ts` and checked in both themes by `contrast.test.ts`, so a token change that drops a pair below its ratio fails CI; a component that puts a token on a new background adds its row there. Edges that identify a control (inputs, selects, switch tracks) use `--border-control` (3:1 against every surface and the sunken fill); `--border` and `--border-strong` are for decorative card and divider lines only. Labels on `--accent-solid` use `--on-accent`: white in light mode, dark ink in dark mode, where white on the brand blue is 4.1:1 (decision 59). No meaning comes from opacity: a faded mark or label is checked at the colour it paints.
-- **Keyboard and focus:** everything works with the keyboard alone, in a logical order, with no trap and a visible focus ring; sheets and dialogs move focus in and give it back.
+- **Keyboard and focus:** everything works with the keyboard alone, in a logical order, with no trap and a visible focus ring; sheets and dialogs move focus in and give it back (to the control that opened them, also when a view inside takes focus first). Inside a sheet, Tab stops only at what is drawn and in the Tab order: not at a hidden or folded control, a roving row (`tabindex="-1"`) or an inert part, and once per radio group, as the browser does (`web/src/dialog.ts`, #478).
 - **Touch:** targets at least 24 × 24 px, 44 px for primary actions on phones.
 - **Forced colours:** in Windows high contrast and other forced-colour modes every mark stays visible and every state stays apart: filled marks (heartbeat bars, mode swatches, the live dot) are drawn in `CanvasText` (striped ones keep their stripes, a mask), pressed, current and selected items use `Highlight`/`HighlightText`, badges get an edge and the call on air a bar at its start (`web/src/forced-colors.css`, loaded last; nothing in it applies outside `@media (forced-colors: active)`).
 - **Live data:** the stream updates regions politely (`aria-live="polite"`) and summarises (a new call, not every timer tick); nothing flashes more than 3 times a second. New calls are announced only when the user turns it on ([Announcing new calls](#announcing-new-calls)); the on-air timer is never in a live region.

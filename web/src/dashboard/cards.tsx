@@ -187,15 +187,8 @@ export function NowCard({
       skeletonLines={2}
       collapse={collapse}
       summary={<CallerSummary call={last} live={live} now={now} stale={stale} />}
-      actions={
-        stale ? (
-          NOT_LIVE
-        ) : active && live ? (
-          <DirTag call={active} />
-        ) : (
-          <StatusChip tone="pending" text="Idle" />
-        )
-      }
+      // Idle has one home, the status bar's Now slot (#130).
+      actions={stale ? NOT_LIVE : active && live && <DirTag call={active} />}
     >
       {variant === 'compact' && <HealthLine now={now} />}
       {!last ? (
@@ -270,7 +263,7 @@ function HealthLine({ now }: { now: number }) {
     <p className="health-line" data-testid="health-line">
       <StatusChip tone={m.health.tone} text={m.health.text} />
       <span className="detail health-items">
-        {[`Modem ${m.modem.text.toLowerCase()}`, ...m.links.map((l) => `${l.label} ${l.status.text}`)].map((t) => (
+        {[`Modem · ${m.modem.text}`, ...m.links.map((l) => `${l.label} · ${l.status.text}`)].map((t) => (
           <span key={t}>{t}</span>
         ))}
       </span>
@@ -599,7 +592,7 @@ export const RadioCard = memo(function RadioCard({
           ) : (
             <Pill tone={trx.tone} text={trx.text} state={`TRX: ${trx.detail ?? trx.text}`} testId="radio-pill-trx" />
           )}
-          {isDegraded(modem) && <Pill tone={modem.tone} text={`Modem ${modem.text}`} state={`Modem: ${modem.text}`} testId="radio-pill-modem" />}
+          {isDegraded(modem) && <Pill tone={modem.tone} text={`Modem · ${modem.text}`} state={`Modem: ${modem.text}`} testId="radio-pill-modem" />}
         </>
       }
     >
@@ -625,11 +618,11 @@ export const RadioCard = memo(function RadioCard({
       <div className="spark-row">
         <div>
           <span className="stat-label">RSSI, RF calls</span>
-          <Sparkline values={rssi} label="RSSI, recent RF calls" format={fmtDbm} tone="ok" />
+          <Sparkline values={rssi} label="RSSI, recent RF calls" format={fmtDbm} />
         </div>
         <div>
           <span className="stat-label">BER, RF calls</span>
-          <Sparkline values={ber} label="BER, recent RF calls" format={fmtPct} min={0} tone="warn" />
+          <Sparkline values={ber} label="BER, recent RF calls" format={fmtPct} min={0} />
         </div>
       </div>
       )}

@@ -430,7 +430,13 @@ fn the_default_snapshot_stays_small_with_a_full_history() {
     let hub = Hub::default();
     fill_history(&hub);
     let history = Topics::parse(Some("history")).unwrap();
-    let mut status = Snapshot::default();
+    let id = crate::radio::RadioId::from_bytes([0xff; 16]);
+    hub.set_radio_id(id.as_str());
+    let mut status = Snapshot {
+        radio_id: Some(id.to_string()),
+        radio_name: Some("W".repeat(64)),
+        ..Snapshot::default()
+    };
     let (_, full) = hub.snapshot(&status, history);
     let (_, small) = hub.snapshot(&status, Topics::DEFAULT);
     let full_v: Value = serde_json::from_str(&full).unwrap();
@@ -542,11 +548,41 @@ async fn the_stream_starts_with_a_snapshot_of_everything() {
     let run = f.data["services"]["run"].as_array().unwrap();
     assert!(run.iter().all(|s| s["state"] == "unknown"), "{run:?}");
     assert!(f.data.get("logs").is_none());
-    // Then live events, with the next ids.
+    // The radio's id (#181), from the data directory, in the status and the
+    // history; its name is the host name.
+    let radio_id = std::fs::read_to_string(&t.paths.radio_id).expect("the id is saved");
+    assert_eq!(f.data["status"]["radio_id"], radio_id.trim());
+    assert_eq!(f.data["history"]["radio_id"], radio_id.trim());
+    assert_eq!(f.data["status"]["radio_name"], f.data["status"]["host"]);
+    // Then live events, with the next ids and the radio's id on calls.
     feed.apply("mmdvm-host", DMR_END, "now");
     let f = until(&mut body, "call").await;
     assert_eq!(f.data["action"], "end");
+    assert_eq!(f.data["radio_id"], radio_id.trim());
     assert!(f.id.unwrap().ends_with("-4"));
+}
+
+#[test]
+fn the_radio_id_is_on_calls_and_the_history_once_set() {
+    let feed = Feed::default();
+    let mut rx = feed.hub().subscribe();
+    feed.apply("mmdvm-host", DMR_START, "now");
+    let (_, snapshot) = feed.hub().snapshot(&feed.snapshot(), Topics::DEFAULT);
+    let snapshot: Value = serde_json::from_str(&snapshot).unwrap();
+    assert!(snapshot["history"].get("radio_id").is_none(), "{snapshot}");
+    assert!(snapshot["status"].get("radio_id").is_none(), "{snapshot}");
+    let id = crate::radio::RadioId::from_bytes([7; 16]);
+    feed.set_radio_id(&id);
+    feed.set_radio_id(&id);
+    feed.apply("mmdvm-host", DMR_END, "now");
+    let events = drain(&mut rx);
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert!(events[0].1.get("radio_id").is_none());
+    assert_eq!(events[1].1["radio_id"], id.as_str());
+    let (_, snapshot) = feed.hub().snapshot(&feed.snapshot(), Topics::DEFAULT);
+    let snapshot: Value = serde_json::from_str(&snapshot).unwrap();
+    assert_eq!(snapshot["history"]["radio_id"], id.as_str());
+    assert_eq!(snapshot["status"]["radio_id"], id.as_str());
 }
 
 #[tokio::test]
