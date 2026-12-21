@@ -64,6 +64,8 @@ for (const scheme of ['light', 'dark'] as const) {
     test('Screen: the OLED and Nextion fields pass axe', { annotation: issue(348) }, async ({ page }) => {
       await page.goto(`${TARGETS.sim}/settings/screen`)
       const type = page.getByLabel('Screen type')
+      // A keyboard user is on the drop-down; the new fields come after it.
+      await type.focus()
       await type.selectOption('oled')
       await expect(type).toBeFocused()
       await expect(page.getByRole('link', { name: /^host preparation, step 10/ })).toBeVisible()
