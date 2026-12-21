@@ -104,8 +104,13 @@ start sim "$root/examples" ro \
 start fresh "$tmp/fresh" ro
 start invalid "$tmp/invalid" ro
 start journey "$tmp/journey" rw
+# Real-time traffic (the image default, a call every ~16 s), not UX_SIM_SPEED:
+# its tests need only a few calls, and a second busy simulator would take CPU
+# from the perf budgets measured on sim. Seed 7 starts its third call at 36 s
+# and in its first hour never leaves N0CALL (no link) as the Now card's last
+# caller for more than 35 s; the e2e waits allow 60 s.
 start nolookup "$tmp/nolookup" ro \
-	-e FSP_SIMULATOR=1 -e FSP_SIM_SPEED="$speed" -e FSP_SIM_SEED=7 \
+	-e FSP_SIMULATOR=1 -e FSP_SIM_SPEED=1 -e FSP_SIM_SEED=7 \
 	-e FSP_CONFIG=/config/simulator.toml
 # The simulator under /ferrospot (#205 part B), reached only through Caddy,
 # which it trusts as a proxy (every private range: on this network that is
