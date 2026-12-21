@@ -76,6 +76,23 @@ const listbox = () => screen.getByRole('listbox', { name: 'Reflectors and rooms'
 const activeOption = (box: HTMLElement) => document.getElementById(box.getAttribute('aria-activedescendant') ?? '')
 
 describe('StartupPicker', () => {
+  it('browses the list in a sheet and stores the one picked (#424)', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse reflectors and rooms' }))
+    const sheet = screen.getByRole('dialog', { name: 'Browse reflectors and rooms' })
+    const grid = await within(sheet).findByRole('grid', { name: 'Reflectors and rooms' })
+    expect(within(sheet).getByRole('status')).toHaveTextContent('14 reflectors and rooms')
+    expect(within(grid).getAllByRole('row')[0]).toHaveTextContent(/^DEMO-REFLECTOR Chosen/)
+    const search = within(sheet).getByRole('searchbox', { name: 'Search reflectors and rooms' })
+    // Enter in the search field doesn't submit the settings form around it.
+    expect(fireEvent.keyDown(search, { key: 'Enter' })).toBe(false)
+    fireEvent.change(search, { target: { value: 'france' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^FR-Wires-X France/ }))
+    expect(startup()).toBe('FR-Wires-X France')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Startup reflector' })).toHaveValue('FR-Wires-X France')
+  })
+
   it('shows the stored reflector with its ID and description, and the list\'s age', async () => {
     const box = await open()
     expect(box).toHaveValue('DEMO-REFLECTOR')

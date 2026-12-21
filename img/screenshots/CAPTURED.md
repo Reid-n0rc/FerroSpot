@@ -402,6 +402,13 @@ RadioID / listed for N0CALX), and `settings-networks-id-missing-*` and
 `settings-networks-id-other-*` (Settings › Networks, BM's own ID 310000101
 with the same two warnings).
 
+Added for #424 (browse reflectors and rooms) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in: `networks-browse-search-*` (the Browse sheet with
+`us` typed) and `networks-browse-filters-*` (Type: YSF reflectors, Country or
+region: United States), each `-desktop-{light,dark}` (1280×800, 2×) and
+`-mobile-{light,dark}` (Pixel 7).
+
 Added for #130 part A (status and hierarchy) on 2026-12-21: demo build,
 interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
 reduced motion, signed in, clock 34 s into the demo's 3-minute loop (idle,

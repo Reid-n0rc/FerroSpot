@@ -115,7 +115,7 @@ Station, Radio, Modes, Network logins, MQTT and Host files are built (`web/src/s
   - The band plan comes from the hotspot (`GET /api/v1/config/band-plan`, built from `band_plan.rs`), loaded once per page; if it fails, the fields still work, a warn line says the page can't word the band check (the hotspot still checks), with *Try again*. There is no power or TX level setting in the schema, so the page has none.
 - **Radio → Calibration (#438).** A generic section right under *Frequencies* (`pages.ts`), for the crystal's error, which shows as a high BER or no receive. Its intro says these aren't the duplex offset, that most hotspots need 0, to change one value at a time in small steps, apply and make a test call (below 1 % BER is good), and that MMDVMCal or a frequency counter gives an exact figure. A serial modem gets *Receive offset (RX)* and *Transmit offset (TX)* (`modem.rx_offset_hz`, `modem.tx_offset_hz`, in Hz); the receive help says which way to start (*try -100 first; if the BER gets worse, try +100*, then 25 to 50 Hz steps), the transmit help that a hotspot transmitting high needs a negative value and that the two are usually close. The SX1255 shows its single *Frequency correction* (`modem.frequency_correction_hz`, both frequencies) instead, from its own variant; a null modem has nothing to calibrate, so the section is left out (`when` on the section). The browser checks the range (-10000 to 10000 Hz) from the schema; a number field that can be negative gets the full keyboard (`inputmode="text"`), because phone number pads have no minus key. A change reviews as an MMDVM-Host restart (m17-gateway on the SX1255) and waits for a call like any apply.
 - **Mode sections follow the modes (#355).** A section that belongs to one mode says so in `pages.ts` (`mode: 'dmr'` on the DMR networks, `mode: 'ysf'` on the YSF reflector; D-Star, M17, P25 and NXDN sections do the same when they come) and shows only while that mode is on **in the draft**: switching YSF off in Modes takes the YSF section off Network logins at once, switching it on brings it back. Hiding never touches a value: the TOML keeps it, the section comes back as it was, and the review lists only the `enabled` change. Where a section is hidden, one muted line says *YSF settings appear when YSF is on in Modes.* with an *Open Modes* link. A page made only of mode sections (Network logins) leaves the settings list while none of its modes is on, except while it is open; opened from a bookmark, it shows the lines. A mistake in a hidden section isn't shown at a field; when the hotspot still refuses one (with a mode off it still checks what guards the file, such as control characters, #356), every page lists it under *Mistakes in modes that are off*, naming the mode (*YSF is off, but Startup reflector has a mistake the hotspot still refuses: …*) with *Open Modes*. The command palette lists pages, not sections, so it is unchanged.
-- **YSF startup reflector (#353).** Network logins' *YSF reflector* section is its own component (`render`, `settings/ysf/`), loaded on a chunk of its own: a combobox (ARIA 1.2, `role="combobox"` with `aria-autocomplete="list"`, a `listbox` with `group`s) filled from the host files the hotspot parses (`GET /api/v1/hostfiles/ysf-reflectors`). The list opens on typing, ArrowDown/ArrowUp (Alt+ArrowDown opens without moving) or the chevron button (`tabindex=-1`, *Show reflectors*); arrows move the active option (`aria-activedescendant`, shown with the accent fill and a bar at its start, not colour alone), Enter picks it, Escape closes, and a second Escape puts the stored value back. Options: *None (stay unlinked)* while nothing is typed, *Use “…” as typed* when what is typed isn't listed, then *YSF reflectors* and *FCS rooms*, each with the name in monospace and its ID (the room's server) and description beside it. Typing filters by name, ID and description, with names and IDs that start with it first. At most 40 options per group are drawn, so ~4,000 entries stay quick on a phone; a polite status line says *12 matches* or *Showing 80 of 3,901 matches. Type more to narrow them.* It stores exactly what YSFGateway matches: `<country>-<name>` for a reflector, `FCS00290` for a room, nothing for *None*. Free text stays: what is typed is kept on Enter or when the field is left. Under the field: the chosen entry (*YSF reflector 32453 · Kansas City Wide*), or *Not in the host file. It is kept as typed …* (warn tone and icon) for a value the list doesn't have; the help; the hotspot's verdict; and the host file's state: *1,532 YSF reflectors and 3,001 FCS rooms, list updated 2 d ago.*, or, with *Open Host files*, *The reflector list is 45 days old …* (older than 30 days) or *The YSF reflector list (YSFHosts.json) isn't on the hotspot yet, so only FCS rooms are listed.* When the list doesn't load, typing still works and *Try again* asks again.
+- **YSF startup reflector (#353).** Network logins' *YSF reflector* section is its own component (`render`, `settings/ysf/`), loaded on a chunk of its own: a combobox (ARIA 1.2, `role="combobox"` with `aria-autocomplete="list"`, a `listbox` with `group`s) filled from the host files the hotspot parses (`GET /api/v1/hostfiles/ysf-reflectors`). The list opens on typing, ArrowDown/ArrowUp (Alt+ArrowDown opens without moving) or the chevron button (`tabindex=-1`, *Show reflectors*); arrows move the active option (`aria-activedescendant`, shown with the accent fill and a bar at its start, not colour alone), Enter picks it, Escape closes, and a second Escape puts the stored value back. Options: *None (stay unlinked)* while nothing is typed, *Use “…” as typed* when what is typed isn't listed, then *YSF reflectors* and *FCS rooms*, each with the name in monospace and its ID (the room's server) and description beside it. Typing filters by name, ID and description, with names and IDs that start with it first. At most 40 options per group are drawn, so ~4,000 entries stay quick on a phone; a polite status line says *12 matches* or *Showing 80 of 3,901 matches. Type more to narrow them.* It stores exactly what YSFGateway matches: `<country>-<name>` for a reflector, `FCS00290` for a room, nothing for *None*. Free text stays: what is typed is kept on Enter or when the field is left. Under the field: the chosen entry (*YSF reflector 32453 · Kansas City Wide*), or *Not in the host file. It is kept as typed …* (warn tone and icon) for a value the list doesn't have; the help; the hotspot's verdict; and the host file's state: *1,532 YSF reflectors and 3,001 FCS rooms, list updated 2 d ago.*, or, with *Open Host files*, *The reflector list is 45 days old …* (older than 30 days) or *The YSF reflector list (YSFHosts.json) isn't on the hotspot yet, so only FCS rooms are listed.* When the list doesn't load, typing still works and *Try again* asks again. Under it, *Browse reflectors and rooms* opens the [browse view](#browse-reflectors-and-rooms) in a sheet; a pick there sets the startup reflector (its row is tagged *Chosen*).
 - **Network logins (#440).** The password help names the secret of the network the *Server* field points at, as typed in the draft (a heuristic: BrandMeister by `brandmeister` anywhere in the address, as the server's `is_brandmeister`; TGIF by `tgif` anywhere in it): BrandMeister asks for the *Hotspot Security* password from SelfCare (one per DMR ID), not the SelfCare login, and says that without Hotspot Security BrandMeister accepts its public default password, which anyone can use with the ID, so set one in SelfCare and enter it here (it doesn't say an empty field sends that default: the hotspot then writes no `Password=` line); TGIF asks for the *Hotspot Security Key*, not the account password or the Static TG API token; any other network keeps *The hotspot password from your network's self-care page.* *Network ID* says why an ESSID matters: each hotspot and phone app on one ID needs its own two-digit suffix, or the logins knock each other off. Under the password, in the warn tone (a warning: the value is still taken and applied), for what is typed, never quoting it: a space at either end (any network); on BrandMeister, more than 20 characters, or characters other than letters and digits (BrandMeister's limit and advice). An enabled network with no password gets no warning here: the server refuses it (#457), and its error (*BM: enter your Hotspot Security password from BrandMeister SelfCare. DMRGateway can't start a network without one.*) shows under the same field as any other. A saved password can't be read back, so nothing is said about it until a new one is typed. These checks run in the field (`settings/networkLogin.ts`), not in the server's `warnings()`, because the Settings pages and the review don't show the hotspot's warnings yet and the help must follow the address while it is typed. Opened with `?network=<name>` (the Networks card's *Auth failed* link), the page scrolls that network's password into view and focuses it (its *Change* button, or the box), once per link.
 - **Not built yet:** Screen, Profiles and Advanced have no real form; each opens in the shell's tile with a *Not built yet.* line and a link to its issue where there is one (#429). Also not built: a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), host-file freshness (System, #126), and the Advanced raw TOML editor.
 - **Demo:** `demo/config.ts` answers the config API in the tab, as the server words it. It runs a few of the server's checks, a preview against the applied config with the server's restart rules, and `?when=idle` that waits for the scenario's call to end.
@@ -904,6 +904,8 @@ server, a slot whose talkgroup is picked from the radio).
   at most 8 matches as *Link to …* buttons (name, ID and place in the
   button's name), *Unlink* while linked, and *Find a parrot*, which searches
   the list for parrot reflectors.
+  *Browse reflectors and rooms* opens the [browse view](#browse-reflectors-and-rooms):
+  a pick links to it.
 - **DMR:** one group per slot. A slot with a dynamic talkgroup rule has a
   *Talkgroup* number field with *Switch* (and *Clear* once FerroSpot switched
   it), with the slot's range under it; a pass-all slot is one line. On
@@ -938,6 +940,48 @@ server, a slot whose talkgroup is picked from the radio).
   both have a static talkgroup.
 
 ![Networks page with the link control](../img/screenshots/networks-desktop.png)
+
+### Browse reflectors and rooms
+
+For an operator who doesn't know a name yet (#424, decision 88). The same
+view in Settings → Network logins (the startup reflector), on the Networks page and
+in the Networks card's and YSF pill's sheets. From a page it opens a sheet,
+full height on phones; inside a sheet already it opens in place under its
+button (*aria-expanded*), since one sheet never opens over another. Its code
+is its own chunk, loaded on the first open.
+
+- **The list** shows everything at once, with an empty search: every YSF
+  reflector and FCS room (about 1,800 and 3,000), windowed in its own scroll
+  box (only the rows in view and a few either side are drawn), each row the
+  name in monospace, then its ID and words and the country's name. The current
+  link (or the chosen startup reflector) is pinned at the top with an accent
+  tint, a bar at its start and the tag *Linked now* (*Chosen*); a target linked
+  lately is tagged *Recent*.
+- **Search and filters:** the search field narrows within the filters. *Type*
+  (YSF reflectors, FCS rooms; only the types the list has, so before
+  `YSFHosts.json` reaches the hotspot it lists FCS rooms alone), *Country or region* (from the name's prefix,
+  `US-`, `DE-`, named in the page's language by `Intl.DisplayNames`; names
+  without one, `XX-` and FCS rooms are *Other*) and *Sort by* (Name, ID,
+  Recently used). Below 600 px those three fold behind *Filters* with the
+  number that are on, as on Activity (decision 71). *All*, *Favourites* and
+  *Recent* chips under them. No *active users* filter: the host file's count
+  is zero for every reflector.
+- **Starting points, per browser:** a star beside each row adds it to
+  *Favourites*; *Recent* is what the hotspot was seen linked to, the newest
+  first (at most 12). Both are kept in this browser's `localStorage` per mode,
+  like the display settings, never on the hotspot.
+- **Keyboard and screen readers:** a grid, one Tab stop: arrows, Page Up/Down,
+  Home and End move between rows, Left and Right between a row and its star,
+  and typing the start of a name jumps to it (a repeated letter steps through
+  the names that start with it). A space is typed into the name only while
+  one is being typed and a name goes on with it; otherwise, and after any
+  arrow or row key, Space presses the focused button. Enter or a click picks
+  the row. Un-starring the last row in *Favourites* moves focus to the
+  *Favourites* chip. The pick button's name is its visible text; the star is
+  a toggle named *Favourite US-KCWide* with its pressed state, at least 24 px. A polite status line says
+  how many are left (*214 reflectors and rooms*) or why none are.
+- D-Star (#405) and M17 (#402) link control use the same view over their
+  provider's targets (decision 77), with their own words.
 
 ## Display settings
 

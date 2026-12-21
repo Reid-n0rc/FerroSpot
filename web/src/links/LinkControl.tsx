@@ -15,10 +15,12 @@ import { logsPlace } from '../httpError.ts'
 import HelpDetails from '../HelpDetails.tsx'
 import { useClock } from '../prefs/display.ts'
 import ProblemText from '../ProblemText.tsx'
-import { filterEntries, loadReflectors, type Entry, type Reflectors } from '../settings/ysf/reflectors.ts'
+import { filterEntries, loadReflectors, targetKey, type Entry, type Reflectors } from '../settings/ysf/reflectors.ts'
+import YsfBrowse from '../settings/ysf/YsfBrowse.tsx'
 import { postLink, type LinkRequest, type Provider, type StaticTalkgroup } from './api.ts'
 import './links.css'
 import { refreshLinks, useProvider } from './store.ts'
+import { addRecent } from './targetPrefs.ts'
 
 /** Most matches listed under the search field: typing more narrows them. */
 export const MAX_RESULTS = 8
@@ -175,6 +177,12 @@ function YsfControl({ provider }: { provider: Provider }) {
   )
   const results = matches ? [...matches.ysf, ...matches.fcs].slice(0, MAX_RESULTS) : []
 
+  // Every link seen here counts as recent (#424), made from this browser,
+  // another one or the radio.
+  useEffect(() => {
+    if (linked) addRecent('ysf', targetKey(linked))
+  }, [linked])
+
   const link = (e: Entry) =>
     void action.run(
       { action: 'link', target: e.value },
@@ -242,6 +250,14 @@ function YsfControl({ provider }: { provider: Provider }) {
               ))}
             </ul>
           )}
+          <YsfBrowse
+            list={list}
+            current={linked}
+            currentTag={t('links.browse.ysf.linkedNow')}
+            keys={t('links.browse.ysf.keysLink')}
+            onPick={link}
+            disabled={action.busy}
+          />
           <div className="link-actions">
             {linked && (
               <button type="button" className="button" disabled={action.busy} onClick={unlink}>

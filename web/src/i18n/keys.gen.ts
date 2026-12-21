@@ -205,6 +205,7 @@ export interface Messages {
   'links.browse.allTypes': Record<never, never>
   'links.browse.bar': Record<never, never>
   'links.browse.filters': { count: number }
+  'links.browse.loading': Record<never, never>
   'links.browse.noFavourites': Record<never, never>
   'links.browse.noRecent': Record<never, never>
   'links.browse.otherRegion': Record<never, never>
@@ -220,6 +221,15 @@ export interface Messages {
   'links.browse.viewAll': Record<never, never>
   'links.browse.viewFavourites': Record<never, never>
   'links.browse.viewRecent': Record<never, never>
+  'links.browse.ysf.chosen': Record<never, never>
+  'links.browse.ysf.count': { count: number }
+  'links.browse.ysf.empty': Record<never, never>
+  'links.browse.ysf.keysLink': Record<never, never>
+  'links.browse.ysf.keysStartup': Record<never, never>
+  'links.browse.ysf.linkedNow': Record<never, never>
+  'links.browse.ysf.open': Record<never, never>
+  'links.browse.ysf.search': Record<never, never>
+  'links.browse.ysf.title': Record<never, never>
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>

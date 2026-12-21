@@ -1,6 +1,7 @@
 import { useId, useRef, type ReactNode } from 'react'
 import { useModal } from './dialog.ts'
 import Icon from './icons.tsx'
+import { InSheet } from './sheetContext.ts'
 
 /** A modal detail view: slides up from the bottom on phones, a side panel on
  * wider screens (CSS). Escape, the close button or the backdrop close it.
@@ -10,11 +11,14 @@ export default function Sheet({
   onClose,
   children,
   testId,
+  className,
 }: {
   title: ReactNode
   onClose: () => void
   children: ReactNode
   testId?: string
+  /** Added to the sheet's class, for a sheet laid out its own way. */
+  className?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
   const heading = useId()
@@ -23,7 +27,7 @@ export default function Sheet({
     <div className="overlay" onClick={onClose} data-testid="sheet-backdrop">
       <div
         ref={box}
-        className="sheet"
+        className={className ? `sheet ${className}` : 'sheet'}
         role="dialog"
         aria-modal="true"
         aria-labelledby={heading}
@@ -36,7 +40,9 @@ export default function Sheet({
             <Icon name="close" />
           </button>
         </div>
-        <div className="sheet-body">{children}</div>
+        <div className="sheet-body">
+          <InSheet.Provider value={true}>{children}</InSheet.Provider>
+        </div>
       </div>
     </div>
   )

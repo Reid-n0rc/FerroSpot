@@ -19,6 +19,7 @@ import { pathText } from '../schema.ts'
 import { setLocalError, setValue } from '../store.ts'
 import './picker.css'
 import { ageDays, filterEntries, findEntry, loadReflectors, STALE_DAYS, type Entry, type Reflectors } from './reflectors.ts'
+import YsfBrowse from './YsfBrowse.tsx'
 
 const PATH = ['ysf', 'startup']
 const HOSTFILES = '/settings/hostfiles'
@@ -296,6 +297,16 @@ export default function StartupPicker({ section, editor, errors }: SectionProps)
           </span>
         )}
         <FileLine id={ids.file} list={list} now={now} error={loadError} retry={retry} />
+        <YsfBrowse
+          list={list}
+          current={current}
+          currentTag={t('links.browse.ysf.chosen')}
+          keys={t('links.browse.ysf.keysStartup')}
+          onPick={(e) => {
+            setLeft(true)
+            commit(e.value)
+          }}
+        />
       </div>
     </section>
   )

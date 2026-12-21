@@ -8,6 +8,7 @@ import { DISPLAY_DEFAULTS, displayPref, parseDisplayPrefs } from '../prefs/displ
 import { resetReflectors } from '../settings/ysf/reflectors.ts'
 import LinkControl, { SETTLE_MS } from './LinkControl.tsx'
 import { resetLinks } from './store.ts'
+import { resetTargetPrefs, targetPref } from './targetPrefs.ts'
 
 const conn = vi.hoisted(() => ({ snapshot: undefined as Partial<Snapshot> | undefined }))
 vi.mock('../connection.ts', () => ({
@@ -80,6 +81,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  localStorage.clear()
+  resetTargetPrefs()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   resetLinks()
@@ -106,6 +109,28 @@ describe('YSF', () => {
     conn.snapshot = { ysf_link: 'us-kcwide ', last_heard: [] }
     rerender(<LinkControl mode="ysf" />)
     expect(screen.getByTestId('link-progress')).toHaveTextContent('Linked to US-KCWide.')
+  })
+
+  it('browses every reflector and room, links to the one picked, and remembers links as recent (#424)', async () => {
+    const { rerender } = ui('ysf')
+    fireEvent.click(await screen.findByRole('button', { name: 'Browse reflectors and rooms' }))
+    const sheet = screen.getByRole('dialog', { name: 'Browse reflectors and rooms' })
+    const grid = await within(sheet).findByRole('grid', { name: 'Reflectors and rooms' })
+    expect(within(sheet).getByRole('status')).toHaveTextContent('4 reflectors and rooms')
+    expect(within(grid).getAllByRole('row')).toHaveLength(4)
+    // What the stream says was linked is remembered.
+    expect(targetPref('ysf', 'recent').get()).toEqual(['DEMO-REFLECTOR'])
+    fireEvent.click(within(grid).getByRole('button', { name: /^FCS00290/ }))
+    await waitFor(() => expect(posts).toEqual([{ path: '/api/v1/links/ysf', body: { action: 'link', target: 'FCS00290' } }]))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    conn.snapshot = { ysf_link: 'FCS00290', last_heard: [] }
+    rerender(<LinkControl mode="ysf" />)
+    expect(screen.getByTestId('link-progress')).toHaveTextContent('Linked to FCS00290.')
+    expect(targetPref('ysf', 'recent').get()).toEqual(['FCS00290', 'DEMO-REFLECTOR'])
+    // The linked one is pinned at the top, tagged.
+    fireEvent.click(screen.getByRole('button', { name: 'Browse reflectors and rooms' }))
+    const rows = within(await screen.findByRole('grid')).getAllByRole('row')
+    expect(rows[0]).toHaveTextContent(/^FCS00290 Linked now/)
   })
 
   it('lists FCS rooms, says when nothing matches, and finds the parrots', async () => {
