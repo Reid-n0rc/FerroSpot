@@ -821,10 +821,23 @@ server, a slot whose talkgroup is picked from the radio).
   the list for parrot reflectors.
 - **DMR:** one group per slot. A slot with a dynamic talkgroup rule has a
   *Talkgroup* number field with *Switch* (and *Clear* once FerroSpot switched
-  it), with the slot's range under it; a pass-all slot says the talkgroup is
-  picked by keying it up on the radio (a private call to 4000 drops it on
-  BrandMeister). On BrandMeister, *Parrot test* says how to call 9990 from the
-  radio and shows the last parrot call's BER and RSSI and the echo's loss.
+  it), with the slot's range under it; a pass-all slot is one line. On
+  BrandMeister each slot shows its **static talkgroups** first, read from
+  BrandMeister's public API (#413, decision 85): *Slot 2 · Static: TG 313136
+  Missouri · Other talkgroups: key up from your radio*, or *Slot 1 ·
+  Talkgroups: key up from your radio* with none. When the statics can't be
+  read (offline, BrandMeister down) the slot just shows the second form: no
+  error. Then one line on the parrot, *Parrot: private call 9990 from your
+  radio*, and the last parrot call's BER and RSSI and the echo's loss.
+- **Brief by default, details on request (decision 85):** each mode's help
+  is one line, with a native *How this works* disclosure (`HelpDetails.tsx`)
+  holding the rest: for DMR what a static and a dynamic talkgroup are, *A
+  private call to 4000 drops a dynamic talkgroup; statics stay.*, the full
+  parrot instructions and when the statics were read; for YSF what linking
+  does. The disclosures start open with Display settings → *Help text:
+  Detailed* (the default, for new users) and closed with *Brief*; the user
+  can open or close each one. M17 and D-Star link control use the same
+  component when they land.
 - **Progress and result:** one polite live region under the controls reads
   *Linking to …*, then the result once the stream's `link` event shows it
   (*Linked to …*), or after 20 s that the gateway hasn't reported a new link,
@@ -836,7 +849,8 @@ server, a slot whose talkgroup is picked from the radio).
   plain-language check (#108), otherwise the status's wording.
 - The control is its own chunk outside the Networks page, loaded when a sheet
   opens. The demo answers the requests in the tab and "links" after 1.5 s;
-  DMR slot 2 has a dynamic rule there, slot 1 passes every talkgroup.
+  DMR slot 2 has a dynamic rule there, slot 1 passes every talkgroup, and
+  both have a static talkgroup.
 
 ![Networks page with the link control](../img/screenshots/networks-desktop.png)
 
@@ -858,6 +872,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
+| Help text | Detailed, Brief | Whether *How this works* disclosures start open (#413, decision 85). Generic, but **only link control uses it so far** (Networks page, the Networks card's and pill sheets); Settings field hints and first start can follow |
 | Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |

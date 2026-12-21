@@ -34,7 +34,10 @@ describe('display prefs', () => {
       rows: 'auto',
       kerchunkS: 1.5,
       lookup: 'qrz',
+      help: 'detailed',
     })
+    expect(parseDisplayPrefs(JSON.stringify({ help: 'brief' })).help).toBe('brief')
+    expect(parseDisplayPrefs(JSON.stringify({ help: 'loud' })).help).toBe('detailed')
     // The Satellites card's old setting is a layout matter now (dashboard/migrate.ts).
     expect(parseDisplayPrefs(JSON.stringify({ satellites: 'hidden' }))).not.toHaveProperty('satellites')
     expect(KERCHUNK_DEFAULT_S).toBe(1.5)

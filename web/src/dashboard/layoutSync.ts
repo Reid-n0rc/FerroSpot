@@ -24,6 +24,7 @@
 //   back to the hotspot; the dashboard leaves them out only when it draws.
 import { useEffect } from 'react'
 import { getJson } from '../api.ts'
+import { withBase } from '../base.ts'
 import { CSRF_HEADER, csrfToken, sessionEnded, useAuth } from '../auth/session.ts'
 import { createStore, useStore } from '../store.ts'
 import { CARDS_KEY, cardPref } from './collapse.ts'
@@ -291,7 +292,7 @@ async function send(storage: Storage_, user: string, keepalive = false): Promise
   if (csrf) headers[CSRF_HEADER] = csrf
   let res: Response
   try {
-    res = await fetch(ME_LAYOUT_URL, { method: 'PUT', headers, body: JSON.stringify(next), keepalive })
+    res = await fetch(withBase(ME_LAYOUT_URL), { method: 'PUT', headers, body: JSON.stringify(next), keepalive })
   } catch {
     return false
   }

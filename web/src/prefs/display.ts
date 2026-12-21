@@ -14,6 +14,10 @@ export type ZonePref = 'local' | 'utc'
 export type UnitsPref = 'metric' | 'us' | 'both'
 export type WindowPref = '1h' | '24h' | '7d' | 'all'
 export type RowsPref = 'auto' | 5 | 8 | 12 | 20
+/** Help text: `detailed` opens each *How this works* disclosure, `brief`
+ * keeps them closed. Generic; only link control reads it so far
+ * (docs/ux.md → Display settings). */
+export type HelpPref = 'detailed' | 'brief'
 
 export interface DisplayPrefs {
   clock: ClockPref
@@ -30,6 +34,8 @@ export interface DisplayPrefs {
   kerchunkS: number
   /** Where callsign lookup links go, or off (#297). */
   lookup: LookupSite
+  /** Help text: disclosures open (`detailed`, new users) or closed. */
+  help: HelpPref
 }
 
 export const DISPLAY_KEY = 'ferrospot.display'
@@ -45,6 +51,7 @@ export const DISPLAY_DEFAULTS: DisplayPrefs = {
   rows: 'auto',
   kerchunkS: KERCHUNK_DEFAULT_S,
   lookup: 'qrz',
+  help: 'detailed',
 }
 
 export const CLOCKS: readonly [ClockPref, string][] = [
@@ -86,6 +93,8 @@ export const LOOKUPS: readonly [LookupSite, string][] = [
   ['off', 'Off'],
 ]
 
+export const HELPS: readonly HelpPref[] = ['detailed', 'brief']
+
 const first = <V>(list: readonly (readonly [V, ...unknown[]])[]) => list.map(([v]) => v)
 
 const FIELDS = {
@@ -96,6 +105,7 @@ const FIELDS = {
   rows: oneOf(first(ROWS)),
   kerchunkS: oneOf(first(KERCHUNKS)),
   lookup: oneOf(first(LOOKUPS)),
+  help: oneOf(HELPS),
 }
 
 export const parseDisplayPrefs = (stored: string | null): DisplayPrefs =>

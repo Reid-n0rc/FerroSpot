@@ -8,10 +8,10 @@
 //! entry by entry, by position, because their order is the routing order; any
 //! other array is one value.
 //!
-//! Secret settings (any key [`crate::diagnostic`] treats as secret, such as
-//! `password`, and everything below one) never carry a value: a change to one
-//! is reported with `secret: true` and `old` and `new` left out. The JSON
-//! Schema marks the same settings `writeOnly`.
+//! Secret settings (those the JSON Schema marks `writeOnly`, as
+//! [`crate::secrets`] finds them, and everything below one) never carry a
+//! value: a change to one is reported with `secret: true` and `old` and `new`
+//! left out. A setting is never secret for its name alone (decision 82).
 //! In an `options` string only the passphrase items are hidden
 //! ([`crate::options::mask`]), so the talkgroups stay readable; a change to
 //! the passphrase alone shows as `changed` with equal masked values.
@@ -23,7 +23,6 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::Config;
-use crate::diagnostic::is_secret_key;
 
 /// Most changes [`diff`] returns; the rest are only counted.
 pub const MAX_CHANGES: usize = 500;
@@ -140,7 +139,7 @@ impl Walker {
                     path.push('.');
                 }
                 path.push_str(key);
-                let secret = secret || is_secret_key(key);
+                let secret = secret || crate::secrets::is_secret_setting(path);
                 self.walk(path, old_map.get(key), new_map.get(key), secret);
                 path.truncate(len);
             }
@@ -523,7 +522,7 @@ mod tests {
     fn a_table_replacing_a_plain_value_reports_both() {
         let mut w = Walker::default();
         w.walk(
-            &mut "x".into(),
+            &mut "mqtt".into(),
             Some(&json!(1)),
             Some(&json!({ "a": 2, "password": "p" })),
             false,
@@ -537,9 +536,9 @@ mod tests {
         assert_eq!(
             got,
             [
-                ("x", ChangeKind::Removed, false),
-                ("x.a", ChangeKind::Added, false),
-                ("x.password", ChangeKind::Added, true),
+                ("mqtt", ChangeKind::Removed, false),
+                ("mqtt.a", ChangeKind::Added, false),
+                ("mqtt.password", ChangeKind::Added, true),
             ]
         );
         let mut w = Walker::default();
@@ -602,32 +601,21 @@ mod tests {
         );
     }
 
-    /// The schema marks as `writeOnly` exactly the settings the diff masks, so
-    /// an editor can show password inputs for the same fields.
+    /// The diff masks the settings the schema marks `writeOnly`, so an
+    /// editor shows password inputs for the same fields; a path such as
+    /// `web.tls.key_file` is shown (decision 82).
     #[test]
-    fn schema_write_only_fields_are_the_masked_ones() {
-        fn walk(v: &Value, masked: &mut Vec<String>, write_only: &mut Vec<String>) {
-            match v {
-                Value::Object(map) => {
-                    if let Some(Value::Object(props)) = map.get("properties") {
-                        for (name, prop) in props {
-                            if is_secret_key(name) {
-                                masked.push(name.clone());
-                            }
-                            if prop.get("writeOnly") == Some(&Value::Bool(true)) {
-                                write_only.push(name.clone());
-                            }
-                        }
-                    }
-                    map.values().for_each(|v| walk(v, masked, write_only));
-                }
-                Value::Array(items) => items.iter().for_each(|v| walk(v, masked, write_only)),
-                _ => {}
-            }
-        }
-        let (mut masked, mut write_only) = (Vec::new(), Vec::new());
-        walk(&crate::json_schema(), &mut masked, &mut write_only);
-        assert_eq!(masked, ["password", "key_file", "password"]);
-        assert_eq!(write_only, masked);
+    fn masks_the_write_only_settings_and_shows_key_file() {
+        let mut new = full();
+        new.web.tls.key_file = Some("/certs/key.pem".into());
+        new.dmr.networks[0].password = Some(SECRET.into());
+        let d = diff(Some(&full()), &new);
+        let change = |p: &str| d.changes.iter().find(|c| c.path == p).unwrap();
+        let key = change("web.tls.key_file");
+        assert!(!key.secret);
+        assert_eq!(key.new, Some(json!("/certs/key.pem")));
+        let pass = change("dmr.networks[0].password");
+        assert!(pass.secret && pass.new.is_none());
+        assert!(!serde_json::to_string(&d).unwrap().contains(SECRET));
     }
 }

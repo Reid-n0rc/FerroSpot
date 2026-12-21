@@ -227,6 +227,11 @@
           },
           "description": "DMR roaming beacons (`[dmr.beacons]`): short idle transmissions that\nlet radios find the hotspot. Off by default."
         },
+        "brandmeister_api": {
+          "default": "https://api.brandmeister.network/v2",
+          "description": "`BrandMeister`'s public API, where the hotspot reads its static\ntalkgroups for the link control (`<url>/device/<id>/talkgroup`, no\nkey needed). An `http://` or `https://` URL, at most 512 bytes.",
+          "type": "string"
+        },
         "color_code": {
           "default": 1,
           "description": "DMR colour code (0..=15).",
@@ -685,12 +690,11 @@
         },
         "key_file": {
           "default": null,
-          "description": "The PEM private key, as a path inside the container. Only the path\nis stored here, never the key; it is still write-only like every\nsecret-looking setting (decision 36).",
+          "description": "The PEM private key, as a path inside the container. Only the path\nis stored here, never the key, so it is shown like `cert_file`\n(decision 82: a path is not a secret).",
           "type": [
             "string",
             "null"
-          ],
-          "writeOnly": true
+          ]
         },
         "port": {
           "default": 8443,
@@ -1210,6 +1214,14 @@
       "additionalProperties": false,
       "description": "The web UI and API server.",
       "properties": {
+        "base_path": {
+          "default": null,
+          "description": "Serve the whole app under this sub-path, such as `/ferrospot`, for a\nreverse proxy that passes the path through unchanged (#205 part B).\nLetters, digits, `- . _ ~` between single slashes, at most 64\ncharacters; `/` means the root. Unset: `public_url`'s path, else the\nroot. A proxy that strips the path instead sends `X-Forwarded-Prefix`\n(set `base_path = \"/\"` then if `public_url` has a path).\n`FSP_BASE_PATH` overrides it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "forwarded_headers": {
           "$ref": "#/$defs/ForwardedHeaders",
           "default": "x-forwarded",
@@ -1321,6 +1333,7 @@
           "interval_s": 60,
           "mode": "off"
         },
+        "brandmeister_api": "https://api.brandmeister.network/v2",
         "color_code": 1,
         "enabled": false,
         "networks": []
@@ -1415,6 +1428,7 @@
     "web": {
       "$ref": "#/$defs/Web",
       "default": {
+        "base_path": null,
         "forwarded_headers": "x-forwarded",
         "public_url": null,
         "tls": {

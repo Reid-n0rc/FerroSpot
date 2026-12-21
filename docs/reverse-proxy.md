@@ -1,16 +1,19 @@
 # Reverse proxies
 
 FerroSpot can sit behind a reverse proxy such as Caddy, nginx or Traefik
-(#205, decision 68). Behind one, FerroSpot's socket peer is the proxy, not
+(#205, decision 68), on a host name of its own or under a sub-path such as
+`/ferrospot/` (decision 84). Behind one, FerroSpot's socket peer is the proxy, not
 the browser: without help it would count every visitor as the proxy for the
 sign-in limits, couldn't tell that the browser used HTTPS, and would check
 the proxy's `Host` instead of the name people typed. The settings below tell
 FerroSpot which proxies to believe.
 
-> **Untested:** the proxy examples on this page have not been run against a
-> real proxy yet. The header handling behind them is covered by unit and
-> router tests. Serving FerroSpot under a sub-path (`/ferrospot/`) is not
-> supported yet (#205, later part); give it a host name of its own.
+> **Tested and untested examples:** the two Caddy sub-path setups under
+> [Serving under a sub-path](#serving-under-a-sub-path) run in the UX suite
+> on every pull request (`scripts/ux-test.sh`, `web/e2e/base-path.e2e.ts`).
+> The other examples on this page, marked **untested**, have not been run
+> against a real proxy; the header handling behind them is covered by unit
+> and router tests.
 
 ## Settings
 
@@ -21,7 +24,8 @@ before #205.
 |---|---|---|---|
 | `[web] trusted_proxies` | `FSP_TRUSTED_PROXIES` (comma-separated) | empty | Proxies whose forwarded headers are believed: IP addresses or ranges (`127.0.0.1`, `172.16.0.0/12`, `::1`, `fd00::/8`), at most 32. A bare address means that one address. Every address (`0.0.0.0/0`, `::/0`) is refused. |
 | `[web] forwarded_headers` | none | `"x-forwarded"` | Which header family is read: `"x-forwarded"` (`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`; what Caddy, nginx and Traefik send), `"forwarded"` (RFC 7239 `Forwarded`) or `"both"` (both families must be present and name the same hops, scheme and host). |
-| `[web] public_url` | `FSP_PUBLIC_URL` | none | The address people use, such as `https://hotspot.example.net`: http or https, a host, an optional port and path, no query or fragment. When set, it is the browser's host and scheme for every request through a trusted proxy. |
+| `[web] public_url` | `FSP_PUBLIC_URL` | none | The address people use, such as `https://hotspot.example.net`: http or https, a host, an optional port and path, no query or fragment. When set, it is the browser's host and scheme for every request through a trusted proxy, and its path is the browser's base path (see [below](#serving-under-a-sub-path)). |
+| `[web] base_path` | `FSP_BASE_PATH` | none | Serve everything under this path, such as `/ferrospot`, for a proxy that passes the path through unchanged. Letters, digits, `- . _ ~` between single slashes, at most 64 characters; `/` is the root. Unset: `public_url`'s path, else the root. |
 
 **Pick a family your proxy always sets or overwrites.** FerroSpot reads only
 the configured family, whatever headers a request carries, so a client
@@ -30,7 +34,7 @@ can't switch to a header its proxy passes through untouched.
 The environment wins over the config file, as for the other `FSP_*`
 overrides. A bad environment value is logged as an error and fails closed:
 a bad `FSP_TRUSTED_PROXIES` trusts no proxy at all (not even the config
-file's list), and a bad `FSP_PUBLIC_URL` is ignored. The config file's
+file's list), and a bad `FSP_PUBLIC_URL` or `FSP_BASE_PATH` is ignored. The config file's
 values are checked when they are applied, like every other setting.
 
 ```toml
@@ -43,7 +47,7 @@ trusted_proxies = ["127.0.0.1", "::1"]   # Caddy or nginx on the same host
 At startup, and whenever the settings change, the log says what is trusted:
 
 ```text
-INFO reverse proxy: forwarded headers are read from trusted proxies only: 2 trusted (127.0.0.1/32, ::1/128), forwarded_headers x-forwarded, public_url none
+INFO reverse proxy: forwarded headers are read from trusted proxies only: 2 trusted (127.0.0.1/32, ::1/128), forwarded_headers x-forwarded, public_url none, base path /
 ```
 
 ## What FerroSpot does with them
@@ -85,7 +89,7 @@ These results are used for:
 |---|---|
 | `Host` check (decision 17) | The forwarded host (or `public_url`'s) **and** the proxy's own `Host` must both pass the allowlist; an omitted port means the browser's scheme's default. `public_url`'s host is always accepted. |
 | `Origin` check on `/api/*` | The browser's `Origin` must match the forwarded host, port and scheme, or `public_url`'s origin. |
-| Session cookie | Gets `Secure` when the browser used HTTPS: FerroSpot's own TLS, `https` from a trusted proxy or its `public_url`, or a request to `public_url`'s host when that is `https`. Plain-HTTP visits at the hotspot's LAN address still get a cookie the browser keeps. |
+| Session cookie | Gets `Secure` when the browser used HTTPS: FerroSpot's own TLS, `https` from a trusted proxy or its `public_url`, or a request to `public_url`'s host when that is `https`. `X-Forwarded-Proto: https` or `Forwarded: proto=https` from anyone also counts (stricter only). Plain-HTTP visits at the hotspot's LAN address still get a cookie the browser keeps. Its `Path` is the base path (`/` without one). |
 | Sign-in limits | Counted per resolved client, not per proxy, so one guessing client doesn't lock everyone out. |
 | `[metrics] allow` | Checks the resolved client's address; an unknown client never passes. |
 | Log lines | `signed in` and `failed sign-in` show the resolved client, or `unknown`. |
@@ -119,6 +123,127 @@ proxy: it still means "came over FerroSpot's own TLS listener".
   `false` at the LAN address shows the proxy is trusted and passes the
   scheme on.
 
+## Serving under a sub-path
+
+FerroSpot can share a host name with other sites, at a path such as
+`https://example.net/ferrospot/` (#205 part B, decision 84). The same image
+serves any path; nothing is rebuilt. Two prefixes matter:
+
+- **Where requests arrive** (the *mount*): `[web] base_path`
+  (`FSP_BASE_PATH`), else `public_url`'s path, else the root. Use it when the
+  proxy passes the path through unchanged. FerroSpot serves every route under
+  it, the API, the event streams, `/metrics` and the web app, and answers
+  `404` for anything outside it, except `GET /api/v1/health` at the root
+  (container health checks and `ferrospot --wait-idle` call it there). The
+  mount without its trailing slash (`/ferrospot`) is redirected to
+  `/ferrospot/` with a `307`.
+- **Where the browser sees the app** (the *base*): for a request through a
+  trusted proxy, `public_url`'s path when it is set; otherwise the proxy's
+  `X-Forwarded-Prefix` in front of the mount. For everyone else, the mount.
+  The page is told its base (`<meta name="ferrospot-base">` in
+  `index.html`), and the session cookie's `Path`, redirects and every URL the
+  app builds use it.
+
+`X-Forwarded-Prefix` is read only from a trusted proxy, only with
+`forwarded_headers = "x-forwarded"` (the default) or `"both"` (`Forwarded`
+has no prefix), and only when `public_url` isn't set. Like the other
+forwarded headers, **the proxy must overwrite, not append, it**; the
+rightmost value is read. It is checked like `base_path` (no `..`, `//`,
+`%`, query, fragment, control or non-ASCII characters, at most 64), and a
+malformed one is ignored. `index.html` says `Vary: X-Forwarded-Prefix`
+whenever a trusted proxy is configured, so a cache in front keeps one copy
+per prefix (it is `no-cache` anyway).
+
+Config file checks: `base_path` must be the same as `public_url`'s path when
+both name one, or `/` for a proxy that strips that path. A `FSP_BASE_PATH`
+that disagrees with `public_url` is logged as an error at startup.
+
+Prometheus scrapes `/ferrospot/metrics` under a mount (`metrics_path`).
+
+### Caddy, path passed through (tested)
+
+```text
+example.net {
+	handle /ferrospot* {
+		reverse_proxy 127.0.0.1:8080
+	}
+}
+```
+
+```toml
+[web]
+trusted_proxies = ["127.0.0.1", "::1"]
+public_url = "https://example.net/ferrospot"   # its path is the base path
+```
+
+### Caddy, path stripped (tested)
+
+`handle_path` takes `/ferrospot` off before proxying, so FerroSpot serves at
+its root and needs the prefix in a header. Caddy sets the header with
+`header_up`, which replaces anything a client sent:
+
+```text
+example.net {
+	handle_path /ferrospot/* {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up X-Forwarded-Prefix /ferrospot
+		}
+	}
+}
+```
+
+```toml
+[web]
+trusted_proxies = ["127.0.0.1", "::1"]
+# No public_url path here, or set base_path = "/" next to it.
+```
+
+A bare `/ferrospot` (no slash) doesn't match `handle_path /ferrospot/*`;
+add `redir /ferrospot /ferrospot/ 307` if people type it.
+
+### nginx (untested)
+
+Path passed through: `proxy_pass` without a URI keeps `/ferrospot/...`.
+
+```text
+location /ferrospot/ {
+    proxy_pass http://127.0.0.1:8080;
+    # the proxy_set_header lines and timeout from the nginx example below
+}
+```
+
+with `base_path = "/ferrospot"` (or a `public_url` with that path).
+
+Path stripped: `proxy_pass` with a trailing `/` replaces `/ferrospot/` with
+`/`; send the prefix yourself (`proxy_set_header` replaces a client's):
+
+```text
+location /ferrospot/ {
+    proxy_pass http://127.0.0.1:8080/;
+    proxy_set_header X-Forwarded-Prefix /ferrospot;
+    # the other proxy_set_header lines and timeout from the nginx example below
+}
+```
+
+with no `base_path` (or `base_path = "/"` next to a `public_url` path).
+
+### Traefik (untested)
+
+Path passed through: a `PathPrefix` rule and `base_path = "/ferrospot"`.
+
+```yaml
+      traefik.http.routers.ferrospot.rule: "Host(`example.net`) && PathPrefix(`/ferrospot`)"
+```
+
+Path stripped: Traefik's `StripPrefix` middleware removes the prefix and
+sets `X-Forwarded-Prefix` itself; leave `base_path` unset.
+
+```yaml
+      traefik.http.routers.ferrospot.rule: "Host(`example.net`) && PathPrefix(`/ferrospot`)"
+      traefik.http.routers.ferrospot.middlewares: "ferrospot-strip"
+      traefik.http.middlewares.ferrospot-strip.stripprefix.prefixes: "/ferrospot"
+```
+
 ## Streams and timeouts
 
 The dashboard keeps two Server-Sent Events streams open
@@ -137,8 +262,7 @@ behind Cloudflare a long wait for a call fails the same safe way.
 
 ## Examples
 
-These are examples to start from, not tested configurations (see the note at
-the top). Replace `hotspot.example.net` with your name. Check the address
+These are examples to start from, **untested** (see the note at the top). Replace `hotspot.example.net` with your name. Check the address
 FerroSpot sees the proxy connect from before you trust it: a failed sign-in
 logs it as `client=` while `trusted_proxies` is still empty.
 
@@ -238,8 +362,12 @@ services:
   only programs on the same host can. Beyond loopback, anyone who can reach
   the port talks to FerroSpot directly; their forwarded headers are ignored
   (they aren't a trusted proxy), and they still need to sign in.
+- **A sub-path is no security boundary.** Other sites on the same host name
+  share the browser origin with FerroSpot: their scripts can call its API
+  with the visitor's session. Share a host name only with sites you trust as
+  much as FerroSpot itself, or give it a host name of its own.
 - **`redirect_http`** (`[web.tls]`) redirects plain HTTP to FerroSpot's own
-  HTTPS port. Requests from a trusted proxy that says the browser used
+  HTTPS port (keeping the mount). Requests from a trusted proxy that says the browser used
   HTTPS are served, not redirected, so it can stay on behind a proxy that
   terminates HTTPS. A proxy that isn't in `trusted_proxies`, or doesn't
   send `X-Forwarded-Proto: https` (or `Forwarded: proto=https`, or set an

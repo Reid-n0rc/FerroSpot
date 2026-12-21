@@ -3,6 +3,7 @@
 import { sessionEnded } from './auth/session.ts'
 import { isGatewayError, reportContact } from './contact.ts'
 import { decodeConfigStatus, decodeHealth, decodeServices } from './decode.ts'
+import { withBase } from './base.ts'
 import { requestFailed } from './httpError.ts'
 import { noAnswer } from './httpError.ts'
 
@@ -97,7 +98,7 @@ export async function getJson<T>(
     abort()
   }, REQUEST_TIMEOUT_MS)
   try {
-    const res = await fetch(path, { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+    const res = await fetch(withBase(path), { signal: ctrl.signal, headers: { Accept: 'application/json' } })
     reportContact(!isGatewayError(res.status))
     if (res.status === 401) {
       // The session ended (#10): the sign-in page replaces the app.

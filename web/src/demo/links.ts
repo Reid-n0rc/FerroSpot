@@ -71,9 +71,11 @@ function providers(now: number) {
           targets: {
             kind: 'talkgroups',
             slots: [
-              { slot: 1, how: 'radio' },
-              { slot: 2, how: 'live', ranges: [RANGE], networks: ['BM'] },
+              { slot: 1, how: 'radio', statics: [{ talkgroup: 312752, name: null }] },
+              { slot: 2, how: 'live', ranges: [RANGE], networks: ['BM'], statics: [{ talkgroup: 3100, name: 'USA Nationwide' }] },
             ],
+            // BrandMeister's statics (#413), as the hotspot read them a minute ago.
+            statics: { network: 'BM', source: 'brandmeister_api', fetched_at: Math.floor(Date.now() / 1000) - 60, editable: false },
           },
           parrot: { how: 'radio', private_call: 9990, slots: [1, 2], network: 'BM' },
         },

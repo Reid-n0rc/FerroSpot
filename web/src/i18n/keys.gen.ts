@@ -70,6 +70,10 @@ export interface Messages {
   'display.announce.legend': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
+  'display.help.brief': Record<never, never>
+  'display.help.detailed': Record<never, never>
+  'display.help.hint': Record<never, never>
+  'display.help.legend': Record<never, never>
   'display.language.auto': Record<never, never>
   'display.language.hint': { threshold: string | number }
   'display.language.legend': Record<never, never>
@@ -184,27 +188,35 @@ export interface Messages {
   'gps.settings.testOk': { receivers: number; server: string | number }
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
+  'help.howThisWorks': Record<never, never>
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>
   'links.dmr.clear': Record<never, never>
   'links.dmr.cleared': { slot: string | number }
   'links.dmr.clearing': { slot: string | number }
-  'links.dmr.fromRadio': { slot: string | number }
+  'links.dmr.drop4000': Record<never, never>
+  'links.dmr.howDynamic': Record<never, never>
+  'links.dmr.howStatic': Record<never, never>
+  'links.dmr.keyUp': Record<never, never>
+  'links.dmr.keyUpOthers': Record<never, never>
   'links.dmr.noneSelected': Record<never, never>
+  'links.dmr.parrotBrief': { id: string | number }
   'links.dmr.parrotEcho': { loss: string | number; ber: string | number }
   'links.dmr.parrotHow': { id: string | number; slots: string | number; network: string | number }
   'links.dmr.parrotSent': { ber: string | number; rssi: string | number }
-  'links.dmr.parrotTitle': Record<never, never>
   'links.dmr.parrotWaiting': Record<never, never>
   'links.dmr.range': { first: string | number; last: string | number }
   'links.dmr.ranges': { ranges: string | number }
   'links.dmr.selected': { tg: string | number }
   'links.dmr.slot': { slot: string | number }
+  'links.dmr.static': Record<never, never>
+  'links.dmr.staticsFrom': { network: string | number; time: string | number }
   'links.dmr.switch': Record<never, never>
   'links.dmr.switched': { slot: string | number; tg: string | number }
   'links.dmr.switching': { slot: string | number; tg: string | number }
   'links.dmr.talkgroup': Record<never, never>
+  'links.dmr.tg': { tg: string | number }
   'links.dmr.unknown': Record<never, never>
   'links.goAhead': Record<never, never>
   'links.loading': Record<never, never>
@@ -215,6 +227,7 @@ export interface Messages {
   'links.ysf.current': { reflector: string | number }
   'links.ysf.find': Record<never, never>
   'links.ysf.findParrot': Record<never, never>
+  'links.ysf.how': Record<never, never>
   'links.ysf.linkTo': Record<never, never>
   'links.ysf.linkedNow': { reflector: string | number }
   'links.ysf.linking': { reflector: string | number }

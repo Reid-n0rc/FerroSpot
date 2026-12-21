@@ -28,6 +28,7 @@ band_check = "enforce"
 [dmr]
 enabled = true
 color_code = 1
+brandmeister_api = "https://api.brandmeister.network/v2"
 
 [[dmr.networks]]
 name = "BM"
