@@ -32,6 +32,7 @@ import type {
   YsfGatewayLink,
 } from './feed.ts'
 import { SERVICES } from './format.ts'
+import { LOOKUP_VALUES, type LookupSite } from './lookup.ts'
 
 /** Why a payload was rejected (for the console, never shown to users). */
 export class DecodeError extends Error {
@@ -294,6 +295,10 @@ const dmrSettingsDecoder = object<DmrSettings>({
   networks: array(dmrMasterDecoder, MAX_NETWORKS),
 })
 
+/** A value this UI doesn't know (a newer server's) leaves the station
+ * default unsaid rather than rejecting the frame. */
+const stationLookup: Decoder<LookupSite | undefined> = (v) =>
+  LOOKUP_VALUES.includes(v as LookupSite) ? (v as LookupSite) : undefined
 const idResultDecoder = object<IdResult>({
   id: count,
   network: optional(text()),
@@ -312,6 +317,7 @@ const stationDecoder = object<StationSettings>({
   modem: text(),
   modem_port: optional(text()),
   dmr: optional(dmrSettingsDecoder),
+  lookup: stationLookup,
   radioid: optional(idCheckDecoder),
 })
 

@@ -277,6 +277,37 @@ mod tests {
         assert_eq!(text, want, "regenerate with UPDATE_GOLDEN=1 cargo test");
     }
 
+    /// `[web] lookup` (#304): QRZ.com unless set, so a config from before
+    /// it loads unchanged (NFR-12); every documented value parses, and
+    /// anything else is refused.
+    #[test]
+    fn the_station_lookup_default() {
+        use model::LookupSite;
+        let base = include_str!("../../../examples/ferrospot.toml");
+        let old = load_toml(base).expect("the example config loads");
+        assert_eq!(old.web.lookup, LookupSite::Qrz, "no [web] lookup: QRZ.com");
+        assert_eq!(old.web, model::Web::default(), "nothing else changes");
+        let full = load_toml(include_str!("../tests/fixtures/full.toml")).expect("full loads");
+        assert_eq!(full.web.lookup, LookupSite::Qrz);
+        for (text, want) in [
+            ("qrz", LookupSite::Qrz),
+            ("hamqth", LookupSite::Hamqth),
+            ("radioid", LookupSite::Radioid),
+            ("off", LookupSite::Off),
+        ] {
+            let config = load_toml(&format!("{base}\n[web]\nlookup = \"{text}\"\n"))
+                .expect("a documented value loads");
+            assert_eq!(config.web.lookup, want);
+            assert_eq!(want.as_str(), text);
+            assert_eq!(validate(&config), [], "{text} is valid");
+        }
+        for bad in ["\"QRZ\"", "\"qrz.com\"", "\"\"", "true"] {
+            let text = format!("{base}\n[web]\nlookup = {bad}\n");
+            let err = load_toml(&text).expect_err("an unknown lookup site is refused");
+            assert!(matches!(err, LoadError::Parse(_)), "{bad}: {err:?}");
+        }
+    }
+
     #[test]
     fn rejects_unknown_fields() {
         let text =
