@@ -9,8 +9,7 @@
 }
 
 /* Every part may shrink to the card (#428): a flex item's automatic minimum
-   width is its content's, which let the satellite table widen the card's
-   body past the card in a narrow grid column. */
+   width is its content's, so the satellite table would widen the row. */
 .sky-card > * {
   min-width: 0;
 }
@@ -90,12 +89,9 @@
   max-width: 100%;
 }
 
-/* The table scrolls sideways in here rather than widening the card: inline
-   size containment keeps the table's width out of the card's minimum width
-   (the tile body is a grid whose item would otherwise grow to fit it). */
+/* The table scrolls sideways in here rather than widening the card. */
 .sat-list .table-scroll {
   overflow-x: auto;
-  contain: inline-size;
 }
 
 .sat-list summary {
