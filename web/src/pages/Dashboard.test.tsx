@@ -845,6 +845,103 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
     expect(labels()).toHaveLength(4)
   })
 
+  describe('tiles scroll within the tile (decision 90, #459)', () => {
+    /** mockLayout, with the ResizeObserver callbacks kept to call by hand
+     * and the room adjustable. */
+    function bounded(heights: Record<string, number>) {
+      const box = { room: 600 }
+      const calls: (() => void)[] = []
+      mockLayout(600, heights)
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('pager') ? box.room : 0
+      })
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            calls.push(cb)
+          }
+          observe() {}
+          disconnect() {}
+        },
+      )
+      const resize = () => act(() => calls.forEach((cb) => cb()))
+      return { box, resize }
+    }
+    const slotOf = (card: string) => document.querySelector<HTMLElement>(`.pager-page > [data-card="${card}"]`)!
+    const bodyOf = (card: string) => slotOf(card).querySelector<HTMLElement>('.tile-body-inner')!
+
+    it('bounds every card, and once the pager is touched a card that grows scrolls in place', () => {
+      mockViewport(390)
+      const heights = { now: 300, activity: 250, radio: 250, modes: 100, networks: 100 }
+      const { resize } = bounded(heights)
+      render(<App />)
+      feed()
+      const before = labels()
+      expect(before).toEqual(['Page 1 of 3: Now', 'Page 2 of 3: Activity & Radio', 'Page 3 of 3: Modes & Networks'])
+      expect(slotOf('now').style.maxHeight).toBe('300px')
+      expect(bodyOf('activity')).not.toHaveAttribute('role')
+
+      // Touched, then Activity grows past its page: nothing moves, it
+      // takes the room Radio leaves (545 - 250) and scrolls in a region.
+      fireEvent.pointerDown(screen.getByTestId('pager'))
+      heights.activity = 400
+      resize()
+      expect(labels()).toEqual(before)
+      expect(slotOf('activity').style.maxHeight).toBe('295px')
+      expect(bodyOf('activity')).toHaveAttribute('role', 'region')
+      expect(bodyOf('activity')).toHaveAttribute('aria-label', 'Activity, more to scroll')
+      expect(bodyOf('activity')).toHaveAttribute('tabindex', '0')
+
+      // A scroll in the pager keeps the fade in step.
+      fireEvent.scroll(bodyOf('activity'))
+      expect(bodyOf('activity')).not.toHaveAttribute('data-more')
+
+      // Editing shows the stored pages, unbounded.
+      fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+      expect(slotOf('activity').style.maxHeight).toBe('')
+      expect(bodyOf('activity')).not.toHaveAttribute('role')
+    })
+
+    it('repacks on growth until the pager is touched, and again once its size changes', () => {
+      mockViewport(390)
+      const heights = { now: 300, activity: 250, radio: 250, modes: 100, networks: 100 }
+      const { box, resize } = bounded(heights)
+      render(<App />)
+      feed()
+      // Untouched: a card that grows moves the cards after it on.
+      heights.activity = 400
+      resize()
+      const grown = ['Page 1 of 3: Now', 'Page 2 of 3: Activity', 'Page 3 of 3: Radio & Modes & Networks']
+      expect(labels()).toEqual(grown)
+
+      // Touched by keyboard: kept, also when the cards shrink back.
+      fireEvent.keyDown(screen.getByTestId('pager'), { key: 'Tab' })
+      heights.activity = 250
+      resize()
+      expect(labels()).toEqual(grown)
+
+      // A new size packs afresh.
+      box.room = 700
+      resize()
+      expect(labels()).not.toEqual(grown)
+    })
+
+    it('measures again when a card is opened from its fold', async () => {
+      mockViewport(390)
+      const heights = { now: 300, activity: 250, radio: 250, modes: 100, networks: 100 }
+      bounded(heights)
+      render(<App />)
+      feed()
+      fireEvent.pointerDown(screen.getByTestId('pager'))
+      const toggle = slotOf('modes').querySelector<HTMLElement>('.tile-toggle')!
+      fireEvent.click(toggle)
+      heights.modes = 30
+      fireEvent.click(toggle)
+      await waitFor(() => expect(slotOf('modes').style.maxHeight).toBe('30px'))
+    })
+  })
+
   it('repacks when the lazy Satellites card arrives', async () => {
     mockViewport(390)
     mockLayout(600, { now: 300, activity: 300, radio: 300, modes: 100, networks: 100, satellites: 300 })

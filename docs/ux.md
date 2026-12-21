@@ -241,13 +241,29 @@ start it only from an overscroll of the document at its top.
   reaches the browser. Sideways
   swipes still turn the pages (`overscroll-behavior-x: contain` on the
   track only), with the margins kept for the browser's back-swipe.
+- **Tiles scroll within the tile (decision 90, #459):** on the pager every
+  card is bounded (its packed height plus the room free at the foot of its
+  column, at most the page), and content that outgrows it (the Satellite
+  list, System health's rows, a card opened from its fold) scrolls in the
+  tile's body under its fixed header, never sideways, so a swipe on a card
+  still turns the page. A table that scrolls sideways in its own region
+  (the Satellite list) scrolls down there too, at most the room the body
+  shows, with its column headings sticky. A body that scrolls is a region
+  named "*Card*, more to scroll" with `tabindex=0` (arrow keys, Page Down,
+  End), only while it overflows; it contains its vertical overscroll only
+  then, so a pull at the top of a list never refreshes by accident while a
+  pull anywhere else still does; and a fade at its foot says there is more
+  (a plain line with `prefers-reduced-motion` and in forced colours). Once
+  the pager has been touched, growth never repacks: no card changes page
+  while it is looked at (`tile-scroll.e2e.ts`).
 - **Nothing between the page and the document** sets
   `overscroll-behavior-y` or a `touch-action` that stops a vertical pan;
   `touch-action: none` is on the edit mode's drag handles only. The
   exceptions keep a nested scroll that is essential and contain it, so a
   pull inside them never refreshes: sheets and the palette (the backdrop,
   the sheet body and the palette list), the Logs viewer (it follows the
-  newest line) and the YSF reflector picker.
+  newest line), the YSF reflector picker and, while it scrolls, a
+  dashboard tile's body on the pager (decision 90).
 - **Sheets and the palette** hold the page still while open
   (`html:has(.overlay) { overflow: hidden }`): the document keeps its
   position underneath and comes back as it was.
@@ -1157,9 +1173,11 @@ vertical scroll.
      reading order runs down each column), as many cards to a column as fit
      the pager's height. Only the last page has room left. When every card
      fits on one screen there is a single page and no page nav. A card
-     taller than the screen gets a page of its own and is cut at its foot.
-     Cards that change height (a longer call list, the lazy Satellites
-     card) repack the pages. A card folded after it was seen open keeps its
+     taller than the screen gets a page of its own and scrolls within it
+     (decision 90). Cards that change height (a longer call list, the lazy
+     Satellites card) repack the pages until the pager is first touched;
+     after that a card that grows scrolls within its bound instead, and
+     the pages stay until the pager's size changes. A card folded after it was seen open keeps its
      open height, so folding it leaves every card on its page: the cards
      under it move up, none jumps to another page. A card folded from the
      start (Health's "All OK" line) packs at its folded height. While editing the layout the stored pages are
