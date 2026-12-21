@@ -14,6 +14,11 @@ mod app;
 mod apply;
 mod auth;
 mod capabilities;
+#[expect(
+    dead_code,
+    reason = "the task that drives the timer comes with its wiring"
+)]
+mod cw_id;
 mod dmrid;
 mod dstar;
 mod feed;
