@@ -1472,6 +1472,7 @@ mod tests {
                 { "name": "ysfgateway", "state": "unknown" },
                 { "name": "mmdvm-display", "state": "unknown" },
                 { "name": "dstargateway", "state": "unknown" },
+                { "name": "m17-gateway", "state": "unknown" },
             ], "waiting": [] })
         );
 

@@ -2,7 +2,7 @@
 
 FerroSpot can sit behind a reverse proxy such as Caddy, nginx or Traefik
 (#205, decision 68), on a host name of its own or under a sub-path such as
-`/ferrospot/` (decision 81). Behind one, FerroSpot's socket peer is the proxy, not
+`/ferrospot/` (decision 84). Behind one, FerroSpot's socket peer is the proxy, not
 the browser: without help it would count every visitor as the proxy for the
 sign-in limits, couldn't tell that the browser used HTTPS, and would check
 the proxy's `Host` instead of the name people typed. The settings below tell
@@ -126,7 +126,7 @@ proxy: it still means "came over FerroSpot's own TLS listener".
 ## Serving under a sub-path
 
 FerroSpot can share a host name with other sites, at a path such as
-`https://example.net/ferrospot/` (#205 part B, decision 81). The same image
+`https://example.net/ferrospot/` (#205 part B, decision 84). The same image
 serves any path; nothing is rebuilt. Two prefixes matter:
 
 - **Where requests arrive** (the *mount*): `[web] base_path`

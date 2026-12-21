@@ -1,0 +1,159 @@
+// The phone and tablet dashboard by height (decisions 76, 79): with every card
+// on (the Satellites card offered too), the pager is one screen tall, packs
+// each page with as many cards as fit, in order, and still swipes; the
+// Satellites card is the last page. A tall, wide viewport (a phone browser's
+// desktop mode) gets the grid instead of pages.
+import { expect, test, type Page } from '@playwright/test'
+import { WIRE } from '../src/gps/fixture.ts'
+import { issue, TARGETS } from './targets.ts'
+
+/** Runs in the page before the app: the stream's snapshot offers the
+ * Satellites card (`[gps] sky_card`), and later `gps` events are dropped. */
+function offerSky(gps: typeof WIRE) {
+  const Orig = window.EventSource
+  function Offering(url: string | URL, init?: EventSourceInit): EventSource {
+    const source = new Orig(url, init)
+    const add = source.addEventListener.bind(source) as (
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      opts?: boolean | AddEventListenerOptions,
+    ) => void
+    source.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      opts?: boolean | AddEventListenerOptions,
+    ) => {
+      if (!listener || type === 'gps') return
+      if (type !== 'snapshot') return add(type, listener, opts)
+      const deliver = (ev: Event) => (typeof listener === 'function' ? listener.call(source, ev) : listener.handleEvent(ev))
+      add(
+        type,
+        (ev) => {
+          const m = ev as MessageEvent<string>
+          const data = JSON.stringify({ ...JSON.parse(m.data), gps })
+          deliver(new MessageEvent('snapshot', { data, lastEventId: m.lastEventId }))
+        },
+        opts,
+      )
+    }) as EventSource['addEventListener']
+    return source
+  }
+  window.EventSource = Object.assign(Offering, { CONNECTING: 0, OPEN: 1, CLOSED: 2 } as const) as unknown as typeof EventSource
+}
+
+/** A finger dragging from (x, y) by dx px (real touch input through CDP). */
+async function swipe(page: Page, x: number, y: number, dx: number) {
+  const cdp = await page.context().newCDPSession(page)
+  const steps = 10
+  const at = (i: number) => [{ x: x + (dx * i) / steps, y }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+  for (let i = 1; i <= steps; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i) })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+
+/** Each page's cards, and whether the next page's first card would have fit
+ * in the room left at the foot of the page's last column. */
+const pagesModel = (page: Page) =>
+  page.evaluate(() => {
+    const pages = [...document.querySelectorAll<HTMLElement>('.pager-page')]
+    return pages.map((p, i) => {
+      const box = p.getBoundingClientRect()
+      const slots = [...p.querySelectorAll<HTMLElement>(':scope > [data-card]')]
+      const lefts = [...new Set(slots.map((s) => Math.round(s.getBoundingClientRect().left)))]
+      const last = slots.filter((s) => Math.round(s.getBoundingClientRect().left) === Math.max(...lefts))
+      const foot = Math.max(...last.map((s) => s.getBoundingClientRect().bottom))
+      const next = pages[i + 1]?.querySelector<HTMLElement>(':scope > [data-card]')
+      const gap = parseFloat(getComputedStyle(p).rowGap) || 0
+      return {
+        cards: slots.map((s) => s.dataset.card!),
+        columns: lefts.length,
+        nextWouldFit: next ? foot + gap + next.getBoundingClientRect().height <= box.bottom - 1 : false,
+      }
+    })
+  })
+
+const PAGED = [
+  { name: 'phone 390x844', viewport: { width: 390, height: 844 }, columns: 1, cards: 6 },
+  { name: 'phone 360x640', viewport: { width: 360, height: 640 }, columns: 1, cards: 6 },
+  { name: 'tablet 768x1024', viewport: { width: 768, height: 1024 }, columns: 2, cards: 8 },
+] as const
+
+for (const d of PAGED) {
+  test.describe(`${d.name}: pages by height`, () => {
+    test.use({ viewport: d.viewport, hasTouch: true, isMobile: true })
+
+    test('one screen tall, pages packed in order, Satellites reachable by swiping', { annotation: issue(375) }, async ({ page }) => {
+      await page.addInitScript(offerSky, WIRE)
+      await page.goto(TARGETS.sim + '/')
+      const pager = page.getByTestId('pager')
+      await expect(pager).toBeVisible()
+      await expect(page.locator('.pager-page [data-card="satellites"] .card')).toHaveCount(1, { timeout: 30_000 })
+      await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
+
+      // One screen: the document doesn't scroll, and the toolbar and the
+      // page nav are on the first screen, above the tab bar.
+      const fit = await page.evaluate(() => {
+        const doc = document.scrollingElement!
+        const r = (s: string) => document.querySelector(s)?.getBoundingClientRect()
+        const tabs = r('.sidebar')!
+        const foot = tabs.top > innerHeight / 2 ? tabs.top : innerHeight
+        return {
+          scroll: doc.scrollHeight <= innerHeight + 1,
+          toolbar: r('.dash-toolbar')!.bottom <= foot,
+          nav: (r('.pager-nav') ?? r('.pager-track'))!.bottom <= foot + 0.5,
+        }
+      })
+      expect(fit).toEqual({ scroll: true, toolbar: true, nav: true })
+
+      // Packed: every card once, in layout order, Satellites last; each page
+      // but the last is full (the next card wouldn't fit) and uses all its columns.
+      const model = await pagesModel(page)
+      const cards = model.flatMap((p) => p.cards)
+      expect(cards).toHaveLength(d.cards)
+      expect(cards.at(-1)).toBe('satellites')
+      for (const p of model.slice(0, -1)) {
+        expect(p.nextWouldFit, `page ${p.cards.join(', ')}`).toBe(false)
+        if (d.columns === 2) expect(p.columns).toBe(2)
+      }
+      if (model.length === 1) await expect(page.locator('.pager-nav')).toHaveCount(0)
+
+      // Swipe on to the last page: each swipe turns a page, the Satellites
+      // card comes on screen, and the document never moves. (Live data can
+      // repack the pages meanwhile, so swipe until it shows.)
+      const box = (await pager.boundingBox())!
+      const skyShown = async () => {
+        const sky = (await page.locator('[data-card="satellites"]').boundingBox())!
+        return sky.x >= box.x - 1 && sky.x + sky.width <= box.x + box.width + 1
+      }
+      for (let i = 0; i < 8 && !(await skyShown()); i++) {
+        const before = await pager.evaluate((el) => el.scrollLeft)
+        await swipe(page, box.x + box.width * 0.8, box.y + box.height / 2, -box.width * 0.6)
+        await expect.poll(() => pager.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before + box.width / 2)
+        await expect.poll(() => pager.evaluate((el) => el.scrollLeft % el.clientWidth)).toBeLessThan(2)
+      }
+      expect(await skyShown()).toBe(true)
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+      expect(await page.evaluate(() => document.scrollingElement!.scrollHeight <= innerHeight + 1)).toBe(true)
+    })
+  })
+}
+
+for (const d of [
+  { name: 'desktop mode 980x2000', viewport: { width: 980, height: 2000 }, touch: true },
+  { name: 'landscape 1024x768', viewport: { width: 1024, height: 768 }, touch: true },
+] as const) {
+  test.describe(`${d.name}: the grid`, () => {
+    test.use({ viewport: d.viewport, hasTouch: d.touch })
+
+    test('shows the grid with every card, no pages', { annotation: issue(375) }, async ({ page }) => {
+      await page.addInitScript(offerSky, WIRE)
+      await page.goto(TARGETS.sim + '/')
+      await expect(page.locator('.dashboard[data-device="desktop"] .grid')).toBeVisible()
+      await expect(page.getByTestId('pager')).toHaveCount(0)
+      await expect(page.getByRole('region', { name: 'Satellites' })).toBeVisible({ timeout: 30_000 })
+      // The seven layout cards and Satellites.
+      await expect(page.locator('.grid > [data-card]')).toHaveCount(8)
+    })
+  })
+}
