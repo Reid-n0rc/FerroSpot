@@ -290,6 +290,28 @@ describe('cards (desktop)', () => {
     expect(within(activity()).getByRole('link', { name: 'Show all' })).toHaveAttribute('href', '/activity')
   })
 
+  it("marks the minutes before a busy hotspot's last 50 calls as not known (#383)", () => {
+    render(<App />)
+    // 50 calls, one every 25 s: they reach back 20 min 25 s, not the hour.
+    const busy = Array.from({ length: 50 }, (_, i): Call => ({ ...CALLS[3]!, started: started(i * 25) }))
+    feed({ ...SNAP, last_heard: busy })
+    const bar = within(activity()).getByTestId('heartbeat')
+    const text = /^50 calls in the last (\d+) minutes, 50 DMR; earlier minutes not known$/
+    const summary = bar.querySelector('.heartbeat-summary')!.textContent!
+    expect(summary).toMatch(text)
+    const known = Number(text.exec(summary)![1])
+    // 20 or 21 whole minutes and the one the oldest call is in, by the clock.
+    expect([21, 22]).toContain(known)
+    const slots = [...bar.querySelectorAll('.heartbeat-bar span')]
+    expect(slots.filter((s) => s.hasAttribute('data-unknown'))).toHaveLength(60 - known)
+    expect(slots.slice(0, 60 - known).every((s) => s.hasAttribute('data-unknown') && !s.hasAttribute('data-mode'))).toBe(true)
+    // Fewer than the cap (a restarted server): it has sent all it heard, so
+    // the page knows the whole hour, with the calls it kept.
+    feed({ ...SNAP, last_heard: busy.slice(0, 10) })
+    expect(bar).toHaveTextContent('50 calls in the last hour, 50 DMR')
+    expect(bar.querySelector('[data-unknown]')).toBeNull()
+  })
+
   it('opens a call in a detail sheet and closes it with Escape', () => {
     render(<App />)
     feed()

@@ -393,6 +393,10 @@ export const decodeStatusPart = (fields: Readonly<Record<string, unknown>>): Sna
 /** Most calls of the stream's history the browser keeps (`HISTORY_CAP` in
  * activity/history.ts); the server sends up to an hour's worth (#146). */
 export const MAX_HISTORY_CALLS = 500
+/** Calls in the history of a snapshot without the `history` topic (the
+ * server's `DASHBOARD_CALLS`, `crates/ferrospot/src/stream/history.rs`,
+ * whose test `the_web_knows_the_call_caps` keeps it and `MAX_CALLS` equal). */
+export const DASHBOARD_HISTORY_CALLS = 8
 /** The `history.calls` of a `snapshot` event (#146), newest first. */
 export const decodeHistoryCalls = (v: unknown): Call[] =>
   array(callDecoder, MAX_HISTORY_CALLS)(v, 'history.calls')
