@@ -228,6 +228,10 @@ export interface Snapshot {
   capabilities?: Record<string, Capability>
   /** Station facts from the applied config. */
   station?: StationSettings
+  /** The CW ID timer holds new network calls off for an ID due (#485). */
+  id_holdoff?: boolean
+  /** It cut a call still on air at the limit for the ID (#485). */
+  id_cut?: boolean
   /** Service name → timestamp of its last message. */
   services: Record<string, string>
   /** Newest first. */

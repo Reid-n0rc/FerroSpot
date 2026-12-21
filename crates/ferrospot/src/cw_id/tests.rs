@@ -2,6 +2,7 @@
 //! clock, the task, the simulator's traffic end to end, and the remote
 //! command over MQTT.
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
 use super::*;
@@ -25,8 +26,10 @@ enum Ev {
     Link(bool),
     /// What the timer decides then.
     Is(Step),
+    /// Whether it holds calls off, and whether it cut one, after that.
+    Flags(bool, bool),
 }
-use Ev::{Call, End, Fail, Id, Is, Link, Mode};
+use Ev::{Call, End, Fail, Flags, Id, Is, Link, Mode};
 const WAIT: Ev = Is(Step::Wait);
 const SEND: Ev = Is(Step::Send);
 const CUT: Ev = Is(Step::Cut);
@@ -39,11 +42,24 @@ fn play(script: &[(u64, Ev)]) {
 }
 
 /// [`play`], on a timer that saw an ID at the start or (`false`) just
-/// started with none seen.
+/// started with none seen. Part A's timer: no lead window, no forced ID.
 fn play_from(script: &[(u64, Ev)], id_at_start: bool) {
+    let part_a = Pacing {
+        lead: None,
+        ..Pacing::default()
+    };
+    play_with(script, id_at_start, part_a);
+}
+
+/// [`play`] with the default pacing, so with the lead window (#485 part B).
+fn play_b(script: &[(u64, Ev)]) {
+    play_with(script, true, Pacing::default());
+}
+
+fn play_with(script: &[(u64, Ev)], id_at_start: bool, pacing: Pacing) {
     let t0 = Instant::now();
     let s = Settings::new("NZ0P", INTERVAL).expect("a valid callsign");
-    let mut t = Timer::new(&s, Pacing::default(), t0);
+    let mut t = Timer::new(&s, pacing, t0);
     t.last_id = id_at_start.then_some(t0);
     let mut air = Air {
         connected: true,
@@ -60,6 +76,7 @@ fn play_from(script: &[(u64, Ev)], id_at_start: bool) {
             Fail => t.failed(now),
             Link(up) => air.connected = *up,
             Is(step) => assert_eq!(t.poll(now), *step, "at {s} s"),
+            Flags(hold, cut) => assert_eq!((t.holdoff(), t.id_cut()), (*hold, *cut), "at {s} s"),
         }
         t.observe(now, &air);
     }
@@ -308,6 +325,130 @@ fn a_restart_loop_sends_no_id_storm() {
     assert_eq!(sent, 0);
 }
 
+// --- No gap at all: the lead window and the limit (#485 part B) ----------
+
+const FORCE: Ev = Is(Step::Force);
+
+#[test]
+fn a_call_starting_in_the_lead_window_is_held_off_and_the_id_goes_in_the_gap() {
+    // (b): from 1 min before the limit, the first moment with no call on
+    // air holds new calls off (MMDVM-Host then drops them, see the end to
+    // end tests); the ID goes at the next gap.
+    play_b(&[
+        (60, Call),
+        (70, End),
+        (500, Call),
+        (539, WAIT),
+        (540, WAIT),
+        (540, Flags(false, false)), // a call from before: never cut early
+        (545, End),
+        (546, WAIT),
+        (546, Flags(true, false)),
+        (554, WAIT), // its hang
+        (555, SEND),
+        (555, Id),
+        (560, WAIT),
+        (560, Flags(true, false)),
+        (561, WAIT),
+        (561, Flags(false, false)), // whole: calls are let in again
+    ]);
+    // A channel quiet since the last ID still gets MMDVM-Host's own.
+    play_b(&[
+        (600, WAIT),
+        (614, WAIT),
+        (615, SEND),
+        (615, Flags(false, false)),
+    ]);
+}
+
+#[test]
+fn a_call_still_on_air_at_the_limit_is_cut_and_the_next_id_is_due_ten_minutes_on() {
+    play_b(&[
+        (60, Call),
+        (60, Mode("DMR")),
+        (70, End),
+        (500, Call),
+        (599, WAIT),
+        (599, Flags(false, false)),
+        (600, FORCE), // (c): held off, then cut
+        (600, Flags(true, true)),
+        (600, Id),
+        (601, End), // its frames dropped: lost
+        (601, Mode("idle")),
+        (605, WAIT),
+        (605, Flags(true, true)),
+        (606, WAIT),
+        (606, Flags(false, false)), // (d): whole, calls are let in again
+        (607, Call),
+        (1139, WAIT),
+        (1139, Flags(false, false)),
+        (1199, WAIT),
+        (1200, FORCE), // ten minutes after the ID
+    ]);
+    // With no ID seen since the start: ten minutes after it.
+    play_with(
+        &[(30, Call), (599, WAIT), (600, FORCE)],
+        false,
+        Pacing::default(),
+    );
+}
+
+#[test]
+fn at_the_limit_the_id_does_not_wait_for_the_hang() {
+    play_b(&[
+        (60, Call),
+        (70, End),
+        (500, Call),
+        (595, End),
+        (596, WAIT),
+        (596, Flags(true, false)),
+        (599, WAIT),
+        (600, SEND),
+        (600, Flags(true, false)),
+        (601, Is(Step::Unconfirmed)), // skipped: the modem still sending
+        (602, SEND),
+    ]);
+}
+
+#[test]
+fn while_held_an_unreported_id_goes_again_and_a_lost_feed_lets_calls_in() {
+    play_b(&[
+        (60, Call),
+        (70, End),
+        (540, SEND), // quiet in the window: at once
+        (540, Flags(true, false)),
+        (545, Is(Step::Unconfirmed)),
+        (546, SEND),
+        (546, Id),
+        (547, Link(false)),
+        (547, Flags(false, false)),
+        (548, Link(true)),
+        (548, SEND),
+        (548, Flags(true, false)),
+    ]);
+}
+
+#[test]
+fn a_hold_off_never_sticks() {
+    // Locked out: no ID can go, never over it. After twice the lead, calls
+    // are let in again, and no hold-off comes for an interval.
+    play_b(&[
+        (60, Call),
+        (70, End),
+        (300, Mode("lockout")),
+        (540, WAIT),
+        (540, Flags(true, false)),
+        (600, WAIT),
+        (659, WAIT),
+        (660, Is(Step::GaveUp)),
+        (660, Flags(false, false)),
+        (1259, WAIT),
+        (1259, Flags(false, false)),
+        (1260, WAIT),
+        (1260, Flags(true, false)),
+    ]);
+}
+
 #[test]
 fn the_cw_length_follows_the_callsign_at_24_wpm() {
     let ms = |t: &str| cw_length(t).as_millis();
@@ -355,12 +496,22 @@ fn settings_follow_the_config() {
         ferrospot_config::load_toml(&text).expect("a valid config")
     };
     let mut c = load("");
-    assert_eq!(Settings::from_config(&c), Settings::new("N0CALL", INTERVAL));
-    c.station.cw_id.callsign = Some("N0CALL/P".into());
-    c.station.cw_id.interval_min = 5;
+    let with = |modes: &[&'static str], s: Option<Settings>| {
+        s.map(|s| Settings {
+            modes: modes.to_vec(),
+            ..s
+        })
+    };
     assert_eq!(
         Settings::from_config(&c),
-        Settings::new("N0CALL/P", 5 * MIN)
+        with(&["dmr", "ysf"], Settings::new("N0CALL", INTERVAL))
+    );
+    c.station.cw_id.callsign = Some("N0CALL/P".into());
+    c.station.cw_id.interval_min = 5;
+    (c.dmr.enabled, c.ysf.enabled, c.dstar.enabled) = (false, false, true);
+    assert_eq!(
+        Settings::from_config(&c),
+        with(&["dstar"], Settings::new("N0CALL/P", 5 * MIN))
     );
     c.station.cw_id.callsign = Some("bad call".into());
     assert_eq!(
@@ -420,6 +571,13 @@ fn log_lines_name_the_reason() {
         CUT_NOTE,
         "cw_id: the CW ID was cut short by a call; trying again at the next gap"
     );
+    assert_eq!(
+        cut_call_note(&s),
+        "cw_id: a call is still on air 10 min after the last CW ID; cutting it to send N0CALL"
+    );
+    assert!(HOLD_NOTE.contains("new network calls are dropped"));
+    assert!(RELEASE_NOTE.contains("let in again"));
+    assert!(gave_up_note(Pacing::default()).contains("in 120 s of holding"));
     let mut failing = false;
     report(&mut failing, "first");
     report(&mut failing, "again");
@@ -430,14 +588,14 @@ fn log_lines_name_the_reason() {
 #[derive(Debug)]
 struct Recorder {
     sent: Mutex<Vec<(Instant, String)>>,
-    answer: Result<(), CommandError>,
+    answer: Mutex<Result<(), CommandError>>,
 }
 
 impl Remote for Recorder {
     fn send(&self, command: &str) -> Result<(), CommandError> {
         let mut sent = self.sent.lock().expect("not poisoned");
         sent.push((Instant::now(), command.to_owned()));
-        self.answer
+        *self.answer.lock().expect("not poisoned")
     }
 }
 
@@ -446,12 +604,37 @@ impl Recorder {
         let sent = self.sent.lock().expect("not poisoned");
         sent.iter().map(|(t, _)| *t).collect()
     }
+
+    /// The commands sent since the last call, in one line.
+    fn take(&self) -> String {
+        let mut sent = self.sent.lock().expect("not poisoned");
+        let sent: Vec<String> = sent.drain(..).map(|(_, c)| c).collect();
+        sent.join("; ")
+    }
 }
 
-/// A connected feed with a call on air, and the timer on it.
+/// A connected feed with a call on air, and part A's timer on it.
 fn spawn(
     answer: Result<(), CommandError>,
     settings: Option<Settings>,
+) -> (
+    Arc<Feed>,
+    Arc<Recorder>,
+    watch::Sender<Option<Settings>>,
+    tokio::task::JoinHandle<()>,
+) {
+    let part_a = Pacing {
+        lead: None,
+        ..Pacing::default()
+    };
+    spawn_with(answer, settings, part_a)
+}
+
+/// [`spawn`] with `pacing`.
+fn spawn_with(
+    answer: Result<(), CommandError>,
+    settings: Option<Settings>,
+    pacing: Pacing,
 ) -> (
     Arc<Feed>,
     Arc<Recorder>,
@@ -463,15 +646,10 @@ fn spawn(
     call(&feed, "start");
     let remote = Arc::new(Recorder {
         sent: Mutex::new(Vec::new()),
-        answer,
+        answer: Mutex::new(answer),
     });
     let (tx, rx) = watch::channel(settings);
-    let task = tokio::spawn(run(
-        Arc::clone(&feed),
-        Arc::clone(&remote),
-        rx,
-        Pacing::default(),
-    ));
+    let task = tokio::spawn(run(Arc::clone(&feed), Arc::clone(&remote), rx, pacing));
     (feed, remote, tx, task)
 }
 
@@ -581,84 +759,220 @@ async fn a_cut_id_is_tried_again_at_the_next_gap_not_ten_minutes_later() {
     assert!(at[1] - end >= HANG && at[1] - end <= HANG + TICK, "{at:?}");
 }
 
-// --- End to end: the simulator's traffic ---------------------------------
+/// Settings for N0CALL with DMR and YSF on, so with a hold-off to send.
+fn two_modes() -> Option<Settings> {
+    Settings::new("N0CALL", INTERVAL).map(|s| Settings {
+        modes: vec!["dmr", "ysf"],
+        ..s
+    })
+}
 
-/// A fake MMDVM-Host remote control. It fails the test if a `cw` lands
-/// while the simulator has a call on air or MMDVM-Host in its mode hang
-/// (a mode other than idle), and reports each ID on its JSON topic as
-/// MMDVM-Host does, except the first, dropped as by a busy modem. An ID
-/// that a call starts within is cut short, as on the air (#485).
+const HOLD: &str = "disable dmr; disable ysf";
+const LET_IN: &str = "enable dmr; enable ysf; mode idle";
+
+#[tokio::test(start_paused = true)]
+async fn the_hold_off_is_let_go_at_start_when_held_too_long_on_an_apply_and_at_the_end() {
+    let (feed, remote, tx, task) = spawn_with(Ok(()), two_modes(), Pacing::default());
+    let flags = || {
+        let s = feed.snapshot();
+        (s.id_holdoff, s.id_cut)
+    };
+    // Between ticks, so the timer's tick and the test's never coincide.
+    tokio::time::sleep(TICK / 2).await;
+    // Any hold-off a run that died left is let go, once no call is on air.
+    assert_eq!(remote.take(), "");
+    call(&feed, "end");
+    tokio::time::sleep(TICK).await;
+    assert_eq!(remote.take(), LET_IN);
+    // A call on air, never a reported ID: cut at the limit.
+    call(&feed, "start");
+    tokio::time::sleep(INTERVAL.saturating_sub(TICK)).await;
+    assert_eq!(remote.take(), format!("{HOLD}; cw N0CALL"));
+    assert_eq!(flags(), (true, true));
+    call(&feed, "end"); // its frames dropped
+    // Skipped (no report): sent again every 2 s, let go after twice the lead.
+    tokio::time::sleep(2 * LEAD).await;
+    let sent = remote.take();
+    assert!(sent.ends_with(&format!("N0CALL; {LET_IN}")), "{sent}");
+    assert_eq!(sent.matches("cw N0CALL").count(), 59, "{sent}");
+    assert_eq!(flags(), (false, false));
+    // An interval later (tried at gaps meanwhile), held off again; then
+    // an apply.
+    tokio::time::sleep(INTERVAL).await;
+    assert!(remote.take().contains(HOLD));
+    assert!(flags().0);
+    tx.send_replace(Settings::new("N0CALL", 5 * MIN).map(|s| Settings {
+        modes: vec!["dmr", "ysf"],
+        ..s
+    }));
+    tokio::time::sleep(TICK).await;
+    let sent = remote.take();
+    assert!(
+        sent.ends_with(&format!("{LET_IN}; {LET_IN}")),
+        "the old run's, the new one's: {sent}"
+    );
+    tokio::time::sleep(5 * MIN).await;
+    assert!(remote.take().contains(HOLD));
+    drop(tx);
+    task.await.expect("ends with the sender");
+    assert_eq!(remote.take(), LET_IN);
+    assert_eq!(flags(), (false, false));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lost_feed_lets_calls_in_once_it_is_back() {
+    let (feed, remote, _tx, _task) = spawn_with(Ok(()), two_modes(), Pacing::default());
+    tokio::time::sleep(INTERVAL + TICK / 2).await;
+    assert_eq!(remote.take(), format!("{HOLD}; cw N0CALL"));
+    call(&feed, "end"); // its frames dropped
+    feed.set_connected(false);
+    *remote.answer.lock().expect("not poisoned") = Err(CommandError::NotConnected);
+    tokio::time::sleep(TICK).await;
+    assert!(!feed.snapshot().id_holdoff);
+    assert_eq!(remote.take(), "enable dmr", "tried at once");
+    // Back: let in, and held off again once the last `cw` had its time.
+    feed.set_connected(true);
+    *remote.answer.lock().expect("not poisoned") = Ok(());
+    tokio::time::sleep(TICK).await;
+    assert_eq!(remote.take(), LET_IN);
+    tokio::time::sleep(CONFIRM).await;
+    assert!(remote.take().starts_with(&format!("{HOLD}; cw N0CALL")));
+    assert!(feed.snapshot().id_holdoff);
+}
+
+// --- End to end: traffic played into the feed ----------------------------
+
+/// What [`FakeHost`] saw.
+#[derive(Debug, Default)]
+struct Host {
+    /// The modes are disabled: calls are held off.
+    held: bool,
+    /// The first `cw` is dropped, as by a busy modem.
+    busy_first: bool,
+    mode: Option<String>,
+    /// The calls on air (mode, slot), and those it dropped.
+    on_air: BTreeSet<(String, u64)>,
+    dropped: BTreeSet<(String, u64)>,
+    /// Every `cw`, and each ID reported: when, and whether a call cut it.
+    cws: Vec<f64>,
+    ids: Vec<(f64, bool)>,
+    /// A `cw` in a call or its hang time while calls were let in.
+    bad: Vec<f64>,
+    /// Calls that started while held off, and calls on air cut by it.
+    refused: usize,
+    cut: usize,
+}
+
+/// A fake MMDVM-Host. It plays MMDVM-Host's messages into the feed and
+/// keeps its rules: with the modes disabled (the hold-off) a call that
+/// starts is dropped, and a call on air loses its frames (`lost`); a `cw`
+/// switches to idle and is reported. A call starting within an ID's length
+/// cuts it, as on the air.
 struct FakeHost {
     feed: Arc<Feed>,
-    records: Vec<ferrospot_sim::capture::Record>,
     t0: Instant,
-    sent: Mutex<Vec<f64>>,
+    host: Mutex<Host>,
 }
 
 impl FakeHost {
-    fn busy_at(&self, t: f64) -> bool {
-        let (mut idle, mut calls) = (true, 0);
-        for r in self.records.iter().take_while(|r| r.t <= t) {
-            let ferrospot_sim::capture::Event::Mqtt { payload, .. } = &r.event;
-            if let Some(mode) = payload["MMDVM"]["mode"].as_str() {
-                idle = mode == "idle";
-            }
-            for m in ["DMR", "YSF"] {
-                match payload[m]["action"].as_str() {
-                    Some("start") => calls += 1,
-                    Some("end" | "lost") => calls -= 1,
-                    _ => {}
-                }
-            }
-        }
-        calls > 0 || !idle
+    fn now(&self) -> f64 {
+        (Instant::now() - self.t0).as_secs_f64()
     }
 
-    /// Whether a call starts within `length` after an ID sent at `t`.
-    fn cut(&self, t: f64, length: Duration) -> bool {
-        let end = t + length.as_secs_f64();
-        self.records
-            .iter()
-            .filter(|r| r.t > t && r.t <= end)
-            .any(|r| {
-                let ferrospot_sim::capture::Event::Mqtt { payload, .. } = &r.event;
-                ["DMR", "YSF"]
-                    .iter()
-                    .any(|m| payload[m]["action"] == "start")
-            })
+    fn apply(&self, payload: &serde_json::Value) {
+        let bytes = serde_json::to_vec(payload).expect("JSON");
+        self.feed.apply("mmdvm-host", &bytes, "now");
+    }
+
+    /// Play one of MMDVM-Host's messages, unless it would have dropped it.
+    fn play(&self, payload: &serde_json::Value) {
+        let now = self.now();
+        let mut h = self.host.lock().expect("not poisoned");
+        for m in ["DMR", "YSF"] {
+            let Some(action) = payload[m]["action"].as_str() else {
+                continue;
+            };
+            let call = (m.to_owned(), payload[m]["slot"].as_u64().unwrap_or(0));
+            if action == "start" && h.held {
+                h.refused += 1;
+                h.dropped.insert(call);
+                return;
+            } else if action == "start" {
+                let length = cw_length("N0CALL").as_secs_f64();
+                if let Some(id) = h.ids.last_mut().filter(|id| now - id.0 < length) {
+                    id.1 = true;
+                }
+                h.on_air.insert(call);
+            } else if !h.on_air.remove(&call) && h.dropped.remove(&call) {
+                return;
+            }
+        }
+        if let Some(mode) = payload["MMDVM"]["mode"].as_str() {
+            if h.held && mode != "idle" {
+                return;
+            }
+            h.mode = Some(mode.to_owned());
+        }
+        drop(h);
+        self.apply(payload);
     }
 }
 
 impl Remote for FakeHost {
     fn send(&self, command: &str) -> Result<(), CommandError> {
-        assert_eq!(command, "cw N0CALL");
-        let t = (Instant::now() - self.t0).as_secs_f64();
-        assert!(
-            !self.busy_at(t),
-            "a cw at {t} s cut a call or its hang time"
-        );
-        let mut sent = self.sent.lock().expect("not poisoned");
-        sent.push(t);
-        if sent.len() > 1 {
-            self.feed.apply("mmdvm-host", CW_ID_JSON, "t");
+        let now = self.now();
+        let mut h = self.host.lock().expect("not poisoned");
+        let mut out = Vec::new();
+        if command.starts_with("disable ") {
+            h.held = true;
+            for (m, slot) in std::mem::take(&mut h.on_air) {
+                h.cut += 1;
+                out.push(serde_json::json!({ m.clone(): {"action": "lost", "slot": slot} }));
+                h.dropped.insert((m, slot));
+            }
+        } else if command.starts_with("enable ") {
+            h.held = false;
+        } else if command == "mode idle" {
+            h.mode = Some("idle".into());
+            out.push(serde_json::json!({"MMDVM": {"mode": "idle"}}));
+        } else {
+            assert_eq!(command, "cw N0CALL");
+            let busy = !h.on_air.is_empty() || h.mode.as_deref().is_some_and(|m| m != "idle");
+            if busy && !h.held {
+                h.bad.push(now);
+            }
+            h.cws.push(now);
+            h.mode = Some("idle".into());
+            out.push(serde_json::json!({"MMDVM": {"mode": "idle"}}));
+            if h.cws.len() > usize::from(h.busy_first) {
+                h.ids.push((now, false));
+                out.push(serde_json::from_slice(CW_ID_JSON).expect("JSON"));
+            }
+        }
+        drop(h);
+        for p in &out {
+            self.apply(p);
         }
         Ok(())
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn simulated_traffic_never_has_a_cw_cut_into_a_call() {
+/// Play `records` against the timer with DMR and YSF on and the default
+/// pacing; what the fake MMDVM-Host saw. `busy_first`: it drops the first
+/// `cw`, as a busy modem does.
+async fn play_traffic(records: Vec<ferrospot_sim::capture::Record>, busy_first: bool) -> Host {
     let feed = Arc::new(Feed::default());
     feed.set_connected(true);
-    let records = ferrospot_sim::scenario::generate(7, 3.0 * 3600.0);
     let t0 = Instant::now();
     let host = Arc::new(FakeHost {
         feed: Arc::clone(&feed),
-        records: records.clone(),
         t0,
-        sent: Mutex::new(Vec::new()),
+        host: Mutex::new(Host {
+            busy_first,
+            ..Host::default()
+        }),
     });
-    let (_tx, rx) = watch::channel(Settings::new("N0CALL", INTERVAL));
+    let (_tx, rx) = watch::channel(two_modes());
     let timer = tokio::spawn(run(
         Arc::clone(&feed),
         Arc::clone(&host),
@@ -668,39 +982,77 @@ async fn simulated_traffic_never_has_a_cw_cut_into_a_call() {
     for rec in records {
         tokio::time::sleep_until(t0 + Duration::from_secs_f64(rec.t)).await;
         let ferrospot_sim::capture::Event::Mqtt { topic, payload } = rec.event;
-        let service = topic.strip_suffix("/json").unwrap_or(&topic);
-        feed.apply(service, &serde_json::to_vec(&payload).expect("JSON"), "now");
+        match topic.strip_suffix("/json").unwrap_or(&topic) {
+            "mmdvm-host" => host.play(&payload),
+            service => feed.apply(service, &serde_json::to_vec(&payload).expect("JSON"), "now"),
+        }
     }
     timer.abort();
-    let sent = host.sent.lock().expect("not poisoned").clone();
-    // Three busy hours: an ID at least every 10 minutes, the one after the
-    // dropped one at a later gap, and from the first reported one on, gaps
-    // of the interval plus at most a call and its hang time. The simulator
-    // leaves 2 to 15 s between calls, so many are cut (#485): each of those
-    // is tried again at a later gap, never counted.
-    assert!(sent.len() >= 15 && sent[1] > sent[0], "{sent:?}");
-    let longest = sent[1..]
+    std::mem::take(&mut *host.host.lock().expect("not poisoned"))
+}
+
+/// Whole IDs (from `first`, or the start) at most `INTERVAL` apart: each
+/// by its limit, so on air whole by the limit plus its length.
+fn assert_ids_by_the_limit(h: &Host, at_least: usize, first: usize) {
+    assert!(h.bad.is_empty(), "a cw in a call or its hang: {h:?}");
+    let whole: Vec<f64> = h.ids.iter().filter(|id| !id.1).map(|id| id.0).collect();
+    assert!(whole.len() >= at_least, "{h:?}");
+    let from_start: Vec<f64> = [0.0].into_iter().chain(whole).skip(first).collect();
+    let longest = from_start
         .windows(2)
         .map(|w| w[1] - w[0])
         .fold(0.0, f64::max);
-    assert!(longest <= (INTERVAL + 3 * MIN).as_secs_f64(), "{sent:?}");
-    let length = cw_length("N0CALL");
-    let mut cuts = 0;
-    for w in sent[1..].windows(2) {
-        let next = w[1] - w[0];
-        if host.cut(w[0], length) {
-            cuts += 1;
-            assert!(next < INTERVAL.as_secs_f64(), "cut at {} s: {sent:?}", w[0]);
-        } else if !host.cut(w[0], length + MARGIN) {
-            // Whole, with no call even in the margin: it counted.
-            assert!(
-                next >= INTERVAL.as_secs_f64(),
-                "whole at {} s: {sent:?}",
-                w[0]
-            );
+    assert!(longest <= INTERVAL.as_secs_f64(), "{longest} s: {h:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn simulated_traffic_never_has_a_cw_cut_into_a_call() {
+    // Three busy hours with 2 to 15 s between calls: a `cw` lands in a call
+    // or its hang only while calls are held off (at the limit), and every
+    // whole ID comes within the interval of the one before.
+    // The first ID is dropped as by a busy modem.
+    let h = play_traffic(ferrospot_sim::scenario::generate(7, 3.0 * 3600.0), true).await;
+    assert_ids_by_the_limit(&h, 17, 1);
+    assert!(h.refused > 0, "{h:?}");
+}
+
+/// Back-to-back overs on one DMR timeslot, as on rig-pi5 on 2026-12-21
+/// (#485): 20 to 155 s each, turns of 1 to 9 s, under the 10 s hang.
+fn nonstop(seconds: f64) -> Vec<ferrospot_sim::capture::Record> {
+    let overs = [20.0, 155.0, 48.0, 90.0, 33.0, 120.0, 75.0, 61.0, 140.0];
+    let turns = [2.0, 7.0, 4.0, 9.0, 1.0, 5.0, 3.0];
+    let record = |t: f64, payload| ferrospot_sim::capture::Record {
+        t,
+        event: ferrospot_sim::capture::Event::Mqtt {
+            topic: "mmdvm-host/json".into(),
+            payload,
+        },
+    };
+    let (mut t, mut out) = (1.0, Vec::new());
+    for i in 0.. {
+        if t >= seconds {
+            break;
         }
+        out.push(record(t, serde_json::json!({"MMDVM": {"mode": "DMR"}})));
+        let start = serde_json::json!({"action": "start", "slot": 1, "src_id": 3_100_000 + i,
+            "dst_id": 313_136, "group": "yes"});
+        out.push(record(t, serde_json::json!({ "DMR": start })));
+        t += overs[i % overs.len()];
+        out.push(record(
+            t,
+            serde_json::json!({"DMR": {"action": "end", "slot": 1}}),
+        ));
+        t += turns[i % turns.len()];
     }
-    assert!(cuts > 0, "{sent:?}");
+    out
+}
+
+#[tokio::test(start_paused = true)]
+async fn back_to_back_overs_still_get_a_whole_id_by_the_limit() {
+    // (a): on main this trace held the ID off for 1063.7 s.
+    let h = play_traffic(nonstop(3600.0), false).await;
+    assert_ids_by_the_limit(&h, 6, 0);
+    assert!(h.refused > 0 && h.cut > 0, "{h:?}");
 }
 
 // --- The remote command over MQTT ----------------------------------------

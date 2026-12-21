@@ -85,6 +85,8 @@ const SNAPSHOT_KEYS = [
   'modes',
   'capabilities',
   'station',
+  'id_holdoff',
+  'id_cut',
   'services',
   'last_heard',
 ] as const satisfies readonly (keyof Snapshot)[]

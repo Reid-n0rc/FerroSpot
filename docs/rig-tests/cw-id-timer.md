@@ -33,6 +33,22 @@ embedded broker and a serial modem.
    was keyed, so the timer didn't count it) and any `cw_id: the CW ID did
    not go out` warning. Note FerroSpot's restarts too (`cw_id: timer on`):
    after each, an ID is due at the first gap 1 min later.
+5. Back-to-back overs (#485 part B): on rig-pi5's TG 313136, or with two
+   test radios keying up in turn within a few seconds, keep the channel
+   busy with no 10 s gap for at least 25 min. From the log note each
+   `cw_id: the CW ID is due; new network calls are dropped until it has
+   gone out` (hold-off on), `cw_id: a call is still on air 10 min after
+   the last CW ID; cutting it to send ...` (a call cut at the limit),
+   `cw_id: network calls are let in again` (hold-off over) and any
+   `cw_id: no CW ID went out in 120 s of holding network calls off`
+   warning. While held off, `GET /api/v1/status` shows `"id_holdoff":
+   true`, and after a cut `"id_cut": true`; both are `false` again after
+   the release. MMDVM-Host's log shows `Valid remote command of "disable
+   dmr" received` and later `"enable dmr"`.
+6. Restart FerroSpot alone during a hold-off (`s6-svc -r
+   /run/service/ferrospot` in the container, between the hold-off line and
+   the release): after it, the log shows `enable dmr` (and the other modes
+   on) received by MMDVM-Host, and calls are heard again.
 
 ## Pass
 
@@ -46,15 +62,18 @@ embedded broker and a serial modem.
   starting up to 2 s after the ID ends counts as cutting it, to stay on
   the safe side).
 - No CW ID starts during a call or within its hang time (10 s after an RF
-  call, 3 s after a network call), and no call is cut short.
-
-## Not covered yet
-
-Nonstop traffic, back-to-back overs with no 10 s gap (as on rig-pi5 on
-2026-12-21, 18:14–18:32 UTC), still holds the ID off: this version needs a
-gap. #485 part B forces the ID at the limit and adds that case to this
-plan. Until then, note any stretch with no gap and the longest gap it
-caused, but don't count it as a fail of part A.
+  call, 3 s after a network call), and no call is cut short, except at the
+  limit: with a hold-off on (its log line before), a call still on air 10
+  min after the last complete ID is cut once for the ID, and calls that
+  start during the hold-off aren't heard on air (MMDVM-Host drops them).
+- Back-to-back overs (step 5): a complete ID is decoded within 600 s plus
+  its length (3.55 s for `NZ0P`) of the one before, even with no gap,
+  allowing about 1 s for the modem to drop the cut call's transmission.
+  Each hold-off lasts from its line to the `let in again` line, normally
+  about 15 s (the hang, the ID and 2 s), never more than 2 min, and the
+  next one is at least 9 min later.
+- After step 6, calls are heard again within a few seconds of FerroSpot's
+  start: no hold-off is left on.
 
 ## Results
 

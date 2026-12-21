@@ -58,6 +58,12 @@ describe('applyEvent', () => {
     expect(applyEvent(s, 'link', { ysf_link: 'FCS00290', mode: 'YSF' })).toEqual({ ...s, ysf_link: 'FCS00290' })
   })
 
+  it('takes the CW ID hold-off and cut from a modem event (#485)', () => {
+    const s = applyEvent(STATUS, 'modem', { id_holdoff: true, id_cut: false })
+    expect(s).toEqual({ ...STATUS, id_holdoff: true, id_cut: false })
+    expect(() => applyEvent(STATUS, 'modem', { id_cut: 'yes' })).toThrow()
+  })
+
   it('takes the D-Star links from a link event (decision 79)', () => {
     const link = { reflector: 'XRF757 C', protocol: 'dextra', linked: true, outgoing: true }
     const s = applyEvent(STATUS, 'link', { dstar_links: [link] })

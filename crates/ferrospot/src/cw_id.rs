@@ -13,6 +13,13 @@
 //! settings) can't know when the last ID went out, so it treats one as due
 //! at the first gap a minute after it starts.
 //!
+//! On a channel with no gap at all (#485 part B), it holds new network calls
+//! off within [`LEAD`] of the limit: MMDVM-Host's `disable <mode>` for each
+//! mode on drops them, so the ID goes in the gap that leaves. A call still
+//! on air at the limit is cut. `enable <mode>` lets calls in again once the
+//! ID went out whole, and on every start, in case a run that died left the
+//! hold-off on.
+//!
 //! [`Timer`] is the pure state machine, with time passed in; `run` does
 //! the I/O through the feed the dashboard already follows.
 
@@ -50,6 +57,8 @@ pub const QUIET_GRACE: Duration = Duration::from_secs(15);
 /// out just before, unseen, and a FerroSpot that restarts in a loop then
 /// sends none (an ID storm would be worse than a late one).
 pub const STARTUP: Duration = Duration::from_mins(1);
+/// How long before the limit new network calls are held off (#485).
+pub const LEAD: Duration = Duration::from_mins(1);
 /// Longest callsign the remote command carries (as `validate` allows).
 const MAX_CALLSIGN: usize = 16;
 /// One Morse unit (a dot) as the modem keys it: 24 WPM (1.2 s / WPM). The
@@ -120,6 +129,8 @@ pub struct Settings {
     interval: Duration,
     /// How long the ID keys up ([`cw_length`]).
     length: Duration,
+    /// MMDVM-Host's modes that are on, as its remote control names them.
+    modes: Vec<&'static str>,
 }
 
 impl Settings {
@@ -134,6 +145,7 @@ impl Settings {
             callsign: callsign.to_owned(),
             interval,
             length: cw_length(callsign),
+            modes: Vec::new(),
         })
     }
 
@@ -149,10 +161,19 @@ impl Settings {
             return None;
         }
         let callsign = cw.callsign.as_deref().unwrap_or(&config.station.callsign);
+        let modes = [
+            (config.dmr.enabled, "dmr"),
+            (config.ysf.enabled, "ysf"),
+            (config.dstar.enabled, "dstar"),
+        ];
         Self::new(
             callsign,
             Duration::from_secs(u64::from(cw.interval_min) * 60),
         )
+        .map(|s| Self {
+            modes: modes.iter().filter(|m| m.0).map(|m| m.1).collect(),
+            ..s
+        })
     }
 
     /// The remote command: `cw <callsign>`.
@@ -181,6 +202,9 @@ pub struct Pacing {
     pub retry: Duration,
     pub quiet_grace: Duration,
     pub startup: Duration,
+    /// How long before the limit calls are held off; `None`: never, and the
+    /// ID is never forced (part A's timer, for its tests).
+    pub lead: Option<Duration>,
 }
 
 impl Default for Pacing {
@@ -192,6 +216,7 @@ impl Default for Pacing {
             retry: RETRY,
             quiet_grace: QUIET_GRACE,
             startup: STARTUP,
+            lead: Some(LEAD),
         }
     }
 }
@@ -207,6 +232,10 @@ pub enum Step {
     Unconfirmed,
     /// A call cut the last ID short; the timer tries again at the next gap.
     Cut,
+    /// The limit came with a call on air: send the ID now, cutting it.
+    Force,
+    /// Calls were held off too long with no ID: they are let in again.
+    GaveUp,
 }
 
 /// A held-off retry after an ID that didn't go out.
@@ -253,6 +282,12 @@ pub struct Timer {
     /// When the timer last asked for an ID not yet reported.
     sent: Option<Instant>,
     held: Option<Hold>,
+    /// Since when new network calls are held off for the ID (#485).
+    holdoff: Option<Instant>,
+    /// A call was cut at the limit for the ID.
+    id_cut: bool,
+    /// After a hold-off let go with no ID, no new one before this.
+    rest_until: Option<Instant>,
 }
 
 impl Timer {
@@ -274,14 +309,36 @@ impl Timer {
             idle: None,
             sent: None,
             held: None,
+            holdoff: None,
+            id_cut: false,
+            rest_until: None,
         }
+    }
+
+    /// Whether new network calls are held off now (`id_holdoff`).
+    pub fn holdoff(&self) -> bool {
+        self.holdoff.is_some()
+    }
+
+    /// Whether a call was cut at the limit for the ID (`id_cut`).
+    pub fn id_cut(&self) -> bool {
+        self.id_cut
+    }
+
+    fn release(&mut self) {
+        self.holdoff = None;
+        self.id_cut = false;
     }
 
     /// The feed shows `air` at `now`.
     pub fn observe(&mut self, now: Instant, air: &Air) {
         self.settle(now);
-        // A feed that went away can't show whether the ID finished.
+        // A feed that went away can't show whether the ID finished, nor
+        // keep the hold-off up.
         let mut cut = !air.connected;
+        if cut {
+            self.release();
+        }
         if air.in_call {
             if self.on_air_since.is_none() {
                 self.on_air_since = Some(now);
@@ -320,6 +377,7 @@ impl Timer {
         {
             self.last_id = Some(id.at);
             self.keyed = None;
+            self.release();
         }
     }
 
@@ -351,10 +409,68 @@ impl Timer {
     /// [`STUCK_CALL`] lost its end), the hang time over and MMDVM-Host not
     /// in a mode other than idle.
     fn gap(&self, now: Instant) -> bool {
-        let since = |t: Instant| now.saturating_duration_since(t);
-        let calling = self.on_air_since.is_some_and(|t| since(t) < STUCK_CALL);
-        let hanging = self.last_end.is_some_and(|t| since(t) < self.pacing.hang);
-        !calling && !hanging && self.idle != Some(false)
+        let hanging = self
+            .last_end
+            .is_some_and(|t| now.saturating_duration_since(t) < self.pacing.hang);
+        !self.calling(now) && !hanging && self.idle != Some(false)
+    }
+
+    /// A call is on air (one longer than [`STUCK_CALL`] lost its end).
+    fn calling(&self, now: Instant) -> bool {
+        self.on_air_since
+            .is_some_and(|t| now.saturating_duration_since(t) < STUCK_CALL)
+    }
+
+    /// By when the ID must go out: the interval after the last ID, or after
+    /// the start with none seen. `None` with no lead, while resting after a
+    /// hold-off let go, and on a channel quiet since the last ID (MMDVM-Host
+    /// sends that one itself).
+    fn limit(&self, now: Instant) -> Option<Instant> {
+        self.pacing.lead?;
+        if self.rest_until.is_some_and(|t| now < t) {
+            return None;
+        }
+        match self.last_id {
+            Some(t) if self.busy_since_id => Some(t + self.interval),
+            Some(_) => None,
+            None => Some(self.started + self.interval),
+        }
+    }
+
+    /// The lead window and the limit (#485 part B); `None` leaves it to the
+    /// gaps. Within the lead the hold-off starts at the first moment no
+    /// call is on air, and the ID is due at the next gap; a call still on
+    /// air at the limit is cut. Never over a lockout or an error.
+    fn force(&mut self, now: Instant, gap: bool, step: Step) -> Option<Step> {
+        let lead = self.pacing.lead?;
+        let calling = self.calling(now);
+        let limit = self.limit(now);
+        let late = limit.is_some_and(|l| now >= l);
+        if self.holdoff.is_none() {
+            if now + lead < limit? || (calling && !late) {
+                return None;
+            }
+            self.holdoff = Some(now);
+        }
+        if self
+            .holdoff
+            .is_some_and(|t| now.saturating_duration_since(t) >= 2 * lead)
+        {
+            // A stuck hold-off is worse than a late ID.
+            self.release();
+            self.rest_until = Some(now + self.interval);
+            return Some(Step::GaveUp);
+        }
+        let blocked = matches!(self.mode.as_deref(), Some("lockout" | "error"));
+        if step == Step::Unconfirmed || !(gap || late && !blocked) {
+            return Some(step);
+        }
+        self.sent = Some(now);
+        self.held = None;
+        if calling && !std::mem::replace(&mut self.id_cut, true) {
+            return Some(Step::Force);
+        }
+        Some(Step::Send)
     }
 
     /// What to do at `now`.
@@ -369,13 +485,24 @@ impl Timer {
         }
         let mut step = Step::Wait;
         if let Some(sent) = self.sent {
-            if since(sent) < self.pacing.confirm {
+            // Held off at the limit, a `cw` MMDVM-Host skipped (the modem
+            // still sending the call just cut) goes again a tick later.
+            let late = self.limit(now).is_some_and(|l| now >= l);
+            let confirm = if late && self.holdoff.is_some() {
+                self.pacing.tick
+            } else {
+                self.pacing.confirm
+            };
+            if since(sent) < confirm {
                 return Step::Wait;
             }
             self.failed(now);
             step = Step::Unconfirmed;
         }
         let gap = self.gap(now);
+        if let Some(step) = self.force(now, gap, step) {
+            return step;
+        }
         if let Some(hold) = &mut self.held {
             if !gap {
                 hold.busy_seen = true;
@@ -458,6 +585,73 @@ fn failed_note(why: &str) -> String {
     format!("cw_id: the CW ID did not go out ({why}); trying again at the next gap")
 }
 
+/// The log line for a call cut at the limit.
+fn cut_call_note(s: &Settings) -> String {
+    format!(
+        "cw_id: a call is still on air {} min after the last CW ID; cutting it to send {}",
+        s.interval.as_secs() / 60,
+        s.callsign
+    )
+}
+
+/// The log line for the hold-off starting.
+const HOLD_NOTE: &str =
+    "cw_id: the CW ID is due; new network calls are dropped until it has gone out";
+
+/// The log line for the hold-off over.
+const RELEASE_NOTE: &str = "cw_id: network calls are let in again";
+
+/// The log line for a hold-off let go with no ID.
+fn gave_up_note(pacing: Pacing) -> String {
+    let held = pacing.lead.map_or(0, |l| 2 * l.as_secs());
+    format!("cw_id: no CW ID went out in {held} s of holding network calls off; letting them in")
+}
+
+/// What MMDVM-Host was told about holding calls off (#485). Dropping it
+/// (an apply, the timer turned off, shutdown) lets calls in again.
+struct HoldOff<'a, R: Remote + ?Sized> {
+    feed: &'a Feed,
+    remote: &'a R,
+    modes: &'a [&'static str],
+    /// `None`: not known; a run that died may have left a hold-off on.
+    told: Option<bool>,
+}
+
+impl<R: Remote + ?Sized> HoldOff<'_, R> {
+    /// Hold calls off (`disable <mode>`) or let them in (`enable <mode>`),
+    /// unless MMDVM-Host was told so already; tried again while it fails.
+    /// Letting them in waits until no call is on air (`quiet`): it ends
+    /// with `mode idle`, which turns on again the modes' handlers that a
+    /// call in another mode turned off while they were disabled.
+    fn set(&mut self, on: bool, quiet: bool) {
+        if self.told == Some(on) || !(on || quiet) {
+            return;
+        }
+        let verb = if on { "disable" } else { "enable" };
+        let mut commands: Vec<String> = self.modes.iter().map(|m| format!("{verb} {m}")).collect();
+        if !on && !commands.is_empty() {
+            commands.push("mode idle".into());
+        }
+        if !commands.iter().all(|c| self.remote.send(c).is_ok()) {
+            return;
+        }
+        match self.told.replace(on) {
+            _ if on => tracing::info!("{HOLD_NOTE}"),
+            Some(true) => tracing::info!("{RELEASE_NOTE}"),
+            _ => tracing::debug!("cw_id: any hold-off cleared"),
+        }
+    }
+}
+
+impl<R: Remote + ?Sized> Drop for HoldOff<'_, R> {
+    fn drop(&mut self) {
+        // Only a call the hold-off cuts can be on air while it is on.
+        let quiet = self.told == Some(true) || !self.feed.air().in_call;
+        self.set(false, quiet);
+        self.feed.set_cw_id(false, false);
+    }
+}
+
 /// Log an ID that didn't go out: a warning the first time in a row, then
 /// at debug level, so a stopped MMDVM-Host doesn't fill the log.
 fn report(failing: &mut bool, why: &str) {
@@ -475,6 +669,12 @@ async fn drive<R: Remote + ?Sized>(feed: &Feed, remote: &R, s: &Settings, pacing
     let mut ids = feed.cw_ids();
     ids.borrow_and_update();
     let mut timer = Timer::new(s, pacing, Instant::now());
+    let mut hold = HoldOff {
+        feed,
+        remote,
+        modes: &s.modes,
+        told: None,
+    };
     let mut tick = tokio::time::interval(pacing.tick);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut failing = false;
@@ -492,12 +692,18 @@ async fn drive<R: Remote + ?Sized>(feed: &Feed, remote: &R, s: &Settings, pacing
         }
         let air = feed.air();
         timer.observe(now, &air);
-        if !air.connected {
-            continue;
-        }
-        match timer.poll(now) {
+        let step = if air.connected {
+            timer.poll(now)
+        } else {
+            Step::Wait
+        };
+        // Before the ID: a call cut for it must not be followed by another.
+        hold.set(timer.holdoff(), !timer.calling(now));
+        feed.set_cw_id(timer.holdoff(), timer.id_cut());
+        match step {
             Step::Wait => {}
-            Step::Send => match remote.send(&command) {
+            Step::Send | Step::Force => match remote.send(&command) {
+                Ok(()) if step == Step::Force => tracing::info!("{}", cut_call_note(s)),
                 Ok(()) => tracing::info!("{}", sending_note(s)),
                 Err(e) => {
                     timer.failed(now);
@@ -506,6 +712,7 @@ async fn drive<R: Remote + ?Sized>(feed: &Feed, remote: &R, s: &Settings, pacing
             },
             Step::Unconfirmed => report(&mut failing, "MMDVM-Host did not report sending it"),
             Step::Cut => tracing::info!("{CUT_NOTE}"),
+            Step::GaveUp => tracing::warn!("{}", gave_up_note(pacing)),
         }
     }
 }
