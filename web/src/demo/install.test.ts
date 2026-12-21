@@ -15,6 +15,7 @@ import {
   installDemo,
   markTitle,
   resetDemoLayout,
+  resetDemoSetupDraft,
   setDemoAuth,
   setDemoStall,
 } from './install.ts'
@@ -94,6 +95,26 @@ describe('demo dashboard layouts (#296)', () => {
     expect(demoResponse('GET', '/api/v1/me/layout').status).toBe(401)
     expect(demoResponse('PUT', '/api/v1/me/layout', 0, '{}').status).toBe(404)
     expect(await demoResponse('GET', '/api/v1/layout/default').json()).toBeNull()
+  })
+})
+
+describe('demo setup draft (#127)', () => {
+  afterEach(() => {
+    setDemoAuth('signed-in')
+    resetDemoSetupDraft()
+  })
+
+  it('keeps the setup’s progress in this tab, for a signed-in user only', async () => {
+    const path = '/api/v1/setup/draft'
+    expect(await demoResponse('GET', path).json()).toBeNull()
+    const draft = { version: 1, step: 'modem', config: {} }
+    expect(demoResponse('PUT', path, 0, JSON.stringify(draft)).status).toBe(204)
+    expect(await demoResponse('GET', path).json()).toEqual(draft)
+    expect(demoResponse('PUT', path, 0, '{').status).toBe(400)
+    expect(demoResponse('DELETE', path).status).toBe(204)
+    expect(await demoResponse('GET', path).json()).toBeNull()
+    setDemoAuth('signed-out')
+    for (const m of ['GET', 'PUT', 'DELETE']) expect(demoResponse(m, path, 0, '{}').status).toBe(401)
   })
 })
 

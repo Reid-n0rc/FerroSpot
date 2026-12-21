@@ -15,6 +15,9 @@ import { demoReflectors } from './reflectors.ts'
 import { hourAt, snapshotAt, waitsAt } from './scenario.ts'
 import { demoSystem } from './system.ts'
 
+/** The setup's draft (`setupDraftPath` in setup/api.ts). */
+const SETUP_DRAFT = '/api/v1/setup/draft'
+
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
 export const DEMO_MARKER = 'ferrospot-demo-build'
 
@@ -56,6 +59,13 @@ let demoLayout: unknown = null
 
 export function resetDemoLayout(): void {
   demoLayout = null
+}
+
+/** The first-run setup's progress (#127), kept in this tab only. */
+let demoSetupDraft: unknown = null
+
+export function resetDemoSetupDraft(): void {
+  demoSetupDraft = null
 }
 
 function demoSession(): Response {
@@ -186,7 +196,18 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return demoAuth === 'signed-in' ? json(demoSystem(now)) : json({ error: 'Sign in first.' }, 401)
       case '/api/v1/modem/ports':
         return demoAuth === 'signed-in' ? json(demoModemPorts) : json({ error: 'Sign in first.' }, 401)
+      case SETUP_DRAFT:
+        return demoAuth === 'signed-in' ? json(demoSetupDraft) : json({ error: 'Sign in first.' }, 401)
     }
+  }
+  if ((m === 'PUT' || m === 'DELETE') && path === SETUP_DRAFT) {
+    if (demoAuth !== 'signed-in') return json({ error: 'Sign in first.' }, 401)
+    try {
+      demoSetupDraft = m === 'PUT' ? JSON.parse(body ?? '') : null
+    } catch {
+      return json({ error: 'Not a setup draft.' }, 400)
+    }
+    return new Response(null, { status: 204 })
   }
   if (m === 'PUT' && path === '/api/v1/me/layout' && demoAuth === 'signed-in') {
     try {
