@@ -18,6 +18,7 @@
 | [Reverse proxies](reverse-proxy.md) | Running behind Caddy, nginx or Traefik: trusted proxies, forwarded headers, the public URL, stream timeouts and security notes (decision 68, #205) |
 | [Observability](observability.md) | Prometheus metrics at `/metrics`: turning it on, who may scrape, every metric, scrape configs and alert examples (decision 61, #299) |
 | [Host files](hostfiles.md) | The verified upstream source of each host file (DMR IDs, reflectors, talkgroups), its format, terms and checks (FR-10, #11) |
+| [Host-file method research](research/hostfiles-method.md) | How hotspots get reflector host files: options, measurements, upstream terms and the proposed method (#431, decision 87) |
 | [Resource budgets](resource-budgets.toml) | Memory, CPU and SD-card write budgets for the floor board (NFR-1, decision 22), read by `scripts/resource-check.sh` |
 | [Size baseline](resource-baseline.toml) | Image and web bundle sizes for the size ratchet, read by `scripts/size-check.sh` |
 | [Agent practices](agent-practices.md) | Optional advice for running AI agents here: splitting work, watchdogs, reviews |
