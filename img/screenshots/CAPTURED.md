@@ -2,13 +2,14 @@ Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `182
 
 Refreshed for #445 (Settings → Networks renamed *Network logins*) on
 2026-12-21: only the images where the page's name is in view, in the
-settings list or as the heading. `settings-networks-desktop`,
-`settings-networks-mobile`, `settings-station-desktop` and
-`settings-security-desktop` with `scripts/screenshots.sh` from PR #470's CI
-image (`image-amd64`, commit `37d1a06`). The rest from `npm run build:demo`
-with Playwright 1.66 (Chromium, the pinned image), reduced motion, signed in,
-1280×800 at 2×, clock from 2026-12-19 12:02:30Z, in the scheme and state each
-had before: `settings-networks-dark-desktop`, `settings-modes-desktop`,
+settings list or as the heading. `settings-security-desktop` with
+`scripts/screenshots.sh` from PR #470's CI image (`image-amd64`, commit
+`37d1a06`). The rest from `npm run build:demo` with Playwright 1.66
+(Chromium, the pinned image), reduced motion, signed in, 1280×800 and
+390×844 (touch) at 2×, clock from 2026-12-19 12:02:30Z, in the scheme and
+state each had before: `settings-networks-desktop`,
+`settings-networks-mobile`, `settings-station-desktop`,
+`settings-networks-dark-desktop`, `settings-modes-desktop`,
 `settings-mqtt-desktop`, `settings-hostfiles-desktop`,
 `settings-radio-desktop`, `settings-radio-standard-desktop` (Standard, TX
 442.1), `settings-radio-band-error-dark-desktop` (TX 470),
