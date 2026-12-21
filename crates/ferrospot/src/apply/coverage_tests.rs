@@ -432,3 +432,12 @@ fn apply_refuses_a_network_without_a_password() {
     assert!(!t.paths.rendered_dir.exists());
     assert!(svc.restarted.lock().expect("lock").is_empty());
 }
+
+#[test]
+fn the_switched_off_note_names_the_network_and_no_password() {
+    let note = super::switched_off_note("BM");
+    assert_eq!(
+        note,
+        "DMR network \"BM\" has no password; rendered switched off until one is set"
+    );
+}

@@ -236,10 +236,11 @@ mod tests {
         );
 
         let mixed = with_network("").replace("N0CALL", "nocall");
-        let Err(LoadError::Invalid(errors)) = load_stored_toml(&mixed) else {
-            panic!("a bad callsign as well is refused");
-        };
-        assert_eq!(errors.len(), 2, "{errors:?}");
+        let refused = load_stored_toml(&mixed);
+        assert!(
+            matches!(&refused, Err(LoadError::Invalid(e)) if e.len() == 2),
+            "a bad callsign as well is refused: {refused:?}"
+        );
         assert!(matches!(
             load_stored_toml("[station"),
             Err(LoadError::Parse(_))

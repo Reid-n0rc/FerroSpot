@@ -817,6 +817,12 @@ pub fn reconcile(paths: &Paths, services: &dyn Services) -> Result<Option<Report
     reconcile_with(paths, services, write_atomic, remove_managed)
 }
 
+/// The log line for a DMR network that reconcile switched off for want of a
+/// password (#457). It names the network, never a password.
+fn switched_off_note(name: &str) -> String {
+    format!("DMR network {name:?} has no password; rendered switched off until one is set")
+}
+
 /// [`reconcile`] with the file operations passed in, so tests can make a
 /// write fail: the rendered directory is always made writable first.
 fn reconcile_with<W, R>(
@@ -842,9 +848,7 @@ where
     for name in &switched_off {
         // Validation passed every other check, so the name is 1-32 plain
         // characters; `{:?}` quotes it. The password is never logged.
-        tracing::error!(
-            "DMR network {name:?} has no password; rendered switched off until one is set"
-        );
+        tracing::error!("{}", switched_off_note(name));
     }
     let desired = plan(&config, paths)?;
     let planned = snapshot_rendered(desired, paths)?;
