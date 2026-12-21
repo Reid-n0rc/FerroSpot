@@ -767,6 +767,7 @@ fn statics_back_off_doubling_to_half_an_hour() {
     assert_eq!(statics::backoff(2), Duration::from_mins(1));
     assert_eq!(statics::backoff(4), Duration::from_mins(4));
     assert_eq!(statics::backoff(99), statics::MAX_BACKOFF);
+}
 
 #[tokio::test]
 async fn dstar_links_and_unlinks_through_the_gateway_remote_control() {

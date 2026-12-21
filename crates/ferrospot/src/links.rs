@@ -44,8 +44,8 @@ use crate::auth::policy::RouterExt as _;
 use crate::feed::{CommandError, Feed, Snapshot};
 
 mod dmr;
-pub mod statics;
 mod dstar;
+pub mod statics;
 mod ysf;
 
 pub use dstar::dstar_repeater;
