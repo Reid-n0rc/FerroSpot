@@ -224,7 +224,8 @@ fn take_frame(buf: &mut Vec<u8>) -> Option<Frame> {
 }
 
 /// Ask once at `speed`, then read at most one frame, at most [`READ_CAP`]
-/// bytes and for at most `wait`. The first whole frame decides: a version
+/// bytes and for at most `wait`. Our own request read back (a port that
+/// echoes) is skipped; the first other whole frame decides: a version
 /// reply, or no answer at this speed.
 fn ask(port: &mut dyn Port, speed: u32, wait: Duration) -> io::Result<Option<Outcome>> {
     port.send(&VERSION_REQUEST)?;
@@ -244,10 +245,15 @@ fn ask(port: &mut dyn Port, speed: u32, wait: Duration) -> io::Result<Option<Out
         }
         read += n;
         pending.extend_from_slice(&chunk[..n]);
-        if let Some(frame) = take_frame(&mut pending) {
-            return Ok((frame.kind == GET_VERSION)
-                .then(|| reply(speed, &frame.payload))
-                .flatten());
+        while let Some(frame) = take_frame(&mut pending) {
+            if frame.kind != GET_VERSION {
+                return Ok(None);
+            }
+            // `None` is a frame too short to be a reply, such as our own
+            // request read back: the reply may follow it.
+            if let Some(outcome) = reply(speed, &frame.payload) {
+                return Ok(Some(outcome));
+            }
         }
     }
     Ok(None)

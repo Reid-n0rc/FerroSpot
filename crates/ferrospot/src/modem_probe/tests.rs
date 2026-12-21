@@ -234,6 +234,11 @@ fn tries_the_speeds_in_order_until_one_answers() {
         reply: [&[START, 4, 0x7F, 0][..], &wire(b"\x01late")].concat(),
         ..answers(115_200, b"")
     };
+    // A port that echoes: our own request comes back before the reply.
+    let echo = Script {
+        reply: [&VERSION_REQUEST[..], &wire(b"\x01Hat")].concat(),
+        ..answers(115_200, b"")
+    };
     let cases = [
         (
             answers(230_400, b"\x01Hat"),
@@ -248,6 +253,7 @@ fn tries_the_speeds_in_order_until_one_answers() {
         ),
         (answers(115_200, b"\x07new"), unknown, &SPEEDS[..1]),
         (other_frame, no_answer(&SPEEDS), &SPEEDS[..]),
+        (echo, found(115_200, 1, "Hat"), &SPEEDS[..1]),
     ];
     for (script, outcome, speeds) in cases {
         let (got, tried, _) = run(&script, &FAST);
