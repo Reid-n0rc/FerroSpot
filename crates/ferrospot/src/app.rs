@@ -23,6 +23,7 @@ use crate::host::Authority;
 
 mod preview;
 mod reflectors;
+mod restart;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -232,6 +233,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/config/status", get(config_status))
         .api_route(reflectors::PATH, get(reflectors::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
+        .api_route(restart::PATH, post(restart::handler))
         .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
         .api_route(
             crate::gps::http::SETTINGS_PATH,

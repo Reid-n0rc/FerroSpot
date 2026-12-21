@@ -405,6 +405,9 @@ fn labels_are_fixed_sets() {
         ("/api/v1/config/preview", "config"),
         ("/api/v1/status", "status"),
         ("/api/v1/services", "status"),
+        // A restart (#112): the service's name never becomes a label.
+        ("/api/v1/services/mmdvm-host/restart", "status"),
+        ("/api/v1/services/anything-at-all/restart", "status"),
         ("/api/v1/about", "status"),
         ("/api/v1/https", "api_other"),
         ("/api/v1/configx", "api_other"),
