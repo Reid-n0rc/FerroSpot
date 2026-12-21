@@ -101,6 +101,8 @@
   "crash.reload": "Reload page",
   "@crash.reload": { "description": "Button on the crash screen: reload the whole page from the hotspot." },
 
+  "dashboard.edit.hidden": "{card} hidden. Show it again from Hidden cards",
+  "@dashboard.edit.hidden": { "description": "Said to screen readers after a card was hidden in dashboard edit mode. card is the card's title, e.g. \"Radio\". Hidden cards is the name of the group of \"Show …\" buttons that put hidden cards back." },
   "dashboard.heartbeat.summary": "{total, plural, =0 {No calls in {minutes, plural, =60 {the last hour} one {the last minute} other {the last # minutes}}} one {# call in {minutes, plural, =60 {the last hour} one {the last minute} other {the last # minutes}}, {modes}} other {# calls in {minutes, plural, =60 {the last hour} one {the last minute} other {the last # minutes}}, {modes}}}{short, plural, =0 {} one { (# short key-up)} other { (# short key-ups)}}",
   "@dashboard.heartbeat.summary": { "description": "Accessible summary of the activity heartbeat bar. modes is a list such as \"3 DMR, 1 YSF\" (count and mode name). short: short key-ups, i.e. very brief transmissions." },
   "dashboard.heartbeat.partial": "{summary}; earlier minutes not known",
