@@ -15,6 +15,7 @@ import type {
 import type {
   Call,
   CallerLookup,
+  Capability,
   DmrMaster,
   DmrSettings,
   DstarLink,
@@ -262,6 +263,18 @@ const modeStateDecoder = object<ModeState>({
   paused: optional(bool),
 })
 
+/** Most mode capabilities kept: the server sends one per mode it knows. */
+export const MAX_CAPABILITIES = 16
+
+const capabilityDecoder = object<Capability>({
+  status: oneOf(['supported', 'unsupported_by_modem', 'unsupported_by_software', 'unknown']),
+  assumed: optional(bool),
+  radio: optional(text()),
+  firmware: optional(text()),
+  protocol: optional(count),
+  needs: optional(text()),
+})
+
 const dmrMasterDecoder = object<DmrMaster>({
   name: text(),
   enabled: bool,
@@ -299,6 +312,7 @@ const snapshotDecoder = object<Snapshot>({
   dstar_links: optional(array(dstarLinkDecoder, MAX_DSTAR_LINKS)),
   radio: optional(radioDecoder),
   modes: optional(record(modeStateDecoder, MAX_MODES)),
+  capabilities: optional(record(capabilityDecoder, MAX_CAPABILITIES)),
   station: optional(stationDecoder),
   services: record(
     text(),

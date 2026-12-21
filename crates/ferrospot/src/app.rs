@@ -473,13 +473,43 @@ async fn config_band_plan() -> Json<serde_json::Value> {
     Json(ferrospot_config::band_plan::plan_json())
 }
 
+/// The config in use, if there is a valid one (blocking: reads the file).
+fn applied_config(state: &State) -> Option<ferrospot_config::Config> {
+    let text = std::fs::read_to_string(&state.config_path).ok()?;
+    ferrospot_config::load_toml(&text).ok()
+}
+
+/// Check the modes `config` turns on against the modem (#419): against the
+/// config in use and MMDVM-Host's report on its modem (blocking: reads the
+/// config file).
+fn mode_check(
+    state: &State,
+    config: &ferrospot_config::Config,
+    allow_unknown: bool,
+) -> crate::capabilities::Verdict {
+    let report = state.feed.snapshot().modem;
+    crate::capabilities::check(
+        config,
+        applied_config(state).as_ref(),
+        report.as_ref(),
+        allow_unknown,
+    )
+}
+
 /// Validate a TOML config document without applying it. Each error has the
 /// line, column and a masked excerpt of the line (the caller sent the text),
-/// plus how to fix it.
-async fn config_validate(AxState(state): AxState<Arc<State>>, body: Bytes) -> Response {
+/// plus how to fix it. A mode the modem can't run is an error, and one that
+/// can't be checked yet too, unless the query has `unknown_modes=allow`
+/// (#419, [`crate::capabilities::check`]).
+async fn config_validate(
+    AxState(state): AxState<Arc<State>>,
+    RawQuery(query): RawQuery,
+    body: Bytes,
+) -> Response {
     if std::str::from_utf8(&body).is_err() {
         return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
     }
+    let allow_unknown = crate::capabilities::allows_unknown(query.as_deref());
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
         let config = ferrospot_config::load_toml(text).map_err(|e| e.diagnostics(text))?;
@@ -489,7 +519,13 @@ async fn config_validate(AxState(state): AxState<Arc<State>>, body: Bytes) -> Re
         if let Some(e) = startup.error.take() {
             return Err(ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text));
         }
-        Ok(apply::warnings(&config, startup))
+        let modes = mode_check(&state, &config, allow_unknown);
+        if !modes.errors.is_empty() {
+            return Err(ferrospot_config::LoadError::Invalid(modes.errors).diagnostics(text));
+        }
+        let mut warnings = apply::warnings(&config, startup);
+        warnings.extend(modes.warnings);
+        Ok(warnings)
     })
     .await;
     match result {
@@ -555,6 +591,8 @@ async fn config_get(AxState(state): AxState<Arc<State>>) -> Response {
 /// Apply a TOML config: validate, write, render, restart changed services.
 /// With `?when=idle`, first wait for the calls the restarts would cut off to
 /// end (#179, see [`wait_for_idle`]); the default, `now`, applies at once.
+/// Turning on a mode the modem can't run is refused, and one that can't be
+/// checked yet too, unless the query has `unknown_modes=allow` (#419).
 async fn config_put(
     AxState(state): AxState<Arc<State>>,
     RawQuery(query): RawQuery,
@@ -570,6 +608,27 @@ async fn config_put(
         )
             .into_response();
     };
+    let allow_unknown = crate::capabilities::allows_unknown(query.as_deref());
+    let st = Arc::clone(&state);
+    let checked = body.clone();
+    let refused = tokio::task::spawn_blocking(move || {
+        let text = std::str::from_utf8(&checked).unwrap_or_default();
+        // A body that doesn't load is refused by the apply, with its errors.
+        ferrospot_config::load_toml(text).map_or_else(
+            |_| Vec::new(),
+            |config| mode_check(&st, &config, allow_unknown).errors,
+        )
+    })
+    .await
+    .unwrap_or_default();
+    if !refused.is_empty() {
+        crate::stream::apply_failed(&state, StatusCode::UNPROCESSABLE_ENTITY);
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "applied": false, "errors": refused })),
+        )
+            .into_response();
+    }
     apply_body(&state, body, when_idle).await
 }
 
@@ -934,12 +993,18 @@ pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<s
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
             let paths = state.paths.clone();
+            let report = state.feed.snapshot().modem;
             let checked = tokio::task::spawn_blocking(move || {
                 // The file on disk keeps loading with a startup that matches
-                // no reflector (NFR-12), so that is a warning here (#192).
+                // no reflector (NFR-12), so that is a warning here (#192),
+                // and so is a mode its modem can't run (#419).
                 let warnings = |config: ferrospot_config::Config| {
                     let startup = apply::check_ysf_startup(&config, &paths);
-                    apply::warnings(&config, startup)
+                    let mut warnings = apply::warnings(&config, startup);
+                    let modes =
+                        crate::capabilities::check(&config, Some(&config), report.as_ref(), true);
+                    warnings.extend(modes.warnings);
+                    warnings
                 };
                 ferrospot_config::load_toml(&text)
                     .map(warnings)
@@ -1448,6 +1513,102 @@ mod tests {
         assert!(!radio.duplex);
         assert!(s.modes["DMR"].enabled);
         assert!(s.modes["YSF"].enabled);
+    }
+
+    /// The example with D-Star turned on as well.
+    fn with_dstar() -> String {
+        format!("{EXAMPLE}\n[dstar]\nenabled = true\n")
+    }
+
+    /// MMDVM-Host's report on a protocol 2 modem without D-Star.
+    const NO_DSTAR: &[u8] = br#"{"Modem": {"timestamp": "t1", "open": true, "protocol": 2,
+        "description": "MMDVM_HS_Hat-v1.6.1", "modes": ["DMR", "YSF"], "connection": "uart",
+        "port": "/dev/ttyAMA0", "speed": 115200}}"#;
+
+    #[tokio::test]
+    async fn a_mode_the_firmware_lacks_is_refused_by_validate_and_put() {
+        let t = TempLayout::new("modes-no");
+        let state = State::new(t.paths.clone(), Arc::new(Recorder::default()));
+        let feed = Arc::clone(&state.feed);
+        let app = router(state);
+        // The first config: nothing has reported, so it needs no override.
+        let (status, _) = call(app.clone(), put_toml(EXAMPLE)).await;
+        assert_eq!(status, StatusCode::OK);
+        feed.apply("mmdvm-host", NO_DSTAR, "now");
+        let (status, body) = call(app.clone(), post_validate_toml(with_dstar())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["errors"][0]["path"], "dstar.enabled");
+        let message = body["errors"][0]["message"].as_str().unwrap();
+        assert!(
+            message.contains("(MMDVM_HS_Hat-v1.6.1, protocol 2) doesn't support D-Star"),
+            "{message}"
+        );
+        let before = std::fs::read_to_string(&t.paths.config).unwrap();
+        let (status, body) = call(app.clone(), put_toml(with_dstar())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["applied"], false);
+        assert_eq!(body["errors"][0]["path"], "dstar.enabled");
+        assert_eq!(std::fs::read_to_string(&t.paths.config).unwrap(), before);
+        // The modes it does run go through.
+        let (status, _) = call(app, post_validate_toml(EXAMPLE)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn a_mode_that_cant_be_checked_needs_the_override() {
+        let t = TempLayout::new("modes-unknown");
+        let app = app_in(&t);
+        let (status, _) = call(app.clone(), put_toml(EXAMPLE)).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, body) = call(app.clone(), post_validate_toml(with_dstar())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["errors"][0]["path"], "dstar.enabled");
+        let req = Request::post("/api/v1/config/validate?unknown_modes=allow")
+            .header(header::CONTENT_TYPE, "application/toml")
+            .body(Body::from(with_dstar()))
+            .unwrap();
+        let (status, body) = call(app.clone(), req).await;
+        assert_eq!(status, StatusCode::OK);
+        let warnings = body["warnings"].as_array().unwrap();
+        assert!(
+            warnings.iter().any(|w| w["path"] == "dstar.enabled"),
+            "{warnings:?}"
+        );
+        let (status, _) = call(app.clone(), put_toml(with_dstar())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        let req = Request::put("/api/v1/config?when=now&unknown_modes=allow")
+            .header(header::CONTENT_TYPE, "application/toml")
+            .body(Body::from(with_dstar()))
+            .unwrap();
+        let (status, body) = call(app, req).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_stored_config_with_a_mode_the_firmware_lacks_only_warns() {
+        let t = TempLayout::new("modes-stored");
+        let state = State::new(t.paths.clone(), Arc::new(Recorder::default()));
+        let feed = Arc::clone(&state.feed);
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, with_dstar()).unwrap();
+        feed.apply("mmdvm-host", NO_DSTAR, "now");
+        let req = Request::get("/api/v1/config/status")
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = call(router(state), req).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["valid"], true);
+        let warnings = body["warnings"].as_array().unwrap();
+        let dstar = warnings
+            .iter()
+            .find(|w| w["path"] == "dstar.enabled")
+            .unwrap();
+        assert!(
+            dstar["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("is on, but this modem's firmware")
+        );
     }
 
     #[tokio::test]
