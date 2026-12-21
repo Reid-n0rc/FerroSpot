@@ -383,7 +383,17 @@ export const PAGES: readonly PageSpec[] = [
           { path: 'display.rotate', label: 'settings.screen.rotate', help: 'settings.screen.rotateHelp' },
           { path: 'display.scroll', label: 'settings.screen.scroll' },
           { path: 'display.logo_screensaver', label: 'settings.screen.logo', help: 'settings.screen.logoHelp' },
-          { path: 'display.port', label: 'settings.screen.port', mono: true, autoComplete: 'off', keepEmpty: true, when: ownPort },
+          {
+            path: 'display.port',
+            label: 'settings.screen.port',
+            mono: true,
+            autoComplete: 'off',
+            keepEmpty: true,
+            // `modem` in words in *Changed, was …* and the review; no reset to it here.
+            options: { modem: 'settings.screen.modemHeader' },
+            noDefault: true,
+            when: ownPort,
+          },
           { path: 'display.speed', label: 'settings.screen.speed', unit: 'settings.unit.baud', when: ownPort },
           {
             path: 'display.screen_layout',

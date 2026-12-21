@@ -994,6 +994,8 @@
   "@settings.screen.logo": { "description": "Switch on Settings → Screen (OLED): show the MMDVM logo on the idle screen." },
   "settings.screen.logoHelp": "With scrolling on, this spares the OLED from burn-in.",
   "@settings.screen.logoHelp": { "description": "Help under Logo while idle on Settings → Screen." },
+  "settings.screen.modemHeader": "The modem's Nextion header",
+  "@settings.screen.modemHeader": { "description": "A Nextion's port as said in Changed, was … and the review sheet when it is on the modem's header (port = modem). Nextion is a product name (not translated)." },
   "settings.screen.noneHint": "No screen is set up. MMDVM-Display stays off.",
   "@settings.screen.noneHint": { "description": "Muted line on Settings → Screen when Screen type is No screen. MMDVM-Display is a program's name (not translated)." },
   "settings.screen.oled096": "0.96″ SSD1306",

@@ -587,6 +587,7 @@ export interface Messages {
   'settings.screen.layoutOn7lds': Record<never, never>
   'settings.screen.logo': Record<never, never>
   'settings.screen.logoHelp': Record<never, never>
+  'settings.screen.modemHeader': Record<never, never>
   'settings.screen.noneHint': Record<never, never>
   'settings.screen.oled096': Record<never, never>
   'settings.screen.oled13': Record<never, never>

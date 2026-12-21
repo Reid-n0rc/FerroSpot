@@ -151,6 +151,9 @@ describe('Settings → Screen', () => {
     expect(screen.getByLabelText('Speed')).toHaveValue('9600')
     // Emptied, it stays on its own port rather than falling back to the header.
     fireEvent.change(device, { target: { value: '/dev/ttyUSB0' } })
+    // `modem` is said in words, and the header isn't a default to reset to here.
+    expect(screen.getByText("Changed, was The modem's Nextion header")).toBeInTheDocument()
+    expect(screen.queryByText(/^Default: /)).not.toBeInTheDocument()
     fireEvent.change(device, { target: { value: '' } })
     expect(screen.getByLabelText('Serial device')).toBeInTheDocument()
     fireEvent.click(header)
