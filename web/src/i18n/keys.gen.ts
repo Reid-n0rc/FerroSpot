@@ -54,6 +54,7 @@ export interface Messages {
   'dashboard.modes.faults': { count: number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.masters': { count: number }
+  'dashboard.tileScroll': { title: string | number }
   'dashboard.trx.fromNetwork': { mode: string | number }
   'dashboard.trx.fromRadio': { mode: string | number }
   'dashboard.ysf.failed': { reflector: string | number }

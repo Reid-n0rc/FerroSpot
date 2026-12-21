@@ -111,6 +111,8 @@
   "@dashboard.lastHeard.kerchunksHidden": { "description": "Link under the Last heard list. A short key-up (kerchunk) is a very brief transmission; threshold is a duration such as \"2 s\"." },
   "dashboard.modes.faults": "{count, plural, one {# fault} other {# faults}}",
   "@dashboard.modes.faults": { "description": "Chip on the Modes card: how many modes have a fault." },
+  "dashboard.tileScroll": "{title}, more to scroll",
+  "@dashboard.tileScroll": { "description": "Screen reader name of a dashboard card's body when its content is taller than the card on a phone or tablet and scrolls inside it (it takes keyboard focus so it can be scrolled with the arrow keys). title is the card's title, such as Satellites or System health." },
   "dashboard.radio.masters": "{count, plural, one {Master} other {Masters}}",
   "@dashboard.radio.masters": { "description": "Label of the Radio card fact listing the DMR master servers the hotspot uses; count is how many (0 shows \"None\")." },
   "dashboard.radio.essid": "{id} on {network}",

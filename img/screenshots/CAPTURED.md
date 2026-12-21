@@ -343,6 +343,14 @@ signed in: `settings-radio-calibration-desktop-{light,dark}` (1280×800, 2×)
 and `-mobile-{light,dark}` (Pixel 7): Settings › Radio › *Calibration* with
 the demo's serial modem and a fixture config with offsets RX −150 / TX +275.
 
+Added for #459 (tiles scroll within the tile) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium), signed
+in, the clock paused in an idle moment: `dashboard-satellites-scrolled-*`
+(the Satellites page, *Satellite list* open, the body scrolled part way, the
+fade at its foot) on `-mobile-` (Pixel 7) and `-tablet-` (768×1024, 2×), and
+`dashboard-pager-tablet-*` (a plain tablet page), each `light` and `dark`. No
+desktop shots: the desktop dashboard is unchanged.
+
 Added for #304 (station default lookup site) on 2026-12-21: demo build,
 interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
 reduced motion, signed in, desktop (1280×800, 2×) and Pixel 7, light and
