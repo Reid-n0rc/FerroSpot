@@ -73,6 +73,7 @@ import { authFailedNetworks, modeChips, networkRows, radioFacts, trxState, type 
 import { useSignedIn } from '../auth/session.ts'
 import { networkLoginPath } from '../settings/loginLink.ts'
 import ChangeReflector from '../links/ChangeReflector.tsx'
+import { RETURN_TRAFFIC_HELP, withNoReply } from './parrotReply.ts'
 
 function StatusRow({ label, status, testId, action }: { label: string; status: Status; testId: string; action?: ReactNode }) {
   return (
@@ -641,6 +642,15 @@ export const RadioCard = memo(function RadioCard({
 /** Test ids kept from the first Networks card: `dmr-link`, `ysf-link`. */
 const rowTestId = (id: string) => (id === 'ysf' ? 'ysf-link' : id === 'dmr' ? 'dmr-link' : `dmr-link-${id.slice(4)}`)
 
+/** Quick start §7's advice for a DMR network whose parrot call got nothing
+ * back (#446): opens the docs in a new tab. */
+const noReplyHelp = (
+  <a href={RETURN_TRAFFIC_HELP} target="_blank" rel="noopener noreferrer" data-testid="no-reply-help">
+    {t('dashboard.dmr.noReplyHelp')}
+    <span className="visually-hidden"> {t('lookup.newTab')}</span>
+  </a>
+)
+
 /** The link from a DMR network's *Auth failed* row to its login fields. */
 function loginLink(id: string, failed: Set<string>): ReactNode {
   const name = id.slice('dmr-'.length)
@@ -652,17 +662,20 @@ function loginLink(id: string, failed: Set<string>): ReactNode {
   )
 }
 
-/** One row per DMR network and the YSF reflector (#38). */
+/** One row per DMR network and the YSF reflector (#38). `noReply`: the DMR
+ * network whose parrot call got nothing back (#446, parrotReply.ts). */
 export const NetworksCard = memo(function NetworksCard({
   feed,
   variant = 'full',
   stale,
+  noReply,
 }: {
   feed: FeedOf<Fields<typeof NETWORKS_FIELDS>>
   variant?: Variant
   stale?: boolean
+  noReply?: string
 }) {
-  const rows = networkRows(feed.snapshot)
+  const rows = withNoReply(networkRows(feed.snapshot), noReply)
   // Signed in, *Auth failed* links to that network's login fields (#440).
   const failed = useSignedIn() ? authFailedNetworks(feed.snapshot) : new Set<string>()
   const collapse = useCardCollapse('networks', rows.some((r) => isDegraded(r.status)))
@@ -687,7 +700,13 @@ export const NetworksCard = memo(function NetworksCard({
       ) : (
         <dl className="status-list">
           {rows.map((r) => (
-            <StatusRow key={r.id} label={r.label} status={r.status} testId={rowTestId(r.id)} action={loginLink(r.id, failed)} />
+            <StatusRow
+              key={r.id}
+              label={r.label}
+              status={r.status}
+              testId={rowTestId(r.id)}
+              action={loginLink(r.id, failed) ?? (r.id === `dmr-${noReply}` ? noReplyHelp : undefined)}
+            />
           ))}
         </dl>
       )}

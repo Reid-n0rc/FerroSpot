@@ -152,12 +152,24 @@ export interface DmrMaster {
   id?: number
 }
 
+/** The network an RF private call to the parrot reaches on one slot
+ * (#446, `parrot_routes` in links/dmr.rs). */
+export interface ParrotRoute {
+  slot: number
+  /** The private-call ID (BrandMeister's 9990). */
+  private_call: number
+  /** The key in `dmr_networks`. */
+  network: string
+}
+
 /** DMR settings from the applied config, while DMR is on. */
 export interface DmrSettings {
   color_code: number
   /** Timeslots carried: `[1, 2]` duplex, `[2]` simplex. */
   slots: number[]
   networks: DmrMaster[]
+  /** Absent when no slot's parrot call has a known network. */
+  parrot?: ParrotRoute[]
 }
 
 /** One ID the station logs in with, as RadioID lists it (#441, `dmrid/check.rs`). */

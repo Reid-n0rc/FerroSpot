@@ -507,8 +507,8 @@ What a working hotspot looks like on the dashboard
       **untested** on the test beds.
 - [ ] **Station identification:** with `[station.cw_id] enabled = true`
       the hotspot sends your callsign in Morse on its transmit frequency
-      every `interval_min` minutes (10 by default) while idle: you hear a
-      short Morse burst on the radio. `[dmr.beacons]` adds DMR roaming
+      every `interval_min` minutes (10 by default), on a busy channel in the
+      first gap between calls: you hear a short Morse burst on the radio. `[dmr.beacons]` adds DMR roaming
       beacons, off by default: `mode = "network"` sends one when the DMR
       network asks for it, `"timed"` every `interval_s` seconds.
 - [ ] **Displays:** an OLED shows the callsign, IP address and temperature
@@ -583,6 +583,17 @@ the other networks and YSF keep working, and the log says
 match BrandMeister SelfCare, or `id` (ESSID) isn't your DMR ID plus two
 digits. Older images showed *linking* forever after a good login (#193);
 update the image.
+
+**DMR shows *No reply*: logged in, but nothing came back from the parrot.**
+The login works (it goes out from the hotspot), but what BrandMeister sends
+back doesn't reach it. This is the router or a firewall: the hotspot needs
+UDP replies from the master (port 62031) let back in. Most home routers do this
+by themselves; behind carrier-grade NAT, a strict or symmetric NAT, or a
+firewall that drops unknown UDP (guest Wi-Fi, mobile hotspots, office
+networks), they don't. Allow UDP from the master's port back to the hotspot,
+or try another network such as a phone's hotspot to confirm. A quiet
+talkgroup is normal: only the parrot call (private call 9990) expects an
+answer.
 
 **The dashboard is slow or freezes now and then on Wi-Fi.** Wi-Fi power save
 is still on (step 3.1, #196). `sudo iw dev wlan0 set power_save off` turns it

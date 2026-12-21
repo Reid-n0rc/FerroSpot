@@ -104,6 +104,8 @@ pub struct State {
     pub idle_waits: Semaphore,
     /// `[gps]` of the applied config (#284); updated after each apply.
     pub gps_source: watch::Sender<Option<crate::gps::Source>>,
+    /// The CW ID timer's settings (decision 92); `None` while it is off.
+    pub cw_id: watch::Sender<Option<crate::cw_id::Settings>>,
     /// The latest from gpsd.
     pub gps: Arc<crate::gps::Tracker>,
     /// How long Settings → GPS's connection test waits
@@ -141,6 +143,7 @@ impl State {
         let talkgroups = watch::Sender::new(apply::talkgroup_source(&paths));
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let gps_source = watch::Sender::new(apply::gps_source(&paths));
+        let cw_id = watch::Sender::new(apply::cw_id_settings(&paths));
         let feed = Arc::new(Feed::default());
         let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
@@ -181,6 +184,7 @@ impl State {
             idle: apply::idle::Policy::default(),
             idle_waits: Semaphore::new(MAX_IDLE_WAITS),
             gps_source,
+            cw_id,
             gps,
             gps_test_wait: crate::gps::http::TEST_WAIT,
             metrics,
@@ -825,6 +829,9 @@ pub(crate) fn config_put_response(
             state
                 .gps_source
                 .send_if_modified(|s| replace_if_changed(s, apply::gps_source(&state.paths)));
+            state
+                .cw_id
+                .send_if_modified(|s| replace_if_changed(s, apply::cw_id_settings(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });

@@ -563,6 +563,9 @@ pub struct Feed {
     /// The broker connection link control publishes remote commands on
     /// (#241), while the feed is connected to the embedded broker.
     commander: Mutex<Option<rumqttc::AsyncClient>>,
+    /// How many CW IDs MMDVM-Host reported sending, its own and those the
+    /// CW ID timer asked for (decision 92, `crate::cw_id`).
+    cw_ids: watch::Sender<u64>,
 }
 
 /// Why [`Feed::command`] sent nothing.
@@ -585,6 +588,7 @@ impl Default for Feed {
             activity: Mutex::default(),
             waits: crate::apply::idle::Waits::default(),
             commander: Mutex::new(None),
+            cw_ids: watch::Sender::new(0),
         }
     }
 }
@@ -693,6 +697,31 @@ impl Feed {
             .map_err(|_| CommandError::Failed)
     }
 
+    /// Changes each time MMDVM-Host reports a CW ID (decision 92).
+    pub fn cw_ids(&self) -> watch::Receiver<u64> {
+        self.cw_ids.subscribe()
+    }
+
+    /// What the CW ID timer needs to know about the air (decision 92).
+    pub fn air(&self) -> crate::cw_id::Air {
+        let s = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        crate::cw_id::Air {
+            connected: s.connected,
+            in_call: s.last_heard.iter().any(|c| c.state == "start"),
+            mode: s.mode.clone(),
+        }
+    }
+
+    /// Mark the feed (dis)connected, as `run` does (tests that play
+    /// traffic into the feed without a broker).
+    #[cfg(test)]
+    pub(crate) fn set_connected(&self, connected: bool) {
+        self.update(|s| std::mem::replace(&mut s.connected, connected) != connected);
+    }
+
     pub(crate) fn set_commander(&self, client: Option<rumqttc::AsyncClient>) {
         if let Ok(mut slot) = self.commander.lock() {
             *slot = client;
@@ -743,6 +772,9 @@ impl Feed {
         self.update(|s| s.apply_with(service, payload, now, ids.as_deref()));
         if service != "mmdvm-host" {
             return;
+        }
+        if crate::cw_id::is_cw_id(payload) {
+            self.cw_ids.send_modify(|n| *n = n.wrapping_add(1));
         }
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
