@@ -3,7 +3,8 @@
 // every page form one draft (store.ts), checked by the hotspot as you type
 // and reviewed in the bar at the foot before it is applied. Loaded when
 // Settings is first opened (App.tsx).
-import { useEffect, useMemo } from 'react'
+import { Suspense, useEffect, useMemo } from 'react'
+import { lazyPage } from '../chunk.ts'
 import { useCurrentRadio } from '../currentRadio.ts'
 import Icon from '../icons.tsx'
 import { t } from '../i18n/index.ts'
@@ -20,6 +21,39 @@ import ReviewBar from './Review.tsx'
 import { editor, isDirty, loadEditor, type Editor } from './store.ts'
 import { settingName } from './words.ts'
 import './settings.css'
+
+// Security (decision 53) saves on its own, outside the draft: its form is
+// loaded when first opened and drawn in the page's tile (#429).
+const SecurityForm = lazyPage(() => import('../pages/Security.tsx'))
+// The demo's clickable prototypes of pages not built yet (decision 21), in
+// the tile too. `MODE` is a build-time constant, so normal builds drop them.
+const PrototypeBody =
+  import.meta.env.MODE === 'demo'
+    ? lazyPage(() => import('../demo/prototypes/Settings.tsx').then((m) => ({ default: m.PrototypeBody })))
+    : undefined
+
+/** The issue that builds each page not built yet (docs/ux.md); Advanced
+ * has none yet. */
+const PLANNED: Readonly<Record<string, number>> = { screen: 125, profiles: 43 }
+
+/** A page that is planned but not built yet, in the tile (#429). */
+function NotBuilt({ page }: { page: string }) {
+  if (PrototypeBody) return <PrototypeBody page={page} />
+  const issue = PLANNED[page]
+  return (
+    <div className="cfg-not-built">
+      <p className="empty">{t('settings.notBuilt')}</p>
+      {issue !== undefined && (
+        <p>
+          <a href={`https://github.com/gx1400/FerroSpot/issues/${issue}`} target="_blank" rel="noopener noreferrer">
+            {t('settings.notBuiltIssue', { issue: String(issue) })}
+            <span className="visually-hidden"> {t('lookup.newTab')}</span>
+          </a>
+        </p>
+      )}
+    </div>
+  )
+}
 
 /** The mode whose hidden section holds `path` in `doc`, if any (#355). */
 function offMode(path: string, doc: Editor['draft']): Mode | undefined {
@@ -158,11 +192,13 @@ export default function Settings({ page }: { page?: string }) {
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [dirty])
+  // Every settings page has words; a config editor page also has a spec.
   const words = page ? PAGE_WORDS[page] : undefined
+  const loading = <p className="empty">{t('settings.load.loading')}</p>
   return (
-    <div className="cfg" data-page={spec ? page : undefined} data-testid={`page-settings${page ? `-${page}` : ''}`}>
+    <div className="cfg" data-page={words ? page : undefined} data-testid={`page-settings${page ? `-${page}` : ''}`}>
       <nav className="cfg-list" aria-label={t('settings.nav')}>
-        {!spec && (
+        {!words && (
           <h1 id="page-title" tabIndex={-1}>
             {t('settings.title')}
           </h1>
@@ -181,7 +217,7 @@ export default function Settings({ page }: { page?: string }) {
           ))}
         </ul>
       </nav>
-      {spec && words ? (
+      {page && words ? (
         <section className="cfg-content" aria-labelledby="page-title">
           <Link to="/settings" className="back-link">
             <Icon name="left" />
@@ -191,14 +227,20 @@ export default function Settings({ page }: { page?: string }) {
             {t(words.title)}
           </h1>
           <p className="page-summary">{t(words.summary)}</p>
-          <Body e={e} spec={spec} />
+          {spec ? (
+            <Body e={e} spec={spec} />
+          ) : (
+            <Suspense fallback={loading}>{page === 'security' ? <SecurityForm /> : <NotBuilt page={page} />}</Suspense>
+          )}
         </section>
       ) : (
         <section className="cfg-content cfg-pick" aria-label={t('settings.pick')}>
           <p className="detail">{t('settings.pickHelp')}</p>
         </section>
       )}
-      <ReviewBar editor={e} />
+      {/* The draft's bar shows with the pages that edit it, not beside
+          Security's own Save or a page that isn't built. */}
+      {(spec || !page) && <ReviewBar editor={e} />}
     </div>
   )
 }

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import Link from './Link.tsx'
 import { navigate, replace, usePathname } from './location.ts'
-import { BUILT_SETTINGS, ROUTES, SECTIONS } from './routes.ts'
+import { ROUTES, SECTIONS } from './routes.ts'
 import { setRestartWaits, setServiceActivity } from './serviceActivity.ts'
 import Sidebar, { ThemeToggle } from './Sidebar.tsx'
 import { loadCollapsed, saveCollapsed, SIDEBAR_KEY } from './sidebarPrefs.ts'
@@ -46,15 +46,14 @@ const nav = () => screen.getByRole('navigation', { name: 'Main' })
 
 describe('routing', () => {
   // About and Attributions load lazily with their own text (About.test.tsx).
-  // So do Settings → Security (Security.test.tsx), the config editor's
-  // pages (settings/Settings.test.tsx), System (System.test.tsx) and
-  // System → Logs (Logs.test.tsx).
+  // So does every Settings page, built or not, in the Settings shell
+  // (settings/Settings.test.tsx, Security.test.tsx), System
+  // (System.test.tsx) and System → Logs (Logs.test.tsx).
   const PLAIN = ROUTES.filter(
     (r) =>
       !['dashboard', 'about', 'attributions', 'settings', 'system', 'system-logs', 'networks'].includes(
         r.id,
-      ) &&
-      !(r.id.startsWith('settings-') && BUILT_SETTINGS.has(r.id.slice('settings-'.length))),
+      ) && !r.id.startsWith('settings-'),
   )
   it.each(PLAIN)('renders $path with its heading and title', (route) => {
     go(route.path)

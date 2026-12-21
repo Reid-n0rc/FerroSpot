@@ -26,10 +26,12 @@ it('installs the demo, then renders the app', async () => {
   expect(document.getElementById(DEMO_MARKER)).not.toBeNull()
   expect(document.title).toMatch(/\(demo\)$/)
 
-  // Prototype routes load the demo prototypes instead of the placeholder.
+  // A settings page not built yet shows its demo prototype in the Settings
+  // shell's tile, beside the list (#429).
   window.history.pushState(null, '', '/settings/screen')
   window.dispatchEvent(new PopStateEvent('popstate'))
-  await waitFor(() => expect(root.textContent).toContain('Prototype'))
-  expect(root.querySelector('[data-testid="page-settings-screen"]')).toBeNull()
+  await waitFor(() => expect(root.querySelector('.cfg-content')?.textContent).toContain('Prototype'))
+  expect(root.querySelector('[data-testid="page-settings-screen"] nav.cfg-list')).not.toBeNull()
+  expect(root.textContent).not.toContain('Not built yet.')
   window.history.replaceState(null, '', '/')
 })
