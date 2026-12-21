@@ -810,13 +810,13 @@ server, a slot whose talkgroup is picked from the radio).
   *Talkgroup* number field with *Switch* (and *Clear* once FerroSpot switched
   it), with the slot's range under it; a pass-all slot is one line. On
   BrandMeister each slot shows its **static talkgroups** first, read from
-  BrandMeister's public API (#413, decision 82): *Slot 2 · Static: TG 313136
+  BrandMeister's public API (#413, decision 85): *Slot 2 · Static: TG 313136
   Missouri · Other talkgroups: key up from your radio*, or *Slot 1 ·
   Talkgroups: key up from your radio* with none. When the statics can't be
   read (offline, BrandMeister down) the slot just shows the second form: no
   error. Then one line on the parrot, *Parrot: private call 9990 from your
   radio*, and the last parrot call's BER and RSSI and the echo's loss.
-- **Brief by default, details on request (decision 82):** each mode's help
+- **Brief by default, details on request (decision 85):** each mode's help
   is one line, with a native *How this works* disclosure (`HelpDetails.tsx`)
   holding the rest: for DMR what a static and a dynamic talkgroup are, *A
   private call to 4000 drops a dynamic talkgroup; statics stay.*, the full
@@ -859,7 +859,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
-| Help text | Detailed, Brief | Whether *How this works* disclosures start open (#413, decision 82). Generic, but **only link control uses it so far** (Networks page, the Networks card's and pill sheets); Settings field hints and first start can follow |
+| Help text | Detailed, Brief | Whether *How this works* disclosures start open (#413, decision 85). Generic, but **only link control uses it so far** (Networks page, the Networks card's and pill sheets); Settings field hints and first start can follow |
 | Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |

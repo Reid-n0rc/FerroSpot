@@ -104,8 +104,8 @@ row with a warn tone.
 | `busy` | Modes (`DMR`, `YSF`) with a call on air now, or one that ended within the hang time, that those restarts would interrupt (#179); `[]` when applying now cuts nobody off. A UI can then offer "apply now" or "apply when idle" |
 
 Secret settings (`writeOnly` in the JSON Schema: `mqtt.password` and
-`dmr.networks[].password`, the keys `diagnostic.rs` treats as secret) never
-carry a value: `secret` is `true` and `old` and `new` are `null`. In an
+`dmr.networks[].password`; never a setting for its name alone, decision 82)
+never carry a value: `secret` is `true` and `old` and `new` are `null`. In an
 `options` string (`dmr.networks[].options`, `ysf.options`) only the passphrase
 items are hidden, so the talkgroups stay readable: `TS1=1;PASS=abc;TS2=91` is
 shown as `TS1=1;PASS=[hidden];TS2=91`. A change to the passphrase alone is
@@ -277,7 +277,7 @@ The sources, as pinned in `upstream/`:
 - **YSF:** `CYSFGateway::writeCommand` (upstream/YSFClients/YSFGateway/YSFGateway.cpp, `LinkYSF` at line 1012, `LinkFCS` 1050, `UnLink` 1099; `status` and `host` answer on `ysf-gateway/response`), subscribed when `[Remote Commands] Enable=1` (line 234). `LinkYSF` looks the ID up with `findById` first; its `findByName` fallback upper-cases the name it is given but not the list, so FerroSpot always sends the ID, resolved from `YSFHosts.json`, and checks a room against `FCSRooms.txt` first (an unknown one would only be logged). FerroSpot renders `[Remote Commands] Enable=1` in `YSFGateway.ini` with the embedded broker only.
 - **DMR:** `CDMRGateway::processDynamicTGControl` (upstream/DMRGateway/DMRGateway.cpp line 1496, subscribed on `dynamic` at line 300 when `[Dynamic TG Control] Enable=1`, which FerroSpot always renders) calls `CRewriteDynTGRF::tgChange` (upstream/DMRGateway/RewriteDynTGRF.cpp line 147) for every `TGDynRewrite` rule. It parses the numbers with `std::stoi` and crashes on anything else, so FerroSpot only ever sends numbers it checked against the rule's range (`slot,fromTG,discPC,statusPC,toTG,range[,excluded…]`, Conf.cpp line 386). DMRGateway's `[Remote Commands]` (`enable`/`disable` a network, `link`/`unlink xlx`, RemoteControl.cpp) has no talkgroup command, and MMDVM-Host's remote commands (`mode`, `enable`, `page`, `cw`, …) none either.
 - **No pinned program can originate a DMR call**, so on a slot that passes every talkgroup to the network (`pass_all_tg`, the common BrandMeister setup) there is nothing to send: the talkgroup is the one the radio keys up, a private call to 4000 drops BrandMeister's dynamic groups (never its statics). The DMR provider reports such a slot as `"how": "radio"`.
-- **BrandMeister statics (read only, #413, decision 82, `links/statics.rs`):** for the first enabled BrandMeister network, `GET /api/v1/links` reads the device's static talkgroups from BrandMeister's public API, `GET <dmr.brandmeister_api>/device/<id>/talkgroup` (default `https://api.brandmeister.network/v2`, no key; `<id>` is the network's `id`, the DMR ID plus the ESSID, else `station.dmr_id`), directly from the hotspot (no vendor proxy). The answer (`[{"talkgroup": "313136", "slot": "2", …}]`; slot 0 is a simplex hotspot's, shown on slot 2) is cached 5 minutes per device URL; a fetch takes at most 4 s, and a failure backs off from 30 s doubling to 30 min, logs one debug line and shows nothing (no error). Each slot gets `"statics": [{"talkgroup": 313136, "name": "…"}]` (names from the talkgroup host file `groups.txt` when present), and `targets.statics` says `{"network", "source": "brandmeister_api", "fetched_at": <unix s>, "editable": false}`. `editable` is the hook for #352 (changing statics with an API key); nothing here writes. `POST` never reads them.
+- **BrandMeister statics (read only, #413, decision 85, `links/statics.rs`):** for the first enabled BrandMeister network, `GET /api/v1/links` reads the device's static talkgroups from BrandMeister's public API, `GET <dmr.brandmeister_api>/device/<id>/talkgroup` (default `https://api.brandmeister.network/v2`, no key; `<id>` is the network's `id`, the DMR ID plus the ESSID, else `station.dmr_id`), directly from the hotspot (no vendor proxy). The answer (`[{"talkgroup": "313136", "slot": "2", …}]`; slot 0 is a simplex hotspot's, shown on slot 2) is cached 5 minutes per device URL; a fetch takes at most 4 s, and a failure backs off from 30 s doubling to 30 min, logs one debug line and shows nothing (no error). Each slot gets `"statics": [{"talkgroup": 313136, "name": "…"}]` (names from the talkgroup host file `groups.txt` when present), and `targets.statics` says `{"network", "source": "brandmeister_api", "fetched_at": <unix s>, "editable": false}`. `editable` is the hook for #352 (changing statics with an API key); nothing here writes. `POST` never reads them.
 - DMRGateway doesn't report its dynamic talkgroup, so FerroSpot remembers what it selected (`dmr_selected_tg` in the snapshot and the `link` event); a selection from the radio or a gateway restart isn't seen.
 
 #### The provider contract
@@ -341,15 +341,21 @@ JSON Schema marks `writeOnly` (today `dmr.networks[].password` and
 `mqtt.password`) with `"********"` and every passphrase item of an `options`
 string with `[hidden]`, and writes the settings out again. The secret
 settings are read from the schema's `writeOnly` markers
-(`ferrospot_config::secrets`), not from a list, and a test fails if a setting
-whose name looks secret (`diagnostic.rs`'s words: `password`, `token`,
-`key`, ...) isn't marked. Comments are not returned, because they could hold
+(`ferrospot_config::secrets`), not from a list or a name, and a test fails if
+a setting whose name looks secret (`diagnostic.rs`'s words: `password`,
+`token`, `key`, ...) isn't marked. Settings that hold a path are the named
+exception and stay unmarked: `web.tls.key_file` says where the private key
+is, which is no more secret than `cert_file` beside it; the key itself is
+never read into the config, copied, logged or returned (decision 82). The
+same `writeOnly` settings are the ones the preview's diff masks. Comments are not returned, because they could hold
 anything; neither is a file that doesn't parse (`409`, see
 `/api/v1/config/status`). A file that parses but has mistakes is returned, so
 it can be fixed.
 
-`PUT /api/v1/config` and `POST /api/v1/config/preview` fill the placeholders
-back in from the config file before anything else, so a client can GET,
+`PUT /api/v1/config`, `POST /api/v1/config/preview` and
+`POST /api/v1/config/validate` fill the placeholders back in from the config
+file before anything else (so the editor's check of a document it loaded
+validates the stored values, never `********`), so a client can GET,
 change the callsign and PUT the document back without touching a password:
 
 | Sent | Result |

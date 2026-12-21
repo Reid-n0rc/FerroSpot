@@ -1022,10 +1022,9 @@ pub struct Https {
     #[serde(default)]
     pub cert_file: Option<String>,
     /// The PEM private key, as a path inside the container. Only the path
-    /// is stored here, never the key; it is still write-only like every
-    /// secret-looking setting (decision 36).
+    /// is stored here, never the key, so it is shown like `cert_file`
+    /// (decision 82: a path is not a secret).
     #[serde(default)]
-    #[schemars(extend("writeOnly" = true))]
     pub key_file: Option<String>,
     /// Serve a certificate FerroSpot makes for itself (browsers warn until
     /// you accept it once) when no certificate files are set. Its key is
