@@ -17,6 +17,10 @@ import type { NetworkRow } from './tiles.ts'
  * is margin for a slow internet link and a slot busy with other traffic. */
 export const REPLY_WINDOW_MS = 15_000
 
+/** A key-up too short to carry voice may not be played back, and the line
+ * must never raise a false alarm: shorter parrot calls don't count. */
+export const MIN_PARROT_CALL_S = 1
+
 /** Quick start §7, Troubleshooting: the NAT and firewall advice. */
 export const RETURN_TRAFFIC_HELP = 'https://github.com/gx1400/FerroSpot/blob/main/docs/quick-start.md#7-troubleshooting'
 
@@ -47,6 +51,7 @@ export function parrotWait(s: Pick<Snapshot, 'station' | 'dmr_networks' | 'last_
   const route = sent && routeOf(sent)
   // Still keyed up, or MMDVM-Host refused it: nothing went out yet.
   if (!sent || !route || sent.duration_s === undefined || sent.state === 'start' || sent.state === 'rejected') return undefined
+  if (sent.duration_s < MIN_PARROT_CALL_S) return undefined
   const { network } = route
   const reports = s?.dmr_networks ?? {}
   const link = Object.hasOwn(reports, network) ? reports[network] : undefined

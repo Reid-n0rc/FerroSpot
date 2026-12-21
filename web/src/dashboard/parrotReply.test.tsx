@@ -210,6 +210,26 @@ describe('useNoReply', () => {
     unmount()
   })
 
+  it('a key-up too short to carry voice never shows it', () => {
+    vi.setSystemTime(T0 + 60_500)
+    const { unmount } = render(<Probe />)
+    feed(snap([parrot({ duration_s: 0.5 })]))
+    advance(REPLY_WINDOW_MS * 4)
+    expect(shown()).toBe('none')
+    unmount()
+  })
+
+  it('a 1 s call shows it once its window closes', () => {
+    vi.setSystemTime(T0 + 61_000)
+    const { unmount } = render(<Probe />)
+    feed(snap([parrot({ duration_s: 1 })]))
+    advance(REPLY_WINDOW_MS - 1)
+    expect(shown()).toBe('none')
+    advance(1)
+    expect(shown()).toBe('BM')
+    unmount()
+  })
+
   it('goes by the hotspot’s clock', () => {
     vi.setSystemTime(T0 + 63_000)
     const { unmount } = render(<Probe />)

@@ -585,11 +585,13 @@ Default order:
    answers, *Linking to* it until then (upstream's `linking` means asked
    for), *Relinking*, *Idle* when unlinked (with why), *Link failed*. A mode
    that is off has no rows. **No reply** (#446, warn): an RF private call to
-   the network's parrot ended while it was logged in, and nothing at all came
-   from the network in the 15 s after the call (the parrot plays the call back
-   a second or two after the unkey; the rest is margin). The row says *Logged
-   in, but nothing came back from your parrot call. A router or firewall may be
-   blocking the return traffic.* with *Router and firewall advice*, a link to
+   the network's parrot, at least 1 s long (a shorter key-up may carry no
+   voice to play back, so it never counts), ended while it was logged in,
+   and nothing at all came from the network in the 15 s after the call (the
+   parrot plays the call back a second or two after the unkey; the rest is
+   margin). The row says *Logged in, but nothing came back from your parrot
+   call. A router or firewall may be blocking the return traffic.* with
+   *Router and firewall advice*, a link to
    [quick start §7](quick-start.md#7-troubleshooting) in a new tab. One line
    however many calls go unanswered, for viewers too (it holds no secret). It
    clears the moment any DMR traffic arrives from the network, or when the
