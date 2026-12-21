@@ -314,20 +314,23 @@ describe('typed events (#146)', () => {
 
   it('hands on the history, health, config status and applies', () => {
     const history = vi.fn()
+    const positions = vi.fn()
     const health = vi.fn()
     const config = vi.fn()
     const apply = vi.fn()
-    const on = { ...handlers(), history, health, config, apply }
+    const on = { ...handlers(), history, positions, health, config, apply }
     openStatusStream('/s', on, frames().schedule)
     const es = last()
+    const at = { from: 'N0CALL', mode: 'YSF', source: 'rf', lat: 38.6, lon: -90.2, t: 1766335200 }
     send(es, 'snapshot', {
       status: STATUS,
-      history: { calls: [CALL], minutes: [], samples: [] },
+      history: { calls: [CALL], minutes: [], samples: [], positions: [at] },
       health: { status: 'ok', version: '1.0', broker_connected: true },
       config: { present: true, valid: true },
       services: null,
     })
     expect(history).toHaveBeenCalledWith([CALL])
+    expect(positions).toHaveBeenCalledWith([at])
     expect(health).toHaveBeenCalledWith({ status: 'ok', version: '1.0' })
     expect(config).toHaveBeenCalledWith({ present: true, valid: true })
     send(es, 'health', { status: 'ok', version: '1.1', broker_connected: false })

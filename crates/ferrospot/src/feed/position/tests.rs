@@ -229,9 +229,11 @@ fn a_dmr_position_goes_to_the_call_on_its_slot() {
     // Two calls on air and no slot named: no guess.
     gps(&feed, None, 39.2);
     assert_eq!(positions(&feed), [None, Some(at(39.1, -94.5))]);
-    // The status sends it on the call.
+    // The status sends it on the call; the stream's history keeps it too.
     let (_, data) = feed.snapshot_event(crate::stream::Topics::DEFAULT);
     let v: Value = serde_json::from_str(&data).expect("the snapshot is JSON");
+    assert_eq!(v["history"]["positions"][0]["from"], "N0CALL");
+    assert_eq!(v["history"]["positions"][0]["lat"], 39.1);
     assert_eq!(v["status"]["last_heard"][1]["position"]["lat"], 39.1);
     assert!(v["status"]["last_heard"][0].get("position").is_none());
 }
