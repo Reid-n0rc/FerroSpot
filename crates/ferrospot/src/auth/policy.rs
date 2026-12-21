@@ -61,6 +61,9 @@ pub const ROUTES: &[Rule] = &[
     rule("GET", "/api/v1/status/stream", Access::Viewer),
     rule("GET", "/api/v1/stream", Access::Viewer),
     rule("GET", "/api/v1/services", Access::Viewer),
+    // Restart one managed service (#112). The `services:restart` scope once
+    // API keys exist (#183); until then a session, never the anonymous view.
+    rule("POST", "/api/v1/services/{name}/restart", Access::SignedIn),
     // The System page (#126): how each service last ended, the update
     // sources, the server's own figures. Never anonymous.
     rule("GET", "/api/v1/system", Access::SignedIn),
