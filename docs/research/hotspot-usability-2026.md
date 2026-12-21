@@ -137,7 +137,7 @@ marks.
 | 24 | Firmware flashing fails on clone hats ("failed to init device"), and fixing it needs soldering. | MMDVM_HS 1.5.2 to 1.6.1 | HS4, HS5 | recurring | 2 | **Not handled** (#14). |
 | 25 | After a firmware upgrade the modem NAKs MMDVM-Host until the serial speed is changed. | MMDVM_HS 1.6.0 | HS3 | recurring | 3 | **Partial.** `[modem] speed` is a setting; quick-start §7 step 4. No hint in the UI. |
 | 26 | Firmware updates and bootloaders fail (64-bit OS, USB bootloader, Pi 4). | MMDVM_HS | HS5 | recurring | 2 | **Not handled** (#14). |
-| 27 | A duplex hat silently stops passing audio; only restarting MMDVM-Host fixes it. | Pi-Star 4.3.7, MMDVM_HS 1.6.1 | HS6 | recurring (3 users in one thread) | 3 | **Not handled.** No restart button (#112); the health check in #190 looks at start-up only. |
+| 27 | A duplex hat silently stops passing audio; only restarting MMDVM-Host fixes it. | Pi-Star 4.3.7, MMDVM_HS 1.6.1 | HS6 | recurring (3 users in one thread) | 3 | **Not handled.** No restart button (#112); the health check in #190 looks at start-up only. Networks' *No reply* (#446) covers the network side only: a hat that stops transmitting still logs the parrot's echo as received. |
 | 28 | The modem link at 460800 baud freezes after about 30 minutes. | Pi-Star 4.3.4 | PD5 | one-off | 2 | **Partial.** Speed is a setting. |
 | 29 | A simplex hotspot on a repeater-split channel, or a duplex one with equal RX and TX, or *DUP* set on a simplex node. | Pi-Star, WPSD | BM1, WP1, WP3, QS1 | recurring | 3 | **Handled.** Duplex switch, standard offsets and band check (#172, ux.md *Radio → Frequencies*); the frequency pill's sheet says what to program in the radio. |
 | 30 | BER on a duplex hat climbs to about 30 % after a firmware change. | MMDVM_HS 1.5.2 | HS2 | one-off | 2 | **Partial.** BER is shown per call; no trend or warning. |
@@ -173,7 +173,7 @@ marks.
 | 45 | The dashboard can't be found: `.local` doesn't resolve, the address changed, guest-network isolation, slow first boot. | Pi-Star, WPSD | WP1, WP4, DH2, QS1 | top complaint | 3 | **Partial.** The host name comes from Raspberry Pi Imager (quick-start §2). FerroSpot adds a trap of its own: an address not in `FSP_ALLOWED_HOSTS` gets a 403, which names the address and the line to add (#444); quick-start §5.1 says how to find the Pi. |
 | 46 | Wi-Fi won't join: interface down, special characters or spaces in the SSID, phone tethering settings. | Pi-Star | RW1, OA1, QS1 | recurring | 3 | **Not applicable.** Wi-Fi belongs to the host OS (quick-start §2, §3.1); there is no fallback access point. |
 | 47 | Wi-Fi drops and needs a power cycle. | Pi-Star | OA1 | one-off | 2 | **Partial.** Power save off (#196, quick-start §3.1). |
-| 48 | UDP modes break behind CGNAT, symmetric NAT or strict firewalls: no link, one-way audio. | WPSD, Pi-Star | WP4, DH1, QS1 | recurring | 3 | **Partial.** Quick-start §7 names the ports; the UI says nothing. |
+| 48 | UDP modes break behind CGNAT, symmetric NAT or strict firewalls: no link, one-way audio. | WPSD, Pi-Star | WP4, DH1, QS1 | recurring | 3 | **Partial.** Quick-start §7 names the ports and the NAT and firewall fix; Networks shows *No reply* with that advice when a parrot call gets nothing back (#446). No link at all still reads *Not logged in*. |
 | 49 | A firewall blocks local SNMP or NTP. | Pi-Star 3.4.8 | SS1 | one-off | 1 | **Not applicable** (host firewall). Metrics: [observability](../observability.md). |
 
 ### The dashboard and its data
