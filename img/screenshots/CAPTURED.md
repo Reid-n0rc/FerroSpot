@@ -337,6 +337,12 @@ Added for #126 (the System page) on 2026-12-20 from `npm run build:demo`
 They replace `prototype-system-desktop`, removed with the prototype. axe
 (WCAG 2.2 AA tags plus `target-size`) was clean on both, dark and light.
 
+Added for #438 (calibration offsets) on 2026-12-21: demo build, interim per
+#461. `npm run build:demo` with Playwright 1.66 (Chromium), reduced motion,
+signed in: `settings-radio-calibration-desktop-{light,dark}` (1280×800, 2×)
+and `-mobile-{light,dark}` (Pixel 7): Settings › Radio › *Calibration* with
+the demo's serial modem and a fixture config with offsets RX −150 / TX +275.
+
 Added for #440 (network login help) on 2026-12-21: demo build, interim per
 #461. `npm run build:demo` with Playwright 1.66 (Chromium), reduced motion,
 signed in, the demo's stream rewritten in the tab so DMR network BM reports

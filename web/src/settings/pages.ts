@@ -76,6 +76,9 @@ export interface SectionSpec {
   fields: FieldSpec[]
   /** Draws this section instead of the generic fields (see the top). */
   render?: ComponentType<import('./Fields.tsx').SectionProps>
+  /** Shown only while this holds, e.g. calibration only for a radio that
+   * has some; hiding never touches the values. */
+  when?: (doc: Doc) => boolean
 }
 
 /** An editable list of tables, e.g. the DMR networks. */
@@ -198,6 +201,25 @@ export const PAGES: readonly PageSpec[] = [
             options: { standard: 'settings.freq.offsetStandard', custom: 'settings.freq.offsetCustom' },
           },
           { path: 'rf.band_check', label: 'settings.freq.checkTitle', options: { enforce: 'settings.freq.checkEnforce', override: 'settings.freq.checkOverride' } },
+        ],
+      },
+      {
+        // #438: the crystal's error, under the frequencies it corrects. A
+        // serial modem has an offset each way (MMDVM-Host), the SX1255 one
+        // correction for both (m17-gateway); the schema's variant leaves out
+        // the other kind's fields, and a null modem has none to show.
+        title: 'settings.radio.calibrationTitle',
+        intro: 'settings.radio.calibrationIntro',
+        when: (doc) => isTable(doc.modem) && doc.modem.kind !== 'null',
+        fields: [
+          { path: 'modem.rx_offset_hz', label: 'settings.radio.rxOffset', help: 'settings.radio.rxOffsetHelp', unit: 'settings.unit.hz' },
+          { path: 'modem.tx_offset_hz', label: 'settings.radio.txOffset', help: 'settings.radio.txOffsetHelp', unit: 'settings.unit.hz' },
+          {
+            path: 'modem.frequency_correction_hz',
+            label: 'settings.radio.correction',
+            help: 'settings.radio.correctionHelp',
+            unit: 'settings.unit.hz',
+          },
         ],
       },
     ],
@@ -388,9 +410,11 @@ export const sectionMode = (s: AnySection): Mode | undefined => ('list' in s ? s
  * as in the schema). */
 export const modeOn = (doc: Doc, mode: Mode): boolean => on(`${mode}.enabled`)(doc)
 
-/** Whether a section shows for `doc`: it belongs to no mode, or its mode is on. */
+/** Whether a section shows for `doc`: it belongs to no mode, or its mode is
+ * on, and its own condition (`when`) holds. */
 export function sectionShown(s: AnySection, doc: Doc): boolean {
   const mode = sectionMode(s)
+  if ('fields' in s && s.when && !s.when(doc)) return false
   return mode === undefined || modeOn(doc, mode)
 }
 
