@@ -36,7 +36,7 @@ afterEach(() => {
 
 const field = (path: string) => document.querySelector<HTMLElement>(`[data-path="${path}"]`)
 
-describe('Settings → Network logins login help', () => {
+describe('Settings → Network logins help', () => {
   it('names the secret of the network the typed address points at', async () => {
     render(<Settings page="networks" />)
     const server = await screen.findByLabelText('Server')
