@@ -30,6 +30,16 @@ describe('password help', () => {
     expect(passwordHelp(OTHER)).toBe('settings.networks.passwordHelp')
     expect(passwordHelp(undefined)).toBe('settings.networks.passwordHelp')
     expect(t('settings.networks.passwordHelpBm')).toMatch(/“Hotspot Security” password from BrandMeister SelfCare.*not your SelfCare login/)
+    // What BrandMeister does without Hotspot Security, not what an empty
+    // field sends: the hotspot writes no Password= line for one (#455).
+    const accepts =
+      /Without “?Hotspot Security”?, BrandMeister accepts its public default password, which anyone can use with your ID/
+    expect(t('settings.networks.passwordHelpBm')).toMatch(accepts)
+    expect(t('settings.networks.passwordHelpBm')).toMatch(/set your own in SelfCare and enter it here\.$/)
+    expect(t('settings.networks.passwordHelpBm')).not.toMatch(/Leave it empty|logs in with/)
+    expect(t('settings.networks.bmNoPassword')).toMatch(accepts)
+    expect(t('settings.networks.bmNoPassword')).toMatch(/set your own password in SelfCare and enter it here\.$/)
+    expect(t('settings.networks.bmNoPassword')).not.toMatch(/logs in with/)
     expect(t('settings.networks.passwordHelpTgif')).toMatch(/not your account password or the Static TG API token/)
     expect(t('settings.networks.idHelp')).toMatch(/two logins with the same ID knock each other off/)
   })

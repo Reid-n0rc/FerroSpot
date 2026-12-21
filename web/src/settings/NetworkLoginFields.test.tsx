@@ -82,7 +82,9 @@ describe('Settings → Networks login help', () => {
     const box = field('dmr.networks[1].password')!
     expect(box.querySelector('.cfg-warn')).toBeNull()
     fireEvent.change(screen.getAllByLabelText('Server')[1]!, { target: { value: 'master.brandmeister.network' } })
-    expect(box.querySelector('.cfg-warn')).toHaveTextContent(/^No password\. BrandMeister requires/)
+    expect(box.querySelector('.cfg-warn')).toHaveTextContent(
+      /^No password\. Without “Hotspot Security”, BrandMeister accepts its public default password/,
+    )
     fireEvent.click(screen.getAllByRole('switch', { name: 'Use this network' })[1]!)
     expect(box.querySelector('.cfg-warn')).toBeNull()
   })

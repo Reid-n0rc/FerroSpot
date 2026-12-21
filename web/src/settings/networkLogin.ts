@@ -17,8 +17,10 @@ import { isTable, type Doc, type Value } from './toml.ts'
 
 export type NetworkKind = 'brandmeister' | 'tgif'
 
-/** BrandMeister by the server's rule (`is_brandmeister`, links/dmr.rs), TGIF
- * the same way (`tgif.network`); anything else has no kind. */
+/** A heuristic on the typed address: BrandMeister by the server's rule
+ * (`is_brandmeister`, links/dmr.rs), `brandmeister` anywhere in it; TGIF by
+ * `tgif` anywhere in it (`tgif.network`), which the server doesn't check.
+ * Anything else has no kind. */
 export function networkKind(address: unknown): NetworkKind | undefined {
   if (typeof address !== 'string') return undefined
   if (/brandmeister/i.test(address)) return 'brandmeister'
