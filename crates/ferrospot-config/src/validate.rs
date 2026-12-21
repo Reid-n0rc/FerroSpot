@@ -661,15 +661,17 @@ fn is_hostname(s: &str) -> bool {
     })
 }
 
+/// 1-32 characters: letters, digits, space, `-`, `_`, `+` and `.`.
+fn is_network_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 32
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '.' | ' '))
+}
+
 fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationError>) {
     let p = |field: &str| format!("dmr.networks[{i}].{field}");
-    if net.name.is_empty()
-        || net.name.len() > 32
-        || !net
-            .name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '.' | ' '))
-    {
+    if !is_network_name(&net.name) {
         errors.push(ValidationError::new(
             &p("name"),
             "must be 1-32 characters: letters, digits, space, - _ + .",
@@ -687,11 +689,15 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
             "must be greater than zero",
         ));
     }
-    if net
-        .password
-        .as_deref()
-        .is_some_and(|v| v.is_empty() || v.len() > MAX_CREDENTIAL_BYTES || has_control_chars(v))
-    {
+    let password = net.password.as_deref();
+    if password.is_some_and(|v| v.len() > MAX_CREDENTIAL_BYTES || has_control_chars(v)) {
+        errors.push(ValidationError::new(
+            &p("password"),
+            "must be 1-256 bytes without control characters",
+        ));
+    } else if net.enabled && password.is_none_or(|v| v.trim().is_empty()) {
+        errors.push(ValidationError::new(&p("password"), password_needed(net)));
+    } else if password == Some("") {
         errors.push(ValidationError::new(
             &p("password"),
             "must be 1-256 bytes without control characters",
@@ -718,6 +724,69 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
         ));
     }
     validate_dmr_rewrites(i, net, errors);
+}
+
+/// How [`password_needed`]'s message ends, so the diagnostic can give it its
+/// own hint.
+pub(crate) const PASSWORD_NEEDED_END: &str = "DMRGateway can't start a network without one.";
+
+/// The message for an enabled network without a password (#457).
+/// `DMRGateway` asserts a non-empty password when it builds a network
+/// (`DMRNetwork.cpp`), and the image builds it with asserts on, so one such
+/// network aborts it and takes every DMR network down. A password of only
+/// spaces counts as none: it is never a real hotspot password, and the
+/// masked field would look filled in.
+fn password_needed(net: &DmrNetwork) -> String {
+    // A name that breaks its own rule (reported on its own) isn't repeated.
+    let name = if is_network_name(&net.name) && !net.name.trim().is_empty() {
+        net.name.as_str()
+    } else {
+        "This network"
+    };
+    if net.is_brandmeister() {
+        format!(
+            "{name}: enter your Hotspot Security password from BrandMeister SelfCare. {PASSWORD_NEEDED_END}"
+        )
+    } else {
+        format!("{name}: enter this network's hotspot password. {PASSWORD_NEEDED_END}")
+    }
+}
+
+/// `config` with each enabled DMR network that has no password switched off,
+/// and those networks' names, when that is every mistake in `errors` (the
+/// result of [`validate`] on `config`) and the result is then valid. `None`
+/// otherwise: no errors, any other error, or a mix.
+///
+/// Only for a config already on disk (#457, decision 91): an image update
+/// that adds the password check mustn't stop the modes that worked (NFR-12),
+/// so startup renders such a network as `Enabled=0` and still reports the
+/// error. Applying a config never uses this: it refuses the config instead.
+#[must_use]
+pub fn without_passwordless_networks(
+    config: &Config,
+    errors: &[ValidationError],
+) -> Option<(Config, Vec<String>)> {
+    if errors.is_empty() {
+        return None;
+    }
+    let mut degraded = config.clone();
+    let mut names = Vec::with_capacity(errors.len());
+    for e in errors {
+        let i: usize = e
+            .path
+            .strip_prefix("dmr.networks[")?
+            .strip_suffix("].password")?
+            .parse()
+            .ok()?;
+        let net = config.dmr.networks.get(i)?;
+        // Exactly the missing-password error, not a bad password's.
+        if !net.enabled || e.message != password_needed(net) {
+            return None;
+        }
+        degraded.dmr.networks[i].enabled = false;
+        names.push(net.name.clone());
+    }
+    validate(&degraded).is_empty().then_some((degraded, names))
 }
 
 /// A network's checks while DMR is off (#356). Settings hides a switched-off
@@ -1514,6 +1583,174 @@ mod tests {
         assert_eq!(paths(&c), ["dmr.networks[1].name"]);
     }
 
+    /// The one error for network 0 of `c`'s password, if any.
+    fn password_error(c: &Config) -> Option<String> {
+        let mut errors = validate(c);
+        assert!(errors.len() <= 1, "{errors:?}");
+        let e = errors.pop()?;
+        assert_eq!(e.path, "dmr.networks[0].password");
+        Some(e.message)
+    }
+
+    /// An enabled network needs a password: `DMRGateway` aborts at start
+    /// without one (#457).
+    #[test]
+    fn an_enabled_dmr_network_needs_a_password() {
+        let mut c = valid();
+        assert_eq!(password_error(&c), None, "with a password");
+        for missing in [None, Some(""), Some(" "), Some(" \u{3000} ")] {
+            c.dmr.networks[0].password = missing.map(Into::into);
+            let message = password_error(&c).expect("no password is an error");
+            assert_eq!(
+                message,
+                "BM: enter this network's hotspot password. DMRGateway can't start a network without one.",
+                "{missing:?}"
+            );
+        }
+        // Spaces inside or around a real password are kept as they are.
+        c.dmr.networks[0].password = Some(" pass word ".into());
+        assert_eq!(password_error(&c), None);
+    }
+
+    #[test]
+    fn a_brandmeister_network_says_where_its_password_comes_from() {
+        let mut c = valid();
+        let n = &mut c.dmr.networks[0];
+        n.address = "3102.Master.BrandMeister.network".into();
+        n.password = None;
+        assert_eq!(
+            password_error(&c).expect("BrandMeister without a password"),
+            "BM: enter your Hotspot Security password from BrandMeister SelfCare. DMRGateway can't start a network without one."
+        );
+    }
+
+    /// A name that breaks its own rule isn't repeated in the message.
+    #[test]
+    fn a_bad_network_name_is_not_repeated_in_the_password_message() {
+        let mut c = valid();
+        for name in ["", "  ", "BM/../x"] {
+            c.dmr.networks[0].name = name.into();
+            c.dmr.networks[0].password = None;
+            let errors = validate(&c);
+            let password = errors
+                .iter()
+                .find(|e| e.path == "dmr.networks[0].password")
+                .expect("a password error");
+            assert!(
+                password.message.starts_with("This network: enter this"),
+                "{name:?}: {}",
+                password.message
+            );
+        }
+    }
+
+    /// A switched-off network, or any network while DMR is off, may keep its
+    /// password empty: `DMRGateway` doesn't start it.
+    #[test]
+    fn a_dmr_network_that_does_not_run_needs_no_password() {
+        let mut c = valid();
+        c.dmr.networks[0].password = None;
+        c.dmr.networks[0].enabled = false;
+        assert_eq!(password_error(&c), None, "network off");
+        c.dmr.networks[0].password = Some("   ".into());
+        assert_eq!(password_error(&c), None, "network off, spaces");
+        // An empty string is still refused, as before.
+        c.dmr.networks[0].password = Some(String::new());
+        assert_eq!(
+            password_error(&c).expect("an empty string"),
+            "must be 1-256 bytes without control characters"
+        );
+        c.dmr.networks[0].enabled = true;
+        c.dmr.networks[0].password = None;
+        c.dmr.enabled = false;
+        assert!(
+            !paths(&c).iter().any(|p| p.ends_with("password")),
+            "DMR off"
+        );
+    }
+
+    /// A password that is too long or has a control character gets that
+    /// error, not the missing one.
+    #[test]
+    fn a_bad_password_is_reported_as_bad_not_missing() {
+        let mut c = valid();
+        for bad in ["x".repeat(MAX_CREDENTIAL_BYTES + 1), " \n ".to_owned()] {
+            c.dmr.networks[0].password = Some(bad);
+            assert_eq!(
+                password_error(&c).expect("a bad password"),
+                "must be 1-256 bytes without control characters"
+            );
+        }
+    }
+
+    /// A stored config whose only mistakes are enabled networks without a
+    /// password gets those networks switched off (#457, decision 91); a
+    /// network with a password stays on.
+    #[test]
+    fn networks_without_a_password_are_switched_off_when_that_is_all() {
+        let mut c = valid();
+        c.dmr.networks.push(network("TGIF"));
+        c.dmr.networks.push(network("FreeDMR"));
+        c.dmr.networks[0].password = None;
+        c.dmr.networks[2].password = Some("  ".into());
+        let errors = validate(&c);
+        let (degraded, names) =
+            without_passwordless_networks(&c, &errors).expect("only missing passwords");
+        assert_eq!(names, ["BM", "FreeDMR"]);
+        let on: Vec<bool> = degraded.dmr.networks.iter().map(|n| n.enabled).collect();
+        assert_eq!(on, [false, true, false]);
+        // Nothing else changes.
+        let mut expected = c.clone();
+        expected.dmr.networks[0].enabled = false;
+        expected.dmr.networks[2].enabled = false;
+        assert_eq!(degraded, expected);
+        assert_eq!(validate(&degraded), Vec::<ValidationError>::new());
+    }
+
+    /// Any other mistake, alone or with a missing password, or none at all:
+    /// nothing is switched off.
+    #[test]
+    fn only_missing_passwords_are_switched_off() {
+        let c = valid();
+        assert_eq!(without_passwordless_networks(&c, &[]), None, "no errors");
+
+        // A missing password and a bad callsign.
+        let mut mixed = c.clone();
+        mixed.dmr.networks[0].password = None;
+        mixed.station.callsign = "nocall".into();
+        let errors = validate(&mixed);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert_eq!(without_passwordless_networks(&mixed, &errors), None);
+
+        // A password that is too long is a bad password, not a missing one.
+        let mut long = c.clone();
+        long.dmr.networks[0].password = Some("x".repeat(MAX_CREDENTIAL_BYTES + 1));
+        let errors = validate(&long);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(without_passwordless_networks(&long, &errors), None);
+
+        // An error at a password path that names no network, or a network
+        // that is already off, or carries another message.
+        let mut off = c.clone();
+        off.dmr.networks[0].password = None;
+        let message = password_needed(&off.dmr.networks[0]);
+        off.dmr.networks[0].enabled = false;
+        for (path, message) in [
+            ("dmr.networks[7].password", message.as_str()),
+            ("dmr.networks[x].password", message.as_str()),
+            ("dmr.networks[0].name", message.as_str()),
+            ("dmr.networks[0].password", message.as_str()),
+            ("dmr.networks[0].password", "something else"),
+        ] {
+            let errors = [ValidationError::new(path, message)];
+            assert_eq!(
+                without_passwordless_networks(&off, &errors),
+                None,
+                "{path}: {message}"
+            );
+        }
+    }
+
     #[test]
     fn dmr_network_fields_are_checked() {
         let mut c = valid();
@@ -2241,7 +2478,7 @@ mod tests {
     #[test]
     fn dmr_options_hint_names_the_limit() {
         let text = format!(
-            "{}\n[[dmr.networks]]\nname = \"X\"\naddress = \"x.example\"\noptions = \"{}\"\n",
+            "{}\n[[dmr.networks]]\nname = \"X\"\naddress = \"x.example\"\npassword = \"p\"\noptions = \"{}\"\n",
             include_str!("../../../examples/ferrospot.toml"),
             "a".repeat(292)
         );

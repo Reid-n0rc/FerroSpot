@@ -473,9 +473,27 @@ YSF off the startup text, are checked only for what guards the stored file:
 no control characters, and the same length and count caps (16 networks, the
 rewrite lists, the 64-character startup). The checks that only matter once the
 gateway runs (an empty value, a host's shape, ports, IDs, unique names, rewrite
-slots and ranges) wait until the mode is turned on, and run before anything is
-rendered. This only loosens validation, so every config that loaded before
-still loads (NFR-12).
+slots and ranges, an enabled network's password) wait until the mode is turned
+on, and run before anything is rendered. This only loosens validation, so every
+config that loaded before still loads (NFR-12).
+
+An enabled DMR network needs a password, not just spaces (#457): DMRGateway
+asserts one when it builds the network, and the image builds it with asserts
+on, so a network without one aborted DMRGateway and took every DMR network
+down. The message names the network and where its password comes from
+(BrandMeister's *Hotspot Security* in SelfCare for a BrandMeister master).
+Settings can't save a config without one: apply and validate refuse it.
+
+A config on disk from an older image can still have one (decision 91). If that
+is its only mistake, startup (and `--render-only`) renders it with each such
+network written as `Enabled=0`, exactly as with `enabled = false`, so DMRGateway
+starts with the other networks and YSF keeps working (NFR-12). The log says so
+at ERROR, naming the network but never a password (`DMR network "BM" has no
+password; rendered switched off until one is set`), and the config status (the
+config card, Settings) still reports the mistake until a password is set or the
+network is switched off. Any other mistake, alone or with this one, is handled
+like any invalid config on disk: nothing is rendered or restarted, and the files
+rendered before stay.
 
 YSF startup reflector (#192). `CYSFReflectors::load` names each
 `YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`

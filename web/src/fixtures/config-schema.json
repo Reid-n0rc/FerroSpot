@@ -376,7 +376,7 @@
         },
         "password": {
           "default": null,
-          "description": "Hotspot password for this network, 1 to 256 bytes. Stored in plain text here and in\nthe rendered `DMRGateway.ini` (`DMRGateway` needs it); never logged.",
+          "description": "Hotspot password for this network, 1 to 256 bytes; required while the network is\nenabled (`DMRGateway` stops at start without one). Stored in plain text here and in\nthe rendered `DMRGateway.ini` (`DMRGateway` needs it); never logged.",
           "type": [
             "string",
             "null"
