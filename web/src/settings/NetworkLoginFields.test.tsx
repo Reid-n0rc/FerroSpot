@@ -75,18 +75,27 @@ describe('Settings → Networks login help', () => {
     expect(pw).not.toHaveAccessibleDescription(/space/)
   })
 
-  it('warns about a BrandMeister network with no password while it is on', async () => {
+  it('shows the server’s error for a missing password under the field, with no warning (#457)', async () => {
+    const message = 'BM 2: enter your Hotspot Security password from BrandMeister SelfCare. DMRGateway can’t start a network without one.'
+    const demo = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/v1/config/validate')) {
+        const errors = [{ path: 'dmr.networks[1].password', kind: 'invalid_value', message }]
+        return new Response(JSON.stringify({ valid: false, errors, warnings: [], more: 0 }), {
+          status: 422,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return demo(input, init)
+    })
     render(<Settings page="networks" />)
     await screen.findByLabelText('Server')
     fireEvent.click(screen.getByRole('button', { name: 'Add a DMR network' }))
-    const box = field('dmr.networks[1].password')!
-    expect(box.querySelector('.cfg-warn')).toBeNull()
     fireEvent.change(screen.getAllByLabelText('Server')[1]!, { target: { value: 'master.brandmeister.network' } })
-    expect(box.querySelector('.cfg-warn')).toHaveTextContent(
-      /^No password\. Without “Hotspot Security”, BrandMeister accepts its public default password/,
-    )
-    fireEvent.click(screen.getAllByRole('switch', { name: 'Use this network' })[1]!)
+    const box = field('dmr.networks[1].password')!
+    await waitFor(() => expect(box.querySelector('.cfg-error')).toHaveTextContent(message))
     expect(box.querySelector('.cfg-warn')).toBeNull()
+    expect(screen.getAllByLabelText('Password').at(-1)).toHaveAttribute('aria-invalid', 'true')
   })
 })
 

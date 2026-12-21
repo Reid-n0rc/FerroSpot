@@ -46,13 +46,12 @@ export function passwordHelp(entry?: Doc): Key {
 }
 
 /** Warnings for a network's password: `value` is what the draft holds (the
- * placeholder for a saved one, which can't be read), `entry` its network. */
+ * placeholder for a saved one, which can't be read), `entry` its network.
+ * A missing password gets none: the server refuses an enabled network
+ * without one (#457), and that error shows under the field. */
 export function passwordAdvice(value: Value | undefined, entry?: Doc): Key[] {
+  if (typeof value !== 'string' || value === '' || value === PLACEHOLDER) return []
   const bm = networkKind(entry?.address) === 'brandmeister'
-  if (value === undefined || value === '') {
-    return bm && entry?.enabled !== false ? ['settings.networks.bmNoPassword'] : []
-  }
-  if (typeof value !== 'string' || value === PLACEHOLDER) return []
   const advice: Key[] = []
   if (value.trim() !== value) advice.push('settings.networks.passwordSpaces')
   if (bm && [...value].length > BM_PASSWORD_MAX) advice.push('settings.networks.bmPasswordLong')

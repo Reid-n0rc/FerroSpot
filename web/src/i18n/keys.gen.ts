@@ -467,7 +467,6 @@ export interface Messages {
   'settings.networks.add': Record<never, never>
   'settings.networks.address': Record<never, never>
   'settings.networks.addressHelp': Record<never, never>
-  'settings.networks.bmNoPassword': Record<never, never>
   'settings.networks.bmPasswordLong': Record<never, never>
   'settings.networks.bmPasswordSpecial': Record<never, never>
   'settings.networks.dmrIntro': Record<never, never>

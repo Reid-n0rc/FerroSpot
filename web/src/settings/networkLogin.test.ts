@@ -37,9 +37,6 @@ describe('password help', () => {
     expect(t('settings.networks.passwordHelpBm')).toMatch(accepts)
     expect(t('settings.networks.passwordHelpBm')).toMatch(/set your own in SelfCare and enter it here\.$/)
     expect(t('settings.networks.passwordHelpBm')).not.toMatch(/Leave it empty|logs in with/)
-    expect(t('settings.networks.bmNoPassword')).toMatch(accepts)
-    expect(t('settings.networks.bmNoPassword')).toMatch(/set your own password in SelfCare and enter it here\.$/)
-    expect(t('settings.networks.bmNoPassword')).not.toMatch(/logs in with/)
     expect(t('settings.networks.passwordHelpTgif')).toMatch(/not your account password or the Static TG API token/)
     expect(t('settings.networks.idHelp')).toMatch(/two logins with the same ID knock each other off/)
   })
@@ -80,12 +77,11 @@ describe('password warnings', () => {
     ])
   })
 
-  it('warns about an enabled BrandMeister network without a password', () => {
-    expect(passwordAdvice(undefined, BM)).toEqual(['settings.networks.bmNoPassword'])
-    expect(passwordAdvice('', BM)).toEqual(['settings.networks.bmNoPassword'])
-    // Enabled unless turned off, as in the config.
-    expect(passwordAdvice(undefined, { address: BM.address })).toEqual(['settings.networks.bmNoPassword'])
-    expect(passwordAdvice(undefined, { ...BM, enabled: false })).toEqual([])
+  it('says nothing about a missing password: the server refuses it (#457)', () => {
+    // Its error, under the same field, says what to enter.
+    expect(passwordAdvice(undefined, BM)).toEqual([])
+    expect(passwordAdvice('', BM)).toEqual([])
+    expect(passwordAdvice(undefined, { address: BM.address })).toEqual([])
     expect(passwordAdvice(undefined, TGIF)).toEqual([])
     expect(passwordAdvice(undefined, OTHER)).toEqual([])
     expect(passwordAdvice(undefined, undefined)).toEqual([])
@@ -108,7 +104,7 @@ describe('password warnings', () => {
       }
     }
     // Every warning has words of its own.
-    for (const k of ['settings.networks.passwordSpaces', 'settings.networks.bmPasswordLong', 'settings.networks.bmPasswordSpecial', 'settings.networks.bmNoPassword'] as const) {
+    for (const k of ['settings.networks.passwordSpaces', 'settings.networks.bmPasswordLong', 'settings.networks.bmPasswordSpecial'] as const) {
       expect(t(k)).not.toBe(k)
     }
   })
