@@ -6,16 +6,19 @@
 //! it is never sent during a call or its hang time. How it decides:
 //! `docs/architecture.md` ("CW ID timer").
 //!
-//! [`Timer`] is the pure state machine, with time passed in; the task
-//! that drives it through the feed comes with its wiring.
+//! [`Timer`] is the pure state machine, with time passed in; `run` does
+//! the I/O through the feed the dashboard already follows.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use ferrospot_config::model::{Config, Modem, Mqtt};
 use ferrospot_config::render::RF_MODE_HANG_S;
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::apply::idle::STUCK_CALL;
+use crate::feed::{CommandError, Feed};
 
 #[cfg(test)]
 mod tests;
@@ -270,5 +273,113 @@ impl Timer {
         self.sent = Some(now);
         self.held = None;
         Step::Send
+    }
+}
+
+/// Where the timer sends its remote command.
+pub trait Remote: Send + Sync {
+    fn send(&self, command: &str) -> Result<(), CommandError>;
+}
+
+impl Remote for Feed {
+    fn send(&self, command: &str) -> Result<(), CommandError> {
+        self.command(COMMAND_TOPIC, command)
+    }
+}
+
+/// Start the timer for the server's config (idle while it is off).
+pub fn start(state: &crate::app::State) {
+    let feed = Arc::clone(&state.feed);
+    tokio::spawn(run(
+        Arc::clone(&feed),
+        feed,
+        state.cw_id.subscribe(),
+        Pacing::default(),
+    ));
+}
+
+/// Run the timer for as long as `settings` has a sender: while they are
+/// `Some`, started afresh on every change (a config apply).
+pub async fn run<R: Remote + ?Sized>(
+    feed: Arc<Feed>,
+    remote: Arc<R>,
+    mut settings: watch::Receiver<Option<Settings>>,
+    pacing: Pacing,
+) {
+    loop {
+        let current = settings.borrow_and_update().clone();
+        if let Some(s) = current {
+            tokio::select! {
+                () = drive(&feed, remote.as_ref(), &s, pacing) => {}
+                changed = settings.changed() => if changed.is_err() { return },
+            }
+        } else if settings.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+/// The log line for an ID the timer asks for.
+fn sending_note(s: &Settings) -> String {
+    format!(
+        "cw_id: no CW ID for {} min; sending {} in this gap between calls",
+        s.interval.as_secs() / 60,
+        s.callsign
+    )
+}
+
+/// The log line for an ID that didn't go out.
+fn failed_note(why: &str) -> String {
+    format!("cw_id: the CW ID did not go out ({why}); trying again at the next gap")
+}
+
+/// Log an ID that didn't go out: a warning the first time in a row, then
+/// at debug level, so a stopped MMDVM-Host doesn't fill the log.
+fn report(failing: &mut bool, why: &str) {
+    let msg = failed_note(why);
+    if std::mem::replace(failing, true) {
+        tracing::debug!("{msg}");
+    } else {
+        tracing::warn!("{msg}");
+    }
+}
+
+/// One run of the timer with settings `s`; ends only when dropped.
+async fn drive<R: Remote + ?Sized>(feed: &Feed, remote: &R, s: &Settings, pacing: Pacing) {
+    let command = s.command();
+    let mut ids = feed.cw_ids();
+    ids.borrow_and_update();
+    let mut timer = Timer::new(s.interval, pacing, Instant::now());
+    let mut tick = tokio::time::interval(pacing.tick);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut failing = false;
+    tracing::info!(callsign = %s.callsign, interval_s = s.interval.as_secs(), "cw_id: timer on");
+    loop {
+        let seen = tokio::select! {
+            _ = tick.tick() => false,
+            // The feed owns the sender, and it outlives this borrow.
+            _ = ids.changed() => true,
+        };
+        let now = Instant::now();
+        if seen {
+            timer.cw_id_seen(now);
+            failing = false;
+        }
+        let air = feed.air();
+        timer.observe(now, &air);
+        if !air.connected {
+            continue;
+        }
+        match timer.poll(now) {
+            Step::Wait => {}
+            Step::Send => match remote.send(&command) {
+                Ok(()) => tracing::info!("{}", sending_note(s)),
+                Err(e) => {
+                    timer.failed(now);
+                    report(&mut failing, &format!("{e:?}"));
+                }
+            },
+            Step::Unconfirmed => report(&mut failing, "MMDVM-Host did not report sending it"),
+        }
     }
 }

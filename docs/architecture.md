@@ -214,6 +214,26 @@ FerroSpot writes `Beacons=1` with `BeaconDuration` only for network mode,
 and adds `BeaconInterval` (after `Beacons`) only for timed mode. With DMR off
 it writes `Beacons=0`.
 
+CW ID timer (decision 92, `crates/ferrospot/src/cw_id.rs`). MMDVM-Host's
+own ID waits for idle, so on a busy channel the gaps grow past the interval.
+While `[station.cw_id]` is on with a serial modem and the embedded broker,
+a task follows the feed (calls on air, MMDVM-Host's mode, and its JSON
+message `Sending CW ID`, counted in `Feed::cw_ids`) once a second. When more
+than `interval_min` has passed since the last reported ID, it publishes
+`cw <callsign>` on `mmdvm-host/command` in the first gap: no call on air
+(one on air longer than 15 min lost its end), 10 s (`RFModeHang`) after the
+last call ended, and the mode `idle` or not reported. Every reported ID
+restarts the interval. If no call came since the last ID, MMDVM-Host's own
+ID is due on time, so the timer waits 15 s more before stepping in. An ID
+not reported within 5 s, or a failed publish, is tried again after the
+channel was busy and is free again, or after 30 s of quiet. A config apply
+starts the timer afresh with the new settings or stops it. The callsign is
+the validated one, checked again (1 to 16 of `A-Z`, `0-9`, `/`) before it
+goes into the command. The state machine (`Timer`) takes the time as
+input; its tests run on a fake clock, and an end-to-end test plays three
+hours of simulator traffic against a fake MMDVM-Host remote control that
+fails on any `cw` during a call or its mode hang.
+
 Frequency calibration (#438). MMDVM-Host.ini's `[Modem] RXOffset` and
 `TXOffset` are a serial modem's `[modem] rx_offset_hz` and `tx_offset_hz`
 (signed whole hertz, 0 by default and for a null modem). MMDVM-Host adds

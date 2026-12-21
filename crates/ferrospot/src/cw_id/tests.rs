@@ -1,5 +1,8 @@
 //! Tests of the CW ID timer (decision 92): the state machine on a fake
-//! clock.
+//! clock, the task, the simulator's traffic end to end, and the remote
+//! command over MQTT.
+
+use std::sync::{Arc, Mutex};
 
 use super::*;
 
@@ -221,4 +224,277 @@ fn the_hang_and_the_cw_id_message() {
     ] {
         assert!(!is_cw_id(not));
     }
+}
+
+// --- The task -------------------------------------------------------------
+
+#[test]
+fn apply_reads_the_settings_from_disk() {
+    let t = crate::apply::tests::TempLayout::new("cw-id");
+    std::fs::create_dir_all(t.paths.config.parent().expect("a parent")).expect("mkdir");
+    std::fs::write(&t.paths.config, crate::apply::tests::EXAMPLE).expect("write");
+    assert!(crate::apply::cw_id_settings(&t.paths).is_some());
+    std::fs::write(&t.paths.config, "x").expect("write");
+    assert_eq!(crate::apply::cw_id_settings(&t.paths), None);
+}
+
+#[test]
+fn log_lines_name_the_reason() {
+    let s = Settings::new("N0CALL", INTERVAL).expect("valid");
+    assert_eq!(
+        sending_note(&s),
+        "cw_id: no CW ID for 10 min; sending N0CALL in this gap between calls"
+    );
+    assert!(failed_note("NotConnected").contains("(NotConnected)"));
+    let mut failing = false;
+    report(&mut failing, "first");
+    report(&mut failing, "again");
+    assert!(failing);
+}
+
+/// A remote that records when it is sent what, and answers `answer`.
+#[derive(Debug)]
+struct Recorder {
+    sent: Mutex<Vec<(Instant, String)>>,
+    answer: Result<(), CommandError>,
+}
+
+impl Remote for Recorder {
+    fn send(&self, command: &str) -> Result<(), CommandError> {
+        let mut sent = self.sent.lock().expect("not poisoned");
+        sent.push((Instant::now(), command.to_owned()));
+        self.answer
+    }
+}
+
+impl Recorder {
+    fn times(&self) -> Vec<Instant> {
+        let sent = self.sent.lock().expect("not poisoned");
+        sent.iter().map(|(t, _)| *t).collect()
+    }
+}
+
+/// A connected feed with a call on air, and the timer on it.
+fn spawn(
+    answer: Result<(), CommandError>,
+    settings: Option<Settings>,
+) -> (
+    Arc<Feed>,
+    Arc<Recorder>,
+    watch::Sender<Option<Settings>>,
+    tokio::task::JoinHandle<()>,
+) {
+    let feed = Arc::new(Feed::default());
+    feed.set_connected(true);
+    call(&feed, "start");
+    let remote = Arc::new(Recorder {
+        sent: Mutex::new(Vec::new()),
+        answer,
+    });
+    let (tx, rx) = watch::channel(settings);
+    let task = tokio::spawn(run(
+        Arc::clone(&feed),
+        Arc::clone(&remote),
+        rx,
+        Pacing::default(),
+    ));
+    (feed, remote, tx, task)
+}
+
+fn call(feed: &Feed, action: &str) {
+    let json = format!(
+        r#"{{"DMR":{{"action":"{action}","slot":2,"src_id":7,"dst_id":91,"group":"yes"}}}}"#
+    );
+    feed.apply("mmdvm-host", json.as_bytes(), "t");
+}
+
+#[tokio::test(start_paused = true)]
+async fn off_does_nothing_and_an_apply_turns_it_on_and_off() {
+    let (feed, remote, tx, task) = spawn(Ok(()), None);
+    call(&feed, "end");
+    tokio::time::sleep(30 * MIN).await;
+    assert_eq!(remote.times(), Vec::<Instant>::new(), "off: nothing sent");
+
+    let on = Instant::now();
+    tx.send_replace(Settings::new("N0CALL", INTERVAL));
+    call(&feed, "start");
+    tokio::time::sleep(MIN).await;
+    call(&feed, "end");
+    tokio::time::sleep(INTERVAL).await;
+    let sent = remote.sent.lock().expect("not poisoned").clone();
+    assert_eq!(sent[0].1, "cw N0CALL");
+    assert!(sent[0].0 - on >= INTERVAL, "counted from the apply");
+
+    tx.send_replace(None);
+    let before = remote.times().len();
+    tokio::time::sleep(60 * MIN).await;
+    assert_eq!(remote.times().len(), before, "off: nothing more");
+    drop(tx);
+    task.await.expect("ends with the sender");
+}
+
+#[tokio::test(start_paused = true)]
+async fn ends_when_the_settings_go_while_on() {
+    let (_feed, _remote, tx, task) = spawn(Ok(()), Settings::new("N0CALL", INTERVAL));
+    tokio::time::sleep(MIN).await;
+    drop(tx);
+    task.await.expect("ends with the sender");
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_sent_while_the_feed_is_disconnected() {
+    let (feed, remote, _tx, _task) = spawn(Ok(()), Settings::new("N0CALL", INTERVAL));
+    call(&feed, "end");
+    feed.set_connected(false);
+    tokio::time::sleep(30 * MIN).await;
+    assert_eq!(remote.times(), Vec::<Instant>::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_send_is_tried_again() {
+    let failed = Err(CommandError::Failed);
+    let (feed, remote, _tx, _task) = spawn(failed, Settings::new("N0CALL", INTERVAL));
+    tokio::time::sleep(TICK).await;
+    call(&feed, "end");
+    tokio::time::sleep(INTERVAL + RETRY + TICK).await;
+    let at = remote.times();
+    assert_eq!(at.len(), 2, "{at:?}");
+    assert!(at[1] - at[0] >= RETRY, "{at:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unreported_id_is_tried_again_and_a_report_resets() {
+    let (feed, remote, _tx, _task) = spawn(Ok(()), Settings::new("N0CALL", INTERVAL));
+    tokio::time::sleep(TICK).await;
+    call(&feed, "end");
+    // Two tries, neither reported (MMDVM-Host stopped).
+    tokio::time::sleep(INTERVAL + CONFIRM + RETRY + TICK).await;
+    assert_eq!(remote.times().len(), 2);
+    // MMDVM-Host's own idle ID: the next one is 10 minutes from it.
+    feed.apply("mmdvm-host", CW_ID_JSON, "t");
+    let seen = Instant::now();
+    call(&feed, "start");
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    call(&feed, "end");
+    tokio::time::sleep(INTERVAL + 2 * TICK).await;
+    let at = remote.times();
+    assert_eq!(at.len(), 3, "{at:?}");
+    assert!(at[2] - seen >= INTERVAL);
+}
+
+// --- End to end: the simulator's traffic ---------------------------------
+
+/// A fake MMDVM-Host remote control. It fails the test if a `cw` lands
+/// while the simulator has a call on air or MMDVM-Host in its mode hang
+/// (a mode other than idle), and reports each ID on its JSON topic as
+/// MMDVM-Host does, except the first, dropped as by a busy modem.
+struct FakeHost {
+    feed: Arc<Feed>,
+    records: Vec<ferrospot_sim::capture::Record>,
+    t0: Instant,
+    sent: Mutex<Vec<f64>>,
+}
+
+impl FakeHost {
+    fn busy_at(&self, t: f64) -> bool {
+        let (mut idle, mut calls) = (true, 0);
+        for r in self.records.iter().take_while(|r| r.t <= t) {
+            let ferrospot_sim::capture::Event::Mqtt { payload, .. } = &r.event;
+            if let Some(mode) = payload["MMDVM"]["mode"].as_str() {
+                idle = mode == "idle";
+            }
+            for m in ["DMR", "YSF"] {
+                match payload[m]["action"].as_str() {
+                    Some("start") => calls += 1,
+                    Some("end" | "lost") => calls -= 1,
+                    _ => {}
+                }
+            }
+        }
+        calls > 0 || !idle
+    }
+}
+
+impl Remote for FakeHost {
+    fn send(&self, command: &str) -> Result<(), CommandError> {
+        assert_eq!(command, "cw N0CALL");
+        let t = (Instant::now() - self.t0).as_secs_f64();
+        assert!(
+            !self.busy_at(t),
+            "a cw at {t} s cut a call or its hang time"
+        );
+        let mut sent = self.sent.lock().expect("not poisoned");
+        sent.push(t);
+        if sent.len() > 1 {
+            self.feed.apply("mmdvm-host", CW_ID_JSON, "t");
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn simulated_traffic_never_has_a_cw_cut_into_a_call() {
+    let feed = Arc::new(Feed::default());
+    feed.set_connected(true);
+    let records = ferrospot_sim::scenario::generate(7, 3.0 * 3600.0);
+    let t0 = Instant::now();
+    let host = Arc::new(FakeHost {
+        feed: Arc::clone(&feed),
+        records: records.clone(),
+        t0,
+        sent: Mutex::new(Vec::new()),
+    });
+    let (_tx, rx) = watch::channel(Settings::new("N0CALL", INTERVAL));
+    let timer = tokio::spawn(run(
+        Arc::clone(&feed),
+        Arc::clone(&host),
+        rx,
+        Pacing::default(),
+    ));
+    for rec in records {
+        tokio::time::sleep_until(t0 + Duration::from_secs_f64(rec.t)).await;
+        let ferrospot_sim::capture::Event::Mqtt { topic, payload } = rec.event;
+        let service = topic.strip_suffix("/json").unwrap_or(&topic);
+        feed.apply(service, &serde_json::to_vec(&payload).expect("JSON"), "now");
+    }
+    timer.abort();
+    let sent = host.sent.lock().expect("not poisoned").clone();
+    // Three busy hours: an ID about every 10 minutes, the one after the
+    // dropped one at a later gap, and from the first reported one on, gaps
+    // of the interval plus at most a call and its hang time.
+    assert!(sent.len() >= 15 && sent[1] > sent[0], "{sent:?}");
+    let longest = sent[1..]
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .fold(0.0, f64::max);
+    assert!(longest <= (INTERVAL + 3 * MIN).as_secs_f64(), "{sent:?}");
+}
+
+// --- The remote command over MQTT ----------------------------------------
+
+#[tokio::test]
+async fn the_command_goes_to_mmdvm_host_over_the_embedded_broker() {
+    use crate::feed::BrokerTarget;
+    use crate::feed::coverage_tests::{FakeBroker, Seen};
+    let mut broker = FakeBroker::start().await;
+    let feed = Arc::new(Feed::default());
+    let target = BrokerTarget::from_config(&Mqtt::Embedded, broker.port, None);
+    let (_target_tx, target_rx) = watch::channel(Some(target));
+    tokio::spawn(crate::feed::run(Arc::clone(&feed), target_rx));
+    let command = |p: &[u8]| Seen::Publish(COMMAND_TOPIC.into(), p.to_vec());
+    broker.expect(|s| *s == command(b"modem")).await;
+    let fast = Pacing {
+        tick: Duration::from_millis(20),
+        hang: Duration::from_millis(50),
+        quiet_grace: Duration::ZERO,
+        ..Pacing::default()
+    };
+    let (_tx, rx) = watch::channel(Settings::new("N0CALL/P", Duration::from_millis(200)));
+    let mut ids = feed.cw_ids();
+    tokio::spawn(run(Arc::clone(&feed), Arc::clone(&feed), rx, fast));
+    broker.expect(|s| *s == command(b"cw N0CALL/P")).await;
+    // MMDVM-Host's report of it reaches the timer through the feed.
+    broker.publish("mmdvm-host/json", CW_ID_JSON);
+    let changed = tokio::time::timeout(Duration::from_secs(10), ids.changed()).await;
+    assert!(changed.is_ok_and(|r| r.is_ok()), "the report arrived");
 }

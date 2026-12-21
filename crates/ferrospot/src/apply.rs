@@ -809,6 +809,14 @@ pub fn gps_source(paths: &Paths) -> Option<crate::gps::Source> {
     Some(crate::gps::Source::from_config(&config))
 }
 
+/// The CW ID timer's settings per the config on disk (decision 92); `None`
+/// while it is off or without a valid config.
+pub fn cw_id_settings(paths: &Paths) -> Option<crate::cw_id::Settings> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    crate::cw_id::Settings::from_config(&config)
+}
+
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet. An invalid config
 /// renders nothing, unless its only mistakes are enabled DMR networks without
