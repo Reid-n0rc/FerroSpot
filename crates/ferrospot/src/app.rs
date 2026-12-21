@@ -2019,6 +2019,52 @@ mod tests {
         assert_eq!(body["present"], false);
     }
 
+    /// A stored config with an enabled `BrandMeister` network without a
+    /// password (#457, decision 91): startup renders it with the network
+    /// switched off, but the status still reports the mistake, so Settings
+    /// shows it, and validate and apply still refuse the config.
+    #[tokio::test]
+    async fn a_network_rendered_without_its_password_is_still_reported_and_refused() {
+        let t = TempLayout::new("status-nopassword");
+        std::fs::create_dir_all(t.paths.config.parent().expect("a config folder")).expect("mkdir");
+        let config = EXAMPLE.replacen(
+            "\n[ysf]\n",
+            "\n[[dmr.networks]]\nname = \"BM\"\naddress = \"3102.master.brandmeister.network\"\n\n[ysf]\n",
+            1,
+        );
+        std::fs::write(&t.paths.config, &config).expect("write config");
+        apply::reconcile(&t.paths, &Recorder::default())
+            .expect("rendered with the network off")
+            .expect("a config");
+        assert!(t.paths.rendered_dir.join("DMRGateway.ini").exists());
+
+        let (status, body) = call(
+            app_in(&t),
+            Request::get("/api/v1/config/status")
+                .body(Body::empty())
+                .expect("a request"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["valid"], false, "{body}");
+        let errors = body["errors"].as_array().expect("errors");
+        assert_eq!(errors.len(), 1, "{body}");
+        assert_eq!(errors[0]["path"], "dmr.networks[0].password");
+        assert_eq!(errors[0]["kind"], "missing_key");
+        let message = errors[0]["message"].as_str().expect("a message");
+        assert!(
+            message.starts_with("BM: enter your Hotspot Security password"),
+            "{message}"
+        );
+
+        let (status, body) = call(app_in(&t), post_validate_toml(config.clone())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["errors"][0]["path"], "dmr.networks[0].password");
+        let (status, body) = call(app_in(&t), put_toml(config)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["applied"], false);
+    }
+
     #[tokio::test]
     async fn config_status_redacts_secrets_on_parse_and_validation_errors() {
         let t = TempLayout::new("status-redact");

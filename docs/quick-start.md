@@ -570,6 +570,15 @@ clears, check internet and DNS:
 4. `[modem] port = "/dev/ttyAMA0"` and `speed = 115200` (both test bed
    hats). On a Pi 5 never use `/dev/serial0`: it is the debug UART there.
 
+**Settings says a DMR network needs a password.** DMRGateway can't start a
+network without one, and one such network used to stop every DMR network.
+Enter the hotspot password (BrandMeister: *Hotspot Security* in SelfCare) in
+Settings → Networks, or switch that network off. Until then that network
+stays off: after an image update or a restart the hotspot starts without it,
+the other networks and YSF keep working, and the log says
+`DMR network "<name>" has no password; rendered switched off until one is set`
+(#457). Settings won't apply other changes until this one is fixed.
+
 **DMR shows *Auth failed* or *Login failed*.** The hotspot password doesn't
 match BrandMeister SelfCare, or `id` (ESSID) isn't your DMR ID plus two
 digits. Older images showed *linking* forever after a good login (#193);
