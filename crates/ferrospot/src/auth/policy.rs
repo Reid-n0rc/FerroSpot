@@ -102,6 +102,12 @@ pub const ROUTES: &[Rule] = &[
     // Never the anonymous view, whatever `anonymous_view` says.
     rule("GET", "/api/v1/links", Access::SignedIn),
     rule("POST", "/api/v1/links/{mode}", Access::SignedIn),
+    // The first-run setup's modem probe (#127, decision 93): which serial
+    // ports exist, and what answers on one. Opens hardware, so never the
+    // anonymous view or `Viewer`; with #183's scopes both need
+    // `config.radio:write`.
+    rule("GET", "/api/v1/modem/ports", Access::SignedIn),
+    rule("POST", "/api/v1/modem/probe", Access::SignedIn),
     // Prometheus metrics (#299): never anonymous, even with the anonymous
     // view on; a scraper from `[metrics] allow` needs no session until API
     // keys (#183). Answers 404 while `[metrics] enabled` is off.

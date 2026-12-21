@@ -27,6 +27,7 @@ use serde::Serialize;
 use tokio::sync::OwnedMutexGuard;
 
 pub mod busy;
+pub mod http;
 pub mod ports;
 pub mod serial;
 
@@ -91,7 +92,7 @@ impl Default for Timing {
         Self {
             settle: Duration::from_secs(2),
             reply_wait: Duration::from_secs(1),
-            limit: Duration::from_secs(8),
+            limit: PROBE_CAP.saturating_sub(Duration::from_secs(2)),
         }
     }
 }

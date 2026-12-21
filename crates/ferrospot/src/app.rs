@@ -67,6 +67,9 @@ pub struct State {
     /// `modem_probe::PROBE_CAP`), so MMDVM-Host can't start on a port
     /// halfway through a probe. Taken after `apply_lock`, never before it.
     pub serial_lock: Arc<tokio::sync::Mutex<()>>,
+    /// The first-run setup's modem probe (#127): where the serial ports
+    /// are, how they are opened, and the timing.
+    pub modem: crate::modem_probe::Prober,
     /// Live dashboard status.
     pub feed: Arc<Feed>,
     /// Where the feed connects; updated after each apply.
@@ -158,6 +161,7 @@ impl State {
             services,
             apply_lock: tokio::sync::Mutex::new(()),
             serial_lock: Arc::default(),
+            modem: crate::modem_probe::Prober::default(),
             feed,
             broker,
             dmr_ids,
@@ -235,6 +239,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .merge(crate::layout::routes())
         .merge(crate::links::routes())
+        .merge(crate::modem_probe::http::routes())
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)
