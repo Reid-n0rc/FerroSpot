@@ -336,3 +336,12 @@ Added for #126 (the System page) on 2026-12-20 from `npm run build:demo`
 2× pixels, full page: `system-desktop` (1280 px) and `system-mobile` (390 px).
 They replace `prototype-system-desktop`, removed with the prototype. axe
 (WCAG 2.2 AA tags plus `target-size`) was clean on both, dark and light.
+
+Added for #296 part B (card registry, Add card) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, desktop (1280×800, 2×) and Pixel 7, light and
+dark: `dashboard-edit-add-card-*` (edit mode with a card hidden, the *Add
+card* chip), `dashboard-edit-unavailable-desktop-*` (desktop only: the
+*Unavailable on this hotspot* line, the demo's `sky_card` rewritten to off
+in the tab) and `display-settings-no-satellites-*` (the Display settings
+sheet's end, without the Satellites group).
