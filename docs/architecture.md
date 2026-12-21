@@ -227,17 +227,33 @@ than `interval_min` has passed since the last reported ID, it publishes
 `cw <callsign>` on `mmdvm-host/command` in the first gap: no call on air
 (one on air longer than 15 min lost its end), 10 s (`RFModeHang`) after the
 last call ended, and the mode `idle` or not reported. Every reported ID
-restarts the interval, and the mode is read afresh after it, so a stale
-non-idle mode (its `idle` message lost) keeps holding the timer off. If no
-call came since the last ID, MMDVM-Host's own ID is due on time, so the timer waits 15 s more before stepping in. An ID
+restarts the interval once it has had time to go out whole, and the mode is
+read afresh after it, so a stale non-idle mode (its `idle` message lost)
+keeps holding the timer off. Neither MMDVM-Host nor the modem firmware holds
+a network call back while CW is keyed: the call's first frame takes the
+transmitter and cuts the ID short (#485). So an ID counts only if no call
+starts and no other mode is newly reported within its length (from the
+callsign at the firmware's 24 WPM, its 8 units of silence before and 5 after
+included: 3.55 s for `NZ0P`) plus a 2 s margin for the 1 s tick and the
+feed's delay. A cut one leaves the ID due, logs `cw_id: the CW ID was cut
+short by a call; trying again at the next gap` and goes again at the next
+gap; an ID while the feed was down doesn't count either. If no call came
+since the last ID, MMDVM-Host's own ID is due on time, so the timer waits
+15 s more before stepping in. An ID
 not reported within 5 s, or a failed publish, is tried again after the
-channel was busy and is free again, or after 30 s of quiet. A config apply
-starts the timer afresh with the new settings or stops it. The callsign is
+channel was busy and is free again, or after 30 s of quiet. A new timer
+(FerroSpot's start, or a config apply that changes its settings) can't know
+when the last ID went out, so an ID is due at the first gap 1 min after it
+starts. Nothing is written to the SD card for it (#93), and a FerroSpot
+restarting more often than that sends none, so a restart loop can't cause
+an ID storm. A config apply that turns the timer off stops it. The callsign is
 the validated one, checked again (1 to 16 of `A-Z`, `0-9`, `/`) before it
 goes into the command. The state machine (`Timer`) takes the time as
 input; its tests run on a fake clock, and an end-to-end test plays three
 hours of simulator traffic against a fake MMDVM-Host remote control that
-fails on any `cw` during a call or its mode hang.
+fails on any `cw` during a call or its mode hang, and checks that every ID
+a call starts within is tried again before the interval is up, and that a
+whole one counts.
 
 Frequency calibration (#438). MMDVM-Host.ini's `[Modem] RXOffset` and
 `TXOffset` are a serial modem's `[modem] rx_offset_hz` and `tx_offset_hz`
