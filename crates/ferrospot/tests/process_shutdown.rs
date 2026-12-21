@@ -43,7 +43,8 @@ fn command(dir: &Path, listen: &str, allowed_hosts: &str) -> Command {
         .arg(listen)
         .arg("--allowed-hosts")
         .arg(allowed_hosts)
-        // No config file yet: startup renders nothing and restarts nothing.
+        // No config file unless the test writes one: then startup renders
+        // nothing and restarts nothing.
         .arg("--config")
         .arg(dir.join("ferrospot.toml"))
         .arg("--rendered-dir")
@@ -71,7 +72,17 @@ fn command(dir: &Path, listen: &str, allowed_hosts: &str) -> Command {
 
 impl Server {
     fn start(tag: &str, listen: &str, allowed_hosts: &str) -> Self {
+        Self::spawn(temp_dir(tag), listen, allowed_hosts)
+    }
+
+    /// A server on loopback that starts with `config` on disk.
+    fn start_with_config(tag: &str, config: &str) -> Self {
         let dir = temp_dir(tag);
+        std::fs::write(dir.join("ferrospot.toml"), config).unwrap();
+        Self::spawn(dir, "127.0.0.1:0", "")
+    }
+
+    fn spawn(dir: PathBuf, listen: &str, allowed_hosts: &str) -> Self {
         let mut child = command(&dir, listen, allowed_hosts)
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -353,6 +364,53 @@ fn listening_on_all_interfaces_warns_and_still_accepts_loopback_on_the_bound_por
     let head = String::from_utf8_lossy(&received).to_ascii_lowercase();
     assert!(head.starts_with("http/1.1 200 "), "{head}");
     drop(conn);
+
+    server.sigterm();
+    let status = server.wait_for_exit();
+    assert!(
+        status.success(),
+        "exit status {status}; log: {:#?}",
+        server.log
+    );
+}
+
+/// An existing config that a newer image refuses keeps the server up (#457,
+/// NFR-12): here an enabled DMR network without a password, which would make
+/// `DMRGateway` abort. The startup log says the config wasn't applied, no
+/// `DMRGateway.ini` is written, and the config status (the dashboard's config
+/// card and Settings) names the password and where it comes from.
+#[test]
+fn a_dmr_network_without_a_password_keeps_the_server_up_and_reports_it() {
+    let config = include_str!("../../../examples/ferrospot.toml").replacen(
+        "\n[ysf]\n",
+        "\n[[dmr.networks]]\nname = \"BM\"\naddress = \"3102.master.brandmeister.network\"\n\n[ysf]\n",
+        1,
+    );
+    let mut server = Server::start_with_config("dmr-no-password", &config);
+    let line = server.wait_for_line("config on disk not applied");
+    assert!(line.contains("ERROR"), "{line}");
+    let addr = server.bound_addr();
+    let cookie = create_admin(&mut server, addr.port());
+
+    let mut conn = TcpStream::connect(("127.0.0.1", addr.port())).unwrap();
+    conn.set_read_timeout(Some(TIMEOUT)).unwrap();
+    write!(
+        conn,
+        "GET /api/v1/config/status HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n",
+        addr.port()
+    )
+    .unwrap();
+    let mut reply = String::new();
+    conn.read_to_string(&mut reply).unwrap();
+    assert!(reply.starts_with("HTTP/1.1 200 "), "{reply}");
+    for part in [
+        "\"valid\":false",
+        "\"path\":\"dmr.networks[0].password\"",
+        "BM: enter your Hotspot Security password from BrandMeister SelfCare.",
+    ] {
+        assert!(reply.contains(part), "{part} not in {reply}");
+    }
+    assert!(!server.dir.join("rendered/DMRGateway.ini").exists());
 
     server.sigterm();
     let status = server.wait_for_exit();

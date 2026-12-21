@@ -105,10 +105,6 @@ fn slots(config: &Config) -> Vec<u8> {
     }
 }
 
-pub(super) fn is_brandmeister(n: &DmrNetwork) -> bool {
-    n.address.to_ascii_lowercase().contains("brandmeister")
-}
-
 /// The parrot capability: the slots whose private calls go to a
 /// `BrandMeister` network (`PassAllPC`), or `None` without one.
 fn parrot(config: &Config) -> Option<Value> {
@@ -117,7 +113,7 @@ fn parrot(config: &Config) -> Option<Value> {
         .dmr
         .networks
         .iter()
-        .filter(|n| n.enabled && is_brandmeister(n))
+        .filter(|n| n.enabled && n.is_brandmeister())
         .collect();
     let slots: BTreeSet<u8> = bm
         .iter()

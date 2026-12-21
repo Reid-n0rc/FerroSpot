@@ -268,3 +268,52 @@ fn band_check_override_applies_with_a_warning() {
         Err(ApplyError::Invalid(_))
     ));
 }
+
+/// `EXAMPLE` with one enabled `BrandMeister` network and `password` lines.
+fn with_bm_network(password: &str) -> String {
+    EXAMPLE.replacen(
+        "\n[ysf]\n",
+        &format!(
+            "\n[[dmr.networks]]\nname = \"BM\"\naddress = \"3102.master.brandmeister.network\"\n{password}pass_all_tg = [1, 2]\n\n[ysf]\n"
+        ),
+        1,
+    )
+}
+
+/// A stored config whose enabled DMR network has no password (#457) is
+/// refused at startup like any invalid config on disk: the error names the
+/// password, nothing is written or restarted, so `DMRGateway` never gets a
+/// file it would abort on, and the last good render stays (NFR-12: the
+/// server keeps running and shows the error, see `config_status`).
+#[test]
+fn reconcile_keeps_the_last_render_for_a_network_without_a_password() {
+    let t = TempLayout::new("nopassword");
+    std::fs::create_dir_all(t.paths.config.parent().expect("a config folder")).expect("mkdir");
+    // Fresh start (the rendered files are in memory): nothing is rendered.
+    std::fs::write(&t.paths.config, with_bm_network("")).expect("write config");
+    let svc = Recorder::default();
+    let paths_of = |r: Result<Option<Report>, ApplyError>| match r {
+        Err(ApplyError::Invalid(errors)) => errors.into_iter().map(|e| e.path).collect::<Vec<_>>(),
+        other => panic!("expected Invalid, got {other:?}"),
+    };
+    assert_eq!(
+        paths_of(reconcile(&t.paths, &svc)),
+        ["dmr.networks[0].password"]
+    );
+    assert!(!t.paths.rendered_dir.join("DMRGateway.ini").exists());
+
+    // With a good render in place, it stays as it was.
+    std::fs::write(&t.paths.config, with_bm_network("password = \"pw\"\n")).expect("write");
+    assert!(reconcile(&t.paths, &svc).expect("a good config").is_some());
+    let ini = t.paths.rendered_dir.join("DMRGateway.ini");
+    let good = std::fs::read_to_string(&ini).expect("rendered");
+    assert!(good.contains("\nPassword=pw\n"), "{good}");
+    let restarts = svc.restarted.lock().expect("lock").len();
+    std::fs::write(&t.paths.config, with_bm_network("password = \"  \"\n")).expect("write");
+    assert_eq!(
+        paths_of(reconcile(&t.paths, &svc)),
+        ["dmr.networks[0].password"]
+    );
+    assert_eq!(std::fs::read_to_string(&ini).expect("kept"), good);
+    assert_eq!(svc.restarted.lock().expect("lock").len(), restarts);
+}

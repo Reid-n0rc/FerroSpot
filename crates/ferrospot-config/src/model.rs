@@ -806,7 +806,8 @@ pub struct DmrNetwork {
     pub address: String,
     #[serde(default = "default_dmr_network_port")]
     pub port: u16,
-    /// Hotspot password for this network, 1 to 256 bytes. Stored in plain text here and in
+    /// Hotspot password for this network, 1 to 256 bytes; required while the network is
+    /// enabled (`DMRGateway` stops at start without one). Stored in plain text here and in
     /// the rendered `DMRGateway.ini` (`DMRGateway` needs it); never logged.
     #[serde(default)]
     #[schemars(extend("writeOnly" = true))]
@@ -848,6 +849,14 @@ pub struct DmrNetwork {
     /// `IdRewrite`: RF ID, network ID.
     #[serde(default)]
     pub id_rewrite: Vec<[u32; 2]>,
+}
+
+impl DmrNetwork {
+    /// Whether this is a `BrandMeister` master, by its address.
+    #[must_use]
+    pub fn is_brandmeister(&self) -> bool {
+        self.address.to_ascii_lowercase().contains("brandmeister")
+    }
 }
 
 impl std::fmt::Debug for DmrNetwork {
