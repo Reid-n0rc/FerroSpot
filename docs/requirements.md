@@ -31,7 +31,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | FR-11 | **Calibration and firmware**: MMDVMCal; `stm32flash` for hats behind an opt-in maintenance mode. | 2 | 🟡 RX and TX frequency offsets in `[modem]` and Settings → Radio (#438); MMDVMCal (#14) and `stm32flash` not yet |
 | FR-12 | **Backup and restore** of config and state as one file (replaces cloud sync). | 2 | ⬜ |
 | FR-13 | **Authentication** for the dashboard and API; no default open admin. Sessions for people, scoped API keys for machines and hubs (decision 33, `docs/auth.md`). | 2 | ⬜ (admin login in v0.1, #10) |
-| FR-14 | **Host prep docs/scripts** per platform: Pi UART + Bluetooth, I2S slave overlay and SPI for SX1255, udev rules for stable device names. | 1, 3 | 🟡 Pi UART draft ([host-prep](host-prep.md)) |
+| FR-14 | **Host prep docs/scripts** per platform: Pi UART + Bluetooth, I2S slave overlay and SPI for SX1255, udev rules for stable device names. | 1, 3 | 🟡 Pi UART draft; SX1255 overlay and SPI, tested for receive ([host-prep](host-prep.md)) |
 | FR-15 | **Multi-channel** via MMDVM-Multi; **displays** (Nextion serial, OLED I2C). Displays moved up (decision 28): OLED in v0.1 (#148), Nextion in v0.1 (#149, decision 43). | 4 | 🟡 OLED, Nextion |
 | FR-16 | **External MQTT broker** option (opt-in) with credentials and topic prefix, and optional TLS for FerroSpot's own client (the G4KLX programs can't use TLS). | 1 | ✅ config + service wiring |
 | FR-17 | **Simulator and captures**: simulate MQTT, the MMDVM serial modem and audio; real-hardware captures double as test fixtures. | 1 | 🟡 MQTT synthesis, replay, schema checks and the fake modem done; serial captures, RF calls and audio to do |
