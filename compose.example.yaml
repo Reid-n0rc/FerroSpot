@@ -53,6 +53,11 @@ services:
       # I2C OLED display (`[display] type = "oled"`): the header's I2C bus, and
       # the host user in group `i2c` (docs/host-prep.md, step 10).
       # - /dev/i2c-1:/dev/i2c-1
+      # M17 Project SX1255 shield (`[modem] kind = "sx1255"`, M17 only), with
+      # the host user in groups spi, gpio and audio (docs/host-prep.md).
+      # - /dev/spidev0.0:/dev/spidev0.0
+      # - /dev/gpiochip0:/dev/gpiochip0
+      # - /dev/snd:/dev/snd
     # Podman: keep the host user's supplementary groups (dialout) so the non-root
     # process can open the serial device. `keep-groups` passes on ALL of that
     # user's groups, so use the dedicated account from docs/host-prep.md, never

@@ -42,9 +42,11 @@ const FLAG_FINISHING: u8 = 1 << 1;
 const FLAG_WANT_UP: u8 = 1 << 2;
 const FLAG_READY: u8 = 1 << 3;
 
-/// The rendered file that every valid config produces. When it exists but a
-/// gateway's own file doesn't, that mode is switched off in the config.
-const ALWAYS_RENDERED: &str = "MMDVM-Host.ini";
+/// The rendered radio files: every valid config produces one of them
+/// (`MMDVM-Host.ini` for an MMDVM modem, `m17-gateway.ini` on the SX1255).
+/// When one exists but a service's own file doesn't, that service is
+/// switched off in the config.
+const ALWAYS_RENDERED: &[&str] = &["MMDVM-Host.ini", ferrospot_config::m17::M17_GATEWAY_INI];
 
 /// Written in a service's directory by `wait-for-dns` while its run script
 /// waits for the host names the program must resolve at start (#143).
@@ -200,7 +202,10 @@ fn configured(rendered_dir: &Path, file: &str) -> Configured {
     }
     if rendered_dir.join(file).is_file() {
         Configured::Yes
-    } else if rendered_dir.join(ALWAYS_RENDERED).is_file() {
+    } else if ALWAYS_RENDERED
+        .iter()
+        .any(|f| rendered_dir.join(f).is_file())
+    {
         Configured::Off
     } else {
         Configured::Waiting
@@ -403,6 +408,7 @@ mod tests {
             "ysfgateway",
             "mmdvm-display",
             "dstargateway",
+            "m17-gateway",
         ] {
             s.status(svc, &UP);
         }
@@ -420,10 +426,22 @@ mod tests {
                 ("mmdvm-display", RunState::Off, Some(8)),
                 // D-Star off (decision 79).
                 ("dstargateway", RunState::Off, Some(8)),
+                // Not an SX1255 radio.
+                ("m17-gateway", RunState::Off, Some(8)),
             ]
         );
         s.rendered("MMDVM-Display.ini", "");
         assert_eq!(s.read()[4].1, RunState::Running);
+
+        // The SX1255 radio: only m17-gateway's file, so MMDVM-Host is off,
+        // not waiting for a config.
+        std::fs::remove_file(s.t.paths.rendered_dir.join("MMDVM-Host.ini")).unwrap();
+        s.rendered("m17-gateway.ini", "");
+        let states: Vec<_> = s.read().into_iter().map(|(_, st, _)| st).collect();
+        assert_eq!(states[1], RunState::Off);
+        assert_eq!(states[6], RunState::Running);
+        std::fs::remove_file(s.t.paths.rendered_dir.join("m17-gateway.ini")).unwrap();
+        s.rendered("MMDVM-Host.ini", "");
 
         // External broker: mosquitto idles on purpose.
         s.rendered("mqtt-mode", "external\n");
@@ -486,6 +504,7 @@ mod tests {
             "ysfgateway",
             "mmdvm-display",
             "dstargateway",
+            "m17-gateway",
         ] {
             s.status(svc, &UP);
         }
@@ -494,6 +513,7 @@ mod tests {
             states,
             [
                 RunState::Unknown, // no mosquitto status file
+                RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
                 RunState::WaitingForConfig,
@@ -568,7 +588,9 @@ mod tests {
             );
             assert!(!file.contains('/') && !file.starts_with('.'), "{file}");
         }
-        assert!(MANAGED.iter().any(|&(f, _)| f == ALWAYS_RENDERED));
+        for always in ALWAYS_RENDERED {
+            assert!(MANAGED.iter().any(|&(f, _)| f == *always), "{always}");
+        }
         // The S6 implementation exposes its scan directory; the test double
         // (and anything not under s6) has none.
         let s6 = S6::new(PathBuf::from("/run/service"));

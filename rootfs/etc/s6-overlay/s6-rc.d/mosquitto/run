@@ -24,8 +24,10 @@ port=${FSP_MQTT_PORT:-1883}
 anonymous=${FSP_MQTT_ALLOW_ANONYMOUS:-true}
 internal_user=fsp-internal
 display_user=fsp-display
+m17_user=fsp-m17
 secret=/data/secrets/mqtt-internal.pass
 display_secret=/data/secrets/mqtt-display.pass
+m17_secret=/data/secrets/mqtt-m17.pass
 rendered=${FSP_RENDERED_DIR:-/run/ferrospot/rendered}
 run=/run/ferrospot/mosquitto
 
@@ -99,13 +101,18 @@ display_pass=$(cat "$display_secret" 2>/dev/null || true)
 if [ -n "$display_pass" ]; then
 	printf '%s:%s\n' "$display_user" "$display_pass" >>"$run/internal.pw"
 fi
+# m17-gateway's account, the same way (an older /data has none yet).
+m17_pass=$(cat "$m17_secret" 2>/dev/null || true)
+if [ -n "$m17_pass" ]; then
+	printf '%s:%s\n' "$m17_user" "$m17_pass" >>"$run/internal.pw"
+fi
 mosquitto_passwd -U "$run/internal.pw"
 
 if [ -n "${FSP_MQTT_PASSWORD_FILE:-}" ]; then
 	[ -r "$FSP_MQTT_PASSWORD_FILE" ] || die "cannot read FSP_MQTT_PASSWORD_FILE=$FSP_MQTT_PASSWORD_FILE"
 	# Strip any user-supplied entry for the reserved accounts.
 	rc=0
-	grep -v -e "^${internal_user}:" -e "^${display_user}:" "$FSP_MQTT_PASSWORD_FILE" >"$run/passwd" || rc=$?
+	grep -v -e "^${internal_user}:" -e "^${display_user}:" -e "^${m17_user}:" "$FSP_MQTT_PASSWORD_FILE" >"$run/passwd" || rc=$?
 	[ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || die "failed reading FSP_MQTT_PASSWORD_FILE=$FSP_MQTT_PASSWORD_FILE"
 else
 	: >"$run/passwd"
@@ -141,6 +148,11 @@ topic read mmdvm-display/nextion-in
 topic write mmdvm-display/log
 topic write mmdvm-display/json
 topic write mmdvm-info/command
+
+# m17-gateway (decision 51) publishes its events, log and retained state
+# under its own name and reads nothing: it has no command topic.
+user ${m17_user}
+topic write m17-gateway/#
 
 # Internal services always keep full access. The # wildcard doesn't match
 # \$SYS topics, so FerroSpot reads the broker's own log (log_dest topic) by
