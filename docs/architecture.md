@@ -92,7 +92,7 @@ wants, as `{path, message}` (`validate::warnings`); they never stop a config
 from loading or applying. Today they are `station.cw_id.enabled` when a
 config with a serial modem has CW ID off ("Station identification is off ...",
 FR-19, decision 34), and `ysf.startup` when it can't be checked against the
-host file or (for the config on disk) matches no reflector in it (#192). The dashboard shows the first one on the Configuration
+host file or (for the config on disk) matches no reflector in it (#192). DMR IDs that break the rules an apply checks but the stored file already had are warnings too (#490, decision 97). The dashboard shows the first one on the Configuration
 row with a warn tone.
 
 `POST /api/v1/config/preview` (#40, FR-7) answers `200` with:
@@ -532,6 +532,33 @@ config card, Settings) still reports the mistake until a password is set or the
 network is switched off. Any other mistake, alone or with this one, is handled
 like any invalid config on disk: nothing is rendered or restarted, and the files
 rendered before stay.
+
+DMR IDs (#490, decision 97, `ferrospot_config::dmr_id`). The station ID
+(`station.dmr_id`) goes on air as MMDVM-Host's, DMRGateway's and
+YSFGateway's `[General] Id`, so it must be a 6-digit repeater ID or a 7-digit
+radio ID (100000 to 9999999; a TOML integer has no leading zeros, so its
+digits are its size). A network's login ID (`id`, decision 39's ESSID) is at
+most 9 digits: DMRGateway reads `[DMR Network N] Id` with `atoi` into an
+`int` (`Conf.cpp`) and sends it as 4 bytes (`DMRNetwork.cpp`). A BrandMeister
+network (`DmrNetwork::is_brandmeister`) takes only the station ID, or a
+7-digit radio ID plus a suffix from 01 to 99: not 00, and not a 6-digit
+repeater ID with a suffix. Other networks (TGIF, FreeDMR, DMR+) take any
+login ID up to 9 digits. A login ID on another radio ID than the station's is
+allowed and saved as sent; nothing is ever rewritten, cut or wrapped.
+
+Only what never loaded stops a config from loading: a station ID past the
+24 bits DMR sends (any 9-digit one) and a login ID past 9 digits. The rest
+is checked by `PUT /api/v1/config`, `validate` and `preview` (also the GPS
+and Security settings, which apply the stored config edited), and only for
+a value that isn't in the config on disk already. A config from an older
+image with such a value still renders at startup (NFR-12), and
+`GET /api/v1/config/status` lists it under `warnings`; saving another change
+keeps it.
+
+A station ID that is a BrandMeister login ID (Pi-Star put it in the General
+ID) is refused with both values named: "Put 3192577 here, and 319257703 in
+your BrandMeister network's login ID". Every station ID error names the value
+and why ("12345601 has 8 digits", "319257700 ends in 00").
 
 YSF startup reflector (#192). `CYSFReflectors::load` names each
 `YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`
