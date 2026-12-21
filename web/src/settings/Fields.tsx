@@ -71,14 +71,17 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
   const kind = setting.secret ? 'secret' : spec.control ?? setting.kind
   const label = t(spec.label)
   const m = fieldMeta({ spec, setting, kind, value, saved: getIn(editor.saved, path), fresh: !!fresh })
-  const hint = spec.help && `${id}-help`
+  const help = spec.helpFor?.(entry) ?? spec.help
+  const hint = help && `${id}-help`
+  const advice = spec.advice?.(value, entry) ?? []
+  const warned = advice.length ? `${id}-advice` : undefined
   const unit = spec.unit && `${id}-unit`
   const err = shown.length ? `${id}-error` : undefined
   const was = m.was !== undefined ? `${id}-was` : undefined
   const dflt = m.default !== undefined ? `${id}-default` : undefined
   const Warning = spec.warning
   const warn = Warning && `${id}-warn`
-  const describedBy = [unit, hint, warn, was, dflt, err].filter(Boolean).join(' ') || undefined
+  const describedBy = [unit, hint, warned, warn, was, dflt, err].filter(Boolean).join(' ') || undefined
   const props: ControlProps = { id, spec, path, setting, value, describedBy, invalid: shown.length > 0, onLeave: () => setLeft(true), editor }
   let control: ReactNode
   if (kind === 'boolean') control = <Switch {...props} />
@@ -103,9 +106,15 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
           )}
         </span>
       )}
-      {spec.help && (
+      {help && (
         <span className="detail cfg-help" id={hint}>
-          {t(spec.help)}
+          {t(help)}
+        </span>
+      )}
+      {warned && (
+        <span className="cfg-warn" id={warned}>
+          <ToneIcon tone="warn" />
+          <span>{advice.map((k) => t(k)).join(' ')}</span>
         </span>
       )}
       {Warning && <Warning id={warn!} path={path} editor={editor} />}

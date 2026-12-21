@@ -26,6 +26,7 @@ import HostfilesCredit from './HostfilesCredit.tsx'
 import StationIdWarning from './StationIdWarning.tsx'
 import FrequencySection from './radio/FrequencySection.tsx'
 import StartupSection from './ysf/StartupSection.tsx'
+import { passwordAdvice, passwordHelp } from './networkLogin.ts'
 
 /** A catalogue key without parameters. */
 export type Key = { [K in MessageKey]: keyof Messages[K] extends never ? K : never }[MessageKey]
@@ -52,6 +53,12 @@ export interface FieldSpec {
   /** The schema's default means "not given" (0° latitude), not a value to
    * reset to: no *Reset to default*. */
   noDefault?: boolean
+  /** Help that depends on the draft, in place of `help`: a network's
+   * password names that network's secret (#440). */
+  helpFor?: (entry?: Doc) => Key
+  /** Warnings under the help (the value is still taken), e.g. a password
+   * BrandMeister refuses (#440). Never quote a secret value in them. */
+  advice?: (value: import('./toml.ts').Value | undefined, entry?: Doc) => Key[]
 }
 
 /** A mode that has settings of its own elsewhere (the `<mode>.enabled`
@@ -266,7 +273,14 @@ export const PAGES: readonly PageSpec[] = [
             { path: 'enabled', label: 'settings.networks.enabled' },
             { path: 'address', label: 'settings.networks.address', help: 'settings.networks.addressHelp', mono: true },
             { path: 'port', label: 'settings.networks.port' },
-            { path: 'password', label: 'settings.networks.password', help: 'settings.networks.passwordHelp', autoComplete: 'new-password' },
+            {
+              path: 'password',
+              label: 'settings.networks.password',
+              help: 'settings.networks.passwordHelp',
+              helpFor: passwordHelp,
+              advice: passwordAdvice,
+              autoComplete: 'new-password',
+            },
             { path: 'id', label: 'settings.networks.id', help: 'settings.networks.idHelp', mono: true, warning: StationIdWarning },
             { path: 'pass_all_tg', label: 'settings.networks.passTg', control: 'slots' },
             { path: 'pass_all_pc', label: 'settings.networks.passPc', control: 'slots' },

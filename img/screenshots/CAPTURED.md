@@ -351,6 +351,15 @@ fade at its foot) on `-mobile-` (Pixel 7) and `-tablet-` (768×1024, 2×), and
 `dashboard-pager-tablet-*` (a plain tablet page), each `light` and `dark`. No
 desktop shots: the desktop dashboard is unchanged.
 
+Added for #440 (network login help) on 2026-12-21: demo build, interim per
+#461. `npm run build:demo` with Playwright 1.66 (Chromium), reduced motion,
+signed in, the demo's stream rewritten in the tab so DMR network BM reports
+*Auth failed*: `dashboard-networks-auth-failed-*` (the Networks card and its
+*Check the password for BM* link) and `settings-networks-login-help-*`
+(Settings › Networks after that link, server `master.brandmeister.example`,
+a password typed with a trailing space), each `-desktop-` (1280×800, 2×) and
+`-mobile-` (Pixel 7) in `light` and `dark`.
+
 Added for #304 (station default lookup site) on 2026-12-21: demo build,
 interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
 reduced motion, signed in, desktop (1280×800, 2×) and Pixel 7, light and
