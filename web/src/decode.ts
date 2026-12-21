@@ -423,6 +423,25 @@ const servicesDecoder = object<ServicesReply>({
 
 export const decodeServices = (v: unknown): ServicesReply => servicesDecoder(v, 'services')
 
+/** One service in the stream's `services.run` (`services_now` in
+ * `stream.rs`, #146): `since`, when it last went up or down, is Unix
+ * seconds rounded down to 10 s, `null` when unknown. */
+export interface StreamServiceRun {
+  name: string
+  state: RunState
+  since?: number
+}
+
+const streamRunDecoder = object<StreamServiceRun>({
+  name: text(),
+  state: oneOf(RUN_STATES),
+  since: optional(count),
+})
+
+/** `run` of a `snapshot`'s `services` or of a `service` event. */
+export const decodeServiceRuns = (v: unknown): StreamServiceRun[] =>
+  boundedArray(streamRunDecoder, MAX_SERVICE_STATES)(v, 'run')
+
 /** A restart the server holds back until a call ends (#179): `waiting` in
  * `GET /api/v1/services` and the stream's `services` payload. `since` and
  * `until` (when it gives up) are Unix seconds. */
