@@ -29,6 +29,12 @@ export default defineConfig({
   // catalogues: the language list with coverage, and each translation as its
   // own chunk loaded on demand (docs/i18n.md).
   plugins: [stripNotes(), catalogues(), react(), rootPathsInIndex()],
+  build: {
+    // Leaflet's CSS names images (its layer switcher and default marker)
+    // that the map never shows (#176: CSS pins): kept as files, which are
+    // never fetched, instead of inlined into the map chunk's CSS.
+    assetsInlineLimit: (file) => (file.includes('/node_modules/leaflet/') ? false : undefined),
+  },
   server: {
     host: '127.0.0.1',
     proxy: { '/api': 'http://127.0.0.1:8080' },

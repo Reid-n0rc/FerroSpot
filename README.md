@@ -538,6 +538,12 @@ Every key is optional; these are the defaults:
   (normal viewing only, with the attribution shown); for more, set your own
   server. Anyone who can see the dashboard can read `tile_url`, so don't put
   a private API key in it.
+- **Where it shows:** the dashboard's **Map** card, while the map is on and
+  there is something to pin (your station's position or a station's). With
+  no internet (a field day) the card says the tiles can't be loaded and
+  still lists every station with its distance and direction. The tile
+  server must be one host (no `{s}` subdomains): the dashboard's security
+  policy lets images come from that host only.
 - **Privacy:** these are positions the stations broadcast on the air, but
   the map shows them to everyone who can see your dashboard. Turn it off
   with `enabled = false`.

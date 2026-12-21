@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { LiveCard } from '../dashboard/live.tsx'
 import SatellitesSlot from '../gps/SatellitesSlot.tsx'
+import MapSlot from '../map/MapSlot.tsx'
+import { useMapShown } from '../map/shown.ts'
 import { useSatellitesShown } from '../gps/shown.ts'
 import { t } from '../i18n/index.ts'
 import { useMasonry } from '../dashboard/masonry.ts'
@@ -175,6 +177,8 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
         {/* Not a layout card until the card catalogue (#296): shown last,
             while the hotspot offers it and the display settings keep it. */}
         {!editing && <SatellitesSlot />}
+        {/* The Map card (#176), the same way, while the hotspot shows it. */}
+        {!editing && <MapSlot />}
       </div>
     </>
   )
@@ -182,11 +186,12 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
 
 // --- Phone and tablet: swipeable pages ----------------------------------------
 
-/** A pager item: a layout card, or the Satellites card (not a layout card
- * until the card catalogue, #296), which goes last. */
-type Item = CardId | 'satellites'
+/** A pager item: a layout card, or the Satellites or Map card (not layout
+ * cards until the card catalogue, #296), which go last. */
+type Item = CardId | 'satellites' | 'map'
 
-const itemTitle = (item: Item) => (item === 'satellites' ? t('gps.card.title') : CARDS[item].title)
+const itemTitle = (item: Item) =>
+  item === 'satellites' ? t('gps.card.title') : item === 'map' ? t('map.card.title') : CARDS[item].title
 
 /** The heights a pager's pages were packed by, and for which size. */
 interface Packing {
@@ -306,7 +311,9 @@ function Pager({
   edit: (next: PagedLayout) => void
 }) {
   const sky = useSatellitesShown() && !editing
-  const stored: Item[][] = sky ? [...layout.pages, ['satellites']] : layout.pages
+  const map = useMapShown() && !editing
+  const extra: Item[][] = [...(sky ? [['satellites' as const]] : []), ...(map ? [['map' as const]] : [])]
+  const stored: Item[][] = [...layout.pages, ...extra]
   const pagerEl = useRef<HTMLDivElement>(null)
   // While editing, the stored pages, which the edit controls move cards between.
   const packed = usePackedPages(pagerEl, stored.flat(), device === 'tablet' ? 2 : 1, !editing)
@@ -364,6 +371,8 @@ function Pager({
               id === 'satellites' ? (
                 // Brings its own card slot once its chunk has loaded.
                 <SatellitesSlot key={id} />
+              ) : id === 'map' ? (
+                <MapSlot key={id} />
               ) : (
                 <div key={id} className={`card-slot slot-${id}`} data-card={id}>
                   {editing && (

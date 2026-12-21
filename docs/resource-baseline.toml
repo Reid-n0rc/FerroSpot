@@ -105,7 +105,16 @@ image_gzip_bytes_armv7 = 48593101
 # bundles English whole). No dependency added. Measured locally with
 # `scripts/size-check.sh web web/dist` after merging main (219900 there):
 # 225515 here.
-web_gzip_bytes = 225515
+# Raised by the map (#176 part B, decision 95): Leaflet 1.9.4, the one new
+# dependency (BSD-2-Clause), with the Map card in a lazy chunk (43.9 KB JS
+# and 3.3 KB CSS, loaded only while the map is on and has something to pin)
+# and three of Leaflet's images its CSS names (3.6 KB, never fetched: the
+# pins are CSS). The first load grows by 0.9 KB, the English map strings and
+# the card's slot (decision 60 bundles English whole); its CSS not at all.
+# Main had grown 6 % since the last measurement. Measured locally with
+# `scripts/size-check.sh web web/dist`: 239252 on the part A branch, 291717
+# here.
+web_gzip_bytes = 291717
 # Translations (docs/i18n.md, decision 75): each web/src/i18n/<lang>.json is
 # its own chunk, assets/i18n-<lang>-<hash>.js, loaded only when that
 # language is shown. They are left out of web_gzip_bytes, so a new language

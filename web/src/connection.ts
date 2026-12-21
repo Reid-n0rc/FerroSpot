@@ -7,6 +7,7 @@
 // it through selectors, so a dashboard card re-renders only when the fields
 // it reads change (`useFeedSlice`), not on every frame.
 import { setGps } from './gps/gps.ts'
+import { setPositions } from './map/shown.ts'
 import { currentPath } from './location.ts'
 import { recheckSession } from './auth/session.ts'
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
@@ -225,6 +226,7 @@ function start() {
       update()
     },
     history: (calls) => set({ feed: { ...store.get().feed, history: calls } }),
+    positions: setPositions,
     health: (h) => setQueryData(HEALTH_KEY, h),
     config: (c) => setQueryData(CONFIG_STATUS_KEY, c),
     // Restarts change the run state at once; the next `service` check is up

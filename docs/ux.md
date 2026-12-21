@@ -676,6 +676,36 @@ Default order:
    in the desktop grid, is not on the phone/tablet pages, and is hidden or
    folded from the display settings rather than *Edit layout*. The
    catalogue should list it as an optional card and drop that setting.
+9. **Map** *(optional, #176, decision 95)*: where the stations heard said
+   they were. Only while `[web.map]` is on and there is something to pin:
+   the station's own location or a position a station sent (DMR embedded
+   GPS, a Yaesu radio's GPS). Its code and Leaflet load only then, as a lazy
+   chunk. A small map (14rem tall) with a **dot** for each station heard in
+   the last `[web.map] window_h` hours (24 by default) and a **diamond** for
+   this hotspot, so shape and not only colour tells them apart, then the
+   same as a **list**, which is the content for screen readers and the
+   keyboard: *This hotspot* with its locator (or its position, as precise as
+   the viewer may see, decision 67), then each station newest first,
+   callsign and name, *422 km NNE (30°) · 3 min ago* (distance in the units
+   of the display settings, the initial great-circle bearing in degrees and
+   as one of 16 compass points). A pin or a list entry opens the station's
+   **details** in a popup on the map: callsign, name, *Last heard*, *Mode*,
+   *From here* (distance and bearing) and *Show calls*, which opens Activity
+   filtered to that callsign (`/activity?call=…`). Opened from the list,
+   focus moves to the details' heading, and *Close* or Escape gives it back
+   to the entry. The map's tiles and pins are hidden from screen readers;
+   the zoom buttons (*Zoom in*, *Zoom out*) are in the Tab order with their
+   names, and the map takes no keyboard focus of its own (no trap). The
+   attribution from `[web.map]` shows as text. Without tiles (no internet,
+   the tile server down) a warn line says *Map tiles can't be loaded;
+   positions are listed below.* and the list stays. *How this works* says
+   positions are what stations send over the air, are never looked up from
+   a callsign and stay in memory, and that `[web.map] enabled = false`
+   turns the map off. Like Satellites it is not a layout card until the
+   card catalogue (#296): it comes last in the desktop grid and the phone
+   and tablet pages, and has no fold. The full-screen `/map` page with a
+   time window comes with part B2; Activity's location icon and the phone's
+   own map page with part C.
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -1289,6 +1319,7 @@ Copy for the current and planned tiles:
 | Services | none | n/a (the known services are always listed) |
 | System health | none | n/a (always has rows) |
 | Satellites | none | "Waiting for gpsd." while connecting; "No satellites reported yet." in place of the sky plot |
+| Map | none (the card waits for something to pin) | "No station has sent a position in the last 24 hours. Stations whose radios send GPS show here."; without tiles, "Map tiles can't be loaded; positions are listed below." |
 
 ## Component conventions
 
@@ -1320,7 +1351,7 @@ Interactions in this page map that `docs/requirements.md` and the open issues do
 8. **Where the dashboard layout is stored** (pattern 4), **for the maintainer to choose:** (a) per browser (no server state; a kiosk and a phone can differ), or (b) on the hotspot through a small API (one layout on every device). Both keep *Reset to default*. Chosen: (a), per browser and per device class in `localStorage` (decision 27, #129).
 9. **Detail sheets need detail data:** a call, service, network or station sheet needs more than the list row shows (for a call: BER and RSSI over the call, talker alias; for a station: name and location from host files, #11). *Name and location built in #184* (DMR ID database, decision 42).
 10. **Command palette** (Ctrl+K / Cmd+K) over pages, settings sections and recent callsigns. *Built in #129.*
-11. **Station map** (Flightradar24) *(open question)*: needs station locations (#11) and map tiles. Tiles from an outside server would be a new external source, so under the no-phone-home rule they would need a URL in config and an opt-in, or an offline outline map in the bundle within the size budget.
+11. **Station map** (Flightradar24) *(open question)*: needs station locations (#11) and map tiles. Tiles from an outside server would be a new external source, so under the no-phone-home rule they would need a URL in config and an opt-in, or an offline outline map in the bundle within the size budget. *Built in #176* (decision 95): positions only from what stations send, tiles from `[web.map] tile_url` (OpenStreetMap by default, on by default, `enabled = false` hides it); the [Map card](#dashboard).
 12. **Activity time ranges** (Grafana): last hour / 24 h / 7 days on Activity needs history beyond the feed's 50 entries (#39). *Built in #39* for the history the browser holds (15 minutes, 1 hour, 24 hours); longer and complete ranges come with the live stream's server-side history (#146).
 
 ## Design input

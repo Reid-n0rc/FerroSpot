@@ -666,6 +666,12 @@ needs a sign-in (decision 53).
 HTTP hardening: every response carries `X-Frame-Options: DENY`,
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a strict
 `Content-Security-Policy` (`default-src 'self'`, `frame-ancestors 'none'`).
+While `[web.map]` is on, its `img-src` also names the tile server's origin,
+`https://<host>[:<port>]` from `tile_url` (`WebMap::tile_origin`; the URL
+check allows only letters, digits, `.`, `-`, `_` and `:` in a host, and no
+`{s}` placeholder), and nothing else changes (`app/csp.rs`, decision 95). The
+value is read from the config at start and after each apply; without a config
+that loads, the policy has no tile server.
 API responses under `/api/v1/*` set `Cache-Control: no-store` and
 `Pragma: no-cache` (`Cache-Control: no-cache, no-transform` and
 `X-Accel-Buffering: no` for SSE, and for any `text/event-stream` answer, so
@@ -794,6 +800,25 @@ Planned: host-file and backup endpoints.
    the one heard longest ago dropped first, in memory only (#93). With
    `[web.map] enabled = false` none is kept. The station's own position is
    the `gps` location (decision 67).
+   **The map** (#176 part B): `connection.ts` keeps the snapshot's
+   `history.positions` in a small store (`map/shown.ts`), and the dashboard
+   shows the Map card while `[web.map]` is on and there is something to pin
+   (the station's location, a position in the history or on a live call).
+   Only then does it load the lazy chunk `MapCard-*.js` / `.css`
+   (`map/MapCard.tsx`, `map/MapView.tsx`): Leaflet 1.9.4's ES module build
+   and its CSS, served from the image like every other asset, about 44 KB
+   and 3 KB gzip; the first load holds only the slot and the English strings.
+   `map/geo.ts` merges the history with the live calls' positions (newest per
+   station, by DMR ID else callsign), keeps the window, and gives the
+   great-circle distance and bearing. Tiles come straight from `tile_url`
+   within the view only (`updateWhenIdle`, a keep buffer of one, zoom at most
+   18), each `<img>` with `referrerPolicy="strict-origin"` so the tile server
+   gets the dashboard's origin as Referer (OSM's usage policy asks for one;
+   the pages themselves send none) and never a path; the attribution is
+   escaped before Leaflet's control sets it as HTML. Pins are CSS shapes, so
+   no marker image is fetched. A tile that fails before any has loaded (or
+   the browser being offline) shows *Map tiles can't be loaded*, and the
+   station list under the map stays.
 3. **Control.** Commands go to `<service>/command` and `display-in` topics,
    which only the internal account may publish on the embedded broker. With
    the embedded broker MMDVM-Host's remote commands are on (decision 11): on

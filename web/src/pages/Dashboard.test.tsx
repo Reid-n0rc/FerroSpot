@@ -969,6 +969,18 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
     expect(labels()).toHaveLength(4)
   })
 
+  it('puts the Map card last in the pager while the hotspot shows it and has a location (#176)', async () => {
+    mockViewport(390)
+    render(<App />)
+    const map = { enabled: true, tile_url: 'https://tile.example.org/{z}/{x}/{y}.png', attribution: 'Tiles', window_h: 24 }
+    feed({ ...SNAP, station: { dmr_id: 1234567, modem: 'null', lookup: 'qrz', map } })
+    act(() => setGps({ ...WIRE, sky_card: false }))
+    expect(labels().at(-1)).toBe('Page 5 of 5: Map')
+    expect(await screen.findByRole('region', { name: 'Map', hidden: true })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+    expect(labels()).toHaveLength(4)
+  })
+
   it('shows the grid on a tall, wide tablet viewport (a phone in desktop mode)', () => {
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,

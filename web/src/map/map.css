@@ -1,0 +1,187 @@
+/* The map (#176): the Map card's body. Pins are CSS shapes (no marker
+   images): a station is a round dot, the station itself a square diamond,
+   so shape and not only colour tells them apart, each with an edge that
+   shows on light and dark tiles alike. */
+.map-body {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.map-view {
+  block-size: 14rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--sunken);
+  /* Leaflet's panes stack up to z-index 1000: keep them under the app's
+     sheets, menus and the status bar. */
+  isolation: isolate;
+  z-index: 0;
+}
+
+.map-view .leaflet-container,
+.map-view.leaflet-container {
+  font: inherit;
+  background: var(--sunken);
+}
+
+.map-pin {
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--accent-solid);
+  border: 3px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--fg);
+}
+
+.map-pin-home {
+  border-radius: 2px;
+  background: var(--fg);
+  transform: rotate(45deg);
+}
+
+/* The Leaflet controls, in the theme: names come from aria-label. */
+.map-view .leaflet-bar a {
+  background: var(--raised);
+  color: var(--fg);
+  border-color: var(--border-control);
+}
+
+.map-view .leaflet-bar a.leaflet-disabled {
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+.map-view .leaflet-control-attribution {
+  background: var(--raised);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.map-view .leaflet-popup-content-wrapper,
+.map-view .leaflet-popup-tip {
+  background: var(--raised);
+  color: var(--fg);
+}
+
+.map-view .leaflet-popup-content {
+  margin: var(--space-3);
+}
+
+.map-details-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.map-details h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.map-facts {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-2);
+}
+
+.map-facts > div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.map-facts dt {
+  color: var(--muted);
+  min-inline-size: 6rem;
+}
+
+.map-facts dd {
+  margin: 0;
+}
+
+.map-offline {
+  margin: 0;
+  color: var(--warn-fg);
+  background: var(--warn-bg);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+}
+
+.map-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.map-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.map-entry-text {
+  display: grid;
+  min-inline-size: 0;
+  flex: 1;
+  padding-block: var(--space-1);
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+}
+
+button.map-entry-text {
+  min-block-size: 2.75rem;
+  cursor: pointer;
+}
+
+@media (pointer: fine) {
+  button.map-entry-text {
+    min-block-size: 1.5rem;
+  }
+}
+
+@media (hover: hover) {
+  button.map-entry-text:hover {
+    background: var(--hover);
+  }
+}
+
+button.map-entry-text[aria-expanded='true'] {
+  background: var(--accent-bg);
+}
+
+.map-entry-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The list's key: the pin's shape beside each entry. */
+.map-key {
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: 50%;
+  background: var(--accent-solid);
+}
+
+.map-key-home {
+  border-radius: 1px;
+  background: var(--fg);
+  transform: rotate(45deg) scale(0.85);
+}
+
+@media (forced-colors: active) {
+  .map-pin,
+  .map-key {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

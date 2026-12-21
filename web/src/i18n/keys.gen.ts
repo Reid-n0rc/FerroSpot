@@ -300,6 +300,38 @@ export interface Messages {
   'lookup.iconLabel': { site: string | number; call: string | number }
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
+  'map.card.title': Record<never, never>
+  'map.close': Record<never, never>
+  'map.compass.e': Record<never, never>
+  'map.compass.ene': Record<never, never>
+  'map.compass.ese': Record<never, never>
+  'map.compass.n': Record<never, never>
+  'map.compass.ne': Record<never, never>
+  'map.compass.nne': Record<never, never>
+  'map.compass.nnw': Record<never, never>
+  'map.compass.nw': Record<never, never>
+  'map.compass.s': Record<never, never>
+  'map.compass.se': Record<never, never>
+  'map.compass.sse': Record<never, never>
+  'map.compass.ssw': Record<never, never>
+  'map.compass.sw': Record<never, never>
+  'map.compass.w': Record<never, never>
+  'map.compass.wnw': Record<never, never>
+  'map.compass.wsw': Record<never, never>
+  'map.distanceBearing': { distance: string | number; point: string | number; degrees: string | number }
+  'map.empty': { hours: number }
+  'map.entry': { from: string | number; age: string | number }
+  'map.fromStation': Record<never, never>
+  'map.home': Record<never, never>
+  'map.lastHeard': Record<never, never>
+  'map.listLabel': Record<never, never>
+  'map.mode': Record<never, never>
+  'map.name': Record<never, never>
+  'map.offline': Record<never, never>
+  'map.privacy': Record<never, never>
+  'map.showCalls': Record<never, never>
+  'map.zoomIn': Record<never, never>
+  'map.zoomOut': Record<never, never>
   'networks.dmrTitle': Record<never, never>
   'networks.off': { mode: string | number }
   'networks.ysfTitle': Record<never, never>
