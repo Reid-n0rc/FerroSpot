@@ -59,9 +59,10 @@ export interface ModemInfo {
   cpu?: string
   /** Modes the firmware supports; absent until a full report. */
   modes?: string[]
-  /** `uart`, `udp`, `i2c` or `null`. */
+  /** `uart`, `udp`, `i2c`, `null`, or `spi` (an SX1255-style radio that
+   * m17-gateway drives itself, decision 51). */
   connection?: string
-  /** Device path, I2C bus or UDP port. */
+  /** Device path, I2C bus, UDP port or SPI device. */
   port?: string
   speed?: number
   address?: string
@@ -92,6 +93,20 @@ export interface YsfGatewayLink {
   reflector?: string
   /** `fcs` or `ysf`. */
   protocol?: string
+  since: string
+}
+
+/** m17-gateway's latest `link` message (#275, `feed/m17.rs`). */
+export interface M17GatewayLink {
+  /** `linking`, `relinking`, `unlinked` or `failed`; a link the reflector
+   * accepted is `linking` with reason `established`. */
+  action: string
+  /** `startup`, `established`, `timer`, `rejected` or `shutdown`. */
+  reason?: string
+  /** Reflector name (`M17-M17`). */
+  reflector?: string
+  /** Reflector module, `A`–`Z`. */
+  module?: string
   since: string
 }
 
@@ -224,6 +239,8 @@ export interface Snapshot {
   /** `DMRGateway` network name → its link (login) state. */
   dmr_networks?: Record<string, NetworkLink>
   ysf_gateway?: YsfGatewayLink
+  /** m17-gateway's reflector link; absent without m17-gateway. */
+  m17_gateway?: M17GatewayLink
   /** `DStarGateway`'s links while D-Star is on (decision 79). */
   dstar_links?: DstarLink[]
   radio?: Radio
