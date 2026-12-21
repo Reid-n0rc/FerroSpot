@@ -233,7 +233,8 @@ export interface Messages {
   'links.goAhead': Record<never, never>
   'links.loading': Record<never, never>
   'links.noChange': { logs: string | number }
-  'links.signIn': Record<never, never>
+  'links.signInLink': Record<never, never>
+  'links.signInToChange': { signIn: string | number }
   'links.unavailable': Record<never, never>
   'links.wait': Record<never, never>
   'links.ysf.current': { reflector: string | number }
