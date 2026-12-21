@@ -2,7 +2,7 @@
 // status never relies on colour alone.
 import type { ConfigStatus, Health } from './api.ts'
 import { describeConfigErrors } from './configErrors.ts'
-import type { FeedOf, NetworkLink } from './feed.ts'
+import type { FeedOf, NetworkLink, Snapshot } from './feed.ts'
 import { t } from './i18n/index.ts'
 
 export type Load<T> =
@@ -235,3 +235,17 @@ export function summaryStatus(statuses: Status[]): Status {
 
 /** Whether a group needs attention (shown expanded and first). */
 export const isDegraded = (s: Status) => s.tone === 'warn' || s.tone === 'error'
+
+/** Whether a mode is on: on unless the snapshot says it's off. */
+export const modeEnabled = (s: Snapshot | undefined, mode: string) => s?.modes?.[mode]?.enabled !== false
+
+/** YSF's link state, shared by the status bar and the YSF pill so they can't
+ * disagree (#130): *Linked*, *Linking* (waiting, not a fault) while the
+ * gateway is linking, else *Unlinked*, which is degraded. `room` is the
+ * linked or requested reflector. */
+export function ysfLinkState(s: Snapshot): { status: Status; room?: string } {
+  if (s.ysf_link) return { status: { tone: 'ok', text: t('statusBar.state.linked') }, room: s.ysf_link }
+  const room = s.ysf_gateway?.action === 'linking' ? s.ysf_gateway.reflector : undefined
+  if (room) return { status: { tone: 'pending', text: t('dashboard.ysf.linking', { reflector: 'none' }) }, room }
+  return { status: { tone: 'warn', text: t('statusBar.state.unlinked') } }
+}

@@ -173,7 +173,7 @@ describe('YSF pill', () => {
     )!
     expect(linking.status).toEqual({ tone: 'pending', text: 'Linking' })
     expect(linking.values).toEqual(['FCS00120'])
-    expect(linking.name).toBe('YSF Linking FCS00120')
+    expect(linking.name).toBe('YSF Linking to FCS00120')
     const p = ysfPill(snap({ ysf_gateway: { action: 'unlinked', since: 't' } }), WAITING)!
     expect(p.status).toEqual({ tone: 'warn', text: 'Unlinked' })
     expect(p.name).toBe('YSF Unlinked')
