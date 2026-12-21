@@ -2,12 +2,65 @@
 //! the `DVRef` snapshot by `ferrospot --dstar-hosts <dir>`, which the
 //! `dstargateway` service runs before it starts the gateway.
 
+pub mod remote;
+
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context as _;
 use ferrospot_config::dstar_hosts::{
     DCS_HOSTS_FILE, DEXTRA_HOSTS_FILE, REFLECTORS_FILE, from_reflectors_json,
 };
+
+/// `DStarGateway`'s remote control (loopback only, decision 79).
+#[must_use]
+pub fn remote_addr() -> SocketAddr {
+    SocketAddr::from((
+        Ipv4Addr::LOCALHOST,
+        ferrospot_config::render::DSTAR_REMOTE_PORT,
+    ))
+}
+
+/// How often the poller reads the links.
+const POLL: Duration = Duration::from_secs(5);
+
+/// Read `DStarGateway`'s links into the snapshot every [`POLL`] while
+/// D-Star is on in the applied config, so the dashboard and the link
+/// provider show links made from a radio too. `None` while off or when the
+/// gateway doesn't answer (it starts a few seconds after FerroSpot).
+pub fn spawn_poller(paths: crate::apply::Paths, feed: Arc<crate::feed::Feed>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(POLL);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            let links = poll_once(&paths, remote_addr()).await;
+            feed.set_dstar_links(links);
+        }
+    });
+}
+
+/// One read: the links, or `None` (D-Star off, no config or password, no
+/// answer).
+async fn poll_once(paths: &crate::apply::Paths, addr: SocketAddr) -> Option<Vec<remote::Link>> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    if !config.dstar.enabled {
+        return None;
+    }
+    let password = std::fs::read_to_string(paths.dstar_remote_pass()).ok()?;
+    let remote = remote::Remote {
+        addr,
+        password: password.trim().to_owned(),
+    };
+    let rpt = crate::links::dstar_repeater(&config);
+    tokio::task::spawn_blocking(move || remote.status(&rpt).ok().map(|s| s.links))
+        .await
+        .ok()
+        .flatten()
+}
 
 /// Write `DExtra_Hosts.txt` and `DCS_Hosts.txt` into `out_dir` from
 /// `reflectors.json` in `hostfiles_dir`. Each file is written next to its
@@ -67,6 +120,32 @@ mod tests {
             2,
             "no temp file left"
         );
+    }
+
+    #[tokio::test]
+    async fn the_poller_reads_links_only_while_d_star_is_on() {
+        use remote::tests::{Fake, link_record};
+        let t = TempLayout::new("dstar-poll");
+        let fake = Fake::start("dstar-pw", link_record("XRF757 C", 0, 1), &[]);
+        let full = include_str!("../../ferrospot-config/tests/fixtures/full.toml");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, full).unwrap();
+        assert_eq!(poll_once(&t.paths, fake.addr).await, None, "D-Star off");
+        std::fs::write(
+            &t.paths.config,
+            format!("{full}\n[dstar]\nenabled = true\n"),
+        )
+        .unwrap();
+        let links = poll_once(&t.paths, fake.addr).await.unwrap();
+        assert_eq!(links[0].reflector, "XRF757 C");
+        assert_eq!(fake.seen.lock().unwrap()[0], b"GRPN0CALL B");
+        std::fs::remove_file(t.paths.dstar_remote_pass()).unwrap();
+        assert_eq!(poll_once(&t.paths, fake.addr).await, None, "no password");
+    }
+
+    #[test]
+    fn the_remote_control_is_on_loopback() {
+        assert_eq!(remote_addr().to_string(), "127.0.0.1:4242");
     }
 
     #[test]

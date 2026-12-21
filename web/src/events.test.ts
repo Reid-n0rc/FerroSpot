@@ -58,6 +58,13 @@ describe('applyEvent', () => {
     expect(applyEvent(s, 'link', { ysf_link: 'FCS00290', mode: 'YSF' })).toEqual({ ...s, ysf_link: 'FCS00290' })
   })
 
+  it('takes the D-Star links from a link event (decision 79)', () => {
+    const link = { reflector: 'XRF757 C', protocol: 'dextra', linked: true, outgoing: true }
+    const s = applyEvent(STATUS, 'link', { dstar_links: [link] })
+    expect(s.dstar_links).toEqual([link])
+    expect(applyEvent(s, 'link', { dstar_links: null })).toEqual(STATUS)
+  })
+
   it('takes the broker connection from health', () => {
     expect(applyEvent(STATUS, 'health', { broker_connected: true })).toBe(STATUS)
     expect(applyEvent(STATUS, 'health', { broker_connected: false }).connected).toBe(false)

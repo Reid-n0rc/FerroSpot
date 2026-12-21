@@ -211,6 +211,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .merge(config_write_routes)
         .merge(crate::auth::http::routes())
         .api_route("/api/v1/config/schema", get(config_schema))
+        .api_route("/api/v1/config/band-plan", get(config_band_plan))
         .api_route("/api/v1/status", get(status))
         .api_route("/api/v1/status/stream", get(status_stream))
         .api_route(crate::stream::PATH, get(crate::stream::handler))
@@ -465,6 +466,11 @@ async fn health(
 
 async fn config_schema() -> Json<serde_json::Value> {
     Json(ferrospot_config::json_schema())
+}
+
+/// The band plan the Radio page pairs frequencies from (#172).
+async fn config_band_plan() -> Json<serde_json::Value> {
+    Json(ferrospot_config::band_plan::plan_json())
 }
 
 /// Validate a TOML config document without applying it. Each error has the

@@ -338,6 +338,57 @@ export interface Messages {
   'settings.field.slot': { n: string | number }
   'settings.field.undo': Record<never, never>
   'settings.field.was': { value: string | number }
+  'settings.freq.band': { name: string | number; low: string | number; high: string | number }
+  'settings.freq.cancel': Record<never, never>
+  'settings.freq.checkEnforce': Record<never, never>
+  'settings.freq.checkNoRegion': Record<never, never>
+  'settings.freq.checkOn': { region: string | number; bands: string | number }
+  'settings.freq.checkOnShort': Record<never, never>
+  'settings.freq.checkOverride': Record<never, never>
+  'settings.freq.checkTitle': Record<never, never>
+  'settings.freq.duplex': Record<never, never>
+  'settings.freq.duplexOff': Record<never, never>
+  'settings.freq.duplexOn': Record<never, never>
+  'settings.freq.duplexWas': Record<never, never>
+  'settings.freq.enforce': Record<never, never>
+  'settings.freq.itu': { n: string | number }
+  'settings.freq.noOffset': Record<never, never>
+  'settings.freq.offset': Record<never, never>
+  'settings.freq.offsetCustom': Record<never, never>
+  'settings.freq.offsetCustomDetail': Record<never, never>
+  'settings.freq.offsetStandard': Record<never, never>
+  'settings.freq.otherBand': { freq: string | number; band: string | number }
+  'settings.freq.outside': { freq: string | number; region: string | number; bands: string | number }
+  'settings.freq.overrideAction': Record<never, never>
+  'settings.freq.overrideApply': Record<never, never>
+  'settings.freq.overrideBadge': Record<never, never>
+  'settings.freq.overrideButton': Record<never, never>
+  'settings.freq.overrideConfirm': Record<never, never>
+  'settings.freq.overrideOn': Record<never, never>
+  'settings.freq.overrideResponsible': Record<never, never>
+  'settings.freq.overrideTitle': Record<never, never>
+  'settings.freq.overrideWhat': Record<never, never>
+  'settings.freq.planFailed': { why: string | number }
+  'settings.freq.readoutDuplex': { tx: string | number; rx: string | number; offset: string | number }
+  'settings.freq.readoutSimplex': { freq: string | number }
+  'settings.freq.regionHelp': Record<never, never>
+  'settings.freq.regionNotSet': Record<never, never>
+  'settings.freq.retry': Record<never, never>
+  'settings.freq.rx': Record<never, never>
+  'settings.freq.rxHelp': Record<never, never>
+  'settings.freq.rxStandardHelp': Record<never, never>
+  'settings.freq.rxStandardPending': Record<never, never>
+  'settings.freq.simplex': Record<never, never>
+  'settings.freq.simplexHelp': Record<never, never>
+  'settings.freq.simplexWas': Record<never, never>
+  'settings.freq.standardDetail': { offset: string | number; band: string | number; rx: string | number }
+  'settings.freq.standardNeedsRegion': Record<never, never>
+  'settings.freq.standardNeedsTx': Record<never, never>
+  'settings.freq.standardNoFit': { offset: string | number; band: string | number }
+  'settings.freq.standardNone': { band: string | number; region: string | number; freq: string | number }
+  'settings.freq.standardOutside': { freq: string | number; region: string | number }
+  'settings.freq.tx': Record<never, never>
+  'settings.freq.txHelp': Record<never, never>
   'settings.hostfiles.dmrIds': Record<never, never>
   'settings.hostfiles.dmrIdsHelp': Record<never, never>
   'settings.hostfiles.dmrIdsTitle': Record<never, never>
@@ -439,8 +490,6 @@ export interface Messages {
   'settings.page.stationSummary': Record<never, never>
   'settings.pick': Record<never, never>
   'settings.pickHelp': Record<never, never>
-  'settings.radio.duplex': Record<never, never>
-  'settings.radio.duplexHelp': Record<never, never>
   'settings.radio.frequencyTitle': Record<never, never>
   'settings.radio.itu1': Record<never, never>
   'settings.radio.itu2': Record<never, never>
@@ -450,18 +499,10 @@ export interface Messages {
   'settings.radio.modemSerial': Record<never, never>
   'settings.radio.modemSx1255': Record<never, never>
   'settings.radio.modemTitle': Record<never, never>
-  'settings.radio.offset': Record<never, never>
-  'settings.radio.offsetCustom': Record<never, never>
-  'settings.radio.offsetStandard': Record<never, never>
   'settings.radio.port': Record<never, never>
   'settings.radio.portHelp': Record<never, never>
   'settings.radio.region': Record<never, never>
-  'settings.radio.regionHelp': Record<never, never>
-  'settings.radio.rx': Record<never, never>
-  'settings.radio.rxHelp': Record<never, never>
   'settings.radio.speed': Record<never, never>
-  'settings.radio.tx': Record<never, never>
-  'settings.radio.txHelp': Record<never, never>
   'settings.review.added': { value: string | number }
   'settings.review.busy': { modes: string | number }
   'settings.review.changed': { from: string | number; to: string | number }
@@ -514,8 +555,10 @@ export interface Messages {
   'settings.title': Record<never, never>
   'settings.unit.baud': Record<never, never>
   'settings.unit.deg': Record<never, never>
+  'settings.unit.khzValue': { value: string | number }
   'settings.unit.m': Record<never, never>
   'settings.unit.mhz': Record<never, never>
+  'settings.unit.mhzValue': { value: string | number }
   'settings.unit.min': Record<never, never>
   'settings.unit.s': Record<never, never>
   'settings.ysfPick.capped': { shown: number; total: number }

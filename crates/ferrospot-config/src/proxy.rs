@@ -1,5 +1,5 @@
 //! Reverse-proxy settings (`[web] trusted_proxies`, `forwarded_headers`,
-//! `public_url`, `base_path`; #205, decisions 68 and 80): parsed and checked
+//! `public_url`, `base_path`; #205, decisions 68 and 81): parsed and checked
 //! here, by the config validation and for the `FSP_TRUSTED_PROXIES` /
 //! `FSP_PUBLIC_URL` / `FSP_BASE_PATH` overrides alike, so both accept the
 //! same values. None of them is rendered into an INI file.

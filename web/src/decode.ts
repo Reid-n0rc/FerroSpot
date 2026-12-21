@@ -17,6 +17,7 @@ import type {
   CallerLookup,
   DmrMaster,
   DmrSettings,
+  DstarLink,
   Heartbeat,
   ModeState,
   ModemInfo,
@@ -238,6 +239,16 @@ const ysfGatewayDecoder = object<YsfGatewayLink>({
   since: text(),
 })
 
+/** Most D-Star links read: a hotspot's one repeater has one at a time. */
+export const MAX_DSTAR_LINKS = 4
+
+const dstarLinkDecoder = object<DstarLink>({
+  reflector: text(),
+  protocol: text(),
+  linked: bool,
+  outgoing: bool,
+})
+
 const radioDecoder = object<Radio>({
   rx_frequency_hz: count,
   tx_frequency_hz: count,
@@ -285,6 +296,7 @@ const snapshotDecoder = object<Snapshot>({
   modem: optional(modemDecoder),
   dmr_networks: optional(record(networkLinkDecoder, MAX_NETWORKS)),
   ysf_gateway: optional(ysfGatewayDecoder),
+  dstar_links: optional(array(dstarLinkDecoder, MAX_DSTAR_LINKS)),
   radio: optional(radioDecoder),
   modes: optional(record(modeStateDecoder, MAX_MODES)),
   station: optional(stationDecoder),
