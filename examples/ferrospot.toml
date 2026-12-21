@@ -152,7 +152,7 @@ enabled = true
 # listens on FSP_LISTEN's address, like HTTP. Leave out for HTTP only.
 # [web.tls]
 # cert_file = "/certs/fullchain.pem"   # certificate with its chain
-# key_file = "/certs/key.pem"          # the private key; never copied or shown
+# key_file = "/certs/key.pem"          # the private key; its contents are never copied or shown
 # self_signed = false           # true: no files? FerroSpot makes its own (files win)
 # port = 8443
 # redirect_http = false         # true: plain HTTP redirects to HTTPS

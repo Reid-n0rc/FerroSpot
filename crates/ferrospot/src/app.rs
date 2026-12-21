@@ -498,9 +498,11 @@ fn mode_check(
 
 /// Validate a TOML config document without applying it. Each error has the
 /// line, column and a masked excerpt of the line (the caller sent the text),
-/// plus how to fix it. A mode the modem can't run is an error, and one that
-/// can't be checked yet too, unless the query has `unknown_modes=allow`
-/// (#419, [`crate::capabilities::check`]).
+/// plus how to fix it. Secret placeholders keep the stored values first, as
+/// in the apply and the preview (decision 36), so what is checked is what an
+/// apply would write, never the placeholder. A mode the modem can't run is an
+/// error, and one that can't be checked yet too, unless the query has
+/// `unknown_modes=allow` (#419, [`crate::capabilities::check`]).
 async fn config_validate(
     AxState(state): AxState<Arc<State>>,
     RawQuery(query): RawQuery,
@@ -512,6 +514,9 @@ async fn config_validate(
     let allow_unknown = crate::capabilities::allows_unknown(query.as_deref());
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
+        let stored = std::fs::read(&state.config_path).ok();
+        let text = &*apply::keep_stored_secrets(text, stored.as_deref())
+            .map_err(|e| e.diagnostics(text))?;
         let config = ferrospot_config::load_toml(text).map_err(|e| e.diagnostics(text))?;
         // A startup that matches no reflector is an error here, as for an
         // apply (#192).
@@ -1711,6 +1716,30 @@ mod tests {
         let (status, body) = call(app("/nonexistent"), post_validate_toml(bad)).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(body["errors"][0]["path"], "station.callsign");
+    }
+
+    /// A secret placeholder that reaches `/validate` is checked as the
+    /// stored value, as an apply would write it, never as `"********"`.
+    #[tokio::test]
+    async fn validate_keeps_stored_secrets_instead_of_the_placeholder() {
+        let t = TempLayout::new("validate-secret");
+        let with = |password: &str| {
+            format!(
+                "{EXAMPLE}\n[mqtt]\nmode = \"external\"\nhost = \"broker.lan\"\n\
+                 username = \"hotspot\"\npassword = \"{password}\"\n"
+            )
+        };
+        let placeholder = ferrospot_config::secrets::PLACEHOLDER;
+        // Nothing stored: the placeholder has nothing to keep.
+        let (status, body) = call(app_in(&t), post_validate_toml(with(placeholder))).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["errors"][0]["path"], "mqtt.password");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, with("fixture-stored-password")).unwrap();
+        let (status, body) = call(app_in(&t), post_validate_toml(with(placeholder))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["valid"], true);
+        assert!(!body.to_string().contains("fixture-stored-password"));
     }
 
     #[tokio::test]
