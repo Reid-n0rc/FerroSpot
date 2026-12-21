@@ -231,9 +231,12 @@ start it only from an overscroll of the document at its top.
 | ≥ 1024 px (desktop) | `<main>`, as before: the app fills the viewport and the bars never move. There is no pull-to-refresh on a desktop. | In the layout. |
 
 - **Dashboard** on phones and tablets: one viewport tall (`body` is
-  `100dvh` while it is shown), so the pager's pages fit between the status
-  bar and the tab bar or the screen's bottom edge, the document has nothing
-  to scroll, and a downward pull at its top reaches the browser. Sideways
+  `100dvh` while it is shown, and the dashboard is never taller than
+  `100dvh` less the status bar, main's padding and, on a phone, the tab bar
+  `--tabbar-h`, safe-area insets included: decision 81), so the pager's
+  pages fit between the status bar and the tab bar or the screen's bottom
+  edge, the document has nothing to scroll, and a downward pull at its top
+  reaches the browser. Sideways
   swipes still turn the pages (`overscroll-behavior-x: contain` on the
   track only), with the margins kept for the browser's back-swipe.
 - **Nothing between the page and the document** sets
@@ -1085,12 +1088,25 @@ vertical scroll.
 2. **Phone (< 600 px): swipeable pages.** The dashboard is a row of pages,
    each fitting the viewport between the status bar and the bottom tab bar
    with no vertical scrolling (the document stays one viewport tall, so
-   pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). Default pages: (1) Now: the live caller and a
-   combined health line; (2) Activity: the last ~6 calls and the heartbeat
-   bar, "Show all" goes to Activity; (3) Radio: modem, TRX, mode and the
-   radio's facts; (4) Modes & Networks: the mode chips, the network logins
-   and the reflector. CSS `scroll-snap-type: x mandatory`, no carousel
-   library.
+   pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). The
+   stored pages give the card order (default: Now with a combined health
+   line, Activity with the last ~6 calls and the heartbeat bar, Radio, then
+   Modes and Networks); the Satellites card, while the hotspot offers it
+   (`[gps] sky_card`) and the display settings keep it, comes last. CSS
+   `scroll-snap-type: x mandatory`, no carousel library.
+   - **Pages by height (decision 81).** The pager measures each card's
+     own height and packs the pages in card order: one column on a phone,
+     two on a tablet (filled top to bottom, then side by side, so the
+     reading order runs down each column), as many cards to a column as fit
+     the pager's height. Only the last page has room left. When every card
+     fits on one screen there is a single page and no page nav. A card
+     taller than the screen gets a page of its own and is cut at its foot.
+     Cards that change height (a longer call list, the lazy Satellites
+     card) repack the pages. A card folded after it was seen open keeps its
+     open height, so folding it leaves every card on its page: the cards
+     under it move up, none jumps to another page. A card folded from the
+     start (Health's "All OK" line) packs at its folded height. While editing the layout the stored pages are
+     shown, which the edit controls move cards between.
    - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
      `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next
      buttons so it works without swiping, and ArrowLeft/ArrowRight.
@@ -1099,9 +1115,13 @@ vertical scroll.
    - The pages keep a margin from the screen edges so they don't fight the
      browser's back-swipe gesture. Bottom tabs switch sections; swipe
      switches dashboard pages only.
-3. **Tablet (600–1023 px):** the same paged model with two cards side by side
-   per page, each page fitting the viewport. Desktop keeps the full
-   rearrangeable grid.
+3. **Tablet (600–1023 px):** the same paged model with two columns per
+   page, each page fitting the viewport. Desktop keeps the full
+   rearrangeable grid. **A tall, wide viewport** (at least 900 px wide and
+   900 px tall: a phone browser's desktop mode, about 980 px wide and 2000 px
+   tall, or a large tablet held upright) gets the desktop grid instead of
+   pages, whatever the pointer, with the document scrolling as on any
+   tablet (decision 81).
 4. **Layouts per device class.** Phone pages, tablet pages and the desktop
    grid are saved separately. "Edit layout" on a phone or tablet moves cards
    between pages and reorders them within a page; a page that overflows

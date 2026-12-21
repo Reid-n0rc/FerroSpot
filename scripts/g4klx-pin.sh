@@ -51,13 +51,14 @@ inputs() {
 		printf 'submodule %s %s\n' "${sha#[-+U ]}" "$path"
 	done | LC_ALL=C sort
 	[ -f .gitmodules ] && printf 'gitmodules %s\n' "$(sha256 <.gitmodules)"
-	find container/build-g4klx.sh container/oled -type f | LC_ALL=C sort | while read -r f; do
+	find container/build-g4klx.sh container/oled container/m17 -type f | LC_ALL=C sort | while read -r f; do
 		printf 'file %s %s\n' "$f" "$(sha256 <"$f")"
 	done
 	[ -f "$DOCKERFILE" ] || die "$DOCKERFILE not found"
 	awk '
 		/^FROM / { in_stage = ($0 ~ / AS g4klx-source$/) }
 		/^FROM / && / AS xx$/ { print; next }
+		/^FROM / && / AS go$/ { print; next }
 		in_stage && !/^[[:space:]]*(#|$)/ { print }
 	' "$DOCKERFILE"
 }
