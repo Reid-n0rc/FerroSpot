@@ -4,7 +4,7 @@
 // Pure and unit-tested; StatusBar.tsx draws them.
 import { callsOf, type Call, type Radio, type Snapshot } from './feed.ts'
 import { t } from './i18n/index.ts'
-import { dmrNetworkStatus, type Status } from './status.ts'
+import { dmrNetworkStatus, modeEnabled as enabled, ysfLinkState, type Status } from './status.ts'
 
 /** One row of a pill's detail sheet. */
 export type DetailRow = readonly [label: string, value: string]
@@ -125,8 +125,6 @@ export interface ModePill {
   note?: string
 }
 
-const enabled = (s: Snapshot | undefined, mode: string) => s?.modes?.[mode]?.enabled !== false
-
 /** DMR: the network login state, the colour code and the talkgroups heard
  * per slot (`TS2 313136 +1`: one more heard). `undefined` when DMR is off. */
 export function dmrPill(snapshot: Snapshot | undefined, waiting: Status): ModePill | undefined {
@@ -177,24 +175,20 @@ export function dmrPill(snapshot: Snapshot | undefined, waiting: Status): ModePi
 /** YSF: *Linked* and the room (`US-KCWide`), or *Unlinked*. `undefined` when YSF is off. */
 export function ysfPill(snapshot: Snapshot | undefined, waiting: Status): ModePill | undefined {
   if (!enabled(snapshot, 'YSF')) return undefined
-  const room =
-    snapshot?.ysf_link ??
-    (snapshot?.ysf_gateway?.action === 'linking' ? snapshot.ysf_gateway.reflector : undefined)
-  // Unlinked is degraded, not the healthy grey (#130); linking waits.
-  const status: Status = !snapshot
-    ? waiting
-    : snapshot.ysf_link
-      ? { tone: 'ok', text: t('statusBar.state.linked') }
-      : room
-        ? { tone: 'pending', text: t('dashboard.ysf.linking', { reflector: 'none' }) }
-        : { tone: 'warn', text: t('statusBar.state.unlinked') }
+  const link = snapshot ? ysfLinkState(snapshot) : undefined
+  const room = link?.room
+  const status: Status = link?.status ?? waiting
   const protocol = snapshot?.ysf_gateway?.protocol?.toUpperCase()
   return {
     id: 'ysf',
     label: 'YSF',
     status,
     values: room ? [room] : [],
-    name: snapshot?.ysf_link ? `YSF linked to ${room}` : room ? `YSF ${status.text} ${room}` : `YSF ${status.text}`,
+    name: snapshot?.ysf_link
+      ? `YSF linked to ${room}`
+      : room
+        ? `YSF ${t('dashboard.ysf.linking', { reflector: room })}`
+        : `YSF ${status.text}`,
     rows: [['Room', room ?? 'Not linked'], ...(protocol ? [['Protocol', protocol] as const] : [])],
   }
 }
