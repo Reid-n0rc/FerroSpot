@@ -51,6 +51,13 @@ export const COMPONENTS: readonly Component[] = [
     url: 'https://github.com/F4FXL/DStarGateway',
   },
   {
+    name: 'm17-gateway',
+    license: 'Apache-2.0',
+    what: 'Runs M17 on the SX1255 radio shield. Built from the commit pinned under upstream/, with its voice clips.',
+    credit: 'Jim Ancona, N1ADJ, and contributors.',
+    url: 'https://github.com/jancona/m17',
+  },
+  {
     name: 'ArduiPi_OLED',
     license: 'BSD-3-Clause',
     what: "The OLED driver MMDVM-Display uses, with Adafruit's graphics library.",

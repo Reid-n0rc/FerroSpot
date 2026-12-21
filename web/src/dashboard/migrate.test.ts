@@ -19,6 +19,12 @@ describe('migrateSatellitesPref', () => {
     store.setItem(DESKTOP, JSON.stringify({ order: ['health', 'now'], hidden: ['radio'] }))
     migrateSatellitesPref(store)
     expect(JSON.parse(store.getItem(DESKTOP)!).hidden).toEqual(['radio', 'satellites'])
+    // The phone and tablet pages hide it too.
+    for (const device of ['phone', 'tablet'] as const) {
+      const paged = JSON.parse(store.getItem(layoutKey(device))!)
+      expect(paged.hidden, device).toEqual(['satellites'])
+      expect(paged.pages.flat(), device).not.toContain('satellites')
+    }
     expect(JSON.parse(store.getItem(DISPLAY_KEY)!)).toEqual({ clock: '12h' })
     // Once: a second run changes nothing.
     const after = store.getItem(DESKTOP)
@@ -34,6 +40,7 @@ describe('migrateSatellitesPref', () => {
     expect(JSON.parse(store.getItem(CARDS_KEY)!).collapsed).toContain('satellites')
     expect(store.getItem(DISPLAY_KEY)).toBeNull()
     expect(store.getItem(DESKTOP)).toBeNull()
+    expect(store.getItem(layoutKey('phone'))).toBeNull()
   })
 
   it('leaves the layout alone for Open, an already hidden card, and anything else', () => {
@@ -43,9 +50,13 @@ describe('migrateSatellitesPref', () => {
     expect(store.getItem(DISPLAY_KEY)).toBeNull()
 
     store.setItem(DESKTOP, JSON.stringify({ order: ['now'], hidden: ['satellites'] }))
+    store.setItem(layoutKey('phone'), JSON.stringify({ pages: [['now']], hidden: ['satellites'] }))
+    const phone = store.getItem(layoutKey('phone'))
     display({ satellites: 'hidden' })
     migrateSatellitesPref(store)
     expect(JSON.parse(store.getItem(DESKTOP)!).hidden).toEqual(['satellites'])
+    // Already hidden on the phone: left as it was.
+    expect(store.getItem(layoutKey('phone'))).toBe(phone)
 
     for (const raw of ['{', '[1]', 'null', JSON.stringify({ clock: '12h' })]) {
       store.setItem(DISPLAY_KEY, raw)

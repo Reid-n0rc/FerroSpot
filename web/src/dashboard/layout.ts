@@ -58,10 +58,10 @@ export const CARDS: Readonly<Record<CardId, CardSpec>> = {
   },
   services: { title: 'Services', variants: { phone: null, tablet: 'compact', desktop: 'full' }, phoneSize: 2 },
   health: { title: 'System health', variants: { phone: null, tablet: 'full', desktop: 'full' }, phoneSize: 2 },
-  // The first optional card (#284): larger screens only, for now.
+  // The first optional card (#284).
   satellites: {
     title: 'Satellites',
-    variants: { phone: null, tablet: null, desktop: 'full' },
+    variants: { phone: 'full', tablet: 'full', desktop: 'full' },
     phoneSize: 2,
     optional: { needs: { feature: 'gps.sky_card' }, hint: 'dashboard.addCard.needsSkyCard' },
   },
@@ -200,6 +200,56 @@ export function fitPages(pages: readonly (readonly CardId[])[], device: PagedDev
     if (fitted.length > 0) out.push(fitted)
   }
   return out
+}
+
+/** A card's height for packing the pages (decision 81). A card folded after
+ * it was seen open keeps the room it had open (`open`, filled here), so
+ * folding a card never moves it, or the cards after it, to another page
+ * under the user's finger. A card that has been folded since it appeared
+ * (Health's "All OK" line) packs at its folded height. */
+export function packHeight(slot: HTMLElement, open: Map<string, number>): number {
+  const card = slot.dataset.card ?? ''
+  if (!slot.querySelector('.tile[data-collapsed]')) {
+    open.set(card, slot.offsetHeight)
+    return slot.offsetHeight
+  }
+  return Math.max(slot.offsetHeight, open.get(card) ?? 0)
+}
+
+/** Pages by height (decision 81): the items in order fill a page's
+ * `columns` columns one after the other, top to bottom, as many to a column
+ * as fit in `room` px with `gap` px between them (how the pager's flex
+ * columns wrap). An item taller than a column gets one of its own. Only the
+ * last page has room left, so no column stays empty while items remain. */
+export function packPages<T>(
+  items: readonly T[],
+  height: (item: T) => number,
+  room: number,
+  columns: number,
+  gap: number,
+): T[][] {
+  const pages: T[][] = []
+  let page: T[] = []
+  let column = 0
+  let inColumn = 0
+  let used = 0
+  for (const item of items) {
+    const h = height(item)
+    if (inColumn > 0 && used + gap + h > room) {
+      column += 1
+      inColumn = 0
+      if (column === columns) {
+        pages.push(page)
+        page = []
+        column = 0
+      }
+    }
+    used = inColumn === 0 ? h : used + gap + h
+    inColumn += 1
+    page.push(item)
+  }
+  if (page.length > 0) pages.push(page)
+  return pages
 }
 
 export const defaultPaged = (device: PagedDevice): PagedLayout => ({

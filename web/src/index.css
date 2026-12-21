@@ -266,8 +266,19 @@
 .dashboard[data-device='phone'],
 .dashboard[data-device='tablet'] {
   height: 100%;
+  /* Never taller than the screen between the bars, whatever the boxes
+   * around it resolve to now that the document scrolls (decisions 76, 79):
+   * the sticky status bar, main's padding and, on a phone, the fixed tab bar. */
+  max-height: calc(
+    100dvh - var(--statusbar-h) - env(safe-area-inset-top) - var(--space-3) - var(--space-4) - var(--tabbar-h) -
+      env(safe-area-inset-bottom)
+  );
   display: flex;
   flex-direction: column;
+}
+
+.dashboard[data-device='tablet'] {
+  max-height: calc(100dvh - var(--statusbar-h) - env(safe-area-inset-top) - var(--space-3) - var(--space-4));
 }
 
 .dashboard[data-device='phone'] .dash-toolbar,
@@ -324,8 +335,12 @@
   padding: 1px;
 }
 
+/* Cards keep their own height, so the pager can pack pages by it
+ * (decision 81); one taller than a page is cut at the page's foot. */
 .pager-page > .card-slot {
+  flex: none;
   min-height: 0;
+  max-height: 100%;
 }
 
 /* Cards take the height they need. */
@@ -339,15 +354,15 @@
 }
 
 .dashboard[data-device='tablet'] .pager-page {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: minmax(0, 1fr);
-  align-items: start;
+  /* Two columns, filled top to bottom and then side by side as the pager
+   * packed them (decision 81): the reading order runs down each column. */
+  flex-wrap: wrap;
+  align-content: flex-start;
   gap: var(--space-4);
 }
 
 .dashboard[data-device='tablet'] .pager-page > .card-slot {
-  max-height: 100%;
+  width: calc((100% - var(--space-4)) / 2);
 }
 
 .pager-nav {

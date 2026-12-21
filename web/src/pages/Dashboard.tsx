@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { useAvailableCards } from '../dashboard/availability.ts'
 import { LiveCard } from '../dashboard/live.tsx'
 import { migrateSatellitesPref } from '../dashboard/migrate.ts'
@@ -16,6 +16,8 @@ import {
   moveInPage,
   moveTo,
   moveToPage,
+  packHeight,
+  packPages,
   pageLabel,
   saveLayout,
   savePage,
@@ -29,7 +31,7 @@ import {
   type Variant,
 } from '../dashboard/layout.ts'
 import { layoutChanged, useLayoutSync } from '../dashboard/layoutSync.ts'
-import { reducedMotion, useDeviceClass, type DeviceClass } from '../deviceClass.ts'
+import { reducedMotion, useDeviceClass, useTallWide, type DeviceClass } from '../deviceClass.ts'
 import { list } from '../format.ts'
 import { t } from '../i18n/index.ts'
 import Icon, { type IconName } from '../icons.tsx'
@@ -211,20 +213,83 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
 
 // --- Phone and tablet: swipeable pages ----------------------------------------
 
+/** The pages by height (decision 81): the cards in their layout order, one
+ * column on a phone and two on a tablet, as many rows to a page as fit in the
+ * pager. Everything on one page when it all fits, nav and all. `null` until
+ * the pager has a size (or without ResizeObserver: tests, old browsers),
+ * which keeps the stored pages. */
+function usePackedPages(
+  pager: RefObject<HTMLDivElement | null>,
+  items: readonly CardId[],
+  columns: number,
+  enabled: boolean,
+): CardId[][] | null {
+  const [packed, setPacked] = useState<CardId[][] | null>(null)
+  const nav = useRef(52)
+  const open = useRef(new Map<string, number>())
+  const key = items.join(' ')
+  useLayoutEffect(() => {
+    const el = pager.current
+    if (!enabled || !el || typeof ResizeObserver !== 'function') return
+    const slots = () => el.querySelectorAll<HTMLElement>('.pager-page > [data-card]')
+    const measure = () => {
+      const room = el.clientHeight
+      if (room === 0) return
+      const navEl = el.querySelector<HTMLElement>('.pager-nav')
+      if (navEl) nav.current = navEl.offsetHeight
+      const page = el.querySelector<HTMLElement>('.pager-page')
+      const gap = page ? parseFloat(getComputedStyle(page).rowGap) || 0 : 0
+      const heights = new Map<string, number>()
+      slots().forEach((slot) => heights.set(slot.dataset.card!, packHeight(slot, open.current)))
+      // Three px: the page's 1 px padding, which keeps focus rings inside it,
+      // and a pixel so rounding never wraps a card into a column off the page.
+      const height = (id: CardId) => heights.get(id) ?? 0
+      const all = packPages(items, height, room - 3, columns, gap)
+      const next = all.length === 1 ? all : packPages(items, height, room - nav.current - 3, columns, gap)
+      setPacked((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+    }
+    const sizes = new ResizeObserver(measure)
+    // A card that arrives later (the lazy Satellites card) is watched too.
+    const watch = () => slots().forEach((slot) => sizes.observe(slot))
+    const arrivals = new MutationObserver(() => {
+      watch()
+      measure()
+    })
+    sizes.observe(el)
+    watch()
+    el.querySelectorAll('.pager-page').forEach((page) => arrivals.observe(page, { childList: true }))
+    measure()
+    return () => {
+      sizes.disconnect()
+      arrivals.disconnect()
+    }
+    // `key` stands for `items`; `packed` changes re-run it to watch new pages.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pager, key, columns, enabled, packed])
+  return enabled ? packed : null
+}
+
 function Pager({
   device,
   layout,
+  available,
   editing,
   render,
   edit,
 }: {
   device: PagedDevice
   layout: PagedLayout
+  /** Cards the hotspot can show now: the others keep their place, unshown. */
+  available: readonly CardId[]
   editing: boolean
   render: RenderCard
   edit: (next: PagedLayout) => void
 }) {
-  const { pages } = layout
+  const stored = layout.pages.map((page) => page.filter((id) => available.includes(id))).filter((page) => page.length > 0)
+  const pagerEl = useRef<HTMLDivElement>(null)
+  // While editing, the stored pages, which the edit controls move cards between.
+  const packed = usePackedPages(pagerEl, stored.flat(), device === 'tablet' ? 2 : 1, !editing)
+  const pages = packed ?? stored
   const track = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const [current, setCurrent] = useState(() => loadPage(window.localStorage, device, pages.length))
@@ -262,57 +327,60 @@ function Pager({
   }
 
   return (
-    <div className="pager" data-device={device}>
+    <div className="pager" data-device={device} data-packed={packed ? '' : undefined} ref={pagerEl}>
       <div className="pager-track" ref={track} onScroll={onScroll} data-testid="pager">
         {pages.map((page, p) => (
           <div
             key={page.join('-')}
             id={`dash-page-${p}`}
             className="pager-page"
-            role="tabpanel"
-            aria-labelledby={`dash-tab-${p}`}
+            role={pages.length > 1 ? 'tabpanel' : undefined}
+            aria-labelledby={pages.length > 1 ? `dash-tab-${p}` : undefined}
             inert={p !== cur}
           >
             {page.map((id, i) => (
-              <div key={id} className={`card-slot slot-${id}`} data-card={id}>
-                {editing && (
-                  <div className="edit-bar">
-                    <span className="edit-title">{CARDS[id].title}</span>
-                    <IconButton icon="left" label={`Move ${CARDS[id].title} to the previous page`} disabled={p === 0} onClick={() => edit(moveToPage(layout, id, -1, device))} />
-                    <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => edit(moveInPage(layout, id, -1))} />
-                    <IconButton icon="down" label={`Move ${CARDS[id].title} down`} disabled={i === page.length - 1} onClick={() => edit(moveInPage(layout, id, 1))} />
-                    <IconButton icon="right" label={`Move ${CARDS[id].title} to the next page`} onClick={() => edit(moveToPage(layout, id, 1, device))} />
-                    <IconButton icon="hide" label={`Hide ${CARDS[id].title}`} onClick={() => edit(hidePaged(layout, id, device))} />
-                  </div>
-                )}
-                {render(id, variantOf(id, device) ?? 'compact')}
-              </div>
+                <div key={id} className={`card-slot slot-${id}`} data-card={id}>
+                  {editing && (
+                    <div className="edit-bar">
+                      <span className="edit-title">{CARDS[id].title}</span>
+                      <IconButton icon="left" label={`Move ${CARDS[id].title} to the previous page`} disabled={p === 0} onClick={() => edit(moveToPage(layout, id, -1, device))} />
+                      <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => edit(moveInPage(layout, id, -1))} />
+                      <IconButton icon="down" label={`Move ${CARDS[id].title} down`} disabled={i === page.length - 1} onClick={() => edit(moveInPage(layout, id, 1))} />
+                      <IconButton icon="right" label={`Move ${CARDS[id].title} to the next page`} onClick={() => edit(moveToPage(layout, id, 1, device))} />
+                      <IconButton icon="hide" label={`Hide ${CARDS[id].title}`} onClick={() => edit(hidePaged(layout, id, device))} />
+                    </div>
+                  )}
+                  {render(id, variantOf(id, device) ?? 'compact')}
+                </div>
             ))}
           </div>
         ))}
       </div>
-      <div className="pager-nav">
-        <IconButton icon="left" label="Previous page" disabled={cur === 0} onClick={() => go(cur - 1)} />
-        <div role="tablist" aria-label="Dashboard pages" className="pager-dots" onKeyDown={onKeyDown}>
-          {pages.map((page, p) => (
-            <button
-              key={page.join('-')}
-              ref={(el) => {
-                tabs.current[p] = el
-              }}
-              id={`dash-tab-${p}`}
-              type="button"
-              role="tab"
-              aria-selected={p === cur}
-              aria-controls={`dash-page-${p}`}
-              aria-label={`Page ${p + 1} of ${pages.length}: ${pageLabel(page)}`}
-              tabIndex={p === cur ? 0 : -1}
-              onClick={() => go(p)}
-            />
-          ))}
+      {/* Everything fits on one screen: no pages to turn. */}
+      {pages.length > 1 && (
+        <div className="pager-nav">
+          <IconButton icon="left" label="Previous page" disabled={cur === 0} onClick={() => go(cur - 1)} />
+          <div role="tablist" aria-label="Dashboard pages" className="pager-dots" onKeyDown={onKeyDown}>
+            {pages.map((page, p) => (
+              <button
+                key={page.join('-')}
+                ref={(el) => {
+                  tabs.current[p] = el
+                }}
+                id={`dash-tab-${p}`}
+                type="button"
+                role="tab"
+                aria-selected={p === cur}
+                aria-controls={`dash-page-${p}`}
+                aria-label={`Page ${p + 1} of ${pages.length}: ${pageLabel(page)}`}
+                tabIndex={p === cur ? 0 : -1}
+                onClick={() => go(p)}
+              />
+            ))}
+          </div>
+          <IconButton icon="right" label="Next page" disabled={cur === pages.length - 1} onClick={() => go(cur + 1)} />
         </div>
-        <IconButton icon="right" label="Next page" disabled={cur === pages.length - 1} onClick={() => go(cur + 1)} />
-      </div>
+      )}
     </div>
   )
 }
@@ -325,7 +393,6 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
     setLayoutState(loadPaged(window.localStorage, device))
   }
   const [editing, setEditing] = useState(false)
-  // TODO(#296 part C): filter unavailable cards once one shows on phone/tablet
   const available = useAvailableCards()
   const edit = (next: PagedLayout) => {
     savePaged(window.localStorage, device, next)
@@ -342,7 +409,7 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
         onShow={(id) => edit(showPaged(layout, id, device))}
         onReset={() => edit(defaultPaged(device))}
       />
-      <Pager device={device} layout={layout} editing={editing} render={render} edit={edit} />
+      <Pager device={device} layout={layout} available={available} editing={editing} render={render} edit={edit} />
     </>
   )
 }
@@ -358,10 +425,14 @@ const render: RenderCard = (id, variant) => <LiveCard id={id} variant={variant} 
  * data itself: each card subscribes to its own slice (#35), so a feed frame
  * never re-renders the page or the layout around the cards. */
 export default function Dashboard() {
-  const device = useDeviceClass()
   // Before the layout is first read: the old Satellites display setting
   // becomes the card's place in the layout (#296 part B), once.
   useState(migrateSatellitesPref)
+  // A tall, wide tablet viewport (a phone's desktop mode, a large portrait
+  // tablet) has room for the grid: no pages to swipe (decision 81).
+  const tallWide = useTallWide()
+  const classed = useDeviceClass()
+  const device = classed === 'tablet' && tallWide ? 'desktop' : classed
   // Signed in, the layout follows the account; viewers start from the
   // station default (#296).
   const revision = useLayoutSync()
