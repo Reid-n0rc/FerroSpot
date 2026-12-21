@@ -74,6 +74,10 @@ export interface Messages {
   'display.language.hint': { threshold: string | number }
   'display.language.legend': Record<never, never>
   'display.language.option': { name: string | number; percent: string | number }
+  'display.lookup.following': Record<never, never>
+  'display.lookup.own': Record<never, never>
+  'display.lookup.station': { site: string | number }
+  'display.lookup.stationOff': Record<never, never>
   'display.zone.hint': Record<never, never>
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>
@@ -584,6 +588,13 @@ export interface Messages {
   'settings.station.locationHelp': Record<never, never>
   'settings.station.longitude': Record<never, never>
   'settings.station.longitudeHelp': Record<never, never>
+  'settings.station.lookup': Record<never, never>
+  'settings.station.lookupHamqth': Record<never, never>
+  'settings.station.lookupHelp': Record<never, never>
+  'settings.station.lookupOff': Record<never, never>
+  'settings.station.lookupQrz': Record<never, never>
+  'settings.station.lookupRadioid': Record<never, never>
+  'settings.station.lookupTitle': Record<never, never>
   'settings.station.positionIntro': Record<never, never>
   'settings.station.positionTitle': Record<never, never>
   'settings.station.url': Record<never, never>

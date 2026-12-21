@@ -4,6 +4,8 @@
 // reconnects; connection.ts shares one stream with the whole app
 // (`useStatusFeed`).
 
+import type { LookupSite } from './lookup.ts'
+
 /** The DMR ID database's answer for a caller. */
 export type CallerLookup = 'found' | 'not_found'
 
@@ -184,6 +186,9 @@ export interface StationSettings {
   modem: string
   modem_port?: string
   dmr?: DmrSettings
+  /** `[web] lookup` (#304): where callsign lookup links go for a browser
+   * that hasn't chosen in Display settings. */
+  lookup?: LookupSite
   /** Absent while unknown (no database yet, the download or DMR off) and
    * for an anonymous viewer (decision 53). */
   radioid?: IdCheck
