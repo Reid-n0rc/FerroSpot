@@ -2,8 +2,9 @@
 // #35): one request per key however many cards read it. While the live
 // stream is up it sends health, config status and the services' run state
 // itself (`snapshot`, `health`, `config` and `service` events, #146), so
-// these aren't fetched at all (#234; services.ts); otherwise they are fetched when a card mounts, on focus and when
-// contact with the hotspot comes back. Nothing polls. api.ts decodes every
+// these aren't fetched at all (#234; services.ts); otherwise they are
+// fetched when a card mounts, on focus and when contact with the hotspot
+// comes back. Nothing polls. api.ts decodes every
 // reply before it is cached.
 import { getConfigStatus, getHealth, type ConfigStatus, type Health } from './api.ts'
 import { fetchQuery, useQuery } from './query.ts'
