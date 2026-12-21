@@ -72,7 +72,7 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 
 | Sub-page | Fields | Restarts |
 | --- | --- | --- |
-| Station | *Identity* (callsign, DMR ID, description, web page), then *Position* (location, latitude and longitude in degrees, antenna height in metres). Under the DMR ID (and under a network's own *Network ID* on Networks), a warning while RadioID's database disagrees with the applied ID and callsign (#441): "RadioID lists 3100000 for N0CALL, not N0CLL. Check the callsign or ID; networks refuse a login that doesn't match." or "RadioID doesn't list 3100000. …"; it goes once the field or the callsign is edited, until the new config is applied and checked | Everything that announces the station |
+| Station | *Identity* (callsign, DMR ID, description, web page), then *Position* (location, latitude and longitude in degrees, antenna height in metres), *Station identification* (CW ID), and *Callsign lookup links*: the station's *Default lookup site* (`[web] lookup`, #304; QRZ.com, HamQTH, RadioID.net, Off (no links)) for visitors and browsers that haven't picked their own. Under the DMR ID (and under a network's own *Network ID* on Networks), a warning while RadioID's database disagrees with the applied ID and callsign (#441): "RadioID lists 3100000 for N0CALL, not N0CLL. Check the callsign or ID; networks refuse a login that doesn't match." or "RadioID doesn't list 3100000. …"; it goes once the field or the callsign is edited, until the new config is applied and checked | Everything that announces the station; the lookup default restarts nothing |
 | Radio | Modem port and type, RX/TX frequency, offsets, power, duplex | MMDVM-Host |
 | Modes | One switch per mode, with that mode's options beside it (DMR colour code, slots; YSF options) | The mode's services |
 | Networks | DMR networks (BrandMeister, TGIF, others) with masked, write-only passwords; DMR rewrite rules in a readable editor; YSF startup reflector picked from the host files | DMRGateway, YSFGateway |
@@ -897,7 +897,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Help text | Detailed, Brief | Whether *How this works* disclosures start open (#413, decision 85). Generic, but **only link control uses it so far** (Networks page, the Networks card's and pill sheets); Settings field hints and first start can follow |
 | Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
-| Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
+| Callsign lookup links | *Station default (QRZ.com)* (names whatever the station's default is, *Station default (no links)* for Off), QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station*. The hint says which applies: *follows the station default* or *uses its own choice* (#304) |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 | Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |
 | Satellites card | Open, Folded, Hidden | The optional [Satellites card](#dashboard) (#284), while the hotspot offers it; until the card catalogue (#296) |
@@ -944,7 +944,7 @@ a call: **"A B 0 S I M on DMR, TG 91"**.
 
 A link to the caller's page on a public callsign site (QRZ.com by default;
 HamQTH or RadioID.net, or Off, in [Display settings](#display-settings);
-decision 56, #297):
+decision 56, #297), or wherever the station's default sends it (below):
 
 - **Now card:** an external-link icon right after the caller's callsign,
   always visible while the setting is on, 44 px on touch screens (36 px with
@@ -967,8 +967,29 @@ for a DMR ID with no callsign, a talkgroup, a reflector, `N0CALL` or
 `PARROT` (`web/src/lookup.ts`). Links open in a new tab with
 `rel="noopener noreferrer"`; nothing is prefetched and neither the hotspot
 nor the browser contacts the site until the link is opened (no API, no
-login, no proxy). A station-wide default for viewers who aren't signed in
-follows with #228.
+login, no proxy).
+
+**The station default** (#304, decision 89). Settings → Station → *Callsign lookup
+links* sets `[web] lookup` (`qrz`, the default, `hamqth`, `radioid` or
+`off`; signed in only, and applying it restarts nothing). The hotspot sends
+it in the status snapshot's `station.lookup`, to anonymous viewers too
+(decision 53: while the anonymous view is on; with it off nobody sees the
+dashboard without signing in). Which site a browser uses:
+
+1. **Its own choice**, when it has made one in Display settings: a site or
+   Off, QRZ.com included, stored in `ferrospot.display` as `lookup`.
+2. **Otherwise the station default**: a browser with no `lookup` in
+   `ferrospot.display` (every browser before #304, and every visitor)
+   follows it, live, as the owner changes it. The first choice in Display
+   settings, *Station default (QRZ.com)*, says where it goes, and the hint
+   under the list says whether this browser follows the station or uses its
+   own choice. Picking *Station default* again, or *Reset to defaults*,
+   removes the browser's choice so it follows the station again.
+3. **QRZ.com** while the hotspot hasn't said (the page is still loading, or
+   an older server).
+
+So a station that sets Off shows no lookup links to visitors, while a
+signed-in operator who picked QRZ.com on their own laptop still gets them.
 
 ## Easter eggs
 
