@@ -132,6 +132,19 @@ pub fn redact(config: &Config) -> Config {
     serde_json::from_value(value).unwrap_or_else(|_| config.clone())
 }
 
+/// `doc`, a config document that need not be valid (the first-run setup's
+/// draft, #127, decision 96), with every secret taken out: each `writeOnly`
+/// setting is removed unless it holds [`PLACEHOLDER`], which only points at
+/// the stored value, and passphrase items in `options` are masked as by
+/// [`redact`]. Works on the JSON form, so a draft with mistakes keeps
+/// everything else as it was.
+pub fn drop_secrets(doc: &mut Value) {
+    for path in secret_paths() {
+        drop_at(doc, path);
+    }
+    mask_options(doc);
+}
+
 /// The config file as `GET /api/v1/config` returns it: parsed (not
 /// validated, so a file with mistakes can still be opened and fixed), with
 /// [`redact`] applied, written out again. Nothing outside the settings, not
@@ -216,6 +229,29 @@ fn redact_at(value: &mut Value, path: &[Step]) {
                 redact_at(child, rest);
             }
         }
+    }
+}
+
+fn drop_at(value: &mut Value, path: &[Step]) {
+    match path {
+        [Step::Key(key)] => {
+            if let Some(table) = value.as_object_mut()
+                && table.get(key).and_then(Value::as_str) != Some(PLACEHOLDER)
+            {
+                table.remove(key);
+            }
+        }
+        [Step::Key(key), rest @ ..] => {
+            if let Some(child) = value.as_object_mut().and_then(|o| o.get_mut(key)) {
+                drop_at(child, rest);
+            }
+        }
+        [Step::Each, rest @ ..] => {
+            for child in value.as_array_mut().into_iter().flatten() {
+                drop_at(child, rest);
+            }
+        }
+        [] => {}
     }
 }
 
@@ -737,5 +773,41 @@ mod tests {
         let mut out = Vec::new();
         collect(&looped, &looped, &mut Vec::new(), &mut out, 0);
         assert_eq!(out.len(), 0);
+    }
+
+    #[test]
+    fn a_draft_keeps_no_secret_but_the_placeholder() {
+        use serde_json::json;
+        // A draft (#127) need not be a valid config: a callsign too long,
+        // a network without its address.
+        let mut doc = json!({
+            "station": { "callsign": "N0CALLTOOLONG" },
+            "dmr": { "networks": [
+                { "name": "BM", "password": "typed-secret", "options": "TS2=9;PASS=pass-item" },
+                { "name": "TGIF", "password": PLACEHOLDER },
+                "not a table",
+            ] },
+            "mqtt": { "mode": "external", "password": "broker-secret" },
+        });
+        drop_secrets(&mut doc);
+        assert_eq!(
+            doc,
+            json!({
+                "station": { "callsign": "N0CALLTOOLONG" },
+                "dmr": { "networks": [
+                    { "name": "BM", "options": "TS2=9;PASS=[hidden]" },
+                    { "name": "TGIF", "password": PLACEHOLDER },
+                    "not a table",
+                ] },
+                "mqtt": { "mode": "external" },
+            })
+        );
+        // Shapes a path can't follow are left alone.
+        let mut odd = json!({ "dmr": "off", "mqtt": [1] });
+        drop_secrets(&mut odd);
+        assert_eq!(odd, json!({ "dmr": "off", "mqtt": [1] }));
+        let mut leaf = json!("x");
+        drop_at(&mut leaf, &[]);
+        assert_eq!(leaf, json!("x"));
     }
 }
