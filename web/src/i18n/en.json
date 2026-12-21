@@ -103,6 +103,8 @@
 
   "dashboard.heartbeat.summary": "{total, plural, =0 {No calls in {minutes, plural, =60 {the last hour} one {the last minute} other {the last # minutes}}} one {# call in {minutes, plural, =60 {the last hour} one {the last minute} other {the last # minutes}}, {modes}} other {# calls in {minutes, plural, =60 {the last hour} one {the last minute} other {the last # minutes}}, {modes}}}{short, plural, =0 {} one { (# short key-up)} other { (# short key-ups)}}",
   "@dashboard.heartbeat.summary": { "description": "Accessible summary of the activity heartbeat bar. modes is a list such as \"3 DMR, 1 YSF\" (count and mode name). short: short key-ups, i.e. very brief transmissions." },
+  "dashboard.heartbeat.partial": "{summary}; earlier minutes not known",
+  "@dashboard.heartbeat.partial": { "description": "Activity heartbeat bar, when the page has only the hotspot's most recent calls and they don't reach back the whole hour: the earlier minutes are greyed out as unknown, not quiet. summary is dashboard.heartbeat.summary for the minutes that are known, e.g. \"50 calls in the last 19 minutes, 50 DMR\"." },
   "dashboard.heartbeat.modeCount": "{count} {mode}",
   "@dashboard.heartbeat.modeCount": { "description": "One entry of the heartbeat's mode list: a count and a digital-voice mode name (DMR, YSF, M17: never translated)." },
   "dashboard.lastHeard.kerchunksHidden": "{hidden, plural, one {# short key-up (under {threshold}) hidden} other {# short key-ups (under {threshold}) hidden}}",

@@ -557,7 +557,15 @@ Default order:
    All/RF/Network filters on desktop, plus a **heartbeat bar**: the last 60
    minutes as thin slots, coloured by mode (YSF, P25 and M17 slots also
    striped), empty when quiet (the Uptime Kuma idea), with a key of the modes
-   heard under it. Tapping a call opens its detail
+   heard under it. The bar knows only the calls the page has: on a busy
+   reflector the hotspot's latest 50 may not reach back the hour, so the
+   minutes before the oldest of them are drawn as *not known* (an empty,
+   dashed box, not a quiet stub) and the summary above the bar counts only
+   the minutes it knows: *50 calls in the last 19 minutes, 50 DMR; earlier
+   minutes not known* (#383). The bar reads as a whole hour again once the
+   page has seen one: when the not-known minutes have scrolled out while it
+   stayed open, or at once when the whole hour arrives (the Activity page
+   asks the hotspot for it). Tapping a call opens its detail
    sheet. "Show all" goes to Activity. Kerchunks are always left out here,
    with a link under the list (*3 short key-ups (under 1.5 s) hidden*) to
    Activity showing them; the call on air is the top row (see
@@ -715,7 +723,8 @@ and the shell keeps working.
   list is narrowed is in sight. The source chips are at least 3.5 rem wide,
   so *All* and *RF* are pills like *Network*, not circles.
 - **Above the list:** a heartbeat bar of the matching calls (the last 60
-  minutes, as on the dashboard) and a polite status line, "Showing 12 of 50
+  minutes, as on the dashboard, with the minutes it doesn't know marked
+  *not known*) and a polite status line, "Showing 12 of 50
   calls".
 - **The list** is windowed: only the rows in view, plus a few either side,
   are in the DOM, inside the page's own scroll (no nested scroll box; the

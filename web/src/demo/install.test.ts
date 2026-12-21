@@ -398,6 +398,39 @@ describe('demo stream events (#146)', () => {
     expect(events[2]?.data).toEqual({ status: 'ok', version: 'demo', broker_connected: false })
   })
 
+  it("sends the server's history views: the latest few, or with the topic the whole hour (#383)", () => {
+    const now = Date.parse('2026-12-20T12:00:00Z')
+    const calls = Array.from({ length: 50 }, (_, i) => ({ ...CALL, started: new Date(now - i * 20_000).toISOString() }))
+    const few = demoStreamSnapshot({ ...BASE, last_heard: calls }, undefined, now) as { history: { calls: Call[] } }
+    expect(few.history.calls).toEqual(calls.slice(0, 8))
+    const whole = demoStreamSnapshot({ ...BASE, last_heard: calls }, undefined, now, true) as { history: { calls: Call[] } }
+    const starts = whole.history.calls.map((c) => Date.parse(c.started))
+    expect(starts.length).toBeGreaterThan(200)
+    expect(Math.min(...starts)).toBeGreaterThan(now - 3_600_000)
+    expect(Math.max(...starts)).toBeLessThanOrEqual(now)
+    expect([...starts].sort((a, b) => b - a)).toEqual(starts)
+  })
+
+  it('asks for the whole history only with the history topic', () => {
+    vi.useFakeTimers()
+    try {
+      const sent = (url: string) => {
+        const es = new DemoEventSource(url)
+        let calls = 0
+        es.addEventListener('snapshot', (ev) => {
+          calls = (JSON.parse((ev as MessageEvent<string>).data) as { history: { calls: unknown[] } }).history.calls.length
+        })
+        vi.advanceTimersByTime(150)
+        es.close()
+        return calls
+      }
+      expect(sent(STREAM_URL)).toBe(8)
+      expect(sent(`${STREAM_URL}?topics=calls,history`)).toBeGreaterThan(50)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('starts with the status, its calls as history and the REST status', () => {
     const status = { ...BASE, last_heard: [CALL] }
     expect(demoStreamSnapshot(status, undefined, 0)).toEqual({

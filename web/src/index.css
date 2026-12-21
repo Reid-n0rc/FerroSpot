@@ -618,6 +618,14 @@
   mask-image: var(--mode-mask, none);
 }
 
+/* A minute before the oldest call the page is sure of (#383): not known, so
+ * not drawn as quiet. An empty full-height box, dashed. */
+.heartbeat-bar span[data-unknown] {
+  height: 100%;
+  background: none;
+  border: 1px dashed var(--border-control);
+}
+
 /* A minute with only kerchunks (#178): still shown, but faded. */
 .heartbeat-bar span[data-mode][data-dim] {
   height: 60%;

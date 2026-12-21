@@ -367,4 +367,20 @@ mod tests {
         assert_eq!(v.samples.len(), 1);
         assert_eq!(v.samples[0].kind, "ber");
     }
+
+    /// The web tells a snapshot cut short at the server's caps from a whole
+    /// one by the same numbers (`web/src/decode.ts`, #383).
+    #[test]
+    fn the_web_knows_the_call_caps() {
+        let path =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/src/decode.ts");
+        let ts = std::fs::read_to_string(path).unwrap();
+        let web = |name: &str| -> usize {
+            let line = format!("export const {name} = ");
+            let rest = &ts[ts.find(&line).unwrap() + line.len()..];
+            rest.lines().next().unwrap().trim().parse().unwrap()
+        };
+        assert_eq!(web("MAX_CALLS"), crate::feed::LAST_HEARD_MAX);
+        assert_eq!(web("DASHBOARD_HISTORY_CALLS"), DASHBOARD_CALLS);
+    }
 }
