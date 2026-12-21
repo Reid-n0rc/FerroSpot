@@ -130,6 +130,12 @@ port = 8443
 redirect_http = false
 extra_names = []
 
+[web.map]
+enabled = true
+tile_url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+attribution = "© OpenStreetMap contributors"
+window_h = 24
+
 [updates]
 check_daily = false
 url = "https://api.github.com/repos/gx1400/FerroSpot"

@@ -7,7 +7,7 @@
 use serde_json::Value;
 
 use super::*;
-use crate::feed::Feed;
+use crate::feed::{Feed, StationSettings};
 
 const STAMP: &str = "2026-12-21 16:40:00.123 ";
 
@@ -274,4 +274,20 @@ fn a_ysf_position_goes_to_the_call_from_that_callsign() {
         &line('M', "GPS position [1.0,2.0] (Position error < 2m)"),
     );
     assert_eq!(positions(&feed), [Some(at(38.626_45, -90.184_776))]);
+}
+
+#[test]
+fn no_positions_are_kept_with_the_map_off() {
+    let full = include_str!("../../../../ferrospot-config/tests/fixtures/full.toml");
+    let mut config = ferrospot_config::load_toml(full).expect("the full fixture loads");
+    config.web.map.enabled = false;
+    let mut s = Snapshot::default();
+    let start = r#"{"YSF":{"timestamp":"t","source":"rf","action":"start","src_callsign":"N0CALL","dg-id":0}}"#;
+    s.apply("mmdvm-host", start.as_bytes(), "now");
+    s.station = Some(StationSettings::from_config(&config));
+    assert!(!s.ysf_position("N0CALL", at(1.0, 2.0)));
+    assert!(!s.dmr_position(None, at(1.0, 2.0)));
+    config.web.map.enabled = true;
+    s.station = Some(StationSettings::from_config(&config));
+    assert!(s.ysf_position("N0CALL", at(1.0, 2.0)));
 }

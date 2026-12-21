@@ -1,4 +1,4 @@
-//! Positions that stations send (#176), read from the log
+//! Positions that stations send (#176, decision 95), read from the log
 //! lines of the pinned upstreams, which have no JSON message for them:
 //!
 //! - MMDVM-Host logs a DMR call's embedded GPS (`DMRSlot.cpp`,
@@ -119,10 +119,18 @@ fn set(call: &mut Call, at: Position) -> bool {
 }
 
 impl Snapshot {
+    /// Whether positions are kept: `[web.map] enabled`, on without a config.
+    fn map_on(&self) -> bool {
+        self.station.as_ref().is_none_or(|s| s.map.enabled)
+    }
+
     /// Give a DMR position to the call on air on `slot`. Without a slot
     /// (MMDVM-Host's Debug lines not published), only to the one DMR call
     /// on air, never a guess between two. Returns whether a call changed.
     pub(crate) fn dmr_position(&mut self, slot: Option<u8>, at: Position) -> bool {
+        if !self.map_on() {
+            return false;
+        }
         let mut on_air = self
             .last_heard
             .iter_mut()
@@ -137,6 +145,9 @@ impl Snapshot {
     /// Give a YSF position to the YSF call on air from `callsign`. Returns
     /// whether a call changed.
     pub(crate) fn ysf_position(&mut self, callsign: &str, at: Position) -> bool {
+        if !self.map_on() {
+            return false;
+        }
         self.last_heard
             .iter_mut()
             .find(|c| {

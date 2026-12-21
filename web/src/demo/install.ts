@@ -11,7 +11,7 @@ import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoReflectors } from './reflectors.ts'
-import { hourAt, snapshotAt, waitsAt } from './scenario.ts'
+import { hourAt, positionsOf, snapshotAt, waitsAt } from './scenario.ts'
 import { demoSystem } from './system.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
@@ -284,7 +284,7 @@ export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date
   const calls = whole ? hourAt(now) : status.last_heard.slice(0, DASHBOARD_HISTORY_CALLS)
   return {
     status,
-    history: { calls, minutes: [], samples: [] },
+    history: { calls, minutes: [], samples: [], positions: positionsOf(hourAt(now)) },
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: configStatus }),
     // The run state and the restarts waiting for a call (#179).

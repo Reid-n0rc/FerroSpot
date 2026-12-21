@@ -1275,6 +1275,16 @@
           "default": "qrz",
           "description": "Where callsign lookup links go (#304, decision 56): `qrz` (QRZ.com,\nthe default), `hamqth` (`HamQTH`), `radioid` (RadioID.net) or `off`\n(no links). The station-wide default, for visitors who aren't signed\nin and for every browser that hasn't picked its own in Display\nsettings; a browser's own choice wins."
         },
+        "map": {
+          "$ref": "#/$defs/WebMap",
+          "default": {
+            "attribution": "© OpenStreetMap contributors",
+            "enabled": true,
+            "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+            "window_h": 24
+          },
+          "description": "The map of stations that sent a position (#176): on by default, with\nOpenStreetMap's tiles."
+        },
         "public_url": {
           "default": null,
           "description": "The address people use to reach this hotspot through the proxy,\nsuch as `https://hotspot.example.net` (http or https, a host, an\noptional port and path, no query). Optional; when set, it is the\nbrowser's host and scheme for requests through a trusted proxy (the\nforwarded host and scheme are not read), and its name passes the\n`Host` check. `FSP_PUBLIC_URL` overrides it.",
@@ -1301,6 +1311,36 @@
             "type": "string"
           },
           "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "WebMap": {
+      "additionalProperties": false,
+      "description": "The map of stations that sent a position (`[web.map]`, #176). On by\ndefault; every key may be left out.",
+      "properties": {
+        "attribution": {
+          "default": "© OpenStreetMap contributors",
+          "description": "The credit the tile server asks for, shown on the map. Plain text, at\nmost 256 characters.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Show the Map card and page, and keep the positions stations send.\nOn by default; off hides the map and keeps no positions.",
+          "type": "boolean"
+        },
+        "tile_url": {
+          "default": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+          "description": "The tile server's URL template: `https://`, with `{z}`, `{x}` and\n`{y}` in its path. The browser fetches tiles from it directly.\nOpenStreetMap's standard tiles by default; follow your tile server's\nusage policy. Anyone who can see the dashboard can read this URL.",
+          "type": "string"
+        },
+        "window_h": {
+          "default": 24,
+          "description": "Hours of positions the map shows, 1 to 168 (a week). 24 by default.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "type": "object"
@@ -1479,6 +1519,12 @@
         "base_path": null,
         "forwarded_headers": "x-forwarded",
         "lookup": "qrz",
+        "map": {
+          "attribution": "© OpenStreetMap contributors",
+          "enabled": true,
+          "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+          "window_h": 24
+        },
         "public_url": null,
         "tls": {
           "cert_file": null,

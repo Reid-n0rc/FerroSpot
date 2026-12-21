@@ -20,7 +20,7 @@ import {
 } from './install.ts'
 import { decodeServiceRuns, decodeServices } from '../decode.ts'
 import { serviceRuns, streamRuns } from '../services.ts'
-import { DMR_IDS_WAIT, PERIOD_S } from './scenario.ts'
+import { DMR_IDS_WAIT, PERIOD_S, hourAt, positionsOf } from './scenario.ts'
 
 describe('demo reflector list (#353)', () => {
   it('answers the YSF startup picker with a fixture, its own reflector in it', async () => {
@@ -471,7 +471,7 @@ describe('demo stream events (#146)', () => {
     const status = { ...BASE, last_heard: [CALL] }
     expect(demoStreamSnapshot(status, undefined, 0)).toEqual({
       status,
-      history: { calls: [CALL], minutes: [], samples: [] },
+      history: { calls: [CALL], minutes: [], samples: [], positions: positionsOf(hourAt(0)) },
       health: { status: 'ok', version: 'demo', broker_connected: true },
       config: { present: true, valid: true },
       services: { run: demoRun(0), waiting: [] },

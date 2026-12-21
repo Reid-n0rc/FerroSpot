@@ -58,6 +58,15 @@ export interface StationPosition extends Position {
   t: number
 }
 
+/** `[web.map]` (#176): the map's tile server, its credit and window. */
+export interface MapSettings {
+  enabled: boolean
+  /** `https://…/{z}/{x}/{y}…`, fetched by the browser directly. */
+  tile_url: string
+  attribution: string
+  window_h: number
+}
+
 /** Overflow counts from MMDVM-Host's latest report (`feed/station.rs`). */
 export interface Overflows {
   adc: number
@@ -221,6 +230,8 @@ export interface StationSettings {
   /** `[web] lookup` (#304): where callsign lookup links go for a browser
    * that hasn't chosen in Display settings. */
   lookup?: LookupSite
+  /** `[web.map]` (#176). */
+  map?: MapSettings
   /** Absent while unknown (no database yet, the download or DMR off) and
    * for an anonymous viewer (decision 53). */
   radioid?: IdCheck

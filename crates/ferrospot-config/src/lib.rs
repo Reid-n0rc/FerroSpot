@@ -12,6 +12,7 @@ pub mod hosts;
 pub mod ini;
 pub mod layout;
 pub mod m17;
+pub mod map;
 pub mod model;
 pub mod options;
 pub mod proxy;

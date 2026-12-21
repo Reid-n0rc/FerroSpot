@@ -29,6 +29,7 @@
 
 use std::collections::BTreeMap;
 
+use ferrospot_config::map::WebMap;
 use ferrospot_config::model::{Config, LookupSite, Modem};
 use serde::Serialize;
 use serde_json::Value;
@@ -172,6 +173,10 @@ pub struct StationSettings {
     /// `[web] lookup` (#304): where callsign lookup links go for browsers
     /// that haven't chosen in Display settings, anonymous viewers included.
     pub lookup: LookupSite,
+    /// `[web.map]` (#176): whether the map shows, its tile server, credit
+    /// and window. Viewers get it too: the tile URL is what their browser
+    /// fetches.
+    pub map: WebMap,
     /// The IDs above against `RadioID`'s database (#441, `dmrid/check.rs`);
     /// absent while unknown: no database loaded yet, the download or DMR
     /// off. Owner-only (`auth/viewer.rs`), like the config's mistakes.
@@ -271,6 +276,7 @@ impl StationSettings {
             modem_port,
             dmr,
             lookup: config.web.lookup,
+            map: config.web.map.clone(),
             radioid: None,
             check_as,
         }
@@ -716,6 +722,7 @@ mod tests {
                     parrot: Vec::new(),
                 }),
                 lookup: LookupSite::Qrz,
+                map: WebMap::default(),
                 radioid: None,
                 check_as: None,
             },
@@ -1360,6 +1367,12 @@ enabled = false
                 }),
                 // The longest value.
                 lookup: LookupSite::Radioid,
+                map: WebMap {
+                    enabled: true,
+                    tile_url: format!("https://{}/{{z}}/{{x}}/{{y}}", &long[..480]),
+                    attribution: "\u{1F5FA}".repeat(256),
+                    window_h: u16::MAX,
+                },
                 radioid: None,
                 check_as: None,
             },
@@ -1405,6 +1418,8 @@ enabled = false
             "snapshot without calls: empty {base} B, worst case {size} B ({station} B station facts)"
         );
         assert!(size - station <= 16 * 1024, "{size} B");
-        assert!(station <= 8 * 1024, "{station} B");
+        // `[web.map]` (#176) takes up to about 1.6 KB of it: a 512-byte tile
+        // URL and 256 characters of attribution.
+        assert!(station <= 10 * 1024, "{station} B");
     }
 }

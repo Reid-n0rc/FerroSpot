@@ -104,7 +104,13 @@
         }
       ]
     },
-    "lookup": "qrz"
+    "lookup": "qrz",
+    "map": {
+      "enabled": true,
+      "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      "attribution": "© OpenStreetMap contributors",
+      "window_h": 24
+    }
   },
   "services": {
     "dmr-gateway": "2026-12-16T16:39:58.000Z",

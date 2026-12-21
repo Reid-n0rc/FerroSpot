@@ -2,7 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { decodeServices } from '../decode.ts'
 import { demoResponse } from './install.ts'
 import { decodeRestartWaits } from '../decode.ts'
-import { DMR_IDS_WAIT, DMR_NETWORK, HISTORY, MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt, waitsAt } from './scenario.ts'
+import { decodeHistoryPositions, decodeSnapshot } from '../decode.ts'
+import {
+  DMR_IDS_WAIT,
+  DMR_NETWORK,
+  HISTORY,
+  MODEM_DROPOUT,
+  PERIOD_S,
+  SCRIPT,
+  YSF_REFLECTOR,
+  hourAt,
+  positionsOf,
+  snapshotAt,
+  waitsAt,
+} from './scenario.ts'
 
 const LOOP = PERIOD_S * 1000
 // Start of some loop, well after the epoch.
@@ -37,6 +50,21 @@ describe('demo scenario', () => {
 
     const done = snapshotAt(at(first.at + first.dur + 1))
     expect(done.last_heard[0]).toMatchObject({ from: first.from, state: 'end', duration_s: first.dur })
+  })
+
+  it('sends positions from DMR and YSF stations, one per station, as the server would (#176)', () => {
+    const s = snapshotAt(at(PERIOD_S - 1))
+    expect(decodeSnapshot(s).last_heard.filter((c) => c.position).length).toBeGreaterThan(0)
+    const positions = positionsOf(hourAt(at(PERIOD_S - 1)))
+    expect(decodeHistoryPositions(positions)).toEqual(positions)
+    expect(positions.map((p) => `${p.mode} ${p.from}`).sort()).toEqual([
+      'DMR AB0SIM',
+      'DMR K0DEMO',
+      'DMR N0CALL',
+      'YSF KC0DEMO-ANN',
+    ])
+    expect(positions[0]!.t).toBeGreaterThanOrEqual(positions[1]!.t)
+    expect(s.station?.map?.enabled).toBe(true)
   })
 
   it('has kerchunks, a late entry and a YSF station with and without a suffix (#178)', () => {

@@ -67,6 +67,14 @@ describe('decodeSnapshot', () => {
     }
   })
 
+  it('reads the map settings of the station (#176)', () => {
+    const map = { enabled: true, tile_url: 'https://tile.example.org/{z}/{x}/{y}.png', attribution: '© X', window_h: 24 }
+    const st = { dmr_id: 1, modem: 'null', map }
+    expect(decodeSnapshot({ ...SNAPSHOT, station: st }).station?.map).toEqual(map)
+    expect(() => decodeSnapshot({ ...SNAPSHOT, station: { ...st, map: { ...map, window_h: -1 } } })).toThrow(DecodeError)
+    expect(decodeSnapshot(station).station?.map?.tile_url).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+  })
+
   it('leaves out absent and null optional fields and drops unknown ones', () => {
     const s = decodeSnapshot({
       connected: false,

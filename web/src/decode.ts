@@ -22,6 +22,7 @@ import type {
   Heartbeat,
   IdCheck,
   IdResult,
+  MapSettings,
   ModeState,
   ModemInfo,
   NetworkLink,
@@ -333,12 +334,25 @@ const idCheckDecoder = object<IdCheck>({
   ids: array(idResultDecoder, MAX_NETWORKS + 1),
 })
 
+/** Longest tile URL (`MAX_URL_BYTES`, `ferrospot-config/src/source_url.rs`)
+ * and attribution (`map.rs`) the server accepts. */
+const MAX_TILE_URL = 512
+const MAX_ATTRIBUTION = 256
+
+const mapDecoder = object<MapSettings>({
+  enabled: bool,
+  tile_url: text(MAX_TILE_URL),
+  attribution: text(MAX_ATTRIBUTION),
+  window_h: count,
+})
+
 const stationDecoder = object<StationSettings>({
   dmr_id: count,
   modem: text(),
   modem_port: optional(text()),
   dmr: optional(dmrSettingsDecoder),
   lookup: stationLookup,
+  map: optional(mapDecoder),
   radioid: optional(idCheckDecoder),
 })
 

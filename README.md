@@ -491,8 +491,8 @@ host = "gpsd.lan"              # or an IP; 127.0.0.1 when gpsd runs on the hotsp
 ```
 
 - **Position:** with a fix of at least `min_fix`, the GPS position is the
-  station position (the dashboard's locator; later the map, #176, and the
-  APRS beacon, #236); without one, `[station]` latitude and longitude. It is
+  station position (the dashboard's locator, the map's own pin, and later
+  the APRS beacon, #236); without one, `[station]` latitude and longitude. It is
   not written into MMDVM-Host's or the gateways' `[Info]`: they keep the
   configured position.
 - **Privacy:** an exact position is personal data. Signed-in users see it
@@ -507,6 +507,40 @@ host = "gpsd.lan"              # or an IP; 127.0.0.1 when gpsd runs on the hotsp
 - **A missing or silent gpsd** is a warning in System health, never an error:
   FerroSpot retries from 1 s, doubling up to a minute, and reconnects when
   gpsd has said nothing for a minute while it serves a receiver.
+
+### Map
+
+The map (#176, decision 95) shows where heard stations are, but only those
+whose radio sent a position during a call: FerroSpot never guesses one from
+a callsign or DMR ID lookup. Your own station is shown at its station
+position (above). Positions are kept in memory only, at most 500 stations.
+Every key is optional; these are the defaults:
+
+```toml
+[web.map]
+# enabled = true          # false hides the map and keeps no positions
+# tile_url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"   # https, with {z}, {x} and {y}
+# attribution = "© OpenStreetMap contributors"                   # shown on the map
+# window_h = 24           # hours of positions shown, 1 to 168
+```
+
+- **DMR:** only radios that send GPS do, and only while their GPS has a fix
+  and position sending is on in the radio (and on the network, for calls
+  heard from it). MMDVM-Host reads it from the call (`[DMR] DumpTAData`, on
+  by default).
+- **YSF:** Yaesu radios send their GPS in the call, but YSFGateway decodes it
+  only with its APRS feature on (`[APRS] Enable=1` in `YSFGateway.ini`),
+  which FerroSpot does not turn on yet (#236), so YSF stations don't show on
+  the map for now.
+- **Tiles** come from the tile server straight to the browser, never through
+  the hotspot. OpenStreetMap's tiles are free under its
+  [tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
+  (normal viewing only, with the attribution shown); for more, set your own
+  server. Anyone who can see the dashboard can read `tile_url`, so don't put
+  a private API key in it.
+- **Privacy:** these are positions the stations broadcast on the air, but
+  the map shows them to everyone who can see your dashboard. Turn it off
+  with `enabled = false`.
 
 ### YSF says "Waiting for network"
 

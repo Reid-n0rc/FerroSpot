@@ -5,7 +5,7 @@
 // Callsigns and IDs are made up for the demo. Any match with a real station is
 // a coincidence.
 import type { RestartWait } from '../decode.ts'
-import type { Call, Snapshot } from '../feed.ts'
+import type { Call, Snapshot, StationPosition } from '../feed.ts'
 
 /** One loop of the scenario, in seconds. */
 export const PERIOD_S = 180
@@ -40,6 +40,13 @@ export const DEMO_STATION: NonNullable<Snapshot['station']> = {
     color_code: 1,
     slots: [1, 2],
     networks: [{ name: DMR_NETWORK, enabled: true, address: 'demo.master.example', port: 62031, id: 123456701 }],
+  },
+  // The server's defaults (`[web.map]`, #176).
+  map: {
+    enabled: true,
+    tile_url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '© OpenStreetMap contributors',
+    window_h: 24,
   },
 }
 
@@ -81,6 +88,9 @@ interface Scripted {
   end: Call['state']
   /** Heard from the middle (#178). */
   late?: true
+  /** The position the radio sends (#176): made-up places near each
+   * caller's made-up town. */
+  pos?: readonly [number, number]
 }
 
 /** A fake DMR ID database entry. */
@@ -96,14 +106,14 @@ const DANA = caller('Dana', 'Springfield, Missouri, United States')
  * entry, and one YSF station heard on RF with a suffix (`KC0DEMO-ANN`) and
  * from the network without (`KC0DEMO`). */
 export const SCRIPT: readonly Scripted[] = [
-  { at: 4, dur: 9, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, ...DEMO_OPERATOR, to: 'TG 91', slot: 2, ber: 0.4, rssi: -63, end: 'end' },
-  { at: 17, dur: 14, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, ...DANA, to: 'TG 91', slot: 2, ber: 0, loss: 0.2, end: 'end' },
+  { at: 4, dur: 9, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, ...DEMO_OPERATOR, to: 'TG 91', slot: 2, ber: 0.4, rssi: -63, end: 'end', pos: [38.6489, -90.2615] },
+  { at: 17, dur: 14, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, ...DANA, to: 'TG 91', slot: 2, ber: 0, loss: 0.2, end: 'end', pos: [37.2089, -93.2923] },
   { at: 32, dur: 0.4, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, ...DEMO_OPERATOR, to: 'TG 91', slot: 2, ber: 0, rssi: -64, end: 'end' },
   // An ID the database doesn't know stays a number.
   { at: 36, dur: 6, mode: 'DMR', source: 'network', from: '3456789', from_id: 3456789, lookup: 'not_found', to: 'TG 3100', slot: 2, ber: 0, loss: 3.1, end: 'lost' },
   { at: 50, dur: 11, mode: 'YSF', source: 'network', from: 'KD0SIM', ...caller('Kim', 'Omaha, Nebraska, United States'), to: YSF_REFLECTOR, ber: 0.1, end: 'end' },
-  { at: 66, dur: 7, mode: 'YSF', source: 'rf', from: 'KC0DEMO-ANN', lookup: 'not_found', to: YSF_REFLECTOR, ber: 1.2, rssi: -71, end: 'end' },
-  { at: 78, dur: 22, mode: 'DMR', source: 'network', from: 'AB0SIM', from_id: 4567890, ...caller('Alex', 'Wichita, Kansas, United States'), to: 'TG 91', slot: 2, ber: 0, loss: 0, end: 'end', late: true },
+  { at: 66, dur: 7, mode: 'YSF', source: 'rf', from: 'KC0DEMO-ANN', lookup: 'not_found', to: YSF_REFLECTOR, ber: 1.2, rssi: -71, end: 'end', pos: [38.5917, -90.3026] },
+  { at: 78, dur: 22, mode: 'DMR', source: 'network', from: 'AB0SIM', from_id: 4567890, ...caller('Alex', 'Wichita, Kansas, United States'), to: 'TG 91', slot: 2, ber: 0, loss: 0, end: 'end', late: true, pos: [37.6872, -97.3301] },
   { at: 104, dur: 5, mode: 'DMR', source: 'rf', from: 'N0CALL', from_id: 1234567, ...DEMO_OPERATOR, to: 'TG 9', slot: 2, ber: 6.8, rssi: -98, end: 'end' },
   { at: 120, dur: 0.3, mode: 'DMR', source: 'network', from: 'K0DEMO', from_id: 2345678, ...DANA, to: 'TG 3100', slot: 2, ber: 0, loss: 0, end: 'end' },
   { at: 134, dur: 12, mode: 'YSF', source: 'network', from: 'KC0DEMO', lookup: 'not_found', to: YSF_REFLECTOR, ber: 0.3, end: 'end' },
@@ -143,7 +153,29 @@ function toCall(s: Scripted, startMs: number, nowMs: number): Call {
     ...(s.rssi !== undefined && { rssi_dbm: s.rssi }),
     state: active ? 'start' : s.end,
     ...(s.late && { late_entry: true }),
+    ...(s.pos && { position: { lat: s.pos[0], lon: s.pos[1] } }),
   }
+}
+
+/** Each station's latest position in `calls` (newest first), as the
+ * server's history keeps them (#176): by DMR ID, else by callsign. */
+export function positionsOf(calls: readonly Call[]): StationPosition[] {
+  const seen = new Set<string>()
+  const out: StationPosition[] = []
+  for (const c of calls) {
+    const key = c.from_id === undefined ? `call:${c.from}` : `id:${c.from_id}`
+    if (!c.position || seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      from: c.from,
+      ...(c.from_id !== undefined && { from_id: c.from_id }),
+      ...(c.name !== undefined && { name: c.name }),
+      mode: c.mode,
+      ...c.position,
+      t: Math.floor(Date.parse(c.started) / 1000),
+    })
+  }
+  return out
 }
 
 /** Every call that started in the hour up to `nowMs`, newest first: the

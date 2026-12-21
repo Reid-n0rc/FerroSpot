@@ -1027,6 +1027,10 @@ pub struct Web {
     /// settings; a browser's own choice wins.
     #[serde(default)]
     pub lookup: LookupSite,
+    /// The map of stations that sent a position (#176): on by default, with
+    /// OpenStreetMap's tiles.
+    #[serde(default)]
+    pub map: crate::map::WebMap,
 }
 
 /// Where callsign lookup links go (`[web] lookup`).
