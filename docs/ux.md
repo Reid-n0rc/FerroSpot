@@ -956,7 +956,7 @@ for a DMR ID with no callsign, a talkgroup, a reflector, `N0CALL` or
 nor the browser contacts the site until the link is opened (no API, no
 login, no proxy).
 
-**The station default** (#304, decision 89, proposed). Settings → Station → *Callsign lookup
+**The station default** (#304, decision 89). Settings → Station → *Callsign lookup
 links* sets `[web] lookup` (`qrz`, the default, `hamqth`, `radioid` or
 `off`; signed in only, and applying it restarts nothing). The hotspot sends
 it in the status snapshot's `station.lookup`, to anonymous viewers too
