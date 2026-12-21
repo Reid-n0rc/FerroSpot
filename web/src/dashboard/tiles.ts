@@ -143,9 +143,10 @@ export function ysfRowStatus(
   }
 }
 
-/** A BrandMeister master, by the server's rule (`is_brandmeister`, links/dmr.rs).
- * A viewer gets no address (decision 53), so it never says so. */
-const isBrandMeister = (net: DmrMaster | undefined) => /brandmeister/i.test(net?.address ?? '')
+/** A BrandMeister master's address, by the server's rule (`is_brandmeister`,
+ * links/dmr.rs). A viewer gets no address (decision 53), so it never says so.
+ * Settings → Networks uses it too (networkLogin.ts). */
+export const isBrandMeister = (address: unknown) => typeof address === 'string' && /brandmeister/i.test(address)
 
 export type NetworksSnapshot = Pick<Snapshot, 'dmr_networks' | 'ysf_gateway' | 'ysf_link' | 'station' | 'modes' | 'services'>
 
@@ -176,13 +177,25 @@ export function networkRows(s: NetworksSnapshot | undefined): NetworkRow[] {
       const status: Status =
         net && !net.enabled
           ? { tone: 'pending', text: 'Off', detail: 'Turned off in Settings → Networks' }
-          : dmrRowStatus(Object.hasOwn(reports, name) ? reports[name] : undefined, dmrUp, isBrandMeister(net))
+          : dmrRowStatus(Object.hasOwn(reports, name) ? reports[name] : undefined, dmrUp, isBrandMeister(net?.address))
       rows.push({ id: `dmr-${name}`, label: `DMR ${name}`, status })
     }
     if (unique.length === 0) rows.push({ id: 'dmr', label: 'DMR', status: dmrNetworkStatus({ stream: 'open', snapshot: s }) })
   }
   if (ysfOn) rows.push({ id: 'ysf', label: 'YSF', status: ysfRowStatus(s.ysf_gateway, s.ysf_link, ysfUp) })
   return rows
+}
+
+/** The configured, enabled DMR networks whose latest report is *Auth failed*
+ * (#440): their rows link to their login fields in Settings. Only someone
+ * signed in is shown the link (decision 53). */
+export function authFailedNetworks(s: NetworksSnapshot | undefined): Set<string> {
+  const reports = s?.dmr_networks ?? {}
+  const failed = (s?.station?.dmr?.networks ?? []).filter((n) => {
+    const link = n.enabled && Object.hasOwn(reports, n.name) ? reports[n.name] : undefined
+    return link !== undefined && networkState(link) === 'failed' && link.reason === 'auth'
+  })
+  return new Set(failed.map((n) => n.name))
 }
 
 // --- Radio -------------------------------------------------------------------

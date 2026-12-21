@@ -69,10 +69,12 @@ import Sparkline from '../tiles/Sparkline.tsx'
 import Stat, { StatGroup } from '../tiles/Stat.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
-import { modeChips, networkRows, radioFacts, trxState, type Trx } from './tiles.ts'
+import { authFailedNetworks, modeChips, networkRows, radioFacts, trxState, type Trx } from './tiles.ts'
+import { useSignedIn } from '../auth/session.ts'
+import { networkLoginPath } from '../settings/loginLink.ts'
 import ChangeReflector from '../links/ChangeReflector.tsx'
 
-function StatusRow({ label, status, testId }: { label: string; status: Status; testId: string }) {
+function StatusRow({ label, status, testId, action }: { label: string; status: Status; testId: string; action?: ReactNode }) {
   return (
     <div className="status-row">
       <dt>
@@ -81,6 +83,7 @@ function StatusRow({ label, status, testId }: { label: string; status: Status; t
       <dd data-testid={testId} aria-busy={status.tone === 'pending'}>
         <StatusChip tone={status.tone} text={status.text} />
         {status.detail && <bdi className="detail">{status.detail}</bdi>}
+        {action}
       </dd>
     </div>
   )
@@ -638,6 +641,17 @@ export const RadioCard = memo(function RadioCard({
 /** Test ids kept from the first Networks card: `dmr-link`, `ysf-link`. */
 const rowTestId = (id: string) => (id === 'ysf' ? 'ysf-link' : id === 'dmr' ? 'dmr-link' : `dmr-link-${id.slice(4)}`)
 
+/** The link from a DMR network's *Auth failed* row to its login fields. */
+function loginLink(id: string, failed: Set<string>): ReactNode {
+  const name = id.slice('dmr-'.length)
+  if (!id.startsWith('dmr-') || !failed.has(name)) return undefined
+  return (
+    <Link to={networkLoginPath(name)} data-testid={`${id}-fix`}>
+      {t('dashboard.dmr.checkLogin', { network: name })}
+    </Link>
+  )
+}
+
 /** One row per DMR network and the YSF reflector (#38). */
 export const NetworksCard = memo(function NetworksCard({
   feed,
@@ -649,6 +663,8 @@ export const NetworksCard = memo(function NetworksCard({
   stale?: boolean
 }) {
   const rows = networkRows(feed.snapshot)
+  // Signed in, *Auth failed* links to that network's login fields (#440).
+  const failed = useSignedIn() ? authFailedNetworks(feed.snapshot) : new Set<string>()
   const collapse = useCardCollapse('networks', rows.some((r) => isDegraded(r.status)))
   return (
     <Tile
@@ -671,7 +687,7 @@ export const NetworksCard = memo(function NetworksCard({
       ) : (
         <dl className="status-list">
           {rows.map((r) => (
-            <StatusRow key={r.id} label={r.label} status={r.status} testId={rowTestId(r.id)} />
+            <StatusRow key={r.id} label={r.label} status={r.status} testId={rowTestId(r.id)} action={loginLink(r.id, failed)} />
           ))}
         </dl>
       )}
