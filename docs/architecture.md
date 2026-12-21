@@ -62,6 +62,7 @@ yet; see [requirements](requirements.md) for status and the
 | POST | `/api/v1/config/preview` | What applying a TOML document (`Content-Type: application/toml`, max 128 KiB) would do, without applying it: the changed settings and the services that would restart (see below; 422 with `errors` and `more` like `validate` when invalid). Writes and restarts nothing |
 | GET | `/api/v1/config/status` | Whether the config file exists and is valid; if not, `error` (one line), `errors` (see below, without `excerpt`) and `more`; if valid, `warnings` (see below). Never echoes config contents |
 | GET | `/api/v1/services` | Run state of each managed service from the supervisor: `{"services": [{name, state, for_secs}], "waiting": [...]}` (`waiting`: restarts held for a call, [apply when idle](#apply-when-idle)), one entry per managed service (`mosquitto`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `mmdvm-display`, `m17-gateway`); `state` is `running`, `starting`, `waiting_for_config`, `off`, `waiting_for_network` (up, but waiting for DNS before it starts the program: the service directory has a `dns-wait` file, #143), `restarting`, `stopping`, `stopped` or `unknown`; `for_secs`, seconds since the last up/down change, only when known |
+| POST | `/api/v1/services/{name}/restart` | Restart one managed service now (#112, `app/restart.rs`): `{"restarted": "<name>"}`. Only the names in `GET /api/v1/services` (`apply::MANAGED`); any other name is `404` and restarts nothing. A service that is off may be named: s6 leaves it down. Waits for a running config apply (the apply lock); `503` while the server shuts down; `502` with a fixed message when the supervisor refuses (its error goes to the log only). Signed in, with the CSRF token; never the anonymous view |
 | GET | `/api/v1/system` | The System page (#126), signed in only (decision 53): `{"services": [{name, state, for_secs, last_exit?: {code\|signal}, restarts}], "resources": {cpu_seconds, rss_bytes, open_fds, uptime_secs, data: {free_bytes, total_bytes}, budgets: {rss_bytes, container_bytes, idle_cpu_percent}}, "hostfiles": [{file, source, url?, fetched?, checked?, entries?, last_ok?}]}`. `last_exit` from the supervisor's wait status (absent for none or a clean exit); `restarts` counted by a 5 s look at the status files for as long as the server runs (`system.rs`); `data` is the filesystem holding `/data/hostfiles`; `budgets` are decision 22's floor-board limits (`docs/resource-budgets.toml`); host files: `dmr_ids` and `talkgroups` from their updaters' metadata (`source: "download"`), `ysf_hosts` and `fcs_rooms` from the image (`source: "image"`, `fetched` = file time). A few small reads and one `statvfs`; nothing spawned. |
 | GET | `/api/v1/hostfiles/ysf-reflectors` | The list the YSF startup picker shows (#353, `app/reflectors.rs`), parsed on the server: `{"ysf": {"state": "ok"\|"missing"\|"unreadable", "generated_at": <the host-file snapshot's `GENERATED_AT`, RFC 3339 UTC, or null>, "modified": <`YSFHosts.json`'s modification time, Unix seconds, or null>, "entries": [[id, "<country>-<name>", description], ...]}, "fcs": {"state": "ok"\|"missing", "entries": [["FCS00290", name], ...]}}`. Each entry's name is exactly what `ysf.startup` stores (see *YSF startup reflector* below). Arrays, not objects: about 4,000 entries. Built again only when `YSFHosts.json`, `GENERATED_AT` or `FCSRooms.txt` changes (size or modification time); carries an `ETag` and answers `If-None-Match` with `304`, with `Cache-Control: private, no-cache` instead of the API's `no-store` so the browser revalidates. Signed in |
 | GET | `/api/v1/about` | The About page (#259, decision 49): `build` (version, commit, ref, build time, image tag, architecture and the pinned upstream commits, from the image's `FSP_BUILD_*` variables; anything missing is left out) and, signed in only (decision 53), `updates` (`check_daily`, `url`, and the `last` check if one ran since the start) |
@@ -180,6 +181,7 @@ removes its entry. Every restart path (#179):
 |---|---|---|
 | `PUT /api/v1/config` (default `?when=now`) | the services whose file changed | none: the user chose "now"; the preview's `busy` lets a UI ask first |
 | `PUT /api/v1/config?when=idle` | the same | `restart_when_idle` (`apply`); `409` after the bound |
+| `POST /api/v1/services/{name}/restart` (#112) | that one service | none: the user asked for it; it waits for a running apply |
 | DMR ID updater, new `DMRIds.dat` (data flow 4) | `mmdvm-host` | `restart_when_idle` (`dmr_ids`); after the bound the next poll (30 s) waits again, so it never forces a restart |
 | BrandMeister talkgroups (`talkgroups.rs`, decision 52) | nothing: MMDVM-Display rereads `groups.txt` when its time stamp changes | not needed |
 | HTTPS certificate reload (`tls/`) | nothing: the listener swaps the certificate in, connections stay | not needed |
@@ -880,6 +882,37 @@ systemd starts at boot, and `compose.example.yaml`).
   (`disable-bt`); on a Pi 5, UART0 (`dtparam=uart0=on`). Either way, no serial
   console on that UART ([host prep](host-prep.md); Pi 5 and Zero 2 W tested
   2026-12-19).
+- **Modem probe** (#127 part A, `crates/ferrospot/src/modem_probe/`,
+  decision 93): the first-run setup finds the modem instead of asking for its
+  type. It opens one port, sends *get version* (`E0 03 00`) and nothing else
+  at 115200, 460800, 230400, 57600 and 38400 baud in that order (never 1200:
+  the "1200 bps touch" erases an Arduino Due), and reads at most one reply
+  frame per speed: at most 1020 bytes and 1 s. The reply is frame type
+  `0x00`: protocol 1 is the version byte and the description (up to a NUL);
+  protocol 2 puts two capability bytes, the CPU type and a 16-byte chip ID
+  before the description. It first waits 2 s for boards that restart when
+  the port opens, as MMDVM-Host does; 2 s and 5 × 1 s fit the 8 s limit,
+  inside the 10 s cap (`PROBE_CAP`). One info log line per probe: the port,
+  the speed and the result, never the modem's bytes.
+  - **Ports** (`ports.rs`): a fixed allowlist of names in `/dev` (`serial0`,
+    `serial1`, `ttyAMA<n>`, `ttyS<n>`, `ttyACM<n>`, `ttyUSB<n>`); after
+    symlinks, the port must be a character device under `/dev`.
+  - **Serial I/O** (`serial.rs`, termios through `rustix`, no unsafe code):
+    `O_NOCTTY | O_NONBLOCK`, then `TIOCEXCL` while it holds the port; raw,
+    8N1, `CLOCAL`, no flow control; `poll` bounds every read and write. On
+    close it drops unsent bytes, puts the termios back as found and clears
+    `TIOCEXCL`. It never sets or clears DTR or RTS; with `HUPCL` set the
+    close drops DTR, as MMDVM-Host's own close does.
+  - **Busy rule** (`busy.rs`): never the rendered `[Modem] UARTPort` while
+    MMDVM-Host may hold it (every s6 state but `stopped`, `off` and
+    `waiting_for_config`; `unknown` counts as held under s6), and never a
+    port the config gives to a Nextion screen (`[display] port`) or to GPS
+    (`[gps] device`, while enabled). Compared after symlinks.
+  - **Serial lock** (`State::serial_lock`): a probe holds it for its whole
+    run, and an apply (`PUT /api/v1/config`, the link providers, the GPS
+    settings) takes it after `apply_lock` while it renders and restarts, so
+    MMDVM-Host can't start on a port halfway through a probe. An apply waits
+    at most `PROBE_CAP` for it.
 - **Radio kinds** (decision 51): `[modem] kind = "serial"` (the serial
   modems above, every MMDVM mode), `kind = "null"` (no radio) or
   `kind = "sx1255"` (the M17 Project SX1255 shield, **M17 only**, 400–510

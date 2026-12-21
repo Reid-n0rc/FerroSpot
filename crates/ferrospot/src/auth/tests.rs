@@ -984,6 +984,59 @@ async fn anonymous_requests_reach_only_the_allowlist() {
     assert_eq!(status, StatusCode::OK);
 }
 
+#[tokio::test]
+async fn a_service_restart_needs_a_session_and_its_csrf_token() {
+    let t = TempLayout::new("policy-restart");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let rec = Arc::new(Recorder::default());
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let app = router(State::with_shutdown(
+        t.paths.clone(),
+        rec.clone(),
+        rx,
+        Arc::clone(&auth),
+    ));
+    let signed_in = create_admin(&app, &auth).await;
+    let cookie = cookie_of(&signed_in);
+    let csrf = signed_in.body["csrf_token"].as_str().unwrap().to_owned();
+    assert!(auth.anonymous_reads(), "the anonymous view is on");
+    let path = "/api/v1/services/mmdvm-host/restart";
+    let restart = |cookie: Option<&str>, csrf: Option<&str>, site: Option<&str>| {
+        let mut b = Request::post(path);
+        for (name, value) in [("cookie", cookie), ("x-csrf-token", csrf)] {
+            if let Some(v) = value {
+                b = b.header(name, v);
+            }
+        }
+        if let Some(s) = site {
+            b = b.header("sec-fetch-site", s);
+        }
+        b.body(Body::empty()).unwrap()
+    };
+    let r = send(&app, restart(None, None, None)).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = send(&app, restart(Some(&cookie), None, None)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(r.body["error"].as_str().unwrap().contains("CSRF"));
+    let r = send(&app, restart(Some(&cookie), Some("0000"), None)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = send(
+        &app,
+        restart(Some(&cookie), Some(&csrf), Some("cross-site")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(rec.restarted.lock().unwrap().is_empty());
+    let r = send(
+        &app,
+        restart(Some(&cookie), Some(&csrf), Some("same-origin")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(*rec.restarted.lock().unwrap(), ["mmdvm-host"]);
+}
+
 /// A layout whose config is the example file.
 fn with_example(tag: &str) -> TempLayout {
     let t = TempLayout::new(tag);

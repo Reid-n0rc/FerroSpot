@@ -1,9 +1,14 @@
 //! The probe's parser and speed loop, with a fake port.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
+
+use axum::body::Bytes;
+use axum::http::StatusCode;
+use ferrospot_sim::modem::link::Pty;
 
 use super::*;
+use crate::app::State;
 
 /// A version reply as the modem sends it.
 pub(super) fn wire(payload: &[u8]) -> Vec<u8> {
@@ -328,4 +333,76 @@ fn one_log_line_without_the_modems_words() {
         let line = log_line(Path::new("/dev/ttyACM0"), &outcome);
         assert_eq!(line, format!("modem probe on /dev/ttyACM0: {result}"));
     }
+}
+
+// ---- the checks and the serial lock ----
+
+/// A probe runs only on a listed port the station doesn't use.
+#[tokio::test]
+async fn runs_only_on_a_free_listed_port() {
+    let t = crate::apply::tests::TempLayout::new("probe-run");
+    let dev = t.root.join("dev");
+    std::fs::create_dir_all(&dev).unwrap();
+    std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+    let (free, gps) = (Pty::open().unwrap(), Pty::open().unwrap());
+    std::os::unix::fs::symlink(free.path(), dev.join("ttyACM0")).unwrap();
+    std::os::unix::fs::symlink(gps.path(), dev.join("ttyUSB0")).unwrap();
+    let example = include_str!("../../../../examples/ferrospot.toml");
+    let config = format!(
+        "{example}\n[gps]\nenabled = true\nhost = \"127.0.0.1\"\ndevice = \"{}\"\n",
+        gps.path().display()
+    );
+    std::fs::write(&t.paths.config, config).unwrap();
+    let state = State::new(
+        t.paths.clone(),
+        Arc::new(crate::apply::tests::Recorder::default()),
+    );
+    let script = answers(115_200, b"\x01Hat");
+    let prober = Prober {
+        devices: ports::Devices::new(&dev),
+        opener: Arc::new(script.clone()),
+        timing: FAST,
+    };
+    let station = busy::Station::of(&state);
+    let port = |name: &str| dev.join(name).display().to_string();
+    let lock = || Arc::clone(&state.serial_lock).try_lock_owned().unwrap();
+    let cases = [
+        ("/etc/passwd".to_owned(), Err(Refusal::UnknownPort)),
+        (port("ttyUSB0"), Err(Refusal::Assigned)),
+        (port("ttyACM0"), Ok(found(115_200, 1, "Hat"))),
+    ];
+    for (path, want) in cases {
+        assert_eq!(super::run(&prober, &station, &path, lock()), want, "{path}");
+    }
+    // Only the free port was opened, and the lock is free again.
+    assert_eq!(script.log.lock().unwrap().speeds, [115_200]);
+    drop(lock());
+}
+
+/// On a hotspot: the ports in `/dev`, opened as serial ports.
+#[test]
+fn the_default_prober_opens_real_ports_in_dev() {
+    let prober = Prober::default();
+    assert!(prober.devices.get("/etc/passwd").is_none());
+    assert_eq!(prober.timing.limit, Timing::default().limit);
+    assert_eq!(format!("{:?}", prober.opener), "Serial");
+}
+
+/// The serial lock: an apply waits for a running probe before it renders
+/// and restarts anything.
+#[tokio::test]
+async fn an_apply_waits_for_a_running_probe() {
+    let t = crate::apply::tests::TempLayout::new("serial-lock");
+    let services = Arc::new(crate::apply::tests::Recorder::default());
+    let state = Arc::new(State::new(t.paths.clone(), Arc::clone(&services) as _));
+    let probing = Arc::clone(&state.serial_lock).try_lock_owned().unwrap();
+    let st = Arc::clone(&state);
+    let body = Bytes::from_static(include_bytes!("../../../../examples/ferrospot.toml"));
+    let apply = tokio::spawn(async move { crate::app::apply_body(&st, body, false).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!apply.is_finished());
+    assert!(!t.paths.config.exists() && services.restarted.lock().unwrap().is_empty());
+    drop(probing);
+    assert_eq!(apply.await.unwrap().status(), StatusCode::OK);
+    assert!(!services.restarted.lock().unwrap().is_empty());
 }
