@@ -46,7 +46,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Dashboard with folded cards (#260): Radio, Modes, Networks, Services and System health folded to their header with summary pills; dark and light | ![folded cards, desktop, dark](dashboard-collapsed-desktop.png) ![folded cards, desktop, light](dashboard-collapsed-desktop-light.png) | ![Modes and Networks folded, phone](dashboard-collapsed-mobile.png) |
 | Dashboard with folded cards, tablet: Modes folded beside Radio | ![folded Modes, tablet](dashboard-collapsed-tablet.png) | |
 | Command palette (Ctrl+K) | ![palette](palette-desktop.png) | |
-| System (demo prototype) | ![system prototype](prototype-system-desktop.png) | |
+| System (#126): services, logs, versions, host files, resources, modem | ![system page](system-desktop.png) | ![system page on a phone](system-mobile.png) |
 | Settings › Screen (demo prototype, #217) | ![screen settings prototype](prototype-settings-screen-desktop.png) | ![screen settings prototype on a phone](prototype-settings-screen-mobile.png) |
 | First-run setup (demo prototype) | | ![setup prototype](prototype-setup-mobile.png) |
 

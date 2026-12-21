@@ -433,6 +433,13 @@ describe('decodeServices', () => {
     )
   })
 
+  it('takes every service the server manages, D-Star and M17 included', () => {
+    const names = ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display', 'dstargateway', 'm17-gateway']
+    const r = decodeServices({ services: names.map((name) => ({ name, state: 'off' })) })
+    expect(r.services.map((s) => s.name)).toEqual(names)
+    expect(MAX_SERVICE_STATES).toBe(names.length)
+  })
+
   const one = (entry: unknown) => ({ services: [entry] })
   it.each([
     ['not an object', 'nope', 'services: expected an object'],

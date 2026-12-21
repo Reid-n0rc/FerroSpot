@@ -16,7 +16,7 @@
 # source while the pin is stale (an upstream bump not yet published).
 # G4KLX_FROM=source compiles the submodules here instead (local/dev builds).
 ARG G4KLX_FROM=prebuilt
-ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:63f9ec4a3a986e89d979388d@sha256:614650564fde94d15c5e3f2ef012ba3deecb51d2809ece64775a7081926caeaa
+ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:0ee15ce362b8477a5cb9a9c1@sha256:7f7701f462aa0b20ef281beedd2511d3531bc701a1373d7faaa8ff2e204752a6
 
 FROM --platform=$BUILDPLATFORM docker.io/tonistiigi/xx:1.10.0@sha256:40fe21f44bb8cddf1eb1226db190d0a984118f62ee02a91b77d99448d28264a6 AS xx
 
@@ -115,8 +115,10 @@ RUN CARGO_ABOUT_VERSION="${CARGO_ABOUT_VERSION}" node /src/third-party-notices.m
 FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.26.12-trixie@sha256:b2c8c53becd3d01a624909c470eb30447fd04bbdd6785b24dfc6ec9842f73045 AS go
 # m17-gateway's Go modules, fetched here (this image has the CA roots; the
 # g4klx-source stage doesn't). go.sum pins every module's hash, and the build
-# below runs offline from this cache.
-COPY upstream/m17/go.mod upstream/m17/go.sum /m17/
+# below runs offline from this cache. The go.mod/go.sum are container/m17's:
+# upstream's with patched modules (container/m17/README.md), hashed into the
+# artifact's tag by g4klx-pin.sh.
+COPY container/m17/go.mod container/m17/go.sum /m17/
 RUN GOMODCACHE=/go-mod GOFLAGS=-mod=readonly GOTOOLCHAIN=local go -C /m17 mod download
 
 # --- G4KLX programs at the pinned submodule commits, cross-compiled ---------
@@ -127,8 +129,12 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends clang lld llvm make nlohmann-json3-dev \
  && rm -rf /var/lib/apt/lists/*
 ARG TARGETPLATFORM
-RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev libgcc-14-dev libmosquitto-dev
+# libcurl4-openssl-dev only for DStarGateway's <curl/curl.h>: it links a stub
+# (build-g4klx.sh), and libboost-dev is header-only there.
+RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev libgcc-14-dev libmosquitto-dev \
+      libcurl4-openssl-dev libboost-dev
 COPY upstream /src
+COPY container/m17/go.mod container/m17/go.sum /src/m17/
 COPY container/build-g4klx.sh /usr/local/lib/g4klx/build-g4klx.sh
 COPY container/oled /usr/local/lib/g4klx/oled
 # Submodule commits, passed in by CI (`git submodule status`).
@@ -136,15 +142,18 @@ ARG MMDVMHOST_REF=unknown
 ARG DMRGATEWAY_REF=unknown
 ARG YSFCLIENTS_REF=unknown
 ARG MMDVM_DISPLAY_REF=unknown
+ARG DSTARGATEWAY_REF=unknown
 RUN MMDVMHOST_REF="${MMDVMHOST_REF}" DMRGATEWAY_REF="${DMRGATEWAY_REF}" \
     YSFCLIENTS_REF="${YSFCLIENTS_REF}" MMDVM_DISPLAY_REF="${MMDVM_DISPLAY_REF}" \
+    DSTARGATEWAY_REF="${DSTARGATEWAY_REF}" \
     sh /usr/local/lib/g4klx/build-g4klx.sh /src /out
 # Build info, in the artifact and the image. G4KLX_INPUTS = the tag hash.
 ARG G4KLX_INPUTS=unknown
 RUN mkdir -p /out/usr/local/share/ferrospot \
  && printf '%s\n' "inputs=${G4KLX_INPUTS}" "MMDVMHost=${MMDVMHOST_REF}" \
       "DMRGateway=${DMRGATEWAY_REF}" "YSFClients=${YSFCLIENTS_REF}" \
-      "MMDVM-Display=${MMDVM_DISPLAY_REF}" "platform=${TARGETPLATFORM}" \
+      "MMDVM-Display=${MMDVM_DISPLAY_REF}" "DStarGateway=${DSTARGATEWAY_REF}" \
+      "platform=${TARGETPLATFORM}" \
       > /out/usr/local/share/ferrospot/g4klx-build-info
 # m17-gateway (jancona/m17, Apache-2.0, decision 51, #274) from the pinned
 # submodule: pure Go, so CGO off and Go's own cross-compiler for the target.
@@ -290,6 +299,7 @@ ARG MMDVMHOST_REF=unknown
 ARG DMRGATEWAY_REF=unknown
 ARG YSFCLIENTS_REF=unknown
 ARG MMDVM_DISPLAY_REF=unknown
+ARG DSTARGATEWAY_REF=unknown
 ARG M17_REF=unknown
 ENV FSP_BUILD_COMMIT=${FERROSPOT_COMMIT} \
     FSP_BUILD_REF=${FERROSPOT_REFNAME} \
@@ -298,4 +308,5 @@ ENV FSP_BUILD_COMMIT=${FERROSPOT_COMMIT} \
     FSP_BUILD_DMRGATEWAY=${DMRGATEWAY_REF} \
     FSP_BUILD_YSFCLIENTS=${YSFCLIENTS_REF} \
     FSP_BUILD_MMDVM_DISPLAY=${MMDVM_DISPLAY_REF} \
+    FSP_BUILD_DSTARGATEWAY=${DSTARGATEWAY_REF} \
     FSP_BUILD_M17=${M17_REF}

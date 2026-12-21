@@ -88,6 +88,7 @@ mod tests {
                 "dmrgateway",
                 "ysfgateway",
                 "mmdvm-display",
+                "dstargateway",
                 "m17-gateway"
             ]
         );

@@ -8,6 +8,7 @@ import { BUDGETS } from './budgets.ts'
 import { AXE_GAPS } from './gaps.ts'
 import { triage } from './lib/axe.ts'
 import { unnamed } from './lib/names.ts'
+import { wentPast } from './lib/tab.ts'
 import {
   ACTIVITY_ROWS,
   CALL_ROWS,
@@ -204,11 +205,18 @@ async function focusables(page: Page): Promise<{ id: string; html: string }[]> {
   }, TAB_ID)
 }
 
-/** The focused element and whether it shows a visible focus indicator. */
+/** The focused element and whether it shows a visible focus indicator, and
+ * the tagged elements out of the Tab order right now (`out`). */
 async function focused(page: Page) {
   return page.evaluate((attr) => {
+    const out = [...document.querySelectorAll<HTMLElement>(`[${attr}]`)]
+      .filter(
+        (el) =>
+          el.getClientRects().length === 0 || getComputedStyle(el).visibility === 'hidden' || el.tabIndex < 0,
+      )
+      .map((el) => el.getAttribute(attr) ?? '')
     const el = document.activeElement as HTMLElement | null
-    if (!el || el === document.body) return { id: '', html: '', visible: false }
+    if (!el || el === document.body) return { id: '', html: '', visible: false, out }
     const s = getComputedStyle(el)
     const outline = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0
     const ring = s.boxShadow !== 'none'
@@ -216,6 +224,7 @@ async function focused(page: Page) {
       id: el.getAttribute(attr) ?? '',
       html: el.outerHTML.slice(0, 120),
       visible: outline || ring,
+      out,
     }
   }, TAB_ID)
 }
@@ -242,6 +251,13 @@ async function tabThrough(page: Page, route: Route) {
   const want = await focusables(page)
   const reached = new Set<string>()
   const invisible: string[] = []
+  // Live content can take a control out of the Tab order for a while and
+  // put it back: the status bar's health pill shows only while the bar is
+  // folded (#324), which comes and goes with the calls. One that was out of
+  // the order when Tab went past it could not be reached then, so it does
+  // not count as missed.
+  const skipped = new Set<string>()
+  let last = -1
   // Live content may add tab stops while we go; allow for them, and stop
   // once everything has been reached.
   for (let i = 0; i < want.length * 2 + 10 && reached.size < want.length; i++) {
@@ -249,12 +265,17 @@ async function tabThrough(page: Page, route: Route) {
     const f = await focused(page)
     if (!f.html) continue
     if (!f.visible) invisible.push(f.html)
-    if (f.id) reached.add(f.id)
+    if (f.id) {
+      reached.add(f.id)
+      const at = Number(f.id)
+      for (const x of f.out) if (wentPast(last, at, Number(x))) skipped.add(x)
+      last = at
+    }
   }
   const shown = await stillShown(page)
   report(`${route.name}: focusable elements`, want.length)
   expect(
-    want.filter((w) => !reached.has(w.id) && shown.has(w.id)).map((w) => w.html),
+    want.filter((w) => !reached.has(w.id) && shown.has(w.id) && !skipped.has(w.id)).map((w) => w.html),
     'not reachable with Tab',
   ).toEqual([])
   expect(invisible, 'focused without a visible focus indicator').toEqual([])

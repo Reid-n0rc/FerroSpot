@@ -271,6 +271,7 @@ fn link_state(s: &Snapshot) -> Value {
         "dmr_networks": s.dmr_networks,
         "ysf_gateway": s.ysf_gateway,
         "dmr_selected_tg": s.dmr_selected_tg,
+        "dstar_links": s.dstar_links,
     })
 }
 

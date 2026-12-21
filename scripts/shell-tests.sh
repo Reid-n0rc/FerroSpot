@@ -238,11 +238,14 @@ d="$sb/data/secrets/mqtt-display.pass"
 expect "display secret: 32 bytes" [ "$(wc -c <"$d" | tr -d ' ')" -eq 32 ]
 expect "display secret: mode 0600" mode_is "$d" "-rw-------"
 expect "display secret differs" [ "$(cat "$d")" != "$(cat "$f")" ]
+r="$sb/data/secrets/dstar-remote.pass"
+expect "D-Star remote secret: 32 bytes" [ "$(wc -c <"$r" | tr -d ' ')" -eq 32 ]
+expect "D-Star remote secret: mode 0600" mode_is "$r" "-rw-------"
 m="$sb/data/secrets/mqtt-m17.pass"
 expect "m17 secret: 32 bytes" [ "$(wc -c <"$m" | tr -d ' ')" -eq 32 ]
 expect "m17 secret: mode 0600" mode_is "$m" "-rw-------"
 expect "m17 secret differs" [ "$(cat "$m")" != "$(cat "$f")" ] && [ "$(cat "$m")" != "$(cat "$d")" ]
-expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 3 ]
+expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 4 ]
 
 begin "init-mqtt-secret: keeps an existing secret"
 s=$(secret_init)
@@ -1068,7 +1071,7 @@ expect "Playwright: calling user, no capabilities" matches "$capture" \
 	"*\\[--user\\] \\[$(id -u):$(id -g)\\]*\\[--cap-drop=ALL\\]*\\[--security-opt=no-new-privileges:true\\]*"
 expect "Playwright image pinned by digest" has "$sb/bin/engine.log" \
 	'[mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9]'
-expect "port, setup code and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[7Q4K-M2XD\] \[dashboard\] \[/\] \[activity\] \[/activity\] \[about\] \[/about\] \[logs\] \[/system/logs\] \[settings-station\] \[/settings/station\] \[settings-networks\] \[/settings/networks\] \[settings-security\] \[/settings/security\]'
+expect "port, setup code and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[7Q4K-M2XD\] \[dashboard\] \[/\] \[activity\] \[/activity\] \[about\] \[/about\] \[system\] \[/system\] \[logs\] \[/system/logs\] \[settings-station\] \[/settings/station\] \[settings-networks\] \[/settings/networks\] \[settings-security\] \[/settings/security\]'
 expect "reads the setup code from FerroSpot's log" has "$sb/bin/engine.log" "docker [logs] [$name]"
 expect "Playwright CLI version, hash and viewports unchanged" matches "$capture" \
 	'*playwright-core-1.66.0.tgz*56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c*--viewport-size=1280,800*--device="Pixel 7"*'

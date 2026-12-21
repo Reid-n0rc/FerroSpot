@@ -119,7 +119,7 @@ for pair in mosquitto:running mmdvm-host:waiting_for_config dmrgateway:waiting_f
 done
 echo "ok: API reports the services' run state"
 
-for bin in MMDVM-Host DMRGateway YSFGateway MMDVM-Display m17-gateway ferrospot ferrospot-sim mosquitto_passwd \
+for bin in MMDVM-Host DMRGateway YSFGateway MMDVM-Display dstargateway m17-gateway ferrospot ferrospot-sim mosquitto_passwd \
 	/usr/local/lib/ferrospot/mosquitto; do
 	"$engine" exec "$name" sh -c "command -v ${bin}" >/dev/null || fail "missing ${bin}"
 done
@@ -130,6 +130,13 @@ echo "ok: binaries present"
 	fail "missing FCS rooms file /usr/local/share/ysfgateway/FCSRooms.txt"
 echo "ok: FCS rooms file present"
 
+# DStarGateway's voice announcements (decision 79), and no libcurl: its
+# host-file download is a stub, so the library must not be needed.
+"$engine" exec "$name" sh -c 'test -s /usr/local/share/dstargateway.d/en_GB.ambe && test -s /usr/local/share/dstargateway.d/en_GB.indx' ||
+	fail "missing DStarGateway voice files in /usr/local/share/dstargateway.d"
+"$engine" exec "$name" sh -c 'ls /usr/lib/*/libcurl* 2>/dev/null' | grep -q . &&
+	fail "the image ships libcurl, which nothing should need"
+echo "ok: DStarGateway data present, no libcurl"
 # m17-gateway's voice clips (decision 51): it won't start without AudioDir.
 "$engine" exec "$name" sh -c 'test -s /usr/local/share/m17-gateway/audio/speak.index' ||
 	fail "missing m17-gateway audio /usr/local/share/m17-gateway/audio"
