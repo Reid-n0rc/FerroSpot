@@ -94,6 +94,26 @@ describe('status bar model', () => {
     expect(statusBarModel(open(snap()), NOW).links[1]!.status).toEqual({ tone: 'ok', text: 'Linked' })
   })
 
+  it('leaves a mode that is off out of the links and the health (#130)', () => {
+    const dmrOnly = snap({ ysf_link: undefined, modes: { DMR: { enabled: true }, YSF: { enabled: false } } })
+    const m = statusBarModel(open(dmrOnly), NOW)
+    expect(m.health).toEqual({ tone: 'ok', text: 'Healthy' })
+    // The phone health line is built from `links`, so it has no YSF entry either.
+    expect(m.links.map((l) => l.id)).toEqual(['dmr'])
+    const ysfOnly = statusBarModel(open(snap({ modes: { DMR: { enabled: false } } })), NOW)
+    expect(ysfOnly.links.map((l) => l.id)).toEqual(['ysf'])
+  })
+
+  it('waits while YSF is linking, the same as the YSF pill, and does not count it (#130)', () => {
+    const linking = snap({
+      ysf_link: undefined,
+      ysf_gateway: { action: 'linking', reflector: 'FCS00120', since: new Date(NOW).toISOString() },
+    })
+    const m = statusBarModel(open(linking), NOW)
+    expect(m.links[1]!.status).toEqual({ tone: 'pending', text: 'Linking' })
+    expect(m.health).toEqual({ tone: 'ok', text: 'Healthy' })
+  })
+
   it('says when idle who was heard last, and how long ago (#130)', () => {
     const heard = { ...active('rf'), state: 'end' as const, started: new Date(NOW - 125_000).toISOString() }
     expect(nowSlot(open(snap({ last_heard: [heard] })), NOW)).toEqual({

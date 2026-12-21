@@ -3,7 +3,7 @@
 import { callsOf, type Call, type Feed } from './feed.ts'
 import { age, callDuration, callMode, isActive } from './format.ts'
 import { t } from './i18n/index.ts'
-import { dmrNetworkStatus, feedStatus, modemStatus, summaryStatus, type Status } from './status.ts'
+import { dmrNetworkStatus, feedStatus, modeEnabled, modemStatus, summaryStatus, ysfLinkState, type Status } from './status.ts'
 
 /** RX: the hotspot hears a station on RF. TX: it transmits a network call on
  * RF (the ham convention: TX red, RX green). */
@@ -73,7 +73,8 @@ export function nowSlot(feed: Feed, now: number): NowSlot {
 }
 
 /** DMR: the network login state (#193), or whether DMRGateway is talking
- * at all before it reports one. YSF: the linked reflector. */
+ * at all before it reports one. YSF: linked, linking or unlinked. A mode
+ * that's off is left out. */
 export function linkPills(feed: Feed): LinkPill[] {
   const s = feed.snapshot
   if (!s) {
@@ -83,14 +84,11 @@ export function linkPills(feed: Feed): LinkPill[] {
       { id: 'ysf', label: 'YSF', status: waiting },
     ]
   }
-  const dmr = dmrNetworkStatus(feed, true)
-  const ysf: Status = s.ysf_link
-    ? { tone: 'ok', text: t('statusBar.state.linked') }
-    : { tone: 'warn', text: t('statusBar.state.unlinked') }
-  return [
-    { id: 'dmr', label: 'DMR', status: dmr },
-    { id: 'ysf', label: 'YSF', status: ysf },
-  ]
+  // A mode that's off has no link to report: no pill, no fault (#130).
+  const pills: LinkPill[] = []
+  if (modeEnabled(s, 'DMR')) pills.push({ id: 'dmr', label: 'DMR', status: dmrNetworkStatus(feed, true) })
+  if (modeEnabled(s, 'YSF')) pills.push({ id: 'ysf', label: 'YSF', status: ysfLinkState(s).status })
+  return pills
 }
 
 /** The connection slot: the app's shared connection state (connection.ts,
