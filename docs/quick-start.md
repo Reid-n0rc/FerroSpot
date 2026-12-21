@@ -459,7 +459,9 @@ The dashboard is at `http://<name or address>:8080`. To find the Pi:
 and addresses in `FSP_ALLOWED_HOSTS`. Any other one gets a page that says
 *FerroSpot doesn't answer to this address yet*, with the name it got and the
 line to add. Put every name and address you use in your drop-in, separated
-by commas, without a port:
+by commas, without a port. Only add a name or address you use for this
+hotspot yourself. If you got here from a link and don't recognise the name
+the page shows, don't add it.
 
 ```sh
 sudo -iu ferrospot nano .config/containers/systemd/ferrospot.container.d/10-local.conf

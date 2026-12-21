@@ -1,5 +1,7 @@
 //! The `403` for a host that isn't allowed (#444): it names the host the
-//! request was sent to and the setting that allows it.
+//! request was sent to and the setting that allows it. Also the `400`s of
+//! the same check (#453). The check runs outside the app's own header
+//! layer, so both add the app's security headers themselves.
 //!
 //! A browser gets a small self-contained HTML page (it is served without the
 //! app, so it loads nothing else); an API client keeps the JSON
@@ -40,6 +42,19 @@ pub(super) fn forbidden(headers: &HeaderMap, path: &str, host: &str) -> Response
     crate::app::set_security_headers(headers);
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(header::VARY, HeaderValue::from_static("Accept"));
+    res
+}
+
+/// The `400` for a `Host` the check can't use (duplicate, not visible ASCII,
+/// or different from the URI's authority): the JSON `{"error": …}` with
+/// the app's security headers.
+pub(super) fn bad_request(error: &'static str) -> Response {
+    let mut res = (
+        StatusCode::BAD_REQUEST,
+        axum::Json(json!({ "error": error })),
+    )
+        .into_response();
+    crate::app::set_security_headers(res.headers_mut());
     res
 }
 
@@ -148,6 +163,7 @@ fn page(shown: &str, host: &str) -> String {
 <pre>FSP_ALLOWED_HOSTS: {entry}</pre>
 <p>then <code>podman compose up -d</code> (or <code>docker compose up -d</code>).</p></li>
 </ul>
+<p>Only add a name or address you use for this hotspot yourself. If you got here from a link and don't recognise <code>{shown}</code>, don't add it.</p>
 <p>Then reload this page.</p>
 <p>Why the check: it protects the dashboard from DNS rebinding, a trick that lets a web page on another site reach devices on your network. Don't use <code>FSP_ALLOWED_HOSTS=*</code>: that turns the protection off.</p>
 <p>Step by step, and how to find the Pi's address: <a href="{HELP_URL}">{HELP_URL}</a></p>

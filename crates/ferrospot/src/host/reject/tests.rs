@@ -44,6 +44,13 @@ async fn send(path: &str, host: &str, accept: Option<&str>) -> (StatusCode, Head
 }
 
 fn assert_security_headers(headers: &HeaderMap) {
+    assert_app_headers(headers);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::VARY], "Accept");
+}
+
+/// The app's own security headers (`app::set_security_headers`).
+fn assert_app_headers(headers: &HeaderMap) {
     assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
     assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
     assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
@@ -51,8 +58,6 @@ fn assert_security_headers(headers: &HeaderMap) {
         headers[header::CONTENT_SECURITY_POLICY],
         crate::app::CSP_HEADER_VALUE
     );
-    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
-    assert_eq!(headers[header::VARY], "Accept");
 }
 
 #[tokio::test]
@@ -74,6 +79,10 @@ async fn a_browser_gets_a_page_naming_the_host_and_the_setting() {
         assert!(body.contains("<pre>FSP_ALLOWED_HOSTS: 192.168.1.50</pre>"));
         assert!(body.contains("add it to <code>FSP_ALLOWED_HOSTS</code>"));
         assert!(body.contains("DNS rebinding"));
+        // A name the user didn't choose, e.g. from a link, isn't to be added.
+        assert!(body.contains(
+            "<p>Only add a name or address you use for this hotspot yourself. If you got here from a link and don't recognise <code>192.168.1.50:8080</code>, don't add it.</p>"
+        ));
         assert!(body.contains(&format!("<a href=\"{HELP_URL}\">{HELP_URL}</a>")));
         // Self-contained: nothing for the browser to fetch.
         for fetch in ["<script", "<link", "<img", "<style", "src=", "style="] {
@@ -101,6 +110,35 @@ async fn an_api_client_gets_json_naming_the_host_and_the_setting() {
                 "error": "unexpected Host header \"evil.example:8080\"; add it to FSP_ALLOWED_HOSTS if this is intended"
             })
         );
+    }
+}
+
+#[tokio::test]
+async fn each_bad_request_carries_the_security_headers() {
+    let duplicate = Request::get("/")
+        .header(header::HOST, "127.0.0.1:8080")
+        .header(header::HOST, "evil.example:8080");
+    let invalid = Request::get("/").header(
+        header::HOST,
+        HeaderValue::from_bytes(b"caf\xe9.example").expect("opaque header value"),
+    );
+    let mismatched =
+        Request::get("http://evil.example:8080/").header(header::HOST, "127.0.0.1:8080");
+    for (req, error) in [
+        (duplicate, "duplicate Host header"),
+        (invalid, "invalid Host header"),
+        (mismatched, "Host header does not match request authority"),
+    ] {
+        let res = app()
+            .oneshot(req.body(Body::empty()).expect("request"))
+            .await
+            .expect("response");
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST, "{error}");
+        assert_app_headers(res.headers());
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "application/json");
+        let bytes = res.into_body().collect().await.expect("body").to_bytes();
+        let json: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON body");
+        assert_eq!(json, json!({ "error": error }));
     }
 }
 
@@ -272,4 +310,10 @@ fn quick_start_has_the_linked_section() {
             .any(|a| a == wanted),
         "no heading in docs/quick-start.md for #{wanted}"
     );
+    // The page's warning against adding a name the user didn't choose is
+    // in the section it links to as well.
+    let words = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(words.contains(
+        "Only add a name or address you use for this hotspot yourself. If you got here from a link and don't recognise the name the page shows, don't add it."
+    ));
 }

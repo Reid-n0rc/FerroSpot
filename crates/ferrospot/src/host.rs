@@ -13,8 +13,9 @@
 //! address itself when it is a specific IP. More names come from
 //! `FSP_ALLOWED_HOSTS` (comma-separated; an entry without a port matches any
 //! port, e.g. a reverse-proxy hostname). `*` disables the allowlist check.
-//! Duplicate `Host` headers and a `Host` that differs from the URI
-//! `:authority` are rejected with `400 Bad Request`.
+//! Duplicate `Host` headers, a `Host` that isn't visible ASCII and a `Host`
+//! that differs from the URI `:authority` are rejected with `400 Bad
+//! Request` ([`reject::bad_request`]).
 //! With HTTPS on (#100), the HTTPS port's loopback names and the
 //! certificate's names are added at runtime ([`Allowlist::set_runtime`]).
 //! Those count only for requests that came in over TLS (marked with
@@ -31,10 +32,9 @@ use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, RwLock};
 
 use axum::extract::{Request, State};
-use axum::http::{StatusCode, header};
+use axum::http::header;
 use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
-use serde_json::json;
+use axum::response::Response;
 
 mod reject;
 
@@ -234,11 +234,7 @@ pub async fn check(State(allow): State<Arc<Allowlist>>, mut req: Request, next: 
             path = %req.uri().path(),
             "rejected request with duplicate Host headers"
         );
-        return (
-            StatusCode::BAD_REQUEST,
-            axum::Json(json!({ "error": "duplicate Host header" })),
-        )
-            .into_response();
+        return reject::bad_request("duplicate Host header");
     }
 
     let host_str = if let Some(v) = host_header {
@@ -247,11 +243,7 @@ pub async fn check(State(allow): State<Arc<Allowlist>>, mut req: Request, next: 
                 path = %req.uri().path(),
                 "rejected request with invalid Host header"
             );
-            return (
-                StatusCode::BAD_REQUEST,
-                axum::Json(json!({ "error": "invalid Host header" })),
-            )
-                .into_response();
+            return reject::bad_request("invalid Host header");
         };
         Some(s)
     } else {
@@ -272,11 +264,7 @@ pub async fn check(State(allow): State<Arc<Allowlist>>, mut req: Request, next: 
             path = %req.uri().path(),
             "rejected request with mismatched Host header and URI authority"
         );
-        return (
-            StatusCode::BAD_REQUEST,
-            axum::Json(json!({ "error": "Host header does not match request authority" })),
-        )
-            .into_response();
+        return reject::bad_request("Host header does not match request authority");
     }
 
     let direct = host_str.or(uri_authority);
@@ -313,7 +301,7 @@ mod tests {
     use super::*;
     use axum::Router;
     use axum::body::Body;
-    use axum::http::Version;
+    use axum::http::{StatusCode, Version};
     use axum::routing::get;
     use tower::ServiceExt as _;
 
