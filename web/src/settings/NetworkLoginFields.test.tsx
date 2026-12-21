@@ -80,7 +80,7 @@ describe('Settings → Networks login help', () => {
     const demo = vi.mocked(fetch).getMockImplementation()!
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       if (String(input).endsWith('/api/v1/config/validate')) {
-        const errors = [{ path: 'dmr.networks[1].password', kind: 'invalid_value', message }]
+        const errors = [{ path: 'dmr.networks[1].password', kind: 'missing_key', message }]
         return new Response(JSON.stringify({ valid: false, errors, warnings: [], more: 0 }), {
           status: 422,
           headers: { 'Content-Type': 'application/json' },
