@@ -223,8 +223,9 @@ than `interval_min` has passed since the last reported ID, it publishes
 `cw <callsign>` on `mmdvm-host/command` in the first gap: no call on air
 (one on air longer than 15 min lost its end), 10 s (`RFModeHang`) after the
 last call ended, and the mode `idle` or not reported. Every reported ID
-restarts the interval. If no call came since the last ID, MMDVM-Host's own
-ID is due on time, so the timer waits 15 s more before stepping in. An ID
+restarts the interval, and the mode is read afresh after it, so a stale
+non-idle mode (its `idle` message lost) keeps holding the timer off. If no
+call came since the last ID, MMDVM-Host's own ID is due on time, so the timer waits 15 s more before stepping in. An ID
 not reported within 5 s, or a failed publish, is tried again after the
 channel was busy and is free again, or after 30 s of quiet. A config apply
 starts the timer afresh with the new settings or stops it. The callsign is

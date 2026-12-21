@@ -113,6 +113,19 @@ fn every_cw_id_starts_the_interval_again() {
 }
 
 #[test]
+fn a_stale_mode_after_an_id_still_holds_the_timer_off() {
+    // MMDVM-Host's `idle` was lost: the feed still says DMR after the ID.
+    play(&[
+        (60, Mode("DMR")),
+        (240, Id),
+        (900, WAIT),
+        (1200, WAIT),
+        (1201, Mode("idle")),
+        (1201, SEND),
+    ]);
+}
+
+#[test]
 fn an_id_reported_during_a_call_leaves_no_quiet_grace() {
     play(&[(60, Call), (60, Id), (120, End), (660, SEND)]);
 }

@@ -221,6 +221,9 @@ impl Timer {
         self.sent = None;
         self.held = None;
         self.idle = Some(true);
+        // Read the next reported mode afresh: a stale non-idle one (its
+        // `idle` lost) must hold the timer off again, never read as idle.
+        self.mode = None;
     }
 
     /// The ID asked for at `now` could not be sent.
