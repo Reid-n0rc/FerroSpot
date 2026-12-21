@@ -58,16 +58,20 @@ function Now({ now }: { now: NowSlot }) {
       <div className="sb-now" data-testid="now">
         <span className="sb-now-idle" title={now.text}>
           <Icon name="radio" />
-          {last
-            ? tRich('statusBar.idleLastHeard', {
-                callsign: (
-                  <span className="callsign" translate="no">
-                    {last.from}
-                  </span>
-                ),
-                ago: last.ago,
-              })
-            : now.text}
+          {/* A narrow Now (a phone) says just Idle; the CSS picks by width. */}
+          {last && <span className="sb-now-idle-short">{t('statusBar.idle')}</span>}
+          <span className="sb-now-idle-text" data-long={last ? '' : undefined}>
+            {last
+              ? tRich('statusBar.idleLastHeard', {
+                  callsign: (
+                    <span className="callsign" translate="no">
+                      {last.from}
+                    </span>
+                  ),
+                  ago: last.ago,
+                })
+              : now.text}
+          </span>
         </span>
       </div>
     )

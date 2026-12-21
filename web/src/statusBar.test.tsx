@@ -196,7 +196,9 @@ describe('StatusBar', () => {
     const heard = { ...active('network'), state: 'end' as const, started: new Date(Date.now() - 125_000).toISOString() }
     renderBar(open(snap({ last_heard: [heard] })))
     const now = screen.getByTestId('now')
-    expect(now).toHaveTextContent('Idle · last heard N0CALL 2 min ago')
+    // Both forms are drawn; a container query shows the long one when Now has room.
+    expect(now.querySelector('.sb-now-idle-short')).toHaveTextContent(/^Idle$/)
+    expect(now.querySelector('.sb-now-idle-text')).toHaveTextContent('Idle · last heard N0CALL 2 min ago')
     expect(within(now).getByText('N0CALL')).toHaveAttribute('translate', 'no')
     expect(now.querySelector('svg.icon')).toHaveAttribute('aria-hidden', 'true')
     fireEvent.click(screen.getByTestId('health-pill'))

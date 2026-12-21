@@ -461,15 +461,47 @@ main[data-kiosk] {
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--muted);
 }
 
 .sb-now-idle .icon {
+  display: none;
   flex: none;
   width: 1rem;
   height: 1rem;
+}
+
+.sb-now-idle-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Who was heard last needs room (#130): a narrow Now says just Idle. */
+.sb-now-idle-short {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-now-idle-text[data-long] {
+  display: none;
+}
+
+/* The icon and the last caller need room: a narrow Now (a phone) gives
+ * the word Idle all of it. */
+@container sb-now (min-width: 15rem) {
+  .sb-now-idle .icon {
+    display: block;
+  }
+
+  .sb-now-idle-text[data-long] {
+    display: inline;
+  }
+
+  .sb-now-idle-short {
+    display: none;
+  }
 }
 
 .sb-now-idle .callsign {
@@ -649,8 +681,9 @@ main[data-kiosk] {
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: var(--space-1);
+  gap: var(--space-1) var(--space-2);
   width: max-content;
   max-width: 32rem;
   padding: var(--space-2);
