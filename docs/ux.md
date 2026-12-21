@@ -584,7 +584,22 @@ Default order:
    reports (#193); and the YSF reflector (*YSF*): *Linked to* the reflector once it
    answers, *Linking to* it until then (upstream's `linking` means asked
    for), *Relinking*, *Idle* when unlinked (with why), *Link failed*. A mode
-   that is off has no rows. Signed in, with YSF on, *Change reflector* opens
+   that is off has no rows. **No reply** (#446, warn): an RF private call to
+   the network's parrot ended while it was logged in, and nothing at all came
+   from the network in the 15 s after the call (the parrot plays the call back
+   a second or two after the unkey; the rest is margin). The row says *Logged
+   in, but nothing came back from your parrot call. A router or firewall may be
+   blocking the return traffic.* with *Router and firewall advice*, a link to
+   [quick start §7](quick-start.md#7-troubleshooting) in a new tab. One line
+   however many calls go unanswered, for viewers too (it holds no secret). It
+   clears the moment any DMR traffic arrives from the network, or when the
+   network logs out or in again. Only the parrot call counts: an RF group call
+   expects no answer, as a quiet talkgroup is normal. The server names the
+   network a parrot call reaches per slot (`station.dmr.parrot`); with a
+   rewrite on that slot, or when it reaches a network other than BrandMeister,
+   there is no check. Network calls don't say which network they came from, so
+   traffic from any DMR network counts as an answer: it can miss a fault, never
+   raise a false one. Signed in, with YSF on, *Change reflector* opens
    the YSF [link control](#link-control) in a sheet (#241); a viewer sees no
    button.
 6. **Services:** a compact list with status pills; drill down to System.

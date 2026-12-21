@@ -179,6 +179,21 @@ pub struct DmrSettings {
     pub slots: Vec<u8>,
     /// The networks `DMRGateway` logs in to, in routing order.
     pub networks: Vec<DmrMaster>,
+    /// Where an RF private call to the parrot goes, per slot (#446,
+    /// [`crate::links::parrot_routes`]): the web says so when nothing comes
+    /// back from that network. Empty when no slot's route is known.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parrot: Vec<ParrotRoute>,
+}
+
+/// The network an RF private call to the parrot reaches on one slot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ParrotRoute {
+    pub slot: u8,
+    /// The private-call ID (`BrandMeister`'s 9990).
+    pub private_call: u32,
+    /// The name `DMRGateway` reports the network by.
+    pub network: String,
 }
 
 /// One DMR network and its master server.
@@ -222,6 +237,14 @@ impl StationSettings {
                     address: n.address.clone(),
                     port: n.port,
                     id: n.id.filter(|&id| id != dmr_id),
+                })
+                .collect(),
+            parrot: crate::links::parrot_routes(config)
+                .into_iter()
+                .map(|(slot, network)| ParrotRoute {
+                    slot,
+                    private_call: crate::links::PARROT_ID,
+                    network,
                 })
                 .collect(),
         });
@@ -650,6 +673,7 @@ mod tests {
                         port: 62031,
                         id: Some(313_713_601),
                     }],
+                    parrot: Vec::new(),
                 }),
             },
         }
@@ -847,6 +871,23 @@ enabled = false
         assert_eq!(s.station.as_ref().unwrap().dmr_id, 3_137_136);
         assert!(s.set_config(None));
         assert_eq!(s.station, None);
+    }
+
+    #[test]
+    fn station_settings_say_where_the_parrot_call_goes() {
+        let mut config = ferrospot_config::load_toml(STATION).expect("the station config loads");
+        // BM passes no private calls: no route, and no key in the JSON.
+        let st = StationSettings::from_config(&config);
+        assert_eq!(st.dmr.as_ref().expect("DMR is on").parrot, []);
+        let json = serde_json::to_value(&st).expect("station settings serialize");
+        assert_eq!(json["dmr"].get("parrot"), None);
+        config.dmr.networks[0].pass_all_pc = vec![2];
+        let json = serde_json::to_value(StationSettings::from_config(&config))
+            .expect("station settings serialize");
+        assert_eq!(
+            json["dmr"]["parrot"],
+            json!([{ "slot": 2, "private_call": 9990, "network": "BM" }])
+        );
     }
 
     #[test]
@@ -1265,6 +1306,13 @@ enabled = false
                             id: Some(u32::MAX),
                         })
                         .collect(),
+                    parrot: [1, 2]
+                        .map(|slot| ParrotRoute {
+                            slot,
+                            private_call: u32::MAX,
+                            network: format!("00{}", &long[..30]),
+                        })
+                        .to_vec(),
                 }),
             },
         }));

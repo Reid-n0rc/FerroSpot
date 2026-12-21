@@ -70,8 +70,9 @@ import StatusChip from '../tiles/StatusChip.tsx'
 import Tile from '../tiles/Tile.tsx'
 import { modeChips, networkRows, radioFacts, trxState, type Trx } from './tiles.ts'
 import ChangeReflector from '../links/ChangeReflector.tsx'
+import { RETURN_TRAFFIC_HELP, withNoReply } from './parrotReply.ts'
 
-function StatusRow({ label, status, testId }: { label: string; status: Status; testId: string }) {
+function StatusRow({ label, status, testId, action }: { label: string; status: Status; testId: string; action?: ReactNode }) {
   return (
     <div className="status-row">
       <dt>
@@ -80,6 +81,7 @@ function StatusRow({ label, status, testId }: { label: string; status: Status; t
       <dd data-testid={testId} aria-busy={status.tone === 'pending'}>
         <StatusChip tone={status.tone} text={status.text} />
         {status.detail && <bdi className="detail">{status.detail}</bdi>}
+        {action}
       </dd>
     </div>
   )
@@ -634,17 +636,29 @@ export const RadioCard = memo(function RadioCard({
 /** Test ids kept from the first Networks card: `dmr-link`, `ysf-link`. */
 const rowTestId = (id: string) => (id === 'ysf' ? 'ysf-link' : id === 'dmr' ? 'dmr-link' : `dmr-link-${id.slice(4)}`)
 
-/** One row per DMR network and the YSF reflector (#38). */
+/** Quick start §7's advice for a DMR network whose parrot call got nothing
+ * back (#446): opens the docs in a new tab. */
+const noReplyHelp = (
+  <a href={RETURN_TRAFFIC_HELP} target="_blank" rel="noopener noreferrer" data-testid="no-reply-help">
+    {t('dashboard.dmr.noReplyHelp')}
+    <span className="visually-hidden"> {t('lookup.newTab')}</span>
+  </a>
+)
+
+/** One row per DMR network and the YSF reflector (#38). `noReply`: the DMR
+ * network whose parrot call got nothing back (#446, parrotReply.ts). */
 export const NetworksCard = memo(function NetworksCard({
   feed,
   variant = 'full',
   stale,
+  noReply,
 }: {
   feed: FeedOf<Fields<typeof NETWORKS_FIELDS>>
   variant?: Variant
   stale?: boolean
+  noReply?: string
 }) {
-  const rows = networkRows(feed.snapshot)
+  const rows = withNoReply(networkRows(feed.snapshot), noReply)
   const collapse = useCardCollapse('networks', rows.some((r) => isDegraded(r.status)))
   return (
     <Tile
@@ -667,7 +681,13 @@ export const NetworksCard = memo(function NetworksCard({
       ) : (
         <dl className="status-list">
           {rows.map((r) => (
-            <StatusRow key={r.id} label={r.label} status={r.status} testId={rowTestId(r.id)} />
+            <StatusRow
+              key={r.id}
+              label={r.label}
+              status={r.status}
+              testId={rowTestId(r.id)}
+              action={r.id === `dmr-${noReply}` && noReplyHelp}
+            />
           ))}
         </dl>
       )}

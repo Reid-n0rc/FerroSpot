@@ -24,6 +24,7 @@ import type {
   ModemInfo,
   NetworkLink,
   Overflows,
+  ParrotRoute,
   Radio,
   Snapshot,
   StationSettings,
@@ -286,10 +287,16 @@ const dmrMasterDecoder = object<DmrMaster>({
 /** Most timeslots: DMR has two. */
 export const MAX_SLOTS = 2
 
+const parrotRouteDecoder = object<ParrotRoute>({
+  slot: count,
+  private_call: count,
+  network: text(),
+})
 const dmrSettingsDecoder = object<DmrSettings>({
   color_code: count,
   slots: array(count, MAX_SLOTS),
   networks: array(dmrMasterDecoder, MAX_NETWORKS),
+  parrot: optional(array(parrotRouteDecoder, MAX_SLOTS)),
 })
 
 const stationDecoder = object<StationSettings>({

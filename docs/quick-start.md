@@ -531,6 +531,17 @@ match BrandMeister SelfCare, or `id` (ESSID) isn't your DMR ID plus two
 digits. Older images showed *linking* forever after a good login (#193);
 update the image.
 
+**DMR shows *No reply*: logged in, but nothing came back from the parrot.**
+The login works (it goes out from the hotspot), but what BrandMeister sends
+back doesn't reach it. This is the router or a firewall: the hotspot needs
+UDP replies from the master (port 62031) let back in. Most home routers do this
+by themselves; behind carrier-grade NAT, a strict or symmetric NAT, or a
+firewall that drops unknown UDP (guest Wi-Fi, mobile hotspots, office
+networks), they don't. Allow UDP from the master's port back to the hotspot,
+or try another network such as a phone's hotspot to confirm. A quiet
+talkgroup is normal: only the parrot call (private call 9990) expects an
+answer.
+
 **The dashboard is slow or freezes now and then on Wi-Fi.** Wi-Fi power save
 is still on (step 3.1, #196). `sudo iw dev wlan0 set power_save off` turns it
 off at once.

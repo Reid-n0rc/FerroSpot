@@ -21,6 +21,7 @@ import {
   SERVICES_FIELDS,
 } from './fields.ts'
 import type { CardId, Variant } from './layout.ts'
+import { useNoReply } from './parrotReply.ts'
 
 const NOW = feedSlice(...NOW_FIELDS)
 const ACTIVITY = feedSlice(...ACTIVITY_FIELDS)
@@ -78,9 +79,10 @@ function LiveRadio({ variant }: { variant: Variant }) {
 function LiveNetworks({ variant }: { variant: Variant }) {
   const feed = useFeedSlice(NETWORKS)
   const stale = useStale(feed.snapshot !== undefined)
+  const noReply = useNoReply()
   return (
     <TileBoundary title="Networks" resetKey={feed.snapshot}>
-      <NetworksCard feed={feed} variant={variant} stale={stale} />
+      <NetworksCard feed={feed} variant={variant} stale={stale} noReply={noReply} />
     </TileBoundary>
   )
 }
