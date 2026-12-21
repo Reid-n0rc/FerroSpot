@@ -26,6 +26,8 @@ import HostfilesCredit from './HostfilesCredit.tsx'
 import StationIdWarning from './StationIdWarning.tsx'
 import FrequencySection from './radio/FrequencySection.tsx'
 import StartupSection from './ysf/StartupSection.tsx'
+import ScreenSection from './screen/ScreenSection.tsx'
+import { isNextion, isOled, layout3, ownPort } from './screen/display.ts'
 import { passwordAdvice, passwordHelp } from './networkLogin.ts'
 
 /** A catalogue key without parameters. */
@@ -44,11 +46,17 @@ export interface FieldSpec {
   /** Callsigns, IDs, paths, hosts: monospace, no spell check, not translated. */
   mono?: boolean
   /** Slot numbers (1 and 2) as two boxes instead of a list; `choice`: a
-   * number picked from `options` in a drop-down (the OLED model, #348). */
+   * number picked from `options` in a drop-down (the OLED model). */
   control?: 'slots' | 'choice'
+  /** The options' words are product names (SSD1306, G4KLX): never
+   * translated. */
+  names?: boolean
   /** On the field that picks a variant: settings each variant means
    * differently, never carried across a switch (`switchKeep`). */
   perVariant?: readonly string[]
+  /** An emptied optional text box stays empty instead of falling back to
+   * the default, which would mean something else (a Nextion's own port). */
+  keepEmpty?: boolean
   /** A warning of its own under the help, e.g. RadioID's word on a DMR ID. */
   warning?: ComponentType<import('./Fields.tsx').WarningProps>
   /** Shown only while this holds, e.g. beacon timing only for timed beacons. */
@@ -344,6 +352,61 @@ export const PAGES: readonly PageSpec[] = [
       },
       // #429: DVRef's credit and the generator that builds the lists.
       { fields: [], render: HostfilesCredit },
+    ],
+  },
+  {
+    // #348: one section, type first; its component adds the *No screen*
+    // line, the OLED's host note and the Nextion's *Connected to*. The OLED
+    // model and layout are numbers in the config, words here.
+    page: 'screen',
+    sections: [
+      {
+        title: 'settings.screen.title',
+        render: ScreenSection,
+        fields: [
+          {
+            path: 'display.type',
+            label: 'settings.screen.type',
+            options: { none: 'settings.screen.typeNone', oled: 'settings.screen.typeOled', nextion: 'settings.screen.typeNextion' },
+            // OLED contrast 0–255 on one, Nextion backlight % on the other.
+            perVariant: ['brightness'],
+          },
+          {
+            path: 'display.oled_type',
+            label: 'settings.screen.oledModel',
+            control: 'choice',
+            names: true,
+            options: { 3: 'settings.screen.oled096', 6: 'settings.screen.oled13' },
+          },
+          { path: 'display.brightness', label: 'settings.screen.oledBrightness', help: 'settings.screen.oledBrightnessHelp', when: isOled },
+          { path: 'display.invert', label: 'settings.screen.invert' },
+          { path: 'display.rotate', label: 'settings.screen.rotate', help: 'settings.screen.rotateHelp' },
+          { path: 'display.scroll', label: 'settings.screen.scroll' },
+          { path: 'display.logo_screensaver', label: 'settings.screen.logo', help: 'settings.screen.logoHelp' },
+          { path: 'display.port', label: 'settings.screen.port', mono: true, autoComplete: 'off', keepEmpty: true, when: ownPort },
+          { path: 'display.speed', label: 'settings.screen.speed', unit: 'settings.unit.baud', when: ownPort },
+          {
+            path: 'display.screen_layout',
+            label: 'settings.screen.layout',
+            help: 'settings.screen.layoutHelp',
+            control: 'choice',
+            names: true,
+            options: { 0: 'settings.screen.layoutG4klx', 2: 'settings.screen.layoutOn7lds', 3: 'settings.screen.layoutDiy' },
+          },
+          {
+            path: 'display.brightness',
+            label: 'settings.screen.backlightCall',
+            help: 'settings.screen.percentHelp',
+            unit: 'settings.unit.percent',
+            when: isNextion,
+          },
+          { path: 'display.idle_brightness', label: 'settings.screen.backlightIdle', help: 'settings.screen.percentHelp', unit: 'settings.unit.percent' },
+          { path: 'display.sleep_when_idle', label: 'settings.screen.sleep', help: 'settings.screen.sleepHelp', unit: 'settings.unit.s', when: layout3 },
+          { path: 'display.clock', label: 'settings.screen.clock' },
+          { path: 'display.utc', label: 'settings.screen.utc' },
+          { path: 'display.fahrenheit', label: 'settings.screen.fahrenheit' },
+        ],
+      },
     ],
   },
   {
