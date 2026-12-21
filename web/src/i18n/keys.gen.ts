@@ -319,8 +319,25 @@ export interface Messages {
   'gps.settings.useLocation': Record<never, never>
   'help.about': { label: string | number }
   'help.howThisWorks': Record<never, never>
+  'links.browse.allRegions': Record<never, never>
+  'links.browse.allTypes': Record<never, never>
+  'links.browse.bar': Record<never, never>
+  'links.browse.filters': { count: number }
+  'links.browse.noFavourites': Record<never, never>
+  'links.browse.noRecent': Record<never, never>
+  'links.browse.otherRegion': Record<never, never>
   'links.browse.recentTag': Record<never, never>
+  'links.browse.region': Record<never, never>
+  'links.browse.show': Record<never, never>
+  'links.browse.sort': Record<never, never>
+  'links.browse.sortId': Record<never, never>
+  'links.browse.sortName': Record<never, never>
+  'links.browse.sortRecent': Record<never, never>
   'links.browse.star': { name: string | number }
+  'links.browse.type': Record<never, never>
+  'links.browse.viewAll': Record<never, never>
+  'links.browse.viewFavourites': Record<never, never>
+  'links.browse.viewRecent': Record<never, never>
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>
