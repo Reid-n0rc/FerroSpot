@@ -460,13 +460,26 @@ async fn require_toml_content_type(req: Request, next: Next) -> Response {
 /// --wait-idle`, the podman auto-update drop-in). Only to a caller on the
 /// hotspot itself (loopback), or to anyone while the dashboard is open to
 /// anonymous viewers, who see the calls anyway (decision 53).
+///
+/// `under_voltage` (#443, as in the stream's `health`): to the same callers
+/// and to a signed-in user, whose System health card falls back to this
+/// answer while the live stream is down.
 async fn health(
     AxState(state): AxState<Arc<State>>,
     client: crate::auth::http::Client,
+    headers: axum::http::HeaderMap,
 ) -> Json<serde_json::Value> {
     let mut answer = json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") });
-    if client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads() {
+    let local_or_open =
+        client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads();
+    if local_or_open {
         answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
+    }
+    let power = state.feed.hub().power().wire();
+    if let Some(p) = power
+        && (local_or_open || crate::auth::http::current_session(&state.auth, &headers).is_some())
+    {
+        answer["under_voltage"] = json!(p);
     }
     Json(answer)
 }

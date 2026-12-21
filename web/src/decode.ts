@@ -322,7 +322,11 @@ const snapshotDecoder = object<Snapshot>({
   last_heard: array(callDecoder, MAX_CALLS),
 })
 
-const healthDecoder = object<Health>({ status: text(), version: text() })
+/** A word a newer server may add to: unknown means unknown, not a rejected
+ * health answer. */
+const underVoltage: Decoder<Health['under_voltage']> = (v) => (v === 'ok' || v === 'seen' ? v : undefined)
+
+const healthDecoder = object<Health>({ status: text(), version: text(), under_voltage: underVoltage })
 
 const heartbeatDecoder = object<Heartbeat>({ interval_ms: count, server_ms: count, version: text() })
 

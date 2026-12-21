@@ -615,6 +615,9 @@ export interface Messages {
   'status.modem.closedWhy': { problem: string | number; logs: string | number }
   'status.modem.openProblem': { problem: string | number; logs: string | number }
   'status.networkDown': { others: number; name: string | number; reason: string | number }
+  'status.power.advice': Record<never, never>
+  'status.power.label': Record<never, never>
+  'status.power.seen': Record<never, never>
   'status.problems': { count: number }
   'status.reports': { status: string | number; logs: string | number }
   'status.version': { version: string | number }
