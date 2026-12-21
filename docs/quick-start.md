@@ -507,8 +507,8 @@ What a working hotspot looks like on the dashboard
       **untested** on the test beds.
 - [ ] **Station identification:** with `[station.cw_id] enabled = true`
       the hotspot sends your callsign in Morse on its transmit frequency
-      every `interval_min` minutes (10 by default) while idle: you hear a
-      short Morse burst on the radio. `[dmr.beacons]` adds DMR roaming
+      every `interval_min` minutes (10 by default), on a busy channel in the
+      first gap between calls: you hear a short Morse burst on the radio. `[dmr.beacons]` adds DMR roaming
       beacons, off by default: `mode = "network"` sends one when the DMR
       network asks for it, `"timed"` every `interval_s` seconds.
 - [ ] **Displays:** an OLED shows the callsign, IP address and temperature
