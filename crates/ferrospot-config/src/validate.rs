@@ -752,6 +752,43 @@ fn password_needed(net: &DmrNetwork) -> String {
     }
 }
 
+/// `config` with each enabled DMR network that has no password switched off,
+/// and those networks' names, when that is every mistake in `errors` (the
+/// result of [`validate`] on `config`) and the result is then valid. `None`
+/// otherwise: no errors, any other error, or a mix.
+///
+/// Only for a config already on disk (#457, decision 91): an image update
+/// that adds the password check mustn't stop the modes that worked (NFR-12),
+/// so startup renders such a network as `Enabled=0` and still reports the
+/// error. Applying a config never uses this: it refuses the config instead.
+#[must_use]
+pub fn without_passwordless_networks(
+    config: &Config,
+    errors: &[ValidationError],
+) -> Option<(Config, Vec<String>)> {
+    if errors.is_empty() {
+        return None;
+    }
+    let mut degraded = config.clone();
+    let mut names = Vec::with_capacity(errors.len());
+    for e in errors {
+        let i: usize = e
+            .path
+            .strip_prefix("dmr.networks[")?
+            .strip_suffix("].password")?
+            .parse()
+            .ok()?;
+        let net = config.dmr.networks.get(i)?;
+        // Exactly the missing-password error, not a bad password's.
+        if !net.enabled || e.message != password_needed(net) {
+            return None;
+        }
+        degraded.dmr.networks[i].enabled = false;
+        names.push(net.name.clone());
+    }
+    validate(&degraded).is_empty().then_some((degraded, names))
+}
+
 /// A network's checks while DMR is off (#356). Settings hides a switched-off
 /// mode, so a check that only matters once DMRGateway runs (an empty name, a
 /// host's shape, a port, an ID, unique names, the rewrite rules' slots and
@@ -1642,6 +1679,74 @@ mod tests {
             assert_eq!(
                 password_error(&c).expect("a bad password"),
                 "must be 1-256 bytes without control characters"
+            );
+        }
+    }
+
+    /// A stored config whose only mistakes are enabled networks without a
+    /// password gets those networks switched off (#457, decision 91); a
+    /// network with a password stays on.
+    #[test]
+    fn networks_without_a_password_are_switched_off_when_that_is_all() {
+        let mut c = valid();
+        c.dmr.networks.push(network("TGIF"));
+        c.dmr.networks.push(network("FreeDMR"));
+        c.dmr.networks[0].password = None;
+        c.dmr.networks[2].password = Some("  ".into());
+        let errors = validate(&c);
+        let (degraded, names) =
+            without_passwordless_networks(&c, &errors).expect("only missing passwords");
+        assert_eq!(names, ["BM", "FreeDMR"]);
+        let on: Vec<bool> = degraded.dmr.networks.iter().map(|n| n.enabled).collect();
+        assert_eq!(on, [false, true, false]);
+        // Nothing else changes.
+        let mut expected = c.clone();
+        expected.dmr.networks[0].enabled = false;
+        expected.dmr.networks[2].enabled = false;
+        assert_eq!(degraded, expected);
+        assert_eq!(validate(&degraded), Vec::<ValidationError>::new());
+    }
+
+    /// Any other mistake, alone or with a missing password, or none at all:
+    /// nothing is switched off.
+    #[test]
+    fn only_missing_passwords_are_switched_off() {
+        let c = valid();
+        assert_eq!(without_passwordless_networks(&c, &[]), None, "no errors");
+
+        // A missing password and a bad callsign.
+        let mut mixed = c.clone();
+        mixed.dmr.networks[0].password = None;
+        mixed.station.callsign = "nocall".into();
+        let errors = validate(&mixed);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert_eq!(without_passwordless_networks(&mixed, &errors), None);
+
+        // A password that is too long is a bad password, not a missing one.
+        let mut long = c.clone();
+        long.dmr.networks[0].password = Some("x".repeat(MAX_CREDENTIAL_BYTES + 1));
+        let errors = validate(&long);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(without_passwordless_networks(&long, &errors), None);
+
+        // An error at a password path that names no network, or a network
+        // that is already off, or carries another message.
+        let mut off = c.clone();
+        off.dmr.networks[0].password = None;
+        let message = password_needed(&off.dmr.networks[0]);
+        off.dmr.networks[0].enabled = false;
+        for (path, message) in [
+            ("dmr.networks[7].password", message.as_str()),
+            ("dmr.networks[x].password", message.as_str()),
+            ("dmr.networks[0].name", message.as_str()),
+            ("dmr.networks[0].password", message.as_str()),
+            ("dmr.networks[0].password", "something else"),
+        ] {
+            let errors = [ValidationError::new(path, message)];
+            assert_eq!(
+                without_passwordless_networks(&off, &errors),
+                None,
+                "{path}: {message}"
             );
         }
     }

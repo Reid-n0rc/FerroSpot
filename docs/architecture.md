@@ -481,12 +481,19 @@ An enabled DMR network needs a password, not just spaces (#457): DMRGateway
 asserts one when it builds the network, and the image builds it with asserts
 on, so a network without one aborted DMRGateway and took every DMR network
 down. The message names the network and where its password comes from
-(BrandMeister's *Hotspot Security* in SelfCare for a BrandMeister master). A
-config on disk from an older image that fails this check is handled like any
-invalid config on disk: the server starts and the config status (the config
-card, Settings) shows the error, and nothing is rendered or restarted, so the
-files rendered before stay (none after a container start, so the radio
-services wait).
+(BrandMeister's *Hotspot Security* in SelfCare for a BrandMeister master).
+Settings can't save a config without one: apply and validate refuse it.
+
+A config on disk from an older image can still have one (decision 91). If that
+is its only mistake, startup (and `--render-only`) renders it with each such
+network written as `Enabled=0`, exactly as with `enabled = false`, so DMRGateway
+starts with the other networks and YSF keeps working (NFR-12). The log says so
+at ERROR, naming the network but never a password (`DMR network "BM" has no
+password; rendered switched off until one is set`), and the config status (the
+config card, Settings) still reports the mistake until a password is set or the
+network is switched off. Any other mistake, alone or with this one, is handled
+like any invalid config on disk: nothing is rendered or restarted, and the files
+rendered before stay.
 
 YSF startup reflector (#192). `CYSFReflectors::load` names each
 `YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`
