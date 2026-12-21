@@ -1106,7 +1106,11 @@ vertical scroll.
      shown, which the edit controls move cards between.
    - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
      `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next
-     buttons so it works without swiping, and ArrowLeft/ArrowRight.
+     buttons so it works without swiping, and ArrowLeft/ArrowRight. Only the
+     shown page is interactive (the others are `inert`). The page turned to
+     from these controls stays the shown one while its smooth scroll passes
+     the pages between, so the keyboard focus on it is never lost; a touch,
+     wheel or pointer on the track hands the scroll back to the user.
    - The last page shown is remembered per device. With
      `prefers-reduced-motion` the snap is instant.
    - The pages keep a margin from the screen edges so they don't fight the

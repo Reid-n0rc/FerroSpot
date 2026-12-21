@@ -660,6 +660,16 @@ describe('optional cards and Add card (#296 part B)', () => {
     expect(await screen.findByRole('region', { name: 'Satellites', hidden: true })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
     expect(screen.queryByTestId('cards-unavailable')).toBeNull()
+    // Its edit controls are on its own page, out of reach until that page is
+    // turned to: from the keyboard, the arrow keys on the page tabs.
+    const sky = () => document.querySelector('.pager-page:has(> [data-card="satellites"])')!
+    expect(sky()).toHaveAttribute('inert')
+    const skyTab = screen.getByRole('tab', { name: /: Satellites$/ })
+    for (let i = 0; i < 8 && skyTab.getAttribute('aria-selected') !== 'true'; i++) {
+      fireEvent.keyDown(screen.getByRole('tab', { selected: true }), { key: 'ArrowRight' })
+    }
+    expect(skyTab).toHaveAttribute('aria-selected', 'true')
+    expect(sky()).not.toHaveAttribute('inert')
     fireEvent.click(screen.getByRole('button', { name: 'Hide Satellites' }))
     expect(document.querySelector('[data-card="satellites"]')).toBeNull()
     expect(JSON.parse(window.localStorage.getItem(layoutKey('phone'))!).hidden).toEqual(['satellites'])
@@ -758,6 +768,43 @@ describe('phone dashboard: curated pages', () => {
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
     fireEvent.scroll(track)
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('keeps the page it turns to while its own scroll passes the pages between', () => {
+    mockViewport(390)
+    HTMLElement.prototype.scrollTo = vi.fn()
+    render(<App />)
+    feed()
+    const track = screen.getByTestId('pager')
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 360 })
+    const panel = (i: number) => document.getElementById(`dash-page-${i}`)!
+    tabs()[0]!.focus()
+    fireEvent.keyDown(tabs()[0]!, { key: 'ArrowRight' })
+    fireEvent.keyDown(tabs()[1]!, { key: 'ArrowRight' })
+    fireEvent.keyDown(tabs()[2]!, { key: 'ArrowRight' })
+    expect(tabs()[3]).toHaveAttribute('aria-selected', 'true')
+    // The smooth scroll passes pages 2 and 3 on its way: the last page stays
+    // the shown one, so it never turns inert under the keyboard focus.
+    for (const left of [180, 360, 720, 900]) {
+      track.scrollLeft = left
+      fireEvent.scroll(track)
+      expect(tabs()[3]).toHaveAttribute('aria-selected', 'true')
+      expect(panel(3)).not.toHaveAttribute('inert')
+    }
+    track.scrollLeft = 1080
+    fireEvent.scroll(track)
+    expect(tabs()[3]).toHaveAttribute('aria-selected', 'true')
+    // Arrived: the user's own swipes are followed again.
+    track.scrollLeft = 360
+    fireEvent.scroll(track)
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true')
+    // A swipe that interrupts the turn is followed at once.
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+    fireEvent.touchStart(track)
+    track.scrollLeft = 0
+    fireEvent.scroll(track)
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true')
   })
 
   it('edits the phone layout: between pages, within a page, hide and show, saved apart from desktop', () => {

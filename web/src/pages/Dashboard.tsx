@@ -299,10 +299,16 @@ function Pager({
     setCurrent(i)
     savePage(window.localStorage, device, i)
   }
+  // The page the pager is scrolling to itself (buttons, tabs, arrow keys).
+  // Its smooth scroll passes the pages between, which mustn't become the shown
+  // page on the way: the page turned to would go inert under the keyboard
+  // focus. A touch, wheel or pointer on the track hands the scroll back.
+  const heading = useRef<number | null>(null)
   const go = (i: number, focusTab = false) => {
     const to = Math.max(0, Math.min(pages.length - 1, i))
     show(to)
     const el = track.current
+    if (el?.scrollTo && el.clientWidth > 0 && Math.round(el.scrollLeft / el.clientWidth) !== to) heading.current = to
     el?.scrollTo?.({ left: to * el.clientWidth, behavior: reducedMotion() ? 'auto' : 'smooth' })
     if (focusTab) tabs.current[to]?.focus()
   }
@@ -317,7 +323,14 @@ function Pager({
     const el = track.current
     if (!el || el.clientWidth === 0) return
     const i = Math.round(el.scrollLeft / el.clientWidth)
+    if (heading.current !== null) {
+      if (i !== heading.current) return
+      heading.current = null
+    }
     if (i !== cur) show(i)
+  }
+  const handBack = () => {
+    heading.current = null
   }
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -328,7 +341,15 @@ function Pager({
 
   return (
     <div className="pager" data-device={device} data-packed={packed ? '' : undefined} ref={pagerEl}>
-      <div className="pager-track" ref={track} onScroll={onScroll} data-testid="pager">
+      <div
+        className="pager-track"
+        ref={track}
+        onScroll={onScroll}
+        onTouchStart={handBack}
+        onWheel={handBack}
+        onPointerDown={handBack}
+        data-testid="pager"
+      >
         {pages.map((page, p) => (
           <div
             key={page.join('-')}

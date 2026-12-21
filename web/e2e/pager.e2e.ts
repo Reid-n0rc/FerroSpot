@@ -121,16 +121,27 @@ for (const d of PAGED) {
 
       // Swipe on to the last page: each swipe turns a page, the Satellites
       // card comes on screen, and the document never moves. (Live data can
-      // repack the pages meanwhile, so swipe until it shows.)
+      // repack the pages meanwhile, so swipe until it shows. A repack during
+      // a swipe can take away the page it was turning to, or the page under
+      // the finger; then look again and swipe on.)
       const box = (await pager.boundingBox())!
       const skyShown = async () => {
         const sky = (await page.locator('[data-card="satellites"]').boundingBox())!
         return sky.x >= box.x - 1 && sky.x + sky.width <= box.x + box.width + 1
       }
+      const packing = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll('.pager-page')]
+            .map((p) => [...p.querySelectorAll<HTMLElement>(':scope > [data-card]')].map((s) => s.dataset.card).join(','))
+            .join(' | '),
+        )
       for (let i = 0; i < 8 && !(await skyShown()); i++) {
         const before = await pager.evaluate((el) => el.scrollLeft)
+        const was = await packing()
         await swipe(page, box.x + box.width * 0.8, box.y + box.height / 2, -box.width * 0.6)
-        await expect.poll(() => pager.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before + box.width / 2)
+        await expect
+          .poll(async () => (await pager.evaluate((el) => el.scrollLeft)) > before + box.width / 2 || (await packing()) !== was)
+          .toBe(true)
         await expect.poll(() => pager.evaluate((el) => el.scrollLeft % el.clientWidth)).toBeLessThan(2)
       }
       expect(await skyShown()).toBe(true)
@@ -154,7 +165,16 @@ test.describe('phone 390x844: Satellites in the layout', () => {
     await page.keyboard.press('Enter')
     // Offered: nothing is said to be unavailable.
     await expect(page.getByTestId('cards-unavailable')).toHaveCount(0)
+    // Its edit controls are on its own page, which is out of reach (inert)
+    // until it is turned to: the arrow keys on the page tabs.
+    const tabs = page.getByRole('tablist', { name: 'Dashboard pages' })
+    const skyTab = tabs.getByRole('tab', { name: /: Satellites$/ })
+    await tabs.getByRole('tab', { selected: true }).focus()
+    for (let i = 0; i < 8 && (await skyTab.getAttribute('aria-selected')) !== 'true'; i++) await page.keyboard.press('ArrowRight')
+    await expect(skyTab).toHaveAttribute('aria-selected', 'true')
+    await expect(skyTab).toBeFocused()
     await page.getByRole('button', { name: 'Hide Satellites' }).focus()
+    await expect(page.getByRole('button', { name: 'Hide Satellites' })).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page.locator('[data-card="satellites"]')).toHaveCount(0)
     await page.getByRole('group', { name: 'Add card' }).getByRole('button', { name: 'Show Satellites' }).focus()
