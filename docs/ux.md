@@ -906,7 +906,8 @@ the radio).
   replaced in place by one line per mode, *Sign in to change links.*, where
   *Sign in* goes to the sign-in page and back. A mode with nothing to change
   here gets no such line. The status bar's and the Networks card's sheets
-  still open only for someone signed in.
+  still open only for someone signed in. Screenshots:
+  `img/screenshots/networks-signed-out-*.png`.
 
 - **YSF:** the current link (*Linked to US-KCWide*, *Not linked*), a search
   field over the same reflector list as Settings' startup picker (#353) with
