@@ -11,6 +11,7 @@ import { deviceClass } from '../deviceClass.ts'
 import type { Call, Snapshot } from '../feed.ts'
 import { WIRE } from '../gps/fixture.ts'
 import { gpsStore, setGps } from '../gps/gps.ts'
+import { setStationLookup } from '../lookupSite.ts'
 import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
 
 // A tile that crashes while drawing: the feed's decoders stop bad data before
@@ -88,7 +89,10 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  act(() => displayPref.set(DISPLAY_DEFAULTS))
+  act(() => {
+    displayPref.set(DISPLAY_DEFAULTS)
+    setStationLookup(undefined)
+  })
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   FakeEventSource.last = undefined
@@ -208,6 +212,28 @@ describe('cards (desktop)', () => {
     expect(within(now()).queryByRole('link')).toBeNull()
     fireEvent.click(within(activity()).getAllByRole('button', { name: /NZ0P-DEREK/ })[0]!)
     expect(within(screen.getByRole('dialog', { name: 'NZ0P-DEREK' })).queryByTestId('lookup-link')).toBeNull()
+  })
+
+  it('follows the station default until this browser picks its own (#304)', () => {
+    render(<App />)
+    const now = () => screen.getByRole('region', { name: 'Now' })
+    const station = (lookup: string) => ({ dmr_id: 3100000, modem: 'serial', lookup })
+    const calls = [{ ...CALLS[0]!, from: 'NZ0P' }]
+    // The station default from the status: no links.
+    feed({ ...SNAP, station: station('off'), last_heard: calls })
+    expect(within(now()).queryByTestId('lookup-link')).toBeNull()
+    // Another default, sent live after a change in Settings → Station.
+    feed({ ...SNAP, station: station('hamqth'), last_heard: calls })
+    expect(within(now()).getByTestId('lookup-link')).toHaveAttribute('href', 'https://www.hamqth.com/NZ0P')
+    // This browser's own choice wins, QRZ.com included.
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, lookup: 'qrz' }))
+    expect(within(now()).getByTestId('lookup-link')).toHaveAttribute('href', 'https://www.qrz.com/db/NZ0P')
+    // Reset: the station again.
+    act(() => displayPref.set(DISPLAY_DEFAULTS))
+    expect(within(now()).getByTestId('lookup-link')).toHaveAttribute('href', 'https://www.hamqth.com/NZ0P')
+    // A value this UI doesn't know says nothing: QRZ.com.
+    feed({ ...SNAP, station: station('callbook'), last_heard: calls })
+    expect(within(now()).getByTestId('lookup-link')).toHaveAttribute('href', 'https://www.qrz.com/db/NZ0P')
   })
 
   it('has no lookup link for a placeholder or a bare DMR ID', () => {

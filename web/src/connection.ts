@@ -13,6 +13,7 @@ import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { CONFIG_STATUS_KEY, fetchHealth, HEALTH_KEY, SERVICES_KEY, setStreamUp } from './queries.ts'
 import { invalidate, setQueryData } from './query.ts'
 import { HISTORY_STREAM_URL, STREAM_URL, type Feed, type FeedOf, type Heartbeat, type Snapshot } from './feed.ts'
+import { setStationLookup } from './lookupSite.ts'
 import { setRestartWaits } from './serviceActivity.ts'
 import { shareSnapshot } from './share.ts'
 import { createStore, useStore } from './store.ts'
@@ -207,6 +208,7 @@ function start() {
       // and caller, not position (share.ts, #154).
       const prev = store.get().feed
       const next = shareSnapshot(prev.snapshot, snapshot)
+      setStationLookup(next.station?.lookup)
       const link = touched(store.get().link)
       // A frame equal to the last one, on an open feed, changes the feed
       // nothing (only the link's last-event time).

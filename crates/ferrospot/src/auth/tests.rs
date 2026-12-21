@@ -1033,6 +1033,39 @@ async fn viewers_get_less_than_signed_in_users() {
     assert_eq!(r.body["valid"], true, "{}", r.body);
 }
 
+/// The station's lookup default (`[web] lookup`, #304) is in the status
+/// for signed-in users and, while the anonymous view is on, for viewers;
+/// with it off a viewer gets nothing (decision 53).
+#[tokio::test]
+async fn the_station_lookup_default_reaches_viewers_and_users() {
+    let t = TempLayout::new("policy-lookup");
+    std::fs::create_dir_all(t.paths.config.parent().expect("a config dir")).expect("mkdir");
+    std::fs::write(
+        &t.paths.config,
+        format!("{EXAMPLE}\n[web]\nlookup = \"off\"\n"),
+    )
+    .expect("write the config");
+    let (app, auth, cookie, _) = app_with_admin(&t).await;
+
+    let viewer = send(&app, get("/api/v1/status")).await;
+    let user = send(&app, with_cookie(get("/api/v1/status"), &cookie)).await;
+    assert_eq!(viewer.body["station"]["lookup"], "off", "{}", viewer.body);
+    assert_eq!(user.body["station"]["lookup"], "off", "{}", user.body);
+
+    auth.set_anonymous_view(false);
+    let viewer = send(&app, get("/api/v1/status")).await;
+    assert_eq!(viewer.status, StatusCode::UNAUTHORIZED);
+    assert!(viewer.body.get("station").is_none(), "{}", viewer.body);
+    let user = send(&app, with_cookie(get("/api/v1/status"), &cookie)).await;
+    assert_eq!(user.body["station"]["lookup"], "off", "{}", user.body);
+
+    // The example config has none: QRZ.com.
+    let t = with_example("policy-lookup-default");
+    let (app, _, _, _) = app_with_admin(&t).await;
+    let viewer = send(&app, get("/api/v1/status")).await;
+    assert_eq!(viewer.body["station"]["lookup"], "qrz", "{}", viewer.body);
+}
+
 /// The data of the next SSE event of `event` type on `body`.
 async fn next_event(body: &mut Body, event: &str) -> Value {
     let want = format!("event: {event}\n");
