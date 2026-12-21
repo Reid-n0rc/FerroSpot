@@ -47,8 +47,28 @@ function feed({ map, positions, home }: Data) {
       opts?: boolean | AddEventListenerOptions,
     ) => {
       if (!listener || type === 'gps') return
-      if (type !== 'snapshot') return add(type, listener, opts)
       const deliver = (ev: Event) => (typeof listener === 'function' ? listener.call(source, ev) : listener.handleEvent(ev))
+      if (type !== 'snapshot')
+        // A `modem` event carries the station facts again: the same
+        // `[web.map]` changes go on them.
+        return add(
+          type,
+          (ev) => {
+            const m = ev as MessageEvent<string>
+            const body = (() => {
+              try {
+                return JSON.parse(m.data) as unknown
+              } catch {
+                return undefined
+              }
+            })()
+            if (!map || !body || typeof body !== 'object' || !('station' in body)) return deliver(ev)
+            const station = (body as { station: { map?: object } }).station
+            const data = JSON.stringify({ ...body, station: { ...station, map: { ...station.map, ...map } } })
+            deliver(new MessageEvent(type, { data, lastEventId: m.lastEventId }))
+          },
+          opts,
+        )
       add(
         type,
         (ev) => {
