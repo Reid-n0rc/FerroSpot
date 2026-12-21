@@ -1,10 +1,10 @@
 //! `ferrospot --health-check` (#190): the container's health check, run by
 //! Podman inside the container (`HealthCmd=` in `deploy/ferrospot.container`).
 //! It asks the running server's `/api/v1/health` on loopback and is healthy
-//! when the server answers `ok` and, with a serial modem configured,
-//! MMDVM-Host has the modem open. The quadlet's `Notify=healthy` holds the
-//! unit's start until then, so `podman auto-update` rolls back an image
-//! whose container starts but doesn't work.
+//! when the server answers `ok` and, with a serial modem and the embedded
+//! broker configured, MMDVM-Host has the modem open. The quadlet's
+//! `Notify=healthy` holds the unit's start until then, so `podman
+//! auto-update` rolls back an image whose container starts but doesn't work.
 //!
 //! It asks again every second for at most [`WAIT`], so the check Podman
 //! runs as the container starts passes as soon as the server and the modem
@@ -32,7 +32,7 @@ fn verdict(answer: &[u8]) -> Result<&'static str, String> {
         return Err("the health answer isn't \"ok\"".to_owned());
     }
     match json.get("modem_open") {
-        // No serial modem configured, or this caller isn't told.
+        // No serial modem, an external broker, or this caller isn't told.
         None => Ok("healthy"),
         Some(serde_json::Value::Bool(true)) => Ok("healthy, the modem is open"),
         Some(serde_json::Value::Bool(false)) => {

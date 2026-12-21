@@ -636,9 +636,13 @@ Raspberry Pi OS turns the memory cgroup off; add `cgroup_enable=memory` to
 
 - The quadlet's health check, `ferrospot --health-check`, runs inside the
   container every minute. It passes when FerroSpot answers
-  `/api/v1/health` on loopback and, with a serial modem configured,
-  MMDVM-Host has the modem open. Without a config yet, or with no modem
-  (`kind = "null"`), the answer alone counts.
+  `/api/v1/health` on loopback and, with a serial modem and the embedded
+  MQTT broker, MMDVM-Host has the modem open. Without a config yet, with no
+  modem (`kind = "null"`) or with an external broker (`[mqtt] mode =
+  "external"`, where FerroSpot can't ask MMDVM-Host for the modem again),
+  the answer alone counts. So does a specific non-loopback `FSP_LISTEN`
+  with the anonymous view off: the check can't see the modem there and
+  passes on the answer alone.
 - `Notify=healthy` makes a start wait until the first check passes. A
   container that isn't healthy within 5 minutes (`TimeoutStartSec`) counts
   as a failed start, even if it runs.

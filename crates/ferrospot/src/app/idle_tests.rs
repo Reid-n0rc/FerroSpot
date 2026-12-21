@@ -356,6 +356,40 @@ async fn health_reports_the_modem_to_loopback() {
     assert!(local().await.get("modem_open").is_none());
 }
 
+/// No `modem_open` with an external broker (#190): the feed can't ask
+/// MMDVM-Host for the modem there, so a missed report would stay `null`.
+#[tokio::test]
+async fn health_leaves_the_modem_out_with_an_external_broker() {
+    let rig = Rig::new("idle-modem-ext", Duration::from_secs(30), |s| {
+        s.auth.set_anonymous_view(false);
+        let external = ferrospot_config::model::Mqtt::External {
+            host: "broker.lan".into(),
+            port: 1883,
+            username: None,
+            password: None,
+            topic_prefix: None,
+            tls: false,
+            tls_port: None,
+            ca_file: None,
+        };
+        s.broker
+            .send_replace(Some(BrokerTarget::from_config(&external, 1883, None)));
+    });
+    let local = || health_from(&rig, [127, 0, 0, 1]);
+    // FULL's serial modem is configured, yet nothing to wait for.
+    assert!(
+        rig.feed
+            .snapshot()
+            .station
+            .is_some_and(|s| s.modem == "serial")
+    );
+    let answer = local().await;
+    assert!(answer.get("modem_open").is_none(), "{answer}");
+    assert!(answer.get("busy").is_some(), "{answer}");
+    rig.feed.apply("mmdvm-host", MODEM_OPEN, "t1");
+    assert!(local().await.get("modem_open").is_none());
+}
+
 /// `ferrospot --health-check` against the real server over TCP.
 #[tokio::test]
 async fn health_check_follows_the_modem_over_http() {
