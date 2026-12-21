@@ -517,6 +517,10 @@ export interface Messages {
   'settings.page.stationSummary': Record<never, never>
   'settings.pick': Record<never, never>
   'settings.pickHelp': Record<never, never>
+  'settings.radio.calibrationIntro': Record<never, never>
+  'settings.radio.calibrationTitle': Record<never, never>
+  'settings.radio.correction': Record<never, never>
+  'settings.radio.correctionHelp': Record<never, never>
   'settings.radio.frequencyTitle': Record<never, never>
   'settings.radio.itu1': Record<never, never>
   'settings.radio.itu2': Record<never, never>
@@ -529,7 +533,11 @@ export interface Messages {
   'settings.radio.port': Record<never, never>
   'settings.radio.portHelp': Record<never, never>
   'settings.radio.region': Record<never, never>
+  'settings.radio.rxOffset': Record<never, never>
+  'settings.radio.rxOffsetHelp': Record<never, never>
   'settings.radio.speed': Record<never, never>
+  'settings.radio.txOffset': Record<never, never>
+  'settings.radio.txOffsetHelp': Record<never, never>
   'settings.review.added': { value: string | number }
   'settings.review.busy': { modes: string | number }
   'settings.review.changed': { from: string | number; to: string | number }
@@ -595,6 +603,7 @@ export interface Messages {
   'settings.title': Record<never, never>
   'settings.unit.baud': Record<never, never>
   'settings.unit.deg': Record<never, never>
+  'settings.unit.hz': Record<never, never>
   'settings.unit.khzValue': { value: string | number }
   'settings.unit.m': Record<never, never>
   'settings.unit.mhz': Record<never, never>

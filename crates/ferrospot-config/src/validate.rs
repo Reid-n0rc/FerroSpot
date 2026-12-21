@@ -7,8 +7,8 @@ use serde::Serialize;
 use crate::band_plan::{self, NoStandard};
 use crate::model::{
     BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Https,
-    Modem, Mqtt, NEXTION_LAYOUTS, NEXTION_PORT_MODEM, NEXTION_SPEEDS, OLED_TYPE_SH1106,
-    OLED_TYPE_SSD1306, OffsetMode, Region, Ysf,
+    MAX_MODEM_OFFSET_HZ, Modem, Mqtt, NEXTION_LAYOUTS, NEXTION_PORT_MODEM, NEXTION_SPEEDS,
+    OLED_TYPE_SH1106, OLED_TYPE_SSD1306, OffsetMode, Region, Ysf,
 };
 use crate::source_url::HttpUrl;
 
@@ -92,20 +92,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         ));
     }
 
-    if let Modem::Serial { port, speed } = &config.modem {
-        if !is_valid_device_port(port) {
-            errors.push(ValidationError::new(
-                "modem.port",
-                "must be a clean device path under /dev/ (at most 256 bytes)",
-            ));
-        }
-        if *speed == 0 {
-            errors.push(ValidationError::new(
-                "modem.speed",
-                "must be greater than zero",
-            ));
-        }
-    }
+    validate_serial_modem(config, &mut errors);
 
     for (path, hz) in [
         ("rf.rx_frequency_hz", config.rf.rx_frequency_hz),
@@ -516,6 +503,45 @@ fn validate_station_info(config: &Config, errors: &mut Vec<ValidationError>) {
             "station.longitude",
             "must be between -180 and 180",
         ));
+    }
+}
+
+/// A serial modem's port, speed and calibration offsets (#438).
+fn validate_serial_modem(config: &Config, errors: &mut Vec<ValidationError>) {
+    if let Modem::Serial {
+        port,
+        speed,
+        rx_offset_hz,
+        tx_offset_hz,
+    } = &config.modem
+    {
+        if !is_valid_device_port(port) {
+            errors.push(ValidationError::new(
+                "modem.port",
+                "must be a clean device path under /dev/ (at most 256 bytes)",
+            ));
+        }
+        if *speed == 0 {
+            errors.push(ValidationError::new(
+                "modem.speed",
+                "must be greater than zero",
+            ));
+        }
+        for (path, hz) in [
+            ("modem.rx_offset_hz", rx_offset_hz),
+            ("modem.tx_offset_hz", tx_offset_hz),
+        ] {
+            if !(-MAX_MODEM_OFFSET_HZ..=MAX_MODEM_OFFSET_HZ).contains(hz) {
+                errors.push(ValidationError::new(
+                    path,
+                    format!(
+                        "must be between -{MAX_MODEM_OFFSET_HZ} and {MAX_MODEM_OFFSET_HZ} Hz; \
+                         a hat is rarely more than 1000 Hz off, so a larger difference means \
+                         the frequency in [rf] is wrong"
+                    ),
+                ));
+            }
+        }
     }
 }
 
@@ -1222,6 +1248,8 @@ mod tests {
             modem: Modem::Serial {
                 port: "/dev/ttyAMA0".into(),
                 speed: 115_200,
+                rx_offset_hz: 0,
+                tx_offset_hz: 0,
             },
             rf: Rf {
                 rx_frequency_hz: 438_800_000,
@@ -1983,9 +2011,39 @@ mod tests {
             c.modem = Modem::Serial {
                 port: bad.into(),
                 speed: 115_200,
+                rx_offset_hz: 0,
+                tx_offset_hz: 0,
             };
             assert_eq!(validate(&c)[0].path, "modem.port", "port {bad:?}");
         }
+    }
+
+    /// #438: the calibration offsets take -10000 to 10000 Hz, and a value
+    /// outside says why in words.
+    #[test]
+    fn modem_offsets_are_checked_against_their_range() {
+        let with = |rx: i32, tx: i32| {
+            let mut c = valid();
+            c.modem = Modem::Serial {
+                port: "/dev/ttyAMA0".into(),
+                speed: 115_200,
+                rx_offset_hz: rx,
+                tx_offset_hz: tx,
+            };
+            validate(&c)
+        };
+        for ok in [0, -10_000, 10_000, -150, 275] {
+            assert_eq!(with(ok, ok), Vec::new(), "offset {ok}");
+        }
+        let errors = with(-10_001, 10_001);
+        let got: Vec<&str> = errors.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(got, ["modem.rx_offset_hz", "modem.tx_offset_hz"]);
+        assert_eq!(
+            errors[0].message,
+            "must be between -10000 and 10000 Hz; a hat is rarely more than 1000 Hz off, \
+             so a larger difference means the frequency in [rf] is wrong"
+        );
+        assert_eq!(with(i32::MIN, 0)[0].path, "modem.rx_offset_hz");
     }
 
     #[test]
@@ -2264,6 +2322,8 @@ mod tests {
             c.modem = Modem::Serial {
                 port: good.into(),
                 speed: 115_200,
+                rx_offset_hz: 0,
+                tx_offset_hz: 0,
             };
             assert_eq!(validate(&c), Vec::new(), "port {good:?}");
         }
@@ -2283,6 +2343,8 @@ mod tests {
             c.modem = Modem::Serial {
                 port: bad.into(),
                 speed: 115_200,
+                rx_offset_hz: 0,
+                tx_offset_hz: 0,
             };
             assert_eq!(paths(&c), ["modem.port"], "port {bad:?}");
         }

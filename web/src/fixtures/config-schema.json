@@ -857,10 +857,26 @@
               "description": "Device path under `/dev/`, at most 256 bytes. Each part may hold\nletters, digits and `-`, `_`, `.`, `:`, `+`; no `..`.",
               "type": "string"
             },
+            "rx_offset_hz": {
+              "default": 0,
+              "description": "Receive frequency calibration in Hz, -10000 to 10000 (0 by\ndefault): added to `rf.rx_frequency_hz` before it goes to the\nmodem (MMDVM-Host `[Modem] RXOffset`). If the hotspot receives\nhigh, use a negative value.",
+              "format": "int32",
+              "maximum": 10000,
+              "minimum": -10000,
+              "type": "integer"
+            },
             "speed": {
               "default": 115200,
               "format": "uint32",
               "minimum": 0,
+              "type": "integer"
+            },
+            "tx_offset_hz": {
+              "default": 0,
+              "description": "Transmit frequency calibration in Hz, -10000 to 10000 (0 by\ndefault): added to `rf.tx_frequency_hz` before it goes to the\nmodem (MMDVM-Host `[Modem] TXOffset`). If the hotspot transmits\nhigh, use a negative value.",
+              "format": "int32",
+              "maximum": 10000,
+              "minimum": -10000,
               "type": "integer"
             }
           },
@@ -916,6 +932,8 @@
               "default": 0,
               "description": "Reference oscillator correction in Hz, added to both frequencies,\n-32768 to 32767 (0 by default). If the radio transmits high, use a\nnegative value.",
               "format": "int32",
+              "maximum": 32767,
+              "minimum": -32768,
               "type": "integer"
             },
             "gpio_chip": {

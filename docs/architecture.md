@@ -214,6 +214,19 @@ FerroSpot writes `Beacons=1` with `BeaconDuration` only for network mode,
 and adds `BeaconInterval` (after `Beacons`) only for timed mode. With DMR off
 it writes `Beacons=0`.
 
+Frequency calibration (#438). MMDVM-Host.ini's `[Modem] RXOffset` and
+`TXOffset` are a serial modem's `[modem] rx_offset_hz` and `tx_offset_hz`
+(signed whole hertz, 0 by default and for a null modem). MMDVM-Host adds
+each to its frequency before sending it to the modem (`TXOffset` also moves
+the POCSAG frequency) and checks no range, so validation does: -10000 to
+10000 Hz (`MAX_MODEM_OFFSET_HZ` in `model.rs`, with the reasoning: crystals
+are rarely more than about 1 kHz off, and more is a wrong frequency, not a
+calibration). The schema carries the range, so the settings page checks it
+too. Golden files: `MMDVM-Host.ini` (no offsets) and `MMDVM-Host-offsets.ini`,
+which differs from it only in those two lines. The SX1255 has one
+`frequency_correction_hz` instead, m17-gateway's `[Radio] FrequencyCorr`
+(-32768 to 32767, added to both frequencies).
+
 ### Mode capabilities
 
 Which modes the connected radio can run (#419, decision 83,
