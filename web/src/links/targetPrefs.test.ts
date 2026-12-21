@@ -43,7 +43,11 @@ describe('list helpers', () => {
     expect(toggled(['A'], 'B')).toEqual(['A', 'B'])
     expect(toggled(['A', 'B'], 'A')).toEqual(['B'])
     const full = Array.from({ length: MAX_FAVOURITES }, (_, i) => `K${i}`)
-    expect(toggled(full, 'NEW')).toHaveLength(MAX_FAVOURITES)
+    const next = toggled(full, 'NEW')
+    expect(next).toHaveLength(MAX_FAVOURITES)
+    // The oldest favourite makes room for the new one.
+    expect(next[0]).toBe('K1')
+    expect(next.at(-1)).toBe('NEW')
   })
 })
 

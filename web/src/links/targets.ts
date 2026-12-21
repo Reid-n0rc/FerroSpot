@@ -131,7 +131,9 @@ export interface Row {
 }
 
 /** The rows `criteria` leaves of `sorted` (from `sortTargets`), the
- * current target first. Linear in the list: no sort here, so a keystroke
+ * current target first. Several targets can share the current key (the host
+ * files repeat a name under different numbers); the gateway can't tell them
+ * apart, so every match is pinned, in sort order, and no row is dropped. Linear in the list: no sort here, so a keystroke
  * stays cheap with thousands of targets (NFR-1). */
 export function browseRows(
   sorted: readonly Target[],
@@ -141,7 +143,7 @@ export function browseRows(
 ): Row[] {
   const q = criteria.query.trim().toLowerCase()
   const rows: Row[] = []
-  let pinned: Row | undefined
+  const pinned: Row[] = []
   for (const target of sorted) {
     if (criteria.group !== '' && target.group !== criteria.group) continue
     if (criteria.region !== '' && regionOf(target, locale) !== criteria.region) continue
@@ -151,11 +153,10 @@ export function browseRows(
     if (criteria.view === 'recent' && !recent) continue
     if (q !== '' && !target.haystack.includes(q)) continue
     const row = { target, current: target.key === marks.current, favourite, recent }
-    if (row.current) pinned = row
+    if (row.current) pinned.push(row)
     else rows.push(row)
   }
-  if (pinned) rows.unshift(pinned)
-  return rows
+  return pinned.length === 0 ? rows : [...pinned, ...rows]
 }
 
 /** Type-ahead: the first row from `from` on (wrapping) whose name starts

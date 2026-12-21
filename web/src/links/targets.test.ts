@@ -131,6 +131,19 @@ describe('browseRows', () => {
     expect(values(browseRows(sorted, { ...NO_CRITERIA, group: 'fcs' }, marks, 'en'))).toEqual(['FCS00290'])
   })
 
+  it('pins every target that shares the current key and drops none', () => {
+    // The host files repeat a name under different numbers (ES-Madrid 02148 and 14275).
+    const list = [...LIST, target('ysf', 'ES-Madrid', '02148'), target('ysf', 'ES-Madrid', '14275')]
+    const all = sortTargets(list, 'name', [], 'en')
+    const rows = browseRows(all, NO_CRITERIA, { ...none, current: 'ES-MADRID' }, 'en')
+    expect(rows).toHaveLength(list.length)
+    expect(rows.slice(0, 2).map((r) => [r.target.id, r.current])).toEqual([
+      ['02148', true],
+      ['14275', true],
+    ])
+    expect(rows.slice(2).every((r) => !r.current)).toBe(true)
+  })
+
   it('shows only favourites or only recent targets', () => {
     const marks = { favourites: new Set(['DE-GERMANY']), recent: new Set(['FCS00290', 'XX-WORLD']) }
     expect(values(browseRows(sorted, { ...NO_CRITERIA, view: 'favourites' }, marks, 'en'))).toEqual(['DE-Germany'])
