@@ -313,6 +313,24 @@ describe('radio and system split', () => {
     expect(within(screen.getByTestId('config')).getByText('Invalid')).toBeInTheDocument()
   })
 
+  it('shows a Power row with supply advice once the Pi reported under-voltage (#443)', async () => {
+    mockFetch({})
+    render(<App />)
+    const snapshot = full(SNAPSHOT)
+    FakeEventSource.last?.emit('snapshot', { ...snapshot, health: { ...snapshot.health, under_voltage: 'ok' } })
+    await screen.findByText('All OK')
+    expect(screen.queryByTestId('power')).toBeNull()
+    act(() =>
+      FakeEventSource.last?.emit('health', { status: 'ok', version: '0.1.0', broker_connected: true, under_voltage: 'seen' }),
+    )
+    const row = await screen.findByTestId('power')
+    expect(within(row).getByText('Under-voltage seen')).toBeInTheDocument()
+    expect(row).toHaveTextContent('Use the official 5 V supply (2.5 A for a Zero 2 W or 3B+)')
+    expect(screen.getByText('Power')).toBeInTheDocument()
+    expect(screen.getByTestId('system')).toHaveAttribute('data-degraded', 'true')
+    expect(screen.getByText('1 problem')).toBeInTheDocument()
+  })
+
   it('keeps a manual fold until the degraded state changes', async () => {
     mockFetch({})
     render(<App />)
