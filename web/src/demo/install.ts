@@ -5,7 +5,7 @@
 import type { ConfigStatus, Health } from '../api.ts'
 import { sameCall } from '../events.ts'
 import { demoLinksResponse, withDemoLinks } from './links.ts'
-import { STREAM_URL, type Snapshot } from '../feed.ts'
+import { STREAM_URL, type Call, type Snapshot } from '../feed.ts'
 import { DASHBOARD_HISTORY_CALLS } from '../decode.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
@@ -276,6 +276,21 @@ export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
   return out
 }
 
+/** The server's minute counters for `calls` (`Minute` in
+ * `crates/ferrospot/src/stream/history.rs`), oldest first: calls started per
+ * minute (Unix seconds) and mode. */
+export function demoMinutes(calls: readonly Call[]): { t: number; calls: number; modes: Record<string, number> }[] {
+  const out = new Map<number, { t: number; calls: number; modes: Record<string, number> }>()
+  for (const c of calls) {
+    const t = Math.floor(Date.parse(c.started) / 60_000) * 60
+    const m = out.get(t) ?? { t, calls: 0, modes: {} }
+    m.calls++
+    m.modes[c.mode] = (m.modes[c.mode] ?? 0) + 1
+    out.set(t, m)
+  }
+  return [...out.values()].sort((a, b) => a.t - b.t)
+}
+
 /** The stream's first event: the status, the history it has (the demo's
  * calls: its latest few, or with the `history` topic the whole hour, as the
  * server's) and the REST status a page would otherwise fetch. A viewer's has
@@ -284,7 +299,7 @@ export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date
   const calls = whole ? hourAt(now) : status.last_heard.slice(0, DASHBOARD_HISTORY_CALLS)
   return {
     status,
-    history: { calls, minutes: [], samples: [] },
+    history: { calls, minutes: demoMinutes(hourAt(now)), samples: [] },
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: configStatus }),
     // The run state and the restarts waiting for a call (#179).

@@ -21,6 +21,7 @@ import type {
   DstarLink,
   Heartbeat,
   IdCheck,
+  MinuteCount,
   IdResult,
   ModeState,
   ModemInfo,
@@ -407,6 +408,14 @@ export const DASHBOARD_HISTORY_CALLS = 8
 /** The `history.calls` of a `snapshot` event (#146), newest first. */
 export const decodeHistoryCalls = (v: unknown): Call[] =>
   array(callDecoder, MAX_HISTORY_CALLS)(v, 'history.calls')
+const minuteDecoder = object<{ t: number; modes?: Record<string, number> }>({
+  t: count,
+  modes: optional(record(count, MAX_MODES)),
+})
+/** The `history.minutes` of a `snapshot` event (#146), oldest first, with
+ * `t` in milliseconds: at most an hour of them. */
+export const decodeHistoryMinutes = (v: unknown): MinuteCount[] =>
+  array(minuteDecoder, 60)(v, 'history.minutes').map((m) => ({ t: m.t * 1000, modes: m.modes ?? {} }))
 export const decodeHealth = (v: unknown): Health => healthDecoder(v, 'health')
 export const decodeHeartbeat = (v: unknown): Heartbeat => heartbeatDecoder(v, 'heartbeat')
 export const decodeConfigStatus = (v: unknown): ConfigStatus =>

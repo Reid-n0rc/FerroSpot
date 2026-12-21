@@ -322,12 +322,19 @@ describe('typed events (#146)', () => {
     const es = last()
     send(es, 'snapshot', {
       status: STATUS,
-      history: { calls: [CALL], minutes: [], samples: [] },
+      history: { calls: [CALL], minutes: [{ t: 60, calls: 2, modes: { DMR: 2 } }, { t: 120, calls: 0 }], samples: [] },
       health: { status: 'ok', version: '1.0', broker_connected: true },
       config: { present: true, valid: true },
       services: null,
     })
-    expect(history).toHaveBeenCalledWith([CALL])
+    // The minute counters (#130) in milliseconds; one without modes has none.
+    expect(history).toHaveBeenCalledWith([CALL], [
+      { t: 60_000, modes: { DMR: 2 } },
+      { t: 120_000, modes: {} },
+    ])
+    // A snapshot whose history has no counters hands on the calls alone.
+    send(es, 'snapshot', { status: STATUS, history: { calls: [CALL] } })
+    expect(history).toHaveBeenLastCalledWith([CALL], undefined)
     expect(health).toHaveBeenCalledWith({ status: 'ok', version: '1.0' })
     expect(config).toHaveBeenCalledWith({ present: true, valid: true })
     send(es, 'health', { status: 'ok', version: '1.1', broker_connected: false })

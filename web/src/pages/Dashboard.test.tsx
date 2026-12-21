@@ -307,7 +307,7 @@ describe('cards (desktop)', () => {
     const known = Number(text.exec(summary)![1])
     // 20 or 21 whole minutes and the one the oldest call is in, by the clock.
     expect([21, 22]).toContain(known)
-    const slots = [...bar.querySelectorAll('.heartbeat-bar span')]
+    const slots = [...bar.querySelectorAll('.heartbeat-bar > span')]
     expect(slots.filter((s) => s.hasAttribute('data-unknown'))).toHaveLength(60 - known)
     expect(slots.slice(0, 60 - known).every((s) => s.hasAttribute('data-unknown') && !s.hasAttribute('data-mode'))).toBe(true)
     // Fewer than the cap (a restarted server): it has sent all it heard, so
@@ -457,6 +457,34 @@ describe('activity noise reduction (#178)', () => {
     expect(document.documentElement.dataset.clock).toBe('12h')
   })
 
+  it("labels the sparklines' latest reading, unit, range and BER limit (#130)", () => {
+    render(<App />)
+    feed()
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    const [rssi, ber] = [...radio.querySelectorAll('.spark-stat')] as HTMLElement[]
+    // RSSI has no limit: the reading alone, in the neutral style.
+    expect(rssi!.querySelector('.spark-now')).toHaveTextContent('\u221298 dBm')
+    expect(rssi!.querySelector('.spark-now')).not.toHaveAttribute('data-tone')
+    expect(rssi!.querySelector('.spark-threshold')).toBeNull()
+    expect(rssi).toHaveTextContent('Last RF call, from 3 min ago')
+    // BER from 1 % up: the warning tone, an icon and words; a dashed line at the limit.
+    expect(ber!.querySelector('.spark-now')).toHaveAttribute('data-tone', 'warn')
+    expect(ber!.querySelector('.spark-now')).toHaveTextContent('6.8 %High: 1.0 % or more')
+    expect(ber!.querySelector('.spark-now .tone-icon, .spark-now svg')).not.toBeNull()
+    expect(ber!.querySelector('.spark-threshold')).not.toBeNull()
+    // The line itself keeps the neutral accent.
+    expect(ber!.querySelector('.sparkline')).not.toHaveAttribute('data-tone')
+  })
+
+  it('shows a dash and no range before the first RF reading (#130)', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: CALLS.slice(1, 3) })
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    const rssi = radio.querySelector('.spark-stat')!
+    expect(rssi.querySelector('.spark-now')).toHaveTextContent('—')
+    expect(rssi.querySelector('.spark-range')).toBeNull()
+  })
+
   it('heads the Activity columns for screen readers too, badges in a column of their own (#130)', () => {
     render(<App />)
     feed()
@@ -470,6 +498,29 @@ describe('activity noise reduction (#178)', () => {
     expect(row.querySelector('.call-who')).toHaveTextContent('W0SIM ID 3456789')
     expect(row.querySelector('.src-icon')).toHaveAttribute('title', 'Network')
     expect(row).toHaveAccessibleName(/ Network /)
+  })
+
+  it("draws the heartbeat from the server's minute counters, stacked by mode (#130)", () => {
+    render(<App />)
+    const t = Math.floor(Date.now() / 60_000) * 60 - 600
+    FakeEventSource.last?.emit('snapshot', {
+      status: { ...SNAP, last_heard: [] },
+      history: { calls: [], minutes: [{ t, calls: 4, modes: { DMR: 3, YSF: 1 } }, { t: t + 60, calls: 1, modes: { DMR: 1 } }] },
+    })
+    const bar = within(activity()).getByTestId('heartbeat')
+    expect(bar.querySelector('.heartbeat-summary')).toHaveTextContent('5 calls in the last hour, 4 DMR, 1 YSF')
+    const slots = [...bar.querySelectorAll('.heartbeat-bar > span')] as HTMLElement[]
+    expect(slots).toHaveLength(60)
+    const busy = slots.filter((s) => s.hasAttribute('data-calls'))
+    expect(busy.map((s) => s.dataset.calls)).toEqual(['4', '1'])
+    // As tall as its calls, the busiest full height; quiet minutes draw nothing.
+    expect(busy.map((s) => s.style.height)).toEqual(['100%', '55%'])
+    expect(slots[0]!.style.height).toBe('')
+    const parts = [...busy[0]!.children] as HTMLElement[]
+    expect(parts.map((p) => [p.dataset.mode, p.style.flexGrow])).toEqual([
+      ['dmr', '3'],
+      ['ysf', '1'],
+    ])
   })
 
   it('shows BER only for RF calls: Now card, Radio sparkline and the sheet', () => {
