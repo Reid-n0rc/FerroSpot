@@ -26,7 +26,7 @@ mod links;
 mod metrics;
 #[expect(
     dead_code,
-    reason = "the serial port and the routes that run the probe come in parts A2 and A3 of #127"
+    reason = "the routes that run the probe come in part A3 of #127"
 )]
 mod modem_probe;
 mod power;

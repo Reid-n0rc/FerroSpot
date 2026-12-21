@@ -858,6 +858,37 @@ systemd starts at boot, and `compose.example.yaml`).
   (`disable-bt`); on a Pi 5, UART0 (`dtparam=uart0=on`). Either way, no serial
   console on that UART ([host prep](host-prep.md); Pi 5 and Zero 2 W tested
   2026-12-19).
+- **Modem probe** (#127 part A, `crates/ferrospot/src/modem_probe/`,
+  decision 93): the first-run setup finds the modem instead of asking for its
+  type. It opens one port, sends *get version* (`E0 03 00`) and nothing else
+  at 115200, 460800, 230400, 57600 and 38400 baud in that order (never 1200:
+  the "1200 bps touch" erases an Arduino Due), and reads at most one reply
+  frame per speed: at most 1020 bytes and 1 s. The reply is frame type
+  `0x00`: protocol 1 is the version byte and the description (up to a NUL);
+  protocol 2 puts two capability bytes, the CPU type and a 16-byte chip ID
+  before the description. It first waits 2 s for boards that restart when
+  the port opens, as MMDVM-Host does; 2 s and 5 × 1 s fit the 8 s limit,
+  inside the 10 s cap (`PROBE_CAP`). One info log line per probe: the port,
+  the speed and the result, never the modem's bytes.
+  - **Ports** (`ports.rs`): a fixed allowlist of names in `/dev` (`serial0`,
+    `serial1`, `ttyAMA<n>`, `ttyS<n>`, `ttyACM<n>`, `ttyUSB<n>`); after
+    symlinks, the port must be a character device under `/dev`.
+  - **Serial I/O** (`serial.rs`, termios through `rustix`, no unsafe code):
+    `O_NOCTTY | O_NONBLOCK`, then `TIOCEXCL` while it holds the port; raw,
+    8N1, `CLOCAL`, no flow control; `poll` bounds every read and write. On
+    close it drops unsent bytes, puts the termios back as found and clears
+    `TIOCEXCL`. It never sets or clears DTR or RTS; with `HUPCL` set the
+    close drops DTR, as MMDVM-Host's own close does.
+  - **Busy rule** (`busy.rs`): never the rendered `[Modem] UARTPort` while
+    MMDVM-Host may hold it (every s6 state but `stopped`, `off` and
+    `waiting_for_config`; `unknown` counts as held under s6), and never a
+    port the config gives to a Nextion screen (`[display] port`) or to GPS
+    (`[gps] device`, while enabled). Compared after symlinks.
+  - **Serial lock** (`State::serial_lock`): a probe holds it for its whole
+    run, and an apply (`PUT /api/v1/config`, the link providers, the GPS
+    settings) takes it after `apply_lock` while it renders and restarts, so
+    MMDVM-Host can't start on a port halfway through a probe. An apply waits
+    at most `PROBE_CAP` for it.
 - **Radio kinds** (decision 51): `[modem] kind = "serial"` (the serial
   modems above, every MMDVM mode), `kind = "null"` (no radio) or
   `kind = "sx1255"` (the M17 Project SX1255 shield, **M17 only**, 400–510

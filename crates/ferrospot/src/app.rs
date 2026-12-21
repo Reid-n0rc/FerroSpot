@@ -62,6 +62,11 @@ pub struct State {
     pub services: Arc<dyn Services>,
     /// Serialises applies so two requests can't interleave writes.
     pub apply_lock: tokio::sync::Mutex<()>,
+    /// The serial lock (decision 93): an apply holds it while it renders
+    /// and restarts services, and a modem probe for its whole run (at most
+    /// `modem_probe::PROBE_CAP`), so MMDVM-Host can't start on a port
+    /// halfway through a probe. Taken after `apply_lock`, never before it.
+    pub serial_lock: Arc<tokio::sync::Mutex<()>>,
     /// Live dashboard status.
     pub feed: Arc<Feed>,
     /// Where the feed connects; updated after each apply.
@@ -155,6 +160,7 @@ impl State {
             paths,
             services,
             apply_lock: tokio::sync::Mutex::new(()),
+            serial_lock: Arc::default(),
             feed,
             broker,
             dmr_ids,
@@ -694,6 +700,8 @@ pub(crate) async fn apply_body(state: &Arc<State>, body: Bytes, when_idle: bool)
         None
     };
     let _guard = state.apply_lock.lock().await;
+    // Waits for a running modem probe, at most `modem_probe::PROBE_CAP`.
+    let _serial = state.serial_lock.lock().await;
     let st = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();

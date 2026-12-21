@@ -35,7 +35,8 @@ x509-parser = { version = "0.18.1", default-features = false }
 rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
 # Free space where /data lives (System → Resources, #126): `statvfs`
 # without unsafe code. Already in the build through tempfile and the tests.
-rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }
+# `termios` and `event` (`poll`): the modem probe's serial port (#127).
+rustix = { version = "1.1.6", default-features = false, features = ["event", "fs", "std", "termios"] }
 
 [lints]
 workspace = true
