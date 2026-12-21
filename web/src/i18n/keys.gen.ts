@@ -44,6 +44,7 @@ export interface Messages {
   'crash.retry': Record<never, never>
   'crash.title': Record<never, never>
   'crash.unaffected': Record<never, never>
+  'dashboard.dmr.checkLogin': { network: string | number }
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
@@ -465,6 +466,9 @@ export interface Messages {
   'settings.networks.add': Record<never, never>
   'settings.networks.address': Record<never, never>
   'settings.networks.addressHelp': Record<never, never>
+  'settings.networks.bmNoPassword': Record<never, never>
+  'settings.networks.bmPasswordLong': Record<never, never>
+  'settings.networks.bmPasswordSpecial': Record<never, never>
   'settings.networks.dmrIntro': Record<never, never>
   'settings.networks.dmrTitle': Record<never, never>
   'settings.networks.enabled': Record<never, never>
@@ -479,6 +483,9 @@ export interface Messages {
   'settings.networks.passTg': Record<never, never>
   'settings.networks.password': Record<never, never>
   'settings.networks.passwordHelp': Record<never, never>
+  'settings.networks.passwordHelpBm': Record<never, never>
+  'settings.networks.passwordHelpTgif': Record<never, never>
+  'settings.networks.passwordSpaces': Record<never, never>
   'settings.networks.port': Record<never, never>
   'settings.networks.rewriteNote': Record<never, never>
   'settings.networks.startup': Record<never, never>

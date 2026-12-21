@@ -177,6 +177,18 @@ export function networkRows(s: NetworksSnapshot | undefined): NetworkRow[] {
   return rows
 }
 
+/** The configured, enabled DMR networks whose latest report is *Auth failed*
+ * (#440): their rows link to their login fields in Settings. Only someone
+ * signed in is shown the link (decision 53). */
+export function authFailedNetworks(s: NetworksSnapshot | undefined): Set<string> {
+  const reports = s?.dmr_networks ?? {}
+  const failed = (s?.station?.dmr?.networks ?? []).filter((n) => {
+    const link = n.enabled && Object.hasOwn(reports, n.name) ? reports[n.name] : undefined
+    return link !== undefined && networkState(link) === 'failed' && link.reason === 'auth'
+  })
+  return new Set(failed.map((n) => n.name))
+}
+
 // --- Radio -------------------------------------------------------------------
 
 /** What an MMDVM_HS-style firmware description says: `MMDVM_HS_Dual_Hat-v1.6.1
