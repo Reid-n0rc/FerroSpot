@@ -132,6 +132,24 @@ export const PAGES: readonly PageSpec[] = [
           { path: 'station.cw_id.callsign', label: 'settings.cwId.callsign', help: 'settings.cwId.callsignHelp', mono: true, when: on('station.cw_id.enabled') },
         ],
       },
+      {
+        // #304: the default for visitors and for browsers that haven't
+        // picked their own in Display settings.
+        title: 'settings.station.lookupTitle',
+        fields: [
+          {
+            path: 'web.lookup',
+            label: 'settings.station.lookup',
+            help: 'settings.station.lookupHelp',
+            options: {
+              qrz: 'settings.station.lookupQrz',
+              hamqth: 'settings.station.lookupHamqth',
+              radioid: 'settings.station.lookupRadioid',
+              off: 'settings.station.lookupOff',
+            },
+          },
+        ],
+      },
     ],
   },
   {

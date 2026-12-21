@@ -992,6 +992,41 @@ pub struct Web {
     /// `FSP_BASE_PATH` overrides it.
     #[serde(default)]
     pub base_path: Option<String>,
+    /// Where callsign lookup links go (#304, decision 56): `qrz` (QRZ.com,
+    /// the default), `hamqth` (`HamQTH`), `radioid` (RadioID.net) or `off`
+    /// (no links). The station-wide default, for visitors who aren't signed
+    /// in and for every browser that hasn't picked its own in Display
+    /// settings; a browser's own choice wins.
+    #[serde(default)]
+    pub lookup: LookupSite,
+}
+
+/// Where callsign lookup links go (`[web] lookup`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum LookupSite {
+    /// QRZ.com.
+    #[default]
+    Qrz,
+    /// `HamQTH`.
+    Hamqth,
+    /// RadioID.net.
+    Radioid,
+    /// No lookup links.
+    Off,
+}
+
+impl LookupSite {
+    /// The setting's value as written in the config.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Qrz => "qrz",
+            Self::Hamqth => "hamqth",
+            Self::Radioid => "radioid",
+            Self::Off => "off",
+        }
+    }
 }
 
 /// Which forwarded headers are read from a trusted proxy (`[web]

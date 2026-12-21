@@ -29,7 +29,7 @@
 
 use std::collections::BTreeMap;
 
-use ferrospot_config::model::{Config, Modem};
+use ferrospot_config::model::{Config, LookupSite, Modem};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -169,6 +169,9 @@ pub struct StationSettings {
     /// DMR settings, while DMR is enabled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dmr: Option<DmrSettings>,
+    /// `[web] lookup` (#304): where callsign lookup links go for browsers
+    /// that haven't chosen in Display settings, anonymous viewers included.
+    pub lookup: LookupSite,
     /// The IDs above against `RadioID`'s database (#441, `dmrid/check.rs`);
     /// absent while unknown: no database loaded yet, the download or DMR
     /// off. Owner-only (`auth/viewer.rs`), like the config's mistakes.
@@ -244,6 +247,7 @@ impl StationSettings {
             modem: modem.to_owned(),
             modem_port,
             dmr,
+            lookup: config.web.lookup,
             radioid: None,
             check_as,
         }
@@ -687,6 +691,7 @@ mod tests {
                         id: Some(313_713_601),
                     }],
                 }),
+                lookup: LookupSite::Qrz,
                 radioid: None,
                 check_as: None,
             },
@@ -848,6 +853,7 @@ enabled = false
         assert_eq!(st.dmr_id, 3_137_136);
         assert_eq!(st.modem, "serial");
         assert_eq!(st.modem_port.as_deref(), Some("/dev/ttyAMA0"));
+        assert_eq!(st.lookup, LookupSite::Qrz, "no [web] lookup: QRZ.com");
         let dmr = st.dmr.clone().unwrap();
         assert_eq!(dmr.color_code, 3);
         assert_eq!(dmr.slots, [1, 2], "duplex carries both slots");
@@ -1304,6 +1310,8 @@ enabled = false
                         })
                         .collect(),
                 }),
+                // The longest value.
+                lookup: LookupSite::Radioid,
                 radioid: None,
                 check_as: None,
             },

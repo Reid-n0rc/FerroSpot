@@ -127,6 +127,28 @@ describe('Settings', () => {
     expect(screen.getByTestId('config-bar')).not.toHaveTextContent('Applied.')
   })
 
+  it('sets the station default for callsign lookup links on the Station page (#304)', async () => {
+    render(<Settings page="station" />)
+    expect(await screen.findByRole('heading', { name: 'Callsign lookup links' })).toBeInTheDocument()
+    const site = screen.getByLabelText('Default lookup site')
+    expect(site).toHaveDisplayValue('QRZ.com')
+    expect(site).toHaveAccessibleDescription(/visitors who aren't signed in.*A browser's own choice wins/)
+    expect(within(site).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'QRZ.com',
+      'HamQTH',
+      'RadioID.net',
+      'Off (no links)',
+    ])
+    fireEvent.change(site, { target: { value: 'off' } })
+    await settle()
+    expect(screen.getByTestId('config-bar')).toHaveTextContent('1 change · nothing restarts')
+    fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+    const sheet = screen.getByRole('dialog', { name: 'Review changes' })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }))
+    expect(await within(sheet).findByRole('status')).toHaveTextContent('Applied.')
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatch(/\[web\][^[]*lookup = "off"/)
+  })
+
   it('waits for the call to end when asked, and can apply now instead', async () => {
     now = busyMoment()
     render(<Settings page="networks" />)

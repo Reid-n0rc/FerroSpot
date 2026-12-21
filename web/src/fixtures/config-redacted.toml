@@ -120,6 +120,7 @@ anonymous_view = true
 [web]
 trusted_proxies = []
 forwarded_headers = "x-forwarded"
+lookup = "qrz"
 
 [web.tls]
 self_signed = false

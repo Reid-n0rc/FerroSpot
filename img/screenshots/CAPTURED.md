@@ -337,6 +337,13 @@ Added for #126 (the System page) on 2026-12-20 from `npm run build:demo`
 They replace `prototype-system-desktop`, removed with the prototype. axe
 (WCAG 2.2 AA tags plus `target-size`) was clean on both, dark and light.
 
+Added for #304 (station default lookup site) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, desktop (1280×800, 2×) and Pixel 7, light and
+dark: `display-settings-lookup-default-*` (the Display settings sheet at
+*Station default (QRZ.com)* and its hint) and `settings-station-lookup-*`
+(Settings › Station, *Callsign lookup links*).
+
 Added for #383 (heartbeat beyond the call cap) on 2026-12-21: demo build,
 interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
 reduced motion, signed in, clock pinned to 12:00:20Z, desktop (1280×800, 2×)
