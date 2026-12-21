@@ -154,16 +154,26 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(radio).toBeInViewport({ ratio: 1 })
         await expect(pageEl).not.toHaveAttribute('inert')
         const open = (await radio.boundingBox())!.height
+        const pages = () =>
+          page.evaluate(() =>
+            [...document.querySelectorAll('.pager-page')].map((p) =>
+              [...p.querySelectorAll<HTMLElement>('[data-card]')].map((c) => c.dataset.card),
+            ),
+          )
+        const before = await pages()
         await setFolded(page, pageEl, 'Radio', true)
         const folded = await radio.boundingBox()
         expect(folded!.height).toBeLessThan(Math.min(open, FOLDED_MAX))
         if (device === 'phone') {
-          // Pages are packed by height (decision 81), so the folded row makes
-          // room: Modes, the next card, sits right under it on the same page.
-          const next = pageEl.getByRole('region', { name: 'Modes' })
-          await expect(next).toBeInViewport({ ratio: 1 })
-          const below = await next.boundingBox()
-          expect(below!.y - (folded!.y + folded!.height)).toBeLessThanOrEqual(20)
+          // Folding moves no card to another page (decision 81); a card after
+          // Radio on its page moves up under the folded row.
+          expect(await pages()).toEqual(before)
+          const onPage = before.find((cards) => cards.includes('radio'))!
+          const after = onPage[onPage.indexOf('radio') + 1]
+          if (after) {
+            const below = await pageEl.locator(`[data-card="${after}"]`).boundingBox()
+            expect(below!.y - (folded!.y + folded!.height)).toBeLessThanOrEqual(20)
+          }
           const chevron = await pageEl.getByRole('button', { name: 'Radio details' }).boundingBox()
           expect(Math.min(chevron!.width, chevron!.height)).toBeGreaterThanOrEqual(44)
         }
