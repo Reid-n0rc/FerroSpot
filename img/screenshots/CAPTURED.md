@@ -372,3 +372,12 @@ interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
 reduced motion, signed in, clock pinned to 12:00:20Z, desktop (1280×800, 2×)
 and Pixel 7, light and dark: `dashboard-heartbeat-partial-*`, the Activity
 card knowing only the last 15 minutes, the earlier ones dashed.
+
+Added for #441 (RadioID station ID check) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, desktop (1280×800, 2×) and Pixel 7, light and
+dark, with an injected `station.radioid`: `settings-station-id-missing-*`
+and `settings-station-id-other-*` (Settings › Station, the DMR ID not in
+RadioID / listed for N0CALX), and `settings-networks-id-missing-*` and
+`settings-networks-id-other-*` (Settings › Networks, BM's own ID 310000101
+with the same two warnings).
