@@ -99,7 +99,7 @@ pub(super) async fn list_with(state: &State, ports: PortsNow) -> Response {
 
 /// A route's blocking task that panicked or was cancelled: logged once
 /// with the route and nothing of the request, and answered `500`.
-fn failed(route: &str, e: &tokio::task::JoinError, message: &str) -> Response {
+pub(super) fn failed(route: &str, e: &tokio::task::JoinError, message: &str) -> Response {
     let how = if e.is_panic() {
         "panicked"
     } else {

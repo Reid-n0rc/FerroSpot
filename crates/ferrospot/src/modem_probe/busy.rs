@@ -118,9 +118,8 @@ impl Station {
             (false, _) => Held::Nothing,
             (true, Some(port)) => Held::Port(port),
             (true, None) => {
-                tracing::warn!(
-                    "MMDVM-Host may be running, but its rendered MMDVM-Host.ini can't be read or has no [Modem] UARTPort, so the modem probe tests no port"
-                );
+                // The rendered file can't be read or has no `[Modem] UARTPort`.
+                tracing::warn!("the modem probe can't read MMDVM-Host's port, so it tests none");
                 Held::Unknown
             }
         };
@@ -208,6 +207,7 @@ mod tests {
     /// and the GPS's ports always.
     #[test]
     fn the_station_holds_its_ports() {
+        crate::app::security_tests::capture_logs();
         let t = TempLayout::new("busy");
         let dev = t.root.join("dev");
         std::fs::create_dir_all(&dev).unwrap();
@@ -289,12 +289,17 @@ mod tests {
         std::fs::remove_file(&t.paths.config).unwrap();
         std::fs::create_dir(&t.paths.config).unwrap();
         assert_eq!(station.taken().assigned, None);
+        let logs = crate::app::security_tests::take_logs();
+        for why in ["config file isn't TOML", "can't read the config file"] {
+            assert!(logs.contains(why), "{logs}");
+        }
     }
 
     /// While MMDVM-Host may hold a port we can't name, every port is
     /// refused (#516); while it is down, a missing render refuses nothing.
     #[test]
     fn an_unknown_modem_port_fails_closed() {
+        crate::app::security_tests::capture_logs();
         let t = TempLayout::new("busy-unknown");
         std::fs::create_dir_all(&t.paths.rendered_dir).unwrap();
         let ini = t.paths.rendered_dir.join("MMDVM-Host.ini");
@@ -321,6 +326,11 @@ mod tests {
         std::fs::create_dir(&ini).unwrap();
         assert_eq!(station.taken(), unknown);
         assert_eq!(unknown.check(free), Err(Refusal::ModemPortUnknown));
+        let logs = crate::app::security_tests::take_logs();
+        assert!(
+            logs.contains("WARN") && logs.contains("can't read MMDVM-Host's port"),
+            "{logs}"
+        );
         // A port the config gives away says so first; an unreadable config
         // comes after the modem.
         let gps = Taken {

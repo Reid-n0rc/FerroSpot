@@ -740,6 +740,22 @@ async fn a_panicking_port_list_is_500() {
     );
 }
 
+/// A task cancelled as the server shuts down is a `500` too.
+#[tokio::test]
+async fn a_cancelled_task_is_500() {
+    crate::app::security_tests::capture_logs();
+    let task = tokio::spawn(std::future::pending::<()>());
+    task.abort();
+    let cancelled = task.await.unwrap_err();
+    let res = http::failed(http::PROBE_PATH, &cancelled, http::PROBE_FAILED);
+    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let logs = crate::app::security_tests::take_logs();
+    assert!(
+        logs.contains("the modem probe's task was cancelled"),
+        "{logs}"
+    );
+}
+
 /// The web app's copies of the server's words: the demo answers with them,
 /// and the plain-language test checks them.
 #[test]
