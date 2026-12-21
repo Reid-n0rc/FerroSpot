@@ -54,6 +54,36 @@
       "supported": true
     }
   },
+  "capabilities": {
+    "D-Star": {
+      "status": "unsupported_by_modem",
+      "radio": "mmdvm",
+      "firmware": "MMDVM_HS_Hat-v1.6.1 (simulated)",
+      "protocol": 2
+    },
+    "DMR": {
+      "status": "supported"
+    },
+    "M17": {
+      "status": "unsupported_by_software",
+      "needs": "m17_on_mmdvm"
+    },
+    "NXDN": {
+      "status": "unsupported_by_software",
+      "needs": "nxdn_gateway"
+    },
+    "P25": {
+      "status": "unsupported_by_software",
+      "needs": "p25_gateway"
+    },
+    "POCSAG": {
+      "status": "unsupported_by_software",
+      "needs": "dapnet_gateway"
+    },
+    "YSF": {
+      "status": "supported"
+    }
+  },
   "station": {
     "dmr_id": 3137136,
     "modem": "serial",
@@ -73,7 +103,8 @@
           "id": 313713601
         }
       ]
-    }
+    },
+    "lookup": "qrz"
   },
   "services": {
     "dmr-gateway": "2026-12-16T16:39:58.000Z",

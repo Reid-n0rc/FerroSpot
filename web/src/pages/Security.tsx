@@ -1,9 +1,9 @@
 // Settings → Security (decision 53, #228): whether anyone on the network may
 // look at the dashboard without signing in. Settings and every change always
-// need a sign-in; this only decides who may look.
+// need a sign-in; this only decides who may look. The Settings shell draws
+// the page's heading and this form in its tile (#429); it saves on its own,
+// outside the config draft.
 import { useId, useState } from 'react'
-import Icon from '../icons.tsx'
-import Link from '../Link.tsx'
 import ProblemText from '../ProblemText.tsx'
 import { getSecurity, saveSecurity } from '../auth/settings.ts'
 import { invalidate, useQuery } from '../query.ts'
@@ -41,15 +41,7 @@ export default function Security() {
   }
 
   return (
-    <section className="page settings-page" aria-labelledby="page-title" data-testid="page-settings-security">
-      <Link to="/settings" className="back-link">
-        <Icon name="left" />
-        Settings
-      </Link>
-      <h1 id="page-title" tabIndex={-1}>
-        Security
-      </h1>
-      <p className="page-summary">Who may look at the dashboard without signing in.</p>
+    <div className="security-page">
       {settings.state === 'loading' && <p className="empty">Loading…</p>}
       {settings.state === 'error' && (
         <p className="form-error" role="alert">
@@ -91,6 +83,6 @@ export default function Security() {
           </p>
         </form>
       )}
-    </section>
+    </div>
   )
 }

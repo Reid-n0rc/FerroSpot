@@ -1,14 +1,4 @@
-/* Settings → Security (decision 53). */
-.settings-page .back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: 2.75rem;
-  color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
-
+/* Settings → Security (decision 53), in the settings tile (#429). */
 .security-form {
   display: grid;
   gap: var(--space-3);
@@ -51,7 +41,7 @@
 }
 
 .security-form .form-error,
-.settings-page .form-error {
+.security-page .form-error {
   color: var(--error-fg);
 }
 

@@ -400,6 +400,34 @@
   white-space: nowrap;
 }
 
+/* Host files: where the reflector lists come from (#429). */
+.cfg-credit p {
+  margin: 0;
+}
+
+.cfg-credit a,
+.cfg-not-built a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* A page not built yet, in its tile (#429): the link stands alone, so it
+   gets a full-size target. */
+.cfg-not-built {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.cfg-not-built p {
+  margin: 0;
+}
+
+.cfg-not-built a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
 .cfg-elsewhere ul {
   display: grid;
   gap: var(--space-2);

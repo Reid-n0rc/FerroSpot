@@ -50,14 +50,21 @@ export interface Messages {
   'dashboard.addCard.shown': { card: string | number }
   'dashboard.addCard.unavailable': { cards: string | number }
   'dashboard.addCard.unavailableCard': { card: string | number; needs: string | number }
+  'dashboard.dmr.bmApproval': Record<never, never>
+  'dashboard.dmr.checkLogin': { network: string | number }
+  'dashboard.dmr.noReply': Record<never, never>
+  'dashboard.dmr.noReplyDetail': Record<never, never>
+  'dashboard.dmr.noReplyHelp': Record<never, never>
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
+  'dashboard.heartbeat.partial': { summary: string | number }
   'dashboard.heartbeat.summary': { total: number; minutes: number; modes: string | number; short: number }
   'dashboard.lastHeard.kerchunksHidden': { hidden: number; threshold: string | number }
   'dashboard.modes.faults': { count: number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.masters': { count: number }
+  'dashboard.tileScroll': { title: string | number }
   'dashboard.trx.fromNetwork': { mode: string | number }
   'dashboard.trx.fromRadio': { mode: string | number }
   'dashboard.ysf.failed': { reflector: string | number }
@@ -78,6 +85,10 @@ export interface Messages {
   'display.language.hint': { threshold: string | number }
   'display.language.legend': Record<never, never>
   'display.language.option': { name: string | number; percent: string | number }
+  'display.lookup.following': Record<never, never>
+  'display.lookup.own': Record<never, never>
+  'display.lookup.station': { site: string | number }
+  'display.lookup.stationOff': Record<never, never>
   'display.zone.hint': Record<never, never>
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>
@@ -403,10 +414,15 @@ export interface Messages {
   'settings.freq.standardOutside': { freq: string | number; region: string | number }
   'settings.freq.tx': Record<never, never>
   'settings.freq.txHelp': Record<never, never>
+  'settings.hostfiles.aup': { aup: string | number }
+  'settings.hostfiles.aupLink': Record<never, never>
+  'settings.hostfiles.credit': { dvref: string | number; licence: string | number }
   'settings.hostfiles.dmrIds': Record<never, never>
   'settings.hostfiles.dmrIdsHelp': Record<never, never>
   'settings.hostfiles.dmrIdsTitle': Record<never, never>
   'settings.hostfiles.dmrIdsUrl': Record<never, never>
+  'settings.hostfiles.generator': { generator: string | number }
+  'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>
   'settings.hostfiles.talkgroupsTitle': Record<never, never>
@@ -461,6 +477,8 @@ export interface Messages {
   'settings.networks.add': Record<never, never>
   'settings.networks.address': Record<never, never>
   'settings.networks.addressHelp': Record<never, never>
+  'settings.networks.bmPasswordLong': Record<never, never>
+  'settings.networks.bmPasswordSpecial': Record<never, never>
   'settings.networks.dmrIntro': Record<never, never>
   'settings.networks.dmrTitle': Record<never, never>
   'settings.networks.enabled': Record<never, never>
@@ -475,11 +493,16 @@ export interface Messages {
   'settings.networks.passTg': Record<never, never>
   'settings.networks.password': Record<never, never>
   'settings.networks.passwordHelp': Record<never, never>
+  'settings.networks.passwordHelpBm': Record<never, never>
+  'settings.networks.passwordHelpTgif': Record<never, never>
+  'settings.networks.passwordSpaces': Record<never, never>
   'settings.networks.port': Record<never, never>
   'settings.networks.rewriteNote': Record<never, never>
   'settings.networks.startup': Record<never, never>
   'settings.networks.startupHelp': Record<never, never>
   'settings.networks.ysfTitle': Record<never, never>
+  'settings.notBuilt': Record<never, never>
+  'settings.notBuiltIssue': { issue: string | number }
   'settings.page.advanced': Record<never, never>
   'settings.page.advancedSummary': Record<never, never>
   'settings.page.gps': Record<never, never>
@@ -504,6 +527,10 @@ export interface Messages {
   'settings.page.stationSummary': Record<never, never>
   'settings.pick': Record<never, never>
   'settings.pickHelp': Record<never, never>
+  'settings.radio.calibrationIntro': Record<never, never>
+  'settings.radio.calibrationTitle': Record<never, never>
+  'settings.radio.correction': Record<never, never>
+  'settings.radio.correctionHelp': Record<never, never>
   'settings.radio.frequencyTitle': Record<never, never>
   'settings.radio.itu1': Record<never, never>
   'settings.radio.itu2': Record<never, never>
@@ -516,7 +543,11 @@ export interface Messages {
   'settings.radio.port': Record<never, never>
   'settings.radio.portHelp': Record<never, never>
   'settings.radio.region': Record<never, never>
+  'settings.radio.rxOffset': Record<never, never>
+  'settings.radio.rxOffsetHelp': Record<never, never>
   'settings.radio.speed': Record<never, never>
+  'settings.radio.txOffset': Record<never, never>
+  'settings.radio.txOffsetHelp': Record<never, never>
   'settings.review.added': { value: string | number }
   'settings.review.busy': { modes: string | number }
   'settings.review.changed': { from: string | number; to: string | number }
@@ -555,6 +586,12 @@ export interface Messages {
   'settings.station.dmrIdHelp': Record<never, never>
   'settings.station.height': Record<never, never>
   'settings.station.heightHelp': Record<never, never>
+  'settings.station.idHealth': Record<never, never>
+  'settings.station.idHealthMissing': Record<never, never>
+  'settings.station.idHealthOther': Record<never, never>
+  'settings.station.idListedOther': { id: string | number; listed: string | number; callsign: string | number }
+  'settings.station.idMissing': { id: string | number }
+  'settings.station.idOnNetwork': { network: string | number; problem: string | number }
   'settings.station.identityTitle': Record<never, never>
   'settings.station.latitude': Record<never, never>
   'settings.station.latitudeHelp': Record<never, never>
@@ -562,6 +599,13 @@ export interface Messages {
   'settings.station.locationHelp': Record<never, never>
   'settings.station.longitude': Record<never, never>
   'settings.station.longitudeHelp': Record<never, never>
+  'settings.station.lookup': Record<never, never>
+  'settings.station.lookupHamqth': Record<never, never>
+  'settings.station.lookupHelp': Record<never, never>
+  'settings.station.lookupOff': Record<never, never>
+  'settings.station.lookupQrz': Record<never, never>
+  'settings.station.lookupRadioid': Record<never, never>
+  'settings.station.lookupTitle': Record<never, never>
   'settings.station.positionIntro': Record<never, never>
   'settings.station.positionTitle': Record<never, never>
   'settings.station.url': Record<never, never>
@@ -569,6 +613,7 @@ export interface Messages {
   'settings.title': Record<never, never>
   'settings.unit.baud': Record<never, never>
   'settings.unit.deg': Record<never, never>
+  'settings.unit.hz': Record<never, never>
   'settings.unit.khzValue': { value: string | number }
   'settings.unit.m': Record<never, never>
   'settings.unit.mhz': Record<never, never>
@@ -609,6 +654,9 @@ export interface Messages {
   'status.modem.closedWhy': { problem: string | number; logs: string | number }
   'status.modem.openProblem': { problem: string | number; logs: string | number }
   'status.networkDown': { others: number; name: string | number; reason: string | number }
+  'status.power.advice': Record<never, never>
+  'status.power.label': Record<never, never>
+  'status.power.seen': Record<never, never>
   'status.problems': { count: number }
   'status.reports': { status: string | number; logs: string | number }
   'status.version': { version: string | number }

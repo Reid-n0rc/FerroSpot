@@ -45,9 +45,11 @@ use crate::feed::{CommandError, Feed, Snapshot};
 
 mod dmr;
 mod dstar;
+mod m17;
 pub mod statics;
 mod ysf;
 
+pub use dmr::{PARROT_ID, parrot_routes};
 pub use dstar::dstar_repeater;
 
 #[cfg(test)]
@@ -60,7 +62,7 @@ pub const MODE_PATH: &str = "/api/v1/links/{mode}";
 const BODY_LIMIT: usize = 1024;
 
 /// Every link provider. A new mode adds its module and one entry here.
-pub static PROVIDERS: &[&dyn Provider] = &[&ysf::Ysf, &dmr::Dmr, &dstar::Dstar];
+pub static PROVIDERS: &[&dyn Provider] = &[&ysf::Ysf, &dmr::Dmr, &dstar::Dstar, &m17::M17];
 
 /// How a provider changes the link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -71,13 +73,6 @@ pub enum How {
     Live,
     /// A config change, applied once no call is on air: the gateway restarts
     /// (#179).
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "for providers that change the config (M17); tests use it until one lands"
-        )
-    )]
     Restart,
     /// Not on this hotspot (mode off, external broker, no rule to change):
     /// [`Capabilities::reason`] says why.
@@ -141,13 +136,6 @@ pub struct Context<'a> {
     /// The applied config.
     pub config: &'a Config,
     /// Its text, for a provider that edits it ([`Plan::Config`]).
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "for providers that change the config (M17); tests use it until one lands"
-        )
-    )]
     pub config_text: &'a str,
     pub paths: &'a Paths,
     /// `BrandMeister`'s static talkgroups, when read (`GET` only).
@@ -179,13 +167,6 @@ pub enum Plan {
         then: Option<Then>,
     },
     /// Apply this config text once no call it would interrupt is on air.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "for providers that change the config (M17); tests use it until one lands"
-        )
-    )]
     Config { toml: String },
     /// Run `call` on a blocking thread, for a gateway with its own control
     /// protocol (D-Star's remote control over UDP). `what` names the change
@@ -316,7 +297,7 @@ async fn change(
     let Some(provider) = PROVIDERS.iter().find(|p| p.mode() == mode) else {
         return refuse(
             StatusCode::NOT_FOUND,
-            "This hotspot can't change links for that mode. Choose YSF or DMR.",
+            "This hotspot can't change links for that mode. Choose YSF, DMR, D-Star or M17.",
         );
     };
     let Ok(request) = serde_json::from_slice::<LinkRequest>(&body) else {

@@ -25,7 +25,7 @@ export const isStatusEvent = (name: string): name is StatusEvent =>
 /** The snapshot fields each event may replace (`modem_part` and `link_part`
  * on the server); any other field it carries is ignored. */
 const FIELDS = {
-  modem: ['mode', 'modem_open', 'modem_problem', 'modem', 'radio', 'modes', 'station'],
+  modem: ['mode', 'modem_open', 'modem_problem', 'modem', 'radio', 'modes', 'capabilities', 'station'],
   link: ['ysf_link', 'dmr_networks', 'ysf_gateway', 'dstar_links'],
 } as const
 
