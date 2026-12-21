@@ -113,6 +113,7 @@ export const PAIRS: readonly Pair[] = [
   ...on('accent-solid', ['surface', 'raised'], NON_TEXT, 'checkbox fill (accent-color), primary button'),
   ...MODES.flatMap((m) => on(`mode-${m}`, ['surface'], NON_TEXT, `heartbeat bar and mode swatch, ${m}`)),
   ...(['ok', 'warn', 'error'] as const).flatMap((t) => on(`${t}-fg`, ['surface'], NON_TEXT, `${t} tone icon, invalid-field outline`)),
+  ...on('ok-fg', ['page', 'raised', 'sunken', 'hover'], NON_TEXT, 'tick of the quiet healthy pill and badge (#130)'),
   ...on('duck-body', SURFACES, NON_TEXT, 'the rusty duck (DuckIcon), on the page and beside cards (#369)'),
   { fg: 'duck-bubble-fg', bg: 'duck-bubble-bg', min: TEXT, where: 'the duck\'s "Quack!" bubble text (Bubble.tsx, #372)' },
   ...on('duck-bubble-bg', SURFACES, NON_TEXT, 'the duck\'s speech bubble fill, on the page and beside cards (#372)'),

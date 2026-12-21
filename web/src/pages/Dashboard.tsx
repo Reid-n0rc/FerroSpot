@@ -63,7 +63,10 @@ function Toolbar({
 }) {
   return (
     <div className="dash-toolbar">
-      <h1 tabIndex={-1}>Dashboard</h1>
+      {/* The sidebar says where you are; the heading stays for screen readers (#130, decision 54). */}
+      <h1 tabIndex={-1} className="visually-hidden">
+        {t('dashboard.title')}
+      </h1>
       {editing && hidden.length > 0 && (
         <div className="chips" role="group" aria-label="Hidden cards">
           {hidden.map((id) => (
@@ -81,9 +84,17 @@ function Toolbar({
             Reset layout
           </button>
         )}
-        <button type="button" className="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>
-          <Icon name="layout" />
-          {editing ? 'Done' : 'Edit layout'}
+        {/* One button, so focus stays on it: an icon while browsing, Done while editing. */}
+        <button
+          type="button"
+          className={editing ? 'button' : 'icon-button'}
+          aria-pressed={editing}
+          aria-label={editing ? undefined : t('dashboard.editLayout')}
+          title={editing ? undefined : t('dashboard.editLayout')}
+          onClick={() => setEditing(!editing)}
+          data-testid="edit-layout"
+        >
+          {editing ? 'Done' : <Icon name="edit" />}
         </button>
       </div>
     </div>

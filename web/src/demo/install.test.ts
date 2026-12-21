@@ -20,7 +20,7 @@ import {
 } from './install.ts'
 import { decodeServiceRuns, decodeServices } from '../decode.ts'
 import { serviceRuns, streamRuns } from '../services.ts'
-import { DMR_IDS_WAIT, PERIOD_S } from './scenario.ts'
+import { DEMO_RADIO_ID, DMR_IDS_WAIT, PERIOD_S } from './scenario.ts'
 
 describe('demo reflector list (#353)', () => {
   it('answers the YSF startup picker with a fixture, its own reflector in it', async () => {
@@ -436,11 +436,11 @@ describe('demo stream events (#146)', () => {
     expect(demoEvents(a, a)).toEqual([])
     const louder = { ...CALL, rssi_dbm: -60 }
     expect(demoEvents(a, { ...BASE, last_heard: [louder] })).toEqual([
-      { name: 'call', data: { action: 'update', call: louder } },
+      { name: 'call', data: { action: 'update', call: louder, radio_id: DEMO_RADIO_ID } },
     ])
     const ended = { ...CALL, state: 'end', duration_s: 4 }
     expect(demoEvents(a, { ...BASE, last_heard: [ended] })).toEqual([
-      { name: 'call', data: { action: 'end', call: ended } },
+      { name: 'call', data: { action: 'end', call: ended, radio_id: DEMO_RADIO_ID } },
     ])
     // A call first seen already over (it was short) is an `end`.
     expect(demoEvents(BASE, { ...BASE, last_heard: [ended] })[0]?.data).toMatchObject({
@@ -499,7 +499,7 @@ describe('demo stream events (#146)', () => {
     const status = { ...BASE, last_heard: [CALL] }
     expect(demoStreamSnapshot(status, undefined, 0)).toEqual({
       status,
-      history: { calls: [CALL], minutes: [], samples: [] },
+      history: { calls: [CALL], minutes: [], samples: [], radio_id: DEMO_RADIO_ID },
       health: { status: 'ok', version: 'demo', broker_connected: true },
       config: { present: true, valid: true },
       services: { run: demoRun(0), waiting: [] },
