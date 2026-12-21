@@ -201,6 +201,7 @@ impl StationSettings {
         let (modem, modem_port) = match &config.modem {
             Modem::Serial { port, .. } => ("serial", Some(port.clone())),
             Modem::Null => ("null", None),
+            Modem::Sx1255(radio) => ("sx1255", Some(radio.spi_device.clone())),
         };
         let dmr = config.dmr.enabled.then(|| DmrSettings {
             color_code: config.dmr.color_code,
@@ -250,11 +251,24 @@ impl StationConfig {
                 duplex: config.station.duplex,
             },
             // The modes FerroSpot configures, by MMDVM-Host's name for them.
-            modes: [
-                ("DMR".to_owned(), config.dmr.enabled),
-                ("YSF".to_owned(), config.ysf.enabled),
-            ]
-            .into(),
+            // M17 is listed only on a radio that runs it (the SX1255, where
+            // DMR and YSF are always off), from the config alone; D-Star
+            // (decision 79) only once it is on, so a hotspot without it shows
+            // what it always did.
+            modes: {
+                let mut modes: BTreeMap<String, bool> = [
+                    ("DMR".to_owned(), config.dmr.enabled),
+                    ("YSF".to_owned(), config.ysf.enabled),
+                ]
+                .into();
+                if matches!(config.modem, Modem::Sx1255(_)) {
+                    modes.insert("M17".to_owned(), config.m17.enabled);
+                }
+                if config.dstar.enabled {
+                    modes.insert("D-Star".to_owned(), true);
+                }
+                modes
+            },
             station: StationSettings::from_config(config),
         }
     }
@@ -551,6 +565,35 @@ mod tests {
             "{msg} does not match {service}'s schema: {errs:?}"
         );
         s.apply(service, &serde_json::to_vec(msg).unwrap(), "now")
+    }
+
+    #[test]
+    fn sx1255_config_lists_m17_and_its_radio() {
+        let text = include_str!("../../../../examples/sx1255.toml");
+        let mut config = ferrospot_config::load_toml(text).unwrap();
+        let station = StationConfig::from_config(&config);
+        assert_eq!(
+            station.modes,
+            BTreeMap::from([
+                ("DMR".to_owned(), false),
+                ("M17".to_owned(), true),
+                ("YSF".to_owned(), false),
+            ])
+        );
+        assert_eq!(station.station.modem, "sx1255");
+        assert_eq!(
+            station.station.modem_port.as_deref(),
+            Some("/dev/spidev0.0")
+        );
+        config.m17.enabled = false;
+        assert_eq!(
+            StationConfig::from_config(&config).modes.get("M17"),
+            Some(&false)
+        );
+        // An MMDVM modem doesn't list M17 at all.
+        let mmdvm = include_str!("../../../../examples/ferrospot.toml");
+        let modes = StationConfig::from_config(&ferrospot_config::load_toml(mmdvm).unwrap()).modes;
+        assert!(!modes.contains_key("M17"));
     }
 
     #[test]

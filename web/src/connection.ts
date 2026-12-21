@@ -7,6 +7,7 @@
 // it through selectors, so a dashboard card re-renders only when the fields
 // it reads change (`useFeedSlice`), not on every frame.
 import { setGps } from './gps/gps.ts'
+import { currentPath } from './location.ts'
 import { recheckSession } from './auth/session.ts'
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { CONFIG_STATUS_KEY, fetchHealth, HEALTH_KEY, SERVICES_KEY, setStreamUp } from './queries.ts'
@@ -195,7 +196,7 @@ function start() {
   reportContact(true)
   stopContact = subscribeContact(update)
   // A page opened on the Activity page asks for the history at once.
-  fullHistory ||= window.location.pathname.startsWith(ACTIVITY_PATH)
+  fullHistory ||= currentPath().startsWith(ACTIVITY_PATH)
   setStreamUp(streamUp)
   stream = openStatusStream(() => (fullHistory ? HISTORY_STREAM_URL : STREAM_URL), {
     snapshot: (snapshot) => {

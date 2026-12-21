@@ -34,7 +34,7 @@ import { t } from '../i18n/index.ts'
 import Icon from '../icons.tsx'
 import { callDuration, callKeys, callMode, callNote, callSource, isActive } from '../format.ts'
 import { thresholdText, useClock, useDisplayPrefs, windowMs, WINDOWS } from '../prefs/display.ts'
-import { replace, useSearch } from '../location.ts'
+import { currentPath, replace, useSearch } from '../location.ts'
 import { ROUTES } from '../routes.ts'
 import Sheet from '../Sheet.tsx'
 import { direction } from '../statusBar.ts'
@@ -68,7 +68,7 @@ export default function Activity() {
   const live = history.stream === 'open'
   const search = useSearch()
   const filters = useMemo(() => parseFilters(search), [search])
-  const setFilters = useCallback((next: Filters) => replace(window.location.pathname + filtersQuery(next)), [])
+  const setFilters = useCallback((next: Filters) => replace(currentPath() + filtersQuery(next)), [])
   const minute = useMinute()
   const [prefs] = useDisplayPrefs()
 

@@ -104,7 +104,15 @@ Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/setting
 - **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. Beside the label, a password field says where it stands: *Not set* (nothing stored), *Type the new one* (after *Change*), or *New, saved when you apply*. The same words are in the field's description. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
 - **Comments survive.** Saving keeps the comments and layout of a hand-edited `ferrospot.toml` (#320).
 - **Radio-scoped** (decision 32): the pages ask `configBase(useCurrentRadio())` for the API, so a hub changes that one function.
-- **Extension point for #172.** A section in `pages.ts` can name its own component (`render`), which gets the same props as the generic one. The Radio page's *Frequencies* section is the one #172 replaces with the duplex switch, the standard offset and the band-check override.
+- **Extension point.** A section in `pages.ts` can name its own component (`render`), which gets the same props as the generic one: the Radio page's *Frequencies* (#172) and Networks' *YSF reflector* (#353).
+- **Radio → Frequencies (#172, decisions 40 and 79).** Its own component (`settings/radio/`), in the order an operator sets a hotspot up:
+  - **Duplex** switch. Off (simplex): one *Frequency* field, and the receive frequency follows it (the server's simplex rule). On: *Transmit frequency (TX)*, the *Offset* choice and *Receive frequency (RX)*. Switching duplex back on brings the saved receive frequency back when the transmit one is unchanged; otherwise nothing is made up.
+  - Frequencies are typed in MHz (`438.65` or `438,65`) and shown with three decimals, more only when needed (`438.650`, `438.8125`; #344's rule). Help under each says which side a radio uses (*set your radio to receive on it*), and a line under the fields spells it out: *Your radio: receive on 433.650 MHz and transmit on 438.650 MHz (offset +5 MHz).*
+  - **Offset**: *Standard for this band* or *Custom* (radio buttons). Standard shows what it would do (*+5 MHz on 70 cm: the hotspot listens on 438.650 MHz.*); choosing it fills the receive frequency, which then follows the transmit one and shows read-only. Where the plan has no single offset (all of Region 3, some segments), no region is set, or the pair would leave the band, Standard is disabled and the line says why in words. Custom keeps whatever receive frequency is typed. Choosing Custom on a file without `offset` leaves the key out, so it reviews as no change.
+  - **ITU region**: *Region 1: Europe, Africa, the Middle East, northern Asia*, *Region 2: the Americas*, *Region 3: the rest of Asia and the Pacific*, or *Not set (no band check)* while a file has none.
+  - **Band check**: one line says what it checks (*On: both frequencies must be in an amateur band of ITU Region 2: 2 m (144.000–148.000 MHz), …*). A frequency outside the bands gets an error at its field that names the band edges, and a receive frequency in another band than transmit says so; the hotspot's `/validate` refuses the same, so *Review and apply* stays disabled. *Transmit outside the band plan…* opens a modal sheet: what the override does, a warning (icon and words) that the licensee alone is responsible and that out-of-band transmission may be illegal and interfere, and a checkbox *I hold a licence that allows these frequencies, …* that enables *Turn the band check off*. While `band_check = "override"` is in the draft or the file, a warn-tone *Band check off.* line stays on the page with *Turn the band check back on* (one click). Nothing changes on the hotspot until the review is applied; the review lists the change and the MMDVM-Host restart, and waits for a call like any apply.
+  - **Nothing changes by itself.** The page writes to the draft only when the operator edits something, so an untouched page shows no review bar. The defaults stay `offset = "custom"` and `band_check = "enforce"`, so existing configs keep their frequencies.
+  - The band plan comes from the hotspot (`GET /api/v1/config/band-plan`, built from `band_plan.rs`), loaded once per page; if it fails, the fields still work, a warn line says the page can't word the band check (the hotspot still checks), with *Try again*. There is no power or TX level setting in the schema, so the page has none.
 - **Mode sections follow the modes (#355).** A section that belongs to one mode says so in `pages.ts` (`mode: 'dmr'` on the DMR networks, `mode: 'ysf'` on the YSF reflector; D-Star, M17, P25 and NXDN sections do the same when they come) and shows only while that mode is on **in the draft**: switching YSF off in Modes takes the YSF section off Networks at once, switching it on brings it back. Hiding never touches a value: the TOML keeps it, the section comes back as it was, and the review lists only the `enabled` change. Where a section is hidden, one muted line says *YSF settings appear when YSF is on in Modes.* with an *Open Modes* link. A page made only of mode sections (Networks) leaves the settings list while none of its modes is on, except while it is open; opened from a bookmark, it shows the lines. A mistake in a hidden section isn't shown at a field; when the hotspot still refuses one (with a mode off it still checks what guards the file, such as control characters, #356), every page lists it under *Mistakes in modes that are off*, naming the mode (*YSF is off, but Startup reflector has a mistake the hotspot still refuses: …*) with *Open Modes*. The command palette lists pages, not sections, so it is unchanged.
 - **YSF startup reflector (#353).** Networks' *YSF reflector* section is its own component (`render`, `settings/ysf/`), loaded on a chunk of its own: a combobox (ARIA 1.2, `role="combobox"` with `aria-autocomplete="list"`, a `listbox` with `group`s) filled from the host files the hotspot parses (`GET /api/v1/hostfiles/ysf-reflectors`). The list opens on typing, ArrowDown/ArrowUp (Alt+ArrowDown opens without moving) or the chevron button (`tabindex=-1`, *Show reflectors*); arrows move the active option (`aria-activedescendant`, shown with the accent fill and a bar at its start, not colour alone), Enter picks it, Escape closes, and a second Escape puts the stored value back. Options: *None (stay unlinked)* while nothing is typed, *Use “…” as typed* when what is typed isn't listed, then *YSF reflectors* and *FCS rooms*, each with the name in monospace and its ID (the room's server) and description beside it. Typing filters by name, ID and description, with names and IDs that start with it first. At most 40 options per group are drawn, so ~4,000 entries stay quick on a phone; a polite status line says *12 matches* or *Showing 80 of 3,901 matches. Type more to narrow them.* It stores exactly what YSFGateway matches: `<country>-<name>` for a reflector, `FCS00290` for a room, nothing for *None*. Free text stays: what is typed is kept on Enter or when the field is left. Under the field: the chosen entry (*YSF reflector 32453 · Kansas City Wide*), or *Not in the host file. It is kept as typed …* (warn tone and icon) for a value the list doesn't have; the help; the hotspot's verdict; and the host file's state: *1,532 YSF reflectors and 3,001 FCS rooms, list updated 2 d ago.*, or, with *Open Host files*, *The reflector list is 45 days old …* (older than 30 days) or *The YSF reflector list (YSFHosts.json) isn't on the hotspot yet, so only FCS rooms are listed.* When the list doesn't load, typing still works and *Try again* asks again.
 - **Not yet:** a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), host-file freshness (System, #126), and the Advanced raw TOML editor.
@@ -112,14 +120,14 @@ Station, Radio, Modes, Networks, MQTT and Host files are built (`web/src/setting
 
 ### System sections
 
-From #126, one page with sections in this order (most urgent first), each a tile with its own loading, empty and error state. On a phone the sections are collapsible and the first unhealthy one opens by itself.
+`/system` (#126), signed in only (decision 53). Built: one card per section, in this order, two columns where there is room and one on a phone (no tabs: the cards are short, and one scroll shows the whole box). Each card has its own loading and error state (the plain-language request errors, with *System → Logs* as a link). Data: `GET /api/v1/system` (every 5 s while the page is visible), `/api/v1/about` (shared with the About page) and the live feed. Screenshots: `system-desktop`, `system-mobile`.
 
-1. **Services**: each service's state and uptime (#115, #122), its last message, a *Restart* button (#112) and a link to its log. The dashboard's Services card already shows the run state (#122), and a *Display* row for the OLED or Nextion screen (#217): *Off* when `[display]` is `none`, left out entirely when nothing can tell whether there is one.
-2. **Logs**: per-service live log with filter, pause and a download that leaves out secrets (#28). *Built as its own page, [`/system/logs`](#logs-page)*; the System page links to it.
-3. **Versions**: FerroSpot, image digest, each G4KLX program's pinned commit, with a *Copy for a bug report* button. The [About page](#about-page) has them since #259; this section can link there.
-4. **Host files**: age of each list, last refresh result, *Refresh now* within decision 12's limits.
-5. **Resources**: memory and CPU against decision 22's budgets, SD-card write rate.
-6. **Modem**: firmware, protocol version, TCXO, recent modem problems.
+1. **Services**: each managed service's run state (the same chips and words as the dashboard's Services card, #115/#122), uptime, how its last process ended (*Last ended: stopped by SIGTERM*, *exited with code 1*; nothing for a clean exit), *Restarted N times since FerroSpot started* (counted by the server's 5 s look at the status files), and a *<program> log* link that opens System → Logs filtered to it. *Restart* through the restart-when-idle gate (#323) follows in its own PR.
+2. **Logs**: a link to the Logs page, [`/system/logs`](#logs-page) (#28), which has the filters, pause and the download that leaves out secrets.
+3. **Versions**: FerroSpot's version and commit, the image tag and platform, when it was built, and each G4KLX program's pinned commit (*Not recorded* when the build didn't say), with a link to the [About page](#about-page) for the update check and *Copy*.
+4. **Host files**: DMR IDs and talkgroup names (downloaded: *From radioid.net*, entries, *checked 3 h ago*) and the YSF reflectors and FCS rooms (*Comes with FerroSpot*, entries, *dated 4 d ago*). State chip in words: *Current*, *Included*, *Out of date* (DMR IDs not confirmed for 3 days, talkgroups for 14), *Download failed*, *Not downloaded yet*, *Missing*. *Update now* within the updaters' backoff (decision 12) follows in its own PR.
+5. **Resources**: FerroSpot's memory as a meter against the 40 MiB budget, its CPU in % of one core (between two reads; since the start on the first) against the Zero 2 W idle budget of 5 %, free space on `/data` as a meter, open files and uptime, and a line saying the budgets are for a Pi Zero 2 W with the whole container under 128 MiB (decision 22). Each meter has the figures beside it in words, so nothing depends on the bar.
+6. **Modem**: the modem chip (*Open*, *Closed*, with the problem and *System → Logs*), then what MMDVM-Host reported: firmware, TCXO (read from the firmware description), protocol version, processor, port and speed, supported modes, overflow counts. Read-only; calibration and flashing are #14.
 7. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
 
 ### Logs page
@@ -223,9 +231,12 @@ start it only from an overscroll of the document at its top.
 | ≥ 1024 px (desktop) | `<main>`, as before: the app fills the viewport and the bars never move. There is no pull-to-refresh on a desktop. | In the layout. |
 
 - **Dashboard** on phones and tablets: one viewport tall (`body` is
-  `100dvh` while it is shown), so the pager's pages fit between the status
-  bar and the tab bar or the screen's bottom edge, the document has nothing
-  to scroll, and a downward pull at its top reaches the browser. Sideways
+  `100dvh` while it is shown, and the dashboard is never taller than
+  `100dvh` less the status bar, main's padding and, on a phone, the tab bar
+  `--tabbar-h`, safe-area insets included: decision 81), so the pager's
+  pages fit between the status bar and the tab bar or the screen's bottom
+  edge, the document has nothing to scroll, and a downward pull at its top
+  reaches the browser. Sideways
   swipes still turn the pages (`overscroll-behavior-x: contain` on the
   track only), with the margins kept for the browser's back-swipe.
 - **Nothing between the page and the document** sets
@@ -837,10 +848,23 @@ server, a slot whose talkgroup is picked from the radio).
   the list for parrot reflectors.
 - **DMR:** one group per slot. A slot with a dynamic talkgroup rule has a
   *Talkgroup* number field with *Switch* (and *Clear* once FerroSpot switched
-  it), with the slot's range under it; a pass-all slot says the talkgroup is
-  picked by keying it up on the radio (a private call to 4000 drops it on
-  BrandMeister). On BrandMeister, *Parrot test* says how to call 9990 from the
-  radio and shows the last parrot call's BER and RSSI and the echo's loss.
+  it), with the slot's range under it; a pass-all slot is one line. On
+  BrandMeister each slot shows its **static talkgroups** first, read from
+  BrandMeister's public API (#413, decision 85): *Slot 2 · Static: TG 313136
+  Missouri · Other talkgroups: key up from your radio*, or *Slot 1 ·
+  Talkgroups: key up from your radio* with none. When the statics can't be
+  read (offline, BrandMeister down) the slot just shows the second form: no
+  error. Then one line on the parrot, *Parrot: private call 9990 from your
+  radio*, and the last parrot call's BER and RSSI and the echo's loss.
+- **Brief by default, details on request (decision 85):** each mode's help
+  is one line, with a native *How this works* disclosure (`HelpDetails.tsx`)
+  holding the rest: for DMR what a static and a dynamic talkgroup are, *A
+  private call to 4000 drops a dynamic talkgroup; statics stay.*, the full
+  parrot instructions and when the statics were read; for YSF what linking
+  does. The disclosures start open with Display settings → *Help text:
+  Detailed* (the default, for new users) and closed with *Brief*; the user
+  can open or close each one. M17 and D-Star link control use the same
+  component when they land.
 - **Progress and result:** one polite live region under the controls reads
   *Linking to …*, then the result once the stream's `link` event shows it
   (*Linked to …*), or after 20 s that the gateway hasn't reported a new link,
@@ -852,7 +876,8 @@ server, a slot whose talkgroup is picked from the radio).
   plain-language check (#108), otherwise the status's wording.
 - The control is its own chunk outside the Networks page, loaded when a sheet
   opens. The demo answers the requests in the tab and "links" after 1.5 s;
-  DMR slot 2 has a dynamic rule there, slot 1 passes every talkgroup.
+  DMR slot 2 has a dynamic rule there, slot 1 passes every talkgroup, and
+  both have a static talkgroup.
 
 ![Networks page with the link control](../img/screenshots/networks-desktop.png)
 
@@ -874,6 +899,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
+| Help text | Detailed, Brief | Whether *How this works* disclosures start open (#413, decision 85). Generic, but **only link control uses it so far** (Networks page, the Networks card's and pill sheets); Settings field hints and first start can follow |
 | Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station* |
@@ -1102,12 +1128,25 @@ vertical scroll.
 2. **Phone (< 600 px): swipeable pages.** The dashboard is a row of pages,
    each fitting the viewport between the status bar and the bottom tab bar
    with no vertical scrolling (the document stays one viewport tall, so
-   pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). Default pages: (1) Now: the live caller and a
-   combined health line; (2) Activity: the last ~6 calls and the heartbeat
-   bar, "Show all" goes to Activity; (3) Radio: modem, TRX, mode and the
-   radio's facts; (4) Modes & Networks: the mode chips, the network logins
-   and the reflector. CSS `scroll-snap-type: x mandatory`, no carousel
-   library.
+   pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). The
+   stored pages give the card order (default: Now with a combined health
+   line, Activity with the last ~6 calls and the heartbeat bar, Radio, then
+   Modes and Networks); the Satellites card, while the hotspot offers it
+   (`[gps] sky_card`) and the display settings keep it, comes last. CSS
+   `scroll-snap-type: x mandatory`, no carousel library.
+   - **Pages by height (decision 81).** The pager measures each card's
+     own height and packs the pages in card order: one column on a phone,
+     two on a tablet (filled top to bottom, then side by side, so the
+     reading order runs down each column), as many cards to a column as fit
+     the pager's height. Only the last page has room left. When every card
+     fits on one screen there is a single page and no page nav. A card
+     taller than the screen gets a page of its own and is cut at its foot.
+     Cards that change height (a longer call list, the lazy Satellites
+     card) repack the pages. A card folded after it was seen open keeps its
+     open height, so folding it leaves every card on its page: the cards
+     under it move up, none jumps to another page. A card folded from the
+     start (Health's "All OK" line) packs at its folded height. While editing the layout the stored pages are
+     shown, which the edit controls move cards between.
    - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
      `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next
      buttons so it works without swiping, and ArrowLeft/ArrowRight.
@@ -1116,9 +1155,13 @@ vertical scroll.
    - The pages keep a margin from the screen edges so they don't fight the
      browser's back-swipe gesture. Bottom tabs switch sections; swipe
      switches dashboard pages only.
-3. **Tablet (600–1023 px):** the same paged model with two cards side by side
-   per page, each page fitting the viewport. Desktop keeps the full
-   rearrangeable grid.
+3. **Tablet (600–1023 px):** the same paged model with two columns per
+   page, each page fitting the viewport. Desktop keeps the full
+   rearrangeable grid. **A tall, wide viewport** (at least 900 px wide and
+   900 px tall: a phone browser's desktop mode, about 980 px wide and 2000 px
+   tall, or a large tablet held upright) gets the desktop grid instead of
+   pages, whatever the pointer, with the document scrolling as on any
+   tablet (decision 81).
 4. **Layouts per device class.** Phone pages, tablet pages and the desktop
    grid are saved separately. "Edit layout" on a phone or tablet moves cards
    between pages and reorders them within a page; a page that overflows

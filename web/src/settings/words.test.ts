@@ -31,7 +31,7 @@ describe('what a field says under its help', () => {
     fieldMeta({ spec, setting: num, kind: 'integer', value, saved, fresh: false, ...o })
 
   it('words values as the field shows them', () => {
-    const freq: FieldSpec = { path: 'f', label: 'settings.radio.tx', unit: 'settings.unit.mhz', scale: 'MHz' }
+    const freq: FieldSpec = { path: 'f', label: 'settings.freq.tx', unit: 'settings.unit.mhz', scale: 'MHz' }
     expect(valueWords(438_800_000, { ...num, kind: 'integer' }, freq)).toBe('438.8 MHz')
     expect(valueWords(true, num, spec)).toBe('On')
     expect(valueWords(false, num, spec)).toBe('Off')
@@ -67,12 +67,13 @@ describe('what a field says under its help', () => {
 
 describe('the review words', () => {
   it('name the services, the broker in words', () => {
-    expect(['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display', 'other'].map(serviceName)).toEqual([
+    expect(['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display', 'dstargateway', 'other'].map(serviceName)).toEqual([
       'the message bus',
       'MMDVM-Host',
       'DMRGateway',
       'YSFGateway',
       'MMDVM-Display',
+      'DStarGateway',
       'other',
     ])
   })
@@ -84,7 +85,8 @@ describe('the review words', () => {
     expect(settingName('dmr.networks[1].port', d)).toBe('2: Port')
     expect(settingName('dmr.networks[0]', d)).toBe('BM: the whole entry')
     expect(settingName('dmr.networks[0].tg_rewrite', d)).toBe('BM: tg_rewrite')
-    expect(settingName('rf.band_check', d)).toBe('rf.band_check')
+    expect(settingName('rf.band_check', d)).toBe('Band check')
+    expect(settingName('rf.nope', d)).toBe('rf.nope')
   })
 
   it('say what changed, never a secret', () => {

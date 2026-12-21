@@ -227,6 +227,11 @@
           },
           "description": "DMR roaming beacons (`[dmr.beacons]`): short idle transmissions that\nlet radios find the hotspot. Off by default."
         },
+        "brandmeister_api": {
+          "default": "https://api.brandmeister.network/v2",
+          "description": "`BrandMeister`'s public API, where the hotspot reads its static\ntalkgroups for the link control (`<url>/device/<id>/talkgroup`, no\nkey needed). An `http://` or `https://` URL, at most 512 bytes.",
+          "type": "string"
+        },
         "color_code": {
           "default": 1,
           "description": "DMR colour code (0..=15).",
@@ -465,6 +470,113 @@
       ],
       "type": "object"
     },
+    "Dstar": {
+      "additionalProperties": false,
+      "description": "D-Star mode settings, including `DStarGateway` (decision 79).\n\nThe gateway's callsign is `station.callsign` (at most 7 characters for\nD-Star, which adds the module letter as the 8th). Reflectors are named as\nD-Star radios name them: three letters for the protocol, three for the\nreflector, a space and the module, such as `XRF757 C` (`DExtra`),\n`DCS001 C` (DCS), `XLX020 A` (XLX, over DCS) or `REF001 C` (`DPlus`).",
+      "properties": {
+        "ack_reply": {
+          "default": true,
+          "description": "Answer each transmission from a radio with a short acknowledgement\n(on by default), which also shows the radio the hotspot heard it.",
+          "type": "boolean"
+        },
+        "dplus": {
+          "default": false,
+          "description": "Link to `REF` reflectors (`DPlus`). Off by default. When on, the\ngateway logs in to the D-Star trust's server at `dstargateway.org`\nwith the station callsign, and REF reflectors accept only callsigns\nregistered there (`docs/dstar.md`).",
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "ircddb": {
+          "$ref": "#/$defs/DstarIrcddb",
+          "default": {
+            "enabled": false,
+            "server": "ircv4.openquad.net"
+          },
+          "description": "Callsign routing through ircDDB (`[dstar.ircddb]`). Off by default."
+        },
+        "language": {
+          "$ref": "#/$defs/DstarLanguage",
+          "default": "english_uk",
+          "description": "Language of the gateway's voice announcements (\"Linked to ...\")."
+        },
+        "module": {
+          "default": "B",
+          "description": "The hotspot's module letter, `A` to `E` (`B` by default, the usual one\non 70 cm; `C` on 2 m, `A` on 23 cm). Radios put it in RPT1 after the\ncallsign.",
+          "type": "string"
+        },
+        "reconnect": {
+          "$ref": "#/$defs/DstarReconnect",
+          "default": "never",
+          "description": "When the gateway goes back to `startup` after a radio or the web UI\nlinks elsewhere or unlinks: `never` (the default), `fixed` (always\nlinked to `startup`; nothing can unlink it) or after `5`, `10`, `15`,\n`20`, `25`, `30`, `60`, `90`, `120` or `180` minutes without traffic."
+        },
+        "startup": {
+          "default": null,
+          "description": "Reflector module to link at start, such as `XRF757 C`; left out, the\nhotspot starts unlinked. A `REF` reflector needs `dplus`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DstarIrcddb": {
+      "additionalProperties": false,
+      "description": "ircDDB, the network D-Star callsign routing uses (`[dstar.ircddb]`). The\ngateway logs in with `station.callsign`; no password is sent.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Log in to the ircDDB server. Off by default.",
+          "type": "boolean"
+        },
+        "server": {
+          "default": "ircv4.openquad.net",
+          "description": "The server, a hostname (RFC 1123 plus `_`) without a port:\n`ircv4.openquad.net` (`QuadNet`) by default.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "DstarLanguage": {
+      "description": "Languages `DStarGateway` has voice announcements for.",
+      "enum": [
+        "english_uk",
+        "english_us",
+        "deutsch",
+        "dansk",
+        "francais",
+        "francais_2",
+        "italiano",
+        "polski",
+        "espanol",
+        "svenska",
+        "nederlands_nl",
+        "nederlands_be",
+        "norsk",
+        "portugues"
+      ],
+      "type": "string"
+    },
+    "DstarReconnect": {
+      "description": "When `DStarGateway` relinks the startup reflector (`reflectorReconnect`).",
+      "enum": [
+        "never",
+        "fixed",
+        "5",
+        "10",
+        "15",
+        "20",
+        "25",
+        "30",
+        "60",
+        "90",
+        "120",
+        "180"
+      ],
+      "type": "string"
+    },
     "ForwardedHeaders": {
       "description": "Which forwarded headers are read from a trusted proxy (`[web]\nforwarded_headers`).",
       "oneOf": [
@@ -578,12 +690,11 @@
         },
         "key_file": {
           "default": null,
-          "description": "The PEM private key, as a path inside the container. Only the path\nis stored here, never the key; it is still write-only like every\nsecret-looking setting (decision 36).",
+          "description": "The PEM private key, as a path inside the container. Only the path\nis stored here, never the key, so it is shown like `cert_file`\n(decision 82: a path is not a secret).",
           "type": [
             "string",
             "null"
-          ],
-          "writeOnly": true
+          ]
         },
         "port": {
           "default": 8443,
@@ -631,6 +742,46 @@
         }
       ]
     },
+    "M17": {
+      "additionalProperties": false,
+      "description": "M17 settings (`[m17]`), run by m17-gateway (decision 51). Off by default.",
+      "properties": {
+        "announce_links": {
+          "default": true,
+          "description": "Speak on the air when the link is made, lost or refused (on by\ndefault, as upstream). `/INFO` answers either way.",
+          "type": "boolean"
+        },
+        "callsign": {
+          "default": null,
+          "description": "Callsign m17-gateway links and transmits with, by default\n`station.callsign`. A suffix after a space, `-`, `/` or `.` is\nallowed (`N0CALL H`, `N0CALL-1`), at most 9 characters in all.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "module": {
+          "default": null,
+          "description": "The reflector's module, one letter `A` to `Z`. Needed with\n`reflector`: reflectors don't accept a link without one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reflector": {
+          "default": null,
+          "description": "The reflector to link to, by its name in `M17Hosts.txt` such as\n`M17-M17`. Left out, the hotspot runs RF only: nothing goes to or\ncomes from the network.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Metrics": {
       "additionalProperties": false,
       "description": "Prometheus metrics at `GET /metrics` (#299, decision 61): process,\nservices, modem, calls and airtime per mode, network links, the live\nstream, HTTP requests and host files. Never callsigns, DMR IDs or\naddresses. **Off by default.** It is never open to anonymous visitors,\nwhatever `[auth] anonymous_view` says: a signed-in session, or a request\nfrom an address in `allow`, until API keys with a `metrics:read` scope\nexist (#183).",
@@ -667,7 +818,7 @@
       ]
     },
     "Modem": {
-      "description": "How MMDVM-Host reaches the modem.",
+      "description": "The radio: an MMDVM modem MMDVM-Host reaches, or the SX1255 shield.",
       "oneOf": [
         {
           "additionalProperties": false,
@@ -700,6 +851,90 @@
           "properties": {
             "kind": {
               "const": "null",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The M17 Project SX1255 shield (#268, decision 51): I/Q over I2S,\ncontrol over SPI, 400 to 510 MHz. m17-gateway drives it, so this\nradio runs **M17 only** (`[m17]`); MMDVM-Host doesn't run. Every key\nis optional, with m17-gateway's defaults for the shield.",
+          "properties": {
+            "alsa_capture_device": {
+              "default": null,
+              "description": "Where received I/Q comes from: `hw:CARD,DEVICE` such as\n`hw:SX1255,0`, or empty for m17-gateway's choice (the first I2S\ncapture device).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "alsa_playback_device": {
+              "default": null,
+              "description": "Where transmitted I/Q goes, as `alsa_capture_device`; empty uses the\ncapture device's card, so HDMI audio is never picked.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dac_gain_db": {
+              "default": -3,
+              "description": "Transmit DAC gain in dB: 0, -3 (the default), -6 or -9. With\n`mixer_gain_db` it sets the transmit level, relative to the chip's\nfull scale (not dBm at the antenna; the shield gives at most +5 dBm).",
+              "format": "int8",
+              "maximum": 127,
+              "minimum": -128,
+              "type": "integer"
+            },
+            "frequency_correction_hz": {
+              "default": 0,
+              "description": "Reference oscillator correction in Hz, added to both frequencies,\n-32768 to 32767 (0 by default). If the radio transmits high, use a\nnegative value.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "gpio_chip": {
+              "default": "gpiochip0",
+              "description": "The GPIO chip the reset line is on, `gpiochip0` by default.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "sx1255",
+              "type": "string"
+            },
+            "lna_gain_db": {
+              "default": 24,
+              "description": "Receive LNA gain in dB: 0, 12, 24 (the default), 36, 42 or 48. There\nis no AGC; a nearby 1 W handheld overloads the receiver at 36 and up.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "mixer_gain_db": {
+              "default": -11.5,
+              "description": "Transmit mixer gain in dB, -37.5 to -7.5 in 2 dB steps (-37.5,\n-35.5, ... -7.5); -11.5 by default.",
+              "format": "double",
+              "type": "number"
+            },
+            "pga_gain_db": {
+              "default": 0,
+              "description": "Receive PGA gain in dB, 0 (the default) to 30 in 2 dB steps.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reset_gpio": {
+              "default": 25,
+              "description": "The reset line's number on `gpio_chip` (on a Raspberry Pi the BCM\nnumber, not the header pin), 0 to 63; 25 on the shield.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "spi_device": {
+              "default": "/dev/spidev0.0",
+              "description": "The chip's SPI device, `/dev/spidev0.0` by default.",
               "type": "string"
             }
           },
@@ -979,6 +1214,14 @@
       "additionalProperties": false,
       "description": "The web UI and API server.",
       "properties": {
+        "base_path": {
+          "default": null,
+          "description": "Serve the whole app under this sub-path, such as `/ferrospot`, for a\nreverse proxy that passes the path through unchanged (#205 part B).\nLetters, digits, `- . _ ~` between single slashes, at most 64\ncharacters; `/` means the root. Unset: `public_url`'s path, else the\nroot. A proxy that strips the path instead sends `X-Forwarded-Prefix`\n(set `base_path = \"/\"` then if `public_url` has a path).\n`FSP_BASE_PATH` overrides it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "forwarded_headers": {
           "$ref": "#/$defs/ForwardedHeaders",
           "default": "x-forwarded",
@@ -1090,10 +1333,28 @@
           "interval_s": 60,
           "mode": "off"
         },
+        "brandmeister_api": "https://api.brandmeister.network/v2",
         "color_code": 1,
         "enabled": false,
         "networks": []
       }
+    },
+    "dstar": {
+      "$ref": "#/$defs/Dstar",
+      "default": {
+        "ack_reply": true,
+        "dplus": false,
+        "enabled": false,
+        "ircddb": {
+          "enabled": false,
+          "server": "ircv4.openquad.net"
+        },
+        "language": "english_uk",
+        "module": "B",
+        "reconnect": "never",
+        "startup": null
+      },
+      "description": "D-Star through `DStarGateway` (`[dstar]`, decision 79), off by default."
     },
     "gps": {
       "$ref": "#/$defs/Gps",
@@ -1121,6 +1382,17 @@
           "url": "https://api.brandmeister.network/v2/talkgroup"
         }
       }
+    },
+    "m17": {
+      "$ref": "#/$defs/M17",
+      "default": {
+        "announce_links": true,
+        "callsign": null,
+        "enabled": false,
+        "module": null,
+        "reflector": null
+      },
+      "description": "M17 through m17-gateway (`[m17]`, decision 51), off by default."
     },
     "metrics": {
       "$ref": "#/$defs/Metrics",
@@ -1156,6 +1428,7 @@
     "web": {
       "$ref": "#/$defs/Web",
       "default": {
+        "base_path": null,
         "forwarded_headers": "x-forwarded",
         "public_url": null,
         "tls": {

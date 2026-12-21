@@ -15,8 +15,10 @@
 //! either: a network that subscribes talkgroups on traffic (`BrandMeister`'s
 //! dynamic groups) starts sending the new talkgroup after the next key-up.
 //! A slot that passes every talkgroup (`PassAllTG`) has no rule, so there the
-//! radio picks the talkgroup by keying it up, and `BrandMeister`'s static
-//! talkgroups are its API's job (#352).
+//! radio picks the talkgroup by keying it up. `BrandMeister`'s **static**
+//! talkgroups stay on a slot whatever the radio does; they are read from its
+//! public API (`statics.rs`, #413) and listed per slot (`statics`). Changing
+//! them is #352. A private call to 4000 drops a dynamic talkgroup only.
 //!
 //! `DMRGateway` doesn't report the selection, so FerroSpot remembers what it
 //! set (`dmr_selected_tg` in the snapshot and the `link` event). A selection
@@ -103,7 +105,7 @@ fn slots(config: &Config) -> Vec<u8> {
     }
 }
 
-fn is_brandmeister(n: &DmrNetwork) -> bool {
+pub(super) fn is_brandmeister(n: &DmrNetwork) -> bool {
     n.address.to_ascii_lowercase().contains("brandmeister")
 }
 
@@ -148,20 +150,34 @@ impl Provider for Dmr {
 
     fn capabilities(&self, ctx: &Context<'_>) -> Capabilities {
         let rules = rules(ctx.config);
+        let duplex = ctx.config.station.duplex;
         let per_slot: Vec<Value> = slots(ctx.config)
             .into_iter()
             .map(|slot| {
                 let on: Vec<&Rule> = rules.iter().filter(|r| r.slot == slot).collect();
-                if on.is_empty() {
-                    return json!({ "slot": slot, "how": "radio" });
+                let mut entry = if on.is_empty() {
+                    json!({ "slot": slot, "how": "radio" })
+                } else {
+                    let networks: BTreeSet<&str> = on.iter().map(|r| r.network).collect();
+                    json!({
+                        "slot": slot,
+                        "how": "live",
+                        "ranges": on.iter().map(|r| [r.from, r.to]).collect::<Vec<_>>(),
+                        "networks": networks,
+                    })
+                };
+                // `BrandMeister` lists a simplex hotspot's statics on slot 0.
+                let statics: Vec<Value> = ctx
+                    .statics
+                    .iter()
+                    .flat_map(|s| &s.talkgroups)
+                    .filter(|s| s.slot == slot || (s.slot == 0 && !duplex))
+                    .map(|s| json!({ "talkgroup": s.talkgroup, "name": s.name }))
+                    .collect();
+                if !statics.is_empty() {
+                    entry["statics"] = Value::Array(statics);
                 }
-                let networks: BTreeSet<&str> = on.iter().map(|r| r.network).collect();
-                json!({
-                    "slot": slot,
-                    "how": "live",
-                    "ranges": on.iter().map(|r| [r.from, r.to]).collect::<Vec<_>>(),
-                    "networks": networks,
-                })
+                entry
             })
             .collect();
         let live = per_slot.iter().any(|s| s["how"] == "live");
@@ -182,6 +198,14 @@ impl Provider for Dmr {
             )
         };
         caps.targets = json!({ "kind": "talkgroups", "slots": per_slot });
+        if let Some(s) = ctx.statics {
+            caps.targets["statics"] = json!({
+                "network": s.network,
+                "source": s.source,
+                "fetched_at": s.fetched_at,
+                "editable": s.editable,
+            });
+        }
         caps.parrot = parrot;
         caps
     }

@@ -87,7 +87,9 @@ mod tests {
                 "mmdvm-host",
                 "dmrgateway",
                 "ysfgateway",
-                "mmdvm-display"
+                "mmdvm-display",
+                "dstargateway",
+                "m17-gateway"
             ]
         );
         assert_eq!(restart_order(&BTreeSet::new()), Vec::<&str>::new());

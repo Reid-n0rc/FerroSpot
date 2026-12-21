@@ -208,9 +208,12 @@ which come from fixed-size buffers in the G4KLX programs:
 | `web.tls.extra_names` | 16 host names |
 | `web.trusted_proxies` | 32 IP addresses or ranges (`10.0.0.0/24`, `fd00::/8`); never every address (`/0`) |
 | `web.public_url` | an `http://` or `https://` URL with a host, an optional port and path; no user name, query or fragment |
+| `web.base_path` | `/` or a path of letters, digits and `- . _ ~` between single slashes (no `.` or `..` parts), at most 64 characters; the same as `web.public_url`'s path when both name one |
 | `station.cw_id.callsign` | 1 to 16 upper-case letters, digits and `/` (default: `station.callsign`) |
 | `dmr.beacons.duration_s`, `dmr.beacons.interval_s` | duration 1 to 60 s (3 by default); for `mode = "timed"`, interval 10 to 3600 s (60 by default) and longer than the duration |
 | `ysf.startup` | 1 to 64 characters; when YSF is on, one that starts with `FCS` (any case) is an FCS room and must be `FCS` in upper case followed by 5 digits, e.g. `FCS00290` (any other form never links, and one shorter than 6 can abort YSFGateway on a resolver that answers every name). Any other startup is a YSF reflector and must be named as YSFGateway names it, `<country>-<name>` from `YSFHosts.json` (e.g. `US-KCWide`, any case; not `KCWide` alone, and not the 5-digit ID): applying or validating a config refuses a name that isn't in the host file and suggests the right one ("Did you mean US-KCWide?"). Without the host file it is only a warning, and a config already on disk keeps working with a warning on the dashboard |
+| `modem.kind = "sx1255"` (the SX1255 shield, decision 51) | **M17 only**: `dmr.enabled` and `ysf.enabled` must be off, both frequencies 400 to 510 MHz (the chip's range, checked on top of the band plan); `spi_device` a path under `/dev/` (`/dev/spidev0.0`), `gpio_chip` a chip name (`gpiochip0`), `reset_gpio` 0 to 63 (25), `lna_gain_db` 0, 12, 24, 36, 42 or 48 (24), `pga_gain_db` 0 to 30 in 2 dB steps (0), `dac_gain_db` 0, -3, -6 or -9 (-3), `mixer_gain_db` -37.5 to -7.5 in 2 dB steps (-11.5), `frequency_correction_hz` -32768 to 32767 (0), `alsa_capture_device`/`alsa_playback_device` empty (automatic) or an ALSA device such as `hw:SX1255,0`. A Nextion on `port = "modem"` is refused: the shield has no Nextion header |
+| `m17.enabled`, `m17.reflector`, `m17.module`, `m17.callsign` | M17 needs `modem.kind = "sx1255"` for now; `reflector` a name from `M17Hosts.txt` (1 to 16 upper-case letters, digits, `-` and `_`, e.g. `M17-M17`), left out for RF only; `module` one letter `A` to `Z`, needed with a reflector; `callsign` (default `station.callsign`) 3 to 9 upper-case letters and digits with at most one prefix or suffix separator (`N0CALL H`, `N0CALL-1`, `EA/N0CALL`); `announce_links` (on by default) speaks link changes on the air |
 
 **Station identification.** `[station.cw_id]` makes the modem send the
 callsign in Morse code while the hotspot is idle (`enabled`, `interval_min`,
@@ -681,8 +684,11 @@ Each phase and release is a
 ## License
 
 FerroSpot is licensed under the GNU General Public License v3.0 or later
-(`LICENSE`). The image also contains the G4KLX programs, licensed GPL-2.0-or-later;
-their exact source is the commit pinned under `upstream/`.
+(`LICENSE`). The image also contains the G4KLX programs and F4FXL's DStarGateway,
+licensed GPL-2.0-or-later, and m17-gateway ([jancona/m17](https://github.com/jancona/m17),
+Apache-2.0, with its voice clips; licence in `/usr/share/doc/m17-gateway/`); their
+exact source is the commit pinned under `upstream/` (DStarGateway with the two
+one-line fixes in `container/build-g4klx.sh`).
 
 Reflector data in the image (`/usr/share/ferrospot/hostfiles/`) and on the
 public host-file site (<https://hostfiles.nz0p.com>, built by

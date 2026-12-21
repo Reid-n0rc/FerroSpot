@@ -8,6 +8,21 @@
 use crate::ini::{Ini, IniError};
 use crate::model::{BeaconMode, Config, Display, DmrNetwork, Modem, Mqtt};
 
+/// `DStarGateway`'s voice files in the image (`container/build-g4klx.sh`).
+pub const DSTAR_DATA_DIR: &str = "/usr/local/share/dstargateway.d/";
+
+/// Where `DStarGateway` keeps its state in memory: its `Links.log` and the
+/// D-Star host files FerroSpot writes for it (`hosts/`).
+pub const DEFAULT_DSTAR_STATE_DIR: &str = "/run/ferrospot/dstargateway";
+
+/// Host files of your own for `DStarGateway` (`DExtra_Hosts.txt`,
+/// `DCS_Hosts.txt`, `XLX_Hosts.txt`, `DPlus_Hosts.txt`, one `NAME address`
+/// per line), read after FerroSpot's and winning over them.
+pub const DSTAR_CUSTOM_HOSTS_DIR: &str = "/config/dstar-hosts/";
+
+/// `DStarGateway`'s remote-control port, on loopback only (decision 79).
+pub const DSTAR_REMOTE_PORT: u16 = 4242;
+
 /// Username of the internal service account on the embedded broker. The
 /// default ACL lets only this account publish (which includes the
 /// `command` and `display-in` control topics); see the mosquitto service.
@@ -17,6 +32,11 @@ pub const INTERNAL_MQTT_USER: &str = "fsp-internal";
 /// it read the topics it shows and publish only its own status and its
 /// requests to `mmdvm-info/command`; it can't control the hotspot.
 pub const DISPLAY_MQTT_USER: &str = "fsp-display";
+
+/// Username m17-gateway logs in with on the embedded broker (decision 51).
+/// Its ACL lets it publish only under `m17-gateway/`; it can't control the
+/// hotspot.
+pub const M17_MQTT_USER: &str = "fsp-m17";
 
 /// MQTT name `ferrospot` answers MMDVM-Display's info requests under
 /// (`<name>/command`, replies on `<name>/json`), as MMDVM-Info would.
@@ -43,6 +63,14 @@ pub struct Runtime {
     /// Password of [`DISPLAY_MQTT_USER`], generated on first start. Only
     /// read when a display is configured on the embedded broker.
     pub display_mqtt_password: String,
+    /// Password of `DStarGateway`'s remote control (decision 79), generated
+    /// on first start. Only read while D-Star is on.
+    pub dstar_remote_password: String,
+    /// [`DEFAULT_DSTAR_STATE_DIR`] unless a test moves it.
+    pub dstar_state_dir: String,
+    /// Password of [`M17_MQTT_USER`], generated on first start. Only read
+    /// when M17 runs on the embedded broker.
+    pub m17_mqtt_password: String,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -52,6 +80,9 @@ impl std::fmt::Debug for Runtime {
             .field("embedded_mqtt_port", &self.embedded_mqtt_port)
             .field("internal_mqtt_password", &"<redacted>")
             .field("display_mqtt_password", &"<redacted>")
+            .field("dstar_remote_password", &"<redacted>")
+            .field("dstar_state_dir", &self.dstar_state_dir)
+            .field("m17_mqtt_password", &"<redacted>")
             .finish()
     }
 }
@@ -65,6 +96,9 @@ impl Runtime {
             embedded_mqtt_port: 1883,
             internal_mqtt_password: internal_mqtt_password.into(),
             display_mqtt_password: String::new(),
+            dstar_remote_password: String::new(),
+            dstar_state_dir: DEFAULT_DSTAR_STATE_DIR.into(),
+            m17_mqtt_password: String::new(),
         }
     }
 }
@@ -74,6 +108,8 @@ const DMR_HOST_PORT: u16 = 62032;
 const DMR_GATEWAY_PORT: u16 = 62031;
 const YSF_HOST_PORT: u16 = 3200;
 const YSF_GATEWAY_PORT: u16 = 4200;
+const DSTAR_HOST_PORT: u16 = 20011;
+const DSTAR_GATEWAY_PORT: u16 = 20010;
 
 // `[Log]` levels (upstream numbering: 1 Debug, 2 Message, 3 Info, 4 Warning,
 // 5 Error, 6 Fatal; 0 turns the output off). A line goes to `<name>/log`
@@ -145,6 +181,44 @@ fn mqtt_section_as(
     }
 }
 
+/// m17-gateway's `[MQTT]` section: its own keys (`Enable`, `Host`, booleans
+/// as `true`/`false`, `LogLevel`) and, on the embedded broker, its own
+/// account ([`M17_MQTT_USER`]).
+pub(crate) fn m17_mqtt_section(ini: &mut Ini, config: &Config, rt: &Runtime) {
+    ini.section("MQTT").set("Enable", true);
+    match &config.mqtt {
+        Mqtt::Embedded => {
+            ini.set("Host", "127.0.0.1")
+                .set("Port", rt.embedded_mqtt_port)
+                .set("Auth", true)
+                .set("Username", M17_MQTT_USER)
+                .set("Password", &rt.m17_mqtt_password);
+        }
+        Mqtt::External {
+            host,
+            port,
+            username,
+            password,
+            ..
+        } => {
+            ini.set("Host", host).set("Port", port);
+            match (username, password) {
+                (Some(user), Some(pass)) => {
+                    ini.set("Auth", true)
+                        .set("Username", user)
+                        .set("Password", pass);
+                }
+                _ => {
+                    ini.set("Auth", false);
+                }
+            }
+        }
+    }
+    ini.set("Keepalive", 60)
+        .set("Name", mqtt_name_of(config, "m17-gateway"))
+        .set("LogLevel", "INFO");
+}
+
 /// A service's MQTT name: its topics are `<name>/<topic>`.
 fn mqtt_name(topic_prefix: Option<&str>, service: &str) -> String {
     match topic_prefix {
@@ -195,10 +269,21 @@ impl std::fmt::Debug for RenderedFile {
 /// produced when its mode is enabled; without the file, its service idles
 /// (`run-when-configured`). The config must already be validated.
 pub fn render_all(config: &Config, rt: &Runtime) -> Result<Vec<RenderedFile>, IniError> {
-    let mut files = vec![RenderedFile {
-        name: "MMDVM-Host.ini",
-        contents: mmdvm_host_ini(config, rt)?,
-    }];
+    let mut files = Vec::new();
+    // m17-gateway drives the SX1255 itself; MMDVM-Host has no modem there,
+    // so it gets no file and idles.
+    if !matches!(config.modem, Modem::Sx1255(_)) {
+        files.push(RenderedFile {
+            name: "MMDVM-Host.ini",
+            contents: mmdvm_host_ini(config, rt)?,
+        });
+    }
+    if let Some(contents) = crate::m17::m17_gateway_ini(config, rt)? {
+        files.push(RenderedFile {
+            name: crate::m17::M17_GATEWAY_INI,
+            contents,
+        });
+    }
     if config.dmr.enabled {
         files.push(RenderedFile {
             name: "DMRGateway.ini",
@@ -209,6 +294,12 @@ pub fn render_all(config: &Config, rt: &Runtime) -> Result<Vec<RenderedFile>, In
         files.push(RenderedFile {
             name: "YSFGateway.ini",
             contents: ysf_gateway_ini(config, rt)?,
+        });
+    }
+    if config.dstar.enabled {
+        files.push(RenderedFile {
+            name: "DStarGateway.cfg",
+            contents: dstar_gateway_cfg(config, rt)?,
         });
     }
     if let Some(contents) = mmdvm_display_ini(config, rt)? {
@@ -489,6 +580,137 @@ pub fn ysf_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError
     ini.render()
 }
 
+/// Text `DStarGateway` shows to other stations: its config reader cuts a
+/// value at `#` and keeps only these characters (`CUtils::clean`), so the
+/// renderer does the same and the file says what the gateway sends.
+fn dstar_text(s: &str, max: usize) -> String {
+    const ALLOWED: &str = " .,&*()-+=@/?:;";
+    let kept: String = s
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || ALLOWED.contains(*c))
+        .take(max)
+        .collect();
+    kept.trim().to_owned()
+}
+
+/// Render `DStarGateway.cfg` (decision 79). The config must already be
+/// validated.
+///
+/// The gateway talks to MMDVM-Host as one homebrew repeater on loopback.
+/// Every built-in host-file download is off (`hostfileUrl` empty): FerroSpot
+/// writes the lists into `<state>/hosts/`, and the user's own files in
+/// [`DSTAR_CUSTOM_HOSTS_DIR`] win over them. The remote control, which the
+/// link provider uses, listens on loopback only (the image's build binds it
+/// there) with a password generated on first start. ircDDB, `DPlus` and the
+/// gateway's APRS are off unless the config turns the first two on.
+pub fn dstar_gateway_cfg(config: &Config, rt: &Runtime) -> Result<String, IniError> {
+    let st = &config.station;
+    let dstar = &config.dstar;
+    let mut ini = Ini::new();
+    // MHz with 6 decimals, in integers (exact for every frequency).
+    let mhz = |hz: u64| format!("{}.{:06}", hz / 1_000_000, hz % 1_000_000);
+    // Offset of the radios' transmit frequency from the hotspot's.
+    let (rx, tx) = (config.rf.rx_frequency_hz, config.rf.tx_frequency_hz);
+    let offset = if rx >= tx {
+        mhz(rx - tx)
+    } else {
+        format!("-{}", mhz(tx - rx))
+    };
+    let description1 = dstar_text(&st.location, 20);
+    let description2 = dstar_text(&st.description, 20);
+    let url = dstar_text(&st.url, 64);
+
+    ini.section("Gateway")
+        .set("type", "hotspot")
+        .set("callsign", &st.callsign)
+        .set("address", "")
+        .set("hbAddress", "127.0.0.1")
+        .set("hbPort", DSTAR_GATEWAY_PORT)
+        .set("latitude", coord(st.latitude))
+        .set("longitude", coord(st.longitude))
+        .set("description1", &description1)
+        .set("description2", &description2)
+        .set("url", &url)
+        .set("language", dstar.language.as_str());
+
+    ini.section("ircddb_1")
+        .set("enabled", dstar.ircddb.enabled)
+        .set("hostname", &dstar.ircddb.server)
+        .set("username", &st.callsign)
+        .set("password", "");
+
+    ini.section("Repeater_1")
+        .set("enabled", true)
+        .set("band", &dstar.module)
+        .set("callsign", &st.callsign)
+        .set("address", "127.0.0.1")
+        .set("port", DSTAR_HOST_PORT)
+        .set("type", "hb")
+        .set("reflector", dstar.startup.as_deref().unwrap_or(""))
+        .set("reflectorAtStartup", dstar.startup.is_some())
+        .set("reflectorReconnect", dstar.reconnect.as_str())
+        .set("frequency", mhz(config.rf.tx_frequency_hz))
+        .set("offset", &offset)
+        .set("rangeKm", 1)
+        .set("latitude", coord(st.latitude))
+        .set("longitude", coord(st.longitude))
+        .set("agl", st.height_m)
+        .set("description1", &description1)
+        .set("description2", &description2)
+        .set("url", &url);
+
+    ini.section("APRS").set("enabled", false);
+
+    // Lines go to stdout (the container log); no log file.
+    ini.section("Log")
+        .set("path", &rt.dstar_state_dir)
+        .set("fileRoot", "dstargateway")
+        .set("fileRotate", false)
+        .set("fileLevel", "none")
+        .set("displayLevel", "info")
+        .set("repeatThreshold", 2)
+        .set("logIRCDDBTraffic", false);
+
+    ini.section("Paths").set("data", DSTAR_DATA_DIR);
+
+    ini.section("HostsFiles")
+        .set(
+            "downloadedHostsFiles",
+            format!("{}/hosts/", rt.dstar_state_dir),
+        )
+        .set("downloadTimer", 24)
+        .set("customHostsfiles", DSTAR_CUSTOM_HOSTS_DIR);
+
+    for (section, enabled) in [("DExtra", true), ("DPlus", dstar.dplus)] {
+        ini.section(section)
+            .set("enabled", enabled)
+            .set("maxDongles", 1)
+            .set("hostfileUrl", "");
+    }
+    ini.set("login", &st.callsign);
+    ini.section("DCS")
+        .set("enabled", true)
+        .set("hostfileUrl", "");
+    ini.section("XLX")
+        .set("enabled", true)
+        .set("hostfileUrl", "");
+    ini.section("DRats").set("enabled", false);
+
+    ini.section("Remote")
+        .set("enabled", true)
+        .set("port", DSTAR_REMOTE_PORT)
+        .set("password", &rt.dstar_remote_password);
+
+    ini.section("AccessControl")
+        .set("whiteList", "")
+        .set("blackList", "")
+        .set("restrictList", "");
+
+    ini.section("Daemon").set("daemon", false);
+
+    ini.render()
+}
+
 /// The beacon keys of MMDVM-Host's `[DMR]` section. MMDVM-Host reads them
 /// in file order: `Beacons=1` selects network mode, and a `BeaconInterval`
 /// after it switches to timed mode, so network mode must leave the interval
@@ -514,6 +736,31 @@ fn dmr_beacons(ini: &mut Ini, config: &Config) {
                 .set("BeaconDuration", beacons.duration_s);
         }
     }
+}
+
+/// MMDVM-Host's `[D-Star]` section (decision 79), written with D-Star off too.
+fn dstar_host_section(ini: &mut Ini, config: &Config) {
+    let dstar = &config.dstar;
+    ini.section("D-Star")
+        .set("Enable", flag(dstar.enabled))
+        .set("Module", &dstar.module)
+        .set("SelfOnly", 0)
+        .set("AckReply", flag(dstar.ack_reply))
+        .set("AckTime", 750)
+        .set("AckMessage", 0)
+        .set("ErrorReply", 1)
+        .set("RemoteGateway", 0);
+}
+
+/// MMDVM-Host's `[D-Star Network]`: `DStarGateway` on loopback.
+fn dstar_network_section(ini: &mut Ini, config: &Config) {
+    ini.section("D-Star Network")
+        .set("Enable", flag(config.dstar.enabled))
+        .set("LocalAddress", "127.0.0.1")
+        .set("LocalPort", DSTAR_HOST_PORT)
+        .set("GatewayAddress", "127.0.0.1")
+        .set("GatewayPort", DSTAR_GATEWAY_PORT)
+        .set("Debug", 0);
 }
 
 /// Render `MMDVM-Host.ini`. The config must already be validated.
@@ -566,7 +813,9 @@ pub fn mmdvm_host_ini(config: &Config, rt: &Runtime) -> Result<String, IniError>
                 .set("UARTPort", port)
                 .set("UARTSpeed", speed);
         }
-        Modem::Null => {
+        // No MMDVM modem on an SX1255 radio: `render_all` leaves this file
+        // out there, so MMDVM-Host doesn't run.
+        Modem::Null | Modem::Sx1255(_) => {
             ini.set("Protocol", "null");
         }
     }
@@ -592,12 +841,16 @@ pub fn mmdvm_host_ini(config: &Config, rt: &Runtime) -> Result<String, IniError>
         .set("CallHang", 3)
         .set("TXHang", 4);
 
+    dstar_host_section(&mut ini, config);
+
     ini.section("System Fusion")
         .set("Enable", flag(config.ysf.enabled))
         .set("LowDeviation", 0)
         .set("SelfOnly", 0)
         .set("TXHang", 4)
         .set("RemoteGateway", 0);
+
+    dstar_network_section(&mut ini, config);
 
     ini.section("DMR Network")
         .set("Enable", flag(config.dmr.enabled))
@@ -739,6 +992,120 @@ mod tests {
             "MMDVM-Display.ini",
             &mmdvm_display_ini(&config, &rt).unwrap().unwrap(),
         );
+    }
+
+    #[test]
+    fn dstar_renders_expected_cfg_and_host_sections() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        config.station.duplex = true;
+        config.rf.rx_frequency_hz = 433_650_000;
+        config.rf.tx_frequency_hz = 438_650_000;
+        config.dstar = toml::from_str(
+            "enabled = true\nstartup = \"XRF757 C\"\nreconnect = \"30\"\nlanguage = \"english_us\"",
+        )
+        .unwrap();
+        assert_eq!(crate::validate(&config), Vec::new());
+        let mut rt = rt();
+        rt.dstar_remote_password = "test-dstar-password".into();
+        golden(
+            "DStarGateway.cfg",
+            &dstar_gateway_cfg(&config, &rt).unwrap(),
+        );
+        let host = mmdvm_host_ini(&config, &rt).unwrap();
+        assert!(host.contains("[D-Star]\nEnable=1\nModule=B\nSelfOnly=0\nAckReply=1\n"));
+        assert!(host.contains(
+            "[D-Star Network]\nEnable=1\nLocalAddress=127.0.0.1\nLocalPort=20011\n\
+             GatewayAddress=127.0.0.1\nGatewayPort=20010\nDebug=0\n"
+        ));
+        let names: Vec<_> = render_all(&config, &rt)
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert!(names.contains(&"DStarGateway.cfg"), "{names:?}");
+        assert!(!format!("{rt:?}").contains("test-dstar-password"));
+
+        // DPlus and ircDDB only when asked for; no startup reflector.
+        config.dstar = toml::from_str(
+            "enabled = true\ndplus = true\nack_reply = false\nircddb = { enabled = true }",
+        )
+        .unwrap();
+        config.rf.rx_frequency_hz = 438_650_000;
+        let cfg = dstar_gateway_cfg(&config, &rt).unwrap();
+        assert!(cfg.contains("frequency=438.650000\noffset=0.000000\n"));
+        assert!(cfg.contains("[ircddb_1]\nenabled=true\nhostname=ircv4.openquad.net\n"));
+        assert!(cfg.contains("[DPlus]\nenabled=true\nmaxDongles=1\nhostfileUrl=\nlogin=N0CALL\n"));
+        assert!(cfg.contains("reflector=\nreflectorAtStartup=false\nreflectorReconnect=never\n"));
+        assert!(
+            mmdvm_host_ini(&config, &rt)
+                .unwrap()
+                .contains("AckReply=0\n")
+        );
+    }
+
+    #[test]
+    fn dstar_off_renders_no_gateway_file_and_disabled_sections() {
+        let config = crate::load_toml(FULL).unwrap();
+        let names: Vec<_> = render_all(&config, &rt())
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert!(!names.contains(&"DStarGateway.cfg"), "{names:?}");
+        let host = mmdvm_host_ini(&config, &rt()).unwrap();
+        assert!(host.contains("[D-Star]\nEnable=0\n"));
+        assert!(host.contains("[D-Star Network]\nEnable=0\n"));
+    }
+
+    #[test]
+    fn dstar_text_keeps_what_the_gateway_keeps() {
+        assert_eq!(dstar_text(" Room #1 <b>ok</b> ", 64), "Room 1 bok/b");
+        assert_eq!(dstar_text("Springfield, IL", 6), "Spring");
+        assert_eq!(dstar_text("caf\u{e9}", 20), "caf");
+    }
+
+    #[test]
+    fn dstar_enums_write_the_gateway_words() {
+        use crate::model::{DstarLanguage as L, DstarReconnect as R};
+        let words: Vec<_> = [
+            R::Never,
+            R::Fixed,
+            R::Min5,
+            R::Min10,
+            R::Min15,
+            R::Min20,
+            R::Min25,
+            R::Min30,
+            R::Min60,
+            R::Min90,
+            R::Min120,
+            R::Min180,
+        ]
+        .map(|r| {
+            // The config file's word is the gateway's.
+            assert_eq!(toml::Value::try_from(r).unwrap().as_str(), Some(r.as_str()));
+            r.as_str()
+        })
+        .into();
+        assert_eq!(words.len(), 12);
+        for l in [
+            L::EnglishUk,
+            L::EnglishUs,
+            L::Deutsch,
+            L::Dansk,
+            L::Francais,
+            L::Francais2,
+            L::Italiano,
+            L::Polski,
+            L::Espanol,
+            L::Svenska,
+            L::NederlandsNl,
+            L::NederlandsBe,
+            L::Norsk,
+            L::Portugues,
+        ] {
+            assert_eq!(toml::Value::try_from(l).unwrap().as_str(), Some(l.as_str()));
+        }
     }
 
     #[test]

@@ -1,4 +1,5 @@
 // The brand lockup files in public/brand/ (#259, BrandLockup.tsx).
+import { BASE } from './base.ts'
 
 /** Intrinsic sizes of the lockup files (their `width`/`height`). */
 export const LOCKUPS = {
@@ -12,7 +13,7 @@ export type LockupKind = keyof typeof LOCKUPS
 export const PHONE_QUERY = '(max-width: 599px)'
 
 /** The URL of a lockup file for the light or dark theme. */
-export function lockupUrl(kind: LockupKind, dark: boolean, base = import.meta.env.BASE_URL): string {
+export function lockupUrl(kind: LockupKind, dark: boolean, base = BASE): string {
   return `${base}brand/ferrospot-lockup-${kind}${dark ? '-dark' : ''}.svg`
 }
 

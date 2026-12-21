@@ -11,7 +11,10 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Dashboard without signing in (anonymous read-only view, #228): *Sign in* in the header | ![read-only dashboard, desktop](viewer-dashboard-desktop.png) | ![read-only dashboard, phone](viewer-dashboard-mobile.png) |
 | Sign in (`/login?next=…` from a page behind sign-in, #10, #228) | ![sign in, desktop](login-desktop.png) | ![sign in, phone](login-mobile.png) |
 | Settings › Station (#40, #337): *Identity* and *Position*, help under each field | ![station settings, desktop](settings-station-desktop.png) | ![station settings, phone](settings-station-mobile.png) |
-| Settings › Radio: modem variant, frequencies in MHz, ITU region | ![radio settings, desktop](settings-radio-desktop.png) | ![radio settings, phone](settings-radio-mobile.png) |
+| Settings › Radio: modem variant, then Frequencies (#172): duplex switch, TX and RX in MHz, *Offset* (standard or custom), ITU region, band check; as saved, nothing to review | ![radio settings, desktop](settings-radio-desktop.png) | ![radio settings, phone](settings-radio-mobile.png) |
+| Settings › Radio › Frequencies (#172): *Standard for this band* chosen, RX filled and read-only (TX 442.100 → RX 447.100, +5 MHz); desktop light, phone dark | ![standard offset, desktop](settings-radio-standard-desktop.png) | ![standard offset, phone dark](settings-radio-standard-dark-mobile.png) |
+| Settings › Radio › Frequencies (#172): TX 470 MHz refused at the field, naming Region 2's band edges, *Review and apply* disabled; desktop dark, phone light | ![band error, desktop dark](settings-radio-band-error-dark-desktop.png) | ![band error, phone](settings-radio-band-error-mobile.png) |
+| Settings › Radio › Frequencies (#172): *Transmit outside the band plan?* sheet (licensee's responsibility, confirmation tick, *Turn the band check off* disabled until ticked), then *Band check off.* with *Turn the band check back on*; desktop dark, phone light | ![override sheet, desktop dark](settings-radio-override-dark-desktop.png) ![override on, desktop dark](settings-radio-override-on-dark-desktop.png) | ![override sheet, phone](settings-radio-override-mobile.png) ![override on, phone](settings-radio-override-on-mobile.png) |
 | Settings › Modes and › MQTT, › Host files | ![modes settings, desktop](settings-modes-desktop.png) ![MQTT settings, desktop](settings-mqtt-desktop.png) ![host files settings, desktop](settings-hostfiles-desktop.png) | |
 | Settings › Networks: DMR networks list, write-only password (*Saved (hidden)*, *Change*), light and dark | ![networks settings, desktop](settings-networks-desktop.png) ![networks settings, dark, desktop](settings-networks-dark-desktop.png) | ![networks settings, phone](settings-networks-mobile.png) |
 | Settings › Networks with YSF switched off in the draft (#355): the YSF section is gone, a muted line points to Modes | ![YSF off, networks settings, dark, desktop](settings-networks-ysf-off-desktop.png) | ![YSF off, networks settings, dark, phone](settings-networks-ysf-off-mobile.png) |
@@ -35,18 +38,18 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Activity, latest per station | ![activity per station, desktop](activity-stations-desktop.png) | |
 | Forced colours (Windows high contrast, #311): dashboard (dark) and Activity with a call on air (light) | ![forced colours, dashboard, desktop](forced-colors-dashboard-desktop.png) ![forced colours, activity, desktop](forced-colors-activity-desktop.png) | |
 | Display settings (sidebar; the status sheet on phones), scrolled to *Screen readers: Announce new calls* (#313) | ![display settings, desktop](display-settings-desktop.png) | ![display settings, phone](display-settings-mobile.png) |
-| Dashboard, phone pages 2 to 4 | | ![Activity page](dashboard-mobile-page2.png) ![Radio page](dashboard-mobile-page3.png) ![Modes & Networks page](dashboard-mobile-page4.png) |
+| Dashboard, phone pages 2 to 5, packed by height (decision 81): Activity, Radio & Networks, Modes, Satellites | | ![Activity page](dashboard-mobile-page2.png) ![Radio and Networks page](dashboard-mobile-page3.png) ![Modes page](dashboard-mobile-page4.png) ![Satellites page](dashboard-mobile-page5.png) |
 | Activity card, light and dark (#312): the heartbeat bar's key of the modes heard; YSF, P25 and M17 marks striped | ![Activity card, light](dashboard-card-activity-light.png) ![Activity card, dark](dashboard-card-activity.png) | |
 | Dashboard cards (#38): Radio, Modes, Networks | ![Radio card](dashboard-card-radio.png) ![Modes card](dashboard-card-modes.png) ![Networks card](dashboard-card-networks.png) | |
 | Dashboard, tablet (820×1180) | ![dashboard, tablet](dashboard-tablet.png) | |
-| Dashboard, tablet pages 2 and 3: Radio & Modes, Networks & Services | ![radio and modes, tablet](dashboard-tablet-page2.png) ![networks and services, tablet](dashboard-tablet-page3.png) | |
+| Dashboard, tablet page 2, packed by height (decision 81): Services and System health, then Satellites | ![services, system health and satellites, tablet](dashboard-tablet-page2.png) | |
 | Lost contact with the hotspot (banner under the status bar) | | ![lost-contact banner, phone](lost-contact-mobile.png) |
 | A restart held for a call (#179): notice under the status bar, from the demo build at 90 s of its loop | ![restart notice, desktop](restart-notice-desktop.png) | ![restart notice, phone](restart-notice-mobile.png) |
 | Dashboard, Edit layout | ![edit layout](dashboard-edit-desktop.png) | |
 | Dashboard with folded cards (#260): Radio, Modes, Networks, Services and System health folded to their header with summary pills; dark and light | ![folded cards, desktop, dark](dashboard-collapsed-desktop.png) ![folded cards, desktop, light](dashboard-collapsed-desktop-light.png) | ![Modes and Networks folded, phone](dashboard-collapsed-mobile.png) |
 | Dashboard with folded cards, tablet: Modes folded beside Radio | ![folded Modes, tablet](dashboard-collapsed-tablet.png) | |
 | Command palette (Ctrl+K) | ![palette](palette-desktop.png) | |
-| System (demo prototype) | ![system prototype](prototype-system-desktop.png) | |
+| System (#126): services, logs, versions, host files, resources, modem | ![system page](system-desktop.png) | ![system page on a phone](system-mobile.png) |
 | Settings › Screen (demo prototype, #217) | ![screen settings prototype](prototype-settings-screen-desktop.png) | ![screen settings prototype on a phone](prototype-settings-screen-mobile.png) |
 | First-run setup (demo prototype) | | ![setup prototype](prototype-setup-mobile.png) |
 

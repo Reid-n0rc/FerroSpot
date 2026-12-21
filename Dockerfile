@@ -16,7 +16,7 @@
 # source while the pin is stale (an upstream bump not yet published).
 # G4KLX_FROM=source compiles the submodules here instead (local/dev builds).
 ARG G4KLX_FROM=prebuilt
-ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:63f9ec4a3a986e89d979388d@sha256:614650564fde94d15c5e3f2ef012ba3deecb51d2809ece64775a7081926caeaa
+ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:7147298a18660c5d65d32c43@sha256:ccf86f67cc1c07b5a29d79273208684e7d6d78214375cb76485d39130dd53590
 
 FROM --platform=$BUILDPLATFORM docker.io/tonistiigi/xx:1.10.0@sha256:40fe21f44bb8cddf1eb1226db190d0a984118f62ee02a91b77d99448d28264a6 AS xx
 
@@ -110,6 +110,17 @@ COPY --from=notices /about.json /src/
 RUN CARGO_ABOUT_VERSION="${CARGO_ABOUT_VERSION}" node /src/third-party-notices.mjs cargo /src/about.json \
       /out/usr/share/ferrospot/third-party/rust.json
 
+# --- Go toolchain for m17-gateway (decision 51), on the build host ---------
+# Its FROM line is an input of the artifact's tag hash too (g4klx-pin.sh).
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.26.12-trixie@sha256:b2c8c53becd3d01a624909c470eb30447fd04bbdd6785b24dfc6ec9842f73045 AS go
+# m17-gateway's Go modules, fetched here (this image has the CA roots; the
+# g4klx-source stage doesn't). go.sum pins every module's hash, and the build
+# below runs offline from this cache. The go.mod/go.sum are container/m17's:
+# upstream's with patched modules (container/m17/README.md), hashed into the
+# artifact's tag by g4klx-pin.sh.
+COPY container/m17/go.mod container/m17/go.sum /m17/
+RUN GOMODCACHE=/go-mod GOFLAGS=-mod=readonly GOTOOLCHAIN=local go -C /m17 mod download
+
 # --- G4KLX programs at the pinned submodule commits, cross-compiled ---------
 # Everything from here to the next FROM is an input of the artifact's tag hash.
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS g4klx-source
@@ -118,8 +129,12 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends clang lld llvm make nlohmann-json3-dev \
  && rm -rf /var/lib/apt/lists/*
 ARG TARGETPLATFORM
-RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev libgcc-14-dev libmosquitto-dev
+# libcurl4-openssl-dev only for DStarGateway's <curl/curl.h>: it links a stub
+# (build-g4klx.sh), and libboost-dev is header-only there.
+RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev libgcc-14-dev libmosquitto-dev \
+      libcurl4-openssl-dev libboost-dev
 COPY upstream /src
+COPY container/m17/go.mod container/m17/go.sum /src/m17/
 COPY container/build-g4klx.sh /usr/local/lib/g4klx/build-g4klx.sh
 COPY container/oled /usr/local/lib/g4klx/oled
 # Submodule commits, passed in by CI (`git submodule status`).
@@ -127,16 +142,38 @@ ARG MMDVMHOST_REF=unknown
 ARG DMRGATEWAY_REF=unknown
 ARG YSFCLIENTS_REF=unknown
 ARG MMDVM_DISPLAY_REF=unknown
+ARG DSTARGATEWAY_REF=unknown
 RUN MMDVMHOST_REF="${MMDVMHOST_REF}" DMRGATEWAY_REF="${DMRGATEWAY_REF}" \
     YSFCLIENTS_REF="${YSFCLIENTS_REF}" MMDVM_DISPLAY_REF="${MMDVM_DISPLAY_REF}" \
+    DSTARGATEWAY_REF="${DSTARGATEWAY_REF}" \
     sh /usr/local/lib/g4klx/build-g4klx.sh /src /out
 # Build info, in the artifact and the image. G4KLX_INPUTS = the tag hash.
 ARG G4KLX_INPUTS=unknown
 RUN mkdir -p /out/usr/local/share/ferrospot \
  && printf '%s\n' "inputs=${G4KLX_INPUTS}" "MMDVMHost=${MMDVMHOST_REF}" \
       "DMRGateway=${DMRGATEWAY_REF}" "YSFClients=${YSFCLIENTS_REF}" \
-      "MMDVM-Display=${MMDVM_DISPLAY_REF}" "platform=${TARGETPLATFORM}" \
+      "MMDVM-Display=${MMDVM_DISPLAY_REF}" "DStarGateway=${DSTARGATEWAY_REF}" \
+      "platform=${TARGETPLATFORM}" \
       > /out/usr/local/share/ferrospot/g4klx-build-info
+# m17-gateway (jancona/m17, Apache-2.0, decision 51, #274) from the pinned
+# submodule: pure Go, so CGO off and Go's own cross-compiler for the target.
+# -trimpath and an empty build ID keep the binary reproducible. Its voice
+# clips (link announcements, /INFO) and licence come along.
+COPY --from=go /usr/local/go /usr/local/go
+COPY --from=go /go-mod /tmp/go-mod
+ARG TARGETARCH
+ARG TARGETVARIANT
+ARG M17_REF=unknown
+RUN PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOFLAGS=-mod=readonly GOPROXY=off \
+    GOCACHE=/tmp/go-cache GOMODCACHE=/tmp/go-mod CGO_ENABLED=0 GOOS=linux \
+    GOARCH="${TARGETARCH}" GOARM="${TARGETVARIANT#v}" \
+    go -C /src/m17/cmd/m17-gateway build -trimpath -ldflags="-s -w -buildid=" \
+      -o /out/usr/local/bin/m17-gateway . \
+ && mkdir -p /out/usr/local/share/m17-gateway /out/usr/share/doc/m17-gateway \
+ && cp -R /src/m17/cmd/m17-gateway/audio /out/usr/local/share/m17-gateway/audio \
+ && cp /src/m17/LICENSE /out/usr/share/doc/m17-gateway/LICENSE \
+ && printf '%s\n' "m17=${M17_REF}" >> /out/usr/local/share/ferrospot/g4klx-build-info \
+ && rm -rf /tmp/go-cache /tmp/go-mod
 
 # The artifact image: only /out, for every platform (g4klx.yml).
 FROM scratch AS g4klx-artifact
@@ -262,10 +299,14 @@ ARG MMDVMHOST_REF=unknown
 ARG DMRGATEWAY_REF=unknown
 ARG YSFCLIENTS_REF=unknown
 ARG MMDVM_DISPLAY_REF=unknown
+ARG DSTARGATEWAY_REF=unknown
+ARG M17_REF=unknown
 ENV FSP_BUILD_COMMIT=${FERROSPOT_COMMIT} \
     FSP_BUILD_REF=${FERROSPOT_REFNAME} \
     FSP_BUILD_DATE=${FERROSPOT_BUILD_DATE} \
     FSP_BUILD_MMDVMHOST=${MMDVMHOST_REF} \
     FSP_BUILD_DMRGATEWAY=${DMRGATEWAY_REF} \
     FSP_BUILD_YSFCLIENTS=${YSFCLIENTS_REF} \
-    FSP_BUILD_MMDVM_DISPLAY=${MMDVM_DISPLAY_REF}
+    FSP_BUILD_MMDVM_DISPLAY=${MMDVM_DISPLAY_REF} \
+    FSP_BUILD_DSTARGATEWAY=${DSTARGATEWAY_REF} \
+    FSP_BUILD_M17=${M17_REF}

@@ -1,0 +1,237 @@
+{
+  "itu1": {
+    "bands": [
+      {
+        "default_offset": {
+          "direction": "down",
+          "offset_hz": 600000,
+          "source": "IARU Region 1 VHF Handbook 11.01, 7.4: repeater outputs 145.575-145.7935 MHz, inputs 600 kHz below"
+        },
+        "high_hz": 146000000,
+        "low_hz": 144000000,
+        "name": "2 m",
+        "segments": [
+          {
+            "direction": "down",
+            "offset_hz": 600000,
+            "source": "IARU Region 1 VHF Handbook 11.01, 7.4: repeater outputs 145.575-145.7935 MHz, inputs 600 kHz below",
+            "tx_high_hz": 145793500,
+            "tx_low_hz": 145575000
+          }
+        ],
+        "source": "ITU RR Article 5 (144-146 MHz all regions; 146-148 MHz Regions 2 and 3)"
+      },
+      {
+        "default_offset": null,
+        "high_hz": 440000000,
+        "low_hz": 430000000,
+        "name": "70 cm",
+        "segments": [
+          {
+            "direction": "up",
+            "offset_hz": 1600000,
+            "source": "IARU Region 1 VHF Handbook 11.01, 7.5: F/PA/ON repeater outputs 430.025-430.375 MHz, inputs 1.6 MHz above",
+            "tx_high_hz": 430375000,
+            "tx_low_hz": 430025000
+          },
+          {
+            "direction": "down",
+            "offset_hz": 7600000,
+            "source": "IARU Region 1 VHF Handbook 11.01, 7.5: repeater outputs 438.650-439.5875 MHz, 7.6 MHz shift",
+            "tx_high_hz": 439587500,
+            "tx_low_hz": 438650000
+          }
+        ],
+        "source": "ITU RR Article 5 (430-440 MHz)"
+      },
+      {
+        "default_offset": null,
+        "high_hz": 1300000000,
+        "low_hz": 1240000000,
+        "name": "23 cm",
+        "segments": [
+          {
+            "direction": "up",
+            "offset_hz": 28000000,
+            "source": "IARU Region 1 VHF Handbook 11.01, 7.6: repeater outputs RS1-RS28 1242.025-1242.700 MHz, inputs 28 MHz above",
+            "tx_high_hz": 1242700000,
+            "tx_low_hz": 1242025000
+          },
+          {
+            "direction": "up",
+            "offset_hz": 35000000,
+            "source": "IARU Region 1 VHF Handbook 11.01, 7.6: repeater outputs R20-R68 1258.150-1259.350 MHz, inputs 35 MHz above",
+            "tx_high_hz": 1259350000,
+            "tx_low_hz": 1258150000
+          },
+          {
+            "direction": "down",
+            "offset_hz": 6000000,
+            "source": "IARU Region 1 VHF Handbook 11.01, 7.6: repeater outputs RM0-RM19 1297.000-1297.475 MHz, inputs 6 MHz below",
+            "tx_high_hz": 1297475000,
+            "tx_low_hz": 1297000000
+          }
+        ],
+        "source": "ITU RR Article 5 (1240-1300 MHz)"
+      }
+    ],
+    "name": "ITU Region 1"
+  },
+  "itu2": {
+    "bands": [
+      {
+        "default_offset": {
+          "direction": "down",
+          "offset_hz": 600000,
+          "source": "IARU Region 2 Band Plan 2016, 2 m: repeater outputs, input -600 kHz"
+        },
+        "high_hz": 148000000,
+        "low_hz": 144000000,
+        "name": "2 m",
+        "segments": [
+          {
+            "direction": "down",
+            "offset_hz": 600000,
+            "source": "IARU Region 2 Band Plan 2016, 2 m: repeater outputs, input -600 kHz",
+            "tx_high_hz": 145500000,
+            "tx_low_hz": 145200000
+          },
+          {
+            "direction": "down",
+            "offset_hz": 600000,
+            "source": "IARU Region 2 Band Plan 2016, 2 m: repeater outputs, input -600 kHz",
+            "tx_high_hz": 146990000,
+            "tx_low_hz": 146600000
+          },
+          {
+            "direction": "up",
+            "offset_hz": 600000,
+            "source": "ARRL band plan, 2 m: repeater outputs 147.00-147.39 MHz, inputs 147.60-147.99 MHz (United States)",
+            "tx_high_hz": 147390000,
+            "tx_low_hz": 147000000
+          },
+          {
+            "direction": "down",
+            "offset_hz": 600000,
+            "source": "IARU Region 2 Band Plan 2016, 2 m: repeater outputs, input -600 kHz",
+            "tx_high_hz": 148000000,
+            "tx_low_hz": 147590000
+          }
+        ],
+        "source": "ITU RR Article 5 (144-146 MHz all regions; 146-148 MHz Regions 2 and 3)"
+      },
+      {
+        "default_offset": {
+          "direction": "down",
+          "offset_hz": 1600000,
+          "source": "IARU Region 2 Band Plan 2016, 1.25 m: repeater outputs 223.850-225.000 MHz, input -1600 kHz"
+        },
+        "high_hz": 225000000,
+        "low_hz": 220000000,
+        "name": "1.25 m",
+        "segments": [
+          {
+            "direction": "down",
+            "offset_hz": 1600000,
+            "source": "IARU Region 2 Band Plan 2016, 1.25 m: repeater outputs 223.850-225.000 MHz, input -1600 kHz",
+            "tx_high_hz": 225000000,
+            "tx_low_hz": 223850000
+          }
+        ],
+        "source": "ITU RR Article 5 (220-225 MHz, Region 2)"
+      },
+      {
+        "default_offset": {
+          "direction": null,
+          "offset_hz": 5000000,
+          "source": "ARRL Unit 6, repeater offsets: 70 cm 5 MHz; direction local option (ARRL band plan)"
+        },
+        "high_hz": 450000000,
+        "low_hz": 420000000,
+        "name": "70 cm",
+        "segments": [],
+        "source": "ITU RR Article 5 (430-440 MHz; 420-430 and 440-450 MHz by RR 5.270 and 5.284)"
+      },
+      {
+        "default_offset": {
+          "direction": "down",
+          "offset_hz": 25000000,
+          "source": "IARU Region 2 Band Plan 2016, 33 cm: repeater outputs 927.125-928.000 MHz, input -25 MHz"
+        },
+        "high_hz": 928000000,
+        "low_hz": 902000000,
+        "name": "33 cm",
+        "segments": [
+          {
+            "direction": "down",
+            "offset_hz": 25000000,
+            "source": "ARRL band plan, 33 cm: repeater outputs 927.000-927.075 MHz, 25 MHz split (United States)",
+            "tx_high_hz": 927075000,
+            "tx_low_hz": 927000000
+          },
+          {
+            "direction": "down",
+            "offset_hz": 25000000,
+            "source": "IARU Region 2 Band Plan 2016, 33 cm: repeater outputs 927.125-928.000 MHz, input -25 MHz",
+            "tx_high_hz": 928000000,
+            "tx_low_hz": 927125000
+          }
+        ],
+        "source": "ITU RR Article 5 (902-928 MHz, Region 2)"
+      },
+      {
+        "default_offset": null,
+        "high_hz": 1300000000,
+        "low_hz": 1240000000,
+        "name": "23 cm",
+        "segments": [
+          {
+            "direction": "down",
+            "offset_hz": 12000000,
+            "source": "IARU Region 2 Band Plan 2016, 23 cm: repeater outputs 1282.000-1288.000 MHz, inputs 1270.000-1276.000 MHz",
+            "tx_high_hz": 1288000000,
+            "tx_low_hz": 1282000000
+          },
+          {
+            "direction": "down",
+            "offset_hz": 20000000,
+            "source": "IARU Region 2 Band Plan 2016, 23 cm: repeater outputs 1290.000-1294.000 MHz, inputs 1270.000-1274.000 MHz (regional option)",
+            "tx_high_hz": 1294000000,
+            "tx_low_hz": 1290000000
+          }
+        ],
+        "source": "ITU RR Article 5 (1240-1300 MHz)"
+      }
+    ],
+    "name": "ITU Region 2"
+  },
+  "itu3": {
+    "bands": [
+      {
+        "default_offset": null,
+        "high_hz": 148000000,
+        "low_hz": 144000000,
+        "name": "2 m",
+        "segments": [],
+        "source": "ITU RR Article 5 (144-146 MHz all regions; 146-148 MHz Regions 2 and 3)"
+      },
+      {
+        "default_offset": null,
+        "high_hz": 450000000,
+        "low_hz": 420000000,
+        "name": "70 cm",
+        "segments": [],
+        "source": "ITU RR Article 5 (430-440 MHz; 420-430 and 440-450 MHz by RR 5.270 and 5.284)"
+      },
+      {
+        "default_offset": null,
+        "high_hz": 1300000000,
+        "low_hz": 1240000000,
+        "name": "23 cm",
+        "segments": [],
+        "source": "ITU RR Article 5 (1240-1300 MHz)"
+      }
+    ],
+    "name": "ITU Region 3"
+  }
+}

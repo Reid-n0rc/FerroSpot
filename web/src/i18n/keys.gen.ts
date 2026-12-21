@@ -69,6 +69,10 @@ export interface Messages {
   'display.announce.legend': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
+  'display.help.brief': Record<never, never>
+  'display.help.detailed': Record<never, never>
+  'display.help.hint': Record<never, never>
+  'display.help.legend': Record<never, never>
   'display.language.auto': Record<never, never>
   'display.language.hint': { threshold: string | number }
   'display.language.legend': Record<never, never>
@@ -188,27 +192,35 @@ export interface Messages {
   'gps.settings.testOk': { receivers: number; server: string | number }
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
+  'help.howThisWorks': Record<never, never>
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>
   'links.dmr.clear': Record<never, never>
   'links.dmr.cleared': { slot: string | number }
   'links.dmr.clearing': { slot: string | number }
-  'links.dmr.fromRadio': { slot: string | number }
+  'links.dmr.drop4000': Record<never, never>
+  'links.dmr.howDynamic': Record<never, never>
+  'links.dmr.howStatic': Record<never, never>
+  'links.dmr.keyUp': Record<never, never>
+  'links.dmr.keyUpOthers': Record<never, never>
   'links.dmr.noneSelected': Record<never, never>
+  'links.dmr.parrotBrief': { id: string | number }
   'links.dmr.parrotEcho': { loss: string | number; ber: string | number }
   'links.dmr.parrotHow': { id: string | number; slots: string | number; network: string | number }
   'links.dmr.parrotSent': { ber: string | number; rssi: string | number }
-  'links.dmr.parrotTitle': Record<never, never>
   'links.dmr.parrotWaiting': Record<never, never>
   'links.dmr.range': { first: string | number; last: string | number }
   'links.dmr.ranges': { ranges: string | number }
   'links.dmr.selected': { tg: string | number }
   'links.dmr.slot': { slot: string | number }
+  'links.dmr.static': Record<never, never>
+  'links.dmr.staticsFrom': { network: string | number; time: string | number }
   'links.dmr.switch': Record<never, never>
   'links.dmr.switched': { slot: string | number; tg: string | number }
   'links.dmr.switching': { slot: string | number; tg: string | number }
   'links.dmr.talkgroup': Record<never, never>
+  'links.dmr.tg': { tg: string | number }
   'links.dmr.unknown': Record<never, never>
   'links.goAhead': Record<never, never>
   'links.loading': Record<never, never>
@@ -219,6 +231,7 @@ export interface Messages {
   'links.ysf.current': { reflector: string | number }
   'links.ysf.find': Record<never, never>
   'links.ysf.findParrot': Record<never, never>
+  'links.ysf.how': Record<never, never>
   'links.ysf.linkTo': Record<never, never>
   'links.ysf.linkedNow': { reflector: string | number }
   'links.ysf.linking': { reflector: string | number }
@@ -343,6 +356,57 @@ export interface Messages {
   'settings.field.slot': { n: string | number }
   'settings.field.undo': Record<never, never>
   'settings.field.was': { value: string | number }
+  'settings.freq.band': { name: string | number; low: string | number; high: string | number }
+  'settings.freq.cancel': Record<never, never>
+  'settings.freq.checkEnforce': Record<never, never>
+  'settings.freq.checkNoRegion': Record<never, never>
+  'settings.freq.checkOn': { region: string | number; bands: string | number }
+  'settings.freq.checkOnShort': Record<never, never>
+  'settings.freq.checkOverride': Record<never, never>
+  'settings.freq.checkTitle': Record<never, never>
+  'settings.freq.duplex': Record<never, never>
+  'settings.freq.duplexOff': Record<never, never>
+  'settings.freq.duplexOn': Record<never, never>
+  'settings.freq.duplexWas': Record<never, never>
+  'settings.freq.enforce': Record<never, never>
+  'settings.freq.itu': { n: string | number }
+  'settings.freq.noOffset': Record<never, never>
+  'settings.freq.offset': Record<never, never>
+  'settings.freq.offsetCustom': Record<never, never>
+  'settings.freq.offsetCustomDetail': Record<never, never>
+  'settings.freq.offsetStandard': Record<never, never>
+  'settings.freq.otherBand': { freq: string | number; band: string | number }
+  'settings.freq.outside': { freq: string | number; region: string | number; bands: string | number }
+  'settings.freq.overrideAction': Record<never, never>
+  'settings.freq.overrideApply': Record<never, never>
+  'settings.freq.overrideBadge': Record<never, never>
+  'settings.freq.overrideButton': Record<never, never>
+  'settings.freq.overrideConfirm': Record<never, never>
+  'settings.freq.overrideOn': Record<never, never>
+  'settings.freq.overrideResponsible': Record<never, never>
+  'settings.freq.overrideTitle': Record<never, never>
+  'settings.freq.overrideWhat': Record<never, never>
+  'settings.freq.planFailed': { why: string | number }
+  'settings.freq.readoutDuplex': { tx: string | number; rx: string | number; offset: string | number }
+  'settings.freq.readoutSimplex': { freq: string | number }
+  'settings.freq.regionHelp': Record<never, never>
+  'settings.freq.regionNotSet': Record<never, never>
+  'settings.freq.retry': Record<never, never>
+  'settings.freq.rx': Record<never, never>
+  'settings.freq.rxHelp': Record<never, never>
+  'settings.freq.rxStandardHelp': Record<never, never>
+  'settings.freq.rxStandardPending': Record<never, never>
+  'settings.freq.simplex': Record<never, never>
+  'settings.freq.simplexHelp': Record<never, never>
+  'settings.freq.simplexWas': Record<never, never>
+  'settings.freq.standardDetail': { offset: string | number; band: string | number; rx: string | number }
+  'settings.freq.standardNeedsRegion': Record<never, never>
+  'settings.freq.standardNeedsTx': Record<never, never>
+  'settings.freq.standardNoFit': { offset: string | number; band: string | number }
+  'settings.freq.standardNone': { band: string | number; region: string | number; freq: string | number }
+  'settings.freq.standardOutside': { freq: string | number; region: string | number }
+  'settings.freq.tx': Record<never, never>
+  'settings.freq.txHelp': Record<never, never>
   'settings.hostfiles.dmrIds': Record<never, never>
   'settings.hostfiles.dmrIdsHelp': Record<never, never>
   'settings.hostfiles.dmrIdsTitle': Record<never, never>
@@ -444,8 +508,6 @@ export interface Messages {
   'settings.page.stationSummary': Record<never, never>
   'settings.pick': Record<never, never>
   'settings.pickHelp': Record<never, never>
-  'settings.radio.duplex': Record<never, never>
-  'settings.radio.duplexHelp': Record<never, never>
   'settings.radio.frequencyTitle': Record<never, never>
   'settings.radio.itu1': Record<never, never>
   'settings.radio.itu2': Record<never, never>
@@ -453,19 +515,12 @@ export interface Messages {
   'settings.radio.modem': Record<never, never>
   'settings.radio.modemNull': Record<never, never>
   'settings.radio.modemSerial': Record<never, never>
+  'settings.radio.modemSx1255': Record<never, never>
   'settings.radio.modemTitle': Record<never, never>
-  'settings.radio.offset': Record<never, never>
-  'settings.radio.offsetCustom': Record<never, never>
-  'settings.radio.offsetStandard': Record<never, never>
   'settings.radio.port': Record<never, never>
   'settings.radio.portHelp': Record<never, never>
   'settings.radio.region': Record<never, never>
-  'settings.radio.regionHelp': Record<never, never>
-  'settings.radio.rx': Record<never, never>
-  'settings.radio.rxHelp': Record<never, never>
   'settings.radio.speed': Record<never, never>
-  'settings.radio.tx': Record<never, never>
-  'settings.radio.txHelp': Record<never, never>
   'settings.review.added': { value: string | number }
   'settings.review.busy': { modes: string | number }
   'settings.review.changed': { from: string | number; to: string | number }
@@ -518,8 +573,10 @@ export interface Messages {
   'settings.title': Record<never, never>
   'settings.unit.baud': Record<never, never>
   'settings.unit.deg': Record<never, never>
+  'settings.unit.khzValue': { value: string | number }
   'settings.unit.m': Record<never, never>
   'settings.unit.mhz': Record<never, never>
+  'settings.unit.mhzValue': { value: string | number }
   'settings.unit.min': Record<never, never>
   'settings.unit.s': Record<never, never>
   'settings.ysfPick.capped': { shown: number; total: number }
@@ -560,4 +617,64 @@ export interface Messages {
   'status.reports': { status: string | number; logs: string | number }
   'status.version': { version: string | number }
   'status.ysfLinked': { reflector: string | number }
+  'system.bytes': { amount: string | number; unit: string | number }
+  'system.duration.days': { d: string | number; h: string | number }
+  'system.duration.hours': { h: string | number; m: string | number }
+  'system.duration.minutes': { m: string | number }
+  'system.duration.seconds': { s: string | number }
+  'system.exit.code': { code: string | number }
+  'system.exit.signal': { signal: string | number }
+  'system.hostfiles.checked': { ago: string | number }
+  'system.hostfiles.dated': { ago: string | number }
+  'system.hostfiles.entries': { n: number }
+  'system.hostfiles.name.dmrIds': Record<never, never>
+  'system.hostfiles.name.fcsRooms': Record<never, never>
+  'system.hostfiles.name.talkgroups': Record<never, never>
+  'system.hostfiles.name.ysfHosts': Record<never, never>
+  'system.hostfiles.source.download': { host: string | number }
+  'system.hostfiles.source.image': Record<never, never>
+  'system.hostfiles.source.off': Record<never, never>
+  'system.hostfiles.state.current': Record<never, never>
+  'system.hostfiles.state.failed': Record<never, never>
+  'system.hostfiles.state.missing': Record<never, never>
+  'system.hostfiles.state.notYet': Record<never, never>
+  'system.hostfiles.state.shipped': Record<never, never>
+  'system.hostfiles.state.stale': Record<never, never>
+  'system.hostfiles.title': Record<never, never>
+  'system.loading': Record<never, never>
+  'system.logs.text': Record<never, never>
+  'system.logs.title': Record<never, never>
+  'system.modem.cpu': Record<never, never>
+  'system.modem.firmware': Record<never, never>
+  'system.modem.modes': Record<never, never>
+  'system.modem.none': Record<never, never>
+  'system.modem.overflows': Record<never, never>
+  'system.modem.overflowsText': { rx: string | number; tx: string | number; adc: string | number; dac: string | number }
+  'system.modem.port': Record<never, never>
+  'system.modem.portSpeed': { port: string | number; speed: string | number }
+  'system.modem.protocol': Record<never, never>
+  'system.modem.readOnly': Record<never, never>
+  'system.modem.tcxo': Record<never, never>
+  'system.modem.title': Record<never, never>
+  'system.resources.budgets': { container: string | number }
+  'system.resources.cpu': Record<never, never>
+  'system.resources.cpuText': { pct: string | number; budget: string | number }
+  'system.resources.disk': Record<never, never>
+  'system.resources.diskText': { free: string | number; total: string | number }
+  'system.resources.files': Record<never, never>
+  'system.resources.memory': Record<never, never>
+  'system.resources.ofBudget': { used: string | number; budget: string | number }
+  'system.resources.title': Record<never, never>
+  'system.resources.uptime': Record<never, never>
+  'system.services.lastExit': { how: string | number }
+  'system.services.log': { name: string | number }
+  'system.services.restarts': { n: number }
+  'system.services.title': Record<never, never>
+  'system.summary': Record<never, never>
+  'system.title': Record<never, never>
+  'system.versions.about': Record<never, never>
+  'system.versions.built': Record<never, never>
+  'system.versions.image': Record<never, never>
+  'system.versions.title': Record<never, never>
+  'system.versions.unknown': Record<never, never>
 }

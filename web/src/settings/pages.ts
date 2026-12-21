@@ -8,7 +8,7 @@
 // Extension point (#172): a section with `render` draws its own component
 // instead of the generic fields, with the same props the generic one gets
 // (`SectionProps` in Fields.tsx). The Radio page's frequency section is the
-// one #172 replaces with the duplex switch and band check.
+// one #172 replaced with the duplex switch and band check.
 //
 // Mode sections (#355): a section or list with `mode` belongs to that mode
 // (DMR networks, the YSF reflector) and is shown only while the mode is on in
@@ -22,6 +22,7 @@ import type { Messages } from '../i18n/keys.gen.ts'
 import type { Scale } from './model.ts'
 import { isTable, type Doc } from './toml.ts'
 import GpsTest from '../gps/GpsTest.tsx'
+import FrequencySection from './radio/FrequencySection.tsx'
 import StartupSection from './ysf/StartupSection.tsx'
 
 /** A catalogue key without parameters. */
@@ -138,31 +139,36 @@ export const PAGES: readonly PageSpec[] = [
           {
             path: 'modem.kind',
             label: 'settings.radio.modem',
-            options: { serial: 'settings.radio.modemSerial', null: 'settings.radio.modemNull' },
+            options: {
+              serial: 'settings.radio.modemSerial',
+              sx1255: 'settings.radio.modemSx1255',
+              null: 'settings.radio.modemNull',
+            },
           },
           { path: 'modem.port', label: 'settings.radio.port', help: 'settings.radio.portHelp', mono: true },
           { path: 'modem.speed', label: 'settings.radio.speed', unit: 'settings.unit.baud' },
         ],
       },
       {
-        // #172 replaces this section (duplex switch, standard offset, band check).
+        // Its own component (#172): duplex switch, standard offset, band
+        // check. The fields still list what it edits, for the diagnostics.
         title: 'settings.radio.frequencyTitle',
+        render: FrequencySection,
         fields: [
-          { path: 'station.duplex', label: 'settings.radio.duplex', help: 'settings.radio.duplexHelp' },
-          { path: 'rf.tx_frequency_hz', label: 'settings.radio.tx', help: 'settings.radio.txHelp', unit: 'settings.unit.mhz', scale: 'MHz' },
-          { path: 'rf.rx_frequency_hz', label: 'settings.radio.rx', help: 'settings.radio.rxHelp', unit: 'settings.unit.mhz', scale: 'MHz' },
+          { path: 'station.duplex', label: 'settings.freq.duplex' },
+          { path: 'rf.tx_frequency_hz', label: 'settings.freq.tx', unit: 'settings.unit.mhz', scale: 'MHz' },
+          { path: 'rf.rx_frequency_hz', label: 'settings.freq.rx', unit: 'settings.unit.mhz', scale: 'MHz' },
           {
             path: 'rf.region',
             label: 'settings.radio.region',
-            help: 'settings.radio.regionHelp',
             options: { itu1: 'settings.radio.itu1', itu2: 'settings.radio.itu2', itu3: 'settings.radio.itu3' },
           },
           {
             path: 'rf.offset',
-            label: 'settings.radio.offset',
-            options: { standard: 'settings.radio.offsetStandard', custom: 'settings.radio.offsetCustom' },
-            when: on('station.duplex'),
+            label: 'settings.freq.offset',
+            options: { standard: 'settings.freq.offsetStandard', custom: 'settings.freq.offsetCustom' },
           },
+          { path: 'rf.band_check', label: 'settings.freq.checkTitle', options: { enforce: 'settings.freq.checkEnforce', override: 'settings.freq.checkOverride' } },
         ],
       },
     ],

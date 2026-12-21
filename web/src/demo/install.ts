@@ -11,6 +11,7 @@ import { demoConfigResponse } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoReflectors } from './reflectors.ts'
 import { snapshotAt, waitsAt } from './scenario.ts'
+import { demoSystem } from './system.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
 export const DEMO_MARKER = 'ferrospot-demo-build'
@@ -183,6 +184,8 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return json(demoGpsSettings)
       case '/api/v1/hostfiles/ysf-reflectors':
         return json(demoReflectors(now))
+      case '/api/v1/system':
+        return demoAuth === 'signed-in' ? json(demoSystem(now)) : json({ error: 'Sign in first.' }, 401)
     }
   }
   if (m === 'PUT' && path === '/api/v1/me/layout' && demoAuth === 'signed-in') {

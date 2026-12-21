@@ -18,6 +18,12 @@ pub struct Config {
     pub dmr: Dmr,
     #[serde(default)]
     pub ysf: Ysf,
+    /// D-Star through `DStarGateway` (`[dstar]`, decision 79), off by default.
+    #[serde(default)]
+    pub dstar: Dstar,
+    /// M17 through m17-gateway (`[m17]`, decision 51), off by default.
+    #[serde(default)]
+    pub m17: M17,
     #[serde(default)]
     pub mqtt: Mqtt,
     #[serde(default)]
@@ -480,8 +486,8 @@ const fn default_cw_id_interval() -> u32 {
     DEFAULT_CW_ID_INTERVAL_MIN
 }
 
-/// How MMDVM-Host reaches the modem.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// The radio: an MMDVM modem MMDVM-Host reaches, or the SX1255 shield.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Modem {
     /// UART modem: GPIO hat (`/dev/ttyAMA0`) or USB (`/dev/serial/by-id/...`).
@@ -494,10 +500,140 @@ pub enum Modem {
     },
     /// No modem; for testing the stack without hardware.
     Null,
+    /// The M17 Project SX1255 shield (#268, decision 51): I/Q over I2S,
+    /// control over SPI, 400 to 510 MHz. m17-gateway drives it, so this
+    /// radio runs **M17 only** (`[m17]`); MMDVM-Host doesn't run. Every key
+    /// is optional, with m17-gateway's defaults for the shield.
+    Sx1255(Sx1255),
 }
 
 const fn default_uart_speed() -> u32 {
     115_200
+}
+
+/// Settings of the SX1255 shield (m17-gateway `[Modem] Type=sx1255`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Sx1255 {
+    /// The chip's SPI device, `/dev/spidev0.0` by default.
+    #[serde(default = "default_sx1255_spi")]
+    pub spi_device: String,
+    /// The GPIO chip the reset line is on, `gpiochip0` by default.
+    #[serde(default = "default_sx1255_gpio_chip")]
+    pub gpio_chip: String,
+    /// The reset line's number on `gpio_chip` (on a Raspberry Pi the BCM
+    /// number, not the header pin), 0 to 63; 25 on the shield.
+    #[serde(default = "default_sx1255_reset_gpio")]
+    pub reset_gpio: u8,
+    /// Where received I/Q comes from: `hw:CARD,DEVICE` such as
+    /// `hw:SX1255,0`, or empty for m17-gateway's choice (the first I2S
+    /// capture device).
+    #[serde(default)]
+    pub alsa_capture_device: Option<String>,
+    /// Where transmitted I/Q goes, as `alsa_capture_device`; empty uses the
+    /// capture device's card, so HDMI audio is never picked.
+    #[serde(default)]
+    pub alsa_playback_device: Option<String>,
+    /// Receive LNA gain in dB: 0, 12, 24 (the default), 36, 42 or 48. There
+    /// is no AGC; a nearby 1 W handheld overloads the receiver at 36 and up.
+    #[serde(default = "default_sx1255_lna_gain")]
+    pub lna_gain_db: u8,
+    /// Receive PGA gain in dB, 0 (the default) to 30 in 2 dB steps.
+    #[serde(default)]
+    pub pga_gain_db: u8,
+    /// Transmit DAC gain in dB: 0, -3 (the default), -6 or -9. With
+    /// `mixer_gain_db` it sets the transmit level, relative to the chip's
+    /// full scale (not dBm at the antenna; the shield gives at most +5 dBm).
+    #[serde(default = "default_sx1255_dac_gain")]
+    pub dac_gain_db: i8,
+    /// Transmit mixer gain in dB, -37.5 to -7.5 in 2 dB steps (-37.5,
+    /// -35.5, ... -7.5); -11.5 by default.
+    #[serde(default = "default_sx1255_mixer_gain")]
+    pub mixer_gain_db: f64,
+    /// Reference oscillator correction in Hz, added to both frequencies,
+    /// -32768 to 32767 (0 by default). If the radio transmits high, use a
+    /// negative value.
+    #[serde(default)]
+    pub frequency_correction_hz: i32,
+}
+
+impl Default for Sx1255 {
+    fn default() -> Self {
+        Self {
+            spi_device: default_sx1255_spi(),
+            gpio_chip: default_sx1255_gpio_chip(),
+            reset_gpio: default_sx1255_reset_gpio(),
+            alsa_capture_device: None,
+            alsa_playback_device: None,
+            lna_gain_db: default_sx1255_lna_gain(),
+            pga_gain_db: 0,
+            dac_gain_db: default_sx1255_dac_gain(),
+            mixer_gain_db: default_sx1255_mixer_gain(),
+            frequency_correction_hz: 0,
+        }
+    }
+}
+
+fn default_sx1255_spi() -> String {
+    "/dev/spidev0.0".into()
+}
+
+fn default_sx1255_gpio_chip() -> String {
+    "gpiochip0".into()
+}
+
+const fn default_sx1255_reset_gpio() -> u8 {
+    25
+}
+
+const fn default_sx1255_lna_gain() -> u8 {
+    24
+}
+
+const fn default_sx1255_dac_gain() -> i8 {
+    -3
+}
+
+const fn default_sx1255_mixer_gain() -> f64 {
+    -11.5
+}
+
+/// M17 settings (`[m17]`), run by m17-gateway (decision 51). Off by default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct M17 {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Callsign m17-gateway links and transmits with, by default
+    /// `station.callsign`. A suffix after a space, `-`, `/` or `.` is
+    /// allowed (`N0CALL H`, `N0CALL-1`), at most 9 characters in all.
+    #[serde(default)]
+    pub callsign: Option<String>,
+    /// The reflector to link to, by its name in `M17Hosts.txt` such as
+    /// `M17-M17`. Left out, the hotspot runs RF only: nothing goes to or
+    /// comes from the network.
+    #[serde(default)]
+    pub reflector: Option<String>,
+    /// The reflector's module, one letter `A` to `Z`. Needed with
+    /// `reflector`: reflectors don't accept a link without one.
+    #[serde(default)]
+    pub module: Option<String>,
+    /// Speak on the air when the link is made, lost or refused (on by
+    /// default, as upstream). `/INFO` answers either way.
+    #[serde(default = "default_true")]
+    pub announce_links: bool,
+}
+
+impl Default for M17 {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            callsign: None,
+            reflector: None,
+            module: None,
+            announce_links: true,
+        }
+    }
 }
 
 /// Radio frequencies in hertz, and the band plan they are checked against.
@@ -579,6 +715,19 @@ pub struct Dmr {
     /// let radios find the hotspot. Off by default.
     #[serde(default)]
     pub beacons: DmrBeacons,
+    /// `BrandMeister`'s public API, where the hotspot reads its static
+    /// talkgroups for the link control (`<url>/device/<id>/talkgroup`, no
+    /// key needed). An `http://` or `https://` URL, at most 512 bytes.
+    #[serde(default = "default_brandmeister_api")]
+    pub brandmeister_api: String,
+}
+
+/// `BrandMeister`'s public API, version 2 (docs/architecture.md → *Link
+/// control*).
+pub const DEFAULT_BRANDMEISTER_API: &str = "https://api.brandmeister.network/v2";
+
+fn default_brandmeister_api() -> String {
+    DEFAULT_BRANDMEISTER_API.into()
 }
 
 impl Default for Dmr {
@@ -588,6 +737,7 @@ impl Default for Dmr {
             color_code: default_color_code(),
             networks: Vec::new(),
             beacons: DmrBeacons::default(),
+            brandmeister_api: default_brandmeister_api(),
         }
     }
 }
@@ -824,6 +974,15 @@ pub struct Web {
     /// `Host` check. `FSP_PUBLIC_URL` overrides it.
     #[serde(default)]
     pub public_url: Option<String>,
+    /// Serve the whole app under this sub-path, such as `/ferrospot`, for a
+    /// reverse proxy that passes the path through unchanged (#205 part B).
+    /// Letters, digits, `- . _ ~` between single slashes, at most 64
+    /// characters; `/` means the root. Unset: `public_url`'s path, else the
+    /// root. A proxy that strips the path instead sends `X-Forwarded-Prefix`
+    /// (set `base_path = "/"` then if `public_url` has a path).
+    /// `FSP_BASE_PATH` overrides it.
+    #[serde(default)]
+    pub base_path: Option<String>,
 }
 
 /// Which forwarded headers are read from a trusted proxy (`[web]
@@ -872,10 +1031,9 @@ pub struct Https {
     #[serde(default)]
     pub cert_file: Option<String>,
     /// The PEM private key, as a path inside the container. Only the path
-    /// is stored here, never the key; it is still write-only like every
-    /// secret-looking setting (decision 36).
+    /// is stored here, never the key, so it is shown like `cert_file`
+    /// (decision 82: a path is not a secret).
     #[serde(default)]
-    #[schemars(extend("writeOnly" = true))]
     pub key_file: Option<String>,
     /// Serve a certificate FerroSpot makes for itself (browsers warn until
     /// you accept it once) when no certificate files are set. Its key is
@@ -930,4 +1088,194 @@ impl Default for Https {
 
 const fn default_https_port() -> u16 {
     8443
+}
+
+/// D-Star mode settings, including `DStarGateway` (decision 79).
+///
+/// The gateway's callsign is `station.callsign` (at most 7 characters for
+/// D-Star, which adds the module letter as the 8th). Reflectors are named as
+/// D-Star radios name them: three letters for the protocol, three for the
+/// reflector, a space and the module, such as `XRF757 C` (`DExtra`),
+/// `DCS001 C` (DCS), `XLX020 A` (XLX, over DCS) or `REF001 C` (`DPlus`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Dstar {
+    #[serde(default)]
+    pub enabled: bool,
+    /// The hotspot's module letter, `A` to `E` (`B` by default, the usual one
+    /// on 70 cm; `C` on 2 m, `A` on 23 cm). Radios put it in RPT1 after the
+    /// callsign.
+    #[serde(default = "default_dstar_module")]
+    pub module: String,
+    /// Reflector module to link at start, such as `XRF757 C`; left out, the
+    /// hotspot starts unlinked. A `REF` reflector needs `dplus`.
+    #[serde(default)]
+    pub startup: Option<String>,
+    /// When the gateway goes back to `startup` after a radio or the web UI
+    /// links elsewhere or unlinks: `never` (the default), `fixed` (always
+    /// linked to `startup`; nothing can unlink it) or after `5`, `10`, `15`,
+    /// `20`, `25`, `30`, `60`, `90`, `120` or `180` minutes without traffic.
+    #[serde(default)]
+    pub reconnect: DstarReconnect,
+    /// Language of the gateway's voice announcements ("Linked to ...").
+    #[serde(default)]
+    pub language: DstarLanguage,
+    /// Link to `REF` reflectors (`DPlus`). Off by default. When on, the
+    /// gateway logs in to the D-Star trust's server at `dstargateway.org`
+    /// with the station callsign, and REF reflectors accept only callsigns
+    /// registered there (`docs/dstar.md`).
+    #[serde(default)]
+    pub dplus: bool,
+    /// Callsign routing through ircDDB (`[dstar.ircddb]`). Off by default.
+    #[serde(default)]
+    pub ircddb: DstarIrcddb,
+    /// Answer each transmission from a radio with a short acknowledgement
+    /// (on by default), which also shows the radio the hotspot heard it.
+    #[serde(default = "default_true")]
+    pub ack_reply: bool,
+}
+
+impl Default for Dstar {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            module: default_dstar_module(),
+            startup: None,
+            reconnect: DstarReconnect::Never,
+            language: DstarLanguage::EnglishUk,
+            dplus: false,
+            ircddb: DstarIrcddb::default(),
+            ack_reply: true,
+        }
+    }
+}
+
+fn default_dstar_module() -> String {
+    "B".into()
+}
+
+/// ircDDB, the network D-Star callsign routing uses (`[dstar.ircddb]`). The
+/// gateway logs in with `station.callsign`; no password is sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DstarIrcddb {
+    /// Log in to the ircDDB server. Off by default.
+    #[serde(default)]
+    pub enabled: bool,
+    /// The server, a hostname (RFC 1123 plus `_`) without a port:
+    /// `ircv4.openquad.net` (`QuadNet`) by default.
+    #[serde(default = "default_ircddb_server")]
+    pub server: String,
+}
+
+/// `QuadNet`'s ircDDB server, `DStarGateway`'s default.
+pub const DEFAULT_IRCDDB_SERVER: &str = "ircv4.openquad.net";
+
+fn default_ircddb_server() -> String {
+    DEFAULT_IRCDDB_SERVER.into()
+}
+
+impl Default for DstarIrcddb {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            server: default_ircddb_server(),
+        }
+    }
+}
+
+/// When `DStarGateway` relinks the startup reflector (`reflectorReconnect`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum DstarReconnect {
+    #[default]
+    #[serde(rename = "never")]
+    Never,
+    #[serde(rename = "fixed")]
+    Fixed,
+    #[serde(rename = "5")]
+    Min5,
+    #[serde(rename = "10")]
+    Min10,
+    #[serde(rename = "15")]
+    Min15,
+    #[serde(rename = "20")]
+    Min20,
+    #[serde(rename = "25")]
+    Min25,
+    #[serde(rename = "30")]
+    Min30,
+    #[serde(rename = "60")]
+    Min60,
+    #[serde(rename = "90")]
+    Min90,
+    #[serde(rename = "120")]
+    Min120,
+    #[serde(rename = "180")]
+    Min180,
+}
+
+impl DstarReconnect {
+    /// The value as `DStarGateway` and this config write it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Never => "never",
+            Self::Fixed => "fixed",
+            Self::Min5 => "5",
+            Self::Min10 => "10",
+            Self::Min15 => "15",
+            Self::Min20 => "20",
+            Self::Min25 => "25",
+            Self::Min30 => "30",
+            Self::Min60 => "60",
+            Self::Min90 => "90",
+            Self::Min120 => "120",
+            Self::Min180 => "180",
+        }
+    }
+}
+
+/// Languages `DStarGateway` has voice announcements for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DstarLanguage {
+    #[default]
+    EnglishUk,
+    EnglishUs,
+    Deutsch,
+    Dansk,
+    Francais,
+    #[serde(rename = "francais_2")]
+    Francais2,
+    Italiano,
+    Polski,
+    Espanol,
+    Svenska,
+    NederlandsNl,
+    NederlandsBe,
+    Norsk,
+    Portugues,
+}
+
+impl DstarLanguage {
+    /// The value as `DStarGateway` and this config write it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::EnglishUk => "english_uk",
+            Self::EnglishUs => "english_us",
+            Self::Deutsch => "deutsch",
+            Self::Dansk => "dansk",
+            Self::Francais => "francais",
+            Self::Francais2 => "francais_2",
+            Self::Italiano => "italiano",
+            Self::Polski => "polski",
+            Self::Espanol => "espanol",
+            Self::Svenska => "svenska",
+            Self::NederlandsNl => "nederlands_nl",
+            Self::NederlandsBe => "nederlands_be",
+            Self::Norsk => "norsk",
+            Self::Portugues => "portugues",
+        }
+    }
 }

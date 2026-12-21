@@ -65,6 +65,7 @@ trap cleanup EXIT
 PAGES="dashboard /
 activity /activity
 about /about
+system /system
 logs /system/logs
 settings-station /settings/station
 settings-networks /settings/networks

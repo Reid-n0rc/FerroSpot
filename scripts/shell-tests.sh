@@ -238,7 +238,14 @@ d="$sb/data/secrets/mqtt-display.pass"
 expect "display secret: 32 bytes" [ "$(wc -c <"$d" | tr -d ' ')" -eq 32 ]
 expect "display secret: mode 0600" mode_is "$d" "-rw-------"
 expect "display secret differs" [ "$(cat "$d")" != "$(cat "$f")" ]
-expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 2 ]
+r="$sb/data/secrets/dstar-remote.pass"
+expect "D-Star remote secret: 32 bytes" [ "$(wc -c <"$r" | tr -d ' ')" -eq 32 ]
+expect "D-Star remote secret: mode 0600" mode_is "$r" "-rw-------"
+m="$sb/data/secrets/mqtt-m17.pass"
+expect "m17 secret: 32 bytes" [ "$(wc -c <"$m" | tr -d ' ')" -eq 32 ]
+expect "m17 secret: mode 0600" mode_is "$m" "-rw-------"
+expect "m17 secret differs" [ "$(cat "$m")" != "$(cat "$f")" ] && [ "$(cat "$m")" != "$(cat "$d")" ]
+expect "leaves no temp file" [ "$(find "$sb/data/secrets" -type f | wc -l | tr -d ' ')" -eq 4 ]
 
 begin "init-mqtt-secret: keeps an existing secret"
 s=$(secret_init)
@@ -421,6 +428,58 @@ run env -u FSP_RENDERED_DIR -u FSP_I2C_DEVICE "$s"
 expect "exits 0" status_is 0
 expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM-Display"
 
+# --- m17-gateway run script ---------------------------------------------
+
+m17_run() {
+	stub sleep 'echo "sleep-stub $*"'
+	printf '#!/bin/sh\necho "rwc-stub $*"\n' >"$sb/lib/run-when-configured"
+	chmod +x "$sb/lib/run-when-configured"
+	mkdir -p "$sb/run/rendered" "$sb/dev/snd"
+	: >"$sb/dev/spidev0.0"
+	: >"$sb/dev/gpiochip0"
+	sandbox "$root/rootfs/etc/s6-overlay/s6-rc.d/m17-gateway/run"
+}
+
+# m17_ini <spi device>: a rendered m17-gateway.ini using that SPI device.
+m17_ini() {
+	printf '[MQTT]\nHost=127.0.0.1\nPort=1883\n\n[Modem]\nType=sx1255\nSPIDevice=%s\nGPIOChip=gpiochip0\n' "$1" \
+		>"$sb/run/rendered/m17-gateway.ini"
+}
+
+begin "m17-gateway run script: no M17 idles in run-when-configured"
+s=$(m17_run)
+run env -u FSP_RENDERED_DIR FSP_DEV_DIR="$sb/dev" "$s"
+expect "exits 0" status_is 0
+expect "hands the INI to run-when-configured" has "$out" "rwc-stub $sb/run/rendered/m17-gateway.ini m17-gateway -config"
+
+begin "m17-gateway run script: the radio with its devices starts"
+s=$(m17_run)
+m17_ini "$sb/dev/spidev0.0"
+run env -u FSP_RENDERED_DIR FSP_DEV_DIR="$sb/dev" "$s"
+expect "exits 0" status_is 0
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/m17-gateway.ini m17-gateway -config"
+expect "does not sleep" lacks "$out" "sleep-stub"
+
+for missing in spi gpio snd; do
+	begin "m17-gateway run script: without its $missing device it idles"
+	s=$(m17_run)
+	m17_ini "$sb/dev/spidev0.0"
+	want="cannot use"
+	case $missing in
+	spi) m17_ini "$sb/dev/no-such-spidev" ;;
+	gpio) rm -f "$sb/dev/gpiochip0" ;;
+	snd)
+		rmdir "$sb/dev/snd"
+		want="no $sb/dev/snd"
+		;;
+	esac
+	run env -u FSP_RENDERED_DIR FSP_DEV_DIR="$sb/dev" "$s"
+	expect "exits 0" status_is 0
+	expect "says why" has "$out" "$want"
+	expect "sleeps instead of crash-looping" has "$out" "sleep-stub infinity"
+	expect "does not start it" lacks "$out" "rwc-stub"
+done
+
 # --- wait-for-dns -------------------------------------------------------
 
 # dns <failures>: stubs for a resolver that fails <failures> lookups, then
@@ -583,6 +642,21 @@ expect "one command topic, info's" [ "$(printf '%s\n' "$display_acl" | grep -c -
 expect "writes the Nextion pass-through" has "$a" "topic write mmdvm-host/display-in"
 expect "reads the screen's replies" has "$a" "topic read mmdvm-host/display-out"
 expect "control topics: info's and the pass-through only" [ "$(printf '%s\n' "$display_acl" | grep -c -e '^topic write mmdvm-host/' -e '^topic write dmr-gateway/' -e '^topic write ysf-gateway/')" -eq 1 ]
+
+begin "mosquitto: m17-gateway's account publishes only its own topics"
+s=$(mosq)
+mkdir -p "$sb/data/secrets"
+printf 'm17-secret' >"$sb/data/secrets/mqtt-m17.pass"
+printf 'fsp-m17:$7$evil\n' >"$sb/users"
+run env FSP_MQTT_PASSWORD_FILE="$sb/users" "$s"
+a="$sb/run/mosquitto/acl"
+expect "exits 0" status_is 0
+expect "m17 user hashed" has "$sb/run/mosquitto/passwd" 'fsp-m17:$7$hashed'
+expect "drops the user's m17 entry" lacks "$sb/run/mosquitto/passwd" 'evil'
+expect "one m17 entry" count_is "$sb/run/mosquitto/passwd" '^fsp-m17:' 1
+expect "no plaintext m17 secret" lacks "$sb/run/mosquitto/passwd" "m17-secret"
+m17_acl=$(sed -n '/^user fsp-m17$/,/^user /p' "$a" | grep '^topic')
+expect "writes its own topics" [ "$m17_acl" = "topic write m17-gateway/#" ]
 
 begin "mosquitto: reuses an existing secret"
 s=$(mosq)
@@ -997,7 +1071,7 @@ expect "Playwright: calling user, no capabilities" matches "$capture" \
 	"*\\[--user\\] \\[$(id -u):$(id -g)\\]*\\[--cap-drop=ALL\\]*\\[--security-opt=no-new-privileges:true\\]*"
 expect "Playwright image pinned by digest" has "$sb/bin/engine.log" \
 	'[mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9]'
-expect "port, setup code and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[7Q4K-M2XD\] \[dashboard\] \[/\] \[activity\] \[/activity\] \[about\] \[/about\] \[logs\] \[/system/logs\] \[settings-station\] \[/settings/station\] \[settings-networks\] \[/settings/networks\] \[settings-security\] \[/settings/security\]'
+expect "port, setup code and page list passed as arguments" matches "$capture" '*\[_\] \[18181\] \[7Q4K-M2XD\] \[dashboard\] \[/\] \[activity\] \[/activity\] \[about\] \[/about\] \[system\] \[/system\] \[logs\] \[/system/logs\] \[settings-station\] \[/settings/station\] \[settings-networks\] \[/settings/networks\] \[settings-security\] \[/settings/security\]'
 expect "reads the setup code from FerroSpot's log" has "$sb/bin/engine.log" "docker [logs] [$name]"
 expect "Playwright CLI version, hash and viewports unchanged" matches "$capture" \
 	'*playwright-core-1.66.0.tgz*56302d9afa08d04e6835879ab3b978b153726ebd90d1f5baed82d019d5d0818bc6e185760e2bed48345a2a756e26e45886a13a941b3f31babb0741442eea528c*--viewport-size=1280,800*--device="Pixel 7"*'

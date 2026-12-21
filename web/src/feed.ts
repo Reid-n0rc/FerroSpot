@@ -93,6 +93,18 @@ export interface YsfGatewayLink {
   since: string
 }
 
+/** One of `DStarGateway`'s links (decision 79), from its remote control. */
+export interface DstarLink {
+  /** Reflector and module, e.g. `XRF757 C`. */
+  reflector: string
+  /** `dextra`, `dplus`, `dcs` or `ccs`. */
+  protocol: string
+  /** The reflector answered; `false` while still linking. */
+  linked: boolean
+  /** The hotspot started it. */
+  outgoing: boolean
+}
+
 /** Radio settings from the applied config. */
 export interface Radio {
   rx_frequency_hz: number
@@ -153,6 +165,8 @@ export interface Snapshot {
   /** `DMRGateway` network name → its link (login) state. */
   dmr_networks?: Record<string, NetworkLink>
   ysf_gateway?: YsfGatewayLink
+  /** `DStarGateway`'s links while D-Star is on (decision 79). */
+  dstar_links?: DstarLink[]
   radio?: Radio
   /** MMDVM mode name (`DMR`, `YSF`) → its state. */
   modes?: Record<string, ModeState>

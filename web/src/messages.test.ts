@@ -245,7 +245,8 @@ const ROWS: Row[] = [
   // Link control (#241).
   { name: 'link: no change reported', message: () => ({ text: t('links.noChange', { logs: 'System → Logs' }) }), problem: true },
   { name: 'link: call on air', message: () => ({ text: t('links.busy') }), problem: false },
-  { name: 'link: slot from the radio', message: () => ({ text: t('links.dmr.fromRadio', { slot: 2 }) }), problem: false },
+  { name: 'link: slot from the radio', message: () => ({ text: t('links.dmr.keyUp') }), problem: false },
+  { name: 'link: 4000 drops a dynamic talkgroup', message: () => ({ text: t('links.dmr.drop4000') }), problem: false },
   { name: 'link: switched', message: () => ({ text: t('links.dmr.switched', { slot: 2, tg: '91' }) }), problem: false },
   // The Live pill (#187).
   { name: 'live pill: stale', message: () => liveStatus('stale', 12_000), problem: true },

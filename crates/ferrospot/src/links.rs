@@ -44,7 +44,11 @@ use crate::auth::policy::RouterExt as _;
 use crate::feed::{CommandError, Feed, Snapshot};
 
 mod dmr;
+mod dstar;
+pub mod statics;
 mod ysf;
+
+pub use dstar::dstar_repeater;
 
 #[cfg(test)]
 mod tests;
@@ -56,7 +60,7 @@ pub const MODE_PATH: &str = "/api/v1/links/{mode}";
 const BODY_LIMIT: usize = 1024;
 
 /// Every link provider. A new mode adds its module and one entry here.
-pub static PROVIDERS: &[&dyn Provider] = &[&ysf::Ysf, &dmr::Dmr];
+pub static PROVIDERS: &[&dyn Provider] = &[&ysf::Ysf, &dmr::Dmr, &dstar::Dstar];
 
 /// How a provider changes the link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -146,6 +150,8 @@ pub struct Context<'a> {
     )]
     pub config_text: &'a str,
     pub paths: &'a Paths,
+    /// `BrandMeister`'s static talkgroups, when read (`GET` only).
+    pub statics: Option<&'a statics::Statics>,
 }
 
 impl Context<'_> {
@@ -181,6 +187,14 @@ pub enum Plan {
         )
     )]
     Config { toml: String },
+    /// Run `call` on a blocking thread, for a gateway with its own control
+    /// protocol (D-Star's remote control over UDP). `what` names the change
+    /// for the audit line and the answer; `call` returns what to run on the
+    /// feed afterwards (the new link state), or a sentence for the user.
+    Call {
+        what: String,
+        call: Box<dyn FnOnce() -> Result<Then, String> + Send>,
+    },
 }
 
 /// A refused request: the status and a plain-language sentence with a next
@@ -247,6 +261,7 @@ fn entry(
     loaded: Option<&(Config, String)>,
     paths: &Paths,
     s: &Snapshot,
+    statics: Option<&statics::Statics>,
 ) -> Value {
     let caps = match loaded {
         None => Capabilities::unavailable(NO_CONFIG),
@@ -258,6 +273,7 @@ fn entry(
             config,
             config_text: text,
             paths,
+            statics,
         }),
     };
     json!({
@@ -270,10 +286,24 @@ fn entry(
 
 async fn list(AxState(state): AxState<Arc<State>>) -> Response {
     let loaded = load(&state.paths);
+    let statics = match &loaded {
+        Some((config, _)) if config.dmr.enabled => {
+            statics::read(config, &state.paths.hostfiles_dir).await
+        }
+        _ => None,
+    };
     let snapshot = state.feed.snapshot();
     let providers: Vec<Value> = PROVIDERS
         .iter()
-        .map(|p| entry(*p, loaded.as_ref(), &state.paths, &snapshot))
+        .map(|p| {
+            entry(
+                *p,
+                loaded.as_ref(),
+                &state.paths,
+                &snapshot,
+                statics.as_ref(),
+            )
+        })
         .collect();
     Json(json!({ "providers": providers })).into_response()
 }
@@ -311,6 +341,7 @@ pub(crate) async fn run(
         config: &config,
         config_text: &text,
         paths: &state.paths,
+        statics: None,
     };
     if !provider.enabled(&config) {
         return refuse(
@@ -378,6 +409,7 @@ pub(crate) async fn run(
             )
                 .into_response()
         }
+        Plan::Call { what, call } => run_call(state, provider, request, what, call).await,
         Plan::Config { toml } => {
             let audit = format!(
                 "link control: {} {:?} target={:?}: config change when idle",
@@ -390,6 +422,44 @@ pub(crate) async fn run(
         }
     }
 }
+
+/// Carry out a [`Plan::Call`].
+pub(super) async fn run_call(
+    state: &Arc<State>,
+    provider: &dyn Provider,
+    request: &LinkRequest,
+    what: String,
+    call: Box<dyn FnOnce() -> Result<Then, String> + Send>,
+) -> Response {
+    let done = tokio::task::spawn_blocking(call)
+        .await
+        .unwrap_or_else(|_| Err(CALL_FAILED.to_owned()));
+    let then = match done {
+        Ok(then) => then,
+        Err(message) => return refuse(StatusCode::SERVICE_UNAVAILABLE, &message),
+    };
+    then(&state.feed);
+    let audit = format!(
+        "link control: {} {:?} target={:?}: {what}",
+        provider.mode(),
+        request.action,
+        request.target.as_deref().unwrap_or("")
+    );
+    tracing::info!(target: "ferrospot::audit", "{audit}");
+    (
+        StatusCode::ACCEPTED,
+        Json(json!({
+            "mode": provider.mode(),
+            "action": request.action,
+            "how": How::Live,
+            "sent": [what],
+        })),
+    )
+        .into_response()
+}
+
+/// A [`Plan::Call`] that panicked.
+const CALL_FAILED: &str = "The change didn't go through. Try again in a moment.";
 
 fn not_sent(e: CommandError) -> &'static str {
     match e {

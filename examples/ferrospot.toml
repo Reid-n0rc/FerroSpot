@@ -144,6 +144,7 @@ enabled = true
 # trusted_proxies = ["127.0.0.1", "::1"]   # FSP_TRUSTED_PROXIES overrides
 # forwarded_headers = "x-forwarded"        # or "forwarded", "both"; one your proxy overwrites
 # public_url = "https://hotspot.example.net"   # FSP_PUBLIC_URL overrides
+# base_path = "/ferrospot"   # serve under a sub-path; unset: public_url's path; FSP_BASE_PATH overrides
 
 # HTTPS for the web UI and API with your own certificate, e.g. renewed by
 # acme.sh or certbot on the host (README "HTTPS"). Mount the files read-only
@@ -152,7 +153,7 @@ enabled = true
 # listens on FSP_LISTEN's address, like HTTP. Leave out for HTTP only.
 # [web.tls]
 # cert_file = "/certs/fullchain.pem"   # certificate with its chain
-# key_file = "/certs/key.pem"          # the private key; never copied or shown
+# key_file = "/certs/key.pem"          # the private key; its contents are never copied or shown
 # self_signed = false           # true: no files? FerroSpot makes its own (files win)
 # port = 8443
 # redirect_http = false         # true: plain HTTP redirects to HTTPS

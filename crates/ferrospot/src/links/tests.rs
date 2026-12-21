@@ -30,6 +30,9 @@ const HOSTS: &str = r#"{"reflectors": [
 /// A `BrandMeister` network whose slot-2 private calls go to it.
 const BM: &str = "\n[[dmr.networks]]\nname = \"BM\"\naddress = \"3102.master.brandmeister.network\"\nport = 62031\npassword = \"fixture-pw\"\npass_all_pc = [2]\n";
 
+/// Nothing listens on the discard port: connection refused at once.
+const OFFLINE: &str = "http://127.0.0.1:9/v2";
+
 struct Bed {
     app: Router,
     auth: Arc<Auth>,
@@ -44,6 +47,17 @@ impl Bed {
     /// A signed-in admin, `config` on disk, the host files in place, and the
     /// feed not connected.
     async fn new(tag: &str, config: &str) -> Self {
+        // Never `BrandMeister`'s real API: a closed local port unless the
+        // test serves one.
+        let config = &if config.contains("brandmeister_api") {
+            config.to_owned()
+        } else {
+            config.replacen(
+                "[dmr]\n",
+                &format!("[dmr]\nbrandmeister_api = \"{OFFLINE}\"\n"),
+                1,
+            )
+        };
         let t = TempLayout::new(tag);
         std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
         std::fs::write(&t.paths.config, config).unwrap();
@@ -608,4 +622,297 @@ async fn a_config_plan_applies_like_put_config_when_idle() {
         (status, body["error"].as_str()),
         (StatusCode::CONFLICT, Some(NO_CONFIG))
     );
+}
+
+// --- BrandMeister statics (#413) ------------------------------------------
+
+use crate::dmrid::tests::fetch_tests::{Reply, Server, ok, status};
+
+/// rig-pi5's answer, trimmed (`GET /v2/device/319257703/talkgroup`).
+const STATICS: &str = r#"[{"talkgroup":"312752","slot":"1","repeaterid":"319257703"},{"talkgroup":"313136","slot":"2","repeaterid":"319257703"}]"#;
+
+fn bm_with(api: &str, duplex: bool) -> String {
+    format!(
+        "{}{}",
+        EXAMPLE
+            .replace("duplex = false", &format!("duplex = {duplex}"))
+            .replacen(
+                "[dmr]\n",
+                &format!("[dmr]\nbrandmeister_api = \"{api}\"\n"),
+                1
+            ),
+        BM.replace(
+            "pass_all_pc = [2]\n",
+            "id = 319257703\npass_all_tg = [1, 2]\npass_all_pc = [1, 2]\n"
+        )
+    )
+}
+
+#[tokio::test]
+async fn dmr_lists_brandmeister_statics_per_slot_with_names() {
+    let server = Server::start(|_, _| ok(STATICS, "\"x\"")).await;
+    let bed = Bed::new("links-statics", &bm_with(&server.url("/v2/"), true)).await;
+    std::fs::write(
+        bed.t.paths.hostfiles_dir.join("groups.txt"),
+        "{\n\"313136\": \"Missouri Statewide\"\n}\n",
+    )
+    .unwrap();
+    let list = bed.list().await;
+    let targets = &provider(&list, "dmr")["capabilities"]["targets"];
+    assert_eq!(
+        targets["slots"],
+        json!([
+            { "slot": 1, "how": "radio", "statics": [{ "talkgroup": 312_752, "name": null }] },
+            { "slot": 2, "how": "radio", "statics": [{ "talkgroup": 313_136, "name": "Missouri Statewide" }] },
+        ])
+    );
+    assert_eq!(targets["statics"]["source"], "brandmeister_api");
+    assert_eq!(targets["statics"]["network"], "BM");
+    assert_eq!(targets["statics"]["editable"], false);
+    assert!(targets["statics"]["fetched_at"].as_u64().unwrap() > 1_700_000_000);
+    assert!(
+        server
+            .request(0)
+            .starts_with("get /v2/device/319257703/talkgroup http/1.1"),
+        "{}",
+        server.request(0)
+    );
+    // Cached: the second list asks nobody.
+    let again = bed.list().await;
+    assert_eq!(provider(&again, "dmr")["capabilities"]["targets"], *targets);
+    assert_eq!(server.count(), 1);
+}
+
+#[tokio::test]
+async fn dmr_statics_that_cannot_be_read_show_nothing_and_back_off() {
+    let server = Server::start(|_, _| status(500, "")).await;
+    let bed = Bed::new("links-statics-fail", &bm_with(&server.url("/v2"), true)).await;
+    for _ in 0..2 {
+        let list = bed.list().await;
+        let caps = &provider(&list, "dmr")["capabilities"];
+        assert_eq!(caps.get("error"), None);
+        assert_eq!(caps["targets"].get("statics"), None);
+        assert_eq!(
+            caps["targets"]["slots"],
+            json!([{ "slot": 1, "how": "radio" }, { "slot": 2, "how": "radio" }])
+        );
+    }
+    // Backing off: one try only.
+    assert_eq!(server.count(), 1);
+}
+
+#[tokio::test]
+async fn simplex_statics_on_slot_zero_show_on_slot_two() {
+    let server = Server::start(|_, _| ok(r#"[{"talkgroup":91,"slot":0}]"#, "\"x\"")).await;
+    let config = ferrospot_config::load_toml(&bm_with(&server.url("/v2"), false)).unwrap();
+    let s = statics::read(&config, std::path::Path::new("/nonexistent"))
+        .await
+        .unwrap();
+    assert_eq!(
+        s.talkgroups,
+        vec![statics::Static {
+            slot: 0,
+            talkgroup: 91,
+            name: None
+        }]
+    );
+    let bed = Bed::new("links-statics-simplex", &bm_with(&server.url("/v2"), false)).await;
+    let list = bed.list().await;
+    assert_eq!(
+        provider(&list, "dmr")["capabilities"]["targets"]["slots"],
+        json!([{ "slot": 2, "how": "radio", "statics": [{ "talkgroup": 91, "name": null }] }])
+    );
+}
+
+#[tokio::test]
+async fn statics_need_a_brandmeister_network_and_a_good_answer() {
+    // Not `BrandMeister`: nothing asked.
+    let tgif =
+        ferrospot_config::load_toml(&bm_with(OFFLINE, true).replace("master.brandmeister", "tgif"))
+            .unwrap();
+    assert_eq!(
+        statics::read(&tgif, std::path::Path::new("/nonexistent")).await,
+        None
+    );
+    // A 304, an answer that isn't the list, and no answer at all.
+    for reply in [
+        status(304, ""),
+        ok("{\"talkgroup\": 91}", "\"x\""),
+        Reply::Silent,
+    ] {
+        let server = Server::start(move |_, _| reply.clone()).await;
+        let config = ferrospot_config::load_toml(&bm_with(&server.url("/v2"), true)).unwrap();
+        assert_eq!(
+            statics::read(&config, std::path::Path::new("/nonexistent")).await,
+            None
+        );
+    }
+}
+
+#[test]
+fn statics_parse_numbers_or_strings_and_skip_the_rest() {
+    let list = statics::parse(
+        br#"[{"talkgroup":"91","slot":"1"},{"talkgroup":3100,"slot":2},{"talkgroup":"91","slot":"1"},
+            {"talkgroup":"x","slot":"1"},{"talkgroup":"0","slot":"1"},{"talkgroup":"92","slot":"3"},{"slot":"1"}]"#,
+    )
+    .unwrap();
+    assert_eq!(list, vec![(1, 91), (2, 3100)]);
+    assert!(statics::parse(b"nope").is_err());
+}
+
+#[test]
+fn statics_back_off_doubling_to_half_an_hour() {
+    use std::time::Duration;
+    assert_eq!(statics::backoff(1), Duration::from_secs(30));
+    assert_eq!(statics::backoff(2), Duration::from_mins(1));
+    assert_eq!(statics::backoff(4), Duration::from_mins(4));
+    assert_eq!(statics::backoff(99), statics::MAX_BACKOFF);
+}
+
+#[tokio::test]
+async fn dstar_links_and_unlinks_through_the_gateway_remote_control() {
+    use crate::dstar::remote::tests::{Fake, link_record};
+    let off = Bed::new("links-dstar-off", EXAMPLE).await;
+    let list = off.list().await;
+    assert_eq!(
+        provider(&list, "dstar")["capabilities"]["how"],
+        "unavailable"
+    );
+    let (status, _) = off
+        .post("dstar", json!({ "action": "link", "target": "XRF757 C" }))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "D-Star off");
+
+    let bed = Bed::new(
+        "links-dstar",
+        &format!("{EXAMPLE}\n[dstar]\nenabled = true\n"),
+    )
+    .await;
+    let list = bed.list().await;
+    let d = provider(&list, "dstar");
+    assert_eq!(d["call_mode"], "D-Star");
+    assert_eq!(d["capabilities"]["how"], "live");
+    assert_eq!(
+        d["capabilities"]["targets"]["prefixes"],
+        json!(["XRF", "DCS", "XLX"])
+    );
+    assert_eq!(d["capabilities"]["parrot"]["urcall"], "       E");
+    assert_eq!(d["state"], json!({ "links": null }));
+
+    // Refused before the gateway is asked.
+    for (target, says) in [
+        ("", "Choose a reflector"),
+        ("YSF123 C", "isn't a D-Star reflector module"),
+        ("REF001 C", "REF reflectors need DPlus"),
+    ] {
+        let (status, body) = bed
+            .post("dstar", json!({ "action": "link", "target": target }))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{target}");
+        assert!(
+            body["error"].as_str().unwrap().contains(says),
+            "{target}: {body}"
+        );
+    }
+
+    // No gateway listening: nothing changed, and the answer says so.
+    let idle = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    *dstar::TEST_ADDR.lock().unwrap() = Some(idle.local_addr().unwrap());
+    let (status, body) = bed
+        .post("dstar", json!({ "action": "link", "target": "XRF757 C" }))
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("didn't take the change")
+    );
+
+    // A gateway that refuses the unlink: nothing reported as done.
+    let refusing = Fake::start("dstar-pw", link_record("XRF757 C", 0, 1), &[b"UNL"]);
+    *dstar::TEST_ADDR.lock().unwrap() = Some(refusing.addr);
+    let (status, body) = bed.post("dstar", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("didn't take the change")
+    );
+
+    let fake = Fake::start("dstar-pw", link_record("XRF757 C", 0, 1), &[]);
+    *dstar::TEST_ADDR.lock().unwrap() = Some(fake.addr);
+    // As radios type it, without the space.
+    let (status, body) = bed
+        .post("dstar", json!({ "action": "link", "target": "xrf757c" }))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let rpt = dstar_repeater(
+        &ferrospot_config::load_toml(&format!("{EXAMPLE}\n[dstar]\nenabled = true\n")).unwrap(),
+    );
+    assert_eq!(
+        body["sent"],
+        json!([format!("link {} to XRF757 C", rpt.trim())])
+    );
+    // The links read back are in the snapshot.
+    assert_eq!(
+        bed.feed.snapshot().dstar_links.unwrap()[0].reflector,
+        "XRF757 C"
+    );
+    let (status, body) = bed.post("dstar", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let seen = fake.seen.lock().unwrap().clone();
+    let tags: Vec<_> = seen
+        .iter()
+        .map(|r| String::from_utf8_lossy(&r[..3]).into_owned())
+        .collect();
+    // Link, read back; read, unlink the one link, read back.
+    assert_eq!(tags, ["LNK", "GRP", "GRP", "UNL", "GRP"]);
+    assert_eq!(&seen[3][15..], b"XRF757 C");
+
+    // A missing password file.
+    std::fs::remove_file(bed.t.paths.dstar_remote_pass()).unwrap();
+    let (status, body) = bed.post("dstar", json!({ "action": "unlink" })).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("control password is missing")
+    );
+    *dstar::TEST_ADDR.lock().unwrap() = None;
+    // Without a test gateway, the real loopback port.
+    assert_eq!(dstar::addr(), crate::dstar::remote_addr());
+}
+
+#[tokio::test]
+async fn dstar_dplus_targets_and_a_call_that_panics() {
+    // With DPlus on, REF reflectors are targets too.
+    let dplus = Bed::new(
+        "links-dstar-dplus",
+        &format!("{EXAMPLE}\n[dstar]\nenabled = true\ndplus = true\n"),
+    )
+    .await;
+    let list = dplus.list().await;
+    assert_eq!(
+        provider(&list, "dstar")["capabilities"]["targets"]["prefixes"],
+        json!(["XRF", "DCS", "XLX", "REF"])
+    );
+
+    // A call that panics is a plain failure, not a dropped request.
+    let response = run_call(
+        &dplus.state,
+        &dstar::Dstar,
+        &LinkRequest {
+            action: Action::Unlink,
+            target: None,
+            slot: None,
+            confirm: false,
+        },
+        "unlink".into(),
+        Box::new(|| panic!("the gateway call broke")),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
