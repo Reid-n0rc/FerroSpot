@@ -16,3 +16,6 @@
 [submodule "upstream/DStarGateway"]
 	path = upstream/DStarGateway
 	url = https://github.com/F4FXL/DStarGateway
+[submodule "upstream/m17"]
+	path = upstream/m17
+	url = https://github.com/jancona/m17

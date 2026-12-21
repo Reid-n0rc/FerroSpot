@@ -685,7 +685,7 @@
         },
         "key_file": {
           "default": null,
-          "description": "The PEM private key, as a path inside the container. Only the path\nis stored here, never the key, so it is shown like `cert_file`\n(decision 81: a path is not a secret).",
+          "description": "The PEM private key, as a path inside the container. Only the path\nis stored here, never the key, so it is shown like `cert_file`\n(decision 82: a path is not a secret).",
           "type": [
             "string",
             "null"

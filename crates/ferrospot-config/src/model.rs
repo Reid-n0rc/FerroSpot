@@ -1009,7 +1009,7 @@ pub struct Https {
     pub cert_file: Option<String>,
     /// The PEM private key, as a path inside the container. Only the path
     /// is stored here, never the key, so it is shown like `cert_file`
-    /// (decision 81: a path is not a secret).
+    /// (decision 82: a path is not a secret).
     #[serde(default)]
     pub key_file: Option<String>,
     /// Serve a certificate FerroSpot makes for itself (browsers warn until
