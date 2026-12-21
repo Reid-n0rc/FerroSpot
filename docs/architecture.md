@@ -38,7 +38,7 @@ yet; see [requirements](requirements.md) for status and the
 | Mosquitto | image package | Embedded broker; only the internal account `fsp-internal` may publish, others read. The display's account `fsp-display` (decision 28) may also publish, but only `mmdvm-display/log`, `mmdvm-display/json`, `mmdvm-info/command` and `mmdvm-host/display-in` (a Nextion on the modem's header, decision 43), and reads only the four topics MMDVM-Display subscribes to. The broker also publishes its own log to `$SYS/broker/log/<level>` (`log_dest topic`), which only the internal account reads, for the Logs page (#28). See README "MQTT". |
 | Display info | `crates/ferrospot/src/info.rs` | Answers MMDVM-Display's requests on `mmdvm-info/command` with the JSON G4KLX MMDVM-Info would publish on `mmdvm-info/json` (decision 28): `Addresses` (the default route's interface and its IPv4/IPv6 address, found with an unconnected-UDP `connect`, so a `podman0` bridge is never shown) followed by `CPU` (temperature, clock, load from `/sys` and `/proc`), and `Config MMDVM-Host` / `Config DMRGateway` with only the keys MMDVM-Display reads from the rendered INI files (callsign, ID, duplex, frequencies, mode `Enable` flags, location), never a password or `Options`. Its own MQTT connection on the feed's broker target; publishes nothing unless asked. |
 | Bundled host files | `.github/workflows/image.yml`, `hostfiles/`, `rootfs/usr/local/lib/ferrospot/seed-hostfiles` | The image workflow bundles the `hostfiles-data` branch of [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) (the DVRef generator and public site, split out of this repo; decision 14) into `/usr/share/ferrospot/hostfiles/`: `YSFHosts.json`, `P25Hosts.json`, `NXDNHosts.json`, `M17Hosts.txt`, `reflectors.json`, `reflectors.schema.json`, `manifest.json`, `ATTRIBUTION.txt`, `GENERATED_AT` (the site's `index.html`, `_headers` and `robots.txt` are left out). Hotspots never fetch from that branch or the site. |
-| s6 services | `rootfs/etc/s6-overlay/s6-rc.d/` | Oneshot `mqtt-secret-init` creates `/data/secrets/mqtt-internal.pass`, the password of the broker's internal account, and `/data/secrets/mqtt-display.pass`, the display account's, if there are none. Oneshot `render-config` runs after it and renders the files into memory. Then `mosquitto` starts; `ferrospot`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `ferrospot-sim` depend on it, and so does `mmdvm-display`, which idles until `[display]` renders `MMDVM-Display.ini`. Oneshot `hostfiles-seed` (before `ysfgateway`) copies the bundled snapshot to `/data/hostfiles` when that has none or an older one. |
+| s6 services | `rootfs/etc/s6-overlay/s6-rc.d/` | `dstargateway` (decision 79, [dstar.md](dstar.md)) runs `ferrospot --dstar-hosts` to write its host files, then DStarGateway via `run-when-configured`; `mqtt-secret-init` also creates `/data/secrets/dstar-remote.pass` for its loopback remote control. Oneshot `mqtt-secret-init` creates `/data/secrets/mqtt-internal.pass`, the password of the broker's internal account, and `/data/secrets/mqtt-display.pass`, the display account's, if there are none. Oneshot `render-config` runs after it and renders the files into memory. Then `mosquitto` starts; `ferrospot`, `mmdvm-host`, `dmrgateway`, `ysfgateway`, `ferrospot-sim` depend on it, and so does `mmdvm-display`, which idles until `[display]` renders `MMDVM-Display.ini`. Oneshot `hostfiles-seed` (before `ysfgateway`) copies the bundled snapshot to `/data/hostfiles` when that has none or an older one. |
 
 ## API (current)
 
@@ -251,6 +251,12 @@ only FerroSpot's internal account publish, so a provider's commands can't be
 sent by anyone else. With an external broker every live provider is
 `unavailable`. `Feed::command` publishes on the feed's own connection
 (`feed.rs`), so link control needs no second MQTT client.
+The exception is D-Star (decision 79): DStarGateway has no MQTT, so its
+provider (`links/dstar.rs`, a `Plan::Call`) uses the gateway's remote control
+on `127.0.0.1:4242` with the password in `/data/secrets/dstar-remote.pass`
+(the image's build binds it to loopback), and works with an external broker
+too. A poller reads the links every 5 s into `dstar_links` (see
+[dstar.md](dstar.md#link-control)).
 
 #### What each provider sends
 
@@ -259,6 +265,8 @@ sent by anyone else. With an external broker every live provider is
 | YSF | link to a reflector (`US-KCWide` or its ID `32453`) | `LinkYSF 32453` on `ysf-gateway/command` | Nothing is transmitted. YSFGateway unlinks what it was linked to, links the reflector and polls it; traffic from it plays on RF as it arrives |
 | YSF | link to an FCS room (`FCS00290`) | `LinkFCS 00290` | The same, for the FCS room |
 | YSF | unlink | `UnLink` | Nothing is transmitted; the hotspot stops relaying the reflector |
+| D-Star | link to a reflector module (`XRF757 C`, `DCS001 C`, `XLX020 A`; `REF001 C` with `dplus`) | remote control `LNK` (after `LIN`/`SHA` login), then `GRP` to read the links back | The gateway drops the old link and links the module; it then announces the link in its voice on RF (a short D-Star transmission on the hotspot's frequency) |
+| D-Star | unlink | `GRP`, then `UNL` per link | The gateway announces "not linked" on RF |
 | DMR | link a talkgroup on a slot (`DynTG` rule needed) | `DynTG <slot> <tg>` on `dmr-gateway/dynamic` | Nothing is transmitted, nothing is sent to the network. The radio stays on the rule's talkgroup (e.g. TG 9); DMRGateway carries it to and from `<tg>`. A network that subscribes on traffic (BrandMeister dynamic groups) starts sending `<tg>` after your next key-up |
 | DMR | clear a slot | `DynTG <slot> <disconnect PC>` per rule on the slot | Nothing is transmitted; the slot's dynamic talkgroup is dropped in DMRGateway |
 | DMR | parrot | nothing: a private call to 9990 from your radio | Your radio transmits; BrandMeister plays it back a few seconds later through the hotspot on the same slot, as normal hotspot use |

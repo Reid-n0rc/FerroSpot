@@ -85,6 +85,7 @@ pub fn affects(service: &str, mode: &str) -> bool {
     match service {
         "dmrgateway" => mode == "DMR",
         "ysfgateway" => mode == "YSF",
+        "dstargateway" => mode == "D-Star",
         "mmdvm-display" => false,
         _ => true,
     }
@@ -340,6 +341,7 @@ mod tests {
         }
         assert!(affects("dmrgateway", "DMR") && !affects("dmrgateway", "YSF"));
         assert!(affects("ysfgateway", "YSF") && !affects("ysfgateway", "DMR"));
+        assert!(affects("dstargateway", "D-Star") && !affects("dstargateway", "DMR"));
         assert!(!affects("mmdvm-display", "DMR") && !affects("mmdvm-display", "YSF"));
         let busy = || names(&["DMR", "YSF"]);
         assert_eq!(affected(busy(), &["ysfgateway"]), ["YSF"]);

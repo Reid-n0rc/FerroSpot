@@ -470,6 +470,113 @@
       ],
       "type": "object"
     },
+    "Dstar": {
+      "additionalProperties": false,
+      "description": "D-Star mode settings, including `DStarGateway` (decision 79).\n\nThe gateway's callsign is `station.callsign` (at most 7 characters for\nD-Star, which adds the module letter as the 8th). Reflectors are named as\nD-Star radios name them: three letters for the protocol, three for the\nreflector, a space and the module, such as `XRF757 C` (`DExtra`),\n`DCS001 C` (DCS), `XLX020 A` (XLX, over DCS) or `REF001 C` (`DPlus`).",
+      "properties": {
+        "ack_reply": {
+          "default": true,
+          "description": "Answer each transmission from a radio with a short acknowledgement\n(on by default), which also shows the radio the hotspot heard it.",
+          "type": "boolean"
+        },
+        "dplus": {
+          "default": false,
+          "description": "Link to `REF` reflectors (`DPlus`). Off by default. When on, the\ngateway logs in to the D-Star trust's server at `dstargateway.org`\nwith the station callsign, and REF reflectors accept only callsigns\nregistered there (`docs/dstar.md`).",
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "ircddb": {
+          "$ref": "#/$defs/DstarIrcddb",
+          "default": {
+            "enabled": false,
+            "server": "ircv4.openquad.net"
+          },
+          "description": "Callsign routing through ircDDB (`[dstar.ircddb]`). Off by default."
+        },
+        "language": {
+          "$ref": "#/$defs/DstarLanguage",
+          "default": "english_uk",
+          "description": "Language of the gateway's voice announcements (\"Linked to ...\")."
+        },
+        "module": {
+          "default": "B",
+          "description": "The hotspot's module letter, `A` to `E` (`B` by default, the usual one\non 70 cm; `C` on 2 m, `A` on 23 cm). Radios put it in RPT1 after the\ncallsign.",
+          "type": "string"
+        },
+        "reconnect": {
+          "$ref": "#/$defs/DstarReconnect",
+          "default": "never",
+          "description": "When the gateway goes back to `startup` after a radio or the web UI\nlinks elsewhere or unlinks: `never` (the default), `fixed` (always\nlinked to `startup`; nothing can unlink it) or after `5`, `10`, `15`,\n`20`, `25`, `30`, `60`, `90`, `120` or `180` minutes without traffic."
+        },
+        "startup": {
+          "default": null,
+          "description": "Reflector module to link at start, such as `XRF757 C`; left out, the\nhotspot starts unlinked. A `REF` reflector needs `dplus`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DstarIrcddb": {
+      "additionalProperties": false,
+      "description": "ircDDB, the network D-Star callsign routing uses (`[dstar.ircddb]`). The\ngateway logs in with `station.callsign`; no password is sent.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Log in to the ircDDB server. Off by default.",
+          "type": "boolean"
+        },
+        "server": {
+          "default": "ircv4.openquad.net",
+          "description": "The server, a hostname (RFC 1123 plus `_`) without a port:\n`ircv4.openquad.net` (`QuadNet`) by default.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "DstarLanguage": {
+      "description": "Languages `DStarGateway` has voice announcements for.",
+      "enum": [
+        "english_uk",
+        "english_us",
+        "deutsch",
+        "dansk",
+        "francais",
+        "francais_2",
+        "italiano",
+        "polski",
+        "espanol",
+        "svenska",
+        "nederlands_nl",
+        "nederlands_be",
+        "norsk",
+        "portugues"
+      ],
+      "type": "string"
+    },
+    "DstarReconnect": {
+      "description": "When `DStarGateway` relinks the startup reflector (`reflectorReconnect`).",
+      "enum": [
+        "never",
+        "fixed",
+        "5",
+        "10",
+        "15",
+        "20",
+        "25",
+        "30",
+        "60",
+        "90",
+        "120",
+        "180"
+      ],
+      "type": "string"
+    },
     "ForwardedHeaders": {
       "description": "Which forwarded headers are read from a trusted proxy (`[web]\nforwarded_headers`).",
       "oneOf": [
@@ -1224,6 +1331,23 @@
         "enabled": false,
         "networks": []
       }
+    },
+    "dstar": {
+      "$ref": "#/$defs/Dstar",
+      "default": {
+        "ack_reply": true,
+        "dplus": false,
+        "enabled": false,
+        "ircddb": {
+          "enabled": false,
+          "server": "ircv4.openquad.net"
+        },
+        "language": "english_uk",
+        "module": "B",
+        "reconnect": "never",
+        "startup": null
+      },
+      "description": "D-Star through `DStarGateway` (`[dstar]`, decision 79), off by default."
     },
     "gps": {
       "$ref": "#/$defs/Gps",

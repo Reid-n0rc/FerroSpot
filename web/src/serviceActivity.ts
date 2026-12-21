@@ -65,6 +65,7 @@ const SERVICE_NAMES: Record<string, string> = {
   dmrgateway: 'DMRGateway',
   ysfgateway: 'YSFGateway',
   'mmdvm-display': 'MMDVM-Display',
+  dstargateway: 'DStarGateway',
 }
 
 const unique = (items: string[]) => [...new Set(items)]
