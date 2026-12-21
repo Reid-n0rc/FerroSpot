@@ -446,12 +446,14 @@ test.describe('keyboard', () => {
     await sheet.locator('.sheet-body').evaluate((body) => {
       body.insertAdjacentHTML(
         'beforeend',
-        '<div data-e2e="478"><button type="button" class="phone-only" style="display: none">Filters</button>' +
+        '<div data-e2e="478"><button type="button" class="phone-only">Filters</button>' +
           '<div hidden><select aria-label="Folded"></select></div>' +
           '<button type="button" tabindex="-1">Row</button>' +
           '<div inert><button type="button">Inert</button></div>' +
           '<details><summary>Fold</summary><button type="button">In a closed fold</button></details></div>',
       )
+      // Through the CSSOM: the CSP drops inline style attributes.
+      body.querySelector<HTMLElement>('.phone-only')!.style.display = 'none'
     })
     await sheet.getByRole('button', { name: 'Reset to defaults' }).focus()
     await page.keyboard.press('Tab')
