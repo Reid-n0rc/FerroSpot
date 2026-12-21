@@ -5,6 +5,7 @@ import {
   decodeConfigStatus,
   decodeHealth,
   decodeHeartbeat,
+  decodeServiceRuns,
   decodeServices,
   decodeSnapshot,
   DecodeError,
@@ -469,6 +470,28 @@ describe('decodeServices', () => {
   ])('rejects %s', (_, reply, message) => {
     expect(() => decodeServices(reply)).toThrow(DecodeError)
     expect(() => decodeServices(reply)).toThrow(message)
+  })
+})
+
+describe('decodeServiceRuns (#146)', () => {
+  it('reads the stream run state: since in Unix seconds, null when unknown', () => {
+    expect(
+      decodeServiceRuns([
+        { name: 'mosquitto', state: 'running', since: 1_800_000_000 },
+        { name: 'mmdvm-display', state: 'off', since: null },
+      ]),
+    ).toEqual([
+      { name: 'mosquitto', state: 'running', since: 1_800_000_000 },
+      { name: 'mmdvm-display', state: 'off' },
+    ])
+  })
+
+  it('rejects an unknown state, a negative time and more services than the server has', () => {
+    expect(() => decodeServiceRuns([{ name: 'x', state: 'exploded' }])).toThrow('run[0].state')
+    expect(() => decodeServiceRuns([{ name: 'x', state: 'off', since: -1 }])).toThrow('run[0].since')
+    const full = Array.from({ length: MAX_SERVICE_STATES + 1 }, () => ({ name: 'x', state: 'off' }))
+    expect(() => decodeServiceRuns(full)).toThrow(DecodeError)
+    expect(() => decodeServiceRuns(null)).toThrow('run: expected a list')
   })
 })
 
