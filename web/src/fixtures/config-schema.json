@@ -1214,6 +1214,14 @@
       "additionalProperties": false,
       "description": "The web UI and API server.",
       "properties": {
+        "base_path": {
+          "default": null,
+          "description": "Serve the whole app under this sub-path, such as `/ferrospot`, for a\nreverse proxy that passes the path through unchanged (#205 part B).\nLetters, digits, `- . _ ~` between single slashes, at most 64\ncharacters; `/` means the root. Unset: `public_url`'s path, else the\nroot. A proxy that strips the path instead sends `X-Forwarded-Prefix`\n(set `base_path = \"/\"` then if `public_url` has a path).\n`FSP_BASE_PATH` overrides it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "forwarded_headers": {
           "$ref": "#/$defs/ForwardedHeaders",
           "default": "x-forwarded",
@@ -1420,6 +1428,7 @@
     "web": {
       "$ref": "#/$defs/Web",
       "default": {
+        "base_path": null,
         "forwarded_headers": "x-forwarded",
         "public_url": null,
         "tls": {

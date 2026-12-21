@@ -27,6 +27,7 @@ import {
 } from './decode.ts'
 import { applyEvent, STATUS_EVENTS } from './events.ts'
 import type { Call, Heartbeat, Snapshot, StreamState } from './feed.ts'
+import { withBase } from './base.ts'
 
 export interface StreamHandlers {
   /** The status after a `snapshot` event, or after the changes of one frame,
@@ -149,7 +150,7 @@ export function openStatusStream(
 
   const connect = () => {
     timer = undefined
-    const source = new EventSource(typeof url === 'function' ? url() : url)
+    const source = new EventSource(withBase(typeof url === 'function' ? url() : url))
     es = source
     const listen = (name: string, handle: (data: unknown) => void) =>
       source.addEventListener(name, (ev) => {

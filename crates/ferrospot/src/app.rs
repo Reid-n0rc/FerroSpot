@@ -41,7 +41,7 @@ const SSE_COALESCE_MAX: usize = 64;
 /// can tell a quiet hotspot from one that has stopped sending.
 pub const HEARTBEAT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
-const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self'; style-src 'self'; \
+pub(crate) const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self'; style-src 'self'; \
     img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; \
     form-action 'self'; frame-ancestors 'none'";
 
@@ -989,7 +989,28 @@ pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<s
 /// link, and the Pi never compresses at run time.
 ///
 /// Caching (#194): see [`static_cache_control`].
+#[cfg(test)]
 fn serve_static<F>(uri_path: &str, gzip_ok: bool, lookup: F) -> Response
+where
+    F: Fn(&str) -> Option<Cow<'static, [u8]>>,
+{
+    serve_static_at(uri_path, gzip_ok, "", false, lookup)
+}
+
+/// [`serve_static`] for an app the browser sees under `base` (`""` or such
+/// as `/ferrospot`, #205 part B): `index.html` then goes out with its URLs
+/// under the base and the base named for the app ([`rebase_html`]),
+/// uncompressed (about 1 KB; the Pi doesn't compress at run time). With
+/// `proxied` (a trusted proxy is configured) or a base, `index.html` also
+/// says it varies with `X-Forwarded-Prefix`, so a cache in front never
+/// hands one prefix's page to another.
+fn serve_static_at<F>(
+    uri_path: &str,
+    gzip_ok: bool,
+    base: &str,
+    proxied: bool,
+    lookup: F,
+) -> Response
 where
     F: Fn(&str) -> Option<Cow<'static, [u8]>>,
 {
@@ -1007,16 +1028,32 @@ where
         header::CACHE_CONTROL,
         static_cache_control(served).to_owned(),
     );
-    // The answer depends on Accept-Encoding only for files with a copy.
-    let vary = (header::VARY, "accept-encoding".to_owned());
-    match lookup(&format!("{served}.gz")) {
+    let by_prefix = served == "index.html" && (proxied || !base.is_empty());
+    if served == "index.html" && !base.is_empty() {
+        let vary = (header::VARY, "x-forwarded-prefix".to_owned());
+        return ([content_type, cache, vary], rebase_html(&data, base)).into_response();
+    }
+    let copy = lookup(&format!("{served}.gz"));
+    // The answer depends on Accept-Encoding only for files with a copy, and
+    // on the forwarded prefix for the page behind a proxy.
+    let vary = match (copy.is_some(), by_prefix) {
+        (true, true) => "accept-encoding, x-forwarded-prefix",
+        (true, false) => "accept-encoding",
+        (false, true) => "x-forwarded-prefix",
+        (false, false) => "",
+    };
+    let mut res = match copy {
         Some(gz) if gzip_ok => {
             let encoding = (header::CONTENT_ENCODING, "gzip".to_owned());
-            ([content_type, cache, encoding, vary], gz).into_response()
+            ([content_type, cache, encoding], gz).into_response()
         }
-        Some(_) => ([content_type, cache, vary], data).into_response(),
-        None => ([content_type, cache], data).into_response(),
+        _ => ([content_type, cache], data).into_response(),
+    };
+    if !vary.is_empty() {
+        res.headers_mut()
+            .insert(header::VARY, HeaderValue::from_static(vary));
     }
+    res
 }
 
 /// How long a browser may keep an embedded file (#194). Vite writes every
@@ -1062,10 +1099,49 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
     gzip.or(any).unwrap_or(false)
 }
 
-async fn static_asset(uri: Uri, headers: HeaderMap) -> Response {
-    serve_static(uri.path(), accepts_gzip(&headers), |p| {
-        WebAssets::get(p).map(|f| f.data)
-    })
+async fn static_asset(uri: Uri, headers: HeaderMap, req: Request) -> Response {
+    let resolved = crate::proxy::Resolved::of(req.extensions());
+    let proxied = resolved.trusted_proxies() > 0;
+    serve_static_at(
+        uri.path(),
+        accepts_gzip(&headers),
+        &resolved.base,
+        proxied,
+        |p| WebAssets::get(p).map(|f| f.data),
+    )
+}
+
+/// The meta element that tells the web app its base path
+/// (`web/src/base.ts`). Read by the bundled script, so the CSP
+/// (`script-src 'self'`, `base-uri 'none'`) holds.
+const BASE_META: &str = "ferrospot-base";
+
+/// `index.html` for an app under `base` (#205 part B): every root-relative
+/// `src="/…"` and `href="/…"` (the build writes them so, `web/vite.config.ts`)
+/// moves under the base, and a `<meta name="ferrospot-base">` after
+/// `<head>` names it. `base` is a checked path (letters, digits, `- . _ ~`
+/// and `/`), so nothing in it needs escaping. Protocol-relative `//…` URLs
+/// are left alone.
+fn rebase_html(html: &[u8], base: &str) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(html) else {
+        return html.to_vec(); // coverage: ignore the build writes UTF-8
+    };
+    let mut out = text.to_owned();
+    for attr in [" src=\"/", " href=\"/"] {
+        let mut pieces = out.split(attr);
+        let mut next = pieces.next().unwrap_or_default().to_owned();
+        for piece in pieces {
+            next.push_str(&attr[..attr.len() - 1]);
+            if !piece.starts_with('/') {
+                next.push_str(base);
+            }
+            next.push('/');
+            next.push_str(piece);
+        }
+        out = next;
+    }
+    let meta = format!("<head>\n    <meta name=\"{BASE_META}\" content=\"{base}/\" />");
+    out.replacen("<head>", &meta, 1).into_bytes()
 }
 
 /// The embedded file that answers `path`: the file itself, or `index.html` for
@@ -2035,3 +2111,6 @@ mod secret_tests;
 
 #[cfg(test)]
 mod idle_tests;
+
+#[cfg(test)]
+mod base_tests;

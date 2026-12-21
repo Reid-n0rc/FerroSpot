@@ -1,8 +1,8 @@
 //! Reverse-proxy settings (`[web] trusted_proxies`, `forwarded_headers`,
-//! `public_url`; #205, decision 68): parsed and checked here, by the config
-//! validation and for the `FSP_TRUSTED_PROXIES` / `FSP_PUBLIC_URL`
-//! overrides alike, so both accept the same values. None of them is
-//! rendered into an INI file.
+//! `public_url`, `base_path`; #205, decisions 68 and 84): parsed and checked
+//! here, by the config validation and for the `FSP_TRUSTED_PROXIES` /
+//! `FSP_PUBLIC_URL` / `FSP_BASE_PATH` overrides alike, so both accept the
+//! same values. None of them is rendered into an INI file.
 
 use std::net::IpAddr;
 
@@ -13,6 +13,63 @@ use crate::validate::ValidationError;
 
 /// Most `trusted_proxies` entries.
 pub const MAX_TRUSTED_PROXIES: usize = 32;
+
+/// Longest base path, in bytes (all ASCII), after normalising.
+pub const MAX_BASE_PATH: usize = 64;
+
+/// Whether `path` (empty, or `/a/b` without a trailing slash) is made of
+/// single-slash-separated segments of letters, digits and `- . _ ~`, none
+/// of them `.` or `..`: nothing a browser or proxy would rewrite, no
+/// percent-encoding, nothing to escape in HTML.
+fn path_segments_ok(path: &str) -> bool {
+    path.is_empty()
+        || path.strip_prefix('/').is_some_and(|rest| {
+            rest.split('/').all(|seg| {
+                !seg.is_empty()
+                    && seg != "."
+                    && seg != ".."
+                    && seg.bytes().all(|b| {
+                        b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~')
+                    })
+            })
+        })
+}
+
+/// A base path (`[web] base_path`, `FSP_BASE_PATH`, `X-Forwarded-Prefix`),
+/// normalised: a leading `/`, no trailing `/`, and the root (`/` or empty)
+/// as `""`. The error is a sentence that never quotes the value.
+pub fn parse_base_path(text: &str) -> Result<String, &'static str> {
+    let text = text.trim();
+    if !text.is_ascii() {
+        return Err("must be plain ASCII: letters, digits, - . _ ~ and /");
+    }
+    if text.bytes().any(|b| b.is_ascii_control() || b == b' ') {
+        return Err("must not have spaces or control characters");
+    }
+    if text.contains(['?', '#']) {
+        return Err("must not have a query (?) or fragment (#)");
+    }
+    if text.contains('%') {
+        return Err("must not be percent-encoded (%)");
+    }
+    if text.contains("//") {
+        return Err("must not have empty parts (//)");
+    }
+    let path = text.trim_end_matches('/');
+    let path = if path.is_empty() || path.starts_with('/') {
+        path.to_owned()
+    } else {
+        format!("/{path}")
+    };
+    if path.len() > MAX_BASE_PATH {
+        return Err("must be at most 64 characters");
+    }
+    if !path_segments_ok(&path) {
+        return Err("must be letters, digits, - . _ ~ between single slashes, \
+                    with no . or .. parts");
+    }
+    Ok(path)
+}
 
 /// One `trusted_proxies` entry: an address or a range, never every address.
 pub fn parse_trusted_proxy(text: &str) -> Result<Cidr, String> {
@@ -55,7 +112,8 @@ pub struct PublicUrl {
     /// The port, the scheme's default when the URL names none.
     pub port: u16,
     /// The path without a trailing slash: empty, or such as `/ferrospot`.
-    /// Kept for serving under a sub-path, which isn't done yet (#205).
+    /// The browser's base path behind a trusted proxy, and the path the
+    /// app is served under when `base_path` is unset (#205 part B).
     pub path: String,
 }
 
@@ -76,16 +134,7 @@ impl PublicUrl {
             Err(_) => return Err("has an invalid host name"),
         };
         let path = url.path.trim_end_matches('/');
-        let path_ok = path.is_empty()
-            || path[1..].split('/').all(|seg| {
-                !seg.is_empty()
-                    && seg != "."
-                    && seg != ".."
-                    && seg.bytes().all(|b| {
-                        b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~')
-                    })
-            });
-        if !path_ok {
+        if !path_segments_ok(path) {
             return Err(
                 "has an invalid path: use letters, digits, - . _ ~ between single \
                         slashes, no . or .. parts",
@@ -148,6 +197,27 @@ pub fn validate_web(web: &Web) -> Vec<ValidationError> {
         && let Err(why) = PublicUrl::parse(url)
     {
         errors.push(ValidationError::new("web.public_url", why));
+    }
+    if let Some(text) = &web.base_path {
+        match parse_base_path(text) {
+            Err(why) => errors.push(ValidationError::new("web.base_path", why)),
+            Ok(base) => {
+                let url_path = web
+                    .public_url
+                    .as_deref()
+                    .and_then(|u| PublicUrl::parse(u).ok())
+                    .map_or_else(String::new, |u| u.path);
+                // The root is allowed with any public_url path: a proxy that
+                // strips the path. Otherwise the two must name one path.
+                if !base.is_empty() && !url_path.is_empty() && base != url_path {
+                    errors.push(ValidationError::new(
+                        "web.base_path",
+                        "must be the same as public_url's path, or / when the proxy \
+                         strips that path",
+                    ));
+                }
+            }
+        }
     }
     errors
 }

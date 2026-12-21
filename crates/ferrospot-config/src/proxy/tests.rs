@@ -192,3 +192,99 @@ fn the_settings_load_from_toml_with_defaults() {
         Err(crate::LoadError::Parse(_))
     ));
 }
+
+#[test]
+fn base_paths_are_normalised() {
+    for (text, want) in [
+        ("", ""),
+        ("/", ""),
+        ("  /  ", ""),
+        ("/ferrospot", "/ferrospot"),
+        ("/ferrospot/", "/ferrospot"),
+        ("ferrospot", "/ferrospot"),
+        ("ferrospot/", "/ferrospot"),
+        (" /radio/hotspot-1 ", "/radio/hotspot-1"),
+        ("/a.b_c~d", "/a.b_c~d"),
+    ] {
+        assert_eq!(parse_base_path(text).as_deref(), Ok(want), "{text:?}");
+    }
+    let longest = format!("/{}", "a".repeat(MAX_BASE_PATH - 1));
+    assert_eq!(parse_base_path(&longest).as_deref(), Ok(longest.as_str()));
+}
+
+#[test]
+fn bad_base_paths_say_why_without_quoting_them() {
+    for (text, why) in [
+        ("/fërrospot", "ASCII"),
+        ("/ferro\u{7}spot", "control"),
+        ("/ferro spot", "spaces"),
+        ("/ferrospot?x=1", "query"),
+        ("/ferrospot#top", "fragment"),
+        ("/ferro%2Fspot", "percent"),
+        ("/ferro%2fspot", "percent"),
+        ("/a//b", "empty parts"),
+        ("//evil.example", "empty parts"),
+        ("/a/../b", ". or .."),
+        ("/..", ". or .."),
+        ("/./a", ". or .."),
+        ("/a\\b", "letters, digits"),
+        ("/<script>", "letters, digits"),
+        ("/a\"b", "letters, digits"),
+    ] {
+        let err = parse_base_path(text).unwrap_err();
+        assert!(err.contains(why), "{text:?}: {err}");
+        assert!(!err.contains(text.trim()), "never quotes the value: {err}");
+    }
+    let long = format!("/{}", "a".repeat(MAX_BASE_PATH));
+    assert!(parse_base_path(&long).unwrap_err().contains("at most 64"));
+}
+
+#[test]
+fn base_path_validation_checks_the_value_and_public_url_path() {
+    let with = |base: &str, url: Option<&str>| Web {
+        base_path: Some(base.into()),
+        public_url: url.map(Into::into),
+        ..Web::default()
+    };
+    // Same path as public_url, the root (a proxy that strips it), or no
+    // public_url path at all.
+    for (base, url) in [
+        ("/ferrospot", Some("https://h.example.net/ferrospot")),
+        ("/ferrospot/", Some("https://h.example.net/ferrospot/")),
+        ("/", Some("https://h.example.net/ferrospot")),
+        ("/ferrospot", Some("https://h.example.net")),
+        ("/ferrospot", None),
+        // A broken public_url is reported on its own key only.
+        ("/ferrospot", Some("h.example.net/other")),
+    ] {
+        let paths: Vec<_> = validate_web(&with(base, url))
+            .into_iter()
+            .map(|e| e.path)
+            .filter(|p| p == "web.base_path")
+            .collect();
+        assert_eq!(paths, [] as [String; 0], "{base} {url:?}");
+    }
+    let errors = validate_web(&with("/other", Some("https://h.example.net/ferrospot")));
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].path, "web.base_path");
+    assert!(errors[0].message.contains("public_url's path"));
+    let errors = validate_web(&with("/a/../b", None));
+    assert_eq!(errors[0].path, "web.base_path");
+}
+
+#[test]
+fn base_path_loads_from_toml() {
+    let base = include_str!("../../../../examples/ferrospot.toml");
+    assert_eq!(crate::load_toml(base).unwrap().web.base_path, None);
+    let text = format!("{base}\n[web]\nbase_path = \"/ferrospot/\"\n");
+    assert_eq!(
+        crate::load_toml(&text).unwrap().web.base_path.as_deref(),
+        Some("/ferrospot/"),
+        "stored as written, normalised where it is used"
+    );
+    let bad = format!("{base}\n[web]\nbase_path = \"/a//b\"\n");
+    assert!(matches!(
+        crate::load_toml(&bad),
+        Err(crate::LoadError::Invalid(e)) if e[0].path == "web.base_path"
+    ));
+}

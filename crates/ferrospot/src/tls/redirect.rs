@@ -4,7 +4,8 @@
 //! use plain HTTP. Nor is a request from a trusted reverse proxy that says
 //! the browser used HTTPS (#205): the browser is on HTTPS already, and
 //! redirecting would loop. It runs inside [`crate::proxy::layer`]
-//! ([`crate::proxy::edge_with`]) to read that.
+//! ([`crate::proxy::edge_with`]) to read that, and after
+//! [`crate::proxy::mount`], so it puts the base path back (#205 part B).
 
 use axum::Router;
 use axum::extract::{Request, State};
@@ -23,8 +24,8 @@ async fn redirect(State(https): State<Https>, req: Request, next: Next) -> Respo
     let Some(port) = https.redirect_port() else {
         return next.run(req).await;
     };
-    let path = req.uri().path();
-    if path == "/api/v1/health" || crate::proxy::Resolved::of(req.extensions()).via_https_proxy() {
+    let resolved = crate::proxy::Resolved::of(req.extensions());
+    if req.uri().path() == crate::proxy::HEALTH_PATH || resolved.via_https_proxy() {
         return next.run(req).await;
     }
     // Only for names the Host check accepts; the rest get its 403.
@@ -46,7 +47,8 @@ async fn redirect(State(https): State<Https>, req: Request, next: Next) -> Respo
         .uri()
         .path_and_query()
         .map_or("/", axum::http::uri::PathAndQuery::as_str);
-    match HeaderValue::try_from(format!("https://{authority}{target}")) {
+    let mount = &resolved.mount;
+    match HeaderValue::try_from(format!("https://{authority}{mount}{target}")) {
         Ok(location) => (
             StatusCode::PERMANENT_REDIRECT,
             [(header::LOCATION, location)],
