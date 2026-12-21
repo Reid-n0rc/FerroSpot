@@ -54,6 +54,16 @@ describe('focusables', () => {
     expect(ids(focusables(b))).toEqual(['a', 'cell', 'sum', 'last'])
   })
 
+  it('skips a disabled control even with a tabindex, and inputs in a disabled fieldset', () => {
+    const b = box(`
+      <button id="a">a</button>
+      <button id="off" tabindex="0" disabled>off</button>
+      <fieldset disabled><input id="in-off"><legend><input id="in-legend"></legend></fieldset>
+      <input id="last">`)
+    // An input in the first legend of a disabled fieldset stays usable.
+    expect(ids(focusables(b))).toEqual(['a', 'in-legend', 'last'])
+  })
+
   it('drops what the rendered check says isn’t drawn', () => {
     const b = box('<button id="a">a</button><button id="b">b</button>')
     expect(ids(focusables(b, (el) => el.id !== 'a'))).toEqual(['b'])
