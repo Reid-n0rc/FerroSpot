@@ -20,6 +20,8 @@ import type {
   DmrSettings,
   DstarLink,
   Heartbeat,
+  IdCheck,
+  IdResult,
   ModeState,
   ModemInfo,
   NetworkLink,
@@ -292,11 +294,25 @@ const dmrSettingsDecoder = object<DmrSettings>({
   networks: array(dmrMasterDecoder, MAX_NETWORKS),
 })
 
+const idResultDecoder = object<IdResult>({
+  id: count,
+  network: optional(text()),
+  result: oneOf(['ok', 'missing', 'other'] as const),
+  listed: optional(text()),
+})
+
+const idCheckDecoder = object<IdCheck>({
+  callsign: text(),
+  // The station's ID and one per network.
+  ids: array(idResultDecoder, MAX_NETWORKS + 1),
+})
+
 const stationDecoder = object<StationSettings>({
   dmr_id: count,
   modem: text(),
   modem_port: optional(text()),
   dmr: optional(dmrSettingsDecoder),
+  radioid: optional(idCheckDecoder),
 })
 
 const snapshotDecoder = object<Snapshot>({
@@ -322,7 +338,11 @@ const snapshotDecoder = object<Snapshot>({
   last_heard: array(callDecoder, MAX_CALLS),
 })
 
-const healthDecoder = object<Health>({ status: text(), version: text() })
+/** A word a newer server may add to: unknown means unknown, not a rejected
+ * health answer. */
+const underVoltage: Decoder<Health['under_voltage']> = (v) => (v === 'ok' || v === 'seen' ? v : undefined)
+
+const healthDecoder = object<Health>({ status: text(), version: text(), under_voltage: underVoltage })
 
 const heartbeatDecoder = object<Heartbeat>({ interval_ms: count, server_ms: count, version: text() })
 
@@ -367,6 +387,10 @@ export const decodeStatusPart = (fields: Readonly<Record<string, unknown>>): Sna
 /** Most calls of the stream's history the browser keeps (`HISTORY_CAP` in
  * activity/history.ts); the server sends up to an hour's worth (#146). */
 export const MAX_HISTORY_CALLS = 500
+/** Calls in the history of a snapshot without the `history` topic (the
+ * server's `DASHBOARD_CALLS`, `crates/ferrospot/src/stream/history.rs`,
+ * whose test `the_web_knows_the_call_caps` keeps it and `MAX_CALLS` equal). */
+export const DASHBOARD_HISTORY_CALLS = 8
 /** The `history.calls` of a `snapshot` event (#146), newest first. */
 export const decodeHistoryCalls = (v: unknown): Call[] =>
   array(callDecoder, MAX_HISTORY_CALLS)(v, 'history.calls')
@@ -406,6 +430,25 @@ const servicesDecoder = object<ServicesReply>({
 })
 
 export const decodeServices = (v: unknown): ServicesReply => servicesDecoder(v, 'services')
+
+/** One service in the stream's `services.run` (`services_now` in
+ * `stream.rs`, #146): `since`, when it last went up or down, is Unix
+ * seconds rounded down to 10 s, `null` when unknown. */
+export interface StreamServiceRun {
+  name: string
+  state: RunState
+  since?: number
+}
+
+const streamRunDecoder = object<StreamServiceRun>({
+  name: text(),
+  state: oneOf(RUN_STATES),
+  since: optional(count),
+})
+
+/** `run` of a `snapshot`'s `services` or of a `service` event. */
+export const decodeServiceRuns = (v: unknown): StreamServiceRun[] =>
+  boundedArray(streamRunDecoder, MAX_SERVICE_STATES)(v, 'run')
 
 /** A restart the server holds back until a call ends (#179): `waiting` in
  * `GET /api/v1/services` and the stream's `services` payload. `since` and

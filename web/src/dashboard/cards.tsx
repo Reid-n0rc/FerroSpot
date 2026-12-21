@@ -33,6 +33,7 @@ import {
   isDegraded,
   modemStatus,
   modeStatus,
+  powerRows,
   summaryStatus,
   type Load,
   type Status,
@@ -294,6 +295,7 @@ export function ActivityCard({
   variant = 'full',
   stale,
   history,
+  knownSince,
 }: {
   feed: FeedOf<Fields<typeof ACTIVITY_FIELDS>>
   variant?: Variant
@@ -301,6 +303,8 @@ export function ActivityCard({
   /** The kept history (activity/history.ts), for a heartbeat bar that
    * reaches further back than the feed's recent calls. */
   history?: readonly Call[]
+  /** When `history` starts to be whole (activity/history.ts, #383). */
+  knownSince?: number
 }) {
   const snapshot = feed.snapshot
   const calls = callsOf(snapshot)
@@ -333,7 +337,7 @@ export function ActivityCard({
         <p className="empty">Radio activity shows here once the live feed reconnects.</p>
       ) : (
         <>
-          <HeartbeatBar calls={history ?? calls} />
+          <HeartbeatBar calls={history ?? calls} knownSince={history ? knownSince : undefined} />
           {variant === 'full' && (
           <div className="chips" role="group" aria-label="Source">
             {FILTERS.map(([id, label]) => (
@@ -816,6 +820,7 @@ export function HealthCard({
   config,
   feed,
   gps,
+  station,
 }: {
   health: Load<Health>
   /** Absent for an anonymous viewer (decision 53): no Configuration row. */
@@ -823,6 +828,8 @@ export function HealthCard({
   feed: FeedOf<Fields<typeof HEALTH_FIELDS>>
   /** GPS connection, fix and clock rows while `[gps]` is on (#284). */
   gps?: [string, Status, string][]
+  /** The DMR ID row while RadioID disagrees with it (#441, stationId.ts). */
+  station?: [string, Status, string][]
 }) {
   return (
     <SystemHealth
@@ -830,7 +837,9 @@ export function HealthCard({
         ['Backend', healthStatus(health), 'health'],
         ...(config ? [['Configuration', configStatus(config), 'config'] as [string, Status, string]] : []),
         ['Live feed', feedStatus(feed), 'feed'],
+        ...powerRows(health),
         ...(gps ?? []),
+        ...(station ?? []),
       ]}
     />
   )

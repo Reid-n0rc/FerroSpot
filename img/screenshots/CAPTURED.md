@@ -342,3 +342,9 @@ Added for #438 (calibration offsets) on 2026-12-21: demo build, interim per
 signed in: `settings-radio-calibration-desktop-{light,dark}` (1280×800, 2×)
 and `-mobile-{light,dark}` (Pixel 7): Settings › Radio › *Calibration* with
 the demo's serial modem and a fixture config with offsets RX −150 / TX +275.
+
+Added for #383 (heartbeat beyond the call cap) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, clock pinned to 12:00:20Z, desktop (1280×800, 2×)
+and Pixel 7, light and dark: `dashboard-heartbeat-partial-*`, the Activity
+card knowing only the last 15 minutes, the earlier ones dashed.

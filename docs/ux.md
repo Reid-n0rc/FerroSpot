@@ -72,7 +72,7 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 
 | Sub-page | Fields | Restarts |
 | --- | --- | --- |
-| Station | *Identity* (callsign, DMR ID, description, web page), then *Position* (location, latitude and longitude in degrees, antenna height in metres) | Everything that announces the station |
+| Station | *Identity* (callsign, DMR ID, description, web page), then *Position* (location, latitude and longitude in degrees, antenna height in metres). Under the DMR ID (and under a network's own *Network ID* on Networks), a warning while RadioID's database disagrees with the applied ID and callsign (#441): "RadioID lists 3100000 for N0CALL, not N0CLL. Check the callsign or ID; networks refuse a login that doesn't match." or "RadioID doesn't list 3100000. …"; it goes once the field or the callsign is edited, until the new config is applied and checked | Everything that announces the station |
 | Radio | Modem port and type, RX/TX frequency, offsets, power, duplex | MMDVM-Host |
 | Modes | One switch per mode, with that mode's options beside it (DMR colour code, slots; YSF options) | The mode's services |
 | Networks | DMR networks (BrandMeister, TGIF, others) with masked, write-only passwords; DMR rewrite rules in a readable editor; YSF startup reflector picked from the host files | DMRGateway, YSFGateway |
@@ -558,7 +558,15 @@ Default order:
    All/RF/Network filters on desktop, plus a **heartbeat bar**: the last 60
    minutes as thin slots, coloured by mode (YSF, P25 and M17 slots also
    striped), empty when quiet (the Uptime Kuma idea), with a key of the modes
-   heard under it. Tapping a call opens its detail
+   heard under it. The bar knows only the calls the page has: on a busy
+   reflector the hotspot's latest 50 may not reach back the hour, so the
+   minutes before the oldest of them are drawn as *not known* (an empty,
+   dashed box, not a quiet stub) and the summary above the bar counts only
+   the minutes it knows: *50 calls in the last 19 minutes, 50 DMR; earlier
+   minutes not known* (#383). The bar reads as a whole hour again once the
+   page has seen one: when the not-known minutes have scrolled out while it
+   stayed open, or at once when the whole hour arrives (the Activity page
+   asks the hotspot for it). Tapping a call opens its detail
    sheet. "Show all" goes to Activity. Kerchunks are always left out here,
    with a link under the list (*3 short key-ups (under 1.5 s) hidden*) to
    Activity showing them; the call on air is the top row (see
@@ -580,7 +588,13 @@ Default order:
 5. **Networks** (#38): one row per DMR network (*DMR BM*), the configured
    ones in routing order (then any other DMRGateway reports): *Logged in*, *Linked*
    (an XLX module), *Auth failed* (wrong password) or *Login failed* with
-   the reason and what to do, *Not logged in*, *Logging in* while
+   the reason and what to do (a BrandMeister master that refused the ID adds
+   that BrandMeister's volunteers approve new accounts by hand, which usually
+   takes about a day and sometimes more than two, #441; sources: BrandMeister's
+   [account recovery](https://help.brandmeister.network/dashboard/recover-account/)
+   help, "approximately 24 hours", and its
+   [registration](https://help.brandmeister.network/dashboard/register-for-an-account)
+   help, "may take longer than 48 hours"), *Not logged in*, *Logging in* while
    DMRGateway restarts, *Off* for a network turned off, *Waiting* until it
    reports (#193); and the YSF reflector (*YSF*): *Linked to* the reflector once it
    answers, *Linking to* it until then (upstream's `linking` means asked
@@ -591,7 +605,10 @@ Default order:
 6. **Services:** a compact list with status pills; drill down to System.
 7. **System health:** folded to its header (an *OK* pill) when healthy,
    opened and moved first when degraded; it folds again by itself once
-   healthy (*Open on problems*, below). With `[gps]` on (#284) it has three
+   healthy (*Open on problems*, below). Signed in, a *DMR ID* row appears
+   only while RadioID's database disagrees with the station's IDs (#441):
+   *Not in RadioID* or *Other callsign*, a warning, with the plain sentence
+   that Settings shows too. With `[gps]` on (#284) it has three
    more rows: *GPS* (*Connected*, *Connecting*, *No GPS receiver* when gpsd
    answers but has none attached, *Device not found*, *No data*, or the
    connection problem in words), *GPS fix* (*3D fix* / *2D fix* / *No fix*,
@@ -600,6 +617,12 @@ Default order:
    warning above 1 s: FerroSpot only checks the host clock, chrony sets it;
    measured against gpsd's `TOFF`, so a slow NMEA receiver's 1 s delay in
    sending the fix doesn't count, #7).
+   On a Raspberry Pi whose supply dipped below what it needs (#443) it has
+   a *Power* row, a warning: *Under-voltage seen*, with what to do: use the
+   official 5 V supply (2.5 A for a Zero 2 W or 3B+) with a short, thick
+   cable, and power the modem hat from the Pi. It stays until FerroSpot
+   restarts, since a weak supply comes back under load. Elsewhere, and
+   while the supply has been fine, the row is absent.
 8. **Satellites** *(optional, #284)*: only while the hotspot offers it
    (Settings → GPS, *Offer the Satellites card*, off by default) and this
    browser's display settings keep it. The fix, satellites used and
@@ -723,7 +746,8 @@ and the shell keeps working.
   list is narrowed is in sight. The source chips are at least 3.5 rem wide,
   so *All* and *RF* are pills like *Network*, not circles.
 - **Above the list:** a heartbeat bar of the matching calls (the last 60
-  minutes, as on the dashboard) and a polite status line, "Showing 12 of 50
+  minutes, as on the dashboard, with the minutes it doesn't know marked
+  *not known*) and a polite status line, "Showing 12 of 50
   calls".
 - **The list** is windowed: only the rows in view, plus a few either side,
   are in the DOM, inside the page's own scroll (no nested scroll box; the

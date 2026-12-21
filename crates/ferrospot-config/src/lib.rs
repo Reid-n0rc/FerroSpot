@@ -101,6 +101,20 @@ pub fn load_toml(text: &str) -> Result<Config, LoadError> {
     }
 }
 
+/// [`load_toml`] for the config already on disk, which startup renders
+/// (#457, decision 91): when every mistake is an enabled DMR network without
+/// a password, the config with those networks switched off, and their names.
+/// Any other mistake is the same error as [`load_toml`]'s.
+pub fn load_stored_toml(text: &str) -> Result<(Config, Vec<String>), LoadError> {
+    let config: Config =
+        toml::from_str(text).map_err(|e| LoadError::Parse(ParseError::new(&e, text)))?;
+    let errors = validate(&config);
+    if errors.is_empty() {
+        return Ok((config, Vec::new()));
+    }
+    validate::without_passwordless_networks(&config, &errors).ok_or(LoadError::Invalid(errors))
+}
+
 /// Whether `[auth] anonymous_view` lets people look without signing in
 /// (decision 53), read from a config file's text even when the rest of it has
 /// mistakes, so a typo elsewhere can't open a dashboard its owner closed.
@@ -194,6 +208,44 @@ pub fn json_schema() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The stored config's loader (#457): a valid config as it is, one whose
+    /// only mistake is a network without a password with it switched off,
+    /// and anything else refused as [`load_toml`] refuses it.
+    #[test]
+    fn a_stored_config_switches_off_only_networks_without_a_password() {
+        let example = include_str!("../../../examples/ferrospot.toml");
+        let with_network = |extra: &str| {
+            example.replacen(
+                "\n[ysf]\n",
+                &format!(
+                    "\n[[dmr.networks]]\nname = \"BM\"\naddress = \"3102.master.brandmeister.network\"\n{extra}\n[ysf]\n"
+                ),
+                1,
+            )
+        };
+        let (config, off) = load_stored_toml(example).expect("the example is valid");
+        assert_eq!(config, load_toml(example).expect("valid"));
+        assert_eq!(off, Vec::<String>::new());
+
+        let (config, off) = load_stored_toml(&with_network("")).expect("degraded");
+        assert_eq!(off, ["BM"]);
+        assert_eq!(
+            config,
+            load_toml(&with_network("enabled = false\n")).expect("switched off")
+        );
+
+        let mixed = with_network("").replace("N0CALL", "nocall");
+        let refused = load_stored_toml(&mixed);
+        assert!(
+            matches!(&refused, Err(LoadError::Invalid(e)) if e.len() == 2),
+            "a bad callsign as well is refused: {refused:?}"
+        );
+        assert!(matches!(
+            load_stored_toml("[station"),
+            Err(LoadError::Parse(_))
+        ));
+    }
 
     /// The schema the web editor generates its forms from (#40), as the
     /// server sends it, shared with the web tests and the demo build.

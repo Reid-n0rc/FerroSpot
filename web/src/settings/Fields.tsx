@@ -22,6 +22,14 @@ export interface SectionProps {
   errors: Map<string, ConfigDiagnostic[]>
 }
 
+/** What a field's own warning (`warning` in pages.ts) is drawn from; `id`
+ * is already in the control's description. */
+export interface WarningProps {
+  id: string
+  path: Path
+  editor: Editor
+}
+
 interface FieldProps {
   spec: FieldSpec
   path: Path
@@ -68,7 +76,9 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
   const err = shown.length ? `${id}-error` : undefined
   const was = m.was !== undefined ? `${id}-was` : undefined
   const dflt = m.default !== undefined ? `${id}-default` : undefined
-  const describedBy = [unit, hint, was, dflt, err].filter(Boolean).join(' ') || undefined
+  const Warning = spec.warning
+  const warn = Warning && `${id}-warn`
+  const describedBy = [unit, hint, warn, was, dflt, err].filter(Boolean).join(' ') || undefined
   const props: ControlProps = { id, spec, path, setting, value, describedBy, invalid: shown.length > 0, onLeave: () => setLeft(true), editor }
   let control: ReactNode
   if (kind === 'boolean') control = <Switch {...props} />
@@ -98,6 +108,7 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
           {t(spec.help)}
         </span>
       )}
+      {Warning && <Warning id={warn!} path={path} editor={editor} />}
       {(was || dflt) && (
         <span className="cfg-meta">
           {was && (
