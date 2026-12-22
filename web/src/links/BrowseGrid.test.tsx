@@ -1,6 +1,6 @@
 // The browse view's list (#424): a windowed grid however long the list
-// (NFR-1), one Tab stop that the keys move (arrows, Home/End, Left/Right,
-// type-ahead), picking and the star.
+// (NFR-1), one Tab stop that the keys move (arrows, Home/End, Left/Right),
+// picking and the star.
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -94,7 +94,7 @@ describe('BrowseGrid', () => {
     expect(screen.getByTestId('browse-scroll')).toBeEmptyDOMElement()
   })
 
-  it('draws only a window of rows for 5,000 targets (NFR-1, the Zero 2 W profile)', () => {
+  it('draws only a window of rows for 5,000 targets (NFR-1)', () => {
     const rows = rowsOf(numbered(5000))
     const started = performance.now()
     const { grid } = ui({ rows })
@@ -126,6 +126,25 @@ describe('BrowseGrid', () => {
     expect(box.scrollTop).toBe(200 * DEFAULT_ROW_PX)
     rerender({ resetKey: 'b' })
     expect(box.scrollTop).toBe(0)
+  })
+
+  it('measures a row when the first rows arrive, with nothing scrolled', async () => {
+    const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.getAttribute('role') === 'row' ? 57 : 0
+      },
+    })
+    try {
+      const { grid, rerender } = ui({ rows: [] })
+      await act(() => new Promise((r) => setTimeout(r, 5)))
+      rerender({ rows: rowsOf(LIST) })
+      await act(() => new Promise((r) => setTimeout(r, 5)))
+      expect(grid().style.height).toBe(`${5 * 57}px`)
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', real)
+    }
   })
 
   it('picks a row with a click, but not while disabled', () => {
@@ -160,9 +179,73 @@ describe('BrowseGrid', () => {
     fireEvent.keyDown(active(), { key: 'ArrowLeft' })
     expect(active()).toHaveAccessibleName(/^DE-Germany/)
     expect(tabbable()).toEqual([active()])
-    // Keys the grid doesn't use pass by.
-    expect(fireEvent.keyDown(active(), { key: 'Tab' })).toBe(true)
-    expect(fireEvent.keyDown(active(), { key: 'a', ctrlKey: true })).toBe(true)
+    // Keys the grid doesn't use pass by, and so do the browser's shortcuts.
+    const here = active()
+    for (const key of [
+      { key: 'Tab' },
+      { key: 'a', ctrlKey: true },
+      { key: 'ArrowLeft', altKey: true },
+      { key: 'ArrowLeft', metaKey: true },
+      { key: 'ArrowDown', altKey: true },
+      { key: 'ArrowDown', ctrlKey: true },
+    ]) {
+      expect(fireEvent.keyDown(here, key), JSON.stringify(key)).toBe(true)
+      expect(active()).toBe(here)
+    }
+  })
+
+  it.each([
+    ['not linked', undefined],
+    ['linked to them', 'ES-MADRID'],
+  ])('reaches every row of a name the host files repeat (%s)', (_, current) => {
+    // ES-Madrid is 02148 and 14275 in YSFHosts.json (targets.test.ts); an
+    // exact repeat of a row is a row of its own too.
+    const madrid = [target('ysf', 'ES-Madrid', '02148'), target('ysf', 'ES-Madrid', '14275')]
+    const twice = target('ysf', 'US-KCWide', '32453', 'Kansas City')
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { grid } = ui({ rows: rowsOf([...LIST, ...madrid, twice], { current }) })
+      const rows = within(grid()).getAllByRole('row')
+      expect(rows).toHaveLength(8)
+      const pickOf = (i: number) => within(rows[i]!).getAllByRole('button')[0]!
+      const order = rows.map((_r, i) => pickOf(i))
+      pickOf(0).focus()
+      const seen = [active()]
+      for (let i = 1; i < order.length; i++) {
+        fireEvent.keyDown(active(), { key: 'ArrowDown' })
+        seen.push(active())
+      }
+      expect(seen).toEqual(order)
+      // Up from the end, through both ES-Madrid rows.
+      fireEvent.keyDown(active(), { key: 'End' })
+      const up = [active()]
+      for (let i = 1; i < order.length; i++) {
+        fireEvent.keyDown(active(), { key: 'ArrowUp' })
+        up.push(active())
+      }
+      expect(up).toEqual([...order].reverse())
+      const second = screen.getByRole('button', { name: /^ES-Madrid .*14275/ })
+      expect(up).toContain(second)
+      // Focus by any means makes that row's button the one Tab stop.
+      act(() => second.focus())
+      expect(within(grid()).getAllByRole('button').filter((b) => b.tabIndex === 0)).toEqual([second])
+      expect(errors).not.toHaveBeenCalled()
+    } finally {
+      errors.mockRestore()
+    }
+  })
+
+  it('takes the Tab stop back to the top when its target is filtered out while focus is elsewhere', () => {
+    const all = rowsOf(numbered(500))
+    const { grid, rerender } = ui({ rows: all, resetKey: 'a' })
+    within(grid()).getAllByRole('button')[0]!.focus()
+    for (let i = 0; i < 40; i++) fireEvent.keyDown(active(), { key: 'ArrowDown' })
+    expect(active()).toHaveAccessibleName(/^US-R0040/)
+    act(() => active().blur())
+    rerender({ rows: all.slice(100, 105), resetKey: 'b' })
+    const tabbable = within(grid()).getAllByRole('button').filter((b) => b.tabIndex === 0)
+    expect(tabbable).toEqual([within(within(grid()).getAllByRole('row')[0]!).getAllByRole('button')[0]])
+    expect(tabbable[0]).toHaveAccessibleName(/^US-R0100/)
   })
 
   it('keeps focus on its target as rows come and go', () => {
@@ -218,5 +301,62 @@ describe('BrowseGrid', () => {
     expect(active()).toHaveAccessibleName('Favourite XX-World')
     fireEvent.click(active())
     expect(active()).toHaveAccessibleName('Favourite US-KCWide')
+  })
+
+  /** *Favourites* with one row, and *All* beside it, as TargetBrowser draws
+   * them; `onStar` may put focus somewhere itself first. */
+  function OneFavourite({ focusOnStar }: { focusOnStar?: boolean }) {
+    const [favs, setFavs] = useState(['DE-GERMANY'])
+    const [view, setView] = useState<'all' | 'favourites'>('favourites')
+    const rows = rowsOf(LIST, { favourites: favs }).filter((r) => view === 'all' || r.favourite)
+    const onStar = (row: Row) => {
+      if (focusOnStar) document.getElementById('view-all')!.focus()
+      setFavs((f) => f.filter((k) => k !== row.target.key))
+    }
+    const none = () => {}
+    return (
+      <>
+        <button type="button" id="view-all" onClick={() => setView('all')}>
+          All
+        </button>
+        <BrowseGrid
+          rows={rows}
+          label="Targets"
+          keys=""
+          current=""
+          locale="en"
+          onPick={none}
+          onStar={onStar}
+          starRemoves={view === 'favourites'}
+        />
+      </>
+    )
+  }
+
+  it('keeps focus in the scroll box when the last row is unstarred, and leaves it alone after', () => {
+    render(<OneFavourite />)
+    const star = screen.getByRole('button', { name: 'Favourite DE-Germany' })
+    star.focus()
+    fireEvent.click(star)
+    expect(screen.queryByRole('grid')).toBeNull()
+    expect(active()).toBe(screen.getByTestId('browse-scroll'))
+    expect(active()).not.toBe(document.body)
+    // The rows come back with focus elsewhere: it stays there.
+    const all = screen.getByRole('button', { name: 'All' })
+    act(() => all.focus())
+    fireEvent.click(all)
+    expect(screen.getByRole('grid')).toBeInTheDocument()
+    expect(active()).toBe(all)
+  })
+
+  it('leaves focus where onStar put it when the last row goes', () => {
+    render(<OneFavourite focusOnStar />)
+    const star = screen.getByRole('button', { name: 'Favourite DE-Germany' })
+    star.focus()
+    fireEvent.click(star)
+    const all = screen.getByRole('button', { name: 'All' })
+    expect(active()).toBe(all)
+    fireEvent.click(all)
+    expect(active()).toBe(all)
   })
 })
