@@ -247,6 +247,15 @@ async fn a_signed_in_user_saves_reads_and_clears_the_draft() {
     );
     let (status, _) = send(&s.app, s.write("PUT", "{ not json")).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    let untyped = Request::put(PATH)
+        .header(header::COOKIE, &s.cookie)
+        .header("x-csrf-token", &s.csrf)
+        .body(Body::from(draft().to_string()))
+        .expect("request");
+    assert_eq!(
+        send(&s.app, untyped).await.0,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    );
     let big = json!({ "version": 1, "step": "x", "config": { "pad": "a".repeat(BODY_LIMIT) } });
     let (status, _) = send(&s.app, s.write("PUT", &big.to_string())).await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
@@ -258,6 +267,55 @@ async fn a_signed_in_user_saves_reads_and_clears_the_draft() {
         assert_eq!(status, StatusCode::NO_CONTENT);
     }
     assert_eq!(send(&s.app, s.get()).await, (StatusCode::OK, Value::Null));
+}
+
+/// A secret where `drop_secrets` can't reach it (a table or list of the
+/// wrong kind on its way, an `options` that isn't text) is refused, never
+/// stored (decision 96).
+#[tokio::test]
+async fn a_draft_with_a_secret_out_of_reach_is_refused() {
+    let s = app("setup-draft-shapes").await;
+    let (status, _) = send(&s.app, s.write("PUT", &draft().to_string())).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let saved = std::fs::read_to_string(file(&s.t.paths.config)).expect("file");
+    for (config, path) in [
+        (
+            json!({ "dmr": { "networks": { "bm": { "password": SECRET } } } }),
+            "config.dmr.networks: must be a list.",
+        ),
+        (
+            json!({ "dmr": { "networks": [[{ "password": SECRET }]] } }),
+            "config.dmr.networks[0]: must be a table.",
+        ),
+        (
+            json!({ "dmr": { "networks": [{ "options": [format!("PASS={SECRET}")] }] } }),
+            "config.dmr.networks[0].options: must be text.",
+        ),
+        (
+            json!({ "dmr": { "networks": [{ "options": { "PASS": SECRET } }] } }),
+            "config.dmr.networks[0].options: must be text.",
+        ),
+        (
+            json!({ "dmr": [{ "networks": [{ "password": SECRET }] }] }),
+            "config.dmr: must be a table.",
+        ),
+        (
+            json!({ "mqtt": [{ "mode": "external", "password": SECRET }] }),
+            "config.mqtt: must be a table.",
+        ),
+        (
+            json!({ "station": { "options": { "PASS": SECRET } } }),
+            "config.station.options: must be text.",
+        ),
+    ] {
+        let body = json!({ "version": 1, "step": "x", "config": config });
+        let (status, got) = send(&s.app, s.write("PUT", &body.to_string())).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(got["error"], path, "{body}");
+        let on_disk = std::fs::read_to_string(file(&s.t.paths.config)).expect("file");
+        assert!(!on_disk.contains(SECRET), "{body}: {on_disk}");
+        assert_eq!(on_disk, saved, "{body}");
+    }
 }
 
 #[tokio::test]

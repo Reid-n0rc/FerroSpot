@@ -17,8 +17,10 @@
 //! **No secrets** (decision 96): before a draft is stored, every setting the
 //! config's schema marks `writeOnly` is taken out, unless it is the
 //! placeholder that keeps the stored value
-//! ([`ferrospot_config::secrets::drop_secrets`]). The web app keeps a typed
-//! password in the page only, and says so.
+//! ([`ferrospot_config::secrets::drop_secrets`]). A draft where a table or
+//! list on the way to such a setting, or an `options`, has another shape is
+//! refused ([`ferrospot_config::secrets::check_shapes`]), so none can slip
+//! past. The web app keeps a typed password in the page only, and says so.
 //!
 //! The draft is one file per station, `setup-draft.json` beside the config
 //! file, mode 0600, written atomically like the config. Setup configures the
@@ -88,7 +90,11 @@ pub fn parse(mut body: Value) -> Result<Draft, String> {
         }
         None => return Err(format!("A setup draft needs \"version\": {VERSION}.")),
     }
-    if let Some(config) = body.get_mut("config") {
+    // A `config` that isn't an object is refused below, as not a draft.
+    if let Some(config) = body.get_mut("config").filter(|c| c.is_object()) {
+        // Refused rather than stored as it is: a secret under a table of
+        // the wrong kind would be out of `drop_secrets`' reach.
+        ferrospot_config::secrets::check_shapes(config, "config")?;
         ferrospot_config::secrets::drop_secrets(config);
     }
     let draft: Draft =
