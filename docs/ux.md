@@ -687,7 +687,10 @@ Default order:
    type (its board) and port (UART, baud), firmware, TCXO and, while DMR is on, the DMR ID
    (with each network's ESSID), colour code, timeslots (*TS1 + TS2* duplex,
    *TS2* simplex) and the masters. The modem board and the TCXO come from the
-   firmware description; what it doesn't say reads *Not reported*. RSSI and
+   firmware description; what it doesn't say reads *Not reported*. An SPI
+   radio that m17-gateway drives (an SX1255 board, #275) shows its own
+   description as the modem type, its SPI device as the port and *None* as
+   firmware, and no TCXO row. RSSI and
    BER sparklines and the facts' details (CPU, protocol, baud rate, the TX
    split) on desktop only; the full firmware text shows on hover. Each
    sparkline (#130) has its latest reading with the unit above it
@@ -698,7 +701,10 @@ Default order:
    dashed line (`--border-control`) marks 1 % across the chart, whose range
    always includes it. The line itself stays in the neutral accent. RSSI has
    no such level (what is good depends on the radio and the antenna), so it
-   gets none. Once the frequencies are known, *Program your radio* opens
+   gets none. M17 calls carry no RSSI (m17-gateway doesn't measure it), so on an M17
+   hotspot the RSSI line reads *Not reported: M17 calls carry no RSSI*, and
+   an active M17 call's RSSI in Now reads *Not reported*. Once the
+   frequencies are known, *Program your radio* opens
    [its sheet](#program-your-radio) (#439), on every device class. The
    button sits above the frequencies, so it's on the card's first screen
    even on a 360 × 740 phone, where the card's body scrolls.
@@ -719,8 +725,13 @@ Default order:
    DMRGateway restarts, *Off* for a network turned off, *Waiting* until it
    reports (#193); and the YSF reflector (*YSF*): *Linked to* the reflector once it
    answers, *Linking to* it until then (upstream's `linking` means asked
-   for), *Relinking*, *Idle* when unlinked (with why), *Link failed*. A mode
-   that is off has no rows. **No reply** (#446, warn): an RF private call to
+   for), *Relinking*, *Idle* when unlinked (with why), *Link failed*; and on
+   an M17 hotspot the M17 reflector (*M17*, #275) with the same states, named
+   with its module (*Linked to M17-M17 C*). The M17 row shows while the
+   config turns M17 on; only a snapshot with no modes at all (an older
+   server) falls back to m17-gateway's reports. The Networks page shows the
+   same row, read only, in an M17 section. A mode that is off has no rows. **No reply** (#446, warn): an RF
+   private call to
    the network's parrot, at least 1 s long (a shorter key-up may carry no
    voice to play back, so it never counts), ended while it was logged in,
    and nothing at all came from the network in the 15 s after the call (the
@@ -739,7 +750,11 @@ Default order:
    traffic from any DMR network counts as an answer: it can miss a fault, never
    raise a false one. Signed in, with YSF on, *Change reflector* opens
    the YSF [link control](#link-control) in a sheet (#241); a viewer sees no
-   button. Signed in, a configured DMR network that says *Auth failed* adds
+   button. M17 links through its own provider by a short restart (*applies
+   after a short restart*; see docs/architecture.md → *Link control*,
+   decisions 77 and 78). The dashboard has no M17 control yet, and a viewer
+   sees no button either way. Signed in, a configured DMR network that says
+   *Auth failed* adds
    *Check the password for BM*, a link to `/settings/networks?network=BM`
    that brings that network's password into view and focuses it (#440); a
    viewer, who has no Settings, sees no link.
@@ -861,9 +876,9 @@ The tile kit (#34, `web/src/tiles/Tile.tsx`):
   |---|---|
   | Now, Activity | the live or last caller and when: *W0RLM · 2 min ago*; on air the RX/TX tag and the running time |
   | Radio | `438.650/433.650 · duplex` (RX/TX; `438.800 · simplex`), the TRX state (*Listening*, or the RX/TX tag), and the modem when it is not open |
-  | Modes | one pill per mode that is on: *DMR*, *YSF*, in the state's tone (fault, paused) |
-  | Networks | one pill per network: *BM*, *YSF US-KCWide* once linked, the state in words when it needs a look (*BM Auth failed*) |
-  | Services | one tiny pill per service with a short name: *mqtt host dmrgw ysfgw* (`display` once it is listed and not *Off*: a hotspot without a screen keeps four pills, so the folded card stays two lines in a desktop column) |
+  | Modes | one pill per mode that is on: *DMR*, *YSF*, *M17*, in the state's tone (fault, paused) |
+  | Networks | one pill per network: *BM*, *YSF US-KCWide*, *M17 M17-M17 C* once linked, the state in words when it needs a look (*BM Auth failed*) |
+  | Services | one tiny pill per service with a short name: *mqtt host dmrgw ysfgw* (`display` once it is listed and not *Off*: a hotspot without a screen keeps four pills, so the folded card stays two lines in a desktop column; `m17gw` once m17-gateway reports, #275) |
   | System health | *OK*, *Checking*, or the number of rows that need a look (⚠ *2*) |
   | Satellites | the fix, used/visible and the error estimate: *3D · 9/14 · ±4 m* (read out as *3D fix: 9 satellites used of 14 visible, ±4 m*) |
 
@@ -970,7 +985,9 @@ and the shell keeps working.
   calls from N0CALL* to filter to that station. It lists only what was
   measured: BER and RSSI for RF calls (the hotspot measures them itself),
   packet loss for network calls, and *Heard: from the middle* for a late
-  entry. No row says "N/A".
+  entry. No row says "N/A". An M17 RF call's RSSI reads *Not reported*,
+  since m17-gateway never measures it (#275), so the gap doesn't look
+  broken.
 - **Noise reduction** (#178), see below: kerchunks hidden, *Latest per
   station*, the live row on top, late entries marked.
 - **History window:** the page shows calls from the window chosen in
