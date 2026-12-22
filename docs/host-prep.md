@@ -428,12 +428,12 @@ All commands run in your administrator login.
    says which one is missing (`m17-gateway: cannot use /dev/spidev0.0, so
    the SX1255 radio stays off: ...`).
 7. **The config:** `[modem] kind = "sx1255"` and `[m17] enabled = true`,
-   from [`examples/sx1255.toml`](../examples/sx1255.toml), **made receive
-   only** before you start it: remove its `reflector` and `module` lines and
-   set `announce_links = false` and `duplex = false` until #278 has run (the
-   example links to a reflector, which transmits its traffic). The
-   [quick start's step 4](quick-start-sx1255.md#4-install-ferrospot) has that receive-only config
-   ready to copy. What FerroSpot
+   from [`examples/sx1255.toml`](../examples/sx1255.toml). The example is
+   **receive only** (#502): no `reflector` or `module`, `announce_links =
+   false` and `duplex = false`. Keep it that way until #278 has run, because
+   a reflector link transmits its traffic. The
+   [quick start's step 4](quick-start-sx1255.md#4-install-ferrospot) has the same
+   config ready to copy. What FerroSpot
    accepts on this radio: M17 only (`dmr.enabled` and `ysf.enabled` must be
    `false`), and both `rf.rx_frequency_hz` and `rf.tx_frequency_hz` within
    400 000 000 to 510 000 000 Hz, the chip's range, checked on top of the
