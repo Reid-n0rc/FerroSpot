@@ -617,12 +617,19 @@ Default order:
 2. **Activity:** the last 8 calls (6 on phone and tablet pages; another
    number in [Display settings](#display-settings)), with
    All/RF/Network filters on desktop, plus a **heartbeat bar**: the last 60
-   minutes as thin slots, coloured by mode (YSF, P25 and M17 slots also
-   striped), empty when quiet (the Uptime Kuma idea), with a key of the modes
-   heard under it. The bar knows only the calls the page has: on a busy
+   minutes as thin slots over a faint baseline (the Uptime Kuma idea), each
+   as tall as its calls (at least 40 %, the busiest minute full height) and
+   **stacked by mode**, the most heard at the bottom (YSF, P25 and M17 parts
+   also striped), nothing over the baseline when quiet, with a key of the
+   modes heard under it (#130). The minutes are real one-minute buckets:
+   the calls the page has, and for the minutes before them the server's
+   per-minute counters (`history.minutes` in the stream's snapshot, #146),
+   taking per mode the larger of the two so nothing counts twice. With the
+   counters the bar knows the whole hour from the first frame. Without them
+   (an older server) it knows only the calls the page has: on a busy
    reflector the hotspot's latest 50 may not reach back the hour, so the
    minutes before the oldest of them are drawn as *not known* (an empty,
-   dashed box, not a quiet stub) and the summary above the bar counts only
+   dashed box, not a quiet minute) and the summary above the bar counts only
    the minutes it knows: *50 calls in the last 19 minutes, 50 DMR; earlier
    minutes not known* (#383). The bar reads as a whole hour again once the
    page has seen one: when the not-known minutes have scrolled out while it
@@ -649,7 +656,16 @@ Default order:
    *TS2* simplex) and the masters. The modem board and the TCXO come from the
    firmware description; what it doesn't say reads *Not reported*. RSSI and
    BER sparklines and the facts' details (CPU, protocol, baud rate, the TX
-   split) on desktop only; the full firmware text shows on hover.
+   split) on desktop only; the full firmware text shows on hover. Each
+   sparkline (#130) has its latest reading with the unit above it
+   (*−63 dBm*, *0.4 %*, monospace) and its range under it (*Last 12 RF
+   calls, from 8 min ago*). Only BER has a level that means something: the
+   Calibration help's *below 1 % BER is good*, so from 1 % up the reading
+   turns to the warning tone with its icon and *High: 1.0 % or more*, and a
+   dashed line (`--border-control`) marks 1 % across the chart, whose range
+   always includes it. The line itself stays in the neutral accent. RSSI has
+   no such level (what is good depends on the radio and the antenna), so it
+   gets none.
 4. **Modes** (#38): one chip per mode with its hue and label: *Enabled*
    (*In use* while MMDVM-Host is in it, desktop), *Disabled*, *Paused*
    (runtime pause, #41) or *Fault*, with the reason and what to do on its
@@ -1298,7 +1314,8 @@ vertical scroll.
   a 1 px border, with little shadow.
 - **Type:** system UI font. Big numbers in Stat tiles; tabular figures
   everywhere numbers update; monospace for callsigns, IDs, talkgroups and,
-  in call lists, times and durations (#130). Words stay proportional.
+  in call lists and sparkline readings, times, durations and values (#130).
+  Words stay proportional.
 - **Colour:** neutral UI with one accent. Status tones stay as defined in
   `tokens.css` (4.5:1; every pair checked by `web/src/contrast.test.ts`, see
   [Accessibility standard](#accessibility-standard)). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
