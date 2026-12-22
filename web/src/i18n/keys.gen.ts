@@ -61,6 +61,11 @@ export interface Messages {
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.edit.hidden': { card: string | number }
   'dashboard.editLayout': Record<never, never>
+  'dashboard.firstStart.chip': Record<never, never>
+  'dashboard.firstStart.owner': Record<never, never>
+  'dashboard.firstStart.setupLink': Record<never, never>
+  'dashboard.firstStart.title': Record<never, never>
+  'dashboard.firstStart.viewer': Record<never, never>
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
   'dashboard.heartbeat.partial': { summary: string | number }
