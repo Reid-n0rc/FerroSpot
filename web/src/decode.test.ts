@@ -215,6 +215,7 @@ describe('decodeSnapshot: station state (#37)', () => {
       },
       dmr_networks: { XLX: { action: 'linking', module: 'D', since: 't' } },
       ysf_gateway: { action: 'unlinked', since: 't' },
+      m17_gateway: { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' },
       modes: { DMR: { enabled: true, supported: false, fault: 'unsupported' } },
     }
     expect(decodeSnapshot(structuredClone(full))).toEqual(full)
@@ -236,6 +237,9 @@ describe('decodeSnapshot: station state (#37)', () => {
       'snapshot.dmr_networks.BM.action',
     ],
     ['ysf_gateway as text', { ysf_gateway: 'linked' }, 'snapshot.ysf_gateway'],
+    ['m17_gateway as text', { m17_gateway: 'linked' }, 'snapshot.m17_gateway'],
+    ['an M17 link without its action', { m17_gateway: { since: 't' } }, 'snapshot.m17_gateway.action'],
+    ['an M17 module as a number', { m17_gateway: { action: 'linking', module: 3, since: 't' } }, 'snapshot.m17_gateway.module'],
     [
       'a fractional frequency',
       { radio: { rx_frequency_hz: 1.5, tx_frequency_hz: 1, duplex: false } },
@@ -276,6 +280,23 @@ describe('decodeSnapshot: station state (#37)', () => {
     expect(s.modem?.modes).toEqual(['DMR'])
     expect(Object.keys(s.dmr_networks ?? {})).toEqual(['BrandMeister'])
     expect(s.ysf_gateway?.reflector).toBe('FCS 001')
+  })
+
+  it('cleans and caps the M17 link, and reads null as no m17-gateway (#275)', () => {
+    const s = decodeSnapshot({
+      ...SNAPSHOT,
+      m17_gateway: { action: 'linking', reflector: 'M17\u202e-M17\n', module: 'C\u0000', since: 't', extra: 1 },
+    })
+    expect(s.m17_gateway).toEqual({ action: 'linking', reflector: 'M17-M17', module: 'C', since: 't' })
+    const long = decodeSnapshot({ ...SNAPSHOT, m17_gateway: { action: 'x', reflector: 'R'.repeat(500), since: 't' } })
+    expect(Array.from(long.m17_gateway?.reflector ?? '')).toHaveLength(MAX_TEXT)
+    expect(decodeSnapshot({ ...SNAPSHOT, m17_gateway: null })).not.toHaveProperty('m17_gateway')
+    expect(decodeSnapshot(SNAPSHOT)).not.toHaveProperty('m17_gateway')
+  })
+
+  it('reads an SPI radio (#275)', () => {
+    const modem = { firmware: 'SX1255', modes: ['M17'], connection: 'spi', port: '/dev/spidev0.0' }
+    expect(decodeSnapshot({ ...SNAPSHOT, modem }).modem).toEqual(modem)
   })
 })
 
