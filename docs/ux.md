@@ -971,10 +971,10 @@ the radio).
   holding the rest: for DMR what a static and a dynamic talkgroup are, *A
   private call to 4000 drops a dynamic talkgroup; statics stay.*, the full
   parrot instructions and when the statics were read; for YSF what linking
-  does. The disclosures start open with Display settings → *Help text:
-  Detailed* (the default, for new users) and closed with *Brief*; the user
-  can open or close each one. M17 and D-Star link control use the same
-  component when they land.
+  does. The disclosures start closed with Display settings → *Help text:
+  Brief* (the default, decision 99) and open with *Detailed*; the user
+  can open or close each one, which changes no setting. M17 and D-Star
+  link control use the same component when they land.
 - **Progress and result:** one polite live region under the controls reads
   *Linking to …*, then the result once the stream's `link` event shows it
   (*Linked to …*), or after 20 s that the gateway hasn't reported a new link,
@@ -1009,7 +1009,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
-| Help text | Detailed, Brief | Whether *How this works* disclosures start open (#413, decision 85). Generic, but **only link control uses it so far** (Networks page, the Networks card's and pill sheets); Settings field hints and first start can follow |
+| Help text | Detailed, Brief (default) | Whether *How this works* disclosures start open (#413, decision 85); Brief, the default, keeps them closed (#509, decision 99). Generic, but **only link control uses it so far** (Networks page, the Networks card's and pill sheets); Settings field hints and first start can follow |
 | Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | *Station default (QRZ.com)* (names whatever the station's default is, *Station default (no links)* for Off), QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station*. The hint says which applies: *follows the station default* or *uses its own choice* (#304) |
