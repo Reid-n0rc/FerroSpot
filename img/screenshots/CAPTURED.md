@@ -1,5 +1,15 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #348 part A (PR #518, settings with no table in the config
+show the schema's default choice) on 2026-12-21: `settings-mqtt-desktop`
+only. The demo config has no `[mqtt]`, so *Message bus* now reads *Built in
+(recommended)* instead of *Not set*. Same setup as the #445 refresh below
+(`npm run build:demo`, Playwright 1.66, Chromium, the pinned image, reduced
+motion, signed in, 1280×800 at 2×, clock from 2026-12-19 12:02:30Z, light).
+The status bar in it is today's. The other settings shots differ only in
+that status bar, which this PR doesn't change, so they are left as they are.
+axe (WCAG 2.x A/AA plus `target-size`) found nothing.
+
 Refreshed for #445 (Settings → Networks renamed *Network logins*) on
 2026-12-21: only the images where the page's name is in view, in the
 settings list or as the heading. `settings-security-desktop` with
