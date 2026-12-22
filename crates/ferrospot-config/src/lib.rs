@@ -6,6 +6,7 @@ pub mod band_plan;
 pub mod cidr;
 pub mod diagnostic;
 pub mod diff;
+pub mod dmr_id;
 pub mod dstar_hosts;
 pub mod gps;
 pub mod hosts;

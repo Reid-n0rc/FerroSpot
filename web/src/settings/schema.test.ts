@@ -53,6 +53,10 @@ describe('settings from the schema', () => {
     expect(resolve({ $ref: '#/$defs/Missing' }, root)).toBeUndefined()
     expect(schemaAt(root, ['dmr', 'networks', 0, 'name'], {}).schema).toMatchObject({ type: 'string' })
     expect(schemaAt(root, ['nope', 'x'], {}).schema).toBeUndefined()
+    // A table left out reads as its default's variant (#348).
+    expect(settingAt(root, ['display', 'type'], {})).toEqual({ kind: 'choice', optional: false, secret: false, tag: true, choices: ['none', 'oled', 'nextion'], default: 'none' })
+    expect(settingAt(root, ['mqtt', 'mode'], {})?.default).toBe('embedded')
+    expect(settingAt(root, ['modem', 'kind'], {})).not.toHaveProperty('default')
   })
 
   it('makes a new table from the schema, keeping what fits', () => {
@@ -88,10 +92,13 @@ describe('the settings pages', () => {
     const net = { ...doc, mqtt: { mode: 'external', host: 'x' } }
     // A radio kind's own settings (the SX1255's correction) are in its variant.
     const sx1255 = { ...net, modem: { kind: 'sx1255' } }
+    // A screen's settings are in its type's variant (#348).
+    const oled = { ...net, display: { type: 'oled' } }
+    const nextion = { ...net, display: { type: 'nextion' } }
     for (const page of PAGES) {
       for (const s of page.sections) {
         const fields = 'list' in s ? s.list.fields.map((f) => `${s.list.path}[0].${f.path}`) : s.fields.map((f) => f.path)
-        for (const f of fields) expect(at(f, net) ?? at(f, sx1255), f).toBeDefined()
+        for (const f of fields) expect(at(f, net) ?? at(f, sx1255) ?? at(f, oled) ?? at(f, nextion), f).toBeDefined()
       }
     }
   })

@@ -1,0 +1,27 @@
+# A config carried over from Pi-Star (#490): Pi-Star's General ID held the
+# BrandMeister login ID, a 7-digit DMR ID plus the hotspot suffix 03. That
+# is never a station ID, so FerroSpot refuses it and says how to split it.
+
+[station]
+callsign = "N0CALL"
+dmr_id = 319257703 # General ID from Pi-Star
+duplex = false
+
+[modem]
+kind = "null"
+
+[rf]
+rx_frequency_hz = 438800000
+tx_frequency_hz = 438800000
+region = "itu2"
+
+[dmr]
+enabled = true
+color_code = 1
+
+[[dmr.networks]]
+name = "BM"
+address = "3102.master.brandmeister.network"
+password = "fixture-bm-password"
+pass_all_tg = [1, 2]
+pass_all_pc = [1, 2]

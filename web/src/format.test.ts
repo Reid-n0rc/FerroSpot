@@ -10,6 +10,7 @@ import {
   callNote,
   callerHint,
   callRssi,
+  callSource,
   clock,
   logClock,
   CLOCK_OPTIONS,
@@ -50,6 +51,9 @@ describe('format', () => {
   it('call columns', () => {
     expect(callMode(call({ slot: 2 }))).toBe('DMR TS2')
     expect(callMode(call({ mode: 'YSF' }))).toBe('YSF')
+    // One word for each source, everywhere (#130): never "Net".
+    expect(callSource({ source: 'rf' })).toBe('RF')
+    expect(callSource({ source: 'network' })).toBe('Network')
     expect(callRssi(call({ rssi_dbm: -55 }))).toBe('\u221255 dBm')
     expect(callRssi(call({}))).toBe('—')
     expect(callLoss(call({ loss_pct: 1.25 }))).toBe('1.3 %')

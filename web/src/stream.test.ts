@@ -322,12 +322,19 @@ describe('typed events (#146)', () => {
     const es = last()
     send(es, 'snapshot', {
       status: STATUS,
-      history: { calls: [CALL], minutes: [], samples: [] },
+      history: { calls: [CALL], minutes: [{ t: 60, calls: 2, modes: { DMR: 2 } }, { t: 120, calls: 0 }], samples: [] },
       health: { status: 'ok', version: '1.0', broker_connected: true },
       config: { present: true, valid: true },
       services: null,
     })
-    expect(history).toHaveBeenCalledWith([CALL])
+    // The minute counters (#130) in milliseconds; one without modes has none.
+    expect(history).toHaveBeenCalledWith([CALL], [
+      { t: 60_000, modes: { DMR: 2 } },
+      { t: 120_000, modes: {} },
+    ])
+    // A snapshot whose history has no counters hands on the calls alone.
+    send(es, 'snapshot', { status: STATUS, history: { calls: [CALL] } })
+    expect(history).toHaveBeenLastCalledWith([CALL], undefined)
     expect(health).toHaveBeenCalledWith({ status: 'ok', version: '1.0' })
     expect(config).toHaveBeenCalledWith({ present: true, valid: true })
     send(es, 'health', { status: 'ok', version: '1.1', broker_connected: false })
@@ -411,6 +418,19 @@ describe('typed events (#146)', () => {
     send(es, 'config', { present: false, valid: false })
     send(es, 'apply', { applied: false, reason: 'invalid' })
     expect(on.unreadable).not.toHaveBeenCalled()
+  })
+
+  it("checks the history's radio id (#181)", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const on = { ...handlers(), history: vi.fn() }
+    openStatusStream('/s', on, frames().schedule)
+    send(last(), 'snapshot', { status: STATUS, history: { calls: [], radio_id: '0DEM0RAD10000000000000000Z' } })
+    expect(on.history).toHaveBeenCalledWith([], undefined)
+    send(last(), 'snapshot', { status: STATUS, history: { calls: [], radio_id: 7 } })
+    expect(on.unreadable).toHaveBeenCalledTimes(1)
+    expect(on.history).toHaveBeenCalledTimes(1)
+    // All or nothing: a bad history id doesn't apply the status either.
+    expect(on.snapshot).toHaveBeenCalledTimes(1)
   })
 
   it('reports a snapshot that is not an object', () => {

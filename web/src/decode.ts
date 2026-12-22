@@ -21,6 +21,7 @@ import type {
   DstarLink,
   Heartbeat,
   IdCheck,
+  MinuteCount,
   IdResult,
   ModeState,
   ModemInfo,
@@ -328,9 +329,20 @@ const stationDecoder = object<StationSettings>({
   radioid: optional(idCheckDecoder),
 })
 
+/** A radio id (#181, `radio.rs`): 26 Crockford base-32 characters, the
+ * first 0-7 (128 bits). The server sends only this form. */
+const RADIO_ID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/
+
+const radioId: Decoder<string> = (v, path) => {
+  if (typeof v !== 'string' || !RADIO_ID.test(v)) throw new DecodeError(path, 'a radio id')
+  return v
+}
+
 const snapshotDecoder = object<Snapshot>({
   connected: bool,
   host: optional(text()),
+  radio_id: optional(radioId),
+  radio_name: optional(text()),
   mode: optional(text()),
   modem_open: optional(bool),
   modem_problem: optional(text()),
@@ -407,6 +419,18 @@ export const DASHBOARD_HISTORY_CALLS = 8
 /** The `history.calls` of a `snapshot` event (#146), newest first. */
 export const decodeHistoryCalls = (v: unknown): Call[] =>
   array(callDecoder, MAX_HISTORY_CALLS)(v, 'history.calls')
+const minuteDecoder = object<{ t: number; modes?: Record<string, number> }>({
+  t: count,
+  modes: optional(record(count, MAX_MODES)),
+})
+/** The `history.minutes` of a `snapshot` event (#146), oldest first, with
+ * `t` in milliseconds: at most an hour of them. */
+export const decodeHistoryMinutes = (v: unknown): MinuteCount[] =>
+  array(minuteDecoder, 60)(v, 'history.minutes').map((m) => ({ t: m.t * 1000, modes: m.modes ?? {} }))
+
+/** The `radio_id` of a `call` event or a snapshot's `history` (#181):
+ * absent from an older server, else checked as the status's. */
+export const decodeRadioId = (v: unknown, path: string): string | undefined => optional(radioId)(v, path)
 export const decodeHealth = (v: unknown): Health => healthDecoder(v, 'health')
 export const decodeHeartbeat = (v: unknown): Heartbeat => heartbeatDecoder(v, 'heartbeat')
 export const decodeConfigStatus = (v: unknown): ConfigStatus =>

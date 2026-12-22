@@ -20,7 +20,7 @@ const isRadio = (el: HTMLElement): el is HTMLInputElement => el instanceof HTMLI
  * (its checked radio, or its first while none is). */
 export function focusables(box: ParentNode, rendered: (el: HTMLElement) => boolean = isRendered): HTMLElement[] {
   const all = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (el) => el.tabIndex >= 0 && !el.closest('[hidden], [inert]') && rendered(el),
+    (el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[hidden], [inert]') && rendered(el),
   )
   const stop = new Map<string, HTMLInputElement>()
   for (const el of all) {
