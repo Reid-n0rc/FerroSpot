@@ -16,7 +16,7 @@ someone has fetched the file, read its format and read the publisher's terms.
 |---|---|---|---|---|---|---|---|
 | DMR IDs → callsign, first name, city, state, country | `RadioID.net`: `https://radioid.net/static/user.csv` (same file at `https://database.radioid.net/static/user.csv`) | CSV, header `RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY`, `\r\n` line ends, ASCII; fields may be quoted (`"La Victoria Aragua"`); `LAST_NAME` is always empty; sorted by ID; no compression offered | 17.2 MB, 320,208 IDs | Regenerated daily from 05:00 UTC; `ETag` and `Last-Modified` on every response, 304 to a conditional GET | [API and Data Use Policy](https://radioid.net/api_use_policy) (18 Nov 2026), see below | 2026-12-19, #184 | FerroSpot's caller names (`dmrids.idx`) and MMDVM-Host's `DMRIds.dat` |
 | YSF, P25, NXDN, M17, URF, D-Star reflectors; DMR networks | DVRef's registry, through project hosting: `https://hostfiles.nz0p.com/` (built by [dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) from DVRef's API with the project token). Hotspots never call DVRef. Which file the hotspot takes is decision 87: `reflectors.json`, rendered on the hotspot | `reflectors.json` (canonical, `format` 1) and the gateway files `YSFHosts.json`, `P25Hosts.json`, `NXDNHosts.json`, `M17Hosts.txt`; no D-Star file while DVRef's D-Star listings are paused | `reflectors.json` 2.0 MB (256 KB brotli); the four gateway files 723 KB; YSF 1783, P25 538, NXDN 487, M17 182, URF 162, DMR networks 200 | Site rebuilt every 2 h, deployed when a byte changes; clients at most hourly, every 6 h suggested; weak `ETag`, 304 to a conditional GET; `max-age=3600` | CC BY 4.0, credit and "modified" note, no endorsement; DVRef [AUP](https://dvref.com/aup/); the site's rules, see below | Site read 2026-12-20, #431; the hotspot fetch is #11 | Bundled snapshot (`hostfiles-data` branch) today; the hotspot fetch is #11 |
-| BrandMeister talkgroup names | `BrandMeister`'s public API: `https://api.brandmeister.network/v2/talkgroup` (`talkgroup.all` in its [API docs](https://api.brandmeister.network/docs)) | JSON object, talkgroup number → name (`{"91":"World-wide",...}`), UTF-8 with `\u` escapes; a few names end in `\r\n`; registered talkgroups only (no name for TG 313136) | 45 KB, 1852 talkgroups | No `ETag`/`Last-Modified`, `cache-control: no-cache`; `x-ratelimit-limit: 60` | No published terms, see below | 2026-12-19, #219 | MMDVM-Display's `groups.txt` (Nextion layout 3) |
+| BrandMeister talkgroup names | `BrandMeister`'s public API: `https://api.brandmeister.network/v2/talkgroup` (`talkgroup.all` in its [API docs](https://api.brandmeister.network/docs)) | JSON object, talkgroup number → name (`{"91":"World-wide",...}`), UTF-8 with `\u` escapes; a few names end in `\r\n`; registered talkgroups only (no name for TG 313136) | 45 KB, 1852 talkgroups | No `ETag`/`Last-Modified`, `cache-control: no-cache`; `x-ratelimit-limit: 60` | No published terms, see below | 2026-12-19, #219 | MMDVM-Display's `groups.txt` (Nextion layout 3); the web's DMR link control and talkgroup picker (decision 109) |
 | DMR talkgroups (TGIF) | Not chosen yet | | | | | No (#11) | |
 | FCS rooms (number → name) | `FCSRooms.txt` in the pinned YSFClients submodule (`upstream/YSFClients/YSFGateway/`), maintained there from xreflector.net's `FCS_Hosts.txt`; built into the image, not downloaded | Text, `#` comments, then `FCS<5 digits>;<name>;<description>;;;` per line | 3,001 rooms, 99 KB | With each YSFClients bump | GPL-2.0-or-later, as YSFClients (`LICENCE` there) | 2026-12-19, #142 | YSFGateway's `[FCS Network] Rooms` (WiRES-X room names) |
 
@@ -139,10 +139,15 @@ file writes about 21 MB once a day; an unchanged one rewrites only
 
 **What for.** Nextion screen layout 3 shows a talkgroup's name next to its
 number on the DMR page, read by MMDVM-Display from `groups.txt` (decision 43,
-docs/nextion.md). Nothing else uses the file, so it is fetched only while
-DMR is on and `[display]` is a Nextion with `screen_layout = 3`, and only
-with `[hostfiles.talkgroups] enabled` (the default). Turned off, a copy
-already there is still used.
+docs/nextion.md). The web shows the same names in the DMR link control
+(`GET /api/v1/links`, decision 85) and its talkgroup picker
+(`GET /api/v1/hostfiles/dmr-talkgroups`, #603), read from the same file on
+the hotspot: the browser never calls `BrandMeister`. So it is fetched while
+DMR is on and either `[display]` is a Nextion with `screen_layout = 3` or a
+`[[dmr.networks]]` entry is an enabled `BrandMeister` network (decision 109),
+and only with `[hostfiles.talkgroups] enabled` (the default). Turned off, a
+copy already there is still used, as is a file of your own (JSON, or one
+`91 Worldwide` line each).
 
 **Fetch.** `GET https://api.brandmeister.network/v2/talkgroup` (the `url`
 setting) with the same `User-Agent` as the DMR ID download, `Accept:
@@ -170,8 +175,9 @@ API docs (`Halligan API` 2.1.0) state no terms of use, licence or request
 policy, and the answers carry a rate limit of 60 requests a minute. Pi-Star
 fetched the same list from its own mirror; FerroSpot fetches it from
 `BrandMeister` directly, as for every source here (no FerroSpot server in
-between), keeps only what the screen shows, and asks once a week. A hotspot
-whose screen isn't a layout-3 Nextion never asks. RadioID's registration
+between), keeps only numbers and names, and asks once a week. A hotspot
+asks only with DMR on and a layout-3 Nextion or an enabled `BrandMeister`
+network (see *What for*); any other never does. RadioID's registration
 (decision 42) doesn't cover this source; `BrandMeister` has no registration
 for it.
 
