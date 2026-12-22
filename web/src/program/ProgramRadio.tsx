@@ -21,7 +21,9 @@ function Section({ section }: { section: ProgramSection }) {
             <div key={f.id} className="fact" data-fact={f.id} data-wide={f.wide || undefined}>
               <dt>{f.label}</dt>
               <dd data-testid={`program-fact-${f.id}`}>
-                <bdi>{f.value}</bdi>
+                <bdi className={f.mono ? 'mono' : undefined} translate={f.mono ? 'no' : undefined}>
+                  {f.value}
+                </bdi>
                 {f.detail && <bdi className="detail">{f.detail}</bdi>}
               </dd>
             </div>

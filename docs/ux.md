@@ -446,7 +446,7 @@ Always at the top of every page except the kiosk view, 48 px:
 | Station | Callsign (and hotspot name if set). Not shown yet: the API doesn't provide the callsign (see [Requirements found](#requirements-found), item 2). |
 | Now | *Idle · last heard N0CALL 2 min ago* with a radio icon (the last call in the feed and the shared relative time; just *Idle* until something has been heard, #130), or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. Now shows what its own width allows (a container query, so the pills beside it never squeeze the caller away): the direction, caller and timer always, the mode from 15rem and the target from 18rem; the target gives way first, and a callsign that still doesn't fit ends in an ellipsis, never cut mid-letter (#269). The mode is in the Now card and the mode pills too. |
 | Host | Which hotspot this is (#186): the snapshot's `host` (the host name; with host networking the Pi's own), later the radio's display name from the current-radio context (decision 32, #181). Neutral styling, accessible name *Hotspot ferro-pi5*; it also leads the page title (`ferro-pi5 · FerroSpot`) so browser tabs and windows of two hotspots differ. Its sheet explains where the name comes from. |
-| Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px, and on the full bar below 1440 px while a call is on air, the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio (radio RX = hotspot TX, radio TX = hotspot RX) and the radio's offset, and *Program your radio*, which opens [that sheet](#program-your-radio) in its place (#439). |
+| Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px, and on the full bar below 1440 px while a call is on air, the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio in the [Program your radio](#program-your-radio) sheet's order and words: *Your radio receives* (the hotspot's TX), *Your radio transmits* (its RX) and *Radio offset* with its direction (*+5.000 MHz (Transmit is 5.000 MHz above receive.)*, or *None*), and *Program your radio*, which opens that sheet in its place (#439). |
 | Modem | `Modem · Open`, `· Closed` or a problem. |
 | Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: *Logged in* and the networks' names (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR · Logged in · BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: *Linked* and the room, *Linking* (grey) or *Unlinked* (amber: YSF is on but its calls go nowhere, so it counts as a problem), the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
 | Feed problem | Replaced by the Live pill for the connection itself (#187). Behind the healthy chip (below) it reads `Feed · Live`. A *Feed* pill shows in the bar only for a problem behind a live stream: *Radio not reporting* (the radio programs stopped sending reports; was *Broker unreachable*, #108) or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
@@ -649,8 +649,11 @@ Default order:
    [Noise reduction](#noise-reduction)).
 3. **Radio** (#38): Modem, **TRX** (*Listening*; *RX* green or *TX* red,
    the ham convention, while a call is on; *Off air* without a modem or in
-   MMDVM-Host's error state; *Lockout*) and Mode rows, then the facts: RX and
-   TX frequency, operation (duplex with the TX split, or simplex), the modem
+   MMDVM-Host's error state; *Lockout*) and Mode rows, then the facts:
+   *Hotspot RX* and *Hotspot TX* frequency (labelled as the hotspot's own, so
+   they aren't taken for a radio's, #439), operation (duplex with the split in
+   words, *TX 5.000 MHz below RX*: no sign, as the only signed offset in the
+   UI is the radio's), the modem
    type (its board) and port (UART, baud), firmware, TCXO and, while DMR is on, the DMR ID
    (with each network's ESSID), colour code, timeslots (*TS1 + TS2* duplex,
    *TS2* simplex) and the masters. The modem board and the TCXO come from the
@@ -951,25 +954,44 @@ and BrandMeister's statics, decision 85). No other request. A fact that
 isn't known is left out, never *N/A*: a viewer sees no statics or parrot,
 and before the hotspot has sent its settings the sheet says so.
 
-- **Frequencies:** *Your radio receives* (the hotspot's TX) and *Your radio
-  transmits* (the hotspot's RX), and the offset. On simplex the two are the
-  same, offset *None*; on duplex or a split frequency a note says the radio
-  transmits on the hotspot's receive frequency.
+- **Frequencies:** first, the radio's side only, never a bare *RX* or *TX*
+  label: *Your radio receives* (the hotspot's TX), *Your radio transmits*
+  (the hotspot's RX), receive first as in a channel of the programming
+  software, and the *Offset*, the radio's (transmit minus receive, *+5.000
+  MHz*), on a row of its own with its direction in words under it (*Transmit
+  is 5.000 MHz above receive.*, or *below*), since a sign doesn't say whose
+  offset it is and screen readers often skip "−". The figures are exact as
+  configured, three decimals or more (`438.80625`), in the Radio card's mono
+  digits and `translate="no"`. Under them one note gives the hotspot's own
+  numbers, the reverse, and says the Radio card and Settings show those as
+  its TX and RX. On simplex both facts show the one frequency, offset *None*,
+  with the simplex note instead.
 - **DMR** (while DMR is on): the colour code; the timeslot (*TS2* on
   simplex, *TS1 and TS2* on duplex; the config's slots, else that rule);
   per slot in use, the statics, then the talkgroups heard (*Static: TG 91 ·
   Heard: TG 313136*, a whole row); the parrot (*Private call 9990*, with its
   slot); and *Admit criteria: Colour code*, with plain advice: set it in each
-  channel and put the talkgroups in the channel's RX group list.
+  channel and put the talkgroups in the channel's RX group list (*the
+  talkgroups above* when the sheet lists some, *the talkgroups you use* when
+  it lists none). When the statics and the parrot can't be shown, one line
+  under the DMR facts says why: *Sign in to see the static talkgroups and the
+  parrot.* while the links aren't readable signed out, or, with the warning
+  icon, *The static talkgroups and the parrot couldn't be loaded.* when the
+  links call failed. While it loads, nothing is added, and the rows arrive
+  below the frequencies, which don't move.
 - **YSF** (while YSF is on): the linked room and the parrot room to search
   for, when known, and a note that YSF has no colour code or timeslot (set
   the radio to C4FM digital). The status the web gets carries no DG-ID, so
   the sheet doesn't show one.
-- **Copy as text:** the same facts as plain lines (*Colour code: 1*) for a
-  codeplug or the radio's programming software, through the About page's
-  copy helper, with a polite *Copied.* status (or what to do when the
-  browser refuses). On plain HTTP the fallback gives focus back to the
-  button.
+- **Copy as text**, the last control: the sheet from top to bottom as plain
+  lines (*Colour code: 1*, details in brackets, a blank line between
+  sections) for a notes app beside the radio's programming software. The
+  first line names the hotspot, *Program your radio for ferro-pi5* (the Host
+  pill's name), and the note with the hotspot's own frequencies is left out:
+  only the radio's frequencies belong beside the programming software. It
+  goes through the About page's copy helper, with a polite *Copied.* status
+  (or what to do when the browser refuses). On plain HTTP the fallback gives
+  focus back to the button.
 
 The facts use the Radio card's fact list (`.facts`, two columns, long ones
 on a row of their own), so a 360 px phone reads them without scrolling

@@ -466,11 +466,22 @@ Added for #439 part A (Program your radio) on 2026-12-21: demo build,
 interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium, the
 pinned `mcr.microsoft.com/playwright` image), reduced motion, signed in,
 clock pinned to 12:00:20Z, desktop (1280×800, 2×) and Pixel 7, light and
-dark: `dashboard-card-radio-program-*` (the Radio card's *Program your
-radio* button) and `program-radio-sheet-*` (the open sheet: frequencies
-and DMR, with the talkgroups heard).
+dark: `dashboard-card-radio-program-*` (the Radio card with its *Program
+your radio* button, its frequencies labelled *Hotspot RX* and *Hotspot TX*
+and, on desktop, the split in words, *TX 5.000 MHz below RX*) and
+`program-radio-sheet-*` (the open sheet: *Your radio receives* 433.800 MHz,
+*Your radio transmits* 438.800 MHz in mono figures, *Offset* +5.000 MHz with
+*Transmit is 5.000 MHz above receive.*, the note with the hotspot's own
+numbers, then DMR with the talkgroups heard). Re-taken for the new labels,
+same setup: `dashboard-card-radio` (the Radio card alone, dark, desktop, a
+network call on air as before, now from the demo instead of the image) and
+`dashboard-radio-sparklines-desktop-*` (the #130 B2 shot, same clock, 115 s
+into the demo's loop). The full-page dashboard shots taken earlier still
+show *RX*, *TX* and *TX −5.000 MHz* on the Radio card.
 
 Refreshed for #439 part B (Program your radio: providers, YSF, Copy as
 text) on 2026-12-21, same setup as part A: `program-radio-sheet-*` (the
 open sheet, now with BrandMeister's statics and the parrot per slot, the
-YSF room and parrot room, and *Copy as text* below them).
+YSF room and parrot room) and, new, `program-radio-sheet-end-mobile-*`
+(Pixel 7, the sheet scrolled to its end after pressing *Copy as text*: the
+button and *Copied.* under it).

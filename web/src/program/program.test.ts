@@ -36,35 +36,55 @@ function facts(sections: ProgramSection[], id: ProgramSection['id']): Record<str
   return Object.fromEntries((sec?.facts ?? []).map((f) => [f.label, f.detail ? `${f.value} (${f.detail})` : f.value]))
 }
 
+const REVERSE = (tx: string, rx: string) =>
+  `The hotspot is the other end of the link, so its own numbers are the reverse: it transmits on ${tx} MHz and listens on ${rx} MHz. The Radio card and Settings show those as the hotspot's TX and RX.`
+
 describe('the radio side', () => {
-  it('is the same frequency both ways on simplex, with no offset', () => {
-    const s = programSections(snap({ radio: SIMPLEX }), undefined)
+  // The three cases of the UI criteria (#439, line 7), in full, so nobody has to work out the swap again.
+  it('hotspot TX 433.800 · RX 438.800: the radio receives 433.800, transmits 438.800, +5.000 above', () => {
+    const s = programSections(snap({ radio: { rx_frequency_hz: 438_800_000, tx_frequency_hz: 433_800_000, duplex: true } }), undefined)
     expect(facts(s, 'radio')).toEqual({
-      'Your radio receives': '438.750 MHz',
-      'Your radio transmits': '438.750 MHz',
+      'Your radio receives': '433.800 MHz',
+      'Your radio transmits': '438.800 MHz',
+      Offset: '+5.000 MHz (Transmit is 5.000 MHz above receive.)',
+    })
+    expect(s[0]?.note).toBe(REVERSE('433.800', '438.800'))
+    expect(s[0]?.facts.map((f) => [f.id, !!f.wide, !!f.mono])).toEqual([
+      ['rx', false, true],
+      ['tx', false, true],
+      ['offset', true, true],
+    ])
+  })
+
+  it('hotspot TX 438.800 · RX 433.800: the radio receives 438.800, transmits 433.800, −5.000 below', () => {
+    const s = programSections(snap({ radio: { rx_frequency_hz: 433_800_000, tx_frequency_hz: 438_800_000, duplex: false } }), undefined)
+    expect(facts(s, 'radio')).toEqual({
+      'Your radio receives': '438.800 MHz',
+      'Your radio transmits': '433.800 MHz',
+      Offset: '−5.000 MHz (Transmit is 5.000 MHz below receive.)',
+    })
+    // The same note for a duplex hotspot and a simplex one on two frequencies.
+    expect(s[0]?.note).toBe(REVERSE('438.800', '433.800'))
+  })
+
+  it('438.800 simplex: one frequency both ways, offset None, no reverse note', () => {
+    const s = programSections(snap({ radio: { rx_frequency_hz: 438_800_000, tx_frequency_hz: 438_800_000, duplex: false } }), undefined)
+    expect(facts(s, 'radio')).toEqual({
+      'Your radio receives': '438.800 MHz',
+      'Your radio transmits': '438.800 MHz',
       Offset: 'None',
     })
     expect(s[0]?.note).toBe('Simplex: your radio receives and transmits on the same frequency, with no offset.')
   })
 
-  it("swaps the hotspot's frequencies on duplex: the radio transmits where the hotspot receives", () => {
-    const s = programSections(snap({ radio: DUPLEX }), undefined)
+  it('shows the frequencies exactly as configured, never rounded', () => {
+    const s = programSections(snap({ radio: { rx_frequency_hz: 438_806_250, tx_frequency_hz: 438_812_500, duplex: false } }), undefined)
     expect(facts(s, 'radio')).toEqual({
-      'Your radio receives': '433.650 MHz',
-      'Your radio transmits': '438.650 MHz',
-      Offset: '+5.000 MHz',
+      'Your radio receives': '438.8125 MHz',
+      'Your radio transmits': '438.80625 MHz',
+      Offset: '−0.00625 MHz (Transmit is 0.00625 MHz below receive.)',
     })
-    expect(s[0]?.note).toBe(
-      "Duplex: your radio transmits on the hotspot's receive frequency and receives on its transmit frequency.",
-    )
-  })
-
-  it('says split frequency for a simplex hotspot on two frequencies, with a negative offset', () => {
-    const s = programSections(snap({ radio: { rx_frequency_hz: 433_650_000, tx_frequency_hz: 438_650_000, duplex: false } }), undefined)
-    expect(facts(s, 'radio')).toMatchObject({ 'Your radio receives': '438.650 MHz', Offset: '−5.000 MHz' })
-    expect(s[0]?.note).toBe(
-      "Split frequency: your radio transmits on the hotspot's receive frequency and receives on its transmit frequency.",
-    )
+    expect(s[0]?.note).toBe(REVERSE('438.8125', '438.80625'))
   })
 })
 
@@ -127,7 +147,9 @@ describe('talkgroups and the parrot', () => {
       'Admit criteria': 'Colour code',
     })
     expect(s.find((x) => x.id === 'dmr')?.facts.find((f) => f.id === 'tg2')?.wide).toBe(true)
-    expect(s.find((x) => x.id === 'dmr')?.note).toMatch(/set Admit criteria to Colour code .* RX group list/)
+    expect(s.find((x) => x.id === 'dmr')?.note).toBe(
+      "In each channel for this hotspot, set Admit criteria to Colour code and put the talkgroups above in the channel's RX group list (receive group list). The radio stays silent for a talkgroup that isn't on that list.",
+    )
   })
 
   it('shows only heard talkgroups without statics, and a parrot without slots', () => {
@@ -156,6 +178,10 @@ describe('what is left out', () => {
     // DMR on, no providers (a viewer): no talkgroups or parrot rows.
     const d = programSections(snap({ station: dmr([2]) }), undefined)
     expect(Object.keys(facts(d, 'dmr'))).toEqual(['Colour code', 'Timeslot', 'Admit criteria'])
+    // So the advice doesn't point at talkgroups above: there are none.
+    expect(d.find((x) => x.id === 'dmr')?.note).toBe(
+      "In each channel for this hotspot, set Admit criteria to Colour code and put the talkgroups you use in the channel's RX group list (receive group list). The radio stays silent for a talkgroup that isn't on that list.",
+    )
   })
 
   it('shows what applies to YSF: the room and the parrot when known', () => {
@@ -192,7 +218,7 @@ describe('the copied text', () => {
         'Colour code: 1',
         'Timeslot: TS2 (Simplex hotspot: set every channel to this slot.)',
         'Admit criteria: Colour code',
-        "In each channel for this hotspot, set Admit criteria to Colour code and put the talkgroups above in the channel's RX group list (receive group list). The radio stays silent for a talkgroup that isn't on that list.",
+        "In each channel for this hotspot, set Admit criteria to Colour code and put the talkgroups you use in the channel's RX group list (receive group list). The radio stays silent for a talkgroup that isn't on that list.",
       ].join('\n'),
     )
   })

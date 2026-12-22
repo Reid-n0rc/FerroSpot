@@ -8,15 +8,18 @@
 import { callsOf, type Snapshot } from '../feed.ts'
 import { t } from '../i18n/index.ts'
 import type { Provider, StaticTalkgroup } from '../links/api.ts'
-import { mhz, slotTalkgroups } from '../radioPills.ts'
+import { exactMhz, radioOffset, slotTalkgroups } from '../radioPills.ts'
 
 export interface ProgramFact {
   id: string
   label: string
   value: string
   detail?: string
-  /** Long values (talkgroup lists) take the whole row. */
+  /** Long values (talkgroup lists, the offset in words) take the whole row. */
   wide?: boolean
+  /** Figures to match against the programming software: the Radio card's
+   * mono digits, never translated. */
+  mono?: boolean
 }
 
 export interface ProgramSection {
@@ -30,30 +33,34 @@ export interface ProgramSection {
 export const PROGRAM_FIELDS = ['radio', 'station', 'modes', 'last_heard', 'ysf_link'] as const
 export type ProgramSnapshot = Pick<Snapshot, (typeof PROGRAM_FIELDS)[number]>
 
-const freq = (hz: number) => t('program.radio.mhz', { mhz: mhz(hz) })
+const freq = (hz: number) => t('program.radio.mhz', { mhz: exactMhz(hz) })
 
 /** The radio's side: it receives where the hotspot transmits and transmits
- * where the hotspot receives. On simplex the two are the same. */
+ * where the hotspot receives. On simplex the two are the same. The offset is
+ * the radio's (transmit minus receive), with its direction in words. */
 function radioSection(s: ProgramSnapshot): ProgramSection | undefined {
   const r = s.radio
   if (!r) return undefined
   const facts: ProgramFact[] = [
-    { id: 'rx', label: t('program.radio.receives'), value: freq(r.tx_frequency_hz) },
-    { id: 'tx', label: t('program.radio.transmits'), value: freq(r.rx_frequency_hz) },
+    { id: 'rx', label: t('program.radio.receives'), value: freq(r.tx_frequency_hz), mono: true },
+    { id: 'tx', label: t('program.radio.transmits'), value: freq(r.rx_frequency_hz), mono: true },
   ]
-  if (r.rx_frequency_hz === r.tx_frequency_hz) {
-    facts.push({ id: 'offset', label: t('program.radio.offset'), value: t('program.radio.noOffset') })
-    return { id: 'radio', title: t('program.radio.title'), facts, note: t('program.radio.simplex') }
+  const title = t('program.radio.title')
+  const offset = radioOffset(r)
+  if (!offset) {
+    facts.push({ id: 'offset', label: t('program.radio.offset'), value: t('program.radio.noOffset'), wide: true })
+    return { id: 'radio', title, facts, note: t('program.radio.simplex') }
   }
-  const offsetHz = r.rx_frequency_hz - r.tx_frequency_hz
-  const sign = offsetHz > 0 ? '+' : '−'
-  facts.push({ id: 'offset', label: t('program.radio.offset'), value: t('program.radio.mhz', { mhz: sign + mhz(Math.abs(offsetHz)) }) })
-  return {
-    id: 'radio',
-    title: t('program.radio.title'),
-    facts,
-    note: r.duplex ? t('program.radio.splitDuplex') : t('program.radio.splitSimplex'),
-  }
+  facts.push({
+    id: 'offset',
+    label: t('program.radio.offset'),
+    value: t('program.radio.mhz', { mhz: offset.mhz }),
+    detail: offset.words,
+    wide: true,
+    mono: true,
+  })
+  const hotspot = { tx: exactMhz(r.tx_frequency_hz), rx: exactMhz(r.rx_frequency_hz) }
+  return { id: 'radio', title, facts, note: t('program.radio.reverse', hotspot) }
 }
 
 const enabled = (s: ProgramSnapshot, mode: string) => s.modes?.[mode]?.enabled === true
@@ -116,7 +123,10 @@ function dmrSection(s: ProgramSnapshot, dmr: Provider | undefined): ProgramSecti
     })
   }
   facts.push({ id: 'admit', label: t('program.dmr.admit'), value: t('program.dmr.admitValue') })
-  return { id: 'dmr', title: t('program.dmr.title'), facts, note: t('program.dmr.advice') }
+  // The advice points at the talkgroup rows only when there are some.
+  const listed = facts.some((f) => f.id.startsWith('tg'))
+  const note = listed ? t('program.dmr.advice') : t('program.dmr.adviceYours')
+  return { id: 'dmr', title: t('program.dmr.title'), facts, note }
 }
 
 function ysfSection(s: ProgramSnapshot, ysf: Provider | undefined): ProgramSection | undefined {
