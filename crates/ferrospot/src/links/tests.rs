@@ -423,26 +423,45 @@ async fn dmr_without_a_dynamic_rule_is_changed_from_the_radio() {
 #[tokio::test]
 async fn dmr_slots_routed_by_a_rewrite_are_changed_from_the_radio() {
     let slot2 = |list: &Value| provider(list, "dmr")["capabilities"]["targets"]["slots"][0].clone();
-    let radio = |kind: &str| {
-        json!({ "slot": 2, "how": "radio", "reason": { "kind": kind, "config_key": "dmr.networks[].tg_dyn_rewrite" } })
-    };
+    let radio = |kind: &str| json!({ "slot": 2, "how": "radio", "reason": { "kind": kind, "config_key": "dmr.networks[].tg_dyn_rewrite" } });
     // A `TGRewrite` from slot 2, no `PassAllTG` (examples/ferrospot.toml).
     let with = |rules: &str| format!("{EXAMPLE}{}", BM.replace("pass_all_pc = [2]\n", rules));
-    let bed = Bed::new("links-dmr-rewrite", &with("tg_rewrite = [[2, 9, 2, 9, 1]]\n")).await;
+    let bed = Bed::new(
+        "links-dmr-rewrite",
+        &with("tg_rewrite = [[2, 9, 2, 9, 1]]\n"),
+    )
+    .await;
     assert_eq!(slot2(&bed.list().await), radio("rewrite"));
     // A `TypeRewrite` from slot 2 routes it too.
-    std::fs::write(&bed.t.paths.config, with("type_rewrite = [[2, 9990, 2, 9990, 1]]\n")).unwrap();
+    std::fs::write(
+        &bed.t.paths.config,
+        with("type_rewrite = [[2, 9990, 2, 9990, 1]]\n"),
+    )
+    .unwrap();
     assert_eq!(slot2(&bed.list().await), radio("rewrite"));
     // A rewrite from slot 1 doesn't route slot 2.
-    std::fs::write(&bed.t.paths.config, with("tg_rewrite = [[1, 9, 1, 9, 1]]\n")).unwrap();
+    std::fs::write(
+        &bed.t.paths.config,
+        with("tg_rewrite = [[1, 9, 1, 9, 1]]\n"),
+    )
+    .unwrap();
     assert_eq!(slot2(&bed.list().await)["reason"]["kind"], "not_routed");
     // A disabled network's rewrite routes nothing.
     std::fs::write(
         &bed.t.paths.config,
-        with("tg_rewrite = [[2, 9, 2, 9, 1]]\n").replace("name = \"BM\"\n", "name = \"BM\"\nenabled = false\n"),
+        format!(
+            "{}{}",
+            with(""),
+            BM.replace("\"BM\"", "\"BM2\"")
+                .replace("3102", "3103")
+                .replace(
+                    "pass_all_pc = [2]\n",
+                    "enabled = false\ntg_rewrite = [[2, 9, 2, 9, 1]]\n"
+                )
+        ),
     )
     .unwrap();
-    assert_eq!(slot2(&bed.list().await)["how"], "unavailable");
+    assert_eq!(slot2(&bed.list().await)["reason"]["kind"], "not_routed");
     // Pass-all wins over a rewrite.
     std::fs::write(
         &bed.t.paths.config,
