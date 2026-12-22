@@ -76,6 +76,13 @@ function demoSession(): Response {
 export type DemoHotspot = 'mmdvm' | 'm17'
 let demoHotspot: DemoHotspot = 'mmdvm'
 
+/** The restart waits the demo shows. The scenario's wait is MMDVM-Host
+ * waiting for a DMR call, so the M17 hotspot, with no DMR and MMDVM-Host
+ * off, has none. */
+function demoWaitsAt(now: number): ReturnType<typeof waitsAt> {
+  return demoHotspot === 'm17' ? [] : waitsAt(now)
+}
+
 export function setDemoHotspot(hotspot: DemoHotspot): void {
   demoHotspot = hotspot
 }
@@ -201,7 +208,7 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
       case '/api/v1/status':
         return json(demoSnapshot(now))
       case '/api/v1/services':
-        return json({ ...(demoHotspot === 'm17' ? m17Services : demoServices), waiting: waitsAt(now) })
+        return json({ ...(demoHotspot === 'm17' ? m17Services : demoServices), waiting: demoWaitsAt(now) })
       case '/api/v1/auth/session':
         return demoSession()
       case '/api/v1/about':
@@ -356,7 +363,7 @@ export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: demoConfig() }),
     // The run state and the restarts waiting for a call (#179).
-    services: { run: demoRun(now), waiting: waitsAt(now) },
+    services: { run: demoRun(now), waiting: demoWaitsAt(now) },
     gps: demoGps(Date.now(), demoAuth !== 'signed-in'),
     // With `?topics=log` (#28): every line kept, as the server's `logs`.
     ...(logsAt !== undefined && { logs: demoLogHistory(logsAt) }),
@@ -452,7 +459,7 @@ export class DemoEventSource extends EventTarget {
     const next = demoSnapshot(now)
     const prev = this.last
     this.last = next
-    const waits = JSON.stringify(waitsAt(now))
+    const waits = JSON.stringify(demoWaitsAt(now))
     const waitsChanged = waits !== this.lastWaits
     this.lastWaits = waits
     if (!prev) {

@@ -220,7 +220,8 @@ export function ysfPill(snapshot: Snapshot | undefined, waiting: Status): ModePi
 /** M17 (#275): *Linked* and the reflector and module (`M17-M17 C`),
  * *Linking*, *Unlinked* (amber, as for YSF: M17's calls go nowhere), or the
  * link's trouble in words. `undefined` on a hotspot without M17: it shows
- * only once the config turns M17 on or m17-gateway reports. */
+ * only while the config turns M17 on (`m17On`; m17-gateway's reports count
+ * only from an older server with no `modes`). */
 export function m17Pill(snapshot: Snapshot | undefined): ModePill | undefined {
   if (!snapshot || !m17On(snapshot)) return undefined
   const link = snapshot.m17_gateway

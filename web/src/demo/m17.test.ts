@@ -106,6 +106,15 @@ describe('?demo-m17', () => {
     ])
   })
 
+  it('shows no restart waiting for a DMR call, which the M17 hotspot has none of', async () => {
+    // At 90 s the default demo's MMDVM-Host restart waits for a DMR call.
+    expect((await demoResponse('GET', '/api/v1/services', at(90)).json()).waiting).toHaveLength(1)
+    setDemoHotspot('m17')
+    expect((await demoResponse('GET', '/api/v1/services', at(90)).json()).waiting).toEqual([])
+    const snapshot = demoStreamSnapshot(m17SnapshotAt(at(90)), undefined, at(90)) as { services: { waiting: unknown } }
+    expect(snapshot.services.waiting).toEqual([])
+  })
+
   it('shows m17-gateway on the Services card as running', async () => {
     setDemoHotspot('m17')
     const runs = serviceRuns(decodeServices(await demoResponse('GET', '/api/v1/services').json()), 0)
