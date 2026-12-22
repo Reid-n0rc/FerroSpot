@@ -63,7 +63,12 @@ describe('frequency pill', () => {
     expect(p.text).toBe('438.750 MHz')
     expect(p.short).toBe('438.750')
     expect(p.label).toBe('Frequency')
-    expect(p.rows).toContainEqual(['Your radio', '438.750 MHz, no offset'])
+    expect(p.rows).toEqual([
+      ['Hotspot', '438.750 MHz (simplex)'],
+      ['Your radio receives', '438.750 MHz'],
+      ['Your radio transmits', '438.750 MHz'],
+      ['Radio offset', 'None'],
+    ])
   })
 
   it('shows duplex from the hotspot side and what to program in a radio', () => {
@@ -80,7 +85,7 @@ describe('frequency pill', () => {
       ['Hotspot receives', '438.650 MHz'],
       ['Your radio receives', '433.650 MHz'],
       ['Your radio transmits', '438.650 MHz'],
-      ['Radio offset', '+5.000 MHz'],
+      ['Radio offset', '+5.000 MHz (Transmit is 5.000 MHz above receive.)'],
     ])
     expect(p.note).toMatch(/Duplex/)
   })
@@ -91,8 +96,26 @@ describe('frequency pill', () => {
       tx_frequency_hz: 438_650_000,
       duplex: false,
     })!
-    expect(p.rows).toContainEqual(['Radio offset', '−5.000 MHz'])
+    expect(p.rows).toContainEqual(['Radio offset', '−5.000 MHz (Transmit is 5.000 MHz below receive.)'])
     expect(p.note).toMatch(/Split/)
+  })
+
+  it('gives the sheet every frequency exactly, on a 6.25 kHz step, and keeps the pill short', () => {
+    const p = freqPill({
+      rx_frequency_hz: 438_806_250,
+      tx_frequency_hz: 433_806_250,
+      duplex: true,
+    })!
+    expect(p.short).toBe('433.8062 ↔ 438.8062')
+    expect(p.rows.slice(0, 4)).toEqual([
+      ['Hotspot transmits', '433.80625 MHz'],
+      ['Hotspot receives', '438.80625 MHz'],
+      ['Your radio receives', '433.80625 MHz'],
+      ['Your radio transmits', '438.80625 MHz'],
+    ])
+    const simplex = freqPill({ rx_frequency_hz: 438_806_250, tx_frequency_hz: 438_806_250, duplex: false })!
+    expect(simplex.text).toBe('438.8062 MHz')
+    expect(simplex.rows[0]).toEqual(['Hotspot', '438.80625 MHz (simplex)'])
   })
 })
 
