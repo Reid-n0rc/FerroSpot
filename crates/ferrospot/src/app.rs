@@ -23,7 +23,7 @@ use crate::host::Authority;
 
 mod preview;
 mod reflectors;
-mod restart;
+pub(crate) mod restart;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -101,8 +101,12 @@ pub struct State {
     /// How an apply "when idle" waits for calls to end (#179; shorter in
     /// tests).
     pub idle: apply::idle::Policy,
-    /// Bounds the applies waiting for idle at once ([`MAX_IDLE_WAITS`]).
-    pub idle_waits: Semaphore,
+    /// Bounds the applies and service restarts waiting for idle at once
+    /// ([`MAX_IDLE_WAITS`]).
+    pub idle_waits: Arc<Semaphore>,
+    /// Service restarts waiting for idle, and how each service's last
+    /// restart ended (#126, `app/restart.rs`).
+    pub restarts: restart::Jobs,
     /// `[gps]` of the applied config (#284); updated after each apply.
     pub gps_source: watch::Sender<Option<crate::gps::Source>>,
     /// The CW ID timer's settings (decision 92); `None` while it is off.
@@ -184,7 +188,8 @@ impl State {
                 paths_config,
             )),
             idle: apply::idle::Policy::default(),
-            idle_waits: Semaphore::new(MAX_IDLE_WAITS),
+            idle_waits: Arc::new(Semaphore::new(MAX_IDLE_WAITS)),
+            restarts: restart::Jobs::default(),
             gps_source,
             cw_id,
             gps,
@@ -234,7 +239,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/config/status", get(config_status))
         .api_route(reflectors::PATH, get(reflectors::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
-        .api_route(restart::PATH, post(restart::handler))
+        .api_route(restart::PATH, post(restart::handler).delete(restart::stop))
         .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
         .api_route(
             crate::gps::http::SETTINGS_PATH,
