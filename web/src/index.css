@@ -1173,7 +1173,7 @@
 /* Program your radio (#439): the Radio card's button, and the sheet's long
  * facts (a slot's talkgroups) on a row of their own. */
 .radio .program-open {
-  margin-top: var(--space-3);
+  margin-block: var(--space-3);
 }
 
 .fact[data-wide] {

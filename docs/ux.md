@@ -669,7 +669,9 @@ Default order:
    always includes it. The line itself stays in the neutral accent. RSSI has
    no such level (what is good depends on the radio and the antenna), so it
    gets none. Once the frequencies are known, *Program your radio* opens
-   [its sheet](#program-your-radio) (#439), on every device class.
+   [its sheet](#program-your-radio) (#439), on every device class. The
+   button sits above the frequencies, so it's on the card's first screen
+   even on a 360 × 740 phone, where the card's body scrolls.
 4. **Modes** (#38): one chip per mode with its hue and label: *Enabled*
    (*In use* while MMDVM-Host is in it, desktop), *Disabled*, *Paused*
    (runtime pause, #41) or *Fault*, with the reason and what to do on its
