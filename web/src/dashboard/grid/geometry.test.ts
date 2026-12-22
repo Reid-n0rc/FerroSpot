@@ -117,6 +117,50 @@ describe('grid geometry (#426)', () => {
     expect(step(stack, 'b', { dy: 1 }, loose, 12).limit).toBe('edge')
   })
 
+  // Down passes the card directly under the stepped one, not some other card
+  // that the pass rule lets jump (review of #549, round 1).
+  const shareCol = (a: Item, b: Item) => a.x < b.x + b.w && b.x < a.x + a.w
+  const nextBelow = (items: readonly Item[], it: Item) =>
+    readingOrder(items.filter((b) => b.id !== it.id && shareCol(b, it) && b.y >= it.y + it.h))[0]
+  const downKeepsOrder = (items: readonly Item[], id: string) => {
+    const it = at(items, id)!
+    const next = nextBelow(items, it)
+    const out = step(items, id, { dy: 1 }, loose, 12)
+    if (!next) return out.limit === 'edge' && same(out.items, readingOrder(items))
+    const a = at(out.items, id)!
+    const b = at(out.items, next.id)!
+    return out.limit === undefined && b.y + b.h <= a.y
+  }
+  const same = (a: readonly Item[], b: readonly Item[]) => JSON.stringify(a) === JSON.stringify(b)
+
+  it('steps Down past the card directly under it', () => {
+    const a = [card('c', 0, 0, 3, 2), card('a', 6, 0, 3, 3), card('b', 0, 3, 12, 1), card('d', 6, 4, 3, 1)]
+    expect(downKeepsOrder(a, 'c')).toBe(true)
+    const b = [card('a', 0, 0, 6, 4), card('b', 10, 0, 2, 3), card('c', 5, 4, 6, 6), card('d', 4, 10, 3, 5)]
+    expect(downKeepsOrder(b, 'a')).toBe(true)
+  })
+
+  it('keeps the Down-step order on random layouts', () => {
+    let seed = 549
+    const rnd = (n: number) => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+      return (seed >>> 8) % n
+    }
+    for (let run = 0; run < 2000; run += 1) {
+      const raw = Array.from({ length: 2 + rnd(6) }, (_, n) => {
+        const w = 1 + rnd(12)
+        return card(`k${n}`, rnd(13 - w), rnd(12), w, 1 + rnd(6))
+      })
+      const items = compactUp(raw)
+      for (const it of items) {
+        expect(downKeepsOrder(items, it.id), JSON.stringify({ items, id: it.id })).toBe(true)
+        // Up from any row but the top always changes the layout.
+        const up = step(items, it.id, { dy: -1 }, loose, 12)
+        expect(same(up.items, items)).toBe(it.y === 0)
+      }
+    }
+  })
+
   it('resizes one cell per Shift+arrow, reporting the limits', () => {
     expect(at(step(stack, 'a', { dh: 1 }, loose, 12).items, 'a')?.h).toBe(5)
     expect(step(stack, 'a', { dw: -1 }, { minW: 6, minH: 1 }, 12).limit).toBe('min')
@@ -128,6 +172,11 @@ describe('grid geometry (#426)', () => {
     expect(firstFit(stack, 6, 4, 12)).toEqual({ x: 6, y: 3, w: 6, h: 4 })
     expect(firstFit(stack, 7, 2, 12)).toEqual({ x: 0, y: 8, w: 7, h: 2 })
     expect(firstFit([], 20, 2, 12)).toEqual({ x: 0, y: 0, w: 12, h: 2 })
+  })
+
+  it('handles a huge stored row or height at once', () => {
+    expect(at(compactUp([card('a', 0, 0, 6, 4), card('b', 0, 1e12, 6, 4)]), 'b')?.y).toBe(4)
+    expect(firstFit([card('a', 0, 0, 12, 1e12)], 6, 2, 12)).toEqual({ x: 0, y: 1e12, w: 6, h: 2 })
   })
 
   it('puts a returning card back in its slot, pushing others down', () => {
