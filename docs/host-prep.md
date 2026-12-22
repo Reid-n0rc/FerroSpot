@@ -115,19 +115,18 @@ host.
    Imager's *Locale* setting sets the host's zone, `sudo timedatectl
    set-timezone <zone>` changes it. Log timestamps stay UTC.
 
-   **Automatic updates** are not on by default: the shipped
-   `ferrospot.container` has no `AutoUpdate=` line, so the image only changes
-   when you pull it.
-   [#190](https://github.com/gx1400/FerroSpot/issues/190) (*planned*) will make
-   updates automatic, with rollback. Until then, the test beds add
-   `AutoUpdate=registry` to the `[Container]` section of the drop-in and
-   enable Podman's timer, which runs `podman auto-update` daily:
+   **Automatic updates, with rollback** (#190): the shipped
+   `ferrospot.container` has `AutoUpdate=registry` and a health check, so
+   once Podman's timer is on, `podman auto-update` pulls each new image and
+   goes back to the previous one when the new container doesn't turn
+   healthy. Turn the timer on once (it runs daily):
    ```sh
    sudo systemctl --machine=ferrospot@.host --user enable --now podman-auto-update.timer
    ```
-   They also override the timer to run hourly, and add FerroSpot's
-   pre-check so an update waits for a call on air to end (#179); the
-   [quick start](quick-start.md), steps 4.2 and 4.3, has the drop-ins.
+   The test beds also run it hourly and add FerroSpot's pre-check, so an
+   update waits for a call on air to end (#179); the
+   [quick start](quick-start.md), steps 4.3 and 8, has the drop-ins and how
+   rollback works.
 
    **Alternative: compose** (`podman compose up -d` with
    `compose.example.yaml`, or Docker). Under rootless Podman,
@@ -276,70 +275,171 @@ power the modem hat from the Pi.
 ## M17 Project SX1255 shield
 
 > Status: **tested for receive only** on 2026-12-19 (#270): rev A shields on a
-> Pi 4, a CM4 and a Pi Zero 2 W, Raspberry Pi OS trixie, m17-gateway v0.11.7
-> in rootless Podman. **TX is untested** (#278). The image ships m17-gateway
-> v0.11.7 as the `m17-gateway` service (#274); FerroSpot running it on the
-> shield is **untested** on hardware until the first test-bed run.
+> Pi 4, a CM4 and a Pi Zero 2 W, Raspberry Pi OS trixie, the vendor overlay
+> and the lines of step 3, m17-gateway v0.11.7 in rootless Podman, 10 minutes
+> of receive at 433.475 MHz. **TX is untested** (#278). The image ships
+> m17-gateway as the `m17-gateway` service (#274); FerroSpot running it on the
+> shield is **untested** on hardware until the first test-bed run. The Pi 5
+> and rev B shields are **untested**. The commands below follow the upstream
+> sources and #270's findings but haven't been run as written on a test bed
+> (NFR-10); only step 2's compile was checked, in a trixie container.
+
+> **Don't transmit yet.** Until the TX test plan (#278) has run, use the
+> shield for receive only: no reflector, `announce_links = false`,
+> `duplex = false` (simplex: the same frequency twice), and no calls to
+> `/ECHO` or `/INFO` ([SX1255 quick start](quick-start-sx1255.md), step 6).
+> A duplex hotspot repeats every call it hears, reflector or not.
+> FerroSpot can't switch m17-gateway's transmitter off (#279), so these
+> settings make sure it has nothing to send.
 
 The shield (#268) has no modem MCU: the SX1255 sends I/Q over I2S (the Pi is
 the I2S slave) and is set up over SPI. It does M17 only, in 400–510 MHz
-(decision 51).
+(decision 51). The overlay comes from
+[M17-Project/SX1255_HAT-hw](https://github.com/M17-Project/SX1255_HAT-hw),
+`sw/overlay/sx1255-hat.dts`, pinned here at commit
+[`b6d1242`](https://github.com/M17-Project/SX1255_HAT-hw/blob/b6d1242f0f9aaac7383565cf54f018abc73513d8/sw/overlay/sx1255-hat.dts)
+(GPL-2.0, like the kernel's overlays). It sets up SPI0 with one chip select
+(`/dev/spidev0.0`), I2S with the SX1255 driving the clocks, an ALSA card
+named `SX1255` (device 0 receive, device 1 transmit) and names for the
+shield's GPIO lines (reset on GPIO 25).
 
-1. Build the vendor overlay from
-   [SX1255_HAT-hw](https://github.com/M17-Project/SX1255_HAT-hw)
-   `sw/overlay/sx1255-hat.dts`. Rev A has no ID EEPROM, so the overlay has to
-   be named in `config.txt`. Rev B loads it from its EEPROM.
+All commands run in your administrator login.
+
+1. **Does the shield load its own overlay?** Rev B shields have an ID EEPROM
+   that can hold the overlay; the Pi's firmware loads it at boot. Rev A has
+   none. With the shield fitted and Raspberry Pi OS booted once:
    ```sh
+   cat /proc/device-tree/hat/product; echo
+   ```
+   - `SX1255 HAT rev B` (or any product name with `SX1255`): the EEPROM
+     loads the overlay and sets GPIO 22–25. Skip step 2 and the
+     `dtoverlay=sx1255-hat` and `gpio=` lines of step 3. A rev A with an ID
+     EEPROM fitted and written
+     ([SX1255_HAT-hw#3](https://github.com/M17-Project/SX1255_HAT-hw/issues/3))
+     counts as rev B here.
+   - `No such file or directory`: no written EEPROM. This is every rev A, and
+     a rev B whose EEPROM hasn't been written yet (upstream's instructions
+     expect a new board to be blank). Do step 2 and all of step 3.
+2. **Build the overlay** (rev A, or a blank EEPROM). It isn't part of
+   Raspberry Pi OS, so compile it from the pinned upstream source with the
+   device-tree compiler (`dtc`, Debian package `device-tree-compiler`). The
+   checksum makes sure you build exactly the file these steps were written
+   for:
+   ```sh
+   sudo apt install -y device-tree-compiler
+   curl -fsSLO https://raw.githubusercontent.com/M17-Project/SX1255_HAT-hw/b6d1242f0f9aaac7383565cf54f018abc73513d8/sw/overlay/sx1255-hat.dts
+   echo 'ba2acc1b4dcc509204943f5a5d8f48a967dd974a4ca6a25246ce54366fb6701e  sx1255-hat.dts' | sha256sum -c -
+   # sx1255-hat.dts: OK
    dtc -@ -I dts -O dtb -o sx1255-hat.dtbo sx1255-hat.dts
-   sudo cp sx1255-hat.dtbo /boot/firmware/overlays/
+   sudo install -m 0644 sx1255-hat.dtbo /boot/firmware/overlays/
    ```
-2. In `/boot/firmware/config.txt`, add the overlay and keep the shield's
-   DIO/reset lines as inputs with pull-downs until a driver claims them.
-   Turn HDMI audio off, so no other card can be picked for TX:
-   ```text
-   dtoverlay=vc4-kms-v3d,noaudio
-   dtoverlay=sx1255-hat
-   gpio=22-25=ip,pd
+   `dtc` prints nothing when it succeeds (checked with `dtc` 1.7.2, the
+   trixie package; the `.dtbo` is about 3 KB). If `sha256sum` says `FAILED`,
+   stop: the download isn't the pinned file. Open an issue rather than
+   building something else. Upstream's own `hat-eeprom.sh install-overlay`
+   does the same from a `git clone` of its repository (it also needs
+   `raspi-utils-eeprom`) and adds the same lines as step 3.
+3. **`config.txt`.** Raspberry Pi OS already has `dtoverlay=vc4-kms-v3d`;
+   add `noaudio` to it, which turns HDMI audio off so no HDMI card can be
+   picked for the radio's I/Q:
+   ```sh
+   sudo sed -i 's/^dtoverlay=vc4-kms-v3d$/dtoverlay=vc4-kms-v3d,noaudio/' /boot/firmware/config.txt
+   grep '^dtoverlay=vc4' /boot/firmware/config.txt   # dtoverlay=vc4-kms-v3d,noaudio
    ```
-   The overlay turns on SPI0 (CE0 only) and I2S itself; `dtparam=spi=on` and
-   `dtparam=i2s=on` aren't needed. The M17 installer's
-   `genericstereoaudiocodec` overlay also works, but gives a generic card name
-   and a second `spidev`.
-3. Reboot, then check:
-   - `/dev/spidev0.0` exists (group `spi`) and is the only `spidev`;
-   - `/proc/asound/cards` lists `SX1255` (card 1 on a Pi 4, behind the
-     headphone jack; card 0 on the CM4 and the Zero 2 W);
-   - the SX1255 version register `0x07` reads `0x11` (read-only SPI access).
-4. The container needs `/dev/spidev0.0`, `/dev/gpiochip0` and `/dev/snd`, and
-   the runtime user needs groups `spi`, `gpio` and `audio` (kept with
-   `GroupAdd=keep-groups`). In a quadlet drop-in
-   (`~/.config/containers/systemd/ferrospot.container.d/20-sx1255.conf`):
-   ```ini
+   If `grep` prints nothing, your `config.txt` had no such line: add it with
+   `echo 'dtoverlay=vc4-kms-v3d,noaudio' | sudo tee -a /boot/firmware/config.txt`.
+   Then, rev A or a blank EEPROM only, load the overlay and hold GPIO 22–25
+   (the DIO lines and reset) as inputs with pull-downs until a program claims
+   them; a rev B EEPROM sets the same. The pull-down keeps the SX1255 out of
+   reset (reset is active high). `tee -a` appends to the end of the file, the
+   `[all]` section:
+   ```sh
+   printf 'dtoverlay=sx1255-hat\ngpio=22-25=ip,pd\n' | sudo tee -a /boot/firmware/config.txt
+   ```
+   The overlay turns on SPI0 and I2S itself, so `dtparam=spi=on` and
+   `dtparam=i2s=on` aren't needed. Remove `dtoverlay=genericstereoaudiocodec`
+   if the M17 installer added it: it gives a generic card name and a second
+   `spidev`. If you later fit or write an EEPROM, remove the two lines again
+   (and the `.dtbo`), or the overlay is loaded twice.
+4. **Reboot and check:**
+   ```sh
+   sudo reboot
+   ```
+   ```sh
+   ls -l /dev/spidev*             # only: crw-rw---- 1 root spi ... /dev/spidev0.0
+   ls -l /dev/gpiochip0           # crw-rw---- 1 root gpio ...
+   grep SX1255 /proc/asound/cards # 1 [SX1255 ... on a Pi 4, 0 [SX1255 ... on a CM4 or Zero 2 W
+   ```
+   The card number doesn't matter to FerroSpot: m17-gateway finds the card
+   itself. On a Pi 4 the headphone jack is card 0, so the shield is card 1.
+   If a check fails:
+   - **No `/dev/spidev0.0`, or no `SX1255` card:** the overlay didn't load.
+     Check `ls /boot/firmware/overlays/sx1255-hat.dtbo`, that the lines of
+     step 3 are in `config.txt` and not under a filter such as `[cm4]` (add
+     `[all]` above them), and `sudo vclog -m | grep -i overlay` for an error.
+   - **`/dev/spidev0.1` too:** another line turns on both chip selects, such
+     as `dtparam=spi=on` or the installer's overlay. Remove it.
+   - **An HDMI card is still listed:** `noaudio` is missing from the
+     `vc4-kms-v3d` line.
+   - **Both an EEPROM (step 1) and the `config.txt` lines:** remove the lines.
+5. **Chip check** (optional): read the SX1255's version register `0x07`
+   over SPI. It only reads; do it before FerroSpot runs, while nothing else
+   uses the SPI device. `spi-pipe` is in Debian's `spi-tools`:
+   ```sh
+   sudo apt install -y spi-tools
+   printf '\007\000' | sudo spi-pipe -d /dev/spidev0.0 -s 500000 -b 2 -n 1 | od -An -tx1
+   ```
+   The second number must be `11` (SX1255 version 1.1; #270 read `0x11` on
+   all three test beds). `00` or `ff` means the chip doesn't answer: power
+   off, check the shield sits on all 40 pins, and check the `gpio=` line
+   (step 3) or the EEPROM (step 1), since a reset line held high also gives
+   no answer. m17-gateway makes the same check at every start and refuses
+   to run with any other version (`SX1255 unexpected chip version`).
+6. **The account and the container's devices.** Use the dedicated account
+   of the Pi 3/4 section (steps 4 to 7), but with the shield's groups
+   instead of `dialout`: `spi` for the chip, `gpio` for its reset line and
+   `audio` for the I/Q:
+   ```sh
+   sudo useradd --create-home --groups spi,gpio,audio --shell /bin/bash ferrospot
+   sudo loginctl enable-linger ferrospot
+   id ferrospot        # groups: ferrospot, spi, gpio, audio
+   ```
+   (For an existing account: `sudo usermod -aG spi,gpio,audio ferrospot`.)
+   Unlike the MMDVM hats, this radio needs `gpio`; it gives the account
+   every GPIO line, so keep the account to FerroSpot alone.
+   `GroupAdd=keep-groups` passes the three groups into the container. Pass
+   the devices with a quadlet drop-in, as `ferrospot` (`sudo -iu ferrospot`):
+   ```sh
+   mkdir -p ~/.config/containers/systemd/ferrospot.container.d
+   cat > ~/.config/containers/systemd/ferrospot.container.d/20-sx1255.conf <<'CONF'
    [Container]
    AddDevice=/dev/spidev0.0:/dev/spidev0.0
    AddDevice=/dev/gpiochip0:/dev/gpiochip0
    AddDevice=/dev/snd:/dev/snd
+   CONF
    ```
-   Without one of them the `m17-gateway` service idles and its log says which
-   device is missing.
-5. In `ferrospot.toml`, the radio is `[modem] kind = "sx1255"` with M17 on
-   (start from [`examples/sx1255.toml`](../examples/sx1255.toml)):
-   ```toml
-   [modem]
-   kind = "sx1255"          # every other key optional, upstream defaults
-   dac_gain_db = -9         # lowest transmit level for a first test
-   mixer_gain_db = -37.5
-
-   [rf]
-   rx_frequency_hz = 433475000   # 400-510 MHz, inside your band
-   tx_frequency_hz = 433475000
-
-   [m17]
-   enabled = true
-   reflector = "M17-M17"    # from M17Hosts.txt; leave out for RF only
-   module = "C"
-   ```
-   DMR and YSF must be off on this radio.
+   With compose, uncomment the same three lines under `devices:` in
+   `compose.example.yaml`. Rootful Docker uses the numeric group IDs instead
+   of `keep-groups` (`getent group spi gpio audio`). The shipped quadlet
+   also passes `/dev/ttyAMA0`; it exists on these boards (Bluetooth uses
+   it), and without `dialout` the container can't open it. Run
+   `daemon-reload` and restart `ferrospot` after the change (step 7 above).
+   Without one of the devices, the `m17-gateway` service idles and the log
+   says which one is missing (`m17-gateway: cannot use /dev/spidev0.0, so
+   the SX1255 radio stays off: ...`).
+7. **The config:** `[modem] kind = "sx1255"` and `[m17] enabled = true`,
+   from [`examples/sx1255.toml`](../examples/sx1255.toml), **made receive
+   only** before you start it: remove its `reflector` and `module` lines and
+   set `announce_links = false` and `duplex = false` until #278 has run (the
+   example links to a reflector, which transmits its traffic). The
+   [quick start's step 4](quick-start-sx1255.md#4-install-ferrospot) has that receive-only config
+   ready to copy. What FerroSpot
+   accepts on this radio: M17 only (`dmr.enabled` and `ysf.enabled` must be
+   `false`), and both `rf.rx_frequency_hz` and `rf.tx_frequency_hz` within
+   400 000 000 to 510 000 000 Hz, the chip's range, checked on top of the
+   band plan of `[rf] region`. The README's *Configuration* table lists the
+   radio's other keys. The [SX1255 quick start](quick-start-sx1255.md) walks
+   through it.
 
 Measured receiving with m17-gateway (10 min): Pi 4 and CM4 8.3 % of one core,
 Pi Zero 2 W 20.7 %, about 10–11 MiB RSS on each.

@@ -460,7 +460,7 @@ fn only_a_signed_in_client_watching_dmr_gets_the_short_cache() {
     let user = Extension(Principal::User);
     let viewer = Extension(Principal::Viewer);
     assert_eq!(max_age(Some("dmr"), Some(&user)), profile::WATCHED);
-    // A viewer's `?watch=dmr` is ignored (decisions 98 and 100).
+    // A viewer's `?watch=dmr` is ignored (decisions 98 and 105).
     assert_eq!(max_age(Some("dmr"), Some(&viewer)), profile::FRESH);
     assert_eq!(max_age(None, Some(&user)), profile::FRESH);
     assert_eq!(max_age(Some("ysf"), Some(&user)), profile::FRESH);
@@ -1163,6 +1163,21 @@ async fn m17_refuses_targets_it_does_not_know() {
     assert_eq!(
         provider(&other.list().await, "m17")["capabilities"]["how"],
         "unavailable"
+    );
+}
+
+/// The M17 feed's link (#275) is what M17 link control reports.
+#[test]
+fn m17_state_is_m17_gateways_link_from_the_feed() {
+    let mut snapshot = Snapshot::default();
+    snapshot.apply(
+        "m17-gateway",
+        br#"{"link":{"timestamp":"t","action":"linking","reason":"established","reflector":"M17-M17","module":"C","protocol":"m17"}}"#,
+        "now",
+    );
+    assert_eq!(
+        m17::M17.state(&snapshot),
+        json!({ "gateway": { "action": "linking", "reason": "established", "reflector": "M17-M17", "module": "C", "since": "t" } })
     );
 }
 

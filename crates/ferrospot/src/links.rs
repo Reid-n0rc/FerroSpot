@@ -280,7 +280,7 @@ pub struct ListQuery {
 }
 
 /// How old `BrandMeister`'s profile may be for this request (#509, decisions
-/// 98 and 100): [`profile::WATCHED`] when a signed-in client asks with
+/// 98 and 105): [`profile::WATCHED`] when a signed-in client asks with
 /// `?watch=dmr`, else [`profile::FRESH`]. An anonymous viewer gets the
 /// 5-minute cache whatever it asks for, so visitors can't speed up the
 /// fetches. While the auth store is open (no account yet) no `Principal` is
