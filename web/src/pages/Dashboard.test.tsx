@@ -270,7 +270,10 @@ describe('cards (desktop)', () => {
     expect(within(now).queryByText('Idle')).toBeNull()
     expect(within(now).getByText('Last heard')).toBeInTheDocument()
     expect(within(now).getByText('K0DEMO')).toBeInTheDocument()
-    expect(within(now).getByTestId('now-last')).toHaveTextContent('1 min ago · 6.0 s')
+    expect(within(now).getByTestId('now-last')).toHaveTextContent('1 min ago · lasted 6.0 s')
+    // RF or Network as an icon with the word; the earlier calls with the slot (#130).
+    expect(now.querySelector('.now-meta .src-icon')).toHaveTextContent('Network')
+    expect(now.querySelector('.now-earlier')).toHaveTextContent('W0SIMDMR TS2')
   })
 
   it('filters activity by RF or network and summarises the heartbeat bar', () => {
@@ -452,6 +455,21 @@ describe('activity noise reduction (#178)', () => {
     expect(rows[0]).toHaveAttribute('data-active', 'true')
     expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^[\d:]+\s*[AP]M N0CALL.* On air/)
     expect(document.documentElement.dataset.clock).toBe('12h')
+  })
+
+  it('heads the Activity columns for screen readers too, badges in a column of their own (#130)', () => {
+    render(<App />)
+    feed()
+    const list = within(activity()).getByTestId('last-heard')
+    const head = document.getElementById(list.getAttribute('aria-describedby')!)!
+    expect(head).toHaveTextContent('Time Callsign Mode Target Source Duration')
+    expect(head).not.toHaveAttribute('aria-hidden')
+    const row = within(activity()).getByRole('button', { name: /W0SIM/ })
+    expect(row.querySelector('.call-badges')).toHaveTextContent('Lost')
+    expect(row.querySelector('.call-who')).not.toHaveTextContent('Lost')
+    expect(row.querySelector('.call-who')).toHaveTextContent('W0SIM ID 3456789')
+    expect(row.querySelector('.src-icon')).toHaveAttribute('title', 'Network')
+    expect(row).toHaveAccessibleName(/ Network /)
   })
 
   it('shows BER only for RF calls: Now card, Radio sparkline and the sheet', () => {

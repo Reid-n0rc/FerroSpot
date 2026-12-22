@@ -54,7 +54,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 |---|---|---|---|
 | **Dashboard** | `/` | Live overview: rearrangeable cards (below). | #36, #38 |
 | **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
-| **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, the parrot test. Later P25/NXDN/M17/D-Star providers and a station map. | #241 |
+| **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector, each DMR slot's talkgroups, also signed out) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, the parrot test. Later P25/NXDN/M17/D-Star providers and a station map. | #241 |
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Network logins (credentials; `/settings/networks`, named apart from the **Networks** section, #445), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
@@ -461,9 +461,17 @@ in their tone's colour; the healthy ones wait behind one quiet chip,
 *All systems normal*, or *3 normal* beside the pills that need a look.
 The chip is a disclosure button (`aria-expanded`, `aria-controls`): a
 mouse hovering over it shows its pills in a small raised panel under it,
-and a tap, a click, Enter or Space keeps them open until it is pressed again
-or Escape (which returns focus to the chip). The chip never says *All
-systems normal* while the page isn't live; the Live pill says why. Only the
+and a tap, a click (also one while the hover has it open), Enter or Space
+keeps them open until it is pressed again or Escape (#515). Escape closes
+the open panel wherever focus is (WCAG 1.4.13), and returns focus to the
+chip only if it was inside; a sheet or the palette open over it takes the
+first Escape. The chip never says *All systems normal* while the health
+pill isn't *Healthy* (#514): the page isn't live, the heartbeat is
+*Stale* (Feed then reads `Feed · Stale` and leaves the chip), or a pill
+turned off has a problem. A turned-off pill stays out of the bar even then;
+the health pill counts its problem, the chip says how many of the shown
+pills are normal (*3 normal*), and the status sheet lists the turned-off
+pill while it has the problem. Only the
 pills in the bar fold into `+N` (below), never those behind the chip.
 Healthy is quiet everywhere, in the bar and on the cards (`.pill`,
 `.badge`): an outline and muted words, with the tick in the ok colour;
@@ -620,7 +628,15 @@ Default order:
    minutes not known* (#383). The bar reads as a whole hour again once the
    page has seen one: when the not-known minutes have scrolled out while it
    stayed open, or at once when the whole hour arrives (the Activity page
-   asks the hotspot for it). Tapping a call opens its detail
+   asks the hotspot for it). The rows sit under column heads (*Time,
+   Callsign, Mode, Target, Source, Duration*; the narrow card drops Target
+   and Source) that are the list's `aria-describedby`, so screen readers
+   hear them once before the rows. Rows are 44 px: the callsign on the
+   first line, the name and *ID 2345678* under it; end states (*Lost*) and
+   *Late* in a column of their own after the callsign, in words when there
+   is one and the card is wide, otherwise as icons with the words in the
+   tooltip and the row's name; the source as an icon (see
+   [Terms](#terms)). Tapping a call opens its detail
    sheet. "Show all" goes to Activity. Kerchunks are always left out here,
    with a link under the list (*3 short key-ups (under 1.5 s) hidden*) to
    Activity showing them; the call on air is the top row (see
@@ -840,11 +856,13 @@ and the shell keeps working.
 - **The list** is windowed: only the rows in view, plus a few either side,
   are in the DOM, inside the page's own scroll (no nested scroll box; the
   document on phones and tablets, decision 76). Rows
-  have one fixed height. On desktop it reads as a table (time, callsign and
-  DMR ID, mode, target, RF/Net, duration) under a column header; where the
+  have one fixed height, 44 px on desktop. On desktop it reads as a table
+  (time, callsign over the name and DMR ID, the badges' column, mode,
+  target, source, duration) under column heads that screen readers hear as
+  the list's description (#130); where the
   list is narrower than 40 rem (phones, a portrait tablet with the rail) each
   call is a two-line card: callsign, mode and duration, then time, target and
-  RF/Net, with the DMR ID left to the sheet and the end state shrunk to its
+  source, with the DMR ID left to the sheet and the end state shrunk to its
   icon. Long text is cut with an ellipsis; nothing scrolls sideways.
 - **Caller names** (#184, decision 42): when the hotspot's DMR ID database
   knows a caller, the row shows the callsign, then the first name (muted, the
@@ -910,18 +928,29 @@ card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
   network are one station; rows show the callsign as sent.
 - **Live row:** a call on air is always the top row, tinted, with a running
   timer, on the card and the page.
-- **Context columns:** RF and Net are small neutral chips; an unknown
-  duration is an empty cell, not a dash.
+- **Context columns:** the source is a muted icon (an antenna for *RF*, a
+  globe for *Network*) named in words as its tooltip and for screen readers
+  (#130); an unknown duration is an empty cell, not a dash.
 
 ## Link control
 
 Link control (#241, decision 77) changes a mode's link now, without a
 restart: the same control on the **Networks** page, in the Networks card's
 *Change reflector* sheet, and in the YSF and DMR pill sheets of the status
-bar. It is shown only to someone signed in (decision 53) and only offers what
-the hotspot's link provider says it can do (`GET /api/v1/links`); a mode the
-hotspot can't change says why in plain words (mode off, an outside message
-server, a slot whose talkgroup is picked from the radio).
+bar. It only offers what the hotspot's link provider says it can do (`GET
+/api/v1/links`); a mode the hotspot can't change says why in plain words
+(mode off, an outside message server, a slot whose talkgroup is picked from
+the radio).
+
+- **Signed out (#509, decision 98):** on the Networks page what's linked
+  shows to everyone: the YSF line *Linked to …* / *Not linked*, the DMR slots
+  with their statics and the talkgroup set from here, and the parrot section.
+  The controls (the search, *Unlink*, *Find a parrot*, the talkgroup form) are
+  replaced in place by one line per mode, *Sign in to change links.*, where
+  *Sign in* goes to the sign-in page and back. A mode with nothing to change
+  here gets no such line. The status bar's and the Networks card's sheets
+  still open only for someone signed in. Screenshots:
+  `img/screenshots/networks-signed-out-*.png`.
 
 - **YSF:** the current link (*Linked to US-KCWide*, *Not linked*), a search
   field over the same reflector list as Settings' startup picker (#353) with
@@ -1285,7 +1314,8 @@ vertical scroll.
 - **Surfaces:** page < card < raised (sheets, palette), separated by tone and
   a 1 px border, with little shadow.
 - **Type:** system UI font. Big numbers in Stat tiles; tabular figures
-  everywhere numbers update; monospace for callsigns, IDs and talkgroups.
+  everywhere numbers update; monospace for callsigns, IDs, talkgroups and,
+  in call lists, times and durations (#130). Words stay proportional.
 - **Colour:** neutral UI with one accent. Status tones stay as defined in
   `tokens.css` (4.5:1; every pair checked by `web/src/contrast.test.ts`, see
   [Accessibility standard](#accessibility-standard)). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
@@ -1309,6 +1339,22 @@ vertical scroll.
   scales type up.
 - **Motion:** at most 200 ms, only for sheets, the palette and an active call.
   Respect `prefers-reduced-motion`.
+
+## Terms
+
+One word for one idea, everywhere: labels, chips, filters, column heads,
+tooltips and accessible names (#130). New text uses these.
+
+| Idea | Say | Not |
+|---|---|---|
+| Where a call came from | *RF* (over the air), *Network* (from the internet) | *Net*, *Internet*, *Radio* |
+| The column of that | *Source* | *Via*, *Origin* |
+| A caller's DMR ID | *ID 2345678* after the callsign; *DMR ID* as a field's label | a bare number |
+| Mode and timeslot | *DMR TS2*, *YSF* (`callMode`), the same on every card and row | *DMR* alone for a DMR call with a slot, *TS 2* |
+| Where a call went | *Target*: *TG 91*, a reflector's name | *Destination*, *To* as a head |
+| How long ago and how long | *22 s ago · lasted 22.0 s* | *22 s ago · 22.0 s* |
+| A short key-up | *short key-up* (*kerchunk* in the docs) | *blip* |
+| Calls per minute bar | *heartbeat bar* (docs only) | |
 
 ## Prototypes and requirements discovery
 

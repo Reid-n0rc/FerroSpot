@@ -54,6 +54,18 @@ describe('demo modem probe (#127)', () => {
     expect(await probe('/dev/ttyUSB0').json()).toMatchObject({ outcome: 'found', speed: 460_800, protocol: 2 })
   })
 
+  it('shows a viewer the links, and changes them only for a session (#509)', async () => {
+    setDemoAuth('signed-out')
+    const list = await demoResponse('GET', '/api/v1/links').json()
+    expect(list.providers.map((p: { mode: string }) => p.mode)).toContain('dmr')
+    const unlink = JSON.stringify({ action: 'unlink' })
+    expect(demoResponse('POST', '/api/v1/links/ysf', 0, unlink).status).toBe(401)
+    setDemoAuth('signed-out', false)
+    expect(demoResponse('GET', '/api/v1/links').status).toBe(401)
+    setDemoAuth('signed-in')
+    expect(demoResponse('POST', '/api/v1/links/ysf', 0, unlink).status).toBe(202)
+  })
+
   it('is signed in only', () => {
     setDemoAuth('signed-out', false)
     expect(demoResponse('GET', '/api/v1/modem/ports').status).toBe(401)

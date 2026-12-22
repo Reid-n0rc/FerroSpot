@@ -7,7 +7,7 @@ import { DisplaySettingsHost } from './DisplaySettings.tsx'
 import { displaySheet } from './displaySheet.ts'
 import StatusBar from './StatusBar.tsx'
 import { linkPills, modeKey, normalChipText, nowSlot, splitHealthy, statusBarModel } from './statusBar.ts'
-import { barClass, foldOrder, resetPills, STATUS_BAR_KEY } from './statusBarPrefs.ts'
+import { barClass, foldOrder, resetPills, setPillShown, STATUS_BAR_KEY } from './statusBarPrefs.ts'
 
 // The shared connection (connection.ts) is replaced by a fixed feed.
 const conn = vi.hoisted(() => ({
@@ -130,10 +130,10 @@ describe('status bar model', () => {
     const warn = { status: { tone: 'warn', text: 'Unlinked' } } as const
     const wait = { status: { tone: 'pending', text: 'Waiting' } } as const
     expect(splitHealthy([ok, warn, wait, ok])).toEqual({ problems: [warn, wait], normal: [ok, ok] })
-    expect(normalChipText(3, 0)).toBe('All systems normal')
-    expect(normalChipText(2, 1)).toBe('2 normal')
-    expect(normalChipText(1, 2)).toBe('1 normal')
-    expect(normalChipText(0, 3)).toBeUndefined()
+    expect(normalChipText(3, true)).toBe('All systems normal')
+    expect(normalChipText(3, false)).toBe('3 normal')
+    expect(normalChipText(1, false)).toBe('1 normal')
+    expect(normalChipText(0, false)).toBeUndefined()
   })
 
   it('shows the DMR network login state (#193)', () => {
@@ -178,6 +178,16 @@ describe('status bar model', () => {
     expect(lost.health.tone).toBe('error')
     expect(statusBarModel(open(snap()), NOW).connection.text).toBe('Live')
     expect(statusBarModel(open(snap({ connected: false })), NOW).connection.text).toBe('Radio not reporting')
+  })
+
+  it('is not live while the heartbeat is stale, and says what to do (#514)', () => {
+    const stale = statusBarModel(open(snap()), NOW, false, true)
+    expect(stale.connection).toMatchObject({ tone: 'warn', text: 'Stale' })
+    expect(stale.connection.detail).toMatch(/out of date.*check/)
+    expect(stale.health.tone).toBe('warn')
+    // Lost contact says more than stale; back on the heartbeat, healthy again.
+    expect(statusBarModel(open(snap()), NOW, true, true).connection.text).toBe('Not live')
+    expect(statusBarModel(open(snap()), NOW, false, false).health.text).toBe('Healthy')
   })
 
   it('keys mode hues by name', () => {
@@ -270,6 +280,53 @@ describe('StatusBar', () => {
     expect(chip).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('pins on a click after a hover, and Escape closes it wherever focus is (#515, WCAG 1.4.13)', () => {
+    renderBar(open(snap()))
+    const chip = screen.getByTestId('sb-normal')
+    const list = screen.getByTestId('sb-normal-list')
+    const box = chip.parentElement!
+    // Hover opens it; a click while it's open from the hover pins it, so it
+    // stays open after the pointer leaves. A second click closes it.
+    fireEvent.pointerEnter(box, { pointerType: 'mouse' })
+    fireEvent.click(chip)
+    fireEvent.pointerLeave(box, { pointerType: 'mouse' })
+    expect(chip).toHaveAttribute('aria-expanded', 'true')
+    expect(list).toBeVisible()
+    fireEvent.click(chip)
+    expect(chip).toHaveAttribute('aria-expanded', 'false')
+    expect(list).not.toBeVisible()
+    // Open from a hover with focus elsewhere: Escape closes it and leaves focus be.
+    fireEvent.pointerEnter(box, { pointerType: 'mouse' })
+    expect(document.body).toHaveFocus()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(chip).toHaveAttribute('aria-expanded', 'false')
+    expect(document.body).toHaveFocus()
+    // Pinned, focus on another control: other keys leave it open, Escape closes it.
+    fireEvent.pointerLeave(box, { pointerType: 'mouse' })
+    fireEvent.click(chip)
+    const search = screen.getByRole('button', { name: 'Search, Ctrl K' })
+    search.focus()
+    fireEvent.keyDown(search, { key: 'Tab' })
+    expect(chip).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(chip).toHaveAttribute('aria-expanded', 'false')
+    expect(search).toHaveFocus()
+    // A sheet opened from the panel takes the first Escape; the next closes
+    // the panel and, focus being inside it, returns focus to the chip.
+    fireEvent.click(chip)
+    const dmr = within(list).getByRole('button', { name: /^DMR/ })
+    dmr.focus()
+    fireEvent.click(dmr)
+    expect(screen.getByRole('dialog', { name: 'DMR' })).toBeInTheDocument()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(chip).toHaveAttribute('aria-expanded', 'true')
+    expect(dmr).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(chip).toHaveAttribute('aria-expanded', 'false')
+    expect(chip).toHaveFocus()
+  })
+
   it('shows only what needs a look, in its warning colour, and counts the rest (#130)', () => {
     renderBar(open(snap({ ysf_link: undefined })))
     const ysf = screen.getByTestId('sb-link-ysf')
@@ -335,6 +392,56 @@ describe('StatusBar', () => {
   it('shows problem details on the pill as a tooltip', () => {
     renderBar(open(snap({ modem_open: true, modem_problem: 'TX timeout' })))
     expect(screen.getByTestId('sb-modem')).toHaveAttribute('title', 'TX timeout. See System → Logs for what the modem reported.')
+  })
+})
+
+describe('the healthy chip never gives a false all-clear (#514)', () => {
+  afterEach(() => {
+    act(() => resetPills())
+    window.localStorage.clear()
+  })
+  const bar = () => render(<StatusBar onSearch={() => {}} />)
+  const chip = () => screen.getByTestId('sb-normal')
+  const health = () => screen.getByTestId('health-pill')
+  const sheetRow = (name: string) => within(screen.getByRole('dialog')).queryByText(name)?.nextSibling
+
+  it('counts a hidden pill with a problem, which the status sheet lists', () => {
+    act(() => {
+      for (const id of ['modem', 'dmr', 'ysf'] as const) setPillShown(id, false)
+    })
+    conn.feed = open(snap({ modem_open: false, ysf_link: undefined }))
+    bar()
+    expect(screen.queryByTestId('sb-modem')).toBeNull()
+    expect(chip()).toHaveTextContent('1 normal')
+    expect(health()).toHaveTextContent('2 problems')
+    fireEvent.click(health())
+    expect(sheetRow('Modem')).toHaveTextContent('Closed')
+    expect(sheetRow('YSF')).toHaveTextContent('Unlinked')
+    // A hidden pill that is fine stays hidden.
+    expect(sheetRow('DMR')).toBeUndefined()
+  })
+
+  it.each([
+    ['shown', true],
+    ['hidden', false],
+  ])('is not all normal while the heartbeat is stale, Live pill %s', (_, live) => {
+    act(() => setPillShown('live', live))
+    conn.feed = open(snap())
+    conn.link = { ...conn.link, stale: true }
+    const { rerender } = bar()
+    expect(screen.queryByTestId('sb-feed-live')).toBeNull()
+    expect(chip()).toHaveTextContent('3 normal')
+    expect(health()).not.toHaveTextContent('Healthy')
+    expect(health().firstElementChild).toHaveAttribute('data-tone', 'warn')
+    fireEvent.click(health())
+    expect(sheetRow('Live feed')).toHaveTextContent(/^Stale.*out of date/)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    // The heartbeat comes back: Feed, the chip and the health pill are healthy again.
+    conn.link = { ...conn.link, stale: false }
+    rerender(<StatusBar onSearch={() => {}} />)
+    expect(chip()).toHaveTextContent('All systems normal')
+    expect(health()).toHaveTextContent('Healthy')
+    expect(screen.getByTestId('sb-feed-live')).toHaveTextContent('Feed · Live')
   })
 })
 

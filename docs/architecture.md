@@ -54,10 +54,10 @@ yet; see [requirements](requirements.md) for status and the
 | GET | `/api/v1/gps` | GPS from gpsd (#284, `gps.rs`), the typed stream's `gps` data: `{"enabled", "sky_card", "location_precision", "location": {"source": "gps"\|"config", "lat", "lon", "alt_m", "locator"} or null}`, and while `[gps] enabled`: `connection` (`state` `connecting`, `connected`, `silent` or `error`; `error` a code, `unreachable`, `closed`, `silent`, `not_gpsd` or `refused`, with the English `message`; gpsd's `release`, the number of `devices`, the first `device`, `device_missing`), `fix` (`mode` `none`, `2d` or `3d`, `lat`, `lon`, `alt_m` (3D only), `speed_mps`, `track_deg`, `eph_m`, `epv_m`, `used` and `visible` satellites, `hdop`, `pdop`, `good`: at least `min_fix`), `clock` (`{"offset_ms": host minus GPS, the median of gpsd's last 9 `TOFF` reports, or of the last 9 fixes when gpsd sends no `TOFF`, rounded to 10 ms, "warn": above 1 s}` or null) and, with `sky_card`, `satellites` (`[[prn, gnss, azimuth, elevation, snr, used], …]`, those above the horizon). `location` is the fix when `use_location` and the fix is good, else `[station]` latitude and longitude (null when both are 0). Open to anonymous viewers, reduced by `location_precision`: `grid6`/`grid4` give the locator square's centre and drop `fix` coordinates, height, speed and heading, `off` drops `location` (`gps::redact`); never the device path |
 | GET, PUT | `/api/v1/gps/settings` | Settings → GPS: `[gps]` as the config file says, as JSON (the defaults without a file); `PUT` with the same JSON replaces the `[gps]` section in the file in place (the rest keeps its comments) and applies it like `PUT /api/v1/config` (`422` with `errors` for invalid settings, `409` without a config file or with one that isn't TOML). Signed in; `PUT` needs the CSRF token |
 | POST | `/api/v1/gps/test` | Settings → GPS's connection test: `{"host", "port", "device"}`; connects (3 s per step), reads gpsd's greeting, sends `?WATCH` and waits for the device list and a first `TPV`; answers `{"ok", "error", "message", "release", "devices", "fix"}`. Only gpsd's parsed fields come back, never what another server sent. Signed in, with the CSRF token |
-| GET | `/api/v1/links` | [Link control](#link-control) (#241): each link provider's `mode`, `call_mode`, `capabilities` (`how`: `live`, `restart` or `unavailable` with a `reason`; `actions`; mode-specific `targets`; `parrot`) and link `state`. Signed in only, never the anonymous view |
+| GET | `/api/v1/links` | [Link control](#link-control) (#241): each link provider's `mode`, `call_mode`, `capabilities` (`how`: `live`, `restart` or `unavailable` with a `reason`; `actions`; mode-specific `targets`; `parrot`) and link `state`. Open to anonymous viewers while the anonymous view is on, with the same answer (#509, decision 98) |
 | POST | `/api/v1/links/{mode}` | Link or unlink now: `{"action": "link"\|"unlink", "target", "slot", "confirm"}` → `202` with the commands `sent`; the result comes as the stream's `link` event. `409` with `"confirm_required": true` while a call is on air on the mode (send `"confirm": true` to go ahead). Signed in, with the CSRF token; see [Link control](#link-control) |
-| GET | `/api/v1/modem/ports` | The first-run setup's modem step (#127 part A, [modem probe](#hardware-interfaces), decision 93): `{"ports": [{"path", "kind": "uart"\|"usb", "alias_of"?, "configured", "in_use"}]}`, the allowlisted character devices in `/dev`. `alias_of`: the device a symlink resolves to; `configured`: the rendered `[Modem] UARTPort`; `in_use`: the busy rule refuses it. Opens nothing. Signed in. |
-| POST | `/api/v1/modem/probe` | `{"port": "/dev/ttyACM0"}`, a path the list gives. `200` with `{"port", "outcome", ...}`: `found` (`speed`, `protocol` 1 or 2, `description`), `unknown_protocol` (`speed`, `protocol`, `message`), `no_answer` (`tried`, `message`) or `unavailable` (`reason`: `permission`, `missing`, `not_serial`, `in_use` or `io`; `message`). Refusals `{"code", "error"}`: `400` `unknown_port` or `bad_request`; `409` `in_use` (MMDVM-Host may hold it), `assigned` (the config gives it to the screen or GPS) or `busy` (another probe or an apply holds the serial lock). Signed in, with the CSRF token. |
+| GET | `/api/v1/modem/ports` | The first-run setup's modem step (#127 part A, [modem probe](#hardware-interfaces), decision 93): `{"ports": [{"path", "kind": "uart"\|"usb", "alias_of"?, "configured", "in_use", "reason"?}]}`, the allowlisted character devices in `/dev`. `alias_of`: the device a symlink resolves to; `configured`: the rendered `[Modem] UARTPort`; `in_use`: the busy rule refuses it, and `reason` says why with the probe's refusal code (`in_use`, `assigned`, `modem_port_unknown` or `config_unreadable`). Opens nothing. `500` `failed` if listing fails (#517). Signed in. |
+| POST | `/api/v1/modem/probe` | `{"port": "/dev/ttyACM0"}`, a path the list gives. `200` with `{"port", "outcome", ...}`: `found` (`speed`, `protocol` 1 or 2, `description`), `unknown_protocol` (`speed`, `protocol`, `message`), `no_answer` (`tried`, `message`) or `unavailable` (`reason`: `permission`, `missing`, `not_serial`, `in_use` or `io`; `message`). Refusals `{"code", "error"}`: `400` `unknown_port` or `bad_request`; `409` `in_use` (MMDVM-Host may hold it), `assigned` (the config gives it to the screen or GPS), `modem_port_unknown` (MMDVM-Host may be up, but its rendered port can't be read: every port is refused, #516), `config_unreadable` (`ferrospot.toml` can't be read or isn't TOML: every port is refused) or `busy` (another probe or an apply holds the serial lock); `500` `failed` if the probe's task fails (#517: logged with the route, never answered as an outcome). Signed in, with the CSRF token. |
 | GET | `/api/v1/config/schema` | JSON Schema of the config file |
 | GET | `/api/v1/config/band-plan` | The band plan the Radio page pairs frequencies from (#172, decision 80): `{"itu1": {"name": "ITU Region 1", "bands": [{"name": "2 m", "low_hz", "high_hz", "source", "segments": [{"tx_low_hz", "tx_high_hz", "offset_hz", "direction": "up"\|"down", "source"}], "default_offset": {"offset_hz", "direction": "up"\|"down"\|null, "source"} \| null}]}, "itu2": …, "itu3": …}`, from `ferrospot_config::band_plan::plan_json`. Signed in |
 | POST | `/api/v1/config/validate` | Validate a TOML document (`Content-Type: application/toml`, max 128 KiB) without applying it (200 with `warnings`, or 422 with `errors` and `more`, see below). Also checks the modes it turns on against the radio ([mode capabilities](#mode-capabilities); `?unknown_modes=allow` is the override for modes that can't be checked yet) |
@@ -92,7 +92,7 @@ wants, as `{path, message}` (`validate::warnings`); they never stop a config
 from loading or applying. Today they are `station.cw_id.enabled` when a
 config with a serial modem has CW ID off ("Station identification is off ...",
 FR-19, decision 34), and `ysf.startup` when it can't be checked against the
-host file or (for the config on disk) matches no reflector in it (#192). The dashboard shows the first one on the Configuration
+host file or (for the config on disk) matches no reflector in it (#192). DMR IDs that break the rules an apply checks but the stored file already had are warnings too (#490, decision 97). The dashboard shows the first one on the Configuration
 row with a warn tone.
 
 `POST /api/v1/config/preview` (#40, FR-7) answers `200` with:
@@ -316,10 +316,12 @@ is "start on".
 **Routes.** `GET /api/v1/links` lists every provider:
 `{"providers": [{"mode": "ysf", "call_mode": "YSF", "capabilities": {...}, "state": {...}}]}`.
 `POST /api/v1/links/{mode}` takes `{"action": "link"|"unlink", "target":
-"<what>", "slot": 1|2, "confirm": true}` (unknown fields: `400`). Both are
-signed in only (`auth::policy::ROUTES`; the `links:control` scope once keys
-exist, #183) and never open to the anonymous view; `POST` needs the CSRF
-token. Answers: `202` `{"mode", "action", "how": "live", "sent": ["<command>", …]}`
+"<what>", "slot": 1|2, "confirm": true}` (unknown fields: `400`). `GET`
+is open to anonymous viewers while the anonymous view is on, with the same
+answer (#509, decision 98: it holds link state and what the hotspot could
+change, no addresses or secrets). `POST` is signed in only
+(`auth::policy::ROUTES`; the `links:control` scope once keys exist, #183),
+never open to the anonymous view, and needs the CSRF token. Answers: `202` `{"mode", "action", "how": "live", "sent": ["<command>", …]}`
 once the command is published; the result arrives as the stream's `link`
 event. `404` for a mode with no provider, `409` when there is no valid config,
 the mode is off, the provider is unavailable (its `reason`), or a call is on
@@ -532,6 +534,33 @@ config card, Settings) still reports the mistake until a password is set or the
 network is switched off. Any other mistake, alone or with this one, is handled
 like any invalid config on disk: nothing is rendered or restarted, and the files
 rendered before stay.
+
+DMR IDs (#490, decision 97, `ferrospot_config::dmr_id`). The station ID
+(`station.dmr_id`) goes on air as MMDVM-Host's, DMRGateway's and
+YSFGateway's `[General] Id`, so it must be a 6-digit repeater ID or a 7-digit
+radio ID (100000 to 9999999; a TOML integer has no leading zeros, so its
+digits are its size). A network's login ID (`id`, decision 39's ESSID) is at
+most 9 digits: DMRGateway reads `[DMR Network N] Id` with `atoi` into an
+`int` (`Conf.cpp`) and sends it as 4 bytes (`DMRNetwork.cpp`). A BrandMeister
+network (`DmrNetwork::is_brandmeister`) takes only the station ID, or a
+7-digit radio ID plus a suffix from 01 to 99: not 00, and not a 6-digit
+repeater ID with a suffix. Other networks (TGIF, FreeDMR, DMR+) take any
+login ID up to 9 digits. A login ID on another radio ID than the station's is
+allowed and saved as sent; nothing is ever rewritten, cut or wrapped.
+
+Only what never loaded stops a config from loading: a station ID past the
+24 bits DMR sends (any 9-digit one) and a login ID past 9 digits. The rest
+is checked by `PUT /api/v1/config`, `validate` and `preview` (also the GPS
+and Security settings, which apply the stored config edited), and only for
+a value that isn't in the config on disk already. A config from an older
+image with such a value still renders at startup (NFR-12), and
+`GET /api/v1/config/status` lists it under `warnings`; saving another change
+keeps it.
+
+A station ID that is a BrandMeister login ID (Pi-Star put it in the General
+ID) is refused with both values named: "Put 3192577 here, and 319257703 in
+your BrandMeister network's login ID". Every station ID error names the value
+and why ("12345601 has 8 digits", "319257700 ends in 00").
 
 YSF startup reflector (#192). `CYSFReflectors::load` names each
 `YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`
@@ -916,7 +945,12 @@ systemd starts at boot, and `compose.example.yaml`).
     MMDVM-Host may hold it (every s6 state but `stopped`, `off` and
     `waiting_for_config`; `unknown` counts as held under s6), and never a
     port the config gives to a Nextion screen (`[display] port`) or to GPS
-    (`[gps] device`, while enabled). Compared after symlinks.
+    (`[gps] device`, while enabled). Compared after symlinks. Both sides
+    fail closed (#516): while MMDVM-Host may hold its port and the rendered
+    `MMDVM-Host.ini` can't be read or names no port, every port is refused
+    (`modem_port_unknown`), and so is every port while `ferrospot.toml`
+    can't be read or isn't TOML (`config_unreadable`); each logs a warning
+    saying why.
   - **Serial lock** (`State::serial_lock`): a probe holds it for its whole
     run, and an apply (`PUT /api/v1/config`, the link providers, the GPS
     settings) takes it after `apply_lock` while it renders and restarts, so

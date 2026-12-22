@@ -1,5 +1,15 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #348 part A (PR #518, settings with no table in the config
+show the schema's default choice) on 2026-12-21: `settings-mqtt-desktop`
+only. The demo config has no `[mqtt]`, so *Message bus* now reads *Built in
+(recommended)* instead of *Not set*. Same setup as the #445 refresh below
+(`npm run build:demo`, Playwright 1.66, Chromium, the pinned image, reduced
+motion, signed in, 1280×800 at 2×, clock from 2026-12-19 12:02:30Z, light).
+The status bar in it is today's. The other settings shots differ only in
+that status bar, which this PR doesn't change, so they are left as they are.
+axe (WCAG 2.x A/AA plus `target-size`) found nothing.
+
 Refreshed for #445 (Settings → Networks renamed *Network logins*) on
 2026-12-21: only the images where the page's name is in view, in the
 settings list or as the heading. `settings-security-desktop` with
@@ -426,3 +436,16 @@ Modes, Networks and Services; phone: the Networks page) and
 Linked · M17-DEMO C*, the top 260 px; phone: the *Hotspot status* sheet),
 each `-desktop-` (1280×800, 2×) and `-mobile-` (Pixel 7) in `light` and
 `dark`.
+
+Added for #130 part B1 (labels and the activity log) on 2026-12-21: demo
+build, interim per #461. `npm run build:demo` with Playwright 1.66
+(Chromium), reduced motion, signed in, clock 115 s into the demo's 3-minute
+loop (idle, a late and a lost call in the list), desktop (1280×800, 2×) and
+Pixel 7, light and dark: `dashboard-activity-labels-*` (the dashboard; on a
+phone its Activity page: column heads, 44 px two-line rows with *ID 2345678*
+under the callsign, *Late* and *Lost* in their own column, the source as an
+antenna or globe icon, monospace times and durations; Now's *11 s ago ·
+lasted 5.0 s*, *RF* with its icon and *DMR TS2* in *Before that*) and
+`activity-columns-*` (the Activity page: the same columns and badges; on a
+phone the two-line cards with the badge as an icon). The older dashboard
+and Activity shots still show the *Net* chips and the ID as a bare number.
