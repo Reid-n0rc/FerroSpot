@@ -68,6 +68,9 @@ pub struct State {
     /// `modem_probe::PROBE_CAP`), so MMDVM-Host can't start on a port
     /// halfway through a probe. Taken after `apply_lock`, never before it.
     pub serial_lock: Arc<tokio::sync::Mutex<()>>,
+    /// The first-run setup's modem probe (#127): where the serial ports
+    /// are, how they are opened, and the timing.
+    pub modem: crate::modem_probe::Prober,
     /// Live dashboard status.
     pub feed: Arc<Feed>,
     /// Where the feed connects; updated after each apply.
@@ -146,6 +149,7 @@ impl State {
         let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
+        feed.set_radio_id(&crate::radio::load(&paths.radio_id));
         let paths_config = paths.config.clone();
         let layouts = crate::layout::Store::new(paths.layouts_dir.clone());
         auth.set_anonymous_view(apply::anonymous_view(&paths));
@@ -162,6 +166,7 @@ impl State {
             services,
             apply_lock: tokio::sync::Mutex::new(()),
             serial_lock: Arc::default(),
+            modem: crate::modem_probe::Prober::default(),
             feed,
             broker,
             dmr_ids,
@@ -241,6 +246,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .merge(crate::layout::routes())
         .merge(crate::links::routes())
+        .merge(crate::modem_probe::http::routes())
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)
@@ -575,6 +581,10 @@ async fn config_validate(
         let mut startup = apply::check_ysf_startup(&config, &state.paths);
         if let Some(e) = startup.error.take() {
             return Err(ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text));
+        }
+        let refused = apply::refused_dmr_ids(&config, stored.as_deref());
+        if !refused.is_empty() {
+            return Err(ferrospot_config::LoadError::Invalid(refused).diagnostics(text));
         }
         let modes = mode_check(&state, &config, allow_unknown);
         if !modes.errors.is_empty() {
@@ -2423,3 +2433,6 @@ mod idle_tests;
 
 #[cfg(test)]
 mod base_tests;
+
+#[cfg(test)]
+mod dmr_id_tests;

@@ -3,7 +3,8 @@
 // operator checks first per mode (DMR colour code and talkgroups, YSF room).
 // Pure and unit-tested; StatusBar.tsx draws them.
 import { callsOf, type Call, type Radio, type Snapshot } from './feed.ts'
-import { dmrNetworkStatus, type Status } from './status.ts'
+import { t } from './i18n/index.ts'
+import { dmrNetworkStatus, modeEnabled as enabled, ysfLinkState, type Status } from './status.ts'
 
 /** One row of a pill's detail sheet. */
 export type DetailRow = readonly [label: string, value: string]
@@ -124,8 +125,6 @@ export interface ModePill {
   note?: string
 }
 
-const enabled = (s: Snapshot | undefined, mode: string) => s?.modes?.[mode]?.enabled !== false
-
 /** DMR: the network login state, the colour code and the talkgroups heard
  * per slot (`TS2 313136 +1`: one more heard). `undefined` when DMR is off. */
 export function dmrPill(snapshot: Snapshot | undefined, waiting: Status): ModePill | undefined {
@@ -133,17 +132,19 @@ export function dmrPill(snapshot: Snapshot | undefined, waiting: Status): ModePi
   const status = snapshot ? dmrNetworkStatus({ stream: 'open', snapshot }, true) : waiting
   const cc = snapshot?.station?.dmr?.color_code
   const slots = slotTalkgroups(callsOf(snapshot))
+  const nets = Object.keys(snapshot?.dmr_networks ?? {})
+  const loggedIn = status.tone === 'ok' && nets.length > 0
   const values = [
+    ...(loggedIn ? nets : []),
     ...(cc === undefined ? [] : [`CC${cc}`]),
     ...slots.map(({ slot, talkgroups: [first, ...rest] }) =>
       rest.length ? `TS${slot} ${first} +${rest.length}` : `TS${slot} ${first}`,
     ),
   ]
-  const nets = Object.keys(snapshot?.dmr_networks ?? {})
   const rows: DetailRow[] = [
     [
       'Network',
-      status.tone === 'ok' && nets.length ? `${nets.join(', ')}, logged in` : status.text,
+      loggedIn ? `${nets.join(', ')}, logged in` : status.text,
     ],
     ['Colour code', cc === undefined ? 'Not known' : String(cc)],
     ...(slots.length
@@ -154,7 +155,7 @@ export function dmrPill(snapshot: Snapshot | undefined, waiting: Status): ModePi
       : [['Talkgroups', 'None heard yet'] as const]),
   ]
   const nameParts = [
-    `DMR ${status.text}`,
+    loggedIn ? `DMR ${status.text} to ${nets.join(', ')}` : `DMR ${status.text}`,
     ...(cc === undefined ? [] : [`colour code ${cc}`]),
     ...slots.map(({ slot, talkgroups }) => `time slot ${slot} talkgroup ${talkgroups.join(', ')}`),
   ]
@@ -171,24 +172,23 @@ export function dmrPill(snapshot: Snapshot | undefined, waiting: Status): ModePi
   }
 }
 
-/** YSF: the linked room (`US-KCWide`), or *Unlinked*. `undefined` when YSF is off. */
+/** YSF: *Linked* and the room (`US-KCWide`), or *Unlinked*. `undefined` when YSF is off. */
 export function ysfPill(snapshot: Snapshot | undefined, waiting: Status): ModePill | undefined {
   if (!enabled(snapshot, 'YSF')) return undefined
-  const room =
-    snapshot?.ysf_link ??
-    (snapshot?.ysf_gateway?.action === 'linking' ? snapshot.ysf_gateway.reflector : undefined)
-  const status: Status = !snapshot
-    ? waiting
-    : room
-      ? { tone: 'ok', text: room }
-      : { tone: 'pending', text: 'Unlinked' }
+  const link = snapshot ? ysfLinkState(snapshot) : undefined
+  const room = link?.room
+  const status: Status = link?.status ?? waiting
   const protocol = snapshot?.ysf_gateway?.protocol?.toUpperCase()
   return {
     id: 'ysf',
     label: 'YSF',
     status,
-    values: [],
-    name: room ? `YSF linked to ${room}` : `YSF ${status.text}`,
+    values: room ? [room] : [],
+    name: snapshot?.ysf_link
+      ? `YSF linked to ${room}`
+      : room
+        ? `YSF ${t('dashboard.ysf.linking', { reflector: room })}`
+        : `YSF ${status.text}`,
     rows: [['Room', room ?? 'Not linked'], ...(protocol ? [['Protocol', protocol] as const] : [])],
   }
 }

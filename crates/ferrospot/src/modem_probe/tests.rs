@@ -3,9 +3,12 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::body::{Body, Bytes};
+use axum::http::{Request, StatusCode, header};
 use ferrospot_sim::modem::link::Pty;
+use http_body_util::BodyExt as _;
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
 
 use super::*;
 use crate::app::State;
@@ -145,6 +148,8 @@ struct FakePort {
 pub(super) struct Log {
     pub speeds: Vec<u32>,
     delivered: usize,
+    /// The next open panics (#517).
+    panic_next: bool,
 }
 
 impl Port for FakePort {
@@ -194,6 +199,9 @@ impl Opener for Script {
         if let Mode::Fails(why) = self.mode {
             return Err(why);
         }
+        // Taken before the panic, so the log's lock isn't poisoned.
+        let panics = std::mem::take(&mut self.log.lock().unwrap().panic_next);
+        assert!(!panics, "the fake port panicked (expected by this test)");
         let (script, inbox) = (self.clone(), VecDeque::new());
         Ok(Box::new(FakePort {
             script,
@@ -405,4 +413,373 @@ async fn an_apply_waits_for_a_running_probe() {
     drop(probing);
     assert_eq!(apply.await.unwrap().status(), StatusCode::OK);
     assert!(!services.restarted.lock().unwrap().is_empty());
+}
+
+// ---- the routes ----
+
+const PW: &str = "correct horse battery";
+
+/// A signed-in admin's router, with ports in a temporary `dev`:
+/// `serial0` → `ttyAMA0`, `ttyACM0` and `ttyUSB0`, each a pseudo-terminal.
+struct Bed {
+    app: axum::Router,
+    t: crate::apply::tests::TempLayout,
+    dev: std::path::PathBuf,
+    script: Script,
+    serial_lock: Arc<tokio::sync::Mutex<()>>,
+    cookie: String,
+    csrf: String,
+    ptys: Vec<Pty>,
+}
+
+impl Bed {
+    /// `supervised`: under s6, where a state that can't be read counts as
+    /// running. `gps`: the config gives `ttyUSB0` to GPS.
+    async fn new(tag: &str, supervised: bool, gps: bool) -> Self {
+        let t = crate::apply::tests::TempLayout::new(tag);
+        let dev = t.root.join("dev");
+        for dir in [
+            &dev,
+            &t.paths.rendered_dir,
+            t.paths.config.parent().unwrap(),
+        ] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let ptys: Vec<_> = (0..3).map(|_| Pty::open().unwrap()).collect();
+        for (pty, name) in ptys.iter().zip(["ttyAMA0", "ttyACM0", "ttyUSB0"]) {
+            std::os::unix::fs::symlink(pty.path(), dev.join(name)).unwrap();
+        }
+        std::os::unix::fs::symlink("ttyAMA0", dev.join("serial0")).unwrap();
+        let ini = format!("[Modem]\nUARTPort={}\n", dev.join("serial0").display());
+        std::fs::write(t.paths.rendered_dir.join("MMDVM-Host.ini"), ini).unwrap();
+        if gps {
+            let example = include_str!("../../../../examples/ferrospot.toml");
+            let gps = format!(
+                "[gps]\nenabled = true\nhost = \"127.0.0.1\"\ndevice = \"{}\"\n",
+                ptys[2].path().display()
+            );
+            std::fs::write(&t.paths.config, format!("{example}\n{gps}")).unwrap();
+        }
+        let services: Arc<dyn crate::apply::Services> = if supervised {
+            Arc::new(crate::apply::S6::new(t.root.join("scan")))
+        } else {
+            Arc::new(crate::apply::tests::Recorder::default())
+        };
+        let auth = Arc::new(crate::auth::Auth::new(Box::new(
+            crate::auth::LocalAccounts::in_memory(crate::auth::PasswordParams::TEST),
+        )));
+        auth.identities.create_admin("admin", PW).unwrap();
+        let (_tx, rx) = tokio::sync::watch::channel(false);
+        let mut state = State::with_shutdown(t.paths.clone(), services, rx, auth);
+        let script = answers(115_200, &v2(b"MMDVM_HS_Hat-v1.6.1"));
+        state.modem = Prober {
+            devices: ports::Devices::new(&dev),
+            opener: Arc::new(script.clone()),
+            timing: FAST,
+        };
+        let serial_lock = Arc::clone(&state.serial_lock);
+        let app = crate::app::router(state);
+        let (cookie, csrf) = login(&app).await;
+        Self {
+            app,
+            t,
+            dev,
+            script,
+            serial_lock,
+            cookie,
+            csrf,
+            ptys,
+        }
+    }
+
+    fn port(&self, name: &str) -> String {
+        self.dev.join(name).display().to_string()
+    }
+
+    async fn send(&self, req: Request<Body>) -> (StatusCode, Value) {
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+
+    async fn ports(&self) -> Value {
+        let req = Request::get(http::PORTS_PATH).header(header::COOKIE, &self.cookie);
+        let (status, body) = self.send(req.body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK);
+        body
+    }
+
+    async fn probe_body(&self, body: &str) -> (StatusCode, Value) {
+        let req = Request::post(http::PROBE_PATH)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, &self.cookie)
+            .header("x-csrf-token", &self.csrf);
+        self.send(req.body(Body::from(body.to_owned())).unwrap())
+            .await
+    }
+
+    async fn probe(&self, port: &str) -> (StatusCode, Value) {
+        self.probe_body(&json!({ "port": port }).to_string()).await
+    }
+
+    fn probed(&self) -> Vec<u32> {
+        self.script.log.lock().unwrap().speeds.clone()
+    }
+}
+
+/// The admin's cookie and CSRF token.
+async fn login(app: &axum::Router) -> (String, String) {
+    let body = json!({ "username": "admin", "password": PW }).to_string();
+    let req = Request::post("/api/v1/auth/login").header(header::CONTENT_TYPE, "application/json");
+    let res = app
+        .clone()
+        .oneshot(req.body(Body::from(body)).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap().to_owned();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    (cookie, body["csrf_token"].as_str().unwrap().to_owned())
+}
+
+#[tokio::test]
+async fn signed_in_only() {
+    let bed = Bed::new("modem-auth", false, false).await;
+    let get = Request::get(http::PORTS_PATH).body(Body::empty()).unwrap();
+    assert_eq!(bed.send(get).await.0, StatusCode::UNAUTHORIZED);
+    let body = json!({ "port": bed.port("ttyACM0") }).to_string();
+    let post = || Request::post(http::PROBE_PATH).header(header::CONTENT_TYPE, "application/json");
+    let anonymous = post().body(Body::from(body.clone())).unwrap();
+    assert_eq!(bed.send(anonymous).await.0, StatusCode::UNAUTHORIZED);
+    // Signed in, without the CSRF token.
+    let no_csrf = post()
+        .header(header::COOKIE, &bed.cookie)
+        .body(Body::from(body))
+        .unwrap();
+    assert_eq!(bed.send(no_csrf).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(bed.probed(), [0u32; 0]);
+}
+
+#[tokio::test]
+async fn lists_the_ports_and_probes_one() {
+    let bed = Bed::new("modem-probe", false, false).await;
+    // Each port is a symlink to a pseudo-terminal: another name for it.
+    let real = |pty: usize| std::fs::canonicalize(bed.ptys[pty].path()).unwrap();
+    let port = |name, pty, kind, configured| {
+        let (path, alias_of) = (bed.port(name), real(pty).display().to_string());
+        json!({ "path": path, "kind": kind, "alias_of": alias_of, "configured": configured, "in_use": false })
+    };
+    let want = [
+        port("serial0", 0, "uart", true),
+        port("ttyAMA0", 0, "uart", true),
+        port("ttyACM0", 1, "usb", false),
+        port("ttyUSB0", 2, "usb", false),
+    ];
+    // Listing opens nothing.
+    assert_eq!(bed.ports().await, json!({ "ports": want }));
+    assert_eq!(bed.probed(), [0u32; 0]);
+
+    let found = json!({
+        "port": bed.port("ttyACM0"), "outcome": "found", "speed": 115_200,
+        "protocol": 2, "description": "MMDVM_HS_Hat-v1.6.1",
+    });
+    assert_eq!(
+        bed.probe(&bed.port("ttyACM0")).await,
+        (StatusCode::OK, found)
+    );
+    assert_eq!(bed.probed(), [115_200]);
+    // A dev run has no supervisor: the configured modem is free.
+    assert_eq!(bed.probe(&bed.port("serial0")).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn refuses_what_it_must_not_open() {
+    let bed = Bed::new("modem-refuse", true, true).await;
+    // Under s6 with no state to read, MMDVM-Host counts as running.
+    let ports = bed.ports().await;
+    let in_use: Vec<_> = (ports["ports"].as_array().unwrap().iter())
+        .map(|p| (p["in_use"].as_bool().unwrap(), p["reason"].as_str()))
+        .collect();
+    let (held, gps) = ((true, Some("in_use")), (true, Some("assigned")));
+    assert_eq!(in_use, [held, held, (false, None), gps]);
+    let refusals = [
+        (bed.port("ttyAMA0"), StatusCode::CONFLICT, "in_use"),
+        (bed.port("serial0"), StatusCode::CONFLICT, "in_use"),
+        (bed.port("ttyUSB0"), StatusCode::CONFLICT, "assigned"),
+        (
+            "/etc/passwd".to_owned(),
+            StatusCode::BAD_REQUEST,
+            "unknown_port",
+        ),
+        (
+            format!("{}/../ttyACM0", bed.dev.display()),
+            StatusCode::BAD_REQUEST,
+            "unknown_port",
+        ),
+    ];
+    for (port, status, code) in refusals {
+        let (got, body) = bed.probe(&port).await;
+        assert_eq!((got, body["code"].as_str()), (status, Some(code)), "{port}");
+        assert!(!body["error"].as_str().unwrap().contains('/'), "{body}");
+    }
+    for body in [
+        "{}",
+        "not json",
+        r#"{"port": 1}"#,
+        r#"{"port": "x", "speed": 1}"#,
+    ] {
+        let (status, reply) = bed.probe_body(body).await;
+        assert_eq!(
+            (status, reply["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("bad_request"))
+        );
+    }
+    // One at a time: the serial lock is held by another probe or an apply.
+    let held = Arc::clone(&bed.serial_lock).try_lock_owned().unwrap();
+    let (status, body) = bed.probe(&bed.port("ttyACM0")).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("busy"))
+    );
+    drop(held);
+    assert_eq!(bed.probed(), [0u32; 0]);
+    assert_eq!(bed.probe(&bed.port("ttyACM0")).await.0, StatusCode::OK);
+    drop(bed.t);
+}
+
+/// Each port's reason in the list, and each probe's refusal code and words.
+async fn refused_everywhere(bed: &Bed, code: &str, words: &str) {
+    let ports = bed.ports().await;
+    for port in ports["ports"].as_array().unwrap() {
+        assert_eq!(
+            (&port["in_use"], &port["reason"]),
+            (&json!(true), &json!(code))
+        );
+    }
+    for port in ["ttyACM0", "ttyUSB0", "serial0"] {
+        let (status, body) = bed.probe(&bed.port(port)).await;
+        let want = json!({ "code": code, "error": words });
+        assert_eq!((status, body), (StatusCode::CONFLICT, want), "{port}");
+    }
+}
+
+/// While MMDVM-Host may be up, a modem port that can't be read from the
+/// render refuses every port and opens none (#516).
+#[tokio::test]
+async fn an_unknown_modem_port_refuses_every_port() {
+    let bed = Bed::new("modem-unknown", true, false).await;
+    let ini = bed.t.paths.rendered_dir.join("MMDVM-Host.ini");
+    std::fs::remove_file(&ini).unwrap();
+    let words = http::MODEM_PORT_UNKNOWN;
+    refused_everywhere(&bed, "modem_port_unknown", words).await;
+    // Unreadable, to root too: a directory in its place.
+    std::fs::create_dir(&ini).unwrap();
+    refused_everywhere(&bed, "modem_port_unknown", words).await;
+    assert_eq!(bed.probed(), [0u32; 0]);
+}
+
+/// A config file that isn't TOML refuses every port, in its own words, not
+/// the screen and GPS ones (#516).
+#[tokio::test]
+async fn an_unreadable_config_refuses_every_port_in_its_own_words() {
+    let bed = Bed::new("modem-config", false, false).await;
+    std::fs::write(&bed.t.paths.config, "not toml").unwrap();
+    refused_everywhere(&bed, "config_unreadable", http::CONFIG_UNREADABLE).await;
+    assert_eq!(bed.probed(), [0u32; 0]);
+}
+
+fn assert_failed(status: StatusCode, body: &Value, words: &str) {
+    let want = json!({ "code": "failed", "error": words });
+    assert_eq!((status, body), (StatusCode::INTERNAL_SERVER_ERROR, &want));
+}
+
+/// A probe whose task panics is a `500` and a log line, not a `200`; the
+/// serial lock is free again afterwards (#517).
+#[tokio::test]
+async fn a_panicking_probe_is_500() {
+    crate::app::security_tests::capture_logs();
+    let bed = Bed::new("modem-panic", false, false).await;
+    bed.script.log.lock().unwrap().panic_next = true;
+    let (status, body) = bed.probe(&bed.port("ttyACM0")).await;
+    assert_failed(status, &body, http::PROBE_FAILED);
+    let logs = crate::app::security_tests::take_logs();
+    let line = "the modem probe's task panicked route=\"/api/v1/modem/probe\"";
+    assert!(logs.contains("ERROR") && logs.contains(line), "{logs}");
+    assert!(
+        !logs.contains("ttyACM0") && !logs.contains("expected"),
+        "{logs}"
+    );
+    // Not refused as busy: the lock went with the panic.
+    assert_eq!(bed.probe(&bed.port("ttyACM0")).await.0, StatusCode::OK);
+}
+
+/// A port list whose task panics is a `500`, not an empty list (#517).
+#[tokio::test]
+async fn a_panicking_port_list_is_500() {
+    crate::app::security_tests::capture_logs();
+    let t = crate::apply::tests::TempLayout::new("modem-list-panic");
+    let state = State::new(
+        t.paths.clone(),
+        Arc::new(crate::apply::tests::Recorder::default()),
+    );
+    let res = http::list_with(&state, |_, _| {
+        panic!("listing panicked (expected by this test)")
+    })
+    .await;
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_failed(status, &body, http::LIST_FAILED);
+    let logs = crate::app::security_tests::take_logs();
+    assert!(
+        logs.contains("the modem probe's task panicked route=\"/api/v1/modem/ports\""),
+        "{logs}"
+    );
+}
+
+/// A task cancelled as the server shuts down is a `500` too.
+#[tokio::test]
+async fn a_cancelled_task_is_500() {
+    crate::app::security_tests::capture_logs();
+    let task = tokio::spawn(std::future::pending::<()>());
+    task.abort();
+    let cancelled = task.await.unwrap_err();
+    let res = http::failed(http::PROBE_PATH, &cancelled, http::PROBE_FAILED);
+    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let logs = crate::app::security_tests::take_logs();
+    assert!(
+        logs.contains("the modem probe's task was cancelled"),
+        "{logs}"
+    );
+}
+
+/// The web app's copies of the server's words: the demo answers with them,
+/// and the plain-language test checks them.
+#[test]
+fn the_web_app_has_the_servers_words() {
+    let demo = include_str!("../../../../web/src/demo/modem.ts");
+    let refusals = [http::IN_USE, http::ASSIGNED, http::CHOOSE_PORT];
+    let unknown = [http::MODEM_PORT_UNKNOWN, http::CONFIG_UNREADABLE];
+    for words in refusals.into_iter().chain(unknown).chain([NO_ANSWER]) {
+        assert!(demo.contains(words), "{words}");
+    }
+    let checked = include_str!("../../../../web/src/modem/api.test.ts");
+    let reasons = [
+        Unavailable::Permission,
+        Unavailable::Missing,
+        Unavailable::NotSerial,
+    ];
+    let reasons = reasons
+        .into_iter()
+        .chain([Unavailable::InUse, Unavailable::Io]);
+    let words = [UNKNOWN_PROTOCOL, http::BUSY, http::LIST_FAILED]
+        .into_iter()
+        .chain([http::PROBE_FAILED])
+        .chain(reasons.map(Unavailable::message));
+    for words in words {
+        assert!(checked.contains(words), "{words}");
+    }
 }

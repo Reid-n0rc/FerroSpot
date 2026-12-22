@@ -810,6 +810,7 @@ const ANONYMOUS_ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/v1/about"),
     ("GET", "/api/v1/layout/default"),
     ("GET", "/api/v1/gps"),
+    ("GET", "/api/v1/links"),
 ];
 
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"];
@@ -1071,6 +1072,9 @@ async fn viewers_get_less_than_signed_in_users() {
         viewer.body["station"]["dmr_id"],
         user.body["station"]["dmr_id"]
     );
+    // The radio's id (#181) is the same for both.
+    assert!(viewer.body["radio_id"].is_string(), "{}", viewer.body);
+    assert_eq!(viewer.body["radio_id"], user.body["radio_id"]);
 
     // The About page: build facts alone.
     let viewer = send(&app, get("/api/v1/about")).await;
@@ -1171,6 +1175,10 @@ async fn the_typed_stream_tells_viewers_less() {
     assert!(snapshot.get("config").is_none(), "{snapshot}");
     assert!(snapshot["status"]["station"].get("modem_port").is_none());
     assert!(snapshot["status"]["station"]["dmr_id"].is_number());
+    // The radio's id and name are no secret (#181): a viewer gets them too.
+    let radio_id = feed.snapshot().radio_id.expect("an id");
+    assert_eq!(snapshot["status"]["radio_id"], radio_id.as_str());
+    assert_eq!(snapshot["history"]["radio_id"], radio_id.as_str());
     next_event(&mut body, "heartbeat").await;
 
     // A config status and an apply never reach a viewer; service states do.

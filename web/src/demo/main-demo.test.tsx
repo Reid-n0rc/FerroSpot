@@ -28,10 +28,10 @@ it('installs the demo, then renders the app', async () => {
 
   // A settings page not built yet shows its demo prototype in the Settings
   // shell's tile, beside the list (#429).
-  window.history.pushState(null, '', '/settings/screen')
+  window.history.pushState(null, '', '/settings/profiles')
   window.dispatchEvent(new PopStateEvent('popstate'))
   await waitFor(() => expect(root.querySelector('.cfg-content')?.textContent).toContain('Prototype'))
-  expect(root.querySelector('[data-testid="page-settings-screen"] nav.cfg-list')).not.toBeNull()
+  expect(root.querySelector('[data-testid="page-settings-profiles"] nav.cfg-list')).not.toBeNull()
   expect(root.textContent).not.toContain('Not built yet.')
   window.history.replaceState(null, '', '/')
 })

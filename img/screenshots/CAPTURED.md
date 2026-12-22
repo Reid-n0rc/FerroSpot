@@ -1,5 +1,28 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #348 (Settings → Screen built) on 2026-12-21 from `npm run build:demo`
+with Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
+reduced motion, signed in, 1280×800 and 390×844 (touch) at 2×, clock from
+2026-12-19 12:02:30Z: `settings-screen-none-desktop-light` (No screen),
+`settings-screen-oled-desktop-light` and `settings-screen-oled-mobile-dark`
+(Small OLED applied, 0.96″ SSD1306, the step 10 note),
+`settings-screen-nextion-desktop-dark` (Nextion applied: the modem's header,
+ON7LDS DIY), `settings-screen-nextion-port-mobile-light` (its own serial port,
+`/dev/ttyUSB0`, Speed in view) and `settings-screen-review-mobile-light` (the
+review sheet after 1.3″ SH1106). axe (WCAG 2.x A/AA plus `target-size`) found
+nothing in any of the six states, in both themes. The demo prototype's
+`prototype-settings-screen-*` are removed: the page is no longer a prototype.
+
+Refreshed for #348 part A (PR #518, settings with no table in the config
+show the schema's default choice) on 2026-12-21: `settings-mqtt-desktop`
+only. The demo config has no `[mqtt]`, so *Message bus* now reads *Built in
+(recommended)* instead of *Not set*. Same setup as the #445 refresh below
+(`npm run build:demo`, Playwright 1.66, Chromium, the pinned image, reduced
+motion, signed in, 1280×800 at 2×, clock from 2026-12-19 12:02:30Z, light).
+The status bar in it is today's. The other settings shots differ only in
+that status bar, which this PR doesn't change, so they are left as they are.
+axe (WCAG 2.x A/AA plus `target-size`) found nothing.
+
 Refreshed for #445 (Settings → Networks renamed *Network logins*) on
 2026-12-21: only the images where the page's name is in view, in the
 settings list or as the heading. `settings-security-desktop` with
@@ -401,3 +424,40 @@ and `settings-station-id-other-*` (Settings › Station, the DMR ID not in
 RadioID / listed for N0CALX), and `settings-networks-id-missing-*` and
 `settings-networks-id-other-*` (Settings › Networks, BM's own ID 310000101
 with the same two warnings).
+
+Added for #130 part A (status and hierarchy) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, clock 34 s into the demo's 3-minute loop (idle,
+calls heard), desktop (1280×800, 2×) and Pixel 7, light and dark:
+`dashboard-status-normal-*` (the quiet *All systems normal* chip on the
+full bar or the quiet *Healthy* pill on a phone, the idle slot with the
+last caller, no page title, *Edit layout* as a pencil icon button),
+`statusbar-normal-expanded-*` (desktop: the chip hovered open over its
+pills, the top 260 px; phone: the *Hotspot status* sheet) and
+`statusbar-ysf-unlinked-*` (the demo's stream rewritten in the tab so YSF
+is unlinked: *YSF · Unlinked* in amber beside *3 normal*; desktop the top
+260 px). The older dashboard and page shots still show the green pills,
+the page title and the *Edit layout* text button.
+
+Added for #130 part B1 (labels and the activity log) on 2026-12-21: demo
+build, interim per #461. `npm run build:demo` with Playwright 1.66
+(Chromium), reduced motion, signed in, clock 115 s into the demo's 3-minute
+loop (idle, a late and a lost call in the list), desktop (1280×800, 2×) and
+Pixel 7, light and dark: `dashboard-activity-labels-*` (the dashboard; on a
+phone its Activity page: column heads, 44 px two-line rows with *ID 2345678*
+under the callsign, *Late* and *Lost* in their own column, the source as an
+antenna or globe icon, monospace times and durations; Now's *11 s ago ·
+lasted 5.0 s*, *RF* with its icon and *DMR TS2* in *Before that*) and
+`activity-columns-*` (the Activity page: the same columns and badges; on a
+phone the two-line cards with the badge as an icon). The older dashboard
+and Activity shots still show the *Net* chips and the ID as a bare number.
+
+Added for #130 part B2 (sparklines and the heartbeat) on 2026-12-21: demo
+build, interim per #461, same setup as B1 (Playwright 1.66, Chromium,
+reduced motion, signed in, desktop 1280×800 at 2× and Pixel 7, light and
+dark): `dashboard-heartbeat-*` (the Activity card's heartbeat bar from the
+per-minute counters, stacked by mode on a faint baseline, with its DMR/YSF
+key) and `dashboard-radio-sparklines-*` (the Radio card's RSSI and BER
+sparklines with the current value and unit, the time range, and BER's 1 %
+threshold line; over it the value is amber with "!" and *High: 1.0 % or
+more*). The older dashboard shots still show the bar without stacking.
