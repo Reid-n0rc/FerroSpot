@@ -46,7 +46,8 @@ export interface DisplayPrefs {
    * folded to its pill, or not shown. Until the card catalogue (#296) this
    * is how a browser opts out of it. */
   satellites: SatellitesPref
-  /** Help text: disclosures open (`detailed`, new users) or closed. */
+  /** Help text: disclosures closed (`brief`, the default since #509) or
+   * open (`detailed`). */
   help: HelpPref
 }
 
@@ -64,7 +65,7 @@ export const DISPLAY_DEFAULTS: DisplayPrefs = {
   kerchunkS: KERCHUNK_DEFAULT_S,
   lookup: 'station',
   satellites: 'shown',
-  help: 'detailed',
+  help: 'brief',
 }
 
 export const CLOCKS: readonly [ClockPref, string][] = [
