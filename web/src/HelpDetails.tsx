@@ -1,6 +1,6 @@
 // A *How this works* disclosure (#413, docs/ux.md → Display settings):
-// the full help behind one line. Open by default with Help text: Detailed
-// (new users), closed with Brief; the user can still open or close each.
+// the full help behind one line. Closed with Help text: Brief (the default,
+// #509), open with Detailed; the user can still open or close each.
 // A native <details>, so keyboard and screen readers get it for free.
 import type { ReactNode } from 'react'
 import './HelpDetails.css'

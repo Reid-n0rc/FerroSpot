@@ -1,5 +1,40 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #569 part 1 (the (i) toggletip) on 2026-12-22 from
+`vite build --mode demo` with Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, signed in, clock from 2026-12-19
+12:02:30Z: `display-settings-help-mobile` (390×844 touch, 2×) and
+`display-settings-help-desktop` (1280×800, 1×), Help text on Brief with the
+new hint. axe (WCAG 2.x A/AA plus `target-size`) found nothing in either.
+
+Refreshed for #535 (the settings shots showed an older status bar) on
+2026-12-22 from `npm run build:demo` with Playwright 1.66
+(Chromium, the pinned image `scripts/screenshots.sh` uses,
+`--disable-dev-shm-usage`), reduced motion, signed in, 1280×800 and 390×844
+(touch) at 2×, clock from 2026-12-19 12:02:30Z, in the scheme and state each
+had before. Every image was compared pixel by pixel with the one it replaces.
+These differ only in the status bar: `settings-networks-desktop`,
+`settings-networks-dark-desktop`, `settings-networks-mobile`,
+`settings-station-desktop`, `settings-station-mobile`,
+`settings-modes-desktop`, `settings-hostfiles-desktop`,
+`settings-radio-desktop`, `settings-radio-mobile`,
+`settings-radio-standard-desktop`, `settings-radio-band-error-dark-desktop`,
+`settings-gps-desktop`, `settings-changed-desktop` and
+`settings-review-desktop`. These also pick up page changes made since they
+were taken, at the same scroll point and state: `settings-networks-ysf-off-desktop`,
+`settings-ysf-picker-desktop`, `settings-ysf-picker-mobile`,
+`settings-ysf-startup-desktop` and `settings-ysf-startup-mobile` (the
+Network ID help's new wording; on a phone the demo banner now scrolls away),
+`settings-radio-override-on-dark-desktop` (the Calibration section under
+the band check) and `settings-mistake-mobile` (the Station page's spacing).
+`settings-mqtt-desktop` was refreshed in #518 (below). Of the other settings shots,
+the light desktop and phone ones already show today's status bar. The dark
+phone shots and those with the bar dimmed behind a sheet weren't compared
+(`settings-applied-mobile`, `settings-busy-mobile`, `settings-gps-mobile`,
+`settings-review-mobile`, `settings-waiting-*mobile`,
+`settings-radio-override-mobile`, `settings-radio-standard-dark-mobile` and the
+`-mobile-dark` ones).
+
 Added for #348 (Settings → Screen built) on 2026-12-21 from `npm run build:demo`
 with Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
 reduced motion, signed in, 1280×800 and 390×844 (touch) at 2×, clock from
@@ -42,6 +77,17 @@ and `settings-review-desktop` (callsign N0RC, location Peoria, IL). axe (WCAG
 the list or behind a sheet (login help, YSF picker and YSF off, calibration,
 lookup links, the override sheet) and the phone shots of other pages don't show
 the name and are unchanged.
+
+Refreshed for #509 (*How this works* starts closed, Help text: Brief by
+default, decision 99) on 2026-12-21 from a demo build (`vite build --mode
+demo`) with Playwright 1.66 (Chromium, the pinned image), signed in, the
+viewport stretched to the page's height: `networks-desktop` (1280 wide) and
+`networks-mobile` (390 wide, 2×, touch) and their `-dark` versions, YSF and
+DMR help closed (the default); `networks-help-open-mobile` with the DMR help
+opened; `display-settings-help-mobile` and `display-settings-help-desktop`
+with Help text on Brief and its new hint. `networks-brief-desktop` and
+`networks-brief-mobile` are gone: Brief is now what `networks-*` show. axe
+(WCAG 2.x A/AA plus `target-size`) found nothing in any of the seven states.
 
 Refreshed for #413 (BrandMeister statics, brief help) on 2026-12-20 from
 `npm run build:demo` with Playwright 1.66 (Chromium, the pinned image),
@@ -461,3 +507,30 @@ key) and `dashboard-radio-sparklines-*` (the Radio card's RSSI and BER
 sparklines with the current value and unit, the time range, and BER's 1 %
 threshold line; over it the value is amber with "!" and *High: 1.0 % or
 more*). The older dashboard shots still show the bar without stacking.
+
+Added for #439 part A (Program your radio) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image), reduced motion, signed in,
+clock pinned to 12:00:20Z, desktop (1280×800, 2×) and Pixel 7, light and
+dark: `dashboard-card-radio-program-*` (the Radio card with its *Program
+your radio* button, its frequencies labelled *Hotspot RX* and *Hotspot TX*
+and, on desktop, the split in words, *TX 5.000 MHz below RX*) and
+`program-radio-sheet-*` (the open sheet: *Your radio receives* 433.800 MHz,
+*Your radio transmits* 438.800 MHz in mono figures, *Offset* +5.000 MHz with
+*Transmit is 5.000 MHz above receive.*, the note with the hotspot's own
+numbers, then DMR with the talkgroups heard). Re-taken for the new labels,
+same setup: `dashboard-card-radio` (the Radio card alone, dark, desktop, a
+network call on air as before, now from the demo instead of the image) and
+`dashboard-radio-sparklines-desktop-*` (the #130 B2 shot, same clock, 115 s
+into the demo's loop). The full-page dashboard shots taken earlier still
+show *RX*, *TX* and *TX −5.000 MHz* on the Radio card. All of these were
+re-taken on 2026-12-22, same setup, after the *Program your radio* button
+moved up to sit below the Modem/TRX/Mode rows and above *Hotspot RX* and
+*Hotspot TX* (#548 review); the card-only shots (`dashboard-card-radio` and
+`dashboard-radio-sparklines-desktop-*`) now use a 1280×900 window, as the
+taller card no longer fits the dashboard's scroll area at 800. Added then:
+`dashboard-card-radio-program-narrow-light` (360×740 at 2×, touch, light:
+the Radio card's page as a phone first shows it after picking its tab, with
+the button in view without scrolling the card).
+
+Added for #439 part A (UI criteria lines 21 and 35) on 2026-12-22, from the same demo build and pinned Playwright image as the other `program-radio-sheet-*` shots, light scheme: `program-radio-sheet-duplex-narrow-light` and `program-radio-sheet-simplex-narrow-light` (360×740 CSS px; nothing scrolls sideways, both frequencies show in full), and `program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots come from a temporary fixture build with the demo radio set to 438.800 MHz simplex on TS2; that edit isn't committed. All three were re-taken on 2026-12-22 after the button moved above the frequencies (#548 review), from a fresh simplex fixture build made the same way; the 360 px sheets cover the card, so they came out unchanged.
