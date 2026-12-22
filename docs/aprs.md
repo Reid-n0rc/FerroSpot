@@ -1,6 +1,6 @@
 # APRS-IS
 
-FerroSpot has its own APRS-IS client (#236, decision 106): one connection from `ferrospot` to an APRS-IS server you choose. The G4KLX gateways' APRS output (DMRGateway's and YSFGateway's `[APRS]`, DStarGateway's `[APRS]`) is always rendered off, so packets leave by this one path, with FerroSpot's own device ID.
+FerroSpot has its own APRS-IS client (#236, decision 110): one connection from `ferrospot` to an APRS-IS server you choose. The G4KLX gateways' APRS output (DMRGateway's and YSFGateway's `[APRS]`, DStarGateway's `[APRS]`) is always rendered off, so packets leave by this one path, with FerroSpot's own device ID.
 
 APRS-IS is public, and sites such as aprs.fi keep what it carries. Everything below is **off by default**.
 
