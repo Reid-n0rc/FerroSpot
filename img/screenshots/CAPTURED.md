@@ -1,5 +1,28 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed as a follow-up to #535 (main's status bar and cards since
+#521/#539) on 2026-12-22 at commit `9911376` from `npm run build:demo` with
+Playwright 1.66 (Chromium, the pinned image `scripts/screenshots.sh` uses,
+`--disable-dev-shm-usage`), reduced motion, signed in, Help text at its
+default (Brief), in the viewport, scheme, scale and state each had before.
+Each image was compared pixel by pixel with main's file it replaces (a pixel
+counts when a channel moves by more than 32 of 255). `dashboard-desktop`
+(1280×800, 2×, dark, clock from 2026-12-19 12:00:19.3Z; 181,734 px) and the
+cards cut from that page, `dashboard-card-modes` (2,424 px),
+`dashboard-card-activity` (dark; 137,895 px) and
+`dashboard-card-activity-light` (177,316 px), show the new status bar, the
+Activity table's column heads, two-line callers and source icons, and an hour
+of heartbeat from the minute counters; `dashboard-card-networks` (1280×900,
+1×, light; 5,301 px) and `dashboard-card-modes` show the outlined status chips.
+`networks-linked-desktop` (1280×900, 1×; 19,614 px) and
+`networks-linked-mobile` (390×844, 2×, touch, full page; 107,938 px), after
+*Link to US-KCWide* at the same point of the demo loop as before (the clock
+set so the same call is on air and the restart wait reads 21:32:22), show
+the new status bar and chips, #413's statics and *How this works* closed (the
+default). `networks-desktop`, `networks-desktop-dark`, `networks-mobile` and
+`networks-mobile-dark` from #509 (below) already show today's status bar and
+chips and are unchanged.
+
 Refreshed for #535 (the settings shots showed an older status bar) on
 2026-12-22 from `npm run build:demo` with Playwright 1.66
 (Chromium, the pinned image `scripts/screenshots.sh` uses,
