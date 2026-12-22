@@ -2,10 +2,12 @@
 // it is linked to, so the first card answers "what traffic will I hear?".
 // Networks keeps the detail. Pure functions, unit-tested (nowLinks.test.ts).
 import type { Snapshot } from '../feed.ts'
+import { list } from '../format.ts'
 import { t } from '../i18n/index.ts'
 import type { Provider } from '../links/api.ts'
 import { networkState } from '../status.ts'
 import type { Tone } from '../status.ts'
+import { MODE_ORDER } from './tiles.ts'
 
 /** The snapshot fields the block reads (its own feed slice, #35). */
 export const NOW_LINKS_FIELDS = ['modes', 'station', 'dmr_networks', 'ysf_gateway', 'ysf_link', 'services'] as const
@@ -48,14 +50,16 @@ export const MAX_TALKGROUPS = 2
 const notLinked = (): LinkValue => ({ kind: 'muted', text: t('dashboard.now.notLinked') })
 const notReported = (): LinkValue => ({ kind: 'muted', text: t('dashboard.now.notReported') })
 
-const tgText = (g: Talkgroup) => (g.name ? `TG ${g.tg} ${g.name}` : `TG ${g.tg}`)
+/** `TG 3100`, the number as text so no locale groups its digits. */
+const tg = (n: number) => t('links.dmr.tg', { tg: String(n) })
+const tgText = (g: Talkgroup) => (g.name ? `${tg(g.tg)} ${g.name}` : tg(g.tg))
 
 /** A row's value in complete words, where the screen shortens it (`+2`). */
 export function valueText(row: LinkRow): string {
   const v = row.value
   if (v.kind === 'talkgroups') {
-    const list = v.shown.map(tgText).join(', ')
-    return v.more > 0 ? t('dashboard.now.moreTalkgroups', { list, count: v.more }) : list
+    const text = list(v.shown.map(tgText))
+    return v.more > 0 ? t('dashboard.now.moreTalkgroups', { list: text, count: v.more }) : text
   }
   return v.kind === 'target' ? v.target : v.text
 }
@@ -63,30 +67,37 @@ export function valueText(row: LinkRow): string {
 /** A row in words: `DMR slot 1: TG 3100 USA, TG 312752 and 2 more`. */
 export const rowText = (row: LinkRow) => `${row.spoken}: ${valueText(row)}`
 
-/** One DMR slot: FerroSpot's set talkgroup, then the statics, no repeats. */
+/** One DMR slot's talkgroups, no repeats: FerroSpot's set talkgroup, the
+ * dynamics (timed ones with them), then the statics (auto-statics with
+ * them), as UI criteria line 8 orders them. */
 function slotValue(slot: number, known: LinksKnown): { value: LinkValue; settled?: string } {
   if (known.state === 'checking') return { value: { kind: 'muted', text: t('dashboard.now.checking'), busy: true } }
   const provider = known.state === 'loaded' ? known.providers.find((p) => p.mode === 'dmr') : undefined
-  const statics = provider?.slots.find((s) => s.slot === slot)?.statics ?? []
+  const s = provider?.slots.find((x) => x.slot === slot)
+  const groups = s ? [...(s.dynamic ?? []), ...(s.timed ?? []), ...s.statics, ...(s.autoStatic ?? [])] : []
   const selected = provider?.selected[slot]
-  const names = new Map(statics.map((s) => [s.talkgroup, s.name]))
-  const all = [...new Set([...(selected === undefined ? [] : [selected]), ...statics.map((s) => s.talkgroup)])]
-  if (all.length > 0) {
-    const shown = all.slice(0, MAX_TALKGROUPS).map((tg) => {
-      const name = names.get(tg)
-      return name ? { tg, name } : { tg }
+  const names = new Map<number, string>()
+  for (const g of groups) if (g.name && !names.has(g.talkgroup)) names.set(g.talkgroup, g.name)
+  const all = [...new Set([...(selected === undefined ? [] : [selected]), ...groups.map((g) => g.talkgroup)])]
+  const first = all[0]
+  if (first !== undefined) {
+    const shown = all.slice(0, MAX_TALKGROUPS).map((n) => {
+      const name = names.get(n)
+      return name ? { tg: n, name } : { tg: n }
     })
-    return { value: { kind: 'talkgroups', shown, more: all.length - shown.length }, settled: `TG ${all[0]}` }
+    return { value: { kind: 'talkgroups', shown, more: all.length - shown.length }, settled: tg(first) }
   }
-  // Empty is only "not linked" when the statics were read (decision 105).
-  return provider?.statics ? { value: notLinked(), settled: '' } : { value: notReported() }
+  // Empty is only "not linked" when the profile was read and all four
+  // lists came with it (decision 105); a missing list is unknown.
+  const read = provider?.statics && s?.dynamic && s.timed && s.autoStatic
+  return read ? { value: notLinked(), settled: '' } : { value: notReported() }
 }
 
 /** A failed DMR login's chip, in the Networks words. */
 const loginChip = (reason: string | undefined): LinkValue => ({
   kind: 'chip',
   tone: 'error',
-  text: reason === 'auth' ? 'Auth failed' : 'Login failed',
+  text: reason === 'auth' ? t('dashboard.now.authFailed') : t('dashboard.now.loginFailed'),
 })
 
 function dmrRows(s: NowLinksSnapshot, known: LinksKnown): LinkRow[] {
@@ -134,7 +145,7 @@ function ysfRow(s: NowLinksSnapshot): LinkRow {
     case 'unlinked':
       return { ...base, value: notLinked(), settled: '' }
     case 'failed':
-      return { ...base, value: { kind: 'chip', tone: 'error', text: 'Link failed' }, settled: '' }
+      return { ...base, value: { kind: 'chip', tone: 'error', text: t('dashboard.now.linkFailed') }, settled: '' }
     default:
       return { ...base, value: notReported() }
   }
@@ -143,11 +154,11 @@ function ysfRow(s: NowLinksSnapshot): LinkRow {
 /** The block's rows in `MODE_ORDER`; empty when there's no block to draw:
  * no `modes` in the snapshot, or no enabled mode with a link target. */
 export function linkRows(s: NowLinksSnapshot | undefined, known: LinksKnown): LinkRow[] {
-  if (!s?.modes) return []
-  const rows: LinkRow[] = []
-  if (s.modes.DMR?.enabled) rows.push(...dmrRows(s, known))
-  if (s.modes.YSF?.enabled) rows.push(ysfRow(s))
-  return rows
+  const modes = s?.modes
+  if (!s || !modes) return []
+  // The modes with a link target so far; part B adds D-Star and M17.
+  const byMode: Record<string, () => LinkRow[]> = { DMR: () => dmrRows(s, known), YSF: () => [ysfRow(s)] }
+  return MODE_ORDER.flatMap((m) => (modes[m]?.enabled && byMode[m] ? byMode[m]() : []))
 }
 
 /** About how many rows the block draws, from the config alone (it changes

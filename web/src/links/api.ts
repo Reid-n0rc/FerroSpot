@@ -25,6 +25,11 @@ export interface SlotCapability {
   /** BrandMeister static talkgroups on this slot (#413): they stay whatever
    * the radio does. Empty when there are none or they couldn't be read. */
   statics: StaticTalkgroup[]
+  /** BrandMeister's other lists on this slot (`dynamic`, `timed`,
+   * `auto_static`), present only when the profile was read. */
+  dynamic?: StaticTalkgroup[]
+  timed?: StaticTalkgroup[]
+  autoStatic?: StaticTalkgroup[]
 }
 
 export interface StaticTalkgroup {
@@ -80,13 +85,29 @@ function decodeSlots(v: unknown): SlotCapability[] {
     const ranges = Array.isArray(s.ranges)
       ? s.ranges.filter((r): r is [number, number] => Array.isArray(r) && r.length === 2 && r.every(isNum))
       : []
-    const statics = Array.isArray(s.statics)
-      ? s.statics.filter(isObj).flatMap((g): StaticTalkgroup[] => {
-          if (!isNum(g.talkgroup)) return []
-          return [typeof g.name === 'string' && g.name !== '' ? { talkgroup: g.talkgroup, name: g.name } : { talkgroup: g.talkgroup }]
-        })
-      : []
-    return [{ slot: s.slot, how: s.how === 'live' ? ('live' as const) : ('radio' as const), ranges, statics }]
+    const out: SlotCapability = {
+      slot: s.slot,
+      how: s.how === 'live' ? 'live' : 'radio',
+      ranges,
+      statics: decodeGroups(s.statics) ?? [],
+    }
+    // The other lists only when sent: an unknown list never reads as empty.
+    const dynamic = decodeGroups(s.dynamic)
+    const timed = decodeGroups(s.timed)
+    const autoStatic = decodeGroups(s.auto_static)
+    if (dynamic) out.dynamic = dynamic
+    if (timed) out.timed = timed
+    if (autoStatic) out.autoStatic = autoStatic
+    return [out]
+  })
+}
+
+/** One of a slot's talkgroup lists; `undefined` when it isn't a list. */
+function decodeGroups(v: unknown): StaticTalkgroup[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  return v.filter(isObj).flatMap((g): StaticTalkgroup[] => {
+    if (!isNum(g.talkgroup)) return []
+    return [typeof g.name === 'string' && g.name !== '' ? { talkgroup: g.talkgroup, name: g.name } : { talkgroup: g.talkgroup }]
   })
 }
 
