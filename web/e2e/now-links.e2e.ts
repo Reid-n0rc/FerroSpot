@@ -4,7 +4,8 @@
 //
 // Deterministic: the simulator's first snapshot is rewritten in the browser
 // (two DMR networks, one failing its login, YSF relinking to a 16-character
-// reflector) and later status events are dropped, as in statusbar.e2e.ts;
+// reflector, and a call on air, so the header carries its RX tag every run,
+// #650) and later status events are dropped, as in statusbar.e2e.ts;
 // `GET /api/v1/links` is a fixture with two talkgroups on slot 1, one of
 // them 6 digits.
 import { expect, test } from '@playwright/test'
@@ -50,6 +51,12 @@ function pinStream(reflector: string) {
       TGIF: { action: 'failed', state: 'failed', reason: 'login', since },
     }
     s.ysf_gateway = { action: 'relinking', reflector, since }
+    // A call always on air, whatever the simulator had on air at that moment:
+    // its RX tag is the widest the card's header gets (#650).
+    const heard = (s.last_heard as Record<string, unknown>[] | undefined) ?? []
+    const onAir: Record<string, unknown> = { ...heard[0], mode: 'DMR', source: 'rf', slot: 1, from: 'N0CALL', to: 'TG 3100', started: new Date().toISOString(), state: 'start' }
+    delete onAir.duration_s
+    s.last_heard = [onAir, ...heard.slice(1).filter((c) => c.state !== 'start')]
     return JSON.stringify({ ...snap, status: s })
   }
   function Pinned(url: string | URL, init?: EventSourceInit): EventSource {
@@ -83,6 +90,7 @@ for (const { width, text } of [
     await expect(block.getByTestId('now-link-dmr-1')).toContainText('TG 312752')
     await expect(block.getByTestId('now-link-dmr-net-TGIF')).toContainText('Login failed')
     await expect(block.getByTestId('now-link-ysf')).toContainText(`Relinking to ${REFLECTOR}`)
+    await expect(page.locator('#now-heading + .dir-tag')).toHaveText('RX')
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(300)
     await test.info().attach(`links-${width}px-${text}pct`, { body: await block.screenshot(), contentType: 'image/png' })
@@ -113,5 +121,21 @@ for (const { width, text } of [
     // At 200 % the status bar and the tab bar run past the edge (#523), not
     // this block; at the default size nothing scrolls sideways.
     if (text === 100) expect(fit.page).toBe(0)
+
+    // Folded, the header's pills keep clear of the chevron and the card
+    // still doesn't scroll sideways (#650). The fold isn't saved to the account.
+    await page.route('**/api/v1/me/layout', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 204 }) : route.continue()))
+    const card = page.getByRole('region', { name: 'Now' })
+    await card.locator('.tile-toggle').click()
+    await expect(card).toHaveAttribute('data-collapsed', 'true')
+    await expect(card.getByTestId('now-pills')).toBeVisible()
+    await page.waitForTimeout(300)
+    const folded = await card.evaluate((el) => {
+      const toggle = el.querySelector('.tile-toggle')!.getBoundingClientRect()
+      const hit = (r: DOMRect) => r.right > toggle.left + 0.5 && r.left < toggle.right - 0.5 && r.bottom > toggle.top + 0.5 && r.top < toggle.bottom - 0.5
+      const parts = [...el.querySelectorAll<HTMLElement>('.tile-header h2, .tile-summary > *')]
+      return { card: el.scrollWidth - el.clientWidth, underChevron: parts.filter((p) => hit(p.getBoundingClientRect())).map((p) => p.textContent) }
+    })
+    expect(folded).toEqual({ card: 0, underChevron: [] })
   })
 }
