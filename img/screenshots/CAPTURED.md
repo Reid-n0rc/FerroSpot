@@ -1,5 +1,7 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #439 part A (UI criteria lines 21 and 35) on 2026-12-22, from the same demo build and pinned Playwright image as the other `program-radio-sheet-*` shots, light scheme: `program-radio-sheet-duplex-narrow-light` and `program-radio-sheet-simplex-narrow-light` (360×740 CSS px; nothing scrolls sideways, both frequencies show in full), and `program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots come from a temporary fixture build with the demo radio set to 438.800 MHz simplex on TS2; that edit isn't committed.
+
 Added for #348 (Settings → Screen built) on 2026-12-21 from `npm run build:demo`
 with Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
 reduced motion, signed in, 1280×800 and 390×844 (touch) at 2×, clock from
