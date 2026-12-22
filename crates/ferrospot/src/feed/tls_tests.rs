@@ -119,10 +119,10 @@ where
 }
 
 /// A CA file that is removed after the test.
-struct CaFile(PathBuf);
+pub(crate) struct CaFile(pub(crate) PathBuf);
 
 impl CaFile {
-    fn new(content: &str) -> Self {
+    pub(crate) fn new(content: &str) -> Self {
         use std::hash::{BuildHasher as _, Hasher as _, RandomState};
         let id = RandomState::new().build_hasher().finish();
         let path = std::env::temp_dir().join(format!("fsp-test-ca-{id:016x}.pem"));
