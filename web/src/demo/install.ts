@@ -352,7 +352,7 @@ export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date
   const calls = whole ? hour(now) : status.last_heard.slice(0, DASHBOARD_HISTORY_CALLS)
   return {
     status,
-    history: { calls, minutes: demoMinutes(hourAt(now)), samples: [], radio_id: DEMO_RADIO_ID },
+    history: { calls, minutes: demoMinutes(hour(now)), samples: [], radio_id: DEMO_RADIO_ID },
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: demoConfig() }),
     // The run state and the restarts waiting for a call (#179).

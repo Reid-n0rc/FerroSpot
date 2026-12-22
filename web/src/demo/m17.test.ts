@@ -141,8 +141,14 @@ describe('?demo-m17', () => {
     const now = at(PERIOD_S * 25 + 34)
     const s = m17SnapshotAt(now)
     expect(s.radio_id).toBe(DEMO_RADIO_ID)
-    const whole = demoStreamSnapshot(s, undefined, now, true) as { history: { calls: { mode: string; started: string }[] } }
+    const whole = demoStreamSnapshot(s, undefined, now, true) as {
+      history: { calls: { mode: string; started: string }[]; minutes: { calls: number; modes: Record<string, number> }[] }
+    }
     const calls = whole.history.calls
+    // The minute counters behind the activity chart count the same M17 calls.
+    const minutes = whole.history.minutes
+    expect(minutes.reduce((n, m) => n + m.calls, 0)).toBe(calls.length)
+    expect(new Set(minutes.flatMap((m) => Object.keys(m.modes)))).toEqual(new Set(['M17']))
     expect(calls).toEqual(m17HourAt(now))
     expect(new Set(calls.map((c) => c.mode))).toEqual(new Set(['M17']))
     expect(calls).toHaveLength(20 * M17_SCRIPT.length)
