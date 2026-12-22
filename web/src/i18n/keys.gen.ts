@@ -73,6 +73,15 @@ export interface Messages {
   'dashboard.lastHeard.kerchunksHidden': { hidden: number; threshold: string | number }
   'dashboard.modes.faults': { count: number }
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
+  'dashboard.now.checking': Record<never, never>
+  'dashboard.now.dmrSlot': { slot: string | number }
+  'dashboard.now.linkChanged': { row: string | number; target: string | number }
+  'dashboard.now.links': Record<never, never>
+  'dashboard.now.moreTalkgroups': { count: number; list: string | number }
+  'dashboard.now.notLinked': Record<never, never>
+  'dashboard.now.notReported': Record<never, never>
+  'dashboard.now.openNetworks': Record<never, never>
+  'dashboard.now.unlinkedAnnounce': { row: string | number }
   'dashboard.radio.berHigh': { limit: string | number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.hotspotRx': Record<never, never>
