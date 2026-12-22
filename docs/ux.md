@@ -765,6 +765,46 @@ reachable from their section page; nothing is lost on desktop.
 | Services | left out (System) | compact | full |
 | System health | left out (the status bar's health pill) | full | full |
 
+### First start
+
+#109. While the hotspot has no config file, a **Station setup** card sits
+between the toolbar (*Dashboard*, *Edit layout*) and the cards, on every
+device class, so it is above the fold on a 360×640 phone. It is built from the
+tile kit (a titled region with an `h2`, a warn *Not set up* chip) and goes
+away by itself once a config exists. Its texts are whole sentences in the
+message catalogue, under the `dashboard.firstStart.*` keys of
+`web/src/i18n/en.json`; its link's target is in
+`web/src/dashboard/firstStartText.ts`.
+
+- **Signed in** (the config status says `present: false`): *This hotspot has
+  no settings yet, so it is not on the air. Set up your station: your
+  callsign, DMR ID, radio and networks.*, a *Set up your station* link styled
+  as a secondary button to `/settings`, its only link. The settings list
+  (h1 *Settings*) has the Station page first; with no config file each page
+  says *This hotspot has no settings yet. Fill in the Station and Radio pages,
+  then apply.*, and applying writes the first config (decision 62). The link
+  goes to the list rather than straight to the Station page so the owner sees
+  every page a first config may touch. A config with a mistake shows no card:
+  the System health card's *Configuration* row says what is wrong.
+- **Anonymous viewer** (decision 53): the config status is for signed-in
+  users, so the card goes by the live status instead: a snapshot without the
+  config's station facts means no valid config is applied. It says *This
+  hotspot isn't on the air yet: it has no working station settings. Its owner
+  can sign in to set it up.*, with no link (the header's *Sign in* is the way
+  in). For a viewer, a config with a mistake looks the same. The server reads
+  the station facts from the config on disk before it starts listening, so a
+  viewer of a configured hotspot never sees the card, not even right after a
+  restart (`app.rs`, tested).
+- **Fresh install without an admin account:** the app shows *Create the admin
+  account* first ([Signing in](#signing-in)); the card appears once that is
+  done.
+
+It is not shown on the kiosk view (`/simple`): that view is for an
+unattended screen, where there is nobody to set anything up. Don't add it there.
+
+The demo shows it with `?demo-fresh` (add `&demo-viewer` for the viewer's
+card).
+
 ### Card anatomy
 
 The tile kit (#34, `web/src/tiles/Tile.tsx`):

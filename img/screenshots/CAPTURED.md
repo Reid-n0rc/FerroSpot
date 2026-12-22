@@ -577,3 +577,12 @@ the Radio card's page as a phone first shows it after picking its tab, with
 the button in view without scrolling the card).
 
 Added for #439 part A (UI criteria lines 21 and 35) on 2026-12-22, from the same demo build and pinned Playwright image as the other `program-radio-sheet-*` shots, light scheme: `program-radio-sheet-duplex-narrow-light` and `program-radio-sheet-simplex-narrow-light` (360×740 CSS px; nothing scrolls sideways, both frequencies show in full), and `program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots come from a temporary fixture build with the demo radio set to 438.800 MHz simplex on TS2; that edit isn't committed. All three were re-taken on 2026-12-22 after the button moved above the frequencies (#548 review), from a fresh simplex fixture build made the same way; the 360 px sheets cover the card, so they came out unchanged.
+
+Added for #109 (first-start next step) on 2026-12-21: demo build, interim
+per #461. `npm run build:demo` with Playwright 1.66 (Chromium), reduced
+motion, desktop (1280×800, 2×) and Pixel 7, light and dark:
+`dashboard-first-start-*` (signed in, `?demo-fresh`: the *Station setup*
+card) and `dashboard-first-start-viewer-*` (`?demo-fresh&demo-viewer`).
+Refreshed the same day after merging main's #130 parts A to B2, so the
+dashboard around the card shows the status chip, the pencil and the
+stacked heartbeat bar.
