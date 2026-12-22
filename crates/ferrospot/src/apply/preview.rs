@@ -65,6 +65,12 @@ pub fn preview(text: &str, paths: &Paths) -> Result<Preview, PreviewError> {
             ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text),
         ));
     }
+    let refused = super::refused_dmr_ids(&candidate, stored.as_deref());
+    if !refused.is_empty() {
+        return Err(PreviewError::Invalid(
+            ferrospot_config::LoadError::Invalid(refused).diagnostics(text),
+        ));
+    }
     let (current, old) = current_config(paths)?;
     let desired = super::plan(&candidate, paths)?;
     let planned = super::snapshot_rendered(desired, paths)?;

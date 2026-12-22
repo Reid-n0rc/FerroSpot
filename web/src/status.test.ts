@@ -34,7 +34,8 @@ describe('dmrNetworkStatus', () => {
     expect(dmrNetworkStatus(nets({ BM: { state: 'logged_in' } }))).toEqual({ tone: 'ok', text: 'Logged in', detail: 'BM' })
     const two = nets({ BM: {}, TGIF: { state: 'logged_in' } })
     expect(dmrNetworkStatus(two)).toEqual({ tone: 'ok', text: 'Logged in', detail: 'BM, TGIF' })
-    expect(dmrNetworkStatus(two, true)).toEqual({ tone: 'ok', text: 'BM, TGIF' })
+    // The status bar pill says the state; its values name the networks (#130).
+    expect(dmrNetworkStatus(two, true)).toEqual({ tone: 'ok', text: 'Logged in' })
   })
 
   it('names the network that is not logged in, why, and what to do', () => {
