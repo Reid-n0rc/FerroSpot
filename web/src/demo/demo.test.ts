@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeServices } from '../decode.ts'
+import { decodeServices, decodeSnapshot } from '../decode.ts'
 import { demoResponse } from './install.ts'
 import { decodeRestartWaits } from '../decode.ts'
 import { DMR_IDS_WAIT, DMR_NETWORK, HISTORY, MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt, waitsAt } from './scenario.ts'
@@ -10,6 +10,13 @@ const T0 = Math.ceil(Date.UTC(2026, 11, 17) / LOOP) * LOOP
 const at = (s: number) => T0 + s * 1000
 
 describe('demo scenario', () => {
+  it("names its radio as a hotspot does, in a form the live feed's checks take (#181)", () => {
+    const s = decodeSnapshot(snapshotAt(at(42)))
+    expect(s.radio_name).toBe(s.host)
+    // `decodeSnapshot` rejects an id not in the server's form.
+    expect(s.radio_id).toHaveLength(26)
+  })
+
   it('is deterministic and repeats every period', () => {
     expect(snapshotAt(at(42))).toEqual(snapshotAt(at(42)))
     const a = snapshotAt(at(42))

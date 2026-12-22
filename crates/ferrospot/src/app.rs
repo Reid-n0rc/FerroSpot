@@ -23,6 +23,7 @@ use crate::host::Authority;
 
 mod preview;
 mod reflectors;
+mod restart;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -62,6 +63,14 @@ pub struct State {
     pub services: Arc<dyn Services>,
     /// Serialises applies so two requests can't interleave writes.
     pub apply_lock: tokio::sync::Mutex<()>,
+    /// The serial lock (decision 93): an apply holds it while it renders
+    /// and restarts services, and a modem probe for its whole run (at most
+    /// `modem_probe::PROBE_CAP`), so MMDVM-Host can't start on a port
+    /// halfway through a probe. Taken after `apply_lock`, never before it.
+    pub serial_lock: Arc<tokio::sync::Mutex<()>>,
+    /// The first-run setup's modem probe (#127): where the serial ports
+    /// are, how they are opened, and the timing.
+    pub modem: crate::modem_probe::Prober,
     /// Live dashboard status.
     pub feed: Arc<Feed>,
     /// Where the feed connects; updated after each apply.
@@ -140,6 +149,7 @@ impl State {
         let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
+        feed.set_radio_id(&crate::radio::load(&paths.radio_id));
         let paths_config = paths.config.clone();
         let layouts = crate::layout::Store::new(paths.layouts_dir.clone());
         auth.set_anonymous_view(apply::anonymous_view(&paths));
@@ -155,6 +165,8 @@ impl State {
             paths,
             services,
             apply_lock: tokio::sync::Mutex::new(()),
+            serial_lock: Arc::default(),
+            modem: crate::modem_probe::Prober::default(),
             feed,
             broker,
             dmr_ids,
@@ -222,6 +234,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/config/status", get(config_status))
         .api_route(reflectors::PATH, get(reflectors::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
+        .api_route(restart::PATH, post(restart::handler))
         .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
         .api_route(
             crate::gps::http::SETTINGS_PATH,
@@ -233,6 +246,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .merge(crate::layout::routes())
         .merge(crate::links::routes())
+        .merge(crate::modem_probe::http::routes())
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)
@@ -548,6 +562,10 @@ async fn config_validate(
         if let Some(e) = startup.error.take() {
             return Err(ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text));
         }
+        let refused = apply::refused_dmr_ids(&config, stored.as_deref());
+        if !refused.is_empty() {
+            return Err(ferrospot_config::LoadError::Invalid(refused).diagnostics(text));
+        }
         let modes = mode_check(&state, &config, allow_unknown);
         if !modes.errors.is_empty() {
             return Err(ferrospot_config::LoadError::Invalid(modes.errors).diagnostics(text));
@@ -694,6 +712,8 @@ pub(crate) async fn apply_body(state: &Arc<State>, body: Bytes, when_idle: bool)
         None
     };
     let _guard = state.apply_lock.lock().await;
+    // Waits for a running modem probe, at most `modem_probe::PROBE_CAP`.
+    let _serial = state.serial_lock.lock().await;
     let st = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
@@ -2434,3 +2454,6 @@ mod idle_tests;
 
 #[cfg(test)]
 mod base_tests;
+
+#[cfg(test)]
+mod dmr_id_tests;

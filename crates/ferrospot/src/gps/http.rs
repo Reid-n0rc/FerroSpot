@@ -91,6 +91,8 @@ pub async fn settings_put(
         );
     };
     let _guard = state.apply_lock.lock().await;
+    // Waits for a running modem probe (decision 93).
+    let _serial = state.serial_lock.lock().await;
     let text = match tokio::fs::read_to_string(&state.paths.config).await {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

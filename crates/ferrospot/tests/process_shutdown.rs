@@ -71,6 +71,8 @@ fn command(dir: &Path, listen: &str, allowed_hosts: &str) -> Command {
         .arg(dir.join("service"))
         .arg("--accounts")
         .arg(dir.join("accounts.json"))
+        .arg("--radio-id-file")
+        .arg(dir.join("radio-id"))
         .env("RUST_LOG", "info")
         .env("NO_COLOR", "1")
         .env_remove("FSP_ALLOW_UNAUTHENTICATED_NETWORK")
@@ -313,6 +315,9 @@ fn star_in_allowed_hosts_is_logged_as_disabling_the_host_check() {
     let mut conn = request(addr.port(), "/api/v1/health", "x=1");
     read_until(&mut conn, &mut Vec::new(), "\"status\":\"ok\"");
     drop(conn);
+    // The radio's id (#181) is made before the server answers.
+    let id = std::fs::read_to_string(server.dir.join("radio-id")).unwrap();
+    assert_eq!(id.trim().len(), 26, "{id:?}");
     // ...and a SIGINT right after that answer shuts it down cleanly (#153:
     // once the answer raced the late handlers and the signal killed it).
     server.signal(Signal::INT);
