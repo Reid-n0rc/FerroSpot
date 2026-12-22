@@ -621,7 +621,7 @@ impl FakeHost {
             .iter()
             .filter(|r| r.t > t && r.t <= end)
             .any(|r| {
-                let ferrospot_sim::capture::Event::Mqtt { payload, .. } = &r.event;
+                let (_, payload) = r.event.as_mqtt().expect("MQTT record");
                 ["DMR", "YSF"]
                     .iter()
                     .any(|m| payload[m]["action"] == "start")

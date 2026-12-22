@@ -68,7 +68,7 @@ fn generated_m17_traffic_conforms_to_m17_gateway_shapes() {
     let mut kinds = std::collections::BTreeSet::new();
     for seed in [1, 2, 3, 42] {
         for rec in scenario::generate_variant(seed, scenario::Variant::M17, 3600.0) {
-            let Event::Mqtt { topic, payload } = &rec.event;
+            let (topic, payload) = rec.event.as_mqtt().unwrap();
             assert_eq!(topic, "m17-gateway/json");
             let errs = schema.check(payload);
             assert!(
