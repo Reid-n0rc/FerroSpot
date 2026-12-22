@@ -6,7 +6,7 @@ import {
   mhz,
   modeChips,
   networkRows,
-  offset,
+  split,
   parseFirmware,
   radioFacts,
   trxState,
@@ -225,8 +225,10 @@ describe('firmware description', () => {
 describe('radio facts', () => {
   it('formats frequencies and the duplex split', () => {
     expect(mhz(438_650_000)).toBe('438.650000 MHz')
-    expect(offset(438_650_000, 433_650_000)).toBe('\u22125.000 MHz')
-    expect(offset(433_650_000, 438_650_000)).toBe('+5.000 MHz')
+    // The hotspot's split in words, no sign: the only signed offset is the radio's (#439).
+    expect(split(438_650_000, 433_650_000)).toBe('TX 5.000 MHz below RX')
+    expect(split(433_650_000, 438_650_000)).toBe('TX 5.000 MHz above RX')
+    expect(split(438_800_000, 438_812_500)).toBe('TX 0.0125 MHz above RX')
   })
 
   it('lists the duplex DMR test bed (Pi 5, MMDVM_HS_Dual_Hat, BrandMeister)', () => {
@@ -247,10 +249,12 @@ describe('radio facts', () => {
         },
       },
     })
+    // The hotspot's own frequencies, labelled as its own (#439).
+    expect(facts.slice(0, 2).map((f) => f.label)).toEqual(['Hotspot RX', 'Hotspot TX'])
     expect(Object.fromEntries(facts.map((f) => [f.id, [f.value, f.detail]]))).toEqual({
       rx: ['438.650000 MHz', undefined],
       tx: ['433.650000 MHz', undefined],
-      duplex: ['Duplex', 'TX \u22125.000 MHz'],
+      duplex: ['Duplex', 'TX 5.000 MHz below RX'],
       'modem-kind': ['MMDVM_HS_Dual_Hat', 'STM32'],
       port: ['/dev/ttyAMA0', 'UART, 115200 baud'],
       firmware: ['v1.6.1 (20231115_WPSD)', 'Protocol 1'],
