@@ -1,5 +1,32 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #349 (the review bar on a phone sits above the tab bar, with
+its two buttons side by side or stacked) on 2026-12-21 from `npm run
+build:demo` with Playwright 1.66 (Chromium, the pinned image), reduced
+motion, touch, 2× pixels, clock pinned to 2026-12-19 12:02:30Z (nobody on
+air) or 12:01:20Z (a DMR call on air). Every phone image with a draft was
+taken from both `main`'s build and this branch's build, and only the ones
+that differ were kept. Before this change the bar sat behind the tab bar.
+Refreshed at 390×844: `settings-mistake-mobile` (callsign `n0 rc`, left),
+`settings-review-mobile` and `settings-applied-mobile` (callsign N0RC),
+`settings-busy-mobile` and `settings-waiting-mobile` / `-dark-mobile` (on
+air), `settings-radio-standard-dark-mobile`, `settings-radio-band-error-mobile`,
+`settings-radio-override-mobile` and `settings-radio-override-on-mobile`.
+Also `settings-networks-ysf-off-mobile` (390×844, dark: YSF off on Modes,
+then Network logins from the list, scrolled to the hint) and
+`settings-networks-login-help-mobile-{light,dark}` (412×839 at 2.625×,
+`/settings/networks?network=BM`, server `master.brandmeister.example`, a
+password typed with a trailing space, scrolled to its warning).
+New: `settings-review-bar-360-mobile` and `-360-dark-mobile` (360×740: callsign,
+description and web page changed, so 3 changes),
+`settings-review-bar-320-text200-mobile` (320×740, root text at 200 %: the
+buttons stacked and the bar at the foot of the page, scrolled to it) and
+`settings-review-bar-waiting-360-mobile` (360×740, waiting for the call to end).
+The others are unchanged. After merging `main` (with #535) on 2026-12-22,
+all of these were taken again from the merged build: each is byte for byte
+the same as this branch's, so `settings-mistake-mobile` keeps this branch's
+image (the one from #535 shows the bar behind the tab bar).
+
 Refreshed for #569 part 1 (the (i) toggletip) on 2026-12-22 from
 `vite build --mode demo` with Playwright 1.66 (Chromium, the pinned image,
 `--disable-dev-shm-usage`), reduced motion, signed in, clock from 2026-12-19
