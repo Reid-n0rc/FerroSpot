@@ -627,8 +627,19 @@ server: a network's only server; else the one server in the station's country
 in `assets/dmr-id-countries.txt`, generated from RadioID's `user.csv` by
 `scripts/dmr-id-countries.mjs`); for BrandMeister one of several there by
 DMR ID modulo their count, sorted by number; else the address the network
-itself names (HamThings); else none, and the user chooses. Nothing in the
-UI uses the presets yet (#636 part 2), and nothing is rendered from them.
+itself names (HamThings); else none, and the user chooses. The first network
+passes all talkgroups and private calls; each later one gets
+`TGRewrite=<slot>,<p>000001,<slot>,1,999999` on the hotspot's slots, its
+preferred digit `p` or the next free one (up to 9, then from 2). A digit is
+taken when a group-call rule (`TGRewrite`, `TypeRewrite`, `TGDynRewrite`
+other than *Radio and web*'s) on the same slot meets its range; with none
+free the pick is refused naming the rule ("TGIF's rule
+TGRewrite=2,5000001,2,1,999999 already takes talkgroups 5000001–5999999 on
+slot 2."). `DMRGateway.ini` writes such prefixed networks (a prefix
+`TGRewrite`, no pass-all) first and the rest in the config's order, because
+DMRGateway tries every network's rewrites in list order and *Radio and web*
+(decision 107) claims 1 to 9999999. Nothing in the UI uses the presets yet
+(#636 part 2).
 
 YSF startup reflector (#192). `CYSFReflectors::load` names each
 `YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`
