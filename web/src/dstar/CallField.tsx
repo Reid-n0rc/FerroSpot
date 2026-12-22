@@ -49,8 +49,10 @@ export function CopyField({ value, field }: { value: string; field: string }) {
 }
 
 /** One fact: the value (with Copy when `copy` names the field) and the
- * spelled line under it. Goes in a `dd`. */
-export default function CallField({ value, copy }: { value: string; copy?: string }) {
+ * spelled line under it. Goes in a `dd`. Set `letter` where the 8th
+ * character is known to be the letter (RPT1, RPT2, a UR command), not on a
+ * value shown as received (see `spelled`). */
+export default function CallField({ value, copy, letter }: { value: string; copy?: string; letter?: boolean }) {
   return (
     <>
       <span className="dsf-row">
@@ -58,7 +60,7 @@ export default function CallField({ value, copy }: { value: string; copy?: strin
         {copy && <CopyField value={value} field={copy} />}
       </span>
       <span className="detail call-spelled" translate="no">
-        {spelled(value)}
+        {spelled(value, { letter })}
       </span>
     </>
   )
