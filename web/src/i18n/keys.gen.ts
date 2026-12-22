@@ -123,6 +123,10 @@ export interface Messages {
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>
   'display.zone.utc': Record<never, never>
+  'dstar.copied': Record<never, never>
+  'dstar.copy': Record<never, never>
+  'dstar.copyFailed': Record<never, never>
+  'dstar.spaces': { count: number }
   'duck.button': Record<never, never>
   'duck.quack': Record<never, never>
   'format.ago.days': { n: string | number }
