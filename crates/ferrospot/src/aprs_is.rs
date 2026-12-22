@@ -1,4 +1,4 @@
-//! FerroSpot's own APRS-IS client (#236, Option B, decision 101).
+//! FerroSpot's own APRS-IS client (#236, Option B, decision 106).
 //!
 //! One TCP connection to the server in `[aprs]` (TLS if the user turns it
 //! on), never through a proxy or a FerroSpot server. It logs in with

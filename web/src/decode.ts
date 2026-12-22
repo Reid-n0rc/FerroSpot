@@ -23,6 +23,7 @@ import type {
   IdCheck,
   MinuteCount,
   IdResult,
+  M17GatewayLink,
   ModeState,
   ModemInfo,
   NetworkLink,
@@ -245,6 +246,15 @@ const ysfGatewayDecoder = object<YsfGatewayLink>({
   since: text(),
 })
 
+/** m17-gateway's link (#275), sanitised and capped like YSFGateway's. */
+const m17GatewayDecoder = object<M17GatewayLink>({
+  action: text(),
+  reason: optional(text()),
+  reflector: optional(text()),
+  module: optional(text()),
+  since: text(),
+})
+
 /** Most D-Star links read: a hotspot's one repeater has one at a time. */
 export const MAX_DSTAR_LINKS = 4
 
@@ -350,6 +360,7 @@ const snapshotDecoder = object<Snapshot>({
   modem: optional(modemDecoder),
   dmr_networks: optional(record(networkLinkDecoder, MAX_NETWORKS)),
   ysf_gateway: optional(ysfGatewayDecoder),
+  m17_gateway: optional(m17GatewayDecoder),
   dstar_links: optional(array(dstarLinkDecoder, MAX_DSTAR_LINKS)),
   radio: optional(radioDecoder),
   modes: optional(record(modeStateDecoder, MAX_MODES)),

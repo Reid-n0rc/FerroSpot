@@ -17,7 +17,7 @@ describe('settings from the schema', () => {
     expect(at('station.dmr_id')).toMatchObject({ kind: 'integer', optional: false, min: 0, max: 4294967295 })
     expect(at('station.latitude')).toMatchObject({ kind: 'number', optional: true })
     expect(at('station.duplex')).toMatchObject({ kind: 'boolean', default: false })
-    expect(at('dmr.color_code')).toMatchObject({ kind: 'integer', max: 255 })
+    expect(at('dmr.color_code')).toMatchObject({ kind: 'integer', min: 0, max: 15 })
     expect(at('dmr.beacons.mode')).toMatchObject({ kind: 'choice', choices: ['off', 'network', 'timed'], default: 'off' })
     expect(at('rf.region')).toMatchObject({ kind: 'choice', optional: true, choices: ['itu1', 'itu2', 'itu3'] })
     expect(at('rf.band_check')).toMatchObject({ kind: 'choice', choices: ['enforce', 'override'] })

@@ -25,19 +25,30 @@ test.describe('first start with no config', () => {
     await expect(page.getByTestId('config')).toContainText(/not configured/i)
   })
 
-  test.fixme(
-    'says what to do next, with a way to do it from this device',
-    { annotation: issue(GAPS.firstStart) },
-    async ({ page }) => {
-      await page.goto(TARGETS.fresh)
-      // A prominent call to action, not a row in a folded card.
-      const cta = page.getByRole('link', { name: /set up|get started|configure/i }).or(
-        page.getByRole('button', { name: /set up|get started|configure/i }),
-      )
-      await expect(cta.first()).toBeVisible()
-      await expect(cta.first()).toBeInViewport()
-    },
-  )
+  test('says what to do next, with a way to do it from this device', async ({ page }) => {
+    await page.goto(TARGETS.fresh)
+    // A prominent call to action, not a row in a folded card.
+    const cta = page.getByRole('link', { name: /set up|get started|configure/i }).or(
+      page.getByRole('button', { name: /set up|get started|configure/i }),
+    )
+    await expect(cta.first()).toBeVisible()
+    await expect(cta.first()).toBeInViewport()
+  })
+})
+
+test.describe(`first start on a ${BUDGETS.device.narrowWidthPx} px phone`, () => {
+  test.use({ viewport: { width: BUDGETS.device.narrowWidthPx, height: 640 } })
+  test('the way to set up is above the fold, and nothing scrolls sideways', async ({ page }) => {
+    await page.goto(TARGETS.fresh)
+    // #109: on the smallest phone the call to action is on the first screen, whole.
+    const cta = page.getByRole('link', { name: /set up|get started|configure/i })
+    await expect(cta).toBeInViewport({ ratio: 1 })
+    const { scroll, width } = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      width: document.documentElement.clientWidth,
+    }))
+    expect(scroll, `page width ${scroll} px in a ${width} px window`).toBeLessThanOrEqual(width)
+  })
 })
 
 test.describe('applying a config', () => {

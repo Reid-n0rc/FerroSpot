@@ -10,13 +10,14 @@
 | [Internationalization](i18n.md) | Translatable text, message codes in the API, locale formatting, right-to-left, translation workflow (decision 57, NFR-14) |
 | [One radio or many](fleet.md) | Where FerroSpot runs (SBC, VM, Docker, Kubernetes), hubs and nodes, and the fleet UI (decision 32) |
 | [Authentication](auth.md) | Logins, the setup code, API keys and scopes for radios and hubs, hub links, audit (decision 33) |
+| [Security model](security.md) | What is protected and from whom, the security requirements SR-1 to SR-18, how findings are tracked and what each review checks (NFR-15) |
 | [Decisions](decisions.md) | Design decisions and their reasons |
 | [Methodology](methodology.md) | Issue tracking, branches and reviews, quality gates, testing strategy, UI screenshots |
 | [Style guide](style-guide.md) | Coding, scripting, container, CI, commit, and documentation conventions |
 | [Host preparation](host-prep.md) | One-time host setup per hardware platform |
 | [Nextion displays](nextion.md) | Nextion wiring and settings, screen layouts, and which screen field shows what (decision 43) |
 | [D-Star](dstar.md) | D-Star settings, DStarGateway's host files, link control and which network logins need a registration (decision 79) |
-| [APRS-IS](aprs.md) | FerroSpot's own APRS-IS client: settings, login, keepalive and reconnect, the device ID, and the gateways' APRS left off (decision 101, #236) |
+| [APRS-IS](aprs.md) | FerroSpot's own APRS-IS client: settings, login, keepalive and reconnect, the device ID, and the gateways' APRS left off (decision 106, #236) |
 | [Reverse proxies](reverse-proxy.md) | Running behind Caddy, nginx or Traefik: trusted proxies, forwarded headers, the public URL, stream timeouts and security notes (decision 68, #205) |
 | [Observability](observability.md) | Prometheus metrics at `/metrics`: turning it on, who may scrape, every metric, scrape configs and alert examples (decision 61, #299) |
 | [Host files](hostfiles.md) | The verified upstream source of each host file (DMR IDs, reflectors, talkgroups), its format, terms and checks (FR-10, #11) |

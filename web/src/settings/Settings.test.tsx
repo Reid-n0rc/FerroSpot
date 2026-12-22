@@ -6,6 +6,7 @@ import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
 import { demoConfigResponse, resetDemoConfig } from '../demo/config.ts'
 import { PERIOD_S, snapshotAt } from '../demo/scenario.ts'
+import { filterItems, STATIC_ITEMS } from '../palette.ts'
 import Settings from './Settings.tsx'
 import { CHECK_DELAY_MS, editor, resetEditor } from './store.ts'
 
@@ -89,6 +90,30 @@ describe('Settings', () => {
     expect(within(nav).getByRole('link', { name: /Radio/ })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('has no line under the page heading; the summary stays in the list and the search (#569)', async () => {
+    render(<Settings page="station" />)
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Station' })
+    expect(h1.nextElementSibling?.tagName).not.toBe('P')
+    expect(document.querySelector('.cfg-content .page-summary')).toBeNull()
+    // The list (the whole screen on a phone, at /settings) keeps it.
+    const nav = screen.getByRole('navigation', { name: 'Settings pages' })
+    expect(within(nav).getByRole('link', { name: /Station/ })).toHaveTextContent('Callsign, DMR ID, description and position.')
+    const found = filterItems(STATIC_ITEMS, 'description and position')
+    expect(found[0]?.label).toBe('Station')
+  })
+
+  it.each(['16', '300'])('says at once that a colour code of %s is outside 0 to 15, under the field (#569)', async (value) => {
+    render(<Settings page="modes" />)
+    const cc = await screen.findByLabelText('Colour code')
+    fireEvent.change(cc, { target: { value } })
+    fireEvent.blur(cc)
+    // The browser's own range check (the schema's maximum), before the hotspot's check runs.
+    expect(cc).toHaveAttribute('aria-invalid', 'true')
+    expect(cc).toHaveAccessibleDescription(expect.stringContaining('Enter a number from 0 to 15.'))
+    expect(cc.closest('.cfg-field')!.querySelector('.cfg-error')).toHaveTextContent('Enter a number from 0 to 15.')
+    expect(screen.getByText("Must match your radio's channel.")).toBeInTheDocument()
+  })
+
   it('edits, checks, reviews and applies a change', async () => {
     render(<Settings page="station" />)
     const callsign = await screen.findByLabelText('Callsign')
@@ -132,7 +157,9 @@ describe('Settings', () => {
     expect(await screen.findByRole('heading', { name: 'Callsign lookup links' })).toBeInTheDocument()
     const site = screen.getByLabelText('Default lookup site')
     expect(site).toHaveDisplayValue('QRZ.com')
-    expect(site).toHaveAccessibleDescription(/visitors who aren't signed in.*A browser's own choice wins/)
+    // Behind its (i) with Help text: Brief (#569).
+    fireEvent.click(screen.getByRole('button', { name: 'About Default lookup site' }))
+    expect(screen.getByText(/visitors who aren't signed in.*A browser's own choice wins/)).toBeInTheDocument()
     expect(within(site).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'QRZ.com',
       'HamQTH',
@@ -522,6 +549,73 @@ describe('Settings', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }))
     expect(await screen.findByText(/found mistakes, so nothing was changed/)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('bad.')).toBeInTheDocument())
+  })
+
+  it('gives the page the review bar\'s real height, so a field with focus scrolls clear of it (#349)', async () => {
+    const observed: { cb: () => void; el?: Element; off: boolean }[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        entry: (typeof observed)[number]
+        constructor(cb: () => void) {
+          this.entry = { cb, off: false }
+          observed.push(this.entry)
+        }
+        observe(el: Element) {
+          this.entry.el = el
+        }
+        disconnect() {
+          this.entry.off = true
+        }
+      },
+    )
+    let height = 120
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { height: this.dataset.testid === 'config-bar' ? height : 0 } as DOMRect
+    })
+    const { container } = render(<Settings page="station" />)
+    const page = container.querySelector<HTMLElement>('.cfg')!
+    const callsign = await screen.findByLabelText('Callsign')
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('')
+
+    fireEvent.change(callsign, { target: { value: 'N0RC' } })
+    await settle()
+    const bar = screen.getByTestId('config-bar')
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('120px')
+    const watch = observed.find((o) => o.el === bar)!
+    // Larger text, a narrower screen: the buttons stack and the bar grows.
+    height = 207.4
+    act(() => watch.cb())
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('208px')
+    expect(bar).not.toHaveAttribute('data-unstuck')
+    // Very large text on a short screen: the bar would cover the field, so it
+    // stops sticking and takes no room; a taller window brings it back.
+    height = 400
+    act(() => watch.cb())
+    expect(bar).toHaveAttribute('data-unstuck')
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('0px')
+    vi.stubGlobal('innerHeight', 1200)
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(bar).not.toHaveAttribute('data-unstuck')
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('400px')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    await settle()
+    expect(screen.queryByTestId('config-bar')).not.toBeInTheDocument()
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('')
+    expect(watch.off).toBe(true)
+  })
+
+  it('keeps the fallback room without ResizeObserver (#349)', async () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    const { container } = render(<Settings page="station" />)
+    fireEvent.change(await screen.findByLabelText('Callsign'), { target: { value: 'N0RC' } })
+    await settle()
+    expect(screen.getByTestId('config-bar')).toBeInTheDocument()
+    // jsdom lays nothing out: the measured height is 0, set once.
+    expect(container.querySelector<HTMLElement>('.cfg')!.style.getPropertyValue('--cfg-bar-h')).toBe('0px')
   })
 })
 
