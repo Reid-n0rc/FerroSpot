@@ -9,8 +9,29 @@
 }
 
 .system-card {
+  /* Positioned: an open (i) tip sits above the card (#575). */
+  position: relative;
   break-inside: avoid;
   margin-bottom: var(--space-4);
+}
+
+.system-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The logs link closes the Services list as one more row (#575). */
+.system-card .system-foot {
+  margin: 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+
+.system-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 .system-card p {

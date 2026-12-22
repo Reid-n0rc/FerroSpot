@@ -70,10 +70,21 @@ function demoSession(): Response {
   return json({ authenticated: false, setup_required: setup, anonymous_view: demoAnonymous && !setup })
 }
 
+/** First start (#109): `?demo-fresh` opens as a hotspot without a config
+ * file, so the dashboard's first-start card shows. */
+let demoFresh = false
+
+export function setDemoFresh(on: boolean): void {
+  demoFresh = on
+}
+
 /** The status as the hotspot tells it: without device paths and master
- * addresses for a viewer, as the server does (`auth/viewer.rs`). */
+ * addresses for a viewer, as the server does (`auth/viewer.rs`), and
+ * without the config's station facts on first start. */
 export function demoSnapshot(now: number): Snapshot {
-  const s = withDemoLinks(snapshotAt(now), now)
+  const scripted = withDemoLinks(snapshotAt(now), now)
+  const { station: _station, ...unconfigured } = scripted
+  const s: Snapshot = demoFresh ? unconfigured : scripted
   if (demoAuth === 'signed-in') return s
   const out: Snapshot = { ...s }
   if (s.modem) {
@@ -92,6 +103,9 @@ export function demoSnapshot(now: number): Snapshot {
 
 const health: Health = { status: 'ok', version: 'demo' }
 const configStatus: ConfigStatus = { present: true, valid: true }
+const noConfig: ConfigStatus = { present: false, valid: false }
+/** The config status, from REST or the stream: none with `?demo-fresh`. */
+const demoConfig = (): ConfigStatus => (demoFresh ? noConfig : configStatus)
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -167,7 +181,7 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
       case '/api/v1/health':
         return json(health)
       case '/api/v1/config/status':
-        return json(configStatus)
+        return json(demoConfig())
       case '/api/v1/status':
         return json(demoSnapshot(now))
       case '/api/v1/services':
@@ -313,14 +327,16 @@ export function demoMinutes(calls: readonly Call[]): { t: number; calls: number;
 /** The stream's first event: the status, the history it has (the demo's
  * calls: its latest few, or with the `history` topic the whole hour, as the
  * server's) and the REST status a page would otherwise fetch. A viewer's has
- * no `config`, as the server's (`auth/viewer.rs`, decision 53). */
+ * no `config`, as the server's (`auth/viewer.rs`, decision 53); with
+ * `?demo-fresh` it is the no-config status, so the first-start card shows
+ * (#109). */
 export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date.now(), whole = false): unknown {
   const calls = whole ? hourAt(now) : status.last_heard.slice(0, DASHBOARD_HISTORY_CALLS)
   return {
     status,
     history: { calls, minutes: demoMinutes(hourAt(now)), samples: [], radio_id: DEMO_RADIO_ID },
     health: { ...health, broker_connected: status.connected },
-    ...(demoAuth === 'signed-in' && { config: configStatus }),
+    ...(demoAuth === 'signed-in' && { config: demoConfig() }),
     // The run state and the restarts waiting for a call (#179).
     services: { run: demoRun(now), waiting: waitsAt(now) },
     gps: demoGps(Date.now(), demoAuth !== 'signed-in'),
@@ -472,6 +488,7 @@ export function installDemo() {
   if (params.has('demo-viewer')) setDemoAuth('signed-out')
   if (params.has('demo-login')) setDemoAuth('signed-out', false)
   if (params.has('demo-setup')) setDemoAuth('setup')
+  if (params.has('demo-fresh')) setDemoFresh(true)
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : null

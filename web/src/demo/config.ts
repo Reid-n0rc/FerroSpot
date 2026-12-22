@@ -42,12 +42,14 @@ color_code = 1
 
 [[dmr.networks]]
 name = "BM"
-address = "demo.master.example"
+address = "demo.brandmeister.example"
 port = 62031
 password = "demo-password"
 id = 123456701
 pass_all_tg = [1, 2]
 pass_all_pc = [1, 2]
+# Slot 1 on Radio and web (#510): the preset rule; slot 2 on Radio only.
+tg_dyn_rewrite = [[1, 1, 4000, 5000, 9, 9999999, 9990, 4000]]
 
 [ysf]
 enabled = true

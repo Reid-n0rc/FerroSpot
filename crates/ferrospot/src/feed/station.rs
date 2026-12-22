@@ -1233,11 +1233,10 @@ enabled = false
 
     /// Fold a simulator scenario into a snapshot, as the feed does.
     fn replay(variant: ferrospot_sim::scenario::Variant, seconds: f64) -> Snapshot {
-        use ferrospot_sim::capture::Event;
         let mut s = Snapshot::default();
         s.set_config(Some(&config(true, true, false)));
         for rec in ferrospot_sim::scenario::generate_variant(9, variant, seconds) {
-            let Event::Mqtt { topic, payload } = rec.event;
+            let (topic, payload) = rec.event.into_mqtt().unwrap();
             let service = topic.strip_suffix("/json").unwrap();
             s.apply(service, &serde_json::to_vec(&payload).unwrap(), "now");
         }

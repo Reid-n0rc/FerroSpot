@@ -24,6 +24,7 @@ use crate::host::Authority;
 mod preview;
 mod reflectors;
 mod restart;
+mod talkgroups;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -233,6 +234,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route(crate::stream::PATH, get(crate::stream::handler))
         .api_route("/api/v1/config/status", get(config_status))
         .api_route(reflectors::PATH, get(reflectors::handler))
+        .api_route(talkgroups::PATH, get(talkgroups::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
         .api_route(restart::PATH, post(restart::handler))
         .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
@@ -291,7 +293,7 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
-    } else if path == reflectors::PATH {
+    } else if path == reflectors::PATH || path == talkgroups::PATH {
         CachePolicy::Revalidate
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
@@ -2426,6 +2428,47 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    /// #109: the web UI shows a viewer "isn't on the air yet" when a snapshot
+    /// has no `station`. The station facts are read from the config on disk
+    /// while the state is built, before the server listens, so a hotspot
+    /// with a valid config never sends a snapshot without them, not even
+    /// right after a restart; without one (or with a broken one) it does.
+    #[test]
+    fn the_first_snapshot_has_the_station_when_a_valid_config_is_on_disk() {
+        let first = |t: &TempLayout| {
+            let (_stop, rx) = watch::channel(false);
+            let st = State::with_shutdown(
+                t.paths.clone(),
+                Arc::new(Recorder::default()),
+                rx,
+                crate::auth::Auth::for_tests(),
+            );
+            let (_, data) = st.feed.snapshot_event(crate::stream::Topics::DEFAULT);
+            let mut v: serde_json::Value = serde_json::from_str(&data).unwrap();
+            crate::auth::viewer::redact_snapshot(&mut v);
+            (
+                st.feed.snapshot().station.is_some(),
+                v["status"].get("station").is_some(),
+            )
+        };
+        let t = TempLayout::new("first-snapshot");
+        assert_eq!(first(&t), (false, false), "no config file");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, "not = [valid").unwrap();
+        assert_eq!(first(&t), (false, false), "invalid config");
+        crate::apply::apply(
+            crate::apply::preview::tests::FULL,
+            &t.paths,
+            &Recorder::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            first(&t),
+            (true, true),
+            "valid config: also in a viewer's snapshot"
+        );
     }
 }
 

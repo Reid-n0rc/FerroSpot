@@ -93,6 +93,8 @@ pub const ROUTES: &[Rule] = &[
     rule("PUT", "/api/v1/layout/default", Access::SignedIn),
     // The YSF startup picker's reflector list (#353), part of Settings.
     rule("GET", "/api/v1/hostfiles/ysf-reflectors", Access::SignedIn),
+    // The DMR talkgroup picker's names (#603), part of the link control.
+    rule("GET", "/api/v1/hostfiles/dmr-talkgroups", Access::SignedIn),
     // GPS (#284): viewers get the position only as precisely as
     // `[gps] location_precision` allows; the settings and the connection
     // test (which connects to a host the caller names) need a session.

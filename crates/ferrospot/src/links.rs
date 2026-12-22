@@ -5,7 +5,9 @@
 //! The routes are the same for every mode:
 //!
 //! - `GET /api/v1/links`: every provider's mode, what it can do on this
-//!   hotspot ([`Capabilities`]) and its link state.
+//!   hotspot ([`Capabilities`]) and its link state. `?watch=dmr` from a
+//!   signed-in client that has the DMR card open asks for `BrandMeister`'s
+//!   profile at most 30 s old (`profile.rs`, #509).
 //! - `POST /api/v1/links/{mode}` with a [`LinkRequest`]
 //!   (`{"action": "link", "target": "US-KCWide"}`, `{"action": "unlink"}`,
 //!   DMR with a `slot`): `202 Accepted` once the command is sent; the result
@@ -33,7 +35,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, State as AxState};
+use axum::extract::{Path, Query, State as AxState};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -268,11 +270,42 @@ fn entry(
     })
 }
 
-async fn list(AxState(state): AxState<Arc<State>>) -> Response {
+/// The query of `GET /api/v1/links`.
+#[derive(Debug, Default, Deserialize)]
+pub struct ListQuery {
+    /// `dmr` while a signed-in client has the DMR card open: `BrandMeister`'s
+    /// profile is then at most [`profile::WATCHED`] old (#509).
+    #[serde(default)]
+    watch: Option<String>,
+}
+
+/// How old `BrandMeister`'s profile may be for this request (#509, decisions
+/// 98 and 105): [`profile::WATCHED`] when a signed-in client asks with
+/// `?watch=dmr`, else [`profile::FRESH`]. An anonymous viewer gets the
+/// 5-minute cache whatever it asks for, so visitors can't speed up the
+/// fetches. While the auth store is open (no account yet) no `Principal` is
+/// inserted, so `watch` counts for everyone: everyone is the owner then.
+fn max_age(
+    watch: Option<&str>,
+    principal: Option<&axum::Extension<crate::auth::Principal>>,
+) -> std::time::Duration {
+    if watch == Some("dmr") && !crate::auth::viewer::is_viewer(principal) {
+        profile::WATCHED
+    } else {
+        profile::FRESH
+    }
+}
+
+async fn list(
+    AxState(state): AxState<Arc<State>>,
+    Query(query): Query<ListQuery>,
+    principal: Option<axum::Extension<crate::auth::Principal>>,
+) -> Response {
     let loaded = load(&state.paths);
+    let age = max_age(query.watch.as_deref(), principal.as_ref());
     let profile = match &loaded {
         Some((config, _)) if config.dmr.enabled => {
-            profile::read(config, &state.paths.hostfiles_dir).await
+            profile::read(config, &state.paths.hostfiles_dir, age).await
         }
         _ => None,
     };
