@@ -115,10 +115,24 @@ fn slots(config: &Config) -> Vec<u8> {
 /// reason (the UI points to the setting, #510).
 pub const RULE_KEY: &str = "dmr.networks[].tg_dyn_rewrite";
 
+/// Whether `n` sends some of `slot`'s group calls to its network without a
+/// dynamic rule: `PassAllTG`, or a `TGRewrite` / `TypeRewrite` whose
+/// from-slot (field 0) is the slot. Returns the reason's `kind`, `pass_all`
+/// winning over `rewrite`.
+fn routes(n: &DmrNetwork, slot: u8) -> Option<&'static str> {
+    if n.pass_all_tg.contains(&slot) {
+        return Some("pass_all");
+    }
+    let from = |r: &[u32; 5]| r[0] == u32::from(slot);
+    (n.tg_rewrite.iter().any(from) || n.type_rewrite.iter().any(from)).then_some("rewrite")
+}
+
 /// How `slot` is switched, and why (#509): `live` with a `TGDynRewrite`
 /// rule (`reason.talkgroup` is the one the radio keys, its `toTG`), `radio`
-/// when an enabled network passes all its talkgroups (`PassAllTG`), else
-/// `unavailable` with the reason in plain words. A rule wins over pass-all.
+/// when an enabled network passes all its talkgroups (`PassAllTG`, kind
+/// `pass_all`) or rewrites some of them (`TGRewrite` / `TypeRewrite`, kind
+/// `rewrite`), else `unavailable` with the reason in plain words. A rule
+/// wins over both.
 fn slot_how(config: &Config, rules: &[Rule<'_>], slot: u8) -> Value {
     let on: Vec<&Rule> = rules.iter().filter(|r| r.slot == slot).collect();
     if let Some(first) = on.first() {
@@ -137,11 +151,12 @@ fn slot_how(config: &Config, rules: &[Rule<'_>], slot: u8) -> Value {
             "no_brandmeister",
             "No BrandMeister network is on, so there's nothing linked to show. Add one in Settings → Network logins.".to_owned(),
         )
-    } else if enabled().any(|n| n.pass_all_tg.contains(&slot)) {
+    } else if let Some(kind) = enabled().filter_map(|n| routes(n, slot)).min() {
+        // "pass_all" < "rewrite": pass-all wins when networks differ.
         return json!({
             "slot": slot,
             "how": "radio",
-            "reason": { "kind": "pass_all", "config_key": RULE_KEY },
+            "reason": { "kind": kind, "config_key": RULE_KEY },
         });
     } else {
         (

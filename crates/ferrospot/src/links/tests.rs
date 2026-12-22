@@ -421,6 +421,54 @@ async fn dmr_without_a_dynamic_rule_is_changed_from_the_radio() {
 }
 
 #[tokio::test]
+async fn dmr_slots_routed_by_a_rewrite_are_changed_from_the_radio() {
+    let slot2 = |list: &Value| provider(list, "dmr")["capabilities"]["targets"]["slots"][0].clone();
+    let radio = |kind: &str| {
+        json!({ "slot": 2, "how": "radio", "reason": { "kind": kind, "config_key": "dmr.networks[].tg_dyn_rewrite" } })
+    };
+    // A `TGRewrite` from slot 2, no `PassAllTG` (examples/ferrospot.toml).
+    let with = |rules: &str| format!("{EXAMPLE}{}", BM.replace("pass_all_pc = [2]\n", rules));
+    let bed = Bed::new("links-dmr-rewrite", &with("tg_rewrite = [[2, 9, 2, 9, 1]]\n")).await;
+    assert_eq!(slot2(&bed.list().await), radio("rewrite"));
+    // A `TypeRewrite` from slot 2 routes it too.
+    std::fs::write(&bed.t.paths.config, with("type_rewrite = [[2, 9990, 2, 9990, 1]]\n")).unwrap();
+    assert_eq!(slot2(&bed.list().await), radio("rewrite"));
+    // A rewrite from slot 1 doesn't route slot 2.
+    std::fs::write(&bed.t.paths.config, with("tg_rewrite = [[1, 9, 1, 9, 1]]\n")).unwrap();
+    assert_eq!(slot2(&bed.list().await)["reason"]["kind"], "not_routed");
+    // A disabled network's rewrite routes nothing.
+    std::fs::write(
+        &bed.t.paths.config,
+        with("tg_rewrite = [[2, 9, 2, 9, 1]]\n").replace("name = \"BM\"\n", "name = \"BM\"\nenabled = false\n"),
+    )
+    .unwrap();
+    assert_eq!(slot2(&bed.list().await)["how"], "unavailable");
+    // Pass-all wins over a rewrite.
+    std::fs::write(
+        &bed.t.paths.config,
+        with("tg_rewrite = [[2, 9, 2, 9, 1]]\npass_all_tg = [2]\n"),
+    )
+    .unwrap();
+    assert_eq!(slot2(&bed.list().await), radio("pass_all"));
+}
+
+#[test]
+fn only_a_signed_in_client_watching_dmr_gets_the_short_cache() {
+    use axum::Extension;
+
+    use crate::auth::Principal;
+    let user = Extension(Principal::User);
+    let viewer = Extension(Principal::Viewer);
+    assert_eq!(max_age(Some("dmr"), Some(&user)), profile::WATCHED);
+    // A viewer's `?watch=dmr` is ignored (decisions 98 and 100).
+    assert_eq!(max_age(Some("dmr"), Some(&viewer)), profile::FRESH);
+    assert_eq!(max_age(None, Some(&user)), profile::FRESH);
+    assert_eq!(max_age(Some("ysf"), Some(&user)), profile::FRESH);
+    // Open auth store: no principal, everyone is the owner.
+    assert_eq!(max_age(Some("dmr"), None), profile::WATCHED);
+}
+
+#[tokio::test]
 async fn dmr_selects_and_clears_a_dynamic_talkgroup_per_slot() {
     // Slot 1 also passes all talkgroups: its rule still makes it live.
     let rules = "tg_dyn_rewrite = [[2, 1, 4000, 5000, 8, 3999, 9], [1, 1, 4000, 5000, 9, 99], [1, 100, 4001, 5000, 9, 10]]\npass_all_pc = [1, 2]\npass_all_tg = [1]\n";

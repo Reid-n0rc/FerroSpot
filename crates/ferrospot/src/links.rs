@@ -279,23 +279,33 @@ pub struct ListQuery {
     watch: Option<String>,
 }
 
+/// How old `BrandMeister`'s profile may be for this request (#509, decisions
+/// 98 and 100): [`profile::WATCHED`] when a signed-in client asks with
+/// `?watch=dmr`, else [`profile::FRESH`]. An anonymous viewer gets the
+/// 5-minute cache whatever it asks for, so visitors can't speed up the
+/// fetches. While the auth store is open (no account yet) no `Principal` is
+/// inserted, so `watch` counts for everyone: everyone is the owner then.
+fn max_age(
+    watch: Option<&str>,
+    principal: Option<&axum::Extension<crate::auth::Principal>>,
+) -> std::time::Duration {
+    if watch == Some("dmr") && !crate::auth::viewer::is_viewer(principal) {
+        profile::WATCHED
+    } else {
+        profile::FRESH
+    }
+}
+
 async fn list(
     AxState(state): AxState<Arc<State>>,
     Query(query): Query<ListQuery>,
     principal: Option<axum::Extension<crate::auth::Principal>>,
 ) -> Response {
     let loaded = load(&state.paths);
-    // An anonymous viewer gets the 5-minute cache whatever it asks for.
-    let watched = query.watch.as_deref() == Some("dmr")
-        && !crate::auth::viewer::is_viewer(principal.as_ref());
-    let max_age = if watched {
-        profile::WATCHED
-    } else {
-        profile::FRESH
-    };
+    let age = max_age(query.watch.as_deref(), principal.as_ref());
     let profile = match &loaded {
         Some((config, _)) if config.dmr.enabled => {
-            profile::read(config, &state.paths.hostfiles_dir, max_age).await
+            profile::read(config, &state.paths.hostfiles_dir, age).await
         }
         _ => None,
     };
