@@ -18,6 +18,13 @@ and System show *0.1.0-dev.42 (97ac45e)*. `about-mobile` is back to
 `system-mobile` is 18 px shorter than before: the Talkgroup names badge
 now reads *Download failed* (a change on `main`). The others are unchanged.
 
+Refreshed for #569 part 1 (the (i) toggletip) on 2026-12-22 from
+`vite build --mode demo` with Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, signed in, clock from 2026-12-19
+12:02:30Z: `display-settings-help-mobile` (390×844 touch, 2×) and
+`display-settings-help-desktop` (1280×800, 1×), Help text on Brief with the
+new hint. axe (WCAG 2.x A/AA plus `target-size`) found nothing in either.
+
 Refreshed for #535 (the settings shots showed an older status bar) on
 2026-12-22 from `npm run build:demo` with Playwright 1.66
 (Chromium, the pinned image `scripts/screenshots.sh` uses,
