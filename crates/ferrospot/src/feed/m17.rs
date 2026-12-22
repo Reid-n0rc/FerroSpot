@@ -1,5 +1,5 @@
-//! m17-gateway's MQTT status (#275, decision 51): M17 calls and the radio's
-//! modem and mode, folded into the same snapshot as
+//! m17-gateway's MQTT status (#275, decision 51): M17 calls, the reflector
+//! link, and the radio's modem and mode, folded into the same snapshot as
 //! MMDVM-Host's. Only one of m17-gateway and MMDVM-Host owns the radio at a
 //! time, so m17-gateway's `Modem` and `MMDVM` messages fill the same modem
 //! and mode fields.
@@ -16,8 +16,7 @@
 //! - `Modem`, `MMDVM`: as MMDVM-Host's (`connection` may be `spi`).
 //! - `link`: `action` (`linking`, `relinking`, `unlinked`, `failed`),
 //!   `reason`, `reflector`, `module`, `protocol` (`m17`). A link the
-//!   reflector accepted is `linking` with reason `established`. Not read
-//!   yet (#275 part 2): it counts as the service being seen.
+//!   reflector accepted is `linking` with reason `established`.
 //! - `status`: lifecycle text only; it counts as the service being seen.
 //! - `M17Packet` (SMS or data) and `M17GNSS` (position): the call model has
 //!   no place for them yet, so they only count as the service being seen.
@@ -29,6 +28,7 @@
 //! station whose radio isn't an SX1255, m17-gateway's messages (retained
 //! ones from an earlier setup included) change nothing.
 
+use serde::Serialize;
 use serde_json::Value;
 
 use super::{Call, Snapshot, raw_str_of, str_of, trimmed_str_of};
@@ -36,6 +36,24 @@ use crate::dmrid::Lookup;
 
 /// The mode name of M17 calls.
 pub const M17: &str = "M17";
+
+/// m17-gateway's reflector link, from its latest `link` message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct M17GatewayLink {
+    /// `linking`, `relinking`, `unlinked` or `failed`.
+    pub action: String,
+    /// `startup`, `established`, `timer`, `rejected` or `shutdown`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Reflector name, e.g. `M17-M17`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reflector: Option<String>,
+    /// Reflector module, `A`–`Z`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// Timestamp of the message.
+    pub since: String,
+}
 
 impl Snapshot {
     /// Fold one m17-gateway message of type `kind`. Returns whether
@@ -49,6 +67,7 @@ impl Snapshot {
     ) -> bool {
         match kind {
             "M17" => self.m17_call(body, ts, ids),
+            "link" => self.m17_link(body, ts),
             _ => false,
         }
     }
@@ -91,6 +110,24 @@ impl Snapshot {
             "end" | "lost" => self.finish(M17, None, body, action),
             _ => false,
         }
+    }
+
+    fn m17_link(&mut self, body: &Value, ts: &str) -> bool {
+        let Some(action) = str_of(body, "action") else {
+            return false;
+        };
+        let next = Some(M17GatewayLink {
+            action,
+            reason: str_of(body, "reason"),
+            reflector: trimmed_str_of(body, "reflector").filter(|r| !r.is_empty()),
+            module: trimmed_str_of(body, "module").filter(|m| !m.is_empty()),
+            since: ts.to_owned(),
+        });
+        if self.m17_gateway == next {
+            return false;
+        }
+        self.m17_gateway = next;
+        true
     }
 }
 

@@ -7,6 +7,7 @@ import {
   DEMO_MARKER,
   DemoEventSource,
   demoEvents,
+  demoMinutes,
   demoRun,
   demoStreamSnapshot,
   HEARTBEAT_MS,
@@ -20,7 +21,7 @@ import {
 } from './install.ts'
 import { decodeServiceRuns, decodeServices } from '../decode.ts'
 import { serviceRuns, streamRuns } from '../services.ts'
-import { DEMO_RADIO_ID, DMR_IDS_WAIT, PERIOD_S } from './scenario.ts'
+import { DEMO_RADIO_ID, DMR_IDS_WAIT, hourAt, PERIOD_S } from './scenario.ts'
 
 describe('demo reflector list (#353)', () => {
   it('answers the YSF startup picker with a fixture, its own reflector in it', async () => {
@@ -511,12 +512,23 @@ describe('demo stream events (#146)', () => {
     const status = { ...BASE, last_heard: [CALL] }
     expect(demoStreamSnapshot(status, undefined, 0)).toEqual({
       status,
-      history: { calls: [CALL], minutes: [], samples: [], radio_id: DEMO_RADIO_ID },
+      history: { calls: [CALL], minutes: demoMinutes(hourAt(0)), samples: [], radio_id: DEMO_RADIO_ID },
       health: { status: 'ok', version: 'demo', broker_connected: true },
       config: { present: true, valid: true },
       services: { run: demoRun(0), waiting: [] },
       gps: expect.objectContaining({ enabled: true, sky_card: true }),
     })
+  })
+
+  it("counts the hour's calls per minute and mode, as the server does (#130)", () => {
+    const at = (s: number, mode: string): Call => ({ ...CALL, mode, started: new Date(s * 1000).toISOString() })
+    expect(demoMinutes([at(185, 'DMR'), at(130, 'YSF'), at(121, 'DMR'), at(125, 'DMR')])).toEqual([
+      { t: 120, calls: 3, modes: { YSF: 1, DMR: 2 } },
+      { t: 180, calls: 1, modes: { DMR: 1 } },
+    ])
+    // The demo's whole hour: every call in a minute's counter.
+    const hour = hourAt(Date.UTC(2026, 11, 21, 12))
+    expect(demoMinutes(hour).reduce((n, m) => n + m.calls, 0)).toBe(hour.length)
   })
 
   it("gives a viewer's snapshot no config status, as the server does (decision 53)", () => {
