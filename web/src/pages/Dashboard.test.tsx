@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
+import { GRACE_MS } from '../connection.ts'
 import { layoutKey, packHeight, pageKey } from '../dashboard/layout.ts'
 import { resetLayoutSync, SAVE_DELAY_MS } from '../dashboard/layoutSync.ts'
 import { deviceClass } from '../deviceClass.ts'
@@ -307,7 +308,7 @@ describe('cards (desktop)', () => {
     const known = Number(text.exec(summary)![1])
     // 20 or 21 whole minutes and the one the oldest call is in, by the clock.
     expect([21, 22]).toContain(known)
-    const slots = [...bar.querySelectorAll('.heartbeat-bar span')]
+    const slots = [...bar.querySelectorAll('.heartbeat-bar > span')]
     expect(slots.filter((s) => s.hasAttribute('data-unknown'))).toHaveLength(60 - known)
     expect(slots.slice(0, 60 - known).every((s) => s.hasAttribute('data-unknown') && !s.hasAttribute('data-mode'))).toBe(true)
     // Fewer than the cap (a restarted server): it has sent all it heard, so
@@ -399,7 +400,7 @@ describe('cards (desktop)', () => {
     expect(within(radio).getByTestId('trx')).toHaveTextContent('RXDMR from a radio')
     expect(within(radio).getByTestId('trx').querySelector('.dir-tag')).toHaveAttribute('data-dir', 'RX')
     expect(within(radio).getByTestId('fact-rx')).toHaveTextContent('438.650000 MHz')
-    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX \u22125.000 MHz')
+    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX 5.000 MHz below RX')
     expect(within(radio).getByTestId('fact-modem-kind')).toHaveTextContent('MMDVM_HS_Dual_Hat')
     expect(within(radio).getByTestId('fact-tcxo')).toHaveTextContent('14.7456 MHz')
     expect(within(radio).getByTestId('fact-dmr-id')).toHaveTextContent('3137136')
@@ -457,6 +458,34 @@ describe('activity noise reduction (#178)', () => {
     expect(document.documentElement.dataset.clock).toBe('12h')
   })
 
+  it("labels the sparklines' latest reading, unit, range and BER limit (#130)", () => {
+    render(<App />)
+    feed()
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    const [rssi, ber] = [...radio.querySelectorAll('.spark-stat')] as HTMLElement[]
+    // RSSI has no limit: the reading alone, in the neutral style.
+    expect(rssi!.querySelector('.spark-now')).toHaveTextContent('\u221298 dBm')
+    expect(rssi!.querySelector('.spark-now')).not.toHaveAttribute('data-tone')
+    expect(rssi!.querySelector('.spark-threshold')).toBeNull()
+    expect(rssi).toHaveTextContent('Last RF call, from 3 min ago')
+    // BER from 1 % up: the warning tone, an icon and words; a dashed line at the limit.
+    expect(ber!.querySelector('.spark-now')).toHaveAttribute('data-tone', 'warn')
+    expect(ber!.querySelector('.spark-now')).toHaveTextContent('6.8 %High: 1.0 % or more')
+    expect(ber!.querySelector('.spark-now .tone-icon, .spark-now svg')).not.toBeNull()
+    expect(ber!.querySelector('.spark-threshold')).not.toBeNull()
+    // The line itself keeps the neutral accent.
+    expect(ber!.querySelector('.sparkline')).not.toHaveAttribute('data-tone')
+  })
+
+  it('shows a dash and no range before the first RF reading (#130)', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: CALLS.slice(1, 3) })
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    const rssi = radio.querySelector('.spark-stat')!
+    expect(rssi.querySelector('.spark-now')).toHaveTextContent('—')
+    expect(rssi.querySelector('.spark-range')).toBeNull()
+  })
+
   it('heads the Activity columns for screen readers too, badges in a column of their own (#130)', () => {
     render(<App />)
     feed()
@@ -470,6 +499,29 @@ describe('activity noise reduction (#178)', () => {
     expect(row.querySelector('.call-who')).toHaveTextContent('W0SIM ID 3456789')
     expect(row.querySelector('.src-icon')).toHaveAttribute('title', 'Network')
     expect(row).toHaveAccessibleName(/ Network /)
+  })
+
+  it("draws the heartbeat from the server's minute counters, stacked by mode (#130)", () => {
+    render(<App />)
+    const t = Math.floor(Date.now() / 60_000) * 60 - 600
+    FakeEventSource.last?.emit('snapshot', {
+      status: { ...SNAP, last_heard: [] },
+      history: { calls: [], minutes: [{ t, calls: 4, modes: { DMR: 3, YSF: 1 } }, { t: t + 60, calls: 1, modes: { DMR: 1 } }] },
+    })
+    const bar = within(activity()).getByTestId('heartbeat')
+    expect(bar.querySelector('.heartbeat-summary')).toHaveTextContent('5 calls in the last hour, 4 DMR, 1 YSF')
+    const slots = [...bar.querySelectorAll('.heartbeat-bar > span')] as HTMLElement[]
+    expect(slots).toHaveLength(60)
+    const busy = slots.filter((s) => s.hasAttribute('data-calls'))
+    expect(busy.map((s) => s.dataset.calls)).toEqual(['4', '1'])
+    // As tall as its calls, the busiest full height; quiet minutes draw nothing.
+    expect(busy.map((s) => s.style.height)).toEqual(['100%', '55%'])
+    expect(slots[0]!.style.height).toBe('')
+    const parts = [...busy[0]!.children] as HTMLElement[]
+    expect(parts.map((p) => [p.dataset.mode, p.style.flexGrow])).toEqual([
+      ['dmr', '3'],
+      ['ysf', '1'],
+    ])
   })
 
   it('shows BER only for RF calls: Now card, Radio sparkline and the sheet', () => {
@@ -728,7 +780,8 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.getByTestId('health-line')).toHaveTextContent('Healthy')
     // Kept on the phone (#130): the only place its pills show at a glance, worded as they are.
     expect(screen.getByTestId('health-line')).toHaveTextContent('Modem · Open')
-    expect(screen.getByTestId('health-line')).toHaveTextContent('YSF · Linked')
+    // The modes' links are the Now card's Links block's (#606).
+    expect(screen.getByTestId('health-line')).not.toHaveTextContent(/YSF|DMR/)
     expect(within(activity()).queryByRole('group', { name: 'Source' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Change reflector/ })).toBeNull()
     expect(screen.queryByText(/RSSI, recent RF calls/)).toBeNull()
@@ -1151,5 +1204,54 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
     render(<App />)
     expect(screen.queryByTestId('pager')).toBeNull()
     expect(document.querySelector('.dashboard')).toHaveAttribute('data-device', 'desktop')
+  })
+})
+
+describe('Now card Links block (#606)', () => {
+  const linked: Snapshot = {
+    ...SNAP,
+    modes: { DMR: { enabled: true }, YSF: { enabled: true } },
+    station: { dmr_id: 1234567, modem: 'serial', dmr: { color_code: 1, slots: [1, 2], networks: [] } },
+    services: { ...SNAP.services, 'ysf-gateway': started(1) },
+  }
+  const many = [0, 1, 2, 3, 4, 5].map((i) => ({ ...CALLS[2]!, from: `W${i}ABC`, started: started(300 + i * 60) }))
+
+  it('sits under the caller and above Before that, which gives up rows on the phone', () => {
+    mockViewport(390)
+    render(<App />)
+    feed({ ...linked, last_heard: [CALLS[1]!, ...many] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    const block = within(now).getByRole('region', { name: 'Links' })
+    const call = now.querySelector('.now-call')!
+    const before = within(now).getByRole('heading', { name: 'Before that' })
+    expect(call.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(block.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(block).getByTestId('now-link-ysf')).toHaveTextContent('DEMO-REFLECTOR')
+    // Three link rows: Before that keeps 3 of its 5.
+    expect(now.querySelectorAll('.now-earlier li')).toHaveLength(3)
+  })
+
+  it('shows under Nobody heard yet too, and keeps 3 earlier calls on the desktop', () => {
+    render(<App />)
+    feed({ ...linked, last_heard: [] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText(/Nobody heard yet/)).toBeInTheDocument()
+    expect(within(now).getByRole('region', { name: 'Links' })).toBeInTheDocument()
+    feed({ ...linked, last_heard: [CALLS[1]!, ...many] })
+    expect(now.querySelectorAll('.now-earlier li')).toHaveLength(3)
+  })
+
+  it('keeps its last rows, with no text of its own, when the feed goes stale (line 18)', async () => {
+    vi.useFakeTimers()
+    render(<App />)
+    feed({ ...linked, last_heard: [CALLS[1]!] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    const block = within(now).getByRole('region', { name: 'Links' })
+    const before = block.textContent
+    FakeEventSource.last?.emit('error')
+    await act(() => vi.advanceTimersByTimeAsync(GRACE_MS))
+    expect(now).toHaveClass('stale')
+    expect(within(now).getByRole('region', { name: 'Links' }).textContent).toBe(before)
+    vi.useRealTimers()
   })
 })

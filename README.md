@@ -133,7 +133,9 @@ ferrospot-sim check capture.jsonl \
   --schema ysf-gateway=upstream/YSFClients/YSFGateway/schema.json
 ```
 
-Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`.
+Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`,
+or for the fake modem's serial link `{"t":1.3,"kind":"serial","dir":"to_modem","frame":"e00301"}`
+(one whole MMDVM frame as hex; `replay` and `check` leave serial records out).
 Recordings from real hardware use the same format and double as test fixtures.
 
 ## First start and login
@@ -299,9 +301,10 @@ until its first download, a minute after it starts. Sources and checks:
 --lookup-dmr-id 3212661 W1AW` looks entries up by hand.
 
 **Talkgroup names on a Nextion.** With DMR on and a Nextion on screen layout
-3, FerroSpot downloads BrandMeister's talkgroup names once a week to
-`/data/hostfiles/groups.txt`, which the screen shows next to the number
-(#219). `[hostfiles.talkgroups]` has `enabled` (default `true`) and `url`
+3 or an enabled BrandMeister network, FerroSpot downloads BrandMeister's
+talkgroup names once a week to `/data/hostfiles/groups.txt`, which the
+screen shows next to the number (#219) and the server hands to the web
+(#603). `[hostfiles.talkgroups]` has `enabled` (default `true`) and `url`
 (default `https://api.brandmeister.network/v2/talkgroup`); see
 [docs/hostfiles.md](docs/hostfiles.md).
 
@@ -322,11 +325,10 @@ url = "https://api.github.com/repos/gx1400/FerroSpot"     # the default; a fork'
 
 The page doesn't install anything; updates arrive through Podman's
 auto-update or a pull ([quick start](docs/quick-start.md), step 8). The
-shipped quadlet doesn't turn auto-update on: add `AutoUpdate=registry` to your
-drop-in and enable `podman-auto-update.timer`, as the test beds do
-([host prep](docs/host-prep.md), step 7).
-[#190](https://github.com/gx1400/FerroSpot/issues/190) (*planned*) will make
-updates automatic.
+shipped quadlet is marked for auto-update and has a health check, so once
+`podman-auto-update.timer` is enabled ([host prep](docs/host-prep.md),
+step 7), each new image is pulled and rolled back if the new container
+doesn't turn healthy (#190; rollback not yet tried on hardware).
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in

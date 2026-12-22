@@ -27,12 +27,14 @@ describe('folded card summaries (#260)', () => {
         { id: 'dmr-TGIF', label: 'DMR TGIF', status: { tone: 'error', text: 'Auth failed', detail: 'Check the password.' } },
         { id: 'ysf', label: 'YSF', status: { tone: 'ok', text: 'Linked to US-KCWide' } },
         { id: 'dmr', label: 'DMR', status: { tone: 'pending', text: 'Waiting' } },
+        { id: 'm17', label: 'M17', status: { tone: 'ok', text: 'Linked to M17-M17 C' } },
       ]),
     ).toEqual([
       { id: 'dmr-BM', tone: 'ok', text: 'BM', state: 'DMR BM: Logged in' },
       { id: 'dmr-TGIF', tone: 'error', text: 'TGIF Auth failed', state: 'DMR TGIF: Auth failed. Check the password.' },
       { id: 'ysf', tone: 'ok', text: 'YSF US-KCWide', state: 'YSF: Linked to US-KCWide' },
       { id: 'dmr', tone: 'pending', text: 'DMR', state: 'DMR: Waiting' },
+      { id: 'm17', tone: 'ok', text: 'M17 M17-M17 C', state: 'M17: Linked to M17-M17 C' },
     ])
   })
 

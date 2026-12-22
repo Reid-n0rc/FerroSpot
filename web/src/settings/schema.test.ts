@@ -17,7 +17,7 @@ describe('settings from the schema', () => {
     expect(at('station.dmr_id')).toMatchObject({ kind: 'integer', optional: false, min: 0, max: 4294967295 })
     expect(at('station.latitude')).toMatchObject({ kind: 'number', optional: true })
     expect(at('station.duplex')).toMatchObject({ kind: 'boolean', default: false })
-    expect(at('dmr.color_code')).toMatchObject({ kind: 'integer', max: 255 })
+    expect(at('dmr.color_code')).toMatchObject({ kind: 'integer', min: 0, max: 15 })
     expect(at('dmr.beacons.mode')).toMatchObject({ kind: 'choice', choices: ['off', 'network', 'timed'], default: 'off' })
     expect(at('rf.region')).toMatchObject({ kind: 'choice', optional: true, choices: ['itu1', 'itu2', 'itu3'] })
     expect(at('rf.band_check')).toMatchObject({ kind: 'choice', choices: ['enforce', 'override'] })
@@ -92,10 +92,13 @@ describe('the settings pages', () => {
     const net = { ...doc, mqtt: { mode: 'external', host: 'x' } }
     // A radio kind's own settings (the SX1255's correction) are in its variant.
     const sx1255 = { ...net, modem: { kind: 'sx1255' } }
+    // A screen's settings are in its type's variant (#348).
+    const oled = { ...net, display: { type: 'oled' } }
+    const nextion = { ...net, display: { type: 'nextion' } }
     for (const page of PAGES) {
       for (const s of page.sections) {
         const fields = 'list' in s ? s.list.fields.map((f) => `${s.list.path}[0].${f.path}`) : s.fields.map((f) => f.path)
-        for (const f of fields) expect(at(f, net) ?? at(f, sx1255), f).toBeDefined()
+        for (const f of fields) expect(at(f, net) ?? at(f, sx1255) ?? at(f, oled) ?? at(f, nextion), f).toBeDefined()
       }
     }
   })

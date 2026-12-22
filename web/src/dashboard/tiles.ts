@@ -5,6 +5,7 @@ import { callsOf, type DmrMaster, type NetworkLink, type Snapshot, type YsfGatew
 import { isActive } from '../format.ts'
 import { t } from '../i18n/index.ts'
 import { dmrNetworkStatus, m17On, m17RowStatus, NETWORK_REASONS, networkState, SEE_NETWORKS, type Status, type Tone } from '../status.ts'
+import { exactMhz } from '../radioPills.ts'
 import { direction, modeKey, type Direction } from '../statusBar.ts'
 
 // --- Modes -------------------------------------------------------------------
@@ -35,7 +36,7 @@ const FAULTS: Record<string, string> = {
 }
 
 /** Modes in the order hams list them; others after, by name. */
-const MODE_ORDER = ['D-Star', 'DMR', 'YSF', 'P25', 'NXDN', 'M17', 'POCSAG']
+export const MODE_ORDER = ['D-Star', 'DMR', 'YSF', 'P25', 'NXDN', 'M17', 'POCSAG']
 
 const rank = (m: string) => {
   const i = MODE_ORDER.indexOf(m)
@@ -229,10 +230,11 @@ export function parseFirmware(description: string | undefined): Firmware {
 /** A frequency in MHz the way hams write it: `438.650000 MHz`. */
 export const mhz = (hz: number) => `${(hz / 1e6).toFixed(6)} MHz`
 
-/** TX minus RX, signed: `−5.000 MHz`. */
-export function offset(rxHz: number, txHz: number): string {
-  const d = (txHz - rxHz) / 1e6
-  return `${d < 0 ? '\u2212' : '+'}${Math.abs(d).toFixed(3)} MHz`
+/** The hotspot's split in words, `TX 5.000 MHz below RX` (#439): no sign, so
+ * it can't be taken for the radio's offset, whose sign is the opposite. */
+export function split(rxHz: number, txHz: number): string {
+  const size = exactMhz(Math.abs(txHz - rxHz))
+  return txHz < rxHz ? t('dashboard.radio.txBelow', { mhz: size }) : t('dashboard.radio.txAbove', { mhz: size })
 }
 
 export interface Trx extends Status {
@@ -313,11 +315,11 @@ export function radioFacts(s: RadioSnapshot | undefined): Fact[] {
   const facts: Fact[] = []
   const r = s.radio
   if (r) {
-    facts.push({ id: 'rx', label: 'RX', value: mhz(r.rx_frequency_hz), mono: true })
-    facts.push({ id: 'tx', label: 'TX', value: mhz(r.tx_frequency_hz), mono: true })
+    facts.push({ id: 'rx', label: t('dashboard.radio.hotspotRx'), value: mhz(r.rx_frequency_hz), mono: true })
+    facts.push({ id: 'tx', label: t('dashboard.radio.hotspotTx'), value: mhz(r.tx_frequency_hz), mono: true })
     facts.push(
       r.duplex
-        ? { id: 'duplex', label: 'Operation', value: 'Duplex', detail: `TX ${offset(r.rx_frequency_hz, r.tx_frequency_hz)}` }
+        ? { id: 'duplex', label: 'Operation', value: 'Duplex', detail: split(r.rx_frequency_hz, r.tx_frequency_hz) }
         : { id: 'duplex', label: 'Operation', value: 'Simplex' },
     )
   }

@@ -250,8 +250,9 @@ export function m17RowStatus(link: M17GatewayLink | undefined, gatewayUp: boolea
       ? { tone: 'pending', text: t('dashboard.m17.idle'), detail: t('dashboard.m17.unlinked', { reason: 'none' }) }
       : { tone: 'pending', text: t('dashboard.m17.noReport'), detail: t('dashboard.m17.noReportDetail') }
   }
-  // `-` when not known: the messages' select arm (no reflector is named `-`).
-  const reflector = m17Target(link) ?? '-'
+  // `none` when not known: the messages' select arm, as for YSF (an M17
+  // reflector is named M17-…, so none can't be one).
+  const reflector = m17Target(link) ?? 'none'
   switch (link.action) {
     case 'linking':
       return link.reason === 'established'
@@ -272,8 +273,9 @@ export function m17RowStatus(link: M17GatewayLink | undefined, gatewayUp: boolea
   }
 }
 
-/** Whether the hotspot runs M17 (#275): the config says so, or, while the
- * config has no M17 mode, m17-gateway has reported. Off in the config wins. */
+/** Whether the hotspot runs M17 (#275): the config says so. Only a snapshot
+ * with no `modes` at all (an older server) falls back to m17-gateway's
+ * reports. */
 export function m17On(s: Pick<Snapshot, 'modes' | 'm17_gateway' | 'services'>): boolean {
   // The config is the truth (`modes.M17`, #392). Only a snapshot with no
   // `modes` at all (an older server) falls back to m17-gateway's reports.

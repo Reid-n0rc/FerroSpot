@@ -7,6 +7,7 @@ import {
   DEMO_MARKER,
   DemoEventSource,
   demoEvents,
+  demoMinutes,
   demoRun,
   demoStreamSnapshot,
   HEARTBEAT_MS,
@@ -16,11 +17,12 @@ import {
   markTitle,
   resetDemoLayout,
   setDemoAuth,
+  setDemoFresh,
   setDemoStall,
 } from './install.ts'
 import { decodeServiceRuns, decodeServices } from '../decode.ts'
 import { serviceRuns, streamRuns } from '../services.ts'
-import { DEMO_RADIO_ID, DMR_IDS_WAIT, PERIOD_S } from './scenario.ts'
+import { DEMO_RADIO_ID, DMR_IDS_WAIT, hourAt, PERIOD_S } from './scenario.ts'
 
 describe('demo reflector list (#353)', () => {
   it('answers the YSF startup picker with a fixture, its own reflector in it', async () => {
@@ -178,6 +180,46 @@ describe('demo sign-in (#10)', () => {
       expect(body).toEqual({ authenticated: false, setup_required: setup, anonymous_view: anonymous })
       setDemoAuth('signed-in')
     }
+    history.replaceState(null, '', '/')
+    document.getElementById(DEMO_MARKER)?.remove()
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('demo first start (#109)', () => {
+  afterEach(() => {
+    setDemoFresh(false)
+    setDemoAuth('signed-in')
+  })
+
+  it('has no config and no station facts, signed in or not', async () => {
+    setDemoFresh(true)
+    expect(await demoResponse('GET', '/api/v1/config/status').json()).toEqual({
+      present: false,
+      valid: false,
+    })
+    const status = await demoResponse('GET', '/api/v1/status', 0).json()
+    expect(status.station).toBeUndefined()
+    expect(status.last_heard).toBeDefined()
+    setDemoAuth('signed-out')
+    expect((await demoResponse('GET', '/api/v1/status', 0).json()).station).toBeUndefined()
+  })
+
+  it("sends a signed-in user's stream snapshot the no-config status, a viewer's none", () => {
+    setDemoFresh(true)
+    const status = { connected: true, services: {}, last_heard: [] }
+    expect(demoStreamSnapshot(status)).toHaveProperty('config', { present: false, valid: false })
+    setDemoAuth('signed-out')
+    expect(demoStreamSnapshot(status)).not.toHaveProperty('config')
+  })
+
+  it('opens without a config from the URL', async () => {
+    vi.stubGlobal('EventSource', class {})
+    vi.stubGlobal('fetch', vi.fn())
+    history.replaceState(null, '', '?demo-fresh')
+    installDemo()
+    const body = await (await window.fetch('/api/v1/config/status')).json()
+    expect(body).toEqual({ present: false, valid: false })
     history.replaceState(null, '', '/')
     document.getElementById(DEMO_MARKER)?.remove()
     vi.unstubAllGlobals()
@@ -511,12 +553,23 @@ describe('demo stream events (#146)', () => {
     const status = { ...BASE, last_heard: [CALL] }
     expect(demoStreamSnapshot(status, undefined, 0)).toEqual({
       status,
-      history: { calls: [CALL], minutes: [], samples: [], radio_id: DEMO_RADIO_ID },
+      history: { calls: [CALL], minutes: demoMinutes(hourAt(0)), samples: [], radio_id: DEMO_RADIO_ID },
       health: { status: 'ok', version: 'demo', broker_connected: true },
       config: { present: true, valid: true },
       services: { run: demoRun(0), waiting: [] },
       gps: expect.objectContaining({ enabled: true, sky_card: true }),
     })
+  })
+
+  it("counts the hour's calls per minute and mode, as the server does (#130)", () => {
+    const at = (s: number, mode: string): Call => ({ ...CALL, mode, started: new Date(s * 1000).toISOString() })
+    expect(demoMinutes([at(185, 'DMR'), at(130, 'YSF'), at(121, 'DMR'), at(125, 'DMR')])).toEqual([
+      { t: 120, calls: 3, modes: { YSF: 1, DMR: 2 } },
+      { t: 180, calls: 1, modes: { DMR: 1 } },
+    ])
+    // The demo's whole hour: every call in a minute's counter.
+    const hour = hourAt(Date.UTC(2026, 11, 21, 12))
+    expect(demoMinutes(hour).reduce((n, m) => n + m.calls, 0)).toBe(hour.length)
   })
 
   it("gives a viewer's snapshot no config status, as the server does (decision 53)", () => {

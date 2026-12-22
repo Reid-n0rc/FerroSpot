@@ -36,7 +36,6 @@ import Icon from '../icons.tsx'
 import { callDuration, callKeys, callMode, callNote, isActive } from '../format.ts'
 import { thresholdText, useClock, useDisplayPrefs, windowMs, WINDOWS } from '../prefs/display.ts'
 import { currentPath, replace, useSearch } from '../location.ts'
-import { ROUTES } from '../routes.ts'
 import Sheet from '../Sheet.tsx'
 import { direction } from '../statusBar.ts'
 import { useMinute, useNow } from '../ticker.ts'
@@ -55,8 +54,6 @@ interface Row {
   /** Calls the row stands for, when folded per station. */
   count?: number
 }
-
-const SUMMARY = ROUTES.find((r) => r.id === 'activity')!.summary
 
 /** Row height until the first row is measured (CSS sets the real one). */
 const DEFAULT_ROW_PX = 44
@@ -119,7 +116,7 @@ export default function Activity() {
         </h1>
         {stale && <StatusChip tone="warn" text="Not live: last known values" testId="not-live" />}
       </div>
-      <p className="page-summary">{SUMMARY}</p>
+      {/* No line under the h1 (#575). */}
       <FilterBar filters={filters} calls={history.calls} kerchunkS={prefs.kerchunkS} onChange={setFilters} />
       {!history.ready && history.stream !== 'error' ? (
         <div aria-busy="true">
@@ -129,11 +126,14 @@ export default function Activity() {
         <p className="empty">Calls show here once the live feed reconnects.</p>
       ) : (
         <>
-          <HeartbeatBar calls={matchedCalls} knownSince={history.knownSince} />
+          {/* One count line (#575): the bar's own count is its text for
+              screen readers only. */}
+          <HeartbeatBar calls={matchedCalls} knownSince={history.knownSince} quiet />
           <p className="activity-count" role="status" data-testid="activity-count">
             {resultSummary(kept.length, rows.length, isNarrowed(filters), {
               hidden: matched.length - kept.length,
               stations: filters.stations ? shown.length : undefined,
+              window: prefs.window,
             })}
           </p>
           {rows.length === 0 ? (

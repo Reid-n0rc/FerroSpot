@@ -27,6 +27,26 @@ afterEach(() => {
 })
 
 describe('Networks page', () => {
+  it('shows an M17 hotspot its reflector, read only, and nothing for a hotspot without M17 (#275)', () => {
+    window.history.replaceState(null, '', '/networks')
+    resetAuth({ status: 'signed-in', user: { username: 'a', role: 'admin' }, csrf: 't' })
+    conn.snapshot = {
+      services: { 'm17-gateway': '2026-12-20T20:00:00Z' },
+      modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: true, supported: true } },
+      m17_gateway: { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: '2026-12-20T19:50:00Z' },
+      last_heard: [],
+    }
+    const { unmount } = render(<Networks route={route} />)
+    const m17 = screen.getByRole('region', { name: 'M17' })
+    expect(within(m17).getByTestId('networks-row-m17')).toHaveTextContent('Linked to M17-M17 C')
+    expect(within(m17).queryByRole('button')).toBeNull()
+    expect(within(m17).queryByRole('textbox')).toBeNull()
+    unmount()
+    conn.snapshot = { ...conn.snapshot, modes: { DMR: { enabled: true }, YSF: { enabled: true } }, m17_gateway: undefined }
+    render(<Networks route={route} />)
+    expect(screen.queryByRole('region', { name: 'M17' })).toBeNull()
+  })
+
   it('shows the links to a viewer, without controls', async () => {
     window.history.replaceState(null, '', '/networks')
     resetAuth({ status: 'viewer' })
@@ -41,6 +61,8 @@ describe('Networks page', () => {
     vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ providers: [ysfProvider] }), { status: 200 }))
     render(<Networks route={route} />)
     expect(screen.getByRole('heading', { level: 1, name: 'Networks' })).toBeInTheDocument()
+    // No line under the h1 (#575); the page keeps its name.
+    expect(screen.getByRole('region', { name: 'Networks' }).querySelector('h1 + *')).toHaveClass('networks-mode')
     const ysf = screen.getByRole('region', { name: 'YSF' })
     expect(within(ysf).getByTestId('networks-row-ysf')).toHaveTextContent('US-KCWide')
     expect(screen.getByRole('region', { name: 'DMR' })).toHaveTextContent('DMR is off on this hotspot. Turn it on in Settings → Modes.')
