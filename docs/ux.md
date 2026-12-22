@@ -1458,7 +1458,7 @@ tooltips and accessible names (#130). New text uses these.
 | The column of that | *Source* | *Via*, *Origin* |
 | A caller's DMR ID | *ID 2345678* after the callsign; *DMR ID* as a field's label | a bare number |
 | Mode and timeslot | *DMR TS2*, *YSF* (`callMode`), the same on every card and row | *DMR* alone for a DMR call with a slot, *TS 2* |
-| Where a call went | *Target*: *TG 91*, a reflector's name | *Destination*, *To* as a head |
+| Where a call went | *Target*: *TG 91*, a reflector's name (a YSF call from the network shows the reflector YSFGateway is linked to, never the gateway that sent it; a YSF call without one shows its *DG-ID 0*, #554) | *Destination*, *To* as a head |
 | How long ago and how long | *22 s ago · lasted 22.0 s* | *22 s ago · 22.0 s* |
 | A short key-up | *short key-up* (*kerchunk* in the docs) | *blip* |
 | Calls per minute bar | *heartbeat bar* (docs only) | |
