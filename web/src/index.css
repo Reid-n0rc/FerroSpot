@@ -687,17 +687,38 @@
   font-size: var(--text-sm);
 }
 
+/* Tag and value side by side; the value moves under the tag when it has
+ * less than 9rem beside it (320 px, larger text: #606 line 24). */
 .now-link {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   padding: 0.2rem 0;
 }
 
+.now-link dt {
+  flex: none;
+  max-width: 100%;
+}
+
 .now-link dd {
+  flex: 1 1 9rem;
   min-width: 0;
   margin: 0;
+}
+
+/* A chip here carries a state word or a reflector: it wraps, never cuts.
+ * The radius stays a pill on one line and rounds the corners on two. */
+.now-link .badge {
+  white-space: normal;
+  border-radius: 1em;
+}
+
+.now-link .badge-text {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 /* A number or reflector wraps whole; only a talkgroup name is cut, first. */

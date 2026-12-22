@@ -117,13 +117,17 @@ function NowLinks() {
               <span aria-hidden="true">
                 <ModeTag mode={r.mode} label={r.label} />
               </span>
-              <span className="visually-hidden">{r.spoken}</span>
+              <span className="visually-hidden" translate="no">
+                {r.spoken}
+              </span>
             </dt>
             <dd aria-busy={r.value.kind === 'muted' && r.value.busy ? true : undefined}>
               <span className="now-link-value" aria-hidden="true">
                 <Value row={r} />
               </span>
-              <span className="visually-hidden">{valueText(r)}</span>
+              <span className="visually-hidden" translate="no">
+                {valueText(r)}
+              </span>
             </dd>
           </div>
         ))}

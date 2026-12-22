@@ -4,13 +4,14 @@
 //
 // Deterministic: the simulator's first snapshot is rewritten in the browser
 // (two DMR networks, one failing its login, YSF relinking to a 16-character
-// reflector) and later status events are dropped; `GET /api/v1/links` is a
-// fixture with two talkgroups on slot 1, one of them 6 digits.
+// reflector) and later status events are dropped, as in statusbar.e2e.ts;
+// `GET /api/v1/links` is a fixture with two talkgroups on slot 1, one of
+// them 6 digits.
 import { expect, test } from '@playwright/test'
 import { issue, TARGETS } from './targets.ts'
 
 const REFLECTOR = 'AMERICA-LINK-NET'
-
+const slot = (n: number, statics: { talkgroup: number; name: string }[]) => ({ slot: n, how: 'live', statics })
 const LINKS = {
   providers: [
     {
@@ -21,17 +22,16 @@ const LINKS = {
         actions: ['link'],
         targets: {
           kind: 'talkgroups',
-          slots: [
-            { slot: 1, how: 'live', statics: [{ talkgroup: 312752, name: 'Missouri Statewide' }, { talkgroup: 3100, name: 'USA' }] },
-            { slot: 2, how: 'live', statics: [{ talkgroup: 91, name: 'World' }] },
-          ],
-          profile: { network: 'BM', source: 'brandmeister_api', fetched_at: Math.floor(Date.now() / 1000), editable: true },
+          slots: [slot(1, [{ talkgroup: 312752, name: 'Missouri Statewide' }, { talkgroup: 3100, name: 'USA' }]), slot(2, [{ talkgroup: 91, name: 'World' }])],
+          profile: { network: 'BM', fetched_at: Math.floor(Date.now() / 1000) },
         },
       },
-      state: { networks: {}, selected: {} },
+      state: { selected: {} },
     },
   ],
 }
+
+type Listener = EventListenerOrEventListenerObject
 
 /** Runs in the page before the app: the first snapshot gets the rows above,
  * later status events are dropped. */
@@ -43,16 +43,8 @@ function pinStream(reflector: string) {
     const s = snap.status
     const since = new Date(Date.now() - 600_000).toISOString()
     s.modes = { DMR: { enabled: true, supported: true }, YSF: { enabled: true, supported: true } }
-    const station = s.station ?? {}
-    station.dmr = {
-      ...((station.dmr as object) ?? {}),
-      slots: [1, 2],
-      networks: [
-        { name: 'BM', enabled: true },
-        { name: 'TGIF', enabled: true },
-      ],
-    }
-    s.station = station
+    const networks = [{ name: 'BM', enabled: true }, { name: 'TGIF', enabled: true }]
+    s.station = { ...s.station, dmr: { ...(s.station?.dmr as object), slots: [1, 2], networks } }
     s.dmr_networks = {
       BM: { action: 'linking', state: 'logged_in', since },
       TGIF: { action: 'failed', state: 'failed', reason: 'login', since },
@@ -62,41 +54,23 @@ function pinStream(reflector: string) {
   }
   function Pinned(url: string | URL, init?: EventSourceInit): EventSource {
     const source = new Orig(url, init)
-    const add = source.addEventListener.bind(source) as (
-      type: string,
-      listener: EventListenerOrEventListenerObject,
-      opts?: boolean | AddEventListenerOptions,
-    ) => void
-    const pinned = (
-      type: string,
-      listener: EventListenerOrEventListenerObject | null,
-      opts?: boolean | AddEventListenerOptions,
-    ) => {
-      if (!listener || DROP.has(type)) return
-      if (type !== 'snapshot') return add(type, listener, opts)
-      const deliver = (ev: Event) => (typeof listener === 'function' ? listener.call(source, ev) : listener.handleEvent(ev))
-      add(
-        type,
-        (ev) => {
-          const m = ev as MessageEvent<string>
-          deliver(new MessageEvent('snapshot', { data: rewrite(m.data), lastEventId: m.lastEventId }))
-        },
-        opts,
-      )
-    }
-    source.addEventListener = pinned as EventSource['addEventListener']
+    const add = source.addEventListener.bind(source) as (type: string, l: Listener, o?: boolean | AddEventListenerOptions) => void
+    source.addEventListener = ((type: string, l: Listener | null, o?: boolean | AddEventListenerOptions) => {
+      if (!l || DROP.has(type)) return
+      if (type !== 'snapshot') return add(type, l, o)
+      const deliver = (ev: Event) => (typeof l === 'function' ? l.call(source, ev) : l.handleEvent(ev))
+      add(type, (ev) => deliver(new MessageEvent('snapshot', { data: rewrite((ev as MessageEvent<string>).data) })), o)
+    }) as EventSource['addEventListener']
     return source
   }
   window.EventSource = Object.assign(Pinned, { CONNECTING: 0, OPEN: 1, CLOSED: 2 } as const) as unknown as typeof EventSource
 }
 
-const CASES = [
+for (const { width, text } of [
   { width: 320, text: 100 },
   { width: 320, text: 200 },
   { width: 390, text: 200 },
-] as const
-
-for (const { width, text } of CASES) {
+]) {
   test(`${width} px at ${text} % text: the Links block wraps, nothing is cut`, { annotation: issue(606) }, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.addInitScript(pinStream, REFLECTOR)
@@ -111,24 +85,20 @@ for (const { width, text } of CASES) {
     await expect(block.getByTestId('now-link-ysf')).toContainText(`Relinking to ${REFLECTOR}`)
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(300)
+    await test.info().attach(`links-${width}px-${text}pct`, { body: await block.screenshot(), contentType: 'image/png' })
 
     const fit = await block.evaluate((el) => {
       const card = el.closest('.card')!.getBoundingClientRect()
       const values = [...el.querySelectorAll<HTMLElement>('.now-link .mono, .now-link .badge-text')]
+      const outside = (r: DOMRect) => r.left < card.left - 0.5 || r.right > card.right + 0.5 || r.top < card.top - 0.5 || r.bottom > card.bottom + 0.5
       return {
         values: values.length,
-        page: document.documentElement.scrollWidth - window.innerWidth,
+        page: Math.max(document.documentElement.scrollWidth - window.innerWidth, 0),
         cut: values.filter((v) => v.scrollWidth > v.clientWidth).map((v) => `${v.textContent}: ${v.scrollWidth} > ${v.clientWidth}`),
-        outside: values
-          .filter((v) => {
-            const r = v.getBoundingClientRect()
-            return r.left < card.left - 0.5 || r.right > card.right + 0.5 || r.top < card.top - 0.5 || r.bottom > card.bottom + 0.5
-          })
-          .map((v) => v.textContent),
+        outside: values.filter((v) => outside(v.getBoundingClientRect())).map((v) => v.textContent),
       }
     })
-    // Two talkgroups and TG 91, the Login failed chip, the Relinking chip.
-    expect(fit.values).toBeGreaterThanOrEqual(5)
-    expect({ page: Math.max(fit.page, 0), cut: fit.cut, outside: fit.outside }).toEqual({ page: 0, cut: [], outside: [] })
+    // TG 312752, TG 3100, TG 91, the Login failed chip, the Relinking chip.
+    expect(fit).toEqual({ values: 5, page: 0, cut: [], outside: [] })
   })
 }

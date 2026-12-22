@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
+import { GRACE_MS } from '../connection.ts'
 import { layoutKey, packHeight, pageKey } from '../dashboard/layout.ts'
 import { resetLayoutSync, SAVE_DELAY_MS } from '../dashboard/layoutSync.ts'
 import { deviceClass } from '../deviceClass.ts'
@@ -1197,5 +1198,19 @@ describe('Now card Links block (#606)', () => {
     expect(within(now).getByRole('region', { name: 'Links' })).toBeInTheDocument()
     feed({ ...linked, last_heard: [CALLS[1]!, ...many] })
     expect(now.querySelectorAll('.now-earlier li')).toHaveLength(3)
+  })
+
+  it('keeps its last rows, with no text of its own, when the feed goes stale (line 18)', async () => {
+    vi.useFakeTimers()
+    render(<App />)
+    feed({ ...linked, last_heard: [CALLS[1]!] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    const block = within(now).getByRole('region', { name: 'Links' })
+    const before = block.textContent
+    FakeEventSource.last?.emit('error')
+    await act(() => vi.advanceTimersByTimeAsync(GRACE_MS))
+    expect(now).toHaveClass('stale')
+    expect(within(now).getByRole('region', { name: 'Links' }).textContent).toBe(before)
+    vi.useRealTimers()
   })
 })

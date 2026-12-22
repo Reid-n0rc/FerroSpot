@@ -115,7 +115,7 @@ describe('Now card Links block', () => {
     expect(screen.queryByText('Not linked')).toBeNull()
   })
 
-  it('is the same signed out as for a viewer, without asking the links API', () => {
+  it('signed out with the anonymous view off: Not reported, without asking the links API', () => {
     answer(PROVIDERS)
     resetAuth({ status: 'signed-out' })
     render(<NowLinks />)
