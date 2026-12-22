@@ -467,3 +467,6 @@ per #461. `npm run build:demo` with Playwright 1.66 (Chromium), reduced
 motion, desktop (1280×800, 2×) and Pixel 7, light and dark:
 `dashboard-first-start-*` (signed in, `?demo-fresh`: the *Station setup*
 card) and `dashboard-first-start-viewer-*` (`?demo-fresh&demo-viewer`).
+Refreshed the same day after merging main's #130 parts A to B2, so the
+dashboard around the card shows the status chip, the pencil and the
+stacked heartbeat bar.
