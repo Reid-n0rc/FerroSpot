@@ -1337,8 +1337,68 @@ vertical scroll.
   [`img/brand/BRAND.md`](../img/brand/BRAND.md).
 - **Density:** comfortable on desktop, compact on phones; the kiosk view
   scales type up.
-- **Motion:** at most 200 ms, only for sheets, the palette and an active call.
-  Respect `prefers-reduced-motion`.
+- **Motion:** short and only where it says something: sheets, the palette
+  and popovers take `--motion` (160 ms), the beat on an active call
+  `--motion-beat` (300 ms), and live and loading loops `--motion-loop`
+  (1.6 s), as in [design tokens](#design-tokens). All of it is off under
+  `prefers-reduced-motion`.
+
+### Design tokens
+
+> Being built: the new tokens and the stylesheet test arrive with #585, the
+> visible clean-ups with #586 (decision 103). Until #585 merges, some tokens
+> and rules below don't exist yet.
+
+`web/src/tokens.css` is the only place a size, weight, radius, gap, layer,
+duration or colour is written down. Stylesheets use the tokens;
+`web/src/tokens.test.ts` fails on a literal (its allowlist,
+`web/tools/style-allowlist.txt`, only shrinks). Components use role tokens
+(`--fg`, `--surface`, `--warn-fg`), never a hex value and never a brand
+colour.
+
+| Family | Tokens | Rule |
+| --- | --- | --- |
+| Type size | `--text-xs` 0.75rem, `-sm` 0.875, `-md` 1, `-lg` 1.25, `-xl` 1.75, `-2xl` 2, `-3xl` 2.5, `-kiosk` 3rem | `rem` only, so the browser's text size works (WCAG 1.4.4). Inputs are `--text-md` or larger. |
+| Weight | `--weight-regular` 400, `--weight-strong` 600, `--weight-data` 700 | *Strong* for titles, labels, pills and what is pressed; *data* for callsigns and on-air tags. Hierarchy never rests on weight alone: pair it with size or colour (a bold face is missing for some scripts). |
+| Line height | `--leading-tight` 1.15, `--leading-snug` 1.3, `--leading-normal` 1.5 | Unitless. *Normal* for anything that wraps. |
+| Tracking | `--tracking-caps` 0.06em, `--tracking-tight` -0.01em | Only on the uppercase label style and on big figures. |
+| Space | `--space-0-5` 0.125rem, `--space-1` 0.25 … `--space-6` 2rem | Every margin, padding and gap is `0`, `auto`, a space token or a component token. Logical properties only (`padding-inline`, `margin-block`, `inset-inline`). |
+| Targets | `--target-touch` 2.75rem, `--target-fine` 2.25rem, `--target-min` 1.5rem | 44 px for anything pressed on touch, 36 px with a mouse, never under 24 px (WCAG 2.5.8). |
+| Radius | `--radius-sm` 0.25rem, `--radius-control` 0.5, `--radius-card` 0.75, `--radius-pill`, `--radius-round` | Shape says role: a pill is a status you read, the control radius is something you press, the card radius is a container, small is a tag or mark. |
+| Layers | `--z-raised` 1, `--z-bar` 5, `--z-banner` 10, `--z-nav` 20, `--z-popover` 30, `--z-overlay` 40, `--z-skip` 50 | No bare `z-index`. |
+| Motion | `--motion` 160 ms with `--ease`, `--motion-beat` 300 ms, `--motion-loop` 1.6 s | All `0ms` under `prefers-reduced-motion: reduce`. An `animation` or `transition` uses a duration token or sits in a `no-preference` block (checked by the same test). |
+| Shadow | `--shadow`, `--shadow-raised` | On what floats over the page (toggletip, sheet, palette, the settings review bar) and the lone sign-in card. Never on a dashboard tile or a card in a page's flow. |
+
+Breakpoints are 600, 1024, 1280 and 1440 px (custom properties can't be
+used in media queries, so they are written here).
+
+### Fonts and other scripts
+
+The app has no webfont: the system font covers every script the device has,
+follows the user's font settings and costs nothing on a Pi Zero 2 W (NFR-1).
+The base font stack never names a CJK, Arabic or Hebrew font; `<html lang>`
+(set by `i18n/locale.ts`) lets the browser pick the face for the language,
+and a named font for one language goes under `:lang(xx)` only. Text may
+grow 40 % in translation ([i18n](i18n.md) rule 6): boxes with translated
+text have no fixed width, text wraps before it is cut, and it is cut only
+where the full text is one press away. A callsign is never cut.
+
+### Do and don't
+
+| Do | Don't |
+| --- | --- |
+| Neutral grounds, one accent, status colour only for status | Gradients, glow, glass, a second accent |
+| Line icons from the one set, each with a word | Emoji as icons, decorative illustrations, a pulse with no state behind it |
+| One thing per tile that is biggest | A wall of equal tiles; a card inside a card |
+| Say what happened and what to do | "Something went wrong", "coming soon", marketing words |
+| Use the tokens | A literal size, weight, radius, gap or colour in a stylesheet |
+| Keep text out of images | A sentence inside an image; text built from pieces; a fixed-width label |
+| Rust once, as the maker's mark ([`BRAND.md`](../img/brand/BRAND.md)) | Rust on a button, a link, a status or a chart |
+
+Accessibility (decision 54) and translation (NFR-14) are part of the visual
+language, not a later check: no choice of colour, type, shape or motion is
+made that fails contrast, focus, reduced motion, text growth or
+right-to-left layout.
 
 ## Terms
 
