@@ -516,6 +516,14 @@ same setup: `dashboard-card-radio` (the Radio card alone, dark, desktop, a
 network call on air as before, now from the demo instead of the image) and
 `dashboard-radio-sparklines-desktop-*` (the #130 B2 shot, same clock, 115 s
 into the demo's loop). The full-page dashboard shots taken earlier still
-show *RX*, *TX* and *TX −5.000 MHz* on the Radio card.
+show *RX*, *TX* and *TX −5.000 MHz* on the Radio card. All of these were
+re-taken on 2026-12-22, same setup, after the *Program your radio* button
+moved up to sit below the Modem/TRX/Mode rows and above *Hotspot RX* and
+*Hotspot TX* (#548 review); the card-only shots (`dashboard-card-radio` and
+`dashboard-radio-sparklines-desktop-*`) now use a 1280×900 window, as the
+taller card no longer fits the dashboard's scroll area at 800. Added then:
+`dashboard-card-radio-program-narrow-light` (360×740 at 2×, touch, light:
+the Radio card's page as a phone first shows it after picking its tab, with
+the button in view without scrolling the card).
 
-Added for #439 part A (UI criteria lines 21 and 35) on 2026-12-22, from the same demo build and pinned Playwright image as the other `program-radio-sheet-*` shots, light scheme: `program-radio-sheet-duplex-narrow-light` and `program-radio-sheet-simplex-narrow-light` (360×740 CSS px; nothing scrolls sideways, both frequencies show in full), and `program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots come from a temporary fixture build with the demo radio set to 438.800 MHz simplex on TS2; that edit isn't committed.
+Added for #439 part A (UI criteria lines 21 and 35) on 2026-12-22, from the same demo build and pinned Playwright image as the other `program-radio-sheet-*` shots, light scheme: `program-radio-sheet-duplex-narrow-light` and `program-radio-sheet-simplex-narrow-light` (360×740 CSS px; nothing scrolls sideways, both frequencies show in full), and `program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots come from a temporary fixture build with the demo radio set to 438.800 MHz simplex on TS2; that edit isn't committed. All three were re-taken on 2026-12-22 after the button moved above the frequencies (#548 review), from a fresh simplex fixture build made the same way; the 360 px sheets cover the card, so they came out unchanged.
