@@ -3,12 +3,14 @@
 | Document | What it covers |
 |---|---|
 | [Quick start](quick-start.md) | **Start here:** a Raspberry Pi + MMDVM hat from a blank SD card to a first call on the air, commissioning checklist, troubleshooting, updates and backups |
+| [SX1255 quick start](quick-start-sx1255.md) | M17 on the M17 Project SX1255 shield: host prep, receive-only config and the first receive check (TX untested) |
 | [Requirements](requirements.md) | Goal, functional and non-functional requirements (with IDs and status), out of scope |
 | [Architecture](architecture.md) | Components, API, data flows, storage, hardware interfaces, build and delivery |
 | [UX](ux.md) | Page map, navigation, status bar, dashboard cards and visual language (decisions 25 and 27) |
 | [Internationalization](i18n.md) | Translatable text, message codes in the API, locale formatting, right-to-left, translation workflow (decision 57, NFR-14) |
 | [One radio or many](fleet.md) | Where FerroSpot runs (SBC, VM, Docker, Kubernetes), hubs and nodes, and the fleet UI (decision 32) |
 | [Authentication](auth.md) | Logins, the setup code, API keys and scopes for radios and hubs, hub links, audit (decision 33) |
+| [Security model](security.md) | What is protected and from whom, the security requirements SR-1 to SR-18, how findings are tracked and what each review checks (NFR-15) |
 | [Decisions](decisions.md) | Design decisions and their reasons |
 | [Methodology](methodology.md) | Issue tracking, branches and reviews, quality gates, testing strategy, UI screenshots |
 | [Style guide](style-guide.md) | Coding, scripting, container, CI, commit, and documentation conventions |
