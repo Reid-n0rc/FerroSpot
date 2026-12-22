@@ -36,6 +36,10 @@ pub struct Row {
     pub secret: bool,
     #[serde(flatten)]
     pub outcome: Outcome,
+    /// A non-empty secret went into the mapped field; set by `map` only,
+    /// so a later `ignore` or re-map clears it.
+    #[serde(skip)]
+    filled: bool,
 }
 
 /// Something the user should know about the source files.
@@ -80,6 +84,7 @@ impl Report {
                         line: entry.line(),
                         secret: entry.is_secret(),
                         outcome: Outcome::Unknown,
+                        filled: false,
                     });
                 }
             }
@@ -120,21 +125,11 @@ impl Report {
     /// `entry` of `file` went into `field`; a non-empty secret is listed
     /// in [`Self::secrets_filled`]. `false` if the entry has no row.
     pub fn map(&mut self, file: &IniFile, entry: &Entry, field: impl Into<String>) -> bool {
-        let field = field.into();
         let filled = entry.is_secret() && !entry.value().is_empty();
-        if !self.set(
-            file,
-            entry,
-            Outcome::Mapped {
-                field: field.clone(),
-            },
-        ) {
-            return false;
-        }
-        if filled && !self.secrets_filled.contains(&field) {
-            self.secrets_filled.push(field);
-        }
-        true
+        let outcome = Outcome::Mapped {
+            field: field.into(),
+        };
+        self.set(file, entry, outcome, filled)
     }
 
     /// `entry` of `file` was left out on purpose. `false` if it has no row.
@@ -145,7 +140,7 @@ impl Report {
         code: &'static str,
         reason: &'static str,
     ) -> bool {
-        self.set(file, entry, Outcome::Ignored { code, reason })
+        self.set(file, entry, Outcome::Ignored { code, reason }, false)
     }
 
     /// Every still-unknown entry of `section` was left out on purpose.
@@ -172,18 +167,32 @@ impl Report {
             .find(|row| row.file == file.name() && row.line == entry.line())
     }
 
-    fn set(&mut self, file: &IniFile, entry: &Entry, outcome: Outcome) -> bool {
+    fn set(&mut self, file: &IniFile, entry: &Entry, outcome: Outcome, filled: bool) -> bool {
         let row = self
             .rows
             .iter_mut()
             .find(|row| row.file == file.name() && row.line == entry.line());
-        match row {
-            Some(row) => {
-                row.outcome = outcome;
-                true
+        let Some(row) = row else {
+            return false;
+        };
+        row.outcome = outcome;
+        row.filled = filled;
+        self.secrets_filled = self.filled_fields();
+        true
+    }
+
+    /// The fields of the rows that hold a filled secret now, each once.
+    fn filled_fields(&self) -> Vec<String> {
+        let mut fields: Vec<String> = Vec::new();
+        for row in &self.rows {
+            if let Outcome::Mapped { field } = &row.outcome
+                && row.filled
+                && !fields.contains(field)
+            {
+                fields.push(field.clone());
             }
-            None => false,
         }
+        fields
     }
 }
 
@@ -335,6 +344,31 @@ mod tests {
             json["warnings"][1],
             serde_json::json!({"warning": "skipped", "file": "mmdvmhost", "line": 4})
         );
+    }
+
+    #[test]
+    fn secrets_filled_follows_the_rows() {
+        let gw = read("dmrgateway", DMRGATEWAY.as_bytes()).unwrap();
+        let net = gw.section(Some("DMR Network 1")).unwrap();
+        let password = net.get("Password").unwrap();
+
+        // Mapped, then ignored: nothing is filled any more.
+        let mut report = Report::new(std::slice::from_ref(&gw));
+        assert!(report.map(&gw, password, "a"));
+        assert_eq!(report.secrets_filled(), ["a"]);
+        assert!(report.ignore(&gw, password, "c", "r"));
+        assert_eq!(report.secrets_filled(), [] as [&str; 0]);
+        assert!(!report.to_string().contains("secret fields filled"));
+
+        // Mapped to a, then re-mapped to b: only b is filled.
+        let mut report = Report::new(std::slice::from_ref(&gw));
+        assert!(report.map(&gw, password, "a"));
+        assert!(report.map(&gw, password, "b"));
+        assert_eq!(report.secrets_filled(), ["b"]);
+        assert!(report.to_string().contains("secret fields filled: b\n"));
+        let json = serde_json::to_value(&report).unwrap();
+        assert_eq!(json["secrets_filled"], serde_json::json!(["b"]));
+        assert!(json["rows"][2].get("filled").is_none());
     }
 
     /// NFR-4: with every value a sentinel, no output of the report has one.
