@@ -229,7 +229,7 @@
         },
         "brandmeister_api": {
           "default": "https://api.brandmeister.network/v2",
-          "description": "`BrandMeister`'s public API, where the hotspot reads its static\ntalkgroups for the link control (`<url>/device/<id>/talkgroup`, no\nkey needed). An `http://` or `https://` URL, at most 512 bytes.",
+          "description": "`BrandMeister`'s public API, where the hotspot reads its device\nprofile for the link control: what `BrandMeister` has linked on each\nslot (`<url>/device/<id>/profile`, no key needed). An `http://` or\n`https://` URL, at most 512 bytes.",
           "type": "string"
         },
         "color_code": {

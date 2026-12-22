@@ -39,7 +39,7 @@ pub const MAX_BACKOFF: Duration = Duration::from_mins(30);
 /// Far above any device's profile (a few dozen bytes per group).
 const MAX_BODY: u64 = 64 * 1024;
 /// Most groups kept per device.
-const MAX_GROUPS: usize = 128;
+pub const MAX_GROUPS: usize = 128;
 
 /// What a group is to the slot it's on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -121,7 +121,9 @@ fn number(v: &Value) -> Option<u64> {
 }
 
 /// One entry of a list, if it is a talkgroup on slot 0 to 3 (an
-/// auto-static has no slot: 0).
+/// auto-static has no slot: 0). Slot 3 (both slots) is taken from every
+/// list on purpose: measured on blocked groups only, it means the same
+/// wherever `BrandMeister` sends it.
 fn entry(kind: Kind, e: &Value) -> Option<Group> {
     let talkgroup = u32::try_from(number(e.get("talkgroup")?)?)
         .ok()

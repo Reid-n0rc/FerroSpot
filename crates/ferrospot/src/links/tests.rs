@@ -846,6 +846,78 @@ fn a_group_is_on_its_slot_slot_three_on_both_and_slot_zero_on_a_simplex_hotspot(
     assert!(on(0, 2, false) && !on(0, 2, true));
 }
 
+/// A profile is a download (SR-10): any answer must parse or fail without a
+/// panic, and what parses stays in bounds.
+#[test]
+fn arbitrary_profiles_parse_or_fail_within_bounds() {
+    // Bytes that keep a mutated profile close to JSON.
+    const JSONISH: &[u8] = b"{}[],:\"0123456789-.e trufalsn";
+    fn check(body: &[u8]) {
+        let Ok(groups) = profile::parse(body) else {
+            return;
+        };
+        assert!(
+            groups.len() <= profile::MAX_GROUPS,
+            "{} groups",
+            groups.len()
+        );
+        for g in groups {
+            assert!(g.slot <= 3, "slot {}", g.slot);
+            assert!((1..=0x00FF_FFFF).contains(&g.talkgroup), "{}", g.talkgroup);
+        }
+    }
+    // Deterministic LCG, so a failure reproduces.
+    let mut state: u32 = 0x5EED;
+    let mut next = move || {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        state.to_be_bytes()[1]
+    };
+    for _ in 0..2_000 {
+        let len = usize::from(next()) * 2;
+        let random: Vec<u8> = (0..len).map(|_| next()).collect();
+        check(&random);
+    }
+    for fixture in [PROFILE, SIMPLEX] {
+        for _ in 0..3_000 {
+            let mut body = fixture.as_bytes().to_vec();
+            for _ in 0..=next() % 4 {
+                let at = (usize::from(next()) << 8 | usize::from(next())) % body.len().max(1);
+                match next() % 4 {
+                    0 if !body.is_empty() => {
+                        body[at] = JSONISH[usize::from(next()) % JSONISH.len()];
+                    }
+                    1 if !body.is_empty() => body[at] = next(),
+                    2 if !body.is_empty() => {
+                        let end = (at + usize::from(next() % 16)).min(body.len());
+                        body.drain(at..end);
+                    }
+                    _ => body.truncate(at),
+                }
+            }
+            check(&body);
+        }
+    }
+    // More groups than are kept, and numbers out of every range.
+    let statics: Vec<String> = (1..=300)
+        .map(|tg| format!(r#"{{"talkgroup":{tg},"slot":1}}"#))
+        .chain([
+            r#"{"talkgroup":16777216,"slot":1}"#.into(),
+            r#"{"talkgroup":0,"slot":1}"#.into(),
+            r#"{"talkgroup":-1,"slot":1}"#.into(),
+            r#"{"talkgroup":"99999999999999999999","slot":1}"#.into(),
+            r#"{"talkgroup":1,"slot":256}"#.into(),
+            r#"{"talkgroup":1,"slot":1.5}"#.into(),
+            r#"{"talkgroup":[1],"slot":{}}"#.into(),
+        ])
+        .collect();
+    let body = format!(r#"{{"staticSubscriptions":[{}]}}"#, statics.join(","));
+    assert_eq!(
+        profile::parse(body.as_bytes()).unwrap().len(),
+        profile::MAX_GROUPS
+    );
+    check(body.as_bytes());
+}
+
 #[tokio::test]
 async fn dstar_links_and_unlinks_through_the_gateway_remote_control() {
     use crate::dstar::remote::tests::{Fake, link_record};
