@@ -172,7 +172,7 @@ async fn session(
         TcpStream::connect((s.server.as_str(), s.port)),
     )
     .await
-    .map_err(|_| "connect timed out".to_owned())?
+    .map_err(|_| "connect timed out".to_owned())? // coverage: ignore needs an address that never answers
     .map_err(|e| format!("connecting: {e}"))?;
     if !s.tls {
         return talk(tcp, s, outbound, timing).await;

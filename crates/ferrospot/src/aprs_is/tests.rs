@@ -166,6 +166,8 @@ async fn receive_only_sends_only_keepalives() {
         .await
         .unwrap();
     packets.send("N0CALL>APZFSP:>test".into()).await.unwrap();
+    // Nothing left to send: the connection stays.
+    drop(packets);
     assert_eq!(conn.line().await.unwrap(), "# keepalive\r\n");
     assert_eq!(conn.line().await.unwrap(), "# keepalive\r\n");
 }
@@ -184,7 +186,10 @@ async fn reconnects_with_backoff_when_the_server_closes() {
 
 #[tokio::test]
 async fn reconnects_when_the_server_goes_silent() {
-    let (listener, _config, _packets) = client(Some(13023), timing()).await;
+    let mut t = timing();
+    // The 300 ms connection counts as stable: the backoff starts afresh.
+    t.stable = Duration::from_millis(100);
+    let (listener, _config, _packets) = client(Some(13023), t).await;
     let mut first = Conn::login(&listener).await;
     let _second = Conn::login(&listener).await;
     assert_eq!(first.line().await, None, "the silent connection is closed");
@@ -222,6 +227,39 @@ async fn reconnects_without_a_login_reply_or_after_a_too_long_line() {
         .unwrap();
     assert_eq!(conn.line().await, None);
     Conn::login(&listener).await;
+}
+
+#[tokio::test]
+async fn tries_again_after_a_refused_connect_or_a_reset() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let (_config, config_rx) = watch::channel(Some(settings(port)));
+    let (_packets, outbound) = mpsc::channel(1);
+    tokio::spawn(run(config_rx, outbound, timing()));
+    // Refused at 0 and 50 ms; the listener is back before the third try.
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+    let (mut tcp, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
+    // A reset while the client waits for the login reply.
+    let mut login = String::new();
+    BufReader::new(&mut tcp)
+        .read_line(&mut login)
+        .await
+        .unwrap();
+    assert!(login.starts_with("user N0CALL pass "));
+    tcp.set_zero_linger().unwrap();
+    drop(tcp);
+    Conn::login(&listener).await;
+}
+
+#[tokio::test]
+async fn stops_when_the_settings_go_away() {
+    let (config, config_rx) = watch::channel(None);
+    let (_packets, outbound) = mpsc::channel(1);
+    let task = tokio::spawn(run(config_rx, outbound, timing()));
+    drop(config);
+    timeout(WAIT, task).await.unwrap().unwrap();
 }
 
 #[tokio::test]
