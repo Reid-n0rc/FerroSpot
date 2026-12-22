@@ -493,7 +493,8 @@ room for the caller). Each fact has one primary home: *Idle* is the Now
 slot's (the Now card no longer repeats it), the modem's state is the Radio
 card's (the bar shows it only when it needs a look), and health is the
 bar's. The phone's Now page keeps its health line, worded like the pills,
-because a phone's bar folds the pills away.
+because a phone's bar folds the pills away; the modes' links are the Now
+card's Links block's (#606), so the line names the health and the modem.
 
 **Restart notice** (#179, `RestartNotice.tsx`). While the hotspot holds a
 service restart back so it doesn't cut off a call (an apply *when idle*, a
@@ -625,7 +626,24 @@ get curated pages instead of the grid squeezed into one column (below).
 Default order:
 1. **Now:** the live caller, large (callsign, then the name and location
    from the DMR ID database when it knows them, mode, target, RSSI/BER live),
-   or the last caller and how long ago.
+   or the last caller and how long ago. Under it, also under *Nobody heard
+   yet*, a **Links** block answers "what traffic will I hear?" (#606): one
+   line per enabled mode with a link target, its mode tag then the target.
+   DMR has one line per slot (`DMR TS1`): FerroSpot's set talkgroup, then
+   the statics, at most two and `+n`, the name after the number when the
+   talkgroup list has it. YSF shows its reflector or room. Not linked is
+   *Not linked*; what isn't known (BrandMeister not read, `/api/v1/links`
+   failed) is *Not reported*, never *Not linked* (decision 105), and DMR
+   reads *Checking…* until the links API first answers. A failed login or
+   link is a chip in the Networks words; one network of several failing gets
+   its own `DMR <network>` line. On a narrow phone or with larger text a
+   value moves under its tag and a chip wraps; only a talkgroup name is ever
+   cut. The block's one control is *Open Networks*,
+   which keeps the detail. It reads the stream and the shared links store,
+   with no polling of its own, and a polite live region says a change of
+   target or link state (combined over 2 s; silent at load, on replays and
+   on *Linking*). The phone's *Before that* gives up a row for each link
+   line past the first, down to two. M17 and D-Star lines follow with #606 part B.
 2. **Activity:** the last 8 calls (6 on phone and tablet pages; another
    number in [Display settings](#display-settings)), with
    All/RF/Network filters on desktop, plus a **heartbeat bar**: the last 60
