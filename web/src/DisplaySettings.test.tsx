@@ -53,16 +53,20 @@ describe('display settings', () => {
     fireEvent.change(within(sheet()).getByLabelText('Short key-ups (kerchunks)'), { target: { value: '3' } })
     fireEvent.change(within(sheet()).getByLabelText('Calls on the Activity card'), { target: { value: '12' } })
     fireEvent.change(within(sheet()).getByLabelText('History window'), { target: { value: '7d' } })
-    expect(within(sheet()).getByLabelText('History window')).toHaveAccessibleDescription(/How far back/)
     // #569: one switch for all help, Settings' (i) included.
     expect(within(sheet()).getByText('Detailed shows all help text. Brief keeps it behind (i) and How this works.')).toBeInTheDocument()
-    // Lookups follow the station default (#304) until this browser picks.
+    // Lookups follow the station default (#304) until this browser picks;
+    // which one is behind the (i) (#572).
     const lookup = () => within(sheet()).getByLabelText('Callsign lookup links')
+    const lookupTip = () => within(sheet()).getByRole('button', { name: 'About Callsign lookup links' })
     expect(lookup()).toHaveDisplayValue('Station default (QRZ.com)')
-    expect(lookup()).toHaveAccessibleDescription(/Nothing is sent.*follows the station default/)
+    expect(lookup()).toHaveAccessibleDescription('Nothing is sent to the site until you open a link.')
+    fireEvent.click(lookupTip())
+    expect(within(sheet()).getByText(/beside the callsign.*follows the station default/)).toBeInTheDocument()
     fireEvent.change(lookup(), { target: { value: 'off' } })
     expect(lookup()).toHaveDisplayValue('Off')
-    expect(lookup()).toHaveAccessibleDescription(/uses its own choice/)
+    expect(within(sheet()).getByText(/beside the callsign.*uses its own choice/)).toBeInTheDocument()
+    fireEvent.click(lookupTip())
     expect(JSON.parse(window.localStorage.getItem(DISPLAY_KEY)!)).toEqual({
       clock: '12h',
       zone: 'utc',
@@ -79,7 +83,6 @@ describe('display settings', () => {
     expect(within(sheet()).getByRole('radio', { name: '24-hour' })).toBeChecked()
     expect(within(sheet()).getByLabelText('Calls on the Activity card')).toHaveDisplayValue(/Automatic/)
     expect(lookup()).toHaveDisplayValue('Station default (QRZ.com)')
-    expect(lookup()).toHaveAccessibleDescription(/follows the station default/)
 
     // The form never submits.
     const submit = new Event('submit', { bubbles: true, cancelable: true })
@@ -111,6 +114,72 @@ describe('display settings', () => {
     fireEvent.change(lookup(), { target: { value: 'station' } })
     expect(window.localStorage.getItem(DISPLAY_KEY)).toBeNull()
     expect(lookup()).toHaveDisplayValue('Station default (no links)')
+  })
+
+  // Help on demand (#572, UI criteria 1-3): five static lines, seven (i)s.
+  const STATIC = [
+    'Kept in this browser only.',
+    'Detailed shows all help text. Brief keeps it behind (i) and How this works.',
+    'Nothing is sent to the site until you open a link.',
+    'Problems always show.',
+    'Screen readers say the caller when a call starts.',
+  ]
+  // Each (i) by its label, in the sheet's order.
+  const TIP = {
+    Language: /^Automatic follows your browser's languages/,
+    'Short key-ups (kerchunks)': /^Hidden from the dashboard's Activity card/,
+    'Callsign lookup links': /^A link to the caller's page.*follows the station default/,
+    'Show the duck': /^Now and then a rubber-duck antenna/,
+    'Open on problems': /^A folded card opens by itself/,
+    'Announce new calls': /At most once every 10 seconds/,
+    'Satellites card': /^When the hotspot offers it/,
+  }
+  const TIPS = Object.entries(TIP)
+  const lines = () => [...sheet().querySelectorAll('p.detail')].map((p) => p.textContent)
+  const tips = () => within(sheet()).queryAllByRole('button', { name: /^About / })
+
+  it('keeps five lines and puts the rest behind (i) with Help text Brief', () => {
+    render(<App />)
+    fireEvent.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Display settings' }))
+    expect(lines()).toEqual(STATIC)
+    expect(tips().map((b) => b.getAttribute('aria-label'))).toEqual(TIPS.map(([label]) => `About ${label}`))
+    // A group or field keeps its own name, without its (i)'s.
+    expect(within(sheet()).getByRole('group', { name: 'Language' })).toBeInTheDocument()
+    expect(within(sheet()).getByRole('group', { name: 'Open on problems' })).toBeInTheDocument()
+    expect(within(sheet()).getByRole('checkbox', { name: 'Show the duck' })).toBeInTheDocument()
+    expect(within(sheet()).getByLabelText('Short key-ups (kerchunks)')).not.toHaveAccessibleDescription()
+    expect(within(sheet()).getByRole('checkbox', { name: 'Announce new calls' })).toHaveAccessibleDescription(STATIC.at(-1))
+    for (const [label, text] of TIPS) {
+      const button = within(sheet()).getByRole('button', { name: `About ${label}` })
+      fireEvent.click(button)
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      expect(within(sheet()).getByText(text)).toBeInTheDocument()
+    }
+    // Esc closes the tip, not the sheet around it.
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' })
+    expect(within(sheet()).queryByText(TIP['Satellites card'])).toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows the same notes inline, describing their controls, with Help text Detailed', () => {
+    act(() => displayPref.set({ ...DISPLAY_DEFAULTS, help: 'detailed' }))
+    render(<App />)
+    fireEvent.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Display settings' }))
+    expect(tips()).toEqual([])
+    expect(lines()).toHaveLength(STATIC.length + TIPS.length)
+    for (const [, text] of TIPS) expect(within(sheet()).getByText(text)).toBeInTheDocument()
+    expect(within(sheet()).getByRole('group', { name: 'Language' })).toHaveAccessibleDescription(TIP.Language)
+    expect(within(sheet()).getByLabelText('Short key-ups (kerchunks)')).toHaveAccessibleDescription(TIP['Short key-ups (kerchunks)'])
+    expect(within(sheet()).getByLabelText('Callsign lookup links')).toHaveAccessibleDescription(
+      /^Nothing is sent to the site until you open a link\. A link to the caller's page/,
+    )
+    expect(within(sheet()).getByRole('checkbox', { name: 'Show the duck' })).toHaveAccessibleDescription(TIP['Show the duck'])
+    expect(within(sheet()).getByRole('group', { name: 'Open on problems' })).toHaveAccessibleDescription(TIP['Open on problems'])
+    expect(within(sheet()).getByRole('group', { name: 'Satellites card' })).toHaveAccessibleDescription(TIP['Satellites card'])
+    expect(within(sheet()).getByRole('checkbox', { name: 'Announce new calls' })).toHaveAccessibleDescription(
+      /^Screen readers say the caller when a call starts\. They also say/,
+    )
   })
 
   it('opens from the status sheet in place of it, so the sheets never stack', () => {

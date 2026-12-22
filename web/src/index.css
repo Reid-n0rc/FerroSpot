@@ -1201,10 +1201,47 @@
 /* --- Display settings (#178) ---------------------------------------------- */
 
 .display-settings .setting {
+  /* An (i)'s tip opens above its setting (#572). */
+  position: relative;
   margin: 0 0 var(--space-4);
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+.display-settings .setting-label-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The first setting (Language) has no room above it: its tip opens below
+ * its name, over its first choices. */
+.display-settings > fieldset:first-of-type .setting-label-row {
+  position: relative;
+}
+
+.display-settings > fieldset:first-of-type .toggletip-tip {
+  inset-block-start: 100%;
+  inset-block-end: auto;
+}
+
+.display-settings .setting > .setting-label-row {
+  margin-bottom: var(--space-1);
+}
+
+.display-settings .setting-label-row > label:not(.choice) {
+  margin-bottom: 0;
+}
+
+.display-settings .setting-group {
+  margin-top: var(--space-3);
+}
+
+.display-settings .setting-group > .setting-label-row {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .display-settings legend,
