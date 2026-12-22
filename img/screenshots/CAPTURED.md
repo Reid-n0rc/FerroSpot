@@ -1,5 +1,21 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #569 part 2 (Station and Modes help on demand, no line under
+the h1) on 2026-12-22, same setup as part 1 below (demo build, Playwright
+1.66, reduced motion, signed in, clock from 2026-12-19 12:02:30Z, 1280×800
+and 390×844 touch at 2×). Station and Modes in both themes:
+`settings-station-desktop`, `settings-station-mobile`, `settings-modes-desktop`
+(light, as before) and their new `-dark` versions, `settings-station-lookup-*`;
+new for UI criterion 16: `settings-station-tip-keyboard-desktop-*` (Web page's
+(i) opened with Enter, focus ring on it), `settings-station-tip-tap-mobile-*`
+(Location's (i) tapped) and `settings-station-detailed-desktop-*` (Help text:
+Detailed, no (i)). The top views of the other pages lose the line under the
+h1: `settings-radio-desktop`, `-mobile`, `settings-networks-desktop`, `-mobile`,
+`-dark-desktop`, `settings-mqtt-desktop`, `settings-hostfiles-desktop`,
+`settings-security-*`. axe (WCAG 2.x A/AA plus `target-size`) found nothing in
+any of them. The other settings shots, taken in states this run doesn't
+rebuild, still show the line: see the follow-up issue linked from PR #584.
+
 Refreshed for #569 part 1 (the (i) toggletip) on 2026-12-22 from
 `vite build --mode demo` with Playwright 1.66 (Chromium, the pinned image,
 `--disable-dev-shm-usage`), reduced motion, signed in, clock from 2026-12-19
