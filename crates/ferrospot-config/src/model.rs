@@ -415,7 +415,8 @@ const fn default_mqtt_port() -> u16 {
 pub struct Station {
     /// Amateur radio callsign, e.g. `N0CALL`.
     pub callsign: String,
-    /// DMR radio ID (1..=16777215).
+    /// Your DMR ID: 7 digits from RadioID.net, or a 6-digit repeater ID. Sent on
+    /// air, so never a 9-digit hotspot login ID: that goes in a network's `id`.
     pub dmr_id: u32,
     /// Duplex hotspot (separate RX and TX frequencies).
     #[serde(default)]
@@ -840,7 +841,9 @@ pub struct DmrNetwork {
     #[serde(default)]
     #[schemars(extend("writeOnly" = true))]
     pub password: Option<String>,
-    /// Network-specific ID (e.g. a 9-digit ESSID); defaults to `station.dmr_id`.
+    /// Login ID for this network, at most 9 digits; defaults to `station.dmr_id`.
+    /// For `BrandMeister`: the station's ID, or a 7-digit DMR ID plus a suffix
+    /// from 01 to 99 (`123456701`).
     #[serde(default)]
     pub id: Option<u32>,
     /// Network options string (e.g. TGIF/BrandMeister static talkgroups), 1 to

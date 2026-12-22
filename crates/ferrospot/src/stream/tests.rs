@@ -97,6 +97,47 @@ fn feed_changes_become_typed_events() {
     assert_eq!(drain(&mut rx).len(), 0);
 }
 
+/// m17-gateway's messages (#275), as v0.11.7 publishes them
+/// (<https://github.com/jancona/m17/blob/v0.11.7/mqttstatus/messages.go>).
+const M17_MODEM: &[u8] = br#"{"Modem":{"timestamp":"2026-12-19T10:00:00.000Z","open":true,"description":"SX1255","modes":["M17"],"connection":"spi"}}"#;
+const M17_START: &[u8] = br#"{"M17":{"timestamp":"2026-12-19T10:00:02.000Z","src_callsign":"N0CALL","dst_callsign":"M17-M17 C","source":"rf","action":"start","traffic_type":"audio","can":0}}"#;
+const M17_END: &[u8] = br#"{"M17":{"timestamp":"2026-12-19T10:00:06.000Z","source":"rf","action":"end","duration":4.0,"ber":0.8}}"#;
+
+#[test]
+fn m17_calls_and_the_radio_become_the_same_typed_events() {
+    let feed = Feed::default();
+    let mut rx = feed.hub().subscribe();
+    feed.apply("m17-gateway", M17_MODEM, "now");
+    feed.apply("m17-gateway", M17_START, "now");
+    feed.apply("m17-gateway", M17_END, "now");
+    let events = drain(&mut rx);
+    let kinds: Vec<_> = events.iter().map(|(k, _)| *k).collect();
+    assert_eq!(kinds, [Kind::Modem, Kind::Call, Kind::Call], "{events:?}");
+    assert_eq!(events[0].1["modem"]["connection"], "spi");
+    let (start, end) = (&events[1].1, &events[2].1);
+    assert_eq!(start["action"], "start");
+    assert_eq!(start["call"]["mode"], "M17");
+    assert_eq!(start["call"]["from"], "N0CALL");
+    assert_eq!(start["call"]["to"], "M17-M17 C");
+    assert_eq!(end["action"], "end");
+    assert_eq!(end["call"]["duration_s"], 4.0);
+    assert_eq!(end["call"]["ber_pct"], 0.8);
+    // m17-gateway reports no RSSI: the field is absent, never 0.
+    for e in [start, end] {
+        assert!(e["call"].get("rssi_dbm").is_none(), "{e}");
+    }
+    // The history counts the call under its mode.
+    let (_, data) = feed.snapshot_event(Topics::DEFAULT);
+    let snap: Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(snap["history"]["calls"][0]["mode"], "M17");
+    assert_eq!(snap["history"]["minutes"][0]["modes"]["M17"], 1);
+    assert_eq!(
+        snap["history"]["samples"],
+        json!([]),
+        "no RSSI or BER samples"
+    );
+}
+
 #[test]
 fn a_superseded_call_ends_and_the_new_one_starts() {
     let feed = Feed::default();
@@ -430,7 +471,13 @@ fn the_default_snapshot_stays_small_with_a_full_history() {
     let hub = Hub::default();
     fill_history(&hub);
     let history = Topics::parse(Some("history")).unwrap();
-    let mut status = Snapshot::default();
+    let id = crate::radio::RadioId::from_bytes([0xff; 16]);
+    hub.set_radio_id(id.as_str());
+    let mut status = Snapshot {
+        radio_id: Some(id.to_string()),
+        radio_name: Some("W".repeat(64)),
+        ..Snapshot::default()
+    };
     let (_, full) = hub.snapshot(&status, history);
     let (_, small) = hub.snapshot(&status, Topics::DEFAULT);
     let full_v: Value = serde_json::from_str(&full).unwrap();
@@ -542,11 +589,41 @@ async fn the_stream_starts_with_a_snapshot_of_everything() {
     let run = f.data["services"]["run"].as_array().unwrap();
     assert!(run.iter().all(|s| s["state"] == "unknown"), "{run:?}");
     assert!(f.data.get("logs").is_none());
-    // Then live events, with the next ids.
+    // The radio's id (#181), from the data directory, in the status and the
+    // history; its name is the host name.
+    let radio_id = std::fs::read_to_string(&t.paths.radio_id).expect("the id is saved");
+    assert_eq!(f.data["status"]["radio_id"], radio_id.trim());
+    assert_eq!(f.data["history"]["radio_id"], radio_id.trim());
+    assert_eq!(f.data["status"]["radio_name"], f.data["status"]["host"]);
+    // Then live events, with the next ids and the radio's id on calls.
     feed.apply("mmdvm-host", DMR_END, "now");
     let f = until(&mut body, "call").await;
     assert_eq!(f.data["action"], "end");
+    assert_eq!(f.data["radio_id"], radio_id.trim());
     assert!(f.id.unwrap().ends_with("-4"));
+}
+
+#[test]
+fn the_radio_id_is_on_calls_and_the_history_once_set() {
+    let feed = Feed::default();
+    let mut rx = feed.hub().subscribe();
+    feed.apply("mmdvm-host", DMR_START, "now");
+    let (_, snapshot) = feed.hub().snapshot(&feed.snapshot(), Topics::DEFAULT);
+    let snapshot: Value = serde_json::from_str(&snapshot).unwrap();
+    assert!(snapshot["history"].get("radio_id").is_none(), "{snapshot}");
+    assert!(snapshot["status"].get("radio_id").is_none(), "{snapshot}");
+    let id = crate::radio::RadioId::from_bytes([7; 16]);
+    feed.set_radio_id(&id);
+    feed.set_radio_id(&id);
+    feed.apply("mmdvm-host", DMR_END, "now");
+    let events = drain(&mut rx);
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert!(events[0].1.get("radio_id").is_none());
+    assert_eq!(events[1].1["radio_id"], id.as_str());
+    let (_, snapshot) = feed.hub().snapshot(&feed.snapshot(), Topics::DEFAULT);
+    let snapshot: Value = serde_json::from_str(&snapshot).unwrap();
+    assert_eq!(snapshot["history"]["radio_id"], id.as_str());
+    assert_eq!(snapshot["status"]["radio_id"], id.as_str());
 }
 
 #[tokio::test]
