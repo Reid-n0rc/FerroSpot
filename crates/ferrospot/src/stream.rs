@@ -17,6 +17,9 @@
 //! missed from a bounded ring buffer, or a fresh `snapshot` when they are no
 //! longer there (or the server restarted: `boot` changes). `?topics=` picks
 //! the events a client wants. Nothing here is written to disk.
+//!
+//! The radio's id (#181) is in the status (`radio_id`), the history and on
+//! each `call` event, so a fleet hub (#45) can merge streams as they are.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -219,6 +222,8 @@ struct Inner {
     connected: bool,
     /// Under-voltage on a Raspberry Pi (#443).
     power: Power,
+    /// The radio's id (#181), on each `call` event and the history.
+    radio_id: Option<String>,
 }
 
 /// The stream's state, owned by the feed: sequence numbers, the replay
@@ -312,7 +317,11 @@ impl Inner {
             self.live.remove(&(call.mode.clone(), call.slot));
         }
         self.history.call(action, call, unix_ms() / 1000);
-        self.push(tx, Kind::Call, &json!({ "action": action, "call": call }));
+        let mut data = json!({ "action": action, "call": call });
+        if let Some(id) = &self.radio_id {
+            data["radio_id"] = json!(id);
+        }
+        self.push(tx, Kind::Call, &data);
     }
 }
 
@@ -364,6 +373,11 @@ impl Hub {
             let data = health(after.connected, inner.power);
             inner.push(&self.tx, Kind::Health, &data);
         }
+    }
+
+    /// The radio's id (#181), set once at start.
+    pub fn set_radio_id(&self, id: &str) {
+        self.lock().radio_id = Some(id.to_owned());
     }
 
     /// The supply's state (#443); a `health` event when it changed.
@@ -480,6 +494,9 @@ impl Hub {
             "services": inner.services,
             "gps": inner.gps,
         });
+        if let Some(id) = &inner.radio_id {
+            data["history"]["radio_id"] = json!(id);
+        }
         if topics.has(Kind::Log) {
             data["logs"] = log::recent();
         }

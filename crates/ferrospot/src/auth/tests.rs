@@ -810,6 +810,7 @@ const ANONYMOUS_ALLOWED: &[(&str, &str)] = &[
     ("GET", "/api/v1/about"),
     ("GET", "/api/v1/layout/default"),
     ("GET", "/api/v1/gps"),
+    ("GET", "/api/v1/links"),
 ];
 
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"];
@@ -984,6 +985,59 @@ async fn anonymous_requests_reach_only_the_allowlist() {
     assert_eq!(status, StatusCode::OK);
 }
 
+#[tokio::test]
+async fn a_service_restart_needs_a_session_and_its_csrf_token() {
+    let t = TempLayout::new("policy-restart");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let rec = Arc::new(Recorder::default());
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let app = router(State::with_shutdown(
+        t.paths.clone(),
+        rec.clone(),
+        rx,
+        Arc::clone(&auth),
+    ));
+    let signed_in = create_admin(&app, &auth).await;
+    let cookie = cookie_of(&signed_in);
+    let csrf = signed_in.body["csrf_token"].as_str().unwrap().to_owned();
+    assert!(auth.anonymous_reads(), "the anonymous view is on");
+    let path = "/api/v1/services/mmdvm-host/restart";
+    let restart = |cookie: Option<&str>, csrf: Option<&str>, site: Option<&str>| {
+        let mut b = Request::post(path);
+        for (name, value) in [("cookie", cookie), ("x-csrf-token", csrf)] {
+            if let Some(v) = value {
+                b = b.header(name, v);
+            }
+        }
+        if let Some(s) = site {
+            b = b.header("sec-fetch-site", s);
+        }
+        b.body(Body::empty()).unwrap()
+    };
+    let r = send(&app, restart(None, None, None)).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = send(&app, restart(Some(&cookie), None, None)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(r.body["error"].as_str().unwrap().contains("CSRF"));
+    let r = send(&app, restart(Some(&cookie), Some("0000"), None)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = send(
+        &app,
+        restart(Some(&cookie), Some(&csrf), Some("cross-site")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(rec.restarted.lock().unwrap().is_empty());
+    let r = send(
+        &app,
+        restart(Some(&cookie), Some(&csrf), Some("same-origin")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(*rec.restarted.lock().unwrap(), ["mmdvm-host"]);
+}
+
 /// A layout whose config is the example file.
 fn with_example(tag: &str) -> TempLayout {
     let t = TempLayout::new(tag);
@@ -1018,6 +1072,9 @@ async fn viewers_get_less_than_signed_in_users() {
         viewer.body["station"]["dmr_id"],
         user.body["station"]["dmr_id"]
     );
+    // The radio's id (#181) is the same for both.
+    assert!(viewer.body["radio_id"].is_string(), "{}", viewer.body);
+    assert_eq!(viewer.body["radio_id"], user.body["radio_id"]);
 
     // The About page: build facts alone.
     let viewer = send(&app, get("/api/v1/about")).await;
@@ -1121,6 +1178,10 @@ async fn the_typed_stream_tells_viewers_less() {
     assert!(snapshot.get("config").is_none(), "{snapshot}");
     assert!(snapshot["status"]["station"].get("modem_port").is_none());
     assert!(snapshot["status"]["station"]["dmr_id"].is_number());
+    // The radio's id and name are no secret (#181): a viewer gets them too.
+    let radio_id = feed.snapshot().radio_id.expect("an id");
+    assert_eq!(snapshot["status"]["radio_id"], radio_id.as_str());
+    assert_eq!(snapshot["history"]["radio_id"], radio_id.as_str());
     next_event(&mut body, "heartbeat").await;
 
     // A config status and an apply never reach a viewer; service states do.

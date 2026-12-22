@@ -84,7 +84,7 @@ loop:
    - **Blockers / notes:** <anything the next contributor or agent needs>
    ```
 
-   **Claims expire after 7 days** with no commit, comment or PR activity. To
+   **Claims expire after 24 hours** with no commit, comment or PR activity. To
    take over an expired claim, post a handoff comment noting the lapse, then
    your own claim. The maintainer or a delegate (currently Hermes) keeps the
    `status:` labels current: ready or blocked as dependencies change, and
@@ -114,6 +114,21 @@ loop:
   maintainer approves it (GitHub's default, kept on purpose).
 - Keep PRs focused. Upstream submodule bumps go in their own PR with a summary
   of the upstream diff (config-key renames break the INI renderers).
+- **PR quality rules** (AGENTS.md rules 11–14), there so a weak PR doesn't eat
+  review time:
+  - **Ready means green.** A PR stays a Draft until every required check
+    passes on its head. The description pastes the local gate summary lines.
+    A ready PR with a failing check gets a one-line "not ready: <check>"
+    comment instead of a review.
+  - **Size:** one issue per PR, about 600 changed lines at most, not counting
+    generated and golden files, lockfiles and screenshots.
+  - **Two review rounds, then re-plan:** after two rounds with blocking
+    findings, the author re-plans on the issue rather than iterating on the
+    same PR.
+  - **Model:** design-judgement work (decisions, security, auth, RF behaviour,
+    config schema, migrations, concurrency) is done at high effort with a
+    frontier-class model. Low-effort runs only do mechanical changes. A
+    reviewer may decline a PR whose claimed model doesn't fit the work.
 
 ## Versions and releases
 
