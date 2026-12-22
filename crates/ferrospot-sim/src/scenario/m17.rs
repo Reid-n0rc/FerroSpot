@@ -140,13 +140,12 @@ impl Scenario {
 mod tests {
     use super::super::{Variant, generate_variant};
     use super::*;
-    use crate::capture::Event;
 
     fn payloads(seed: u64, seconds: f64) -> Vec<(f64, String, Value)> {
         generate_variant(seed, Variant::M17, seconds)
             .into_iter()
             .map(|r| {
-                let Event::Mqtt { topic, payload } = r.event;
+                let (topic, payload) = r.event.into_mqtt().unwrap();
                 (r.t, topic, payload)
             })
             .collect()

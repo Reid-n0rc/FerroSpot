@@ -1,11 +1,12 @@
 // The settings pages against the demo's config API (demo/config.ts), which
 // answers as the server does: load, edit, check, review, apply.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
 import { demoConfigResponse, resetDemoConfig } from '../demo/config.ts'
 import { PERIOD_S, snapshotAt } from '../demo/scenario.ts'
+import { filterItems, STATIC_ITEMS } from '../palette.ts'
 import Settings from './Settings.tsx'
 import { CHECK_DELAY_MS, editor, resetEditor } from './store.ts'
 
@@ -89,6 +90,30 @@ describe('Settings', () => {
     expect(within(nav).getByRole('link', { name: /Radio/ })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('has no line under the page heading; the summary stays in the list and the search (#569)', async () => {
+    render(<Settings page="station" />)
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Station' })
+    expect(h1.nextElementSibling?.tagName).not.toBe('P')
+    expect(document.querySelector('.cfg-content .page-summary')).toBeNull()
+    // The list (the whole screen on a phone, at /settings) keeps it.
+    const nav = screen.getByRole('navigation', { name: 'Settings pages' })
+    expect(within(nav).getByRole('link', { name: /Station/ })).toHaveTextContent('Callsign, DMR ID, description and position.')
+    const found = filterItems(STATIC_ITEMS, 'description and position')
+    expect(found[0]?.label).toBe('Station')
+  })
+
+  it.each(['16', '300'])('says at once that a colour code of %s is outside 0 to 15, under the field (#569)', async (value) => {
+    render(<Settings page="modes" />)
+    const cc = await screen.findByLabelText('Colour code')
+    fireEvent.change(cc, { target: { value } })
+    fireEvent.blur(cc)
+    // The browser's own range check (the schema's maximum), before the hotspot's check runs.
+    expect(cc).toHaveAttribute('aria-invalid', 'true')
+    expect(cc).toHaveAccessibleDescription(expect.stringContaining('Enter a number from 0 to 15.'))
+    expect(cc.closest('.cfg-field')!.querySelector('.cfg-error')).toHaveTextContent('Enter a number from 0 to 15.')
+    expect(screen.getByText("Must match your radio's channel.")).toBeInTheDocument()
+  })
+
   it('edits, checks, reviews and applies a change', async () => {
     render(<Settings page="station" />)
     const callsign = await screen.findByLabelText('Callsign')
@@ -132,7 +157,9 @@ describe('Settings', () => {
     expect(await screen.findByRole('heading', { name: 'Callsign lookup links' })).toBeInTheDocument()
     const site = screen.getByLabelText('Default lookup site')
     expect(site).toHaveDisplayValue('QRZ.com')
-    expect(site).toHaveAccessibleDescription(/visitors who aren't signed in.*A browser's own choice wins/)
+    // Behind its (i) with Help text: Brief (#569).
+    fireEvent.click(screen.getByRole('button', { name: 'About Default lookup site' }))
+    expect(screen.getByText(/visitors who aren't signed in.*A browser's own choice wins/)).toBeInTheDocument()
     expect(within(site).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'QRZ.com',
       'HamQTH',
@@ -593,28 +620,21 @@ describe('Settings', () => {
 })
 
 describe('every settings page in the shell (#429)', () => {
-  it.each([
-    ['profiles', 'Profiles', 43],
-    ['advanced', 'Advanced', undefined],
-  ])('%s, not built yet, opens in the tile beside the list', async (page, title, issue) => {
-    window.history.replaceState(null, '', `/settings/${page}`)
+  it('lists only the built pages in a release build, and has no page for the others (#575)', async () => {
+    window.history.replaceState(null, '', '/settings')
     render(<App />)
-    const heading = await screen.findByRole('heading', { level: 1, name: title })
-    const shell = screen.getByTestId(`page-settings-${page}`)
-    expect(shell).toHaveAttribute('data-page', page)
-    const nav = within(shell).getByRole('navigation', { name: 'Settings pages' })
-    expect(within(nav).getByRole('link', { current: 'page' })).toHaveAttribute('href', `/settings/${page}`)
-    const tile = heading.closest('section')!
-    expect(tile).toHaveClass('cfg-content')
-    expect(within(tile).getByText('Not built yet.')).toBeInTheDocument()
-    const link = within(tile).queryByRole('link', { name: /issue/ })
-    if (issue === undefined) {
-      expect(link).toBeNull()
-    } else {
-      // The visible text leads the name; the new-tab note follows it.
-      expect(link).toHaveAccessibleName(new RegExp(`^Follow its progress in issue #${issue} on GitHub ?\\(opens in a new tab\\)$`))
-      expect(link).toHaveAttribute('href', `https://github.com/gx1400/FerroSpot/issues/${issue}`)
-      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    const nav = await screen.findByRole('navigation', { name: 'Settings pages' })
+    const titles = within(nav)
+      .getAllByRole('link')
+      .map((a) => a.querySelector('strong')!.textContent)
+    expect(titles).toEqual(['Station', 'Radio', 'Modes', 'Network logins', 'MQTT', 'Host files', 'Screen', 'Security', 'GPS'])
+    expect(document.body.textContent).not.toMatch(/not built yet|Prototype/i)
+    cleanup()
+    for (const page of ['profiles', 'advanced']) {
+      window.history.replaceState(null, '', `/settings/${page}`)
+      render(<App />)
+      expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument()
+      cleanup()
     }
   })
 

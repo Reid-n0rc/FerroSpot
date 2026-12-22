@@ -29,6 +29,7 @@ import StartupSection from './ysf/StartupSection.tsx'
 import ScreenSection from './screen/ScreenSection.tsx'
 import { isNextion, isOled, layout3, ownPort } from './screen/display.ts'
 import { passwordAdvice, passwordHelp } from './networkLogin.ts'
+import { isBrandMeister } from '../dashboard/tiles.ts'
 
 /** A catalogue key without parameters. */
 export type Key = { [K in MessageKey]: keyof Messages[K] extends never ? K : never }[MessageKey]
@@ -52,8 +53,9 @@ export interface FieldSpec {
   /** Callsigns, IDs, paths, hosts: monospace, no spell check, not translated. */
   mono?: boolean
   /** Slot numbers (1 and 2) as two boxes instead of a list; `choice`: a
-   * number picked from `options` in a drop-down (the OLED model). */
-  control?: 'slots' | 'choice'
+   * number picked from `options` in a drop-down (the OLED model);
+   * `talkgroups`: a DMR network's per-slot talkgroup choice (#510). */
+  control?: 'slots' | 'choice' | 'talkgroups'
   /** The options' words are product names (SSD1306, G4KLX): never
    * translated. */
   names?: boolean
@@ -137,20 +139,20 @@ export const PAGES: readonly PageSpec[] = [
         // Who the station is first, then where it is.
         title: 'settings.station.identityTitle',
         fields: [
-          { path: 'station.callsign', label: 'settings.station.callsign', help: 'settings.station.callsignHelp', mono: true, autoComplete: 'off' },
+          { path: 'station.callsign', label: 'settings.station.callsign', mono: true, autoComplete: 'off' },
           { path: 'station.dmr_id', label: 'settings.station.dmrId', help: 'settings.station.dmrIdHelp', mono: true, warning: StationIdWarning },
-          { path: 'station.description', label: 'settings.station.description', help: 'settings.station.descriptionHelp' },
-          { path: 'station.url', label: 'settings.station.url', help: 'settings.station.urlHelp', mono: true },
+          { path: 'station.description', label: 'settings.station.description', tip: 'settings.station.descriptionTip' },
+          { path: 'station.url', label: 'settings.station.url', tip: 'settings.station.urlTip', mono: true },
         ],
       },
       {
         title: 'settings.station.positionTitle',
         intro: 'settings.station.positionIntro',
         fields: [
-          { path: 'station.location', label: 'settings.station.location', help: 'settings.station.locationHelp' },
+          { path: 'station.location', label: 'settings.station.location', tip: 'settings.station.locationTip' },
           { path: 'station.latitude', label: 'settings.station.latitude', help: 'settings.station.latitudeHelp', unit: 'settings.unit.deg', noDefault: true },
           { path: 'station.longitude', label: 'settings.station.longitude', help: 'settings.station.longitudeHelp', unit: 'settings.unit.deg', noDefault: true },
-          { path: 'station.height_m', label: 'settings.station.height', help: 'settings.station.heightHelp', unit: 'settings.unit.m', noDefault: true },
+          { path: 'station.height_m', label: 'settings.station.height', unit: 'settings.unit.m', noDefault: true },
         ],
       },
       {
@@ -159,7 +161,7 @@ export const PAGES: readonly PageSpec[] = [
         fields: [
           { path: 'station.cw_id.enabled', label: 'settings.cwId.enabled' },
           { path: 'station.cw_id.interval_min', label: 'settings.cwId.interval', unit: 'settings.unit.min', when: on('station.cw_id.enabled') },
-          { path: 'station.cw_id.callsign', label: 'settings.cwId.callsign', help: 'settings.cwId.callsignHelp', mono: true, when: on('station.cw_id.enabled') },
+          { path: 'station.cw_id.callsign', label: 'settings.cwId.callsign', help: 'settings.cwId.callsignHelp', tip: 'settings.cwId.callsignTip', mono: true, when: on('station.cw_id.enabled') },
         ],
       },
       {
@@ -170,7 +172,7 @@ export const PAGES: readonly PageSpec[] = [
           {
             path: 'web.lookup',
             label: 'settings.station.lookup',
-            help: 'settings.station.lookupHelp',
+            tip: 'settings.station.lookupTip',
             options: {
               qrz: 'settings.station.lookupQrz',
               hamqth: 'settings.station.lookupHamqth',
@@ -255,7 +257,7 @@ export const PAGES: readonly PageSpec[] = [
           {
             path: 'dmr.beacons.mode',
             label: 'settings.modes.beacons',
-            help: 'settings.modes.beaconsHelp',
+            tip: 'settings.modes.beaconsTip',
             options: { off: 'settings.modes.beaconsOff', network: 'settings.modes.beaconsNetwork', timed: 'settings.modes.beaconsTimed' },
             when: on('dmr.enabled'),
           },
@@ -268,10 +270,10 @@ export const PAGES: readonly PageSpec[] = [
         fields: [
           { path: 'ysf.enabled', label: 'settings.modes.ysf' },
           { path: 'ysf.suffix', label: 'settings.modes.suffix', help: 'settings.modes.suffixHelp', mono: true, when: on('ysf.enabled') },
-          { path: 'ysf.inactivity_timeout_min', label: 'settings.modes.inactivity', help: 'settings.modes.inactivityHelp', unit: 'settings.unit.min', when: on('ysf.enabled') },
+          { path: 'ysf.inactivity_timeout_min', label: 'settings.modes.inactivity', help: 'settings.modes.inactivityHelp', tip: 'settings.modes.inactivityTip', unit: 'settings.unit.min', when: on('ysf.enabled') },
           { path: 'ysf.revert', label: 'settings.modes.revert', when: on('ysf.enabled') },
           { path: 'ysf.wires_x_passthrough', label: 'settings.modes.wiresX', when: on('ysf.enabled') },
-          { path: 'ysf.options', label: 'settings.modes.ysfOptions', help: 'settings.modes.ysfOptionsHelp', mono: true, when: on('ysf.enabled') },
+          { path: 'ysf.options', label: 'settings.modes.ysfOptions', tip: 'settings.modes.ysfOptionsTip', mono: true, when: on('ysf.enabled') },
         ],
       },
     ],
@@ -304,6 +306,9 @@ export const PAGES: readonly PageSpec[] = [
             { path: 'id', label: 'settings.networks.id', help: 'settings.networks.idHelp', mono: true, warning: StationIdWarning },
             { path: 'pass_all_tg', label: 'settings.networks.passTg', control: 'slots' },
             { path: 'pass_all_pc', label: 'settings.networks.passPc', control: 'slots' },
+            // Per-slot Radio only / Radio and web (#510), BrandMeister only:
+            // the preset rule uses its 4000, 5000 and 9990.
+            { path: 'tg_dyn_rewrite', label: 'settings.networks.tgTitle', control: 'talkgroups', when: (_doc, entry) => isBrandMeister(entry?.address) },
             { path: 'options', label: 'settings.networks.options', help: 'settings.networks.optionsHelp', mono: true },
             { path: 'location', label: 'settings.networks.location' },
           ],

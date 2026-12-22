@@ -56,7 +56,6 @@ export default function Networks({ route }: { route: Route }) {
       <h1 id="page-title" tabIndex={-1}>
         {route.title}
       </h1>
-      <p className="page-summary">{route.summary}</p>
       {m17.length > 0 && (
         <section className="card networks-mode" aria-labelledby="networks-m17" data-testid="networks-m17">
           <h2 id="networks-m17">{t('networks.m17Title')}</h2>

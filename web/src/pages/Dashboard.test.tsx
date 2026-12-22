@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
+import { GRACE_MS } from '../connection.ts'
 import { layoutKey, packHeight, pageKey } from '../dashboard/layout.ts'
 import { resetLayoutSync, SAVE_DELAY_MS } from '../dashboard/layoutSync.ts'
 import { deviceClass } from '../deviceClass.ts'
@@ -779,7 +780,8 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.getByTestId('health-line')).toHaveTextContent('Healthy')
     // Kept on the phone (#130): the only place its pills show at a glance, worded as they are.
     expect(screen.getByTestId('health-line')).toHaveTextContent('Modem · Open')
-    expect(screen.getByTestId('health-line')).toHaveTextContent('YSF · Linked')
+    // The modes' links are the Now card's Links block's (#606).
+    expect(screen.getByTestId('health-line')).not.toHaveTextContent(/YSF|DMR/)
     expect(within(activity()).queryByRole('group', { name: 'Source' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Change reflector/ })).toBeNull()
     expect(screen.queryByText(/RSSI, recent RF calls/)).toBeNull()
@@ -1202,5 +1204,54 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
     render(<App />)
     expect(screen.queryByTestId('pager')).toBeNull()
     expect(document.querySelector('.dashboard')).toHaveAttribute('data-device', 'desktop')
+  })
+})
+
+describe('Now card Links block (#606)', () => {
+  const linked: Snapshot = {
+    ...SNAP,
+    modes: { DMR: { enabled: true }, YSF: { enabled: true } },
+    station: { dmr_id: 1234567, modem: 'serial', dmr: { color_code: 1, slots: [1, 2], networks: [] } },
+    services: { ...SNAP.services, 'ysf-gateway': started(1) },
+  }
+  const many = [0, 1, 2, 3, 4, 5].map((i) => ({ ...CALLS[2]!, from: `W${i}ABC`, started: started(300 + i * 60) }))
+
+  it('sits under the caller and above Before that, which gives up rows on the phone', () => {
+    mockViewport(390)
+    render(<App />)
+    feed({ ...linked, last_heard: [CALLS[1]!, ...many] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    const block = within(now).getByRole('region', { name: 'Links' })
+    const call = now.querySelector('.now-call')!
+    const before = within(now).getByRole('heading', { name: 'Before that' })
+    expect(call.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(block.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(block).getByTestId('now-link-ysf')).toHaveTextContent('DEMO-REFLECTOR')
+    // Three link rows: Before that keeps 3 of its 5.
+    expect(now.querySelectorAll('.now-earlier li')).toHaveLength(3)
+  })
+
+  it('shows under Nobody heard yet too, and keeps 3 earlier calls on the desktop', () => {
+    render(<App />)
+    feed({ ...linked, last_heard: [] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText(/Nobody heard yet/)).toBeInTheDocument()
+    expect(within(now).getByRole('region', { name: 'Links' })).toBeInTheDocument()
+    feed({ ...linked, last_heard: [CALLS[1]!, ...many] })
+    expect(now.querySelectorAll('.now-earlier li')).toHaveLength(3)
+  })
+
+  it('keeps its last rows, with no text of its own, when the feed goes stale (line 18)', async () => {
+    vi.useFakeTimers()
+    render(<App />)
+    feed({ ...linked, last_heard: [CALLS[1]!] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    const block = within(now).getByRole('region', { name: 'Links' })
+    const before = block.textContent
+    FakeEventSource.last?.emit('error')
+    await act(() => vi.advanceTimersByTimeAsync(GRACE_MS))
+    expect(now).toHaveClass('stale')
+    expect(within(now).getByRole('region', { name: 'Links' }).textContent).toBe(before)
+    vi.useRealTimers()
   })
 })

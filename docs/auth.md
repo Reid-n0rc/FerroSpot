@@ -116,6 +116,7 @@ router answers has a row.
 | `GET`/`PUT /api/v1/me/layout`, `PUT /api/v1/layout/default` (#296) | Signed in: an account's own layout, never a viewer's (and, with #183, never an API key's); the default needs an admin |
 | `GET`/`PUT /api/v1/config`, `GET /api/v1/config/status`, `/config/schema`, `POST /config/validate`, `/config/preview` | Signed in |
 | `GET /api/v1/hostfiles/ysf-reflectors` (the YSF startup picker's list, #353) | Signed in |
+| `GET /api/v1/hostfiles/dmr-talkgroups` (BrandMeister talkgroup names, #603) | Signed in |
 | `GET /api/v1/config/band-plan` (the band plan the Radio page pairs frequencies from, #172) | Signed in |
 | `GET /api/v1/gps` | Viewers get the position only as `[gps] location_precision` allows (default the 6-character locator) and no device path; signed-in users all of it (#284) |
 | `GET /api/v1/modem/ports`, `POST /api/v1/modem/probe` (the first-run setup's modem probe, #127, decision 93: it opens serial hardware; `config.radio:write` once scopes land) | Signed in |
@@ -166,7 +167,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 | `backup:create` | Download a backup (secrets encrypted, #12) |
 | ⚠ `backup:restore` | Restore a backup (equal to admin: it replaces everything) |
 | ⚠ `firmware:flash` | Flash modem firmware (#14) |
-| ⚠ `system:update` | Image and system updates, reboot |
+| ⚠ `system:update` | Reserved, no endpoint behind it. FerroSpot has no host API (#617, option A): the update check only reports (decision 49), updates arrive through Podman auto-update or a pull (decision 94), and host restart and power-off are not API calls |
 | ⚠ `auth:manage` | Users, API keys, hub links, security settings, including `[web.tls]` and its `self_signed` switch (whoever controls the certificate controls what browsers and hubs trust) |
 
 `config.*:write` scopes are checked **per changed setting**. The config diff (#40) already says which settings a `PUT` changes, so a key with `config.station:write` can change the callsign but gets `403` for a frequency change in the same request. The response lists every setting it refused.
@@ -196,6 +197,16 @@ Presets give people sensible starting points. When creating a key you can start 
 | **Operator** | Monitor + `services:restart`, `modes:control`, `links:control`, `hostfiles:refresh` |
 | **Editor** | Operator + `config:read` and every `config.*:write` except the ⚠ scopes |
 | **Admin** | Everything |
+| **Screen** (a paired FerroScreen, #244; not built yet) | `status:read`, `activity:read`, `logs:read`, `links:control`, `modes:control`, `services:restart`: Operator without `hostfiles:refresh`, plus the scope #183 names for the System page's reads and the update check. No ⚠ scope, no backup scope, no `config:read` and no `config.*` scope |
+
+**The Screen preset** follows the maintainer's decision on FerroScreen #4
+(2026-12-22): a paired screen is a local control point, with status and logs,
+link, talkgroup and mode control, and service restarts on by default. It never
+gets accounts, API keys, secrets or settings (SR-19 in the
+[security model](security.md)). A screen gets its key when an admin approves
+it in *Pair a screen* (#244). Restarting or powering off the host, system
+updates and Wi-Fi are not in this API (#617); a FerroScreen does them on its
+own box.
 
 User accounts get a preset as their role too. A key's effective rights are always **key scopes ∩ the creator's current rights**: if the creator is downgraded or removed, their keys shrink or stop working with them.
 

@@ -36,7 +36,7 @@ const FAULTS: Record<string, string> = {
 }
 
 /** Modes in the order hams list them; others after, by name. */
-const MODE_ORDER = ['D-Star', 'DMR', 'YSF', 'P25', 'NXDN', 'M17', 'POCSAG']
+export const MODE_ORDER = ['D-Star', 'DMR', 'YSF', 'P25', 'NXDN', 'M17', 'POCSAG']
 
 const rank = (m: string) => {
   const i = MODE_ORDER.indexOf(m)

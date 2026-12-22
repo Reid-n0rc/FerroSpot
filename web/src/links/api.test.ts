@@ -27,7 +27,7 @@ describe('decodeLinks', () => {
                 { how: 'live' },
                 'x',
               ],
-              statics: { network: 'BM', source: 'brandmeister_api', fetched_at: 1_766_000_000, editable: false },
+              profile: { network: 'BM', source: 'brandmeister_api', fetched_at: 1_766_000_000, editable: false },
             },
             parrot: { how: 'radio', private_call: 9990, slots: [1, 'x'], network: 'BM', search: 's' },
           },
@@ -54,8 +54,52 @@ describe('decodeLinks', () => {
       { mode: 'ysf', callMode: 'YSF', how: 'restart', actions: [], slots: [], selected: {} },
       { mode: 'm17', callMode: 'M17', how: 'unavailable', actions: [], slots: [], selected: {} },
     ])
+    // A slot without the other lists keeps them unknown, not empty.
+    expect(out[0]?.slots[0]).not.toHaveProperty('dynamic')
     expect(() => decodeLinks({})).toThrow()
     expect(() => decodeLinks(null)).toThrow()
+  })
+})
+
+describe('decodeLinks, a slot read from the BrandMeister profile', () => {
+  it('keeps the dynamic, timed and auto-static lists as well as the statics', () => {
+    const [dmr] = decodeLinks({
+      providers: [
+        {
+          mode: 'dmr',
+          capabilities: {
+            how: 'live',
+            targets: {
+              slots: [
+                {
+                  slot: 2,
+                  how: 'live',
+                  statics: [],
+                  dynamic: [{ talkgroup: 3100, name: 'USA' }, { talkgroup: 'x' }],
+                  timed: [{ talkgroup: 310, name: '' }],
+                  auto_static: [{ talkgroup: 91 }],
+                  blocked: [{ talkgroup: 1 }],
+                },
+                { slot: 1, how: 'radio', statics: [], dynamic: 'x', timed: null },
+              ],
+            },
+          },
+        },
+      ],
+    })
+    expect(dmr?.slots).toEqual([
+      {
+        slot: 2,
+        how: 'live',
+        ranges: [],
+        statics: [],
+        dynamic: [{ talkgroup: 3100, name: 'USA' }],
+        timed: [{ talkgroup: 310 }],
+        autoStatic: [{ talkgroup: 91 }],
+      },
+      // Not lists: left unknown.
+      { slot: 1, how: 'radio', ranges: [], statics: [] },
+    ])
   })
 })
 

@@ -100,6 +100,8 @@ impl Snapshot {
                         rssi_dbm: None,
                         state: "start".into(),
                         late_entry: action == "late_entry",
+                        // m17-gateway's GNSS packets aren't read as positions yet (#176).
+                        position: None,
                     },
                     ids,
                 );
