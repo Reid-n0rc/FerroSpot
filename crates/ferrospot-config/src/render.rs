@@ -1048,6 +1048,19 @@ mod tests {
         );
     }
 
+    /// A single-network config renders byte for byte as before #636: the
+    /// golden file was written by `main` at `bc3684b4`, before prefixed
+    /// networks were rendered first.
+    #[test]
+    fn a_single_network_renders_as_before() {
+        let fixture = include_str!("../tests/fixtures/single-network.toml");
+        let config = crate::load_toml(fixture).expect("single-network fixture is valid");
+        golden(
+            "DMRGateway-single.ini",
+            &dmr_gateway_ini(&config, &rt()).unwrap(),
+        );
+    }
+
     #[test]
     fn dstar_renders_expected_cfg_and_host_sections() {
         let mut config = crate::load_toml(FULL).unwrap();
