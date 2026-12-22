@@ -1097,7 +1097,9 @@ whether this browser follows the station default), Show the duck, Open on
 problems, Announce new calls (what else is said, the rate limit) and the
 Satellites card is behind an (i) [toggletip](#component-conventions) next to its name,
 or one more line under it with Help text *Detailed*, as on the Settings
-pages. Esc closes an open tip and leaves the sheet open. The Language tip
+pages. Esc closes an open tip and leaves the sheet open. Every string of the
+sheet is in the catalogue (`display.*`; `DisplaySettings.tsx` is off the
+i18n allowlist, so the lint fails on a new literal). The Language tip
 opens below its name (the sheet has no room above the first setting).
 Screenshots: `display-settings-desktop*`, `display-settings-mobile*` (top and
 `-scrolled-`), `display-settings-tip-desktop-*` (an (i) open), both themes.

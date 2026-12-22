@@ -53,6 +53,13 @@ export interface Messages {
   'crash.retry': Record<never, never>
   'crash.title': Record<never, never>
   'crash.unaffected': Record<never, never>
+  'dashboard.card.activity': Record<never, never>
+  'dashboard.card.health': Record<never, never>
+  'dashboard.card.modes': Record<never, never>
+  'dashboard.card.networks': Record<never, never>
+  'dashboard.card.now': Record<never, never>
+  'dashboard.card.radio': Record<never, never>
+  'dashboard.card.services': Record<never, never>
   'dashboard.dmr.bmApproval': Record<never, never>
   'dashboard.dmr.checkLogin': { network: string | number }
   'dashboard.dmr.noReply': Record<never, never>
@@ -94,8 +101,14 @@ export interface Messages {
   'display.announce.legend': Record<never, never>
   'display.announce.line': Record<never, never>
   'display.announce.tip': { seconds: string | number }
+  'display.cards.collapseAll': Record<never, never>
+  'display.cards.expandAll': Record<never, never>
+  'display.cards.legend': Record<never, never>
   'display.cards.openOnProblems': Record<never, never>
   'display.cards.openOnProblemsTip': Record<never, never>
+  'display.clock.12h': Record<never, never>
+  'display.clock.24h': Record<never, never>
+  'display.clock.legend': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
   'display.help.brief': Record<never, never>
@@ -103,18 +116,47 @@ export interface Messages {
   'display.help.hint': Record<never, never>
   'display.help.legend': Record<never, never>
   'display.intro': Record<never, never>
+  'display.kerchunks.label': Record<never, never>
+  'display.kerchunks.show': Record<never, never>
   'display.kerchunks.tip': Record<never, never>
+  'display.kerchunks.under': { seconds: number }
   'display.language.auto': Record<never, never>
   'display.language.hint': { threshold: string | number }
   'display.language.legend': Record<never, never>
   'display.language.option': { name: string | number; percent: string | number }
   'display.lookup.following': Record<never, never>
   'display.lookup.hint': Record<never, never>
+  'display.lookup.label': Record<never, never>
+  'display.lookup.off': Record<never, never>
   'display.lookup.own': Record<never, never>
   'display.lookup.station': { site: string | number }
   'display.lookup.stationOff': Record<never, never>
   'display.lookup.tip': Record<never, never>
+  'display.pill.dmr': Record<never, never>
+  'display.pill.freq': Record<never, never>
+  'display.pill.host': Record<never, never>
+  'display.pill.live': Record<never, never>
+  'display.pill.modem': Record<never, never>
+  'display.pill.ysf': Record<never, never>
+  'display.reset': Record<never, never>
+  'display.rows.auto': Record<never, never>
+  'display.rows.label': Record<never, never>
   'display.statusBar.hint': Record<never, never>
+  'display.statusBar.legend': Record<never, never>
+  'display.theme.dark': Record<never, never>
+  'display.theme.legend': Record<never, never>
+  'display.theme.light': Record<never, never>
+  'display.theme.system': Record<never, never>
+  'display.title': Record<never, never>
+  'display.units.both': Record<never, never>
+  'display.units.legend': Record<never, never>
+  'display.units.metric': Record<never, never>
+  'display.units.us': Record<never, never>
+  'display.window.1h': Record<never, never>
+  'display.window.24h': Record<never, never>
+  'display.window.7d': Record<never, never>
+  'display.window.all': Record<never, never>
+  'display.window.label': Record<never, never>
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>
   'display.zone.utc': Record<never, never>

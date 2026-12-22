@@ -5,7 +5,6 @@
 src/App.tsx
 src/BrandLockup.tsx
 src/ConnectionBanner.tsx
-src/DisplaySettings.tsx
 src/LivePill.tsx
 src/Palette.tsx
 src/Sheet.tsx
