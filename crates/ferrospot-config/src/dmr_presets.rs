@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 
 const PRESETS_TOML: &str = include_str!("../../../assets/dmr-networks.toml");
+const COUNTRIES_TXT: &str = include_str!("../../../assets/dmr-id-countries.txt");
 
 /// What a preset asks for as the password.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -29,7 +30,8 @@ pub enum IdRule {
     Suffix,
 }
 
-/// How a preset with several servers recommends one (decision 111).
+/// How a preset with several servers recommends one; see
+/// [`recommended_server`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Recommend {
@@ -207,6 +209,59 @@ pub fn detect<'a>(
         .iter()
         .find(|s| s.address == host || s.aliases.contains(&host));
     Some((preset, server))
+}
+
+/// The country of a DMR ID, a repeater ID or a server number: its first
+/// three digits in `RadioID`'s data (`assets/dmr-id-countries.txt`). `None`
+/// for a number under four digits or a prefix with no clear country.
+#[must_use]
+pub fn country_of(id: u32) -> Option<&'static str> {
+    static TABLE: OnceLock<Vec<(u32, &'static str)>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        COUNTRIES_TXT
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| l.split_once('\t'))
+            .filter_map(|(p, c)| Some((p.parse().ok()?, c)))
+            .collect()
+    });
+    if id < 1000 {
+        return None;
+    }
+    let mut prefix = id;
+    while prefix >= 1000 {
+        prefix /= 10;
+    }
+    table.iter().find(|(p, _)| *p == prefix).map(|(_, c)| *c)
+}
+
+/// The server a new network of `preset` starts on for station `dmr_id`
+/// (decided by the team on #636): a preset's only server; else the single
+/// server in the station's country; for [`Recommend::Spread`] one of
+/// several there, the DMR ID modulo their number (sorted by number);
+/// else the address the network names. `None`: the user chooses.
+#[must_use]
+pub fn recommended_server(preset: &Preset, dmr_id: u32) -> Option<&Server> {
+    if let [only] = preset.server.as_slice() {
+        return Some(only);
+    }
+    let country = country_of(dmr_id)?;
+    let mut here: Vec<&Server> = preset
+        .server
+        .iter()
+        .filter(|s| s.number.and_then(country_of) == Some(country))
+        .collect();
+    here.sort_by_key(|s| s.number);
+    match here.as_slice() {
+        [one] => Some(one),
+        [_, _, ..] if preset.recommend == Recommend::Spread => {
+            usize::try_from(dmr_id).ok().map(|id| here[id % here.len()])
+        }
+        _ => preset
+            .recommended
+            .as_deref()
+            .and_then(|r| preset.server.iter().find(|s| s.address == r)),
+    }
 }
 
 #[cfg(test)]

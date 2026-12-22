@@ -4,6 +4,10 @@ fn bundled() -> Vec<Preset> {
     parse(PRESETS_TOML).unwrap()
 }
 
+fn preset(id: &str) -> Preset {
+    bundled().into_iter().find(|p| p.id == id).unwrap()
+}
+
 /// A one-preset file; `extra` lines go into the `[[network]]` table.
 fn file(extra: &str) -> String {
     format!(
@@ -41,6 +45,13 @@ fn the_bundled_file_loads_with_its_eight_networks() {
     }
     let servers: usize = presets().iter().map(|p| p.server.len()).sum();
     assert_eq!(servers, 143);
+}
+
+#[test]
+fn every_brandmeister_master_has_a_country() {
+    for s in &preset("brandmeister").server {
+        assert!(s.number.and_then(country_of).is_some(), "{}", s.label);
+    }
 }
 
 #[test]
@@ -149,4 +160,72 @@ fn a_stored_address_finds_its_preset_and_server() {
     );
     assert!(detect(&all, "bm-master.example.net").is_none());
     assert!(detect(&all, "brandmeister.network").is_none());
+}
+
+#[test]
+fn a_dmr_id_has_the_country_radioid_lists() {
+    assert!(
+        COUNTRIES_TXT.contains("# Source: https://radioid.net/static/user.csv, read 2026-12-22")
+    );
+    assert_eq!(country_of(3_192_577), Some("United States"));
+    assert_eq!(country_of(3102), Some("United States"));
+    assert_eq!(country_of(319_257_703), Some("United States"));
+    assert_eq!(country_of(234_123), Some("United Kingdom"), "a repeater ID");
+    assert_eq!(
+        country_of(1_234_567),
+        None,
+        "the synthetic ID has no country"
+    );
+    assert_eq!(country_of(999), None);
+}
+
+fn pick(id: &str, dmr_id: u32) -> Option<String> {
+    let p = preset(id);
+    recommended_server(&p, dmr_id).map(|s| s.address.clone())
+}
+
+#[test]
+fn the_recommended_server_follows_the_teams_rule() {
+    // One BrandMeister master in the country: it.
+    assert_eq!(
+        pick("brandmeister", 2_340_001).as_deref(),
+        Some("2341.master.brandmeister.network")
+    );
+    // Several (US 3102, 3103, 3104): the DMR ID modulo 3.
+    for (id, master) in [
+        (3_100_001, "3104"),
+        (3_100_000, "3103"),
+        (3_192_576, "3102"),
+    ] {
+        assert_eq!(
+            pick("brandmeister", id),
+            Some(format!("{master}.master.brandmeister.network"))
+        );
+    }
+    // None in the country, or no DMR ID yet: the user chooses.
+    assert_eq!(pick("brandmeister", 1_234_567), None);
+    assert_eq!(pick("brandmeister", 0), None);
+    // Regional labels: one in the country only, never a spread.
+    assert_eq!(pick("adn", 2_130_001).as_deref(), Some("2131.adn.systems"));
+    assert_eq!(pick("adn", 3_100_000), None);
+    assert_eq!(pick("amcomm", 3_100_000), None);
+    assert_eq!(
+        pick("systemx", 5_300_001).as_deref(),
+        Some("nzdmr.freestar.network")
+    );
+    // HamThings: the address its guide names when the country has several or none.
+    assert_eq!(
+        pick("hamthings", 3_100_000).as_deref(),
+        Some("3101.master.hamthings.it")
+    );
+    assert_eq!(
+        pick("hamthings", 2_220_001).as_deref(),
+        Some("2221.master.hamthings.it")
+    );
+    assert_eq!(
+        pick("hamthings", 2_340_001).as_deref(),
+        Some("2221.master.hamthings.it")
+    );
+    // A single-server network: that server, ID or not.
+    assert_eq!(pick("tgif", 0).as_deref(), Some("tgif.network"));
 }
