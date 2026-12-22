@@ -142,11 +142,12 @@
   position: relative;
 }
 
-/* A label or section heading and its (i) on one line (#569). */
+/* A label or section heading and its (i) on one line (#569); the gap
+ * keeps the (i)'s focus ring off the label's last letter. */
 .cfg-label-row {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
 }
 
