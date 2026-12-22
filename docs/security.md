@@ -43,7 +43,7 @@ and physical care.
 
 | Entry point | Main threats | Controls | Open |
 |---|---|---|---|
-| HTTP API and web UI | password guessing (A1); cross-site requests and rebinding (A2); reading config and logs; holding streams | deny-by-default route table (decision 53); session and CSRF token for every change (decisions 33, 37); `Origin`, `Sec-Fetch-Site` and `Host` checks (decision 17); no listening beyond loopback before an admin exists (decision 41); sign-in limits (decision 37) | #564, #565; plain HTTP shows the password and cookie on the wire (`SECURITY.md`); no audit log before #183 |
+| HTTP API and web UI | password guessing (A1); cross-site requests and rebinding (A2); reading config and logs; holding streams | deny-by-default route table (decision 53); session and CSRF token for every change (decisions 33, 37); `Origin`, `Sec-Fetch-Site` and `Host` checks (decision 17); no listening beyond loopback before an admin exists (decision 41); sign-in limits (decision 37) | #565; plain HTTP shows the password and cookie on the wire (`SECURITY.md`); no audit log before #183 |
 | HTTPS listener (decision 24) | as above; key theft | handshake cap and timeout; the key is never logged, returned or exported | ACME and DNS tokens (#100) are reviewed when they land |
 | Behind a reverse proxy | forged forwarded headers; a proxy on the same host makes everyone "loopback" | forwarded headers count only from `trusted_proxies`, failing closed (decision 68) | #525 |
 | MQTT (embedded broker) | publishing commands; reading logs and traffic | loopback by default; only the internal account publishes; the display account is held to its topics (decisions 6, 11, 28) | bound beyond loopback with no login, anyone can read it (see SR-9); with an external broker the ACL is the user's (#173) |
@@ -65,7 +65,7 @@ that closes it.
 | SR-2 | What an anonymous viewer receives is an allowlist: a new field is for signed-in users until it is listed. | decisions 53, 67, 98 | Gap: #567 |
 | SR-3 | Every change needs a session and its CSRF token; cross-site browser requests are refused; the UI can't be framed. | decisions 17, 33, 37 | Met |
 | SR-4 | Requests for a host name the hotspot doesn't know are refused. | decision 17, #22 | Met |
-| SR-5 | Sign-in limits hold whatever the timing of requests, and password hashing can't be queued without bound. The per-account lockout stays for v0.1 (decision 101). | decision 37, NFR-1 | Gap: #564 |
+| SR-5 | Sign-in limits hold whatever the timing of requests, and password hashing can't be queued without bound. The per-account lockout stays for v0.1 (decision 101). | decision 37, NFR-1 | Met (#564): attempts are counted before the hash; one hash at a time, at most 32 hashing or waiting, held until the hash ends |
 | SR-6 | Session IDs are 256 random bits, kept only as a hash; the cookie is `HttpOnly`, `SameSite=Strict` and `Secure` over HTTPS; sessions expire when idle and absolutely. | decision 37 | Met. Password change and "sign out everywhere" come with #183 and #204 |
 | SR-7 | Stored secrets are write-only in the API, never in logs or exports, 0600 at rest, and rendered files stay in memory. | NFR-4, decisions 16, 36, 64, 82 | Met |
 | SR-8 | Forwarded headers count only from configured proxies, and "local" never means "came through a proxy". | decision 68 | Partly: #525 |

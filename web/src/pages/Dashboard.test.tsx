@@ -399,7 +399,7 @@ describe('cards (desktop)', () => {
     expect(within(radio).getByTestId('trx')).toHaveTextContent('RXDMR from a radio')
     expect(within(radio).getByTestId('trx').querySelector('.dir-tag')).toHaveAttribute('data-dir', 'RX')
     expect(within(radio).getByTestId('fact-rx')).toHaveTextContent('438.650000 MHz')
-    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX \u22125.000 MHz')
+    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX 5.000 MHz below RX')
     expect(within(radio).getByTestId('fact-modem-kind')).toHaveTextContent('MMDVM_HS_Dual_Hat')
     expect(within(radio).getByTestId('fact-tcxo')).toHaveTextContent('14.7456 MHz')
     expect(within(radio).getByTestId('fact-dmr-id')).toHaveTextContent('3137136')
