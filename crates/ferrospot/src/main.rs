@@ -27,6 +27,7 @@ mod metrics;
 mod modem_probe;
 mod power;
 mod proxy;
+mod radio;
 mod stream;
 mod supervise;
 mod system;
@@ -106,6 +107,11 @@ struct Args {
     /// default (#296). No secrets.
     #[arg(long, env = "FSP_LAYOUTS_DIR", default_value = "/data/layouts")]
     layouts_dir: PathBuf,
+
+    /// This radio's stable id, made on the first start (#181). Deleting the
+    /// file makes the hotspot a new radio to a fleet hub. No secret.
+    #[arg(long, env = "FSP_RADIO_ID_FILE", default_value = "/data/radio-id")]
+    radio_id_file: PathBuf,
 
     /// Look DMR IDs or callsigns up in the DMR ID database on disk, print
     /// each with the time it took, then exit; `bench` times 10,000 lookups.
@@ -194,6 +200,7 @@ async fn main() -> anyhow::Result<()> {
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
         layouts_dir: args.layouts_dir.clone(),
+        radio_id: args.radio_id_file.clone(),
         fcs_rooms: ferrospot_config::render::FCS_ROOMS_FILE.into(),
     };
     // `--render-only` (the render-config oneshot) runs with the container's

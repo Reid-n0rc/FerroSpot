@@ -50,6 +50,8 @@ export interface Messages {
   'dashboard.dmr.noReplyDetail': Record<never, never>
   'dashboard.dmr.noReplyHelp': Record<never, never>
   'dashboard.dmr.xlxModule': { module: string | number }
+  'dashboard.edit.hidden': { card: string | number }
+  'dashboard.editLayout': Record<never, never>
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
   'dashboard.heartbeat.partial': { summary: string | number }
@@ -59,6 +61,7 @@ export interface Messages {
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.masters': { count: number }
   'dashboard.tileScroll': { title: string | number }
+  'dashboard.title': Record<never, never>
   'dashboard.trx.fromNetwork': { mode: string | number }
   'dashboard.trx.fromRadio': { mode: string | number }
   'dashboard.ysf.failed': { reflector: string | number }
@@ -660,6 +663,15 @@ export interface Messages {
   'status.reports': { status: string | number; logs: string | number }
   'status.version': { version: string | number }
   'status.ysfLinked': { reflector: string | number }
+  'statusBar.allNormal': Record<never, never>
+  'statusBar.idle': Record<never, never>
+  'statusBar.idleLastHeard': { callsign: string | number; ago: string | number }
+  'statusBar.label.feed': Record<never, never>
+  'statusBar.label.modem': Record<never, never>
+  'statusBar.someNormal': { count: number }
+  'statusBar.state.linked': Record<never, never>
+  'statusBar.state.loggedIn': Record<never, never>
+  'statusBar.state.unlinked': Record<never, never>
   'system.bytes': { amount: string | number; unit: string | number }
   'system.duration.days': { d: string | number; h: string | number }
   'system.duration.hours': { h: string | number; m: string | number }

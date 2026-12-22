@@ -457,7 +457,56 @@ main[data-kiosk] {
 }
 
 .sb-now-idle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
   color: var(--muted);
+}
+
+.sb-now-idle .icon {
+  display: none;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.sb-now-idle-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Who was heard last needs room (#130): a narrow Now says just Idle. */
+.sb-now-idle-short {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-now-idle-text[data-long] {
+  display: none;
+}
+
+/* The icon and the last caller need room: a narrow Now (a phone) gives
+ * the word Idle all of it. */
+@container sb-now (min-width: 15rem) {
+  .sb-now-idle .icon {
+    display: block;
+  }
+
+  .sb-now-idle-text[data-long] {
+    display: inline;
+  }
+
+  .sb-now-idle-short {
+    display: none;
+  }
+}
+
+.sb-now-idle .callsign {
+  color: var(--fg);
+  font-weight: 600;
 }
 
 /* On a narrow bar the caller gives way with an ellipsis (the direction,
@@ -507,9 +556,16 @@ main[data-kiosk] {
   background: var(--pending-bg);
 }
 
+/* Healthy is quiet (#130): an outline and muted words, the tick in the ok
+ * colour. Strong colour is for warnings and errors. */
 .pill[data-tone='ok'] {
+  color: var(--muted);
+  background: none;
+  border-color: var(--border-strong);
+}
+
+.pill[data-tone='ok'] > .badge-icon {
   color: var(--ok-fg);
-  background: var(--ok-bg);
 }
 
 .pill[data-tone='warn'] {
@@ -549,6 +605,11 @@ main[data-kiosk] {
   border-radius: 50%;
   background: currentColor;
   flex: none;
+}
+
+/* The quiet healthy pill keeps its heartbeat in the ok colour (#130). */
+.live-pill[data-tone='ok'] > .beat-dot {
+  color: var(--ok-fg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -605,6 +666,31 @@ main[data-kiosk] {
 
 .sb-more {
   margin-left: 0.25rem;
+}
+
+/* The healthy chip's pills (#130): under the chip, on a raised surface. */
+.sb-normal {
+  position: relative;
+  display: inline-flex;
+}
+
+.sb-normal-list:not([hidden]) {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-2);
+  width: max-content;
+  max-width: 32rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: var(--shadow);
 }
 
 .sb-customise {

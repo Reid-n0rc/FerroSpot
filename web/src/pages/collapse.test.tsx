@@ -122,6 +122,7 @@ describe('collapsible cards (#260)', () => {
     expect(within(card('Modes')).getByTestId('modes-pill-dmr')).toHaveAttribute('data-tone', 'error')
     expect(within(card('Modes')).queryByTestId('modes-pill-ysf')).toBeNull()
     expect(within(card('Radio')).getByTestId('radio-pill-modem')).toHaveAttribute('data-tone', 'error')
+    expect(within(card('Radio')).getByTestId('radio-pill-modem')).toHaveTextContent('Modem · Closed')
   })
 
   it('says "Not live" in a folded header while contact is lost', () => {
