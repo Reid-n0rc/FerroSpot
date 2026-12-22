@@ -73,6 +73,8 @@ describe('useStatusFeed', () => {
 const SNAPSHOT_KEYS = [
   'connected',
   'host',
+  'radio_id',
+  'radio_name',
   'mode',
   'modem_open',
   'modem_problem',
@@ -80,6 +82,7 @@ const SNAPSHOT_KEYS = [
   'modem',
   'dmr_networks',
   'ysf_gateway',
+  'm17_gateway',
   'dstar_links',
   'radio',
   'modes',

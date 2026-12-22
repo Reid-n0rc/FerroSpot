@@ -266,9 +266,14 @@ describe('cards (desktop)', () => {
     render(<App />)
     feed({ ...SNAP, last_heard: CALLS.slice(1) })
     const now = screen.getByRole('region', { name: 'Now' })
-    expect(within(now).getByText('Idle')).toBeInTheDocument()
+    // Idle has one home, the status bar (#130): the card shows who and when.
+    expect(within(now).queryByText('Idle')).toBeNull()
+    expect(within(now).getByText('Last heard')).toBeInTheDocument()
     expect(within(now).getByText('K0DEMO')).toBeInTheDocument()
-    expect(within(now).getByTestId('now-last')).toHaveTextContent('1 min ago · 6.0 s')
+    expect(within(now).getByTestId('now-last')).toHaveTextContent('1 min ago · lasted 6.0 s')
+    // RF or Network as an icon with the word; the earlier calls with the slot (#130).
+    expect(now.querySelector('.now-meta .src-icon')).toHaveTextContent('Network')
+    expect(now.querySelector('.now-earlier')).toHaveTextContent('W0SIMDMR TS2')
   })
 
   it('filters activity by RF or network and summarises the heartbeat bar', () => {
@@ -302,7 +307,7 @@ describe('cards (desktop)', () => {
     const known = Number(text.exec(summary)![1])
     // 20 or 21 whole minutes and the one the oldest call is in, by the clock.
     expect([21, 22]).toContain(known)
-    const slots = [...bar.querySelectorAll('.heartbeat-bar span')]
+    const slots = [...bar.querySelectorAll('.heartbeat-bar > span')]
     expect(slots.filter((s) => s.hasAttribute('data-unknown'))).toHaveLength(60 - known)
     expect(slots.slice(0, 60 - known).every((s) => s.hasAttribute('data-unknown') && !s.hasAttribute('data-mode'))).toBe(true)
     // Fewer than the cap (a restarted server): it has sent all it heard, so
@@ -394,7 +399,7 @@ describe('cards (desktop)', () => {
     expect(within(radio).getByTestId('trx')).toHaveTextContent('RXDMR from a radio')
     expect(within(radio).getByTestId('trx').querySelector('.dir-tag')).toHaveAttribute('data-dir', 'RX')
     expect(within(radio).getByTestId('fact-rx')).toHaveTextContent('438.650000 MHz')
-    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX \u22125.000 MHz')
+    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX 5.000 MHz below RX')
     expect(within(radio).getByTestId('fact-modem-kind')).toHaveTextContent('MMDVM_HS_Dual_Hat')
     expect(within(radio).getByTestId('fact-tcxo')).toHaveTextContent('14.7456 MHz')
     expect(within(radio).getByTestId('fact-dmr-id')).toHaveTextContent('3137136')
@@ -450,6 +455,72 @@ describe('activity noise reduction (#178)', () => {
     expect(rows[0]).toHaveAttribute('data-active', 'true')
     expect(within(rows[0]!).getByRole('button')).toHaveAccessibleName(/^[\d:]+\s*[AP]M N0CALL.* On air/)
     expect(document.documentElement.dataset.clock).toBe('12h')
+  })
+
+  it("labels the sparklines' latest reading, unit, range and BER limit (#130)", () => {
+    render(<App />)
+    feed()
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    const [rssi, ber] = [...radio.querySelectorAll('.spark-stat')] as HTMLElement[]
+    // RSSI has no limit: the reading alone, in the neutral style.
+    expect(rssi!.querySelector('.spark-now')).toHaveTextContent('\u221298 dBm')
+    expect(rssi!.querySelector('.spark-now')).not.toHaveAttribute('data-tone')
+    expect(rssi!.querySelector('.spark-threshold')).toBeNull()
+    expect(rssi).toHaveTextContent('Last RF call, from 3 min ago')
+    // BER from 1 % up: the warning tone, an icon and words; a dashed line at the limit.
+    expect(ber!.querySelector('.spark-now')).toHaveAttribute('data-tone', 'warn')
+    expect(ber!.querySelector('.spark-now')).toHaveTextContent('6.8 %High: 1.0 % or more')
+    expect(ber!.querySelector('.spark-now .tone-icon, .spark-now svg')).not.toBeNull()
+    expect(ber!.querySelector('.spark-threshold')).not.toBeNull()
+    // The line itself keeps the neutral accent.
+    expect(ber!.querySelector('.sparkline')).not.toHaveAttribute('data-tone')
+  })
+
+  it('shows a dash and no range before the first RF reading (#130)', () => {
+    render(<App />)
+    feed({ ...SNAP, last_heard: CALLS.slice(1, 3) })
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    const rssi = radio.querySelector('.spark-stat')!
+    expect(rssi.querySelector('.spark-now')).toHaveTextContent('—')
+    expect(rssi.querySelector('.spark-range')).toBeNull()
+  })
+
+  it('heads the Activity columns for screen readers too, badges in a column of their own (#130)', () => {
+    render(<App />)
+    feed()
+    const list = within(activity()).getByTestId('last-heard')
+    const head = document.getElementById(list.getAttribute('aria-describedby')!)!
+    expect(head).toHaveTextContent('Time Callsign Mode Target Source Duration')
+    expect(head).not.toHaveAttribute('aria-hidden')
+    const row = within(activity()).getByRole('button', { name: /W0SIM/ })
+    expect(row.querySelector('.call-badges')).toHaveTextContent('Lost')
+    expect(row.querySelector('.call-who')).not.toHaveTextContent('Lost')
+    expect(row.querySelector('.call-who')).toHaveTextContent('W0SIM ID 3456789')
+    expect(row.querySelector('.src-icon')).toHaveAttribute('title', 'Network')
+    expect(row).toHaveAccessibleName(/ Network /)
+  })
+
+  it("draws the heartbeat from the server's minute counters, stacked by mode (#130)", () => {
+    render(<App />)
+    const t = Math.floor(Date.now() / 60_000) * 60 - 600
+    FakeEventSource.last?.emit('snapshot', {
+      status: { ...SNAP, last_heard: [] },
+      history: { calls: [], minutes: [{ t, calls: 4, modes: { DMR: 3, YSF: 1 } }, { t: t + 60, calls: 1, modes: { DMR: 1 } }] },
+    })
+    const bar = within(activity()).getByTestId('heartbeat')
+    expect(bar.querySelector('.heartbeat-summary')).toHaveTextContent('5 calls in the last hour, 4 DMR, 1 YSF')
+    const slots = [...bar.querySelectorAll('.heartbeat-bar > span')] as HTMLElement[]
+    expect(slots).toHaveLength(60)
+    const busy = slots.filter((s) => s.hasAttribute('data-calls'))
+    expect(busy.map((s) => s.dataset.calls)).toEqual(['4', '1'])
+    // As tall as its calls, the busiest full height; quiet minutes draw nothing.
+    expect(busy.map((s) => s.style.height)).toEqual(['100%', '55%'])
+    expect(slots[0]!.style.height).toBe('')
+    const parts = [...busy[0]!.children] as HTMLElement[]
+    expect(parts.map((p) => [p.dataset.mode, p.style.flexGrow])).toEqual([
+      ['dmr', '3'],
+      ['ysf', '1'],
+    ])
   })
 
   it('shows BER only for RF calls: Now card, Radio sparkline and the sheet', () => {
@@ -523,6 +594,25 @@ describe('desktop layout manager', () => {
   const titles = () => [...document.querySelectorAll('.card-slot h2')].map((h) => h.textContent)
   const edit = () => fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
 
+  it('has a hidden page title and Edit layout as an icon button (#130)', () => {
+    render(<App />)
+    feed()
+    // The sidebar says where you are; screen readers still get the h1.
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toHaveClass('visually-hidden')
+    const button = screen.getByRole('button', { name: 'Edit layout' })
+    expect(button).toHaveClass('icon-button')
+    expect(button).toHaveAttribute('title', 'Edit layout')
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    expect(button).toHaveTextContent('')
+    expect(button.querySelector('svg.icon')).not.toBeNull()
+    // The same button says Done while editing, so focus stays on it.
+    button.focus()
+    fireEvent.click(button)
+    expect(button).toHaveAccessibleName('Done')
+    expect(button).not.toHaveAttribute('title')
+    expect(button).toHaveFocus()
+  })
+
   it('moves, hides, restores and resets cards, saving per device', () => {
     render(<App />)
     feed()
@@ -547,6 +637,51 @@ describe('desktop layout manager', () => {
     expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('button', { name: 'Reset layout' })).toBeNull()
+  })
+
+  it('hands the focus of Hide on, next card, previous card, then its Show chip, and says where the card went (#480)', () => {
+    render(<App />)
+    feed()
+    edit()
+    const hide = (name: string) => {
+      const button = screen.getByRole('button', { name: `Hide ${name}` })
+      button.focus()
+      fireEvent.click(button)
+    }
+    const status = () => within(document.querySelector<HTMLElement>('.dash-toolbar')!).getByRole('status')
+    expect(status()).toHaveTextContent(/^$/)
+    // The next card's Hide button.
+    hide('Radio')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Modes' }))
+    expect(status()).toHaveTextContent('Radio hidden. Show it again from Hidden cards')
+    // The last card: the one before it.
+    hide('System health')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Services' }))
+    expect(status()).toHaveTextContent('System health hidden. Show it again from Hidden cards')
+    // The last card left: its new Show chip.
+    for (const name of ['Now', 'Activity', 'Modes', 'Networks']) hide(name)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Services' }))
+    hide('Services')
+    expect(document.activeElement).toBe(
+      within(screen.getByRole('group', { name: 'Hidden cards' })).getByRole('button', { name: 'Show Services' }),
+    )
+    expect(status()).toHaveTextContent('Services hidden. Show it again from Hidden cards')
+    // Done empties the status line, and the next edit session starts silent.
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(status()).toHaveTextContent(/^$/)
+    edit()
+    expect(status()).toHaveTextContent(/^$/)
+  })
+
+  it('says the same words again for a second hide that reads the same', () => {
+    render(<App />)
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
+    const said = document.querySelector('.dash-toolbar [role="status"]')!.textContent
+    fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
+    expect(document.querySelector('.dash-toolbar [role="status"]')!.textContent).not.toBe(said)
+    expect(document.querySelector('.dash-toolbar [role="status"]')).toHaveTextContent('Radio hidden.')
   })
 
   it('restores a saved layout on load', () => {
@@ -601,6 +736,9 @@ describe('phone dashboard: curated pages', () => {
     expect(tabs()[0]).toHaveAttribute('aria-selected', 'true')
     // The Now page carries the combined health line; compact cards drop extras.
     expect(screen.getByTestId('health-line')).toHaveTextContent('Healthy')
+    // Kept on the phone (#130): the only place its pills show at a glance, worded as they are.
+    expect(screen.getByTestId('health-line')).toHaveTextContent('Modem · Open')
+    expect(screen.getByTestId('health-line')).toHaveTextContent('YSF · Linked')
     expect(within(activity()).queryByRole('group', { name: 'Source' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Change reflector/ })).toBeNull()
     expect(screen.queryByText(/RSSI, recent RF calls/)).toBeNull()
@@ -696,6 +834,48 @@ describe('phone dashboard: curated pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
     expect(tabs()).toHaveLength(4)
     expect(window.localStorage.getItem(layoutKey('phone'))).toBeNull()
+  })
+})
+
+describe('phone dashboard: focus after Hide (#480)', () => {
+  const hide = (name: string) => {
+    const button = screen.getByRole('button', { name: `Hide ${name}` })
+    button.focus()
+    fireEvent.click(button)
+  }
+  const status = () => within(document.querySelector<HTMLElement>('.dash-toolbar')!).getByRole('status')
+  const phone = (pages: string[][], hidden: string[], page: number) => {
+    window.localStorage.setItem(layoutKey('phone'), JSON.stringify({ pages, hidden }))
+    window.localStorage.setItem(pageKey('phone'), String(page))
+    mockViewport(390)
+    render(<App />)
+    feed()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+  }
+
+  it('goes to the next card on the shown page', () => {
+    phone([['now'], ['modes', 'networks'], ['radio']], ['activity'], 1)
+    hide('Modes')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Networks' }))
+    expect(status()).toHaveTextContent('Modes hidden. Show it again from Hidden cards')
+  })
+
+  it('skips a next card on a page that isn’t shown (inert) for the one before', () => {
+    phone([['now'], ['modes', 'networks'], ['radio']], ['activity'], 1)
+    hide('Networks')
+    expect(document.querySelector('[data-card="radio"]')!.closest('.pager-page')).toHaveAttribute('inert')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Modes' }))
+    expect(status()).toHaveTextContent('Networks hidden. Show it again from Hidden cards')
+  })
+
+  it('goes to the new Show chip after the last card', () => {
+    // A card alone on its page takes the page with it, and the next page is
+    // shown: only the last card leaves no card to go to.
+    phone([['now']], ['activity', 'radio', 'modes', 'networks'], 0)
+    hide('Now')
+    expect(document.querySelector('[data-card]')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show Now' }))
+    expect(status()).toHaveTextContent('Now hidden. Show it again from Hidden cards')
   })
 })
 

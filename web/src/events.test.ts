@@ -31,6 +31,14 @@ describe('applyEvent', () => {
     expect(c.last_heard[0]).toBe(b.last_heard[0])
   })
 
+  it("checks the call's radio id, absent from an older server (#181)", () => {
+    const radio_id = '0DEM0RAD10000000000000000Z'
+    expect(applyEvent(STATUS, 'call', { action: 'start', call: CALL, radio_id }).last_heard).toEqual([CALL])
+    expect(() => applyEvent(STATUS, 'call', { action: 'start', call: CALL, radio_id: 'local' })).toThrow(
+      'call.radio_id: expected a radio id',
+    )
+  })
+
   it('keeps at most as many calls as the server', () => {
     let s = STATUS
     for (let i = 0; i < MAX_CALLS + 3; i++) {
@@ -62,6 +70,14 @@ describe('applyEvent', () => {
     const s = applyEvent(STATUS, 'modem', { id_holdoff: true, id_cut: false })
     expect(s).toEqual({ ...STATUS, id_holdoff: true, id_cut: false })
     expect(() => applyEvent(STATUS, 'modem', { id_cut: 'yes' })).toThrow()
+  })
+
+  it('takes m17-gateway\'s link from link events, null meaning none (#275)', () => {
+    const m17 = { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' }
+    const linked = applyEvent(STATUS, 'link', { ysf_link: null, dmr_networks: null, ysf_gateway: null, m17_gateway: m17 })
+    expect(linked).toEqual({ ...STATUS, m17_gateway: m17 })
+    expect(applyEvent(linked, 'link', { m17_gateway: null })).toEqual(STATUS)
+    expect(() => applyEvent(STATUS, 'link', { m17_gateway: { since: 't' } })).toThrow('m17_gateway.action')
   })
 
   it('takes the D-Star links from a link event (decision 79)', () => {

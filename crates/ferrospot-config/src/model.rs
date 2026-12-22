@@ -415,7 +415,8 @@ const fn default_mqtt_port() -> u16 {
 pub struct Station {
     /// Amateur radio callsign, e.g. `N0CALL`.
     pub callsign: String,
-    /// DMR radio ID (1..=16777215).
+    /// Your DMR ID: 7 digits from RadioID.net, or a 6-digit repeater ID. Sent on
+    /// air, so never a 9-digit hotspot login ID: that goes in a network's `id`.
     pub dmr_id: u32,
     /// Duplex hotspot (separate RX and TX frequencies).
     #[serde(default)]
@@ -733,6 +734,7 @@ pub struct Dmr {
     pub enabled: bool,
     /// DMR colour code (0..=15).
     #[serde(default = "default_color_code")]
+    #[schemars(range(max = 15))]
     pub color_code: u8,
     /// Networks `DMRGateway` connects to (`[[dmr.networks]]`), in routing
     /// order: the first network whose rules match a call gets it. At most
@@ -743,9 +745,10 @@ pub struct Dmr {
     /// let radios find the hotspot. Off by default.
     #[serde(default)]
     pub beacons: DmrBeacons,
-    /// `BrandMeister`'s public API, where the hotspot reads its static
-    /// talkgroups for the link control (`<url>/device/<id>/talkgroup`, no
-    /// key needed). An `http://` or `https://` URL, at most 512 bytes.
+    /// `BrandMeister`'s public API, where the hotspot reads its device
+    /// profile for the link control: what `BrandMeister` has linked on each
+    /// slot (`<url>/device/<id>/profile`, no key needed). An `http://` or
+    /// `https://` URL, at most 512 bytes.
     #[serde(default = "default_brandmeister_api")]
     pub brandmeister_api: String,
 }
@@ -840,7 +843,9 @@ pub struct DmrNetwork {
     #[serde(default)]
     #[schemars(extend("writeOnly" = true))]
     pub password: Option<String>,
-    /// Network-specific ID (e.g. a 9-digit ESSID); defaults to `station.dmr_id`.
+    /// Login ID for this network, at most 9 digits; defaults to `station.dmr_id`.
+    /// For `BrandMeister`: the station's ID, or a 7-digit DMR ID plus a suffix
+    /// from 01 to 99 (`123456701`).
     #[serde(default)]
     pub id: Option<u32>,
     /// Network options string (e.g. TGIF/BrandMeister static talkgroups), 1 to

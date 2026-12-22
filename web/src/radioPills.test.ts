@@ -63,7 +63,12 @@ describe('frequency pill', () => {
     expect(p.text).toBe('438.750 MHz')
     expect(p.short).toBe('438.750')
     expect(p.label).toBe('Frequency')
-    expect(p.rows).toContainEqual(['Your radio', '438.750 MHz, no offset'])
+    expect(p.rows).toEqual([
+      ['Hotspot', '438.750 MHz (simplex)'],
+      ['Your radio receives', '438.750 MHz'],
+      ['Your radio transmits', '438.750 MHz'],
+      ['Radio offset', 'None'],
+    ])
   })
 
   it('shows duplex from the hotspot side and what to program in a radio', () => {
@@ -80,7 +85,7 @@ describe('frequency pill', () => {
       ['Hotspot receives', '438.650 MHz'],
       ['Your radio receives', '433.650 MHz'],
       ['Your radio transmits', '438.650 MHz'],
-      ['Radio offset', '+5.000 MHz'],
+      ['Radio offset', '+5.000 MHz (Transmit is 5.000 MHz above receive.)'],
     ])
     expect(p.note).toMatch(/Duplex/)
   })
@@ -91,8 +96,26 @@ describe('frequency pill', () => {
       tx_frequency_hz: 438_650_000,
       duplex: false,
     })!
-    expect(p.rows).toContainEqual(['Radio offset', '−5.000 MHz'])
+    expect(p.rows).toContainEqual(['Radio offset', '−5.000 MHz (Transmit is 5.000 MHz below receive.)'])
     expect(p.note).toMatch(/Split/)
+  })
+
+  it('gives the sheet every frequency exactly, on a 6.25 kHz step, and keeps the pill short', () => {
+    const p = freqPill({
+      rx_frequency_hz: 438_806_250,
+      tx_frequency_hz: 433_806_250,
+      duplex: true,
+    })!
+    expect(p.short).toBe('433.8062 ↔ 438.8062')
+    expect(p.rows.slice(0, 4)).toEqual([
+      ['Hotspot transmits', '433.80625 MHz'],
+      ['Hotspot receives', '438.80625 MHz'],
+      ['Your radio receives', '433.80625 MHz'],
+      ['Your radio transmits', '438.80625 MHz'],
+    ])
+    const simplex = freqPill({ rx_frequency_hz: 438_806_250, tx_frequency_hz: 438_806_250, duplex: false })!
+    expect(simplex.text).toBe('438.8062 MHz')
+    expect(simplex.rows[0]).toEqual(['Hotspot', '438.80625 MHz (simplex)'])
   })
 })
 
@@ -120,9 +143,10 @@ describe('DMR pill', () => {
       last_heard: [call(2, 'TG 313136'), call(2, 'TG 3100')],
     })
     const p = dmrPill(s, WAITING)!
-    expect(p.status).toEqual({ tone: 'ok', text: 'BM' })
-    expect(p.values).toEqual(['CC1', 'TS2 313136 +1'])
-    expect(p.name).toBe('DMR BM, colour code 1, time slot 2 talkgroup 313136, 3100')
+    // One wording for every pill (#130): the state, then the network.
+    expect(p.status).toEqual({ tone: 'ok', text: 'Logged in' })
+    expect(p.values).toEqual(['BM', 'CC1', 'TS2 313136 +1'])
+    expect(p.name).toBe('DMR Logged in to BM, colour code 1, time slot 2 talkgroup 313136, 3100')
     expect(p.rows).toEqual([
       ['Network', 'BM, logged in'],
       ['Colour code', '1'],
@@ -156,7 +180,8 @@ describe('YSF pill', () => {
       }),
       WAITING,
     )!
-    expect(p.status).toEqual({ tone: 'ok', text: 'US-KCWide' })
+    expect(p.status).toEqual({ tone: 'ok', text: 'Linked' })
+    expect(p.values).toEqual(['US-KCWide'])
     expect(p.name).toBe('YSF linked to US-KCWide')
     expect(p.rows).toEqual([
       ['Room', 'US-KCWide'],
@@ -164,14 +189,16 @@ describe('YSF pill', () => {
     ])
   })
 
-  it('falls back to the gateway link, and says unlinked', () => {
-    const linked = ysfPill(
+  it('waits while the gateway links, and warns when unlinked (#130)', () => {
+    const linking = ysfPill(
       snap({ ysf_gateway: { action: 'linking', reflector: 'FCS00120', since: 't' } }),
       WAITING,
     )!
-    expect(linked.status.text).toBe('FCS00120')
+    expect(linking.status).toEqual({ tone: 'pending', text: 'Linking' })
+    expect(linking.values).toEqual(['FCS00120'])
+    expect(linking.name).toBe('YSF Linking to FCS00120')
     const p = ysfPill(snap({ ysf_gateway: { action: 'unlinked', since: 't' } }), WAITING)!
-    expect(p.status).toEqual({ tone: 'pending', text: 'Unlinked' })
+    expect(p.status).toEqual({ tone: 'warn', text: 'Unlinked' })
     expect(p.name).toBe('YSF Unlinked')
     expect(p.rows).toEqual([['Room', 'Not linked']])
     expect(ysfPill(undefined, WAITING)!.status).toBe(WAITING)

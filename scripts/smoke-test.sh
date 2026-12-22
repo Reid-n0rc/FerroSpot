@@ -109,6 +109,11 @@ for svc in mosquitto ferrospot mmdvm-host dmrgateway ysfgateway mmdvm-display m1
 done
 echo "ok: s6 services up and stable"
 
+# The services after mosquitto start once it listens (#477).
+"$engine" exec "$name" /command/s6-svstat -o ready /run/service/mosquitto | grep -qx true ||
+	fail "mosquitto never reported ready to s6"
+echo "ok: the broker reports ready to s6"
+
 # The API reads the same supervisor state (#115). No config yet: the broker
 # runs, the radio programs idle until one is saved.
 services=$(curl -fsS -b "$jar" "${api}/api/v1/services") || fail "GET /api/v1/services"
@@ -169,6 +174,9 @@ port = 9'
 	fail "config with an external broker not applied"
 "$engine" exec "$name" sh -c 'mkdir -p /data/rendered && cd /data/rendered &&
 	echo Password=x >DMRGateway.ini && echo mine >notes.txt'
+# The radio's id (#181) is made on the first start and kept in /data.
+radio_id=$("$engine" exec "$name" cat /data/radio-id) || fail "no radio id in /data"
+"$engine" exec "$name" stat -c %a /data/radio-id | grep -qx 600 || fail "radio id file is not mode 600"
 "$engine" restart -t 20 "$name" >/dev/null || fail "container did not restart"
 wait_api "a restart"
 # Sessions live in memory; the admin account in /data survives the restart.
@@ -176,6 +184,10 @@ wait_api "a restart"
 	fail "a setup code was printed again although the admin exists"
 csrf=$(fsp_sign_in "$engine" "$name" "$api" "$jar") || fail "sign-in after a restart"
 echo "ok: the admin account survives a restart"
+[ "$("$engine" exec "$name" cat /data/radio-id)" = "$radio_id" ] || fail "the radio id changed in a restart"
+curl -fsS -b "$jar" "${api}/api/v1/status" | grep -q "\"radio_id\":\"${radio_id}\"" ||
+	fail "the status does not carry the radio id"
+echo "ok: the radio id survives a restart"
 "$engine" exec "$name" test ! -e /data/rendered/DMRGateway.ini ||
 	fail "old rendered INI file still in /data/rendered"
 "$engine" exec "$name" test -e /data/rendered/notes.txt || fail "deleted a file it did not write"
@@ -284,6 +296,11 @@ wait_calls
 check_private
 "$engine" exec "$name" test ! -e /run/ferrospot/rendered/sentinel || fail "the tmpfs survived a restart"
 echo "ok: rendered files stay in memory, and the services recover after a restart"
+# With a config the feed connects at once: on neither start may it have
+# tried before the broker listened (#477). The log holds both starts.
+! "$engine" logs "$name" 2>&1 | grep -q 'broker connection error' ||
+	fail "a service connected before the broker listened (#477)"
+echo "ok: no refused broker connection on either start"
 
 "$engine" stop -t 20 "$name" >/dev/null || fail "simulator container did not stop cleanly"
 

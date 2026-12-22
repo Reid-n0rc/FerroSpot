@@ -35,7 +35,7 @@ const PrototypeBody =
 
 /** The issue that builds each page not built yet (docs/ux.md); Advanced
  * has none yet. */
-const PLANNED: Readonly<Record<string, number>> = { screen: 125, profiles: 43 }
+const PLANNED: Readonly<Record<string, number>> = { profiles: 43 }
 
 /** A page that is planned but not built yet, in the tile (#429). */
 function NotBuilt({ page }: { page: string }) {
@@ -228,7 +228,7 @@ export default function Settings({ page }: { page?: string }) {
           <h1 id="page-title" tabIndex={-1}>
             {t(words.title)}
           </h1>
-          <p className="page-summary">{t(words.summary)}</p>
+          {/* No line under the h1 (#569): the summary is in the list and the search. */}
           {spec ? (
             <Body e={e} spec={spec} />
           ) : (

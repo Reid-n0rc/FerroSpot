@@ -1,9 +1,10 @@
 // The dashboard's cards (docs/ux.md, "Dashboard"), built from the tile kit.
-import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react'
 import type { ConfigStatus, Health } from '../api.ts'
 import { useConnectionLost, useStatusFeed } from '../connection.ts'
-import { callsOf, type Call, type FeedOf, type Snapshot } from '../feed.ts'
+import { callsOf, type Call, type FeedOf, type MinuteCounts, type Snapshot } from '../feed.ts'
 import CallDetail, { DirTag, LateEntry } from '../activity/CallDetail.tsx'
+import CallsHead from '../activity/CallsHead.tsx'
 import HeartbeatBar from '../activity/HeartbeatBar.tsx'
 import { t } from '../i18n/index.ts'
 import { isKerchunk, liveFirst } from '../activity/noise.ts'
@@ -16,7 +17,7 @@ import {
   callMode,
   callNote,
   callRssi,
-  callSource,
+  fixed,
   isActive,
   OPTIONAL_SERVICES,
   serviceList,
@@ -65,6 +66,7 @@ import Callsign from '../tiles/Callsign.tsx'
 import LookupLink from '../tiles/LookupLink.tsx'
 import Pill from '../tiles/Pill.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
+import Source from '../tiles/Source.tsx'
 import Sparkline from '../tiles/Sparkline.tsx'
 import Stat, { StatGroup } from '../tiles/Stat.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
@@ -73,6 +75,7 @@ import { authFailedNetworks, modeChips, networkRows, radioFacts, trxState, type 
 import { useSignedIn } from '../auth/session.ts'
 import { networkLoginPath } from '../settings/loginLink.ts'
 import ChangeReflector from '../links/ChangeReflector.tsx'
+import ProgramRadioButton from '../program/ProgramRadioButton.tsx'
 import { RETURN_TRAFFIC_HELP, withNoReply } from './parrotReply.ts'
 
 function StatusRow({ label, status, testId, action }: { label: string; status: Status; testId: string; action?: ReactNode }) {
@@ -187,15 +190,8 @@ export function NowCard({
       skeletonLines={2}
       collapse={collapse}
       summary={<CallerSummary call={last} live={live} now={now} stale={stale} />}
-      actions={
-        stale ? (
-          NOT_LIVE
-        ) : active && live ? (
-          <DirTag call={active} />
-        ) : (
-          <StatusChip tone="pending" text="Idle" />
-        )
-      }
+      // Idle has one home, the status bar's Now slot (#130).
+      actions={stale ? NOT_LIVE : active && live && <DirTag call={active} />}
     >
       {variant === 'compact' && <HealthLine now={now} />}
       {!last ? (
@@ -221,7 +217,9 @@ export function NowCard({
               <span aria-hidden="true">→ </span>
               <bdi className="mono">{last.to}</bdi>
             </span>
-            <span className="detail">{callSource(last) === 'RF' ? 'RF' : 'Network'}</span>
+            <span className="detail">
+              <Source call={last} words />
+            </span>
           </p>
           {active && !live ? (
             WAS_ON_AIR
@@ -236,7 +234,7 @@ export function NowCard({
             </StatGroup>
           ) : (
             <p className="detail" data-testid="now-last">
-              {age(last.started, now)} · {callDuration(last, now)}
+              {t('dashboard.now.agoLasted', { ago: age(last.started, now), duration: callDuration(last, now) })}
             </p>
           )}
           {earlier.length > 0 && (
@@ -248,7 +246,7 @@ export function NowCard({
                     <span className="callsign" translate="no">
                       {c.from}
                     </span>
-                    <ModeTag mode={c.mode} />
+                    <ModeTag mode={c.mode} label={callMode(c)} />
                     <span className="detail">{age(c.started, now)}</span>
                   </li>
                 ))}
@@ -270,7 +268,7 @@ function HealthLine({ now }: { now: number }) {
     <p className="health-line" data-testid="health-line">
       <StatusChip tone={m.health.tone} text={m.health.text} />
       <span className="detail health-items">
-        {[`Modem ${m.modem.text.toLowerCase()}`, ...m.links.map((l) => `${l.label} ${l.status.text}`)].map((t) => (
+        {[`Modem · ${m.modem.text}`, ...m.links.map((l) => `${l.label} · ${l.status.text}`)].map((t) => (
           <span key={t}>{t}</span>
         ))}
       </span>
@@ -300,6 +298,7 @@ export function ActivityCard({
   stale,
   history,
   knownSince,
+  counts,
 }: {
   feed: FeedOf<Fields<typeof ACTIVITY_FIELDS>>
   variant?: Variant
@@ -309,6 +308,8 @@ export function ActivityCard({
   history?: readonly Call[]
   /** When `history` starts to be whole (activity/history.ts, #383). */
   knownSince?: number
+  /** The server's minute counters (#130). */
+  counts?: MinuteCounts
 }) {
   const snapshot = feed.snapshot
   const calls = callsOf(snapshot)
@@ -325,6 +326,7 @@ export function ActivityCard({
   const shown = liveFirst(kept, (c) => c).slice(0, rows)
   const keys = callKeys(shown)
   const collapse = useCardCollapse('activity')
+  const headId = useId()
   return (
     <Tile
       id="heard"
@@ -341,7 +343,11 @@ export function ActivityCard({
         <p className="empty">Radio activity shows here once the live feed reconnects.</p>
       ) : (
         <>
-          <HeartbeatBar calls={history ?? calls} knownSince={history ? knownSince : undefined} />
+          <HeartbeatBar
+            calls={history ?? calls}
+            knownSince={history ? knownSince : undefined}
+            counts={history ? counts : undefined}
+          />
           {variant === 'full' && (
           <div className="chips" role="group" aria-label="Source">
             {FILTERS.map(([id, label]) => (
@@ -364,11 +370,14 @@ export function ActivityCard({
           ) : shown.length === 0 ? (
             <p className="empty">No {filter === 'rf' ? 'RF' : 'network'} calls in the recent list.</p>
           ) : (
-            <ul className="calls" data-testid="last-heard">
-              {shown.map((c, i) => (
-                <CallRow key={keys[i]} call={c} live={live} onOpen={setOpen} />
-              ))}
-            </ul>
+            <>
+              <CallsHead id={headId} className="calls-head" />
+              <ul className="calls" data-testid="last-heard" aria-describedby={headId}>
+                {shown.map((c, i) => (
+                  <CallRow key={keys[i]} call={c} live={live} onOpen={setOpen} />
+                ))}
+              </ul>
+            </>
           )}
           {hidden > 0 && (
             <p className="detail kerchunk-note" data-testid="kerchunks-hidden">
@@ -428,6 +437,9 @@ const CallRow = memo(function CallRow({
         <span className="call-time">{clock(call.started)}</span>{' '}
         <span className="call-who">
           <Callsign callsign={call.from} id={call.from_id} name={call.name} />
+        </span>{' '}
+        {/* A column of its own, so a long callsign never runs into them (#130). */}
+        <span className="call-badges">
           {call.late_entry && <LateEntry />}
           {note && (
             <span className="badge call-note" data-tone="warn" title={note}>
@@ -444,7 +456,7 @@ const CallRow = memo(function CallRow({
           <bdi className="mono">{call.to}</bdi>
         </span>{' '}
         <span className="call-src">
-          <span className="src-chip">{callSource(call)}</span>
+          <Source call={call} />
         </span>{' '}
         <span className="call-dur">
           {onAir ? (
@@ -523,8 +535,63 @@ export const ModesCard = memo(function ModesCard({
 
 // --- Radio -----------------------------------------------------------------
 
-const fmtDbm = (n: number) => `${String(n).replace('-', '\u2212')} dBm`
-const fmtPct = (n: number) => `${n.toFixed(1)} %`
+const fmtDbm = (n: number) => `${fixed(n, 0).replace('-', '\u2212')} dBm`
+const fmtPct = (n: number) => `${fixed(n, 1)} %`
+
+/** BER from here up is poor: the Calibration help's "below 1 % BER is good"
+ * (settings.radio.calibrationIntro). RSSI has no such level: what is good
+ * depends on the radio and the antenna, so its line has none (#130). */
+export const BER_HIGH_PCT = 1
+
+/** Which readings a trend line shows; ticks on its own, like the rows. */
+function SparkRange({ count, oldest }: { count: number; oldest: string }) {
+  return <span className="spark-range">{t('dashboard.radio.sparkRange', { count, ago: age(oldest, useNow()) })}</span>
+}
+
+/** A trend line with its latest reading and unit above it and its range
+ * under it (#130). With a `threshold`, a latest reading at or over it is in
+ * the warning tone, with an icon and words; the line stays neutral. */
+function SparkStat({
+  label,
+  name,
+  calls,
+  values,
+  format,
+  min,
+  threshold,
+}: {
+  label: string
+  name: string
+  /** The calls the readings come from, newest first. */
+  calls: readonly Call[]
+  /** Oldest first. */
+  values: number[]
+  format: (n: number) => string
+  min?: number
+  threshold?: number
+}) {
+  const last = values[values.length - 1]
+  const high = threshold !== undefined && last !== undefined && last >= threshold
+  const oldest = calls[calls.length - 1]
+  return (
+    <div className="spark-stat">
+      <span className="stat-label">{label}</span>
+      <span className="spark-now" data-tone={high ? 'warn' : undefined}>
+        {last === undefined ? (
+          <span aria-hidden="true">—</span>
+        ) : (
+          <>
+            {high && <ToneIcon tone="warn" />}
+            {format(last)}
+            {high && <span className="spark-high">{t('dashboard.radio.berHigh', { limit: format(threshold) })}</span>}
+          </>
+        )}
+      </span>
+      <Sparkline values={values} label={name} format={format} min={min} max={threshold} threshold={threshold} />
+      {oldest && <SparkRange count={calls.length} oldest={oldest.started} />}
+    </div>
+  )
+}
 
 /** TRX: listening, or RX/TX in the convention's colours while a call is on. */
 function TrxRow({ trx }: { trx: Trx }) {
@@ -558,17 +625,11 @@ export const RadioCard = memo(function RadioCard({
   stale?: boolean
 }) {
   const calls = callsOf(feed.snapshot).filter((c) => !isActive(c))
-  const rssi = calls
-    .filter((c) => c.rssi_dbm !== undefined)
-    .slice(0, 12)
-    .map((c) => c.rssi_dbm as number)
-    .reverse()
+  const rssiCalls = calls.filter((c) => c.rssi_dbm !== undefined).slice(0, 12)
+  const rssi = rssiCalls.map((c) => c.rssi_dbm as number).reverse()
   // BER is measured here only for RF calls (#178).
-  const ber = calls
-    .filter((c) => c.source === 'rf' && c.ber_pct !== undefined)
-    .slice(0, 12)
-    .map((c) => c.ber_pct as number)
-    .reverse()
+  const berCalls = calls.filter((c) => c.source === 'rf' && c.ber_pct !== undefined).slice(0, 12)
+  const ber = berCalls.map((c) => c.ber_pct as number).reverse()
   const facts = radioFacts(feed.snapshot)
   const full = variant === 'full'
   const modem = modemStatus(feed)
@@ -599,7 +660,7 @@ export const RadioCard = memo(function RadioCard({
           ) : (
             <Pill tone={trx.tone} text={trx.text} state={`TRX: ${trx.detail ?? trx.text}`} testId="radio-pill-trx" />
           )}
-          {isDegraded(modem) && <Pill tone={modem.tone} text={`Modem ${modem.text}`} state={`Modem: ${modem.text}`} testId="radio-pill-modem" />}
+          {isDegraded(modem) && <Pill tone={modem.tone} text={`Modem · ${modem.text}`} state={`Modem: ${modem.text}`} testId="radio-pill-modem" />}
         </>
       }
     >
@@ -608,6 +669,9 @@ export const RadioCard = memo(function RadioCard({
         <TrxRow trx={trx} />
         <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
       </dl>
+      {/* Above the frequencies it is about, so it's on the card's first screen
+          on a 360 x 740 phone, where the card's body scrolls (#548). */}
+      {feed.snapshot?.radio && <ProgramRadioButton />}
       {facts.length > 0 && (
         <dl className="facts" data-testid="radio-facts" data-variant={variant}>
           {facts.map((f) => (
@@ -623,14 +687,16 @@ export const RadioCard = memo(function RadioCard({
       )}
       {full && (
       <div className="spark-row">
-        <div>
-          <span className="stat-label">RSSI, RF calls</span>
-          <Sparkline values={rssi} label="RSSI, recent RF calls" format={fmtDbm} tone="ok" />
-        </div>
-        <div>
-          <span className="stat-label">BER, RF calls</span>
-          <Sparkline values={ber} label="BER, recent RF calls" format={fmtPct} min={0} tone="warn" />
-        </div>
+        <SparkStat label="RSSI, RF calls" name="RSSI, recent RF calls" calls={rssiCalls} values={rssi} format={fmtDbm} />
+        <SparkStat
+          label="BER, RF calls"
+          name="BER, recent RF calls"
+          calls={berCalls}
+          values={ber}
+          format={fmtPct}
+          min={0}
+          threshold={BER_HIGH_PCT}
+        />
       </div>
       )}
     </Tile>

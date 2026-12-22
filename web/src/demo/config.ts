@@ -143,6 +143,12 @@ export function demoCheck(doc: Doc): Diagnostic[] {
     }
   }
   errors.push(...demoBandCheck(doc))
+  // The form refuses a colour code over 15 from the schema (#569); this is the
+  // hotspot's own check, for a file that reaches it some other way.
+  const cc = isTable(doc.dmr) ? doc.dmr.color_code : undefined
+  if (typeof cc === 'number' && cc > 15) {
+    errors.push({ path: 'dmr.color_code', kind: 'out_of_range', message: 'must be between 0 and 15', hint: 'Change `color_code`: it must be between 0 and 15.' })
+  }
   const nets = isTable(doc.dmr) && Array.isArray(doc.dmr.networks) ? doc.dmr.networks : []
   nets.forEach((n, i) => {
     if (isTable(n) && (typeof n.name !== 'string' || n.name.trim() === '')) {
@@ -195,6 +201,7 @@ export function demoBandCheck(doc: Doc): Diagnostic[] {
 /** Which services a changed setting restarts (`apply/impact.rs`, roughly). */
 function restartsFor(path: string): string[] {
   if (path.startsWith('dmr.networks')) return ['dmrgateway']
+  if (path.startsWith('display.')) return ['mmdvm-display']
   if (path.startsWith('station.')) return ['mmdvm-host', 'dmrgateway', 'ysfgateway']
   if (/^(rf|modem)\./.test(path)) return ['mmdvm-host']
   if (path.startsWith('dmr.')) return ['mmdvm-host', 'dmrgateway']

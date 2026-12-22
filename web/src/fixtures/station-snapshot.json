@@ -1,6 +1,8 @@
 {
   "connected": true,
   "host": "ferro-pi5",
+  "radio_id": "2TB9D5MPJTB9D5MPJTB9D5MPJT",
+  "radio_name": "ferro-pi5",
   "mode": "idle",
   "modem_open": true,
   "ysf_link": "FCS00120",

@@ -149,6 +149,7 @@ impl State {
         let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
+        feed.set_radio_id(&crate::radio::load(&paths.radio_id));
         let paths_config = paths.config.clone();
         let layouts = crate::layout::Store::new(paths.layouts_dir.clone());
         auth.set_anonymous_view(apply::anonymous_view(&paths));
@@ -491,6 +492,26 @@ async fn health(
         client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads();
     if local_or_open {
         answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
+        // For the container's health check (#190): `null` until MMDVM-Host
+        // reports the modem, and only with a serial modem configured and the
+        // embedded broker. MMDVM-Host sends `Modem` once, without retain, and
+        // the feed can ask for it again only on the embedded broker (remote
+        // commands, decision 11): with an external one a missed message would
+        // keep it `null` for good, so the check reads the answer alone.
+        let snapshot = state.feed.snapshot();
+        let can_ask = state
+            .broker
+            .borrow()
+            .as_ref()
+            .is_some_and(|t| t.remote_commands);
+        if can_ask
+            && snapshot
+                .station
+                .as_ref()
+                .is_some_and(|s| s.modem == "serial")
+        {
+            answer["modem_open"] = json!(snapshot.modem_open);
+        }
     }
     let power = state.feed.hub().power().wire();
     if let Some(p) = power
@@ -560,6 +581,10 @@ async fn config_validate(
         let mut startup = apply::check_ysf_startup(&config, &state.paths);
         if let Some(e) = startup.error.take() {
             return Err(ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text));
+        }
+        let refused = apply::refused_dmr_ids(&config, stored.as_deref());
+        if !refused.is_empty() {
+            return Err(ferrospot_config::LoadError::Invalid(refused).diagnostics(text));
         }
         let modes = mode_check(&state, &config, allow_unknown);
         if !modes.errors.is_empty() {
@@ -2392,6 +2417,47 @@ mod tests {
             );
         }
     }
+
+    /// #109: the web UI shows a viewer "isn't on the air yet" when a snapshot
+    /// has no `station`. The station facts are read from the config on disk
+    /// while the state is built, before the server listens, so a hotspot
+    /// with a valid config never sends a snapshot without them, not even
+    /// right after a restart; without one (or with a broken one) it does.
+    #[test]
+    fn the_first_snapshot_has_the_station_when_a_valid_config_is_on_disk() {
+        let first = |t: &TempLayout| {
+            let (_stop, rx) = watch::channel(false);
+            let st = State::with_shutdown(
+                t.paths.clone(),
+                Arc::new(Recorder::default()),
+                rx,
+                crate::auth::Auth::for_tests(),
+            );
+            let (_, data) = st.feed.snapshot_event(crate::stream::Topics::DEFAULT);
+            let mut v: serde_json::Value = serde_json::from_str(&data).unwrap();
+            crate::auth::viewer::redact_snapshot(&mut v);
+            (
+                st.feed.snapshot().station.is_some(),
+                v["status"].get("station").is_some(),
+            )
+        };
+        let t = TempLayout::new("first-snapshot");
+        assert_eq!(first(&t), (false, false), "no config file");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, "not = [valid").unwrap();
+        assert_eq!(first(&t), (false, false), "invalid config");
+        crate::apply::apply(
+            crate::apply::preview::tests::FULL,
+            &t.paths,
+            &Recorder::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            first(&t),
+            (true, true),
+            "valid config: also in a viewer's snapshot"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -2408,3 +2474,6 @@ mod idle_tests;
 
 #[cfg(test)]
 mod base_tests;
+
+#[cfg(test)]
+mod dmr_id_tests;

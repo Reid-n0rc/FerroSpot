@@ -5,6 +5,7 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::band_plan::{self, NoStandard};
+use crate::dmr_id::LOGIN_ID_MAX;
 use crate::model::{
     BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Https,
     MAX_MODEM_OFFSET_HZ, Modem, Mqtt, NEXTION_LAYOUTS, NEXTION_PORT_MODEM, NEXTION_SPEEDS,
@@ -85,11 +86,12 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
             "must be 3-8 uppercase letters and digits, containing at least one digit and one letter",
         ));
     }
-    if !(1..=DMR_ID_MAX).contains(&config.station.dmr_id) {
-        errors.push(ValidationError::new(
-            "station.dmr_id",
-            format!("must be between 1 and {DMR_ID_MAX}"),
-        ));
+    // Past the 24 bits DMR sends on air; the stricter rules are only for a
+    // config being applied (`crate::dmr_id`, NFR-12).
+    if !(1..=DMR_ID_MAX).contains(&config.station.dmr_id)
+        && let Some(message) = crate::dmr_id::station_id_problem(config.station.dmr_id)
+    {
+        errors.push(ValidationError::new("station.dmr_id", message));
     }
 
     validate_serial_modem(config, &mut errors);
@@ -629,6 +631,7 @@ pub fn warnings(config: &Config) -> Vec<ValidationError> {
             BAND_CHECK_OVERRIDE_WARNING,
         ));
     }
+    warnings.extend(crate::dmr_id::warnings(config));
     warnings
 }
 
@@ -730,11 +733,11 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
         ));
     }
     if let Some(id) = net.id
-        && !(1..=999_999_999).contains(&id)
+        && !(1..=LOGIN_ID_MAX).contains(&id)
     {
         errors.push(ValidationError::new(
             &p("id"),
-            "must be between 1 and 999999999",
+            format!("must be between 1 and {LOGIN_ID_MAX}"),
         ));
     }
     if net
