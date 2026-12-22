@@ -48,6 +48,9 @@ export const readingOrder = <T extends Rect>(items: readonly T[]): T[] => [...it
 
 const hit = (r: Rect, placed: readonly Rect[]) => placed.filter((p) => collides(r, p))
 
+/** Whether two rectangles share a column. */
+const shares = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w
+
 /** Moves `r` down until it clears `placed`. */
 export function below(r: Item, placed: readonly Rect[]): Item {
   let y = r.y
@@ -62,9 +65,11 @@ export function below(r: Item, placed: readonly Rect[]): Item {
 export function compactUp(items: readonly Item[]): Item[] {
   const placed: Item[] = []
   for (const it of readingOrder(items)) {
-    let y = below(it, placed).y
-    while (y > 0 && hit({ ...it, y: y - 1 }, placed).length === 0) y -= 1
-    placed.push({ ...it, y })
+    // Clear of the placed cards, then up to the lowest bottom above it in
+    // its columns, in one jump (a stored row may be huge).
+    const low = below(it, placed).y
+    const tops = placed.filter((p) => shares(p, it) && p.y + p.h <= low).map((p) => p.y + p.h)
+    placed.push({ ...it, y: Math.max(0, ...tops) })
   }
   return readingOrder(placed)
 }
@@ -143,13 +148,11 @@ export function resizeTo(
   return size.limit ? { ...change, limit: size.limit } : change
 }
 
-const same = (a: readonly Item[], b: readonly Item[]) =>
-  a.length === b.length && a.every((i, n) => JSON.stringify(i) === JSON.stringify(b[n]))
-
 /** One keyboard step: move by a cell (`dx`/`dy`) or resize by one (`dw`/`dh`).
- * With gravity a card often can't sit one row lower, so a vertical move goes
- * to the nearest row that changes the layout (past the next card), or stops
- * at the edge. */
+ * With gravity a card often can't sit one row lower, so Down goes straight
+ * under the next card below it in its columns (the tallest, if several start
+ * on that row), and Up one row, which pushes the card above under it. Both
+ * stop at the edge when nothing is left to pass. */
 export function step(
   items: readonly Item[],
   id: string,
@@ -158,8 +161,7 @@ export function step(
   cols: number,
 ): Change {
   const it = find(items, id)
-  const now = readingOrder(items)
-  const still: Change = { items: now, pushed: 0, limit: 'edge' }
+  const still: Change = { items: readingOrder(items), pushed: 0, limit: 'edge' }
   if (d.dw || d.dh) return resizeTo(items, id, it.w + (d.dw ?? 0), it.h + (d.dh ?? 0), limits, cols)
   if (d.dx) {
     const x = it.x + d.dx
@@ -167,23 +169,31 @@ export function step(
   }
   const dy = Math.sign(d.dy ?? 0)
   if (dy === 0) return still
-  for (let y = it.y + dy; y >= 0 && y <= bottom(items); y += dy) {
-    const change = moveTo(items, id, it.x, y, cols)
-    if (!same(change.items, now)) return change
+  if (dy > 0) {
+    const under = items.filter((b) => b.id !== id && shares(b, it) && b.y >= it.y + it.h)
+    if (under.length === 0) return still
+    const next = Math.min(...under.map((b) => b.y))
+    const y = Math.max(...under.filter((b) => b.y === next).map((b) => b.y + b.h))
+    return moveTo(items, id, it.x, y, cols)
   }
-  return still
+  // Up: one row higher always changes the layout (the card above is pushed
+  // under it, and the result is compacted), so no scan is needed.
+  return it.y === 0 ? still : moveTo(items, id, it.x, it.y - 1, cols)
 }
 
 /** The first free spot for a `w`×`h` card, scanning rows from the top and
- * each row from the inline start. */
+ * each row from the inline start. Only row 0 and the bottoms of cards can be
+ * the first free row, so only those are tried; the last one always fits. */
 export function firstFit(items: readonly Rect[], w: number, h: number, cols: number): Rect {
   const cw = Math.min(w, cols)
-  for (let y = 0; ; y += 1) {
+  const rows = [...new Set([0, ...items.map((i) => i.y + i.h)])].sort((a, b) => a - b)
+  for (const y of rows.slice(0, -1)) {
     for (let x = 0; x + cw <= cols; x += 1) {
       const r = { x, y, w: cw, h }
       if (hit(r, items).length === 0) return r
     }
   }
+  return { x: 0, y: bottom(items), w: cw, h }
 }
 
 /** Puts a card back at its own rectangle (a card whose mode came back on),
