@@ -6,7 +6,6 @@
 
 use std::path::PathBuf;
 
-use ferrospot_sim::capture::Event;
 use ferrospot_sim::scenario;
 use ferrospot_sim::schema::Schema;
 
@@ -39,8 +38,8 @@ fn generated_traffic_conforms_to_upstream_schemas() {
         .flat_map(|s| variants.map(|v| (s, v)))
     {
         for rec in scenario::generate_variant(seed, variant, 3600.0) {
-            let Event::Mqtt { topic, payload } = &rec.event;
-            let schema = match topic.as_str() {
+            let (topic, payload) = rec.event.as_mqtt().unwrap();
+            let schema = match topic {
                 "mmdvm-host/json" => &mmdvm,
                 "ysf-gateway/json" => &ysfgw,
                 "dmr-gateway/json" => &dmrgw,
@@ -69,7 +68,7 @@ fn generated_m17_traffic_conforms_to_m17_gateway_shapes() {
     let mut kinds = std::collections::BTreeSet::new();
     for seed in [1, 2, 3, 42] {
         for rec in scenario::generate_variant(seed, scenario::Variant::M17, 3600.0) {
-            let Event::Mqtt { topic, payload } = &rec.event;
+            let (topic, payload) = rec.event.as_mqtt().unwrap();
             assert_eq!(topic, "m17-gateway/json");
             let errs = schema.check(payload);
             assert!(

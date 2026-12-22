@@ -828,6 +828,25 @@ async fn dmr_lists_each_kind_of_brandmeister_group_per_slot() {
     assert_eq!(server.count(), 1);
 }
 
+/// A `groups.txt` the user put there in the line form (docs/nextion.md)
+/// names the statics too.
+#[tokio::test]
+async fn dmr_names_a_static_from_a_line_form_groups_file() {
+    let server = Server::start(|_, _| ok(PROFILE, "\"x\"")).await;
+    let bed = Bed::new("links-lines", &bm_with(&server.url("/v2/"), true)).await;
+    std::fs::write(
+        bed.t.paths.hostfiles_dir.join("groups.txt"),
+        "313136 Missouri Statewide\n",
+    )
+    .unwrap();
+    let list = bed.list().await;
+    let slots = &provider(&list, "dmr")["capabilities"]["targets"]["slots"];
+    assert_eq!(
+        slots[1]["statics"],
+        json!([{ "talkgroup": 313_136, "name": "Missouri Statewide" }])
+    );
+}
+
 #[tokio::test]
 async fn dmr_profiles_that_cannot_be_read_show_nothing_and_back_off() {
     for (tag, reply) in [

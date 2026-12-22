@@ -178,10 +178,11 @@ impl Default for DmrIds {
     }
 }
 
-/// Talkgroup names for a Nextion screen with layout 3 (#219), written as
-/// `groups.txt` for MMDVM-Display. Downloaded from `BrandMeister`'s public
-/// API once a week, at a time fixed per hotspot, and only while DMR and a
-/// layout-3 Nextion are on; the last good copy is kept in `/data/hostfiles`.
+/// Talkgroup names (#219), written as `groups.txt` for MMDVM-Display (Nextion
+/// layout 3) and shown by the web's DMR link control. Downloaded from
+/// `BrandMeister`'s public API once a week, at a time fixed per hotspot, and
+/// only while DMR is on with a layout-3 Nextion or a `BrandMeister` network
+/// (decision 109); the last good copy is kept in `/data/hostfiles`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Talkgroups {

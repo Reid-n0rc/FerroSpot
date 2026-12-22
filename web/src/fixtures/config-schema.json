@@ -1256,7 +1256,7 @@
     },
     "Talkgroups": {
       "additionalProperties": false,
-      "description": "Talkgroup names for a Nextion screen with layout 3 (#219), written as\n`groups.txt` for MMDVM-Display. Downloaded from `BrandMeister`'s public\nAPI once a week, at a time fixed per hotspot, and only while DMR and a\nlayout-3 Nextion are on; the last good copy is kept in `/data/hostfiles`.",
+      "description": "Talkgroup names (#219), written as `groups.txt` for MMDVM-Display (Nextion\nlayout 3) and shown by the web's DMR link control. Downloaded from\n`BrandMeister`'s public API once a week, at a time fixed per hotspot, and\nonly while DMR is on with a layout-3 Nextion or a `BrandMeister` network\n(decision 109); the last good copy is kept in `/data/hostfiles`.",
       "properties": {
         "enabled": {
           "default": true,

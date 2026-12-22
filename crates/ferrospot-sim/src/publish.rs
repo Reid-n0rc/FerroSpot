@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use rumqttc::{AsyncClient, MqttOptions, QoS};
 use serde_json::Value;
 
-use crate::capture::{Event, Record, validate_topic, validate_topic_syntax};
+use crate::capture::{Record, validate_topic, validate_topic_syntax};
 
 /// Minimum allowed playback speed multiplier.
 pub const MIN_SPEED: f64 = 1e-3;
@@ -281,10 +281,11 @@ pub async fn run(target: &Target, records: impl Iterator<Item = Record>) -> anyh
     let result: anyhow::Result<u64> = async {
         let start = Instant::now();
         let mut sent = 0_u64;
-        for rec in records {
-            let Event::Mqtt { topic, mut payload } = rec.event;
+        // Serial records are for `modem --replay`, not the broker.
+        let mqtt = records.filter_map(|rec| Some((rec.t, rec.event.into_mqtt()?)));
+        for (t, (topic, mut payload)) in mqtt {
             validate_topic(&topic, target.allow_control_topics)?;
-            let due = compute_due(start, rec.t, target.speed)?;
+            let due = compute_due(start, t, target.speed)?;
             tokio::time::sleep_until(due.into()).await;
             restamp(&mut payload, &timestamp(SystemTime::now()));
             scale_durations(&mut payload, target.speed);
@@ -326,6 +327,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+    use crate::capture::Event;
     use serde_json::json;
 
     #[test]
