@@ -43,9 +43,15 @@ struct Key {
     stamps: [Stamp; 2],
 }
 
+type Cache = Mutex<Option<(Key, Arc<Body>)>>;
+
 /// The list for `hostfiles_dir`, from the cache while no file has changed.
 fn body(hostfiles_dir: &Path) -> Arc<Body> {
-    static CACHE: Mutex<Option<(Key, Arc<Body>)>> = Mutex::new(None);
+    static CACHE: Cache = Mutex::new(None);
+    cached(&CACHE, hostfiles_dir)
+}
+
+fn cached(cache: &Cache, hostfiles_dir: &Path) -> Arc<Body> {
     let key = Key {
         dir: hostfiles_dir.to_owned(),
         stamps: [
@@ -53,7 +59,7 @@ fn body(hostfiles_dir: &Path) -> Arc<Body> {
             stamp(&hostfiles_dir.join(META_FILE)),
         ],
     };
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((k, body)) = cache.as_ref()
         && *k == key
     {
@@ -197,6 +203,20 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_ne!(headers[header::ETAG], etag.as_str());
         assert_eq!(json_of(&body)["checked_at"], 1_766_700_000);
+    }
+
+    /// The body is built once per version of the files (its own cache here:
+    /// the shared one is raced by the parallel tests above).
+    #[test]
+    fn the_body_is_built_again_only_when_a_file_changes() {
+        let t = layout("dmr-tg-cache");
+        let dir = &t.paths.hostfiles_dir;
+        std::fs::write(dir.join(GROUPS_FILE), r#"{"91":"World-wide"}"#).unwrap();
+        let cache: Cache = Mutex::new(None);
+        let first = cached(&cache, dir);
+        assert!(Arc::ptr_eq(&first, &cached(&cache, dir)));
+        std::fs::write(dir.join(GROUPS_FILE), r#"{"91":"World-wide","9":"Local"}"#).unwrap();
+        assert!(!Arc::ptr_eq(&first, &cached(&cache, dir)));
     }
 
     #[tokio::test]
