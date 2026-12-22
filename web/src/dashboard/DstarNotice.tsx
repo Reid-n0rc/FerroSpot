@@ -1,6 +1,6 @@
 // The Now card's notice when MMDVM-Host ignores a D-Star header (#633 UI
 // criteria, sections A–D and F): what the radio sent, what the hotspot needs.
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { DstarIgnored } from '../feed.ts'
 import { t } from '../i18n/index.ts'
 import { tRich } from '../i18n/rich.tsx'
@@ -117,19 +117,14 @@ export default function DstarNotice({
 export function DstarAnnouncer({ notice }: { notice: DstarIgnored | undefined }) {
   const key = notice && noticeKey(notice)
   // The notice already there when the page opens is the baseline: silent.
-  const said = useRef<string | undefined>(key)
+  const [said, setSaid] = useState(key)
   const [message, setMessage] = useState('')
-  useEffect(() => {
-    if (!notice) {
-      said.current = undefined
-      // Emptied, so the same notice coming back changes the region again.
-      setMessage('')
-      return
-    }
-    if (key === said.current) return
-    said.current = key
-    setMessage(noticeHeadline(notice))
-  }, [key, notice])
+  if (key !== said) {
+    setSaid(key)
+    // Emptied when the notice goes, so the same notice coming back changes
+    // the region again.
+    setMessage(notice ? noticeHeadline(notice) : '')
+  }
   return (
     <div className="visually-hidden" aria-live="polite" data-testid="dstar-announce">
       {message}
