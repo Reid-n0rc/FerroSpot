@@ -73,6 +73,8 @@ test.describe('on a phone', () => {
     const button = await station(page)
     const target = await button.boundingBox()
     expect(target!.width).toBeGreaterThanOrEqual(44)
+    // In view first, so the tap doesn't scroll and the boxes compare.
+    await button.scrollIntoViewIfNeeded()
     const field = await page.getByRole('textbox', { name: 'Web page', exact: true }).boundingBox()
     await button.tap()
     const tip = await page.locator('.toggletip-tip').boundingBox()
