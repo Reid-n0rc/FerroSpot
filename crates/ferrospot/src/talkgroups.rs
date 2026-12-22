@@ -228,7 +228,9 @@ pub fn parse(body: &[u8]) -> Result<Vec<(u32, String)>, String> {
             map.len()
         ));
     }
-    groups.sort_unstable_by_key(|(id, _)| *id);
+    // "91" and "091" are one talkgroup: stable, so the first key wins.
+    groups.sort_by_key(|(id, _)| *id);
+    groups.dedup_by_key(|(id, _)| *id);
     Ok(groups)
 }
 

@@ -175,8 +175,9 @@ API docs (`Halligan API` 2.1.0) state no terms of use, licence or request
 policy, and the answers carry a rate limit of 60 requests a minute. Pi-Star
 fetched the same list from its own mirror; FerroSpot fetches it from
 `BrandMeister` directly, as for every source here (no FerroSpot server in
-between), keeps only what the screen shows, and asks once a week. A hotspot
-whose screen isn't a layout-3 Nextion never asks. RadioID's registration
+between), keeps only numbers and names, and asks once a week. A hotspot
+asks only with DMR on and a layout-3 Nextion or an enabled `BrandMeister`
+network (see *What for*); any other never does. RadioID's registration
 (decision 42) doesn't cover this source; `BrandMeister` has no registration
 for it.
 
