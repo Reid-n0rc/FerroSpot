@@ -179,7 +179,7 @@ fn config(dmr: bool, extra: &str) -> ferrospot_config::Config {
 }
 
 #[test]
-fn needed_only_with_dmr_and_a_layout_3_nextion() {
+fn needed_with_dmr_and_a_layout_3_nextion() {
     let nextion = "[display]\ntype = \"nextion\"\n";
     let src = Source::from_config(&config(true, nextion));
     assert!(src.needed && src.enabled && src.active());
@@ -195,6 +195,32 @@ fn needed_only_with_dmr_and_a_layout_3_nextion() {
     let off = "[hostfiles.talkgroups]\nenabled = false\n";
     let src = Source::from_config(&config(true, &format!("{nextion}{off}")));
     assert!(src.needed && !src.active());
+}
+
+/// The web's talkgroup picker (#603, decision 109) shows the names whenever
+/// DMR has a `BrandMeister` network, with or without a screen.
+#[test]
+fn needed_with_dmr_and_an_enabled_brandmeister_network() {
+    let net = |address: &str, enabled: bool| {
+        let toml = format!(
+            "[[dmr.networks]]\nname = \"Net\"\naddress = \"{address}\"\nenabled = {enabled}\n\
+             password = \"secret\"\n"
+        );
+        config(true, &toml)
+    };
+    let bm = net("3102.master.brandmeister.network", true);
+    assert!(Source::from_config(&bm).active(), "BrandMeister");
+    assert!(
+        !Source::from_config(&net("3102.master.brandmeister.network", false)).needed,
+        "a turned-off network"
+    );
+    assert!(
+        !Source::from_config(&net("tgif.network", true)).needed,
+        "not BrandMeister"
+    );
+    let mut off = bm;
+    off.dmr.enabled = false;
+    assert!(!Source::from_config(&off).needed, "no DMR");
 }
 
 // --- the updater -----------------------------------------------------------

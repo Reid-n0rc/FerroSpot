@@ -24,6 +24,7 @@ use crate::host::Authority;
 mod preview;
 mod reflectors;
 mod restart;
+mod talkgroups;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -233,6 +234,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route(crate::stream::PATH, get(crate::stream::handler))
         .api_route("/api/v1/config/status", get(config_status))
         .api_route(reflectors::PATH, get(reflectors::handler))
+        .api_route(talkgroups::PATH, get(talkgroups::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
         .api_route(restart::PATH, post(restart::handler))
         .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
@@ -291,7 +293,7 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
-    } else if path == reflectors::PATH {
+    } else if path == reflectors::PATH || path == talkgroups::PATH {
         CachePolicy::Revalidate
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
