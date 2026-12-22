@@ -195,6 +195,7 @@ export function demoBandCheck(doc: Doc): Diagnostic[] {
 /** Which services a changed setting restarts (`apply/impact.rs`, roughly). */
 function restartsFor(path: string): string[] {
   if (path.startsWith('dmr.networks')) return ['dmrgateway']
+  if (path.startsWith('display.')) return ['mmdvm-display']
   if (path.startsWith('station.')) return ['mmdvm-host', 'dmrgateway', 'ysfgateway']
   if (/^(rf|modem)\./.test(path)) return ['mmdvm-host']
   if (path.startsWith('dmr.')) return ['mmdvm-host', 'dmrgateway']

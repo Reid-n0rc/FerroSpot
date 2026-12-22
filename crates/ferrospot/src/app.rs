@@ -493,6 +493,26 @@ async fn health(
         client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads();
     if local_or_open {
         answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
+        // For the container's health check (#190): `null` until MMDVM-Host
+        // reports the modem, and only with a serial modem configured and the
+        // embedded broker. MMDVM-Host sends `Modem` once, without retain, and
+        // the feed can ask for it again only on the embedded broker (remote
+        // commands, decision 11): with an external one a missed message would
+        // keep it `null` for good, so the check reads the answer alone.
+        let snapshot = state.feed.snapshot();
+        let can_ask = state
+            .broker
+            .borrow()
+            .as_ref()
+            .is_some_and(|t| t.remote_commands);
+        if can_ask
+            && snapshot
+                .station
+                .as_ref()
+                .is_some_and(|s| s.modem == "serial")
+        {
+            answer["modem_open"] = json!(snapshot.modem_open);
+        }
     }
     let power = state.feed.hub().power().wire();
     if let Some(p) = power
