@@ -26,7 +26,25 @@ export interface ProgramSection {
   id: 'radio' | 'dmr' | 'ysf'
   title: string
   facts: ProgramFact[]
+  /** One line under the facts on why some are missing (DMR's statics and
+   * parrot); `warn` adds the warning icon. */
+  notice?: { text: string; warn?: boolean }
   note?: string
+  /** The note is about the hotspot's side: on screen, not in the copied text. */
+  noteOnScreenOnly?: boolean
+}
+
+/** Why the statics and the parrot are missing, when they are: the links
+ * aren't readable signed out, or their call failed. */
+export type LinksGap = 'sign-in' | 'failed' | undefined
+
+/** The gap for an auth status and what the links call gave. Signed in, or
+ * an anonymous viewer (#509), the call is made; while it loads there is no
+ * gap, the rows arrive below the frequencies. */
+export function linksGap(status: string, links: { providers?: unknown; error?: string }): LinksGap {
+  if (links.providers) return undefined
+  if (links.error || status === 'unreachable') return 'failed'
+  return status === 'signed-out' ? 'sign-in' : undefined
 }
 
 /** The snapshot fields the sheet reads. */
@@ -60,7 +78,7 @@ function radioSection(s: ProgramSnapshot): ProgramSection | undefined {
     mono: true,
   })
   const hotspot = { tx: exactMhz(r.tx_frequency_hz), rx: exactMhz(r.rx_frequency_hz) }
-  return { id: 'radio', title, facts, note: t('program.radio.reverse', hotspot) }
+  return { id: 'radio', title, facts, note: t('program.radio.reverse', hotspot), noteOnScreenOnly: true }
 }
 
 const enabled = (s: ProgramSnapshot, mode: string) => s.modes?.[mode]?.enabled === true
@@ -85,7 +103,7 @@ export function slotsText(slots: readonly number[]): string {
 const tgText = (g: StaticTalkgroup) =>
   g.name ? t('program.dmr.tgNamed', { tg: g.talkgroup, name: g.name }) : t('program.dmr.tg', { tg: g.talkgroup })
 
-function dmrSection(s: ProgramSnapshot, dmr: Provider | undefined): ProgramSection | undefined {
+function dmrSection(s: ProgramSnapshot, dmr: Provider | undefined, gap: LinksGap): ProgramSection | undefined {
   const slots = programSlots(s)
   const cc = s.station?.dmr?.color_code
   if (!slots && cc === undefined) return undefined
@@ -126,7 +144,13 @@ function dmrSection(s: ProgramSnapshot, dmr: Provider | undefined): ProgramSecti
   // The advice points at the talkgroup rows only when there are some.
   const listed = facts.some((f) => f.id.startsWith('tg'))
   const note = listed ? t('program.dmr.advice') : t('program.dmr.adviceYours')
-  return { id: 'dmr', title: t('program.dmr.title'), facts, note }
+  const notice =
+    gap === 'failed'
+      ? { text: t('program.dmr.linksFailed'), warn: true }
+      : gap === 'sign-in'
+        ? { text: t('program.dmr.signIn') }
+        : undefined
+  return { id: 'dmr', title: t('program.dmr.title'), facts, note, ...(notice && { notice }) }
 }
 
 function ysfSection(s: ProgramSnapshot, ysf: Provider | undefined): ProgramSection | undefined {
@@ -149,17 +173,21 @@ function ysfSection(s: ProgramSnapshot, ysf: Provider | undefined): ProgramSecti
 export function programSections(
   s: ProgramSnapshot | undefined,
   providers: readonly Provider[] | undefined,
+  gap?: LinksGap,
 ): ProgramSection[] {
   if (!s) return []
   const find = (mode: string) => providers?.find((p) => p.mode === mode)
-  return [radioSection(s), dmrSection(s, find('dmr')), ysfSection(s, find('ysf'))].filter(
+  return [radioSection(s), dmrSection(s, find('dmr'), gap), ysfSection(s, find('ysf'))].filter(
     (x): x is ProgramSection => !!x,
   )
 }
 
-/** The sheet as plain text, for a codeplug or CPS (*Copy as text*). */
-export function programText(sections: readonly ProgramSection[]): string {
-  const lines = [t('program.title')]
+/** The sheet as plain text for a notes app beside the programming software
+ * (*Copy as text*): one fact per line, a blank line between sections. The
+ * first line names the hotspot; the note with its own frequencies stays out,
+ * as only the radio's belong there. */
+export function programText(sections: readonly ProgramSection[], hotspot?: string): string {
+  const lines = [hotspot ? t('program.textTitle', { name: hotspot }) : t('program.title')]
   for (const sec of sections) {
     lines.push('', sec.title)
     for (const f of sec.facts) {
@@ -169,7 +197,8 @@ export function programText(sections: readonly ProgramSection[]): string {
           : t('program.textLine', { label: f.label, value: f.value }),
       )
     }
-    if (sec.note) lines.push(sec.note)
+    if (sec.notice) lines.push(sec.notice.text)
+    if (sec.note && !sec.noteOnScreenOnly) lines.push(sec.note)
   }
   return lines.join('\n')
 }

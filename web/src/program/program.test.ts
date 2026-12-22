@@ -2,7 +2,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Call } from '../feed.ts'
 import type { Provider } from '../links/api.ts'
-import { programSections, programSlots, programText, slotsText, type ProgramSection, type ProgramSnapshot } from './program.ts'
+import {
+  linksGap,
+  programSections,
+  programSlots,
+  programText,
+  slotsText,
+  type ProgramSection,
+  type ProgramSnapshot,
+} from './program.ts'
 
 const SIMPLEX = { rx_frequency_hz: 438_750_000, tx_frequency_hz: 438_750_000, duplex: false }
 const DUPLEX = { rx_frequency_hz: 438_650_000, tx_frequency_hz: 433_650_000, duplex: true }
@@ -201,6 +209,32 @@ describe('what is left out', () => {
   })
 })
 
+describe('why the statics and the parrot are missing', () => {
+  it('says so in one line under the DMR facts, never for the other sections', () => {
+    const s = programSections(snap({ radio: SIMPLEX, station: dmr([2]) }), undefined, 'sign-in')
+    const signIn = { text: 'Sign in to see the static talkgroups and the parrot.' }
+    expect(s.find((x) => x.id === 'dmr')?.notice).toEqual(signIn)
+    expect(s.find((x) => x.id === 'radio')?.notice).toBeUndefined()
+    const failed = programSections(snap({ station: dmr([2]) }), undefined, 'failed')
+    expect(failed[0]?.notice).toEqual({ text: "The static talkgroups and the parrot couldn't be loaded.", warn: true })
+    expect(programSections(snap({ station: dmr([2]) }), [])[0]?.notice).toBeUndefined()
+  })
+
+  it('tells the gap from the auth status and the links call', () => {
+    expect(linksGap('signed-in', { providers: [] })).toBeUndefined()
+    expect(linksGap('signed-out', { providers: [] })).toBeUndefined()
+    expect(linksGap('signed-in', { error: 'offline' })).toBe('failed')
+    expect(linksGap('viewer', { error: 'offline' })).toBe('failed')
+    // Loading: nothing yet, the rows arrive below the frequencies.
+    expect(linksGap('signed-in', {})).toBeUndefined()
+    expect(linksGap('viewer', {})).toBeUndefined()
+    expect(linksGap('checking', {})).toBeUndefined()
+    expect(linksGap('signed-out', {})).toBe('sign-in')
+    expect(linksGap('unreachable', {})).toBe('failed')
+    expect(linksGap('setup', {})).toBeUndefined()
+  })
+})
+
 describe('the copied text', () => {
   it('is every fact and note as plain lines', () => {
     const s = programSections(snap({ radio: SIMPLEX, station: dmr([2]) }), undefined)
@@ -218,6 +252,27 @@ describe('the copied text', () => {
         'Colour code: 1',
         'Timeslot: TS2 (Simplex hotspot: set every channel to this slot.)',
         'Admit criteria: Colour code',
+        "In each channel for this hotspot, set Admit criteria to Colour code and put the talkgroups you use in the channel's RX group list (receive group list). The radio stays silent for a talkgroup that isn't on that list.",
+      ].join('\n'),
+    )
+  })
+
+  it("names the hotspot first and leaves out the note with the hotspot's frequencies", () => {
+    const s = programSections(snap({ radio: DUPLEX, station: dmr([2]) }), undefined, 'failed')
+    expect(programText(s, 'ferro-pi5')).toBe(
+      [
+        'Program your radio for ferro-pi5',
+        '',
+        'Frequencies',
+        'Your radio receives: 433.650 MHz',
+        'Your radio transmits: 438.650 MHz',
+        'Offset: +5.000 MHz (Transmit is 5.000 MHz above receive.)',
+        '',
+        'DMR',
+        'Colour code: 1',
+        'Timeslot: TS2 (Simplex hotspot: set every channel to this slot.)',
+        'Admit criteria: Colour code',
+        "The static talkgroups and the parrot couldn't be loaded.",
         "In each channel for this hotspot, set Admit criteria to Colour code and put the talkgroups you use in the channel's RX group list (receive group list). The radio stays silent for a talkgroup that isn't on that list.",
       ].join('\n'),
     )

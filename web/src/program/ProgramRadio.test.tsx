@@ -26,6 +26,7 @@ const SNAP: Snapshot = {
 }
 
 const show = (s: Snapshot | undefined) => {
+  if (s) s = { ...s, host: 'ferro-pi5' }
   conn.feed = s ? { stream: 'open', snapshot: s } : { stream: 'connecting' }
 }
 
@@ -105,6 +106,32 @@ describe('the sheet', () => {
     expect(within(sheet).getByTestId('program-fact-tg2')).toHaveTextContent('Static: TG 91 · Heard: TG 313136')
   })
 
+  it('says in one line why a signed-out sheet has no statics or parrot', async () => {
+    resetAuth({ status: 'signed-out' })
+    show(SNAP)
+    render(<ProgramRadioButton />)
+    const sheet = await openSheet()
+    const notice = within(sheet).getByTestId('program-notice-dmr')
+    expect(notice).toHaveTextContent('Sign in to see the static talkgroups and the parrot.')
+    expect(notice.querySelector('svg')).toBeNull()
+    // Under the DMR facts, before the advice.
+    expect(notice.previousElementSibling?.tagName).toBe('DL')
+  })
+
+  it('says with the warning icon when the links call failed, and adds nothing while it loads', async () => {
+    let fail: (e: Error) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((_, reject) => (fail = reject))))
+    resetAuth({ status: 'signed-in', user: { username: 'a', role: 'admin' }, csrf: 't' })
+    show(SNAP)
+    render(<ProgramRadioButton />)
+    const sheet = await openSheet()
+    expect(within(sheet).queryByTestId('program-notice-dmr')).toBeNull()
+    await act(async () => fail(new Error('offline')))
+    const notice = await within(sheet).findByTestId('program-notice-dmr')
+    expect(notice).toHaveTextContent("The static talkgroups and the parrot couldn't be loaded.")
+    expect(notice.querySelector('svg.badge-icon')).not.toBeNull()
+  })
+
   it('copies the facts as text and says so politely', async () => {
     const writeText = vi.fn(async () => {})
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
@@ -114,11 +141,19 @@ describe('the sheet', () => {
     const sheet = await openSheet()
     const copy = within(sheet).getByRole('button', { name: 'Copy as text' })
     fireEvent.click(copy)
-    expect(await within(sheet).findByRole('status')).toHaveTextContent(
-      "Copied. Paste it beside your radio's programming software.",
+    expect((await within(sheet).findByRole('status')).textContent).toBe('Copied.')
+    // The last control, so the status under it is in view after a scroll to the end.
+    expect(within(sheet).getAllByRole('button').at(-1)).toBe(copy)
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^Program your radio for ferro-pi5\n\nFrequencies\nYour radio receives: 433\.650 MHz\nYour radio transmits: 438\.650 MHz\nOffset: \+5\.000 MHz \(Transmit is 5\.000 MHz above receive\.\)\n\nDMR\n/,
+      ),
     )
-    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^Program your radio\n\nFrequencies\nYour radio receives: 433\.650 MHz\n/))
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('\nTalkgroups on TS2: Heard: TG 313136\n'))
+    // Only the radio's frequencies: no hotspot side, and no bare RX or TX beside a frequency.
+    const text = (writeText.mock.calls[0] as unknown as [string])[0]
+    expect(text).not.toContain('The hotspot is the other end')
+    expect(text.split('\n').filter((line) => /\b(RX|TX)\b.*MHz/.test(line))).toEqual([])
   })
 
   it('keeps focus on Copy as text over plain HTTP, and says when copying is refused', async () => {

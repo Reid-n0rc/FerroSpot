@@ -332,8 +332,10 @@ export interface Messages {
   'program.dmr.adviceYours': Record<never, never>
   'program.dmr.colourCode': Record<never, never>
   'program.dmr.heard': { list: string | number }
+  'program.dmr.linksFailed': Record<never, never>
   'program.dmr.parrotOn': { slots: string | number }
   'program.dmr.parrotValue': { id: string | number }
+  'program.dmr.signIn': Record<never, never>
   'program.dmr.slot': Record<never, never>
   'program.dmr.slotDuplex': Record<never, never>
   'program.dmr.slotPair': { a: string | number; b: string | number }
@@ -360,6 +362,7 @@ export interface Messages {
   'program.radio.transmits': Record<never, never>
   'program.textDetail': { label: string | number; value: string | number; detail: string | number }
   'program.textLine': { label: string | number; value: string | number }
+  'program.textTitle': { name: string | number }
   'program.title': Record<never, never>
   'program.ysf.note': Record<never, never>
   'program.ysf.parrotSearch': { search: string | number }
