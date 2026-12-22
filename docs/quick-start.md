@@ -26,6 +26,7 @@ with your own values. Anything not tried on the test beds is marked
 | MMDVM_HS_Dual_Hat (duplex) | yes (v1.6.1, on the Pi 5) | `/dev/ttyAMA0` at 115200 baud, TCXO 14.7456 MHz |
 | Other MMDVM_HS-class GPIO hats | **untested** | Should work the same on `/dev/ttyAMA0` |
 | USB modems | no | Not supported yet (#232) |
+| M17 Project SX1255 shield | receive only | M17 only; TX untested. Its own guide: [SX1255 quick start](quick-start-sx1255.md) |
 
 You also need:
 
