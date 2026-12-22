@@ -5,7 +5,7 @@
 import type { ConfigStatus, Health } from '../api.ts'
 import { sameCall } from '../events.ts'
 import { demoLinksResponse, withDemoLinks } from './links.ts'
-import { STREAM_URL, type Snapshot } from '../feed.ts'
+import { STREAM_URL, type Call, type Snapshot } from '../feed.ts'
 import { DASHBOARD_HISTORY_CALLS } from '../decode.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
@@ -233,9 +233,14 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
   if (m === 'PUT' && path === '/api/v1/config') {
     return json({ error: 'This is a demo: nothing is saved.' }, 403)
   }
-  // Link control (#241): signed in only, as on a hotspot.
-  const links = demoAuth === 'signed-in' ? demoLinksResponse(m, path, now, body) : undefined
-  if (links) return links
+  // Link control (#241), as on a hotspot: the list is open to viewers while
+  // the anonymous view is on (#509, decision 98), a change needs a session.
+  if (path.startsWith('/api/v1/links')) {
+    const viewer = demoAuth === 'signed-out' && demoAnonymous && m === 'GET'
+    if (demoAuth !== 'signed-in' && !viewer) return json({ error: 'Sign in first.' }, 401)
+    const links = demoLinksResponse(m, path, now, body)
+    if (links) return links
+  }
   return json({ error: 'Not available in the demo' }, 404)
 }
 
@@ -284,6 +289,21 @@ export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
   return out
 }
 
+/** The server's minute counters for `calls` (`Minute` in
+ * `crates/ferrospot/src/stream/history.rs`), oldest first: calls started per
+ * minute (Unix seconds) and mode. */
+export function demoMinutes(calls: readonly Call[]): { t: number; calls: number; modes: Record<string, number> }[] {
+  const out = new Map<number, { t: number; calls: number; modes: Record<string, number> }>()
+  for (const c of calls) {
+    const t = Math.floor(Date.parse(c.started) / 60_000) * 60
+    const m = out.get(t) ?? { t, calls: 0, modes: {} }
+    m.calls++
+    m.modes[c.mode] = (m.modes[c.mode] ?? 0) + 1
+    out.set(t, m)
+  }
+  return [...out.values()].sort((a, b) => a.t - b.t)
+}
+
 /** The stream's first event: the status, the history it has (the demo's
  * calls: its latest few, or with the `history` topic the whole hour, as the
  * server's) and the REST status a page would otherwise fetch. A viewer's has
@@ -292,7 +312,7 @@ export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date
   const calls = whole ? hourAt(now) : status.last_heard.slice(0, DASHBOARD_HISTORY_CALLS)
   return {
     status,
-    history: { calls, minutes: [], samples: [], radio_id: DEMO_RADIO_ID },
+    history: { calls, minutes: demoMinutes(hourAt(now)), samples: [], radio_id: DEMO_RADIO_ID },
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: configStatus }),
     // The run state and the restarts waiting for a call (#179).

@@ -35,7 +35,7 @@ const PrototypeBody =
 
 /** The issue that builds each page not built yet (docs/ux.md); Advanced
  * has none yet. */
-const PLANNED: Readonly<Record<string, number>> = { screen: 125, profiles: 43 }
+const PLANNED: Readonly<Record<string, number>> = { profiles: 43 }
 
 /** A page that is planned but not built yet, in the tile (#429). */
 function NotBuilt({ page }: { page: string }) {

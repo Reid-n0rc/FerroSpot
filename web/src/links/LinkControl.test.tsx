@@ -320,10 +320,46 @@ describe('DMR', () => {
 })
 
 describe('who sees it', () => {
-  it('is nothing for a viewer', () => {
+  it("shows a viewer YSF's link, with a sign-in line instead of the controls", async () => {
     resetAuth({ status: 'viewer' })
-    const { container } = ui('ysf')
-    expect(container).toBeEmptyDOMElement()
+    ui('ysf')
+    expect(await screen.findByText('Linked to DEMO-REFLECTOR')).toBeInTheDocument()
+    const line = screen.getByTestId('link-sign-in-ysf')
+    expect(line).toHaveTextContent('Sign in to change links.')
+    expect(within(line).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByTestId('link-help-ysf')).toBeInTheDocument()
+    // The reflector list is a signed-in route: a viewer never asks for it.
+    expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).not.toContain('/api/v1/hostfiles/ysf-reflectors')
+  })
+
+  it("shows a viewer DMR's slots, the talkgroup set and the parrot, without the form", async () => {
+    resetAuth({ status: 'viewer' })
+    providers = [YSF, { ...DMR, state: { networks: {}, selected: { '2': 3100 } } }]
+    ui('dmr')
+    const slot2 = await screen.findByRole('group', { name: 'Slot 2' })
+    expect(slot2).toHaveTextContent('Switched to talkgroup 3100 from here')
+    expect(within(slot2).queryByRole('textbox')).toBeNull()
+    expect(within(slot2).queryByRole('button')).toBeNull()
+    expect(screen.getByTestId('link-slot-1')).toHaveTextContent('key up from your radio')
+    expect(screen.getByTestId('link-sign-in-dmr')).toHaveTextContent('Sign in to change links.')
+    expect(screen.queryByTestId('link-progress')).toBeNull()
+    expect(screen.getByText(/9990/, { selector: '.link-parrot p' })).toBeInTheDocument()
+  })
+
+  it('has no sign-in line for a viewer where nothing could be changed anyway', async () => {
+    resetAuth({ status: 'viewer' })
+    providers = [{ ...YSF, capabilities: { how: 'unavailable', reason: 'YSF is off.', actions: [], targets: null } }]
+    ui('ysf')
+    expect(await screen.findByText('YSF is off.')).toBeInTheDocument()
+    expect(screen.queryByTestId('link-sign-in-ysf')).toBeNull()
+  })
+
+  it('asks for nothing while signed out without the anonymous view', () => {
+    resetAuth({ status: 'signed-out' })
+    ui('ysf')
+    expect(screen.getByText('Checking what this hotspot can change…')).toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalled()
   })
 
