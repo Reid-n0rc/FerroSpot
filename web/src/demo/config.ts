@@ -143,6 +143,11 @@ export function demoCheck(doc: Doc): Diagnostic[] {
     }
   }
   errors.push(...demoBandCheck(doc))
+  // The help line no longer says the range (#569): the check still does.
+  const cc = isTable(doc.dmr) ? doc.dmr.color_code : undefined
+  if (typeof cc === 'number' && cc > 15) {
+    errors.push({ path: 'dmr.color_code', kind: 'out_of_range', message: 'must be between 0 and 15', hint: 'Change `color_code`: it must be between 0 and 15.' })
+  }
   const nets = isTable(doc.dmr) && Array.isArray(doc.dmr.networks) ? doc.dmr.networks : []
   nets.forEach((n, i) => {
     if (isTable(n) && (typeof n.name !== 'string' || n.name.trim() === '')) {
