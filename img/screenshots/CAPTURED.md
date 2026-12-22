@@ -20,6 +20,17 @@ the list or behind a sheet (login help, YSF picker and YSF off, calibration,
 lookup links, the override sheet) and the phone shots of other pages don't show
 the name and are unchanged.
 
+Refreshed for #509 (*How this works* starts closed, Help text: Brief by
+default, decision 99) on 2026-12-21 from a demo build (`vite build --mode
+demo`) with Playwright 1.66 (Chromium, the pinned image), signed in, the
+viewport stretched to the page's height: `networks-desktop` (1280 wide) and
+`networks-mobile` (390 wide, 2×, touch) and their `-dark` versions, YSF and
+DMR help closed (the default); `networks-help-open-mobile` with the DMR help
+opened; `display-settings-help-mobile` and `display-settings-help-desktop`
+with Help text on Brief and its new hint. `networks-brief-desktop` and
+`networks-brief-mobile` are gone: Brief is now what `networks-*` show. axe
+(WCAG 2.x A/AA plus `target-size`) found nothing in any of the seven states.
+
 Refreshed for #413 (BrandMeister statics, brief help) on 2026-12-20 from
 `npm run build:demo` with Playwright 1.66 (Chromium, the pinned image),
 reduced motion, signed in: `networks-desktop`, `networks-mobile` (390×844,
