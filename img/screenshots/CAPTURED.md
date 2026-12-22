@@ -1,5 +1,110 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #569 part 2 (Station and Modes help on demand, no line under
+the h1) on 2026-12-22, same setup as part 1 below (demo build, Playwright
+1.66, reduced motion, signed in, clock from 2026-12-19 12:02:30Z, 1280×800
+and 390×844 touch at 2×). Station and Modes in both themes:
+`settings-station-desktop`, `settings-station-mobile`, `settings-modes-desktop`
+(light, as before) and their new `-dark` versions, `settings-station-lookup-*`;
+new for UI criterion 16: `settings-station-tip-keyboard-desktop-*` (Web page's
+(i) opened with Enter, focus ring on it), `settings-station-tip-tap-mobile-*`
+(Location's (i) tapped) and `settings-station-detailed-desktop-*` (Help text:
+Detailed, no (i)). The top views of the other pages lose the line under the
+h1: `settings-radio-desktop`, `-mobile`, `settings-networks-desktop`, `-mobile`,
+`-dark-desktop`, `settings-mqtt-desktop`, `settings-hostfiles-desktop`,
+`settings-security-*`. axe (WCAG 2.x A/AA plus `target-size`) found nothing in
+any of them. The other settings shots, taken in states this run doesn't
+rebuild, still show the line: #588 retakes them.
+
+Refreshed for #349 (the review bar on a phone sits above the tab bar, with
+its two buttons side by side or stacked) on 2026-12-21 from `npm run
+build:demo` with Playwright 1.66 (Chromium, the pinned image), reduced
+motion, touch, 2× pixels, clock pinned to 2026-12-19 12:02:30Z (nobody on
+air) or 12:01:20Z (a DMR call on air). Every phone image with a draft was
+taken from both `main`'s build and this branch's build, and only the ones
+that differ were kept. Before this change the bar sat behind the tab bar.
+Refreshed at 390×844: `settings-mistake-mobile` (callsign `n0 rc`, left),
+`settings-review-mobile` and `settings-applied-mobile` (callsign N0RC),
+`settings-busy-mobile` and `settings-waiting-mobile` / `-dark-mobile` (on
+air), `settings-radio-standard-dark-mobile`, `settings-radio-band-error-mobile`,
+`settings-radio-override-mobile` and `settings-radio-override-on-mobile`.
+Also `settings-networks-ysf-off-mobile` (390×844, dark: YSF off on Modes,
+then Network logins from the list, scrolled to the hint) and
+`settings-networks-login-help-mobile-{light,dark}` (412×839 at 2.625×,
+`/settings/networks?network=BM`, server `master.brandmeister.example`, a
+password typed with a trailing space, scrolled to its warning).
+New: `settings-review-bar-360-mobile` and `-360-dark-mobile` (360×740: callsign,
+description and web page changed, so 3 changes),
+`settings-review-bar-320-text200-mobile` (320×740, root text at 200 %: the
+buttons stacked and the bar at the foot of the page, scrolled to it) and
+`settings-review-bar-waiting-360-mobile` (360×740, waiting for the call to end).
+The others are unchanged. After merging `main` (with #535) on 2026-12-22,
+all of these were taken again from the merged build: each is byte for byte
+the same as this branch's, so `settings-mistake-mobile` keeps this branch's
+image (the one from #535 shows the bar behind the tab bar).
+
+Refreshed as a follow-up to #535 (main's status bar and cards since
+#521/#539) on 2026-12-22 at commit `9911376` from `npm run build:demo` with
+Playwright 1.66 (Chromium, the pinned image `scripts/screenshots.sh` uses,
+`--disable-dev-shm-usage`), reduced motion, signed in, Help text at its
+default (Brief), in the viewport, scheme, scale and state each had before.
+Each image was compared pixel by pixel with main's file it replaces (a pixel
+counts when a channel moves by more than 32 of 255). `dashboard-desktop`
+(1280×800, 2×, dark, clock from 2026-12-19 12:00:19.3Z; 181,734 px) and the
+cards cut from that page, `dashboard-card-modes` (2,424 px),
+`dashboard-card-activity` (dark; 137,895 px) and
+`dashboard-card-activity-light` (177,316 px), show the new status bar, the
+Activity table's column heads, two-line callers and source icons, and an hour
+of heartbeat from the minute counters; `dashboard-card-networks` (1280×900,
+1×, light; 5,301 px) and `dashboard-card-modes` show the outlined status chips.
+`networks-linked-desktop` (1280×900, 1×; 19,614 px) and
+`networks-linked-mobile` (390×844, 2×, touch, full page; 107,938 px), after
+*Link to US-KCWide* at the same point of the demo loop as before (the clock
+set so the same call is on air and the restart wait reads 21:32:22), show
+the new status bar and chips, #413's statics and *How this works* closed (the
+default). `networks-desktop`, `networks-desktop-dark`, `networks-mobile` and
+`networks-mobile-dark` from #509 (below) already show today's status bar and
+chips and are unchanged. `dashboard-desktop` was taken once more on 2026-12-22 after
+#548 merged, from the same clock: the Radio card now has *Program your radio*
+above *Hotspot RX* / *Hotspot TX* (14,294 px against the first take, all
+inside the Radio card; 196,028 px against main's). The cards cut from the
+page don't include the Radio card, so they stand.
+
+Refreshed for #569 part 1 (the (i) toggletip) on 2026-12-22 from
+`vite build --mode demo` with Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, signed in, clock from 2026-12-19
+12:02:30Z: `display-settings-help-mobile` (390×844 touch, 2×) and
+`display-settings-help-desktop` (1280×800, 1×), Help text on Brief with the
+new hint. axe (WCAG 2.x A/AA plus `target-size`) found nothing in either.
+
+Refreshed for #535 (the settings shots showed an older status bar) on
+2026-12-22 from `npm run build:demo` with Playwright 1.66
+(Chromium, the pinned image `scripts/screenshots.sh` uses,
+`--disable-dev-shm-usage`), reduced motion, signed in, 1280×800 and 390×844
+(touch) at 2×, clock from 2026-12-19 12:02:30Z, in the scheme and state each
+had before. Every image was compared pixel by pixel with the one it replaces.
+These differ only in the status bar: `settings-networks-desktop`,
+`settings-networks-dark-desktop`, `settings-networks-mobile`,
+`settings-station-desktop`, `settings-station-mobile`,
+`settings-modes-desktop`, `settings-hostfiles-desktop`,
+`settings-radio-desktop`, `settings-radio-mobile`,
+`settings-radio-standard-desktop`, `settings-radio-band-error-dark-desktop`,
+`settings-gps-desktop`, `settings-changed-desktop` and
+`settings-review-desktop`. These also pick up page changes made since they
+were taken, at the same scroll point and state: `settings-networks-ysf-off-desktop`,
+`settings-ysf-picker-desktop`, `settings-ysf-picker-mobile`,
+`settings-ysf-startup-desktop` and `settings-ysf-startup-mobile` (the
+Network ID help's new wording; on a phone the demo banner now scrolls away),
+`settings-radio-override-on-dark-desktop` (the Calibration section under
+the band check) and `settings-mistake-mobile` (the Station page's spacing).
+`settings-mqtt-desktop` was refreshed in #518 (below). Of the other settings shots,
+the light desktop and phone ones already show today's status bar. The dark
+phone shots and those with the bar dimmed behind a sheet weren't compared
+(`settings-applied-mobile`, `settings-busy-mobile`, `settings-gps-mobile`,
+`settings-review-mobile`, `settings-waiting-*mobile`,
+`settings-radio-override-mobile`, `settings-radio-standard-dark-mobile` and the
+`-mobile-dark` ones).
+
 Added for #348 (Settings → Screen built) on 2026-12-21 from `npm run build:demo`
 with Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
 reduced motion, signed in, 1280×800 and 390×844 (touch) at 2×, clock from
@@ -42,6 +147,17 @@ and `settings-review-desktop` (callsign N0RC, location Peoria, IL). axe (WCAG
 the list or behind a sheet (login help, YSF picker and YSF off, calibration,
 lookup links, the override sheet) and the phone shots of other pages don't show
 the name and are unchanged.
+
+Refreshed for #509 (*How this works* starts closed, Help text: Brief by
+default, decision 99) on 2026-12-21 from a demo build (`vite build --mode
+demo`) with Playwright 1.66 (Chromium, the pinned image), signed in, the
+viewport stretched to the page's height: `networks-desktop` (1280 wide) and
+`networks-mobile` (390 wide, 2×, touch) and their `-dark` versions, YSF and
+DMR help closed (the default); `networks-help-open-mobile` with the DMR help
+opened; `display-settings-help-mobile` and `display-settings-help-desktop`
+with Help text on Brief and its new hint. `networks-brief-desktop` and
+`networks-brief-mobile` are gone: Brief is now what `networks-*` show. axe
+(WCAG 2.x A/AA plus `target-size`) found nothing in any of the seven states.
 
 Refreshed for #413 (BrandMeister statics, brief help) on 2026-12-20 from
 `npm run build:demo` with Playwright 1.66 (Chromium, the pinned image),
@@ -461,3 +577,39 @@ key) and `dashboard-radio-sparklines-*` (the Radio card's RSSI and BER
 sparklines with the current value and unit, the time range, and BER's 1 %
 threshold line; over it the value is amber with "!" and *High: 1.0 % or
 more*). The older dashboard shots still show the bar without stacking.
+
+Added for #439 part A (Program your radio) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image), reduced motion, signed in,
+clock pinned to 12:00:20Z, desktop (1280×800, 2×) and Pixel 7, light and
+dark: `dashboard-card-radio-program-*` (the Radio card with its *Program
+your radio* button, its frequencies labelled *Hotspot RX* and *Hotspot TX*
+and, on desktop, the split in words, *TX 5.000 MHz below RX*) and
+`program-radio-sheet-*` (the open sheet: *Your radio receives* 433.800 MHz,
+*Your radio transmits* 438.800 MHz in mono figures, *Offset* +5.000 MHz with
+*Transmit is 5.000 MHz above receive.*, the note with the hotspot's own
+numbers, then DMR with the talkgroups heard). Re-taken for the new labels,
+same setup: `dashboard-card-radio` (the Radio card alone, dark, desktop, a
+network call on air as before, now from the demo instead of the image) and
+`dashboard-radio-sparklines-desktop-*` (the #130 B2 shot, same clock, 115 s
+into the demo's loop). The full-page dashboard shots taken earlier still
+show *RX*, *TX* and *TX −5.000 MHz* on the Radio card. All of these were
+re-taken on 2026-12-22, same setup, after the *Program your radio* button
+moved up to sit below the Modem/TRX/Mode rows and above *Hotspot RX* and
+*Hotspot TX* (#548 review); the card-only shots (`dashboard-card-radio` and
+`dashboard-radio-sparklines-desktop-*`) now use a 1280×900 window, as the
+taller card no longer fits the dashboard's scroll area at 800. Added then:
+`dashboard-card-radio-program-narrow-light` (360×740 at 2×, touch, light:
+the Radio card's page as a phone first shows it after picking its tab, with
+the button in view without scrolling the card).
+
+Added for #439 part A (UI criteria lines 21 and 35) on 2026-12-22, from the same demo build and pinned Playwright image as the other `program-radio-sheet-*` shots, light scheme: `program-radio-sheet-duplex-narrow-light` and `program-radio-sheet-simplex-narrow-light` (360×740 CSS px; nothing scrolls sideways, both frequencies show in full), and `program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots come from a temporary fixture build with the demo radio set to 438.800 MHz simplex on TS2; that edit isn't committed. All three were re-taken on 2026-12-22 after the button moved above the frequencies (#548 review), from a fresh simplex fixture build made the same way; the 360 px sheets cover the card, so they came out unchanged.
+
+Added for #109 (first-start next step) on 2026-12-21: demo build, interim
+per #461. `npm run build:demo` with Playwright 1.66 (Chromium), reduced
+motion, desktop (1280×800, 2×) and Pixel 7, light and dark:
+`dashboard-first-start-*` (signed in, `?demo-fresh`: the *Station setup*
+card) and `dashboard-first-start-viewer-*` (`?demo-fresh&demo-viewer`).
+Refreshed the same day after merging main's #130 parts A to B2, so the
+dashboard around the card shows the status chip, the pencil and the
+stacked heartbeat bar.

@@ -27,7 +27,7 @@ describe('decodeLinks', () => {
                 { how: 'live' },
                 'x',
               ],
-              statics: { network: 'BM', source: 'brandmeister_api', fetched_at: 1_766_000_000, editable: false },
+              profile: { network: 'BM', source: 'brandmeister_api', fetched_at: 1_766_000_000, editable: false },
             },
             parrot: { how: 'radio', private_call: 9990, slots: [1, 'x'], network: 'BM', search: 's' },
           },

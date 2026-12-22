@@ -739,6 +739,7 @@ pub struct Dmr {
     pub enabled: bool,
     /// DMR colour code (0..=15).
     #[serde(default = "default_color_code")]
+    #[schemars(range(max = 15))]
     pub color_code: u8,
     /// Networks `DMRGateway` connects to (`[[dmr.networks]]`), in routing
     /// order: the first network whose rules match a call gets it. At most
@@ -749,9 +750,10 @@ pub struct Dmr {
     /// let radios find the hotspot. Off by default.
     #[serde(default)]
     pub beacons: DmrBeacons,
-    /// `BrandMeister`'s public API, where the hotspot reads its static
-    /// talkgroups for the link control (`<url>/device/<id>/talkgroup`, no
-    /// key needed). An `http://` or `https://` URL, at most 512 bytes.
+    /// `BrandMeister`'s public API, where the hotspot reads its device
+    /// profile for the link control: what `BrandMeister` has linked on each
+    /// slot (`<url>/device/<id>/profile`, no key needed). An `http://` or
+    /// `https://` URL, at most 512 bytes.
     #[serde(default = "default_brandmeister_api")]
     pub brandmeister_api: String,
 }

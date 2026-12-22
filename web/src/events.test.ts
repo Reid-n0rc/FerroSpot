@@ -66,6 +66,14 @@ describe('applyEvent', () => {
     expect(applyEvent(s, 'link', { ysf_link: 'FCS00290', mode: 'YSF' })).toEqual({ ...s, ysf_link: 'FCS00290' })
   })
 
+  it('takes m17-gateway\'s link from link events, null meaning none (#275)', () => {
+    const m17 = { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' }
+    const linked = applyEvent(STATUS, 'link', { ysf_link: null, dmr_networks: null, ysf_gateway: null, m17_gateway: m17 })
+    expect(linked).toEqual({ ...STATUS, m17_gateway: m17 })
+    expect(applyEvent(linked, 'link', { m17_gateway: null })).toEqual(STATUS)
+    expect(() => applyEvent(STATUS, 'link', { m17_gateway: { since: 't' } })).toThrow('m17_gateway.action')
+  })
+
   it('takes the D-Star links from a link event (decision 79)', () => {
     const link = { reflector: 'XRF757 C', protocol: 'dextra', linked: true, outgoing: true }
     const s = applyEvent(STATUS, 'link', { dstar_links: [link] })

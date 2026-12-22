@@ -219,9 +219,10 @@ describe('DMR', () => {
     expect(within(slot1).queryByLabelText('Talkgroup')).toBeNull()
     const parrot = screen.getByRole('region', { name: 'Parrot: private call 9990 from your radio' })
     expect(within(parrot).queryByTestId('parrot-result')).toBeNull()
-    // The details: open by default (Help text: Detailed).
+    // The details: closed by default (Help text: Brief, #509 addendum A1).
     const help = screen.getByTestId('link-help-dmr')
-    expect(help).toHaveProperty('open', true)
+    expect(help).toHaveProperty('open', false)
+    expect(help).not.toHaveAttribute('open')
     expect(help).toHaveTextContent('Make a private call to 9990 on slot 1 or 2 from your radio')
     expect(help).toHaveTextContent('A private call to 4000 drops a dynamic talkgroup; statics stay.')
     expect(help).not.toHaveTextContent('static talkgroup stays')
@@ -241,7 +242,7 @@ describe('DMR', () => {
               { slot: 1, how: 'radio', statics: [{ talkgroup: 312752, name: null }] },
               { slot: 2, how: 'live', ranges: [[1, 3999]], networks: ['BM'], statics: [{ talkgroup: 313136, name: 'Missouri' }, { talkgroup: 91 }] },
             ],
-            statics: { network: 'BM', source: 'brandmeister_api', fetched_at: 1_766_000_000, editable: false },
+            profile: { network: 'BM', source: 'brandmeister_api', fetched_at: 1_766_000_000, editable: false },
           },
         },
       },
@@ -255,16 +256,17 @@ describe('DMR', () => {
     expect(help).toHaveTextContent(/Statics as BM lists them, read at \d\d:\d\d/)
   })
 
-  it('keeps How this works closed with Help text: Brief', async () => {
-    localStorage.setItem('ferrospot.display', JSON.stringify({ help: 'brief' }))
+  it('opens every How this works with Help text: Detailed, and closes them again with Brief', async () => {
+    localStorage.setItem('ferrospot.display', JSON.stringify({ help: 'detailed' }))
     displayPref.set(parseDisplayPrefs(localStorage.getItem('ferrospot.display')))
     try {
       ui('dmr')
-      expect(await screen.findByTestId('link-help-dmr')).toHaveProperty('open', false)
+      expect(await screen.findByTestId('link-help-dmr')).toHaveProperty('open', true)
       ui('ysf')
-      expect(await screen.findByTestId('link-help-ysf')).toHaveProperty('open', false)
-      act(() => displayPref.set({ ...displayPref.get(), help: 'detailed' }))
-      expect(screen.getByTestId('link-help-dmr')).toHaveProperty('open', true)
+      expect(await screen.findByTestId('link-help-ysf')).toHaveProperty('open', true)
+      act(() => displayPref.set({ ...displayPref.get(), help: 'brief' }))
+      expect(screen.getByTestId('link-help-dmr')).toHaveProperty('open', false)
+      expect(screen.getByTestId('link-help-ysf')).toHaveProperty('open', false)
     } finally {
       displayPref.set(DISPLAY_DEFAULTS)
       localStorage.clear()

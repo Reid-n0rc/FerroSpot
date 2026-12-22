@@ -48,15 +48,11 @@ test.describe('headless operator journey', () => {
     await expect(page.getByTestId('config')).toContainText(/not configured/i)
   })
 
-  test.fixme(
-    '2. the dashboard says what to do next',
-    { annotation: issue(GAPS.firstStart) },
-    async ({ page }) => {
-      await page.goto(BASE)
-      await page.getByRole('link', { name: /set up|get started|configure/i }).click()
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/settings|set ?up/i)
-    },
-  )
+  test('2. the dashboard says what to do next', async ({ page }) => {
+    await page.goto(BASE)
+    await page.getByRole('link', { name: /set up|get started|configure/i }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/settings|set ?up/i)
+  })
 
   test.fixme(
     '3. enter the callsign and settings in the browser',
