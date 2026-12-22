@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Generate assets/dmr-id-countries.txt (#636): the country each 3-digit DMR ID
+// Generate crates/ferrospot-config/data/dmr-id-countries.txt (#636): the country each 3-digit DMR ID
 // prefix belongs to, from RadioID's own user list, for the DMR presets'
 // recommended server. Nothing is typed by hand.
 //
 //   curl -sSo user.csv https://radioid.net/static/user.csv
-//   node scripts/dmr-id-countries.mjs user.csv 2026-12-22 > assets/dmr-id-countries.txt
+//   node scripts/dmr-id-countries.mjs user.csv 2026-12-22 > crates/ferrospot-config/data/dmr-id-countries.txt
 //
 // A prefix is listed when at least SHARE of its 7-digit IDs (and MIN_IDS or
 // more) are registered in one country; mixed prefixes are left out, so the

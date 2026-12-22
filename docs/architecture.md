@@ -613,7 +613,7 @@ your BrandMeister network's login ID". Every station ID error names the value
 and why ("12345601 has 8 digits", "319257700 ends in 00").
 
 DMR network presets (#636, decision 111, `ferrospot_config::dmr_presets`).
-`assets/dmr-networks.toml` lists the networks a user can pick instead of a
+`crates/ferrospot-config/data/dmr-networks.toml` lists the networks a user can pick instead of a
 blank form (BrandMeister, TGIF, HamThings, System X, AmComm, ADN Systems,
 BC-TRBO NextGen, FreeDMR), each with its servers, port, password kind
 (asked, one shared public value, or shared unless the user set one), login-ID
@@ -624,7 +624,7 @@ list. A stored address is matched to a preset by its host list or domain,
 lower-cased and without a trailing dot, never by port. The recommended
 server: a network's only server; else the one server in the station's country
 (the first three digits of its DMR ID and of the server's number, looked up
-in `assets/dmr-id-countries.txt`, generated from RadioID's `user.csv` by
+in `crates/ferrospot-config/data/dmr-id-countries.txt`, generated from RadioID's `user.csv` by
 `scripts/dmr-id-countries.mjs`); for BrandMeister one of several there by
 DMR ID modulo their count, sorted by number; else the address the network
 itself names (HamThings); else none, and the user chooses. The first network

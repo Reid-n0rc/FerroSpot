@@ -1,6 +1,6 @@
 # Every DMR preset entered by hand (#636): what Settings' Custom form would
 # hold for the same networks, in the order they were added. The test builds
-# the same list from assets/dmr-networks.toml and compares the rendered
+# the same list from crates/ferrospot-config/data/dmr-networks.toml and compares the rendered
 # DMRGateway.ini. The first network passes everything; each later one takes
 # its preferred prefix or the next free digit. Shared passwords are the
 # networks' public values; the others are fixtures.
