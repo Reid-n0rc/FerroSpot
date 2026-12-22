@@ -50,7 +50,7 @@ const limitsIn = (specs: Specs, cols: number) => (id: string) => specIn(specs[id
 /** The default layout of a breakpoint for these cards. Cards without a
  * default slot go to the first free spot. */
 export function defaultGrid(specs: Specs, bp: Breakpoint): GridLayout {
-  const known = DEFAULT_ITEMS.filter((i) => i.id in specs)
+  const known = DEFAULT_ITEMS.filter((i) => Object.hasOwn(specs, i.id))
   const wide = fill(known, Object.keys(specs), specs, COLUMNS.desktop)
   const items = bp === 'desktop' ? wide : scaleLayout(wide, COLUMNS.desktop, COLUMNS[bp], limitsIn(specs, COLUMNS[bp]))
   return { version: 2, items, hidden: [] }
@@ -67,12 +67,23 @@ function fill(items: readonly Item[], ids: readonly string[], specs: Specs, cols
   return readingOrder(out)
 }
 
-const isCell = (v: unknown, min: number): v is number => Number.isInteger(v) && (v as number) >= min
+/** The largest `x`, `y`, `w` or `h` a stored item may have (rows are about
+ * 24 px, so 500 rows is about 12,000 px, far past any card). A stored item
+ * with a cell over it, or one that isn't a safe integer, is dropped like a
+ * malformed one, and `fill` adds the card back at its default size in the
+ * first free spot. With every cell bounded, `below` and `compactUp` only add
+ * small integers, so every cell `parseGrid` returns is a safe integer. */
+export const MAX_ROWS = 500
+
+const isCell = (v: unknown, min: number): v is number =>
+  Number.isSafeInteger(v) && (v as number) >= min && (v as number) <= MAX_ROWS
 
 /** A stored layout, checked. A v1 `{ order, hidden }` migrates; anything
- * unreadable gives `fallback`. Unknown ids and duplicates are dropped,
- * sizes clamped to the card's limits and the grid, overlaps pushed down,
- * and cards added since it was saved go to the first free spot. */
+ * unreadable gives `fallback`. Unknown ids (an id is known only as an own key
+ * of `specs`, so `constructor` or `__proto__` isn't one), duplicates and
+ * cells past `MAX_ROWS` are dropped, sizes clamped to the card's limits and
+ * the grid, overlaps pushed down, and cards added since it was saved, or
+ * dropped, go to the first free spot. */
 export function parseGrid(raw: string | null, specs: Specs, cols: number, fallback: GridLayout): GridLayout {
   let data: unknown
   try {
@@ -82,15 +93,15 @@ export function parseGrid(raw: string | null, specs: Specs, cols: number, fallba
   }
   if (typeof data !== 'object' || data === null) return fallback
   const d = data as Record<string, unknown>
-  const known = (v: unknown): string[] =>
-    Array.isArray(v) ? [...new Set(v.filter((id): id is string => typeof id === 'string' && id in specs))] : []
+  const isKnown = (id: unknown): id is string => typeof id === 'string' && Object.hasOwn(specs, id)
+  const known = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter(isKnown))] : [])
   if (d.version === undefined && Array.isArray(d.order)) return migrateV1(known(d.order), known(d.hidden), specs, cols)
   if (d.version !== 2 || !Array.isArray(d.items)) return fallback
   const placed: Item[] = []
   for (const v of d.items as unknown[]) {
     if (typeof v !== 'object' || v === null) continue
     const { id, x, y, w, h } = v as Record<string, unknown>
-    if (typeof id !== 'string' || !(id in specs) || placed.some((p) => p.id === id)) continue
+    if (!isKnown(id) || placed.some((p) => p.id === id)) continue
     if (!isCell(x, 0) || !isCell(y, 0) || !isCell(w, 1) || !isCell(h, 1)) continue
     const s = specIn(specs[id]!, cols)
     const cw = Math.max(s.minW, Math.min(w, s.maxW ?? cols, cols))
@@ -140,6 +151,8 @@ export interface ViewOptions {
 
 export function viewItems(items: readonly Item[], { absent = [], folded = [], foldedRows = 2 }: ViewOptions): Item[] {
   return compactUp(
-    items.filter((i) => !absent.includes(i.id)).map((i) => (folded.includes(i.id) ? { ...i, h: foldedRows } : i)),
+    items
+      .filter((i) => !absent.includes(i.id))
+      .map((i) => (folded.includes(i.id) ? { ...i, h: Math.min(i.h, foldedRows) } : i)),
   )
 }
