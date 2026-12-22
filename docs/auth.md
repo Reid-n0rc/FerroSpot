@@ -196,6 +196,16 @@ Presets give people sensible starting points. When creating a key you can start 
 | **Operator** | Monitor + `services:restart`, `modes:control`, `links:control`, `hostfiles:refresh` |
 | **Editor** | Operator + `config:read` and every `config.*:write` except the ⚠ scopes |
 | **Admin** | Everything |
+| **Screen** (a paired FerroScreen, #244; not built yet) | `status:read`, `activity:read`, `logs:read`, `links:control`, `modes:control`, `services:restart`: Operator without `hostfiles:refresh`. No ⚠ scope and no `config.*` scope |
+
+**The Screen preset** follows the maintainer's decision on FerroScreen #4
+(2026-12-22): a paired screen is a local control point, with status and logs,
+link, talkgroup and mode control, and service restarts on by default. It never
+gets accounts, API keys, secrets or settings (SR-19 in the
+[security model](security.md)). A screen gets its key when an admin approves
+it in *Pair a screen* (#244). Restarting or powering off the host, system
+updates and Wi-Fi are not in this API (#617); a FerroScreen does them on its
+own box.
 
 User accounts get a preset as their role too. A key's effective rights are always **key scopes ∩ the creator's current rights**: if the creator is downgraded or removed, their keys shrink or stop working with them.
 

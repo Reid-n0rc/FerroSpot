@@ -1,7 +1,7 @@
 # Security model
 
 What FerroSpot protects, from whom, and the security requirements (SR-1 to
-SR-18) that issues, PRs and reviews cite. `SECURITY.md` has the user-facing
+SR-19) that issues, PRs and reviews cite. `SECURITY.md` has the user-facing
 rules and how to report a vulnerability; [authentication](auth.md) and
 [reverse proxies](reverse-proxy.md) have the details of logins and proxies.
 NFR-15 points here.
@@ -29,7 +29,7 @@ for the maintainer) and checked on every PR.
 |---|---|---|
 | A1 LAN visitor: guest Wi-Fi, another device, a browser tab on the LAN | reach to the HTTP or HTTPS port; the anonymous view (on by default) | to sign in, change settings, read the config, or just break it |
 | A2 A web page in the owner's browser: cross-site requests, DNS rebinding | the owner's browser and session | to ride the session |
-| A3 A compromised remote screen or API key (FerroScreen, #183, #244) | a key with a viewer scope, maybe `links:control` | more than its scope; to crash the server |
+| A3 A compromised or misused screen or API key (FerroScreen, #183, #244) | a screen key with the Screen preset: reads with logs, link and mode control, service restarts (a paired screen is an operator's seat, FerroScreen #4); or any other key | more than its scope: settings, secrets, accounts, keys; to keep the hotspot off its links or its services restarting; to crash the server |
 | A4 A remote station or network peer | text that reaches the feed and the UI: callsigns, talker alias, reflector replies | to crash a parser or inject markup |
 | A5 A malicious or broken download (host files, RadioID, BrandMeister, the update check) or a backup to import (#493 to #501) | the file's contents | to crash the server, write outside its folder, point gateways elsewhere |
 | A6 Another local user or container on the host (host networking) | loopback | to read the bus or pass as "local" |
@@ -79,6 +79,7 @@ that closes it.
 | SR-16 | Anything that changes what transmits needs a session (later a ⚠ scope), is validated on the server and is recorded; station ID doesn't depend on the web UI being open. | FR-19, FR-20, decisions 40, 92, 97 | Mostly met: no audit log before #183; a crash loop stops the CW ID timer (see SR-10) |
 | SR-17 | Viewers get the owner's position only as precisely as `[gps] location_precision` allows (default the 6-character locator), and showing it exactly is the owner's explicit choice; signed-in users get all of it. Metrics and logs carry no callers' callsigns or IDs beyond what the dashboard shows. | decisions 61, 67 | Met |
 | SR-18 | One-time codes (the setup code, later recovery and screen pairing) never reach a log or stream that someone with fewer rights can read. | decision 37 | Met for the setup code. Acceptance line of #204 and #244 |
+| SR-19 | A screen key does what the Screen preset lists and nothing else: it never creates accounts or keys, never reads or changes a secret, never changes a setting (RF settings included) and never holds a ⚠ scope. It is issued when an admin approves a pairing, it expires, it can be revoked at once, and what it does is audited under the screen's name. | decision 33, FerroScreen #4 | Open: #244 (needs #183) |
 
 ## How findings are tracked
 
@@ -104,6 +105,7 @@ citing the SR.
 8. A new MQTT topic or account says who may publish, and the ACL test covers it. (SR-9)
 9. A new download or outbound call uses HTTPS by default, has limits, takes its URL from config and uses no vendor proxy. (SR-12, NFR-3)
 10. A new one-time code, token or key never reaches a log, the stream or an error message. (SR-18)
+11. A new route or scope that a screen key can use is in the Screen preset on purpose, and the PR says why a person standing at the screen should have it. (SR-19)
 
 PRs that change what transmits keep their own rule: a written rig test plan
 and the maintainer's go before merge.
@@ -118,5 +120,11 @@ and the maintainer's go before merge.
   areas added since (next: ACME tokens #100, the BrandMeister key #508, API
   keys #183, backup imports).
 
-FerroScreen gets a model of its own in its repository; its screen key,
-pairing, helper proxy and kiosk rules go into its issues and FerroSpot #244.
+FerroScreen gets a model of its own in its repository (FerroScreen #36); its
+screen key, pairing, helper proxy and kiosk rules go into its issues and
+FerroSpot #244. Since the maintainer's decision on FerroScreen #4
+(2026-12-22) a paired screen is an operator's seat: whoever can touch it can
+link, unlink, switch modes and restart services, and that is accepted. Host
+restart, power-off, system updates and Wi-Fi are not FerroSpot API calls: the
+container has no such rights (SR-14), and FerroScreen's helper does them on
+its own box. Whether FerroSpot ever offers them is #617.
