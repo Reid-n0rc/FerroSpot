@@ -119,7 +119,9 @@ podman run -d --network host \
 
 `ferrospot-sim` (decision 8, layer 1) then publishes realistic DMR and YSF traffic
 (`FSP_SIM_SEED` picks the pattern, `FSP_SIM_SPEED` speeds it up; call durations scale with it;
-`FSP_SIM_SCENARIO=network-auth-failure` or `modem-fault` adds a fault)
+`FSP_SIM_SCENARIO=network-auth-failure` or `modem-fault` adds a fault, and `m17` simulates an
+M17 SX1255 hotspot instead: pair that one with `examples/sx1255.toml`, since with the null-modem
+config the feed ignores m17-gateway's traffic)
 (calls, modem state, RSSI/BER, YSF reflector link) on the embedded broker, and
 the dashboard's live feed picks it up. The same tool replays and validates captures:
 
