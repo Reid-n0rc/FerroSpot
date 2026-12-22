@@ -1,5 +1,33 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #535 (the settings shots showed an older status bar) on
+2026-12-22 from `npm run build:demo` with Playwright 1.66
+(Chromium, the pinned image `scripts/screenshots.sh` uses,
+`--disable-dev-shm-usage`), reduced motion, signed in, 1280×800 and 390×844
+(touch) at 2×, clock from 2026-12-19 12:02:30Z, in the scheme and state each
+had before. Every image was compared pixel by pixel with the one it replaces.
+These differ only in the status bar: `settings-networks-desktop`,
+`settings-networks-dark-desktop`, `settings-networks-mobile`,
+`settings-station-desktop`, `settings-station-mobile`,
+`settings-modes-desktop`, `settings-hostfiles-desktop`,
+`settings-radio-desktop`, `settings-radio-mobile`,
+`settings-radio-standard-desktop`, `settings-radio-band-error-dark-desktop`,
+`settings-gps-desktop`, `settings-changed-desktop` and
+`settings-review-desktop`. These also pick up page changes made since they
+were taken, at the same scroll point and state: `settings-networks-ysf-off-desktop`,
+`settings-ysf-picker-desktop`, `settings-ysf-picker-mobile`,
+`settings-ysf-startup-desktop` and `settings-ysf-startup-mobile` (the
+Network ID help's new wording; on a phone the demo banner now scrolls away),
+`settings-radio-override-on-dark-desktop` (the Calibration section under
+the band check) and `settings-mistake-mobile` (the Station page's spacing).
+`settings-mqtt-desktop` was refreshed in #518 (below). Of the other settings shots,
+the light desktop and phone ones already show today's status bar. The dark
+phone shots and those with the bar dimmed behind a sheet weren't compared
+(`settings-applied-mobile`, `settings-busy-mobile`, `settings-gps-mobile`,
+`settings-review-mobile`, `settings-waiting-*mobile`,
+`settings-radio-override-mobile`, `settings-radio-standard-dark-mobile` and the
+`-mobile-dark` ones).
+
 Added for #348 (Settings → Screen built) on 2026-12-21 from `npm run build:demo`
 with Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
 reduced motion, signed in, 1280×800 and 390×844 (touch) at 2×, clock from
