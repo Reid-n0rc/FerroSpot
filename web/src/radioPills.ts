@@ -69,6 +69,10 @@ export function freqPill(radio: Radio | undefined): RadioPill | undefined {
   if (!radio) return undefined
   const tx = mhz(radio.tx_frequency_hz)
   const rx = mhz(radio.rx_frequency_hz)
+  // The sheet gives every frequency exactly, like the radio rows below it
+  // (6.25 kHz steps need five decimals); the pill itself stays short.
+  const txExact = exactMhz(radio.tx_frequency_hz)
+  const rxExact = exactMhz(radio.rx_frequency_hz)
   // The radio's side in the Program your radio sheet's order and words (#439):
   // it receives where the hotspot transmits, and the other way round.
   const offset = radioOffset(radio)
@@ -89,7 +93,7 @@ export function freqPill(radio: Radio | undefined): RadioPill | undefined {
       short: tx,
       label: 'Frequency',
       title: 'Frequency',
-      rows: [['Hotspot', `${tx} MHz (simplex)`], ...radioRows],
+      rows: [['Hotspot', `${txExact} MHz (simplex)`], ...radioRows],
     }
   }
   return {
@@ -98,7 +102,7 @@ export function freqPill(radio: Radio | undefined): RadioPill | undefined {
     short: `${tx} ↔ ${rx}`,
     label: 'Frequency',
     title: 'Frequency',
-    rows: [['Hotspot transmits', `${tx} MHz`], ['Hotspot receives', `${rx} MHz`], ...radioRows],
+    rows: [['Hotspot transmits', `${txExact} MHz`], ['Hotspot receives', `${rxExact} MHz`], ...radioRows],
     note: radio.duplex ? 'Duplex: both time slots.' : 'Split frequency, simplex.',
   }
 }
