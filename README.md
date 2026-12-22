@@ -299,9 +299,10 @@ until its first download, a minute after it starts. Sources and checks:
 --lookup-dmr-id 3212661 W1AW` looks entries up by hand.
 
 **Talkgroup names on a Nextion.** With DMR on and a Nextion on screen layout
-3, FerroSpot downloads BrandMeister's talkgroup names once a week to
-`/data/hostfiles/groups.txt`, which the screen shows next to the number
-(#219). `[hostfiles.talkgroups]` has `enabled` (default `true`) and `url`
+3 or an enabled BrandMeister network, FerroSpot downloads BrandMeister's
+talkgroup names once a week to `/data/hostfiles/groups.txt`, which the
+screen shows next to the number (#219) and the server hands to the web
+(#603). `[hostfiles.talkgroups]` has `enabled` (default `true`) and `url`
 (default `https://api.brandmeister.network/v2/talkgroup`); see
 [docs/hostfiles.md](docs/hostfiles.md).
 

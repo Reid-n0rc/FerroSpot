@@ -22,12 +22,14 @@ use crate::dmrid::{Caller, Lookup};
 #[cfg(test)]
 mod caller_tests;
 mod m17;
+pub mod position;
 mod station;
 pub(crate) mod tls;
 #[cfg(test)]
 pub(crate) mod tls_tests;
 
 pub use m17::M17GatewayLink;
+pub use position::Position;
 pub use station::{
     ModeState, ModemInfo, NetworkLink, Radio, StationConfig, StationSettings, YsfGatewayLink,
 };
@@ -87,7 +89,8 @@ pub struct Call {
     /// no database yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lookup: Option<CallerLookup>,
-    /// Talkgroup (`TG 91`), private call target, or YSF DG-ID / reflector.
+    /// Talkgroup (`TG 91`), private call target, or for YSF the linked
+    /// reflector (network calls) or the DG-ID (`DG-ID 0`).
     pub to: String,
     pub started: String,
     /// `None` while the call is active.
@@ -105,6 +108,12 @@ pub struct Call {
     /// missed, so the duration is shorter than the transmission (#178).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub late_entry: bool,
+    /// Where the caller is, when its radio sent a position during the call
+    /// (#176, `feed/position.rs`); never looked up. Kept here but never
+    /// serialised, so no status, stream event or history carries it: #176
+    /// part A1b sends it with the issue's rule for anonymous viewers.
+    #[serde(skip_serializing)]
+    pub position: Option<Position>,
 }
 
 /// The DMR ID database's answer for a call's caller.
@@ -492,6 +501,7 @@ impl Snapshot {
                         rssi_dbm: None,
                         state: "start".into(),
                         late_entry: action == "late_entry",
+                        position: None,
                     },
                     ids,
                 );
@@ -512,11 +522,16 @@ impl Snapshot {
                     .get("dg-id")
                     .and_then(Value::as_u64)
                     .unwrap_or_default();
-                let reflector = trimmed_str_of(body, "reflector").filter(|r| !r.is_empty());
+                // MMDVM-Host's `reflector` is the network packet's gateway
+                // field: the station or bridge that sent it, not the
+                // reflector (#554). A network call is on the reflector
+                // YSFGateway reports as linked; without one, the DG-ID.
+                let source = str_of(body, "source").unwrap_or_default();
+                let reflector = self.ysf_link.clone().filter(|_| source == "network");
                 self.start(
                     Call {
                         mode: "YSF".into(),
-                        source: str_of(body, "source").unwrap_or_default(),
+                        source,
                         slot: None,
                         from: trimmed_str_of(body, "src_callsign").unwrap_or_default(),
                         from_id: None,
@@ -531,6 +546,7 @@ impl Snapshot {
                         rssi_dbm: None,
                         state: "start".into(),
                         late_entry: action == "late_entry",
+                        position: None,
                     },
                     ids,
                 );
@@ -581,6 +597,7 @@ impl Snapshot {
                         rssi_dbm: None,
                         state: "start".into(),
                         late_entry: action == "late_entry",
+                        position: None,
                     },
                     ids,
                 );
@@ -611,6 +628,9 @@ pub struct Feed {
     /// How many CW IDs MMDVM-Host reported sending, its own and those the
     /// CW ID timer asked for (decision 92, `crate::cw_id`).
     cw_ids: watch::Sender<u64>,
+    /// The DMR slot MMDVM-Host named before its next GPS position line
+    /// (#176, `feed/position.rs`).
+    gps_slot: Mutex<Option<u8>>,
 }
 
 /// Why [`Feed::command`] sent nothing.
@@ -634,6 +654,7 @@ impl Default for Feed {
             waits: crate::apply::idle::Waits::default(),
             commander: Mutex::new(None),
             cw_ids: watch::Sender::new(0),
+            gps_slot: Mutex::new(None),
         }
     }
 }
@@ -852,6 +873,41 @@ impl Feed {
         }
     }
 
+    /// Read one `<service>/log` line for a position a station sent (#176):
+    /// it goes to the call on air it belongs to, quietly (see
+    /// [`Feed::keep`]).
+    pub(crate) fn log(&self, service: &str, payload: &[u8]) {
+        let mut slot = self
+            .gps_slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match position::parse(service, payload) {
+            Some(position::Line::DmrSlot(n)) => *slot = Some(n),
+            Some(position::Line::Dmr(at)) => {
+                let n = slot.take();
+                drop(slot);
+                self.keep(|s| s.dmr_position(n, at));
+            }
+            Some(position::Line::Ysf(callsign, at)) => {
+                drop(slot);
+                self.keep(|s| s.ysf_position(&callsign, at));
+            }
+            None => {}
+        }
+    }
+
+    /// Change the snapshot without announcing it: no `call` update, no
+    /// status. Positions aren't sent until #176 part A1b, and an update
+    /// that looks like the last one would still tell every viewer that a
+    /// station just sent its position.
+    fn keep(&self, f: impl FnOnce(&mut Snapshot) -> bool) {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        f(&mut snapshot);
+    }
+
     fn update(&self, f: impl FnOnce(&mut Snapshot) -> bool) {
         let changed = self.snapshot.lock().is_ok_and(|mut s| {
             let before = s.clone();
@@ -994,13 +1050,17 @@ impl BrokerTarget {
         topics
     }
 
+    /// The G4KLX service of a `<prefix><service>/log` topic.
+    fn log_service<'a>(&self, topic: &'a str) -> Option<&'a str> {
+        topic
+            .strip_prefix(self.prefix.as_str())?
+            .strip_suffix("/log")
+    }
+
     /// Hand a log topic's message to the log store; `false` when `topic` is
     /// not one.
     fn log_line(&self, topic: &str, payload: &[u8]) -> bool {
-        if let Some(service) = topic
-            .strip_prefix(self.prefix.as_str())
-            .and_then(|t| t.strip_suffix("/log"))
-        {
+        if let Some(service) = self.log_service(topic) {
             crate::stream::log::g4klx(service, payload);
             return true;
         }
@@ -1222,7 +1282,11 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                                 feed.apply("mmdvm-host", &modem, &now);
                             }
                         } else if t.log_line(&p.topic, &p.payload) {
-                            // Kept for the Logs page (stream::log).
+                            // Kept for the Logs page (stream::log), and read
+                            // for positions (#176).
+                            if let Some(service) = t.log_service(&p.topic) {
+                                feed.log(service, &p.payload);
+                            }
                         } else if let Some(service) = t.service_of(&p.topic) {
                             let now = now_rfc3339();
                             feed.apply(service, &p.payload, &now);
@@ -1432,6 +1496,35 @@ mod tests {
         assert_eq!(s.ysf_link.as_deref(), Some("FCS00290"));
     }
 
+    /// A network call's Target is the linked reflector, not the gateway that
+    /// MMDVM-Host puts in its `reflector` field (#554).
+    #[test]
+    fn a_network_ysf_call_is_on_the_linked_reflector() {
+        let mut s = Snapshot::default();
+        let net = br#"{"YSF":{"timestamp":"t2","src_callsign":"WA4IRU    ","source":"network","action":"start","dg-id":0,"reflector":"WA4IRU    "}}"#;
+        // Not linked (yet): the DG-ID, never the gateway's callsign.
+        s.apply("mmdvm-host", net, "now");
+        assert_eq!(s.last_heard[0].to, "DG-ID 0");
+        s.apply(
+            "ysf-gateway",
+            br#"{"link":{"action":"linking","protocol":"ysf","reason":"startup","reflector":"US-KCWIDE       ","timestamp":"t3"}}"#,
+            "now",
+        );
+        s.apply("mmdvm-host", net, "now");
+        let call = &s.last_heard[0];
+        assert_eq!(
+            (call.from.as_str(), call.to.as_str()),
+            ("WA4IRU", "US-KCWIDE")
+        );
+        // A call from the hotspot's own radio keeps its DG-ID.
+        s.apply(
+            "mmdvm-host",
+            br#"{"YSF":{"timestamp":"t4","src_callsign":"N0CALL","source":"rf","action":"start","dg-id":5,"reflector":""}}"#,
+            "now",
+        );
+        assert_eq!(s.last_heard[0].to, "DG-ID 5");
+    }
+
     #[test]
     fn last_heard_is_bounded_and_newest_first() {
         let mut s = Snapshot::default();
@@ -1616,12 +1709,14 @@ mod tests {
         });
         assert!(s.apply("mmdvm-host", &serde_json::to_vec(&ysf_call).unwrap(), "now"));
         let call = &s.last_heard[0];
-        for field in [&call.source, &call.from, &call.to, &call.started] {
+        for field in [&call.source, &call.from, &call.started] {
             assert_eq!(field.chars().count(), expected_len);
             assert!(!field.chars().any(char::is_control));
         }
         assert!(call.from.starts_with("N0CALL"));
-        assert!(call.to.starts_with("FCS"));
+        // The `reflector` field is the sending gateway, never the Target
+        // (#554); the linked reflector's name is clamped above.
+        assert_eq!(call.to, "DG-ID 0");
     }
 
     #[test]

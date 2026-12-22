@@ -557,6 +557,16 @@ export interface Messages {
   'settings.networks.rewriteNote': Record<never, never>
   'settings.networks.startup': Record<never, never>
   'settings.networks.startupHelp': Record<never, never>
+  'settings.networks.tgCustom': Record<never, never>
+  'settings.networks.tgCustomHint': Record<never, never>
+  'settings.networks.tgNote': Record<never, never>
+  'settings.networks.tgRadio': Record<never, never>
+  'settings.networks.tgRadioHint': Record<never, never>
+  'settings.networks.tgSlot': { n: string | number }
+  'settings.networks.tgTitle': Record<never, never>
+  'settings.networks.tgWeb': Record<never, never>
+  'settings.networks.tgWebHint': Record<never, never>
+  'settings.networks.tgWebTip': Record<never, never>
   'settings.networks.ysfTitle': Record<never, never>
   'settings.page.advanced': Record<never, never>
   'settings.page.advancedSummary': Record<never, never>

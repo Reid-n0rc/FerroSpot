@@ -6,11 +6,15 @@ host.
 
 ## Raspberry Pi 3/4 with a GPIO MMDVM hat (Phase 1)
 
-> Status: steps 1 to 3 are **untested** on a Pi 3/4 (NFR-10), and so is any
-> OS on it. Steps 4 to 7 were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5
-> (sections below), and step 9 on the Zero; step 8 is untested. Step 11 is in
-> use on both test beds: HTTPS on 443 with Let's Encrypt certificates since
-> 2026-12-19, checked again on 2026-12-20 (#7).
+> Status: steps 1 to 3 are **untested** on a Pi 3/4 (NFR-10): the Pi 4 test
+> bed's header carries an SX1255 shield, and its MMDVM hat is on USB
+> ([USB-connected MMDVM modem](#usb-connected-mmdvm-modem-any-board)).
+> Steps 4 to 7 were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5
+> (sections below), and steps 5 to 7 (without automatic updates) on
+> 2026-12-22 on the Pi 4 with the USB modem; step 9 on the Zero; step 8 is
+> untested. Steps 9, 11 and 12 match the Pi 4 test bed.
+> Step 11 is in use on the Zero and Pi 5 test beds: HTTPS on 443 with Let's
+> Encrypt certificates since 2026-12-19, checked again on 2026-12-20 (#7).
 
 1. Give the hat the full PL011 UART (`/dev/ttyAMA0`) on GPIO 14 and 15. On
    the Pi 3, Pi 4 and Zero 2 W the PL011 (UART0) drives Bluetooth, and the
@@ -85,6 +89,11 @@ host.
    on Debian and Raspberry Pi OS); rootless, that GID isn't mapped into the
    container and `/dev/ttyAMA0` can't be opened. Check with `id ferrospot`:
    anything beyond `dialout` (and later `i2c`) ends up in the container too.
+   Inside the container the device then looks unusable, but it isn't:
+   `ls -l` shows it as `nobody:nogroup 0660` and the process's extra group
+   as 65534, because the host's `dialout` has no name in the container's user
+   namespace. The kernel still checks the host group, so the modem opens
+   (seen on the Pi 4 test bed with a USB modem, 2026-12-22).
 7. Start the appliance. **Recommended: the Podman quadlet**
    [`deploy/ferrospot.container`](../deploy/ferrospot.container), a systemd
    unit that starts FerroSpot at boot and restarts it if it stops. As the
@@ -123,10 +132,13 @@ host.
    ```sh
    sudo systemctl --machine=ferrospot@.host --user enable --now podman-auto-update.timer
    ```
-   The test beds also run it hourly and add FerroSpot's pre-check, so an
-   update waits for a call on air to end (#179); the
-   [quick start](quick-start.md), steps 4.3 and 8, has the drop-ins and how
-   rollback works.
+   For updates sooner than daily, change the timer with a drop-in, and add
+   FerroSpot's pre-check
+   ([`50-ferrospot-wait-idle.conf`](../deploy/podman-auto-update.service.d/50-ferrospot-wait-idle.conf)),
+   so an update waits for a call on air to end (#179). The
+   [quick start](quick-start.md), steps 4.3 and 8, has both drop-ins (it
+   runs the timer hourly) and how rollback works. The test beds run the
+   timer more often still, with the same pre-check.
 
    **Alternative: compose** (`podman compose up -d` with
    `compose.example.yaml`, or Docker). Under rootless Podman,
@@ -211,6 +223,11 @@ host.
     CONF
     sudo systemctl restart systemd-journald
     ```
+    Raspberry Pi OS ships its own journald drop-in with `Storage=volatile`
+    (`systemd-analyze cat-config systemd/journald.conf` lists it). journald
+    reads all drop-ins in file-name order, whatever their directory, and the
+    last setting wins, so name yours so that it sorts after that one: `50-`
+    does on the test beds. The same command shows that yours comes last.
     The size limits bound the SD card's space and wear. The age limit
     matters too: the logs hold callsigns and IP addresses, so they are kept
     for 30 days at most. On the Pi 5 test bed the journal grows by about
@@ -271,6 +288,100 @@ power the modem hat from the Pi.
    the way.
 3. Reboot, then check `/dev/ttyAMA0` exists and belongs to group `dialout`.
 4. Then follow steps 4 to 12 of the Pi 3/4 section above.
+
+## USB-connected MMDVM modem (any board)
+
+> Status: **modem detection tested** on 2026-12-22 (#7, #232): Pi 4 4 GB,
+> 64-bit Raspberry Pi OS trixie (kernel 6.18 `rpi-v8`, the `linux/arm64`
+> image), Podman 5.4.2 rootless, quadlet from step 7, an MMDVM_HS_Hat
+> v1.6.2 (simplex) behind a CH340 USB bridge (`1a86:7523`, driver
+> `ch341-uart`) at 115200 baud. FerroSpot's modem probe (first-run setup)
+> found it. DMR and YSF over this link are **untested** until the on-air
+> test (#7), and so are other bridges (CP2102, FT232), boards with native
+> USB, compose, Docker, hosts other than a Pi, two modems on one host and
+> unplugging the modem while it runs (#232).
+
+A USB modem doesn't use the header's UART, so steps 1 to 3 of the Pi
+sections don't apply: Bluetooth and the serial console can stay as they are.
+A hat wired to its own USB-serial adapter needs one with **3.3 V** logic: a
+5 V adapter can damage the hat.
+
+1. **Find the modem's stable name.** Plug it in, then as an administrator:
+   ```sh
+   ls -l /dev/serial/by-id/
+   # usb-1a86_USB_Serial-if00-port0 -> ../../ttyUSB0
+   ls -l /dev/ttyUSB0       # crw-rw---- 1 root dialout ...
+   ```
+   The kernel's `ttyUSB0`/`ttyACM0` numbers follow the order the devices
+   appear in, so they can change at boot or after replugging. udev's
+   `/dev/serial/by-id/` names (and `/dev/serial/by-path/`, by USB port)
+   stay the same. The device belongs to group `dialout`, as the hat's UART
+   does, so the account of step 4 (only `dialout`) and `keep-groups`
+   (step 6) work unchanged.
+2. **Two modems with the same name.** CH340 bridges have no serial number,
+   so every CH340 gets the same by-id name, and only one of them keeps it.
+   With two of them, tell them apart by USB port instead. The by-path name
+   (for example `platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.2:1.0-port0`)
+   contains `:`, which Podman's device option uses as its separator, so give
+   the port a name without one with a udev rule, as an administrator
+   (untested; take the `ID_PATH` value from
+   `udevadm info /dev/ttyUSB1 | grep ID_PATH=`):
+   ```sh
+   echo 'SUBSYSTEM=="tty", ENV{ID_PATH}=="platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.2:1.0", SYMLINK+="mmdvm-usb2"' |
+     sudo tee /etc/udev/rules.d/99-ferrospot-modem.rules
+   sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=tty
+   ls -l /dev/mmdvm-usb2    # -> ttyUSB1
+   ```
+   Then use `/dev/mmdvm-usb2` in step 3.
+3. **Pass it into the container under a fixed name.** In the quadlet's
+   drop-in (step 7), as `ferrospot`:
+   ```ini
+   [Container]
+   AddDevice=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:/dev/ttyUSB0
+   ```
+   With compose, put
+   `/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:/dev/ttyUSB0` under
+   `devices:`. Podman follows the link when the container starts, so inside
+   the container the modem is always `/dev/ttyUSB0`, whichever number the
+   host gave it. Use a `ttyUSB` or `ttyACM` name inside: those are the
+   names the first-run setup's modem search lists. Then, in the config:
+   ```toml
+   [modem]
+   kind = "serial"
+   port = "/dev/ttyUSB0"
+   speed = 115200
+   ```
+   The MMDVM_HS hats answer at 115200; the first-run setup's probe reports
+   the speed it found. The shipped quadlet also passes `/dev/ttyAMA0`. A Pi
+   always has it; on a host without it Podman doesn't start the container
+   (untested), so remove that line from your copy of `ferrospot.container`
+   there, and again whenever you replace the file. Rootful Docker uses
+   `dialout`'s numeric group ID instead of `keep-groups` (step 6).
+4. **Plug the modem in before the container starts.** The device is bound
+   when the container starts. After unplugging and replugging it, restart
+   the container (`restart ferrospot`, with `--machine`, step 4). FerroSpot
+   doesn't follow a replugged modem by itself yet (#232).
+
+### Two radios on one host
+
+The Pi 4 test bed runs a USB MMDVM modem and an SX1255 shield, each in a
+FerroSpot container of its own. Steps 4 to 7 then apply to each one, with
+these differences (written from the test bed's setup, not run as written):
+
+- **One quadlet file per radio,** each with its own `ContainerName=`, its
+  own directories in its `Volume=` lines and only its own radio's devices.
+  The shipped file's `/dev/ttyAMA0` isn't needed by the shield's container.
+- **Different ports:** both containers use the host's network, so each
+  needs its own `FSP_LISTEN` port, `FSP_TLS_PORT` (with HTTPS) and
+  `FSP_MQTT_PORT` (README, *Configuration*). Behind one reverse proxy, give
+  each its own `FSP_BASE_PATH` or host name
+  ([reverse proxies](reverse-proxy.md)). Two MMDVM modems on one host also
+  share the gateways' local UDP ports, which FerroSpot doesn't change: that
+  case is untested.
+- **One account per radio** keeps the groups apart: `keep-groups` passes
+  every group of the account into its container, so one account for both
+  radios gives each container `dialout`, `spi`, `gpio` and `audio`. The
+  test bed runs both under one account, which step 4 advises against.
 
 ## M17 Project SX1255 shield
 
@@ -541,4 +652,5 @@ page an update at most every 5 s.
 ## Later phases
 
 - SX1255 shield via MMDVM-IQ for DMR/YSF (#277).
-- udev rules for stable USB modem names (`/dev/serial/by-id/...`).
+- A USB modem that is unplugged and plugged back in while FerroSpot runs
+  (#232).

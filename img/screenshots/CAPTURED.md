@@ -1,5 +1,19 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Retaken for #575 (PR #600 review round 1) on 2026-12-22 from the demo build
+of the branch merged with `main`, same setup as below: the count line names
+its span only for the *1 hour* history window, so every Activity shot that
+shows it was retaken in the same state (`activity-desktop`, `-mobile` and
+their `-light`, `activity-columns-*`, `activity-filtered-desktop`,
+`activity-stations-desktop`, `activity-filters-mobile`, `activity-sheet-mobile`,
+`activity-sheet-unknown-desktop`, `forced-colors-activity-desktop`);
+`networks-linked-{desktop,mobile}` from the merged build (no line under the
+`h1`, *us* typed, *Link to US-KCWide* pressed); and
+`settings-networks-ysf-off-{desktop,mobile}` (dark, 1280×800 and 390×844 at
+2×, YSF switched off on Modes in the draft, Network logins scrolled to its
+foot), which showed the old rewrite-rules note. axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in any of them.
+
 Refreshed for #575 (page leads, the System Logs card, roadmap filler) on
 2026-12-22 from `npm run build:demo` with Playwright 1.66 (Chromium, the
 pinned image, `--disable-dev-shm-usage`), reduced motion, signed in, times
@@ -25,6 +39,34 @@ second count line: `activity-filtered-desktop`, `activity-stations-desktop`,
 image (`image-amd64`, simulator, signed in): Profiles and Advanced are gone
 from it. The demo keeps them, so the demo-built settings shots don't change.
 axe (WCAG 2.x A/AA plus `target-size`) found nothing in any of these.
+
+Refreshed for #510 (per-slot talkgroups on a BrandMeister network) on
+2026-12-22 from the branch's demo build, same setup as #569 below. The demo's
+network is now a BrandMeister one (`demo.brandmeister.example`) with slot 1
+on *Radio and web*. `settings-networks-desktop`, `-mobile` and
+`-dark-desktop` are scrolled to the slot groups (UI criterion 10: slot 1
+*Radio and web*, slot 2 *Radio only*); new: `settings-networks-custom-rule-mobile`
+(slot 2 with a rule of its own, applied through the demo's config API first;
+criterion 11) and `settings-networks-talkgroups-review-mobile` (slot 2 set to
+*Radio and web*, the review sheet open; criterion 12). axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in any of them.
+
+Retaken for #510 (PR #609 review round 1) on 2026-12-22 from the branch's
+demo build (Playwright 1.66, Chromium, reduced motion, signed in, clock
+2026-12-19 12:02:30Z): the *Radio and web* hint now reads *Also set them on
+the Networks page. Your radio hears the chosen talkgroup on TG 9.* with an (i)
+tip (fs-ux's #510 addendum), so the five shots above were retaken in the same
+states. New: `settings-networks-tgweb-tip-mobile` (360×800 at 2×, slot 2's
+tip open above its option). The other shots of the page, which still showed
+`demo.master.example` and the form without the slot groups, were retaken in
+their original states: `settings-networks-id-missing-*` and `-id-other-*`
+(1280×800 at 2× and Pixel 7, light and dark; BM's ID set to 310000101 through
+the demo's config API, and `station.radioid` added to the stream's snapshot,
+as for #441), `settings-networks-login-help-*` (Server typed as
+`master.brandmeister.example`, a password ending in a space, scrolled to its
+warning) and `settings-networks-ysf-off-*` (dark, YSF switched off on Modes in
+the draft, scrolled to the hint). axe (WCAG 2.x A/AA plus `target-size`) found
+nothing in any of the twenty.
 
 Refreshed for #569 part 2 (Station and Modes help on demand, no line under
 the h1) on 2026-12-22, same setup as part 1 below (demo build, Playwright
@@ -68,6 +110,33 @@ The others are unchanged. After merging `main` (with #535) on 2026-12-22,
 all of these were taken again from the merged build: each is byte for byte
 the same as this branch's, so `settings-mistake-mobile` keeps this branch's
 image (the one from #535 shows the bar behind the tab bar).
+
+Refreshed as a follow-up to #535 (main's status bar and cards since
+#521/#539) on 2026-12-22 at commit `9911376` from `npm run build:demo` with
+Playwright 1.66 (Chromium, the pinned image `scripts/screenshots.sh` uses,
+`--disable-dev-shm-usage`), reduced motion, signed in, Help text at its
+default (Brief), in the viewport, scheme, scale and state each had before.
+Each image was compared pixel by pixel with main's file it replaces (a pixel
+counts when a channel moves by more than 32 of 255). `dashboard-desktop`
+(1280×800, 2×, dark, clock from 2026-12-19 12:00:19.3Z; 181,734 px) and the
+cards cut from that page, `dashboard-card-modes` (2,424 px),
+`dashboard-card-activity` (dark; 137,895 px) and
+`dashboard-card-activity-light` (177,316 px), show the new status bar, the
+Activity table's column heads, two-line callers and source icons, and an hour
+of heartbeat from the minute counters; `dashboard-card-networks` (1280×900,
+1×, light; 5,301 px) and `dashboard-card-modes` show the outlined status chips.
+`networks-linked-desktop` (1280×900, 1×; 19,614 px) and
+`networks-linked-mobile` (390×844, 2×, touch, full page; 107,938 px), after
+*Link to US-KCWide* at the same point of the demo loop as before (the clock
+set so the same call is on air and the restart wait reads 21:32:22), show
+the new status bar and chips, #413's statics and *How this works* closed (the
+default). `networks-desktop`, `networks-desktop-dark`, `networks-mobile` and
+`networks-mobile-dark` from #509 (below) already show today's status bar and
+chips and are unchanged. `dashboard-desktop` was taken once more on 2026-12-22 after
+#548 merged, from the same clock: the Radio card now has *Program your radio*
+above *Hotspot RX* / *Hotspot TX* (14,294 px against the first take, all
+inside the Radio card; 196,028 px against main's). The cards cut from the
+page don't include the Radio card, so they stand.
 
 Refreshed for #569 part 1 (the (i) toggletip) on 2026-12-22 from
 `vite build --mode demo` with Playwright 1.66 (Chromium, the pinned image,
