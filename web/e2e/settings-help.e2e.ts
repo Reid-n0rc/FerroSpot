@@ -89,11 +89,14 @@ test.describe('on a phone', () => {
 
   test('a tip tapped open near the top is brought below the status bar', { annotation: issue(569) }, async ({ page }) => {
     const button = await station(page)
+    const label = page.locator('.cfg-field[data-path="station.url"] label')
+    // The label right under the (stuck) status bar, so the tip above it would be under the bar.
+    await page.evaluate(() => {
+      const bar = document.querySelector('.status-bar')!.getBoundingClientRect().height
+      window.scrollBy(0, document.querySelector('.cfg-field[data-path="station.url"] label')!.getBoundingClientRect().top - bar)
+    })
     const bar = (await page.locator('.status-bar').boundingBox())!
     const barFoot = bar.y + bar.height
-    const label = page.locator('.cfg-field[data-path="station.url"] label')
-    // The label right under the status bar, so the tip above it would be under the bar.
-    await page.evaluate((y) => window.scrollBy(0, document.querySelector('.cfg-field[data-path="station.url"] label')!.getBoundingClientRect().top - y), barFoot)
     expect(Math.abs((await label.boundingBox())!.y - barFoot)).toBeLessThan(2)
     await button.tap()
     const tip = page.locator('.toggletip-tip')
