@@ -77,7 +77,9 @@ export function freqPill(radio: Radio | undefined): RadioPill | undefined {
     [t('program.radio.transmits'), t('program.radio.mhz', { mhz: exactMhz(radio.rx_frequency_hz) })],
     [
       'Radio offset',
-      offset ? t('program.radio.offsetWords', { offset: offset.mhz, words: offset.words }) : t('program.radio.noOffset'),
+      offset
+        ? t('program.radio.offsetWords', { offset: offset.mhz, words: offset.words })
+        : t('program.radio.noOffset'),
     ],
   ]
   if (!offset) {

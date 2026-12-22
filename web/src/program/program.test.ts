@@ -25,13 +25,18 @@ function facts(sections: ProgramSection[], id: ProgramSection['id']): Record<str
   return Object.fromEntries((sec?.facts ?? []).map((f) => [f.label, f.detail ? `${f.value} (${f.detail})` : f.value]))
 }
 
+const radio = (rx_frequency_hz: number, tx_frequency_hz: number, duplex: boolean) => ({
+  rx_frequency_hz,
+  tx_frequency_hz,
+  duplex,
+})
 const REVERSE = (tx: string, rx: string) =>
   `The hotspot is the other end of the link, so its own numbers are the reverse: it transmits on ${tx} MHz and listens on ${rx} MHz. The Radio card and Settings show those as the hotspot's TX and RX.`
 
 describe('the radio side', () => {
   // The three cases of the UI criteria (#439, line 7), in full, so nobody has to work out the swap again.
   it('hotspot TX 433.800 · RX 438.800: the radio receives 433.800, transmits 438.800, +5.000 above', () => {
-    const s = programSections(snap({ radio: { rx_frequency_hz: 438_800_000, tx_frequency_hz: 433_800_000, duplex: true } }))
+    const s = programSections(snap({ radio: radio(438_800_000, 433_800_000, true) }))
     expect(facts(s, 'radio')).toEqual({
       'Your radio receives': '433.800 MHz',
       'Your radio transmits': '438.800 MHz',
@@ -46,7 +51,7 @@ describe('the radio side', () => {
   })
 
   it('hotspot TX 438.800 · RX 433.800: the radio receives 438.800, transmits 433.800, −5.000 below', () => {
-    const s = programSections(snap({ radio: { rx_frequency_hz: 433_800_000, tx_frequency_hz: 438_800_000, duplex: false } }))
+    const s = programSections(snap({ radio: radio(433_800_000, 438_800_000, false) }))
     expect(facts(s, 'radio')).toEqual({
       'Your radio receives': '438.800 MHz',
       'Your radio transmits': '433.800 MHz',
@@ -57,7 +62,7 @@ describe('the radio side', () => {
   })
 
   it('438.800 simplex: one frequency both ways, offset None, no reverse note', () => {
-    const s = programSections(snap({ radio: { rx_frequency_hz: 438_800_000, tx_frequency_hz: 438_800_000, duplex: false } }))
+    const s = programSections(snap({ radio: radio(438_800_000, 438_800_000, false) }))
     expect(facts(s, 'radio')).toEqual({
       'Your radio receives': '438.800 MHz',
       'Your radio transmits': '438.800 MHz',
@@ -67,7 +72,7 @@ describe('the radio side', () => {
   })
 
   it('shows the frequencies exactly as configured, never rounded', () => {
-    const s = programSections(snap({ radio: { rx_frequency_hz: 438_806_250, tx_frequency_hz: 438_812_500, duplex: false } }))
+    const s = programSections(snap({ radio: radio(438_806_250, 438_812_500, false) }))
     expect(facts(s, 'radio')).toEqual({
       'Your radio receives': '438.8125 MHz',
       'Your radio transmits': '438.80625 MHz',
