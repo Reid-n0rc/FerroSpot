@@ -1,12 +1,17 @@
 // The *Program your radio* sheet (#439): its own chunk, loaded when it opens
 // (ProgramRadioButton.tsx), so the dashboard's first paint doesn't carry it.
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import { copyText } from '../about/copy.ts'
+import { useAuth } from '../auth/session.ts'
 import { feedSlice, useFeedSlice } from '../connection.ts'
+import { radioName, useCurrentRadio } from '../currentRadio.ts'
 import { t } from '../i18n/index.ts'
+import { useLinks } from '../links/store.ts'
 import Sheet from '../Sheet.tsx'
-import { PROGRAM_FIELDS, programSections, type ProgramSection } from './program.ts'
+import ToneIcon from '../ToneIcon.tsx'
+import { linksGap, PROGRAM_FIELDS, programSections, programText, type ProgramSection } from './program.ts'
 
-const SLICE = feedSlice(...PROGRAM_FIELDS)
+const SLICE = feedSlice(...PROGRAM_FIELDS, 'host')
 
 function Section({ section }: { section: ProgramSection }) {
   const heading = useId()
@@ -28,21 +33,59 @@ function Section({ section }: { section: ProgramSection }) {
           ))}
         </dl>
       )}
+      {section.notice && (
+        <p className="detail" data-testid={`program-notice-${section.id}`}>
+          {section.notice.warn && <ToneIcon tone="warn" />}
+          {section.notice.warn && ' '}
+          {section.notice.text}
+        </p>
+      )}
       {section.note && <p className="detail">{section.note}</p>}
     </section>
+  )
+}
+
+/** *Copy as text*, with a polite word on how it went (the About page's way). */
+function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  return (
+    <>
+      <button
+        type="button"
+        className="button"
+        onClick={() => void copyText(text).then((ok) => setState(ok ? 'copied' : 'failed'))}
+        data-testid="program-copy"
+      >
+        {t('program.copy')}
+      </button>
+      <span role="status" className="detail">
+        {state === 'copied' && t('program.copied')}
+        {state === 'failed' && t('program.copyFailed')}
+      </span>
+    </>
   )
 }
 
 /** Everything a radio needs for this hotspot. `onClose` must be stable. */
 export default function ProgramRadio({ onClose }: { onClose: () => void }) {
   const feed = useFeedSlice(SLICE)
-  const sections = programSections(feed.snapshot)
+  const links = useLinks()
+  const status = useAuth().status
+  const sections = programSections(feed.snapshot, links.providers, linksGap(status, links))
+  const hotspot = radioName(useCurrentRadio(), feed.snapshot?.host)
   return (
     <Sheet title={t('program.title')} onClose={onClose} testId="program-sheet">
       {sections.length === 0 ? (
         <p className="empty">{t('program.empty')}</p>
       ) : (
-        sections.map((s) => <Section key={s.id} section={s} />)
+        <>
+          {sections.map((s) => (
+            <Section key={s.id} section={s} />
+          ))}
+          <div className="sheet-actions">
+            <CopyButton text={programText(sections, hotspot)} />
+          </div>
+        </>
       )}
     </Sheet>
   )

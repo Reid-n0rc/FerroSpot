@@ -681,3 +681,18 @@ card) and `dashboard-first-start-viewer-*` (`?demo-fresh&demo-viewer`).
 Refreshed the same day after merging main's #130 parts A to B2, so the
 dashboard around the card shows the status chip, the pencil and the
 stacked heartbeat bar.
+
+Refreshed for #439 part B (Program your radio: providers, YSF, Copy as
+text), re-taken on 2026-12-22 on main after part A (#548), same setup as
+part A: `program-radio-sheet-{desktop,mobile}-{light,dark}` (the open
+sheet, now with BrandMeister's statics and the parrot per slot, the YSF
+room and parrot room; behind the desktop sheet the dimmed Radio card has
+*Program your radio* above *Hotspot RX* and *Hotspot TX*), and, new,
+`program-radio-sheet-end-mobile-{light,dark}` (Pixel 7, the sheet scrolled
+to its end after pressing *Copy as text*: the button and *Copied.* beside
+it). Re-taken with them: `program-radio-sheet-duplex-narrow-light`,
+`program-radio-sheet-simplex-narrow-light` (360×740) and
+`program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots
+again come from a temporary fixture build with the demo radio set to
+438.800 MHz simplex on TS2; that edit isn't committed. The Pixel 7 sheets
+cover the card, so those four came out unchanged.
