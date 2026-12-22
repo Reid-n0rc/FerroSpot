@@ -1,6 +1,7 @@
 // Settings → Screen (#348): the pure parts. The words in place of
 // MMDVM-Display's numbers, and that switching type never carries
 // `brightness` across (UI criteria 5, 10, 12).
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import schemaJson from '../../fixtures/config-schema.json'
 import { switchKeep } from '../model.ts'
@@ -8,6 +9,7 @@ import { newTable, settingAt, variant, type Schema } from '../schema.ts'
 import type { Doc } from '../toml.ts'
 import { changeText, fieldAt, settingName, valueWords } from '../words.ts'
 import { displayType, layout3, ownPort } from './display.ts'
+import { HOST_PREP_I2C } from './ScreenSection.tsx'
 
 const schema = schemaJson as unknown as Schema
 const spec = (path: string, doc: Doc) => fieldAt(path, doc)!
@@ -56,5 +58,37 @@ describe('the Screen page', () => {
     const saved: Doc = { display: { type: 'oled', oled_type: 6, brightness: 200 } }
     expect(switchTo(saved, { display: { type: 'nextion', brightness: 30 } }, 'oled')).toMatchObject({ brightness: 200, oled_type: 6 })
     expect(switchTo(saved, saved, 'none')).toEqual({ type: 'none' })
+  })
+})
+
+/** The anchors GitHub gives a Markdown file's headings: lower case, only
+ *  letters, digits, spaces, `-` and `_` kept, spaces made `-`, and `-1`,
+ *  `-2`… on repeats. Headings inside code fences don't count. */
+function githubAnchors(markdown: string): Set<string> {
+  const seen = new Map<string, number>()
+  const anchors = new Set<string>()
+  let fence = false
+  for (const line of markdown.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence
+    const text = fence ? undefined : /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)?.[1]
+    if (text === undefined) continue
+    const base = text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    anchors.add(n === 0 ? base : `${base}-${n}`)
+  }
+  return anchors
+}
+
+describe('the step 10 link (UI criterion 7)', () => {
+  it('slugs headings the way GitHub does', () => {
+    expect([...githubAnchors('## Raspberry Pi 3/4 with a GPIO MMDVM hat (Phase 1)\n## A b\n## A b\n```\n# not\n```')])
+      .toEqual(['raspberry-pi-34-with-a-gpio-mmdvm-hat-phase-1', 'a-b', 'a-b-1'])
+  })
+
+  it('points at a heading that exists in docs/host-prep.md', () => {
+    const [page, fragment] = HOST_PREP_I2C.split('#')
+    expect(page).toBe('https://github.com/gx1400/FerroSpot/blob/main/docs/host-prep.md')
+    expect(githubAnchors(readFileSync('../docs/host-prep.md', 'utf8'))).toContain(fragment)
   })
 })

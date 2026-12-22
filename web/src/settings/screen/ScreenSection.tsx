@@ -15,7 +15,7 @@ import { displayType, NEXTION_MODEM } from './display.ts'
 import { setValue, type Editor } from '../store.ts'
 
 /** Host preparation step 10 (I2C bus, the `i2c` group, `/dev/i2c-1`). */
-export const HOST_PREP_I2C = 'https://github.com/gx1400/FerroSpot/blob/main/docs/host-prep.md#raspberry-pi-34-with-a-gpio-mmdvm-hat'
+export const HOST_PREP_I2C = 'https://github.com/gx1400/FerroSpot/blob/main/docs/host-prep.md#raspberry-pi-34-with-a-gpio-mmdvm-hat-phase-1'
 
 const PORT = ['display', 'port']
 
