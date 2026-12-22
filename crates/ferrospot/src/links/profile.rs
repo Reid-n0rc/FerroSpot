@@ -317,7 +317,7 @@ async fn cached(url: &str, callsign: &str, max_age: Duration) -> Option<(u64, Ve
 fn names(hostfiles: &Path) -> BTreeMap<u32, String> {
     std::fs::read(hostfiles.join(crate::talkgroups::GROUPS_FILE))
         .ok()
-        .and_then(|b| crate::talkgroups::parse(&b).ok())
+        .and_then(|b| crate::talkgroups::read_groups(&b))
         .map_or_else(BTreeMap::new, |g| g.into_iter().collect())
 }
 
