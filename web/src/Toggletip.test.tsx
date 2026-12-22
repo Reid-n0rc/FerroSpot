@@ -64,9 +64,9 @@ describe('the (i) toggletip', () => {
   })
 
   it('closes on Esc and keeps focus on the (i)', () => {
-    const { a, other } = two()
+    const { a } = two()
+    act(() => a.focus())
     fireEvent.click(a)
-    act(() => other.focus())
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(isOpen(a)).toBe(false)
     expect(a).toHaveFocus()
@@ -74,6 +74,33 @@ describe('the (i) toggletip', () => {
     fireEvent.click(a)
     fireEvent.keyDown(document, { key: 'a' })
     expect(isOpen(a)).toBe(true)
+  })
+
+  it('closes a hover-opened tip on Esc without taking focus from another field', () => {
+    vi.useFakeTimers()
+    const { a, other } = two()
+    act(() => other.focus())
+    fireEvent.pointerEnter(a.parentElement!, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(HOVER_MS))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(isOpen(a)).toBe(false)
+    expect(other).toHaveFocus()
+  })
+
+  it('scrolls the tip into view when pressed open, not when hovered open', () => {
+    vi.useFakeTimers()
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const { a, b } = two()
+    fireEvent.pointerEnter(b.parentElement!, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(HOVER_MS))
+    expect(isOpen(b)).toBe(true)
+    expect(scroll).not.toHaveBeenCalled()
+    fireEvent.click(a)
+    expect(scroll).toHaveBeenCalledOnce()
+    expect(scroll.mock.contexts[0]).toBe(tip('Short idle transmissions.'))
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+    delete (Element.prototype as Partial<Element>).scrollIntoView
   })
 
   it('closes on a click outside, not on one inside the tip', () => {
@@ -147,9 +174,24 @@ describe('the (i) toggletip', () => {
     expect(isOpen(b)).toBe(true)
     expect(tip('Short idle transmissions.')).not.toBeInTheDocument()
     expect(tip('Minutes without traffic.')).toBeInTheDocument()
-    // Pressing the open one again leaves both closed.
+    // Pressing the open one again closes it; then A opens alone.
     fireEvent.click(b)
+    expect(isOpen(b)).toBe(false)
     fireEvent.click(a)
     expect(isOpen(a)).toBe(true)
+  })
+
+  it('is open one at a time after a hover-opened tip is pinned', () => {
+    vi.useFakeTimers()
+    const { a, b } = two()
+    fireEvent.pointerEnter(a.parentElement!, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(HOVER_MS))
+    fireEvent.click(a)
+    fireEvent.pointerLeave(a.parentElement!, { pointerType: 'mouse' })
+    expect(isOpen(a)).toBe(true)
+    fireEvent.pointerEnter(b.parentElement!, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(HOVER_MS))
+    expect(isOpen(b)).toBe(true)
+    expect(isOpen(a)).toBe(false)
   })
 })

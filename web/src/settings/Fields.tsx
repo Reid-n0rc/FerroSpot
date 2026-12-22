@@ -79,8 +79,10 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
   const help = spec.helpFor?.(entry) ?? spec.help
   const hint = help && `${id}-help`
   // Detailed: the tip's text is one more line of help; Brief: the (i).
-  const tipLine = spec.tip && helpPref === 'detailed' ? `${id}-tip` : undefined
-  const tip = spec.tip && !tipLine ? <Toggletip label={label} text={t(spec.tip)} /> : null
+  // Neither on secret or slot fields, which have no label line.
+  const tipKey = kind === 'secret' || kind === 'slots' ? undefined : spec.tip
+  const tipLine = tipKey && helpPref === 'detailed' ? `${id}-tip` : undefined
+  const tip = tipKey && !tipLine ? <Toggletip label={label} text={t(tipKey)} /> : null
   const advice = spec.advice?.(value, entry) ?? []
   const warned = advice.length ? `${id}-advice` : undefined
   const unit = spec.unit && `${id}-unit`
@@ -128,7 +130,7 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
       )}
       {tipLine && (
         <span className="detail cfg-help" id={tipLine}>
-          {t(spec.tip!)}
+          {t(tipKey!)}
         </span>
       )}
       {warned && (
