@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail};
 use clap::{Args, Parser, Subcommand};
-use ferrospot_sim::capture::{self, Event};
+use ferrospot_sim::capture;
 use ferrospot_sim::modem;
 use ferrospot_sim::publish::{self, Target};
 use ferrospot_sim::scenario::{self, Scenario, Variant};
@@ -218,15 +218,22 @@ async fn dispatch(cmd: Cmd) -> anyhow::Result<()> {
         } => {
             publish::validate_speed(broker.speed)?;
             let records = read_capture(&capture)?;
-            anyhow::ensure!(!records.is_empty(), "capture is empty");
             let now = Instant::now();
-            for (i, rec) in records.iter().enumerate() {
-                let Event::Mqtt { topic, .. } = &rec.event;
+            // Serial records are for `modem`, not the broker: `publish::run`
+            // skips them.
+            let mqtt = records
+                .iter()
+                .enumerate()
+                .filter_map(|(i, rec)| Some((i, rec.t, rec.event.as_mqtt()?.0)));
+            let mut published = 0_usize;
+            for (i, t, topic) in mqtt {
                 capture::validate_topic(topic, allow_control_topics)
                     .with_context(|| format!("record {} in {}", i + 1, capture.display()))?;
-                publish::compute_due(now, rec.t, broker.speed)
+                publish::compute_due(now, t, broker.speed)
                     .with_context(|| format!("record {} in {}", i + 1, capture.display()))?;
+                published += 1;
             }
+            anyhow::ensure!(published > 0, "capture has no MQTT records");
             let target = broker.target(allow_control_topics).await?;
             tracing::info!(?target, records = records.len(), repeat, "replaying");
             loop {
@@ -249,8 +256,11 @@ async fn dispatch(cmd: Cmd) -> anyhow::Result<()> {
             }
             let mut problems = 0_usize;
             let records = read_capture(&capture)?;
-            for (i, rec) in records.iter().enumerate() {
-                let Event::Mqtt { topic, payload } = &rec.event;
+            let mqtt = records.iter().enumerate().filter_map(|(i, rec)| {
+                let (topic, payload) = rec.event.as_mqtt()?;
+                Some((i, rec, topic, payload))
+            });
+            for (i, rec, topic, payload) in mqtt {
                 let service = topic.strip_suffix("/json").unwrap_or(topic);
                 let Some(schema) = by_service.get(service) else {
                     continue;
@@ -360,6 +370,68 @@ mod tests {
         assert!(generate(&generate_args(-1.0, &out)).is_err());
         assert!(generate(&generate_args(1.0, &dir.join("missing/x.jsonl"))).is_err());
         generate(&generate_args(0.0, Path::new("-"))).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn mqtt(t: f64, topic: &str) -> capture::Record {
+        capture::Record {
+            t,
+            event: capture::Event::Mqtt {
+                topic: topic.into(),
+                payload: serde_json::json!({}),
+            },
+        }
+    }
+
+    fn serial(t: f64) -> capture::Record {
+        capture::Record {
+            t,
+            event: capture::Event::Serial {
+                dir: capture::Direction::ToModem,
+                frame: vec![0xE0, 3, 0x01],
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn check_and_replay_skip_serial_records() {
+        let dir = std::env::temp_dir().join(format!("ferrospot-sim-check-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mixed.jsonl");
+        let mut records = scenario::generate_variant(5, Variant::Normal, 30.0);
+        records.insert(0, serial(0.0));
+        capture::write(File::create(&path).unwrap(), &records).unwrap();
+        let schema = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../upstream/MMDVMHost/schema.json"
+        );
+        let cli = Cli::try_parse_from([
+            "ferrospot-sim",
+            "check",
+            path.to_str().unwrap(),
+            "--schema",
+            &format!("mmdvm-host={schema}"),
+        ])
+        .unwrap();
+        dispatch(cli.cmd).await.unwrap();
+
+        // `replay` checks only the MQTT records: a serial-only capture has
+        // nothing to publish, and a bad MQTT record after a serial one is
+        // named by its place in the file.
+        let replay = |name: &str, records: &[capture::Record]| {
+            let path = dir.join(name);
+            capture::write(File::create(&path).unwrap(), records).unwrap();
+            Cli::try_parse_from(["ferrospot-sim", "replay", path.to_str().unwrap()])
+                .unwrap()
+                .cmd
+        };
+        let err = dispatch(replay("serial.jsonl", &[serial(0.0)]))
+            .await
+            .unwrap_err();
+        assert!(format!("{err:#}").contains("no MQTT records"), "{err:#}");
+        let late = [serial(0.0), mqtt(0.0, "a/json"), mqtt(f64::MAX, "a/json")];
+        let err = dispatch(replay("late.jsonl", &late)).await.unwrap_err();
+        assert!(format!("{err:#}").starts_with("record 3 in "), "{err:#}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

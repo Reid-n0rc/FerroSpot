@@ -417,10 +417,10 @@ mod tests {
     #[test]
     fn starts_with_modem_and_has_calls_soon() {
         let recs = generate(1, 60.0);
-        let Event::Mqtt { payload, .. } = &recs[0].event;
+        let (_, payload) = recs[0].event.as_mqtt().unwrap();
         assert_eq!(payload["Modem"]["open"], true);
         let first_call = recs.iter().find(|r| {
-            let Event::Mqtt { payload, .. } = &r.event;
+            let (_, payload) = r.event.as_mqtt().unwrap();
             ["DMR", "YSF"]
                 .iter()
                 .any(|m| payload.get(*m).is_some_and(|b| b["action"] == "start"))
@@ -438,7 +438,7 @@ mod tests {
             let link = recs
                 .iter()
                 .find_map(|r| {
-                    let Event::Mqtt { payload, .. } = &r.event;
+                    let (_, payload) = r.event.as_mqtt().unwrap();
                     payload
                         .get("link")
                         .and_then(|l| l.get("reflector"))
@@ -446,7 +446,7 @@ mod tests {
                 })
                 .unwrap();
             for r in &recs {
-                let Event::Mqtt { payload, .. } = &r.event;
+                let (_, payload) = r.event.as_mqtt().unwrap();
                 if let Some(y) = payload.get("YSF")
                     && y["action"] == "start"
                     && y["source"] == "network"
@@ -461,7 +461,7 @@ mod tests {
         generate_variant(3, variant, seconds)
             .into_iter()
             .map(|r| {
-                let Event::Mqtt { topic, payload } = r.event;
+                let (topic, payload) = r.event.into_mqtt().unwrap();
                 (r.t, topic, payload)
             })
             .collect()
@@ -553,7 +553,7 @@ mod tests {
         let count = |action: &[&str]| {
             recs.iter()
                 .filter(|r| {
-                    let Event::Mqtt { payload, .. } = &r.event;
+                    let (_, payload) = r.event.as_mqtt().unwrap();
                     ["DMR", "YSF"].iter().any(|m| {
                         payload
                             .get(*m)

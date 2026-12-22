@@ -412,7 +412,7 @@ impl FakeHost {
     fn busy_at(&self, t: f64) -> bool {
         let (mut idle, mut calls) = (true, 0);
         for r in self.records.iter().take_while(|r| r.t <= t) {
-            let ferrospot_sim::capture::Event::Mqtt { payload, .. } = &r.event;
+            let (_, payload) = r.event.as_mqtt().expect("MQTT record");
             if let Some(mode) = payload["MMDVM"]["mode"].as_str() {
                 idle = mode == "idle";
             }
@@ -466,7 +466,7 @@ async fn simulated_traffic_never_has_a_cw_cut_into_a_call() {
     ));
     for rec in records {
         tokio::time::sleep_until(t0 + Duration::from_secs_f64(rec.t)).await;
-        let ferrospot_sim::capture::Event::Mqtt { topic, payload } = rec.event;
+        let (topic, payload) = rec.event.into_mqtt().expect("MQTT record");
         let service = topic.strip_suffix("/json").unwrap_or(&topic);
         feed.apply(service, &serde_json::to_vec(&payload).expect("JSON"), "now");
     }
