@@ -48,7 +48,11 @@ set so the same call is on air and the restart wait reads 21:32:22), show
 the new status bar and chips, #413's statics and *How this works* closed (the
 default). `networks-desktop`, `networks-desktop-dark`, `networks-mobile` and
 `networks-mobile-dark` from #509 (below) already show today's status bar and
-chips and are unchanged.
+chips and are unchanged. `dashboard-desktop` was taken once more on 2026-12-22 after
+#548 merged, from the same clock: the Radio card now has *Program your radio*
+above *Hotspot RX* / *Hotspot TX* (14,294 px against the first take, all
+inside the Radio card; 196,028 px against main's). The cards cut from the
+page don't include the Radio card, so they stand.
 
 Refreshed for #569 part 1 (the (i) toggletip) on 2026-12-22 from
 `vite build --mode demo` with Playwright 1.66 (Chromium, the pinned image,
