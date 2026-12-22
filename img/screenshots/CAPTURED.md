@@ -461,3 +461,11 @@ key) and `dashboard-radio-sparklines-*` (the Radio card's RSSI and BER
 sparklines with the current value and unit, the time range, and BER's 1 %
 threshold line; over it the value is amber with "!" and *High: 1.0 % or
 more*). The older dashboard shots still show the bar without stacking.
+
+Added for #439 part A (Program your radio) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image), reduced motion, signed in,
+clock pinned to 12:00:20Z, desktop (1280×800, 2×) and Pixel 7, light and
+dark: `dashboard-card-radio-program-*` (the Radio card's *Program your
+radio* button) and `program-radio-sheet-*` (the open sheet: frequencies
+and DMR, with the talkgroups heard).

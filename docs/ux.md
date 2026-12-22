@@ -665,7 +665,8 @@ Default order:
    dashed line (`--border-control`) marks 1 % across the chart, whose range
    always includes it. The line itself stays in the neutral accent. RSSI has
    no such level (what is good depends on the radio and the antenna), so it
-   gets none.
+   gets none. Once the frequencies are known, *Program your radio* opens
+   [its sheet](#program-your-radio) (#439), on every device class.
 4. **Modes** (#38): one chip per mode with its hue and label: *Enabled*
    (*In use* while MMDVM-Host is in it, desktop), *Disabled*, *Paused*
    (runtime pause, #41) or *Fault*, with the reason and what to do on its
@@ -930,6 +931,35 @@ card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
 - **Context columns:** the source is a muted icon (an antenna for *RF*, a
   globe for *Network*) named in words as its tooltip and for screen readers
   (#130); an unknown duration is an empty cell, not a dash.
+
+## Program your radio
+
+One sheet with everything a radio needs to work through this hotspot (#439,
+draft D3 of `docs/research/hotspot-usability-2026.md`: a colour code, slot or
+frequency that doesn't match is the most common reason a radio hears
+nothing, finding 31). It opens from the Radio card's *Program your radio*
+button; focus returns to the button when it closes. The end of first-run
+setup will link to it too, once #309's new setup screen lands. The sheet is
+its own chunk, loaded when it first opens (`web/src/program/`).
+
+It uses only what the web already has: the live snapshot (frequencies,
+duplex, colour code, slots, the talkgroups heard per slot). No other
+request. A fact that isn't known is left out, never *N/A*, and before the
+hotspot has sent its settings the sheet says so.
+
+- **Frequencies:** *Your radio receives* (the hotspot's TX) and *Your radio
+  transmits* (the hotspot's RX), and the offset. On simplex the two are the
+  same, offset *None*; on duplex or a split frequency a note says the radio
+  transmits on the hotspot's receive frequency.
+- **DMR** (while DMR is on): the colour code; the timeslot (*TS2* on
+  simplex, *TS1 and TS2* on duplex; the config's slots, else that rule);
+  per slot in use, the talkgroups heard (*Heard: TG 313136*, a whole row);
+  and *Admit criteria: Colour code*, with plain advice: set it in each
+  channel and put the talkgroups in the channel's RX group list.
+
+The facts use the Radio card's fact list (`.facts`, two columns, long ones
+on a row of their own), so a 360 px phone reads them without scrolling
+sideways. Each section has a heading; every fact is a labelled term.
 
 ## Link control
 

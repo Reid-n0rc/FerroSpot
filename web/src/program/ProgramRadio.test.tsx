@@ -1,0 +1,74 @@
+// Program your radio (#439): the Radio card's button, the sheet and focus.
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RadioCard } from '../dashboard/cards.tsx'
+import type { Feed, Snapshot } from '../feed.ts'
+import ProgramRadioButton from './ProgramRadioButton.tsx'
+
+const conn = vi.hoisted(() => ({ feed: { stream: 'connecting' } as Feed }))
+vi.mock('../connection.ts', async (load) => ({
+  ...(await load<typeof import('../connection.ts')>()),
+  useFeedSlice: () => conn.feed,
+  useStatusFeed: () => conn.feed,
+  useConnectionLost: () => false,
+}))
+
+const SNAP: Snapshot = {
+  connected: true,
+  services: {},
+  last_heard: [
+    { mode: 'DMR', source: 'network', slot: 2, from: 'N0CALL', to: 'TG 313136', started: '2026-12-20T12:00:00Z', state: 'end' },
+  ],
+  radio: { rx_frequency_hz: 438_650_000, tx_frequency_hz: 433_650_000, duplex: true },
+  station: { dmr_id: 1234567, modem: 'serial', dmr: { color_code: 1, slots: [1, 2], networks: [] } },
+}
+
+const show = (s: Snapshot | undefined) => {
+  conn.feed = s ? { stream: 'open', snapshot: s } : { stream: 'connecting' }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const openSheet = async () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Program your radio' }))
+  return screen.findByRole('dialog', { name: 'Program your radio' })
+}
+
+describe('the Radio card button', () => {
+  it('opens the sheet, and focus goes back to it on close', async () => {
+    show(SNAP)
+    render(<RadioCard feed={conn.feed} />)
+    const button = screen.getByRole('button', { name: 'Program your radio' })
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+    button.focus()
+    const sheet = await openSheet()
+    expect(within(sheet).getByRole('heading', { name: 'Frequencies' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('region', { name: 'DMR' })).toBeInTheDocument()
+    expect(within(sheet).getByText('Your radio transmits').nextSibling).toHaveTextContent('438.650 MHz')
+    expect(within(sheet).getByTestId('program-fact-slots')).toHaveTextContent('TS1 and TS2')
+    expect(within(sheet).getByTestId('program-fact-tg2')).toHaveTextContent('Heard: TG 313136')
+    expect(within(sheet).getByTestId('program-fact-tg2').parentElement).toHaveAttribute('data-wide', 'true')
+    expect(within(sheet).getByTestId('program-fact-cc').parentElement).not.toHaveAttribute('data-wide')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(button).toHaveFocus()
+  })
+
+  it('is not on the card before the radio is known', () => {
+    show({ ...SNAP, radio: undefined })
+    render(<RadioCard feed={conn.feed} />)
+    expect(screen.queryByRole('button', { name: 'Program your radio' })).toBeNull()
+  })
+})
+
+describe('the sheet', () => {
+  it('says so while nothing is known', async () => {
+    show(undefined)
+    render(<ProgramRadioButton />)
+    const sheet = await openSheet()
+    expect(within(sheet).getByText("Nothing to program yet: the hotspot hasn't sent its settings.")).toBeInTheDocument()
+    expect(within(sheet).queryByRole('region')).toBeNull()
+  })
+})

@@ -319,6 +319,31 @@ export interface Messages {
   'networks.dmrTitle': Record<never, never>
   'networks.off': { mode: string | number }
   'networks.ysfTitle': Record<never, never>
+  'program.dmr.admit': Record<never, never>
+  'program.dmr.admitValue': Record<never, never>
+  'program.dmr.advice': Record<never, never>
+  'program.dmr.colourCode': Record<never, never>
+  'program.dmr.heard': { list: string | number }
+  'program.dmr.slot': Record<never, never>
+  'program.dmr.slotDuplex': Record<never, never>
+  'program.dmr.slotPair': { a: string | number; b: string | number }
+  'program.dmr.slotSimplex': Record<never, never>
+  'program.dmr.slotValue': { slot: string | number }
+  'program.dmr.talkgroups': { slot: string | number }
+  'program.dmr.tg': { tg: string | number }
+  'program.dmr.title': Record<never, never>
+  'program.empty': Record<never, never>
+  'program.open': Record<never, never>
+  'program.radio.mhz': { mhz: string | number }
+  'program.radio.noOffset': Record<never, never>
+  'program.radio.offset': Record<never, never>
+  'program.radio.receives': Record<never, never>
+  'program.radio.simplex': Record<never, never>
+  'program.radio.splitDuplex': Record<never, never>
+  'program.radio.splitSimplex': Record<never, never>
+  'program.radio.title': Record<never, never>
+  'program.radio.transmits': Record<never, never>
+  'program.title': Record<never, never>
   'request.busy': Record<never, never>
   'request.conflict': Record<never, never>
   'request.failed': Record<never, never>

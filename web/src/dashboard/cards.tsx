@@ -75,6 +75,7 @@ import { authFailedNetworks, modeChips, networkRows, radioFacts, trxState, type 
 import { useSignedIn } from '../auth/session.ts'
 import { networkLoginPath } from '../settings/loginLink.ts'
 import ChangeReflector from '../links/ChangeReflector.tsx'
+import ProgramRadioButton from '../program/ProgramRadioButton.tsx'
 import { RETURN_TRAFFIC_HELP, withNoReply } from './parrotReply.ts'
 
 function StatusRow({ label, status, testId, action }: { label: string; status: Status; testId: string; action?: ReactNode }) {
@@ -681,6 +682,7 @@ export const RadioCard = memo(function RadioCard({
           ))}
         </dl>
       )}
+      {feed.snapshot?.radio && <ProgramRadioButton />}
       {full && (
       <div className="spark-row">
         <SparkStat label="RSSI, RF calls" name="RSSI, recent RF calls" calls={rssiCalls} values={rssi} format={fmtDbm} />
