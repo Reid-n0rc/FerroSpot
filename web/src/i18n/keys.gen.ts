@@ -61,6 +61,11 @@ export interface Messages {
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.edit.hidden': { card: string | number }
   'dashboard.editLayout': Record<never, never>
+  'dashboard.firstStart.chip': Record<never, never>
+  'dashboard.firstStart.owner': Record<never, never>
+  'dashboard.firstStart.setupLink': Record<never, never>
+  'dashboard.firstStart.title': Record<never, never>
+  'dashboard.firstStart.viewer': Record<never, never>
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
   'dashboard.heartbeat.partial': { summary: string | number }
@@ -70,8 +75,12 @@ export interface Messages {
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
   'dashboard.radio.berHigh': { limit: string | number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
+  'dashboard.radio.hotspotRx': Record<never, never>
+  'dashboard.radio.hotspotTx': Record<never, never>
   'dashboard.radio.masters': { count: number }
   'dashboard.radio.sparkRange': { count: number; ago: string | number }
+  'dashboard.radio.txAbove': { mhz: string | number }
+  'dashboard.radio.txBelow': { mhz: string | number }
   'dashboard.tileScroll': { title: string | number }
   'dashboard.title': Record<never, never>
   'dashboard.trx.fromNetwork': { mode: string | number }
@@ -213,7 +222,10 @@ export interface Messages {
   'gps.settings.testOk': { receivers: number; server: string | number }
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
+  'help.about': { label: string | number }
   'help.howThisWorks': Record<never, never>
+  'links.browse.recentTag': Record<never, never>
+  'links.browse.star': { name: string | number }
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>
@@ -319,6 +331,34 @@ export interface Messages {
   'networks.dmrTitle': Record<never, never>
   'networks.off': { mode: string | number }
   'networks.ysfTitle': Record<never, never>
+  'program.dmr.admit': Record<never, never>
+  'program.dmr.admitValue': Record<never, never>
+  'program.dmr.advice': Record<never, never>
+  'program.dmr.adviceYours': Record<never, never>
+  'program.dmr.colourCode': Record<never, never>
+  'program.dmr.heard': { list: string | number }
+  'program.dmr.slot': Record<never, never>
+  'program.dmr.slotDuplex': Record<never, never>
+  'program.dmr.slotPair': { a: string | number; b: string | number }
+  'program.dmr.slotSimplex': Record<never, never>
+  'program.dmr.slotValue': { slot: string | number }
+  'program.dmr.talkgroups': { slot: string | number }
+  'program.dmr.tg': { tg: string | number }
+  'program.dmr.title': Record<never, never>
+  'program.empty': Record<never, never>
+  'program.open': Record<never, never>
+  'program.radio.above': { mhz: string | number }
+  'program.radio.below': { mhz: string | number }
+  'program.radio.mhz': { mhz: string | number }
+  'program.radio.noOffset': Record<never, never>
+  'program.radio.offset': Record<never, never>
+  'program.radio.offsetWords': { offset: string | number; words: string | number }
+  'program.radio.receives': Record<never, never>
+  'program.radio.reverse': { tx: string | number; rx: string | number }
+  'program.radio.simplex': Record<never, never>
+  'program.radio.title': Record<never, never>
+  'program.radio.transmits': Record<never, never>
+  'program.title': Record<never, never>
   'request.busy': Record<never, never>
   'request.conflict': Record<never, never>
   'request.failed': Record<never, never>
@@ -362,6 +402,7 @@ export interface Messages {
   'settings.check.withHint': { problem: string | number; hint: string | number }
   'settings.cwId.callsign': Record<never, never>
   'settings.cwId.callsignHelp': Record<never, never>
+  'settings.cwId.callsignTip': Record<never, never>
   'settings.cwId.enabled': Record<never, never>
   'settings.cwId.interval': Record<never, never>
   'settings.cwId.intro': Record<never, never>
@@ -455,23 +496,24 @@ export interface Messages {
   'settings.modes.beaconDuration': Record<never, never>
   'settings.modes.beaconInterval': Record<never, never>
   'settings.modes.beacons': Record<never, never>
-  'settings.modes.beaconsHelp': Record<never, never>
   'settings.modes.beaconsNetwork': Record<never, never>
   'settings.modes.beaconsOff': Record<never, never>
   'settings.modes.beaconsTimed': Record<never, never>
+  'settings.modes.beaconsTip': Record<never, never>
   'settings.modes.colorCode': Record<never, never>
   'settings.modes.colorCodeHelp': Record<never, never>
   'settings.modes.dmr': Record<never, never>
   'settings.modes.dmrTitle': Record<never, never>
   'settings.modes.inactivity': Record<never, never>
   'settings.modes.inactivityHelp': Record<never, never>
+  'settings.modes.inactivityTip': Record<never, never>
   'settings.modes.revert': Record<never, never>
   'settings.modes.suffix': Record<never, never>
   'settings.modes.suffixHelp': Record<never, never>
   'settings.modes.wiresX': Record<never, never>
   'settings.modes.ysf': Record<never, never>
   'settings.modes.ysfOptions': Record<never, never>
-  'settings.modes.ysfOptionsHelp': Record<never, never>
+  'settings.modes.ysfOptionsTip': Record<never, never>
   'settings.modes.ysfTitle': Record<never, never>
   'settings.mqtt.caFile': Record<never, never>
   'settings.mqtt.caFileHelp': Record<never, never>
@@ -515,6 +557,16 @@ export interface Messages {
   'settings.networks.rewriteNote': Record<never, never>
   'settings.networks.startup': Record<never, never>
   'settings.networks.startupHelp': Record<never, never>
+  'settings.networks.tgCustom': Record<never, never>
+  'settings.networks.tgCustomHint': Record<never, never>
+  'settings.networks.tgNote': Record<never, never>
+  'settings.networks.tgRadio': Record<never, never>
+  'settings.networks.tgRadioHint': Record<never, never>
+  'settings.networks.tgSlot': { n: string | number }
+  'settings.networks.tgTitle': Record<never, never>
+  'settings.networks.tgWeb': Record<never, never>
+  'settings.networks.tgWebHint': Record<never, never>
+  'settings.networks.tgWebTip': Record<never, never>
   'settings.networks.ysfTitle': Record<never, never>
   'settings.notBuilt': Record<never, never>
   'settings.notBuiltIssue': { issue: string | number }
@@ -632,13 +684,11 @@ export interface Messages {
   'settings.secret.show': Record<never, never>
   'settings.service.broker': Record<never, never>
   'settings.station.callsign': Record<never, never>
-  'settings.station.callsignHelp': Record<never, never>
   'settings.station.description': Record<never, never>
-  'settings.station.descriptionHelp': Record<never, never>
+  'settings.station.descriptionTip': Record<never, never>
   'settings.station.dmrId': Record<never, never>
   'settings.station.dmrIdHelp': Record<never, never>
   'settings.station.height': Record<never, never>
-  'settings.station.heightHelp': Record<never, never>
   'settings.station.idHealth': Record<never, never>
   'settings.station.idHealthMissing': Record<never, never>
   'settings.station.idHealthOther': Record<never, never>
@@ -649,20 +699,20 @@ export interface Messages {
   'settings.station.latitude': Record<never, never>
   'settings.station.latitudeHelp': Record<never, never>
   'settings.station.location': Record<never, never>
-  'settings.station.locationHelp': Record<never, never>
+  'settings.station.locationTip': Record<never, never>
   'settings.station.longitude': Record<never, never>
   'settings.station.longitudeHelp': Record<never, never>
   'settings.station.lookup': Record<never, never>
   'settings.station.lookupHamqth': Record<never, never>
-  'settings.station.lookupHelp': Record<never, never>
   'settings.station.lookupOff': Record<never, never>
   'settings.station.lookupQrz': Record<never, never>
   'settings.station.lookupRadioid': Record<never, never>
+  'settings.station.lookupTip': Record<never, never>
   'settings.station.lookupTitle': Record<never, never>
   'settings.station.positionIntro': Record<never, never>
   'settings.station.positionTitle': Record<never, never>
   'settings.station.url': Record<never, never>
-  'settings.station.urlHelp': Record<never, never>
+  'settings.station.urlTip': Record<never, never>
   'settings.title': Record<never, never>
   'settings.unit.baud': Record<never, never>
   'settings.unit.deg': Record<never, never>

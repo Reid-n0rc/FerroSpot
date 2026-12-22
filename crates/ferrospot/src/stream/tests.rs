@@ -100,21 +100,29 @@ fn feed_changes_become_typed_events() {
 /// m17-gateway's messages (#275), as v0.11.7 publishes them
 /// (<https://github.com/jancona/m17/blob/v0.11.7/mqttstatus/messages.go>).
 const M17_MODEM: &[u8] = br#"{"Modem":{"timestamp":"2026-12-19T10:00:00.000Z","open":true,"description":"SX1255","modes":["M17"],"connection":"spi"}}"#;
+const M17_LINK: &[u8] = br#"{"link":{"timestamp":"2026-12-19T10:00:01.000Z","action":"linking","reason":"established","reflector":"M17-M17","module":"C","protocol":"m17"}}"#;
 const M17_START: &[u8] = br#"{"M17":{"timestamp":"2026-12-19T10:00:02.000Z","src_callsign":"N0CALL","dst_callsign":"M17-M17 C","source":"rf","action":"start","traffic_type":"audio","can":0}}"#;
 const M17_END: &[u8] = br#"{"M17":{"timestamp":"2026-12-19T10:00:06.000Z","source":"rf","action":"end","duration":4.0,"ber":0.8}}"#;
 
 #[test]
-fn m17_calls_and_the_radio_become_the_same_typed_events() {
+fn m17_calls_links_and_the_radio_become_the_same_typed_events() {
     let feed = Feed::default();
     let mut rx = feed.hub().subscribe();
     feed.apply("m17-gateway", M17_MODEM, "now");
+    feed.apply("m17-gateway", M17_LINK, "now");
     feed.apply("m17-gateway", M17_START, "now");
     feed.apply("m17-gateway", M17_END, "now");
     let events = drain(&mut rx);
     let kinds: Vec<_> = events.iter().map(|(k, _)| *k).collect();
-    assert_eq!(kinds, [Kind::Modem, Kind::Call, Kind::Call], "{events:?}");
+    assert_eq!(
+        kinds,
+        [Kind::Modem, Kind::Link, Kind::Call, Kind::Call],
+        "{events:?}"
+    );
     assert_eq!(events[0].1["modem"]["connection"], "spi");
-    let (start, end) = (&events[1].1, &events[2].1);
+    assert_eq!(events[1].1["m17_gateway"]["reflector"], "M17-M17");
+    assert_eq!(events[1].1["m17_gateway"]["module"], "C");
+    let (start, end) = (&events[2].1, &events[3].1);
     assert_eq!(start["action"], "start");
     assert_eq!(start["call"]["mode"], "M17");
     assert_eq!(start["call"]["from"], "N0CALL");
@@ -175,6 +183,7 @@ fn calls_that_appear_ended_or_change_later_are_sent_too() {
         rssi_dbm: None,
         state: "end".into(),
         late_entry: false,
+        position: None,
     };
     after.last_heard.push_front(call.clone());
     hub.changed(&before, &after);
@@ -416,6 +425,7 @@ fn long_call(i: usize) -> crate::feed::Call {
         rssi_dbm: Some(-50),
         state: "end".into(),
         late_entry: false,
+        position: None,
     }
 }
 

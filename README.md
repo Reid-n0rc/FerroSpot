@@ -119,7 +119,9 @@ podman run -d --network host \
 
 `ferrospot-sim` (decision 8, layer 1) then publishes realistic DMR and YSF traffic
 (`FSP_SIM_SEED` picks the pattern, `FSP_SIM_SPEED` speeds it up; call durations scale with it;
-`FSP_SIM_SCENARIO=network-auth-failure` or `modem-fault` adds a fault)
+`FSP_SIM_SCENARIO=network-auth-failure` or `modem-fault` adds a fault, and `m17` simulates an
+M17 SX1255 hotspot instead: pair that one with `examples/sx1255.toml`, since with the null-modem
+config the feed ignores m17-gateway's traffic)
 (calls, modem state, RSSI/BER, YSF reflector link) on the embedded broker, and
 the dashboard's live feed picks it up. The same tool replays and validates captures:
 
@@ -322,11 +324,10 @@ url = "https://api.github.com/repos/gx1400/FerroSpot"     # the default; a fork'
 
 The page doesn't install anything; updates arrive through Podman's
 auto-update or a pull ([quick start](docs/quick-start.md), step 8). The
-shipped quadlet doesn't turn auto-update on: add `AutoUpdate=registry` to your
-drop-in and enable `podman-auto-update.timer`, as the test beds do
-([host prep](docs/host-prep.md), step 7).
-[#190](https://github.com/gx1400/FerroSpot/issues/190) (*planned*) will make
-updates automatic.
+shipped quadlet is marked for auto-update and has a health check, so once
+`podman-auto-update.timer` is enabled ([host prep](docs/host-prep.md),
+step 7), each new image is pulled and rolled back if the new container
+doesn't turn healthy (#190; rollback not yet tried on hardware).
 
 Control characters are refused everywhere. A `#` is safe in a password: the G4KLX
 programs treat it as the start of a comment, so FerroSpot puts such values in

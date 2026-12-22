@@ -36,10 +36,14 @@ describe('display prefs', () => {
       kerchunkS: 1.5,
       lookup: 'station',
       satellites: 'shown',
-      help: 'detailed',
+      help: 'brief',
     })
-    expect(parseDisplayPrefs(JSON.stringify({ help: 'brief' })).help).toBe('brief')
-    expect(parseDisplayPrefs(JSON.stringify({ help: 'loud' })).help).toBe('detailed')
+    // Brief by default (#509 addendum A1): a browser that never chose keeps
+    // How this works closed; one that picks Detailed has it stored.
+    expect(parseDisplayPrefs(JSON.stringify({ help: 'detailed' })).help).toBe('detailed')
+    expect(parseDisplayPrefs(JSON.stringify({ help: 'loud' })).help).toBe('brief')
+    expect(serializeDisplayPrefs({ ...DISPLAY_DEFAULTS, help: 'detailed' })).toBe('{"help":"detailed"}')
+    expect(serializeDisplayPrefs({ ...DISPLAY_DEFAULTS, help: 'brief' })).toBeNull()
     expect(parseDisplayPrefs(JSON.stringify({ satellites: 'folded' })).satellites).toBe('folded')
     expect(parseDisplayPrefs(JSON.stringify({ satellites: 'maybe' })).satellites).toBe('shown')
     expect(KERCHUNK_DEFAULT_S).toBe(1.5)

@@ -21,18 +21,30 @@ enum Ev {
     Id,
     /// The command could not be sent.
     Fail,
+    /// The feed's link to the broker went down (`false`) or came back.
+    Link(bool),
     /// What the timer decides then.
     Is(Step),
 }
-use Ev::{Call, End, Fail, Id, Is, Mode};
+use Ev::{Call, End, Fail, Id, Is, Link, Mode};
 const WAIT: Ev = Is(Step::Wait);
 const SEND: Ev = Is(Step::Send);
+const CUT: Ev = Is(Step::Cut);
 
-/// Play `script` (seconds after the start, event) on a timer with the
-/// default timings: a 10 s hang, 15 s quiet grace, 5 s to confirm, 30 s retry.
+/// Play `script` (seconds after the start, event) on a timer for `NZ0P`
+/// (3.55 s of CW) with the default timings: a 10 s hang, 15 s quiet grace,
+/// 5 s to confirm, 30 s retry. A complete ID went out at the start.
 fn play(script: &[(u64, Ev)]) {
+    play_from(script, true);
+}
+
+/// [`play`], on a timer that saw an ID at the start or (`false`) just
+/// started with none seen.
+fn play_from(script: &[(u64, Ev)], id_at_start: bool) {
     let t0 = Instant::now();
-    let mut t = Timer::new(INTERVAL, Pacing::default(), t0);
+    let s = Settings::new("NZ0P", INTERVAL).expect("a valid callsign");
+    let mut t = Timer::new(&s, Pacing::default(), t0);
+    t.last_id = id_at_start.then_some(t0);
     let mut air = Air {
         connected: true,
         in_call: false,
@@ -46,6 +58,7 @@ fn play(script: &[(u64, Ev)]) {
             Mode(m) => air.mode = Some((*m).to_owned()).filter(|m| !m.is_empty()),
             Id => t.cw_id_seen(now),
             Fail => t.failed(now),
+            Link(up) => air.connected = *up,
             Is(step) => assert_eq!(t.poll(now), *step, "at {s} s"),
         }
         t.observe(now, &air);
@@ -176,6 +189,150 @@ fn a_failed_send_is_tried_again_after_the_retry_time_never_mid_call() {
     ]);
 }
 
+// --- Cut IDs and restarts (#485) -------------------------------------------
+
+#[test]
+fn an_id_counts_once_it_had_time_to_finish() {
+    // NZ0P keys up for 3.55 s; with the 2 s margin it counts at 605.55 s.
+    play(&[
+        (60, Call),
+        (70, End),
+        (600, SEND),
+        (600, Id),
+        (605, WAIT),
+        (606, WAIT),
+        (606, Call), // after the ID: it went out whole
+        (620, End),
+        (1199, WAIT),
+        (1200, SEND),
+    ]);
+}
+
+#[test]
+fn a_call_that_cuts_the_id_short_leaves_it_due_at_the_next_gap() {
+    play(&[
+        (60, Call),
+        (70, End),
+        (600, SEND),
+        (600, Id),
+        (601, Call), // a network call takes the transmitter
+        (601, CUT),
+        (602, WAIT),
+        (630, End),
+        (639, WAIT), // never in a call's hang
+        (640, SEND),
+    ]);
+}
+
+#[test]
+fn repeated_cuts_keep_the_id_due_until_one_goes_out_whole() {
+    play(&[
+        (60, Call),
+        (70, End),
+        (600, SEND),
+        (600, Id),
+        (603, Call),
+        (603, CUT),
+        (630, End),
+        (640, SEND),
+        (640, Id),
+        (645, Call), // cut again, 0.55 s before the margin's end
+        (645, CUT),
+        (660, End),
+        (665, Call), // a 5 s turn between overs: no ID
+        (680, End),
+        (689, WAIT),
+        (690, SEND),
+        (690, Id),
+        (696, WAIT), // whole this time
+        (700, Call),
+        (710, End),
+        (1289, WAIT),
+        (1290, SEND), // ten minutes from the whole one
+    ]);
+}
+
+#[test]
+fn another_mode_newly_reported_cuts_the_id_but_a_stale_one_does_not() {
+    play(&[(615, SEND), (615, Id), (617, Mode("YSF")), (617, CUT)]);
+    play(&[
+        (60, Mode("DMR")), // its `idle` lost
+        (240, Id),
+        (241, WAIT),
+        (246, WAIT),
+        (300, Mode("idle")),
+        (839, WAIT), // the ID at 240 counted: due at 840, not 600
+        (840, SEND),
+    ]);
+}
+
+#[test]
+fn an_id_the_feed_could_not_follow_does_not_count() {
+    play(&[
+        (60, Call),
+        (70, End),
+        (600, SEND),
+        (600, Id),
+        (602, Link(false)),
+        (603, Link(true)),
+        (603, SEND), // not known to be whole: sent again, nothing logged
+    ]);
+}
+
+#[test]
+fn a_new_timer_treats_an_id_as_due_after_the_startup_wait() {
+    play_from(&[(59, WAIT), (60, SEND)], false);
+    play_from(&[(30, Call), (65, End), (74, WAIT), (75, SEND)], false);
+}
+
+#[test]
+fn a_restart_loop_sends_no_id_storm() {
+    // FerroSpot restarting every 45 s for an hour: never on air long
+    // enough for its first ID, so none from the timer.
+    let s = Settings::new("NZ0P", INTERVAL).expect("a valid callsign");
+    let air = Air {
+        connected: true,
+        in_call: false,
+        mode: Some("idle".into()),
+    };
+    let t0 = Instant::now();
+    let mut sent = 0;
+    for start in (0..3600).step_by(45) {
+        let mut t = Timer::new(&s, Pacing::default(), t0 + Duration::from_secs(start));
+        for s in start..start + 45 {
+            let now = t0 + Duration::from_secs(s);
+            t.observe(now, &air);
+            sent += usize::from(t.poll(now) == Step::Send);
+        }
+    }
+    assert_eq!(sent, 0);
+}
+
+#[test]
+fn the_cw_length_follows_the_callsign_at_24_wpm() {
+    let ms = |t: &str| cw_length(t).as_millis();
+    // 8 + N 8 + Z 14 + 0 22 + P 14 + 5 = 71 units of 50 ms: ~3.6 s on air.
+    assert_eq!(ms("NZ0P"), 3550);
+    assert_eq!(ms(""), 650, "the leading and trailing silence");
+    assert_eq!(ms("E"), 650 + 200);
+    assert_eq!(ms("T"), 650 + 300);
+    assert_eq!(ms("/"), 650 + 800);
+    // PARIS is 50 units with its 7-unit word gap, 4 more than a
+    // character's 3: 1.2 s / WPM a unit.
+    assert_eq!(ms("PARIS") + 4 * 50, 650 + 50 * 50);
+    // Each letter and digit: the longest is 0, and the table as a whole.
+    let all = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let units: Vec<u128> = all.chars().map(|c| ms(&c.to_string()) / 50 - 13).collect();
+    assert_eq!(units.iter().max(), Some(&22));
+    assert_eq!(units.iter().sum::<u128>(), 462);
+    // Anything else counts as long as six dashes.
+    assert_eq!(ms("a"), 650 + 1300);
+    assert_eq!(
+        Settings::new("NZ0P", INTERVAL).map(|s| s.length),
+        Some(cw_length("NZ0P"))
+    );
+}
+
 #[test]
 fn settings_carry_only_a_checked_callsign() {
     let s = Settings::new("N0CALL/P", INTERVAL).expect("a valid callsign");
@@ -259,6 +416,10 @@ fn log_lines_name_the_reason() {
         "cw_id: no CW ID for 10 min; sending N0CALL in this gap between calls"
     );
     assert!(failed_note("NotConnected").contains("(NotConnected)"));
+    assert_eq!(
+        CUT_NOTE,
+        "cw_id: the CW ID was cut short by a call; trying again at the next gap"
+    );
     let mut failing = false;
     report(&mut failing, "first");
     report(&mut failing, "again");
@@ -336,7 +497,11 @@ async fn off_does_nothing_and_an_apply_turns_it_on_and_off() {
     tokio::time::sleep(INTERVAL).await;
     let sent = remote.sent.lock().expect("not poisoned").clone();
     assert_eq!(sent[0].1, "cw N0CALL");
-    assert!(sent[0].0 - on >= INTERVAL, "counted from the apply");
+    let first = sent[0].0 - on;
+    assert!(
+        first >= STARTUP && first < INTERVAL,
+        "due soon after the apply: {first:?}"
+    );
 
     tx.send_replace(None);
     let before = remote.times().len();
@@ -369,7 +534,7 @@ async fn a_failed_send_is_tried_again() {
     let (feed, remote, _tx, _task) = spawn(failed, Settings::new("N0CALL", INTERVAL));
     tokio::time::sleep(TICK).await;
     call(&feed, "end");
-    tokio::time::sleep(INTERVAL + RETRY + TICK).await;
+    tokio::time::sleep(STARTUP + RETRY + TICK).await;
     let at = remote.times();
     assert_eq!(at.len(), 2, "{at:?}");
     assert!(at[1] - at[0] >= RETRY, "{at:?}");
@@ -381,11 +546,12 @@ async fn an_unreported_id_is_tried_again_and_a_report_resets() {
     tokio::time::sleep(TICK).await;
     call(&feed, "end");
     // Two tries, neither reported (MMDVM-Host stopped).
-    tokio::time::sleep(INTERVAL + CONFIRM + RETRY + TICK).await;
+    tokio::time::sleep(STARTUP + CONFIRM + RETRY + TICK).await;
     assert_eq!(remote.times().len(), 2);
     // MMDVM-Host's own idle ID: the next one is 10 minutes from it.
     feed.apply("mmdvm-host", CW_ID_JSON, "t");
     let seen = Instant::now();
+    tokio::time::sleep(cw_length("N0CALL") + MARGIN + TICK).await;
     call(&feed, "start");
     tokio::time::sleep(Duration::from_millis(1500)).await;
     call(&feed, "end");
@@ -395,12 +561,33 @@ async fn an_unreported_id_is_tried_again_and_a_report_resets() {
     assert!(at[2] - seen >= INTERVAL);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_cut_id_is_tried_again_at_the_next_gap_not_ten_minutes_later() {
+    let (feed, remote, _tx, _task) = spawn(Ok(()), Settings::new("N0CALL", INTERVAL));
+    tokio::time::sleep(TICK).await;
+    call(&feed, "end");
+    tokio::time::sleep(STARTUP + TICK).await;
+    assert_eq!(remote.times().len(), 1);
+    // Reported, then a network call takes the transmitter 1 s in.
+    feed.apply("mmdvm-host", CW_ID_JSON, "t");
+    tokio::time::sleep(TICK).await;
+    call(&feed, "start");
+    tokio::time::sleep(30 * TICK).await;
+    call(&feed, "end");
+    let end = Instant::now();
+    tokio::time::sleep(HANG + 2 * TICK).await;
+    let at = remote.times();
+    assert_eq!(at.len(), 2, "{at:?}");
+    assert!(at[1] - end >= HANG && at[1] - end <= HANG + TICK, "{at:?}");
+}
+
 // --- End to end: the simulator's traffic ---------------------------------
 
 /// A fake MMDVM-Host remote control. It fails the test if a `cw` lands
 /// while the simulator has a call on air or MMDVM-Host in its mode hang
 /// (a mode other than idle), and reports each ID on its JSON topic as
-/// MMDVM-Host does, except the first, dropped as by a busy modem.
+/// MMDVM-Host does, except the first, dropped as by a busy modem. An ID
+/// that a call starts within is cut short, as on the air (#485).
 struct FakeHost {
     feed: Arc<Feed>,
     records: Vec<ferrospot_sim::capture::Record>,
@@ -425,6 +612,20 @@ impl FakeHost {
             }
         }
         calls > 0 || !idle
+    }
+
+    /// Whether a call starts within `length` after an ID sent at `t`.
+    fn cut(&self, t: f64, length: Duration) -> bool {
+        let end = t + length.as_secs_f64();
+        self.records
+            .iter()
+            .filter(|r| r.t > t && r.t <= end)
+            .any(|r| {
+                let ferrospot_sim::capture::Event::Mqtt { payload, .. } = &r.event;
+                ["DMR", "YSF"]
+                    .iter()
+                    .any(|m| payload[m]["action"] == "start")
+            })
     }
 }
 
@@ -472,15 +673,34 @@ async fn simulated_traffic_never_has_a_cw_cut_into_a_call() {
     }
     timer.abort();
     let sent = host.sent.lock().expect("not poisoned").clone();
-    // Three busy hours: an ID about every 10 minutes, the one after the
+    // Three busy hours: an ID at least every 10 minutes, the one after the
     // dropped one at a later gap, and from the first reported one on, gaps
-    // of the interval plus at most a call and its hang time.
+    // of the interval plus at most a call and its hang time. The simulator
+    // leaves 2 to 15 s between calls, so many are cut (#485): each of those
+    // is tried again at a later gap, never counted.
     assert!(sent.len() >= 15 && sent[1] > sent[0], "{sent:?}");
     let longest = sent[1..]
         .windows(2)
         .map(|w| w[1] - w[0])
         .fold(0.0, f64::max);
     assert!(longest <= (INTERVAL + 3 * MIN).as_secs_f64(), "{sent:?}");
+    let length = cw_length("N0CALL");
+    let mut cuts = 0;
+    for w in sent[1..].windows(2) {
+        let next = w[1] - w[0];
+        if host.cut(w[0], length) {
+            cuts += 1;
+            assert!(next < INTERVAL.as_secs_f64(), "cut at {} s: {sent:?}", w[0]);
+        } else if !host.cut(w[0], length + MARGIN) {
+            // Whole, with no call even in the margin: it counted.
+            assert!(
+                next >= INTERVAL.as_secs_f64(),
+                "whole at {} s: {sent:?}",
+                w[0]
+            );
+        }
+    }
+    assert!(cuts > 0, "{sent:?}");
 }
 
 // --- The remote command over MQTT ----------------------------------------
@@ -500,6 +720,7 @@ async fn the_command_goes_to_mmdvm_host_over_the_embedded_broker() {
         tick: Duration::from_millis(20),
         hang: Duration::from_millis(50),
         quiet_grace: Duration::ZERO,
+        startup: Duration::from_millis(200),
         ..Pacing::default()
     };
     let (_tx, rx) = watch::channel(Settings::new("N0CALL/P", Duration::from_millis(200)));

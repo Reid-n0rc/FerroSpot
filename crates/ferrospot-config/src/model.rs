@@ -734,6 +734,7 @@ pub struct Dmr {
     pub enabled: bool,
     /// DMR colour code (0..=15).
     #[serde(default = "default_color_code")]
+    #[schemars(range(max = 15))]
     pub color_code: u8,
     /// Networks `DMRGateway` connects to (`[[dmr.networks]]`), in routing
     /// order: the first network whose rules match a call gets it. At most
@@ -744,9 +745,10 @@ pub struct Dmr {
     /// let radios find the hotspot. Off by default.
     #[serde(default)]
     pub beacons: DmrBeacons,
-    /// `BrandMeister`'s public API, where the hotspot reads its static
-    /// talkgroups for the link control (`<url>/device/<id>/talkgroup`, no
-    /// key needed). An `http://` or `https://` URL, at most 512 bytes.
+    /// `BrandMeister`'s public API, where the hotspot reads its device
+    /// profile for the link control: what `BrandMeister` has linked on each
+    /// slot (`<url>/device/<id>/profile`, no key needed). An `http://` or
+    /// `https://` URL, at most 512 bytes.
     #[serde(default = "default_brandmeister_api")]
     pub brandmeister_api: String,
 }
@@ -880,6 +882,26 @@ pub struct DmrNetwork {
     /// `IdRewrite`: RF ID, network ID.
     #[serde(default)]
     pub id_rewrite: Vec<[u32; 2]>,
+}
+
+/// The `TGDynRewrite` rule Settings writes for a slot set to *Radio and web*
+/// (#510, decision 107), after the slot number: from TG 1, disconnect PC 4000,
+/// status PC 5000, to TG 9, range 9999999, then the excluded 9990 and 4000.
+/// The web form (`web/src/settings/dmr/talkgroups.ts`) writes the same rule.
+///
+/// In the pinned `CRewriteDynTGRF::process` every call in the range, private
+/// calls too, becomes a group call and the slot's selection, so the parrot
+/// (a private call to 9990) is excluded to reach `PassAllPC`. The disconnect
+/// PC is matched before the exclusions, so the excluded 4000 changes nothing
+/// there; it is kept as the issue's preset.
+pub const WEB_SWITCH_RULE: [u32; 7] = [1, 4000, 5000, 9, 9_999_999, 9990, 4000];
+
+/// The *Radio and web* rule for `slot`: [`WEB_SWITCH_RULE`] after the slot.
+#[must_use]
+pub fn web_switch_rule(slot: u8) -> Vec<u32> {
+    std::iter::once(u32::from(slot))
+        .chain(WEB_SWITCH_RULE)
+        .collect()
 }
 
 impl DmrNetwork {

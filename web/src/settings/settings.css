@@ -7,9 +7,23 @@
   gap: var(--space-5);
 }
 
-/* Room for the sticky bar at the foot, so it never hides the last field. */
+/* Room for the sticky bar at the foot, so it never hides the last field: its
+ * measured height (--cfg-bar-h, Review.tsx), 7rem until it is measured. */
 .cfg:has(.cfg-bar) {
-  padding-block-end: 7rem;
+  padding-block-end: var(--cfg-bar-h, 7rem);
+}
+
+/* A control that takes focus scrolls clear of the bar as well as the tab bar
+ * (WCAG 2.4.11, #349); shell.css allows for the tab bar alone. Not the bar's
+ * own buttons, nor the review sheet's. */
+.cfg:has(.cfg-bar) :is(a[href], button, input, select, textarea, summary, [tabindex]):not(.cfg-bar *, .overlay *) {
+  scroll-margin-block-end: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--cfg-bar-h, 7rem) + var(--space-4));
+}
+
+@media (min-width: 600px) {
+  .cfg:has(.cfg-bar) :is(a[href], button, input, select, textarea, summary, [tabindex]):not(.cfg-bar *, .overlay *) {
+    scroll-margin-block-end: calc(var(--cfg-bar-h, 7rem) + var(--space-4));
+  }
 }
 
 .cfg-list h1,
@@ -131,9 +145,24 @@
   margin: 0;
 }
 
+/* Positioned, so an (i)'s tip sits above its own field (Toggletip.css). */
 .cfg-field {
+  position: relative;
   display: grid;
   gap: var(--space-1);
+}
+
+.cfg-section {
+  position: relative;
+}
+
+/* A label or section heading and its (i) on one line (#569); the gap
+ * keeps the (i)'s focus ring off the label's last letter. */
+.cfg-label-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .cfg-field label,
@@ -150,7 +179,7 @@
   column-gap: var(--space-3);
 }
 
-.cfg-field[data-kind='boolean'] > :not(label, .cfg-switch) {
+.cfg-field[data-kind='boolean'] > :not(label, .cfg-label-row, .cfg-switch) {
   grid-column: 1 / -1;
 }
 
@@ -339,6 +368,37 @@
   margin-block-end: var(--space-1);
 }
 
+/* A slot's talkgroup choice (#510): one radio per line, its hint under it,
+   in line with the label's text. */
+.cfg-choices {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+
+.cfg-choices legend {
+  padding: 0;
+  margin-block-end: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.cfg-choice {
+  display: grid;
+}
+
+/* A choice's (i) tip opens above its own option, not above the whole
+   talkgroup block (#510). */
+.cfg-talkgroups .cfg-choice {
+  position: relative;
+}
+
+.cfg-choice .cfg-help {
+  padding-inline-start: calc(1.5rem + var(--space-2));
+}
+
 .cfg-check {
   display: inline-flex;
   align-items: center;
@@ -481,9 +541,10 @@
 
 /* --- Review bar and sheet ------------------------------------------------- */
 
+/* Phones: above the fixed tab bar (shell.css), never behind it. */
 .cfg-bar {
   position: sticky;
-  inset-block-end: 0;
+  inset-block-end: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-2));
   z-index: 5;
   display: flex;
   flex-wrap: wrap;
@@ -499,29 +560,62 @@
   box-shadow: var(--shadow);
 }
 
+/* Too tall to stick (very large text, Review.tsx STICKY_MAX): at the foot of
+ * the page, so the field being edited stays in view. */
+.cfg-bar[data-unstuck] {
+  position: static;
+}
+
 .cfg-bar-text {
   margin: 0;
   font-weight: 600;
 }
 
-/* Phones: the main action full width, at the thumb. */
-.cfg-bar .cfg-actions {
-  flex: 1 1 100%;
-}
-
-.cfg-bar .button.primary,
 .cfg-review-actions .button.primary {
   flex: 1;
 }
 
 @media (min-width: 600px) {
+  .cfg-bar {
+    inset-block-end: 0;
+  }
+
   .cfg-bar .cfg-actions {
     flex: none;
   }
 
-  .cfg-bar .button.primary,
   .cfg-review-actions .button.primary {
     flex: none;
+  }
+}
+
+/* Phones (#349): *Discard changes* and *Review and apply* side by side, half
+ * the width each, when both labels fit on one line at that width; otherwise
+ * (320 px, larger text) stacked full width, Discard on top as in the DOM and
+ * the Tab order. The bar is the size container: the threshold is in rem, so
+ * it moves with the text size. A label too long for its button wraps inside
+ * it, never clipped. */
+@media (max-width: 599px) {
+  .cfg-bar {
+    container-type: inline-size;
+    padding-inline: var(--space-3);
+  }
+
+  .cfg-bar .cfg-actions {
+    flex: 1 1 100%;
+  }
+
+  .cfg-bar .cfg-actions .button {
+    flex: 1 1 100%;
+    min-width: 0;
+    padding-inline: var(--space-2);
+    text-align: center;
+  }
+
+  @container (min-width: 17.5rem) {
+    .cfg-bar .cfg-actions .button {
+      flex-basis: 0;
+    }
   }
 }
 
