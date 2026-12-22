@@ -733,8 +733,12 @@ Default order:
    an M17 hotspot the M17 reflector (*M17*, #275) with the same states, named
    with its module (*Linked to M17-M17 C*). The M17 row shows while the
    config turns M17 on; only a snapshot with no modes at all (an older
-   server) falls back to m17-gateway's reports. The Networks page shows the
-   same row, read only, in an M17 section. A mode that is off has no rows. **No reply** (#446, warn): an RF
+   server) falls back to m17-gateway's reports. A failed link that names no
+   reflector says *Could not link* without one. The Networks page shows the
+   same row, read only, in an M17 section. An M17 radio (an SX1255, the one
+   board whose `modes` lists M17) runs nothing else, so its Networks page has
+   only the M17 section, which says *M17 is off on this hotspot* while M17 is
+   off, and no DMR or YSF section. A mode that is off has no rows. **No reply** (#446, warn): an RF
    private call to
    the network's parrot, at least 1 s long (a shorter key-up may carry no
    voice to play back, so it never counts), ended while it was logged in,
@@ -1609,7 +1613,7 @@ Copy for the current and planned tiles:
 | Activity | 4 | "No radio activity yet."; with a filter on, "No RF calls in the recent list." or "No network calls in the recent list." |
 | Radio | none | n/a (always has rows; unknown rows are `pending`) |
 | Modes | 1 | "No modes are on. Turn one on in Settings → Modes."; before any snapshot, if the feed fails, "The modes show here once the live feed reconnects." |
-| Networks | none | "No networks: DMR and YSF are off. Turn a mode on in Settings → Modes." (a row per network while a mode is on) |
+| Networks | none | "No networks: DMR and YSF are off. Turn a mode on in Settings → Modes."; on an M17 radio (SX1255), "No networks: M17 is off. Turn it on in Settings → Modes." (a row per network while a mode is on) |
 | Services | none | n/a (the known services are always listed) |
 | System health | none | n/a (always has rows) |
 | Satellites | none | "Waiting for gpsd." while connecting; "No satellites reported yet." in place of the sky plot |
