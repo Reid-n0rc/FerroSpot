@@ -188,7 +188,7 @@ describe('what is left out', () => {
   it('shows only the sections and facts it knows', () => {
     const s = programSections(snap({ radio: SIMPLEX }), [])
     expect(s.map((x) => x.id)).toEqual(['radio'])
-    // DMR on, no providers (a viewer): no talkgroups or parrot rows.
+    // DMR on, no providers (signed out, or not loaded yet): no talkgroups or parrot rows.
     const d = programSections(snap({ station: dmr([2]) }), undefined)
     expect(Object.keys(facts(d, 'dmr'))).toEqual(['Colour code', 'Timeslot', 'Admit criteria'])
     // So the advice doesn't point at talkgroups above: there are none.

@@ -2,9 +2,11 @@
 // needs to talk through this hotspot, gathered in one sheet (finding 31 of
 // docs/research/hotspot-usability-2026.md). Pure and unit-tested; built only
 // from what the web already has: the live snapshot (frequencies, duplex,
-// colour code, slots, talkgroups heard) and, signed in, the link providers
-// (`GET /api/v1/links`: the parrot and BrandMeister's statics, decision 85).
+// colour code, slots, talkgroups heard) and the link providers, read by
+// someone signed in or an anonymous viewer (`GET /api/v1/links`: the parrot
+// and BrandMeister's statics, decisions 85 and 98).
 // A fact that isn't known is left out, never shown as "N/A".
+import type { AuthState } from '../auth/session.ts'
 import { callsOf, type Snapshot } from '../feed.ts'
 import { t } from '../i18n/index.ts'
 import type { Provider, StaticTalkgroup } from '../links/api.ts'
@@ -41,7 +43,7 @@ export type LinksGap = 'sign-in' | 'failed' | undefined
 /** The gap for an auth status and what the links call gave. Signed in, or
  * an anonymous viewer (#509), the call is made; while it loads there is no
  * gap, the rows arrive below the frequencies. */
-export function linksGap(status: string, links: { providers?: unknown; error?: string }): LinksGap {
+export function linksGap(status: AuthState['status'], links: { providers?: unknown; error?: string }): LinksGap {
   if (links.providers) return undefined
   if (links.error || status === 'unreachable') return 'failed'
   return status === 'signed-out' ? 'sign-in' : undefined

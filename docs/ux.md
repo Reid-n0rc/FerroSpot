@@ -951,11 +951,12 @@ The sheet is its own chunk, loaded when it first opens
 (`web/src/program/`).
 
 It uses only what the web already has: the live snapshot (frequencies,
-duplex, colour code, slots, the talkgroups heard per slot) and, signed in,
-the link providers the link control reads (`GET /api/v1/links`: the parrot
-and BrandMeister's statics, decision 85). No other request. A fact that
-isn't known is left out, never *N/A*: a viewer sees no statics or parrot,
-and before the hotspot has sent its settings the sheet says so.
+duplex, colour code, slots, the talkgroups heard per slot) and the link
+providers the link control reads (`GET /api/v1/links`: the parrot and
+BrandMeister's statics, decision 85), which someone signed in and an
+anonymous viewer both get (decision 98, #509). No other request. A fact
+that isn't known is left out, never *N/A*, and before the hotspot has sent
+its settings the sheet says so.
 
 - **Frequencies:** first, the radio's side only, never a bare *RX* or *TX*
   label: *Your radio receives* (the hotspot's TX), *Your radio transmits*

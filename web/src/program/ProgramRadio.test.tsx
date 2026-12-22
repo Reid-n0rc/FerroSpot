@@ -93,7 +93,11 @@ describe('the sheet', () => {
     expect(within(sheet).queryByRole('button', { name: 'Copy as text' })).toBeNull()
   })
 
-  it("adds the parrot and the statics for someone signed in, from the hotspot's link providers", async () => {
+  // An anonymous viewer reads the links too (decision 98, #509), so a viewer's sheet has the same rows and no notice.
+  it.each([
+    ['someone signed in', { status: 'signed-in', user: { username: 'a', role: 'admin' }, csrf: 't' }],
+    ['an anonymous viewer', { status: 'viewer' }],
+  ] as const)("adds the parrot and the statics for %s, from the hotspot's link providers", async (_, auth) => {
     const providers = [
       {
         mode: 'dmr',
@@ -106,12 +110,13 @@ describe('the sheet', () => {
       },
     ]
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ providers })))
-    resetAuth({ status: 'signed-in', user: { username: 'a', role: 'admin' }, csrf: 't' })
+    resetAuth(auth)
     show(SNAP)
     render(<ProgramRadioButton />)
     const sheet = await openSheet()
     expect(await within(sheet).findByTestId('program-fact-parrot')).toHaveTextContent('Private call 9990on TS2')
     expect(within(sheet).getByTestId('program-fact-tg2')).toHaveTextContent('Static: TG 91 · Heard: TG 313136')
+    expect(within(sheet).queryByTestId('program-notice-dmr')).toBeNull()
   })
 
   it('says in one line why a signed-out sheet has no statics or parrot', async () => {
