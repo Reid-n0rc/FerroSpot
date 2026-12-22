@@ -458,9 +458,17 @@ in their tone's colour; the healthy ones wait behind one quiet chip,
 *All systems normal*, or *3 normal* beside the pills that need a look.
 The chip is a disclosure button (`aria-expanded`, `aria-controls`): a
 mouse hovering over it shows its pills in a small raised panel under it,
-and a tap, a click, Enter or Space keeps them open until it is pressed again
-or Escape (which returns focus to the chip). The chip never says *All
-systems normal* while the page isn't live; the Live pill says why. Only the
+and a tap, a click (also one while the hover has it open), Enter or Space
+keeps them open until it is pressed again or Escape (#515). Escape closes
+the open panel wherever focus is (WCAG 1.4.13), and returns focus to the
+chip only if it was inside; a sheet or the palette open over it takes the
+first Escape. The chip never says *All systems normal* while the health
+pill isn't *Healthy* (#514): the page isn't live, the heartbeat is
+*Stale* (Feed then reads `Feed · Stale` and leaves the chip), or a pill
+turned off has a problem. A turned-off pill stays out of the bar even then;
+the health pill counts its problem, the chip says how many of the shown
+pills are normal (*3 normal*), and the status sheet lists the turned-off
+pill while it has the problem. Only the
 pills in the bar fold into `+N` (below), never those behind the chip.
 Healthy is quiet everywhere, in the bar and on the cards (`.pill`,
 `.badge`): an outline and muted words, with the tick in the ok colour;

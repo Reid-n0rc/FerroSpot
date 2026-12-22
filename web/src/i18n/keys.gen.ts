@@ -674,6 +674,8 @@ export interface Messages {
   'status.version': { version: string | number }
   'status.ysfLinked': { reflector: string | number }
   'statusBar.allNormal': Record<never, never>
+  'statusBar.feed.stale': Record<never, never>
+  'statusBar.feed.staleDetail': Record<never, never>
   'statusBar.idle': Record<never, never>
   'statusBar.idleLastHeard': { callsign: string | number; ago: string | number }
   'statusBar.label.feed': Record<never, never>
