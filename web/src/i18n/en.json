@@ -183,7 +183,7 @@
   "@dashboard.firstStart.owner": { "description": "First-start card, for someone signed in: what is missing and what to do. \"On the air\" means able to send and receive radio calls. DMR ID is a radio user number (keep DMR as is)." },
   "dashboard.firstStart.setupLink": "Set up your station",
   "@dashboard.firstStart.setupLink": { "description": "Button-styled link on the first-start card that opens the settings, whose first page is the station (callsign, DMR ID)." },
-  "dashboard.firstStart.viewer": "This hotspot isn’t on the air yet: it has no working station settings. Its owner can sign in to set it up.",
+  "dashboard.firstStart.viewer": "This hotspot isn't on the air yet: it has no working station settings. Its owner can sign in to set it up.",
   "@dashboard.firstStart.viewer": { "description": "First-start card for someone not signed in (a viewer): the hotspot has no working station settings, so it can't send or receive radio calls; only its owner can set it up." },
 
   "display.help.legend": "Help text",
