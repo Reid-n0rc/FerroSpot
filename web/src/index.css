@@ -659,6 +659,70 @@
   white-space: nowrap;
 }
 
+/* The Links block (#606): one line per mode, under the caller. */
+.now-links-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin: var(--space-4) 0 var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.now-links-head .now-earlier-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.now-links-head .more-link {
+  min-height: 1.5rem;
+  font-size: var(--text-sm);
+}
+
+.now-links-list {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.now-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.2rem 0;
+}
+
+.now-link dd {
+  min-width: 0;
+  margin: 0;
+}
+
+/* A number or reflector wraps whole; only a talkgroup name is cut, first. */
+.now-link-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.35em;
+  min-width: 0;
+}
+
+.now-link-tg {
+  display: inline-flex;
+  gap: 0.35em;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.now-link-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .health-items {
   display: flex;
   flex-wrap: wrap;
