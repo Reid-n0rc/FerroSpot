@@ -37,7 +37,13 @@ export interface FieldSpec {
   /** Dotted path; inside a list, relative to the entry. */
   path: string
   label: Key
+  /** One static line under the field, at most 100 characters: only what
+   * is needed to fill it in (docs/ux.md → Help text). */
   help?: Key
+  /** Background behind the label's (i), at most 240 characters; shown
+   * under the field with Help text: Detailed (#569). Not drawn on secret
+   * or slot fields, which have no label line. */
+  tip?: Key
   /** Shown after the field; units like MHz are never translated. */
   unit?: Key
   scale?: Scale
@@ -85,6 +91,8 @@ export interface SectionSpec {
   mode?: Mode
   title?: Key
   intro?: Key
+  /** Background behind the heading's (i), as a field's `tip`; needs a title. */
+  tip?: Key
   fields: FieldSpec[]
   /** Draws this section instead of the generic fields (see the top). */
   render?: ComponentType<import('./Fields.tsx').SectionProps>
