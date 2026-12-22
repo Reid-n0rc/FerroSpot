@@ -86,6 +86,26 @@ test.describe('on a phone', () => {
     await page.tap('h1')
     await expect(page.locator('.toggletip-tip')).toHaveCount(0)
   })
+
+  test('a tip tapped open near the top is brought below the status bar', { annotation: issue(569) }, async ({ page }) => {
+    const button = await station(page)
+    const bar = (await page.locator('.status-bar').boundingBox())!
+    const barFoot = bar.y + bar.height
+    const label = page.locator('.cfg-field[data-path="station.url"] label')
+    // The label right under the status bar, so the tip above it would be under the bar.
+    await page.evaluate((y) => window.scrollBy(0, document.querySelector('.cfg-field[data-path="station.url"] label')!.getBoundingClientRect().top - y), barFoot)
+    expect(Math.abs((await label.boundingBox())!.y - barFoot)).toBeLessThan(2)
+    await button.tap()
+    const tip = page.locator('.toggletip-tip')
+    await expect(tip).toBeVisible()
+    await expect.poll(async () => (await tip.boundingBox())!.y).toBeGreaterThanOrEqual(barFoot)
+    const box = (await tip.boundingBox())!
+    const hit = await tip.evaluate((el, [x, y]) => {
+      const at = document.elementFromPoint(x!, y!)
+      return !!at && el.contains(at)
+    }, [box.x + box.width / 2, box.y + box.height / 2])
+    expect(hit).toBe(true)
+  })
 })
 
 test('Help text: Detailed shows the text under the field and no (i)', { annotation: issue(569) }, async ({ page }) => {

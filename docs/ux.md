@@ -92,8 +92,8 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`web/src/settings/`). **Every settings page opens in the shell** (#429): on desktop the list stays at the side and the page fills the tile beside it, on a phone or tablet the list drills down to one page with a *Settings* back link, and focus moves to the page's heading on navigation. Security draws its own form (`web/src/pages/Security.tsx`, decision 53) in the tile; it saves on its own, so the draft's review bar doesn't show with it. Profiles and Advanced aren't built: each shows a *Not built yet.* tile with the page title and, where one exists, a link to the issue that builds it (Profiles #43; Advanced has none yet). The public demo keeps their clickable prototypes (decision 21), drawn in the same tile. Every page then works the same way:
 
 - **Generated from the schema.** `GET /api/v1/config/schema` (the Rust model's JSON Schema) says what each setting is: its type, range, choices, default, whether it is a secret, and which variant a table is (a serial or a `null` modem, the embedded or an external broker). `settings/pages.ts` only groups the settings by task and names them through the catalogue (`settings.*` in `en.json`), so a new setting or a changed range in `model.rs` reaches the form without a change in the web code. A setting the current variant doesn't have is left out by itself: no port for a `null` modem, no server fields for the embedded broker. Some fields show only while they apply, e.g. beacon timing for timed beacons. Choosing a variant keeps the settings both variants share, and going back to the saved variant brings its saved settings back.
-- **No line under the page heading** (#569, decision 103). A page's summary shows only under its name in the Settings list and in the search (the command palette).
-- **Help on demand** (#569, decision 103). A field or section in `pages.ts` has at most one static line (`help`, 100 characters) and may have background behind an (i) toggletip on its label line (`tip`, 240 characters); see [Help text and Toggletip](#component-conventions). With Display settings → *Help text: Detailed* the tip's text shows under the field instead, and there is no (i). `helpText.test.ts` checks the lengths; the pages not converted yet are on its allow-list (#570, #571). Station and Modes are converted. Removing a range from the help never removes its check: a colour code over 15 still gets the hotspot's message under the field. Screenshots: `settings-station-tip-keyboard-desktop-*` (opened from the keyboard), `settings-station-tip-tap-mobile-*` (tapped on a phone), `settings-station-detailed-desktop-*` (Help text: Detailed).
+- **No line under the page heading** (#569, decision 104). A page's summary shows only under its name in the Settings list and in the search (the command palette).
+- **Help on demand** (#569, decision 104). A field or section in `pages.ts` has at most one static line (`help`, 100 characters) and may have background behind an (i) toggletip on its label line (`tip`, 240 characters); see [Help text and Toggletip](#component-conventions). With Display settings → *Help text: Detailed* the tip's text shows under the field instead, and there is no (i). `helpText.test.ts` checks the lengths; the pages not converted yet are on its allow-list (#570, #571). Station and Modes are converted. Removing a range from the help never removes its check: a colour code over 15 still gets the hotspot's message under the field. Screenshots: `settings-station-tip-keyboard-desktop-*` (opened from the keyboard), `settings-station-tip-tap-mobile-*` (tapped on a phone), `settings-station-detailed-desktop-*` (Help text: Detailed).
 - **Fields.** Each field follows the form rules above, with these controls:
   - switches for on/off;
   - drop-downs whose choices are in words, with *Not set* for an optional one; a number the config stores as a code (the OLED model, the Nextion layout) is picked in words too, also in *Changed, was …*, *Default: …* and the review sheet, and a code the page has no words for shows *Not set*;
@@ -1011,7 +1011,7 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
-| Help text | Detailed, Brief (default) | Whether *How this works* disclosures start open (#413, decision 85); Brief, the default, keeps them closed (#509, decision 99). It also decides Settings' (i) notes (#569, decision 103): Brief shows the (i), Detailed shows each note's text under its field. Hint: *Detailed shows all help text. Brief keeps it behind (i) and How this works.* Used by link control (Networks page, the Networks card's and pill sheets) and the Settings pages; first start can follow |
+| Help text | Detailed, Brief (default) | Whether *How this works* disclosures start open (#413, decision 85); Brief, the default, keeps them closed (#509, decision 99). It also decides Settings' (i) notes (#569, decision 104): Brief shows the (i), Detailed shows each note's text under its field. Hint: *Detailed shows all help text. Brief keeps it behind (i) and How this works.* Used by link control (Networks page, the Networks card's and pill sheets) and the Settings pages; first start can follow |
 | Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
 | Callsign lookup links | *Station default (QRZ.com)* (names whatever the station's default is, *Station default (no links)* for Off), QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station*. The hint says which applies: *follows the station default* or *uses its own choice* (#304) |
@@ -1339,8 +1339,68 @@ vertical scroll.
   [`img/brand/BRAND.md`](../img/brand/BRAND.md).
 - **Density:** comfortable on desktop, compact on phones; the kiosk view
   scales type up.
-- **Motion:** at most 200 ms, only for sheets, the palette and an active call.
-  Respect `prefers-reduced-motion`.
+- **Motion:** short and only where it says something: sheets, the palette
+  and popovers take `--motion` (160 ms), the beat on an active call
+  `--motion-beat` (300 ms), and live and loading loops `--motion-loop`
+  (1.6 s), as in [design tokens](#design-tokens). All of it is off under
+  `prefers-reduced-motion`.
+
+### Design tokens
+
+> Being built: the new tokens and the stylesheet test arrive with #585, the
+> visible clean-ups with #586 (decision 103). Until #585 merges, some tokens
+> and rules below don't exist yet.
+
+`web/src/tokens.css` is the only place a size, weight, radius, gap, layer,
+duration or colour is written down. Stylesheets use the tokens;
+`web/src/tokens.test.ts` fails on a literal (its allowlist,
+`web/tools/style-allowlist.txt`, only shrinks). Components use role tokens
+(`--fg`, `--surface`, `--warn-fg`), never a hex value and never a brand
+colour.
+
+| Family | Tokens | Rule |
+| --- | --- | --- |
+| Type size | `--text-xs` 0.75rem, `-sm` 0.875, `-md` 1, `-lg` 1.25, `-xl` 1.75, `-2xl` 2, `-3xl` 2.5, `-kiosk` 3rem | `rem` only, so the browser's text size works (WCAG 1.4.4). Inputs are `--text-md` or larger. |
+| Weight | `--weight-regular` 400, `--weight-strong` 600, `--weight-data` 700 | *Strong* for titles, labels, pills and what is pressed; *data* for callsigns and on-air tags. Hierarchy never rests on weight alone: pair it with size or colour (a bold face is missing for some scripts). |
+| Line height | `--leading-tight` 1.15, `--leading-snug` 1.3, `--leading-normal` 1.5 | Unitless. *Normal* for anything that wraps. |
+| Tracking | `--tracking-caps` 0.06em, `--tracking-tight` -0.01em | Only on the uppercase label style and on big figures. |
+| Space | `--space-0-5` 0.125rem, `--space-1` 0.25 … `--space-6` 2rem | Every margin, padding and gap is `0`, `auto`, a space token or a component token. Logical properties only (`padding-inline`, `margin-block`, `inset-inline`). |
+| Targets | `--target-touch` 2.75rem, `--target-fine` 2.25rem, `--target-min` 1.5rem | 44 px for anything pressed on touch, 36 px with a mouse, never under 24 px (WCAG 2.5.8). |
+| Radius | `--radius-sm` 0.25rem, `--radius-control` 0.5, `--radius-card` 0.75, `--radius-pill`, `--radius-round` | Shape says role: a pill is a status you read, the control radius is something you press, the card radius is a container, small is a tag or mark. |
+| Layers | `--z-raised` 1, `--z-bar` 5, `--z-banner` 10, `--z-nav` 20, `--z-popover` 30, `--z-overlay` 40, `--z-skip` 50 | No bare `z-index`. |
+| Motion | `--motion` 160 ms with `--ease`, `--motion-beat` 300 ms, `--motion-loop` 1.6 s | All `0ms` under `prefers-reduced-motion: reduce`. An `animation` or `transition` uses a duration token or sits in a `no-preference` block (checked by the same test). |
+| Shadow | `--shadow`, `--shadow-raised` | On what floats over the page (toggletip, sheet, palette, the settings review bar) and the lone sign-in card. Never on a dashboard tile or a card in a page's flow. |
+
+Breakpoints are 600, 1024, 1280 and 1440 px (custom properties can't be
+used in media queries, so they are written here).
+
+### Fonts and other scripts
+
+The app has no webfont: the system font covers every script the device has,
+follows the user's font settings and costs nothing on a Pi Zero 2 W (NFR-1).
+The base font stack never names a CJK, Arabic or Hebrew font; `<html lang>`
+(set by `i18n/locale.ts`) lets the browser pick the face for the language,
+and a named font for one language goes under `:lang(xx)` only. Text may
+grow 40 % in translation ([i18n](i18n.md) rule 6): boxes with translated
+text have no fixed width, text wraps before it is cut, and it is cut only
+where the full text is one press away. A callsign is never cut.
+
+### Do and don't
+
+| Do | Don't |
+| --- | --- |
+| Neutral grounds, one accent, status colour only for status | Gradients, glow, glass, a second accent |
+| Line icons from the one set, each with a word | Emoji as icons, decorative illustrations, a pulse with no state behind it |
+| One thing per tile that is biggest | A wall of equal tiles; a card inside a card |
+| Say what happened and what to do | "Something went wrong", "coming soon", marketing words |
+| Use the tokens | A literal size, weight, radius, gap or colour in a stylesheet |
+| Keep text out of images | A sentence inside an image; text built from pieces; a fixed-width label |
+| Rust once, as the maker's mark ([`BRAND.md`](../img/brand/BRAND.md)) | Rust on a button, a link, a status or a chart |
+
+Accessibility (decision 54) and translation (NFR-14) are part of the visual
+language, not a later check: no choice of colour, type, shape or motion is
+made that fails contrast, focus, reduced motion, text growth or
+right-to-left layout.
 
 ## Terms
 
@@ -1397,8 +1457,8 @@ Copy for the current and planned tiles:
 - **Buttons:** one primary (accent fill) per view at most, e.g. *Apply*; secondary is outlined; destructive actions (*Restart*, *Restore*) are secondary with error-tone text and always confirm. Labels are verbs that say what happens ("Restart DMRGateway", not "OK").
 - **Confirmations:** a native `<dialog>` that says what will happen and for how long ("DMRGateway restarts. DMR is off the air for about 5 s."), with the safe choice focused first. Restarts and applies only; never for harmless actions.
 - **Forms:** label above the field (with its (i) when it has one), at most one line of help below it (see Help text), the error below that with the error icon and what to do ("Enter a 7-digit DMR ID, e.g. 3100000"). Validate when a field loses focus, then live while the user fixes it. Errors from the server map onto fields (#110, #120). Secrets are write-only: the field shows "Saved (hidden)" and a *Change* button, never the value; with none stored it says *Not set*. A changed field says what it was (*Changed, was 1*) with *Undo*, and a field whose value differs from the default says it (*Default: 1*) with *Reset to default*; the words carry the meaning, and an accent edge beside a changed field only repeats it.
-- **Help text** (decision 103): a field gets a static line under it only for what the user needs to fill it in right: a format or example the label can't carry, where the value comes from, what an empty field means, or a consequence for transmitting, privacy or signing in. One line, at most 100 characters, never the label, the unit or the range said again (units go in the suffix, ranges in the validation message). A section intro follows the same rule. Background (why, how it works, who sees it) goes behind the field's (i) toggletip, at most 240 characters, or for a procedure a section's *How this works* disclosure, closed with Help text: Brief. First-run, irreversible and licence moments may say more: reading is the task there.
-- **Toggletip (i)** (decision 103, `web/src/Toggletip.tsx`): a button named "About {label}"; opens on click, tap, Enter, Space or a 300 ms hover; closes on Esc, a second press or outside; stays open while pointed at; one at a time (WCAG 1.4.13). Never for something the user must read. The icon is 16 px in a 24 px target with a mouse, 44 px on touch screens; the tip is a live region right after the button, drawn above its field so it never covers the field or its error. A tip opened by hovering closes when the pointer leaves; pressing the (i) while it is open that way keeps it open.
+- **Help text** (decision 104): a field gets a static line under it only for what the user needs to fill it in right: a format or example the label can't carry, where the value comes from, what an empty field means, or a consequence for transmitting, privacy or signing in. One line, at most 100 characters, never the label, the unit or the range said again (units go in the suffix, ranges in the validation message). A section intro follows the same rule. Background (why, how it works, who sees it) goes behind the field's (i) toggletip, at most 240 characters, or for a procedure a section's *How this works* disclosure, closed with Help text: Brief. First-run, irreversible and licence moments may say more: reading is the task there.
+- **Toggletip (i)** (decision 104, `web/src/Toggletip.tsx`): a button named "About {label}"; opens on click, tap, Enter, Space or a 300 ms hover; closes on Esc, a second press or outside; stays open while pointed at; one at a time (WCAG 1.4.13). Never for something the user must read. The icon is 16 px in a 24 px target with a mouse, 44 px on touch screens; the tip is a live region right after the button, drawn above its field so it never covers the field or its error. A tip opened by hovering closes when the pointer leaves; pressing the (i) while it is open that way keeps it open.
 - **Page headings:** no subtitle that lists what the page shows.
 - **Tiles:** one primary value per tile, first and largest. A fact has one home and other places link to it. Facts that change only when settings change (port, firmware, TCXO) live on System.
 - **Calm when healthy:** an OK row is a tick and muted words. Pills are for card-header summaries and for states that need a look or are changing.
