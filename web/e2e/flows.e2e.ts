@@ -159,7 +159,7 @@ test.describe('Activity page', () => {
     await expect(sheet).toBeHidden()
     await expect(page.getByLabel('Callsign or DMR ID')).toHaveValue(from)
     // The caller's short key-ups (#178) may be hidden; the opened call stays.
-    await expect(page.getByTestId('activity-count')).toHaveText(/^Showing [1-9]\d* of \d+ calls?( in the last (hour|24 hours|7 days))?( · \d+ short key-ups? hidden)?$/)
+    await expect(page.getByTestId('activity-count')).toHaveText(/^Showing [1-9]\d* of \d+ calls?( in the last hour)?( · \d+ short key-ups? hidden)?$/)
   })
 })
 

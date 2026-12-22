@@ -36,5 +36,9 @@ it('installs the demo, then renders the app', async () => {
   await waitFor(() => expect(root.querySelector('.cfg-content')?.textContent).toContain('Prototype'))
   expect(root.querySelector('[data-testid="page-settings-profiles"] nav.cfg-list')).not.toBeNull()
   expect(root.textContent).not.toContain('Not built yet.')
+
+  // The demo keeps the old /profiles path, as it has the page (#575).
+  const { redirectFor } = await import('../routes.ts')
+  expect(redirectFor('/profiles')).toBe('/settings/profiles')
   window.history.replaceState(null, '', '/')
 })

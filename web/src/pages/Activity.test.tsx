@@ -345,7 +345,7 @@ describe('Activity page: noise reduction (#178)', () => {
     expect(rows().some((r) => r.textContent?.includes('KERCHNK'))).toBe(false)
     // One count line, with the window it covers (#575); the bar's own count
     // is its text for screen readers only.
-    expect(count()).toHaveTextContent(/^Showing 5 of 6 calls in the last 24 hours · 1 short key-up hidden$/)
+    expect(count()).toHaveTextContent(/^Showing 5 of 6 calls · 1 short key-up hidden$/)
     const hb = screen.getByTestId('heartbeat').querySelector('.heartbeat-summary')!
     expect(hb).toHaveTextContent('5 calls in the last hour, 4 DMR, 1 YSF (1 short key-up)')
     expect(hb).toHaveClass('visually-hidden')
@@ -401,7 +401,7 @@ describe('Activity page: noise reduction (#178)', () => {
     expect(rows()[0]).toHaveTextContent('NZ0P-DEREK')
     expect(within(rows()[0]!).getByTestId('station-count')).toHaveTextContent('×3 calls')
     expect(within(rows()[1]!).queryByTestId('station-count')).toBeNull()
-    expect(count()).toHaveTextContent('Showing all 4 calls in the last 24 hours, from 2 stations')
+    expect(count()).toHaveTextContent('Showing all 4 calls, from 2 stations')
   })
 
   it('links each station to its lookup page in Latest per station only (#297)', () => {
@@ -438,7 +438,7 @@ describe('Activity page: noise reduction (#178)', () => {
     expect(rows()[0]!.textContent).toMatch(/^\d{1,2}:\d\d:\d\d\s?[AP]M/i)
     expect(screen.getByText(/from the last hour \(display settings\)/)).toBeInTheDocument()
     act(() => displayPref.set({ ...DISPLAY_DEFAULTS, window: '7d' }))
-    expect(count()).toHaveTextContent(/^Showing all 4 calls in the last 7 days$/)
+    expect(count()).toHaveTextContent(/^Showing all 4 calls$/)
     act(() => displayPref.set({ ...DISPLAY_DEFAULTS, window: 'all' }))
     expect(rows()).toHaveLength(4)
     expect(count()).toHaveTextContent(/^Showing all 4 calls$/)
