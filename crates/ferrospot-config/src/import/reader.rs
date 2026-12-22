@@ -14,12 +14,19 @@
 //!   `timeserver`) are read;
 //! - a header whose name was seen before continues that section, as
 //!   MMDVM-Host does with a second `[General]`;
-//! - a key with no value is kept with an empty value, for the report.
+//! - `Key=` is kept with an empty value, for the report.
+//!
+//! **Lines that aren't `Key=Value`:** G4KLX skips a line with no value
+//! (`Conf.cpp`, `strtok` finds none). A line with no key (`=x`), or with
+//! neither `=` nor a value (`Bare`, `Password:x`, a bare token in a `*.key`
+//! file), is skipped too. Only its line number is kept
+//! ([`IniFile::skipped`]): its text may be a secret, and keys are shown.
 //!
 //! **Repeatable keys:** DMRGateway reads its rewrite rules by name prefix
 //! (`strncmp(key, "TGRewrite", 9)`, case-sensitive), so `TGRewrite0`,
 //! `TGRewrite1` … are separate entries in file order ([`FAMILIES`]). Any
-//! other repeated key: the last one wins and [`IniFile::duplicates`] says so.
+//! other repeated key: the last non-empty one wins, as an empty repeat is a
+//! line G4KLX skips, and [`IniFile::duplicates`] lists every repeat.
 //!
 //! **Refusals** name the file and line, never the line's text: a file over
 //! 64 KiB, text that isn't UTF-8, a line over 500 bytes (G4KLX's read
@@ -84,7 +91,8 @@ impl Entry {
         &self.value
     }
 
-    /// The line it was read from (1-based); the last one for a repeated key.
+    /// The line it was read from (1-based); for a repeated key, the line
+    /// whose value is kept.
     #[must_use]
     pub fn line(&self) -> usize {
         self.line
@@ -138,13 +146,18 @@ impl Section {
     }
 }
 
-/// A repeated ordinary key: the value from `line` replaced `earlier_line`'s.
+/// A repeated ordinary key, found on `line` after `earlier_line`.
+///
+/// Usually the value from `line` replaced `earlier_line`'s. When the repeat
+/// on `line` is empty (`Key=`), `kept_earlier` is `true`: G4KLX skips that
+/// line, so the value and line from `earlier_line` stay.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Duplicate {
     pub section: Option<String>,
     pub key: String,
     pub line: usize,
     pub earlier_line: usize,
+    pub kept_earlier: bool,
 }
 
 /// One file of a backup, read.
@@ -153,6 +166,7 @@ pub struct IniFile {
     name: String,
     sections: Vec<Section>,
     duplicates: Vec<Duplicate>,
+    skipped: Vec<usize>,
 }
 
 impl IniFile {
@@ -179,6 +193,13 @@ impl IniFile {
     pub fn duplicates(&self) -> &[Duplicate] {
         &self.duplicates
     }
+
+    /// Lines skipped as not `Key=Value` (1-based, in file order). Their
+    /// text is not kept.
+    #[must_use]
+    pub fn skipped(&self) -> &[usize] {
+        &self.skipped
+    }
 }
 
 /// Read one file of a backup. `name` is the file's name in the backup; a
@@ -198,6 +219,7 @@ pub fn read(name: &str, bytes: &[u8]) -> Result<IniFile, ReadError> {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("key"));
     let mut sections: Vec<Section> = Vec::new();
     let mut duplicates = Vec::new();
+    let mut skipped = Vec::new();
     let mut current: Option<&str> = None;
     for (index, raw) in text.split('\n').enumerate() {
         let line = index + 1;
@@ -222,20 +244,25 @@ pub fn read(name: &str, bytes: &[u8]) -> Result<IniFile, ReadError> {
             continue;
         }
         let Some((key, value)) = split(text) else {
+            skipped.push(line);
             continue;
         };
         let section = section_mut(&mut sections, current);
         let existing = section.entries.iter_mut().find(|e| e.key == key);
         match existing {
             Some(old) if !is_family(key) => {
+                let kept_earlier = value.is_empty();
                 duplicates.push(Duplicate {
                     section: current.map(str::to_owned),
                     key: key.to_owned(),
                     line,
                     earlier_line: old.line,
+                    kept_earlier,
                 });
-                value.clone_into(&mut old.value);
-                old.line = line;
+                if !kept_earlier {
+                    value.clone_into(&mut old.value);
+                    old.line = line;
+                }
             }
             _ => section.entries.push(Entry {
                 key: key.to_owned(),
@@ -249,6 +276,7 @@ pub fn read(name: &str, bytes: &[u8]) -> Result<IniFile, ReadError> {
         name: file(),
         sections,
         duplicates,
+        skipped,
     })
 }
 
@@ -269,7 +297,8 @@ fn section_mut<'a>(sections: &'a mut Vec<Section>, name: Option<&str>) -> &'a mu
     &mut sections[last]
 }
 
-/// `Key=Value` → key and value as G4KLX reads them; `None` without a key.
+/// `Key=Value` → key and value as G4KLX reads them; `None` without a key,
+/// or without both an `=` and a value.
 fn split(text: &str) -> Option<(&str, &str)> {
     let end = text.find([' ', '\t', '=']).unwrap_or(text.len());
     let (key, rest) = text.split_at(end);
@@ -277,7 +306,10 @@ fn split(text: &str) -> Option<(&str, &str)> {
         return None;
     }
     let rest = rest.trim_start_matches([' ', '\t']);
-    let rest = rest.strip_prefix('=').unwrap_or(rest);
+    let (has_eq, rest) = match rest.strip_prefix('=') {
+        Some(rest) => (true, rest),
+        None => (false, rest),
+    };
     let raw = rest.trim_start_matches([' ', '\t']);
     let value = if raw.len() > 1 && raw.starts_with('"') && raw.ends_with('"') {
         &raw[1..raw.len() - 1]
@@ -285,6 +317,9 @@ fn split(text: &str) -> Option<(&str, &str)> {
         let uncommented = raw.split_once('#').map_or(raw, |(value, _)| value);
         uncommented.trim_end_matches([' ', '\t'])
     };
+    if !has_eq && value.is_empty() {
+        return None;
+    }
     Some((key, value))
 }
 
@@ -339,9 +374,10 @@ mod tests {
                 ("Quoted", "a # b "),
                 ("OneQuote", "\""),
                 ("Empty", ""),
-                ("Bare", ""),
             ])
         );
+        // `Bare` (no `=`, no value) and `=orphan` (no key) are skipped.
+        assert_eq!(file.skipped(), [12, 13]);
         // Trailing text after a closing quote: not quoted, so it stays.
         assert_eq!(
             values(&file, Some("Info")),
@@ -398,12 +434,14 @@ mod tests {
                     key: "Name".into(),
                     line: 7,
                     earlier_line: 2,
+                    kept_earlier: false,
                 },
                 Duplicate {
                     section: net,
                     key: "Name".into(),
                     line: 12,
                     earlier_line: 7,
+                    kept_earlier: false,
                 },
             ]
         );
@@ -411,6 +449,42 @@ mod tests {
         let file = read("x", b"[A]\ntgrewrite0=1\ntgrewrite0=2\n").unwrap();
         assert_eq!(values(&file, Some("A")), pairs(&[("tgrewrite0", "2")]));
         assert_eq!(file.duplicates()[0].section.as_deref(), Some("A"));
+    }
+
+    #[test]
+    fn an_empty_repeat_keeps_the_earlier_value() {
+        let text = "[General]\nCallsign=N0CALL\nCallsign=\nId=\nId=1234567\n";
+        let file = read("mmdvmhost", text.as_bytes()).unwrap();
+        // G4KLX skips `Callsign=`, so it runs with N0CALL from line 2; a
+        // value after an empty one still wins.
+        let general = file.section(Some("General")).unwrap();
+        let kept = general.entries().iter();
+        let kept: Vec<_> = kept.map(|e| (e.key(), e.value(), e.line())).collect();
+        assert_eq!(kept, [("Callsign", "N0CALL", 2), ("Id", "1234567", 5)]);
+        let dup = |d: &Duplicate| (d.key.clone(), d.line, d.earlier_line, d.kept_earlier);
+        let dups: Vec<_> = file.duplicates().iter().map(dup).collect();
+        let want = [("Callsign", 3, 2, true), ("Id", 5, 4, false)];
+        assert_eq!(dups, want.map(|(k, l, e, x)| (k.to_owned(), l, e, x)));
+    }
+
+    #[test]
+    fn keyless_lines_are_skipped_and_their_text_dropped() {
+        let sentinel = "SENTINEL-c41e";
+        let ini = format!("[A]\nPassword:{sentinel}\nPassword:{sentinel} \n=x{sentinel}\nOk=1\n");
+        let ini = read("mmdvmhost", ini.as_bytes()).unwrap();
+        assert_eq!(values(&ini, Some("A")), pairs(&[("Ok", "1")]));
+        assert_eq!(ini.skipped(), [2, 3, 4]);
+        let key = read(
+            "bmapi.key",
+            format!("{sentinel}\n[key]\n\t{sentinel}\n").as_bytes(),
+        )
+        .unwrap();
+        assert!(key.sections().iter().all(|s| s.entries().is_empty()));
+        assert_eq!(key.skipped(), [1, 3]);
+        for file in [&ini, &key] {
+            let debug = format!("{file:?}");
+            assert!(!debug.contains(sentinel), "{debug}");
+        }
     }
 
     #[test]
