@@ -857,7 +857,9 @@ The tile kit (#34, `web/src/tiles/Tile.tsx`):
   card (#260). The chevron is a button with `aria-expanded` and
   `aria-controls` (the body), named "*Card* details", keyboard operable
   (Enter, Space) with the focus ring, 44 px on touch screens (36 px with a
-  mouse, like every icon button).
+  mouse, like every icon button). When the row is too narrow for the title
+  and the pill or RX/TX tag (a phone at 200 % text), those go under the
+  title, and the chevron stays at the first row's right end (#650).
 - **Body**, then a drill-down link in the footer of Activity, Networks and
   Services (hiding is in "Edit layout", so cards carry no menu).
 - **Nothing pokes past the card:** in the narrowest desktop column (about
@@ -868,7 +870,8 @@ The tile kit (#34, `web/src/tiles/Tile.tsx`):
   can scroll it. Its cells don't wrap, so a value keeps its unit
   (*23 dB-Hz*).
 - **Folded** (collapsed): the header row only, about one line high (in a
-  narrow column the pills may wrap to a second row), with **summary pills**
+  narrow column the pills may wrap to a second row, and go under the title
+  when less than 6rem is left beside it), with **summary pills**
   in place of the status pill. They are drawn from the same values as the
   open card, so they follow the live stream while folded:
 
