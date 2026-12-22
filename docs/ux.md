@@ -644,6 +644,26 @@ Default order:
    target or link state (combined over 2 s; silent at load, on replays and
    on *Linking*). The phone's *Before that* gives up a row for each link
    line past the first, down to two. M17 and D-Star lines follow with #606 part B.
+
+   **D-Star notice (#633):** when MMDVM-Host ignores an RF D-Star header (a
+   wrong RPT1, or a plain DV call instead of DR), one warn-toned block sits
+   under the card's header, above the call: *D-Star call from NZ0P ignored ·
+   13:29* and why, then what the radio sent and what the hotspot needs, as
+   8-cell call fields with each space a dot and the count spelled out under
+   it (*NZ0P + 3 spaces + B*; screen readers read that line, a copy gets real
+   spaces). The hotspot's RPT1 has **Copy RPT1**; a plain DV call also gets
+   the Duplex the radio's repeater entry needs. One notice at a time: a newer
+   header replaces it, a repeat only moves the time. A polite live region
+   says its first two lines when it appears or changes, never for a time
+   update. It opens a folded Now card and doesn't touch the status bar's
+   summary. **Dismiss** (×) hides it in that browser, across reloads, until
+   the next header; it also goes by itself 30 minutes after the newest
+   header, when a D-Star call from that callsign gets through, or when
+   D-Star is turned off. Viewers see it too: the callsign and RPT1 are on air
+   anyway. The link to *Program your radio*'s D-Star part comes once that
+   section exists (#637).
+
+   ![Now card with the D-Star wrong-RPT1 notice](../img/screenshots/dashboard-card-now-dstar-wrong-rpt1-desktop-light.png)
 2. **Activity:** the last 8 calls (6 on phone and tablet pages; another
    number in [Display settings](#display-settings)), with
    All/RF/Network filters on desktop, plus a **heartbeat bar**: the last 60

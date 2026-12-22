@@ -59,6 +59,16 @@ export interface Messages {
   'dashboard.dmr.noReplyDetail': Record<never, never>
   'dashboard.dmr.noReplyHelp': Record<never, never>
   'dashboard.dmr.xlxModule': { module: string | number }
+  'dashboard.dstar.dismiss': Record<never, never>
+  'dashboard.dstar.duplex': Record<never, never>
+  'dashboard.dstar.ignored': { call: string | number }
+  'dashboard.dstar.needs': Record<never, never>
+  'dashboard.dstar.noModule': Record<never, never>
+  'dashboard.dstar.notRepeater': Record<never, never>
+  'dashboard.dstar.rpt1': Record<never, never>
+  'dashboard.dstar.rpt1Rule': Record<never, never>
+  'dashboard.dstar.sent': Record<never, never>
+  'dashboard.dstar.wrongRpt1': Record<never, never>
   'dashboard.edit.hidden': { card: string | number }
   'dashboard.editLayout': Record<never, never>
   'dashboard.firstStart.chip': Record<never, never>
@@ -126,6 +136,8 @@ export interface Messages {
   'dstar.copied': Record<never, never>
   'dstar.copy': Record<never, never>
   'dstar.copyFailed': Record<never, never>
+  'dstar.duplexValue': { dup: string | number; mhz: string | number }
+  'dstar.orSimplex': Record<never, never>
   'dstar.spaces': { count: number }
   'duck.button': Record<never, never>
   'duck.quack': Record<never, never>
