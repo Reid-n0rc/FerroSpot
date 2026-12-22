@@ -47,13 +47,19 @@ export function settingName(path: string, draft: Doc): string {
           const name = isTable(entry) && typeof entry[s.list.name] === 'string' ? (entry[s.list.name] as string) : String((p[base.length] as number) + 1)
           return t('settings.review.inList', { entry: name, setting: field ? t(field.label) : rest || t('settings.review.wholeEntry') })
         }
-      } else {
-        const field = s.fields.find((f) => f.path === path)
-        if (field) return t(field.label)
       }
     }
   }
-  return path
+  const field = fieldAt(path, draft)
+  return field ? t(field.label) : path
+}
+
+/** The page field (outside lists) at `path`. Where a page has two for one
+ * setting (`display.brightness`, OLED and Nextion), the one whose `when`
+ * holds for `draft`, else the first. */
+export function fieldAt(path: string, draft: Doc): FieldSpec | undefined {
+  const all = PAGES.flatMap((p) => p.sections.flatMap((s) => ('list' in s ? [] : s.fields.filter((f) => f.path === path))))
+  return all.find((f) => !f.when || f.when(draft)) ?? all[0]
 }
 
 /** A value as the field shows it, in words: *On*, a choice's words,
@@ -62,10 +68,10 @@ export function valueWords(value: unknown, setting: Setting, spec: FieldSpec): s
   if (value === undefined || value === null || value === '') return t('settings.field.notSet')
   if (typeof value === 'boolean') return t(value ? 'settings.field.on' : 'settings.field.off')
   if (Array.isArray(value)) return value.length ? list(value.map(String)) : t('settings.field.none')
-  if (typeof value === 'string' && setting.kind === 'choice') {
-    const words = spec.options?.[value]
-    return words ? t(words) : value
-  }
+  // A choice's words, numbers too (the OLED model is 3 or 6).
+  const words = typeof value === 'string' || typeof value === 'number' ? spec.options?.[String(value)] : undefined
+  if (words) return t(words)
+  if (typeof value === 'string' && setting.kind === 'choice') return value
   const text = typeof value === 'number' ? shownNumber(value, spec.scale) : String(value)
   return spec.unit ? `${text} ${t(spec.unit)}` : text
 }
@@ -88,17 +94,24 @@ export function fieldMeta(f: {
   if (!f.fresh && !deepEqual(f.value ?? f.setting.default, f.saved ?? f.setting.default)) out.was = valueWords(f.saved ?? f.setting.default, f.setting, f.spec)
   const d = f.setting.default
   const meaningful = d !== undefined && d !== null && d !== '' && !(Array.isArray(d) && d.length === 0)
-  if (meaningful && !f.spec.noDefault && f.kind !== 'boolean' && f.kind !== 'slots' && f.value !== undefined && !deepEqual(f.value, d)) {
+  if (meaningful && !f.spec.noDefault && !f.setting.tag && f.kind !== 'boolean' && f.kind !== 'slots' && f.value !== undefined && !deepEqual(f.value, d)) {
     out.default = valueWords(d, f.setting, f.spec)
   }
   return out
 }
 
-export function changeText(c: Change): string {
+/** A review row's change; with the field, its choices in words
+ * (*0.96″ SSD1306 → 1.3″ SH1106*, never the type numbers). */
+export function changeText(c: Change, spec?: FieldSpec): string {
   if (c.secret) return t('settings.review.secretChanged')
-  if (c.kind === 'added') return c.new === undefined ? t('settings.review.set') : t('settings.review.added', { value: c.new })
+  const words = (v: string | undefined) => {
+    const key = v === undefined ? undefined : spec?.options?.[v]
+    return key ? t(key) : v
+  }
+  const now = words(c.new)
+  if (c.kind === 'added') return now === undefined ? t('settings.review.set') : t('settings.review.added', { value: now })
   if (c.kind === 'removed') return t('settings.review.removed')
-  return t('settings.review.changed', { from: c.old ?? '', to: c.new ?? '' })
+  return t('settings.review.changed', { from: words(c.old) ?? '', to: now ?? '' })
 }
 
 /** The bar's one line: how many changes and what restarts. */

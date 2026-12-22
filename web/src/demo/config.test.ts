@@ -84,7 +84,8 @@ describe('the demo config API', () => {
     expect(station.restarts).toEqual(['mmdvm-host', 'dmrgateway', 'ysfgateway'])
     const ysfOnly = demoPreview(parseToml(DEMO_CONFIG.replace('DEMO-REFLECTOR', 'US-KCWide')), 0)
     expect(ysfOnly.restarts).toEqual(['mmdvm-host', 'ysfgateway'])
-    expect(demoPreview(parseToml(DEMO_CONFIG.replace('[ysf]', '[display]\ntype = "none"\n\n[ysf]')), 0).restarts).toEqual([])
+    // The screen (#348): only MMDVM-Display restarts.
+    expect(demoPreview(parseToml(DEMO_CONFIG.replace('[ysf]', '[display]\ntype = "oled"\n\n[ysf]')), 0).restarts).toEqual(['mmdvm-display'])
   })
 
   it('applies, keeping the saved password behind the placeholder', async () => {

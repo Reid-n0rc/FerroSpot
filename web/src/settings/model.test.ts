@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { plainLanguageProblems } from '../plain-language.ts'
-import { byPath, checkText, deepEqual, diagnosticText, errorsAt, getIn, readNumber, setIn, shownNumber, shownOn } from './model.ts'
+import { byPath, checkText, deepEqual, diagnosticText, errorsAt, getIn, readNumber, setIn, shownNumber, shownOn, switchKeep } from './model.ts'
 import type { Setting } from './schema.ts'
 
 const int = (over: Partial<Setting> = {}): Setting => ({ kind: 'integer', optional: false, secret: false, ...over })
@@ -28,6 +28,18 @@ describe('the draft', () => {
     expect(deepEqual({ a: 1 }, { b: 1 })).toBe(false)
     expect(deepEqual([1], { 0: 1 })).toBe(false)
     expect(deepEqual('a', 'a')).toBe(true)
+  })
+
+  it('keeps what a variant switch can use, per-variant settings only from their own variant (#348)', () => {
+    // Without a list: every setting of the saved table and the draft.
+    expect(switchKeep({ kind: 'serial', port: 'a' }, { kind: 'null' }, 'kind', 'sx1255')).toEqual({ kind: 'null', port: 'a' })
+    const oled = { type: 'oled', brightness: 200 }
+    const nextion = { type: 'nextion', brightness: 30, clock: false }
+    // Away from the saved OLED: its contrast stays behind.
+    expect(switchKeep(oled, oled, 'type', 'nextion', ['brightness'])).toEqual({ type: 'oled' })
+    // Back to it from a Nextion draft: the saved contrast, the Nextion's other settings.
+    expect(switchKeep(oled, nextion, 'type', 'oled', ['brightness'])).toEqual({ type: 'nextion', brightness: 200, clock: false })
+    expect(switchKeep(undefined, 'x', 'type', 'oled', ['brightness'])).toEqual({})
   })
 })
 
