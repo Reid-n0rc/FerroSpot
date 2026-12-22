@@ -111,6 +111,18 @@ describe('Sparkline', () => {
     expect(container.querySelector('path')).toHaveAttribute('d', 'M50 12h0')
   })
 
+  it('draws a threshold as a dashed level inside the range, under the line (#130)', () => {
+    const { container, rerender } = render(<Sparkline values={[0, 2]} label="BER" min={0} max={1} threshold={1} />)
+    const [level, line] = [...container.querySelectorAll('path')]
+    expect(level).toHaveClass('spark-threshold')
+    // 0 to 2 in a 24 high box with 2 of padding: 1 is halfway.
+    expect(level).toHaveAttribute('d', 'M0 12H100')
+    expect(line).not.toHaveClass('spark-threshold')
+    // No readings, no range: no level either.
+    rerender(<Sparkline values={[]} label="BER" min={0} max={1} threshold={1} />)
+    expect(container.querySelector('.spark-threshold')).toBeNull()
+  })
+
   it('skips re-rendering for an equal array of readings, not for new ones', () => {
     const format = vi.fn((n: number) => String(n))
     const { rerender } = render(<Sparkline values={[1, 2]} label="X" format={format} />)

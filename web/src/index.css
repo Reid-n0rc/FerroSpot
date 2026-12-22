@@ -668,26 +668,29 @@
   margin-bottom: var(--space-3);
 }
 
+/* A faint baseline; quiet minutes draw nothing over it. A minute with calls
+ * is as tall as its calls (at least 40 %, inline) and stacked by mode,
+ * the most heard at the bottom (#130). */
 .heartbeat-bar {
   display: grid;
   grid-template-columns: repeat(60, 1fr);
   gap: 2px;
   height: 1.75rem;
-}
-
-.heartbeat-bar {
   align-items: end;
+  border-bottom: 1px solid var(--border);
 }
 
-/* Quiet minutes: a faint stub; minutes with calls: a full bar in the mode's hue. */
-.heartbeat-bar span {
-  height: 25%;
-  border-radius: 2px;
-  background: var(--border);
+.heartbeat-bar > span {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  height: 0;
+  overflow: hidden;
+  border-radius: 2px 2px 0 0;
 }
 
 .heartbeat-bar span[data-mode] {
-  height: 100%;
+  min-height: 2px;
   background: var(--hue, var(--mode-other));
   /* Striped for some modes (shell.css, #312). */
   mask-image: var(--mode-mask, none);
@@ -695,15 +698,14 @@
 
 /* A minute before the oldest call the page is sure of (#383): not known, so
  * not drawn as quiet. An empty full-height box, dashed. */
-.heartbeat-bar span[data-unknown] {
+.heartbeat-bar > span[data-unknown] {
   height: 100%;
-  background: none;
   border: 1px dashed var(--border-control);
+  border-radius: 2px;
 }
 
 /* A minute with only kerchunks (#178): still shown, but faded. */
-.heartbeat-bar span[data-mode][data-dim] {
-  height: 60%;
+.heartbeat-bar > span[data-dim] {
   opacity: 0.4;
 }
 
@@ -775,27 +777,28 @@
   color: var(--muted);
 }
 
-[data-col='time'] {
+/* Only the call lists' heads (CallsHead) place their columns by data-col. */
+:is(.calls-head, .activity-head) > [data-col='time'] {
   grid-area: time;
 }
 
-[data-col='who'] {
+:is(.calls-head, .activity-head) > [data-col='who'] {
   grid-area: who;
 }
 
-[data-col='mode'] {
+:is(.calls-head, .activity-head) > [data-col='mode'] {
   grid-area: mode;
 }
 
-[data-col='to'] {
+:is(.calls-head, .activity-head) > [data-col='to'] {
   grid-area: to;
 }
 
-[data-col='src'] {
+:is(.calls-head, .activity-head) > [data-col='src'] {
   grid-area: src;
 }
 
-[data-col='dur'] {
+:is(.calls-head, .activity-head) > [data-col='dur'] {
   grid-area: dur;
   text-align: end;
 }
@@ -1039,7 +1042,36 @@
 
 .spark-row .stat-label {
   display: block;
+}
+
+/* The latest reading and its unit, over the line (#130). */
+.spark-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
   margin-bottom: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-now[data-tone='warn'] {
+  color: var(--warn-fg);
+}
+
+.spark-high {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.spark-range {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--muted);
 }
 
 .spark-row .sparkline {

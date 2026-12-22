@@ -131,9 +131,24 @@
   margin: 0;
 }
 
+/* Positioned, so an (i)'s tip sits above its own field (Toggletip.css). */
 .cfg-field {
+  position: relative;
   display: grid;
   gap: var(--space-1);
+}
+
+.cfg-section {
+  position: relative;
+}
+
+/* A label or section heading and its (i) on one line (#569); the gap
+ * keeps the (i)'s focus ring off the label's last letter. */
+.cfg-label-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .cfg-field label,
@@ -150,7 +165,7 @@
   column-gap: var(--space-3);
 }
 
-.cfg-field[data-kind='boolean'] > :not(label, .cfg-switch) {
+.cfg-field[data-kind='boolean'] > :not(label, .cfg-label-row, .cfg-switch) {
   grid-column: 1 / -1;
 }
 
@@ -387,6 +402,33 @@
 
 .cfg-note {
   margin: 0;
+}
+
+/* An info note beside a field (Screen's host preparation, #348): the icon
+ * says it is a note, not the colour. */
+.cfg-info {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.cfg-info .icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.cfg-info a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* Radio buttons stacked under their label (Screen's *Connected to*). */
+.cfg-radios {
+  display: grid;
+  justify-items: start;
 }
 
 /* A mode's section hidden while the mode is off (#355). */
