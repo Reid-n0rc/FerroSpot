@@ -44,7 +44,7 @@ yet; see [requirements](requirements.md) for status and the
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/v1/health` | Liveness and version; plus `busy` (modes with a call on air or within the hang time) for loopback callers, or anyone while the anonymous view is on, for the auto-update pre-check ([apply when idle](#apply-when-idle)); and `under_voltage` (`ok` or `seen`, absent where it can't be read; [under-voltage](#under-voltage-on-a-raspberry-pi)) for the same callers and signed-in users |
+| GET | `/api/v1/health` | Liveness and version; plus `busy` (modes with a call on air or within the hang time) for loopback callers, or anyone while the anonymous view is on, for the auto-update pre-check ([apply when idle](#apply-when-idle)), and for the same callers `modem_open` while a serial modem and the embedded broker are configured, for the container's health check (#190); and `under_voltage` (`ok` or `seen`, absent where it can't be read; [under-voltage](#under-voltage-on-a-raspberry-pi)) for the same callers and signed-in users |
 | GET | `/metrics` | Prometheus metrics (text format 0.0.4; [observability](observability.md), decision 61). `404` while `[metrics] enabled` is off (the default); otherwise a signed-in session or a source address in `[metrics] allow`, never the anonymous view (`401`) |
 | GET | `/api/v1/config` | The config without its secrets (TOML, see [Secrets in the API](#secrets-in-the-api)): parsed and written out again, so comments and layout are not returned; `writeOnly` settings read `"********"` and passphrases inside `options` `[hidden]`. `404` without a file, `409` (no text from it) for a file that doesn't parse |
 | PUT | `/api/v1/config` | Apply a TOML config (`Content-Type: application/toml`, max 128 KiB): validate, write, render, restart changed services; returns what changed. Turning on a mode the radio can't run is `422` with `errors` ([mode capabilities](#mode-capabilities), override `?unknown_modes=allow` only for modes that can't be checked yet). `"********"` and `[hidden]` keep the stored secret. The file keeps its comments, key order and formatting (`ferrospot_config::layout`, #320): the document's values are written onto the file on disk with `toml_edit`, so a key the document leaves out is removed, a new one is added (unless it only restates a default), `[[dmr.networks]]` entries are matched by `name`, and comments in the submitted document win for the keys they sit on; if the result would load to a different config than the document, the document is written as sent. `?when=idle` first waits for the calls the restarts would interrupt to end (see [Apply when idle](#apply-when-idle)); `?when=now`, the default, applies at once |
@@ -188,7 +188,7 @@ removes its entry. Every restart path (#179):
 | BrandMeister talkgroups (`talkgroups.rs`, decision 52) | nothing: MMDVM-Display rereads `groups.txt` when its time stamp changes | not needed |
 | HTTPS certificate reload (`tls/`) | nothing: the listener swaps the certificate in, connections stay | not needed |
 | Startup reconcile (`main.rs`) | services whose file differs from the config on disk | none: it runs before the feed connects; after a container start the services start fresh anyway. Only a `ferrospot` process restart after a hand-edited config restarts a running service here |
-| Podman auto-update (host timer, #190) | the whole container | opt-in drop-in below |
+| Podman auto-update (host timer, #190) | the whole container | the wait-idle pre-check, an opt-in drop-in below |
 
 **Podman auto-update.** `podman auto-update` runs on the host, so FerroSpot
 can't hold it from inside. `/api/v1/health` adds `busy` (the modes with a
@@ -206,6 +206,35 @@ without failing the unit, and the timer tries again at its next run
 The check runs before the pull, so a call that starts while the image
 downloads is still cut off; with a specific non-loopback `FSP_LISTEN` and
 the anonymous view off the check can't see calls and lets the update run.
+
+**Health check and rollback (#190, decision 94).** The shipped quadlet sets
+`AutoUpdate=registry`, so the timer (once enabled) updates the container.
+It also has `HealthCmd=["/usr/local/bin/ferrospot", "--health-check"]`
+(every minute, no shell, run by Podman inside the container with the
+container's own rights) and `Notify=healthy`. `--health-check` asks
+`/api/v1/health` on `FSP_LISTEN` (all interfaces: loopback) once a second
+for at most 20 s and exits 0 when the answer is `ok` and, if the answer
+carries `modem_open`, it is `true`; otherwise 1, with the reason on stdout
+(Podman's health log). `/api/v1/health` adds `modem_open` for the same
+callers as `busy`, and only while the config in use has a serial modem
+(`[modem] kind = "serial"`) and the embedded broker: `true`/`false` as
+MMDVM-Host last reported in its `Modem` message, `null` before its first
+report (it reports nothing when it can't open the serial port at all).
+No config, `kind = "null"` (the simulator), the SX1255 shield (m17-gateway
+has no modem report) and an external broker check the answer alone:
+MMDVM-Host sends `Modem` once, without retain, and the feed can ask for it
+again only through the embedded broker's remote commands (decision 11), so
+with an external broker a missed report would keep `modem_open` at `null`
+and fail every start. As for `busy`, with a specific non-loopback
+`FSP_LISTEN` and the anonymous view off the check can't see `modem_open`
+and checks the answer alone (it fails open). With `Notify=healthy` a start
+isn't done until the first check passes, so a container that doesn't get
+there within `TimeoutStartSec` (300 s) fails its start; `podman
+auto-update` sees the failed restart, puts the previous image back under the
+tag and restarts again. Once
+running, an unhealthy check changes nothing (no `HealthOnFailure=`):
+MMDVM-Host has its own reopen loop, and restarting the container wouldn't
+bring a lost modem back.
 
 Station identification (#191, FR-19). MMDVM-Host.ini always has a
 `[CW Id]` section (`Enable`, `Time` in minutes, `Callsign`, which defaults to

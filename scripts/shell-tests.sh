@@ -333,6 +333,14 @@ expect "compose mounts the host's localtime" \
 	grep -qxF -- '      - /etc/localtime:/etc/localtime:ro' "$root/compose.example.yaml"
 expect "image's /etc/localtime is a plain file" \
 	grep -qF -- 'cp /usr/share/zoneinfo/Etc/UTC /etc/localtime' "$root/Dockerfile"
+# Automatic updates with rollback (#190): the label, a health check that runs
+# the image's own binary without a shell, and a start held until healthy.
+expect "quadlet turns auto-update on" grep -qxF -- 'AutoUpdate=registry' "$q"
+expect "quadlet's health check runs ferrospot --health-check" grep -qxF -- \
+	'HealthCmd=["/usr/local/bin/ferrospot", "--health-check"]' "$q"
+expect "the image installs ferrospot where the health check runs it" \
+	grep -qF -- '"/out/usr/local/bin/$b"' "$root/Dockerfile"
+expect "quadlet's start waits for healthy" grep -qxF -- 'Notify=healthy' "$q"
 
 # --- run-when-configured ------------------------------------------------
 
