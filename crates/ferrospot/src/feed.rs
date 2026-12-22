@@ -27,6 +27,7 @@ pub(crate) mod tls;
 #[cfg(test)]
 pub(crate) mod tls_tests;
 
+pub use m17::M17GatewayLink;
 pub use station::{
     ModeState, ModemInfo, NetworkLink, Radio, StationConfig, StationSettings, YsfGatewayLink,
 };
@@ -49,7 +50,7 @@ const KNOWN_SERVICES: &[&str] = &[
 ];
 
 /// m17-gateway's retained state topics: `m17-gateway/state/<type>` for
-/// these types, so a restarted feed has the modem at once (#275).
+/// these types, so a restarted feed has the link and modem at once (#275).
 const M17_STATE: &str = "m17-gateway/state/";
 const M17_STATE_TYPES: &[&str] = &["Modem", "MMDVM", "link", "status"];
 
@@ -175,6 +176,9 @@ pub struct Snapshot {
     /// Reflector `YSFGateway` is linked to, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ysf_link: Option<String>,
+    /// m17-gateway's reflector link (`feed/m17.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub m17_gateway: Option<M17GatewayLink>,
     /// What MMDVM-Host reports about the modem (see `feed/station.rs`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modem: Option<ModemInfo>,
@@ -386,9 +390,9 @@ impl Snapshot {
                         _ => {}
                     }
                 }
-                // m17-gateway's call reports count only where the config
-                // has its radio (or before the station is known).
-                "M17"
+                // m17-gateway's call and link reports count only where the
+                // config has its radio (or before the station is known).
+                "M17" | "link"
                     if service == "m17-gateway"
                         && owns_radio(self.station.as_ref(), service)
                         && self.m17_gateway(kind, body, &ts, ids) =>
@@ -1182,8 +1186,8 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                         if let Err(e) = client.subscribe(&topic, QoS::AtMostOnce).await {
                             tracing::warn!(error = %e, "feed: subscribe failed");
                         }
-                        // m17-gateway's retained state, for the modem after a
-                        // restart. It fails only as the one above does.
+                        // m17-gateway's retained state, for the link and modem
+                        // after a restart. It fails only as the one above does.
                         if let Err(e) = client.subscribe(t.m17_state_topic(), QoS::AtMostOnce).await {
                             tracing::warn!(error = %e, "feed: subscribe failed"); // coverage: ignore the request channel fails only once the event loop is gone
                         }

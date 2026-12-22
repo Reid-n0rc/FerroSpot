@@ -131,9 +131,24 @@
   margin: 0;
 }
 
+/* Positioned, so an (i)'s tip sits above its own field (Toggletip.css). */
 .cfg-field {
+  position: relative;
   display: grid;
   gap: var(--space-1);
+}
+
+.cfg-section {
+  position: relative;
+}
+
+/* A label or section heading and its (i) on one line (#569); the gap
+ * keeps the (i)'s focus ring off the label's last letter. */
+.cfg-label-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .cfg-field label,
@@ -150,7 +165,7 @@
   column-gap: var(--space-3);
 }
 
-.cfg-field[data-kind='boolean'] > :not(label, .cfg-switch) {
+.cfg-field[data-kind='boolean'] > :not(label, .cfg-label-row, .cfg-switch) {
   grid-column: 1 / -1;
 }
 
