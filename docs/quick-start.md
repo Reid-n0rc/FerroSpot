@@ -38,8 +38,9 @@ You also need:
   operation where you are. Check your own country's rules.
 - For DMR: a DMR ID from [RadioID.net](https://radioid.net/), and on
   [BrandMeister](https://brandmeister.network/) SelfCare a hotspot
-  password for it. Optionally an ESSID: your DMR ID plus two digits
-  (`123456701`), so one ID can run several hotspots.
+  password for it. Optionally an ESSID: your 7-digit DMR ID plus two digits
+  from 01 to 99 (`123456701`), so one ID can run several hotspots. It goes in
+  the network's `id`, never in `dmr_id`.
 - For YSF (System Fusion): the reflector you want to link to, named as
   YSFGateway names it, `<country>-<name>` (for example `US-KCWide`), or an
   FCS room (`FCS00290`).
@@ -229,7 +230,7 @@ validation):
 ```toml
 [station]
 callsign = "N0CALL"
-dmr_id = 1234567
+dmr_id = 1234567            # your 7-digit DMR ID, never the 9-digit ESSID
 duplex = false              # true for a duplex hat (MMDVM_HS_Dual_Hat)
 
 [station.cw_id]

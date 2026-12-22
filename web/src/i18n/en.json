@@ -101,6 +101,8 @@
   "crash.reload": "Reload page",
   "@crash.reload": { "description": "Button on the crash screen: reload the whole page from the hotspot." },
 
+  "dashboard.edit.hidden": "{card} hidden. Show it again from Hidden cards",
+  "@dashboard.edit.hidden": { "description": "Said to screen readers after a card was hidden in dashboard edit mode. card is the card's title, e.g. \"Radio\". Hidden cards is the name of the group of \"Show …\" buttons that put hidden cards back." },
   "dashboard.title": "Dashboard",
   "@dashboard.title": { "description": "The Dashboard page's heading. Not shown (the sidebar already says where you are) but read out by screen readers." },
   "dashboard.editLayout": "Edit layout",
