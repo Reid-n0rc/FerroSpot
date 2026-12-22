@@ -922,11 +922,21 @@ async fn dstar_dplus_targets_and_a_call_that_panics() {
 }
 
 const SX1255: &str = include_str!("../../../../examples/sx1255.toml");
+
+/// The SX1255 example is receive-only (#502); these tests start linked.
+fn sx1255_linked() -> String {
+    let linked = SX1255.replace(
+        "announce_links = false\n",
+        "reflector = \"M17-M17\"\nmodule = \"C\"\nannounce_links = false\n",
+    );
+    assert_ne!(linked, SX1255, "the example's [m17] section moved");
+    linked
+}
 const M17_HOSTS: &str = "# M17Hosts.txt\nM17-M17 192.0.2.10 17000\nM17-XOR 192.0.2.11 17000\n";
 
 #[tokio::test]
 async fn m17_links_and_unlinks_through_the_config_when_idle() {
-    let bed = Bed::new("links-m17", SX1255).await;
+    let bed = Bed::new("links-m17", &sx1255_linked()).await;
     std::fs::write(bed.t.paths.hostfiles_dir.join("M17Hosts.txt"), M17_HOSTS).unwrap();
     let list = bed.list().await;
     let m17 = provider(&list, "m17");

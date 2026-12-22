@@ -336,10 +336,15 @@ the I2S slave) and is set up over SPI. It does M17 only, in 400–510 MHz
 
    [m17]
    enabled = true
-   reflector = "M17-M17"    # from M17Hosts.txt; leave out for RF only
-   module = "C"
+   # Receive only until transmitting on the shield is tested (#278): a
+   # reflector link transmits its traffic, and FerroSpot can't yet turn
+   # m17-gateway's transmitter off (#279).
+   # reflector = "M17-M17"  # from M17Hosts.txt
+   # module = "C"
+   announce_links = false
    ```
-   DMR and YSF must be off on this radio.
+   DMR and YSF must be off on this radio. The example is receive only in the
+   same way (#502).
 
 Measured receiving with m17-gateway (10 min): Pi 4 and CM4 8.3 % of one core,
 Pi Zero 2 W 20.7 %, about 10–11 MiB RSS on each.
