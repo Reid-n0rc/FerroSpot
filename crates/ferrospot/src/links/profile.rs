@@ -5,12 +5,15 @@
 //! (AGENTS.md: no vendor proxy). The device ID is the network's `id` (the
 //! DMR ID plus the ESSID), else `station.dmr_id`.
 //!
-//! - Asked for by `GET /api/v1/links` and kept [`FRESH`] (5 minutes); each
-//!   fetch has [`TIMEOUT`] in all, so the list never waits longer.
+//! - Asked for by `GET /api/v1/links` and kept [`FRESH`] (5 minutes), or
+//!   [`WATCHED`] (30 s) while a signed-in client has the DMR card open
+//!   (`?watch=dmr`, #509); each fetch has [`TIMEOUT`] in all.
 //! - A failure (offline, an error status, an answer that isn't a profile)
 //!   shows nothing: no groups in the answer, a debug log line, and the next
 //!   try after a back-off from [`FIRST_BACKOFF`] doubling up to
-//!   [`MAX_BACKOFF`]. Never an error in the UI.
+//!   [`MAX_BACKOFF`], or `Retry-After` when that is longer. After
+//!   `x-ratelimit-remaining: 0` the watched refresh waits [`FRESH`] too.
+//!   Never an error in the UI.
 //! - Names come from the talkgroup host file (`groups.txt`,
 //!   `talkgroups.rs`) when the hotspot has one.
 //! - Changing statics (with an API key) is #352: [`Profile::editable`] is
@@ -28,10 +31,12 @@ use serde_json::Value;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
-use crate::dmrid::fetch::{self, Consumer, Outcome, Timeouts};
+use crate::dmrid::fetch::{self, Consumer, FetchError, Outcome, Timeouts};
 
 /// How long a fetched profile is used before it is asked for again.
 pub const FRESH: Duration = Duration::from_mins(5);
+/// The same while a signed-in client watches the DMR card.
+pub const WATCHED: Duration = Duration::from_secs(30);
 /// Longest wait for one fetch, everything included.
 pub const TIMEOUT: Duration = Duration::from_secs(4);
 pub const FIRST_BACKOFF: Duration = Duration::from_secs(30);
@@ -203,13 +208,38 @@ struct Entry {
     got: Option<Got>,
     failures: u32,
     retry_at: Option<Instant>,
+    /// The last answer said no requests are left (`x-ratelimit-remaining:
+    /// 0`): no watched refresh before [`FRESH`].
+    limited: bool,
+}
+
+impl Entry {
+    /// The cached profile, if it is younger than `max_age` at `now`.
+    fn fresh(&self, now: Instant, max_age: Duration) -> Option<(u64, Vec<Group>)> {
+        let max_age = if self.limited { FRESH } else { max_age };
+        let (at, wall, list) = self.got.as_ref()?;
+        (now.duration_since(*at) < max_age).then(|| (*wall, list.clone()))
+    }
+
+    /// Note a failure at `now`; returns how long until the next try.
+    fn failed(&mut self, now: Instant, retry_after: Option<Duration>) -> Duration {
+        self.failures = self.failures.saturating_add(1);
+        let wait = backoff(self.failures).max(retry_after.unwrap_or_default());
+        self.got = None;
+        self.retry_at = Some(now + wait);
+        wait
+    }
 }
 
 /// Per device URL. Held across a fetch, so concurrent lists fetch once.
 static CACHE: LazyLock<Mutex<HashMap<String, Entry>>> = LazyLock::new(Mutex::default);
 
-async fn download(url: &str, callsign: &str) -> Result<Vec<Group>, String> {
-    let url = HttpUrl::parse(url).map_err(str::to_owned)?;
+/// Why a download failed, and the `Retry-After` the server sent.
+type Failed = (String, Option<Duration>);
+
+/// The profile and the `x-ratelimit-remaining` it came with.
+async fn download(url: &str, callsign: &str) -> Result<(Vec<Group>, Option<u64>), Failed> {
+    let url = HttpUrl::parse(url).map_err(|e| (e.to_owned(), None))?;
     let request = fetch::Request {
         url,
         user_agent: format!(
@@ -232,44 +262,47 @@ async fn download(url: &str, callsign: &str) -> Result<Vec<Group>, String> {
     };
     let outcome = tokio::time::timeout(TIMEOUT, fetch::fetch(&request, || Ok(Collect::default())))
         .await
-        .map_err(|_| "timed out".to_owned())?
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| ("timed out".to_owned(), None))?
+        .map_err(|e| {
+            let wait = match &e {
+                FetchError::RateLimited { retry_after, .. } => *retry_after,
+                _ => None,
+            };
+            (e.to_string(), wait)
+        })?;
     match outcome {
-        Outcome::Fetched(f) => parse(&f.value),
+        Outcome::Fetched(f) => Ok((parse(&f.value).map_err(|e| (e, None))?, f.rate_remaining)),
         // Never asked conditionally, so a 304 is a confused server.
-        Outcome::NotModified => Err("the server answered HTTP 304".to_owned()),
+        Outcome::NotModified => Err(("the server answered HTTP 304".to_owned(), None)),
     }
 }
 
-/// The profile for `url`: cached, fetched, or `None` (failed, or backing off).
-async fn cached(url: &str, callsign: &str) -> Option<(u64, Vec<Group>)> {
+/// The profile for `url`: cached (younger than `max_age`), fetched, or
+/// `None` (failed, or backing off).
+async fn cached(url: &str, callsign: &str, max_age: Duration) -> Option<(u64, Vec<Group>)> {
     let mut cache = CACHE.lock().await;
     let entry = cache.entry(url.to_owned()).or_default();
     let now = Instant::now();
-    if let Some((at, wall, list)) = &entry.got
-        && now.duration_since(*at) < FRESH
-    {
-        return Some((*wall, list.clone()));
+    if let Some(got) = entry.fresh(now, max_age) {
+        return Some(got);
     }
     if entry.retry_at.is_some_and(|r| now < r) {
         return None;
     }
     match download(url, callsign).await {
-        Ok(list) => {
+        Ok((list, remaining)) => {
             let wall = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
             *entry = Entry {
                 got: Some((Instant::now(), wall, list.clone())),
+                limited: remaining == Some(0),
                 ..Entry::default()
             };
             Some((wall, list))
         }
-        Err(e) => {
-            entry.failures = entry.failures.saturating_add(1);
-            let wait = backoff(entry.failures);
-            entry.got = None;
-            entry.retry_at = Some(Instant::now() + wait);
+        Err((e, retry_after)) => {
+            let wait = entry.failed(Instant::now(), retry_after);
             let msg = format!(
                 "BrandMeister device profile from {url}: {e}; next try in {} s",
                 wait.as_secs()
@@ -289,15 +322,15 @@ fn names(hostfiles: &Path) -> BTreeMap<u32, String> {
 }
 
 /// The profile of the first enabled `BrandMeister` network, or `None`
-/// (none, or it couldn't be read).
-pub async fn read(config: &Config, hostfiles: &Path) -> Option<Profile> {
+/// (none, or it couldn't be read). `max_age` is [`FRESH`] or [`WATCHED`].
+pub async fn read(config: &Config, hostfiles: &Path, max_age: Duration) -> Option<Profile> {
     let (network, url) = config
         .dmr
         .networks
         .iter()
         .filter(|n| n.enabled)
         .find_map(|n| Some((n, device_url(config, n)?)))?;
-    let (fetched_at, mut groups) = cached(&url, &config.station.callsign).await?;
+    let (fetched_at, mut groups) = cached(&url, &config.station.callsign, max_age).await?;
     let names = names(hostfiles);
     for g in &mut groups {
         g.name = names.get(&g.talkgroup).cloned();
@@ -308,4 +341,51 @@ pub async fn read(config: &Config, hostfiles: &Path) -> Option<Profile> {
         editable: false,
         groups,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_fetch_per_thirty_seconds_while_watched() {
+        // A fake clock: each time is `start` plus an offset.
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        let fetched = |limited| Entry {
+            got: Some((start, 1, Vec::new())),
+            limited,
+            ..Entry::default()
+        };
+        let e = fetched(false);
+        // Watched: used for 30 s, then due; not watched: 5 minutes.
+        assert!(e.fresh(at(29), WATCHED).is_some());
+        assert!(e.fresh(at(30), WATCHED).is_none());
+        assert!(e.fresh(at(299), FRESH).is_some());
+        assert!(e.fresh(at(300), FRESH).is_none());
+        // No requests left: the watched refresh waits the 5 minutes too.
+        let e = fetched(true);
+        assert!(e.fresh(at(299), WATCHED).is_some());
+        assert!(e.fresh(at(300), WATCHED).is_none());
+    }
+
+    #[test]
+    fn retry_after_can_make_the_back_off_longer_never_shorter() {
+        let start = Instant::now();
+        let mut e = Entry {
+            got: Some((start, 1, Vec::new())),
+            ..Entry::default()
+        };
+        assert_eq!(e.failed(start, None), FIRST_BACKOFF);
+        // What was cached is dropped: unknown, not empty.
+        assert!(e.fresh(start, WATCHED).is_none());
+        assert_eq!(e.retry_at, Some(start + FIRST_BACKOFF));
+        // A 429 with `Retry-After: 600` beats the minute of back-off ...
+        let ten = Duration::from_mins(10);
+        assert_eq!(e.failed(start, Some(ten)), ten);
+        assert_eq!(e.retry_at, Some(start + ten));
+        // ... and a short one doesn't cut the next two minutes short.
+        let one = Duration::from_secs(1);
+        assert_eq!(e.failed(start, Some(one)), Duration::from_mins(2));
+    }
 }
