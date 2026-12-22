@@ -583,6 +583,44 @@ export interface Messages {
   'settings.review.summaryRestarts': { count: number; services: string | number }
   'settings.review.title': Record<never, never>
   'settings.review.wholeEntry': Record<never, never>
+  'settings.screen.backlightCall': Record<never, never>
+  'settings.screen.backlightIdle': Record<never, never>
+  'settings.screen.clock': Record<never, never>
+  'settings.screen.connectedTo': Record<never, never>
+  'settings.screen.fahrenheit': Record<never, never>
+  'settings.screen.i2cLink': Record<never, never>
+  'settings.screen.i2cNote': { device: string | number; link: string | number }
+  'settings.screen.invert': Record<never, never>
+  'settings.screen.layout': Record<never, never>
+  'settings.screen.layoutDiy': Record<never, never>
+  'settings.screen.layoutG4klx': Record<never, never>
+  'settings.screen.layoutHelp': Record<never, never>
+  'settings.screen.layoutOn7lds': Record<never, never>
+  'settings.screen.logo': Record<never, never>
+  'settings.screen.logoHelp': Record<never, never>
+  'settings.screen.modemHeader': Record<never, never>
+  'settings.screen.noneHint': Record<never, never>
+  'settings.screen.oled096': Record<never, never>
+  'settings.screen.oled13': Record<never, never>
+  'settings.screen.oledBrightness': Record<never, never>
+  'settings.screen.oledBrightnessHelp': Record<never, never>
+  'settings.screen.oledModel': Record<never, never>
+  'settings.screen.percentHelp': Record<never, never>
+  'settings.screen.port': Record<never, never>
+  'settings.screen.rotate': Record<never, never>
+  'settings.screen.rotateHelp': Record<never, never>
+  'settings.screen.scroll': Record<never, never>
+  'settings.screen.sleep': Record<never, never>
+  'settings.screen.sleepHelp': Record<never, never>
+  'settings.screen.speed': Record<never, never>
+  'settings.screen.title': Record<never, never>
+  'settings.screen.toModem': { nextion: string | number; board: string | number }
+  'settings.screen.toOwnPort': Record<never, never>
+  'settings.screen.type': Record<never, never>
+  'settings.screen.typeNextion': Record<never, never>
+  'settings.screen.typeNone': Record<never, never>
+  'settings.screen.typeOled': Record<never, never>
+  'settings.screen.utc': Record<never, never>
   'settings.secret.change': Record<never, never>
   'settings.secret.keep': Record<never, never>
   'settings.secret.notSet': Record<never, never>
@@ -632,6 +670,7 @@ export interface Messages {
   'settings.unit.mhz': Record<never, never>
   'settings.unit.mhzValue': { value: string | number }
   'settings.unit.min': Record<never, never>
+  'settings.unit.percent': Record<never, never>
   'settings.unit.s': Record<never, never>
   'settings.ysfPick.capped': { shown: number; total: number }
   'settings.ysfPick.count': { count: number }

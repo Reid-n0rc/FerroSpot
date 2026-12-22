@@ -216,7 +216,7 @@ function Choice(p: ControlProps) {
       {choices.map((c) => {
         const words = p.spec.options?.[c]
         return (
-          <option key={c} value={c} translate={words ? undefined : 'no'}>
+          <option key={c} value={c} translate={words && !p.spec.names ? undefined : 'no'}>
             {words ? t(words) : c}
           </option>
         )
@@ -283,7 +283,7 @@ function TextInput(p: ControlProps) {
         const v = e.target.value
         const missing = checkText(v, p.setting)
         setLocalError(p.path, missing)
-        if (!missing) setValue(p.path, v === '' && p.setting.optional ? undefined : v)
+        if (!missing) setValue(p.path, v === '' && p.setting.optional && !p.spec.keepEmpty ? undefined : v)
       }}
     />
   )
@@ -408,7 +408,7 @@ export function Section({ section, editor, errors }: SectionProps) {
   )
 }
 
-function SectionFrame({ title, intro, children }: { title?: SectionSpec['title']; intro?: SectionSpec['intro']; children: ReactNode }) {
+export function SectionFrame({ title, intro, children }: { title?: SectionSpec['title']; intro?: SectionSpec['intro']; children: ReactNode }) {
   const id = useId()
   if (!title) return <div className="cfg-section">{children}</div>
   return (

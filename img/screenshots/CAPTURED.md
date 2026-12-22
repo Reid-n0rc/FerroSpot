@@ -1,5 +1,18 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #348 (Settings → Screen built) on 2026-12-21 from `npm run build:demo`
+with Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
+reduced motion, signed in, 1280×800 and 390×844 (touch) at 2×, clock from
+2026-12-19 12:02:30Z: `settings-screen-none-desktop-light` (No screen),
+`settings-screen-oled-desktop-light` and `settings-screen-oled-mobile-dark`
+(Small OLED applied, 0.96″ SSD1306, the step 10 note),
+`settings-screen-nextion-desktop-dark` (Nextion applied: the modem's header,
+ON7LDS DIY), `settings-screen-nextion-port-mobile-light` (its own serial port,
+`/dev/ttyUSB0`, Speed in view) and `settings-screen-review-mobile-light` (the
+review sheet after 1.3″ SH1106). axe (WCAG 2.x A/AA plus `target-size`) found
+nothing in any of the six states, in both themes. The demo prototype's
+`prototype-settings-screen-*` are removed: the page is no longer a prototype.
+
 Refreshed for #348 part A (PR #518, settings with no table in the config
 show the schema's default choice) on 2026-12-21: `settings-mqtt-desktop`
 only. The demo config has no `[mqtt]`, so *Message bus* now reads *Built in
