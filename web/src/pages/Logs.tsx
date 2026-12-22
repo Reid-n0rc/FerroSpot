@@ -130,13 +130,16 @@ export default function Logs() {
           <Icon name="copy" />
           {t('logs.copy')}
         </button>
-        <button type="button" className="button" onClick={download} disabled={shown.length === 0} data-testid="logs-download">
-          <Icon name="download" />
-          {t('logs.download')}
-        </button>
         {/* What the hotspot keeps and what a copy holds: behind the (i),
-            or a line under the list with Help text: Detailed (#575). */}
-        {help !== 'detailed' && <Toggletip label={t('logs.download')} text={t('logs.footer', { n: SERVER_LINES })} />}
+            which wraps with Download, or a line under the list with Help
+            text: Detailed (#575). */}
+        <span className="logs-download">
+          <button type="button" className="button" onClick={download} disabled={shown.length === 0} data-testid="logs-download">
+            <Icon name="download" />
+            {t('logs.download')}
+          </button>
+          {help !== 'detailed' && <Toggletip label={t('logs.download')} text={t('logs.footer', { n: SERVER_LINES })} />}
+        </span>
         <Announcer received={logs.received} problems={logs.receivedProblems} />
       </div>
       <p className="logs-count detail" data-testid="logs-count">
