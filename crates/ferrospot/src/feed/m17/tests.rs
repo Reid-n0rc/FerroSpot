@@ -377,6 +377,7 @@ fn station(modem: &str) -> super::super::StationSettings {
         modem: modem.to_owned(),
         modem_port: None,
         dmr: None,
+        dstar: None,
         lookup: ferrospot_config::model::LookupSite::Qrz,
         radioid: None,
         check_as: None,
