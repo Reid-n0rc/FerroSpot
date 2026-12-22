@@ -30,6 +30,24 @@ export function mhz(hz: number): string {
   return s.endsWith('0') ? s.slice(0, -1) : s
 }
 
+/** MHz exactly as configured, never rounded (#439): at least three decimals
+ * (`438.800`), more when the config has them (`438.8125`, `438.80625`). */
+export function exactMhz(hz: number): string {
+  return (hz / 1e6).toFixed(6).replace(/0{1,3}$/, '')
+}
+
+/** The radio's offset, transmit minus receive (the hotspot's frequencies
+ * swapped): `+5.000`, and its direction in words, which a screen reader
+ * doesn't skip the way it skips "−". Undefined on simplex. */
+export function radioOffset(radio: Radio): { mhz: string; words: string } | undefined {
+  const hz = radio.rx_frequency_hz - radio.tx_frequency_hz
+  if (hz === 0) return undefined
+  const size = exactMhz(Math.abs(hz))
+  return hz > 0
+    ? { mhz: `+${size}`, words: t('program.radio.above', { mhz: size }) }
+    : { mhz: `−${size}`, words: t('program.radio.below', { mhz: size }) }
+}
+
 /** The hotspot's name: the current radio's display name once it has one
  * (decision 32, #181), else the host name from the snapshot. */
 export function hostPill(name: string | undefined): RadioPill | undefined {
@@ -51,35 +69,34 @@ export function freqPill(radio: Radio | undefined): RadioPill | undefined {
   if (!radio) return undefined
   const tx = mhz(radio.tx_frequency_hz)
   const rx = mhz(radio.rx_frequency_hz)
-  if (radio.rx_frequency_hz === radio.tx_frequency_hz) {
+  // The radio's side in the Program your radio sheet's order and words (#439):
+  // it receives where the hotspot transmits, and the other way round.
+  const offset = radioOffset(radio)
+  const radioRows: DetailRow[] = [
+    [t('program.radio.receives'), t('program.radio.mhz', { mhz: exactMhz(radio.tx_frequency_hz) })],
+    [t('program.radio.transmits'), t('program.radio.mhz', { mhz: exactMhz(radio.rx_frequency_hz) })],
+    [
+      'Radio offset',
+      offset ? t('program.radio.offsetWords', { offset: offset.mhz, words: offset.words }) : t('program.radio.noOffset'),
+    ],
+  ]
+  if (!offset) {
     return {
       id: 'freq',
       text: `${tx} MHz`,
       short: tx,
       label: 'Frequency',
       title: 'Frequency',
-      rows: [
-        ['Hotspot', `${tx} MHz (simplex)`],
-        ['Your radio', `${tx} MHz, no offset`],
-      ],
+      rows: [['Hotspot', `${tx} MHz (simplex)`], ...radioRows],
     }
   }
-  // The radio transmits where the hotspot listens, and the other way round.
-  const offsetHz = radio.rx_frequency_hz - radio.tx_frequency_hz
-  const offset = `${offsetHz > 0 ? '+' : '−'}${mhz(Math.abs(offsetHz))} MHz`
   return {
     id: 'freq',
     text: `TX ${tx} · RX ${rx} MHz`,
     short: `${tx} ↔ ${rx}`,
     label: 'Frequency',
     title: 'Frequency',
-    rows: [
-      ['Hotspot transmits', `${tx} MHz`],
-      ['Hotspot receives', `${rx} MHz`],
-      ['Your radio receives', `${tx} MHz`],
-      ['Your radio transmits', `${rx} MHz`],
-      ['Radio offset', offset],
-    ],
+    rows: [['Hotspot transmits', `${tx} MHz`], ['Hotspot receives', `${rx} MHz`], ...radioRows],
     note: radio.duplex ? 'Duplex: both time slots.' : 'Split frequency, simplex.',
   }
 }
