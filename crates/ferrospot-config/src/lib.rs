@@ -2,6 +2,7 @@
 //! validation, and the renderers that turn it into the INI files the
 //! G4KLX programs read.
 
+pub mod aprs;
 pub mod band_plan;
 pub mod cidr;
 pub mod diagnostic;

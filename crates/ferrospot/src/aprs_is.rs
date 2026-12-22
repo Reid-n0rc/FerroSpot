@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ferrospot_config::Config;
 use tokio::io::{
     AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _,
 };
@@ -31,14 +32,20 @@ mod tests;
 /// The device ID (tocall) FerroSpot's packets go to while `APFSP?` waits
 /// for allocation (aprsorg/aprs-deviceid#469). Only the generic `APZ*`
 /// "Experimental" entry of `tocalls.yaml` matches it (checked 2026-12-21).
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the station beacon (#236 part 2) sends to it")
+)]
 pub const DEV_TOCALL: &str = "APZFSP";
 
 /// Longest line either way, without CR LF (the APRS-IS limit is 512 bytes
 /// with them).
 pub const MAX_LINE: usize = 510;
 
-/// What the client connects with (from `[aprs]` and `[station]` once the
-/// config section lands, #236 part 1b).
+/// Packets waiting to be sent; more wait for room.
+const OUTBOUND_QUEUE: usize = 16;
+
+/// What the client connects with, from `[aprs]` and `[station]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub callsign: String,
@@ -54,6 +61,21 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// `None` while `[aprs]` is off. Receive-only until the passcode
+    /// setting (#236 part 2).
+    pub fn from_config(config: &Config) -> Option<Self> {
+        let aprs = &config.aprs;
+        aprs.enabled.then(|| Self {
+            callsign: config.station.callsign.clone(),
+            passcode: None,
+            server: aprs.server.clone(),
+            port: aprs.port,
+            tls: aprs.tls,
+            filter: aprs.filter.clone(),
+            ca_file: None,
+        })
+    }
+
     /// The login line, with CR LF. It holds the passcode: never log it.
     pub fn login_line(&self) -> String {
         let pass = self
@@ -116,6 +138,13 @@ pub fn packet_ok(line: &str) -> bool {
         && line.len() <= MAX_LINE
         && !line.starts_with('#')
         && line.bytes().all(|b| b >= b' ' && b != 0x7f)
+}
+
+/// Start the client: idle until `[aprs] enabled`.
+pub fn start(state: &crate::app::State) {
+    // The station beacon (#236 part 2) will take the sender.
+    let (_packets, outbound) = mpsc::channel(OUTBOUND_QUEUE);
+    tokio::spawn(run(state.aprs.subscribe(), outbound, Timing::default()));
 }
 
 /// Run for as long as `settings` has a sender: connected while they are
