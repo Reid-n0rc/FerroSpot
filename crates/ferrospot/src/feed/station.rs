@@ -1305,6 +1305,8 @@ enabled = false
         );
         s.connected = true;
         s.host = Some("ferro-pi5".to_owned());
+        s.radio_id = Some(crate::radio::RadioId::from_bytes([0x5a; 16]).to_string());
+        s.radio_name = Some("ferro-pi5".to_owned());
         let mut text = serde_json::to_string_pretty(&s).unwrap();
         text.push('\n');
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

@@ -30,6 +30,7 @@ fn server(tag: &str, listen: &str) -> (Command, PathBuf) {
         .env("FSP_MQTT_INTERNAL_PASS", root.join("pass"))
         .env("FSP_SERVICE_DIR", root.join("service"))
         .env("FSP_ACCOUNTS", root.join("accounts.json"))
+        .env("FSP_RADIO_ID_FILE", root.join("radio-id"))
         // Nothing listens here, so the status feed finds no broker.
         .env("FSP_MQTT_PORT", "1")
         .stdout(Stdio::piped())

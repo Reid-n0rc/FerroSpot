@@ -20,7 +20,7 @@ async function axeClean(page: Page) {
 
 const PAGES = [
   { path: 'security', title: 'Security', content: 'Show the dashboard without signing in' },
-  { path: 'screen', title: 'Screen', content: 'Not built yet.' },
+  { path: 'screen', title: 'Screen', content: 'Screen type' },
   { path: 'profiles', title: 'Profiles', content: 'Not built yet.' },
   { path: 'advanced', title: 'Advanced', content: 'Not built yet.' },
 ]
@@ -57,6 +57,22 @@ for (const scheme of ['light', 'dark'] as const) {
         'href',
         'https://github.com/gx1400/dvHostFileGeneration',
       )
+      await axeClean(page)
+    })
+
+    // #348: each screen type's fields, in the draft only (nothing applied).
+    test('Screen: the OLED and Nextion fields pass axe', { annotation: issue(348) }, async ({ page }) => {
+      await page.goto(`${TARGETS.sim}/settings/screen`)
+      const type = page.getByLabel('Screen type')
+      // A keyboard user is on the drop-down; the new fields come after it.
+      await type.focus()
+      await type.selectOption('oled')
+      await expect(type).toBeFocused()
+      await expect(page.getByRole('link', { name: /^host preparation, step 10/ })).toBeVisible()
+      await axeClean(page)
+      await type.selectOption('nextion')
+      await page.getByRole('radio', { name: 'Its own serial port' }).check()
+      await expect(page.getByLabel('Serial device')).toBeVisible()
       await axeClean(page)
     })
   })

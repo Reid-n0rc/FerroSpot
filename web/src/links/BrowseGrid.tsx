@@ -7,12 +7,15 @@
 // row a *pick* button and a *star* toggle in cells of their own, so the star
 // is a real button without nesting controls in an option. Arrow keys, Page
 // Up/Down, Home and End move between rows, Left and Right between the two
-// buttons, and typing a name's first letters jumps to it.
+// buttons, and typing a name's first letters jumps to it. When the last row
+// goes (unstarred in *Favourites*), focus waits in the scroll box, so it is
+// never lost to the page.
 import {
   useCallback,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -53,10 +56,25 @@ export interface BrowseGridProps {
   resetKey?: unknown
 }
 
-type Focus = { key?: string; i: number; col: 0 | 1 }
+/** The focused cell: its row by `rowIds`, or none and the place it had. */
+type Focus = { row?: string; i: number; col: 0 | 1 }
 
-/** The scroll box's view: where it is scrolled to and how tall it is. */
-function useScrollView(box: RefObject<HTMLDivElement | null>) {
+/** Each row's identity, unique in the list: its target's group, key and ID
+ * (the host files repeat a name under different numbers), and a count on a
+ * repeat of all three. */
+function rowIds(rows: readonly Row[]): string[] {
+  const seen = new Map<string, number>()
+  return rows.map(({ target }) => {
+    const id = `${target.group}\n${target.key}\n${target.id}`
+    const n = seen.get(id) ?? 0
+    seen.set(id, n + 1)
+    return n === 0 ? id : `${id}\n${n}`
+  })
+}
+
+/** The scroll box's view: where it is scrolled to and how tall it is.
+ * Measured again when rows first appear, as nothing scrolls then. */
+function useScrollView(box: RefObject<HTMLDivElement | null>, hasRows: boolean) {
   const [view, setView] = useState({ top: 0, height: DEFAULT_VIEW_PX })
   const [rowH, setRowH] = useState(DEFAULT_ROW_PX)
   useEffect(() => {
@@ -81,7 +99,7 @@ function useScrollView(box: RefObject<HTMLDivElement | null>) {
       cancelAnimationFrame(frame)
       el.removeEventListener('scroll', schedule)
     }
-  }, [box])
+  }, [box, hasRows])
   return { view, rowH }
 }
 
@@ -89,13 +107,20 @@ export default function BrowseGrid(props: BrowseGridProps) {
   const { rows, label, keys, current, locale, onPick, onStar, disabled, starRemoves, resetKey } = props
   const hint = `${useId()}-hint`
   const box = useRef<HTMLDivElement>(null)
-  const { view, rowH } = useScrollView(box)
+  const { view, rowH } = useScrollView(box, rows.length > 0)
+  const ids = useMemo(() => rowIds(rows), [rows])
+  /** Focus is in the scroll box. */
+  const [inside, setInside] = useState(false)
 
-  // The focused cell, by its target's key, so rows coming and going don't
+  // The focused cell, by its row's identity, so rows coming and going don't
   // move it to another target.
   const [focus, setFocus] = useState<Focus>({ i: 0, col: 0 })
-  const at = focus.key === undefined ? -1 : rows.findIndex((r) => r.target.key === focus.key)
-  const cur = rows.length === 0 ? -1 : at >= 0 ? at : Math.min(focus.i, rows.length - 1)
+  const at = focus.row === undefined ? -1 : ids.indexOf(focus.row)
+  // Its target filtered out while focus is elsewhere: the Tab stop goes back
+  // to the top with the list. A row the star takes away keeps its place.
+  const lost = at < 0 && focus.row !== undefined && !inside
+  const cur = rows.length === 0 ? -1 : at >= 0 ? at : lost ? 0 : Math.min(focus.i, rows.length - 1)
+  const col = lost ? 0 : focus.col
   /** Focus the cell at `cur` after the next render (it is drawn then). */
   const moveTo = useRef(false)
   const typed = useRef({ text: '', at: 0 })
@@ -106,19 +131,26 @@ export default function BrowseGrid(props: BrowseGridProps) {
   }, [resetKey])
 
   useLayoutEffect(() => {
-    if (!moveTo.current || cur < 0) return
+    if (!moveTo.current) return
     moveTo.current = false
+    // The last row went: the box holds focus until the page moves it.
+    if (cur < 0) {
+      box.current?.focus()
+      return
+    }
     const row = box.current?.querySelector<HTMLElement>(`[aria-rowindex="${cur + 1}"]`)
     row?.scrollIntoView?.({ block: 'nearest' })
-    row?.querySelectorAll<HTMLElement>('button')[focus.col]?.focus()
+    row?.querySelectorAll<HTMLElement>('button')[col]?.focus()
   })
 
-  const go = (i: number, col: 0 | 1) => {
+  const go = (i: number, to: 0 | 1) => {
     moveTo.current = true
-    setFocus({ key: rows[i]?.target.key, i, col })
+    setFocus({ row: ids[i], i, col: to })
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // The browser's and the system's shortcuts (Alt+Left is Back).
+    if (e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault()
       typed.current = { text: '', at: 0 }
@@ -130,13 +162,13 @@ export default function BrowseGrid(props: BrowseGridProps) {
       e.preventDefault()
       // Moving ends a typed name: a space after it presses the button.
       typed.current = { text: '', at: 0 }
-      go(next, focus.col)
+      go(next, col)
       return
     }
-    // Type-ahead: letters, digits and the like, not shortcuts; a space only
-    // while a name is being typed and a name goes on with it (otherwise it
-    // presses the button: picks the row or toggles its star).
-    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return
+    // Type-ahead: letters, digits and the like (shortcuts returned above); a
+    // space only while a name is being typed and a name goes on with it
+    // (otherwise it presses the button: picks the row or toggles its star).
+    if (e.key.length !== 1) return
     const now = Date.now()
     const fresh = now - typed.current.at > TYPE_AHEAD_MS
     if (e.key === ' ' && (fresh || typeAhead(rows, cur, typed.current.text + ' ') < 0)) {
@@ -156,12 +188,13 @@ export default function BrowseGrid(props: BrowseGridProps) {
     if (!disabled) onPick(row.target)
   }
   const star = (row: Row, i: number) => {
+    const was = document.activeElement
     onStar(row)
-    // The row goes: focus the star that takes its place. The last one goes
-    // with the grid (TargetBrowser focuses the *Favourites* chip).
-    if (starRemoves && row.favourite && rows.length > 1) {
-      moveTo.current = true
-      setFocus({ key: undefined, i: Math.max(0, Math.min(i, rows.length - 2)), col: 1 })
+    // The row goes: focus the star that takes its place (or the box, for the
+    // last row), unless `onStar` has put focus somewhere already.
+    if (starRemoves && row.favourite) {
+      moveTo.current = document.activeElement === was
+      setFocus({ row: undefined, i: Math.max(0, Math.min(i, rows.length - 2)), col: 1 })
     }
   }
 
@@ -172,7 +205,14 @@ export default function BrowseGrid(props: BrowseGridProps) {
       <p id={hint} className="visually-hidden">
         {keys}
       </p>
-      <div ref={box} className="browse-scroll" data-testid="browse-scroll">
+      <div
+        ref={box}
+        className="browse-scroll"
+        data-testid="browse-scroll"
+        tabIndex={-1}
+        onFocus={() => setInside(true)}
+        onBlur={(e) => setInside(e.currentTarget.contains(e.relatedTarget))}
+      >
         {rows.length > 0 && (
           <div
             role="grid"
@@ -186,11 +226,12 @@ export default function BrowseGrid(props: BrowseGridProps) {
           >
             {win.indices.map((i) => (
               <BrowseRow
-                key={rows[i]!.target.key}
+                key={ids[i]}
+                id={ids[i]!}
                 row={rows[i]!}
                 index={i}
                 top={i * rowH}
-                tabCol={i === cur ? focus.col : -1}
+                tabCol={i === cur ? col : -1}
                 locale={locale}
                 current={current}
                 disabled={disabled}
@@ -207,6 +248,8 @@ export default function BrowseGrid(props: BrowseGridProps) {
 }
 
 interface BrowseRowProps {
+  /** The row's identity (`rowIds`). */
+  id: string
   row: Row
   index: number
   top: number
@@ -223,13 +266,13 @@ interface BrowseRowProps {
 /** One target: its name, number and words, region and tags as the pick
  * button's name (its visible text, WCAG 2.5.3), and its star. */
 function BrowseRow(props: BrowseRowProps) {
-  const { row, index, top, tabCol, locale, current, disabled, onPick, onStar, onFocusCell } = props
+  const { id, row, index, top, tabCol, locale, current, disabled, onPick, onStar, onFocusCell } = props
   const { target } = row
   const region = target.region ? regionName(target.region, locale) : undefined
   const meta = target.detail ? `${target.id} · ${target.detail}` : target.id
   const focusCell = useCallback(
-    (col: 0 | 1) => onFocusCell({ key: target.key, i: index, col }),
-    [onFocusCell, target.key, index],
+    (col: 0 | 1) => onFocusCell({ row: id, i: index, col }),
+    [onFocusCell, id, index],
   )
   return (
     <div

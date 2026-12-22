@@ -6,10 +6,13 @@
 // (`GET /api/v1/links`), asks before cutting off a call on air (the server's
 // `409`), and tells the result from the live stream in a polite live region.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useSignedIn } from '../auth/session.ts'
+import { loginUrl, useSignedIn } from '../auth/session.ts'
 import { feedSlice, useFeedSlice } from '../connection.ts'
 import type { Call, Snapshot } from '../feed.ts'
 import { t } from '../i18n/index.ts'
+import { tRich } from '../i18n/rich.tsx'
+import Link from '../Link.tsx'
+import { usePathname, useSearch } from '../location.ts'
 import { getLocale } from '../i18n/locale.ts'
 import { logsPlace } from '../httpError.ts'
 import HelpDetails from '../HelpDetails.tsx'
@@ -120,12 +123,22 @@ function Progress({ action }: { action: ReturnType<typeof useLinkAction> }) {
   )
 }
 
-/** Link control for `mode` (`ysf`, `dmr`). Nothing for a viewer: changing a
- * link needs a session (decision 53). */
+/** In place of the controls for someone not signed in (#509): what's linked
+ * shows to everyone, changing it needs a session (decision 53). */
+function SignInToChange({ mode }: { mode: string }) {
+  const to = usePathname() + useSearch()
+  return (
+    <p className="link-sign-in" data-testid={`link-sign-in-${mode}`}>
+      {tRich('links.signInToChange', { signIn: <Link to={loginUrl(to)}>{t('links.signInLink')}</Link> })}
+    </p>
+  )
+}
+
+/** Link control for `mode` (`ysf`, `dmr`). A viewer sees the link state, with
+ * a sign-in line where the controls would be (#509, decision 98). */
 export default function LinkControl({ mode }: { mode: 'ysf' | 'dmr' }) {
   const signedIn = useSignedIn()
   const { provider, error } = useProvider(mode)
-  if (!signedIn) return null
   if (!provider) {
     return error ? (
       <p className="detail link-unavailable">
@@ -137,7 +150,7 @@ export default function LinkControl({ mode }: { mode: 'ysf' | 'dmr' }) {
   }
   return (
     <div className="link-control" data-mode={mode} data-testid={`link-control-${mode}`}>
-      {mode === 'ysf' ? <YsfControl provider={provider} /> : <DmrControl provider={provider} />}
+      {mode === 'ysf' ? <YsfControl provider={provider} signedIn={signedIn} /> : <DmrControl provider={provider} signedIn={signedIn} />}
     </div>
   )
 }
@@ -149,9 +162,12 @@ function Unavailable({ provider }: { provider: Provider }) {
 
 // --- YSF ------------------------------------------------------------------
 
-function useReflectorList(): { list?: Reflectors; error?: string } {
+/** The reflector list, only for someone signed in: it is a signed-in route,
+ * and a viewer's `401` would read as a session that ended. */
+function useReflectorList(signedIn: boolean): { list?: Reflectors; error?: string } {
   const [state, setState] = useState<{ list?: Reflectors; error?: string }>({})
   useEffect(() => {
+    if (!signedIn) return
     let live = true
     loadReflectors().then(
       (list) => live && setState({ list }),
@@ -160,16 +176,16 @@ function useReflectorList(): { list?: Reflectors; error?: string } {
     return () => {
       live = false
     }
-  }, [])
+  }, [signedIn])
   return state
 }
 
-function YsfControl({ provider }: { provider: Provider }) {
+function YsfControl({ provider, signedIn }: { provider: Provider; signedIn: boolean }) {
   const feed = useFeedSlice(FEED).snapshot
   const action = useLinkAction('ysf', feed)
   const id = useId()
   const [query, setQuery] = useState('')
-  const { list, error } = useReflectorList()
+  const { list, error } = useReflectorList(signedIn)
   const linked = feed?.ysf_link
   const matches = useMemo(
     () => (list && query.trim() !== '' ? filterEntries(list, query, MAX_RESULTS) : undefined),
@@ -205,6 +221,8 @@ function YsfControl({ provider }: { provider: Provider }) {
       </p>
       {provider.how === 'unavailable' ? (
         <Unavailable provider={provider} />
+      ) : !signedIn ? (
+        <SignInToChange mode="ysf" />
       ) : (
         <>
           <div className="link-find">
@@ -321,7 +339,17 @@ function RadioSlot({ slot }: { slot: Provider['slots'][number] }) {
   )
 }
 
-function DmrSlot({ provider, slot, action }: { provider: Provider; slot: Provider['slots'][number]; action: ReturnType<typeof useLinkAction> }) {
+function DmrSlot({
+  provider,
+  slot,
+  action,
+  signedIn,
+}: {
+  provider: Provider
+  slot: Provider['slots'][number]
+  action: ReturnType<typeof useLinkAction>
+  signedIn: boolean
+}) {
   const id = useId()
   const [tg, setTg] = useState('')
   const selected = provider.selected[slot.slot]
@@ -340,15 +368,18 @@ function DmrSlot({ provider, slot, action }: { provider: Provider; slot: Provide
   return (
     <fieldset className="link-slot" data-testid={`link-slot-${slot.slot}`}>
       <legend>{t('links.dmr.slot', { slot: slot.slot })}</legend>
-      <>
-          {slot.statics.length > 0 && (
-            <p className="link-slot-line">
-              <StaticsText statics={slot.statics} />
-            </p>
-          )}
-          <p className="link-now">
-            {selected !== undefined ? t('links.dmr.selected', { tg: selected }) : t('links.dmr.noneSelected')}
-          </p>
+      {slot.statics.length > 0 && (
+        <p className="link-slot-line">
+          <StaticsText statics={slot.statics} />
+        </p>
+      )}
+      <p className="link-now">
+        {selected !== undefined ? t('links.dmr.selected', { tg: selected }) : t('links.dmr.noneSelected')}
+      </p>
+      {/* A viewer sees what's set, not the form (#509): the DMR card's
+          sign-in line stands in for it. */}
+      {signedIn && (
+        <>
           <form
             className="link-tg"
             onSubmit={(e) => {
@@ -379,7 +410,8 @@ function DmrSlot({ provider, slot, action }: { provider: Provider; slot: Provide
           <p className="detail" id={`${id}-range`}>
             {t('links.dmr.ranges', { ranges: rangesText(slot.ranges) })}
           </p>
-      </>
+        </>
+      )}
     </fieldset>
   )
 }
@@ -409,7 +441,7 @@ function ParrotResult({ id }: { id: number }) {
 const either = (items: number[]) =>
   new Intl.ListFormat(getLocale(), { type: 'disjunction' }).format(items.map(String))
 
-function DmrControl({ provider }: { provider: Provider }) {
+function DmrControl({ provider, signedIn }: { provider: Provider; signedIn: boolean }) {
   const feed = useFeedSlice(FEED).snapshot
   const action = useLinkAction('dmr', feed)
   const heading = useId()
@@ -422,9 +454,9 @@ function DmrControl({ provider }: { provider: Provider }) {
     <>
       {provider.how === 'unavailable' && !radioOnly && <Unavailable provider={provider} />}
       {slots.map((slot) => (
-        <DmrSlot key={slot.slot} provider={provider} slot={slot} action={action} />
+        <DmrSlot key={slot.slot} provider={provider} slot={slot} action={action} signedIn={signedIn} />
       ))}
-      {provider.how === 'live' && <Progress action={action} />}
+      {provider.how === 'live' && (signedIn ? <Progress action={action} /> : <SignInToChange mode="dmr" />)}
       {parrot?.how === 'radio' && parrot.privateCall !== undefined && (
         <section className="link-parrot" aria-labelledby={heading}>
           <p id={heading}>{t('links.dmr.parrotBrief', { id: parrot.privateCall })}</p>

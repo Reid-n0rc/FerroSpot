@@ -64,6 +64,7 @@ export const BUILT_SETTINGS: ReadonlySet<string> = new Set([
   'networks',
   'mqtt',
   'hostfiles',
+  'screen',
   'security',
   'gps',
 ])
