@@ -612,6 +612,18 @@ ID) is refused with both values named: "Put 3192577 here, and 319257703 in
 your BrandMeister network's login ID". Every station ID error names the value
 and why ("12345601 has 8 digits", "319257700 ends in 00").
 
+DMR network presets (#636, decision 111, `ferrospot_config::dmr_presets`).
+`crates/ferrospot-config/data/dmr-networks.toml` lists the networks a user can pick instead of a
+blank form (BrandMeister, TGIF, HamThings, System X, AmComm, ADN Systems,
+BC-TRBO NextGen, FreeDMR), each with its servers, port, password kind
+(asked, one shared public value, or shared unless the user set one), login-ID
+rule, preferred dial prefix, docs link, sources and the date they were read.
+Loading checks it (no host in two presets, descriptions at most 60
+characters, a date and sources on every entry); a broken file gives an empty
+list. A stored address is matched to a preset by its host list or domain,
+lower-cased and without a trailing dot, never by port. Nothing in the UI
+uses the presets yet (#636 part 2), and nothing is rendered from them.
+
 YSF startup reflector (#192). `CYSFReflectors::load` names each
 `YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`
 is set), upper-cases it and pads or cuts it to 16 bytes; `findByName`
