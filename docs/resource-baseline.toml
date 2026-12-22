@@ -105,15 +105,13 @@ image_gzip_bytes_armv7 = 48593101
 # bundles English whole). No dependency added. Measured locally with
 # `scripts/size-check.sh web web/dist` after merging main (219900 there):
 # 225515 here.
-# Raised by Program your radio, part B (#439, PR #589): BrandMeister's
-# statics and the parrot from the link providers, the YSF section, Copy as
-# text and the frequency pill's entry point, about 1.3 KB gzipped, most of it
-# the English `program.*` messages (decision 60 bundles English whole). The
-# sheet itself stays a lazy chunk. Main had already grown to about 10 % over
-# 225515 without a raise (#548 and others). No dependency added. Measured
-# locally with `scripts/size-check.sh web web/dist`: 248199 on main at
-# 27b3341d, 249526 here (CI's size job measured 243.5 KiB on 9f5bb18b).
-web_gzip_bytes = 249526
+# Raised by talkgroups per slot (#510, decision 107): the slot groups, their
+# review rows and the English `settings.networks.tg*` messages, with the
+# *Radio and web* (i) tip, all in the main bundle (about 2 KB). Main had
+# grown to about 242 KiB since the last measurement (#599 raises the
+# baseline for that). No dependency added. Measured locally with
+# `scripts/size-check.sh web web/dist`: 249877.
+web_gzip_bytes = 249877
 # Translations (docs/i18n.md, decision 75): each web/src/i18n/<lang>.json is
 # its own chunk, assets/i18n-<lang>-<hash>.js, loaded only when that
 # language is shown. They are left out of web_gzip_bytes, so a new language

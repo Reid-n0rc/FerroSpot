@@ -13,7 +13,7 @@ export interface Messages {
   'activity.head.time': Record<never, never>
   'activity.source.network': Record<never, never>
   'activity.source.rf': Record<never, never>
-  'activity.summary': { filtered: string | number; total: number; shown: number; folded: string | number; stations: number; hidden: number }
+  'activity.summary': { filtered: string | number; total: number; shown: number; window: string | number; folded: string | number; stations: number; hidden: number }
   'announce.call': { more: number; callsign: string | number; mode: string | number; target: string | number }
   'announce.callNoTarget': { more: number; callsign: string | number; mode: string | number }
   'auth.field.password': Record<never, never>
@@ -61,6 +61,11 @@ export interface Messages {
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.edit.hidden': { card: string | number }
   'dashboard.editLayout': Record<never, never>
+  'dashboard.firstStart.chip': Record<never, never>
+  'dashboard.firstStart.owner': Record<never, never>
+  'dashboard.firstStart.setupLink': Record<never, never>
+  'dashboard.firstStart.title': Record<never, never>
+  'dashboard.firstStart.viewer': Record<never, never>
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }
   'dashboard.heartbeat.partial': { summary: string | number }
@@ -68,6 +73,18 @@ export interface Messages {
   'dashboard.lastHeard.kerchunksHidden': { hidden: number; threshold: string | number }
   'dashboard.modes.faults': { count: number }
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
+  'dashboard.now.authFailed': Record<never, never>
+  'dashboard.now.checking': Record<never, never>
+  'dashboard.now.dmrSlot': { slot: string | number }
+  'dashboard.now.linkChanged': { row: string | number; target: string | number }
+  'dashboard.now.linkFailed': Record<never, never>
+  'dashboard.now.links': Record<never, never>
+  'dashboard.now.loginFailed': Record<never, never>
+  'dashboard.now.moreTalkgroups': { count: number; list: string | number }
+  'dashboard.now.notLinked': Record<never, never>
+  'dashboard.now.notReported': Record<never, never>
+  'dashboard.now.openNetworks': Record<never, never>
+  'dashboard.now.unlinkedAnnounce': { row: string | number }
   'dashboard.radio.berHigh': { limit: string | number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.hotspotRx': Record<never, never>
@@ -219,6 +236,8 @@ export interface Messages {
   'gps.settings.useLocation': Record<never, never>
   'help.about': { label: string | number }
   'help.howThisWorks': Record<never, never>
+  'links.browse.recentTag': Record<never, never>
+  'links.browse.star': { name: string | number }
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>
@@ -413,6 +432,7 @@ export interface Messages {
   'settings.check.withHint': { problem: string | number; hint: string | number }
   'settings.cwId.callsign': Record<never, never>
   'settings.cwId.callsignHelp': Record<never, never>
+  'settings.cwId.callsignTip': Record<never, never>
   'settings.cwId.enabled': Record<never, never>
   'settings.cwId.interval': Record<never, never>
   'settings.cwId.intro': Record<never, never>
@@ -506,23 +526,24 @@ export interface Messages {
   'settings.modes.beaconDuration': Record<never, never>
   'settings.modes.beaconInterval': Record<never, never>
   'settings.modes.beacons': Record<never, never>
-  'settings.modes.beaconsHelp': Record<never, never>
   'settings.modes.beaconsNetwork': Record<never, never>
   'settings.modes.beaconsOff': Record<never, never>
   'settings.modes.beaconsTimed': Record<never, never>
+  'settings.modes.beaconsTip': Record<never, never>
   'settings.modes.colorCode': Record<never, never>
   'settings.modes.colorCodeHelp': Record<never, never>
   'settings.modes.dmr': Record<never, never>
   'settings.modes.dmrTitle': Record<never, never>
   'settings.modes.inactivity': Record<never, never>
   'settings.modes.inactivityHelp': Record<never, never>
+  'settings.modes.inactivityTip': Record<never, never>
   'settings.modes.revert': Record<never, never>
   'settings.modes.suffix': Record<never, never>
   'settings.modes.suffixHelp': Record<never, never>
   'settings.modes.wiresX': Record<never, never>
   'settings.modes.ysf': Record<never, never>
   'settings.modes.ysfOptions': Record<never, never>
-  'settings.modes.ysfOptionsHelp': Record<never, never>
+  'settings.modes.ysfOptionsTip': Record<never, never>
   'settings.modes.ysfTitle': Record<never, never>
   'settings.mqtt.caFile': Record<never, never>
   'settings.mqtt.caFileHelp': Record<never, never>
@@ -566,9 +587,17 @@ export interface Messages {
   'settings.networks.rewriteNote': Record<never, never>
   'settings.networks.startup': Record<never, never>
   'settings.networks.startupHelp': Record<never, never>
+  'settings.networks.tgCustom': Record<never, never>
+  'settings.networks.tgCustomHint': Record<never, never>
+  'settings.networks.tgNote': Record<never, never>
+  'settings.networks.tgRadio': Record<never, never>
+  'settings.networks.tgRadioHint': Record<never, never>
+  'settings.networks.tgSlot': { n: string | number }
+  'settings.networks.tgTitle': Record<never, never>
+  'settings.networks.tgWeb': Record<never, never>
+  'settings.networks.tgWebHint': Record<never, never>
+  'settings.networks.tgWebTip': Record<never, never>
   'settings.networks.ysfTitle': Record<never, never>
-  'settings.notBuilt': Record<never, never>
-  'settings.notBuiltIssue': { issue: string | number }
   'settings.page.advanced': Record<never, never>
   'settings.page.advancedSummary': Record<never, never>
   'settings.page.gps': Record<never, never>
@@ -683,13 +712,11 @@ export interface Messages {
   'settings.secret.show': Record<never, never>
   'settings.service.broker': Record<never, never>
   'settings.station.callsign': Record<never, never>
-  'settings.station.callsignHelp': Record<never, never>
   'settings.station.description': Record<never, never>
-  'settings.station.descriptionHelp': Record<never, never>
+  'settings.station.descriptionTip': Record<never, never>
   'settings.station.dmrId': Record<never, never>
   'settings.station.dmrIdHelp': Record<never, never>
   'settings.station.height': Record<never, never>
-  'settings.station.heightHelp': Record<never, never>
   'settings.station.idHealth': Record<never, never>
   'settings.station.idHealthMissing': Record<never, never>
   'settings.station.idHealthOther': Record<never, never>
@@ -700,20 +727,20 @@ export interface Messages {
   'settings.station.latitude': Record<never, never>
   'settings.station.latitudeHelp': Record<never, never>
   'settings.station.location': Record<never, never>
-  'settings.station.locationHelp': Record<never, never>
+  'settings.station.locationTip': Record<never, never>
   'settings.station.longitude': Record<never, never>
   'settings.station.longitudeHelp': Record<never, never>
   'settings.station.lookup': Record<never, never>
   'settings.station.lookupHamqth': Record<never, never>
-  'settings.station.lookupHelp': Record<never, never>
   'settings.station.lookupOff': Record<never, never>
   'settings.station.lookupQrz': Record<never, never>
   'settings.station.lookupRadioid': Record<never, never>
+  'settings.station.lookupTip': Record<never, never>
   'settings.station.lookupTitle': Record<never, never>
   'settings.station.positionIntro': Record<never, never>
   'settings.station.positionTitle': Record<never, never>
   'settings.station.url': Record<never, never>
-  'settings.station.urlHelp': Record<never, never>
+  'settings.station.urlTip': Record<never, never>
   'settings.title': Record<never, never>
   'settings.unit.baud': Record<never, never>
   'settings.unit.deg': Record<never, never>
@@ -802,8 +829,6 @@ export interface Messages {
   'system.hostfiles.state.stale': Record<never, never>
   'system.hostfiles.title': Record<never, never>
   'system.loading': Record<never, never>
-  'system.logs.text': Record<never, never>
-  'system.logs.title': Record<never, never>
   'system.modem.cpu': Record<never, never>
   'system.modem.firmware': Record<never, never>
   'system.modem.modes': Record<never, never>
@@ -813,7 +838,6 @@ export interface Messages {
   'system.modem.port': Record<never, never>
   'system.modem.portSpeed': { port: string | number; speed: string | number }
   'system.modem.protocol': Record<never, never>
-  'system.modem.readOnly': Record<never, never>
   'system.modem.tcxo': Record<never, never>
   'system.modem.title': Record<never, never>
   'system.resources.budgets': { container: string | number }
@@ -830,7 +854,6 @@ export interface Messages {
   'system.services.log': { name: string | number }
   'system.services.restarts': { n: number }
   'system.services.title': Record<never, never>
-  'system.summary': Record<never, never>
   'system.title': Record<never, never>
   'system.versions.about': Record<never, never>
   'system.versions.built': Record<never, never>

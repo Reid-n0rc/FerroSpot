@@ -36,7 +36,7 @@ describe('the demo config API', () => {
     expect((await bad!.json()).errors[0].kind).toBe('syntax')
     const doc = parseToml(DEMO_CONFIG)
     expect(demoCheck(doc)).toEqual([])
-    const wrong = parseToml(DEMO_CONFIG.replace('N0CALL', 'n0call').replace('1234567', '0').replace('433800000', '0').replace('name = "BM"', 'name = ""').replace('demo.master.example', ''))
+    const wrong = parseToml(DEMO_CONFIG.replace('N0CALL', 'n0call').replace('1234567', '0').replace('433800000', '0').replace('name = "BM"', 'name = ""').replace('demo.brandmeister.example', ''))
     expect(demoCheck(wrong).map((e) => e.path)).toEqual([
       'station.callsign',
       'station.dmr_id',
@@ -45,6 +45,10 @@ describe('the demo config API', () => {
       'dmr.networks[0].address',
     ])
     expect(demoCheck({}).map((e) => e.path)).toEqual(['station.callsign', 'station.dmr_id', 'rf.rx_frequency_hz', 'rf.tx_frequency_hz'])
+    expect(demoCheck(parseToml(DEMO_CONFIG.replace('color_code = 1', 'color_code = 15')))).toEqual([])
+    expect(demoCheck(parseToml(DEMO_CONFIG.replace('color_code = 1', 'color_code = 16')))).toEqual([
+      { path: 'dmr.color_code', kind: 'out_of_range', message: 'must be between 0 and 15', hint: 'Change `color_code`: it must be between 0 and 15.' },
+    ])
     const ok = await demoConfigResponse('POST', url('/api/v1/config/validate'), DEMO_CONFIG.replace(/password = .*/, 'password = "********"'))
     expect(await ok!.json()).toEqual({ valid: true, errors: [], warnings: [] })
   })

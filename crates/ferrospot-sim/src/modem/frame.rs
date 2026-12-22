@@ -44,6 +44,22 @@ impl Frame {
         out.extend(&self.payload);
         Ok(out)
     }
+
+    /// Read exactly one frame as sent on the wire, such as a recorded one.
+    pub fn from_wire(bytes: &[u8]) -> Result<Self, String> {
+        let (header, total) = match *bytes {
+            [START, 0, extra, ..] => (4, usize::from(extra) + 255),
+            [START, n, ..] => (3, usize::from(n)),
+            _ => return Err("frame must start with 0xE0 and a length".to_owned()),
+        };
+        if total < header || bytes.len() != total {
+            return Err(format!(
+                "frame length says {total} bytes, the frame has {}",
+                bytes.len()
+            ));
+        }
+        Ok(Self::new(bytes[header - 1], &bytes[header..]))
+    }
 }
 
 /// Splits a byte stream into frames. Bytes that can't start a frame are
@@ -116,6 +132,7 @@ mod tests {
             let frame = Frame::new(0x65, vec![0xE0; len]);
             let wire = frame.encode().unwrap();
             assert_eq!(wire[1] == 0, wire.len() > 255, "length {len}");
+            assert_eq!(Frame::from_wire(&wire).as_ref(), Ok(&frame), "length {len}");
             assert_eq!(decode(&wire), [frame], "length {len}");
         }
     }
@@ -143,6 +160,21 @@ mod tests {
         // Noise, then two 0xE0 bytes whose "lengths" (1 and 2) are too short.
         let noisy = [0x55, 0xAA, 0xE0, 1, 0xE0, 2, 0xE0, 3, 0x01];
         assert_eq!(decode(&noisy), [Frame::new(0x01, [])]);
+    }
+
+    #[test]
+    fn from_wire_takes_one_whole_frame_only() {
+        for bad in [
+            &[][..],
+            &[START],
+            &[0x55, 3, 0],
+            &[START, 2, 0],
+            &[START, 0, 0],
+            &[START, 4, 0x70],
+            &[START, 3, 0, 0],
+        ] {
+            assert!(Frame::from_wire(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

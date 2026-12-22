@@ -133,8 +133,9 @@ export interface Row {
 /** The rows `criteria` leaves of `sorted` (from `sortTargets`), the
  * current target first. Several targets can share the current key (the host
  * files repeat a name under different numbers); the gateway can't tell them
- * apart, so every match is pinned, in sort order, and no row is dropped. Linear in the list: no sort here, so a keystroke
- * stays cheap with thousands of targets (NFR-1). */
+ * apart, so every match is pinned, in sort order, and no row is dropped.
+ * Linear in the list: no sort here, so a keystroke stays cheap with
+ * thousands of targets (NFR-1). */
 export function browseRows(
   sorted: readonly Target[],
   criteria: Criteria,

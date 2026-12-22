@@ -58,7 +58,7 @@ SBCs, x86 mini PCs), without a flashed OS image, vendor cloud or account.
 | NFR-12 | **Upgrades without manual steps**: updating the image never requires changing container options, compose files or the host. New options are optional and have safe fallbacks. |
 | NFR-13 | **No test coverage gaps**: every changed code path, including error paths, is exercised by a test. Enforced in CI (#72): coverage floors for Rust and the web UI, and a diff-coverage check that every changed coverable line is covered (see [methodology](methodology.md#coverage)), and the PR's path → test table is checked in review; paths testable only in a container or on hardware are listed in the PR with the reason. |
 | NFR-14 | **Every user-facing text can be translated** ([i18n](i18n.md), decision 57): UI text, accessible names, and the API's errors and diagnostics (as codes with parameters) go through the message catalogue; dates, times and numbers follow the user's locale; layouts survive longer text and right-to-left languages. English is the source and fallback; translations are built into the image, never fetched at runtime. |
-| NFR-15 | **Security**: FerroSpot meets the security requirements SR-1 to SR-18 in the [security model](security.md) (decisions 100 to 102). Issues and PRs cite the SR they touch, and every PR review checks the model's review list. |
+| NFR-15 | **Security**: FerroSpot meets the security requirements SR-1 to SR-19 in the [security model](security.md) (decisions 100 to 102). Issues and PRs cite the SR they touch, and every PR review checks the model's review list. |
 
 ## Out of scope (for now)
 
