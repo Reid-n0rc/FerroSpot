@@ -107,10 +107,23 @@ image_gzip_bytes_armv7 = 48593101
 # 225515 here.
 # Raised by talkgroups per slot (#510, decision 107): the slot groups, their
 # review rows and the English `settings.networks.tg*` messages, with the
-# *Radio and web* (i) tip, all in the main bundle (about 2 KB). Main had
-# grown to about 242 KiB since the last measurement (#599 raises the
-# baseline for that). No dependency added. Measured locally with
-# `scripts/size-check.sh web web/dist`: 249877.
+# *Radio and web* (i) tip, all in the main bundle (about 2 KB). No
+# dependency added. Measured locally with `scripts/size-check.sh web
+# web/dist`: 249877.
+# That raise also took in main's growth since 225515 (#614), about 22 KiB
+# over some 60 merged PRs (#396 to #609), none of which raised the baseline.
+# Builds of 2969607 (225502) and of main at 340a314 (249820) split it: main
+# bundle +12.3 KB (135044 to 147366), Settings chunk +8.2 KB (13513 to
+# 21725), CSS +0.9 KB, other chunks +2.8 KB. No dependency changed. The
+# largest steps in CI's per-PR measurements are the Radio page frequencies
+# (#396, about 5 KB), per-network login help (#455), parrot-call checks
+# (#458), Settings → Screen (#520) and the status bar (#479); the rest is
+# 0.2 to 1 KB per PR. About half of it is English text: en.json went from
+# 27.7 KB to 40.9 KB gzipped (help, warnings and plain-language messages for
+# NFR-11), and decision 60 puts English in the main bundle whole. Intended
+# growth: the Pi serves these files from the binary (24 KB of a 54 MB image)
+# and the phone's first load grows 9 %. Keeping the English catalogue out of
+# the first load is a follow-up, not part of this ratchet.
 web_gzip_bytes = 249877
 # Translations (docs/i18n.md, decision 75): each web/src/i18n/<lang>.json is
 # its own chunk, assets/i18n-<lang>-<hash>.js, loaded only when that
