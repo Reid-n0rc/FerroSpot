@@ -1133,6 +1133,8 @@ expect "exits 1 on a bad HEAD" status_is 1
 expect "says why" has "$out" "invalid HEAD commit 'deadbeef'"
 
 begin "upstream-refs: FerroSpot's version (#420)"
+# A tag build is its own case (below); these are branch and PR builds.
+unset GITHUB_REF_TYPE
 s=$(refs)
 cargo=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)
 base=" $sha1 upstream/MMDVMHost"
@@ -1160,6 +1162,29 @@ expect "the describe count, not rev-list" status_is 0
 run env GIT_STATUS="$base" GIT_COUNT='1 X=1' "$s"
 expect "a strange count: exits 1" status_is 1
 expect "says why" has "$out" "invalid version"
+
+begin "upstream-refs: a tag build reports its own tag (#430 review)"
+s=$(refs)
+base=" $sha1 upstream/MMDVMHost"
+# A release is tagged on its last candidate's commit, so describe may name
+# the other tag of the two; the ref that started the run decides.
+run env GIT_STATUS="$base" GITHUB_REF_TYPE=tag GITHUB_REF_NAME="v$cargo" GIT_DESCRIBE="v$cargo-rc.2-0-g0123456" "$s"
+expect "the release, not its candidate" grep -qx "FERROSPOT_VERSION=$cargo" "$out"
+expect "the release: exits 0" status_is 0
+run env GIT_STATUS="$base" GITHUB_REF_TYPE=tag GITHUB_REF_NAME="v$cargo-rc.2" GIT_DESCRIBE="v$cargo-0-g0123456" "$s"
+expect "the candidate, re-run after the release" has "$out" "FERROSPOT_VERSION=$cargo-rc.2"
+run env GIT_STATUS="$base" GITHUB_REF_TYPE=tag GITHUB_REF_NAME="v$cargo-rc.2" GIT_SHALLOW=true "$s"
+expect "a shallow tag build still reports its tag" has "$out" "FERROSPOT_VERSION=$cargo-rc.2"
+run env GIT_STATUS="$base" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=v99.0.0 GIT_DESCRIBE="v$cargo-0-g0123456" "$s"
+expect "a tag of another version: exits 1" status_is 1
+expect "says why" has "$out" "tag 'v99.0.0' doesn't match Cargo.toml's version $cargo"
+run env GIT_STATUS="$base" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=nightly "$s"
+expect "a tag of another shape: exits 1" status_is 1
+expect "says which" has "$out" "tag 'nightly' is not vX.Y.Z or vX.Y.Z-rc.N"
+run env -u GITHUB_REF_NAME GIT_STATUS="$base" GITHUB_REF_TYPE=tag "$s"
+expect "a tag build without a ref name: exits 1" status_is 1
+run env GIT_STATUS="$base" GITHUB_REF_TYPE=branch GITHUB_REF_NAME="v$cargo" GIT_DESCRIBE="v$cargo-rc.2-0-g0123456" "$s"
+expect "a branch named like a tag still uses describe" has "$out" "FERROSPOT_VERSION=$cargo-rc.2"
 
 begin "upstream-refs: no submodules"
 s=$(refs)

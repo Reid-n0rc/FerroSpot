@@ -229,6 +229,10 @@ fn versions_compare_by_number_and_a_release_beats_its_prerelease() {
     assert!(!is_newer("v0.1.0", "0.2.0"));
     assert!(!is_newer("1.0.0-rc.1", "1.0.0"));
     assert!(!is_newer("1.0.0+build.5", "1.0.0"));
+    // Development builds (decision 86): one from before the release is
+    // older, one from after it (before the version bump on main) is newer.
+    assert!(is_newer("v0.1.0", "0.1.0-dev.42+gfbe8c29"));
+    assert!(!is_newer("v0.1.0", "0.1.1-dev.3+gfbe8c29"));
     assert!(!is_newer("nightly", "0.1.0"));
     assert!(!is_newer("v1.2", "0.1.0"));
     assert!(!is_newer("v1.2.3.4", "0.1.0"));

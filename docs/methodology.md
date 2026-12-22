@@ -134,8 +134,10 @@ loop:
 
 The policy is decision 86 (#420): SemVer with 0.x rules, the workspace
 `Cargo.toml` version as the one source, and the version derived by
-`scripts/upstream-refs.sh` with `git describe`, never typed into a build:
-`0.1.0` from tag `v0.1.0`, `0.1.0-rc.1` from tag `v0.1.0-rc.1`, and
+`scripts/upstream-refs.sh`, never typed into a build: `0.1.0` from tag
+`v0.1.0`, `0.1.0-rc.1` from tag `v0.1.0-rc.1` (a run started by a tag takes
+the version from that tag, since a release is tagged on its last candidate's
+commit and `git describe` would pick either), and
 `0.1.0-dev.<commits since the last v tag, or since the root commit while
 there is none>+g<short commit>` on `main` and other branches. A build without
 it, such as `cargo run`, reports `0.1.0-dev+unknown`. The API, `/metrics`, the
