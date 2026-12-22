@@ -93,6 +93,22 @@ const ROWS: Row[] = [
     gap: WORDING,
   },
   {
+    name: 'first start card, signed in (#109)',
+    message: () => ({
+      text: t('dashboard.firstStart.chip'),
+      detail: t('dashboard.firstStart.owner'),
+    }),
+    problem: true,
+  },
+  {
+    name: 'first start card, anonymous viewer (#109)',
+    message: () => ({
+      text: t('dashboard.firstStart.chip'),
+      detail: t('dashboard.firstStart.viewer'),
+    }),
+    problem: false,
+  },
+  {
     name: 'config breaks a rule',
     message: () =>
       configStatus({

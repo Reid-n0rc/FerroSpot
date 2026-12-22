@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import FirstStart from '../dashboard/FirstStart.tsx'
 import { LiveCard } from '../dashboard/live.tsx'
 import SatellitesSlot from '../gps/SatellitesSlot.tsx'
 import { useSatellitesShown } from '../gps/shown.ts'
@@ -209,6 +210,7 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
         onShow={(id) => setLayout({ ...layout, hidden: layout.hidden.filter((c) => c !== id) })}
         onReset={() => setLayout(defaultLayout())}
       />
+      <FirstStart />
       <div className="grid" ref={grid} data-editing={editing || undefined}>
         {visible.map((id, i) => (
           <div
@@ -530,6 +532,7 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
         onShow={(id) => edit(showPaged(layout, id, device))}
         onReset={() => edit(defaultPaged(device))}
       />
+      <FirstStart />
       <Pager device={device} layout={layout} editing={editing} render={render} edit={edit} hid={hid} />
     </>
   )
