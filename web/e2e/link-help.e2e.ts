@@ -21,7 +21,7 @@ const LINKS = {
             { slot: 1, how: 'radio', statics: [{ talkgroup: 312752, name: null }] },
             { slot: 2, how: 'radio', statics: [{ talkgroup: 313136, name: 'Missouri' }] },
           ],
-          statics: { network: 'BM', source: 'brandmeister_api', fetched_at: Math.floor(Date.now() / 1000), editable: false },
+          profile: { network: 'BM', source: 'brandmeister_api', fetched_at: Math.floor(Date.now() / 1000), editable: false },
         },
         parrot: { how: 'radio', private_call: 9990, slots: [1, 2], network: 'BM' },
       },

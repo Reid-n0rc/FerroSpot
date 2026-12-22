@@ -49,7 +49,7 @@ use crate::feed::{CommandError, Feed, Snapshot};
 mod dmr;
 mod dstar;
 mod m17;
-pub mod statics;
+pub mod profile;
 mod ysf;
 
 pub use dmr::{PARROT_ID, parrot_routes};
@@ -141,8 +141,8 @@ pub struct Context<'a> {
     /// Its text, for a provider that edits it ([`Plan::Config`]).
     pub config_text: &'a str,
     pub paths: &'a Paths,
-    /// `BrandMeister`'s static talkgroups, when read (`GET` only).
-    pub statics: Option<&'a statics::Statics>,
+    /// `BrandMeister`'s device profile, when read (`GET` only).
+    pub profile: Option<&'a profile::Profile>,
 }
 
 impl Context<'_> {
@@ -245,7 +245,7 @@ fn entry(
     loaded: Option<&(Config, String)>,
     paths: &Paths,
     s: &Snapshot,
-    statics: Option<&statics::Statics>,
+    profile: Option<&profile::Profile>,
 ) -> Value {
     let caps = match loaded {
         None => Capabilities::unavailable(NO_CONFIG),
@@ -257,7 +257,7 @@ fn entry(
             config,
             config_text: text,
             paths,
-            statics,
+            profile,
         }),
     };
     json!({
@@ -270,9 +270,9 @@ fn entry(
 
 async fn list(AxState(state): AxState<Arc<State>>) -> Response {
     let loaded = load(&state.paths);
-    let statics = match &loaded {
+    let profile = match &loaded {
         Some((config, _)) if config.dmr.enabled => {
-            statics::read(config, &state.paths.hostfiles_dir).await
+            profile::read(config, &state.paths.hostfiles_dir).await
         }
         _ => None,
     };
@@ -285,7 +285,7 @@ async fn list(AxState(state): AxState<Arc<State>>) -> Response {
                 loaded.as_ref(),
                 &state.paths,
                 &snapshot,
-                statics.as_ref(),
+                profile.as_ref(),
             )
         })
         .collect();
@@ -325,7 +325,7 @@ pub(crate) async fn run(
         config: &config,
         config_text: &text,
         paths: &state.paths,
-        statics: None,
+        profile: None,
     };
     if !provider.enabled(&config) {
         return refuse(
