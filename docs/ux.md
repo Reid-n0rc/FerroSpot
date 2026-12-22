@@ -626,7 +626,9 @@ Default order:
    failed) is *Not reported*, never *Not linked* (decision 105), and DMR
    reads *Checking…* until the links API first answers. A failed login or
    link is a chip in the Networks words; one network of several failing gets
-   its own `DMR <network>` line. The block's one control is *Open Networks*,
+   its own `DMR <network>` line. On a narrow phone or with larger text a
+   value moves under its tag and a chip wraps; only a talkgroup name is ever
+   cut. The block's one control is *Open Networks*,
    which keeps the detail. It reads the stream and the shared links store,
    with no polling of its own, and a polite live region says a change of
    target or link state (combined over 2 s; silent at load, on replays and
