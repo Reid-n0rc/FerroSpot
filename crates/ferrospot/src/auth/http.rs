@@ -258,6 +258,22 @@ fn busy() -> Response {
     res
 }
 
+/// A place in the hash queue, then the hash slot, or `None` when the queue
+/// is full (#564). Both are owned: the caller moves them into the blocking
+/// hash, so they are freed when the hash ends, not when the request does (a
+/// client that goes away can't start a second hash beside a running one).
+async fn hash_slots(
+    auth: &super::Auth,
+) -> Option<(
+    tokio::sync::OwnedSemaphorePermit,
+    tokio::sync::OwnedSemaphorePermit,
+)> {
+    let place = Arc::clone(&auth.hash_queue).try_acquire_owned().ok()?;
+    // The semaphores are never closed, so this waits and never fails.
+    let slot = Arc::clone(&auth.hashing).acquire_owned().await.ok()?;
+    Some((place, slot))
+}
+
 fn bad_body(rejection: &JsonRejection) -> Response {
     error(rejection.status(), &rejection.body_text())
 }
@@ -349,14 +365,12 @@ async fn setup(
         );
     }
     auth.by_address.release(&key, reserved);
-    let Ok(_slot) = auth.hash_queue.try_acquire() else {
+    let Some(slots) = hash_slots(&auth).await else {
         return busy();
-    };
-    let Ok(_permit) = auth.hashing.acquire().await else {
-        return error(StatusCode::SERVICE_UNAVAILABLE, "Shutting down."); // coverage: ignore the semaphore is never closed
     };
     let a = Arc::clone(&auth);
     let created = tokio::task::spawn_blocking(move || {
+        let _slots = slots;
         a.identities.create_admin(&body.username, &body.password)
     })
     .await;
@@ -437,16 +451,16 @@ async fn login(
             return too_many(wait);
         }
     };
-    let Ok(_slot) = auth.hash_queue.try_acquire() else {
+    // A request dropped while it waits here keeps its counts without being
+    // hashed: on purpose, so going away can't hand tries back.
+    let Some(slots) = hash_slots(&auth).await else {
         auth.by_address.release(&addr_key, by_address);
         auth.by_account.release(&account_key, by_account);
         return busy();
     };
-    let Ok(_permit) = auth.hashing.acquire().await else {
-        return error(StatusCode::SERVICE_UNAVAILABLE, "Shutting down."); // coverage: ignore the semaphore is never closed
-    };
     let a = Arc::clone(&auth);
     let verified = tokio::task::spawn_blocking(move || {
+        let _slots = slots;
         a.identities.verify_password(&body.username, &body.password)
     })
     .await

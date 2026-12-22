@@ -68,9 +68,11 @@ the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
 | Endpoint | Does |
 |---|---|
 | `GET /api/v1/auth/session` | `{"authenticated": true, "user": {"username", "role"}, "csrf_token"}`, or `{"authenticated": false, "setup_required": bool}` (logs a new setup code if the old one expired) |
-| `POST /api/v1/auth/setup` | JSON `{"setup_code", "username", "password"}`: creates the first admin and signs in (`201` + cookie). `403` wrong code, `409` an admin exists, `422` a rule broken, `429`, `503` busy (with `Retry-After`) |
+| `POST /api/v1/auth/setup` | JSON `{"setup_code", "username", "password"}`: creates the first admin and signs in (`201` + cookie). `403` wrong code, `409` an admin exists, `422` a rule broken, `429`, `500` the account can't be saved, `503` busy (with `Retry-After`) |
 | `POST /api/v1/auth/login` | JSON `{"username", "password"}`: `200` + cookie, `401`, `409` no admin yet, `429`, `503` busy (with `Retry-After`) |
 | `POST /api/v1/auth/logout` | Ends the session on the server and clears the cookie (`204`). With a live session it needs the `X-CSRF-Token` header (`403` otherwise) |
+
+`setup` and `login` answer a body that isn't that JSON with `400`, `413`, `415` or `422`, from the JSON reader.
 
 ## Anonymous read-only view
 

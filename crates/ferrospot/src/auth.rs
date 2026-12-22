@@ -12,8 +12,8 @@
 //! open while `[auth] anonymous_view` is on, and everything else needs a
 //! session.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -125,11 +125,12 @@ pub struct Auth {
     /// Failed logins per account.
     pub by_account: Limiter,
     /// One password hash at a time: each takes ~19 MiB, and the floor board
-    /// has 512 MB (NFR-1).
-    pub hashing: tokio::sync::Semaphore,
+    /// has 512 MB (NFR-1). The permit moves into the blocking hash, so a
+    /// request dropped mid-hash doesn't free it before the hash ends.
+    pub hashing: Arc<tokio::sync::Semaphore>,
     /// Bounds how many requests hold or wait for `hashing`
-    /// ([`MAX_HASH_QUEUE`]).
-    pub hash_queue: tokio::sync::Semaphore,
+    /// ([`MAX_HASH_QUEUE`]); held by the hash the same way.
+    pub hash_queue: Arc<tokio::sync::Semaphore>,
     /// `[auth] anonymous_view` of the config on disk (decision 53).
     anonymous_view: AtomicBool,
     /// Tests only: let every request through, so the route tests that predate
@@ -146,8 +147,8 @@ impl Auth {
             setup: Mutex::new(None),
             by_address: Limiter::new(MAX_FAILS_PER_ADDRESS, FAIL_WINDOW),
             by_account: Limiter::new(MAX_FAILS_PER_ACCOUNT, FAIL_WINDOW),
-            hashing: tokio::sync::Semaphore::new(1),
-            hash_queue: tokio::sync::Semaphore::new(MAX_HASH_QUEUE),
+            hashing: Arc::new(tokio::sync::Semaphore::new(1)),
+            hash_queue: Arc::new(tokio::sync::Semaphore::new(MAX_HASH_QUEUE)),
             anonymous_view: AtomicBool::new(true),
             #[cfg(test)]
             open: false,
