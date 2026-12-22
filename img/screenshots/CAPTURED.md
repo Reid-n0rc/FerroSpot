@@ -401,3 +401,30 @@ and `settings-station-id-other-*` (Settings › Station, the DMR ID not in
 RadioID / listed for N0CALX), and `settings-networks-id-missing-*` and
 `settings-networks-id-other-*` (Settings › Networks, BM's own ID 310000101
 with the same two warnings).
+
+Added for #130 part A (status and hierarchy) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, clock 34 s into the demo's 3-minute loop (idle,
+calls heard), desktop (1280×800, 2×) and Pixel 7, light and dark:
+`dashboard-status-normal-*` (the quiet *All systems normal* chip on the
+full bar or the quiet *Healthy* pill on a phone, the idle slot with the
+last caller, no page title, *Edit layout* as a pencil icon button),
+`statusbar-normal-expanded-*` (desktop: the chip hovered open over its
+pills, the top 260 px; phone: the *Hotspot status* sheet) and
+`statusbar-ysf-unlinked-*` (the demo's stream rewritten in the tab so YSF
+is unlinked: *YSF · Unlinked* in amber beside *3 normal*; desktop the top
+260 px). The older dashboard and page shots still show the green pills,
+the page title and the *Edit layout* text button.
+
+Added for #130 part B1 (labels and the activity log) on 2026-12-21: demo
+build, interim per #461. `npm run build:demo` with Playwright 1.66
+(Chromium), reduced motion, signed in, clock 115 s into the demo's 3-minute
+loop (idle, a late and a lost call in the list), desktop (1280×800, 2×) and
+Pixel 7, light and dark: `dashboard-activity-labels-*` (the dashboard; on a
+phone its Activity page: column heads, 44 px two-line rows with *ID 2345678*
+under the callsign, *Late* and *Lost* in their own column, the source as an
+antenna or globe icon, monospace times and durations; Now's *11 s ago ·
+lasted 5.0 s*, *RF* with its icon and *DMR TS2* in *Before that*) and
+`activity-columns-*` (the Activity page: the same columns and badges; on a
+phone the two-line cards with the badge as an icon). The older dashboard
+and Activity shots still show the *Net* chips and the ID as a bare number.

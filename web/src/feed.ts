@@ -234,6 +234,11 @@ export interface Snapshot {
   connected: boolean
   /** The hotspot's host name (#186): the host pill and the page title. */
   host?: string
+  /** This radio's stable id (#181, `radio.rs`): 26 Crockford base-32
+   * characters, the same across restarts. Not shown yet. */
+  radio_id?: string
+  /** The radio's display name: the host name for now (#181). Not shown yet. */
+  radio_name?: string
   mode?: string
   modem_open?: boolean
   modem_problem?: string

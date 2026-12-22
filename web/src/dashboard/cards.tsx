@@ -1,9 +1,10 @@
 // The dashboard's cards (docs/ux.md, "Dashboard"), built from the tile kit.
-import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react'
 import type { ConfigStatus, Health } from '../api.ts'
 import { useConnectionLost, useStatusFeed } from '../connection.ts'
 import { callsOf, type Call, type FeedOf, type Snapshot } from '../feed.ts'
 import CallDetail, { DirTag, LateEntry } from '../activity/CallDetail.tsx'
+import CallsHead from '../activity/CallsHead.tsx'
 import HeartbeatBar from '../activity/HeartbeatBar.tsx'
 import { t } from '../i18n/index.ts'
 import { isKerchunk, liveFirst } from '../activity/noise.ts'
@@ -16,7 +17,6 @@ import {
   callMode,
   callNote,
   callRssi,
-  callSource,
   isActive,
   OPTIONAL_SERVICES,
   serviceList,
@@ -65,6 +65,7 @@ import Callsign from '../tiles/Callsign.tsx'
 import LookupLink from '../tiles/LookupLink.tsx'
 import Pill from '../tiles/Pill.tsx'
 import ModeTag from '../tiles/ModeTag.tsx'
+import Source from '../tiles/Source.tsx'
 import Sparkline from '../tiles/Sparkline.tsx'
 import Stat, { StatGroup } from '../tiles/Stat.tsx'
 import StatusChip from '../tiles/StatusChip.tsx'
@@ -187,15 +188,8 @@ export function NowCard({
       skeletonLines={2}
       collapse={collapse}
       summary={<CallerSummary call={last} live={live} now={now} stale={stale} />}
-      actions={
-        stale ? (
-          NOT_LIVE
-        ) : active && live ? (
-          <DirTag call={active} />
-        ) : (
-          <StatusChip tone="pending" text="Idle" />
-        )
-      }
+      // Idle has one home, the status bar's Now slot (#130).
+      actions={stale ? NOT_LIVE : active && live && <DirTag call={active} />}
     >
       {variant === 'compact' && <HealthLine now={now} />}
       {!last ? (
@@ -221,7 +215,9 @@ export function NowCard({
               <span aria-hidden="true">→ </span>
               <bdi className="mono">{last.to}</bdi>
             </span>
-            <span className="detail">{callSource(last) === 'RF' ? 'RF' : 'Network'}</span>
+            <span className="detail">
+              <Source call={last} words />
+            </span>
           </p>
           {active && !live ? (
             WAS_ON_AIR
@@ -236,7 +232,7 @@ export function NowCard({
             </StatGroup>
           ) : (
             <p className="detail" data-testid="now-last">
-              {age(last.started, now)} · {callDuration(last, now)}
+              {t('dashboard.now.agoLasted', { ago: age(last.started, now), duration: callDuration(last, now) })}
             </p>
           )}
           {earlier.length > 0 && (
@@ -248,7 +244,7 @@ export function NowCard({
                     <span className="callsign" translate="no">
                       {c.from}
                     </span>
-                    <ModeTag mode={c.mode} />
+                    <ModeTag mode={c.mode} label={callMode(c)} />
                     <span className="detail">{age(c.started, now)}</span>
                   </li>
                 ))}
@@ -270,7 +266,7 @@ function HealthLine({ now }: { now: number }) {
     <p className="health-line" data-testid="health-line">
       <StatusChip tone={m.health.tone} text={m.health.text} />
       <span className="detail health-items">
-        {[`Modem ${m.modem.text.toLowerCase()}`, ...m.links.map((l) => `${l.label} ${l.status.text}`)].map((t) => (
+        {[`Modem · ${m.modem.text}`, ...m.links.map((l) => `${l.label} · ${l.status.text}`)].map((t) => (
           <span key={t}>{t}</span>
         ))}
       </span>
@@ -325,6 +321,7 @@ export function ActivityCard({
   const shown = liveFirst(kept, (c) => c).slice(0, rows)
   const keys = callKeys(shown)
   const collapse = useCardCollapse('activity')
+  const headId = useId()
   return (
     <Tile
       id="heard"
@@ -364,11 +361,14 @@ export function ActivityCard({
           ) : shown.length === 0 ? (
             <p className="empty">No {filter === 'rf' ? 'RF' : 'network'} calls in the recent list.</p>
           ) : (
-            <ul className="calls" data-testid="last-heard">
-              {shown.map((c, i) => (
-                <CallRow key={keys[i]} call={c} live={live} onOpen={setOpen} />
-              ))}
-            </ul>
+            <>
+              <CallsHead id={headId} className="calls-head" />
+              <ul className="calls" data-testid="last-heard" aria-describedby={headId}>
+                {shown.map((c, i) => (
+                  <CallRow key={keys[i]} call={c} live={live} onOpen={setOpen} />
+                ))}
+              </ul>
+            </>
           )}
           {hidden > 0 && (
             <p className="detail kerchunk-note" data-testid="kerchunks-hidden">
@@ -428,6 +428,9 @@ const CallRow = memo(function CallRow({
         <span className="call-time">{clock(call.started)}</span>{' '}
         <span className="call-who">
           <Callsign callsign={call.from} id={call.from_id} name={call.name} />
+        </span>{' '}
+        {/* A column of its own, so a long callsign never runs into them (#130). */}
+        <span className="call-badges">
           {call.late_entry && <LateEntry />}
           {note && (
             <span className="badge call-note" data-tone="warn" title={note}>
@@ -444,7 +447,7 @@ const CallRow = memo(function CallRow({
           <bdi className="mono">{call.to}</bdi>
         </span>{' '}
         <span className="call-src">
-          <span className="src-chip">{callSource(call)}</span>
+          <Source call={call} />
         </span>{' '}
         <span className="call-dur">
           {onAir ? (
@@ -599,7 +602,7 @@ export const RadioCard = memo(function RadioCard({
           ) : (
             <Pill tone={trx.tone} text={trx.text} state={`TRX: ${trx.detail ?? trx.text}`} testId="radio-pill-trx" />
           )}
-          {isDegraded(modem) && <Pill tone={modem.tone} text={`Modem ${modem.text}`} state={`Modem: ${modem.text}`} testId="radio-pill-modem" />}
+          {isDegraded(modem) && <Pill tone={modem.tone} text={`Modem · ${modem.text}`} state={`Modem: ${modem.text}`} testId="radio-pill-modem" />}
         </>
       }
     >
@@ -625,11 +628,11 @@ export const RadioCard = memo(function RadioCard({
       <div className="spark-row">
         <div>
           <span className="stat-label">RSSI, RF calls</span>
-          <Sparkline values={rssi} label="RSSI, recent RF calls" format={fmtDbm} tone="ok" />
+          <Sparkline values={rssi} label="RSSI, recent RF calls" format={fmtDbm} />
         </div>
         <div>
           <span className="stat-label">BER, RF calls</span>
-          <Sparkline values={ber} label="BER, recent RF calls" format={fmtPct} min={0} tone="warn" />
+          <Sparkline values={ber} label="BER, recent RF calls" format={fmtPct} min={0} />
         </div>
       </div>
       )}

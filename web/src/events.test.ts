@@ -31,6 +31,14 @@ describe('applyEvent', () => {
     expect(c.last_heard[0]).toBe(b.last_heard[0])
   })
 
+  it("checks the call's radio id, absent from an older server (#181)", () => {
+    const radio_id = '0DEM0RAD10000000000000000Z'
+    expect(applyEvent(STATUS, 'call', { action: 'start', call: CALL, radio_id }).last_heard).toEqual([CALL])
+    expect(() => applyEvent(STATUS, 'call', { action: 'start', call: CALL, radio_id: 'local' })).toThrow(
+      'call.radio_id: expected a radio id',
+    )
+  })
+
   it('keeps at most as many calls as the server', () => {
     let s = STATUS
     for (let i = 0; i < MAX_CALLS + 3; i++) {

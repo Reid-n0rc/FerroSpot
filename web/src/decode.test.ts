@@ -6,6 +6,7 @@ import {
   decodeHealth,
   decodeHeartbeat,
   decodeHistoryPositions,
+  decodeRadioId,
   decodeServiceRuns,
   decodeServices,
   decodeSnapshot,
@@ -64,6 +65,18 @@ describe('decodeSnapshot', () => {
     expect(decodeSnapshot({ ...SNAPSHOT, last_heard: [at] }).last_heard[0]).toEqual(at)
     for (const position of [{ lat: 91, lon: 0 }, { lat: 0, lon: -180.5 }, { lat: '1', lon: 2 }, { lat: 1 }]) {
       expect(() => decodeSnapshot({ ...SNAPSHOT, last_heard: [{ ...CALL, position }] })).toThrow(DecodeError)
+    }
+  })
+
+  it('takes the radio id in the server form only, and cleans the name (#181)', () => {
+    const id = '7ZZZZZZZZZZZZZZZZZZZZZZZZZ'
+    const s = decodeSnapshot({ ...SNAPSHOT, radio_id: id, radio_name: 'shack\u202e-pi' })
+    expect([s.radio_id, s.radio_name]).toEqual([id, 'shack-pi'])
+    expect(decodeRadioId(undefined, 'x')).toBeUndefined()
+    expect(decodeRadioId('0000000000000000000000000A', 'x')).toBe('0000000000000000000000000A')
+    // Too short, lower case, `U` (not Crockford), more than 128 bits, not text.
+    for (const bad of [id.slice(1), id.toLowerCase(), `U${id.slice(1)}`, `8${id.slice(1)}`, 42]) {
+      expect(() => decodeSnapshot({ ...SNAPSHOT, radio_id: bad })).toThrow('snapshot.radio_id: expected a radio id')
     }
   })
 

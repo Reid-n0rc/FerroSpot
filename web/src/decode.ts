@@ -342,9 +342,20 @@ const stationDecoder = object<StationSettings>({
   radioid: optional(idCheckDecoder),
 })
 
+/** A radio id (#181, `radio.rs`): 26 Crockford base-32 characters, the
+ * first 0-7 (128 bits). The server sends only this form. */
+const RADIO_ID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/
+
+const radioId: Decoder<string> = (v, path) => {
+  if (typeof v !== 'string' || !RADIO_ID.test(v)) throw new DecodeError(path, 'a radio id')
+  return v
+}
+
 const snapshotDecoder = object<Snapshot>({
   connected: bool,
   host: optional(text()),
+  radio_id: optional(radioId),
+  radio_name: optional(text()),
   mode: optional(text()),
   modem_open: optional(bool),
   modem_problem: optional(text()),
@@ -437,6 +448,10 @@ const stationPositionDecoder = object<StationPosition>({
 /** The `history.positions` of a `snapshot` event (#176), newest first. */
 export const decodeHistoryPositions = (v: unknown): StationPosition[] =>
   boundedArray(stationPositionDecoder, MAX_POSITIONS)(v, 'history.positions')
+
+/** The `radio_id` of a `call` event or a snapshot's `history` (#181):
+ * absent from an older server, else checked as the status's. */
+export const decodeRadioId = (v: unknown, path: string): string | undefined => optional(radioId)(v, path)
 export const decodeHealth = (v: unknown): Health => healthDecoder(v, 'health')
 export const decodeHeartbeat = (v: unknown): Heartbeat => heartbeatDecoder(v, 'heartbeat')
 export const decodeConfigStatus = (v: unknown): ConfigStatus =>

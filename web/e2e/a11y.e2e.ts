@@ -405,7 +405,99 @@ test.describe('keyboard', () => {
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('#dash-page-0')).toBeInViewport()
   })
+
+  test('Display settings: Tab stops once per radio group, wraps inside, and focus goes back', async ({ page }) => {
+    await page.goto(TARGETS.sim)
+    const opener = page.getByRole('button', { name: 'Display settings' }).first()
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    const sheet = page.getByRole('dialog', { name: 'Display settings' })
+    await expect(sheet).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Close' })).toBeFocused()
+    // Tab round the sheet until focus is back on Close (#478).
+    const stops = await tabRound(page)
+    expect(stops.every((s) => s.inDialog), 'Tab stays inside the sheet').toBe(true)
+    const radios = stops.filter((s) => s.type === 'radio')
+    const groups = await sheet.locator('fieldset:has(input[type="radio"])').count()
+    expect(groups, 'radio groups in the sheet').toBeGreaterThan(3)
+    expect(radios.length, 'one stop per radio group').toBe(groups)
+    expect(radios.every((r) => r.checked), 'the checked radio is the stop').toBe(true)
+    expect(stops.at(-1)?.name).toBe('Reset to defaults')
+    await page.keyboard.press('Shift+Tab')
+    await expect(sheet.getByRole('button', { name: 'Reset to defaults' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    await expect(opener).toBeFocused()
+    // A second open gives focus back too.
+    await page.keyboard.press('Enter')
+    await expect(sheet).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(opener).toBeFocused()
+  })
+
+  test('a sheet: Tab skips controls not drawn, hidden, inert or tabindex="-1"', async ({ page }) => {
+    await page.goto(TARGETS.sim)
+    await page.getByRole('button', { name: 'Display settings' }).first().click()
+    const sheet = page.getByRole('dialog', { name: 'Display settings' })
+    await expect(sheet).toBeVisible()
+    // What later sheets have (#436): a phone-only control (display: none
+    // here, at desktop size), a folded section, a roving row and an inert
+    // part, after the last real stop.
+    await sheet.locator('.sheet-body').evaluate((body) => {
+      body.insertAdjacentHTML(
+        'beforeend',
+        '<div data-e2e="478"><button type="button" class="phone-only">Filters</button>' +
+          '<div hidden><select aria-label="Folded"></select></div>' +
+          '<button type="button" tabindex="-1">Row</button>' +
+          '<div inert><button type="button">Inert</button></div>' +
+          '<details><summary>Fold</summary><button type="button">In a closed fold</button></details></div>',
+      )
+      // Through the CSSOM: the CSP drops inline style attributes.
+      body.querySelector<HTMLElement>('.phone-only')!.style.display = 'none'
+    })
+    await sheet.getByRole('button', { name: 'Reset to defaults' }).focus()
+    await page.keyboard.press('Tab')
+    await expect(sheet.getByText('Fold', { exact: true })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(sheet.getByRole('button', { name: 'Close' })).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(sheet.getByText('Fold', { exact: true })).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(sheet.getByRole('button', { name: 'Reset to defaults' })).toBeFocused()
+    // From the roving row (not a stop itself), Tab goes on from where it is.
+    await sheet.getByRole('button', { name: 'Row' }).focus()
+    await page.keyboard.press('Tab')
+    await expect(sheet.getByText('Fold', { exact: true })).toBeFocused()
+    await page.locator('[data-e2e="478"]').evaluate((el) => el.remove())
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+  })
 })
+
+/** Press Tab until focus is back where it started (at most 200 times), and
+ * say what each stop was. */
+async function tabRound(page: Page) {
+  const at = () =>
+    page.evaluate(() => {
+      const el = document.activeElement as HTMLInputElement | null
+      return {
+        el: el?.outerHTML.slice(0, 200) ?? '',
+        name: el?.getAttribute('aria-label') ?? el?.labels?.[0]?.textContent?.trim() ?? el?.textContent?.trim() ?? '',
+        type: el?.type ?? '',
+        checked: !!el?.checked,
+        inDialog: !!el?.closest('[role="dialog"]'),
+      }
+    })
+  const start = await at()
+  const stops: Awaited<ReturnType<typeof at>>[] = []
+  for (let i = 0; i < 200; i++) {
+    await page.keyboard.press('Tab')
+    const now = await at()
+    if (now.el === start.el) return stops
+    stops.push(now)
+  }
+  throw new Error(`Tab didn't come back round in 200 presses: ${JSON.stringify(stops.slice(-5))}`)
+}
 
 // The route checks above open each page at desktop size; the phone dashboard
 // is a different layout (curated, paged cards), so it gets its own.
