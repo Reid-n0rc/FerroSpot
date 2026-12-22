@@ -199,6 +199,32 @@ fn an_accepted_rf_call_from_that_callsign_clears_it() {
     assert!(notice(&feed).is_some(), "another callsign leaves it");
     rf_start(&feed, "network", "NZ0P");
     assert!(notice(&feed).is_some(), "a network call leaves it");
+    let mut events = feed.hub().subscribe();
+    rf_start(&feed, "rf", "NZ0P");
+    assert_eq!(notice(&feed), None);
+    let cleared = std::iter::from_fn(|| events.try_recv().ok())
+        .find(|e| e.kind == crate::stream::Kind::Modem)
+        .expect("a modem event");
+    let data: serde_json::Value = serde_json::from_str(&cleared.data).expect("JSON");
+    assert_eq!(data["dstar_ignored"], serde_json::Value::Null);
+    assert!(
+        data.as_object()
+            .is_some_and(|o| o.contains_key("dstar_ignored"))
+    );
+
+    // A MY with a suffix keeps it: only the same call, `/P` and all, clears.
+    let portable = RIG_ZERO_WRONG_RPT1.replace("from NZ0P    ", "from DL1AB/P ");
+    feed.log("mmdvm-host", portable.as_bytes());
+    assert_eq!(notice(&feed).map(|n| n.call).as_deref(), Some("DL1AB/P"));
+    rf_start(&feed, "rf", "DL1AB");
+    assert!(notice(&feed).is_some(), "DL1AB isn't DL1AB/P");
+    rf_start(&feed, "rf", "DL1AB/P ");
+    assert_eq!(notice(&feed), None);
+
+    // A leading space on either side doesn't stop it.
+    let spaced = RIG_ZERO_WRONG_RPT1.replace("from NZ0P    ", "from  NZ0P   ");
+    feed.log("mmdvm-host", spaced.as_bytes());
+    assert!(notice(&feed).is_some());
     rf_start(&feed, "rf", "NZ0P");
     assert_eq!(notice(&feed), None);
 }
