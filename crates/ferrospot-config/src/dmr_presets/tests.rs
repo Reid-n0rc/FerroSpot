@@ -186,6 +186,16 @@ fn a_dmr_id_has_the_country_radioid_lists() {
     assert_eq!(country_of(999), None);
 }
 
+#[test]
+fn every_line_of_the_country_table_parses() {
+    let lines = COUNTRIES_TXT
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .count();
+    assert_eq!(lines, 166);
+    assert_eq!(country_table().len(), lines);
+}
+
 fn pick(id: &str, dmr_id: u32) -> Option<String> {
     let p = preset(id);
     recommended_server(&p, dmr_id).map(|s| s.address.clone())
@@ -209,12 +219,23 @@ fn the_recommended_server_follows_the_teams_rule() {
             Some(format!("{master}.master.brandmeister.network"))
         );
     }
+    // Germany has two (2621, 2622): the DMR ID modulo 2.
+    assert_eq!(
+        pick("brandmeister", 2_620_000).as_deref(),
+        Some("2621.master.brandmeister.network")
+    );
+    assert_eq!(
+        pick("brandmeister", 2_620_001).as_deref(),
+        Some("2622.master.brandmeister.network")
+    );
     // None in the country, or no DMR ID yet: the user chooses.
     assert_eq!(pick("brandmeister", 1_234_567), None);
     assert_eq!(pick("brandmeister", 0), None);
+    assert_eq!(pick("brandmeister", 4_540_001), None);
     // Regional labels: one in the country only, never a spread.
     assert_eq!(pick("adn", 2_130_001).as_deref(), Some("2131.adn.systems"));
     assert_eq!(pick("adn", 3_100_000), None);
+    assert_eq!(pick("adn", 0), None);
     assert_eq!(pick("amcomm", 3_100_000), None);
     assert_eq!(
         pick("systemx", 5_300_001).as_deref(),
@@ -233,6 +254,16 @@ fn the_recommended_server_follows_the_teams_rule() {
         pick("hamthings", 2_340_001).as_deref(),
         Some("2221.master.hamthings.it")
     );
+    // No clear country (Hong Kong 454 isn't in the table) or no DMR ID yet:
+    // still the address the network names.
+    assert_eq!(country_of(4_540_001), None);
+    for id in [0, 4_540_001] {
+        assert_eq!(
+            pick("hamthings", id).as_deref(),
+            Some("2221.master.hamthings.it"),
+            "DMR ID {id}"
+        );
+    }
     // A single-server network: that server, ID or not.
     assert_eq!(pick("tgif", 0).as_deref(), Some("tgif.network"));
 }

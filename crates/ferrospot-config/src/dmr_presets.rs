@@ -228,15 +228,6 @@ pub fn detect<'a>(
 /// for a number under four digits or a prefix with no clear country.
 #[must_use]
 pub fn country_of(id: u32) -> Option<&'static str> {
-    static TABLE: OnceLock<Vec<(u32, &'static str)>> = OnceLock::new();
-    let table = TABLE.get_or_init(|| {
-        COUNTRIES_TXT
-            .lines()
-            .filter(|l| !l.starts_with('#'))
-            .filter_map(|l| l.split_once('\t'))
-            .filter_map(|(p, c)| Some((p.parse().ok()?, c)))
-            .collect()
-    });
     if id < 1000 {
         return None;
     }
@@ -244,7 +235,23 @@ pub fn country_of(id: u32) -> Option<&'static str> {
     while prefix >= 1000 {
         prefix /= 10;
     }
-    table.iter().find(|(p, _)| *p == prefix).map(|(_, c)| *c)
+    country_table()
+        .iter()
+        .find(|(p, _)| *p == prefix)
+        .map(|(_, c)| *c)
+}
+
+/// The parsed prefix → country table, read once.
+fn country_table() -> &'static [(u32, &'static str)] {
+    static TABLE: OnceLock<Vec<(u32, &'static str)>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        COUNTRIES_TXT
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| l.split_once('\t'))
+            .filter_map(|(p, c)| Some((p.parse().ok()?, c)))
+            .collect()
+    })
 }
 
 /// The server a new network of `preset` starts on for station `dmr_id`
@@ -257,12 +264,16 @@ pub fn recommended_server(preset: &Preset, dmr_id: u32) -> Option<&Server> {
     if let [only] = preset.server.as_slice() {
         return Some(only);
     }
-    let country = country_of(dmr_id)?;
-    let mut here: Vec<&Server> = preset
-        .server
-        .iter()
-        .filter(|s| s.number.and_then(country_of) == Some(country))
-        .collect();
+    // No clear country (no DMR ID yet, or a prefix the table doesn't
+    // list): nothing is "in the country", so only the named address is left.
+    let mut here: Vec<&Server> = match country_of(dmr_id) {
+        Some(country) => preset
+            .server
+            .iter()
+            .filter(|s| s.number.and_then(country_of) == Some(country))
+            .collect(),
+        None => Vec::new(),
+    };
     here.sort_by_key(|s| s.number);
     match here.as_slice() {
         [one] => Some(one),
