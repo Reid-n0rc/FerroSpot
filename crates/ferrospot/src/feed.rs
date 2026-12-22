@@ -107,8 +107,10 @@ pub struct Call {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub late_entry: bool,
     /// Where the caller is, when its radio sent a position during the call
-    /// (#176, `feed/position.rs`); never looked up.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// (#176, `feed/position.rs`); never looked up. Kept here but never
+    /// serialised, so no status, stream event or history carries it: #176
+    /// part A1b sends it with the issue's rule for anonymous viewers.
+    #[serde(skip_serializing)]
     pub position: Option<Position>,
 }
 
@@ -862,8 +864,8 @@ impl Feed {
     }
 
     /// Read one `<service>/log` line for a position a station sent (#176):
-    /// it goes to the call on air it belongs to, which sends a `call`
-    /// update.
+    /// it goes to the call on air it belongs to, quietly (see
+    /// [`Feed::keep`]).
     pub(crate) fn log(&self, service: &str, payload: &[u8]) {
         let mut slot = self
             .gps_slot
@@ -874,14 +876,26 @@ impl Feed {
             Some(position::Line::Dmr(at)) => {
                 let n = slot.take();
                 drop(slot);
-                self.update(|s| s.dmr_position(n, at));
+                self.keep(|s| s.dmr_position(n, at));
             }
             Some(position::Line::Ysf(callsign, at)) => {
                 drop(slot);
-                self.update(|s| s.ysf_position(&callsign, at));
+                self.keep(|s| s.ysf_position(&callsign, at));
             }
             None => {}
         }
+    }
+
+    /// Change the snapshot without announcing it: no `call` update, no
+    /// status. Positions aren't sent until #176 part A1b, and an update
+    /// that looks like the last one would still tell every viewer that a
+    /// station just sent its position.
+    fn keep(&self, f: impl FnOnce(&mut Snapshot) -> bool) {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        f(&mut snapshot);
     }
 
     fn update(&self, f: impl FnOnce(&mut Snapshot) -> bool) {

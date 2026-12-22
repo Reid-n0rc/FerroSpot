@@ -819,8 +819,10 @@ Planned: host-file and backup endpoints.
    with YSFGateway's `[APRS] Enable=1`, which FerroSpot does not render yet),
    given to the YSF call on air from that callsign. Coordinates off the
    globe, not finite or exactly 0, 0 are dropped, and none is ever logged.
-   The call carries it as `position`, so the `call` update sends it. The
-   station's own position is the `gps` location (decision 67).
+   The call keeps it in memory as `position`, but nothing sends it yet: not
+   the status, not a `call` event, not the history, and its arrival sends no
+   update. #176 part A1b puts it on the wire with #176's rule for anonymous
+   viewers. The station's own position is the `gps` location (decision 67).
 3. **Control.** Commands go to `<service>/command` and `display-in` topics,
    which only the internal account may publish on the embedded broker. With
    the embedded broker MMDVM-Host's remote commands are on (decision 11): on

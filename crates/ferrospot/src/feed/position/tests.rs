@@ -229,11 +229,40 @@ fn a_dmr_position_goes_to_the_call_on_its_slot() {
     // Two calls on air and no slot named: no guess.
     gps(&feed, None, 39.2);
     assert_eq!(positions(&feed), [None, Some(at(39.1, -94.5))]);
-    // The status sends it on the call.
+}
+
+/// Until #176 part A1b, a position stays on the call in memory and goes
+/// nowhere: not in the status, not in a `call` event, not in the history,
+/// and its arrival announces nothing.
+#[test]
+fn a_position_is_kept_but_not_sent() {
+    let feed = Feed::default();
+    dmr_start(&feed, 1, 1_234_567, "N0CALL");
+    let mut events = feed.hub().subscribe();
+    let mut changes = feed.subscribe();
+    gps(&feed, Some(1), 39.1);
+    assert_eq!(positions(&feed), [Some(at(39.1, -94.5))]);
+    assert!(events.try_recv().is_err(), "no `call` update");
+    assert!(changes.try_recv().is_err(), "no status");
+
+    let call = feed.snapshot().last_heard[0].clone();
+    let v = serde_json::to_value(&call).expect("a call is JSON");
+    assert!(v.get("position").is_none(), "{v}");
     let (_, data) = feed.snapshot_event(crate::stream::Topics::DEFAULT);
     let v: Value = serde_json::from_str(&data).expect("the snapshot is JSON");
-    assert_eq!(v["status"]["last_heard"][1]["position"]["lat"], 39.1);
     assert!(v["status"]["last_heard"][0].get("position").is_none());
+
+    // The call ends: its `call` event and the history leave it out too.
+    let end = r#"{"DMR":{"timestamp":"2026-12-21T16:40:05.000Z","action":"end","slot":1,"duration":5.0,"ber":0.0}}"#;
+    feed.apply("mmdvm-host", end.as_bytes(), "now");
+    assert_eq!(positions(&feed), [Some(at(39.1, -94.5))]);
+    let event = events.try_recv().expect("the call's end");
+    assert_eq!(event.kind, crate::stream::Kind::Call);
+    assert!(event.data.contains(r#""state":"end""#), "{}", event.data);
+    assert!(!event.data.contains("position"), "{}", event.data);
+    let (_, data) = feed.snapshot_event(crate::stream::Topics::DEFAULT);
+    assert!(data.contains("N0CALL"), "{data}");
+    assert!(!data.contains("position"), "{data}");
 }
 
 #[test]
