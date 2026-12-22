@@ -3,8 +3,14 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import CallField from './CallField.tsx'
 
+const execCommand = document.execCommand
+const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+
 afterEach(() => {
   vi.unstubAllGlobals()
+  document.execCommand = execCommand
+  if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+  else delete (navigator as { clipboard?: unknown }).clipboard
 })
 
 describe('CallField', () => {
@@ -27,6 +33,27 @@ describe('CallField', () => {
     expect(screen.getByTestId('dd')).toHaveTextContent('NZ0P + 3 spaces + B')
     // No Copy unless asked for.
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('spells a 7-character call as call + letter when the 8th is the letter (#637 line 3)', () => {
+    render(
+      <dl>
+        <dt>RPT1 (repeater)</dt>
+        <dd data-testid="rpt1">
+          <CallField value="KD0ABCDB" copy="RPT1" letter />
+        </dd>
+        <dt>Your radio sent</dt>
+        <dd data-testid="sent">
+          <CallField value="NZ0P  B " />
+        </dd>
+      </dl>,
+    )
+    expect(screen.getByTestId('rpt1')).toHaveTextContent(/^KD0ABCDBCopy RPT1KD0ABCD \+ B$/)
+    expect(screen.getByTestId('rpt1').querySelector('.call-spelled')).toHaveTextContent(/^KD0ABCD \+ B$/)
+    // A value as received keeps its plain runs.
+    expect(screen.getByTestId('sent').querySelector('.call-spelled')).toHaveTextContent(
+      /^NZ0P \+ 2 spaces \+ B \+ 1 space$/,
+    )
   })
 
   it('copies the 8 characters with real spaces, and says when the browser refuses', async () => {

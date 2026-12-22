@@ -26,8 +26,16 @@ export function runs(value: string): { text?: string; spaces?: number }[] {
 
 /** The field spelled out (`NZ0P + 3 spaces + B`, `7 spaces + E`): what a
  * screen reader reads, and what saves a miscount of the dots. Counts what's
- * there, even when it isn't 8 characters. */
-export function spelled(value: string): string {
-  const parts = runs(value).map((r) => (r.spaces === undefined ? r.text : t('dstar.spaces', { count: r.spaces })))
+ * there, even when it isn't 8 characters.
+ *
+ * `letter`: the caller knows the 8th character is a letter of its own (RPT1's
+ * module, RPT2's `G`, a UR command), so it's spelled apart and a 7-character
+ * call reads `KD0ABCD + B` (#637 line 3). Only a full 8 with a letter in place
+ * 8 splits; a value as received (#633 line 6) keeps the plain runs. */
+export function spelled(value: string, { letter = false }: { letter?: boolean } = {}): string {
+  const split = letter && value.length === FIELD_LEN && value[FIELD_LEN - 1] !== ' '
+  const head = split ? value.slice(0, FIELD_LEN - 1) : value
+  const parts = runs(head).map((r) => (r.spaces === undefined ? r.text : t('dstar.spaces', { count: r.spaces })))
+  if (split) parts.push(value[FIELD_LEN - 1])
   return parts.length === 0 ? t('dstar.spaces', { count: 0 }) : parts.join(' + ')
 }

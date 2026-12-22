@@ -1,10 +1,17 @@
 /* The visible-space call field (#637 lines 1–7): 8 mono cells that never
- * wrap or trim, each space drawn as a dot over a real space. */
+ * wrap or trim, each space drawn as a dot over a real space. The row may
+ * wrap, so a long Copy status goes under it instead of squeezing the cells;
+ * the cells themselves are one unshrinking item. */
 .dsf-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.call-field,
+.call-copy {
+  flex-shrink: 0;
 }
 
 .call-field {
