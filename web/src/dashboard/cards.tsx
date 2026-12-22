@@ -703,7 +703,13 @@ export const RadioCard = memo(function RadioCard({
             </span>
           </div>
         ) : (
-          <SparkStat label="RSSI, RF calls" name="RSSI, recent RF calls" calls={rssiCalls} values={rssi} format={fmtDbm} />
+          <SparkStat
+            label="RSSI, RF calls"
+            name="RSSI, recent RF calls"
+            calls={rssiCalls}
+            values={rssi}
+            format={fmtDbm}
+          />
         )}
         <SparkStat
           label="BER, RF calls"
