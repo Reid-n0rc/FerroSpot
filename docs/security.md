@@ -79,7 +79,7 @@ that closes it.
 | SR-16 | Anything that changes what transmits needs a session (later a ⚠ scope), is validated on the server and is recorded; station ID doesn't depend on the web UI being open. | FR-19, FR-20, decisions 40, 92, 97 | Mostly met: no audit log before #183; a crash loop stops the CW ID timer (see SR-10) |
 | SR-17 | Viewers get the owner's position only as precisely as `[gps] location_precision` allows (default the 6-character locator), and showing it exactly is the owner's explicit choice; signed-in users get all of it. Metrics and logs carry no callers' callsigns or IDs beyond what the dashboard shows. | decisions 61, 67 | Met |
 | SR-18 | One-time codes (the setup code, later recovery and screen pairing) never reach a log or stream that someone with fewer rights can read. | decision 37 | Met for the setup code. Acceptance line of #204 and #244 |
-| SR-19 | A screen key does what the Screen preset lists and nothing else: it never creates accounts or keys, never reads or changes a secret, never changes a setting (RF settings included) and never holds a ⚠ scope. It is issued when an admin approves a pairing, it expires, it can be revoked at once, and what it does is audited under the screen's name. | decision 33, FerroScreen #4 | Open: #244 (needs #183) |
+| SR-19 | A screen key does what the Screen preset lists and nothing else: it never creates accounts or keys, never reads or changes a secret, never changes a setting (RF settings included), never downloads or restores a backup, never flashes firmware and never holds a ⚠ scope. It is issued when an admin approves a pairing, it always expires (a renewal can't change its scopes or source limit), it can be revoked at once, and what it does is audited under the screen's name. A key paired from the same box (the pairing request came from loopback) only works from loopback source addresses by default; for a remote screen, a source address limit is offered when the admin approves it. | decision 33, FerroScreen #4 | Open: #244 (needs #183) |
 
 ## How findings are tracked
 
@@ -127,4 +127,5 @@ FerroSpot #244. Since the maintainer's decision on FerroScreen #4
 link, unlink, switch modes and restart services, and that is accepted. Host
 restart, power-off, system updates and Wi-Fi are not FerroSpot API calls: the
 container has no such rights (SR-14), and FerroScreen's helper does them on
-its own box. Whether FerroSpot ever offers them is #617.
+its own box. The team decided #617 as option A: FerroSpot has no host API.
+Option B would need the maintainer's own go.

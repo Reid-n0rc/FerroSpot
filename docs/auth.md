@@ -166,7 +166,7 @@ Scopes are `area:action`. Dangerous scopes are marked ⚠ and are never part of 
 | `backup:create` | Download a backup (secrets encrypted, #12) |
 | ⚠ `backup:restore` | Restore a backup (equal to admin: it replaces everything) |
 | ⚠ `firmware:flash` | Flash modem firmware (#14) |
-| ⚠ `system:update` | Image and system updates, reboot |
+| ⚠ `system:update` | Reserved, no endpoint behind it. FerroSpot has no host API (#617, option A): the update check only reports (decision 49), updates arrive through Podman auto-update or a pull (decision 94), and host restart and power-off are not API calls |
 | ⚠ `auth:manage` | Users, API keys, hub links, security settings, including `[web.tls]` and its `self_signed` switch (whoever controls the certificate controls what browsers and hubs trust) |
 
 `config.*:write` scopes are checked **per changed setting**. The config diff (#40) already says which settings a `PUT` changes, so a key with `config.station:write` can change the callsign but gets `403` for a frequency change in the same request. The response lists every setting it refused.
@@ -196,7 +196,7 @@ Presets give people sensible starting points. When creating a key you can start 
 | **Operator** | Monitor + `services:restart`, `modes:control`, `links:control`, `hostfiles:refresh` |
 | **Editor** | Operator + `config:read` and every `config.*:write` except the ⚠ scopes |
 | **Admin** | Everything |
-| **Screen** (a paired FerroScreen, #244; not built yet) | `status:read`, `activity:read`, `logs:read`, `links:control`, `modes:control`, `services:restart`: Operator without `hostfiles:refresh`. No ⚠ scope and no `config.*` scope |
+| **Screen** (a paired FerroScreen, #244; not built yet) | `status:read`, `activity:read`, `logs:read`, `links:control`, `modes:control`, `services:restart`: Operator without `hostfiles:refresh`, plus the scope #183 names for the System page's reads and the update check. No ⚠ scope, no backup scope, no `config:read` and no `config.*` scope |
 
 **The Screen preset** follows the maintainer's decision on FerroScreen #4
 (2026-12-22): a paired screen is a local control point, with status and logs,
