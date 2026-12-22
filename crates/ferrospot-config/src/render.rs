@@ -1048,7 +1048,7 @@ mod tests {
         );
     }
 
-    /// Option B of #236 (decision 106): FerroSpot's own client is the only
+    /// Option B of #236 (decision 110): FerroSpot's own client is the only
     /// path to APRS-IS, so the G4KLX gateways' `[APRS]` stays off, with
     /// `[aprs]` on too, and no gateway gets an APRS host or passcode.
     #[test]

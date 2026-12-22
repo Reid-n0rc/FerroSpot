@@ -1,4 +1,4 @@
-//! `[aprs]`: FerroSpot's own APRS-IS client (#236, decision 106).
+//! `[aprs]`: FerroSpot's own APRS-IS client (#236, decision 110).
 //!
 //! One connection from `ferrospot` to an APRS-IS server of the user's
 //! choice, never through a FerroSpot server. The G4KLX gateways' own APRS
