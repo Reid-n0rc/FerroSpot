@@ -673,10 +673,27 @@ impl IdentitySource for GatedSource {
     }
 }
 
-fn gated_auth(with_admin: bool) -> (Arc<Auth>, Arc<Gated>) {
+/// The test's handle on a [`Gated`]: lets every hash go when dropped, so a
+/// failing test ends instead of waiting on a blocked hash.
+struct Gate(Arc<Gated>);
+
+impl std::ops::Deref for Gate {
+    type Target = Gated;
+    fn deref(&self) -> &Gated {
+        &self.0
+    }
+}
+
+impl Drop for Gate {
+    fn drop(&mut self) {
+        self.0.open();
+    }
+}
+
+fn gated_auth(with_admin: bool) -> (Arc<Auth>, Gate) {
     let gate = Gated::new(with_admin);
     let auth = Arc::new(Auth::new(Box::new(GatedSource(Arc::clone(&gate)))));
-    (auth, gate)
+    (auth, Gate(gate))
 }
 
 /// Wait (up to 5 s) until `done` holds.
