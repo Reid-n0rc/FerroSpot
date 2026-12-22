@@ -69,6 +69,14 @@ describe('the Radio card button', () => {
     expect(button).toHaveFocus()
   })
 
+  it('sits above the frequencies, so a small phone shows it without scrolling the card', () => {
+    show(SNAP)
+    render(<RadioCard feed={conn.feed} />)
+    const button = screen.getByRole('button', { name: 'Program your radio' })
+    const facts = screen.getByTestId('radio-facts')
+    expect(button.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('is not on the card before the radio is known', () => {
     show({ ...SNAP, radio: undefined })
     render(<RadioCard feed={conn.feed} />)
