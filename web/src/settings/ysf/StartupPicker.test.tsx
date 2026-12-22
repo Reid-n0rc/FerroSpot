@@ -75,7 +75,7 @@ const startup = () => getIn(editor.get().draft, ['ysf', 'startup'])
 const listbox = () => screen.getByRole('listbox', { name: 'Reflectors and rooms' })
 /** The picker's own status line; the page's (i) tips are live regions too. */
 const pickerStatus = () => {
-  const own = screen.getAllByRole('status').filter((s) => !s.classList.contains('toggletip-live'))
+  const own = screen.getAllByRole('status').filter((s) => !s.classList.contains('toggletip-live') && !s.closest('.cfg-login'))
   expect(own).toHaveLength(1)
   return own[0]
 }

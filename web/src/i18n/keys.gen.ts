@@ -538,12 +538,22 @@ export interface Messages {
   'settings.networks.bmPasswordSpecial': Record<never, never>
   'settings.networks.dmrIntro': Record<never, never>
   'settings.networks.dmrTitle': Record<never, never>
+  'settings.networks.editDmrId': Record<never, never>
+  'settings.networks.editDmrIdName': Record<never, never>
   'settings.networks.enabled': Record<never, never>
+  'settings.networks.essid': Record<never, never>
+  'settings.networks.essidCustom': Record<never, never>
+  'settings.networks.essidNone': Record<never, never>
+  'settings.networks.essidTip': Record<never, never>
   'settings.networks.id': Record<never, never>
-  'settings.networks.idHelp': Record<never, never>
+  'settings.networks.idOtherBase': { id: string | number }
+  'settings.networks.idSuffix00': Record<never, never>
+  'settings.networks.idTip': Record<never, never>
   'settings.networks.location': Record<never, never>
+  'settings.networks.loginAs': { id: string | number }
   'settings.networks.name': Record<never, never>
   'settings.networks.nameHelp': Record<never, never>
+  'settings.networks.noDmrId': Record<never, never>
   'settings.networks.options': Record<never, never>
   'settings.networks.optionsHelp': Record<never, never>
   'settings.networks.passPc': Record<never, never>
@@ -554,7 +564,10 @@ export interface Messages {
   'settings.networks.passwordHelpTgif': Record<never, never>
   'settings.networks.passwordSpaces': Record<never, never>
   'settings.networks.port': Record<never, never>
+  'settings.networks.repeaterNoSuffix': Record<never, never>
   'settings.networks.rewriteNote': Record<never, never>
+  'settings.networks.setDmrId': Record<never, never>
+  'settings.networks.setDmrIdName': Record<never, never>
   'settings.networks.startup': Record<never, never>
   'settings.networks.startupHelp': Record<never, never>
   'settings.networks.tgCustom': Record<never, never>
@@ -687,7 +700,7 @@ export interface Messages {
   'settings.station.description': Record<never, never>
   'settings.station.descriptionTip': Record<never, never>
   'settings.station.dmrId': Record<never, never>
-  'settings.station.dmrIdHelp': Record<never, never>
+  'settings.station.dmrIdTip': Record<never, never>
   'settings.station.height': Record<never, never>
   'settings.station.idHealth': Record<never, never>
   'settings.station.idHealthMissing': Record<never, never>
