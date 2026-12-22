@@ -84,7 +84,8 @@ fn read(msg: &str) -> Option<Header> {
         });
     }
     let rest = msg.strip_prefix(WRONG_PREFIX)?;
-    // RPT1 may itself hold `) from ` in theory; MY is the shorter tail.
+    // Split at the last `) from `: a MY holding `) from ` leaves an RPT1
+    // longer than 8, so the line is dropped below, not misread.
     let (rpt1, from) = rest.rsplit_once(WRONG_SEP)?;
     if rpt1.is_empty()
         || rpt1.len() > FIELD_MAX
@@ -134,13 +135,14 @@ impl Snapshot {
         changed
     }
 
-    /// A D-Star call from `call` got through on RF: its notice goes.
+    /// A D-Star call from `call` (MYCALL as sent, `/` and all) got through
+    /// on RF: its notice goes. Both sides are trimmed the same way.
     pub(crate) fn dstar_accepted(&mut self, call: &str) -> bool {
-        let from = call.split('/').next().unwrap_or(call);
+        let from = call.trim();
         if self
             .dstar_ignored
             .as_ref()
-            .is_some_and(|d| d.call.eq_ignore_ascii_case(from.trim()))
+            .is_some_and(|d| d.call.trim().eq_ignore_ascii_case(from))
         {
             self.dstar_ignored = None;
             return true;
