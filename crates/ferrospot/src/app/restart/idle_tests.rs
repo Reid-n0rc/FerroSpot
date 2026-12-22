@@ -352,6 +352,20 @@ async fn shutdown_ends_a_wait_without_a_restart() {
 }
 
 #[tokio::test]
+async fn a_shutdown_during_the_apply_lock_restarts_nothing() {
+    let rig = Rig::new("idle-lock-shutdown", Recorder::default(), |_| {});
+    let guard = rig.state.apply_lock.lock().await;
+    let st = Arc::clone(&rig.state);
+    let task = tokio::spawn(async move { restart_now(&st, "mosquitto").await });
+    a_few_polls().await;
+    rig.stop.send_replace(true);
+    drop(guard);
+    let res = task.await.unwrap();
+    assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(rig.restarted(), Vec::<String>::new());
+}
+
+#[tokio::test]
 async fn a_wait_stopped_as_the_gate_opens_restarts_nothing() {
     let rig = Rig::new("idle-race", Recorder::default(), |_| {});
     // Not registered (stopped already) while the gate is open.
