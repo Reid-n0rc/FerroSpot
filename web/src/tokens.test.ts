@@ -1,0 +1,218 @@
+// Tokens are the only source of sizes, weights, radii, layers and durations
+// (decision 103, docs/ux.md "Design tokens"). This test reads every
+// stylesheet and fails on a literal where a token belongs, unless the
+// declaration is on web/tools/style-allowlist.txt. The allowlist only
+// shrinks: an entry that no longer matches anything fails too.
+//
+// Families checked so far (#585 part A1): type, shape, layers and motion.
+// Space, size and physical properties follow in part A2.
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+const ALLOWLIST = 'tools/style-allowlist.txt'
+
+/** Properties whose numbers must come from a token. */
+const TOKEN_PROPS = /^(font|font-size|font-weight|line-height|letter-spacing|border(-[a-z]+)*-radius|z-index|opacity)$/
+/** Properties that carry a duration. */
+const MOTION_PROPS = /^(animation|transition)(-duration)?$/
+/** Literals that are always fine: zero in any unit, and the hairline. */
+const ALWAYS_OK = /^(-?0+(\.0+)?[a-z%]*|-?1px)$/
+
+/** Every .css file under `dir`. */
+function cssFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const path = join(dir, e.name)
+    if (e.isDirectory()) return cssFiles(path)
+    return e.name.endsWith('.css') ? [path] : []
+  })
+}
+
+/** `value` without its var() and env() references (nested ones too). */
+function withoutRefs(value: string): string {
+  let v = value
+  for (let prev = ''; prev !== v; ) {
+    prev = v
+    v = v.replace(/\b(var|env)\([^()]*\)/g, ' ')
+  }
+  return v
+}
+
+/** The numbers in `value` that are not tokens; for motion, only durations. */
+function literals(prop: string, value: string): string[] {
+  const words = withoutRefs(value).split(/[\s,/()]+/)
+  const numeric = MOTION_PROPS.test(prop) ? /^-?[\d.]+m?s$/ : /^-?[\d.]+[a-z%]*$/
+  return words.filter((w) => numeric.test(w) && !ALWAYS_OK.test(w))
+}
+
+/**
+ * The declarations in `css` that break the token rules, as
+ * `<file>: <property>: <value>`: a literal in a token property, or an
+ * animation or transition that neither uses a --motion token nor sits
+ * inside `@media (prefers-reduced-motion: no-preference)`.
+ */
+function violations(file: string, css: string): string[] {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const stack: boolean[] = []
+  const found: string[] = []
+  let buf = ''
+  const declaration = (raw: string) => {
+    const m = /^([a-z-]+)\s*:\s*([\s\S]+)$/.exec(raw.trim())
+    if (!m) return
+    const [, prop = '', declared = ''] = m
+    const value = declared.replace(/\s+/g, ' ').trim()
+    const key = `${file}: ${prop}: ${value}`
+    if (TOKEN_PROPS.test(prop) || MOTION_PROPS.test(prop)) {
+      if (literals(prop, value).length > 0) return found.push(key)
+    }
+    if (MOTION_PROPS.test(prop) && value !== 'none' && !value.includes('var(--motion') && !stack.some(Boolean)) {
+      found.push(key)
+    }
+  }
+  for (const ch of text) {
+    if (ch === '{') {
+      stack.push(/^@media[^{]*\(prefers-reduced-motion:\s*no-preference\)/.test(buf.trim()))
+      buf = ''
+    } else if (ch === '}') {
+      declaration(buf)
+      stack.pop()
+      buf = ''
+    } else if (ch === ';') {
+      declaration(buf)
+      buf = ''
+    } else {
+      buf += ch
+    }
+  }
+  return found
+}
+
+/** Findings the allowlist doesn't name, and allowlist entries that match nothing. */
+function compare(found: string[], allow: string[]): { unlisted: string[]; stale: string[] } {
+  const allowed = new Set(allow)
+  const seen = new Set(found)
+  return {
+    unlisted: [...seen].filter((f) => !allowed.has(f)).sort(),
+    stale: allow.filter((a) => !seen.has(a)),
+  }
+}
+
+function readAllowlist(): string[] {
+  return readFileSync(ALLOWLIST, 'utf8')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && !l.startsWith('#'))
+}
+
+/** The custom properties set in the first block whose prelude matches `prelude`. */
+function customProps(css: string, prelude: RegExp): Record<string, string> {
+  const start = css.search(prelude)
+  const open = css.indexOf('{', start)
+  let depth = 0
+  let end = open
+  for (; end < css.length; end++) {
+    if (css[end] === '{') depth++
+    if (css[end] === '}' && --depth === 0) break
+  }
+  const body = css.slice(open + 1, end).replace(/\/\*[\s\S]*?\*\//g, '')
+  return Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], (m[2] ?? '').trim()]))
+}
+
+/** Decision 103's tokens with their values (#585). */
+const NEW_TOKENS: Record<string, string> = {
+  '--text-2xl': '2rem',
+  '--text-3xl': '2.5rem',
+  '--weight-regular': '400',
+  '--weight-strong': '600',
+  '--weight-data': '700',
+  '--leading-tight': '1.15',
+  '--leading-snug': '1.3',
+  '--leading-normal': '1.5',
+  '--tracking-caps': '0.06em',
+  '--tracking-tight': '-0.01em',
+  '--space-0-5': '0.125rem',
+  '--target-touch': '2.75rem',
+  '--target-fine': '2.25rem',
+  '--target-min': '1.5rem',
+  '--pill-h': '1.75rem',
+  '--pill-h-sm': '1.375rem',
+  '--icon-sm': '1rem',
+  '--icon-md': '1.25rem',
+  '--radius-sm': '0.25rem',
+  '--radius-pill': '999px',
+  '--radius-round': '50%',
+  '--z-raised': '1',
+  '--z-bar': '5',
+  '--z-banner': '10',
+  '--z-nav': '20',
+  '--z-popover': '30',
+  '--z-overlay': '40',
+  '--z-skip': '50',
+  '--motion-beat': '300ms',
+  '--motion-loop': '1.6s',
+  '--opacity-disabled': '0.45',
+}
+
+describe('style token guard', () => {
+  it('flags a literal and accepts tokens, zero, the hairline and env()', () => {
+    const css = `.a { font-weight: 600; z-index: var(--z-nav); border-radius: 0 var(--radius-pill);
+      opacity: 0; letter-spacing: var(--tracking-caps, 0.06em); line-height: 1.4; }
+      .b { font: var(--weight-strong) var(--text-xs) / var(--leading-normal) var(--font-sans); border-top-left-radius: 2px; }
+      .c { font-size: max(var(--text-xs), env(safe-area-inset-top)); border-radius: -1px; }`
+    expect(violations('x.css', css)).toEqual([
+      'x.css: font-weight: 600',
+      'x.css: line-height: 1.4',
+      'x.css: border-top-left-radius: 2px',
+    ])
+  })
+
+  it('flags an untokened duration and accepts one in a no-preference block', () => {
+    const css = `.a { transition: color 160ms; } .b { animation: none; }
+      .c { animation: pop var(--motion) var(--ease); transition: color 0s var(--motion); }
+      .d { animation: spin linear infinite; }
+      @media (prefers-reduced-motion: no-preference) { @media (min-width: 1px) { .e { animation: spin linear infinite; } }
+        .f { animation: beat 300ms ease-out; } }`
+    expect(violations('x.css', css)).toEqual([
+      'x.css: transition: color 160ms',
+      'x.css: animation: spin linear infinite',
+      'x.css: animation: beat 300ms ease-out',
+    ])
+  })
+
+  it('ignores comments and custom property definitions', () => {
+    expect(violations('x.css', '/* .a { z-index: 3; } */ :root { --z: 3; } .b { z-index: var(--z) }')).toEqual([])
+  })
+
+  it('reports unlisted findings and stale allowlist entries', () => {
+    expect(compare(['a', 'b', 'b'], ['b', 'c'])).toEqual({ unlisted: ['a'], stale: ['c'] })
+    expect(compare([], [])).toEqual({ unlisted: [], stale: [] })
+  })
+
+  it('finds no literal outside the allowlist, and no stale entry', () => {
+    const files = cssFiles('src')
+    expect(files.length).toBeGreaterThan(3)
+    const found = files.flatMap((f) => violations(f, readFileSync(f, 'utf8')))
+    expect(compare(found, readAllowlist())).toEqual({ unlisted: [], stale: [] })
+  })
+
+  it('keeps the allowlist sorted with one entry per declaration', () => {
+    const allow = readAllowlist()
+    expect(allow).toEqual([...new Set(allow)].sort())
+    for (const line of allow) expect(line).toMatch(/^src\/\S+\.css: [a-z-]+: \S/)
+  })
+
+  it('defines every design system v1 token with its value', () => {
+    const root = customProps(readFileSync('src/tokens.css', 'utf8'), /^:root\s*\{/m)
+    expect(Object.fromEntries(Object.keys(NEW_TOKENS).map((k) => [k, root[k]]))).toEqual(NEW_TOKENS)
+  })
+
+  it('turns every motion token off under prefers-reduced-motion', () => {
+    const css = readFileSync('src/tokens.css', 'utf8')
+    const reduce = css.slice(css.search(/@media \(prefers-reduced-motion: reduce\)/))
+    expect(customProps(reduce, /:root\s*\{/)).toMatchObject({
+      '--motion': '0ms',
+      '--motion-beat': '0ms',
+      '--motion-loop': '0ms',
+    })
+  })
+})

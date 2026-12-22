@@ -6,7 +6,7 @@
 
 .link-now {
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .link-find {
@@ -49,7 +49,7 @@
 }
 
 .link-name {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .link-actions,
@@ -75,7 +75,7 @@
 }
 
 .link-slot legend {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   padding: 0 var(--space-1);
 }
 
@@ -101,7 +101,7 @@
 }
 
 .link-parrot h3 {
-  font-size: 1rem;
+  font-size: var(--text-md);
   margin: 0 0 var(--space-1);
 }
 

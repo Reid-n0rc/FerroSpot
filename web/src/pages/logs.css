@@ -48,7 +48,7 @@
   display: block;
   margin-bottom: var(--space-1);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .logs-filters input,
@@ -146,7 +146,7 @@
 .log-level {
   display: inline-block;
   min-width: 8ch;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 /* The level is always in words; the tone only repeats it. */

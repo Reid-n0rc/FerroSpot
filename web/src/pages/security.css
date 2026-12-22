@@ -10,7 +10,7 @@
   align-items: center;
   gap: var(--space-3);
   min-height: 2.75rem;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .security-form .check-row input {

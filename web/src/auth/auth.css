@@ -78,7 +78,7 @@
 }
 
 .auth-field label {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   font-size: var(--text-sm);
 }
 

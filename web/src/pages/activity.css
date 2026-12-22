@@ -57,7 +57,7 @@
 .activity-filters .check {
   display: inline-flex;
   margin: 0;
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 
 .activity-filters .check input {
@@ -72,7 +72,7 @@
   display: block;
   margin-bottom: var(--space-1);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .activity-filters input,
@@ -170,8 +170,8 @@
   min-height: 2.25rem;
   border-bottom: 1px solid var(--border);
   font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   color: var(--muted);
 }
