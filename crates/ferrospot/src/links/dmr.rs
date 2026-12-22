@@ -18,8 +18,9 @@
 //! radio picks the talkgroup by keying it up. What `BrandMeister` has linked
 //! on each slot (statics, dynamics with their expiry, timed, auto-static,
 //! blocked) is read from its public device profile (`profile.rs`, #413,
-//! #509) and listed per slot. Changing statics is #352. A private call to
-//! 4000 drops dynamic talkgroups only.
+//! #509) and listed per slot, with why the slot is or isn't switchable from
+//! here (`reason`). Changing statics is #352. A private call to 4000 drops
+//! dynamic talkgroups only.
 //!
 //! `DMRGateway` doesn't report the selection, so FerroSpot remembers what it
 //! set (`dmr_selected_tg` in the snapshot and the `link` event). A selection
@@ -57,6 +58,8 @@ struct Rule<'a> {
     to: u32,
     disc: u32,
     status: u32,
+    /// The talkgroup the radio keys (`toTG`, e.g. 9).
+    key: u32,
     exclude: &'a [u32],
 }
 
@@ -79,7 +82,7 @@ fn rules(config: &Config) -> Vec<Rule<'_>> {
         .filter(|n| n.enabled)
         .flat_map(|n| {
             n.tg_dyn_rewrite.iter().filter_map(move |r| {
-                let (&[slot, from, disc, status, _to_tg, range], exclude) =
+                let (&[slot, from, disc, status, key, range], exclude) =
                     r.split_first_chunk::<6>()?;
                 let slot = u8::try_from(slot).ok().filter(|s| *s == 1 || *s == 2)?;
                 let to = from.checked_add(range.checked_sub(1)?)?;
@@ -90,6 +93,7 @@ fn rules(config: &Config) -> Vec<Rule<'_>> {
                     to,
                     disc,
                     status,
+                    key,
                     exclude,
                 })
             })
@@ -105,6 +109,53 @@ fn slots(config: &Config) -> Vec<u8> {
     } else {
         vec![2]
     }
+}
+
+/// The config key of a slot's dynamic talkgroup rule, for a `radio` slot's
+/// reason (the UI points to the setting, #510).
+pub const RULE_KEY: &str = "dmr.networks[].tg_dyn_rewrite";
+
+/// How `slot` is switched, and why (#509): `live` with a `TGDynRewrite`
+/// rule (`reason.talkgroup` is the one the radio keys, its `toTG`), `radio`
+/// when an enabled network passes all its talkgroups (`PassAllTG`), else
+/// `unavailable` with the reason in plain words. A rule wins over pass-all.
+fn slot_how(config: &Config, rules: &[Rule<'_>], slot: u8) -> Value {
+    let on: Vec<&Rule> = rules.iter().filter(|r| r.slot == slot).collect();
+    if let Some(first) = on.first() {
+        let networks: BTreeSet<&str> = on.iter().map(|r| r.network).collect();
+        return json!({
+            "slot": slot,
+            "how": "live",
+            "reason": { "kind": "rule", "talkgroup": first.key },
+            "ranges": on.iter().map(|r| [r.from, r.to]).collect::<Vec<_>>(),
+            "networks": networks,
+        });
+    }
+    let enabled = || config.dmr.networks.iter().filter(|n| n.enabled);
+    let (kind, text) = if !enabled().any(DmrNetwork::is_brandmeister) {
+        (
+            "no_brandmeister",
+            "No BrandMeister network is on, so there's nothing linked to show. Add one in Settings → Network logins.".to_owned(),
+        )
+    } else if enabled().any(|n| n.pass_all_tg.contains(&slot)) {
+        return json!({
+            "slot": slot,
+            "how": "radio",
+            "reason": { "kind": "pass_all", "config_key": RULE_KEY },
+        });
+    } else {
+        (
+            "not_routed",
+            format!(
+                "Slot {slot} isn't routed to a DMR network, so talkgroups on it don't leave the hotspot. Route it in Settings → Network logins."
+            ),
+        )
+    };
+    json!({
+        "slot": slot,
+        "how": "unavailable",
+        "reason": { "kind": kind, "text": text },
+    })
 }
 
 /// The parrot capability: the slots whose private calls go to a
@@ -190,18 +241,7 @@ impl Provider for Dmr {
         let per_slot: Vec<Value> = slots(ctx.config)
             .into_iter()
             .map(|slot| {
-                let on: Vec<&Rule> = rules.iter().filter(|r| r.slot == slot).collect();
-                let mut entry = if on.is_empty() {
-                    json!({ "slot": slot, "how": "radio" })
-                } else {
-                    let networks: BTreeSet<&str> = on.iter().map(|r| r.network).collect();
-                    json!({
-                        "slot": slot,
-                        "how": "live",
-                        "ranges": on.iter().map(|r| [r.from, r.to]).collect::<Vec<_>>(),
-                        "networks": networks,
-                    })
-                };
+                let mut entry = slot_how(ctx.config, &rules, slot);
                 // Each kind's list, only when the profile was read: an
                 // unknown list must never read as an empty one.
                 if let Some(p) = ctx.profile {

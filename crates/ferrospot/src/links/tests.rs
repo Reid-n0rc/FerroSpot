@@ -145,7 +145,12 @@ impl Bed {
     }
 
     async fn list(&self) -> Value {
-        let req = Request::get(PATH)
+        self.list_query("").await
+    }
+
+    /// The list, signed in, with `query` (`?watch=dmr`).
+    async fn list_query(&self, query: &str) -> Value {
+        let req = Request::get(format!("{PATH}{query}"))
             .header(header::COOKIE, &self.cookie)
             .body(Body::empty())
             .unwrap();
@@ -381,11 +386,15 @@ async fn dmr_without_a_dynamic_rule_is_changed_from_the_radio() {
             .unwrap()
             .contains("picked from the radio")
     );
-    // Simplex: slot 2 only.
+    // Simplex: slot 2 only. No rule and nothing passed: not routed.
+    let slot = &caps["targets"]["slots"][0];
     assert_eq!(
-        caps["targets"]["slots"],
-        json!([{ "slot": 2, "how": "radio" }])
+        (&slot["slot"], &slot["how"]),
+        (&json!(2), &json!("unavailable"))
     );
+    assert_eq!(slot["reason"]["kind"], "not_routed");
+    let text = slot["reason"]["text"].as_str().unwrap();
+    assert!(text.starts_with("Slot 2 isn't routed"), "{text}");
     assert_eq!(
         caps["parrot"],
         json!({ "how": "radio", "private_call": 9990, "slots": [2], "network": "BM" })
@@ -404,12 +413,17 @@ async fn dmr_without_a_dynamic_rule_is_changed_from_the_radio() {
     )
     .unwrap();
     let list = bed.list().await;
-    assert_eq!(provider(&list, "dmr")["capabilities"].get("parrot"), None);
+    let caps = &provider(&list, "dmr")["capabilities"];
+    assert_eq!(caps.get("parrot"), None);
+    let slot = &caps["targets"]["slots"][0];
+    assert_eq!(slot["how"], "unavailable");
+    assert_eq!(slot["reason"]["kind"], "no_brandmeister");
 }
 
 #[tokio::test]
 async fn dmr_selects_and_clears_a_dynamic_talkgroup_per_slot() {
-    let rules = "tg_dyn_rewrite = [[2, 1, 4000, 5000, 9, 3999, 9], [1, 1, 4000, 5000, 9, 99], [1, 100, 4001, 5000, 9, 10]]\npass_all_pc = [1, 2]\n";
+    // Slot 1 also passes all talkgroups: its rule still makes it live.
+    let rules = "tg_dyn_rewrite = [[2, 1, 4000, 5000, 8, 3999, 9], [1, 1, 4000, 5000, 9, 99], [1, 100, 4001, 5000, 9, 10]]\npass_all_pc = [1, 2]\npass_all_tg = [1]\n";
     let config = format!(
         "{}{}",
         EXAMPLE.replace("duplex = false", "duplex = true"),
@@ -424,8 +438,8 @@ async fn dmr_selects_and_clears_a_dynamic_talkgroup_per_slot() {
     assert_eq!(
         caps["targets"]["slots"],
         json!([
-            { "slot": 1, "how": "live", "ranges": [[1, 99], [100, 109]], "networks": ["BM"] },
-            { "slot": 2, "how": "live", "ranges": [[1, 3999]], "networks": ["BM"] },
+            { "slot": 1, "how": "live", "reason": { "kind": "rule", "talkgroup": 9 }, "ranges": [[1, 99], [100, 109]], "networks": ["BM"] },
+            { "slot": 2, "how": "live", "reason": { "kind": "rule", "talkgroup": 8 }, "ranges": [[1, 3999]], "networks": ["BM"] },
         ])
     );
     assert_eq!(dmr["state"], json!({ "networks": {}, "selected": {} }));
@@ -503,7 +517,7 @@ async fn dmr_with_one_live_slot_needs_no_slot_and_skips_bad_rules() {
     let list = bed.list().await;
     assert_eq!(
         provider(&list, "dmr")["capabilities"]["targets"]["slots"],
-        json!([{ "slot": 2, "how": "live", "ranges": [[1, 3999]], "networks": ["BM"] }])
+        json!([{ "slot": 2, "how": "live", "reason": { "kind": "rule", "talkgroup": 9 }, "ranges": [[1, 3999]], "networks": ["BM"] }])
     );
     let mut broker = bed.connect().await;
     let (status, _) = bed
@@ -650,10 +664,16 @@ fn tg(talkgroup: u32) -> Value {
     json!({ "talkgroup": talkgroup, "name": null })
 }
 
+/// A slot that passes all talkgroups, with no rule: switched on the radio.
+fn pass_all(slot: u8) -> Value {
+    let reason = json!({ "kind": "pass_all", "config_key": "dmr.networks[].tg_dyn_rewrite" });
+    json!({ "slot": slot, "how": "radio", "reason": reason })
+}
+
 /// A radio slot with the five lists (statics, dynamic, timed, auto-static,
 /// blocked).
 fn radio_slot(slot: u8, lists: [Value; 5]) -> Value {
-    let mut out = json!({ "slot": slot, "how": "radio" });
+    let mut out = pass_all(slot);
     for ((_, _, key), list) in profile::Kind::ALL.iter().zip(lists) {
         out[*key] = list;
     }
@@ -725,34 +745,48 @@ async fn dmr_lists_each_kind_of_brandmeister_group_per_slot() {
     );
     // Public: no key is sent.
     assert!(!asked.contains("authorization"), "{asked}");
-    // Cached: the second list asks nobody.
+    // Cached: the next lists ask nobody, watched (it's younger than 30 s)
+    // or not, signed in or a viewer.
     let again = bed.list().await;
     assert_eq!(provider(&again, "dmr")["capabilities"]["targets"], *targets);
+    let watched = bed.list_query("?watch=dmr").await;
+    assert_eq!(
+        provider(&watched, "dmr")["capabilities"]["targets"],
+        *targets
+    );
+    let viewer = Request::get(format!("{PATH}?watch=dmr"))
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(bed.send(viewer).await.0, StatusCode::OK);
     assert_eq!(server.count(), 1);
 }
 
 #[tokio::test]
 async fn dmr_profiles_that_cannot_be_read_show_nothing_and_back_off() {
-    let server = Server::start(|_, _| status(429, "")).await;
-    let bed = Bed::new("links-profile-fail", &bm_with(&server.url("/v2"), true)).await;
-    for _ in 0..2 {
-        let list = bed.list().await;
-        let caps = &provider(&list, "dmr")["capabilities"];
-        assert_eq!(caps.get("error"), None);
-        assert_eq!(caps["targets"].get("profile"), None);
-        // The lists are left out, not empty: unknown isn't none.
-        assert_eq!(
-            caps["targets"]["slots"],
-            json!([{ "slot": 1, "how": "radio" }, { "slot": 2, "how": "radio" }])
-        );
+    for (tag, reply) in [
+        ("links-profile-fail", status(500, "")),
+        ("links-profile-429", status(429, "Retry-After: 600\r\n")),
+    ] {
+        let server = Server::start(move |_, _| reply.clone()).await;
+        let bed = Bed::new(tag, &bm_with(&server.url("/v2"), true)).await;
+        for _ in 0..2 {
+            let list = bed.list_query("?watch=dmr").await;
+            let caps = &provider(&list, "dmr")["capabilities"];
+            assert_eq!(caps.get("error"), None);
+            assert_eq!(caps["targets"].get("profile"), None);
+            // The lists are left out, not empty: unknown isn't none.
+            assert_eq!(caps["targets"]["slots"], json!([pass_all(1), pass_all(2)]));
+        }
+        // Backing off, watched or not: one try only.
+        assert_eq!(server.count(), 1, "{tag}");
     }
-    // Backing off: one try only.
-    assert_eq!(server.count(), 1);
 }
 
 #[tokio::test]
 async fn simplex_groups_on_slot_zero_show_on_the_hotspots_slot() {
-    let server = Server::start(|_, _| ok(SIMPLEX, "\"x\"")).await;
+    // `x-ratelimit-remaining: 0` doesn't stop this answer being used.
+    let reply = ok(SIMPLEX, "\"x\"\r\nx-ratelimit-remaining: 0");
+    let server = Server::start(move |_, _| reply.clone()).await;
     let bed = Bed::new("links-profile-simplex", &bm_with(&server.url("/v2"), false)).await;
     let list = bed.list().await;
     let dynamic = json!([{ "talkgroup": 6969, "name": null, "until": 1_797_908_608_u64 }]);
@@ -774,11 +808,12 @@ async fn simplex_groups_on_slot_zero_show_on_the_hotspots_slot() {
 #[tokio::test]
 async fn profiles_need_a_brandmeister_network_and_a_good_answer() {
     let none = std::path::Path::new("/nonexistent");
+    let fresh = profile::FRESH;
     // Not `BrandMeister`: nothing asked.
     let tgif =
         ferrospot_config::load_toml(&bm_with(OFFLINE, true).replace("master.brandmeister", "tgif"))
             .unwrap();
-    assert_eq!(profile::read(&tgif, none).await, None);
+    assert_eq!(profile::read(&tgif, none, fresh).await, None);
     // A 304, an answer that isn't a profile, and no answer at all.
     for reply in [
         status(304, ""),
@@ -787,7 +822,7 @@ async fn profiles_need_a_brandmeister_network_and_a_good_answer() {
     ] {
         let server = Server::start(move |_, _| reply.clone()).await;
         let config = ferrospot_config::load_toml(&bm_with(&server.url("/v2"), true)).unwrap();
-        assert_eq!(profile::read(&config, none).await, None);
+        assert_eq!(profile::read(&config, none, fresh).await, None);
     }
 }
 
