@@ -46,7 +46,9 @@ export default function LoginId({ path, editor, errors }: Props) {
   if (!isTable(entry)) return null
   const idPath = [...entryPath, 'id']
   const idKey = pathText(idPath)
-  const base = stationBase(editor.draft)
+  // A DMR ID field emptied or mistyped on Station keeps the old value in
+  // the draft with a mistake beside it: no ID to build on either.
+  const base = editor.local['station.dmr_id'] ? undefined : stationBase(editor.draft)
   const stored = loginChoice(entry, base)
   const choice: LoginChoice = picked ? 'custom' : stored
   const custom = choice === 'custom'

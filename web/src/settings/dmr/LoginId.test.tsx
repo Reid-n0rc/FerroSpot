@@ -7,7 +7,7 @@ import { resetAuth } from '../../auth/session.ts'
 import { DEMO_CONFIG, demoConfigResponse, resetDemoConfig, setDemoConfig } from '../../demo/config.ts'
 import { DISPLAY_DEFAULTS, displayPref } from '../../prefs/display.ts'
 import Settings from '../Settings.tsx'
-import { editor, resetEditor, setValue } from '../store.ts'
+import { editor, resetEditor, setLocalError, setValue } from '../store.ts'
 import { isTable, type Doc } from '../toml.ts'
 
 class InertEventSource {
@@ -198,6 +198,15 @@ describe('without a DMR ID a network builds on', () => {
     expect(box().querySelector('.cfg-warn')).toBeNull()
     const link = screen.getByRole('link', { name: 'Set DMR ID in Station settings' })
     expect(link).toHaveTextContent('Set DMR ID')
+  })
+
+  it('treats a DMR ID emptied on Station as none, the draft kept', async () => {
+    setDemoConfig(DEMO_CONFIG.replace('id = 123456701\n', ''))
+    render(<Settings page="networks" />)
+    await screen.findByLabelText(SUFFIX)
+    act(() => setLocalError(['station', 'dmr_id'], 'Enter a value.'))
+    expect(screen.getByLabelText(SUFFIX)).toBeDisabled()
+    expect(box().querySelector('output')).toHaveTextContent('No DMR ID yet.')
   })
 })
 
