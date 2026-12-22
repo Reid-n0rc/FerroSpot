@@ -5,7 +5,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAuth } from '../auth/session.ts'
-import { demoConfigResponse, resetDemoConfig } from '../demo/config.ts'
+import { DEMO_CONFIG, demoConfigResponse, resetDemoConfig, setDemoConfig } from '../demo/config.ts'
+import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
 import Settings from './Settings.tsx'
 import { talkgroupsPath } from './loginLink.ts'
 import { editor, resetEditor } from './store.ts'
@@ -164,7 +165,7 @@ describe('Settings → Networks talkgroups per slot', () => {
     const radio2 = within(slot2).getByRole('radio', { name: 'Radio only' })
     expect(radio2).toBeChecked()
     expect(radio2).toHaveAccessibleDescription('Pick talkgroups by keying up on your radio.')
-    expect(web2).toHaveAccessibleDescription('Also set them on the Networks page: key TG 9 on your radio to talk on the talkgroup set there.')
+    expect(web2).toHaveAccessibleDescription('Also set them on the Networks page. Your radio hears the chosen talkgroup on TG 9.')
     expect(slot2).toHaveAccessibleDescription(/^Saving restarts the DMR gateway when no call is on air\. Radio and web changes/)
     expect(screen.getAllByText(/^Saving restarts the DMR gateway/)).toHaveLength(1)
     fireEvent.click(web2)
@@ -182,6 +183,49 @@ describe('Settings → Networks talkgroups per slot', () => {
     const sheet = screen.getByRole('dialog', { name: 'Review changes' })
     const rows = within(sheet).getAllByRole('listitem').map((li) => li.textContent)
     expect(rows).toEqual(['BM: Slot 1 talkgroupsRadio and web → Radio only', 'BM: Slot 2 talkgroupsRadio only → Radio and web'])
+  })
+
+  it('explains the TG 9 downlink behind an (i) next to Radio and web, inline when help is detailed', async () => {
+    const tip = /^Key TG 9 to talk on the talkgroup chosen on the Networks page\..*Other talkgroups, such as statics, keep their own number\.$/
+    const hint = 'Also set them on the Networks page. Your radio hears the chosen talkgroup on TG 9.'
+    const { unmount } = render(<Settings page="networks" />)
+    const slot2 = await screen.findByRole('group', { name: 'Slot 2 talkgroups' })
+    const web2 = within(slot2).getByRole('radio', { name: 'Radio and web' })
+    // One (i), on Radio and web only, outside its label: pressing it opens
+    // the tip and doesn't pick the option.
+    const about = within(slot2).getByRole('button', { name: 'About Radio and web' })
+    expect(within(slot2).getAllByRole('button', { name: /^About / })).toHaveLength(1)
+    expect(about.closest('label')).toBeNull()
+    fireEvent.click(about)
+    expect(within(slot2).getByText(tip)).toBeInTheDocument()
+    expect(web2).not.toBeChecked()
+    expect(web2).toHaveAccessibleDescription(hint)
+    unmount()
+    displayPref.set({ ...DISPLAY_DEFAULTS, help: 'detailed' })
+    render(<Settings page="networks" />)
+    const slot2d = await screen.findByRole('group', { name: 'Slot 2 talkgroups' })
+    expect(within(slot2d).queryByRole('button', { name: /^About / })).toBeNull()
+    expect(within(slot2d).getByText(tip)).toBeInTheDocument()
+    expect(within(slot2d).getByRole('radio', { name: 'Radio and web' })).toHaveAccessibleDescription(hint)
+    displayPref.set(DISPLAY_DEFAULTS)
+  })
+
+  it('also sends all talkgroup calls from a slot that was missing from them, and says so', async () => {
+    setDemoConfig(DEMO_CONFIG.replace('pass_all_tg = [1, 2]', 'pass_all_tg = [1]'))
+    render(<Settings page="networks" />)
+    const slot2 = await screen.findByRole('group', { name: 'Slot 2 talkgroups' })
+    expect(network().pass_all_tg).toEqual([1])
+    expect(within(slot2).getByRole('radio', { name: 'Radio only' })).toBeChecked()
+    fireEvent.click(within(slot2).getByRole('radio', { name: 'Radio and web' }))
+    expect(network().pass_all_tg).toEqual([1, 2])
+    const review = await screen.findByRole('button', { name: 'Review and apply' })
+    await waitFor(() => expect(review).toBeEnabled())
+    fireEvent.click(review)
+    const sheet = screen.getByRole('dialog', { name: 'Review changes' })
+    const rows = within(sheet).getAllByRole('listitem').map((li) => li.textContent)
+    // Both: the slot's choice, and the pass-all it needs (fs-qa's round-1
+    // suggestion on PR #609).
+    expect(rows).toEqual(['BM: Send all talkgroup calls from[1] → [1, 2]', 'BM: Slot 2 talkgroupsRadio only → Radio and web'])
   })
 
   it('keeps a custom rule read-only, saying why the others are off', async () => {

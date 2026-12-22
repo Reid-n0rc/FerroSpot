@@ -389,6 +389,12 @@
   display: grid;
 }
 
+/* A choice's (i) tip opens above its own option, not above the whole
+   talkgroup block (#510). */
+.cfg-talkgroups .cfg-choice {
+  position: relative;
+}
+
 .cfg-choice .cfg-help {
   padding-inline-start: calc(1.5rem + var(--space-2));
 }

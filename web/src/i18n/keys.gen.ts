@@ -566,6 +566,7 @@ export interface Messages {
   'settings.networks.tgTitle': Record<never, never>
   'settings.networks.tgWeb': Record<never, never>
   'settings.networks.tgWebHint': Record<never, never>
+  'settings.networks.tgWebTip': Record<never, never>
   'settings.networks.ysfTitle': Record<never, never>
   'settings.notBuilt': Record<never, never>
   'settings.notBuiltIssue': { issue: string | number }
