@@ -169,6 +169,9 @@ port = 9'
 	fail "config with an external broker not applied"
 "$engine" exec "$name" sh -c 'mkdir -p /data/rendered && cd /data/rendered &&
 	echo Password=x >DMRGateway.ini && echo mine >notes.txt'
+# The radio's id (#181) is made on the first start and kept in /data.
+radio_id=$("$engine" exec "$name" cat /data/radio-id) || fail "no radio id in /data"
+"$engine" exec "$name" stat -c %a /data/radio-id | grep -qx 600 || fail "radio id file is not mode 600"
 "$engine" restart -t 20 "$name" >/dev/null || fail "container did not restart"
 wait_api "a restart"
 # Sessions live in memory; the admin account in /data survives the restart.
@@ -176,6 +179,10 @@ wait_api "a restart"
 	fail "a setup code was printed again although the admin exists"
 csrf=$(fsp_sign_in "$engine" "$name" "$api" "$jar") || fail "sign-in after a restart"
 echo "ok: the admin account survives a restart"
+[ "$("$engine" exec "$name" cat /data/radio-id)" = "$radio_id" ] || fail "the radio id changed in a restart"
+curl -fsS -b "$jar" "${api}/api/v1/status" | grep -q "\"radio_id\":\"${radio_id}\"" ||
+	fail "the status does not carry the radio id"
+echo "ok: the radio id survives a restart"
 "$engine" exec "$name" test ! -e /data/rendered/DMRGateway.ini ||
 	fail "old rendered INI file still in /data/rendered"
 "$engine" exec "$name" test -e /data/rendered/notes.txt || fail "deleted a file it did not write"

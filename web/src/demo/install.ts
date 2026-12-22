@@ -10,8 +10,9 @@ import { DASHBOARD_HISTORY_CALLS } from '../decode.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
+import { demoModemPorts, demoModemProbe } from './modem.ts'
 import { demoReflectors } from './reflectors.ts'
-import { hourAt, snapshotAt, waitsAt } from './scenario.ts'
+import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
 import { demoSystem } from './system.ts'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
@@ -183,6 +184,8 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return json(demoReflectors(now))
       case '/api/v1/system':
         return demoAuth === 'signed-in' ? json(demoSystem(now)) : json({ error: 'Sign in first.' }, 401)
+      case '/api/v1/modem/ports':
+        return demoAuth === 'signed-in' ? json(demoModemPorts) : json({ error: 'Sign in first.' }, 401)
     }
   }
   if (m === 'PUT' && path === '/api/v1/me/layout' && demoAuth === 'signed-in') {
@@ -215,6 +218,11 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
   }
   if (m === 'POST' && path === '/api/v1/gps/test') {
     return json(demoGpsProbe)
+  }
+  if (m === 'POST' && path === '/api/v1/modem/probe') {
+    if (demoAuth !== 'signed-in') return json({ error: 'Sign in first.' }, 401)
+    const { status, reply } = demoModemProbe(body)
+    return json(reply, status)
   }
   if (m === 'PUT' && path === '/api/v1/gps/settings') {
     return json({ error: 'This is a demo: nothing is saved.' }, 403)
@@ -266,7 +274,7 @@ export function demoEvents(prev: Snapshot, next: Snapshot): DemoEvent[] {
     let action: string
     if (!old) action = call.state === 'start' ? 'start' : 'end'
     else action = old.state === 'start' && call.state !== 'start' ? 'end' : 'update'
-    out.push({ name: 'call', data: { action, call } })
+    out.push({ name: 'call', data: { action, call, radio_id: DEMO_RADIO_ID } })
   }
   if (!same(modemPart(prev), modemPart(next))) out.push({ name: 'modem', data: modemPart(next) })
   if (!same(linkPart(prev), linkPart(next))) out.push({ name: 'link', data: linkPart(next) })
@@ -299,7 +307,7 @@ export function demoStreamSnapshot(status: Snapshot, logsAt?: number, now = Date
   const calls = whole ? hourAt(now) : status.last_heard.slice(0, DASHBOARD_HISTORY_CALLS)
   return {
     status,
-    history: { calls, minutes: demoMinutes(hourAt(now)), samples: [] },
+    history: { calls, minutes: demoMinutes(hourAt(now)), samples: [], radio_id: DEMO_RADIO_ID },
     health: { ...health, broker_connected: status.connected },
     ...(demoAuth === 'signed-in' && { config: configStatus }),
     // The run state and the restarts waiting for a call (#179).

@@ -45,6 +45,8 @@ export const DEMO_STATION: NonNullable<Snapshot['station']> = {
 
 /** The demo hotspot's name (#186), made up. */
 export const DEMO_HOST = 'demo-hotspot'
+/** The demo radio's id (#181), made up, in the server's form. */
+export const DEMO_RADIO_ID = '0DEM0RAD10000000000000000Z'
 
 /** The simulated modem dropout: MMDVM-Host loses its modem, then recovers. */
 export const MODEM_DROPOUT = { from: 150, to: 166 }
@@ -200,6 +202,8 @@ export function snapshotAt(nowMs: number): Snapshot {
   return {
     connected: true,
     host: DEMO_HOST,
+    radio_id: DEMO_RADIO_ID,
+    radio_name: DEMO_HOST,
     mode,
     modem_open: !dropout,
     ...(dropout && { modem_problem: 'No reply from the modem (simulated fault)' }),

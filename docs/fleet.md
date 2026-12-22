@@ -106,7 +106,7 @@ A clickable concept mockup (static HTML, mock data, not product code): [`concept
 Current work shouldn't paint the UI or API into a corner:
 
 1. **Per-radio pages get their radio from context,** not from globals: one provider ("current radio") that today always holds the local radio. Routes live under a layout that can later be mounted at `/r/:radio`.
-2. **Feed and API types carry a radio identity** where it's cheap to add (an id in the snapshot, history and events), so the fleet feed (#45) multiplexes existing types instead of replacing them.
+2. **Feed and API types carry a radio identity** where it's cheap to add (an id in the snapshot, history and events), so the fleet feed (#45) multiplexes existing types instead of replacing them. Done in #181: `radio_id` and `radio_name` in the status, `radio_id` in the stream's history and on each `call` event; the id is made once and kept in `/data/radio-id` ([architecture](architecture.md#radio-id)).
 3. **Nothing assumes one MQTT broker or one host** outside the node's own backend; the browser only ever talks to the FerroSpot it loaded from.
 4. **Settings pages (#125) and first-run setup (#127)** are written as radio-scoped pages, so the hub reuses them unchanged.
 5. **Authentication (#10)** is designed with hub enrollment in mind (per-node credentials, scoped tokens), not only a single admin password.

@@ -59,6 +59,7 @@ export interface Messages {
   'dashboard.dmr.noReplyDetail': Record<never, never>
   'dashboard.dmr.noReplyHelp': Record<never, never>
   'dashboard.dmr.xlxModule': { module: string | number }
+  'dashboard.edit.hidden': { card: string | number }
   'dashboard.editLayout': Record<never, never>
   'dashboard.gatewayReports': { gateway: string | number; action: string | number }
   'dashboard.heartbeat.modeCount': { count: string | number; mode: string | number }

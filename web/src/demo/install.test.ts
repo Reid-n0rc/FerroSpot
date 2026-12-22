@@ -21,7 +21,7 @@ import {
 } from './install.ts'
 import { decodeServiceRuns, decodeServices } from '../decode.ts'
 import { serviceRuns, streamRuns } from '../services.ts'
-import { DMR_IDS_WAIT, hourAt, PERIOD_S } from './scenario.ts'
+import { DEMO_RADIO_ID, DMR_IDS_WAIT, hourAt, PERIOD_S } from './scenario.ts'
 
 describe('demo reflector list (#353)', () => {
   it('answers the YSF startup picker with a fixture, its own reflector in it', async () => {
@@ -31,6 +31,34 @@ describe('demo reflector list (#353)', () => {
     expect(r.ysf.generated_at).toBe('2026-12-18T12:00:00Z')
     expect(r.ysf.entries).toContainEqual(['12345', 'DEMO-REFLECTOR', 'FerroSpot demo (made up)'])
     expect(r.fcs.entries).toContainEqual(['FCS00290', 'Room 90'])
+  })
+})
+
+describe('demo modem probe (#127)', () => {
+  afterEach(() => setDemoAuth('signed-in'))
+
+  it('lists the ports and answers a probe of each as a hotspot would', async () => {
+    const ports = await demoResponse('GET', '/api/v1/modem/ports').json()
+    expect(ports.ports.map((p: { path: string }) => p.path)).toEqual([
+      '/dev/serial0',
+      '/dev/ttyAMA0',
+      '/dev/ttyACM0',
+      '/dev/ttyUSB0',
+      '/dev/ttyUSB1',
+    ])
+    const probe = (port: unknown) => demoResponse('POST', '/api/v1/modem/probe', 0, JSON.stringify({ port }))
+    expect(await probe('/dev/ttyAMA0').json()).toMatchObject({ code: 'in_use' })
+    expect(await probe('/dev/ttyACM0').json()).toMatchObject({ code: 'assigned' })
+    expect(probe('/etc/passwd').status).toBe(400)
+    expect(demoResponse('POST', '/api/v1/modem/probe', 0, 'nonsense').status).toBe(400)
+    expect(await probe('/dev/ttyUSB1').json()).toMatchObject({ outcome: 'no_answer' })
+    expect(await probe('/dev/ttyUSB0').json()).toMatchObject({ outcome: 'found', speed: 460_800, protocol: 2 })
+  })
+
+  it('is signed in only', () => {
+    setDemoAuth('signed-out', false)
+    expect(demoResponse('GET', '/api/v1/modem/ports').status).toBe(401)
+    expect(demoResponse('POST', '/api/v1/modem/probe', 0, '{}').status).toBe(401)
   })
 })
 
@@ -409,11 +437,11 @@ describe('demo stream events (#146)', () => {
     expect(demoEvents(a, a)).toEqual([])
     const louder = { ...CALL, rssi_dbm: -60 }
     expect(demoEvents(a, { ...BASE, last_heard: [louder] })).toEqual([
-      { name: 'call', data: { action: 'update', call: louder } },
+      { name: 'call', data: { action: 'update', call: louder, radio_id: DEMO_RADIO_ID } },
     ])
     const ended = { ...CALL, state: 'end', duration_s: 4 }
     expect(demoEvents(a, { ...BASE, last_heard: [ended] })).toEqual([
-      { name: 'call', data: { action: 'end', call: ended } },
+      { name: 'call', data: { action: 'end', call: ended, radio_id: DEMO_RADIO_ID } },
     ])
     // A call first seen already over (it was short) is an `end`.
     expect(demoEvents(BASE, { ...BASE, last_heard: [ended] })[0]?.data).toMatchObject({
@@ -472,7 +500,7 @@ describe('demo stream events (#146)', () => {
     const status = { ...BASE, last_heard: [CALL] }
     expect(demoStreamSnapshot(status, undefined, 0)).toEqual({
       status,
-      history: { calls: [CALL], minutes: demoMinutes(hourAt(0)), samples: [] },
+      history: { calls: [CALL], minutes: demoMinutes(hourAt(0)), samples: [], radio_id: DEMO_RADIO_ID },
       health: { status: 'ok', version: 'demo', broker_connected: true },
       config: { present: true, valid: true },
       services: { run: demoRun(0), waiting: [] },

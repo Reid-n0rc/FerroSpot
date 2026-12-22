@@ -777,27 +777,28 @@
   color: var(--muted);
 }
 
-[data-col='time'] {
+/* Only the call lists' heads (CallsHead) place their columns by data-col. */
+:is(.calls-head, .activity-head) > [data-col='time'] {
   grid-area: time;
 }
 
-[data-col='who'] {
+:is(.calls-head, .activity-head) > [data-col='who'] {
   grid-area: who;
 }
 
-[data-col='mode'] {
+:is(.calls-head, .activity-head) > [data-col='mode'] {
   grid-area: mode;
 }
 
-[data-col='to'] {
+:is(.calls-head, .activity-head) > [data-col='to'] {
   grid-area: to;
 }
 
-[data-col='src'] {
+:is(.calls-head, .activity-head) > [data-col='src'] {
   grid-area: src;
 }
 
-[data-col='dur'] {
+:is(.calls-head, .activity-head) > [data-col='dur'] {
   grid-area: dur;
   text-align: end;
 }

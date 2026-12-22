@@ -312,7 +312,7 @@
         },
         "id": {
           "default": null,
-          "description": "Network-specific ID (e.g. a 9-digit ESSID); defaults to `station.dmr_id`.",
+          "description": "Login ID for this network, at most 9 digits; defaults to `station.dmr_id`.\nFor `BrandMeister`: the station's ID, or a 7-digit DMR ID plus a suffix\nfrom 01 to 99 (`123456701`).",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -1173,7 +1173,7 @@
           "type": "string"
         },
         "dmr_id": {
-          "description": "DMR radio ID (1..=16777215).",
+          "description": "Your DMR ID: 7 digits from RadioID.net, or a 6-digit repeater ID. Sent on\nair, so never a 9-digit hotspot login ID: that goes in a network's `id`.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
