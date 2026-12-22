@@ -311,11 +311,10 @@ impl Scenario {
                 "src_id": id, "src_info": call, "dst_id": dst,
                 "group": if private { "no" } else { "yes" }}})
         } else {
-            let reflector = if rf {
-                String::new()
-            } else {
-                self.ysf_link.to_owned()
-            };
+            // MMDVM-Host's `reflector` is the network packet's gateway field:
+            // the station that sent it (`WA4IRU` for WA4IRU's own gateway),
+            // not the linked reflector, as on the rigs (#554).
+            let reflector = if rf { String::new() } else { call.to_owned() };
             let ysf_mode = if self.rng.chance(0.7) {
                 "voice_dn"
             } else {
@@ -446,7 +445,7 @@ mod tests {
     }
 
     #[test]
-    fn network_ysf_calls_come_from_the_linked_reflector() {
+    fn network_ysf_calls_carry_the_sending_gateway_not_the_reflector() {
         for seed in [1, 2, 3] {
             let recs = generate(seed, 1800.0);
             let link = recs
@@ -465,7 +464,8 @@ mod tests {
                     && y["action"] == "start"
                     && y["source"] == "network"
                 {
-                    assert_eq!(y["reflector"], link, "seed {seed}");
+                    assert_eq!(y["reflector"], y["src_callsign"], "seed {seed}");
+                    assert_ne!(y["reflector"], link, "seed {seed}");
                 }
             }
         }

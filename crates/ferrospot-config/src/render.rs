@@ -1355,6 +1355,28 @@ mod tests {
         assert!(!ini.contains(crate::diagnostic::HIDDEN));
     }
 
+    /// #510: slot 2 on *Radio and web* renders the preset `TGDynRewrite`
+    /// and keeps `PassAllTG` for the slot, so other talkgroups still pass.
+    #[test]
+    fn radio_and_web_slot_renders_its_rule_and_pass_all() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        let net = &mut config.dmr.networks[0];
+        net.pass_all_tg = vec![2];
+        net.tg_dyn_rewrite = vec![crate::model::web_switch_rule(2)];
+        assert_eq!(crate::validate(&config), []);
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        let section: Vec<&str> = ini
+            .lines()
+            .skip_while(|l| *l != "[DMR Network 1]")
+            .take_while(|l| !l.is_empty())
+            .collect();
+        assert!(
+            section.contains(&"TGDynRewrite=2,1,4000,5000,9,9999999,9990,4000"),
+            "{ini}"
+        );
+        assert!(section.contains(&"PassAllTG=2"), "{ini}");
+    }
+
     /// Value of `key` in `[section]` of a rendered INI.
     fn ini_value<'a>(ini: &'a str, section: &str, key: &str) -> Option<&'a str> {
         let header = format!("[{section}]");
