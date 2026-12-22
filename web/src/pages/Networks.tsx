@@ -53,7 +53,6 @@ export default function Networks({ route }: { route: Route }) {
       <h1 id="page-title" tabIndex={-1}>
         {route.title}
       </h1>
-      <p className="page-summary">{route.summary}</p>
       {section('ysf', ysfOn)}
       {section('dmr', dmrOn)}
     </section>

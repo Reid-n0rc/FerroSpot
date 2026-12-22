@@ -41,6 +41,8 @@ describe('Networks page', () => {
     vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ providers: [ysfProvider] }), { status: 200 }))
     render(<Networks route={route} />)
     expect(screen.getByRole('heading', { level: 1, name: 'Networks' })).toBeInTheDocument()
+    // No line under the h1 (#575); the page keeps its name.
+    expect(screen.getByRole('region', { name: 'Networks' }).querySelector('h1 + *')).toHaveClass('networks-mode')
     const ysf = screen.getByRole('region', { name: 'YSF' })
     expect(within(ysf).getByTestId('networks-row-ysf')).toHaveTextContent('US-KCWide')
     expect(screen.getByRole('region', { name: 'DMR' })).toHaveTextContent('DMR is off on this hotspot. Turn it on in Settings → Modes.')

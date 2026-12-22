@@ -1,5 +1,45 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Retaken for #575 (PR #600 review round 1) on 2026-12-22 from the demo build
+of the branch merged with `main`, same setup as below: the count line names
+its span only for the *1 hour* history window, so every Activity shot that
+shows it was retaken in the same state (`activity-desktop`, `-mobile` and
+their `-light`, `activity-columns-*`, `activity-filtered-desktop`,
+`activity-stations-desktop`, `activity-filters-mobile`, `activity-sheet-mobile`,
+`activity-sheet-unknown-desktop`, `forced-colors-activity-desktop`);
+`networks-linked-{desktop,mobile}` from the merged build (no line under the
+`h1`, *us* typed, *Link to US-KCWide* pressed); and
+`settings-networks-ysf-off-{desktop,mobile}` (dark, 1280×800 and 390×844 at
+2×, YSF switched off on Modes in the draft, Network logins scrolled to its
+foot), which showed the old rewrite-rules note. axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in any of them.
+
+Refreshed for #575 (page leads, the System Logs card, roadmap filler) on
+2026-12-22 from `npm run build:demo` with Playwright 1.66 (Chromium, the
+pinned image, `--disable-dev-shm-usage`), reduced motion, signed in, times
+in UTC, 1280×800 and 390×844 (touch) at 2×, clock 12:00:20Z (a call on air)
+for Activity and Logs, 12:01:55Z for `activity-columns-*`, 12:02:30Z for
+Networks and System; Networks and System stretched to the page's height.
+UI criterion 8, both themes: `activity-desktop`, `activity-mobile` (dark, as
+before) and new `-light` ones; `activity-columns-{desktop,mobile}-{light,dark}`;
+`networks-desktop`, `networks-mobile` (light) and their `-dark`;
+`system-desktop`, `system-mobile` (dark) and new `-light` ones; `logs-desktop`
+(light), `logs-dark-desktop`, `logs-mobile` (dark, now 390×844) and new
+`logs-mobile-light`. New: `logs-download-tip-desktop-*` (the (i) next to
+*Download* open) and `system-resources-tip-desktop-*` (the Resources (i)
+open). Also re-taken in their earlier state, as they show a page lead or the
+second count line: `activity-filtered-desktop`, `activity-stations-desktop`,
+`activity-filters-mobile`, `forced-colors-activity-desktop` (1×),
+`networks-help-open-mobile`, `networks-signed-out-desktop`,
+`networks-signed-out-mobile` / `-mobile-dark` (`?demo-viewer`),
+`logs-filtered-desktop`, `activity-sheet-mobile` (K0DEMO's sheet),
+`activity-sheet-unknown-desktop` (KC0DEMO-ANN's) and `networks-linked-*`
+(*us* typed, *Link to US-KCWide* pressed). The Settings list on a release build,
+`settings-list-release-{desktop,mobile}-{light,dark}`, comes from this PR's CI
+image (`image-amd64`, simulator, signed in): Profiles and Advanced are gone
+from it. The demo keeps them, so the demo-built settings shots don't change.
+axe (WCAG 2.x A/AA plus `target-size`) found nothing in any of these.
+
 Refreshed for #510 (per-slot talkgroups on a BrandMeister network) on
 2026-12-22 from the branch's demo build, same setup as #569 below. The demo's
 network is now a BrandMeister one (`demo.brandmeister.example`) with slot 1
