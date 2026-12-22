@@ -18,7 +18,9 @@ async function box(l: Locator) {
 async function withChange(page: Page, width: number, textPercent = 100) {
   await page.setViewportSize({ width, height: 740 })
   await page.goto(`${TARGETS.sim}/settings/station`)
-  if (textPercent !== 100) await page.addStyleTag({ content: `html { font-size: ${textPercent}% }` })
+  // Larger text, as the browser's text size setting gives it. Set through the
+  // CSSOM: the hotspot's CSP (style-src 'self') refuses an inline <style>.
+  if (textPercent !== 100) await page.evaluate((p) => (document.documentElement.style.fontSize = `${p}%`), textPercent)
   const description = page.getByRole('textbox', { name: 'Description' })
   await description.fill(`${await description.inputValue()} (test)`)
   await description.blur()
