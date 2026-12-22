@@ -1,5 +1,33 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #510 (per-slot talkgroups on a BrandMeister network) on
+2026-12-22 from the branch's demo build, same setup as #569 below. The demo's
+network is now a BrandMeister one (`demo.brandmeister.example`) with slot 1
+on *Radio and web*. `settings-networks-desktop`, `-mobile` and
+`-dark-desktop` are scrolled to the slot groups (UI criterion 10: slot 1
+*Radio and web*, slot 2 *Radio only*); new: `settings-networks-custom-rule-mobile`
+(slot 2 with a rule of its own, applied through the demo's config API first;
+criterion 11) and `settings-networks-talkgroups-review-mobile` (slot 2 set to
+*Radio and web*, the review sheet open; criterion 12). axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in any of them.
+
+Retaken for #510 (PR #609 review round 1) on 2026-12-22 from the branch's
+demo build (Playwright 1.66, Chromium, reduced motion, signed in, clock
+2026-12-19 12:02:30Z): the *Radio and web* hint now reads *Also set them on
+the Networks page. Your radio hears the chosen talkgroup on TG 9.* with an (i)
+tip (fs-ux's #510 addendum), so the five shots above were retaken in the same
+states. New: `settings-networks-tgweb-tip-mobile` (360×800 at 2×, slot 2's
+tip open above its option). The other shots of the page, which still showed
+`demo.master.example` and the form without the slot groups, were retaken in
+their original states: `settings-networks-id-missing-*` and `-id-other-*`
+(1280×800 at 2× and Pixel 7, light and dark; BM's ID set to 310000101 through
+the demo's config API, and `station.radioid` added to the stream's snapshot,
+as for #441), `settings-networks-login-help-*` (Server typed as
+`master.brandmeister.example`, a password ending in a space, scrolled to its
+warning) and `settings-networks-ysf-off-*` (dark, YSF switched off on Modes in
+the draft, scrolled to the hint). axe (WCAG 2.x A/AA plus `target-size`) found
+nothing in any of the twenty.
+
 Refreshed for #569 part 2 (Station and Modes help on demand, no line under
 the h1) on 2026-12-22, same setup as part 1 below (demo build, Playwright
 1.66, reduced motion, signed in, clock from 2026-12-19 12:02:30Z, 1280×800
