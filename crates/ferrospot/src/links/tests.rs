@@ -180,12 +180,16 @@ fn published(topic: &str, payload: &str) -> impl Fn(&Seen) -> bool {
 }
 
 #[tokio::test]
-async fn only_a_session_may_list_or_change_links() {
+async fn viewers_see_the_links_and_only_a_session_changes_them() {
     let bed = Bed::new("links-policy", EXAMPLE).await;
-    // The anonymous view is on, and still nobody signed in gets nothing.
+    // The anonymous view is on: a viewer reads the same list a session does
+    // (#509), and can't change anything.
     assert!(bed.auth.anonymous_reads());
     let get = Request::get(PATH).body(Body::empty()).unwrap();
-    assert_eq!(bed.send(get).await.0, StatusCode::UNAUTHORIZED);
+    let (status, viewed) = bed.send(get).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(viewed, bed.list().await);
+    assert_eq!(provider(&viewed, "ysf")["state"]["linked"], Value::Null);
     let post = Request::post(format!("{PATH}/ysf"))
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(r#"{"action":"unlink"}"#))
