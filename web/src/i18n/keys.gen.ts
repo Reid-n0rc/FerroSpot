@@ -13,7 +13,7 @@ export interface Messages {
   'activity.head.time': Record<never, never>
   'activity.source.network': Record<never, never>
   'activity.source.rf': Record<never, never>
-  'activity.summary': { filtered: string | number; total: number; shown: number; folded: string | number; stations: number; hidden: number }
+  'activity.summary': { filtered: string | number; total: number; shown: number; window: string | number; folded: string | number; stations: number; hidden: number }
   'announce.call': { more: number; callsign: string | number; mode: string | number; target: string | number }
   'announce.callNoTarget': { more: number; callsign: string | number; mode: string | number }
   'auth.field.password': Record<never, never>
@@ -73,6 +73,18 @@ export interface Messages {
   'dashboard.lastHeard.kerchunksHidden': { hidden: number; threshold: string | number }
   'dashboard.modes.faults': { count: number }
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
+  'dashboard.now.authFailed': Record<never, never>
+  'dashboard.now.checking': Record<never, never>
+  'dashboard.now.dmrSlot': { slot: string | number }
+  'dashboard.now.linkChanged': { row: string | number; target: string | number }
+  'dashboard.now.linkFailed': Record<never, never>
+  'dashboard.now.links': Record<never, never>
+  'dashboard.now.loginFailed': Record<never, never>
+  'dashboard.now.moreTalkgroups': { count: number; list: string | number }
+  'dashboard.now.notLinked': Record<never, never>
+  'dashboard.now.notReported': Record<never, never>
+  'dashboard.now.openNetworks': Record<never, never>
+  'dashboard.now.unlinkedAnnounce': { row: string | number }
   'dashboard.radio.berHigh': { limit: string | number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.hotspotRx': Record<never, never>
@@ -557,9 +569,17 @@ export interface Messages {
   'settings.networks.rewriteNote': Record<never, never>
   'settings.networks.startup': Record<never, never>
   'settings.networks.startupHelp': Record<never, never>
+  'settings.networks.tgCustom': Record<never, never>
+  'settings.networks.tgCustomHint': Record<never, never>
+  'settings.networks.tgNote': Record<never, never>
+  'settings.networks.tgRadio': Record<never, never>
+  'settings.networks.tgRadioHint': Record<never, never>
+  'settings.networks.tgSlot': { n: string | number }
+  'settings.networks.tgTitle': Record<never, never>
+  'settings.networks.tgWeb': Record<never, never>
+  'settings.networks.tgWebHint': Record<never, never>
+  'settings.networks.tgWebTip': Record<never, never>
   'settings.networks.ysfTitle': Record<never, never>
-  'settings.notBuilt': Record<never, never>
-  'settings.notBuiltIssue': { issue: string | number }
   'settings.page.advanced': Record<never, never>
   'settings.page.advancedSummary': Record<never, never>
   'settings.page.gps': Record<never, never>
@@ -791,8 +811,6 @@ export interface Messages {
   'system.hostfiles.state.stale': Record<never, never>
   'system.hostfiles.title': Record<never, never>
   'system.loading': Record<never, never>
-  'system.logs.text': Record<never, never>
-  'system.logs.title': Record<never, never>
   'system.modem.cpu': Record<never, never>
   'system.modem.firmware': Record<never, never>
   'system.modem.modes': Record<never, never>
@@ -802,7 +820,6 @@ export interface Messages {
   'system.modem.port': Record<never, never>
   'system.modem.portSpeed': { port: string | number; speed: string | number }
   'system.modem.protocol': Record<never, never>
-  'system.modem.readOnly': Record<never, never>
   'system.modem.tcxo': Record<never, never>
   'system.modem.title': Record<never, never>
   'system.resources.budgets': { container: string | number }
@@ -819,7 +836,6 @@ export interface Messages {
   'system.services.log': { name: string | number }
   'system.services.restarts': { n: number }
   'system.services.title': Record<never, never>
-  'system.summary': Record<never, never>
   'system.title': Record<never, never>
   'system.versions.about': Record<never, never>
   'system.versions.built': Record<never, never>

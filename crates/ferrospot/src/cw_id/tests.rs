@@ -1016,7 +1016,7 @@ async fn play_traffic(records: Vec<ferrospot_sim::capture::Record>, busy_first: 
     ));
     for rec in records {
         tokio::time::sleep_until(t0 + Duration::from_secs_f64(rec.t)).await;
-        let ferrospot_sim::capture::Event::Mqtt { topic, payload } = rec.event;
+        let (topic, payload) = rec.event.into_mqtt().expect("MQTT record");
         match topic.strip_suffix("/json").unwrap_or(&topic) {
             "mmdvm-host" => host.play(&payload),
             service => feed.apply(service, &serde_json::to_vec(&payload).expect("JSON"), "now"),

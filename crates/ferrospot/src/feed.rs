@@ -89,7 +89,8 @@ pub struct Call {
     /// no database yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lookup: Option<CallerLookup>,
-    /// Talkgroup (`TG 91`), private call target, or YSF DG-ID / reflector.
+    /// Talkgroup (`TG 91`), private call target, or for YSF the linked
+    /// reflector (network calls) or the DG-ID (`DG-ID 0`).
     pub to: String,
     pub started: String,
     /// `None` while the call is active.
@@ -525,11 +526,16 @@ impl Snapshot {
                     .get("dg-id")
                     .and_then(Value::as_u64)
                     .unwrap_or_default();
-                let reflector = trimmed_str_of(body, "reflector").filter(|r| !r.is_empty());
+                // MMDVM-Host's `reflector` is the network packet's gateway
+                // field: the station or bridge that sent it, not the
+                // reflector (#554). A network call is on the reflector
+                // YSFGateway reports as linked; without one, the DG-ID.
+                let source = str_of(body, "source").unwrap_or_default();
+                let reflector = self.ysf_link.clone().filter(|_| source == "network");
                 self.start(
                     Call {
                         mode: "YSF".into(),
-                        source: str_of(body, "source").unwrap_or_default(),
+                        source,
                         slot: None,
                         from: trimmed_str_of(body, "src_callsign").unwrap_or_default(),
                         from_id: None,
@@ -1519,6 +1525,35 @@ mod tests {
         assert_eq!(s.ysf_link.as_deref(), Some("FCS00290"));
     }
 
+    /// A network call's Target is the linked reflector, not the gateway that
+    /// MMDVM-Host puts in its `reflector` field (#554).
+    #[test]
+    fn a_network_ysf_call_is_on_the_linked_reflector() {
+        let mut s = Snapshot::default();
+        let net = br#"{"YSF":{"timestamp":"t2","src_callsign":"WA4IRU    ","source":"network","action":"start","dg-id":0,"reflector":"WA4IRU    "}}"#;
+        // Not linked (yet): the DG-ID, never the gateway's callsign.
+        s.apply("mmdvm-host", net, "now");
+        assert_eq!(s.last_heard[0].to, "DG-ID 0");
+        s.apply(
+            "ysf-gateway",
+            br#"{"link":{"action":"linking","protocol":"ysf","reason":"startup","reflector":"US-KCWIDE       ","timestamp":"t3"}}"#,
+            "now",
+        );
+        s.apply("mmdvm-host", net, "now");
+        let call = &s.last_heard[0];
+        assert_eq!(
+            (call.from.as_str(), call.to.as_str()),
+            ("WA4IRU", "US-KCWIDE")
+        );
+        // A call from the hotspot's own radio keeps its DG-ID.
+        s.apply(
+            "mmdvm-host",
+            br#"{"YSF":{"timestamp":"t4","src_callsign":"N0CALL","source":"rf","action":"start","dg-id":5,"reflector":""}}"#,
+            "now",
+        );
+        assert_eq!(s.last_heard[0].to, "DG-ID 5");
+    }
+
     #[test]
     fn last_heard_is_bounded_and_newest_first() {
         let mut s = Snapshot::default();
@@ -1703,12 +1738,14 @@ mod tests {
         });
         assert!(s.apply("mmdvm-host", &serde_json::to_vec(&ysf_call).unwrap(), "now"));
         let call = &s.last_heard[0];
-        for field in [&call.source, &call.from, &call.to, &call.started] {
+        for field in [&call.source, &call.from, &call.started] {
             assert_eq!(field.chars().count(), expected_len);
             assert!(!field.chars().any(char::is_control));
         }
         assert!(call.from.starts_with("N0CALL"));
-        assert!(call.to.starts_with("FCS"));
+        // The `reflector` field is the sending gateway, never the Target
+        // (#554); the linked reflector's name is clamped above.
+        assert_eq!(call.to, "DG-ID 0");
     }
 
     #[test]
