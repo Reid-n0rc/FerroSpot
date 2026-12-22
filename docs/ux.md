@@ -1337,14 +1337,17 @@ vertical scroll.
   [`img/brand/BRAND.md`](../img/brand/BRAND.md).
 - **Density:** comfortable on desktop, compact on phones; the kiosk view
   scales type up.
-- **Motion:** at most 200 ms, only for sheets, the palette and an active call.
-  Respect `prefers-reduced-motion`.
+- **Motion:** short and only where it says something: sheets, the palette
+  and popovers take `--motion` (160 ms), the beat on an active call
+  `--motion-beat` (300 ms), and live and loading loops `--motion-loop`
+  (1.6 s), as in [design tokens](#design-tokens). All of it is off under
+  `prefers-reduced-motion`.
 
 ### Design tokens
 
 > Being built: the new tokens and the stylesheet test arrive with #585, the
 > visible clean-ups with #586 (decision 103). Until #585 merges, some tokens
-> below don't exist yet.
+> and rules below don't exist yet.
 
 `web/src/tokens.css` is the only place a size, weight, radius, gap, layer,
 duration or colour is written down. Stylesheets use the tokens;
@@ -1364,7 +1367,7 @@ colour.
 | Radius | `--radius-sm` 0.25rem, `--radius-control` 0.5, `--radius-card` 0.75, `--radius-pill`, `--radius-round` | Shape says role: a pill is a status you read, the control radius is something you press, the card radius is a container, small is a tag or mark. |
 | Layers | `--z-raised` 1, `--z-bar` 5, `--z-banner` 10, `--z-nav` 20, `--z-popover` 30, `--z-overlay` 40, `--z-skip` 50 | No bare `z-index`. |
 | Motion | `--motion` 160 ms with `--ease`, `--motion-beat` 300 ms, `--motion-loop` 1.6 s | All `0ms` under `prefers-reduced-motion: reduce`. An `animation` or `transition` uses a duration token or sits in a `no-preference` block (checked by the same test). |
-| Shadow | `--shadow`, `--shadow-raised` | Only on what floats (toggletip, sheet, palette). Never on a card. |
+| Shadow | `--shadow`, `--shadow-raised` | On what floats over the page (toggletip, sheet, palette, the settings review bar) and the lone sign-in card. Never on a dashboard tile or a card in a page's flow. |
 
 Breakpoints are 600, 1024, 1280 and 1440 px (custom properties can't be
 used in media queries, so they are written here).

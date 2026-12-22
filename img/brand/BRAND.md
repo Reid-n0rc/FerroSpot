@@ -43,7 +43,7 @@ brand meets it.
   the sidebar, a lockup, the duck. Never on a button, a link, text, a chart
   or a status.
 - **Why rust is not the accent.** As text it is under 4.5:1 on the light page
-  (4.1:1), on input wells (3.9:1) and on every dark surface (3.4 to 4.2:1).
+  (4.1:1), on input wells (3.9:1) and on every dark surface (3.6 to 4.2:1).
   A rust dark or light enough to pass sits too close to colours that already
   mean something: *degraded* amber, *error* and TX red, and the D-Star and
   M17 mode hues (decision 63 keeps those apart for colour-blind operators).
