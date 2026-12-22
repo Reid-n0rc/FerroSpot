@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Provider } from '../links/api.ts'
+import type { Provider, SlotCapability } from '../links/api.ts'
 import {
   earlierRows,
   linkChanges,
@@ -42,11 +42,18 @@ function dmr(slots: Provider['slots'], selected: Record<number, number> = {}, re
   }
 }
 
-const slot = (n: number, statics: { talkgroup: number; name?: string }[] = []) => ({
+type Groups = { talkgroup: number; name?: string }[]
+type Lists = Pick<SlotCapability, 'dynamic' | 'timed' | 'autoStatic'>
+
+/** A slot as the server sends it when the profile was read: the statics
+ * and the other three lists (empty unless given). Pass `{}` for a slot
+ * whose other lists didn't come. */
+const slot = (n: number, statics: Groups = [], lists: Lists = { dynamic: [], timed: [], autoStatic: [] }) => ({
   slot: n,
   how: 'live' as const,
   ranges: [],
   statics,
+  ...lists,
 })
 
 const loaded = (...providers: Provider[]): LinksKnown => ({ state: 'loaded', providers })
@@ -85,12 +92,17 @@ describe('Now card links', () => {
     expect(texts(s, k)).toEqual(['DMR slot 2: TG 91 World', 'YSF: US-KCWide'])
   })
 
-  it('says Not linked only when the lists were read, else Not reported (decision 105)', () => {
+  it('says Not linked only when statics, dynamic, timed and auto-static were all read and are empty, else Not reported (decision 105)', () => {
     expect(texts(snap({ modes: { DMR: on } }), loaded(dmr([slot(1), slot(2)])))).toEqual([
       'DMR slot 1: Not linked',
       'DMR slot 2: Not linked',
     ])
-    expect(texts(snap({ modes: { DMR: on } }), loaded(dmr([slot(1), slot(2)], {}, false)))).toEqual([
+    // The profile was read, but a slot's other lists didn't come: unknown.
+    expect(texts(snap({ modes: { DMR: on } }), loaded(dmr([slot(1, [], {}), slot(2, [], { dynamic: [], timed: [] })])))).toEqual([
+      'DMR slot 1: Not reported',
+      'DMR slot 2: Not reported',
+    ])
+    expect(texts(snap({ modes: { DMR: on } }), loaded(dmr([slot(1, [], {}), slot(2, [], {})], {}, false)))).toEqual([
       'DMR slot 1: Not reported',
       'DMR slot 2: Not reported',
     ])
@@ -102,6 +114,33 @@ describe('Now card links', () => {
     expect(texts(snap({ modes: { DMR: on } }), loaded(dmr([slot(1), slot(2)], { 1: 9 }, false)))[0]).toBe(
       'DMR slot 1: TG 9',
     )
+  })
+
+  it('counts a dynamic or auto-static talkgroup as linked, with no statics', () => {
+    const none = { dynamic: [], timed: [], autoStatic: [] }
+    const k = loaded(
+      dmr([slot(1, [], { ...none, dynamic: [{ talkgroup: 3100, name: 'USA' }] }), slot(2, [], { ...none, autoStatic: [{ talkgroup: 91 }] })]),
+    )
+    expect(texts(snap({ modes: { DMR: on } }), k)).toEqual(['DMR slot 1: TG 3100 USA', 'DMR slot 2: TG 91'])
+    expect(linkRows(snap({ modes: { DMR: on } }), k).map((r) => r.settled)).toEqual(['TG 3100', 'TG 91'])
+  })
+
+  it('orders the set talkgroup, dynamics, timed, statics, then auto-statics, no repeats', () => {
+    const k = loaded(
+      dmr(
+        [
+          slot(2, [{ talkgroup: 91 }, { talkgroup: 3100 }], {
+            dynamic: [{ talkgroup: 3100, name: 'USA' }],
+            timed: [{ talkgroup: 310 }],
+            autoStatic: [{ talkgroup: 98 }],
+          }),
+        ],
+        { 2: 9 },
+      ),
+    )
+    const s = snap({ modes: { DMR: on }, station: { dmr_id: 1, modem: 'serial', dmr: { color_code: 1, slots: [2], networks: [] } } })
+    expect(linkRows(s, k)[0]?.value).toEqual({ kind: 'talkgroups', shown: [{ tg: 9 }, { tg: 3100, name: 'USA' }], more: 3 })
+    expect(texts(s, k)).toEqual(['DMR slot 2: TG 9, TG 3100 USA and 3 more'])
   })
 
   it('reads Checking… until the links API first answers, busy', () => {
