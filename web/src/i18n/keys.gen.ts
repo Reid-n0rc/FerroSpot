@@ -3,7 +3,16 @@ export interface Messages {
   'about.checkFailed': { logs: string | number }
   'about.loading': Record<never, never>
   'about.retry': Record<never, never>
+  'activity.dmrId': { id: string | number }
   'activity.filters.more': { count: number }
+  'activity.head.callsign': Record<never, never>
+  'activity.head.duration': Record<never, never>
+  'activity.head.mode': Record<never, never>
+  'activity.head.source': Record<never, never>
+  'activity.head.target': Record<never, never>
+  'activity.head.time': Record<never, never>
+  'activity.source.network': Record<never, never>
+  'activity.source.rf': Record<never, never>
   'activity.summary': { filtered: string | number; total: number; shown: number; folded: string | number; stations: number; hidden: number }
   'announce.call': { more: number; callsign: string | number; mode: string | number; target: string | number }
   'announce.callNoTarget': { more: number; callsign: string | number; mode: string | number }
@@ -58,6 +67,7 @@ export interface Messages {
   'dashboard.heartbeat.summary': { total: number; minutes: number; modes: string | number; short: number }
   'dashboard.lastHeard.kerchunksHidden': { hidden: number; threshold: string | number }
   'dashboard.modes.faults': { count: number }
+  'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.masters': { count: number }
   'dashboard.tileScroll': { title: string | number }

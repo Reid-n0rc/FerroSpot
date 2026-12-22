@@ -616,7 +616,15 @@ Default order:
    minutes not known* (#383). The bar reads as a whole hour again once the
    page has seen one: when the not-known minutes have scrolled out while it
    stayed open, or at once when the whole hour arrives (the Activity page
-   asks the hotspot for it). Tapping a call opens its detail
+   asks the hotspot for it). The rows sit under column heads (*Time,
+   Callsign, Mode, Target, Source, Duration*; the narrow card drops Target
+   and Source) that are the list's `aria-describedby`, so screen readers
+   hear them once before the rows. Rows are 44 px: the callsign on the
+   first line, the name and *ID 2345678* under it; end states (*Lost*) and
+   *Late* in a column of their own after the callsign, in words when there
+   is one and the card is wide, otherwise as icons with the words in the
+   tooltip and the row's name; the source as an icon (see
+   [Terms](#terms)). Tapping a call opens its detail
    sheet. "Show all" goes to Activity. Kerchunks are always left out here,
    with a link under the list (*3 short key-ups (under 1.5 s) hidden*) to
    Activity showing them; the call on air is the top row (see
@@ -822,11 +830,13 @@ and the shell keeps working.
 - **The list** is windowed: only the rows in view, plus a few either side,
   are in the DOM, inside the page's own scroll (no nested scroll box; the
   document on phones and tablets, decision 76). Rows
-  have one fixed height. On desktop it reads as a table (time, callsign and
-  DMR ID, mode, target, RF/Net, duration) under a column header; where the
+  have one fixed height, 44 px on desktop. On desktop it reads as a table
+  (time, callsign over the name and DMR ID, the badges' column, mode,
+  target, source, duration) under column heads that screen readers hear as
+  the list's description (#130); where the
   list is narrower than 40 rem (phones, a portrait tablet with the rail) each
   call is a two-line card: callsign, mode and duration, then time, target and
-  RF/Net, with the DMR ID left to the sheet and the end state shrunk to its
+  source, with the DMR ID left to the sheet and the end state shrunk to its
   icon. Long text is cut with an ellipsis; nothing scrolls sideways.
 - **Caller names** (#184, decision 42): when the hotspot's DMR ID database
   knows a caller, the row shows the callsign, then the first name (muted, the
@@ -890,8 +900,9 @@ card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
   network are one station; rows show the callsign as sent.
 - **Live row:** a call on air is always the top row, tinted, with a running
   timer, on the card and the page.
-- **Context columns:** RF and Net are small neutral chips; an unknown
-  duration is an empty cell, not a dash.
+- **Context columns:** the source is a muted icon (an antenna for *RF*, a
+  globe for *Network*) named in words as its tooltip and for screen readers
+  (#130); an unknown duration is an empty cell, not a dash.
 
 ## Link control
 
@@ -1265,7 +1276,8 @@ vertical scroll.
 - **Surfaces:** page < card < raised (sheets, palette), separated by tone and
   a 1 px border, with little shadow.
 - **Type:** system UI font. Big numbers in Stat tiles; tabular figures
-  everywhere numbers update; monospace for callsigns, IDs and talkgroups.
+  everywhere numbers update; monospace for callsigns, IDs, talkgroups and,
+  in call lists, times and durations (#130). Words stay proportional.
 - **Colour:** neutral UI with one accent. Status tones stay as defined in
   `tokens.css` (4.5:1; every pair checked by `web/src/contrast.test.ts`, see
   [Accessibility standard](#accessibility-standard)). Mode hues (DMR, YSF, D-Star, P25, NXDN, M17), always
@@ -1289,6 +1301,22 @@ vertical scroll.
   scales type up.
 - **Motion:** at most 200 ms, only for sheets, the palette and an active call.
   Respect `prefers-reduced-motion`.
+
+## Terms
+
+One word for one idea, everywhere: labels, chips, filters, column heads,
+tooltips and accessible names (#130). New text uses these.
+
+| Idea | Say | Not |
+|---|---|---|
+| Where a call came from | *RF* (over the air), *Network* (from the internet) | *Net*, *Internet*, *Radio* |
+| The column of that | *Source* | *Via*, *Origin* |
+| A caller's DMR ID | *ID 2345678* after the callsign; *DMR ID* as a field's label | a bare number |
+| Mode and timeslot | *DMR TS2*, *YSF* (`callMode`), the same on every card and row | *DMR* alone for a DMR call with a slot, *TS 2* |
+| Where a call went | *Target*: *TG 91*, a reflector's name | *Destination*, *To* as a head |
+| How long ago and how long | *22 s ago · lasted 22.0 s* | *22 s ago · 22.0 s* |
+| A short key-up | *short key-up* (*kerchunk* in the docs) | *blip* |
+| Calls per minute bar | *heartbeat bar* (docs only) | |
 
 ## Prototypes and requirements discovery
 
