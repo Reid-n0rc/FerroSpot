@@ -1,8 +1,8 @@
 // Networks (#241, docs/ux.md → Networks): each mode's links now, from the
-// live stream, and for someone signed in the link control: link and unlink a
-// YSF reflector or FCS room, switch a DMR talkgroup, the parrot test.
+// live stream, and the link control: what each mode is linked to for
+// everyone (#509), and for someone signed in link and unlink a YSF reflector
+// or FCS room, switch a DMR talkgroup. The parrot test shows to everyone.
 import { feedSlice, useFeedSlice } from '../connection.ts'
-import { useSignedIn } from '../auth/session.ts'
 import { networkRows } from '../dashboard/tiles.ts'
 import { NETWORKS_FIELDS } from '../dashboard/fields.ts'
 import { t } from '../i18n/index.ts'
@@ -15,7 +15,6 @@ const NETWORKS = feedSlice(...NETWORKS_FIELDS)
 
 export default function Networks({ route }: { route: Route }) {
   const feed = useFeedSlice(NETWORKS)
-  const signedIn = useSignedIn()
   const s = feed.snapshot
   const rows = networkRows(s)
   const dmrOn = s?.modes?.DMR?.enabled ?? true
@@ -55,7 +54,6 @@ export default function Networks({ route }: { route: Route }) {
         {route.title}
       </h1>
       <p className="page-summary">{route.summary}</p>
-      {!signedIn && <p className="detail">{t('links.signIn')}</p>}
       {section('ysf', ysfOn)}
       {section('dmr', dmrOn)}
     </section>

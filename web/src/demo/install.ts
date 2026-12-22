@@ -233,9 +233,14 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
   if (m === 'PUT' && path === '/api/v1/config') {
     return json({ error: 'This is a demo: nothing is saved.' }, 403)
   }
-  // Link control (#241): signed in only, as on a hotspot.
-  const links = demoAuth === 'signed-in' ? demoLinksResponse(m, path, now, body) : undefined
-  if (links) return links
+  // Link control (#241), as on a hotspot: the list is open to viewers while
+  // the anonymous view is on (#509, decision 98), a change needs a session.
+  if (path.startsWith('/api/v1/links')) {
+    const viewer = demoAuth === 'signed-out' && demoAnonymous && m === 'GET'
+    if (demoAuth !== 'signed-in' && !viewer) return json({ error: 'Sign in first.' }, 401)
+    const links = demoLinksResponse(m, path, now, body)
+    if (links) return links
+  }
   return json({ error: 'Not available in the demo' }, 404)
 }
 

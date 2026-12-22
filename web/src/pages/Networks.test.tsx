@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAuth } from '../auth/session.ts'
 import type { Snapshot } from '../feed.ts'
+import { resetLinks } from '../links/store.ts'
 import { ROUTES } from '../routes.ts'
 import Networks from './Networks.tsx'
 
@@ -19,12 +20,15 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/')
   vi.unstubAllGlobals()
   resetAuth()
+  resetLinks()
 })
 
 describe('Networks page', () => {
-  it('shows the links to a viewer, without controls', () => {
+  it('shows the links to a viewer, without controls', async () => {
+    window.history.replaceState(null, '', '/networks')
     resetAuth({ status: 'viewer' })
     conn.snapshot = {
       services: { 'ysf-gateway': '2026-12-20T20:00:00Z' },
@@ -33,20 +37,29 @@ describe('Networks page', () => {
       modes: { DMR: { enabled: false }, YSF: { enabled: true } },
       last_heard: [],
     }
+    const ysfProvider = { mode: 'ysf', call_mode: 'YSF', capabilities: { how: 'live', actions: ['link', 'unlink'] }, state: {} }
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ providers: [ysfProvider] }), { status: 200 }))
     render(<Networks route={route} />)
     expect(screen.getByRole('heading', { level: 1, name: 'Networks' })).toBeInTheDocument()
-    expect(screen.getByText('Sign in to link, unlink or switch talkgroups.')).toBeInTheDocument()
     const ysf = screen.getByRole('region', { name: 'YSF' })
     expect(within(ysf).getByTestId('networks-row-ysf')).toHaveTextContent('US-KCWide')
     expect(screen.getByRole('region', { name: 'DMR' })).toHaveTextContent('DMR is off on this hotspot. Turn it on in Settings → Modes.')
-    expect(screen.queryByTestId('link-control-ysf')).toBeNull()
+    // What's linked shows signed out too (#509); the controls are a sign-in line.
+    expect(await within(ysf).findByTestId('link-now-ysf')).toHaveTextContent('Linked to US-KCWide')
+    expect(within(ysf).getByTestId('link-sign-in-ysf')).toHaveTextContent('Sign in to change links.')
+    // Signing in returns to this page (UI criteria E, line 16).
+    expect(within(within(ysf).getByTestId('link-sign-in-ysf')).getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/login?next=%2Fnetworks',
+    )
+    expect(within(ysf).queryByRole('searchbox')).toBeNull()
   })
 
   it('has the link control for someone signed in', async () => {
     resetAuth({ status: 'signed-in', user: { username: 'a', role: 'admin' }, csrf: 't' })
     conn.snapshot = undefined
     render(<Networks route={route} />)
-    expect(screen.queryByText('Sign in to link, unlink or switch talkgroups.')).toBeNull()
+    expect(screen.queryByText('Sign in to change links.')).toBeNull()
     expect(within(screen.getByRole('region', { name: 'DMR' })).getByTestId('networks-row-dmr')).toBeInTheDocument()
     expect(await screen.findAllByText('Checking what this hotspot can change…')).toHaveLength(2)
   })
