@@ -397,6 +397,7 @@ export interface Messages {
   'settings.check.withHint': { problem: string | number; hint: string | number }
   'settings.cwId.callsign': Record<never, never>
   'settings.cwId.callsignHelp': Record<never, never>
+  'settings.cwId.callsignTip': Record<never, never>
   'settings.cwId.enabled': Record<never, never>
   'settings.cwId.interval': Record<never, never>
   'settings.cwId.intro': Record<never, never>
@@ -490,23 +491,24 @@ export interface Messages {
   'settings.modes.beaconDuration': Record<never, never>
   'settings.modes.beaconInterval': Record<never, never>
   'settings.modes.beacons': Record<never, never>
-  'settings.modes.beaconsHelp': Record<never, never>
   'settings.modes.beaconsNetwork': Record<never, never>
   'settings.modes.beaconsOff': Record<never, never>
   'settings.modes.beaconsTimed': Record<never, never>
+  'settings.modes.beaconsTip': Record<never, never>
   'settings.modes.colorCode': Record<never, never>
   'settings.modes.colorCodeHelp': Record<never, never>
   'settings.modes.dmr': Record<never, never>
   'settings.modes.dmrTitle': Record<never, never>
   'settings.modes.inactivity': Record<never, never>
   'settings.modes.inactivityHelp': Record<never, never>
+  'settings.modes.inactivityTip': Record<never, never>
   'settings.modes.revert': Record<never, never>
   'settings.modes.suffix': Record<never, never>
   'settings.modes.suffixHelp': Record<never, never>
   'settings.modes.wiresX': Record<never, never>
   'settings.modes.ysf': Record<never, never>
   'settings.modes.ysfOptions': Record<never, never>
-  'settings.modes.ysfOptionsHelp': Record<never, never>
+  'settings.modes.ysfOptionsTip': Record<never, never>
   'settings.modes.ysfTitle': Record<never, never>
   'settings.mqtt.caFile': Record<never, never>
   'settings.mqtt.caFileHelp': Record<never, never>
@@ -667,13 +669,11 @@ export interface Messages {
   'settings.secret.show': Record<never, never>
   'settings.service.broker': Record<never, never>
   'settings.station.callsign': Record<never, never>
-  'settings.station.callsignHelp': Record<never, never>
   'settings.station.description': Record<never, never>
-  'settings.station.descriptionHelp': Record<never, never>
+  'settings.station.descriptionTip': Record<never, never>
   'settings.station.dmrId': Record<never, never>
   'settings.station.dmrIdHelp': Record<never, never>
   'settings.station.height': Record<never, never>
-  'settings.station.heightHelp': Record<never, never>
   'settings.station.idHealth': Record<never, never>
   'settings.station.idHealthMissing': Record<never, never>
   'settings.station.idHealthOther': Record<never, never>
@@ -684,20 +684,20 @@ export interface Messages {
   'settings.station.latitude': Record<never, never>
   'settings.station.latitudeHelp': Record<never, never>
   'settings.station.location': Record<never, never>
-  'settings.station.locationHelp': Record<never, never>
+  'settings.station.locationTip': Record<never, never>
   'settings.station.longitude': Record<never, never>
   'settings.station.longitudeHelp': Record<never, never>
   'settings.station.lookup': Record<never, never>
   'settings.station.lookupHamqth': Record<never, never>
-  'settings.station.lookupHelp': Record<never, never>
   'settings.station.lookupOff': Record<never, never>
   'settings.station.lookupQrz': Record<never, never>
   'settings.station.lookupRadioid': Record<never, never>
+  'settings.station.lookupTip': Record<never, never>
   'settings.station.lookupTitle': Record<never, never>
   'settings.station.positionIntro': Record<never, never>
   'settings.station.positionTitle': Record<never, never>
   'settings.station.url': Record<never, never>
-  'settings.station.urlHelp': Record<never, never>
+  'settings.station.urlTip': Record<never, never>
   'settings.title': Record<never, never>
   'settings.unit.baud': Record<never, never>
   'settings.unit.deg': Record<never, never>

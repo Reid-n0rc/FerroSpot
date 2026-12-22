@@ -228,7 +228,7 @@ export default function Settings({ page }: { page?: string }) {
           <h1 id="page-title" tabIndex={-1}>
             {t(words.title)}
           </h1>
-          <p className="page-summary">{t(words.summary)}</p>
+          {/* No line under the h1 (#569): the summary is in the list and the search. */}
           {spec ? (
             <Body e={e} spec={spec} />
           ) : (

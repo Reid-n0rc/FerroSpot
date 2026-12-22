@@ -15,10 +15,11 @@
 //! either: a network that subscribes talkgroups on traffic (`BrandMeister`'s
 //! dynamic groups) starts sending the new talkgroup after the next key-up.
 //! A slot that passes every talkgroup (`PassAllTG`) has no rule, so there the
-//! radio picks the talkgroup by keying it up. `BrandMeister`'s **static**
-//! talkgroups stay on a slot whatever the radio does; they are read from its
-//! public API (`statics.rs`, #413) and listed per slot (`statics`). Changing
-//! them is #352. A private call to 4000 drops a dynamic talkgroup only.
+//! radio picks the talkgroup by keying it up. What `BrandMeister` has linked
+//! on each slot (statics, dynamics with their expiry, timed, auto-static,
+//! blocked) is read from its public device profile (`profile.rs`, #413,
+//! #509) and listed per slot. Changing statics is #352. A private call to
+//! 4000 drops dynamic talkgroups only.
 //!
 //! `DMRGateway` doesn't report the selection, so FerroSpot remembers what it
 //! set (`dmr_selected_tg` in the snapshot and the `link` event). A selection
@@ -33,6 +34,7 @@ use std::collections::BTreeSet;
 use ferrospot_config::model::{Config, DmrNetwork};
 use serde_json::{Value, json};
 
+use super::profile::{Group, Kind};
 use super::{
     Action, Capabilities, Context, EXTERNAL_BROKER, How, LinkRequest, Plan, Provider, Refusal,
 };
@@ -200,16 +202,17 @@ impl Provider for Dmr {
                         "networks": networks,
                     })
                 };
-                // `BrandMeister` lists a simplex hotspot's statics on slot 0.
-                let statics: Vec<Value> = ctx
-                    .statics
-                    .iter()
-                    .flat_map(|s| &s.talkgroups)
-                    .filter(|s| s.slot == slot || (s.slot == 0 && !duplex))
-                    .map(|s| json!({ "talkgroup": s.talkgroup, "name": s.name }))
-                    .collect();
-                if !statics.is_empty() {
-                    entry["statics"] = Value::Array(statics);
+                // Each kind's list, only when the profile was read: an
+                // unknown list must never read as an empty one.
+                if let Some(p) = ctx.profile {
+                    for (kind, _, key) in Kind::ALL {
+                        let list: Vec<&Group> = p
+                            .groups
+                            .iter()
+                            .filter(|g| g.kind == kind && g.on(slot, duplex))
+                            .collect();
+                        entry[key] = json!(list);
+                    }
                 }
                 entry
             })
@@ -232,12 +235,12 @@ impl Provider for Dmr {
             )
         };
         caps.targets = json!({ "kind": "talkgroups", "slots": per_slot });
-        if let Some(s) = ctx.statics {
-            caps.targets["statics"] = json!({
-                "network": s.network,
-                "source": s.source,
-                "fetched_at": s.fetched_at,
-                "editable": s.editable,
+        if let Some(p) = ctx.profile {
+            caps.targets["profile"] = json!({
+                "network": p.network,
+                "source": "brandmeister_api",
+                "fetched_at": p.fetched_at,
+                "editable": p.editable,
             });
         }
         caps.parrot = parrot;
