@@ -3,7 +3,8 @@ import { t } from '../i18n/index.ts'
 import { getLocale } from '../i18n/locale.ts'
 import type { Change } from './api.ts'
 import { deepEqual, getIn, shownNumber } from './model.ts'
-import { PAGES, type FieldSpec } from './pages.ts'
+import { carriedSlots, slotChoice, type SlotChoice } from './dmr/talkgroups.ts'
+import { PAGES, type FieldSpec, type Key } from './pages.ts'
 import { parsePath, type Setting } from './schema.ts'
 import type { ApplyState, Editor } from './store.ts'
 import { isTable, type Doc } from './toml.ts'
@@ -112,6 +113,39 @@ export function changeText(c: Change, spec?: FieldSpec): string {
   if (c.kind === 'added') return now === undefined ? t('settings.review.set') : t('settings.review.added', { value: now })
   if (c.kind === 'removed') return t('settings.review.removed')
   return t('settings.review.changed', { from: words(c.old) ?? '', to: now ?? '' })
+}
+
+const CHOICE_WORDS: Readonly<Record<SlotChoice, Key>> = {
+  radio: 'settings.networks.tgRadio',
+  web: 'settings.networks.tgWeb',
+  custom: 'settings.networks.tgCustom',
+}
+
+/** A change to a network's `tg_dyn_rewrite` as the slots' choices (#510):
+ * one row per carried slot whose choice changed (*BM: Slot 2 talkgroups*,
+ * *Radio only → Radio and web*), or `undefined` for any other change. */
+export function talkgroupRows(c: Change, saved: Doc, draft: Doc): { name: string; value: string }[] | undefined {
+  const m = /^dmr\.networks\[(\d+)\]\.tg_dyn_rewrite$/.exec(c.path)
+  if (!m) return undefined
+  const at = ['dmr', 'networks', Number(m[1])]
+  const before = getIn(saved, at)
+  const after = getIn(draft, at)
+  if (!isTable(after)) return undefined
+  const name = typeof after.name === 'string' ? after.name : String(Number(m[1]) + 1)
+  const rows = carriedSlots(draft).flatMap((slot) => {
+    const from = isTable(before) ? slotChoice(before, slot) : 'radio'
+    const to = slotChoice(after, slot)
+    if (from === to) return []
+    return [
+      {
+        name: t('settings.review.inList', { entry: name, setting: t('settings.networks.tgSlot', { n: slot }) }),
+        value: t('settings.review.changed', { from: t(CHOICE_WORDS[from]), to: t(CHOICE_WORDS[to]) }),
+      },
+    ]
+  })
+  // A change no slot's choice shows (a slot the hotspot doesn't carry, a
+  // custom rule edited elsewhere): the plain row.
+  return rows.length ? rows : undefined
 }
 
 /** The bar's one line: how many changes and what restarts. */

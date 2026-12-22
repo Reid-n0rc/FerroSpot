@@ -10,6 +10,7 @@ import Icon from '../icons.tsx'
 import { t } from '../i18n/index.ts'
 import { useDisplayPrefs } from '../prefs/display.ts'
 import Toggletip from '../Toggletip.tsx'
+import Talkgroups from './dmr/Talkgroups.tsx'
 import ToneIcon from '../ToneIcon.tsx'
 import { deepEqual, diagnosticText, getIn, PLACEHOLDER, readNumber, shownNumber, checkText, switchKeep } from './model.ts'
 import type { FieldSpec, ListSpec, SectionSpec } from './pages.ts'
@@ -63,6 +64,8 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
   const schema = editor.schema!
   const setting = settingAt(schema, path, editor.draft)
   if (!setting || setting.kind === 'table' || (spec.when && !spec.when(editor.draft, entry))) return null
+  // Groups of its own per slot, with their own hints (#510).
+  if (spec.control === 'talkgroups') return <Talkgroups path={path} editor={editor} />
   const value = getIn(editor.draft, path)
   const key = pathText(path)
   const unchanged = deepEqual(value, getIn(editor.saved, path))
