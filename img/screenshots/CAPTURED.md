@@ -1,5 +1,18 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #510 (per-slot talkgroups on a BrandMeister network) on
+2026-12-22 from the branch's demo build, same setup as #569 below. The demo's
+network is now a BrandMeister one (`demo.brandmeister.example`) with slot 1
+on *Radio and web*. `settings-networks-desktop`, `-mobile` and
+`-dark-desktop` are scrolled to the slot groups (UI criterion 10: slot 1
+*Radio and web*, slot 2 *Radio only*); new: `settings-networks-custom-rule-mobile`
+(slot 2 with a rule of its own, applied through the demo's config API first;
+criterion 11) and `settings-networks-talkgroups-review-mobile` (slot 2 set to
+*Radio and web*, the review sheet open; criterion 12). axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in any of them. Other shots of the page
+(`settings-networks-id-*`, `-login-help-*`, `-ysf-off-*`) still show the old
+address and password help.
+
 Refreshed for #569 part 2 (Station and Modes help on demand, no line under
 the h1) on 2026-12-22, same setup as part 1 below (demo build, Playwright
 1.66, reduced motion, signed in, clock from 2026-12-19 12:02:30Z, 1280×800
