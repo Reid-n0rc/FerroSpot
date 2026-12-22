@@ -1010,6 +1010,21 @@ async fn m17_refuses_targets_it_does_not_know() {
     );
 }
 
+/// The M17 feed's link (#275) is what M17 link control reports.
+#[test]
+fn m17_state_is_m17_gateways_link_from_the_feed() {
+    let mut snapshot = Snapshot::default();
+    snapshot.apply(
+        "m17-gateway",
+        br#"{"link":{"timestamp":"t","action":"linking","reason":"established","reflector":"M17-M17","module":"C","protocol":"m17"}}"#,
+        "now",
+    );
+    assert_eq!(
+        m17::M17.state(&snapshot),
+        json!({ "gateway": { "action": "linking", "reason": "established", "reflector": "M17-M17", "module": "C", "since": "t" } })
+    );
+}
+
 #[test]
 fn m17_state_reads_the_feeds_link_when_there_is_one() {
     let snapshot = Snapshot::default();
