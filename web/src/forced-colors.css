@@ -19,11 +19,6 @@
     background: CanvasText;
   }
 
-  .heartbeat-bar span:not([data-mode], [data-unknown]) {
-    forced-color-adjust: none;
-    background: GrayText;
-  }
-
   /* A minute not known (#383) keeps its dashed edge and no fill. */
   .heartbeat-bar span[data-unknown] {
     forced-color-adjust: none;

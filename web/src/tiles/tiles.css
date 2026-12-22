@@ -356,3 +356,10 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* A level that means something (#130): thin and dashed, under the line. */
+.sparkline .spark-threshold {
+  stroke: var(--border-control);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}

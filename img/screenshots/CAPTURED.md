@@ -451,3 +451,13 @@ lasted 5.0 s*, *RF* with its icon and *DMR TS2* in *Before that*) and
 `activity-columns-*` (the Activity page: the same columns and badges; on a
 phone the two-line cards with the badge as an icon). The older dashboard
 and Activity shots still show the *Net* chips and the ID as a bare number.
+
+Added for #130 part B2 (sparklines and the heartbeat) on 2026-12-21: demo
+build, interim per #461, same setup as B1 (Playwright 1.66, Chromium,
+reduced motion, signed in, desktop 1280×800 at 2× and Pixel 7, light and
+dark): `dashboard-heartbeat-*` (the Activity card's heartbeat bar from the
+per-minute counters, stacked by mode on a faint baseline, with its DMR/YSF
+key) and `dashboard-radio-sparklines-*` (the Radio card's RSSI and BER
+sparklines with the current value and unit, the time range, and BER's 1 %
+threshold line; over it the value is amber with "!" and *High: 1.0 % or
+more*). The older dashboard shots still show the bar without stacking.

@@ -68,8 +68,10 @@ export interface Messages {
   'dashboard.lastHeard.kerchunksHidden': { hidden: number; threshold: string | number }
   'dashboard.modes.faults': { count: number }
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
+  'dashboard.radio.berHigh': { limit: string | number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.masters': { count: number }
+  'dashboard.radio.sparkRange': { count: number; ago: string | number }
   'dashboard.tileScroll': { title: string | number }
   'dashboard.title': Record<never, never>
   'dashboard.trx.fromNetwork': { mode: string | number }

@@ -251,6 +251,20 @@ export interface Heartbeat {
   version: string
 }
 
+/** The server's per-minute counter (`history.minutes` of a snapshot, #146):
+ * calls started in the minute from `t` (ms since the epoch), per mode. */
+export interface MinuteCount {
+  t: number
+  modes: Readonly<Record<string, number>>
+}
+
+/** The server's counters for its last hour, whole up to `at` (when they
+ * arrived, by this device's clock, ms since the epoch). */
+export interface MinuteCounts {
+  at: number
+  minutes: readonly MinuteCount[]
+}
+
 export interface Feed {
   stream: StreamState
   snapshot?: Snapshot
@@ -259,6 +273,8 @@ export interface Feed {
   /** The server's call history from the last `snapshot` event (#146),
    * newest first: older than `snapshot.last_heard` goes back. */
   history?: readonly Call[]
+  /** The server's minute counters from the last `snapshot` event (#130). */
+  minutes?: MinuteCounts
 }
 
 /** The feed with only the snapshot fields `K`: what one card reads

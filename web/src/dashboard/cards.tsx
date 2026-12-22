@@ -2,7 +2,7 @@
 import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react'
 import type { ConfigStatus, Health } from '../api.ts'
 import { useConnectionLost, useStatusFeed } from '../connection.ts'
-import { callsOf, type Call, type FeedOf, type Snapshot } from '../feed.ts'
+import { callsOf, type Call, type FeedOf, type MinuteCounts, type Snapshot } from '../feed.ts'
 import CallDetail, { DirTag, LateEntry } from '../activity/CallDetail.tsx'
 import CallsHead from '../activity/CallsHead.tsx'
 import HeartbeatBar from '../activity/HeartbeatBar.tsx'
@@ -17,6 +17,7 @@ import {
   callMode,
   callNote,
   callRssi,
+  fixed,
   isActive,
   OPTIONAL_SERVICES,
   serviceList,
@@ -296,6 +297,7 @@ export function ActivityCard({
   stale,
   history,
   knownSince,
+  counts,
 }: {
   feed: FeedOf<Fields<typeof ACTIVITY_FIELDS>>
   variant?: Variant
@@ -305,6 +307,8 @@ export function ActivityCard({
   history?: readonly Call[]
   /** When `history` starts to be whole (activity/history.ts, #383). */
   knownSince?: number
+  /** The server's minute counters (#130). */
+  counts?: MinuteCounts
 }) {
   const snapshot = feed.snapshot
   const calls = callsOf(snapshot)
@@ -338,7 +342,11 @@ export function ActivityCard({
         <p className="empty">Radio activity shows here once the live feed reconnects.</p>
       ) : (
         <>
-          <HeartbeatBar calls={history ?? calls} knownSince={history ? knownSince : undefined} />
+          <HeartbeatBar
+            calls={history ?? calls}
+            knownSince={history ? knownSince : undefined}
+            counts={history ? counts : undefined}
+          />
           {variant === 'full' && (
           <div className="chips" role="group" aria-label="Source">
             {FILTERS.map(([id, label]) => (
@@ -526,8 +534,63 @@ export const ModesCard = memo(function ModesCard({
 
 // --- Radio -----------------------------------------------------------------
 
-const fmtDbm = (n: number) => `${String(n).replace('-', '\u2212')} dBm`
-const fmtPct = (n: number) => `${n.toFixed(1)} %`
+const fmtDbm = (n: number) => `${fixed(n, 0).replace('-', '\u2212')} dBm`
+const fmtPct = (n: number) => `${fixed(n, 1)} %`
+
+/** BER from here up is poor: the Calibration help's "below 1 % BER is good"
+ * (settings.radio.calibrationIntro). RSSI has no such level: what is good
+ * depends on the radio and the antenna, so its line has none (#130). */
+export const BER_HIGH_PCT = 1
+
+/** Which readings a trend line shows; ticks on its own, like the rows. */
+function SparkRange({ count, oldest }: { count: number; oldest: string }) {
+  return <span className="spark-range">{t('dashboard.radio.sparkRange', { count, ago: age(oldest, useNow()) })}</span>
+}
+
+/** A trend line with its latest reading and unit above it and its range
+ * under it (#130). With a `threshold`, a latest reading at or over it is in
+ * the warning tone, with an icon and words; the line stays neutral. */
+function SparkStat({
+  label,
+  name,
+  calls,
+  values,
+  format,
+  min,
+  threshold,
+}: {
+  label: string
+  name: string
+  /** The calls the readings come from, newest first. */
+  calls: readonly Call[]
+  /** Oldest first. */
+  values: number[]
+  format: (n: number) => string
+  min?: number
+  threshold?: number
+}) {
+  const last = values[values.length - 1]
+  const high = threshold !== undefined && last !== undefined && last >= threshold
+  const oldest = calls[calls.length - 1]
+  return (
+    <div className="spark-stat">
+      <span className="stat-label">{label}</span>
+      <span className="spark-now" data-tone={high ? 'warn' : undefined}>
+        {last === undefined ? (
+          <span aria-hidden="true">—</span>
+        ) : (
+          <>
+            {high && <ToneIcon tone="warn" />}
+            {format(last)}
+            {high && <span className="spark-high">{t('dashboard.radio.berHigh', { limit: format(threshold) })}</span>}
+          </>
+        )}
+      </span>
+      <Sparkline values={values} label={name} format={format} min={min} max={threshold} threshold={threshold} />
+      {oldest && <SparkRange count={calls.length} oldest={oldest.started} />}
+    </div>
+  )
+}
 
 /** TRX: listening, or RX/TX in the convention's colours while a call is on. */
 function TrxRow({ trx }: { trx: Trx }) {
@@ -561,17 +624,11 @@ export const RadioCard = memo(function RadioCard({
   stale?: boolean
 }) {
   const calls = callsOf(feed.snapshot).filter((c) => !isActive(c))
-  const rssi = calls
-    .filter((c) => c.rssi_dbm !== undefined)
-    .slice(0, 12)
-    .map((c) => c.rssi_dbm as number)
-    .reverse()
+  const rssiCalls = calls.filter((c) => c.rssi_dbm !== undefined).slice(0, 12)
+  const rssi = rssiCalls.map((c) => c.rssi_dbm as number).reverse()
   // BER is measured here only for RF calls (#178).
-  const ber = calls
-    .filter((c) => c.source === 'rf' && c.ber_pct !== undefined)
-    .slice(0, 12)
-    .map((c) => c.ber_pct as number)
-    .reverse()
+  const berCalls = calls.filter((c) => c.source === 'rf' && c.ber_pct !== undefined).slice(0, 12)
+  const ber = berCalls.map((c) => c.ber_pct as number).reverse()
   const facts = radioFacts(feed.snapshot)
   const full = variant === 'full'
   const modem = modemStatus(feed)
@@ -626,14 +683,16 @@ export const RadioCard = memo(function RadioCard({
       )}
       {full && (
       <div className="spark-row">
-        <div>
-          <span className="stat-label">RSSI, RF calls</span>
-          <Sparkline values={rssi} label="RSSI, recent RF calls" format={fmtDbm} />
-        </div>
-        <div>
-          <span className="stat-label">BER, RF calls</span>
-          <Sparkline values={ber} label="BER, recent RF calls" format={fmtPct} min={0} />
-        </div>
+        <SparkStat label="RSSI, RF calls" name="RSSI, recent RF calls" calls={rssiCalls} values={rssi} format={fmtDbm} />
+        <SparkStat
+          label="BER, RF calls"
+          name="BER, recent RF calls"
+          calls={berCalls}
+          values={ber}
+          format={fmtPct}
+          min={0}
+          threshold={BER_HIGH_PCT}
+        />
       </div>
       )}
     </Tile>
