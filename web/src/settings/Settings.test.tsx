@@ -550,6 +550,73 @@ describe('Settings', () => {
     expect(await screen.findByText(/found mistakes, so nothing was changed/)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('bad.')).toBeInTheDocument())
   })
+
+  it('gives the page the review bar\'s real height, so a field with focus scrolls clear of it (#349)', async () => {
+    const observed: { cb: () => void; el?: Element; off: boolean }[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        entry: (typeof observed)[number]
+        constructor(cb: () => void) {
+          this.entry = { cb, off: false }
+          observed.push(this.entry)
+        }
+        observe(el: Element) {
+          this.entry.el = el
+        }
+        disconnect() {
+          this.entry.off = true
+        }
+      },
+    )
+    let height = 120
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { height: this.dataset.testid === 'config-bar' ? height : 0 } as DOMRect
+    })
+    const { container } = render(<Settings page="station" />)
+    const page = container.querySelector<HTMLElement>('.cfg')!
+    const callsign = await screen.findByLabelText('Callsign')
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('')
+
+    fireEvent.change(callsign, { target: { value: 'N0RC' } })
+    await settle()
+    const bar = screen.getByTestId('config-bar')
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('120px')
+    const watch = observed.find((o) => o.el === bar)!
+    // Larger text, a narrower screen: the buttons stack and the bar grows.
+    height = 207.4
+    act(() => watch.cb())
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('208px')
+    expect(bar).not.toHaveAttribute('data-unstuck')
+    // Very large text on a short screen: the bar would cover the field, so it
+    // stops sticking and takes no room; a taller window brings it back.
+    height = 400
+    act(() => watch.cb())
+    expect(bar).toHaveAttribute('data-unstuck')
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('0px')
+    vi.stubGlobal('innerHeight', 1200)
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(bar).not.toHaveAttribute('data-unstuck')
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('400px')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    await settle()
+    expect(screen.queryByTestId('config-bar')).not.toBeInTheDocument()
+    expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('')
+    expect(watch.off).toBe(true)
+  })
+
+  it('keeps the fallback room without ResizeObserver (#349)', async () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    const { container } = render(<Settings page="station" />)
+    fireEvent.change(await screen.findByLabelText('Callsign'), { target: { value: 'N0RC' } })
+    await settle()
+    expect(screen.getByTestId('config-bar')).toBeInTheDocument()
+    // jsdom lays nothing out: the measured height is 0, set once.
+    expect(container.querySelector<HTMLElement>('.cfg')!.style.getPropertyValue('--cfg-bar-h')).toBe('0px')
+  })
 })
 
 describe('every settings page in the shell (#429)', () => {
