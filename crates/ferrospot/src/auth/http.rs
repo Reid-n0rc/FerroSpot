@@ -245,6 +245,19 @@ fn too_many(retry_after: Duration) -> Response {
     res
 }
 
+/// The hash queue is full (#564): answer at once instead of queueing.
+fn busy() -> Response {
+    let mut res = error(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "The hotspot is busy with other sign-ins. Try again in a few seconds.",
+    );
+    res.headers_mut().insert(
+        header::RETRY_AFTER,
+        HeaderValue::from(super::HASH_BUSY_RETRY.as_secs()),
+    );
+    res
+}
+
 fn bad_body(rejection: &JsonRejection) -> Response {
     error(rejection.status(), &rejection.body_text())
 }
@@ -321,18 +334,24 @@ async fn setup(
         return error(StatusCode::UNPROCESSABLE_ENTITY, message);
     }
     let key = client.key();
-    if let Err(wait) = auth.by_address.check(&key) {
-        return too_many(wait);
-    }
+    // Counted before the code is checked, so parallel requests can't all
+    // pass the limit (#564); only a wrong code keeps the count.
+    let reserved = match auth.by_address.reserve(&key) {
+        Ok(r) => r,
+        Err(wait) => return too_many(wait),
+    };
     if !auth.check_setup_code(&body.setup_code) {
         crate::metrics::global().login_failed(crate::metrics::LoginFailure::SetupCode);
-        auth.by_address.fail(&key);
         tracing::warn!(client = %key, "wrong setup code");
         return error(
             StatusCode::FORBIDDEN,
             "That setup code is wrong or has expired. Use the newest \"Setup code\" line in the container log.",
         );
     }
+    auth.by_address.release(&key, reserved);
+    let Ok(_slot) = auth.hash_queue.try_acquire() else {
+        return busy();
+    };
     let Ok(_permit) = auth.hashing.acquire().await else {
         return error(StatusCode::SERVICE_UNAVAILABLE, "Shutting down."); // coverage: ignore the semaphore is never closed
     };
@@ -403,14 +422,26 @@ async fn login(
     }
     let addr_key = client.key();
     let account_key = body.username.to_ascii_lowercase();
-    for (limiter, key) in [
-        (&auth.by_address, &addr_key),
-        (&auth.by_account, &account_key),
-    ] {
-        if let Err(wait) = limiter.check(key) {
+    // The attempt is counted when it starts, under each limiter's lock, so
+    // requests sent in parallel can't all pass before the first failure is
+    // recorded (#564). A success clears both; a request that never reaches
+    // the hash gives its counts back.
+    let by_address = match auth.by_address.reserve(&addr_key) {
+        Ok(r) => r,
+        Err(wait) => return too_many(wait),
+    };
+    let by_account = match auth.by_account.reserve(&account_key) {
+        Ok(r) => r,
+        Err(wait) => {
+            auth.by_address.release(&addr_key, by_address);
             return too_many(wait);
         }
-    }
+    };
+    let Ok(_slot) = auth.hash_queue.try_acquire() else {
+        auth.by_address.release(&addr_key, by_address);
+        auth.by_account.release(&account_key, by_account);
+        return busy();
+    };
     let Ok(_permit) = auth.hashing.acquire().await else {
         return error(StatusCode::SERVICE_UNAVAILABLE, "Shutting down."); // coverage: ignore the semaphore is never closed
     };
@@ -427,8 +458,7 @@ async fn login(
         sign_in(&auth, identity, &client, StatusCode::OK)
     } else {
         crate::metrics::global().login_failed(crate::metrics::LoginFailure::Password);
-        auth.by_address.fail(&addr_key);
-        auth.by_account.fail(&account_key);
+        // Already counted by the reservations above.
         // Not the user name: it may be a password typed into the wrong field.
         tracing::warn!(client = %addr_key, "failed sign-in");
         error(StatusCode::UNAUTHORIZED, "Wrong user name or password.")

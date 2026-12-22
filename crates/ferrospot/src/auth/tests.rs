@@ -439,6 +439,207 @@ async fn failed_logins_are_rate_limited_per_address_and_account() {
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
 }
 
+/// The admin store, counting how many sign-ins reach the password hash.
+#[derive(Debug)]
+struct Counting {
+    inner: LocalAccounts,
+    hashes: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl IdentitySource for Counting {
+    fn has_admin(&self) -> bool {
+        self.inner.has_admin()
+    }
+    fn verify_password(&self, username: &str, password: &str) -> Option<Identity> {
+        self.hashes
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.inner.verify_password(username, password)
+    }
+    fn create_admin(&self, username: &str, password: &str) -> Result<Identity, AuthError> {
+        self.inner.create_admin(username, password) // coverage: ignore the admin is made directly
+    }
+}
+
+fn counting_auth() -> (Arc<Auth>, Arc<std::sync::atomic::AtomicUsize>) {
+    let inner = LocalAccounts::in_memory(PasswordParams::TEST);
+    inner.create_admin("admin", PW).unwrap();
+    let hashes = Arc::default();
+    let auth = Auth::new(Box::new(Counting {
+        inner,
+        hashes: Arc::clone(&hashes),
+    }));
+    (Arc::new(auth), hashes)
+}
+
+/// Send `n` sign-ins at once, from the addresses `addr(i)` gives.
+async fn parallel_logins(
+    app: &Router,
+    n: usize,
+    body: &Value,
+    addr: impl Fn(usize) -> String,
+) -> Vec<StatusCode> {
+    let replies = futures_util::future::join_all(
+        (0..n).map(|i| send(app, from(&addr(i), json_req("/api/v1/auth/login", body)))),
+    )
+    .await;
+    replies.into_iter().map(|r| r.status).collect()
+}
+
+fn count(statuses: &[StatusCode], s: StatusCode) -> usize {
+    statuses.iter().filter(|&&x| x == s).count()
+}
+
+#[tokio::test]
+async fn parallel_wrong_passwords_from_one_address_hash_at_most_the_limit() {
+    let t = TempLayout::new("auth-par-addr");
+    let (auth, hashes) = counting_auth();
+    let app = app_with(&t, &auth);
+    let wrong = json!({ "username": "admin", "password": "wrong password!" });
+    let got = parallel_logins(&app, 50, &wrong, |i| format!("192.0.2.1:{}", 5000 + i)).await;
+    let reached = hashes.load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(reached, MAX_FAILS_PER_ADDRESS, "{got:?}");
+    assert_eq!(count(&got, StatusCode::UNAUTHORIZED), MAX_FAILS_PER_ADDRESS);
+    assert_eq!(
+        count(&got, StatusCode::TOO_MANY_REQUESTS),
+        50 - MAX_FAILS_PER_ADDRESS
+    );
+}
+
+#[tokio::test]
+async fn parallel_wrong_passwords_for_one_account_hash_at_most_the_limit() {
+    let t = TempLayout::new("auth-par-account");
+    let (auth, hashes) = counting_auth();
+    let app = app_with(&t, &auth);
+    let wrong = json!({ "username": "Admin", "password": "wrong password!" });
+    let got = parallel_logins(&app, 50, &wrong, |i| format!("198.51.100.{}:5000", i + 1)).await;
+    let reached = hashes.load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(reached, MAX_FAILS_PER_ACCOUNT, "{got:?}");
+    assert_eq!(
+        count(&got, StatusCode::TOO_MANY_REQUESTS),
+        50 - MAX_FAILS_PER_ACCOUNT
+    );
+
+    // The refused requests gave their address counts back: an address the
+    // account limit turned away still has all its own tries.
+    let other = json!({ "username": "nobody", "password": "wrong password!" });
+    let got = parallel_logins(&app, MAX_FAILS_PER_ADDRESS, &other, |_| {
+        "198.51.100.50:6000".to_owned()
+    })
+    .await;
+    assert_eq!(
+        count(&got, StatusCode::UNAUTHORIZED),
+        MAX_FAILS_PER_ADDRESS,
+        "{got:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_full_hash_queue_answers_busy_at_once() {
+    let t = TempLayout::new("auth-busy");
+    let (auth, hashes) = counting_auth();
+    let app = app_with(&t, &auth);
+    let queue = auth
+        .hash_queue
+        .try_acquire_many(u32::try_from(MAX_HASH_QUEUE).unwrap())
+        .unwrap();
+    let right = json!({ "username": "admin", "password": PW });
+    let r = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        send(
+            &app,
+            from("192.0.2.7:5000", json_req("/api/v1/auth/login", &right)),
+        ),
+    )
+    .await
+    .expect("answers without waiting for the hash");
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        r.headers[header::RETRY_AFTER],
+        HASH_BUSY_RETRY.as_secs().to_string()
+    );
+    assert_eq!(hashes.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    // Busy refusals don't count against the address or the account.
+    let wrong = json!({ "username": "admin", "password": "wrong password!" });
+    for _ in 0..MAX_FAILS_PER_ADDRESS {
+        let r = send(
+            &app,
+            from("192.0.2.7:5000", json_req("/api/v1/auth/login", &wrong)),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    }
+    drop(queue);
+    let r = send(
+        &app,
+        from("192.0.2.7:5000", json_req("/api/v1/auth/login", &right)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_full_hash_queue_holds_setup_too() {
+    let t = TempLayout::new("auth-busy-setup");
+    let auth = auth();
+    auth.ensure_setup_code();
+    let app = app_with(&t, &auth);
+    let _queue = auth
+        .hash_queue
+        .try_acquire_many(u32::try_from(MAX_HASH_QUEUE).unwrap())
+        .unwrap();
+    let r = create_admin(&app, &auth).await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(auth.setup_required());
+}
+
+#[tokio::test]
+async fn a_successful_sign_in_leaves_no_count_behind() {
+    let t = TempLayout::new("auth-clear");
+    let (auth, _) = counting_auth();
+    let app = app_with(&t, &auth);
+    let wrong = json!({ "username": "admin", "password": "wrong password!" });
+    let right = json!({ "username": "admin", "password": PW });
+    // A right password among wrong ones sent at once.
+    let mut bodies = vec![wrong.clone(); MAX_FAILS_PER_ADDRESS - 1];
+    bodies.push(right.clone());
+    let replies = futures_util::future::join_all(bodies.iter().map(|b| {
+        send(
+            &app,
+            from("192.0.2.9:5000", json_req("/api/v1/auth/login", b)),
+        )
+    }))
+    .await;
+    assert_eq!(replies.last().unwrap().status, StatusCode::OK);
+
+    // Both counts start again from nothing.
+    for i in 0..MAX_FAILS_PER_ADDRESS {
+        let r = send(
+            &app,
+            from("192.0.2.9:5000", json_req("/api/v1/auth/login", &wrong)),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{i}");
+    }
+    let r = send(
+        &app,
+        from("192.0.2.9:5000", json_req("/api/v1/auth/login", &wrong)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    let r = send(
+        &app,
+        from("192.0.2.10:5000", json_req("/api/v1/auth/login", &right)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    for i in 0..MAX_FAILS_PER_ACCOUNT {
+        let addr = format!("203.0.113.{}:5000", i + 1);
+        let r = send(&app, from(&addr, json_req("/api/v1/auth/login", &wrong))).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{i}");
+    }
+}
+
 #[tokio::test]
 async fn wrong_setup_codes_are_rate_limited_and_burn_the_code() {
     let t = TempLayout::new("auth-code-limit");

@@ -48,6 +48,13 @@ pub const MAX_FAILS_PER_ADDRESS: usize = 10;
 pub const MAX_FAILS_PER_ACCOUNT: usize = 20;
 /// Window of the login rate limits.
 pub const FAIL_WINDOW: Duration = Duration::from_mins(15);
+/// Most sign-ins (and setups) hashing or waiting to hash at once; more are
+/// answered `503` with `Retry-After` instead of queueing (#564). Room for one
+/// account's whole allowance, so the limits answer before this does.
+pub const MAX_HASH_QUEUE: usize = 32;
+const _: () = assert!(MAX_HASH_QUEUE >= MAX_FAILS_PER_ACCOUNT);
+/// `Retry-After` when the hash queue is full.
+pub const HASH_BUSY_RETRY: Duration = Duration::from_secs(5);
 /// Shortest accepted password, in characters.
 pub const MIN_PASSWORD_CHARS: usize = 12;
 /// Longest accepted password, in bytes (bounds the hashing work).
@@ -120,6 +127,9 @@ pub struct Auth {
     /// One password hash at a time: each takes ~19 MiB, and the floor board
     /// has 512 MB (NFR-1).
     pub hashing: tokio::sync::Semaphore,
+    /// Bounds how many requests hold or wait for `hashing`
+    /// ([`MAX_HASH_QUEUE`]).
+    pub hash_queue: tokio::sync::Semaphore,
     /// `[auth] anonymous_view` of the config on disk (decision 53).
     anonymous_view: AtomicBool,
     /// Tests only: let every request through, so the route tests that predate
@@ -137,6 +147,7 @@ impl Auth {
             by_address: Limiter::new(MAX_FAILS_PER_ADDRESS, FAIL_WINDOW),
             by_account: Limiter::new(MAX_FAILS_PER_ACCOUNT, FAIL_WINDOW),
             hashing: tokio::sync::Semaphore::new(1),
+            hash_queue: tokio::sync::Semaphore::new(MAX_HASH_QUEUE),
             anonymous_view: AtomicBool::new(true),
             #[cfg(test)]
             open: false,
