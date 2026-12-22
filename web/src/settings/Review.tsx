@@ -10,7 +10,7 @@ import ToneIcon from '../ToneIcon.tsx'
 import type { Preview } from './api.ts'
 import { applyEditor, cancelApply, discard, isDirty, type Editor } from './store.ts'
 import type { Doc } from './toml.ts'
-import { applyText, canApply, changeText, list, serviceName, settingName, summary } from './words.ts'
+import { applyText, canApply, changeText, fieldAt, list, serviceName, settingName, summary } from './words.ts'
 
 function Changes({ preview, draft }: { preview: Preview; draft: Doc }) {
   return (
@@ -19,7 +19,7 @@ function Changes({ preview, draft }: { preview: Preview; draft: Doc }) {
         <li key={c.path}>
           <span className="cfg-change-name">{settingName(c.path, draft)}</span>
           <span className="cfg-change-value" translate="no">
-            {changeText(c)}
+            {changeText(c, fieldAt(c.path, draft))}
           </span>
         </li>
       ))}

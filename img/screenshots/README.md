@@ -51,7 +51,7 @@ When and from what they were captured: [`CAPTURED.md`](CAPTURED.md).
 | Dashboard with folded cards, tablet: Modes folded beside Radio | ![folded Modes, tablet](dashboard-collapsed-tablet.png) | |
 | Command palette (Ctrl+K) | ![palette](palette-desktop.png) | |
 | System (#126): services, logs, versions, host files, resources, modem | ![system page](system-desktop.png) | ![system page on a phone](system-mobile.png) |
-| Settings › Screen (demo prototype, #217) | ![screen settings prototype](prototype-settings-screen-desktop.png) | ![screen settings prototype on a phone](prototype-settings-screen-mobile.png) |
+| Settings › Screen (#348): an OLED, with the host preparation note | ![Screen settings with an OLED](settings-screen-oled-desktop-light.png) | ![Screen settings with an OLED on a phone, dark](settings-screen-oled-mobile-dark.png) |
 | First-run setup (demo prototype) | | ![setup prototype](prototype-setup-mobile.png) |
 
 Captured in simulator mode with `examples/simulator.toml` or from the demo build, both with made-up data, so no personal data appears.

@@ -105,11 +105,11 @@ export const PAIRS: readonly Pair[] = [
   { fg: { mix: 'fg', over: 'muted', amount: 0.8 }, bg: 'surface', min: TEXT, where: '.now-call .callsign when idle' },
   // Non-text: focus rings, control borders, marks.
   ...on('focus', [...SURFACES, 'sunken', 'hover', 'accent-bg'], NON_TEXT, ':focus-visible ring (2 px, outside or inset)'),
-  ...on('border-control', [...SURFACES, 'sunken'], NON_TEXT, 'input, select and checkbox borders (WCAG 1.4.11), heartbeat minutes not known'),
+  ...on('border-control', [...SURFACES, 'sunken'], NON_TEXT, 'input, select and checkbox borders (WCAG 1.4.11), heartbeat minutes not known, sparkline threshold (BER 1 %, #130)'),
   { fg: '#ffffff', bg: 'border-control', min: NON_TEXT, where: '.switch thumb, off (demo prototypes)' },
   { fg: '#ffffff', bg: 'accent-solid', min: NON_TEXT, where: '.switch thumb, on (demo prototypes)' },
   ...on('accent', ['surface', 'accent-bg'], NON_TEXT, 'pressed chip border, sparkline, selected pager dot'),
-  ...on('muted', ['surface', 'page'], NON_TEXT, 'unselected pager dot, icons'),
+  ...on('muted', ['surface', 'page', 'hover', 'accent-bg'], NON_TEXT, 'unselected pager dot, icons, the RF/Network source icon in call rows (#130)'),
   ...on('accent-solid', ['surface', 'raised'], NON_TEXT, 'checkbox fill (accent-color), primary button'),
   ...MODES.flatMap((m) => on(`mode-${m}`, ['surface'], NON_TEXT, `heartbeat bar and mode swatch, ${m}`)),
   ...(['ok', 'warn', 'error'] as const).flatMap((t) => on(`${t}-fg`, ['surface'], NON_TEXT, `${t} tone icon, invalid-field outline`)),

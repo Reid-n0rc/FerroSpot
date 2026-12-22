@@ -19,6 +19,26 @@
 set -eu
 umask 077
 
+# Readiness (#477): s6 starts the services ordered after mosquitto once a
+# newline arrives on fd 3 (notification-fd). The broker's start reports it
+# through mosquitto-ready once the port listens; every other way out of this
+# script (an error, the idle modes) reports it at once, so a broker that
+# can't start never holds ferrospot and the dashboard back.
+notified=""
+ready() {
+	[ -z "$notified" ] || return 0
+	notified=1
+	{ printf '\n' >&3; } 2>/dev/null || true
+}
+trap ready EXIT
+# A start after the broker exited reports ready at once too: a broker that
+# keeps exiting (a bad ACL file, say) dies before any wait ends, and s6
+# would never start the services after it. s6-supervise keeps this tally of
+# the service's exits since the container started.
+if [ -s supervise/death_tally ]; then
+	ready
+fi
+
 bind=${FSP_MQTT_BIND:-127.0.0.1}
 port=${FSP_MQTT_PORT:-1883}
 anonymous=${FSP_MQTT_ALLOW_ANONYMOUS:-true}
@@ -50,6 +70,7 @@ esac
 
 if [ "$(cat "$rendered/mqtt-mode" 2>/dev/null || true)" = external ]; then
 	echo "mosquitto: disabled, services use an external broker"
+	ready
 	exec sleep infinity
 fi
 
@@ -82,6 +103,7 @@ case $(stat -f -c %T /run/ferrospot/. 2>/dev/null || true) in
 tmpfs | ramfs) ;;
 *)
 	echo "mosquitto: disabled: the run directory is not in memory (no tmpfs on /run and no in-memory /dev/shm), so the broker's password hashes would reach the disk" >&2
+	ready
 	exec sleep infinity
 	;;
 esac
@@ -197,5 +219,11 @@ EOF
 } >"$run/mosquitto.conf"
 
 echo "mosquitto: listening on ${bind}:${port} (anonymous=${anonymous}, acl=${FSP_MQTT_ACL_FILE:-default})"
-# Not /usr/sbin/mosquitto: see the Dockerfile.
-exec /usr/local/lib/ferrospot/mosquitto -c "$run/mosquitto.conf"
+if [ -z "$notified" ]; then
+	notified=1
+	# Detached, so it isn't left as a zombie child of the broker.
+	(/usr/local/lib/ferrospot/mosquitto-ready "$port" &)
+fi
+# Not /usr/sbin/mosquitto: see the Dockerfile. Only mosquitto-ready holds
+# s6's notification pipe.
+exec /usr/local/lib/ferrospot/mosquitto -c "$run/mosquitto.conf" 3>&-

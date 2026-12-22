@@ -594,7 +594,6 @@ describe('Settings', () => {
 
 describe('every settings page in the shell (#429)', () => {
   it.each([
-    ['screen', 'Screen', 125],
     ['profiles', 'Profiles', 43],
     ['advanced', 'Advanced', undefined],
   ])('%s, not built yet, opens in the tile beside the list', async (page, title, issue) => {

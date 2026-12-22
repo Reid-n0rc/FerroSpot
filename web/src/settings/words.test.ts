@@ -3,7 +3,7 @@ import { plainLanguageProblems } from '../plain-language.ts'
 import type { Editor } from './store.ts'
 import type { FieldSpec } from './pages.ts'
 import type { Setting } from './schema.ts'
-import { applyText, canApply, changeText, fieldMeta, serviceName, settingName, summary, valueWords } from './words.ts'
+import { applyText, canApply, changeText, fieldAt, fieldMeta, serviceName, settingName, summary, valueWords } from './words.ts'
 
 const base: Editor = {
   load: 'ready',
@@ -96,6 +96,28 @@ describe('the review words', () => {
     expect(changeText({ path: 'x', kind: 'added', secret: false })).toBe('Set')
     expect(changeText({ path: 'x', kind: 'removed', old: '3', secret: false })).toBe('Left out (back to its default)')
     expect(changeText({ path: 'x', kind: 'changed', secret: false })).toBe(' → ')
+  })
+
+  it('say a choice in its words, numbers too (#348)', () => {
+    const spec: FieldSpec = { path: 'x', label: 'settings.radio.region', options: { 3: 'settings.radio.itu1', qrz: 'settings.station.lookupQrz' } }
+    expect(changeText({ path: 'x', kind: 'changed', old: '3', new: 'qrz', secret: false }, spec)).toBe(
+      'Region 1: Europe, Africa, the Middle East, northern Asia → QRZ.com',
+    )
+    expect(changeText({ path: 'x', kind: 'added', new: '3', secret: false }, spec)).toBe('Set to Region 1: Europe, Africa, the Middle East, northern Asia')
+    expect(changeText({ path: 'x', kind: 'changed', old: '4', new: '3', secret: false }, spec)).toMatch(/^4 → Region 1/)
+    const int: Setting = { kind: 'integer', optional: true, secret: false, default: 3 }
+    expect(valueWords(3, int, spec)).toBe('Region 1: Europe, Africa, the Middle East, northern Asia')
+    expect(valueWords(4, int, spec)).toBe('4')
+    // The field that picks a variant has no reset of its own.
+    const tag: Setting = { kind: 'choice', optional: false, secret: false, default: 'none', tag: true, choices: ['none', 'oled'] }
+    expect(fieldMeta({ spec, setting: tag, kind: 'choice', value: 'oled', saved: 'oled', fresh: false })).toEqual({})
+  })
+
+  it('find the field at a path, the one that applies to the draft (#348)', () => {
+    expect(fieldAt('station.callsign', {})?.label).toBe('settings.station.callsign')
+    // `when` doesn't hold: still the field, so a review row keeps its name.
+    expect(fieldAt('station.cw_id.interval_min', {})?.label).toBe('settings.cwId.interval')
+    expect(fieldAt('nope', {})).toBeUndefined()
   })
 
   it('sum the draft up in the bar', () => {

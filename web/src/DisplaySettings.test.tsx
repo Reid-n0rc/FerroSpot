@@ -54,6 +54,8 @@ describe('display settings', () => {
     fireEvent.change(within(sheet()).getByLabelText('Calls on the Activity card'), { target: { value: '12' } })
     fireEvent.change(within(sheet()).getByLabelText('History window'), { target: { value: '7d' } })
     expect(within(sheet()).getByLabelText('History window')).toHaveAccessibleDescription(/How far back/)
+    // #569: one switch for all help, Settings' (i) included.
+    expect(within(sheet()).getByText('Detailed shows all help text. Brief keeps it behind (i) and How this works.')).toBeInTheDocument()
     // Lookups follow the station default (#304) until this browser picks.
     const lookup = () => within(sheet()).getByLabelText('Callsign lookup links')
     expect(lookup()).toHaveDisplayValue('Station default (QRZ.com)')
