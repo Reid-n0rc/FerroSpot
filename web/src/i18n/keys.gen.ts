@@ -213,6 +213,7 @@ export interface Messages {
   'gps.settings.testOk': { receivers: number; server: string | number }
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
+  'help.about': { label: string | number }
   'help.howThisWorks': Record<never, never>
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
