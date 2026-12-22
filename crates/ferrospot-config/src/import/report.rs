@@ -224,20 +224,16 @@ impl fmt::Display for Report {
                 } => {
                     place(f, file, section.as_deref(), key)?;
                     let lines = format!("line {earlier_line} and again on line {line}");
-                    if *kept_earlier {
-                        writeln!(
-                            f,
-                            " is set on {lines}; line {line} is empty, so line {earlier_line} is used"
-                        )?;
+                    let used = if *kept_earlier {
+                        format!("line {line} is empty, so line {earlier_line} is used")
                     } else {
-                        writeln!(f, " is set on {lines}; line {line} is used")?;
-                    }
+                        format!("line {line} is used")
+                    };
+                    writeln!(f, " is set on {lines}; {used}")?;
                 }
                 Warning::Skipped { file, line } => {
-                    writeln!(
-                        f,
-                        "{file:?} line {line} is not a Key=Value line and was skipped"
-                    )?;
+                    let what = "is not a Key=Value line and was skipped";
+                    writeln!(f, "{file:?} line {line} {what}")?;
                 }
             }
         }
