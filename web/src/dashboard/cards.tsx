@@ -76,6 +76,7 @@ import { authFailedNetworks, modeChips, networkRows, radioFacts, trxState, type 
 import { useSignedIn } from '../auth/session.ts'
 import { networkLoginPath } from '../settings/loginLink.ts'
 import ChangeReflector from '../links/ChangeReflector.tsx'
+import ProgramRadioButton from '../program/ProgramRadioButton.tsx'
 import { RETURN_TRAFFIC_HELP, withNoReply } from './parrotReply.ts'
 
 function StatusRow({ label, status, testId, action }: { label: string; status: Status; testId: string; action?: ReactNode }) {
@@ -680,6 +681,9 @@ export const RadioCard = memo(function RadioCard({
         <TrxRow trx={trx} />
         <StatusRow label="Mode" status={modeStatus(feed)} testId="mode" />
       </dl>
+      {/* Above the frequencies it is about, so it's on the card's first screen
+          on a 360 x 740 phone, where the card's body scrolls (#548). */}
+      {feed.snapshot?.radio && <ProgramRadioButton />}
       {facts.length > 0 && (
         <dl className="facts" data-testid="radio-facts" data-variant={variant}>
           {facts.map((f) => (

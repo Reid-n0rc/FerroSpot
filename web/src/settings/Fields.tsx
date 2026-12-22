@@ -1,11 +1,15 @@
 // The generic form controls of the settings pages (#40), drawn from the
 // JSON Schema (schema.ts) and the page lists (pages.ts). Label above the
-// field, help below it, the error below that (docs/ux.md "Forms"); errors
-// show once the field has been left, then live while it is fixed.
+// field (with its (i) when it has a `tip`), help below it, the error below
+// that (docs/ux.md "Forms"); errors show once the field has been left, then
+// live while it is fixed. Help text: Detailed shows a tip's text under the
+// field instead of the (i) (#569).
 import { useId, useState, type ReactNode } from 'react'
 import type { ConfigDiagnostic } from '../api.ts'
 import Icon from '../icons.tsx'
 import { t } from '../i18n/index.ts'
+import { useDisplayPrefs } from '../prefs/display.ts'
+import Toggletip from '../Toggletip.tsx'
 import ToneIcon from '../ToneIcon.tsx'
 import { deepEqual, diagnosticText, getIn, PLACEHOLDER, readNumber, shownNumber, checkText, switchKeep } from './model.ts'
 import type { FieldSpec, ListSpec, SectionSpec } from './pages.ts'
@@ -55,6 +59,7 @@ function undo(path: Path, editor: Editor) {
 export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) {
   const id = useId()
   const [left, setLeft] = useState(false)
+  const [{ help: helpPref }] = useDisplayPrefs()
   const schema = editor.schema!
   const setting = settingAt(schema, path, editor.draft)
   if (!setting || setting.kind === 'table' || (spec.when && !spec.when(editor.draft, entry))) return null
@@ -73,6 +78,11 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
   const m = fieldMeta({ spec, setting, kind, value, saved: getIn(editor.saved, path), fresh: !!fresh })
   const help = spec.helpFor?.(entry) ?? spec.help
   const hint = help && `${id}-help`
+  // Detailed: the tip's text is one more line of help; Brief: the (i).
+  // Neither on secret or slot fields, which have no label line.
+  const tipKey = kind === 'secret' || kind === 'slots' ? undefined : spec.tip
+  const tipLine = tipKey && helpPref === 'detailed' ? `${id}-tip` : undefined
+  const tip = tipKey && !tipLine ? <Toggletip label={label} text={t(tipKey)} /> : null
   const advice = spec.advice?.(value, entry) ?? []
   const warned = advice.length ? `${id}-advice` : undefined
   const unit = spec.unit && `${id}-unit`
@@ -81,7 +91,7 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
   const dflt = m.default !== undefined ? `${id}-default` : undefined
   const Warning = spec.warning
   const warn = Warning && `${id}-warn`
-  const describedBy = [unit, hint, warned, warn, was, dflt, err].filter(Boolean).join(' ') || undefined
+  const describedBy = [unit, hint, tipLine, warned, warn, was, dflt, err].filter(Boolean).join(' ') || undefined
   const props: ControlProps = { id, spec, path, setting, value, describedBy, invalid: shown.length > 0, onLeave: () => setLeft(true), editor }
   let control: ReactNode
   if (kind === 'boolean') control = <Switch {...props} />
@@ -93,7 +103,14 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
   else return null // coverage: ignore no page lists a value list without a control; such a setting is kept as it is
   return (
     <div className="cfg-field" data-kind={kind} data-path={key}>
-      {kind === 'slots' || kind === 'secret' ? null : <label htmlFor={id}>{label}</label>}
+      {kind === 'slots' || kind === 'secret' ? null : tip ? (
+        <span className="cfg-label-row">
+          <label htmlFor={id}>{label}</label>
+          {tip}
+        </span>
+      ) : (
+        <label htmlFor={id}>{label}</label>
+      )}
       {kind === 'boolean' || kind === 'secret' || kind === 'slots' ? (
         control
       ) : (
@@ -109,6 +126,11 @@ export function Field({ spec, path, editor, errors, entry, fresh }: FieldProps) 
       {help && (
         <span className="detail cfg-help" id={hint}>
           {t(help)}
+        </span>
+      )}
+      {tipLine && (
+        <span className="detail cfg-help" id={tipLine}>
+          {t(tipKey!)}
         </span>
       )}
       {warned && (
@@ -402,19 +424,31 @@ export function Section({ section, editor, errors }: SectionProps) {
     <Field key={f.path} spec={f} path={f.path.split('.')} editor={editor} errors={errors} />
   ))
   return (
-    <SectionFrame title={section.title} intro={section.intro}>
+    <SectionFrame title={section.title} intro={section.intro} tip={section.tip}>
       {fields}
     </SectionFrame>
   )
 }
 
-export function SectionFrame({ title, intro, children }: { title?: SectionSpec['title']; intro?: SectionSpec['intro']; children: ReactNode }) {
+type FrameProps = Pick<SectionSpec, 'title' | 'intro' | 'tip'> & { children: ReactNode }
+
+export function SectionFrame({ title, intro, tip, children }: FrameProps) {
   const id = useId()
+  const [{ help }] = useDisplayPrefs()
   if (!title) return <div className="cfg-section">{children}</div>
+  const inline = tip && help === 'detailed'
   return (
     <section className="cfg-section" aria-labelledby={id}>
-      <h2 id={id}>{t(title)}</h2>
+      {tip && !inline ? (
+        <div className="cfg-label-row">
+          <h2 id={id}>{t(title)}</h2>
+          <Toggletip label={t(title)} text={t(tip)} />
+        </div>
+      ) : (
+        <h2 id={id}>{t(title)}</h2>
+      )}
       {intro && <p className="detail">{t(intro)}</p>}
+      {inline && <p className="detail">{t(tip)}</p>}
       {children}
     </section>
   )

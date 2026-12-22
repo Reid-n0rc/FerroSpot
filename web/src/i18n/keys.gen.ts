@@ -82,12 +82,16 @@ export interface Messages {
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
   'dashboard.radio.berHigh': { limit: string | number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
+  'dashboard.radio.hotspotRx': Record<never, never>
+  'dashboard.radio.hotspotTx': Record<never, never>
   'dashboard.radio.masters': { count: number }
   'dashboard.radio.noFirmware': Record<never, never>
   'dashboard.radio.noFirmwareDetail': Record<never, never>
   'dashboard.radio.rssiNotReported': Record<never, never>
   'dashboard.radio.sparkRange': { count: number; ago: string | number }
   'dashboard.radio.spiModem': Record<never, never>
+  'dashboard.radio.txAbove': { mhz: string | number }
+  'dashboard.radio.txBelow': { mhz: string | number }
   'dashboard.tileScroll': { title: string | number }
   'dashboard.title': Record<never, never>
   'dashboard.trx.fromNetwork': { mode: string | number }
@@ -230,6 +234,7 @@ export interface Messages {
   'gps.settings.testOk': { receivers: number; server: string | number }
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
+  'help.about': { label: string | number }
   'help.howThisWorks': Record<never, never>
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
@@ -337,6 +342,34 @@ export interface Messages {
   'networks.m17Title': Record<never, never>
   'networks.off': { mode: string | number }
   'networks.ysfTitle': Record<never, never>
+  'program.dmr.admit': Record<never, never>
+  'program.dmr.admitValue': Record<never, never>
+  'program.dmr.advice': Record<never, never>
+  'program.dmr.adviceYours': Record<never, never>
+  'program.dmr.colourCode': Record<never, never>
+  'program.dmr.heard': { list: string | number }
+  'program.dmr.slot': Record<never, never>
+  'program.dmr.slotDuplex': Record<never, never>
+  'program.dmr.slotPair': { a: string | number; b: string | number }
+  'program.dmr.slotSimplex': Record<never, never>
+  'program.dmr.slotValue': { slot: string | number }
+  'program.dmr.talkgroups': { slot: string | number }
+  'program.dmr.tg': { tg: string | number }
+  'program.dmr.title': Record<never, never>
+  'program.empty': Record<never, never>
+  'program.open': Record<never, never>
+  'program.radio.above': { mhz: string | number }
+  'program.radio.below': { mhz: string | number }
+  'program.radio.mhz': { mhz: string | number }
+  'program.radio.noOffset': Record<never, never>
+  'program.radio.offset': Record<never, never>
+  'program.radio.offsetWords': { offset: string | number; words: string | number }
+  'program.radio.receives': Record<never, never>
+  'program.radio.reverse': { tx: string | number; rx: string | number }
+  'program.radio.simplex': Record<never, never>
+  'program.radio.title': Record<never, never>
+  'program.radio.transmits': Record<never, never>
+  'program.title': Record<never, never>
   'request.busy': Record<never, never>
   'request.conflict': Record<never, never>
   'request.failed': Record<never, never>

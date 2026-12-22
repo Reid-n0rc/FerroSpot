@@ -1170,6 +1170,16 @@
   font-size: var(--text-xs);
 }
 
+/* Program your radio (#439): the Radio card's button, and the sheet's long
+ * facts (a slot's talkgroups) on a row of their own. */
+.radio .program-open {
+  margin-block: var(--space-3);
+}
+
+.fact[data-wide] {
+  grid-column: 1 / -1;
+}
+
 /* --- System health: folded while healthy, first and highlighted when not --- */
 
 .grid .slot-health:has([data-degraded]) {
