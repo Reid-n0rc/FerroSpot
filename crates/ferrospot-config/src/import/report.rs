@@ -42,14 +42,18 @@ pub struct Row {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "warning", rename_all = "snake_case")]
 pub enum Warning {
-    /// An ordinary key set twice: the value from `line` was used.
+    /// An ordinary key set twice: the value from `line` was used, or from
+    /// `earlier_line` when `kept_earlier` (the repeat was empty).
     Duplicate {
         file: String,
         section: Option<String>,
         key: String,
         line: usize,
         earlier_line: usize,
+        kept_earlier: bool,
     },
+    /// A line that isn't `Key=Value` was skipped; its text is not kept.
+    Skipped { file: String, line: usize },
 }
 
 /// The report for a whole backup.
@@ -86,7 +90,12 @@ impl Report {
                     key: dup.key.clone(),
                     line: dup.line,
                     earlier_line: dup.earlier_line,
+                    kept_earlier: dup.kept_earlier,
                 });
+            }
+            for &line in file.skipped() {
+                let file = file.name().to_owned();
+                report.warnings.push(Warning::Skipped { file, line });
             }
         }
         report
@@ -203,17 +212,34 @@ impl fmt::Display for Report {
             writeln!(f, "secret fields filled: {fields}")?;
         }
         for warning in &self.warnings {
-            let Warning::Duplicate {
-                file,
-                section,
-                key,
-                line,
-                earlier_line,
-            } = warning;
             f.write_str("warning: ")?;
-            place(f, file, section.as_deref(), key)?;
-            let lines = format!("line {earlier_line} and again on line {line}");
-            writeln!(f, " is set on {lines}; line {line} is used")?;
+            match warning {
+                Warning::Duplicate {
+                    file,
+                    section,
+                    key,
+                    line,
+                    earlier_line,
+                    kept_earlier,
+                } => {
+                    place(f, file, section.as_deref(), key)?;
+                    let lines = format!("line {earlier_line} and again on line {line}");
+                    if *kept_earlier {
+                        writeln!(
+                            f,
+                            " is set on {lines}; line {line} is empty, so line {earlier_line} is used"
+                        )?;
+                    } else {
+                        writeln!(f, " is set on {lines}; line {line} is used")?;
+                    }
+                }
+                Warning::Skipped { file, line } => {
+                    writeln!(
+                        f,
+                        "{file:?} line {line} is not a Key=Value line and was skipped"
+                    )?;
+                }
+            }
         }
         Ok(())
     }
@@ -295,6 +321,26 @@ mod tests {
         assert_eq!(Report::new(&[]).to_string(), "");
     }
 
+    #[test]
+    fn empty_repeats_and_skipped_lines_are_warned_about() {
+        let text = b"[General]\nCallsign=N0CALL\nCallsign=\nBare\n";
+        let report = Report::new(&[read("mmdvmhost", text).unwrap()]);
+        assert_eq!(report.rows().len(), 1);
+        assert_eq!(
+            report.to_string(),
+            "\"mmdvmhost\" [General] Callsign: unknown\n\
+             warning: \"mmdvmhost\" [General] Callsign is set on line 2 and again on line 3; \
+             line 3 is empty, so line 2 is used\n\
+             warning: \"mmdvmhost\" line 4 is not a Key=Value line and was skipped\n"
+        );
+        let json = serde_json::to_value(&report).unwrap();
+        assert_eq!(json["warnings"][0]["kept_earlier"], true);
+        assert_eq!(
+            json["warnings"][1],
+            serde_json::json!({"warning": "skipped", "file": "mmdvmhost", "line": 4})
+        );
+    }
+
     /// NFR-4: with every value a sentinel, no output of the report has one.
     #[test]
     fn the_report_holds_no_values() {
@@ -309,7 +355,7 @@ mod tests {
         let gw = read("dmrgateway", text.as_bytes()).unwrap();
         let key = read(
             "bmapi.key",
-            format!("[key]\napikey={sentinel}\n").as_bytes(),
+            format!("{sentinel}\n[key]\napikey={sentinel}\nPassword:{sentinel}\n").as_bytes(),
         )
         .unwrap();
         let mut report = Report::new(&[gw.clone(), key.clone()]);
