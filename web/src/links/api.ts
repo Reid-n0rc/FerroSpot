@@ -131,7 +131,7 @@ export function decodeLinks(v: unknown): Provider[] {
       selected: decodeSelected(state.selected),
     }
     if (typeof caps.reason === 'string') out.reason = caps.reason
-    const statics = decodeStatics(isObj(caps.targets) ? caps.targets.statics : undefined)
+    const statics = decodeStatics(isObj(caps.targets) ? caps.targets.profile : undefined)
     if (statics) out.statics = statics
     const parrot = decodeParrot(caps.parrot)
     if (parrot) out.parrot = parrot

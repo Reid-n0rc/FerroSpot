@@ -628,12 +628,37 @@ async fn a_config_plan_applies_like_put_config_when_idle() {
     );
 }
 
-// --- BrandMeister statics (#413) ------------------------------------------
+// --- BrandMeister device profile (#413, #509) ------------------------------
 
 use crate::dmrid::tests::fetch_tests::{Reply, Server, ok, status};
 
-/// rig-pi5's answer, trimmed (`GET /v2/device/319257703/talkgroup`).
-const STATICS: &str = r#"[{"talkgroup":"312752","slot":"1","repeaterid":"319257703"},{"talkgroup":"313136","slot":"2","repeaterid":"319257703"}]"#;
+/// rig-pi5's answer (`GET /v2/device/319257703/profile`, 2026-12-21), with a
+/// dynamic, a timed and a blocked group added in the shapes measured on
+/// other devices that day.
+const PROFILE: &str = r#"{"autoStatic":null,"clusters":[],
+"blockedGroups":[{"talkgroup":310,"repeater":319257703,"slot":3,"timeout":0}],
+"dynamicSubscriptions":[{"talkgroup":3100,"repeaterid":319257703,"slot":1,"timeout":1797908608}],
+"staticSubscriptions":[{"talkgroup":"312752","slot":"1","repeaterid":"319257703"},{"talkgroup":"313136","slot":"2","repeaterid":"319257703"}],
+"timedSubscriptions":[{"recordid":1,"repeaterid":319257703,"talkgroup":73452,"slot":2,"data":{"monday":1,"start":84600,"stop":86400}}]}"#;
+
+/// A simplex hotspot's: everything on slot 0, and an auto-static.
+const SIMPLEX: &str = r#"{"autoStatic":{"talkgroup":6969,"repeaterid":319257703},"blockedGroups":[],"timedSubscriptions":[],
+"staticSubscriptions":[{"talkgroup":"91","slot":"0"}],"dynamicSubscriptions":[{"talkgroup":6969,"slot":0,"timeout":1797908608}]}"#;
+
+/// A talkgroup the host file has no name for.
+fn tg(talkgroup: u32) -> Value {
+    json!({ "talkgroup": talkgroup, "name": null })
+}
+
+/// A radio slot with the five lists (statics, dynamic, timed, auto-static,
+/// blocked).
+fn radio_slot(slot: u8, lists: [Value; 5]) -> Value {
+    let mut out = json!({ "slot": slot, "how": "radio" });
+    for ((_, _, key), list) in profile::Kind::ALL.iter().zip(lists) {
+        out[*key] = list;
+    }
+    out
+}
 
 fn bm_with(api: &str, duplex: bool) -> String {
     format!(
@@ -653,34 +678,53 @@ fn bm_with(api: &str, duplex: bool) -> String {
 }
 
 #[tokio::test]
-async fn dmr_lists_brandmeister_statics_per_slot_with_names() {
-    let server = Server::start(|_, _| ok(STATICS, "\"x\"")).await;
-    let bed = Bed::new("links-statics", &bm_with(&server.url("/v2/"), true)).await;
+async fn dmr_lists_each_kind_of_brandmeister_group_per_slot() {
+    let server = Server::start(|_, _| ok(PROFILE, "\"x\"")).await;
+    let bed = Bed::new("links-profile", &bm_with(&server.url("/v2/"), true)).await;
     std::fs::write(
         bed.t.paths.hostfiles_dir.join("groups.txt"),
         "{\n\"313136\": \"Missouri Statewide\"\n}\n",
     )
     .unwrap();
+    // FerroSpot's own selection is its own field, whatever BrandMeister has.
+    bed.feed.set_dmr_selected(1, Some(91));
     let list = bed.list().await;
-    let targets = &provider(&list, "dmr")["capabilities"]["targets"];
+    let dmr = provider(&list, "dmr");
+    let targets = &dmr["capabilities"]["targets"];
+    let dynamic = json!([{ "talkgroup": 3100, "name": null, "until": 1_797_908_608_u64 }]);
+    let missouri = json!([{ "talkgroup": 313_136, "name": "Missouri Statewide" }]);
+    let (none, blocked) = (json!([]), json!([tg(310)]));
     assert_eq!(
         targets["slots"],
         json!([
-            { "slot": 1, "how": "radio", "statics": [{ "talkgroup": 312_752, "name": null }] },
-            { "slot": 2, "how": "radio", "statics": [{ "talkgroup": 313_136, "name": "Missouri Statewide" }] },
+            radio_slot(
+                1,
+                [
+                    json!([tg(312_752)]),
+                    dynamic,
+                    none.clone(),
+                    none.clone(),
+                    blocked.clone()
+                ]
+            ),
+            radio_slot(
+                2,
+                [missouri, none.clone(), json!([tg(73452)]), none, blocked]
+            ),
         ])
     );
-    assert_eq!(targets["statics"]["source"], "brandmeister_api");
-    assert_eq!(targets["statics"]["network"], "BM");
-    assert_eq!(targets["statics"]["editable"], false);
-    assert!(targets["statics"]["fetched_at"].as_u64().unwrap() > 1_700_000_000);
+    assert_eq!(dmr["state"]["selected"], json!({ "1": 91 }));
+    assert_eq!(targets["profile"]["source"], "brandmeister_api");
+    assert_eq!(targets["profile"]["network"], "BM");
+    assert_eq!(targets["profile"]["editable"], false);
+    assert!(targets["profile"]["fetched_at"].as_u64().unwrap() > 1_700_000_000);
+    let asked = server.request(0);
     assert!(
-        server
-            .request(0)
-            .starts_with("get /v2/device/319257703/talkgroup http/1.1"),
-        "{}",
-        server.request(0)
+        asked.starts_with("get /v2/device/319257703/profile http/1.1"),
+        "{asked}"
     );
+    // Public: no key is sent.
+    assert!(!asked.contains("authorization"), "{asked}");
     // Cached: the second list asks nobody.
     let again = bed.list().await;
     assert_eq!(provider(&again, "dmr")["capabilities"]["targets"], *targets);
@@ -688,14 +732,15 @@ async fn dmr_lists_brandmeister_statics_per_slot_with_names() {
 }
 
 #[tokio::test]
-async fn dmr_statics_that_cannot_be_read_show_nothing_and_back_off() {
-    let server = Server::start(|_, _| status(500, "")).await;
-    let bed = Bed::new("links-statics-fail", &bm_with(&server.url("/v2"), true)).await;
+async fn dmr_profiles_that_cannot_be_read_show_nothing_and_back_off() {
+    let server = Server::start(|_, _| status(429, "")).await;
+    let bed = Bed::new("links-profile-fail", &bm_with(&server.url("/v2"), true)).await;
     for _ in 0..2 {
         let list = bed.list().await;
         let caps = &provider(&list, "dmr")["capabilities"];
         assert_eq!(caps.get("error"), None);
-        assert_eq!(caps["targets"].get("statics"), None);
+        assert_eq!(caps["targets"].get("profile"), None);
+        // The lists are left out, not empty: unknown isn't none.
         assert_eq!(
             caps["targets"]["slots"],
             json!([{ "slot": 1, "how": "radio" }, { "slot": 2, "how": "radio" }])
@@ -706,71 +751,171 @@ async fn dmr_statics_that_cannot_be_read_show_nothing_and_back_off() {
 }
 
 #[tokio::test]
-async fn simplex_statics_on_slot_zero_show_on_slot_two() {
-    let server = Server::start(|_, _| ok(r#"[{"talkgroup":91,"slot":0}]"#, "\"x\"")).await;
-    let config = ferrospot_config::load_toml(&bm_with(&server.url("/v2"), false)).unwrap();
-    let s = statics::read(&config, std::path::Path::new("/nonexistent"))
-        .await
-        .unwrap();
-    assert_eq!(
-        s.talkgroups,
-        vec![statics::Static {
-            slot: 0,
-            talkgroup: 91,
-            name: None
-        }]
-    );
-    let bed = Bed::new("links-statics-simplex", &bm_with(&server.url("/v2"), false)).await;
+async fn simplex_groups_on_slot_zero_show_on_the_hotspots_slot() {
+    let server = Server::start(|_, _| ok(SIMPLEX, "\"x\"")).await;
+    let bed = Bed::new("links-profile-simplex", &bm_with(&server.url("/v2"), false)).await;
     let list = bed.list().await;
+    let dynamic = json!([{ "talkgroup": 6969, "name": null, "until": 1_797_908_608_u64 }]);
     assert_eq!(
         provider(&list, "dmr")["capabilities"]["targets"]["slots"],
-        json!([{ "slot": 2, "how": "radio", "statics": [{ "talkgroup": 91, "name": null }] }])
+        json!([radio_slot(
+            2,
+            [
+                json!([tg(91)]),
+                dynamic,
+                json!([]),
+                json!([tg(6969)]),
+                json!([])
+            ]
+        )])
     );
 }
 
 #[tokio::test]
-async fn statics_need_a_brandmeister_network_and_a_good_answer() {
+async fn profiles_need_a_brandmeister_network_and_a_good_answer() {
+    let none = std::path::Path::new("/nonexistent");
     // Not `BrandMeister`: nothing asked.
     let tgif =
         ferrospot_config::load_toml(&bm_with(OFFLINE, true).replace("master.brandmeister", "tgif"))
             .unwrap();
-    assert_eq!(
-        statics::read(&tgif, std::path::Path::new("/nonexistent")).await,
-        None
-    );
-    // A 304, an answer that isn't the list, and no answer at all.
+    assert_eq!(profile::read(&tgif, none).await, None);
+    // A 304, an answer that isn't a profile, and no answer at all.
     for reply in [
         status(304, ""),
-        ok("{\"talkgroup\": 91}", "\"x\""),
+        ok(r#"[{"talkgroup":"91","slot":"1"}]"#, "\"x\""),
         Reply::Silent,
     ] {
         let server = Server::start(move |_, _| reply.clone()).await;
         let config = ferrospot_config::load_toml(&bm_with(&server.url("/v2"), true)).unwrap();
-        assert_eq!(
-            statics::read(&config, std::path::Path::new("/nonexistent")).await,
-            None
-        );
+        assert_eq!(profile::read(&config, none).await, None);
     }
 }
 
 #[test]
-fn statics_parse_numbers_or_strings_and_skip_the_rest() {
-    let list = statics::parse(
-        br#"[{"talkgroup":"91","slot":"1"},{"talkgroup":3100,"slot":2},{"talkgroup":"91","slot":"1"},
-            {"talkgroup":"x","slot":"1"},{"talkgroup":"0","slot":"1"},{"talkgroup":"92","slot":"3"},{"slot":"1"}]"#,
-    )
-    .unwrap();
-    assert_eq!(list, vec![(1, 91), (2, 3100)]);
-    assert!(statics::parse(b"nope").is_err());
+fn profiles_back_off_doubling_to_half_an_hour() {
+    use std::time::Duration;
+    assert_eq!(profile::backoff(1), Duration::from_secs(30));
+    assert_eq!(profile::backoff(2), Duration::from_mins(1));
+    assert_eq!(profile::backoff(4), Duration::from_mins(4));
+    assert_eq!(profile::backoff(99), profile::MAX_BACKOFF);
+}
+
+fn group(kind: profile::Kind, slot: u8, talkgroup: u32, until: Option<u64>) -> profile::Group {
+    profile::Group {
+        kind,
+        slot,
+        talkgroup,
+        name: None,
+        until,
+    }
 }
 
 #[test]
-fn statics_back_off_doubling_to_half_an_hour() {
-    use std::time::Duration;
-    assert_eq!(statics::backoff(1), Duration::from_secs(30));
-    assert_eq!(statics::backoff(2), Duration::from_mins(1));
-    assert_eq!(statics::backoff(4), Duration::from_mins(4));
-    assert_eq!(statics::backoff(99), statics::MAX_BACKOFF);
+fn profiles_parse_each_kind_and_skip_the_rest() {
+    use profile::Kind;
+    let body = br#"{
+        "staticSubscriptions":[{"talkgroup":"312752","slot":"1"},{"talkgroup":"x","slot":"1"},{"talkgroup":"9","slot":"4"},{"slot":"1"}],
+        "dynamicSubscriptions":[{"talkgroup":3100,"slot":1,"timeout":1797908608},{"talkgroup":91,"slot":2,"timeout":0}],
+        "timedSubscriptions":[{"talkgroup":73452,"slot":1,"data":{"monday":1}},{"talkgroup":73452,"slot":1,"data":{"tuesday":1}}],
+        "autoStatic":{"talkgroup":6969,"repeaterid":732076602},
+        "blockedGroups":[{"talkgroup":310,"repeater":312100,"slot":3,"timeout":0}],
+        "clusters":[]
+    }"#;
+    assert_eq!(
+        profile::parse(body).unwrap(),
+        [
+            group(Kind::Static, 1, 312_752, None),
+            group(Kind::Dynamic, 1, 3100, Some(1_797_908_608)),
+            group(Kind::Dynamic, 2, 91, None),
+            group(Kind::Timed, 1, 73452, None),
+            group(Kind::AutoStatic, 0, 6969, None),
+            group(Kind::Blocked, 3, 310, None),
+        ]
+    );
+    // Empty lists sent as `{}`, and a `null` auto-static, are nothing.
+    let empty = br#"{"staticSubscriptions":[],"dynamicSubscriptions":{},"timedSubscriptions":{},"autoStatic":null,"blockedGroups":{}}"#;
+    assert_eq!(profile::parse(empty).unwrap(), []);
+    assert!(profile::parse(b"nope").is_err());
+}
+
+#[test]
+fn a_group_is_on_its_slot_slot_three_on_both_and_slot_zero_on_a_simplex_hotspot() {
+    let on = |slot, at, duplex| group(profile::Kind::Blocked, slot, 1, None).on(at, duplex);
+    assert!(on(1, 1, true) && !on(1, 2, true));
+    assert!(on(3, 1, true) && on(3, 2, true));
+    assert!(on(0, 2, false) && !on(0, 2, true));
+}
+
+/// A profile is a download (SR-10): any answer must parse or fail without a
+/// panic, and what parses stays in bounds.
+#[test]
+fn arbitrary_profiles_parse_or_fail_within_bounds() {
+    // Bytes that keep a mutated profile close to JSON.
+    const JSONISH: &[u8] = b"{}[],:\"0123456789-.e trufalsn";
+    fn check(body: &[u8]) {
+        let Ok(groups) = profile::parse(body) else {
+            return;
+        };
+        assert!(
+            groups.len() <= profile::MAX_GROUPS,
+            "{} groups",
+            groups.len()
+        );
+        for g in groups {
+            assert!(g.slot <= 3, "slot {}", g.slot);
+            assert!((1..=0x00FF_FFFF).contains(&g.talkgroup), "{}", g.talkgroup);
+        }
+    }
+    // Deterministic LCG, so a failure reproduces.
+    let mut state: u32 = 0x5EED;
+    let mut next = move || {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        state.to_be_bytes()[1]
+    };
+    for _ in 0..2_000 {
+        let len = usize::from(next()) * 2;
+        let random: Vec<u8> = (0..len).map(|_| next()).collect();
+        check(&random);
+    }
+    for fixture in [PROFILE, SIMPLEX] {
+        for _ in 0..3_000 {
+            let mut body = fixture.as_bytes().to_vec();
+            for _ in 0..=next() % 4 {
+                let at = (usize::from(next()) << 8 | usize::from(next())) % body.len().max(1);
+                match next() % 4 {
+                    0 if !body.is_empty() => {
+                        body[at] = JSONISH[usize::from(next()) % JSONISH.len()];
+                    }
+                    1 if !body.is_empty() => body[at] = next(),
+                    2 if !body.is_empty() => {
+                        let end = (at + usize::from(next() % 16)).min(body.len());
+                        body.drain(at..end);
+                    }
+                    _ => body.truncate(at),
+                }
+            }
+            check(&body);
+        }
+    }
+    // More groups than are kept, and numbers out of every range.
+    let statics: Vec<String> = (1..=300)
+        .map(|tg| format!(r#"{{"talkgroup":{tg},"slot":1}}"#))
+        .chain([
+            r#"{"talkgroup":16777216,"slot":1}"#.into(),
+            r#"{"talkgroup":0,"slot":1}"#.into(),
+            r#"{"talkgroup":-1,"slot":1}"#.into(),
+            r#"{"talkgroup":"99999999999999999999","slot":1}"#.into(),
+            r#"{"talkgroup":1,"slot":256}"#.into(),
+            r#"{"talkgroup":1,"slot":1.5}"#.into(),
+            r#"{"talkgroup":[1],"slot":{}}"#.into(),
+        ])
+        .collect();
+    let body = format!(r#"{{"staticSubscriptions":[{}]}}"#, statics.join(","));
+    assert_eq!(
+        profile::parse(body.as_bytes()).unwrap().len(),
+        profile::MAX_GROUPS
+    );
+    check(body.as_bytes());
 }
 
 #[tokio::test]
@@ -1048,7 +1193,7 @@ fn m17_state_reads_the_feeds_link_when_there_is_one() {
         config: &config,
         config_text: ctx_text,
         paths: &paths,
-        statics: None,
+        profile: None,
     };
     let request = LinkRequest {
         action: Action::Unlink,
