@@ -169,6 +169,10 @@ pub struct StationSettings {
     /// DMR settings, while DMR is enabled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dmr: Option<DmrSettings>,
+    /// D-Star's callsign and module, while D-Star is on (#633, #637): a
+    /// radio's RPT1 must be the callsign padded to 7, then the module.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dstar: Option<DstarStation>,
     /// `[web] lookup` (#304): where callsign lookup links go for browsers
     /// that haven't chosen in Display settings, anonymous viewers included.
     pub lookup: LookupSite,
@@ -180,6 +184,14 @@ pub struct StationSettings {
     /// The callsign the IDs are checked against; `None` turns the check off.
     #[serde(skip)]
     pub check_as: Option<String>,
+}
+
+/// D-Star facts from the applied config; on air anyway (decision 53).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DstarStation {
+    pub callsign: String,
+    /// `[dstar] module`, `A` to `E`.
+    pub module: String,
 }
 
 /// DMR settings from the applied config.
@@ -270,6 +282,10 @@ impl StationSettings {
             modem: modem.to_owned(),
             modem_port,
             dmr,
+            dstar: config.dstar.enabled.then(|| DstarStation {
+                callsign: config.station.callsign.clone(),
+                module: config.dstar.module.clone(),
+            }),
             lookup: config.web.lookup,
             radioid: None,
             check_as,
@@ -371,6 +387,10 @@ impl Snapshot {
         self.radio = radio;
         let station = config.map(|c| c.station.clone());
         changed |= self.station != station;
+        // No D-Star, no notice about its headers (#633).
+        if station.as_ref().is_none_or(|s| s.dstar.is_none()) {
+            changed |= self.dstar_ignored.take().is_some();
+        }
         self.station = station;
         let enabled: BTreeMap<String, bool> = config.map_or_default(|c| c.modes.clone());
         let before = self.modes.len();
@@ -715,6 +735,7 @@ mod tests {
                     }],
                     parrot: Vec::new(),
                 }),
+                dstar: None,
                 lookup: LookupSite::Qrz,
                 radioid: None,
                 check_as: None,
@@ -1358,6 +1379,10 @@ enabled = false
                             network: format!("00{}", &long[..30]),
                         })
                         .to_vec(),
+                }),
+                dstar: Some(DstarStation {
+                    callsign: long[..16].to_owned(),
+                    module: "E".to_owned(),
                 }),
                 // The longest value.
                 lookup: LookupSite::Radioid,
