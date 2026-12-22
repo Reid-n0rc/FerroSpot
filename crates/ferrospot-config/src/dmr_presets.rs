@@ -1,5 +1,5 @@
 //! DMR network presets (#636, decision 111): the networks a user picks from
-//! instead of a blank form, from `assets/dmr-networks.toml` (fs-analyst's
+//! instead of a blank form, from `crates/ferrospot-config/data/dmr-networks.toml` (fs-analyst's
 //! sourced facts): loading and checking them, matching a stored address to
 //! its preset, and the server a new network starts on.
 
@@ -7,8 +7,8 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
-const PRESETS_TOML: &str = include_str!("../../../assets/dmr-networks.toml");
-const COUNTRIES_TXT: &str = include_str!("../../../assets/dmr-id-countries.txt");
+const PRESETS_TOML: &str = include_str!("../data/dmr-networks.toml");
+const COUNTRIES_TXT: &str = include_str!("../data/dmr-id-countries.txt");
 
 /// What a preset asks for as the password.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -212,7 +212,7 @@ pub fn detect<'a>(
 }
 
 /// The country of a DMR ID, a repeater ID or a server number: its first
-/// three digits in `RadioID`'s data (`assets/dmr-id-countries.txt`). `None`
+/// three digits in `RadioID`'s data (`crates/ferrospot-config/data/dmr-id-countries.txt`). `None`
 /// for a number under four digits or a prefix with no clear country.
 #[must_use]
 pub fn country_of(id: u32) -> Option<&'static str> {
