@@ -133,7 +133,9 @@ ferrospot-sim check capture.jsonl \
   --schema ysf-gateway=upstream/YSFClients/YSFGateway/schema.json
 ```
 
-Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`.
+Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`,
+or for the fake modem's serial link `{"t":1.3,"kind":"serial","dir":"to_modem","frame":"e00301"}`
+(one whole MMDVM frame as hex; `replay` and `check` leave serial records out).
 Recordings from real hardware use the same format and double as test fixtures.
 
 ## First start and login
