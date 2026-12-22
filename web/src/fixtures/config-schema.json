@@ -310,6 +310,17 @@
           "default": true,
           "type": "boolean"
         },
+        "essid": {
+          "default": null,
+          "description": "Hotspot suffix (ESSID), 1 to 99: the network logs in with\n`station.dmr_id` followed by these two digits (`essid = 3` on DMR ID\n`1234567` logs in as `123456703`), worked out when the INI is\nrendered, so it follows the station ID (#622). Needs a 7-digit\n`station.dmr_id`, and not together with `id`; unset, the network logs\nin with `id` or the station ID.",
+          "format": "uint8",
+          "maximum": 99,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "id": {
           "default": null,
           "description": "Login ID for this network, at most 9 digits; defaults to `station.dmr_id`.\nFor `BrandMeister`: the station's ID, or a 7-digit DMR ID plus a suffix\nfrom 01 to 99 (`123456701`).",
