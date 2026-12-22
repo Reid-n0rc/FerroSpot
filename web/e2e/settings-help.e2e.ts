@@ -41,7 +41,7 @@ test('the (i) opens from the keyboard, closes on Esc and keeps focus', { annotat
   expect(ring).not.toBe('none')
   // The field comes next in the tab order, and the tip closes as focus leaves.
   await page.keyboard.press('Tab')
-  await expect(page.getByLabel('Web page')).toBeFocused()
+  await expect(page.getByRole('textbox', { name: 'Web page', exact: true })).toBeFocused()
   await expect(page.getByText(TIP)).toHaveCount(0)
 })
 
@@ -73,14 +73,14 @@ test.describe('on a phone', () => {
     const button = await station(page)
     const target = await button.boundingBox()
     expect(target!.width).toBeGreaterThanOrEqual(44)
-    const field = await page.getByLabel('Web page').boundingBox()
+    const field = await page.getByRole('textbox', { name: 'Web page', exact: true }).boundingBox()
     await button.tap()
     const tip = await page.locator('.toggletip-tip').boundingBox()
     expect(tip!.x).toBeGreaterThanOrEqual(0)
     expect(tip!.x + tip!.width).toBeLessThanOrEqual(320)
     expect(tip!.y + tip!.height).toBeLessThanOrEqual(field!.y)
     // The fields under it did not move.
-    expect((await page.getByLabel('Web page').boundingBox())!.y).toBe(field!.y)
+    expect((await page.getByRole('textbox', { name: 'Web page', exact: true }).boundingBox())!.y).toBe(field!.y)
     await page.tap('h1')
     await expect(page.locator('.toggletip-tip')).toHaveCount(0)
   })
@@ -89,7 +89,7 @@ test.describe('on a phone', () => {
 test('Help text: Detailed shows the text under the field and no (i)', { annotation: issue(569) }, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('ferrospot.display', JSON.stringify({ help: 'detailed' })))
   await page.goto(`${TARGETS.sim}/settings/station`)
-  await expect(page.getByLabel('Web page')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Web page', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^About / })).toHaveCount(0)
   await expect(page.getByText(TIP)).toBeVisible()
 })
