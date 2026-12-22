@@ -1,5 +1,23 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #430 (#420: the version first, then the short commit) on
+2026-12-22 from `npm run build:demo` (the demo's build is
+`0.1.0-dev.42+g97ac45e`, commit `97ac45e`; its backend health says
+`demo`) with Playwright 1.66 (Chromium, the pinned
+`mcr.microsoft.com/playwright` image, `--disable-dev-shm-usage`), the demo
+served from a small static server in the same container, reduced motion,
+clock from 2026-12-19 12:00:20Z, in the sizes and schemes each had before:
+`about-desktop`, `about-dark-desktop` (1280×800) and `about-dark-wide`
+(1920×1080, sidebar expanded), all after *Check for updates*;
+`about-mobile` and `about-dark-mobile` (360×640 at 2×, touch);
+`system-desktop` (1280×1640 at 2×) and `system-mobile` (390 px at 2×, full
+page), dark; and `dashboard-health-gps-desktop` (1280×800 at 2×, dark,
+System health opened), whose Backend row now reads *FerroSpot demo*. About
+and System show *0.1.0-dev.42 (97ac45e)*. `about-mobile` is back to
+360×640 at 2× (an earlier refresh on this branch took it at another size).
+`system-mobile` is 18 px shorter than before: the Talkgroup names badge
+now reads *Download failed* (a change on `main`). The others are unchanged.
+
 Added for #348 (Settings → Screen built) on 2026-12-21 from `npm run build:demo`
 with Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
 reduced motion, signed in, 1280×800 and 390×844 (touch) at 2×, clock from
