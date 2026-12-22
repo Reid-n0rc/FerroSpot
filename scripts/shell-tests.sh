@@ -81,6 +81,7 @@ sandbox() {
 		-e "s#/usr/local/lib/ferrospot/#$sb/lib/#g" \
 		-e "s#/data/#$sb/data/#g" \
 		-e "s#/run/ferrospot/#$sb/run/#g" \
+		-e "s#/proc/net/#$sb/proc/#g" \
 		-- "$1" >"$copy"
 	chmod +x "$copy"
 	# A new absolute path the rewrite misses would escape the sandbox.
@@ -588,11 +589,32 @@ sed "s/:.*/:\$7\$hashed/" "$2" >"$2.h" && mv "$2.h" "$2"'
 	# The run directory is in memory in the container (render-config).
 	stub stat '[ "$*" = "-f -c %T '"$sb"'/run/." ] || exit 9
 echo tmpfs'
-	printf '#!/bin/sh\necho "mosquitto-stub $*"\n' >"$sb/lib/mosquitto"
-	chmod +x "$sb/lib/mosquitto"
+	# The broker stub says whether it got s6's notification pipe (fd 3).
+	printf '#!/bin/sh\necho "mosquitto-stub $*"\nif (true >&3) 2>/dev/null; then echo "mosquitto-stub has fd 3"; fi\n' >"$sb/lib/mosquitto"
+	printf '#!/bin/sh\necho "ready-stub $*" >"$(dirname "$0")/ready-args"\n' >"$sb/lib/mosquitto-ready"
+	chmod +x "$sb/lib/mosquitto" "$sb/lib/mosquitto-ready"
+	mkdir -p "$sb/svc"
 	sandbox "$root/rootfs/etc/s6-overlay/s6-rc.d/mosquitto/run"
 }
 conf() { echo "$sb/run/mosquitto/mosquitto.conf"; }
+# run_svc <command...>: like run, from the service directory, with s6's
+# notification pipe on fd 3 as the file $sb/ready.
+run_svc() {
+	rc=0
+	: >"$sb/ready"
+	(cd "$sb/svc" && PATH="$sb/bin:$PATH" "$@" 3>"$sb/ready") >"$out" 2>&1 </dev/null || rc=$?
+}
+# ready_lines <n>: the script itself wrote <n> readiness newlines.
+ready_lines() { [ "$(wc -l <"$sb/ready")" -eq "$1" ]; }
+# The background helper may still be writing its stub file: wait a moment.
+helper_called() {
+	i=0
+	until [ -s "$sb/lib/ready-args" ] || [ "$i" -ge 50 ]; do
+		i=$((i + 1))
+		command sleep 0.1
+	done
+	has "$sb/lib/ready-args" "$1"
+}
 
 begin "mosquitto: defaults"
 s=$(mosq)
@@ -771,6 +793,148 @@ expect "uses the custom ACL" has "$sb/run/mosquitto/acl" "topic read mmdvm/#"
 expect "drops the default ACL" lacks "$sb/run/mosquitto/acl" "pattern read #"
 expect "appends internal access last" [ "$(tail -n 1 "$sb/run/mosquitto/acl")" = "topic readwrite #" ]
 expect "reports the ACL" has "$out" "acl=$sb/acl"
+
+# Readiness (#477): one newline on fd 3, from the helper once the broker
+# listens, or from the script itself on every other way out.
+begin "mosquitto: readiness is left to the helper on a normal start"
+s=$(mosq)
+run_svc env FSP_MQTT_PORT=1884 "$s"
+expect "exits 0" status_is 0
+expect "starts the helper with the port" helper_called "ready-stub 1884"
+expect "the script reports nothing itself" ready_lines 0
+expect "execs the broker" has "$out" "mosquitto-stub -c"
+expect "the broker doesn't hold the pipe" lacks "$out" "mosquitto-stub has fd 3"
+
+begin "mosquitto: a start after the broker exited reports ready at once"
+s=$(mosq)
+mkdir -p "$sb/svc/supervise"
+printf 'tally' >"$sb/svc/supervise/death_tally"
+run_svc "$s"
+expect "exits 0" status_is 0
+expect "reports ready once" ready_lines 1
+expect "starts no helper" [ ! -e "$sb/lib/ready-args" ]
+expect "still execs the broker" has "$out" "mosquitto-stub -c"
+expect "the broker doesn't hold the pipe" lacks "$out" "mosquitto-stub has fd 3"
+
+begin "mosquitto: an empty death tally (first start) waits for the port"
+s=$(mosq)
+mkdir -p "$sb/svc/supervise"
+: >"$sb/svc/supervise/death_tally"
+run_svc "$s"
+expect "exits 0" status_is 0
+expect "starts the helper" helper_called "ready-stub 1883"
+expect "the script reports nothing itself" ready_lines 0
+
+begin "mosquitto: an error still reports ready (fail-safe)"
+s=$(mosq)
+run_svc env FSP_MQTT_PORT=abc "$s"
+expect "exits 1" status_is 1
+expect "reports ready once" ready_lines 1
+expect "starts no helper" [ ! -e "$sb/lib/ready-args" ]
+
+begin "mosquitto: a failing command still reports ready (fail-safe)"
+s=$(mosq)
+stub mosquitto_passwd 'exit 3'
+run_svc "$s"
+expect "exits non-zero" [ "$rc" -ne 0 ]
+expect "reports ready once" ready_lines 1
+expect "no broker started" lacks "$out" "mosquitto-stub"
+
+begin "mosquitto: external broker mode reports ready"
+s=$(mosq)
+mkdir -p "$sb/run/rendered"
+echo external >"$sb/run/rendered/mqtt-mode"
+run_svc "$s"
+expect "exits 0" status_is 0
+expect "reports ready once" ready_lines 1
+expect "sleeps" has "$out" "sleep-stub infinity"
+
+begin "mosquitto: run directory on disk reports ready"
+s=$(mosq)
+stub stat 'echo ext2/ext3'
+run_svc "$s"
+expect "exits 0" status_is 0
+expect "reports ready once" ready_lines 1
+expect "sleeps" has "$out" "sleep-stub infinity"
+
+# --- mosquitto-ready ----------------------------------------------------
+
+# listen_on <file> <hex port> [state]: a /proc/net/tcp-style table with one
+# socket on that port (state 0A is LISTEN).
+listen_on() {
+	mkdir -p "$sb/proc"
+	{
+		echo '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode'
+		echo "   0: 0100007F:$2 00000000:0000 ${3:-0A} 00000000:00000000 00:00000000 00000000  1000        0 4242 1"
+	} >"$sb/proc/$1"
+}
+mready() {
+	# Each sleep is one poll; the stub counts them.
+	stub sleep 'echo x >>"$(dirname "$0")/polls"'
+	sandbox "$root/rootfs/usr/local/lib/ferrospot/mosquitto-ready"
+}
+polls() { if [ -f "$sb/bin/polls" ]; then wc -l <"$sb/bin/polls"; else echo 0; fi; }
+run_ready() {
+	rc=0
+	: >"$sb/ready"
+	(PATH="$sb/bin:$PATH" "$@" 3>"$sb/ready") >"$out" 2>&1 </dev/null || rc=$?
+}
+
+begin "mosquitto-ready: port already listening"
+h=$(mready)
+listen_on tcp 075B
+run_ready "$h" 1883
+expect "exits 0" status_is 0
+expect "reports ready once" ready_lines 1
+expect "no warning" lacks "$out" "warning"
+expect "doesn't poll" [ "$(polls)" -eq 0 ]
+
+begin "mosquitto-ready: waits until the port listens (IPv6 table)"
+h=$(mready)
+listen_on tcp 0000
+stub sleep 'p="$(dirname "$0")/polls"
+echo x >>"$p"
+if [ "$(wc -l <"$p")" -ge 3 ]; then
+	printf "  sl local\n   0: 00000000000000000000000000000000:0753 00000000000000000000000000000000:0000 0A x\n" >"$(dirname "$0")/../proc/tcp6"
+fi'
+run_ready "$h" 1875
+expect "exits 0" status_is 0
+expect "reports ready once" ready_lines 1
+expect "no warning" lacks "$out" "warning"
+expect "polled three times" [ "$(polls)" -eq 3 ]
+
+begin "mosquitto-ready: port never listens, ready after the timeout (fail-safe)"
+h=$(mready)
+listen_on tcp 075B 01
+run_ready "$h" 1883 2
+expect "exits 0" status_is 0
+expect "reports ready once" ready_lines 1
+expect "one warning" count_is "$out" "warning: not listening on port 1883 after 2 s" 1
+expect "checks five times a second (10 checks, 9 pauses)" [ "$(polls)" -eq 9 ]
+
+begin "mosquitto-ready: default timeout is 10 s"
+h=$(mready)
+listen_on tcp 1F90
+run_ready "$h" 1883
+expect "exits 0" status_is 0
+expect "reports ready once" ready_lines 1
+expect "names the timeout" has "$out" "after 10 s"
+expect "50 checks, 49 pauses" [ "$(polls)" -eq 49 ]
+
+begin "mosquitto-ready: no socket tables at all"
+h=$(mready)
+run_ready "$h" 1883 1
+expect "exits 0" status_is 0
+expect "reports ready once" ready_lines 1
+expect "warns" has "$out" "reporting ready anyway"
+
+begin "mosquitto-ready: s6 already closed the pipe"
+h=$(mready)
+listen_on tcp 075B
+rc=0
+(PATH="$sb/bin:$PATH" "$h" 1883 3>&-) >"$out" 2>&1 </dev/null || rc=$?
+expect "exits 0" status_is 0
+expect "says nothing" [ ! -s "$out" ]
 
 # --- scripts/gha-cache-prune.sh -----------------------------------------
 
