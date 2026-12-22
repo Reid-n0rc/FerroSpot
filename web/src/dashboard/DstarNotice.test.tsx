@@ -135,6 +135,32 @@ describe('the D-Star notice', () => {
     )
   })
 
+  it('announces the same notice again after Dismiss', async () => {
+    const sentence = "D-Star call from NZ0P ignored. RPT1 doesn't match this hotspot."
+    render(<App />)
+    feed()
+    await modem({ dstar_ignored: wrong({ at: ago(120_000) }) })
+    expect(announced()).toBe(sentence)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss D-Star notice' }))
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    expect(announced()).toBe('')
+    await modem({ dstar_ignored: wrong({ at: ago(1000) }) })
+    expect(notice()).not.toBeNull()
+    expect(announced()).toBe(sentence)
+  })
+
+  it('announces the same notice again after the server clears it', async () => {
+    const sentence = "D-Star call from NZ0P ignored. RPT1 doesn't match this hotspot."
+    render(<App />)
+    feed()
+    await modem({ dstar_ignored: wrong({ at: ago(120_000) }) })
+    expect(announced()).toBe(sentence)
+    await modem({ dstar_ignored: null })
+    expect(announced()).toBe('')
+    await modem({ dstar_ignored: wrong({ at: ago(1000) }) })
+    expect(announced()).toBe(sentence)
+  })
+
   it('stays dismissed after a reload, and the next header shows again', async () => {
     const at = ago(60_000)
     const first = render(<App />)
@@ -175,6 +201,22 @@ describe('the D-Star notice', () => {
     // Folding it again is the user's choice.
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(cardPref.get().collapsed).toContain('now')
+  })
+
+  it('folds an open Now card with one click while a notice shows', async () => {
+    render(<App />)
+    feed()
+    const toggle = screen.getByRole('button', { name: 'Now details' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await modem({ dstar_ignored: wrong() })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(cardPref.get().collapsed).toContain('now')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(cardPref.get().collapsed).not.toContain('now')
   })
 
   it('copies the RPT1 the hotspot needs, with real spaces', async () => {

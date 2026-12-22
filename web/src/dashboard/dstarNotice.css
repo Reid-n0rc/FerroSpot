@@ -3,8 +3,8 @@
 .dstar-notice {
   position: relative;
   margin-block-end: var(--space-3);
+  container: dstar-notice / inline-size;
   padding: var(--space-3);
-  padding-inline-end: 3.25rem;
   border: 1px solid var(--warn-fg);
   border-radius: var(--radius-control);
   background: var(--warn-bg);
@@ -15,6 +15,23 @@
   display: flex;
   gap: var(--space-2);
   align-items: flex-start;
+}
+
+/* Only the top corner keeps clear of the Dismiss button (2.75rem at inset
+ * --space-1): the headline flows round it and the values below get the
+ * full width, so nothing scrolls sideways at 320 px with 200 % text
+ * (WCAG 1.4.10, decision 54). */
+.dstar-notice-head > p {
+  display: flow-root;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
+.dstar-notice-head > p::before {
+  content: '';
+  float: inline-end;
+  inline-size: calc(3rem - var(--space-3));
+  block-size: calc(3rem - var(--space-3));
 }
 
 .dstar-notice-head > .badge-icon {
@@ -46,6 +63,31 @@
 
 .dstar-facts dd {
   margin: 0;
+}
+
+/* Too narrow for the 8 unshrinking cells (320 px with 200 % text): the
+ * facts take most of the notice's side padding instead of scrolling. */
+@container dstar-notice (inline-size < 5em) {
+  .dstar-facts {
+    margin-inline: calc(var(--space-1) - var(--space-3));
+  }
+}
+
+@container dstar-notice (inline-size < 8em) {
+  /* The icon and Dismiss get the first row; the headline starts under them
+   * at the full width, so no word splits. */
+  .dstar-notice-head {
+    display: block;
+  }
+
+  .dstar-notice-head > .badge-icon {
+    display: block;
+    margin-block-end: calc(1.8rem - var(--space-3));
+  }
+
+  .dstar-notice-head > p::before {
+    content: none;
+  }
 }
 
 .dstar-dismiss {

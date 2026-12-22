@@ -655,13 +655,17 @@ Default order:
    the Duplex the radio's repeater entry needs. One notice at a time: a newer
    header replaces it, a repeat only moves the time. A polite live region
    says its first two lines when it appears or changes, never for a time
-   update. It opens a folded Now card and doesn't touch the status bar's
-   summary. **Dismiss** (×) hides it in that browser, across reloads, until
-   the next header; it also goes by itself 30 minutes after the newest
-   header, when a D-Star call from that callsign gets through, or when
-   D-Star is turned off. Viewers see it too: the callsign and RPT1 are on air
-   anyway. The link to *Program your radio*'s D-Star part comes once that
-   section exists (#637).
+   update; it empties when the notice goes, so the same notice coming back
+   is said again. It opens a folded Now card (one click folds it again) and
+   doesn't touch the status bar's summary. Only the headline flows round the
+   × in the corner; when the notice is very narrow (320 px with 200 % text)
+   the icon and × take the first row and the call fields use most of the
+   side padding, so nothing scrolls sideways. **Dismiss** (×) hides it in
+   that browser, across reloads, until the next header; it also goes by
+   itself 30 minutes after the newest header, when a D-Star call from that
+   callsign gets through, or when D-Star is turned off. Viewers see it too:
+   the callsign and RPT1 are on air anyway. The link to *Program your
+   radio*'s D-Star part comes once that section exists (#637).
 
    ![Now card with the D-Star wrong-RPT1 notice](../img/screenshots/dashboard-card-now-dstar-wrong-rpt1-desktop-light.png)
 2. **Activity:** the last 8 calls (6 on phone and tablet pages; another

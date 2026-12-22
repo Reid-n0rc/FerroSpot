@@ -180,11 +180,12 @@ function useNowNotice(now: number) {
   const notice = shownNotice(snapshot, now, dismissed)
   const id = notice && noticeKey(notice)
   const folded = useCardCollapse('now')
-  const [openedFor, setOpenedFor] = useState(id)
+  const [openedFor, setOpenedFor] = useState(folded.collapsed ? id : undefined)
   const [seen, setSeen] = useState(id)
   if (seen !== id) {
     setSeen(id)
-    if (id) setOpenedFor(id)
+    // Only a folded card is held open; an open one folds on one click.
+    if (id && folded.collapsed) setOpenedFor(id)
   }
   const forced = id !== undefined && openedFor === id
   const collapse = {

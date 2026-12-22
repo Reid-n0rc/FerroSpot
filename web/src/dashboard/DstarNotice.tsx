@@ -122,6 +122,8 @@ export function DstarAnnouncer({ notice }: { notice: DstarIgnored | undefined })
   useEffect(() => {
     if (!notice) {
       said.current = undefined
+      // Emptied, so the same notice coming back changes the region again.
+      setMessage('')
       return
     }
     if (key === said.current) return
