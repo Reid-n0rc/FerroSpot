@@ -67,7 +67,7 @@ test('in forced colours the (i), the tip\'s edge and the focus ring stay', { ann
 })
 
 test.describe('on a phone', () => {
-  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true })
+  test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true })
 
   test('a tapped tip stays on a 320 px screen, off its own field', { annotation: issue(569) }, async ({ page }) => {
     const button = await station(page)
