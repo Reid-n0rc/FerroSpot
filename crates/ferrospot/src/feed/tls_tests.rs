@@ -427,8 +427,12 @@ async fn reports_the_broker_refusing_the_login() {
     let (tunnel, _client, mut events) = open(&target("localhost", port, file.0.clone())).unwrap();
     let tunnel = tunnel.unwrap();
     let error = events.poll().await.expect_err("must not connect");
-    // Give the tunnel time to see the dropped connection.
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    // Wait for the tunnel to see the dropped connection: a fixed sleep raced
+    // a busy host (#590). Peek, so the error is still there for the checks.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !tunnel.has_error() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     let shown = super::connection_error(&error, Some(&tunnel));
     assert!(shown.to_lowercase().contains("refused"), "{shown}");
     assert!(
