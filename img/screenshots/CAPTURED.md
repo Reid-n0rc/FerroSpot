@@ -536,8 +536,16 @@ the button in view without scrolling the card).
 Added for #439 part A (UI criteria lines 21 and 35) on 2026-12-22, from the same demo build and pinned Playwright image as the other `program-radio-sheet-*` shots, light scheme: `program-radio-sheet-duplex-narrow-light` and `program-radio-sheet-simplex-narrow-light` (360×740 CSS px; nothing scrolls sideways, both frequencies show in full), and `program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots come from a temporary fixture build with the demo radio set to 438.800 MHz simplex on TS2; that edit isn't committed. All three were re-taken on 2026-12-22 after the button moved above the frequencies (#548 review), from a fresh simplex fixture build made the same way; the 360 px sheets cover the card, so they came out unchanged.
 
 Refreshed for #439 part B (Program your radio: providers, YSF, Copy as
-text) on 2026-12-21, same setup as part A: `program-radio-sheet-*` (the
-open sheet, now with BrandMeister's statics and the parrot per slot, the
-YSF room and parrot room) and, new, `program-radio-sheet-end-mobile-*`
-(Pixel 7, the sheet scrolled to its end after pressing *Copy as text*: the
-button and *Copied.* under it).
+text), re-taken on 2026-12-22 on main after part A (#548), same setup as
+part A: `program-radio-sheet-{desktop,mobile}-{light,dark}` (the open
+sheet, now with BrandMeister's statics and the parrot per slot, the YSF
+room and parrot room; behind the desktop sheet the dimmed Radio card has
+*Program your radio* above *Hotspot RX* and *Hotspot TX*), and, new,
+`program-radio-sheet-end-mobile-{light,dark}` (Pixel 7, the sheet scrolled
+to its end after pressing *Copy as text*: the button and *Copied.* beside
+it). Re-taken with them: `program-radio-sheet-duplex-narrow-light`,
+`program-radio-sheet-simplex-narrow-light` (360×740) and
+`program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots
+again come from a temporary fixture build with the demo radio set to
+438.800 MHz simplex on TS2; that edit isn't committed. The Pixel 7 sheets
+cover the card, so those four came out unchanged.
