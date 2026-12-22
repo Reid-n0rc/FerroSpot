@@ -283,27 +283,46 @@ mode on (`dmr`, `ysf`, `dstar`). MMDVM-Host then clears and drops what that
 mode's network sends, and the modem stops hearing that mode on RF, while
 the transmitter stays free for CW (`listen on` and `transmit off` would
 block the `cw` itself). The ID is due at the next gap. A call still on air
-at the limit is cut: the hold-off starves it and `cw` goes at once, without
-waiting for the hang. Once the ID went out whole, `enable <mode>` lets
-calls in again and the interval restarts from it. The hold-off is let go
-too on an apply or shutdown (the timer's run is dropped), when the feed is
-lost (sent once it is back, unless the ID is still due), and after twice
-the lead with no ID (a stuck hold-off is worse than a late ID; none comes
-again for an interval). MMDVM-Host keeps modes disabled until told
-otherwise, so every start of the timer sends `enable <mode>` first, which
-changes nothing unless a run that died left a hold-off on. The status and
+`CUT_LEAD` (4 s) before the limit is cut, so the ID keys up by the limit:
+the cut comes at the next tick (up to 1 s), MMDVM-Host skips `cw` while the
+modem still sends a cut network call (its 1.5 s network watchdog and the
+250 ms `hasTX` poll), and `cw` goes again every 2 s. The hold-off starves
+the cut call, and the feed ends it as `lost` at once (`Feed::end_calls`):
+with a mode disabled MMDVM-Host passes none of its modem frames on and has
+no RF watchdog, so an RF call's end would never come. Once the ID went out
+whole, calls are let in at once, waiting for no call's end (none can be on
+air in the disabled modes): `mode lockout`, `enable <mode>`, then
+`mode idle`. The lockout resets each mode's controller (MMDVM-Host's
+`setMode` calls `enable(false)` on the controllers of the modes it leaves,
+`mode idle` does not), since a DMR slot or YSF controller an RF call was
+cut in stays in its RF audio state and ignores network frames
+(`DMRSlot.cpp`, `YSFControl.cpp` `writeNetwork`). The interval restarts
+from the ID. The hold-off is let go too on an apply (the timer's run is
+dropped), when the feed is lost (sent once it is back, unless the ID is
+still due), and after twice the lead with no ID (a stuck hold-off is worse
+than a late ID; none comes again for an interval). MMDVM-Host keeps modes
+disabled until told otherwise, so every start of the timer sends
+`enable <mode>` first (once no call is on air, and without the lockout),
+which changes nothing unless a run that died left a hold-off on. That start
+release is the guarantee; the one on shutdown is best effort, as the
+command is only queued and the process may end before it is sent. The status and
 the `modem` event carry `id_holdoff` and `id_cut`. The log has one info line
 each for the hold-off starting, a call cut at the limit and calls let in
-again; MMDVM-Host drops held-off calls without a trace, so they can't be
+again (each `cw` sent at the limit, and each MMDVM-Host skipped there, is a
+debug line); MMDVM-Host drops held-off calls without a trace, so they can't be
 counted. A config apply that turns the timer off stops it. The callsign is
 the validated one, checked again (1 to 16 of `A-Z`, `0-9`, `/`) before it
 goes into the command. The state machine (`Timer`) takes the time as
 input; its tests run on a fake clock, and end-to-end tests play three
 hours of simulator traffic, and an hour of back-to-back overs shaped like
 rig-pi5's, against a fake MMDVM-Host remote control that drops calls while
-held off, fails on any `cw` during a call or its mode hang while calls are
-let in, and checks that every whole ID comes within the interval of the one
-before.
+held off, gives a cut network call 1.75 s more on air (skipping `cw`
+meanwhile) and an RF one no end at all, fails on any `cw` during a call or
+its mode hang while calls are let in, and checks that every whole ID keys
+up within the interval of the one before and that no `cw` follows a whole
+ID sooner than the interval less the lead. Network bursts with gaps shorter
+than a tick (a looped talkgroup, as rig-pi5 relayed one) get an ID each
+interval too.
 
 Frequency calibration (#438). MMDVM-Host.ini's `[Modem] RXOffset` and
 `TXOffset` are a serial modem's `[modem] rx_offset_hz` and `tx_offset_hz`

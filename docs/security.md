@@ -20,7 +20,7 @@ for the maintainer) and checked on every PR.
 | TLS private keys | the user's key file, or `/data/tls/self-signed/key.pem` | Impersonating the hotspot |
 | The MQTT bus | embedded Mosquitto, loopback by default | It is a control plane (`<service>/command`, `display-in`) and carries the services' logs |
 | Personal data | callsign, DMR ID and position in the config; the GPS fix; callers' callsigns, IDs and names in the feed and the RadioID index | The owner's exact position is the sensitive part; callers' data is already on the air |
-| The `ferrospot` process staying up | one process for the API, the feed and the CW ID timer (decision 92) | A crash loop takes away the dashboard and the 10-minute CW ID timer |
+| The `ferrospot` process staying up | one process for the API, the feed and the CW ID timer (decision 92) | A crash loop takes away the dashboard and the 10-minute CW ID timer. A crash during the timer's hold-off (#485) leaves DMR, YSF and D-Star disabled in MMDVM-Host until `ferrospot` is back: its start lets them in again |
 | The image the hotspot runs | `ghcr.io/gx1400/ferrospot:main` with auto-update (decision 94) | Everything above |
 
 ## Who might attack, and from where

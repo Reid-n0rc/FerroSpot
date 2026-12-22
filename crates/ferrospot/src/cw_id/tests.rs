@@ -2,7 +2,7 @@
 //! clock, the task, the simulator's traffic end to end, and the remote
 //! command over MQTT.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use super::*;
@@ -368,26 +368,26 @@ fn a_call_still_on_air_at_the_limit_is_cut_and_the_next_id_is_due_ten_minutes_on
         (60, Mode("DMR")),
         (70, End),
         (500, Call),
-        (599, WAIT),
-        (599, Flags(false, false)),
-        (600, FORCE), // (c): held off, then cut
-        (600, Flags(true, true)),
-        (600, Id),
-        (601, End), // its frames dropped: lost
-        (601, Mode("idle")),
-        (605, WAIT),
-        (605, Flags(true, true)),
-        (606, WAIT),
-        (606, Flags(false, false)), // (d): whole, calls are let in again
-        (607, Call),
-        (1139, WAIT),
-        (1139, Flags(false, false)),
-        (1199, WAIT),
-        (1200, FORCE), // ten minutes after the ID
+        (595, WAIT),
+        (595, Flags(false, false)),
+        (596, FORCE), // (c): held off, then cut 4 s early: keyed by 600
+        (596, Flags(true, true)),
+        (596, Id),
+        (597, End), // its frames dropped: lost
+        (597, Mode("idle")),
+        (601, WAIT),
+        (601, Flags(true, true)),
+        (602, WAIT),
+        (602, Flags(false, false)), // (d): whole, calls are let in again
+        (603, Call),
+        (1135, WAIT),
+        (1135, Flags(false, false)),
+        (1191, WAIT),
+        (1192, FORCE), // ten minutes after the ID, less the cut lead
     ]);
     // With no ID seen since the start: ten minutes after it.
     play_with(
-        &[(30, Call), (599, WAIT), (600, FORCE)],
+        &[(30, Call), (595, WAIT), (596, FORCE)],
         false,
         Pacing::default(),
     );
@@ -399,14 +399,14 @@ fn at_the_limit_the_id_does_not_wait_for_the_hang() {
         (60, Call),
         (70, End),
         (500, Call),
-        (595, End),
-        (596, WAIT),
+        (590, End),
+        (591, WAIT),
+        (591, Flags(true, false)),
+        (595, WAIT),
+        (596, SEND), // the cut lead before the limit, in the hang
         (596, Flags(true, false)),
-        (599, WAIT),
-        (600, SEND),
-        (600, Flags(true, false)),
-        (601, Is(Step::Unconfirmed)), // skipped: the modem still sending
-        (602, SEND),
+        (597, Is(Step::Unconfirmed)), // skipped: the modem still sending
+        (598, SEND),
     ]);
 }
 
@@ -578,6 +578,13 @@ fn log_lines_name_the_reason() {
     assert!(HOLD_NOTE.contains("new network calls are dropped"));
     assert!(RELEASE_NOTE.contains("let in again"));
     assert!(gave_up_note(Pacing::default()).contains("in 120 s of holding"));
+    assert!(late_note(&s).starts_with("cw_id: sending N0CALL at the limit"));
+    assert!(SKIPPED_NOTE.contains("skipped"));
+    assert_eq!(
+        ["dmr", "ysf", "dstar"].map(shown_as),
+        ["DMR", "YSF", "D-Star"],
+        "as the feed names them"
+    );
     let mut failing = false;
     report(&mut failing, "first");
     report(&mut failing, "again");
@@ -769,6 +776,8 @@ fn two_modes() -> Option<Settings> {
 
 const HOLD: &str = "disable dmr; disable ysf";
 const LET_IN: &str = "enable dmr; enable ysf; mode idle";
+/// After its own hold-off: the lockout resets the modes' controllers first.
+const LET_IN_HELD: &str = "mode lockout; enable dmr; enable ysf; mode idle";
 
 #[tokio::test(start_paused = true)]
 async fn the_hold_off_is_let_go_at_start_when_held_too_long_on_an_apply_and_at_the_end() {
@@ -784,16 +793,18 @@ async fn the_hold_off_is_let_go_at_start_when_held_too_long_on_an_apply_and_at_t
     call(&feed, "end");
     tokio::time::sleep(TICK).await;
     assert_eq!(remote.take(), LET_IN);
-    // A call on air, never a reported ID: cut at the limit.
+    // A call on air, never a reported ID: cut the cut lead before the
+    // limit, and no longer listed on air.
     call(&feed, "start");
-    tokio::time::sleep(INTERVAL.saturating_sub(TICK)).await;
+    tokio::time::sleep(INTERVAL.saturating_sub(CUT_LEAD + TICK)).await;
     assert_eq!(remote.take(), format!("{HOLD}; cw N0CALL"));
     assert_eq!(flags(), (true, true));
+    assert!(!feed.air().in_call, "the cut call is ended");
     call(&feed, "end"); // its frames dropped
     // Skipped (no report): sent again every 2 s, let go after twice the lead.
     tokio::time::sleep(2 * LEAD).await;
     let sent = remote.take();
-    assert!(sent.ends_with(&format!("N0CALL; {LET_IN}")), "{sent}");
+    assert!(sent.ends_with(&format!("N0CALL; {LET_IN_HELD}")), "{sent}");
     assert_eq!(sent.matches("cw N0CALL").count(), 59, "{sent}");
     assert_eq!(flags(), (false, false));
     // An interval later (tried at gaps meanwhile), held off again; then
@@ -808,33 +819,33 @@ async fn the_hold_off_is_let_go_at_start_when_held_too_long_on_an_apply_and_at_t
     tokio::time::sleep(TICK).await;
     let sent = remote.take();
     assert!(
-        sent.ends_with(&format!("{LET_IN}; {LET_IN}")),
+        sent.ends_with(&format!("{LET_IN_HELD}; {LET_IN}")),
         "the old run's, the new one's: {sent}"
     );
     tokio::time::sleep(5 * MIN).await;
     assert!(remote.take().contains(HOLD));
     drop(tx);
     task.await.expect("ends with the sender");
-    assert_eq!(remote.take(), LET_IN);
+    assert_eq!(remote.take(), LET_IN_HELD);
     assert_eq!(flags(), (false, false));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_lost_feed_lets_calls_in_once_it_is_back() {
     let (feed, remote, _tx, _task) = spawn_with(Ok(()), two_modes(), Pacing::default());
-    tokio::time::sleep(INTERVAL + TICK / 2).await;
+    tokio::time::sleep(INTERVAL.saturating_sub(CUT_LEAD) + TICK / 2).await;
     assert_eq!(remote.take(), format!("{HOLD}; cw N0CALL"));
     call(&feed, "end"); // its frames dropped
     feed.set_connected(false);
     *remote.answer.lock().expect("not poisoned") = Err(CommandError::NotConnected);
     tokio::time::sleep(TICK).await;
     assert!(!feed.snapshot().id_holdoff);
-    assert_eq!(remote.take(), "enable dmr", "tried at once");
+    assert_eq!(remote.take(), "mode lockout", "tried at once");
     // Back: let in, and held off again once the last `cw` had its time.
     feed.set_connected(true);
     *remote.answer.lock().expect("not poisoned") = Ok(());
     tokio::time::sleep(TICK).await;
-    assert_eq!(remote.take(), LET_IN);
+    assert_eq!(remote.take(), LET_IN_HELD);
     tokio::time::sleep(CONFIRM).await;
     assert!(remote.take().starts_with(&format!("{HOLD}; cw N0CALL")));
     assert!(feed.snapshot().id_holdoff);
@@ -850,12 +861,20 @@ struct Host {
     /// The first `cw` is dropped, as by a busy modem.
     busy_first: bool,
     mode: Option<String>,
-    /// The calls on air (mode, slot), and those it dropped.
-    on_air: BTreeSet<(String, u64)>,
+    /// The calls on air (mode, slot) and whether heard on RF, and those it
+    /// dropped.
+    on_air: BTreeMap<(String, u64), bool>,
     dropped: BTreeSet<(String, u64)>,
-    /// Every `cw`, and each ID reported: when, and whether a call cut it.
+    /// Until when the modem still sends a network call cut by the hold-off.
+    tx_until: f64,
+    /// Every `cw`, and each ID reported: when, whether a call cut it, and
+    /// whether a call or a mode came within its length and the margin.
     cws: Vec<f64>,
-    ids: Vec<(f64, bool)>,
+    ids: Vec<(f64, bool, bool)>,
+    /// Each `enable` (calls let in again).
+    lets_in: Vec<f64>,
+    /// The feed still lists a call on air at the end.
+    listed_on_air: bool,
     /// A `cw` in a call or its hang time while calls were let in.
     bad: Vec<f64>,
     /// Calls that started while held off, and calls on air cut by it.
@@ -865,9 +884,11 @@ struct Host {
 
 /// A fake MMDVM-Host. It plays MMDVM-Host's messages into the feed and
 /// keeps its rules: with the modes disabled (the hold-off) a call that
-/// starts is dropped, and a call on air loses its frames (`lost`); a `cw`
-/// switches to idle and is reported. A call starting within an ID's length
-/// cuts it, as on the air.
+/// starts is dropped, and a call on air loses its frames; only a network
+/// one gets `lost` (from MMDVM-Host's network watchdog), and the modem
+/// sends it for 1.75 s more (the watchdog and the `hasTX` poll), skipping
+/// any `cw` meanwhile. A `cw` switches to idle and is reported. A call
+/// starting within an ID's length cuts it, as on the air.
 struct FakeHost {
     feed: Arc<Feed>,
     t0: Instant,
@@ -898,12 +919,9 @@ impl FakeHost {
                 h.dropped.insert(call);
                 return;
             } else if action == "start" {
-                let length = cw_length("N0CALL").as_secs_f64();
-                if let Some(id) = h.ids.last_mut().filter(|id| now - id.0 < length) {
-                    id.1 = true;
-                }
-                h.on_air.insert(call);
-            } else if !h.on_air.remove(&call) && h.dropped.remove(&call) {
+                h.taken(now, true);
+                h.on_air.insert(call, payload[m]["source"] == "rf");
+            } else if h.on_air.remove(&call).is_none() && h.dropped.remove(&call) {
                 return;
             }
         }
@@ -911,10 +929,23 @@ impl FakeHost {
             if h.held && mode != "idle" {
                 return;
             }
+            h.taken(now, mode != "idle");
             h.mode = Some(mode.to_owned());
         }
         drop(h);
         self.apply(payload);
+    }
+}
+
+impl Host {
+    /// A call starting or a mode other than idle (`taken`) at `now`: it cuts
+    /// an ID within its length, and the timer sees it within the margin.
+    fn taken(&mut self, now: f64, taken: bool) {
+        let length = cw_length("N0CALL").as_secs_f64();
+        if let Some(id) = self.ids.last_mut().filter(|_| taken) {
+            id.1 |= now - id.0 < length;
+            id.2 |= now - id.0 < length + MARGIN.as_secs_f64();
+        }
     }
 }
 
@@ -925,16 +956,20 @@ impl Remote for FakeHost {
         let mut out = Vec::new();
         if command.starts_with("disable ") {
             h.held = true;
-            for (m, slot) in std::mem::take(&mut h.on_air) {
+            for ((m, slot), rf) in std::mem::take(&mut h.on_air) {
                 h.cut += 1;
-                out.push(serde_json::json!({ m.clone(): {"action": "lost", "slot": slot} }));
+                if !rf {
+                    out.push(serde_json::json!({ m.clone(): {"action": "lost", "slot": slot} }));
+                    h.tx_until = now + 1.75;
+                }
                 h.dropped.insert((m, slot));
             }
         } else if command.starts_with("enable ") {
             h.held = false;
-        } else if command == "mode idle" {
-            h.mode = Some("idle".into());
-            out.push(serde_json::json!({"MMDVM": {"mode": "idle"}}));
+            h.lets_in.push(now);
+        } else if let Some(mode) = command.strip_prefix("mode ") {
+            h.mode = Some(mode.into());
+            out.push(serde_json::json!({"MMDVM": {"mode": mode}}));
         } else {
             assert_eq!(command, "cw N0CALL");
             let busy = !h.on_air.is_empty() || h.mode.as_deref().is_some_and(|m| m != "idle");
@@ -944,8 +979,8 @@ impl Remote for FakeHost {
             h.cws.push(now);
             h.mode = Some("idle".into());
             out.push(serde_json::json!({"MMDVM": {"mode": "idle"}}));
-            if h.cws.len() > usize::from(h.busy_first) {
-                h.ids.push((now, false));
+            if h.cws.len() > usize::from(h.busy_first) && now >= h.tx_until {
+                h.ids.push((now, false, false));
                 out.push(serde_json::from_slice(CW_ID_JSON).expect("JSON"));
             }
         }
@@ -988,11 +1023,16 @@ async fn play_traffic(records: Vec<ferrospot_sim::capture::Record>, busy_first: 
         }
     }
     timer.abort();
-    std::mem::take(&mut *host.host.lock().expect("not poisoned"))
+    let mut h = std::mem::take(&mut *host.host.lock().expect("not poisoned"));
+    h.listed_on_air = feed.air().in_call;
+    h
 }
 
 /// Whole IDs (from `first`, or the start) at most `INTERVAL` apart: each
-/// by its limit, so on air whole by the limit plus its length.
+/// keyed up by its limit (`FakeHost` reports an ID as it keys up, after
+/// any `cw` it skipped), so on air whole by the limit plus its length.
+/// And no `cw` sooner than `INTERVAL - LEAD` after an ID the timer saw go
+/// out whole: an ID storm is worse than a late ID.
 fn assert_ids_by_the_limit(h: &Host, at_least: usize, first: usize) {
     assert!(h.bad.is_empty(), "a cw in a call or its hang: {h:?}");
     let whole: Vec<f64> = h.ids.iter().filter(|id| !id.1).map(|id| id.0).collect();
@@ -1003,6 +1043,15 @@ fn assert_ids_by_the_limit(h: &Host, at_least: usize, first: usize) {
         .map(|w| w[1] - w[0])
         .fold(0.0, f64::max);
     assert!(longest <= INTERVAL.as_secs_f64(), "{longest} s: {h:?}");
+    let soonest = INTERVAL.saturating_sub(LEAD).as_secs_f64();
+    for id in h.ids.iter().filter(|id| !id.2) {
+        let next = h.cws.iter().find(|&&t| t > id.0);
+        assert!(
+            next.is_none_or(|t| t - id.0 >= soonest),
+            "a cw at {next:?} s after the whole ID at {} s: {h:?}",
+            id.0
+        );
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -1053,6 +1102,86 @@ async fn back_to_back_overs_still_get_a_whole_id_by_the_limit() {
     let h = play_traffic(nonstop(3600.0), false).await;
     assert_ids_by_the_limit(&h, 6, 0);
     assert!(h.refused > 0 && h.cut > 0, "{h:?}");
+}
+
+/// An MMDVM-Host message at `t` s, for [`play_traffic`].
+fn host_record(t: f64, payload: serde_json::Value) -> ferrospot_sim::capture::Record {
+    ferrospot_sim::capture::Record {
+        t,
+        event: ferrospot_sim::capture::Event::Mqtt {
+            topic: "mmdvm-host/json".into(),
+            payload,
+        },
+    }
+}
+
+/// A looped talkgroup as rig-pi5 relayed it (2026-12-22): network bursts
+/// `on` s long with `off` s between them, for `seconds`, each its own call.
+/// The gaps are shorter than a tick, so the timer rarely or never sees one.
+fn bursts(on: f64, off: f64, seconds: f64) -> Vec<ferrospot_sim::capture::Record> {
+    let start = serde_json::json!({"DMR": {"action": "start", "source": "network",
+        "slot": 2, "src_id": 3_100_000, "dst_id": 91, "group": "yes"}});
+    let mut out = Vec::new();
+    let mut t = 0.5;
+    while t < seconds {
+        out.push(host_record(
+            t,
+            serde_json::json!({"MMDVM": {"mode": "DMR"}}),
+        ));
+        out.push(host_record(t, start.clone()));
+        out.push(host_record(
+            t + on,
+            serde_json::json!({"DMR": {"action": "end", "slot": 2}}),
+        ));
+        t += on + off;
+    }
+    out
+}
+
+#[tokio::test(start_paused = true)]
+async fn network_bursts_with_no_gap_a_tick_sees_still_get_an_id_each_interval() {
+    // 40 min, longer than twice the interval. 0.8 s on, 0.1 s off as on the
+    // rig: a tick lands in a gap now and then, and the hold-off starts
+    // there. 0.9 s on, 0.1 s off: every tick (on whole seconds) sees a
+    // call, so the hold-off comes only with the cut, `CUT_LEAD` before the
+    // limit.
+    for (on, cuts) in [(0.8, false), (0.9, true)] {
+        let h = play_traffic(bursts(on, 0.1, 2400.0), false).await;
+        assert_ids_by_the_limit(&h, 4, 0);
+        assert!(h.refused > 0 && (h.cut > 0) == cuts, "{on} s on: {h:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_rf_over_across_the_limit_is_ended_and_calls_are_let_in_after_the_id() {
+    // The timer's first ID goes at 60 s, so the limit is 660 s. A local over
+    // starts at 640 s and runs on: once DMR is disabled MMDVM-Host
+    // publishes no end for it.
+    let over = serde_json::json!({"DMR": {"action": "start", "source": "rf", "slot": 2,
+        "src_id": 3_100_001, "dst_id": 91, "group": "yes"}});
+    let h = play_traffic(
+        vec![
+            host_record(640.0, serde_json::json!({"MMDVM": {"mode": "DMR"}})),
+            host_record(640.0, over),
+            host_record(700.0, serde_json::json!({"MMDVM": {"mode": "idle"}})),
+        ],
+        false,
+    )
+    .await;
+    assert_ids_by_the_limit(&h, 2, 0);
+    assert_eq!(h.cut, 1, "{h:?}");
+    let id = h.ids.last().expect("an ID").0;
+    assert!((656.0..=660.0).contains(&id), "keyed by the limit: {h:?}");
+    let let_in = *h.lets_in.last().expect("let in");
+    let whole = (cw_length("N0CALL") + MARGIN + TICK).as_secs_f64();
+    assert!(
+        let_in > id && let_in - id <= whole,
+        "right after the ID: {h:?}"
+    );
+    assert!(
+        !h.listed_on_air,
+        "the over is no longer listed on air: {h:?}"
+    );
 }
 
 // --- The remote command over MQTT ----------------------------------------

@@ -802,6 +802,22 @@ impl Feed {
         });
     }
 
+    /// End the calls on air in `modes` as `lost`: the CW ID timer's
+    /// hold-off has MMDVM-Host drop their frames, and it never publishes an
+    /// RF call's end then (#485).
+    pub fn end_calls(&self, modes: &[&str]) {
+        self.update(|s| {
+            let mut changed = false;
+            for c in &mut s.last_heard {
+                if c.state == "start" && modes.contains(&c.mode.as_str()) {
+                    "lost".clone_into(&mut c.state);
+                    changed = true;
+                }
+            }
+            changed
+        });
+    }
+
     /// Mark the feed (dis)connected, as `run` does (tests that play
     /// traffic into the feed without a broker).
     #[cfg(test)]
