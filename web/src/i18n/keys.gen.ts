@@ -334,6 +334,7 @@ export interface Messages {
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
   'networks.dmrTitle': Record<never, never>
+  'networks.m17Title': Record<never, never>
   'networks.off': { mode: string | number }
   'networks.ysfTitle': Record<never, never>
   'request.busy': Record<never, never>

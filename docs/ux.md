@@ -691,8 +691,9 @@ Default order:
    for), *Relinking*, *Idle* when unlinked (with why), *Link failed*; and on
    an M17 hotspot the M17 reflector (*M17*, #275) with the same states, named
    with its module (*Linked to M17-M17 C*). The M17 row shows while the
-   config turns M17 on or, until the config has M17, once m17-gateway
-   reports. A mode that is off has no rows. **No reply** (#446, warn): an RF
+   config turns M17 on; only a snapshot with no modes at all (an older
+   server) falls back to m17-gateway's reports. The Networks page shows the
+   same row, read only, in an M17 section. A mode that is off has no rows. **No reply** (#446, warn): an RF
    private call to
    the network's parrot, at least 1 s long (a shorter key-up may carry no
    voice to play back, so it never counts), ended while it was logged in,
