@@ -43,6 +43,33 @@ all of these were taken again from the merged build: each is byte for byte
 the same as this branch's, so `settings-mistake-mobile` keeps this branch's
 image (the one from #535 shows the bar behind the tab bar).
 
+Refreshed as a follow-up to #535 (main's status bar and cards since
+#521/#539) on 2026-12-22 at commit `9911376` from `npm run build:demo` with
+Playwright 1.66 (Chromium, the pinned image `scripts/screenshots.sh` uses,
+`--disable-dev-shm-usage`), reduced motion, signed in, Help text at its
+default (Brief), in the viewport, scheme, scale and state each had before.
+Each image was compared pixel by pixel with main's file it replaces (a pixel
+counts when a channel moves by more than 32 of 255). `dashboard-desktop`
+(1280×800, 2×, dark, clock from 2026-12-19 12:00:19.3Z; 181,734 px) and the
+cards cut from that page, `dashboard-card-modes` (2,424 px),
+`dashboard-card-activity` (dark; 137,895 px) and
+`dashboard-card-activity-light` (177,316 px), show the new status bar, the
+Activity table's column heads, two-line callers and source icons, and an hour
+of heartbeat from the minute counters; `dashboard-card-networks` (1280×900,
+1×, light; 5,301 px) and `dashboard-card-modes` show the outlined status chips.
+`networks-linked-desktop` (1280×900, 1×; 19,614 px) and
+`networks-linked-mobile` (390×844, 2×, touch, full page; 107,938 px), after
+*Link to US-KCWide* at the same point of the demo loop as before (the clock
+set so the same call is on air and the restart wait reads 21:32:22), show
+the new status bar and chips, #413's statics and *How this works* closed (the
+default). `networks-desktop`, `networks-desktop-dark`, `networks-mobile` and
+`networks-mobile-dark` from #509 (below) already show today's status bar and
+chips and are unchanged. `dashboard-desktop` was taken once more on 2026-12-22 after
+#548 merged, from the same clock: the Radio card now has *Program your radio*
+above *Hotspot RX* / *Hotspot TX* (14,294 px against the first take, all
+inside the Radio card; 196,028 px against main's). The cards cut from the
+page don't include the Radio card, so they stand.
+
 Refreshed for #569 part 1 (the (i) toggletip) on 2026-12-22 from
 `vite build --mode demo` with Playwright 1.66 (Chromium, the pinned image,
 `--disable-dev-shm-usage`), reduced motion, signed in, clock from 2026-12-19
