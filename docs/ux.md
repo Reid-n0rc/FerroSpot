@@ -66,6 +66,13 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 to `/settings/profiles`. Profiles are configuration, so they live under
 Settings instead of taking a top-level slot.
 
+Release builds list and route only the built settings pages (#575): until
+they are built, Profiles and Advanced (and the `/profiles` redirect) are in
+the public demo only, as prototypes with the Prototype marker, and show
+*Page not found* in a release. No page has a
+line under its `h1` that lists what it shows (Activity, Networks, System;
+the Logs page keeps one line, a privacy fact).
+
 ### Settings sub-pages
 
 Task-oriented, from #125. Each page shows only its own fields, validates as you type and shows what an apply will restart before you save.
@@ -122,20 +129,19 @@ Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`w
 - **Mode sections follow the modes (#355).** A section that belongs to one mode says so in `pages.ts` (`mode: 'dmr'` on the DMR networks, `mode: 'ysf'` on the YSF reflector; D-Star, M17, P25 and NXDN sections do the same when they come) and shows only while that mode is on **in the draft**: switching YSF off in Modes takes the YSF section off Network logins at once, switching it on brings it back. Hiding never touches a value: the TOML keeps it, the section comes back as it was, and the review lists only the `enabled` change. Where a section is hidden, one muted line says *YSF settings appear when YSF is on in Modes.* with an *Open Modes* link. A page made only of mode sections (Network logins) leaves the settings list while none of its modes is on, except while it is open; opened from a bookmark, it shows the lines. A mistake in a hidden section isn't shown at a field; when the hotspot still refuses one (with a mode off it still checks what guards the file, such as control characters, #356), every page lists it under *Mistakes in modes that are off*, naming the mode (*YSF is off, but Startup reflector has a mistake the hotspot still refuses: …*) with *Open Modes*. The command palette lists pages, not sections, so it is unchanged.
 - **YSF startup reflector (#353).** Network logins' *YSF reflector* section is its own component (`render`, `settings/ysf/`), loaded on a chunk of its own: a combobox (ARIA 1.2, `role="combobox"` with `aria-autocomplete="list"`, a `listbox` with `group`s) filled from the host files the hotspot parses (`GET /api/v1/hostfiles/ysf-reflectors`). The list opens on typing, ArrowDown/ArrowUp (Alt+ArrowDown opens without moving) or the chevron button (`tabindex=-1`, *Show reflectors*); arrows move the active option (`aria-activedescendant`, shown with the accent fill and a bar at its start, not colour alone), Enter picks it, Escape closes, and a second Escape puts the stored value back. Options: *None (stay unlinked)* while nothing is typed, *Use “…” as typed* when what is typed isn't listed, then *YSF reflectors* and *FCS rooms*, each with the name in monospace and its ID (the room's server) and description beside it. Typing filters by name, ID and description, with names and IDs that start with it first. At most 40 options per group are drawn, so ~4,000 entries stay quick on a phone; a polite status line says *12 matches* or *Showing 80 of 3,901 matches. Type more to narrow them.* It stores exactly what YSFGateway matches: `<country>-<name>` for a reflector, `FCS00290` for a room, nothing for *None*. Free text stays: what is typed is kept on Enter or when the field is left. Under the field: the chosen entry (*YSF reflector 32453 · Kansas City Wide*), or *Not in the host file. It is kept as typed …* (warn tone and icon) for a value the list doesn't have; the help; the hotspot's verdict; and the host file's state: *1,532 YSF reflectors and 3,001 FCS rooms, list updated 2 d ago.*, or, with *Open Host files*, *The reflector list is 45 days old …* (older than 30 days) or *The YSF reflector list (YSFHosts.json) isn't on the hotspot yet, so only FCS rooms are listed.* When the list doesn't load, typing still works and *Try again* asks again.
 - **Network logins (#440).** The password help names the secret of the network the *Server* field points at, as typed in the draft (a heuristic: BrandMeister by `brandmeister` anywhere in the address, as the server's `is_brandmeister`; TGIF by `tgif` anywhere in it): BrandMeister asks for the *Hotspot Security* password from SelfCare (one per DMR ID), not the SelfCare login, and says that without Hotspot Security BrandMeister accepts its public default password, which anyone can use with the ID, so set one in SelfCare and enter it here (it doesn't say an empty field sends that default: the hotspot then writes no `Password=` line); TGIF asks for the *Hotspot Security Key*, not the account password or the Static TG API token; any other network keeps *The hotspot password from your network's self-care page.* *Network ID* says why an ESSID matters: each hotspot and phone app on one ID needs its own two-digit suffix, or the logins knock each other off. Under the password, in the warn tone (a warning: the value is still taken and applied), for what is typed, never quoting it: a space at either end (any network); on BrandMeister, more than 20 characters, or characters other than letters and digits (BrandMeister's limit and advice). An enabled network with no password gets no warning here: the server refuses it (#457), and its error (*BM: enter your Hotspot Security password from BrandMeister SelfCare. DMRGateway can't start a network without one.*) shows under the same field as any other. A saved password can't be read back, so nothing is said about it until a new one is typed. These checks run in the field (`settings/networkLogin.ts`), not in the server's `warnings()`, because the Settings pages and the review don't show the hotspot's warnings yet and the help must follow the address while it is typed. Opened with `?network=<name>` (the Networks card's *Auth failed* link), the page scrolls that network's password into view and focuses it (its *Change* button, or the box), once per link.
-- **Not built yet:** Profiles and Advanced have no real form; each opens in the shell's tile with a *Not built yet.* line and a link to its issue where there is one (#429). Also not built: a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), host-file freshness (System, #126), and the Advanced raw TOML editor.
+- **Not built yet:** Profiles and Advanced have no real form. Release builds neither list nor route them (their paths show *Page not found*); the demo lists them and opens each in the shell's tile as a prototype with the Prototype marker (#429, #575). Also not built: a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), host-file freshness (System, #126), and the Advanced raw TOML editor.
 - **Demo:** `demo/config.ts` answers the config API in the tab, as the server words it. It runs a few of the server's checks, a preview against the applied config with the server's restart rules, and `?when=idle` that waits for the scenario's call to end.
 
 ### System sections
 
-`/system` (#126), signed in only (decision 53). Built: one card per section, in this order, two columns where there is room and one on a phone (no tabs: the cards are short, and one scroll shows the whole box). Each card has its own loading and error state (the plain-language request errors, with *System → Logs* as a link). Data: `GET /api/v1/system` (every 5 s while the page is visible), `/api/v1/about` (shared with the About page) and the live feed. Screenshots: `system-desktop`, `system-mobile`.
+`/system` (#126), signed in only (decision 53), with no line under the `h1` (#575). Built: one card per section, in this order, two columns where there is room and one on a phone (no tabs: the cards are short, and one scroll shows the whole box). Each card has its own loading and error state (the plain-language request errors, with *System → Logs* as a link). Data: `GET /api/v1/system` (every 5 s while the page is visible), `/api/v1/about` (shared with the About page) and the live feed. Screenshots: `system-desktop`, `system-mobile`.
 
-1. **Services**: each managed service's run state (the same chips and words as the dashboard's Services card, #115/#122), uptime, how its last process ended (*Last ended: stopped by SIGTERM*, *exited with code 1*; nothing for a clean exit), *Restarted N times since FerroSpot started* (counted by the server's 5 s look at the status files), and a *<program> log* link that opens System → Logs filtered to it. *Restart* through the restart-when-idle gate (#323) follows in its own PR.
-2. **Logs**: a link to the Logs page, [`/system/logs`](#logs-page) (#28), which has the filters, pause and the download that leaves out secrets.
-3. **Versions**: FerroSpot's version and commit, the image tag and platform, when it was built, and each G4KLX program's pinned commit (*Not recorded* when the build didn't say), with a link to the [About page](#about-page) for the update check and *Copy*.
-4. **Host files**: DMR IDs and talkgroup names (downloaded: *From radioid.net*, entries, *checked 3 h ago*) and the YSF reflectors and FCS rooms (*Comes with FerroSpot*, entries, *dated 4 d ago*). State chip in words: *Current*, *Included*, *Out of date* (DMR IDs not confirmed for 3 days, talkgroups for 14), *Download failed*, *Not downloaded yet*, *Missing*. *Update now* within the updaters' backoff (decision 12) follows in its own PR.
-5. **Resources**: FerroSpot's memory as a meter against the 40 MiB budget, its CPU in % of one core (between two reads; since the start on the first) against the Zero 2 W idle budget of 5 %, free space on `/data` as a meter, open files and uptime, and a line saying the budgets are for a Pi Zero 2 W with the whole container under 128 MiB (decision 22). Each meter has the figures beside it in words, so nothing depends on the bar.
-6. **Modem**: the modem chip (*Open*, *Closed*, with the problem and *System → Logs*), then what MMDVM-Host reported: firmware, TCXO (read from the firmware description), protocol version, processor, port and speed, supported modes, overflow counts. Read-only; calibration and flashing are #14.
-7. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
+1. **Services**: each managed service's run state (the same chips and words as the dashboard's Services card, #115/#122), uptime, how its last process ended (*Last ended: stopped by SIGTERM*, *exited with code 1*; nothing for a clean exit), *Restarted N times since FerroSpot started* (counted by the server's 5 s look at the status files), and a *<program> log* link that opens System → Logs filtered to it. *Restart* through the restart-when-idle gate (#323) follows in its own PR. The card's foot is one more row, *Open the logs*, to the [Logs page](#logs-page) (#28); there is no Logs card of its own (#575).
+2. **Versions**: FerroSpot's version and commit, the image tag and platform, when it was built, and each G4KLX program's pinned commit (*Not recorded* when the build didn't say), with a link to the [About page](#about-page) for the update check and *Copy*.
+3. **Host files**: DMR IDs and talkgroup names (downloaded: *From radioid.net*, entries, *checked 3 h ago*) and the YSF reflectors and FCS rooms (*Comes with FerroSpot*, entries, *dated 4 d ago*). State chip in words: *Current*, *Included*, *Out of date* (DMR IDs not confirmed for 3 days, talkgroups for 14), *Download failed*, *Not downloaded yet*, *Missing*. *Update now* within the updaters' backoff (decision 12) follows in its own PR.
+4. **Resources**: FerroSpot's memory as a meter against the 40 MiB budget, its CPU in % of one core (between two reads; since the start on the first) against the Zero 2 W idle budget of 5 %, free space on `/data` as a meter, open files and uptime. That the budgets are for a Pi Zero 2 W with the whole container under 128 MiB (decision 22) is behind the (i) on the card's heading, a line under it with Help text: Detailed (#575). Each meter has the figures beside it in words, so nothing depends on the bar.
+5. **Modem**: the modem chip (*Open*, *Closed*, with the problem and *System → Logs*), then what MMDVM-Host reported: firmware, TCXO (read from the firmware description), protocol version, processor, port and speed, supported modes, overflow counts. Read-only; calibration and flashing are #14.
+6. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
 
 ### Logs page
 
@@ -144,7 +150,9 @@ service's log, live, from the typed stream's `log` topic. The hotspot keeps
 the last 300 lines of MMDVM-Host, DMRGateway, YSFGateway, MMDVM-Display,
 Mosquitto and FerroSpot each, in memory, and masks anything credential-like
 before it keeps a line (decision 64). So the page, a copy and a download
-can't show one.
+can't show one. That privacy fact is the only line under the `h1`; what
+the hotspot keeps and what a copy holds is behind the (i) next to
+*Download* (a line under the log with Help text: Detailed, #575).
 
 - **Filters**, kept in the address so a link can open one service's log
   (`?service=dmr-gateway&level=warning&q=login`):
@@ -211,8 +219,9 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
   The button's name is *Search, Ctrl K*, the words it shows, so a
   speech-input user can say what they see (WCAG 2.5.3, #155); the shortcut
   is announced through `aria-keyshortcuts`.
-  Actions (link a reflector, restart a service) are listed as *Coming soon*
-  and disabled until they are built. *Sign out* is an action there too, so
+  Actions that aren't built (link a reflector, restart a service) are only
+  in the demo, listed as *Coming soon* and disabled; a release build offers
+  no entry for an action or page it doesn't have (#575). *Sign out* is an action there too, so
   phones (no sidebar tools) can sign out. *About FerroSpot* is a *Go to*
   entry (it also matches version, update, licence, attributions, credits).
   *Network logins* still matches its old name, *networks*, listed after
@@ -860,8 +869,11 @@ and the shell keeps working.
   so *All* and *RF* are pills like *Network*, not circles.
 - **Above the list:** a heartbeat bar of the matching calls (the last 60
   minutes, as on the dashboard, with the minutes it doesn't know marked
-  *not known*) and a polite status line, "Showing 12 of 50
-  calls".
+  *not known*) and one count line, a polite status line: "Showing 41 of 50
+  calls in the last hour · 9 short key-ups hidden" (the window is the
+  display settings' history window). The bar's own count is its text for
+  screen readers only, so the page shows one count, not two (#575). No line
+  under the `h1`.
 - **The list** is windowed: only the rows in view, plus a few either side,
   are in the DOM, inside the page's own scroll (no nested scroll box; the
   document on phones and tablets, decision 76). Rows

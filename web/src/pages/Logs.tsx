@@ -29,9 +29,10 @@ import {
   type LogLine,
 } from '../logs/model.ts'
 import { useLogs } from '../logs/useLogs.ts'
-import { useLogClock } from '../prefs/display.ts'
+import { useDisplayPrefs, useLogClock } from '../prefs/display.ts'
 import { ROUTES } from '../routes.ts'
 import StatusChip from '../tiles/StatusChip.tsx'
+import Toggletip from '../Toggletip.tsx'
 import './logs.css'
 
 const ROUTE = ROUTES.find((r) => r.id === 'system-logs')!
@@ -64,6 +65,7 @@ export default function Logs() {
   const filters = useMemo(() => parseFilters(search), [search])
   const setFilters = useCallback((f: LogFilters) => replace(currentPath() + filtersQuery(f)), [])
   const [clock, utc] = useLogClock()
+  const [{ help }] = useDisplayPrefs()
   const host = useFeedSlice(HOST).snapshot?.host
 
   /** While paused: the lines as they were, and how many had come by then. */
@@ -132,6 +134,9 @@ export default function Logs() {
           <Icon name="download" />
           {t('logs.download')}
         </button>
+        {/* What the hotspot keeps and what a copy holds: behind the (i),
+            or a line under the list with Help text: Detailed (#575). */}
+        {help !== 'detailed' && <Toggletip label={t('logs.download')} text={t('logs.footer', { n: SERVER_LINES })} />}
         <Announcer received={logs.received} problems={logs.receivedProblems} />
       </div>
       <p className="logs-count detail" data-testid="logs-count">
@@ -163,7 +168,7 @@ export default function Logs() {
       ) : (
         <LogList lines={shown} follow={!paused} clock={clock} utc={utc} onScrollUp={pause} />
       )}
-      <p className="detail logs-end">{t('logs.footer', { n: SERVER_LINES })}</p>
+      {help === 'detailed' && <p className="detail logs-end">{t('logs.footer', { n: SERVER_LINES })}</p>}
     </section>
   )
 }

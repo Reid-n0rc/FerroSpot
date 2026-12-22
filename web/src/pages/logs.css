@@ -68,6 +68,8 @@
 }
 
 .logs-actions {
+  /* Positioned: the (i) tip next to Download opens above the row (#575). */
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -1,6 +1,6 @@
 // The settings pages against the demo's config API (demo/config.ts), which
 // answers as the server does: load, edit, check, review, apply.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
@@ -620,28 +620,21 @@ describe('Settings', () => {
 })
 
 describe('every settings page in the shell (#429)', () => {
-  it.each([
-    ['profiles', 'Profiles', 43],
-    ['advanced', 'Advanced', undefined],
-  ])('%s, not built yet, opens in the tile beside the list', async (page, title, issue) => {
-    window.history.replaceState(null, '', `/settings/${page}`)
+  it('lists only the built pages in a release build, and has no page for the others (#575)', async () => {
+    window.history.replaceState(null, '', '/settings')
     render(<App />)
-    const heading = await screen.findByRole('heading', { level: 1, name: title })
-    const shell = screen.getByTestId(`page-settings-${page}`)
-    expect(shell).toHaveAttribute('data-page', page)
-    const nav = within(shell).getByRole('navigation', { name: 'Settings pages' })
-    expect(within(nav).getByRole('link', { current: 'page' })).toHaveAttribute('href', `/settings/${page}`)
-    const tile = heading.closest('section')!
-    expect(tile).toHaveClass('cfg-content')
-    expect(within(tile).getByText('Not built yet.')).toBeInTheDocument()
-    const link = within(tile).queryByRole('link', { name: /issue/ })
-    if (issue === undefined) {
-      expect(link).toBeNull()
-    } else {
-      // The visible text leads the name; the new-tab note follows it.
-      expect(link).toHaveAccessibleName(new RegExp(`^Follow its progress in issue #${issue} on GitHub ?\\(opens in a new tab\\)$`))
-      expect(link).toHaveAttribute('href', `https://github.com/gx1400/FerroSpot/issues/${issue}`)
-      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    const nav = await screen.findByRole('navigation', { name: 'Settings pages' })
+    const titles = within(nav)
+      .getAllByRole('link')
+      .map((a) => a.querySelector('strong')!.textContent)
+    expect(titles).toEqual(['Station', 'Radio', 'Modes', 'Network logins', 'MQTT', 'Host files', 'Screen', 'Security', 'GPS'])
+    expect(document.body.textContent).not.toMatch(/not built yet|Prototype/i)
+    cleanup()
+    for (const page of ['profiles', 'advanced']) {
+      window.history.replaceState(null, '', `/settings/${page}`)
+      render(<App />)
+      expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument()
+      cleanup()
     }
   })
 
