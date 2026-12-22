@@ -558,9 +558,13 @@ pub async fn run<R: Remote + ?Sized>(
     loop {
         let current = settings.borrow_and_update().clone();
         if let Some(s) = current {
+            // Biased, the settings first: an apply or shutdown due at the
+            // same instant as a tick ends this run before it sends anything
+            // more (an unbiased select picks at random).
             tokio::select! {
-                () = drive(&feed, remote.as_ref(), &s, pacing) => {}
+                biased;
                 changed = settings.changed() => if changed.is_err() { return },
+                () = drive(&feed, remote.as_ref(), &s, pacing) => {}
             }
         } else if settings.changed().await.is_err() {
             return;
