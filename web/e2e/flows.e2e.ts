@@ -189,7 +189,7 @@ test.describe('Logs page (#28)', () => {
     await box.focus()
     await expect(box).toBeFocused()
 
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download' }).click()])
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download', exact: true }).click()])
     expect(download.suggestedFilename()).toMatch(/^ferrospot-logs-[A-Za-z0-9-]*\d{8}-\d{4}\.txt$/)
     const chunks: Buffer[] = []
     for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer)
