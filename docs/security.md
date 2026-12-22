@@ -77,7 +77,7 @@ that closes it.
 | SR-14 | The container runs as non-root with a read-only root, no capabilities and only the devices it needs. | NFR-2, decision 1 | Met |
 | SR-15 | Dependencies and build inputs are pinned and scanned, and the image a hotspot runs is verified and promoted on purpose. | NFR-6, decisions 47, 94 | Pinning and scanning met; verifying and promoting: #568 |
 | SR-16 | Anything that changes what transmits needs a session (later a ⚠ scope), is validated on the server and is recorded; station ID doesn't depend on the web UI being open. | FR-19, FR-20, decisions 40, 92, 97 | Mostly met: no audit log before #183; a crash loop stops the CW ID timer (see SR-10) |
-| SR-17 | The owner's exact position goes only to signed-in users; metrics and logs carry no callers' callsigns or IDs beyond what the dashboard shows. | decisions 61, 67 | Met |
+| SR-17 | Viewers get the owner's position only as precisely as `[gps] location_precision` allows (default the 6-character locator), and showing it exactly is the owner's explicit choice; signed-in users get all of it. Metrics and logs carry no callers' callsigns or IDs beyond what the dashboard shows. | decisions 61, 67 | Met |
 | SR-18 | One-time codes (the setup code, later recovery and screen pairing) never reach a log or stream that someone with fewer rights can read. | decision 37 | Met for the setup code. Acceptance line of #204 and #244 |
 
 ## How findings are tracked
