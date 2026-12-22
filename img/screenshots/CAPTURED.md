@@ -14,7 +14,7 @@ h1: `settings-radio-desktop`, `-mobile`, `settings-networks-desktop`, `-mobile`,
 `-dark-desktop`, `settings-mqtt-desktop`, `settings-hostfiles-desktop`,
 `settings-security-*`. axe (WCAG 2.x A/AA plus `target-size`) found nothing in
 any of them. The other settings shots, taken in states this run doesn't
-rebuild, still show the line: see the follow-up issue linked from PR #584.
+rebuild, still show the line: #588 retakes them.
 
 Refreshed for #569 part 1 (the (i) toggletip) on 2026-12-22 from
 `vite build --mode demo` with Playwright 1.66 (Chromium, the pinned image,
