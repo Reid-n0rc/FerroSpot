@@ -100,10 +100,12 @@ pub const ROUTES: &[Rule] = &[
     rule("GET", "/api/v1/gps/settings", Access::SignedIn),
     rule("PUT", "/api/v1/gps/settings", Access::SignedIn),
     rule("POST", "/api/v1/gps/test", Access::SignedIn),
-    // Link control (#241): link, unlink and talkgroup changes on air. The
-    // `links:control` scope once API keys exist (#183); until then a session.
-    // Never the anonymous view, whatever `anonymous_view` says.
-    rule("GET", "/api/v1/links", Access::SignedIn),
+    // Link control (#241): what each mode is linked to and what it can do
+    // here is read-only and open to viewers (#509, decision 98: the Networks
+    // page shows it signed out). Changing a link is the `links:control`
+    // scope once API keys exist (#183); until then a session, never the
+    // anonymous view, whatever `anonymous_view` says.
+    rule("GET", "/api/v1/links", Access::Viewer),
     rule("POST", "/api/v1/links/{mode}", Access::SignedIn),
     // The first-run setup's modem probe (#127, decision 93): which serial
     // ports exist, and what answers on one. Opens hardware, so never the

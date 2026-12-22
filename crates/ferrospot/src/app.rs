@@ -563,6 +563,10 @@ async fn config_validate(
         if let Some(e) = startup.error.take() {
             return Err(ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text));
         }
+        let refused = apply::refused_dmr_ids(&config, stored.as_deref());
+        if !refused.is_empty() {
+            return Err(ferrospot_config::LoadError::Invalid(refused).diagnostics(text));
+        }
         let modes = mode_check(&state, &config, allow_unknown);
         if !modes.errors.is_empty() {
             return Err(ferrospot_config::LoadError::Invalid(modes.errors).diagnostics(text));
@@ -2410,3 +2414,6 @@ mod idle_tests;
 
 #[cfg(test)]
 mod base_tests;
+
+#[cfg(test)]
+mod dmr_id_tests;

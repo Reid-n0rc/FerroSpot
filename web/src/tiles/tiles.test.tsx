@@ -37,12 +37,12 @@ describe('Callsign', () => {
 
   it('adds the DMR ID when it differs from the callsign', () => {
     const { container } = render(<Callsign callsign="N0CALL" id={1234567} />)
-    expect(container).toHaveTextContent('N0CALL 1234567')
+    expect(container).toHaveTextContent('N0CALL ID 1234567')
   })
 
   it('adds the caller name between callsign and ID', () => {
     const { container } = render(<Callsign callsign="W6IDK" id={3212661} name="Jason" />)
-    expect(container).toHaveTextContent('W6IDK Jason 3212661')
+    expect(container).toHaveTextContent('W6IDK Jason ID 3212661')
     expect(screen.getByText('Jason').parentElement).toHaveClass('caller-name')
   })
 

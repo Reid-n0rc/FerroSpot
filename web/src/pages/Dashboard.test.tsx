@@ -270,7 +270,10 @@ describe('cards (desktop)', () => {
     expect(within(now).queryByText('Idle')).toBeNull()
     expect(within(now).getByText('Last heard')).toBeInTheDocument()
     expect(within(now).getByText('K0DEMO')).toBeInTheDocument()
-    expect(within(now).getByTestId('now-last')).toHaveTextContent('1 min ago · 6.0 s')
+    expect(within(now).getByTestId('now-last')).toHaveTextContent('1 min ago · lasted 6.0 s')
+    // RF or Network as an icon with the word; the earlier calls with the slot (#130).
+    expect(now.querySelector('.now-meta .src-icon')).toHaveTextContent('Network')
+    expect(now.querySelector('.now-earlier')).toHaveTextContent('W0SIMDMR TS2')
   })
 
   it('filters activity by RF or network and summarises the heartbeat bar', () => {
@@ -454,6 +457,21 @@ describe('activity noise reduction (#178)', () => {
     expect(document.documentElement.dataset.clock).toBe('12h')
   })
 
+  it('heads the Activity columns for screen readers too, badges in a column of their own (#130)', () => {
+    render(<App />)
+    feed()
+    const list = within(activity()).getByTestId('last-heard')
+    const head = document.getElementById(list.getAttribute('aria-describedby')!)!
+    expect(head).toHaveTextContent('Time Callsign Mode Target Source Duration')
+    expect(head).not.toHaveAttribute('aria-hidden')
+    const row = within(activity()).getByRole('button', { name: /W0SIM/ })
+    expect(row.querySelector('.call-badges')).toHaveTextContent('Lost')
+    expect(row.querySelector('.call-who')).not.toHaveTextContent('Lost')
+    expect(row.querySelector('.call-who')).toHaveTextContent('W0SIM ID 3456789')
+    expect(row.querySelector('.src-icon')).toHaveAttribute('title', 'Network')
+    expect(row).toHaveAccessibleName(/ Network /)
+  })
+
   it('shows BER only for RF calls: Now card, Radio sparkline and the sheet', () => {
     render(<App />)
     const net: Call = { ...CALLS[1]!, state: 'start', duration_s: undefined, started: started(2) }
@@ -568,6 +586,51 @@ describe('desktop layout manager', () => {
     expect(window.localStorage.getItem(layoutKey('desktop'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('button', { name: 'Reset layout' })).toBeNull()
+  })
+
+  it('hands the focus of Hide on, next card, previous card, then its Show chip, and says where the card went (#480)', () => {
+    render(<App />)
+    feed()
+    edit()
+    const hide = (name: string) => {
+      const button = screen.getByRole('button', { name: `Hide ${name}` })
+      button.focus()
+      fireEvent.click(button)
+    }
+    const status = () => within(document.querySelector<HTMLElement>('.dash-toolbar')!).getByRole('status')
+    expect(status()).toHaveTextContent(/^$/)
+    // The next card's Hide button.
+    hide('Radio')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Modes' }))
+    expect(status()).toHaveTextContent('Radio hidden. Show it again from Hidden cards')
+    // The last card: the one before it.
+    hide('System health')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Services' }))
+    expect(status()).toHaveTextContent('System health hidden. Show it again from Hidden cards')
+    // The last card left: its new Show chip.
+    for (const name of ['Now', 'Activity', 'Modes', 'Networks']) hide(name)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Services' }))
+    hide('Services')
+    expect(document.activeElement).toBe(
+      within(screen.getByRole('group', { name: 'Hidden cards' })).getByRole('button', { name: 'Show Services' }),
+    )
+    expect(status()).toHaveTextContent('Services hidden. Show it again from Hidden cards')
+    // Done empties the status line, and the next edit session starts silent.
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(status()).toHaveTextContent(/^$/)
+    edit()
+    expect(status()).toHaveTextContent(/^$/)
+  })
+
+  it('says the same words again for a second hide that reads the same', () => {
+    render(<App />)
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
+    const said = document.querySelector('.dash-toolbar [role="status"]')!.textContent
+    fireEvent.click(screen.getByRole('button', { name: 'Show Radio' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Radio' }))
+    expect(document.querySelector('.dash-toolbar [role="status"]')!.textContent).not.toBe(said)
+    expect(document.querySelector('.dash-toolbar [role="status"]')).toHaveTextContent('Radio hidden.')
   })
 
   it('restores a saved layout on load', () => {
@@ -720,6 +783,48 @@ describe('phone dashboard: curated pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }))
     expect(tabs()).toHaveLength(4)
     expect(window.localStorage.getItem(layoutKey('phone'))).toBeNull()
+  })
+})
+
+describe('phone dashboard: focus after Hide (#480)', () => {
+  const hide = (name: string) => {
+    const button = screen.getByRole('button', { name: `Hide ${name}` })
+    button.focus()
+    fireEvent.click(button)
+  }
+  const status = () => within(document.querySelector<HTMLElement>('.dash-toolbar')!).getByRole('status')
+  const phone = (pages: string[][], hidden: string[], page: number) => {
+    window.localStorage.setItem(layoutKey('phone'), JSON.stringify({ pages, hidden }))
+    window.localStorage.setItem(pageKey('phone'), String(page))
+    mockViewport(390)
+    render(<App />)
+    feed()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }))
+  }
+
+  it('goes to the next card on the shown page', () => {
+    phone([['now'], ['modes', 'networks'], ['radio']], ['activity'], 1)
+    hide('Modes')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Networks' }))
+    expect(status()).toHaveTextContent('Modes hidden. Show it again from Hidden cards')
+  })
+
+  it('skips a next card on a page that isn’t shown (inert) for the one before', () => {
+    phone([['now'], ['modes', 'networks'], ['radio']], ['activity'], 1)
+    hide('Networks')
+    expect(document.querySelector('[data-card="radio"]')!.closest('.pager-page')).toHaveAttribute('inert')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Modes' }))
+    expect(status()).toHaveTextContent('Networks hidden. Show it again from Hidden cards')
+  })
+
+  it('goes to the new Show chip after the last card', () => {
+    // A card alone on its page takes the page with it, and the next page is
+    // shown: only the last card leaves no card to go to.
+    phone([['now']], ['activity', 'radio', 'modes', 'networks'], 0)
+    hide('Now')
+    expect(document.querySelector('[data-card]')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show Now' }))
+    expect(status()).toHaveTextContent('Now hidden. Show it again from Hidden cards')
   })
 })
 

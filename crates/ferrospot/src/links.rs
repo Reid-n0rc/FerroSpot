@@ -19,7 +19,10 @@
 //! no live command, e.g. M17). docs/architecture.md → *Link control* is the
 //! contract a new provider follows.
 //!
-//! Signed in only (`auth::policy::ROUTES`; the `links:control` scope with API
+//! `GET` is open to anonymous viewers while the anonymous view is on (#509,
+//! decision 98): the answer holds the link state and what the hotspot could
+//! change, no addresses or secrets, so a viewer gets it whole. A change is
+//! signed in only (`auth::policy::ROUTES`; the `links:control` scope with API
 //! keys, #183), never the anonymous view. While a call is on air on the mode a
 //! live command is refused with `409` and `"confirm_required": true` unless
 //! the request says `"confirm": true`: linking or unlinking then ends what
