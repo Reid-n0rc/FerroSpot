@@ -613,7 +613,7 @@ your BrandMeister network's login ID". Every station ID error names the value
 and why ("12345601 has 8 digits", "319257700 ends in 00").
 
 DMR network presets (#636, decision 111, `ferrospot_config::dmr_presets`).
-`assets/dmr-networks.toml` lists the networks a user can pick instead of a
+`crates/ferrospot-config/data/dmr-networks.toml` lists the networks a user can pick instead of a
 blank form (BrandMeister, TGIF, HamThings, System X, AmComm, ADN Systems,
 BC-TRBO NextGen, FreeDMR), each with its servers, port, password kind
 (asked, one shared public value, or shared unless the user set one), login-ID

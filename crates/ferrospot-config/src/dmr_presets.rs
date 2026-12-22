@@ -1,5 +1,5 @@
 //! DMR network presets (#636, decision 111): the networks a user picks from
-//! instead of a blank form, from `assets/dmr-networks.toml` (fs-analyst's
+//! instead of a blank form, from `crates/ferrospot-config/data/dmr-networks.toml` (fs-analyst's
 //! sourced facts): loading and checking them, matching a stored address to
 //! its preset, and the server a new network starts on.
 
@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
-const PRESETS_TOML: &str = include_str!("../../../assets/dmr-networks.toml");
+const PRESETS_TOML: &str = include_str!("../data/dmr-networks.toml");
 
 /// What a preset asks for as the password.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
