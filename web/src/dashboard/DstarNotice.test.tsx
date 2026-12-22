@@ -94,6 +94,18 @@ describe('the D-Star notice', () => {
     ])
   })
 
+  it('spells a 7-character call with the module letter apart, the sent value as received (#637 line 3)', async () => {
+    render(<App />)
+    const station = { dmr_id: 1, modem: 'serial', dstar: { callsign: 'KD0ABCD', module: 'B' } }
+    feed({ dstar_ignored: { kind: 'wrong_repeater', call: 'KD0ABCD', rpt1: 'KD0ABCDC', at: ago(1000) }, station })
+    const [sent, needs] = within(notice()!).getAllByRole('definition') as [HTMLElement, HTMLElement]
+    expect(sent.querySelector('.call-spelled')).toHaveTextContent(/^KD0ABCDC$/)
+    expect(needs.querySelector('.call-spelled')).toHaveTextContent(/^KD0ABCD \+ B$/)
+    await modem({ dstar_ignored: { kind: 'not_repeater', call: 'KD0ABCD', at: ago(500) } })
+    const [rpt1] = within(notice()!).getAllByRole('definition') as [HTMLElement]
+    expect(rpt1.querySelector('.call-spelled')).toHaveTextContent(/^KD0ABCD \+ B$/)
+  })
+
   it('says it without the module when the hotspot has not reported one', () => {
     render(<App />)
     feed({ dstar_ignored: wrong(), station: { dmr_id: 1, modem: 'serial' } })

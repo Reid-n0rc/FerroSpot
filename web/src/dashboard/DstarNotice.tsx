@@ -13,9 +13,10 @@ import { duplexFact, neededRpt1, noticeHeadline, noticeKey, type NoticeSnapshot 
 import './dstarNotice.css'
 
 /** The needs / RPT1 fact: the call field with Copy RPT1, or line 16's
- * words while the hotspot hasn't reported its module. */
+ * words while the hotspot hasn't reported its module. Its 8th character is
+ * the module letter, so a 7-character call reads `KD0ABCD + B` (#637 line 3). */
 function Needed({ value }: { value: string | undefined }) {
-  return value ? <CallField value={value} copy="RPT1" /> : <span className="detail">{t('dashboard.dstar.noModule')}</span>
+  return value ? <CallField value={value} copy="RPT1" letter /> : <span className="detail">{t('dashboard.dstar.noModule')}</span>
 }
 
 /** The notice block. `onDismiss` hides it and moves focus (line 13). */
