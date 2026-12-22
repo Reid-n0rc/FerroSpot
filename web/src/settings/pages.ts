@@ -43,8 +43,12 @@ export interface FieldSpec {
   options?: Readonly<Record<string, Key>>
   /** Callsigns, IDs, paths, hosts: monospace, no spell check, not translated. */
   mono?: boolean
-  /** Slot numbers (1 and 2) as two boxes instead of a list. */
-  control?: 'slots'
+  /** Slot numbers (1 and 2) as two boxes instead of a list; `choice`: a
+   * number picked from `options` in a drop-down (the OLED model, #348). */
+  control?: 'slots' | 'choice'
+  /** On the field that picks a variant: settings each variant means
+   * differently, never carried across a switch (`switchKeep`). */
+  perVariant?: readonly string[]
   /** A warning of its own under the help, e.g. RadioID's word on a DMR ID. */
   warning?: ComponentType<import('./Fields.tsx').WarningProps>
   /** Shown only while this holds, e.g. beacon timing only for timed beacons. */
