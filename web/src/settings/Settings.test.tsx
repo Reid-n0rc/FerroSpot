@@ -102,16 +102,15 @@ describe('Settings', () => {
     expect(found[0]?.label).toBe('Station')
   })
 
-  it('still says a colour code outside 0 to 15 is wrong, under the field (#569)', async () => {
+  it.each(['16', '300'])('says at once that a colour code of %s is outside 0 to 15, under the field (#569)', async (value) => {
     render(<Settings page="modes" />)
     const cc = await screen.findByLabelText('Colour code')
-    fireEvent.change(cc, { target: { value: '16' } })
+    fireEvent.change(cc, { target: { value } })
     fireEvent.blur(cc)
-    await settle()
-    // The hotspot's check (validate.rs), as the demo answers it.
+    // The browser's own range check (the schema's maximum), before the hotspot's check runs.
     expect(cc).toHaveAttribute('aria-invalid', 'true')
-    expect(cc).toHaveAccessibleDescription(expect.stringContaining('must be between 0 and 15'))
-    expect(cc.closest('.cfg-field')!.querySelector('.cfg-error')).toHaveTextContent('must be between 0 and 15')
+    expect(cc).toHaveAccessibleDescription(expect.stringContaining('Enter a number from 0 to 15.'))
+    expect(cc.closest('.cfg-field')!.querySelector('.cfg-error')).toHaveTextContent('Enter a number from 0 to 15.')
     expect(screen.getByText("Must match your radio's channel.")).toBeInTheDocument()
   })
 

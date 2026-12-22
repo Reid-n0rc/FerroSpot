@@ -236,7 +236,7 @@
           "default": 1,
           "description": "DMR colour code (0..=15).",
           "format": "uint8",
-          "maximum": 255,
+          "maximum": 15,
           "minimum": 0,
           "type": "integer"
         },

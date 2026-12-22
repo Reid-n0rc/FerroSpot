@@ -143,7 +143,8 @@ export function demoCheck(doc: Doc): Diagnostic[] {
     }
   }
   errors.push(...demoBandCheck(doc))
-  // The help line no longer says the range (#569): the check still does.
+  // The form refuses a colour code over 15 from the schema (#569); this is the
+  // hotspot's own check, for a file that reaches it some other way.
   const cc = isTable(doc.dmr) ? doc.dmr.color_code : undefined
   if (typeof cc === 'number' && cc > 15) {
     errors.push({ path: 'dmr.color_code', kind: 'out_of_range', message: 'must be between 0 and 15', hint: 'Change `color_code`: it must be between 0 and 15.' })

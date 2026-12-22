@@ -734,6 +734,7 @@ pub struct Dmr {
     pub enabled: bool,
     /// DMR colour code (0..=15).
     #[serde(default = "default_color_code")]
+    #[schemars(range(max = 15))]
     pub color_code: u8,
     /// Networks `DMRGateway` connects to (`[[dmr.networks]]`), in routing
     /// order: the first network whose rules match a call gets it. At most
