@@ -71,6 +71,7 @@ impl Rig {
             stop(
                 AxState(Arc::clone(&self.state)),
                 Ok(Path(service.to_owned())),
+                HeaderMap::new(),
             )
             .await,
         )
@@ -185,6 +186,22 @@ async fn a_call_on_air_holds_the_restart_until_it_ends() {
     assert_eq!(rig.state.feed.waits().list(), Vec::new());
     assert!(!rig.state.restarts.waiting("dmrgateway"));
     assert_eq!(rig.system()["waiting"], json!([]));
+}
+
+#[tokio::test]
+async fn with_no_call_on_air_a_request_joins_a_running_wait() {
+    let rig = Rig::new("idle-join", Recorder::default(), |_| {});
+    // A wait for the service is registered (its call just ended, say).
+    let (_id, _stopped) = rig.state.restarts.start("dmrgateway").unwrap();
+    let (status, body) = rig.post("dmrgateway", Some("when=idle")).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::ACCEPTED,
+            json!({ "waiting": "dmrgateway", "modes": [] })
+        )
+    );
+    assert_eq!(rig.restarted(), Vec::<String>::new(), "no second restart");
 }
 
 #[tokio::test]
@@ -387,8 +404,13 @@ fn jobs_keep_one_wait_per_service() {
     assert_ne!(a, b);
     assert!(jobs.waiting("dmrgateway") && jobs.waiting("ysfgateway"));
     assert!(!jobs.finish("dmrgateway", b), "another job's id");
+    assert_eq!(rx_b.try_recv(), Err(oneshot::error::TryRecvError::Empty));
     assert!(jobs.stop("ysfgateway"));
-    assert!(rx_b.try_recv().is_err(), "the stopped wait is woken");
+    assert_eq!(
+        rx_b.try_recv(),
+        Err(oneshot::error::TryRecvError::Closed),
+        "the stopped wait is woken"
+    );
     assert!(!jobs.stop("ysfgateway"));
     assert!(!jobs.finish("ysfgateway", b), "stopped first");
     assert!(jobs.finish("dmrgateway", a));

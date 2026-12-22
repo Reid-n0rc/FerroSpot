@@ -259,13 +259,16 @@ pub(super) async fn handler(
 pub(super) async fn stop(
     AxState(state): AxState<Arc<State>>,
     name: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
 ) -> Response {
     let Some(service) = name.ok().and_then(|Path(name)| managed(&name)) else {
         return refuse(StatusCode::NOT_FOUND, UNKNOWN);
     };
     let stopped = state.restarts.stop(service);
     if stopped {
-        tracing::info!(service, "restart when idle stopped");
+        let user = crate::auth::http::current_session(&state.auth, &headers)
+            .map_or_else(|| "unknown".to_owned(), |s| s.identity.username);
+        tracing::info!(service, user, "restart when idle stopped");
         state.restarts.record(service, "cancelled", Vec::new());
     }
     Json(json!({ "stopped": stopped })).into_response()
@@ -346,7 +349,7 @@ mod tests {
         )
         .await;
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
-        let res = stop(AxState(state), Ok(Path(String::new()))).await;
+        let res = stop(AxState(state), Ok(Path(String::new())), HeaderMap::new()).await;
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
         assert!(rec.restarted.lock().unwrap().is_empty());
     }
