@@ -469,3 +469,8 @@ clock pinned to 12:00:20Z, desktop (1280×800, 2×) and Pixel 7, light and
 dark: `dashboard-card-radio-program-*` (the Radio card's *Program your
 radio* button) and `program-radio-sheet-*` (the open sheet: frequencies
 and DMR, with the talkgroups heard).
+
+Refreshed for #439 part B (Program your radio: providers, YSF, Copy as
+text) on 2026-12-21, same setup as part A: `program-radio-sheet-*` (the
+open sheet, now with BrandMeister's statics and the parrot per slot, the
+YSF room and parrot room, and *Copy as text* below them).
