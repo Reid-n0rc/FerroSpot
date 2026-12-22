@@ -7,7 +7,7 @@ import type { ConfigDiagnostic } from '../api.ts'
 import Icon from '../icons.tsx'
 import { t } from '../i18n/index.ts'
 import ToneIcon from '../ToneIcon.tsx'
-import { deepEqual, diagnosticText, getIn, PLACEHOLDER, readNumber, shownNumber, checkText } from './model.ts'
+import { deepEqual, diagnosticText, getIn, PLACEHOLDER, readNumber, shownNumber, checkText, switchKeep } from './model.ts'
 import type { FieldSpec, ListSpec, SectionSpec } from './pages.ts'
 import { newTable, pathText, resolve, schemaAt, settingAt, tagOf, variant, type Path, type Setting } from './schema.ts'
 import { setLocalError, setValue, type Editor } from './store.ts'
@@ -183,8 +183,15 @@ function Switch(p: ControlProps) {
   )
 }
 
+/** A drop-down: a string enum's choices, or the numbers a page names in
+ * `options` (`control: 'choice'`, e.g. the OLED model). A value outside the
+ * choices shows *Not set*; the hotspot's error says why. */
 function Choice(p: ControlProps) {
-  const current = typeof p.value === 'string' ? p.value : typeof p.setting.default === 'string' ? p.setting.default : ''
+  const numeric = p.setting.kind === 'integer'
+  const choices = numeric ? Object.keys(p.spec.options ?? {}) : (p.setting.choices ?? [])
+  const raw = p.value ?? p.setting.default
+  const text = typeof raw === 'string' || typeof raw === 'number' ? String(raw) : ''
+  const current = choices.includes(text) ? text : ''
   const change = (v: string) => {
     const parent = p.path.slice(0, -1)
     const field = String(p.path[p.path.length - 1])
@@ -193,20 +200,20 @@ function Choice(p: ControlProps) {
     // The field that picks a variant (`modem.kind`): the table becomes that
     // variant, keeping the settings both have.
     if (ps?.oneOf && tagOf(ps, root) === field) {
-      const old = getIn(p.editor.draft, parent)
-      const saved = getIn(p.editor.saved, parent)
       const next = variant(ps, root, { [field]: v })
       // Back to the saved variant: its saved settings come back too.
-      const keep = { ...(isTable(saved) ? saved : {}), ...(isTable(old) ? old : {}) }
+      const keep = switchKeep(getIn(p.editor.saved, parent), getIn(p.editor.draft, parent), field, v, p.spec.perVariant)
       setValue(parent, newTable(next, root, keep))
+    } else if (v === '') {
+      setValue(p.path, undefined)
     } else {
-      setValue(p.path, v === '' ? undefined : v)
+      setValue(p.path, numeric ? Number(v) : v)
     }
   }
   return (
     <select {...common(p)} value={current} onChange={(e) => change(e.target.value)} className={p.spec.mono ? 'mono' : undefined}>
       {(p.setting.optional && p.setting.default == null) || current === '' ? <option value="">{t('settings.field.notSet')}</option> : null}
-      {p.setting.choices?.map((c) => {
+      {choices.map((c) => {
         const words = p.spec.options?.[c]
         return (
           <option key={c} value={c} translate={words ? undefined : 'no'}>

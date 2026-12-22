@@ -54,7 +54,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 |---|---|---|---|
 | **Dashboard** | `/` | Live overview: rearrangeable cards (below). | #36, #38 |
 | **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
-| **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, the parrot test. Later P25/NXDN/M17/D-Star providers and a station map. | #241 |
+| **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector, each DMR slot's talkgroups, also signed out) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, the parrot test. Later P25/NXDN/M17/D-Star providers and a station map. | #241 |
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Network logins (credentials; `/settings/networks`, named apart from the **Networks** section, #445), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
@@ -917,10 +917,20 @@ card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
 Link control (#241, decision 77) changes a mode's link now, without a
 restart: the same control on the **Networks** page, in the Networks card's
 *Change reflector* sheet, and in the YSF and DMR pill sheets of the status
-bar. It is shown only to someone signed in (decision 53) and only offers what
-the hotspot's link provider says it can do (`GET /api/v1/links`); a mode the
-hotspot can't change says why in plain words (mode off, an outside message
-server, a slot whose talkgroup is picked from the radio).
+bar. It only offers what the hotspot's link provider says it can do (`GET
+/api/v1/links`); a mode the hotspot can't change says why in plain words
+(mode off, an outside message server, a slot whose talkgroup is picked from
+the radio).
+
+- **Signed out (#509, decision 98):** on the Networks page what's linked
+  shows to everyone: the YSF line *Linked to …* / *Not linked*, the DMR slots
+  with their statics and the talkgroup set from here, and the parrot section.
+  The controls (the search, *Unlink*, *Find a parrot*, the talkgroup form) are
+  replaced in place by one line per mode, *Sign in to change links.*, where
+  *Sign in* goes to the sign-in page and back. A mode with nothing to change
+  here gets no such line. The status bar's and the Networks card's sheets
+  still open only for someone signed in. Screenshots:
+  `img/screenshots/networks-signed-out-*.png`.
 
 - **YSF:** the current link (*Linked to US-KCWide*, *Not linked*), a search
   field over the same reflector list as Settings' startup picker (#353) with
