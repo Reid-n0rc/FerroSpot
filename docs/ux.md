@@ -103,7 +103,7 @@ Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`w
 - **What changed, and the default** (#337). Under its help, a changed field says *Changed, was N0CALL* with *Undo*. *Undo* on the modem type brings the saved modem table back too. A field whose value differs from the schema's default says *Default: 10 min* with *Reset to default*, which sets the default as one more change in the draft. Neither shows for secrets, nor for a network that isn't saved yet. Switches get no default line, because the switch is the reset. Settings whose default means "not given" (latitude, longitude and height at 0) opt out with `noDefault` in `pages.ts`. The two lines are in the field's description (`aria-describedby`). Each button's name carries the setting (*Undo Colour code*), and the buttons are 24 px tall, 44 px under a coarse pointer.
 - **One draft for all pages.** Edits on Station and on Network logins are reviewed and applied together. Moving between pages keeps them, and leaving the page with unsaved changes asks first (`beforeunload`).
 - **Checked as you type.** About 400 ms after the last change, the draft goes to `POST /config/validate`. Each diagnostic shows at the field its `path` names, in the hotspot's words plus its hint (#108). It shows once the field has been left, and at once for a mistake that was already in the saved config. A mistake on another page is listed under *Mistakes on other pages*, with a link to that page. A valid draft that differs from the saved config then goes to `POST /config/preview`.
-- **Review bar.** A sticky bar at the foot of the page sums the draft up in a polite status line: *1 change · restarts MMDVM-Host, DMRGateway and YSFGateway*, or *2 mistakes to fix before applying*. It has *Discard changes* and *Review and apply*, which stays disabled until the draft is valid and changes something.
+- **Review bar.** A sticky bar at the foot of the page sums the draft up in a polite status line: *1 change · restarts MMDVM-Host, DMRGateway and YSFGateway*, or *2 mistakes to fix before applying*. It has *Discard changes* and *Review and apply*, which stays disabled until the draft is valid and changes something. On a phone (#349) the bar sits above the tab bar. Its two buttons share one row at half the width each when both labels fit (360 px and up at normal text size). Otherwise (320 px, larger text) they stack full width, *Discard changes* on top, in the same order as Tab. A label that is still too long wraps inside its button. The page keeps the bar's measured height free below the last field, and a field that takes focus scrolls clear of the bar (WCAG 2.4.11). A bar that would cover more than 40 % of the screen (very large text) stops sticking and waits at the foot of the page, so the field being edited stays in view. From 600 px up the buttons keep their own width beside the summary.
 - **Review sheet.** It shows what changes (each setting by its page's name, `old → new`, a secret only as *Changed (hidden)*) and what restarts. When a call is on air on a mode those restarts would cut off (the preview's `busy`, #179), it warns *A call is on air on DMR. Applying now cuts it off.* and offers *Apply when the call ends* (primary) and *Apply now (interrupts the call)*. The first sends `PUT /api/v1/config?when=idle` and the sheet's status line says *Waiting for the call on DMR to end. Nothing is changed until then.*, with *Apply now instead* and *Stop waiting* (which aborts the request, so nothing is applied). The answer is announced in the same line: *Applied. Restarted DMRGateway.*, a service that didn't restart, the call still going after the server's 10 minutes, or the mistakes the hotspot found (shown at their fields).
 - **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. Beside the label, a password field says where it stands: *Not set* (nothing stored), *Type the new one* (after *Change*), or *New, saved when you apply*. The same words are in the field's description. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
 - **Comments survive.** Saving keeps the comments and layout of a hand-edited `ferrospot.toml` (#320).
@@ -450,7 +450,7 @@ Always at the top of every page except the kiosk view, 48 px:
 | Station | Callsign (and hotspot name if set). Not shown yet: the API doesn't provide the callsign (see [Requirements found](#requirements-found), item 2). |
 | Now | *Idle · last heard N0CALL 2 min ago* with a radio icon (the last call in the feed and the shared relative time; just *Idle* until something has been heard, #130), or the active call: **RX** (green) or **TX** (red, the ham convention), mode, caller, target and a running timer. A subtle pulse while active; nothing moves when idle. Now shows what its own width allows (a container query, so the pills beside it never squeeze the caller away): the direction, caller and timer always, the mode from 15rem and the target from 18rem; the target gives way first, and a callsign that still doesn't fit ends in an ellipsis, never cut mid-letter (#269). The mode is in the Now card and the mode pills too. |
 | Host | Which hotspot this is (#186): the snapshot's `host` (the host name; with host networking the Pi's own), later the radio's display name from the current-radio context (decision 32, #181). Neutral styling, accessible name *Hotspot ferro-pi5*; it also leads the page title (`ferro-pi5 · FerroSpot`) so browser tabs and windows of two hotspots differ. Its sheet explains where the name comes from. |
-| Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px, and on the full bar below 1440 px while a call is on air, the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio (radio RX = hotspot TX, radio TX = hotspot RX) and the radio's offset. |
+| Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px, and on the full bar below 1440 px while a call is on air, the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio in the [Program your radio](#program-your-radio) sheet's order and words: *Your radio receives* (the hotspot's TX), *Your radio transmits* (its RX) and *Radio offset* with its direction (*+5.000 MHz (Transmit is 5.000 MHz above receive.)*, or *None*). |
 | Modem | `Modem · Open`, `· Closed` or a problem. |
 | Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: *Logged in* and the networks' names (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR · Logged in · BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: *Linked* and the room, *Linking* (grey) or *Unlinked* (amber: YSF is on but its calls go nowhere, so it counts as a problem), the protocol in the sheet. D-Star/M17 module and reflector when those modes land (#13, #16). |
 | Feed problem | Replaced by the Live pill for the connection itself (#187). Behind the healthy chip (below) it reads `Feed · Live`. A *Feed* pill shows in the bar only for a problem behind a live stream: *Radio not reporting* (the radio programs stopped sending reports; was *Broker unreachable*, #108) or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
@@ -653,8 +653,11 @@ Default order:
    [Noise reduction](#noise-reduction)).
 3. **Radio** (#38): Modem, **TRX** (*Listening*; *RX* green or *TX* red,
    the ham convention, while a call is on; *Off air* without a modem or in
-   MMDVM-Host's error state; *Lockout*) and Mode rows, then the facts: RX and
-   TX frequency, operation (duplex with the TX split, or simplex), the modem
+   MMDVM-Host's error state; *Lockout*) and Mode rows, then the facts:
+   *Hotspot RX* and *Hotspot TX* frequency (labelled as the hotspot's own, so
+   they aren't taken for a radio's, #439), operation (duplex with the split in
+   words, *TX 5.000 MHz below RX*: no sign, as the only signed offset in the
+   UI is the radio's), the modem
    type (its board) and port (UART, baud), firmware, TCXO and, while DMR is on, the DMR ID
    (with each network's ESSID), colour code, timeslots (*TS1 + TS2* duplex,
    *TS2* simplex) and the masters. The modem board and the TCXO come from the
@@ -669,7 +672,10 @@ Default order:
    dashed line (`--border-control`) marks 1 % across the chart, whose range
    always includes it. The line itself stays in the neutral accent. RSSI has
    no such level (what is good depends on the radio and the antenna), so it
-   gets none.
+   gets none. Once the frequencies are known, *Program your radio* opens
+   [its sheet](#program-your-radio) (#439), on every device class. The
+   button sits above the frequencies, so it's on the card's first screen
+   even on a 360 × 740 phone, where the card's body scrolls.
 4. **Modes** (#38): one chip per mode with its hue and label: *Enabled*
    (*In use* while MMDVM-Host is in it, desktop), *Disabled*, *Paused*
    (runtime pause, #41) or *Fault*, with the reason and what to do on its
@@ -934,6 +940,45 @@ card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
 - **Context columns:** the source is a muted icon (an antenna for *RF*, a
   globe for *Network*) named in words as its tooltip and for screen readers
   (#130); an unknown duration is an empty cell, not a dash.
+
+## Program your radio
+
+One sheet with everything a radio needs to work through this hotspot (#439,
+draft D3 of `docs/research/hotspot-usability-2026.md`: a colour code, slot or
+frequency that doesn't match is the most common reason a radio hears
+nothing, finding 31). It opens from the Radio card's *Program your radio*
+button; focus returns to the button when it closes. The end of first-run
+setup will link to it too, once #309's new setup screen lands. The sheet is
+its own chunk, loaded when it first opens (`web/src/program/`).
+
+It uses only what the web already has: the live snapshot (frequencies,
+duplex, colour code, slots, the talkgroups heard per slot). No other
+request. A fact that isn't known is left out, never *N/A*, and before the
+hotspot has sent its settings the sheet says so.
+
+- **Frequencies:** first, the radio's side only, never a bare *RX* or *TX*
+  label: *Your radio receives* (the hotspot's TX), *Your radio transmits*
+  (the hotspot's RX), receive first as in a channel of the programming
+  software, and the *Offset*, the radio's (transmit minus receive, *+5.000
+  MHz*), on a row of its own with its direction in words under it (*Transmit
+  is 5.000 MHz above receive.*, or *below*), since a sign doesn't say whose
+  offset it is and screen readers often skip "−". The figures are exact as
+  configured, three decimals or more (`438.80625`), in the Radio card's mono
+  digits and `translate="no"`. Under them one note gives the hotspot's own
+  numbers, the reverse, and says the Radio card and Settings show those as
+  its TX and RX. On simplex both facts show the one frequency, offset *None*,
+  with the simplex note instead.
+- **DMR** (while DMR is on): the colour code; the timeslot (*TS2* on
+  simplex, *TS1 and TS2* on duplex; the config's slots, else that rule);
+  per slot in use, the talkgroups heard (*Heard: TG 313136*, a whole row);
+  and *Admit criteria: Colour code*, with plain advice: set it in each
+  channel and put the talkgroups in the channel's RX group list (*the
+  talkgroups above* when the sheet lists some, *the talkgroups you use* when
+  it lists none).
+
+The facts use the Radio card's fact list (`.facts`, two columns, long ones
+on a row of their own), so a 360 px phone reads them without scrolling
+sideways. Each section has a heading; every fact is a labelled term.
 
 ## Link control
 

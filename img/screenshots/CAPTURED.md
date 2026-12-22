@@ -1,5 +1,32 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Refreshed for #349 (the review bar on a phone sits above the tab bar, with
+its two buttons side by side or stacked) on 2026-12-21 from `npm run
+build:demo` with Playwright 1.66 (Chromium, the pinned image), reduced
+motion, touch, 2× pixels, clock pinned to 2026-12-19 12:02:30Z (nobody on
+air) or 12:01:20Z (a DMR call on air). Every phone image with a draft was
+taken from both `main`'s build and this branch's build, and only the ones
+that differ were kept. Before this change the bar sat behind the tab bar.
+Refreshed at 390×844: `settings-mistake-mobile` (callsign `n0 rc`, left),
+`settings-review-mobile` and `settings-applied-mobile` (callsign N0RC),
+`settings-busy-mobile` and `settings-waiting-mobile` / `-dark-mobile` (on
+air), `settings-radio-standard-dark-mobile`, `settings-radio-band-error-mobile`,
+`settings-radio-override-mobile` and `settings-radio-override-on-mobile`.
+Also `settings-networks-ysf-off-mobile` (390×844, dark: YSF off on Modes,
+then Network logins from the list, scrolled to the hint) and
+`settings-networks-login-help-mobile-{light,dark}` (412×839 at 2.625×,
+`/settings/networks?network=BM`, server `master.brandmeister.example`, a
+password typed with a trailing space, scrolled to its warning).
+New: `settings-review-bar-360-mobile` and `-360-dark-mobile` (360×740: callsign,
+description and web page changed, so 3 changes),
+`settings-review-bar-320-text200-mobile` (320×740, root text at 200 %: the
+buttons stacked and the bar at the foot of the page, scrolled to it) and
+`settings-review-bar-waiting-360-mobile` (360×740, waiting for the call to end).
+The others are unchanged. After merging `main` (with #535) on 2026-12-22,
+all of these were taken again from the merged build: each is byte for byte
+the same as this branch's, so `settings-mistake-mobile` keeps this branch's
+image (the one from #535 shows the bar behind the tab bar).
+
 Refreshed for #430 (#420: the version first, then the short commit) on
 2026-12-22 from `npm run build:demo` (the demo's build is
 `0.1.0-dev.42+g97ac45e`, commit `97ac45e`; its backend health says
@@ -525,3 +552,30 @@ key) and `dashboard-radio-sparklines-*` (the Radio card's RSSI and BER
 sparklines with the current value and unit, the time range, and BER's 1 %
 threshold line; over it the value is amber with "!" and *High: 1.0 % or
 more*). The older dashboard shots still show the bar without stacking.
+
+Added for #439 part A (Program your radio) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium, the
+pinned `mcr.microsoft.com/playwright` image), reduced motion, signed in,
+clock pinned to 12:00:20Z, desktop (1280×800, 2×) and Pixel 7, light and
+dark: `dashboard-card-radio-program-*` (the Radio card with its *Program
+your radio* button, its frequencies labelled *Hotspot RX* and *Hotspot TX*
+and, on desktop, the split in words, *TX 5.000 MHz below RX*) and
+`program-radio-sheet-*` (the open sheet: *Your radio receives* 433.800 MHz,
+*Your radio transmits* 438.800 MHz in mono figures, *Offset* +5.000 MHz with
+*Transmit is 5.000 MHz above receive.*, the note with the hotspot's own
+numbers, then DMR with the talkgroups heard). Re-taken for the new labels,
+same setup: `dashboard-card-radio` (the Radio card alone, dark, desktop, a
+network call on air as before, now from the demo instead of the image) and
+`dashboard-radio-sparklines-desktop-*` (the #130 B2 shot, same clock, 115 s
+into the demo's loop). The full-page dashboard shots taken earlier still
+show *RX*, *TX* and *TX −5.000 MHz* on the Radio card. All of these were
+re-taken on 2026-12-22, same setup, after the *Program your radio* button
+moved up to sit below the Modem/TRX/Mode rows and above *Hotspot RX* and
+*Hotspot TX* (#548 review); the card-only shots (`dashboard-card-radio` and
+`dashboard-radio-sparklines-desktop-*`) now use a 1280×900 window, as the
+taller card no longer fits the dashboard's scroll area at 800. Added then:
+`dashboard-card-radio-program-narrow-light` (360×740 at 2×, touch, light:
+the Radio card's page as a phone first shows it after picking its tab, with
+the button in view without scrolling the card).
+
+Added for #439 part A (UI criteria lines 21 and 35) on 2026-12-22, from the same demo build and pinned Playwright image as the other `program-radio-sheet-*` shots, light scheme: `program-radio-sheet-duplex-narrow-light` and `program-radio-sheet-simplex-narrow-light` (360×740 CSS px; nothing scrolls sideways, both frequencies show in full), and `program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots come from a temporary fixture build with the demo radio set to 438.800 MHz simplex on TS2; that edit isn't committed. All three were re-taken on 2026-12-22 after the button moved above the frequencies (#548 review), from a fresh simplex fixture build made the same way; the 360 px sheets cover the card, so they came out unchanged.
