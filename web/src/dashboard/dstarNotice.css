@@ -17,14 +17,10 @@
   align-items: flex-start;
 }
 
-/* Only the top corner keeps clear of the Dismiss button (2.75rem at inset
- * --space-1): the headline flows round it and the values below get the
- * full width, so nothing scrolls sideways at 320 px with 200 % text
- * (WCAG 1.4.10, decision 54). */
+/* Only the headline flows round the corner Dismiss (2.75rem at inset
+ * --space-1); the values below get the full width (WCAG 1.4.10). */
 .dstar-notice-head > p {
   display: flow-root;
-  min-inline-size: 0;
-  overflow-wrap: break-word;
 }
 
 .dstar-notice-head > p::before {
@@ -65,28 +61,27 @@
   margin: 0;
 }
 
-/* Too narrow for the 8 unshrinking cells (320 px with 200 % text): the
- * facts take most of the notice's side padding instead of scrolling. */
-@container dstar-notice (inline-size < 5em) {
-  .dstar-facts {
-    margin-inline: calc(var(--space-1) - var(--space-3));
-  }
-}
-
+/* Very narrow (320 px, 200 % text): the icon and Dismiss get the first row
+ * and the headline the full width below; the 8 unshrinking cells take most
+ * of the side padding rather than scroll sideways. */
 @container dstar-notice (inline-size < 8em) {
-  /* The icon and Dismiss get the first row; the headline starts under them
-   * at the full width, so no word splits. */
-  .dstar-notice-head {
+  .dstar-notice-head,
+  .dstar-notice-head > .badge-icon {
     display: block;
   }
 
   .dstar-notice-head > .badge-icon {
-    display: block;
     margin-block-end: calc(1.8rem - var(--space-3));
   }
 
   .dstar-notice-head > p::before {
     content: none;
+  }
+}
+
+@container dstar-notice (inline-size < 5em) {
+  .dstar-facts {
+    margin-inline: calc(var(--space-1) - var(--space-3));
   }
 }
 
