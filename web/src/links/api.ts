@@ -22,6 +22,9 @@ export interface SlotCapability {
   how: 'live' | 'radio'
   /** Talkgroup ranges the slot can switch to, `[first, last]`. */
   ranges: [number, number][]
+  /** A `live` slot: the talkgroup the radio keys to talk on the one chosen
+   * here (its rule's `reason.talkgroup`; 9 on *Radio and web*, #510). */
+  key?: number
   /** BrandMeister static talkgroups on this slot (#413): they stay whatever
    * the radio does. Empty when there are none or they couldn't be read. */
   statics: StaticTalkgroup[]
@@ -91,6 +94,7 @@ function decodeSlots(v: unknown): SlotCapability[] {
       ranges,
       statics: decodeGroups(s.statics) ?? [],
     }
+    if (isObj(s.reason) && s.reason.kind === 'rule' && isNum(s.reason.talkgroup)) out.key = s.reason.talkgroup
     // The other lists only when sent: an unknown list never reads as empty.
     const dynamic = decodeGroups(s.dynamic)
     const timed = decodeGroups(s.timed)

@@ -103,7 +103,12 @@ describe('the sheet', () => {
         mode: 'dmr',
         capabilities: {
           how: 'live',
-          targets: { slots: [{ slot: 2, how: 'radio', ranges: [], statics: [{ talkgroup: 91 }] }] },
+          targets: {
+            slots: [
+              { slot: 1, how: 'live', reason: { kind: 'rule', talkgroup: 9 }, statics: [] },
+              { slot: 2, how: 'radio', ranges: [], statics: [{ talkgroup: 91 }] },
+            ],
+          },
           parrot: { how: 'radio', private_call: 9990, slots: [2] },
         },
         state: {},
@@ -117,25 +122,19 @@ describe('the sheet', () => {
     expect(await within(sheet).findByTestId('program-fact-parrot')).toHaveTextContent('Private call 9990on TS2')
     expect(within(sheet).getByTestId('program-fact-tg2')).toHaveTextContent('Static: TG 91 · Heard: TG 313136')
     expect(within(sheet).queryByTestId('program-notice-dmr')).toBeNull()
-  })
-
-  it('says in one line why a signed-out sheet has no statics or parrot', async () => {
-    resetAuth({ status: 'signed-out' })
-    show(SNAP)
-    render(<ProgramRadioButton />)
-    const sheet = await openSheet()
-    const notice = within(sheet).getByTestId('program-notice-dmr')
-    expect(notice).toHaveTextContent('Sign in to see the static talkgroups and the parrot.')
-    expect(notice.querySelector('svg')).toBeNull()
-    // Under the DMR facts, before the advice.
-    expect(notice.previousElementSibling?.tagName).toBe('DL')
+    // TS1 is on Radio and web (#510): TG 9 in its row, and one line under the DMR facts, before the advice.
+    expect(within(sheet).getByTestId('program-fact-tg1')).toHaveTextContent('Radio and web: TG 9')
+    const hint = within(sheet).getByTestId('program-hint-dmr')
+    expect(hint).toHaveTextContent("TS1 uses Radio and web: put TG 9 in that channel's RX group list.")
+    expect(hint.previousElementSibling?.tagName).toBe('DL')
+    expect(hint.nextElementSibling).toHaveTextContent(/^In each channel for this hotspot/)
   })
 
   it('says with the warning icon when the links call failed, and adds nothing while it loads', async () => {
     let fail: (e: Error) => void = () => {}
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((_, reject) => (fail = reject))))
     resetAuth({ status: 'signed-in', user: { username: 'a', role: 'admin' }, csrf: 't' })
-    show(SNAP)
+    show({ ...SNAP, modes: { YSF: { enabled: true } } })
     render(<ProgramRadioButton />)
     const sheet = await openSheet()
     expect(within(sheet).queryByTestId('program-notice-dmr')).toBeNull()
@@ -143,6 +142,11 @@ describe('the sheet', () => {
     const notice = await within(sheet).findByTestId('program-notice-dmr')
     expect(notice).toHaveTextContent("The static talkgroups and the parrot couldn't be loaded.")
     expect(notice.querySelector('svg.badge-icon')).not.toBeNull()
+    // Each section that lost rows says so, where the rows would be.
+    const ysf = within(sheet).getByTestId('program-notice-ysf')
+    expect(ysf).toHaveTextContent("The parrot couldn't be loaded.")
+    expect(ysf.querySelector('svg.badge-icon')).not.toBeNull()
+    expect(within(sheet).getByRole('region', { name: 'YSF' })).toContainElement(ysf)
   })
 
   it('copies the facts as text and says so politely', async () => {
@@ -162,7 +166,7 @@ describe('the sheet', () => {
         /^Program your radio for ferro-pi5\n\nFrequencies\nYour radio receives: 433\.650 MHz\nYour radio transmits: 438\.650 MHz\nOffset: \+5\.000 MHz \(Transmit is 5\.000 MHz above receive\.\)\n\nDMR\n/,
       ),
     )
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('\nTalkgroups on TS2: Heard: TG 313136\n'))
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('\nTalkgroups on TS2: Heard: TG\u00a0313136\n'))
     // Only the radio's frequencies: no hotspot side, and no bare RX or TX beside a frequency.
     const text = (writeText.mock.calls[0] as unknown as [string])[0]
     expect(text).not.toContain('The hotspot is the other end')

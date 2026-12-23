@@ -1099,20 +1099,27 @@ its settings the sheet says so.
 - **DMR** (while DMR is on): the colour code; the timeslot (*TS2* on
   simplex, *TS1 and TS2* on duplex; the config's slots, else that rule);
   per slot in use, the statics, then the talkgroups heard (*Static: TG 91 ·
-  Heard: TG 313136*, a whole row); the parrot (*Private call 9990*, with its
-  slot); and *Admit criteria: Colour code*, with plain advice: set it in each
-  channel and put the talkgroups in the channel's RX group list (*the
-  talkgroups above* when the sheet lists some, *the talkgroups you use* when
-  it lists none). When the statics and the parrot can't be shown, one line
-  under the DMR facts says why: *Sign in to see the static talkgroups and the
-  parrot.* while the links aren't readable signed out, or, with the warning
-  icon, *The static talkgroups and the parrot couldn't be loaded.* when the
-  links call failed. While it loads, nothing is added, and the rows arrive
-  below the frequencies, which don't move.
+  Heard: TG 313136*, a whole row; *TG* and its number are joined by a
+  no-break space, so a 360 px phone never wraps them apart); the parrot
+  (*Private call 9990*, with its slot); and *Admit criteria: Colour code*,
+  with plain advice: set it in each channel and put the talkgroups in the
+  channel's RX group list (*the talkgroups above* when the sheet lists some,
+  *the talkgroups you use* when it lists none). A slot set to *Radio and
+  web* (#510: the links give it a rule the radio keys on TG 9) starts its
+  row with *Radio and web: TG 9*, and one line under the DMR facts, before
+  the advice, says *TS2 uses Radio and web: put TG 9 in that channel's RX
+  group list.*, since calls for the chosen talkgroup come back on TG 9. A
+  slot on *Radio only* gets neither.
 - **YSF** (while YSF is on): the linked room and the parrot room to search
   for, when known, and a note that YSF has no colour code or timeslot (set
   the radio to C4FM digital). The status the web gets carries no DG-ID, so
   the sheet doesn't show one.
+- **When the links call fails** (signed in or a viewer; the sheet is never
+  open signed out or unreachable, so it has no sign-in line): each section
+  that lost rows says so where they would be, with the warning icon: DMR
+  *The static talkgroups and the parrot couldn't be loaded.*, YSF *The
+  parrot couldn't be loaded.* While it loads, nothing is added, and the rows
+  arrive below the frequencies, which don't move.
 - **Copy as text**, the last control: the sheet from top to bottom as plain
   lines (*Colour code: 1*, details in brackets, a blank line between
   sections) for a notes app beside the radio's programming software. The
@@ -1120,7 +1127,8 @@ its settings the sheet says so.
   pill's name), and the note with the hotspot's own frequencies is left out:
   only the radio's frequencies belong beside the programming software. It
   goes through the About page's copy helper, with a polite *Copied.* status
-  (or what to do when the browser refuses). On plain HTTP the fallback gives
+  level with the middle of the button (or what to do when the browser
+  refuses). On plain HTTP the fallback gives
   focus back to the button.
 
 The facts use the Radio card's fact list (`.facts`, two columns, long ones

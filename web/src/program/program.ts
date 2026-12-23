@@ -6,7 +6,6 @@
 // someone signed in or an anonymous viewer (`GET /api/v1/links`: the parrot
 // and BrandMeister's statics, decisions 85 and 98).
 // A fact that isn't known is left out, never shown as "N/A".
-import type { AuthState } from '../auth/session.ts'
 import { callsOf, type Snapshot } from '../feed.ts'
 import { t } from '../i18n/index.ts'
 import type { Provider, StaticTalkgroup } from '../links/api.ts'
@@ -28,26 +27,30 @@ export interface ProgramSection {
   id: 'radio' | 'dmr' | 'ysf'
   title: string
   facts: ProgramFact[]
-  /** One line under the facts on why some are missing (DMR's statics and
-   * parrot); `warn` adds the warning icon. */
+  /** One line under the facts on why some are missing (the links call
+   * failed: DMR's statics and parrot, YSF's parrot); `warn` adds the warning
+   * icon. */
   notice?: { text: string; warn?: boolean }
+  /** Lines under the facts, before the note (DMR: a slot on *Radio and web*). */
+  hints?: string[]
   note?: string
   /** The note is about the hotspot's side: on screen, not in the copied text. */
   noteOnScreenOnly?: boolean
 }
 
 /** Why the statics and the parrot are missing, when they are: the links
- * aren't readable signed out, or their call failed. */
-export type LinksGap = 'sign-in' | 'failed' | undefined
+ * call failed. Anyone who sees the sheet can read the links (decision 98). */
+export type LinksGap = 'failed' | undefined
 
-/** The gap for an auth status and what the links call gave. Signed in, or
- * an anonymous viewer (#509), the call is made; while it loads there is no
- * gap, the rows arrive below the frequencies. */
-export function linksGap(status: AuthState['status'], links: { providers?: unknown; error?: string }): LinksGap {
-  if (links.providers) return undefined
-  if (links.error || status === 'unreachable') return 'failed'
-  return status === 'signed-out' ? 'sign-in' : undefined
+/** The gap for what the links call gave; while it loads there is none, the
+ * rows arrive below the frequencies. */
+export function linksGap(links: { providers?: unknown; error?: string }): LinksGap {
+  return links.error && !links.providers ? 'failed' : undefined
 }
+
+/** The talkgroup a radio keys on a *Radio and web* slot (#510): replies come
+ * back on it too, so it belongs in the channel's RX group list. */
+const WEB_TG = 9
 
 /** The snapshot fields the sheet reads. */
 export const PROGRAM_FIELDS = ['radio', 'station', 'modes', 'last_heard', 'ysf_link'] as const
@@ -110,6 +113,7 @@ function dmrSection(s: ProgramSnapshot, dmr: Provider | undefined, gap: LinksGap
   const cc = s.station?.dmr?.color_code
   if (!slots && cc === undefined) return undefined
   const facts: ProgramFact[] = []
+  const hints: string[] = []
   if (cc !== undefined) facts.push({ id: 'cc', label: t('program.dmr.colourCode'), value: String(cc) })
   if (slots) {
     facts.push({
@@ -120,10 +124,14 @@ function dmrSection(s: ProgramSnapshot, dmr: Provider | undefined, gap: LinksGap
     })
     const heard = slotTalkgroups(callsOf(s))
     for (const slot of slots) {
-      const statics = dmr?.slots.find((x) => x.slot === slot)?.statics ?? []
-      const fixed = new Set(statics.map((g) => String(g.talkgroup)))
+      const cap = dmr?.slots.find((x) => x.slot === slot)
+      const statics = cap?.statics ?? []
+      const web = cap?.how === 'live' && cap.key === WEB_TG
+      if (web) hints.push(t('program.dmr.adviceWeb', { slot }))
+      const fixed = new Set([...statics.map((g) => String(g.talkgroup)), ...(web ? [String(WEB_TG)] : [])])
       const recent = (heard.find((h) => h.slot === slot)?.talkgroups ?? []).filter((tg) => !fixed.has(tg))
       const parts = [
+        ...(web ? [t('program.dmr.web', { tg: WEB_TG })] : []),
         ...(statics.length ? [t('program.dmr.static', { list: statics.map(tgText).join(', ') })] : []),
         ...(recent.length ? [t('program.dmr.heard', { list: recent.map((tg) => t('program.dmr.tg', { tg })).join(', ') })] : []),
       ]
@@ -146,16 +154,17 @@ function dmrSection(s: ProgramSnapshot, dmr: Provider | undefined, gap: LinksGap
   // The advice points at the talkgroup rows only when there are some.
   const listed = facts.some((f) => f.id.startsWith('tg'))
   const note = listed ? t('program.dmr.advice') : t('program.dmr.adviceYours')
-  const notice =
-    gap === 'failed'
-      ? { text: t('program.dmr.linksFailed'), warn: true }
-      : gap === 'sign-in'
-        ? { text: t('program.dmr.signIn') }
-        : undefined
-  return { id: 'dmr', title: t('program.dmr.title'), facts, note, ...(notice && { notice }) }
+  return {
+    id: 'dmr',
+    title: t('program.dmr.title'),
+    facts,
+    note,
+    ...(gap && { notice: { text: t('program.dmr.linksFailed'), warn: true } }),
+    ...(hints.length > 0 && { hints }),
+  }
 }
 
-function ysfSection(s: ProgramSnapshot, ysf: Provider | undefined): ProgramSection | undefined {
+function ysfSection(s: ProgramSnapshot, ysf: Provider | undefined, gap: LinksGap): ProgramSection | undefined {
   if (!enabled(s, 'YSF')) return undefined
   const facts: ProgramFact[] = []
   if (s.ysf_link) facts.push({ id: 'room', label: t('program.ysf.room'), value: s.ysf_link })
@@ -168,7 +177,13 @@ function ysfSection(s: ProgramSnapshot, ysf: Provider | undefined): ProgramSecti
       detail: t('program.ysf.parrotSearch', { search }),
     })
   }
-  return { id: 'ysf', title: t('program.ysf.title'), facts, note: t('program.ysf.note') }
+  return {
+    id: 'ysf',
+    title: t('program.ysf.title'),
+    facts,
+    note: t('program.ysf.note'),
+    ...(gap && { notice: { text: t('program.ysf.linksFailed'), warn: true } }),
+  }
 }
 
 /** The sheet's sections, in order; empty until the hotspot has said anything. */
@@ -179,7 +194,7 @@ export function programSections(
 ): ProgramSection[] {
   if (!s) return []
   const find = (mode: string) => providers?.find((p) => p.mode === mode)
-  return [radioSection(s), dmrSection(s, find('dmr'), gap), ysfSection(s, find('ysf'))].filter(
+  return [radioSection(s), dmrSection(s, find('dmr'), gap), ysfSection(s, find('ysf'), gap)].filter(
     (x): x is ProgramSection => !!x,
   )
 }
@@ -200,6 +215,7 @@ export function programText(sections: readonly ProgramSection[], hotspot?: strin
       )
     }
     if (sec.notice) lines.push(sec.notice.text)
+    lines.push(...(sec.hints ?? []))
     if (sec.note && !sec.noteOnScreenOnly) lines.push(sec.note)
   }
   return lines.join('\n')

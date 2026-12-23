@@ -2,7 +2,6 @@
 // (ProgramRadioButton.tsx), so the dashboard's first paint doesn't carry it.
 import { useId, useState } from 'react'
 import { copyText } from '../about/copy.ts'
-import { useAuth } from '../auth/session.ts'
 import { feedSlice, useFeedSlice } from '../connection.ts'
 import { radioName, useCurrentRadio } from '../currentRadio.ts'
 import { t } from '../i18n/index.ts'
@@ -40,6 +39,11 @@ function Section({ section }: { section: ProgramSection }) {
           {section.notice.text}
         </p>
       )}
+      {section.hints?.map((h) => (
+        <p key={h} className="detail" data-testid={`program-hint-${section.id}`}>
+          {h}
+        </p>
+      ))}
       {section.note && <p className="detail">{section.note}</p>}
     </section>
   )
@@ -70,8 +74,7 @@ function CopyButton({ text }: { text: string }) {
 export default function ProgramRadio({ onClose }: { onClose: () => void }) {
   const feed = useFeedSlice(SLICE)
   const links = useLinks()
-  const status = useAuth().status
-  const sections = programSections(feed.snapshot, links.providers, linksGap(status, links))
+  const sections = programSections(feed.snapshot, links.providers, linksGap(links))
   const hotspot = radioName(useCurrentRadio(), feed.snapshot?.host)
   return (
     <Sheet title={t('program.title')} onClose={onClose} testId="program-sheet">
@@ -82,7 +85,7 @@ export default function ProgramRadio({ onClose }: { onClose: () => void }) {
           {sections.map((s) => (
             <Section key={s.id} section={s} />
           ))}
-          <div className="sheet-actions">
+          <div className="sheet-actions program-actions">
             <CopyButton text={programText(sections, hotspot)} />
           </div>
         </>

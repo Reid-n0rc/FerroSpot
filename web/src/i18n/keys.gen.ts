@@ -385,13 +385,13 @@ export interface Messages {
   'program.dmr.admit': Record<never, never>
   'program.dmr.admitValue': Record<never, never>
   'program.dmr.advice': Record<never, never>
+  'program.dmr.adviceWeb': { slot: string | number }
   'program.dmr.adviceYours': Record<never, never>
   'program.dmr.colourCode': Record<never, never>
   'program.dmr.heard': { list: string | number }
   'program.dmr.linksFailed': Record<never, never>
   'program.dmr.parrotOn': { slots: string | number }
   'program.dmr.parrotValue': { id: string | number }
-  'program.dmr.signIn': Record<never, never>
   'program.dmr.slot': Record<never, never>
   'program.dmr.slotDuplex': Record<never, never>
   'program.dmr.slotPair': { a: string | number; b: string | number }
@@ -402,6 +402,7 @@ export interface Messages {
   'program.dmr.tg': { tg: string | number }
   'program.dmr.tgNamed': { tg: string | number; name: string | number }
   'program.dmr.title': Record<never, never>
+  'program.dmr.web': { tg: string | number }
   'program.empty': Record<never, never>
   'program.open': Record<never, never>
   'program.parrot': Record<never, never>
@@ -420,6 +421,7 @@ export interface Messages {
   'program.textLine': { label: string | number; value: string | number }
   'program.textTitle': { name: string | number }
   'program.title': Record<never, never>
+  'program.ysf.linksFailed': Record<never, never>
   'program.ysf.note': Record<never, never>
   'program.ysf.parrotSearch': { search: string | number }
   'program.ysf.parrotValue': Record<never, never>
