@@ -140,18 +140,25 @@ async fn a_redirect_is_never_followed() {
     }
 }
 
+/// Each answer's status, and when it is checked again: six hours after an
+/// answer about the key or a definite 4xx (a device `BrandMeister` doesn't
+/// know), ten minutes after no answer, a 5xx, a 429 or a redirect.
 #[tokio::test]
 async fn the_check_reads_valid_refused_and_unreachable() {
+    use KeyStatus::{Refused, Unreachable, Valid};
     for (reply, want) in [
-        (ok("{}", "\"e\""), KeyStatus::Valid),
-        (status(401, ""), KeyStatus::Refused),
-        (status(403, ""), KeyStatus::Refused),
-        (status(500, ""), KeyStatus::Unreachable),
-        (status(429, "Retry-After: 60\r\n"), KeyStatus::Unreachable),
+        (ok("{}", "\"e\""), (Valid, RECHECK)),
+        (status(401, ""), (Refused, RECHECK)),
+        (status(403, ""), (Refused, RECHECK)),
+        (status(404, ""), (Unreachable, RECHECK)),
+        (status(400, ""), (Unreachable, RECHECK)),
+        (status(500, ""), (Unreachable, RETRY)),
+        (status(503, ""), (Unreachable, RETRY)),
+        (status(429, "Retry-After: 60\r\n"), (Unreachable, RETRY)),
         // Not followed (`a_redirect_is_never_followed`): no answer either.
-        (status(302, "Location: /x\r\n"), KeyStatus::Unreachable),
-        (Reply::Silent, KeyStatus::Unreachable),
-        (Reply::Close, KeyStatus::Unreachable),
+        (status(302, "Location: /x\r\n"), (Unreachable, RETRY)),
+        (Reply::Silent, (Unreachable, RETRY)),
+        (Reply::Close, (Unreachable, RETRY)),
     ] {
         let server = Server::always(reply.clone()).await;
         let s = settings(&server.url("/v2"));
@@ -160,7 +167,7 @@ async fn the_check_reads_valid_refused_and_unreachable() {
     }
     // Nothing listening.
     let got = check(&settings("http://127.0.0.1:9/v2"), QUICK).await;
-    assert_eq!(got, KeyStatus::Unreachable);
+    assert_eq!(got, (Unreachable, RETRY));
 }
 
 /// A server that never answers: the call gives up after its timeout.
@@ -205,35 +212,45 @@ fn settings_come_from_the_first_brandmeister_network() {
 /// When the probe was asked, and with which key.
 type Asked = (Duration, Option<String>);
 
+/// The next report `rx` gets.
+async fn next(rx: &mut watch::Receiver<Option<Report>>) -> Option<Report> {
+    rx.changed().await.unwrap();
+    rx.borrow_and_update().clone()
+}
+
+/// The next report there is, past a withdrawal on the way to it.
+async fn settled(rx: &mut watch::Receiver<Option<Report>>) -> Report {
+    rx.changed().await.unwrap();
+    let report = rx.wait_for(Option::is_some).await.unwrap().clone();
+    report.unwrap()
+}
+
 /// On the paused clock: a check at once; saves in a row within a minute of
-/// it checked once, with the last key; again after six hours, ten minutes
-/// after no answer; a new key at once when the last check is a minute old;
-/// none without a key.
+/// it checked once, with the last key, and the old key's answer withdrawn
+/// meanwhile; again when the probe says (six hours, ten minutes after no
+/// answer); a new key at once when the last check is a minute old; none
+/// without a key.
 #[tokio::test(start_paused = true)]
 async fn checks_on_change_then_every_six_hours_at_most_once_a_minute() {
     let start = Instant::now();
     let asked: Arc<Mutex<Vec<Asked>>> = Arc::default();
     let answers = Arc::new(Mutex::new(vec![
-        KeyStatus::Valid,
-        KeyStatus::Refused,
-        KeyStatus::Unreachable,
-        KeyStatus::Valid,
-        KeyStatus::Valid,
+        (KeyStatus::Valid, RECHECK),
+        (KeyStatus::Refused, RECHECK),
+        (KeyStatus::Unreachable, RETRY),
+        (KeyStatus::Valid, RECHECK),
+        (KeyStatus::Valid, RECHECK),
     ]));
     let (tx, rx) = watch::channel(Some(settings("https://bm.example/v2")));
     let (out, mut reports) = watch::channel(None);
     let seen = Arc::clone(&asked);
     let task = tokio::spawn(run(rx, out, move |s: Settings| {
         seen.lock().unwrap().push((start.elapsed(), s.key));
-        let status = answers.lock().unwrap().remove(0);
-        async move { status }
+        let answer = answers.lock().unwrap().remove(0);
+        async move { answer }
     }));
-    let mut next = async || {
-        reports.changed().await.unwrap();
-        reports.borrow_and_update().clone()
-    };
     let key = |k: &str| Some(k.to_owned());
-    let report = next().await.unwrap();
+    let report = next(&mut reports).await.unwrap();
     assert_eq!(
         (report.network.as_str(), report.status),
         ("BM", KeyStatus::Valid)
@@ -243,13 +260,20 @@ async fn checks_on_change_then_every_six_hours_at_most_once_a_minute() {
     for k in ["try-1", "try-2", "new"] {
         tx.send_modify(|s| s.as_mut().unwrap().key = key(k));
     }
-    assert_eq!(next().await.unwrap().status, KeyStatus::Refused);
-    assert_eq!(next().await.unwrap().status, KeyStatus::Unreachable);
-    assert_eq!(next().await.unwrap().status, KeyStatus::Valid);
+    // Before that minute, the first key's `valid` is no longer shown.
+    tokio::time::sleep(QUICK).await;
+    assert_eq!(*reports.borrow_and_update(), None);
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    assert_eq!(next(&mut reports).await.unwrap().status, KeyStatus::Refused);
+    assert_eq!(
+        next(&mut reports).await.unwrap().status,
+        KeyStatus::Unreachable
+    );
+    assert_eq!(next(&mut reports).await.unwrap().status, KeyStatus::Valid);
     // A minute later a new key is checked at once.
     tokio::time::sleep(MIN_GAP).await;
     tx.send_modify(|s| s.as_mut().unwrap().key = key("later"));
-    assert_eq!(next().await.unwrap().status, KeyStatus::Valid);
+    assert_eq!(settled(&mut reports).await.status, KeyStatus::Valid);
     let (min, six) = (MIN_GAP, RECHECK);
     assert_eq!(
         *asked.lock().unwrap(),
@@ -263,14 +287,83 @@ async fn checks_on_change_then_every_six_hours_at_most_once_a_minute() {
     );
     // No key: not set, no call, no wait. No BrandMeister network: no report.
     tx.send_modify(|s| s.as_mut().unwrap().key = None);
-    let report = next().await.unwrap();
+    let report = settled(&mut reports).await;
     assert_eq!(
         (report.status, report.checked_at),
         (KeyStatus::NotSet, None)
     );
     tx.send_replace(None);
-    assert_eq!(next().await, None);
+    assert_eq!(next(&mut reports).await, None);
     assert_eq!(asked.lock().unwrap().len(), 5);
+    drop(tx);
+    task.await.unwrap();
+}
+
+/// A key saved while the six-hour check of the old one is still out: that
+/// check's answer (here `refused`) is about the old key, so it is withdrawn
+/// and never shown, and the new key is checked a minute after the call
+/// started, its answer shown.
+#[tokio::test(start_paused = true)]
+async fn a_change_during_a_check_withdraws_the_old_answer() {
+    let start = Instant::now();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let asked: Arc<Mutex<Vec<Asked>>> = Arc::default();
+    let (tx, rx) = watch::channel(Some(settings("https://bm.example/v2")));
+    let (out, mut reports) = watch::channel(None);
+    // What `GET /api/v1/links` showed as each check began.
+    let shown_then: Arc<Mutex<Vec<Option<KeyStatus>>>> = Arc::default();
+    let (seen, held, shown, links) = (
+        Arc::clone(&asked),
+        Arc::clone(&gate),
+        Arc::clone(&shown_then),
+        out.subscribe(),
+    );
+    let task = tokio::spawn(run(rx, out, move |s: Settings| {
+        let mut asked = seen.lock().unwrap();
+        asked.push((start.elapsed(), s.key));
+        shown
+            .lock()
+            .unwrap()
+            .push(links.borrow().as_ref().map(|r| r.status));
+        let (n, gate) = (asked.len(), Arc::clone(&held));
+        async move {
+            match n {
+                // The six-hour check of the old key waits for the gate.
+                2 => {
+                    gate.notified().await;
+                    (KeyStatus::Refused, RECHECK)
+                }
+                _ => (KeyStatus::Valid, RECHECK),
+            }
+        }
+    }));
+    assert_eq!(next(&mut reports).await.unwrap().status, KeyStatus::Valid);
+    // The six-hour check is out; a new key is saved before it answers.
+    tokio::time::sleep(RECHECK + QUICK).await;
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    tx.send_modify(|s| s.as_mut().unwrap().key = Some("new".into()));
+    tokio::time::sleep(QUICK).await;
+    gate.notify_one();
+    // Its answer withdraws the report instead of showing the old key's.
+    assert_eq!(next(&mut reports).await, None);
+    assert!(start.elapsed() < RECHECK + MIN_GAP);
+    // The new key, a minute after the old key's call started.
+    let report = next(&mut reports).await.unwrap();
+    assert_eq!(report.status, KeyStatus::Valid);
+    assert!(report.checked_at.is_some());
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [
+            (Duration::ZERO, Some(PLANTED.into())),
+            (RECHECK, Some(PLANTED.into())),
+            (RECHECK + MIN_GAP, Some("new".into())),
+        ]
+    );
+    // When the new key was asked, nothing was shown: not the old `refused`.
+    assert_eq!(
+        *shown_then.lock().unwrap(),
+        [None, Some(KeyStatus::Valid), None]
+    );
     drop(tx);
     task.await.unwrap();
 }

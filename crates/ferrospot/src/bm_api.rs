@@ -8,10 +8,13 @@
 //! - for an [`Action`]: nothing else can be built, so `removeContext` and
 //!   `devicepassword` can't be called.
 //!
-//! The key check ([`run`]) asks `getRepeater` when the key, the device or the
-//! API changes (at most once per [`MIN_GAP`]), then every [`RECHECK`], and
-//! keeps the answer for `GET /api/v1/links` ([`Report`]). Part A changes
-//! nothing on air: the other actions are for #511.
+//! The key check ([`run`]) asks `getRepeater` whenever its [`Settings`]
+//! change (the network's name or key, the device, the API URL or the
+//! callsign; or DMR or the network is turned on), at most once per
+//! [`MIN_GAP`], then every [`RECHECK`], and keeps the answer for
+//! `GET /api/v1/links` ([`Report`]). An answer about settings that are no
+//! longer current is withdrawn, never shown. Part A changes nothing on air:
+//! the other actions are for #511.
 
 use std::future::Future;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -29,7 +32,8 @@ mod tests;
 
 /// How often a key that got an answer is checked again.
 pub const RECHECK: Duration = Duration::from_hours(6);
-/// How soon a check without an answer (offline at boot) is tried again.
+/// How soon a check without an answer (offline at boot, a timeout, a 5xx,
+/// a 429, a redirect) is tried again.
 pub const RETRY: Duration = Duration::from_mins(10);
 /// Fewest seconds between two checks: saves in a row are checked once,
 /// with the last key, so the check can't be used to try keys quickly.
@@ -210,26 +214,32 @@ pub enum KeyStatus {
     /// 401 or 403: the key is wrong, revoked or not for this device.
     Refused,
     /// No answer about the key: offline, a timeout, or any other status
-    /// (5xx, 429, a redirect). Tried again after [`RETRY`].
+    /// (5xx, 429, a redirect, another 4xx). Tried again after [`RETRY`],
+    /// or after [`RECHECK`] for a 4xx other than 429: a definite answer,
+    /// such as 404 for a device `BrandMeister` doesn't know.
     Unreachable,
 }
 
-/// Check `s`'s key with `getRepeater`.
-pub async fn check(s: &Settings, timeout: Duration) -> KeyStatus {
-    let status = match call(s, s.device, Action::GetRepeater, timeout).await {
-        Ok(200) => KeyStatus::Valid,
-        Ok(401 | 403) => KeyStatus::Refused,
+/// Check `s`'s key with `getRepeater`: its status, and when to check again.
+pub async fn check(s: &Settings, timeout: Duration) -> (KeyStatus, Duration) {
+    let (status, again) = match call(s, s.device, Action::GetRepeater, timeout).await {
+        Ok(200) => (KeyStatus::Valid, RECHECK),
+        Ok(401 | 403) => (KeyStatus::Refused, RECHECK),
         Ok(code) => {
             tracing::debug!(code, "BrandMeister API key check: no answer about the key");
-            KeyStatus::Unreachable
+            // Asking again soon won't change a definite 4xx (404: no such
+            // device); a 429, a 5xx or a redirect might pass.
+            let definite = (400..500).contains(&code) && code != 429;
+            let again = if definite { RECHECK } else { RETRY };
+            (KeyStatus::Unreachable, again)
         }
         Err(e) => {
             tracing::debug!(error = %e, "BrandMeister API key check failed");
-            KeyStatus::Unreachable
+            (KeyStatus::Unreachable, RETRY)
         }
     };
     tracing::info!(network = %s.network, ?status, "BrandMeister API key checked");
-    status
+    (status, again)
 }
 
 /// The last check, as `GET /api/v1/links` shows it.
@@ -267,17 +277,22 @@ pub fn start(state: &crate::app::State) {
     ));
 }
 
-/// Check with `probe` whenever the settings change and when the last check
-/// is due again, at most once per [`MIN_GAP`], into `out`; sleeps in
-/// between. Ends when the settings' sender goes.
+/// Check with `probe` (a status and when to check again) whenever the
+/// settings change and when the last check is due again, at most once per
+/// [`MIN_GAP`], into `out`; sleeps in between. A report stays in `out`
+/// only while its settings are the current ones: a change withdraws it
+/// (`None`) until the new settings' report. Ends when the settings' sender
+/// goes.
 pub async fn run<F, Fut>(
     mut settings: watch::Receiver<Option<Settings>>,
     out: watch::Sender<Option<Report>>,
     probe: F,
 ) where
     F: Fn(Settings) -> Fut,
-    Fut: Future<Output = KeyStatus>,
+    Fut: Future<Output = (KeyStatus, Duration)>,
 {
+    // `None` without waking anyone when there is nothing to withdraw.
+    let withdraw = || out.send_if_modified(|r| r.take().is_some());
     let mut last: Option<tokio::time::Instant> = None;
     loop {
         let mut current = settings.borrow_and_update().clone();
@@ -296,12 +311,14 @@ pub async fn run<F, Fut>(
             }),
             Some(s) => {
                 last = Some(tokio::time::Instant::now());
-                let status = probe(s.clone()).await;
-                again = Some(if status == KeyStatus::Unreachable {
-                    RETRY
-                } else {
-                    RECHECK
-                });
+                let (status, wait) = probe(s.clone()).await;
+                if settings.has_changed().unwrap_or(false) {
+                    // Changed while asking: the answer is about settings
+                    // that are gone. The latest are checked after the gap.
+                    withdraw();
+                    continue;
+                }
+                again = Some(wait);
                 let now = SystemTime::now().duration_since(UNIX_EPOCH);
                 Some(Report {
                     network: s.network,
@@ -318,7 +335,13 @@ pub async fn run<F, Fut>(
             }
         };
         tokio::select! {
-            changed = settings.changed() => if changed.is_err() { return },
+            changed = settings.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                // The report is about the settings before this change.
+                withdraw();
+            }
             () = due => {}
         }
     }
