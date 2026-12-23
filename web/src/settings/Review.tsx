@@ -3,7 +3,8 @@
 // opens the diff by page (secrets masked), the modes that go off the air
 // and the services that restart, then applies, now or once the call on air
 // has ended (#179). A wait goes on with the sheet closed (#337): the bar
-// then says so, with *Stop waiting* and *Apply now instead*.
+// then says so, with *Stop waiting* and *Apply now instead*. *Discard
+// changes* leaves *Undo* in the bar.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDeviceClass } from '../deviceClass.ts'
 import { t } from '../i18n/index.ts'
@@ -13,7 +14,7 @@ import Sheet from '../Sheet.tsx'
 import ToneIcon from '../ToneIcon.tsx'
 import type { Preview } from './api.ts'
 import { PAGE_WORDS } from './pages.ts'
-import { applyEditor, cancelApply, discard, isDirty, type Editor } from './store.ts'
+import { applyEditor, cancelApply, discard, isDirty, undoDiscard, type Editor } from './store.ts'
 import type { Doc } from './toml.ts'
 import { applyText, canApply, changesByPage, changeText, fieldAt, list, loginRows, restartText, settingName, summary, talkgroupRows } from './words.ts'
 
@@ -175,6 +176,15 @@ export default function ReviewBar({ editor }: { editor: Editor }) {
     else if (!document.activeElement || document.activeElement === document.body) text.current?.focus()
     toHeading.current = false
   })
+  // *Discard changes* hands focus to *Undo*, and *Undo* hands it back.
+  const focusNext = useRef<'undo' | 'discard' | undefined>(undefined)
+  const undo = useRef<HTMLButtonElement>(null)
+  const discardButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const next = focusNext.current
+    focusNext.current = undefined
+    if (next) (next === 'undo' ? undo : discardButton).current?.focus()
+  })
   const edit = useCallback(() => {
     toHeading.current = true
     setOpen(false)
@@ -184,23 +194,29 @@ export default function ReviewBar({ editor }: { editor: Editor }) {
   const a = editor.apply
   const working = a.state === 'applying' || a.state === 'waiting'
   const status = applyText(a)
-  if (!dirty && !open && !status) return null
+  const discarded = dirty || working ? undefined : editor.discarded
+  if (!dirty && !open && !status && !discarded) return null
   // The sheet is the bar's sibling, not its child: the sticky bar is a
   // stacking context (z-index 5), and inside it the sheet's overlay would
   // sit under the sticky status bar (z-index 20, decision 76), which then
   // covers the sheet's header and its Close button.
   return (
     <>
-      <div className="cfg-bar" data-testid="config-bar" data-state={a.state} ref={setBar}>
+      <div className="cfg-bar" data-testid="config-bar" data-state={discarded ? 'discarded' : a.state} ref={setBar}>
         {/* The sheet has its own status line while it is open. */}
         <div className="cfg-bar-text" role={open ? undefined : 'status'} tabIndex={-1} ref={text}>
           {/* The apply's progress or its result, then what the draft holds
               now. Behind the open sheet, which says the first itself, only
               the second. */}
-          {status && (!open || !dirty) && (
-            <p className="cfg-bar-result" data-state={a.state}>
-              <ProblemText text={status} />
-            </p>
+          {discarded ? (
+            <p>{t('settings.review.discarded', { count: discarded.count })}</p>
+          ) : (
+            status &&
+            (!open || !dirty) && (
+              <p className="cfg-bar-result" data-state={a.state}>
+                <ProblemText text={status} />
+              </p>
+            )
           )}
           {dirty && (open || !working) && <p>{summary(editor, wide)}</p>}
         </div>
@@ -216,11 +232,33 @@ export default function ReviewBar({ editor }: { editor: Editor }) {
               {t('settings.apply.nowInstead')}
             </button>
           </div>
+        ) : discarded ? (
+          <div className="cfg-actions" key="discarded">
+            <button
+              type="button"
+              className="button"
+              ref={undo}
+              onClick={() => {
+                focusNext.current = 'discard'
+                undoDiscard()
+              }}
+            >
+              {t('settings.review.undoDiscard')}
+            </button>
+          </div>
         ) : (
           dirty &&
           !working && (
             <div className="cfg-actions">
-              <button type="button" className="button ghost" onClick={discard}>
+              <button
+                type="button"
+                className="button ghost"
+                ref={discardButton}
+                onClick={() => {
+                  focusNext.current = 'undo'
+                  discard()
+                }}
+              >
                 {t('settings.review.discard')}
               </button>
               <button type="button" className="button primary" disabled={!canApply(editor)} onClick={() => setOpen(true)}>

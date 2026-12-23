@@ -64,6 +64,18 @@ export function switchKeep(saved: Value | undefined, draft: Value | undefined, t
   return { ...own(saved), ...own(draft) }
 }
 
+/** The settings that differ between two documents, as path text: each
+ * table's keys in turn, a list (`dmr.networks`) as one setting. */
+export function changedPaths(a: unknown, b: unknown, path: Path = []): string[] {
+  if (deepEqual(a, b)) return []
+  if (isTable(a) || isTable(b)) {
+    const ta = isTable(a) ? a : {}
+    const tb = isTable(b) ? b : {}
+    return [...new Set([...Object.keys(ta), ...Object.keys(tb)])].flatMap((k) => changedPaths(ta[k], tb[k], [...path, k]))
+  }
+  return [pathText(path)]
+}
+
 /** How a number is shown and typed: hertz as megahertz (`438.8`). */
 export type Scale = 'MHz'
 const FACTOR: Readonly<Record<Scale, number>> = { MHz: 1e6 }

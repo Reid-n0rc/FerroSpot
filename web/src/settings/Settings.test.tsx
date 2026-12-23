@@ -8,7 +8,7 @@ import { demoConfigResponse, resetDemoConfig } from '../demo/config.ts'
 import { PERIOD_S, snapshotAt } from '../demo/scenario.ts'
 import { filterItems, STATIC_ITEMS } from '../palette.ts'
 import Settings from './Settings.tsx'
-import { CHECK_DELAY_MS, editor, resetEditor } from './store.ts'
+import { CHECK_DELAY_MS, editor, forgetDiscarded, resetEditor } from './store.ts'
 
 class InertEventSource {
   addEventListener() {}
@@ -601,8 +601,11 @@ describe('Settings', () => {
     expect(bar).not.toHaveAttribute('data-unstuck')
     expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('400px')
 
+    // The bar stays for *Undo* after a discard (#337), and goes with it.
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
     await settle()
+    expect(screen.getByTestId('config-bar')).toHaveTextContent('discarded')
+    act(() => forgetDiscarded())
     expect(screen.queryByTestId('config-bar')).not.toBeInTheDocument()
     expect(page.style.getPropertyValue('--cfg-bar-h')).toBe('')
     expect(watch.off).toBe(true)
@@ -811,6 +814,42 @@ describe('the apply flow keeps its word (#337 part 1)', () => {
     expect(document.getElementById('page-title')).toHaveFocus()
     // The draft is untouched.
     expect(bar()).toHaveTextContent('3 changes · DMR and YSF go off the air')
+  })
+
+  it('discards in one click and offers Undo, until the next edit or leaving Settings', async () => {
+    const view = render(<Settings page="station" />)
+    const callsign = await screen.findByLabelText('Callsign')
+    fireEvent.change(callsign, { target: { value: 'N0RC' } })
+    fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Peoria, IL' } })
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(callsign).toHaveValue('N0CALL')
+    expect(within(bar()).getByRole('status')).toHaveTextContent(/^2 changes discarded\.$/)
+    const undo = within(bar()).getByRole('button')
+    expect(undo).toHaveTextContent('Undo')
+    expect(undo).toHaveFocus()
+    // Undo brings the whole draft back, and focus returns to where it came from.
+    fireEvent.click(undo)
+    expect(callsign).toHaveValue('N0RC')
+    expect(screen.getByLabelText('Location')).toHaveValue('Peoria, IL')
+    expect(screen.getByRole('button', { name: 'Discard changes' })).toHaveFocus()
+    await settle()
+    expect(bar()).toHaveTextContent('2 changes · DMR and YSF go off the air')
+    // Before the hotspot has counted (still checking), the browser counts; the next edit ends the offer.
+    fireEvent.change(callsign, { target: { value: 'N0RD' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(bar()).toHaveTextContent('2 changes discarded.')
+    fireEvent.change(callsign, { target: { value: 'N0RE' } })
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    await settle()
+    expect(bar()).toHaveTextContent('1 change ·')
+    // Leaving Settings ends it too: it has no timer.
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(bar()).toHaveTextContent('1 change discarded.')
+    view.rerender(<Settings page="modes" />)
+    expect(bar()).toHaveTextContent('1 change discarded.')
+    view.unmount()
+    expect(editor.get().discarded).toBeUndefined()
   })
 
   it('shows only the count in the bar on a phone', async () => {

@@ -1,7 +1,7 @@
-// The settings apply flow (#337 part 1a, UI criteria 1 to 11): a wait for a
+// The settings apply flow (#337 part 1, UI criteria 1 to 15): a wait for a
 // call to end goes on with the review sheet closed, the bar and the sheet
-// name the modes that go off the air, and the sheet groups changes by page.
-// Nothing is applied: the draft lives in the page, the
+// name the modes that go off the air, the sheet groups changes by page, and
+// Discard offers Undo. Nothing is applied: the draft lives in the page, the
 // call on air is this test's own (the preview's `busy`), and the waiting
 // PUT never reaches the hotspot.
 import AxeBuilder from '@axe-core/playwright'
@@ -112,4 +112,19 @@ test('360 px: closing the sheet leaves the wait running, and the bar can stop it
   await stop.click()
   await expect(status).toHaveText('1 change')
   expect(puts).toEqual(['?when=idle'])
+})
+
+test('360 px: Discard changes is one click, with Undo in the bar', { annotation: issue(337) }, async ({ page }) => {
+  const { bar, callsign, status } = await withChange(page, 360)
+  await bar.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(status).toHaveText('1 change discarded.')
+  await expect(callsign).toHaveValue('N0CALL')
+  const undo = bar.getByRole('button')
+  await expect(undo).toHaveText('Undo')
+  await expect(undo).toBeFocused()
+  await barButtons([undo])
+  await axeClean(page)
+  await undo.click()
+  await expect(callsign).toHaveValue('N0RC')
+  await expect(bar.getByRole('button', { name: 'Discard changes' })).toBeFocused()
 })

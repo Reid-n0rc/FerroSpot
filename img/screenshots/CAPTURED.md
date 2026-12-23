@@ -1,5 +1,11 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+New for #337 part 1b (Discard with Undo, UI criteria lines 12 and 13) on
+2026-12-23, same setup as part 1a below: `settings-discarded-mobile` (360×740,
+light: callsign, description and web page changed, then *Discard changes*; the
+bar reads *3 changes discarded.* with *Undo*). No other image changes. axe
+found nothing in either theme.
+
 Taken for #337 part 1a (the apply flow, fs-ux's UI criteria lines 1 to 11) on
 2026-12-23 from `vite build --mode demo` of the branch on `main` @ `7dc92480`,
 Playwright 1.66 (Chromium, the pinned image), reduced motion, 2× pixels, clock
