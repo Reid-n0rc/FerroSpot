@@ -259,10 +259,9 @@ mod tests {
         let dir = crate::apply::tests::TempLayout::new("cw-last-new");
         let s = Store::new(dir.root.join(FILE));
         let (ours, sys) = (s.now(), SystemTime::now());
-        let off = sys
-            .duration_since(ours)
-            .or_else(|e| Ok::<_, ()>(e.duration()));
-        assert!(off.is_ok_and(|d| d < MIN), "the system clock");
+        let ahead = sys.duration_since(ours).unwrap_or_default();
+        let behind = ours.duration_since(sys).unwrap_or_default();
+        assert!(ahead < MIN && behind < MIN, "the system clock");
         assert_eq!(s.load(10 * MIN), Stored::Missing);
     }
 }
