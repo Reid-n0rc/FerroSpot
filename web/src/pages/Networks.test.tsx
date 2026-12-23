@@ -114,7 +114,9 @@ describe('Networks page', () => {
     for (const a of links) {
       expect(a).toHaveAttribute('href', '/settings/modes')
       expect(a).toHaveAttribute('title', a.getAttribute('aria-label'))
-      expect(a.closest('li')).toHaveAttribute('translate', 'no')
+      // Only the mode's name stays out of translation, not the link's label.
+      expect(a.querySelector('.off-name')).toHaveAttribute('translate', 'no')
+      expect(a.closest('[translate]')).toBeNull()
     }
     // Every networked mode off (line 9): the empty line, with the way to Modes.
     const none = screen.getByTestId('networks-none-on')
@@ -164,6 +166,25 @@ describe('Networks page', () => {
     expect(screen.getByRole('region', { name: 'YSF' })).toBeInTheDocument()
     expect(screen.queryByTestId('off-modes')).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Networks' }))
+  })
+
+  it('leaves focus on the page body when a tile it left for nowhere goes later (#415 line 10)', async () => {
+    conn.snapshot = { services: {}, modes: { DMR: { enabled: true }, YSF: { enabled: true } }, last_heard: [] }
+    const { rerender } = render(<Networks route={route} />)
+    const dmr = within(screen.getByRole('region', { name: 'DMR' })).getByRole('heading', { level: 2 })
+    const ysf = within(screen.getByRole('region', { name: 'YSF' })).getByRole('heading', { level: 2 })
+    dmr.tabIndex = -1
+    ysf.tabIndex = -1
+    // From one tile to the other: the page knows focus is in YSF now.
+    dmr.focus()
+    ysf.focus()
+    // A click on empty space: focus goes to the body, with no new target.
+    ysf.blur()
+    await Promise.resolve()
+    expect(document.activeElement).toBe(document.body)
+    conn.snapshot = { ...conn.snapshot, modes: { DMR: { enabled: true }, YSF: { enabled: false } } }
+    rerender(<Networks route={route} />)
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('leaves focus alone when a tile it isn\'t in leaves (#415 line 10)', () => {

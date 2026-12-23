@@ -808,7 +808,9 @@ Default order:
    in *Turn one on in Settings → Modes.* (the folded card's header keeps
    *None on*). A section that leaves while focus is in it (the mode turned off
    in another tab) moves focus to the page's `h1`; nothing is announced. The
-   YSF row says *Over FCS* for an FCS room, and nothing for plain YSF.
+   YSF row says *Over FCS* for an FCS room, and nothing for plain YSF. On
+   the page the row's pill is the only place a section names its reflector,
+   so a long name wraps onto a second line instead of ending in an ellipsis.
    Screenshots: `img/screenshots/networks-mobile.png` (YSF off),
    `networks-none-on-mobile.png`, `dashboard-card-networks.png`. **No reply** (#446, warn): an RF
    private call to

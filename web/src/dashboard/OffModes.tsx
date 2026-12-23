@@ -25,8 +25,10 @@ export function OffRow({ modes }: { modes: readonly string[] }) {
       <ul aria-labelledby={id}>
         {modes.map((m, i) => {
           const name = t('networks.offOpen', { mode: m })
+          // Only the mode's name is a protocol name; the link's label and
+          // hover text around it are translated as usual.
           return (
-            <li key={m} translate="no">
+            <li key={m}>
               {i > 0 && (
                 <span className="off-sep" aria-hidden="true">
                   ·
@@ -34,10 +36,14 @@ export function OffRow({ modes }: { modes: readonly string[] }) {
               )}
               {signedIn ? (
                 <Link to={MODES_PATH} aria-label={name} title={name} data-testid={`off-mode-${m}`}>
-                  <Pill text={m} />
+                  <span className="off-name" translate="no">
+                    <Pill text={m} />
+                  </span>
                 </Link>
               ) : (
-                <Pill text={m} testId={`off-mode-${m}`} />
+                <span className="off-name" translate="no">
+                  <Pill text={m} testId={`off-mode-${m}`} />
+                </span>
               )}
             </li>
           )

@@ -181,6 +181,10 @@
   gap: var(--space-1);
 }
 
+.off-name {
+  display: inline-flex;
+}
+
 .off-row .pill[data-tone='neutral'] {
   color: var(--muted);
 }

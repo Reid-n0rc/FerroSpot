@@ -60,6 +60,17 @@ export default function Networks({ route }: { route: Route }) {
         const tile = (e.target as Element).closest('[data-tile]')
         focusIn.current = (tile?.getAttribute('data-tile') as TileMode | null) ?? null
       }}
+      onBlur={(e) => {
+        // Focus left for nowhere (a click on empty space): forget the tile,
+        // so its leaving later doesn't pull focus to the heading. A tile
+        // that is being removed isn't connected any more; the layout effect
+        // handles that one.
+        if (e.relatedTarget !== null) return
+        const tile = (e.target as Element).closest('[data-tile]')
+        queueMicrotask(() => {
+          if (tile?.isConnected && document.activeElement === document.body) focusIn.current = null
+        })
+      }}
     >
       <h1 id="page-title" tabIndex={-1} ref={heading}>
         {route.title}
