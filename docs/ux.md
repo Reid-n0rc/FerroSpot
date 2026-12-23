@@ -1642,7 +1642,12 @@ tooltips and accessible names (#130). New text uses these.
 
 Screens not built yet get **clickable prototypes in the public demo**
 (decision 21): Settings, System and first-run setup, on mock data, each with a
-visible "Prototype" marker. They exist only in `vite build --mode demo`; the
+visible "Prototype" marker. The demo says once that its data is simulated
+and nothing is saved: a one-line banner above the app (*Demo: simulated data,
+nothing is saved.*, a link to the project, and a dismiss button). Dismissing
+hides it for that browser tab (`sessionStorage`) and moves focus to `main`;
+the `aside` named *Demo* stays in the page, hidden, with the demo marker, and
+the tab title keeps *(demo)* (#130). Prototypes exist only in `vite build --mode demo`; the
 image keeps its placeholders until the real screen lands. Each interaction a
 prototype exposes that isn't in [requirements](requirements.md) becomes a
 requirement line or an issue, listed on #124.
@@ -1691,7 +1696,7 @@ Copy for the current and planned tiles:
 - **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). Dashboard rows follow the same rule (#108): *Degraded* says to wait and then open System → Logs; an invalid config without a line or setting says where to look instead of showing the parser's text; a closed modem, a mode fault and a lockout each say what to check; *Disconnected* says to check the hotspot if it lasts. The error screen tells a page that failed to draw (*This page hit a problem*) from a piece of the page that didn't download even after the one automatic reload (#365): *Part of this page didn't load* says the hotspot may have been updated or the connection dropped, and to reload. Screenshots: `dashboard-problems-desktop`, `crash-chunk-mobile`. A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console). One helper words every failed request, `web/src/httpError.ts` (#339, #108), so no page writes its own: no answer (*The hotspot did not answer. Check it is powered and on the network, then try again.*), 400/422 (*The hotspot refused the request. Reload the page and try again…*), 403 (*This needs another account.*), 404 from an older server (*The hotspot doesn't offer this yet. Update FerroSpot…*), 409 (*Something changed on the hotspot in the meantime. Reload the page…*), 413 (*…Remove some of it, then try again.*), 429 (*Too many requests in a short time. Wait a minute…*), 503 (*The hotspot is starting up or shutting down. Wait a minute…*), other 5xx (*The hotspot ran into a problem answering.* plus *Open System → Logs to see why* when signed in, else *restart the hotspot*). The server's own reason is shown only when it is a plain sentence (capital first, full stop last, no paths, codes or jargon): whole when it already has a next step, else followed by *Correct it, then try again.* or *Reload the page, then try again.*; developer text (*internal server error*) stays in the console. When the API sends message codes (i18n phase B, #308, docs/i18n.md rule 5), the helper translates by `code` first. **Links:** where a message names System → Logs, those words link to the Logs page (`web/src/ProblemText.tsx`; the link's name is its visible text). Screenshots: `settings-load-failed-mobile`, `security-save-failed-desktop`.
 - **Disclosures** (`<details>`): the summary line is a target like any other, 44 px tall on touch screens and 24 px with a mouse (*Show as text*, the licence texts, *Forgot the password?*, *Where is the setup code?*).
 - **Text is translatable** ([i18n](i18n.md), NFR-14): every visible string and accessible name comes from `t()` and `web/src/i18n/en.json`, as one whole sentence with its plural forms, never pieced together; callsigns, IDs and mode names sit in `translate="no"`. A new component that renders a literal fails `npm run lint`. The sign-in and setup pages are the worked example.
-- **Prototype marker (demo only):** prototype pages carry a warn-tone "Prototype" chip next to the `h1` and a line saying "Not built yet. Nothing here is saved; this shows the planned page for feedback.", linking to the issue that builds it.
+- **Prototype marker (demo only):** prototype pages carry a warn-tone "Prototype" chip beside the page heading and nothing more (#130): that the data is simulated and nothing is saved is the demo banner's to say, once.
 
 ## Requirements found
 
