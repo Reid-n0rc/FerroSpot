@@ -173,7 +173,9 @@ built from the [settings pages'](#settings-sub-pages) own sections and fields
   says so under the step; the setup goes on. Saves go one at a time and
   only the newest waiting is sent, so an older one never lands last. The
   progress is dropped when the apply succeeds, after any save still on its
-  way, and by *Run setup again*.
+  way, and by *Run setup again*. The hotspot also drops it after any
+  successful apply, from Settings or any other client (decision 96), so an
+  old one can't come back when setup opens by itself.
 - **The way in:** with no config or a broken one, a signed-in user opening
   the dashboard is sent to `/setup`, once per browser tab
   (`sessionStorage`), so *Dashboard* in the navigation still works; back
