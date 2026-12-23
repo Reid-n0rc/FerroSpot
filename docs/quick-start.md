@@ -40,8 +40,8 @@ You also need:
 - For DMR: a DMR ID from [RadioID.net](https://radioid.net/), and on
   [BrandMeister](https://brandmeister.network/) SelfCare a hotspot
   password for it. Optionally an ESSID: your 7-digit DMR ID plus two digits
-  from 01 to 99 (`123456701`), so one ID can run several hotspots. It goes in
-  the network's `id`, never in `dmr_id`.
+  from 01 to 99 (`123456701`), so one ID can run several hotspots. Only the
+  two digits go on the network (`essid = 1`); the 7 digits stay in `dmr_id`.
 - For YSF (System Fusion): the reflector you want to link to, named as
   YSFGateway names it, `<country>-<name>` (for example `US-KCWide`), or an
   FCS room (`FCS00290`).
@@ -256,7 +256,7 @@ color_code = 1
 name = "BM"
 address = "3102.master.brandmeister.network"  # your nearest BrandMeister master
 password = "<hotspot password>"               # from BrandMeister SelfCare
-id = 123456701                                # ESSID; leave out to log in with dmr_id
+essid = 1                                     # hotspot suffix 01-99: logs in as 123456701; leave out to log in with dmr_id
 pass_all_tg = [1, 2]
 pass_all_pc = [1, 2]
 
@@ -510,7 +510,9 @@ What a working hotspot looks like on the dashboard
 - [ ] **Station identification:** with `[station.cw_id] enabled = true`
       the hotspot sends your callsign in Morse on its transmit frequency
       every `interval_min` minutes (10 by default), on a busy channel in the
-      first gap between calls: you hear a short Morse burst on the radio. `[dmr.beacons]` adds DMR roaming
+      first gap between calls, again at the next gap if a call cut it
+      short, and a minute after each start: you hear a short Morse burst
+      on the radio. `[dmr.beacons]` adds DMR roaming
       beacons, off by default: `mode = "network"` sends one when the DMR
       network asks for it, `"timed"` every `interval_s` seconds.
 - [ ] **Displays:** an OLED shows the callsign, IP address and temperature
@@ -582,8 +584,8 @@ the other networks and YSF keep working, and the log says
 (#457). Settings won't apply other changes until this one is fixed.
 
 **DMR shows *Auth failed* or *Login failed*.** The hotspot password doesn't
-match BrandMeister SelfCare, or `id` (ESSID) isn't your DMR ID plus two
-digits. Older images showed *linking* forever after a good login (#193);
+match BrandMeister SelfCare, or the login (`essid`, or a whole `id`) isn't
+the one SelfCare lists for this hotspot. Older images showed *linking* forever after a good login (#193);
 update the image.
 
 **DMR shows *No reply*: logged in, but nothing came back from the parrot.**

@@ -13,7 +13,7 @@ export interface Messages {
   'activity.head.time': Record<never, never>
   'activity.source.network': Record<never, never>
   'activity.source.rf': Record<never, never>
-  'activity.summary': { filtered: string | number; total: number; shown: number; folded: string | number; stations: number; hidden: number }
+  'activity.summary': { filtered: string | number; total: number; shown: number; window: string | number; folded: string | number; stations: number; hidden: number }
   'announce.call': { more: number; callsign: string | number; mode: string | number; target: string | number }
   'announce.callNoTarget': { more: number; callsign: string | number; mode: string | number }
   'auth.field.password': Record<never, never>
@@ -66,6 +66,16 @@ export interface Messages {
   'dashboard.dmr.noReplyDetail': Record<never, never>
   'dashboard.dmr.noReplyHelp': Record<never, never>
   'dashboard.dmr.xlxModule': { module: string | number }
+  'dashboard.dstar.dismiss': Record<never, never>
+  'dashboard.dstar.duplex': Record<never, never>
+  'dashboard.dstar.ignored': { call: string | number }
+  'dashboard.dstar.needs': Record<never, never>
+  'dashboard.dstar.noModule': Record<never, never>
+  'dashboard.dstar.notRepeater': Record<never, never>
+  'dashboard.dstar.rpt1': Record<never, never>
+  'dashboard.dstar.rpt1Rule': Record<never, never>
+  'dashboard.dstar.sent': Record<never, never>
+  'dashboard.dstar.wrongRpt1': Record<never, never>
   'dashboard.edit.hidden': { card: string | number }
   'dashboard.editLayout': Record<never, never>
   'dashboard.firstStart.chip': Record<never, never>
@@ -78,14 +88,44 @@ export interface Messages {
   'dashboard.heartbeat.partial': { summary: string | number }
   'dashboard.heartbeat.summary': { total: number; minutes: number; modes: string | number; short: number }
   'dashboard.lastHeard.kerchunksHidden': { hidden: number; threshold: string | number }
+  'dashboard.m17.failed': Record<never, never>
+  'dashboard.m17.failedDetail': { reflector: string | number; reason: string | number }
+  'dashboard.m17.idle': Record<never, never>
+  'dashboard.m17.linked': { reflector: string | number }
+  'dashboard.m17.linking': { reflector: string | number }
+  'dashboard.m17.noReport': Record<never, never>
+  'dashboard.m17.noReportDetail': Record<never, never>
+  'dashboard.m17.relinking': { reflector: string | number }
+  'dashboard.m17.relinkingDetail': Record<never, never>
+  'dashboard.m17.unknown': Record<never, never>
+  'dashboard.m17.unlinked': { reason: string | number }
+  'dashboard.m17.waiting': Record<never, never>
   'dashboard.modes.faults': { count: number }
+  'dashboard.networksEmpty': Record<never, never>
+  'dashboard.networksEmptyM17': Record<never, never>
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
+  'dashboard.now.authFailed': Record<never, never>
+  'dashboard.now.checking': Record<never, never>
+  'dashboard.now.dmrSlot': { slot: string | number }
+  'dashboard.now.linkChanged': { row: string | number; target: string | number }
+  'dashboard.now.linkFailed': Record<never, never>
+  'dashboard.now.links': Record<never, never>
+  'dashboard.now.loginFailed': Record<never, never>
+  'dashboard.now.moreTalkgroups': { count: number; list: string | number }
+  'dashboard.now.notLinked': Record<never, never>
+  'dashboard.now.notReported': Record<never, never>
+  'dashboard.now.openNetworks': Record<never, never>
+  'dashboard.now.unlinkedAnnounce': { row: string | number }
   'dashboard.radio.berHigh': { limit: string | number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.hotspotRx': Record<never, never>
   'dashboard.radio.hotspotTx': Record<never, never>
   'dashboard.radio.masters': { count: number }
+  'dashboard.radio.noFirmware': Record<never, never>
+  'dashboard.radio.noFirmwareDetail': Record<never, never>
+  'dashboard.radio.rssiNotReported': Record<never, never>
   'dashboard.radio.sparkRange': { count: number; ago: string | number }
+  'dashboard.radio.spiModem': Record<never, never>
   'dashboard.radio.txAbove': { mhz: string | number }
   'dashboard.radio.txBelow': { mhz: string | number }
   'dashboard.tileScroll': { title: string | number }
@@ -160,6 +200,12 @@ export interface Messages {
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>
   'display.zone.utc': Record<never, never>
+  'dstar.copied': Record<never, never>
+  'dstar.copy': Record<never, never>
+  'dstar.copyFailed': Record<never, never>
+  'dstar.duplexValue': { dup: string | number; mhz: string | number }
+  'dstar.orSimplex': Record<never, never>
+  'dstar.spaces': { count: number }
   'duck.button': Record<never, never>
   'duck.quack': Record<never, never>
   'format.ago.days': { n: string | number }
@@ -168,6 +214,7 @@ export interface Messages {
   'format.ago.now': Record<never, never>
   'format.ago.seconds': { n: string | number }
   'format.ago.unknown': Record<never, never>
+  'format.rssiNotReported': Record<never, never>
   'format.seconds': { s: string | number }
   'gps.card.azimuth': Record<never, never>
   'gps.card.clock': Record<never, never>
@@ -378,24 +425,36 @@ export interface Messages {
   'lookup.newTab': Record<never, never>
   'lookup.text': { site: string | number; newTab: string | number }
   'networks.dmrTitle': Record<never, never>
+  'networks.m17Title': Record<never, never>
   'networks.off': { mode: string | number }
   'networks.ysfTitle': Record<never, never>
+  'program.copied': Record<never, never>
+  'program.copy': Record<never, never>
+  'program.copyFailed': Record<never, never>
   'program.dmr.admit': Record<never, never>
   'program.dmr.admitValue': Record<never, never>
   'program.dmr.advice': Record<never, never>
+  'program.dmr.adviceWeb': { slot: string | number }
   'program.dmr.adviceYours': Record<never, never>
   'program.dmr.colourCode': Record<never, never>
   'program.dmr.heard': { list: string | number }
+  'program.dmr.linksFailed': Record<never, never>
+  'program.dmr.parrotOn': { slots: string | number }
+  'program.dmr.parrotValue': { id: string | number }
   'program.dmr.slot': Record<never, never>
   'program.dmr.slotDuplex': Record<never, never>
   'program.dmr.slotPair': { a: string | number; b: string | number }
   'program.dmr.slotSimplex': Record<never, never>
   'program.dmr.slotValue': { slot: string | number }
+  'program.dmr.static': { list: string | number }
   'program.dmr.talkgroups': { slot: string | number }
   'program.dmr.tg': { tg: string | number }
+  'program.dmr.tgNamed': { tg: string | number; name: string | number }
   'program.dmr.title': Record<never, never>
+  'program.dmr.web': { tg: string | number }
   'program.empty': Record<never, never>
   'program.open': Record<never, never>
+  'program.parrot': Record<never, never>
   'program.radio.above': { mhz: string | number }
   'program.radio.below': { mhz: string | number }
   'program.radio.mhz': { mhz: string | number }
@@ -407,7 +466,16 @@ export interface Messages {
   'program.radio.simplex': Record<never, never>
   'program.radio.title': Record<never, never>
   'program.radio.transmits': Record<never, never>
+  'program.textDetail': { label: string | number; value: string | number; detail: string | number }
+  'program.textLine': { label: string | number; value: string | number }
+  'program.textTitle': { name: string | number }
   'program.title': Record<never, never>
+  'program.ysf.linksFailed': Record<never, never>
+  'program.ysf.note': Record<never, never>
+  'program.ysf.parrotSearch': { search: string | number }
+  'program.ysf.parrotValue': Record<never, never>
+  'program.ysf.room': Record<never, never>
+  'program.ysf.title': Record<never, never>
   'request.busy': Record<never, never>
   'request.conflict': Record<never, never>
   'request.failed': Record<never, never>
@@ -606,9 +674,17 @@ export interface Messages {
   'settings.networks.rewriteNote': Record<never, never>
   'settings.networks.startup': Record<never, never>
   'settings.networks.startupHelp': Record<never, never>
+  'settings.networks.tgCustom': Record<never, never>
+  'settings.networks.tgCustomHint': Record<never, never>
+  'settings.networks.tgNote': Record<never, never>
+  'settings.networks.tgRadio': Record<never, never>
+  'settings.networks.tgRadioHint': Record<never, never>
+  'settings.networks.tgSlot': { n: string | number }
+  'settings.networks.tgTitle': Record<never, never>
+  'settings.networks.tgWeb': Record<never, never>
+  'settings.networks.tgWebHint': Record<never, never>
+  'settings.networks.tgWebTip': Record<never, never>
   'settings.networks.ysfTitle': Record<never, never>
-  'settings.notBuilt': Record<never, never>
-  'settings.notBuiltIssue': { issue: string | number }
   'settings.page.advanced': Record<never, never>
   'settings.page.advancedSummary': Record<never, never>
   'settings.page.gps': Record<never, never>
@@ -812,6 +888,11 @@ export interface Messages {
   'statusBar.idleLastHeard': { callsign: string | number; ago: string | number }
   'statusBar.label.feed': Record<never, never>
   'statusBar.label.modem': Record<never, never>
+  'statusBar.m17.linkedName': { reflector: string | number }
+  'statusBar.m17.notLinked': Record<never, never>
+  'statusBar.m17.reflector': Record<never, never>
+  'statusBar.m17.stateName': { state: string | number }
+  'statusBar.pillName.m17': Record<never, never>
   'statusBar.someNormal': { count: number }
   'statusBar.state.linked': Record<never, never>
   'statusBar.state.loggedIn': Record<never, never>
@@ -841,8 +922,6 @@ export interface Messages {
   'system.hostfiles.state.stale': Record<never, never>
   'system.hostfiles.title': Record<never, never>
   'system.loading': Record<never, never>
-  'system.logs.text': Record<never, never>
-  'system.logs.title': Record<never, never>
   'system.modem.cpu': Record<never, never>
   'system.modem.firmware': Record<never, never>
   'system.modem.modes': Record<never, never>
@@ -852,7 +931,6 @@ export interface Messages {
   'system.modem.port': Record<never, never>
   'system.modem.portSpeed': { port: string | number; speed: string | number }
   'system.modem.protocol': Record<never, never>
-  'system.modem.readOnly': Record<never, never>
   'system.modem.tcxo': Record<never, never>
   'system.modem.title': Record<never, never>
   'system.resources.budgets': { container: string | number }
@@ -869,7 +947,6 @@ export interface Messages {
   'system.services.log': { name: string | number }
   'system.services.restarts': { n: number }
   'system.services.title': Record<never, never>
-  'system.summary': Record<never, never>
   'system.title': Record<never, never>
   'system.versions.about': Record<never, never>
   'system.versions.built': Record<never, never>

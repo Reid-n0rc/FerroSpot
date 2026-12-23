@@ -201,16 +201,21 @@ fn parrot(config: &Config) -> Option<Value> {
 
 /// Whether `n` has a rewrite that takes an RF private call to `id` on
 /// `slot`: a `PCRewrite` whose range holds it, or a `TGDynRewrite` on the
-/// slot whose range, disconnect or status ID is it. Excluded talkgroups count
-/// too: this only has to be sure where the call does *not* go.
+/// slot whose disconnect or status ID is it, or whose range holds it and
+/// doesn't exclude it. In the pinned `CRewriteDynTGRF::process` a call to
+/// the disconnect or status ID is matched first, then an excluded ID is
+/// passed on unmatched, then any call in the range (private calls too) is
+/// taken as a group call (#510).
 fn rewrites_private(n: &DmrNetwork, slot: u8, id: u32) -> bool {
     let pc = n.pc_rewrite.iter().any(|&[from_slot, from, _, _, range]| {
         from_slot == u32::from(slot) && from <= id && id - from < range
     });
     let dynamic = n.tg_dyn_rewrite.iter().any(|r| match r.as_slice() {
-        [s, from, disc, status, _, range, ..] => {
+        [s, from, disc, status, _, range, exclude @ ..] => {
             *s == u32::from(slot)
-                && (*disc == id || *status == id || (*from <= id && id - from < *range))
+                && (*disc == id
+                    || *status == id
+                    || (!exclude.contains(&id) && *from <= id && id - from < *range))
         }
         _ => false,
     });
@@ -450,5 +455,29 @@ enabled = false
             vec![2, 1],
         ];
         assert_eq!(parrot_routes(&c), [route(1, "BM"), route(2, "BM")]);
+    }
+
+    /// #510: the *Radio and web* rule excludes the parrot, so its private
+    /// call still reaches `BrandMeister` through `PassAllPC`; without the
+    /// exclusion the rule would take it as a group call.
+    #[test]
+    fn the_web_switch_rule_leaves_the_parrot_routed() {
+        let mut c = config();
+        let rule = ferrospot_config::model::web_switch_rule(2);
+        assert!(rule[6..].contains(&PARROT_ID));
+        c.dmr.networks[1].tg_dyn_rewrite = vec![rule.clone()];
+        c.dmr.networks[1].pass_all_tg = vec![1, 2];
+        assert_eq!(parrot_routes(&c), [route(1, "BM"), route(2, "BM")]);
+        // The slot is switchable from the web.
+        let slot2 = slot_how(&c, &rules(&c), 2);
+        assert_eq!(slot2["how"], "live");
+        assert_eq!(slot2["reason"]["talkgroup"], 9);
+        // The same rule without its exclusions takes the call.
+        c.dmr.networks[1].tg_dyn_rewrite = vec![rule[..6].to_vec()];
+        assert_eq!(parrot_routes(&c), [route(1, "BM")]);
+        // An exclusion doesn't help when 9990 is the disconnect ID, which
+        // DMRGateway matches before the exclusions.
+        c.dmr.networks[1].tg_dyn_rewrite = vec![vec![2, 1, 9990, 5000, 9, 99, 9990]];
+        assert_eq!(parrot_routes(&c), [route(1, "BM")]);
     }
 }

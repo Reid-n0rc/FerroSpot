@@ -311,11 +311,10 @@ impl Scenario {
                 "src_id": id, "src_info": call, "dst_id": dst,
                 "group": if private { "no" } else { "yes" }}})
         } else {
-            let reflector = if rf {
-                String::new()
-            } else {
-                self.ysf_link.to_owned()
-            };
+            // MMDVM-Host's `reflector` is the network packet's gateway field:
+            // the station that sent it (`WA4IRU` for WA4IRU's own gateway),
+            // not the linked reflector, as on the rigs (#554).
+            let reflector = if rf { String::new() } else { call.to_owned() };
             let ysf_mode = if self.rng.chance(0.7) {
                 "voice_dn"
             } else {
@@ -431,10 +430,10 @@ mod tests {
     #[test]
     fn starts_with_modem_and_has_calls_soon() {
         let recs = generate(1, 60.0);
-        let Event::Mqtt { payload, .. } = &recs[0].event;
+        let (_, payload) = recs[0].event.as_mqtt().unwrap();
         assert_eq!(payload["Modem"]["open"], true);
         let first_call = recs.iter().find(|r| {
-            let Event::Mqtt { payload, .. } = &r.event;
+            let (_, payload) = r.event.as_mqtt().unwrap();
             ["DMR", "YSF"]
                 .iter()
                 .any(|m| payload.get(*m).is_some_and(|b| b["action"] == "start"))
@@ -446,13 +445,13 @@ mod tests {
     }
 
     #[test]
-    fn network_ysf_calls_come_from_the_linked_reflector() {
+    fn network_ysf_calls_carry_the_sending_gateway_not_the_reflector() {
         for seed in [1, 2, 3] {
             let recs = generate(seed, 1800.0);
             let link = recs
                 .iter()
                 .find_map(|r| {
-                    let Event::Mqtt { payload, .. } = &r.event;
+                    let (_, payload) = r.event.as_mqtt().unwrap();
                     payload
                         .get("link")
                         .and_then(|l| l.get("reflector"))
@@ -460,12 +459,13 @@ mod tests {
                 })
                 .unwrap();
             for r in &recs {
-                let Event::Mqtt { payload, .. } = &r.event;
+                let (_, payload) = r.event.as_mqtt().unwrap();
                 if let Some(y) = payload.get("YSF")
                     && y["action"] == "start"
                     && y["source"] == "network"
                 {
-                    assert_eq!(y["reflector"], link, "seed {seed}");
+                    assert_eq!(y["reflector"], y["src_callsign"], "seed {seed}");
+                    assert_ne!(y["reflector"], link, "seed {seed}");
                 }
             }
         }
@@ -475,7 +475,7 @@ mod tests {
         generate_variant(3, variant, seconds)
             .into_iter()
             .map(|r| {
-                let Event::Mqtt { topic, payload } = r.event;
+                let (topic, payload) = r.event.into_mqtt().unwrap();
                 (r.t, topic, payload)
             })
             .collect()
@@ -567,7 +567,7 @@ mod tests {
         let count = |action: &[&str]| {
             recs.iter()
                 .filter(|r| {
-                    let Event::Mqtt { payload, .. } = &r.event;
+                    let (_, payload) = r.event.as_mqtt().unwrap();
                     ["DMR", "YSF"].iter().any(|m| {
                         payload
                             .get(*m)
