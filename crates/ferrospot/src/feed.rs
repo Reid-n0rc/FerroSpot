@@ -21,6 +21,7 @@ use crate::dmrid::{Caller, Lookup};
 
 #[cfg(test)]
 mod caller_tests;
+pub mod dstar_header;
 mod m17;
 pub mod position;
 mod station;
@@ -202,6 +203,11 @@ pub struct Snapshot {
     /// doesn't answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dstar_links: Option<Vec<crate::dstar::remote::Link>>,
+    /// The newest RF D-Star header MMDVM-Host ignored (#633,
+    /// `feed/dstar_header.rs`), until a call from that callsign gets
+    /// through or D-Star is turned off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dstar_ignored: Option<dstar_header::DstarIgnored>,
     /// DMR slot → the talkgroup link control last selected there (#241;
     /// `DynTG`, only on a slot with a `TGDynRewrite` rule).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -569,6 +575,10 @@ impl Snapshot {
         match action {
             "start" | "late_entry" => {
                 let call = trimmed_str_of(body, "src_callsign").unwrap_or_default();
+                if raw_str_of(body, "source") == Some("rf") {
+                    // Its ignored-header notice, if any, has done its job.
+                    self.dstar_accepted(&call);
+                }
                 let from = match trimmed_str_of(body, "src_ext").filter(|e| !e.is_empty()) {
                     Some(ext) => format!("{call}/{ext}"),
                     None => call,
@@ -631,6 +641,9 @@ pub struct Feed {
     /// The DMR slot MMDVM-Host named before its next GPS position line
     /// (#176, `feed/position.rs`).
     gps_slot: Mutex<Option<u8>>,
+    /// When the D-Star notice was last announced (#633): a repeat of it
+    /// within [`dstar_header::REPEAT_WINDOW`] only moves its time.
+    dstar_ignored_sent: Mutex<Option<tokio::time::Instant>>,
 }
 
 /// Why [`Feed::command`] sent nothing.
@@ -655,6 +668,7 @@ impl Default for Feed {
             commander: Mutex::new(None),
             cw_ids: watch::Sender::new(0),
             gps_slot: Mutex::new(None),
+            dstar_ignored_sent: Mutex::new(None),
         }
     }
 }
@@ -877,6 +891,10 @@ impl Feed {
     /// it goes to the call on air it belongs to, quietly (see
     /// [`Feed::keep`]).
     pub(crate) fn log(&self, service: &str, payload: &[u8]) {
+        if let Some((header, at)) = dstar_header::parse(service, payload) {
+            self.dstar_ignored(header, &at);
+            return;
+        }
         let mut slot = self
             .gps_slot
             .lock()
@@ -893,6 +911,34 @@ impl Feed {
                 self.keep(|s| s.ysf_position(&callsign, at));
             }
             None => {}
+        }
+    }
+
+    /// Show an ignored D-Star header (#633). A repeat of the notice on show
+    /// (same kind, callsign and RPT1) within the window only moves its
+    /// time, quietly: the next event or a reload carries it.
+    fn dstar_ignored(&self, header: dstar_header::Header, at: &str) {
+        let now = tokio::time::Instant::now();
+        let mut sent = self
+            .dstar_ignored_sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let repeat = sent.is_some_and(|t| now.duration_since(t) < dstar_header::REPEAT_WINDOW)
+            && self
+                .snapshot
+                .lock()
+                .is_ok_and(|s| s.dstar_ignored.as_ref().is_some_and(|d| d.same(&header)));
+        if repeat {
+            self.keep(|s| s.dstar_ignore(header, at));
+            return;
+        }
+        let mut shown = false;
+        self.update(|s| {
+            shown = s.dstar_ignore(header, at);
+            shown
+        });
+        if shown {
+            *sent = Some(now);
         }
     }
 

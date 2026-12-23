@@ -28,10 +28,14 @@
  * with a short height transition (none with reduced motion) and stays
  * mounted, inert, so the tile keeps its state. */
 
+/* When the row is too narrow for the title and the status pill, RX/TX tag or
+ * summary pills (a phone at 200 % text, #650), those go under the title; the
+ * chevron stays in the first row's right end, out of the flow. */
 .tile[data-collapsible] > .tile-header {
-  flex-wrap: nowrap;
+  position: relative;
   min-height: 1.375rem;
   margin-bottom: 0;
+  padding-right: calc(2.15rem + var(--space-3));
 }
 
 .tile[data-collapsible] > .tile-header h2 {
@@ -47,10 +51,17 @@
 /* A 44 px target (36 px with a mouse) in a 22 px row: the negative margins
  * keep the row, and a folded card, low and centred on the chevron. */
 .tile-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
   margin: -0.6875rem -0.6rem -0.6875rem 0;
 }
 
 @media (pointer: fine) {
+  .tile[data-collapsible] > .tile-header {
+    padding-right: calc(1.65rem + var(--space-3));
+  }
+
   .tile-toggle {
     margin-block: -0.4375rem;
   }
@@ -83,8 +94,9 @@
   line-height: 1.375rem;
 }
 
+/* Beside the title while 6rem is left for it, else on a row of its own. */
 .tile-summary {
-  flex: 1 1 auto;
+  flex: 1 1 6rem;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
@@ -97,10 +109,21 @@
 .tile-summary-text {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.35rem;
   min-width: 0;
   font-size: var(--text-sm);
   white-space: nowrap;
+}
+
+/* Too narrow for one line: the parts wrap, and a long word breaks last. */
+.tile-summary-text > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tile-summary-text > :not(.dir-tag) {
+  white-space: normal;
 }
 
 .tile-summary-text.mono {

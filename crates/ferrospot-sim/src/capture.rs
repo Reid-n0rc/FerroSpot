@@ -2,17 +2,22 @@
 //!
 //! ```json
 //! {"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{"MMDVM":{...}}}
+//! {"t":1.30,"kind":"serial","dir":"to_modem","frame":"e00301"}
 //! ```
 //!
 //! `t` is seconds since the start of the capture. `topic` has no prefix (the
-//! publisher adds one). Captures from real hardware and generated scenarios
-//! share this format, so either can be replayed by the simulator or loaded
-//! as test fixtures. Later layers add `kind`s for serial frames and audio.
+//! publisher adds one). A `serial` record is one whole MMDVM frame as hex,
+//! start byte and length included, and which way it went. Captures from real
+//! hardware and generated scenarios share this format, so either can be
+//! replayed by the simulator or loaded as test fixtures. A later layer adds
+//! a `kind` for audio.
 
 use std::io::{BufRead, Read as _, Write};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
+
+use crate::modem::frame;
 
 /// Maximum length in bytes of a single capture line (including line ending).
 pub const MAX_LINE_BYTES: usize = 64 * 1024;
@@ -36,6 +41,66 @@ pub struct Record {
 pub enum Event {
     /// An MQTT message as published by a service.
     Mqtt { topic: String, payload: Value },
+    /// A frame on the serial link between MMDVM-Host and the modem.
+    Serial {
+        dir: Direction,
+        /// The frame as sent on the wire; always exactly one valid frame.
+        #[serde(serialize_with = "to_hex", deserialize_with = "from_hex")]
+        frame: Vec<u8>,
+    },
+}
+
+impl Event {
+    /// The topic and payload of an MQTT record.
+    #[must_use]
+    pub fn as_mqtt(&self) -> Option<(&str, &Value)> {
+        match self {
+            Self::Mqtt { topic, payload } => Some((topic, payload)),
+            Self::Serial { .. } => None,
+        }
+    }
+
+    /// [`as_mqtt`](Self::as_mqtt), by value.
+    #[must_use]
+    pub fn into_mqtt(self) -> Option<(String, Value)> {
+        match self {
+            Self::Mqtt { topic, payload } => Some((topic, payload)),
+            Self::Serial { .. } => None,
+        }
+    }
+}
+
+/// Which way a serial frame went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    /// From MMDVM-Host to the modem.
+    ToModem,
+    /// From the modem to MMDVM-Host.
+    FromModem,
+}
+
+fn to_hex<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+    use std::fmt::Write as _;
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(hex, "{b:02x}");
+    }
+    s.serialize_str(&hex)
+}
+
+fn from_hex<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+    use serde::de::Error as _;
+    let hex = String::deserialize(d)?;
+    if hex.len() % 2 != 0 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(D::Error::custom("frame must be hex digits, two per byte"));
+    }
+    let bytes: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .filter_map(|i| u8::from_str_radix(&hex[i..i + 2], 16).ok())
+        .collect();
+    frame::Frame::from_wire(&bytes).map_err(D::Error::custom)?;
+    Ok(bytes)
 }
 
 /// Errors validating an MQTT topic name or prefix.
@@ -187,11 +252,12 @@ fn read_with_limits(
                 t: rec.t,
             });
         }
-        let Event::Mqtt { topic, .. } = &rec.event;
-        validate_topic_syntax(topic).map_err(|source| CaptureError::InvalidTopic {
-            line: line_num,
-            source,
-        })?;
+        if let Some((topic, _)) = rec.event.as_mqtt() {
+            validate_topic_syntax(topic).map_err(|source| CaptureError::InvalidTopic {
+                line: line_num,
+                source,
+            })?;
+        }
         last = rec.t;
         records.push(rec);
     }
@@ -255,6 +321,67 @@ mod tests {
             read(unknown_kind.as_bytes()),
             Err(CaptureError::Parse { line: 1, .. })
         ));
+    }
+
+    #[test]
+    fn serial_records_round_trip_as_hex() {
+        let recs = vec![
+            Record {
+                t: 0.5,
+                event: Event::Serial {
+                    dir: Direction::ToModem,
+                    frame: vec![0xE0, 3, 0x01],
+                },
+            },
+            Record {
+                t: 0.5,
+                event: Event::Serial {
+                    dir: Direction::FromModem,
+                    frame: vec![0xE0, 4, 0x70, 0x02],
+                },
+            },
+        ];
+        let mut buf = Vec::new();
+        write(&mut buf, &recs).unwrap();
+        let text = String::from_utf8(buf.clone()).unwrap();
+        assert_eq!(
+            text,
+            "{\"t\":0.5,\"kind\":\"serial\",\"dir\":\"to_modem\",\"frame\":\"e00301\"}\n\
+             {\"t\":0.5,\"kind\":\"serial\",\"dir\":\"from_modem\",\"frame\":\"e0047002\"}\n"
+        );
+        assert_eq!(read(buf.as_slice()).unwrap(), recs);
+        assert_eq!(recs[0].event.as_mqtt(), None);
+        assert_eq!(recs[0].event.clone().into_mqtt(), None);
+        // Upper-case hex reads too.
+        let upper = r#"{"t":0,"kind":"serial","dir":"from_modem","frame":"E00301"}"#;
+        assert_eq!(read(upper.as_bytes()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn malformed_serial_lines_are_refused_with_their_line_number() {
+        let ok = r#"{"t":0,"kind":"serial","dir":"to_modem","frame":"e00300"}"#;
+        for bad in [
+            // Truncated: the length byte says 4 bytes, three are there.
+            r#"{"t":1,"kind":"serial","dir":"to_modem","frame":"e00470"}"#,
+            // Two frames on one line.
+            r#"{"t":1,"kind":"serial","dir":"to_modem","frame":"e00300e00300"}"#,
+            r#"{"t":1,"kind":"serial","dir":"to_modem","frame":"550300"}"#,
+            r#"{"t":1,"kind":"serial","dir":"to_modem","frame":"e003z0"}"#,
+            r#"{"t":1,"kind":"serial","dir":"to_modem","frame":"e0030"}"#,
+            r#"{"t":1,"kind":"serial","dir":"to_modem","frame":""}"#,
+            r#"{"t":1,"kind":"serial","dir":"sideways","frame":"e00300"}"#,
+            r#"{"t":1,"kind":"serial","dir":"to_modem"}"#,
+            // The JSON itself cut off.
+            r#"{"t":1,"kind":"serial","dir":"to_modem","fra"#,
+        ] {
+            let text = format!("{ok}\n{bad}\n");
+            let err = read(text.as_bytes()).unwrap_err();
+            assert!(
+                matches!(err, CaptureError::Parse { line: 2, .. }),
+                "{bad}: {err}"
+            );
+            assert!(err.to_string().starts_with("line 2: "), "{err}");
+        }
     }
 
     #[test]

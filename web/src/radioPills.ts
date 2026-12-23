@@ -1,10 +1,11 @@
 // The status bar's radio pills (#186, docs/ux.md "Status bar"): which hotspot
 // this is (host), where it is on the air (frequency) and the values an
-// operator checks first per mode (DMR colour code and talkgroups, YSF room).
+// operator checks first per mode (DMR colour code and talkgroups, YSF room,
+// M17 reflector and module).
 // Pure and unit-tested; StatusBar.tsx draws them.
 import { callsOf, type Call, type Radio, type Snapshot } from './feed.ts'
 import { t } from './i18n/index.ts'
-import { dmrNetworkStatus, modeEnabled as enabled, ysfLinkState, type Status } from './status.ts'
+import { dmrNetworkStatus, m17On, m17RowStatus, m17Target, modeEnabled as enabled, ysfLinkState, type Status } from './status.ts'
 
 /** One row of a pill's detail sheet. */
 export type DetailRow = readonly [label: string, value: string]
@@ -135,7 +136,7 @@ export function slotTalkgroups(calls: readonly Call[]): SlotTalkgroups[] {
 }
 
 export interface ModePill {
-  id: 'dmr' | 'ysf'
+  id: 'dmr' | 'ysf' | 'm17'
   /** The mode, shown first: `DMR`. */
   label: string
   /** The link state; its tone colours the pill. */
@@ -213,5 +214,38 @@ export function ysfPill(snapshot: Snapshot | undefined, waiting: Status): ModePi
         ? `YSF ${t('dashboard.ysf.linking', { reflector: room })}`
         : `YSF ${status.text}`,
     rows: [['Room', room ?? 'Not linked'], ...(protocol ? [['Protocol', protocol] as const] : [])],
+  }
+}
+
+/** M17 (#275): *Linked* and the reflector and module (`M17-M17 C`),
+ * *Linking*, *Unlinked* (amber, as for YSF: M17's calls go nowhere), or the
+ * link's trouble in words. `undefined` on a hotspot without M17: it shows
+ * only while the config turns M17 on (`m17On`; m17-gateway's reports count
+ * only from an older server with no `modes`). */
+export function m17Pill(snapshot: Snapshot | undefined): ModePill | undefined {
+  if (!snapshot || !m17On(snapshot)) return undefined
+  const link = snapshot.m17_gateway
+  const target = m17Target(link)
+  const reported = Boolean(snapshot.services['m17-gateway'])
+  const row = m17RowStatus(link, reported)
+  const linked = row.tone === 'ok'
+  const linking = !linked && link?.action === 'linking'
+  // Before m17-gateway reports at all, the pill says what the Networks row says.
+  const status: Status = linked
+    ? { tone: 'ok', text: t('statusBar.state.linked') }
+    : linking
+      ? { tone: 'pending', text: t('dashboard.m17.linking', { reflector: 'none' }) }
+      : reported && (!link || link.action === 'unlinked')
+        ? { tone: 'warn', text: t('statusBar.state.unlinked') }
+        : row
+  const state = linking && target ? t('dashboard.m17.linking', { reflector: target }) : status.text
+  return {
+    id: 'm17',
+    label: 'M17',
+    status,
+    values: target && (linked || linking) ? [target] : [],
+    name:
+      linked && target ? t('statusBar.m17.linkedName', { reflector: target }) : t('statusBar.m17.stateName', { state }),
+    rows: [[t('statusBar.m17.reflector'), target ?? t('statusBar.m17.notLinked')]],
   }
 }
