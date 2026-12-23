@@ -135,6 +135,77 @@ describe('setup progress writes', () => {
     expect(await saved).toBe(true)
   })
 
+  it('doesn’t autosave again what a step move has just saved', async () => {
+    const moved = saveNow(LOCAL_RADIO, 'modem', config('N0NEW'))
+    const autosaved = vi.fn()
+    saveSoon(LOCAL_RADIO, 'modem', config('N0NEW'), autosaved)
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    await drain((o) => o[0]!)
+    expect(sent).toEqual(['PUT modem'])
+    expect(await moved).toBe(true)
+    expect(autosaved).not.toHaveBeenCalled()
+    // A change is saved, and so is going back to the settings sent before.
+    saveSoon(LOCAL_RADIO, 'modem', config('N0TWO'), autosaved)
+    saveSoon(LOCAL_RADIO, 'modem', config('N0NEW'), autosaved)
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    await drain((o) => o[0]!)
+    expect(sent).toEqual(['PUT modem'])
+    saveSoon(LOCAL_RADIO, 'modem', config('N0TWO'), autosaved)
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    await drain((o) => o[0]!)
+    expect(sent).toEqual(['PUT modem', 'PUT modem'])
+    expect(stored!.config).toEqual(config('N0TWO'))
+    // A new visit sends what it is asked to, whatever was sent before.
+    const again = resume(LOCAL_RADIO, true)
+    await drain((o) => o[0]!)
+    await again
+    saveSoon(LOCAL_RADIO, 'modem', config('N0TWO'), autosaved)
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    await drain((o) => o[0]!)
+    expect(sent).toEqual(['PUT modem', 'PUT modem', 'DELETE', 'PUT modem'])
+  })
+
+  it('autosaves again what a save that failed didn’t keep', async () => {
+    const answers = fetch
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Disk full.' }, { status: 500 })))
+    expect(await saveNow(LOCAL_RADIO, 'modem', config('N0NEW'))).toEqual(expect.stringMatching(/problem/))
+    vi.stubGlobal('fetch', answers)
+    const autosaved = vi.fn()
+    saveSoon(LOCAL_RADIO, 'modem', config('N0NEW'), autosaved)
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    await drain((o) => o[0]!)
+    expect(sent).toEqual(['PUT modem'])
+    expect(autosaved).toHaveBeenCalledWith(true)
+  })
+
+  it('keeps a newer save asked for while an older one fails', async () => {
+    let release = () => {}
+    const answers = fetch
+    let first = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init: RequestInit) => {
+        if (!first) return answers(input, init)
+        first = false
+        const refused = () => Response.json({ error: 'Disk full.' }, { status: 500 })
+        return new Promise<Response>((r) => (release = () => r(refused())))
+      }),
+    )
+    const older = saveNow(LOCAL_RADIO, 'station', config('N0OLD'))
+    await flush()
+    // Asked for while the older one is on its way, which then fails.
+    const newer = saveNow(LOCAL_RADIO, 'modem', config('N0NEW'))
+    release()
+    expect(await older).toEqual(expect.stringMatching(/problem/))
+    await drain((o) => o[0]!)
+    expect(await newer).toBe(true)
+    // The newer one is saved: its autosave is not sent again.
+    saveSoon(LOCAL_RADIO, 'modem', config('N0NEW'), () => {})
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    await drain((o) => o[0]!)
+    expect(sent).toEqual(['PUT modem'])
+  })
+
   it('carries on after a read that failed', async () => {
     const answers = fetch
     vi.spyOn(console, 'warn').mockImplementation(() => {})

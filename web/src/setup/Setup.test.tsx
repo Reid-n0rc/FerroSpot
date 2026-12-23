@@ -116,6 +116,13 @@ describe('setup steps', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next: Modem' }))
     await settle()
     expect(JSON.parse(calls.filter((c) => c.path === DRAFT && c.method === 'PUT').at(-1)!.body!).step).toBe('modem')
+    // One write per move: the autosave after it would write the same.
+    await settle(SAVE_DELAY_MS)
+    expect(calls.filter((c) => c.path === DRAFT && c.method === 'PUT')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Modes and networks' }))
+    await settle(SAVE_DELAY_MS)
+    expect(calls.filter((c) => c.path === DRAFT && c.method === 'PUT')).toHaveLength(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
 
     // A reload: a new page with an empty editor.
     cleanup()
@@ -158,6 +165,21 @@ describe('setup steps', () => {
     expect(screen.getByLabelText('Callsign')).toHaveValue('N0CALL')
   })
 
+  it('drops the changes not yet applied on Run setup again, and saves none of them back', async () => {
+    open()
+    fireEvent.change(await screen.findByLabelText('Callsign'), { target: { value: 'N0NEW' } })
+    // System's *Run setup again*, in the same tab: the editor still holds the change.
+    cleanup()
+    act(() => window.history.replaceState(null, '', '/'))
+    open('/setup?again')
+    expect(await stepHeading('Station')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Callsign')).toHaveValue('N0CALL')
+    await settle(SAVE_DELAY_MS)
+    const writes = calls.filter((c) => c.path === DRAFT && c.method !== 'GET').map((c) => c.method)
+    expect(writes).toEqual(['DELETE'])
+    expect(await demoResponse('GET', DRAFT).json()).toBeNull()
+  })
+
   it('asks again for a password the saved progress doesn’t keep, marking none as set (decision 96)', async () => {
     // A password typed on step 3, then a reload: the hotspot (here the demo,
     // as setup_draft.rs does) stores the progress without it.
@@ -179,8 +201,31 @@ describe('setup steps', () => {
     expect(password).toHaveAccessibleDescription(/New, saved when you apply/)
     await settle(SAVE_DELAY_MS)
     const put = calls.filter((c) => c.path === DRAFT && c.method === 'PUT').at(-1)!
-    expect(put.body).toContain('typed-again')
+    expect(put.body).not.toContain('typed-again')
     expect(JSON.stringify(await demoResponse('GET', DRAFT).json())).not.toContain('typed-again')
+  })
+
+  it('never sends a typed password with the progress, keeping the saved one’s placeholder', async () => {
+    const lastPut = () =>
+      JSON.parse(calls.filter((c) => c.path === DRAFT && c.method === 'PUT').at(-1)!.body!) as { config: Doc }
+    const bm = (d: { config: Doc }) => ((d.config.dmr as Doc).networks as Doc[])[0]!
+    open()
+    fireEvent.change(await screen.findByLabelText('Callsign'), { target: { value: 'N0NEW' } })
+    await settle(SAVE_DELAY_MS)
+    // The saved password stays the placeholder that keeps it.
+    expect(bm(lastPut()).password).toBe('********')
+    fireEvent.click(steps().getByRole('button', { name: /Modes and networks/ }))
+    expect(await stepHeading('Modes and networks')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change' })[0]!)
+    const password = screen.getByLabelText('Password')
+    fireEvent.change(password, { target: { value: 'typed-here' } })
+    await settle(SAVE_DELAY_MS)
+    const put = calls.filter((c) => c.path === DRAFT && c.method === 'PUT').at(-1)!
+    expect(put.body).not.toContain('typed-here')
+    expect(bm(lastPut()).password).toBeUndefined()
+    expect(bm(lastPut()).name).toBe('BM')
+    // On the page, the typed one is still there to apply.
+    expect(password).toHaveValue('typed-here')
   })
 
   it('shows why the settings could not be loaded', async () => {
@@ -281,5 +326,51 @@ describe('setup review and apply', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     expect(await stepHeading('Modem')).toHaveFocus()
     expect(screen.getByRole('alert')).toHaveTextContent(/is not allowed here/)
+    // Back on the review without a change: the mistake, and no *Apply*.
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Modes and networks' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Review and apply' }))
+    expect(await stepHeading('Review and apply')).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Fix on Modem' }))
+    expect(await stepHeading('Modem')).toHaveFocus()
+  })
+
+  it('keeps the review and Apply when the apply fails with no mistake', async () => {
+    serve((m, path) =>
+      m === 'PUT' && path === '/api/v1/config' ? Response.json({ error: 'Disk full.' }, { status: 500 }) : undefined,
+    )
+    open()
+    fireEvent.change(await screen.findByLabelText('Callsign'), { target: { value: 'N0NEW' } })
+    fireEvent.click(steps().getByRole('button', { name: /Review and apply/ }))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await settle()
+    expect(screen.getByText('What changes')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Fix in Settings' })).toBeNull()
+  })
+
+  it('lists a refused setting no step shows on the review, with no Apply', async () => {
+    serve((m, path) =>
+      m === 'PUT' && path === '/api/v1/config'
+        ? Response.json(
+            { applied: false, errors: [{ path: 'mqtt.host', kind: 'invalid_value', message: 'is not reachable' }] },
+            { status: 422 },
+          )
+        : undefined,
+    )
+    open()
+    fireEvent.change(await screen.findByLabelText('Callsign'), { target: { value: 'N0NEW' } })
+    fireEvent.click(steps().getByRole('button', { name: /Review and apply/ }))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(await screen.findByRole('link', { name: 'Fix in Settings' })).toHaveAttribute('href', '/settings')
+    expect(screen.getByText(/is not reachable/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    // And so when coming back to it.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next: Review and apply' }))
+    expect(await screen.findByRole('link', { name: 'Fix in Settings' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
   })
 })

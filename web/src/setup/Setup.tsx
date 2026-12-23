@@ -95,9 +95,10 @@ function StepForm({ step, e, flagged, restored }: { step: SetupStep; e: Editor; 
   )
 }
 
-/** The last step: what changes, what restarts, then the apply. */
+/** The last step: what changes, what restarts, then the apply. A refused
+ * apply (`error` with mistakes) shows the mistakes, not *Apply* again. */
 function Review({ e, onOpen }: { e: Editor; onOpen: (s: StepId) => void }) {
-  const working = e.apply.state !== 'idle'
+  const working = e.apply.state !== 'idle' && e.apply.state !== 'error'
   if (working || canApply(e)) return <ReviewBody editor={e} onClose={() => navigate('/')} />
   const p = e.preview
   const nothing = e.errors.length === 0 && !e.checking && (!isDirty(e) || (p !== undefined && p.changes.length + p.more === 0))
@@ -131,12 +132,13 @@ export default function Setup() {
 
   // Load the settings, then carry on from the saved progress, or, from
   // System's *Run setup again* (`?again`), start over from the settings in
-  // use; the URL then loses `?again`, so a reload carries on.
+  // use, read again, so changes not applied are dropped too; the URL then
+  // loses `?again`, so a reload carries on.
   useEffect(() => {
     let live = true
     const again = new URLSearchParams(window.location.search).has('again')
     if (again) replace(SETUP_PATH)
-    void loadEditor(base)
+    void loadEditor(base, again)
       .then(() => resume(radio, again))
       .then((r) => {
         // The saved settings' mistakes, before anything is typed.

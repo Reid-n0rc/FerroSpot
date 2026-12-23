@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { plainLanguageProblems } from '../plain-language.ts'
-import { byPath, checkText, deepEqual, diagnosticText, errorsAt, getIn, readNumber, setIn, shownNumber, shownOn, switchKeep } from './model.ts'
+import {
+  byPath,
+  checkText,
+  deepEqual,
+  diagnosticText,
+  dropSecrets,
+  errorsAt,
+  getIn,
+  PLACEHOLDER,
+  readNumber,
+  setIn,
+  shownNumber,
+  shownOn,
+  switchKeep,
+} from './model.ts'
+import { pathText } from './schema.ts'
 import type { Setting } from './schema.ts'
 
 const int = (over: Partial<Setting> = {}): Setting => ({ kind: 'integer', optional: false, secret: false, ...over })
@@ -40,6 +55,22 @@ describe('the draft', () => {
     // Back to it from a Nextion draft: the saved contrast, the Nextion's other settings.
     expect(switchKeep(oled, nextion, 'type', 'oled', ['brightness'])).toEqual({ type: 'nextion', brightness: 200, clock: false })
     expect(switchKeep(undefined, 'x', 'type', 'oled', ['brightness'])).toEqual({})
+  })
+})
+
+describe('secrets', () => {
+  it('takes out every secret but the placeholder, in tables and list entries, leaving the document as it is', () => {
+    const doc = {
+      mqtt: { host: 'broker', password: 'typed' },
+      dmr: { networks: [{ name: 'BM', password: 'typed', ids: [1, 2] }, { name: 'TGIF', password: PLACEHOLDER }] },
+    }
+    const before = structuredClone(doc)
+    const isSecret = (p: (string | number)[]) => /password$/.test(pathText(p))
+    expect(dropSecrets(doc, isSecret)).toEqual({
+      mqtt: { host: 'broker' },
+      dmr: { networks: [{ name: 'BM', ids: [1, 2] }, { name: 'TGIF', password: PLACEHOLDER }] },
+    })
+    expect(doc).toEqual(before)
   })
 })
 

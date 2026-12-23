@@ -150,7 +150,8 @@ built from the [settings pages'](#settings-sub-pages) own sections and fields
    *Apply* or *Apply when idle*), applied all at once through validate then
    apply; nothing is half-applied. A page's *Edit* opens its settings
    page. With mistakes, no *Apply*: a list, each with *Fix on <step>* (or
-   *Fix in Settings* for a setting no step shows).
+   *Fix in Settings* for a setting no step shows), also after a refused
+   apply.
 
 - **Stepper:** a numbered list of the four steps as buttons, any of them
   reachable at any time; the current one is bold with a filled number and
@@ -162,10 +163,12 @@ built from the [settings pages'](#settings-sub-pages) own sections and fields
   opens the step with a box (`role="alert"`) listing its mistakes; each
   field also names its own (`aria-describedby`), as in Settings.
 - **Progress is kept** on the hotspot (`/api/v1/setup/draft`, decision 96)
-  a second after each change and on each move, so a reload or another device
-  carries on at the same step with what was typed. Passwords are not kept:
-  after a reload the network step says so and shows a typed one as *Not
-  set*, to type again (a saved one stays *Saved (hidden)*). A failed save
+  a second after each change and on each move (one write per move), so a
+  reload or another device carries on at the same step with what was typed.
+  Passwords are not kept: the page sends the progress without them (a saved
+  one's placeholder aside) and the hotspot drops any it gets; after a reload
+  the network step says so and shows a typed one as *Not set*, to type again
+  (a saved one stays *Saved (hidden)*). A failed save
   says so under the step; the setup goes on. Saves go one at a time and
   only the newest waiting is sent, so an older one never lands last. The
   progress is dropped when the apply succeeds, after any save still on its
@@ -190,7 +193,7 @@ built from the [settings pages'](#settings-sub-pages) own sections and fields
 3. **Host files**: DMR IDs and talkgroup names (downloaded: *From radioid.net*, entries, *checked 3 h ago*) and the YSF reflectors and FCS rooms (*Comes with FerroSpot*, entries, *dated 4 d ago*). State chip in words: *Current*, *Included*, *Out of date* (DMR IDs not confirmed for 3 days, talkgroups for 14), *Download failed*, *Not downloaded yet*, *Missing*. *Update now* within the updaters' backoff (decision 12) follows in its own PR.
 4. **Resources**: FerroSpot's memory as a meter against the 40 MiB budget, its CPU in % of one core (between two reads; since the start on the first) against the Zero 2 W idle budget of 5 %, free space on `/data` as a meter, open files and uptime. That the budgets are for a Pi Zero 2 W with the whole container under 128 MiB (decision 22) is behind the (i) on the card's heading, a line under it with Help text: Detailed (#575). Each meter has the figures beside it in words, so nothing depends on the bar.
 5. **Modem**: the modem chip (*Open*, *Closed*, with the problem and *System → Logs*), then what MMDVM-Host reported: firmware, TCXO (read from the firmware description), protocol version, processor, port and speed, supported modes, overflow counts. Read-only; calibration and flashing are #14.
-6. **Station setup**: *Run setup again* opens the [first-run setup](#first-run-setup) from the settings in use (`/setup?again`), dropping any saved progress.
+6. **Station setup**: *Run setup again* opens the [first-run setup](#first-run-setup) from the settings in use (`/setup?again`), read again, dropping any saved progress and any change not applied.
 7. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
 
 ### Logs page
