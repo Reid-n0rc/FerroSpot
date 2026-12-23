@@ -80,6 +80,13 @@ impl HttpUrl {
         })
     }
 
+    /// Whether a secret (an API key) may be sent here: over HTTPS, or to
+    /// this machine (a test server, a local proxy).
+    #[must_use]
+    pub fn may_carry_secrets(&self) -> bool {
+        self.tls || matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1")
+    }
+
     /// The `Host` header: brackets around an IPv6 address, the port when it
     /// isn't the scheme's default.
     #[must_use]

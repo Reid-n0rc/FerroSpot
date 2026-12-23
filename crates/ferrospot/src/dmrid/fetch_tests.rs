@@ -89,6 +89,18 @@ where
             Ok(k) => head.extend_from_slice(&buf[..k]),
         }
     }
+    // And the body, for the keyed calls' shapes (`bm_api`).
+    let text = String::from_utf8_lossy(&head).to_lowercase();
+    let length = text.lines().find_map(|l| l.strip_prefix("content-length:"));
+    let want = text.find("\r\n\r\n").unwrap_or_default()
+        + 4
+        + length.and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+    while head.len() < want {
+        match stream.read(&mut buf).await {
+            Ok(0) | Err(_) => break,
+            Ok(k) => head.extend_from_slice(&buf[..k]),
+        }
+    }
     let head = String::from_utf8_lossy(&head).to_lowercase();
     seen.lock().unwrap().push(head.clone());
     match script(n, &head) {
