@@ -54,8 +54,9 @@ export interface FieldSpec {
   mono?: boolean
   /** Slot numbers (1 and 2) as two boxes instead of a list; `choice`: a
    * number picked from `options` in a drop-down (the OLED model);
-   * `talkgroups`: a DMR network's per-slot talkgroup choice (#510). */
-  control?: 'slots' | 'choice' | 'talkgroups'
+   * `talkgroups`: a DMR network's per-slot talkgroup choice (#510);
+   * `login`: a DMR network's hotspot suffix or login ID (#622). */
+  control?: 'slots' | 'choice' | 'talkgroups' | 'login'
   /** The options' words are product names (SSD1306, G4KLX): never
    * translated. */
   names?: boolean
@@ -140,7 +141,7 @@ export const PAGES: readonly PageSpec[] = [
         title: 'settings.station.identityTitle',
         fields: [
           { path: 'station.callsign', label: 'settings.station.callsign', mono: true, autoComplete: 'off' },
-          { path: 'station.dmr_id', label: 'settings.station.dmrId', help: 'settings.station.dmrIdHelp', mono: true, warning: StationIdWarning },
+          { path: 'station.dmr_id', label: 'settings.station.dmrId', tip: 'settings.station.dmrIdTip', mono: true, warning: StationIdWarning },
           { path: 'station.description', label: 'settings.station.description', tip: 'settings.station.descriptionTip' },
           { path: 'station.url', label: 'settings.station.url', tip: 'settings.station.urlTip', mono: true },
         ],
@@ -303,7 +304,11 @@ export const PAGES: readonly PageSpec[] = [
               advice: passwordAdvice,
               autoComplete: 'new-password',
             },
-            { path: 'id', label: 'settings.networks.id', help: 'settings.networks.idHelp', mono: true, warning: StationIdWarning },
+            // The suffix select, the login it gives and a login of its own
+            // (#622, LoginId.tsx); `id` is drawn there and listed only for its
+            // name in the review and the mistakes list.
+            { path: 'essid', label: 'settings.networks.essid', control: 'login' },
+            { path: 'id', label: 'settings.networks.id', when: () => false },
             { path: 'pass_all_tg', label: 'settings.networks.passTg', control: 'slots' },
             { path: 'pass_all_pc', label: 'settings.networks.passPc', control: 'slots' },
             // Per-slot Radio only / Radio and web (#510), BrandMeister only:

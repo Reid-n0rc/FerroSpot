@@ -3,6 +3,7 @@ import { t } from '../i18n/index.ts'
 import { getLocale } from '../i18n/locale.ts'
 import type { Change } from './api.ts'
 import { deepEqual, getIn, shownNumber } from './model.ts'
+import { loginOf, stationBase } from './dmr/loginId.ts'
 import { carriedSlots, slotChoice, type SlotChoice } from './dmr/talkgroups.ts'
 import { PAGES, type FieldSpec, type Key } from './pages.ts'
 import { parsePath, type Setting } from './schema.ts'
@@ -146,6 +147,28 @@ export function talkgroupRows(c: Change, saved: Doc, draft: Doc): { name: string
   // A change no slot's choice shows (a slot the hotspot doesn't carry, a
   // custom rule edited elsewhere): the plain row.
   return rows.length ? rows : undefined
+}
+
+/** A change to a network's `id` or `essid` as the login it gives (#622):
+ * one row, *BM: Login ID 765432101 → 123456703*, on the `id` change when
+ * both changed; `undefined` for any other change. */
+export function loginRows(c: Change, saved: Doc, draft: Doc): { name: string; value: string }[] | undefined {
+  const m = /^dmr\.networks\[(\d+)\]\.(id|essid)$/.exec(c.path)
+  if (!m) return undefined
+  const at = ['dmr', 'networks', Number(m[1])]
+  const before = getIn(saved, at)
+  const after = getIn(draft, at)
+  if (!isTable(after)) return undefined
+  if (m[2] === 'essid' && !deepEqual(isTable(before) ? before.id : undefined, after.id)) return []
+  const name = typeof after.name === 'string' ? after.name : String(Number(m[1]) + 1)
+  const text = (n: number | undefined) => (n === undefined ? t('settings.field.notSet') : String(n))
+  const from = text(isTable(before) ? loginOf(before, stationBase(saved)) : undefined)
+  return [
+    {
+      name: t('settings.review.inList', { entry: name, setting: t('settings.networks.id') }),
+      value: t('settings.review.changed', { from, to: text(loginOf(after, stationBase(draft))) }),
+    },
+  ]
 }
 
 /** The bar's one line: how many changes and what restarts. */
