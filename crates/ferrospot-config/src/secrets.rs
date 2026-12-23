@@ -137,6 +137,79 @@ pub fn redact(config: &Config) -> Config {
     serde_json::from_value(value).unwrap_or_else(|_| config.clone())
 }
 
+/// `doc`, a config document that need not be valid (the first-run setup's
+/// draft, #127, decision 96), with every secret taken out: each `writeOnly`
+/// setting is removed unless it holds [`PLACEHOLDER`], which only points at
+/// the stored value, and passphrase items in `options` are masked as by
+/// [`redact`]. Works on the JSON form, so a draft with mistakes keeps
+/// everything else as it was.
+///
+/// It can only take out what it can reach: a document must pass
+/// [`check_shapes`] first, or a secret under a table of the wrong kind stays.
+pub fn drop_secrets(doc: &mut Value) {
+    for path in secret_paths() {
+        drop_at(doc, path);
+    }
+    mask_options(doc);
+}
+
+/// Whether [`drop_secrets`] reaches every secret in `doc`: on the way to each
+/// `writeOnly` setting every table is a JSON object and every array an array,
+/// and each `options`, wherever it is, is a string. `null` holds nothing and
+/// counts as not set. `at` names `doc` in the message.
+///
+/// # Errors
+/// The first place with another shape, e.g. `config.dmr.networks: must be a
+/// list.` The message holds no value.
+pub fn check_shapes(doc: &Value, at: &str) -> Result<(), String> {
+    for path in secret_paths() {
+        shape_at(doc, path, at)?;
+    }
+    options_shape(doc, at)
+}
+
+fn shape_at(value: &Value, path: &[Step], at: &str) -> Result<(), String> {
+    let Some((step, rest)) = path.split_first().filter(|_| !value.is_null()) else {
+        return Ok(());
+    };
+    match step {
+        Step::Key(key) => {
+            let table = value
+                .as_object()
+                .ok_or_else(|| format!("{at}: must be a table."))?;
+            table.get(key).map_or(Ok(()), |child| {
+                shape_at(child, rest, &format!("{at}.{key}"))
+            })
+        }
+        Step::Each => {
+            let items = value
+                .as_array()
+                .ok_or_else(|| format!("{at}: must be a list."))?;
+            items
+                .iter()
+                .enumerate()
+                .try_for_each(|(i, child)| shape_at(child, rest, &format!("{at}[{i}]")))
+        }
+    }
+}
+
+fn options_shape(value: &Value, at: &str) -> Result<(), String> {
+    match value {
+        Value::Object(map) => map.iter().try_for_each(|(key, child)| {
+            let here = format!("{at}.{}", key.escape_default());
+            if key == OPTIONS && !matches!(child, Value::String(_) | Value::Null) {
+                return Err(format!("{here}: must be text."));
+            }
+            options_shape(child, &here)
+        }),
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .try_for_each(|(i, child)| options_shape(child, &format!("{at}[{i}]"))),
+        _ => Ok(()),
+    }
+}
+
 /// The config file as `GET /api/v1/config` returns it: parsed (not
 /// validated, so a file with mistakes can still be opened and fixed), with
 /// [`redact`] applied, written out again. Nothing outside the settings, not
@@ -236,6 +309,29 @@ fn redact_at(value: &mut Value, path: &[Step]) {
                 redact_at(child, rest);
             }
         }
+    }
+}
+
+fn drop_at(value: &mut Value, path: &[Step]) {
+    match path {
+        [Step::Key(key)] => {
+            if let Some(table) = value.as_object_mut()
+                && table.get(key).and_then(Value::as_str) != Some(PLACEHOLDER)
+            {
+                table.remove(key);
+            }
+        }
+        [Step::Key(key), rest @ ..] => {
+            if let Some(child) = value.as_object_mut().and_then(|o| o.get_mut(key)) {
+                drop_at(child, rest);
+            }
+        }
+        [Step::Each, rest @ ..] => {
+            for child in value.as_array_mut().into_iter().flatten() {
+                drop_at(child, rest);
+            }
+        }
+        [] => {}
     }
 }
 
@@ -787,5 +883,76 @@ mod tests {
         let mut out = Vec::new();
         collect(&looped, &looped, &mut Vec::new(), &mut out, 0);
         assert_eq!(out.len(), 0);
+    }
+
+    #[test]
+    fn a_draft_keeps_no_secret_but_the_placeholder() {
+        use serde_json::json;
+        // A draft (#127) need not be a valid config: a callsign too long,
+        // a network without its address.
+        let mut doc = json!({
+            "station": { "callsign": "N0CALLTOOLONG" },
+            "dmr": { "networks": [
+                { "name": "BM", "password": "typed-secret", "options": "TS2=9;PASS=pass-item" },
+                { "name": "TGIF", "password": PLACEHOLDER },
+                "not a table",
+            ] },
+            "mqtt": { "mode": "external", "password": "broker-secret" },
+        });
+        drop_secrets(&mut doc);
+        assert_eq!(
+            doc,
+            json!({
+                "station": { "callsign": "N0CALLTOOLONG" },
+                "dmr": { "networks": [
+                    { "name": "BM", "options": "TS2=9;PASS=[hidden]" },
+                    { "name": "TGIF", "password": PLACEHOLDER },
+                    "not a table",
+                ] },
+                "mqtt": { "mode": "external" },
+            })
+        );
+        // Shapes `drop_secrets` can't follow, so a secret under them would
+        // stay: `check_shapes` names the first, without its value.
+        for (odd, want) in [
+            (
+                json!([{ "mqtt": { "password": "s" } }]),
+                "doc: must be a table.",
+            ),
+            (json!({ "dmr": "off" }), "doc.dmr: must be a table."),
+            (
+                json!({ "mqtt": [{ "password": "s" }] }),
+                "doc.mqtt: must be a table.",
+            ),
+            (
+                json!({ "dmr": { "networks": { "bm": { "password": "s" } } } }),
+                "doc.dmr.networks: must be a list.",
+            ),
+            (
+                json!({ "dmr": { "networks": [{}, [{ "password": "s" }]] } }),
+                "doc.dmr.networks[1]: must be a table.",
+            ),
+            (
+                json!({ "dmr": { "networks": [{ "options": ["PASS=s"] }] } }),
+                "doc.dmr.networks[0].options: must be text.",
+            ),
+            (
+                json!({ "x\n": [{ "options": { "PASS": "s" } }] }),
+                "doc.x\\n[0].options: must be text.",
+            ),
+        ] {
+            assert_eq!(check_shapes(&odd, "doc"), Err(want.to_owned()), "{odd}");
+        }
+        // `null` holds nothing; the rest is in `drop_secrets`' reach.
+        let fine = json!({
+            "dmr": { "networks": [null, { "password": null, "options": null }] },
+            "mqtt": null,
+            "station": { "options": "PASS=s" },
+        });
+        assert_eq!(check_shapes(&fine, "doc"), Ok(()));
+        assert_eq!(check_shapes(&json!({ "dmr": null }), "doc"), Ok(()));
+        let mut leaf = json!("x");
+        drop_at(&mut leaf, &[]);
+        assert_eq!(leaf, json!("x"));
     }
 }
