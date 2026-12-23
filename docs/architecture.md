@@ -598,6 +598,14 @@ repeater ID with a suffix. Other networks (TGIF, FreeDMR, DMR+) take any
 login ID up to 9 digits. A login ID on another radio ID than the station's is
 allowed and saved as sent; nothing is ever rewritten, cut or wrapped.
 
+A network can take only the hotspot suffix instead (`essid`, 1 to 99; #622,
+decision 112): `DmrNetwork::login_id` gives `id` as stored, else
+`station.dmr_id × 100 + essid`, else the station ID. The renderer, the
+snapshot's `station` networks, the RadioID check and BrandMeister's device
+profile all read it, so a suffix follows the station ID. `essid` is refused
+(while DMR is on) at 0 or over 99, next to `id`, and on a station ID that
+isn't 7 digits.
+
 Only what never loaded stops a config from loading: a station ID past the
 24 bits DMR sends (any 9-digit one) and a login ID past 9 digits. The rest
 is checked by `PUT /api/v1/config`, `validate` and `preview` (also the GPS
@@ -608,8 +616,8 @@ image with such a value still renders at startup (NFR-12), and
 keeps it.
 
 A station ID that is a BrandMeister login ID (Pi-Star put it in the General
-ID) is refused with both values named: "Put 3192577 here, and 319257703 in
-your BrandMeister network's login ID". Every station ID error names the value
+ID) is refused with both values named: "Put 3192577 here, and the suffix 03
+on your BrandMeister network (`essid = 3` under [[dmr.networks]])". Every station ID error names the value
 and why ("12345601 has 8 digits", "319257700 ends in 00").
 
 DMR network presets (#636, decision 111, `ferrospot_config::dmr_presets`).

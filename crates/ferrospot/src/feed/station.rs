@@ -261,7 +261,7 @@ impl StationSettings {
                     enabled: n.enabled,
                     address: n.address.clone(),
                     port: n.port,
-                    id: n.id.filter(|&id| id != dmr_id),
+                    id: Some(n.login_id(dmr_id)).filter(|&id| id != dmr_id),
                 })
                 .collect(),
             parrot: crate::links::parrot_routes(config)
@@ -911,6 +911,15 @@ enabled = false
             "the station's own ID is not repeated"
         );
         assert!(!dmr.networks[1].enabled);
+        // A hotspot suffix is shown as the login it builds (#622), and
+        // follows the station ID.
+        let essid = STATION.replace("id = 313713601", "essid = 1");
+        let mut suffixed = ferrospot_config::load_toml(&essid).unwrap();
+        let from_essid = StationSettings::from_config(&suffixed).dmr.unwrap();
+        assert_eq!(from_essid.networks[0].id, Some(313_713_601));
+        suffixed.station.dmr_id = 1_234_567;
+        let moved = StationSettings::from_config(&suffixed).dmr.unwrap();
+        assert_eq!(moved.networks[0].id, Some(123_456_701));
         let json = serde_json::to_string(&st).unwrap();
         assert!(!json.contains("secret"), "{json}");
         assert!(!json.contains("TS2=91"), "{json}");

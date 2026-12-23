@@ -429,7 +429,7 @@ fn dmr_network_section(ini: &mut Ini, n: usize, net: &DmrNetwork, config: &Confi
     ini.section(&format!("DMR Network {n}"))
         .set("Enabled", flag(net.enabled))
         .set("Name", &net.name)
-        .set("Id", net.id.unwrap_or(config.station.dmr_id))
+        .set("Id", net.login_id(config.station.dmr_id))
         .set("Address", &net.address)
         .set("Port", net.port);
     if let Some(password) = &net.password {
@@ -1045,6 +1045,81 @@ mod tests {
         golden(
             "MMDVM-Display.ini",
             &mmdvm_display_ini(&config, &rt).unwrap().unwrap(),
+        );
+    }
+
+    /// `text` with its first `from` replaced by `to`, asserting it was there.
+    fn swap(text: &str, from: &str, to: &str) -> String {
+        assert!(text.contains(from), "{from}");
+        text.replacen(from, to, 1)
+    }
+
+    /// Every INI `text` renders, joined, to compare whole renders.
+    fn all_inis(text: &str) -> String {
+        let config = crate::load_toml(text).expect("valid");
+        render_all(&config, &rt())
+            .unwrap()
+            .into_iter()
+            .map(|f| format!("## {}\n{}", f.name, f.contents))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn a_suffix_renders_the_login_a_stored_id_renders_today() {
+        // The golden file was rendered from `id = 123456701`: the same
+        // network written as a suffix renders it byte for byte (#622).
+        let essid = swap(FULL, "id = 123456701", "essid = 1");
+        let config = crate::load_toml(&essid).expect("valid");
+        golden("DMRGateway.ini", &dmr_gateway_ini(&config, &rt()).unwrap());
+        assert_eq!(all_inis(&essid), all_inis(FULL));
+    }
+
+    #[test]
+    fn the_pi5_login_is_unchanged_whichever_way_it_is_written() {
+        // The pi5's shape: station 3192577, BrandMeister login 319257703.
+        // A config on disk keeps its `id`; one written with the suffix
+        // renders the same files, so nothing on air changes.
+        let station = swap(FULL, "dmr_id = 1234567", "dmr_id = 3192577");
+        let stored = swap(
+            &station,
+            "address = \"bm-master.example.net\"\n",
+            "address = \"bm-master.example.net\"\nid = 319257703\n",
+        );
+        let suffix = swap(&stored, "id = 319257703\n", "essid = 3\n");
+        let ini = all_inis(&stored);
+        assert!(
+            ini.contains("[DMR Network 1]\nEnabled=1\nName=BM\nId=319257703\n"),
+            "{ini}"
+        );
+        assert!(
+            ini.contains("[General]\nCallsign=N0CALL\nId=3192577\n"),
+            "{ini}"
+        );
+        assert_eq!(ini, all_inis(&suffix));
+    }
+
+    #[test]
+    fn a_new_station_id_moves_every_derived_login_and_no_stored_one() {
+        let text = swap(
+            &swap(FULL, "id = 123456701", "essid = 1"),
+            "address = \"bm-master.example.net\"\n",
+            "address = \"bm-master.example.net\"\nessid = 3\n",
+        );
+        let mut config = crate::load_toml(&text).expect("valid");
+        config.dmr.networks.push(DmrNetwork {
+            name: "Other".into(),
+            id: Some(765_432_101),
+            essid: None,
+            ..config.dmr.networks[1].clone()
+        });
+        config.station.dmr_id = 7_654_321;
+        assert_eq!(crate::validate(&config), []);
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        let ids: Vec<&str> = ini.lines().filter(|l| l.starts_with("Id=")).collect();
+        assert_eq!(
+            ids,
+            ["Id=7654321", "Id=765432103", "Id=765432101", "Id=765432101"]
         );
     }
 
