@@ -867,7 +867,7 @@ pub struct DmrNetwork {
     /// ASCII characters; `BrandMeister` networks only. It reaches the whole
     /// `SelfCare` account, so the hotspot sends it only to
     /// `dmr.brandmeister_api` over HTTPS, and only for the calls this
-    /// device's login ID allows (decision 115). Never sent back or logged.
+    /// device's login ID allows (decision 116). Never sent back or logged.
     #[serde(default)]
     #[schemars(extend("writeOnly" = true))]
     pub api_key: Option<String>,

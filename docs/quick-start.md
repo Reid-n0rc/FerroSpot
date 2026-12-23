@@ -638,7 +638,9 @@ Raspberry Pi OS turns the memory cgroup off; add `cgroup_enable=memory` to
 ## 8. Updates, backups and going back
 
 **Updates.** With steps 4.3 and 4.4 the hotspot checks hourly for a new
-`ghcr.io/gx1400/ferrospot:main` and restarts with it. Rollback (#190):
+`ghcr.io/gx1400/ferrospot:main` and restarts with it. The few updates that
+change how an existing install behaves are listed in the
+[upgrade notes](upgrade-notes.md). Rollback (#190):
 
 - The quadlet's health check, `ferrospot --health-check`, runs inside the
   container every minute. It passes when FerroSpot answers

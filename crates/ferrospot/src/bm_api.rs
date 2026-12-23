@@ -1,4 +1,4 @@
-//! `BrandMeister`'s keyed API (#508, decision 115). The API key is a
+//! `BrandMeister`'s keyed API (#508, decision 116). The API key is a
 //! write-only secret of the `BrandMeister` network (`api_key`); it reaches
 //! the whole `SelfCare` account, so it is only ever sent:
 //!
@@ -35,7 +35,7 @@ pub enum Slot {
     Two = 2,
 }
 
-/// Every keyed call the hotspot may make (decision 115).
+/// Every keyed call the hotspot may make (decision 116).
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "the talkgroup controls (#511) use the rest")

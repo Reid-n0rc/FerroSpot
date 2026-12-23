@@ -882,6 +882,14 @@ export interface Messages {
   'settings.ysfPick.ysfMissing': Record<never, never>
   'settings.ysfPick.ysfUnreadable': Record<never, never>
   'sheet.close': Record<never, never>
+  'sidebar.about': Record<never, never>
+  'sidebar.aboutTitle': Record<never, never>
+  'sidebar.appearance': { value: string | number }
+  'sidebar.brand': Record<never, never>
+  'sidebar.collapse': Record<never, never>
+  'sidebar.nav': Record<never, never>
+  'sidebar.signOut': Record<never, never>
+  'sidebar.signOutTitle': { user: string | number }
   'status.config.invalidUnknown': { logs: string | number }
   'status.feed.lost': Record<never, never>
   'status.feed.lostDetail': Record<never, never>
@@ -904,6 +912,7 @@ export interface Messages {
   'statusBar.allNormal': Record<never, never>
   'statusBar.feed.stale': Record<never, never>
   'statusBar.feed.staleDetail': Record<never, never>
+  'statusBar.health.normal': Record<never, never>
   'statusBar.idle': Record<never, never>
   'statusBar.idleLastHeard': { callsign: string | number; ago: string | number }
   'statusBar.label.feed': Record<never, never>

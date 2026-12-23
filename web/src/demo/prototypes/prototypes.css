@@ -1,17 +1,19 @@
 /* Demo prototypes only (loaded with the prototype chunk). */
 
+/* Only the tag, on the heading's line (#130): the flag follows the page
+ * heading, which shares its line with it. */
 .proto-flag {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border: 1px dashed var(--warn-fg);
-  border-radius: var(--radius-control);
-  background: var(--warn-bg);
+  display: inline-flex;
+  vertical-align: middle;
+  margin: 0;
+  margin-inline-start: var(--space-2);
   color: var(--warn-fg);
   font-size: var(--text-sm);
+}
+
+:is(h1, h2):has(+ .proto-flag) {
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .proto-tag {

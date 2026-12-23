@@ -183,7 +183,7 @@ pub async fn fetch<C: Consumer>(
     }
 }
 
-/// A keyed call (decision 115): its method, the secret sent as
+/// A keyed call (decision 116): its method, the secret sent as
 /// `Authorization: Bearer`, and a JSON body.
 pub struct Call<'a> {
     pub method: hyper::Method,

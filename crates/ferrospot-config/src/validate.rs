@@ -144,7 +144,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         .enumerate()
     {
         // The key is a secret stored whether DMR is on or off: its shape,
-        // network and HTTPS are checked either way (decision 115).
+        // network and HTTPS are checked either way (decision 116).
         validate_api_key(i, net, &config.dmr.brandmeister_api, &mut errors);
         if !config.dmr.enabled {
             // DMRGateway isn't rendered and the station facts leave DMR out,
@@ -769,7 +769,7 @@ fn validate_dmr_network(
     validate_dmr_rewrites(i, net, errors);
 }
 
-/// Network `i`'s `BrandMeister` API key, sent to `api` (decision 115).
+/// Network `i`'s `BrandMeister` API key, sent to `api` (decision 116).
 fn validate_api_key(i: usize, net: &DmrNetwork, api: &str, errors: &mut Vec<ValidationError>) {
     let Some(key) = net.api_key.as_deref() else {
         return;

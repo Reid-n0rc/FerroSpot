@@ -22,7 +22,7 @@
 //! password there. Networks are matched by those fields, not by position, so
 //! reordering them keeps each password with its network. A `BrandMeister`
 //! API key goes to `dmr.brandmeister_api`, not to its network's address, so
-//! it is kept only while that is unchanged too (decision 115). A placeholder
+//! it is kept only while that is unchanged too (decision 116). A placeholder
 //! with nothing to keep is a validation error that asks for the value again.
 
 use std::borrow::Cow;
@@ -701,7 +701,7 @@ mod tests {
         assert_ne!(got.mqtt, parse(&stored).mqtt);
     }
 
-    /// A kept API key stays with the API it is sent to (decision 115); the
+    /// A kept API key stays with the API it is sent to (decision 116); the
     /// network's password stays as long as the network does.
     #[test]
     fn an_api_key_stays_with_its_api() {
