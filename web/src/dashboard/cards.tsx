@@ -3,6 +3,9 @@ import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'rea
 import type { ConfigStatus, Health } from '../api.ts'
 import { feedSlice, useConnectionLost, useFeedSlice, useStatusFeed } from '../connection.ts'
 import NowLinks from './NowLinks.tsx'
+import DstarNotice, { DstarAnnouncer } from './DstarNotice.tsx'
+import { dismissedPref, noticeKey, shownNotice } from './dstarNotice.ts'
+import { usePref } from '../prefs/store.ts'
 import { earlierRows, linkRowCount } from './nowLinks.ts'
 import { callsOf, type Call, type FeedOf, type MinuteCounts, type Snapshot } from '../feed.ts'
 import CallDetail, { DirTag, LateEntry } from '../activity/CallDetail.tsx'
@@ -166,6 +169,40 @@ function More({ to, children }: { to: string; children: string }) {
  * the caller part still doesn't re-render on link changes (#35, #606). */
 const LINK_ROWS = feedSlice('modes', 'station')
 
+/** What the D-Star notice (#633) reads. */
+const DSTAR_NOTICE = feedSlice('dstar_ignored', 'station', 'modes', 'radio')
+
+/** The D-Star notice to show, and the Now card's fold: a new notice opens
+ * a folded card until it is folded again (#633 line 3). */
+function useNowNotice(now: number) {
+  const snapshot = useFeedSlice(DSTAR_NOTICE).snapshot
+  const [dismissed, setDismissed] = usePref(dismissedPref)
+  const notice = shownNotice(snapshot, now, dismissed)
+  const id = notice && noticeKey(notice)
+  const folded = useCardCollapse('now')
+  const [openedFor, setOpenedFor] = useState(folded.collapsed ? id : undefined)
+  const [seen, setSeen] = useState(id)
+  if (seen !== id) {
+    setSeen(id)
+    // Only a folded card is held open; an open one folds on one click.
+    if (id && folded.collapsed) setOpenedFor(id)
+  }
+  const forced = id !== undefined && openedFor === id
+  const collapse = {
+    collapsed: folded.collapsed && !forced,
+    toggle: forced && folded.collapsed ? () => setOpenedFor(undefined) : folded.toggle,
+  }
+  const dismiss = () => {
+    if (!notice) return
+    setDismissed(notice.at)
+    // Focus goes to the card's heading (line 13).
+    const heading = document.getElementById('now-heading')
+    heading?.setAttribute('tabindex', '-1')
+    heading?.focus()
+  }
+  return { notice, snapshot, collapse, dismiss }
+}
+
 export function NowCard({
   feed,
   variant = 'full',
@@ -186,7 +223,8 @@ export function NowCard({
   const linkCount = linkRowCount(useFeedSlice(LINK_ROWS).snapshot)
   const earlier = calls.filter((c) => c !== last).slice(0, earlierRows(variant, linkCount))
   const earlierKeys = callKeys(earlier)
-  const collapse = useCardCollapse('now')
+  const dstar = useNowNotice(now)
+  const collapse = dstar.collapse
   return (
     <Tile
       id="now"
@@ -199,6 +237,8 @@ export function NowCard({
       // Idle has one home, the status bar's Now slot (#130).
       actions={stale ? NOT_LIVE : active && live && <DirTag call={active} />}
     >
+      <DstarAnnouncer notice={dstar.notice} />
+      {dstar.notice && <DstarNotice notice={dstar.notice} snapshot={dstar.snapshot} onDismiss={dstar.dismiss} />}
       {variant === 'compact' && <HealthLine now={now} />}
       {!last ? (
         <>
