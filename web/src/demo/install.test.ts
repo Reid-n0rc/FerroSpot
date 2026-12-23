@@ -3,6 +3,8 @@
 import { waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STREAM_URL, type Call, type Snapshot } from '../feed.ts'
+import { PLACEHOLDER } from '../settings/model.ts'
+import { decodeSetupDraft } from '../setup/api.ts'
 import {
   DEMO_MARKER,
   DEMO_NOTICE_KEY,
@@ -130,6 +132,39 @@ describe('demo setup draft (#127)', () => {
     expect(await demoResponse('GET', path).json()).toBeNull()
     setDemoAuth('signed-out')
     for (const m of ['GET', 'PUT', 'DELETE']) expect(demoResponse(m, path, 0, '{}').status).toBe(401)
+  })
+
+  it('refuses what isn’t a draft with 422, as the hotspot does, and keeps the draft it had', async () => {
+    const path = '/api/v1/setup/draft'
+    const draft = { version: 1, step: 'modem', config: {} }
+    demoResponse('PUT', path, 0, JSON.stringify(draft))
+    for (const bad of [{}, 'x', null, { ...draft, version: 2 }, { ...draft, step: 'Modem' }, { ...draft, config: [] }]) {
+      const r = demoResponse('PUT', path, 0, JSON.stringify(bad))
+      expect(r.status).toBe(422)
+      expect((await r.json()).error).toMatch(/^Not a setup draft/)
+    }
+    // A later GET still reads as a draft.
+    expect(decodeSetupDraft(await demoResponse('GET', path).json())).toEqual(draft)
+  })
+
+  it('stores no password, only the placeholder that keeps the saved one (decision 96)', async () => {
+    const path = '/api/v1/setup/draft'
+    const config = {
+      station: { callsign: 'N0NEW' },
+      dmr: {
+        networks: [
+          { name: 'BM', password: 'typed', api_key: 'key', options: 'TS2=91' },
+          { name: 'TGIF', password: PLACEHOLDER },
+        ],
+      },
+      mqtt: { host: 'broker', password: 'typed' },
+    }
+    demoResponse('PUT', path, 0, JSON.stringify({ version: 1, step: 'network', config }))
+    expect((await demoResponse('GET', path).json()).config).toEqual({
+      station: { callsign: 'N0NEW' },
+      dmr: { networks: [{ name: 'BM', options: 'TS2=91' }, { name: 'TGIF', password: PLACEHOLDER }] },
+      mqtt: { host: 'broker' },
+    })
   })
 })
 

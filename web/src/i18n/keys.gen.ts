@@ -891,6 +891,7 @@ export interface Messages {
   'setup.next': { step: string | number }
   'setup.notSaved': { reason: string | number }
   'setup.nothingToApply': Record<never, never>
+  'setup.secretAgain': Record<never, never>
   'setup.secretNote': Record<never, never>
   'setup.step.modem': Record<never, never>
   'setup.step.modemIntro': Record<never, never>

@@ -65,6 +65,22 @@ sky_card = true
 /** The secrets the server never sends back (`writeOnly` in the schema). */
 const SECRET = /^(dmr\.networks\[\d+\]\.(password|api_key)|mqtt\.password)$/
 
+/** `doc` with every secret taken out but the placeholder, which only points
+ * at the stored one: how the hotspot keeps a setup draft (`drop_secrets` in
+ * secrets.rs, decision 96). Changes `doc`, and returns it. */
+export function demoDropSecrets(doc: Doc, path = ''): Doc {
+  for (const [k, v] of Object.entries(doc)) {
+    const p = path ? `${path}.${k}` : k
+    if (SECRET.test(p) && v !== PLACEHOLDER) delete doc[k]
+    else if (isTable(v)) demoDropSecrets(v, p)
+    else if (Array.isArray(v))
+      v.forEach((x, i) => {
+        if (isTable(x)) demoDropSecrets(x, `${p}[${i}]`)
+      })
+  }
+  return doc
+}
+
 let saved: Doc = parseToml(DEMO_CONFIG)
 
 /** Back to the demo's own config (tests). */

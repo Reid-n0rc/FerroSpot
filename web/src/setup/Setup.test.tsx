@@ -5,9 +5,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
-import { demoConfigResponse, resetDemoConfig } from '../demo/config.ts'
+import { DEMO_CONFIG, demoConfigResponse, resetDemoConfig } from '../demo/config.ts'
 import { demoResponse, resetDemoSetupDraft } from '../demo/install.ts'
 import { CHECK_DELAY_MS, resetEditor } from '../settings/store.ts'
+import { parseToml, type Doc } from '../settings/toml.ts'
 import { SAVE_DELAY_MS } from './progress.ts'
 
 class InertEventSource {
@@ -18,7 +19,7 @@ class InertEventSource {
 const DRAFT = '/api/v1/setup/draft'
 let calls: { method: string; path: string; body?: string }[]
 
-function serve(override?: (method: string, path: string, body?: string) => Response | undefined) {
+function serve(override?: (method: string, path: string, body?: string) => Response | Promise<Response> | undefined) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -157,6 +158,31 @@ describe('setup steps', () => {
     expect(screen.getByLabelText('Callsign')).toHaveValue('N0CALL')
   })
 
+  it('asks again for a password the saved progress doesn’t keep, marking none as set (decision 96)', async () => {
+    // A password typed on step 3, then a reload: the hotspot (here the demo,
+    // as setup_draft.rs does) stores the progress without it.
+    const config = parseToml(DEMO_CONFIG)
+    const bm = (config.dmr as Doc).networks as Doc[]
+    bm[0]!.password = 'typed-before'
+    expect(demoResponse('PUT', DRAFT, 0, JSON.stringify({ version: 1, step: 'network', config })).status).toBe(204)
+    open()
+    expect(await stepHeading('Modes and networks')).toBeInTheDocument()
+    expect(screen.getByText(/Its saved progress keeps no passwords: if you typed one here before, type it again/)).toBeInTheDocument()
+    expect(screen.queryByText(/Passwords are kept on this page only/)).toBeNull()
+    const password = screen.getByLabelText('Password')
+    expect(password).toHaveValue('')
+    expect(password).toHaveAccessibleDescription(/Not set/)
+    expect(screen.queryByText('Saved (hidden)')).toBeNull()
+    expect(screen.queryByText('New, saved when you apply')).toBeNull()
+    // Typed again, it is kept on the page and never sent with the progress.
+    fireEvent.change(password, { target: { value: 'typed-again' } })
+    expect(password).toHaveAccessibleDescription(/New, saved when you apply/)
+    await settle(SAVE_DELAY_MS)
+    const put = calls.filter((c) => c.path === DRAFT && c.method === 'PUT').at(-1)!
+    expect(put.body).toContain('typed-again')
+    expect(JSON.stringify(await demoResponse('GET', DRAFT).json())).not.toContain('typed-again')
+  })
+
   it('shows why the settings could not be loaded', async () => {
     serve((_, path) => (path === '/api/v1/config/schema' ? new Response('no', { status: 500 }) : undefined))
     open()
@@ -179,6 +205,32 @@ describe('setup review and apply', () => {
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(window.location.pathname).toBe('/')
+  })
+
+  it('keeps the progress dropped after the apply when a save on its way lands late', async () => {
+    // The autosave is held until the apply has succeeded.
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    let first = true
+    serve((m, path, body) => {
+      if (m !== 'PUT' || path !== DRAFT || !first) return undefined
+      first = false
+      return held.then(() => demoResponse(m, path, 0, body))
+    })
+    open()
+    fireEvent.change(await screen.findByLabelText('Callsign'), { target: { value: 'N0NEW' } })
+    await settle(SAVE_DELAY_MS)
+    fireEvent.click(steps().getByRole('button', { name: /Review and apply/ }))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(await screen.findByText(/^Applied/)).toBeInTheDocument()
+    await act(async () => release())
+    await settle()
+    await waitFor(() => expect(calls.some((c) => c.path === DRAFT && c.method === 'DELETE')).toBe(true))
+    await settle()
+    const writes = calls.filter((c) => c.path === DRAFT && c.method !== 'GET').map((c) => c.method)
+    expect(writes.at(-1)).toBe('DELETE')
+    expect(await demoResponse('GET', DRAFT).json()).toBeNull()
   })
 
   it('lists the mistakes and sends each back to its step', async () => {
