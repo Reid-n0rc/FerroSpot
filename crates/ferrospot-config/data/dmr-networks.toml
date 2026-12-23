@@ -15,7 +15,8 @@
 #           several are picked by DMR ID modulo their number. Without it, only
 #           a single server in the country is (or `recommended`, the address
 #           the network itself names). A server's country is its `number`'s
-#           first three digits, looked up in dmr-id-countries.txt.
+#           first three digits, looked up in the table each hotspot builds
+#           from its own user.csv (decision 113).
 # prefix:   the preferred dial prefix when the network isn't the first one (a
 #           team convention, decision 111); the hotspot takes the next free
 #           digit when it's in use.
