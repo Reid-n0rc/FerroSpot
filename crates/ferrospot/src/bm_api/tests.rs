@@ -9,6 +9,12 @@ use tokio::time::Instant;
 use super::*;
 use crate::dmrid::tests::fetch_tests::{Reply, Server, ok, status};
 
+/// Held by every test here that logs from the keyed calls, so they never run
+/// while [`no_log_line_holds_the_key`] captures: a call site first reached on
+/// another thread, with no subscriber, would otherwise be cached as never
+/// enabled and its lines would be missing from the capture.
+static LOG_SITES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// A key no output may contain.
 const PLANTED: &str = "planted.bm-api-key.508";
 const QUICK: Duration = Duration::from_secs(5);
@@ -52,6 +58,7 @@ fn every_action() -> Vec<Action> {
 
 #[tokio::test]
 async fn only_the_allowlisted_calls_go_out_for_this_device() {
+    let _sites = LOG_SITES.lock().await;
     let server = Server::always(status(200, "")).await;
     let s = settings(&server.url("/v2/"));
     let want = [
@@ -81,6 +88,7 @@ async fn only_the_allowlisted_calls_go_out_for_this_device() {
 
 #[tokio::test]
 async fn anything_else_is_refused_before_a_request_goes_out() {
+    let _sites = LOG_SITES.lock().await;
     let server = Server::always(status(200, "")).await;
     let s = settings(&server.url("/v2"));
     // Each error message, without the key.
@@ -126,6 +134,7 @@ async fn anything_else_is_refused_before_a_request_goes_out() {
 /// and the key goes nowhere else (`fetch`'s redirect loop would send it on).
 #[tokio::test]
 async fn a_redirect_is_never_followed() {
+    let _sites = LOG_SITES.lock().await;
     for code in [307, 302] {
         let elsewhere = Server::always(status(200, "")).await;
         let moved = format!(
@@ -146,6 +155,7 @@ async fn a_redirect_is_never_followed() {
 #[tokio::test]
 async fn the_check_reads_valid_refused_and_unreachable() {
     use KeyStatus::{Refused, Unreachable, Valid};
+    let _sites = LOG_SITES.lock().await;
     for (reply, want) in [
         (ok("{}", "\"e\""), (Valid, RECHECK)),
         (status(401, ""), (Refused, RECHECK)),
@@ -389,6 +399,7 @@ impl std::io::Write for Captured {
 /// a caller would log it.
 #[test]
 fn no_log_line_holds_the_key() {
+    let _sites = LOG_SITES.blocking_lock();
     let captured = Captured::default();
     let writer = captured.clone();
     let subscriber = tracing_subscriber::fmt()
