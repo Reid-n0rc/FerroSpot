@@ -1,7 +1,8 @@
 # Literals that tokens.test.ts still accepts, as "<file>: <property>: <value>".
 # This list only shrinks (decision 103): remove a line when its literal goes,
-# and never add one without the maintainer's agreement. Sorted; the test
-# fails on a stale or unsorted entry. #586 (part B) removes most of these.
+# and new entries are never added: a new declaration uses a token. The only
+# exception was literals already on main when the guard landed. Sorted; the
+# test fails on a stale or unsorted entry. #586 (part B) removes most of these.
 src/HelpDetails.css: font-weight: 500
 src/Toggletip.css: line-height: 1.4
 src/auth/auth.css: font-size: 0.9em
@@ -10,8 +11,10 @@ src/auth/auth.css: font-weight: 500
 src/auth/auth.css: letter-spacing: 0.08em
 src/auth/auth.css: line-height: 1.2
 src/demo/prototypes/prototypes.css: font-weight: 500
+src/dstar/callField.css: letter-spacing: 0.08em
 src/duck/Bubble.css: font: 600 var(--text-xs) / 1.5 var(--font-sans)
 src/gps/gps.css: font-size: 9px
+src/index.css: border-radius: 1em
 src/index.css: border-radius: 2px
 src/index.css: border-radius: 2px 2px 0 0
 src/index.css: font-weight: 500

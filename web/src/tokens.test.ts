@@ -18,6 +18,19 @@ const TOKEN_PROPS = /^(font|font-size|font-weight|line-height|letter-spacing|bor
 const MOTION_PROPS = /^(animation|transition)(-duration)?$/
 /** Literals that are always fine: zero in any unit, and the hairline. */
 const ALWAYS_OK = /^(-?0+(\.0+)?[a-z%]*|-?1px)$/
+/**
+ * Keywords that stand for a weight, size or leading a token gives. Not
+ * listed, so accepted: `letter-spacing: normal`, which equals the 0 that is
+ * already accepted.
+ */
+const KEYWORDS: Record<string, RegExp> = {
+  'font-weight': /^(normal|bold|bolder|lighter)$/,
+  'font-size': /^(xx?-small|small|medium|large|xx?x?-large|smaller|larger)$/,
+  'line-height': /^normal$/,
+  font: /^(normal|bold|bolder|lighter|xx?-small|small|medium|large|xx?x?-large|smaller|larger)$/,
+}
+/** Every custom property tokens.css sets; any other var() name is a finding. */
+const TOKENS = new Set([...readFileSync('src/tokens.css', 'utf8').matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1] ?? ''))
 
 /** Every .css file under `dir`. */
 function cssFiles(dir: string): string[] {
@@ -38,11 +51,16 @@ function withoutRefs(value: string): string {
   return v
 }
 
-/** The numbers in `value` that are not tokens; for motion, only durations. */
-function literals(prop: string, value: string): string[] {
-  const words = withoutRefs(value).split(/[\s,/()]+/)
+/**
+ * The numbers and keywords in `value` that are not tokens (for motion, only
+ * durations), and the var() names tokens.css doesn't set.
+ */
+function literals(prop: string, value: string, tokens: Set<string>): string[] {
+  const unknown = [...value.matchAll(/\bvar\(\s*(--[\w-]+)/g)].map((m) => m[1] ?? '').filter((n) => !tokens.has(n))
+  const words = withoutRefs(value).toLowerCase().split(/[\s,/()*+]+/)
   const numeric = MOTION_PROPS.test(prop) ? /^-?[\d.]+m?s$/ : /^-?[\d.]+[a-z%]*$/
-  return words.filter((w) => numeric.test(w) && !ALWAYS_OK.test(w))
+  const keyword = KEYWORDS[prop]
+  return [...unknown, ...words.filter((w) => (numeric.test(w) && !ALWAYS_OK.test(w)) || keyword?.test(w))]
 }
 
 /**
@@ -51,19 +69,20 @@ function literals(prop: string, value: string): string[] {
  * animation or transition that neither uses a --motion token nor sits
  * inside `@media (prefers-reduced-motion: no-preference)`.
  */
-function violations(file: string, css: string): string[] {
+function violations(file: string, css: string, tokens: Set<string> = TOKENS): string[] {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '')
   const stack: boolean[] = []
   const found: string[] = []
   let buf = ''
   const declaration = (raw: string) => {
-    const m = /^([a-z-]+)\s*:\s*([\s\S]+)$/.exec(raw.trim())
+    const m = /^([a-zA-Z-]+)\s*:\s*([\s\S]+)$/.exec(raw.trim())
     if (!m) return
-    const [, prop = '', declared = ''] = m
+    const [, declaredProp = '', declared = ''] = m
+    const prop = declaredProp.toLowerCase()
     const value = declared.replace(/\s+/g, ' ').trim()
     const key = `${file}: ${prop}: ${value}`
     if (TOKEN_PROPS.test(prop) || MOTION_PROPS.test(prop)) {
-      if (literals(prop, value).length > 0) return found.push(key)
+      if (literals(prop, value, tokens).length > 0) return found.push(key)
     }
     if (MOTION_PROPS.test(prop) && value !== 'none' && !value.includes('var(--motion') && !stack.some(Boolean)) {
       found.push(key)
@@ -71,7 +90,9 @@ function violations(file: string, css: string): string[] {
   }
   for (const ch of text) {
     if (ch === '{') {
-      stack.push(/^@media[^{]*\(prefers-reduced-motion:\s*no-preference\)/.test(buf.trim()))
+      // A no-preference query is a safe block; a negated one is not.
+      const prelude = buf.trim()
+      stack.push(/^@media[^{]*\(prefers-reduced-motion:\s*no-preference\)/.test(prelude) && !/\bnot\b/.test(prelude))
       buf = ''
     } else if (ch === '}') {
       declaration(buf)
@@ -166,21 +187,61 @@ describe('style token guard', () => {
     ])
   })
 
+  it('flags keyword weights, sizes and leading, operators without spaces and any letter case', () => {
+    const css = `.a { font-weight: bold; font-weight: normal; font-weight: Bolder; font-weight: lighter;
+      font-size: small; font-size: xx-small; font-size: xxx-large; font-size: smaller; font-size: larger;
+      font: bold var(--text-xs) var(--font-sans); font: var(--weight-strong) medium var(--font-sans);
+      font-size: calc(1rem*1.5); font-size: calc(var(--text-xs)+2px); Font-Weight: 600;
+      line-height: normal; letter-spacing: normal; font-weight: inherit; }`
+    expect(violations('x.css', css)).toEqual([
+      'x.css: font-weight: bold',
+      'x.css: font-weight: normal',
+      'x.css: font-weight: Bolder',
+      'x.css: font-weight: lighter',
+      'x.css: font-size: small',
+      'x.css: font-size: xx-small',
+      'x.css: font-size: xxx-large',
+      'x.css: font-size: smaller',
+      'x.css: font-size: larger',
+      'x.css: font: bold var(--text-xs) var(--font-sans)',
+      'x.css: font: var(--weight-strong) medium var(--font-sans)',
+      'x.css: font-size: calc(1rem*1.5)',
+      'x.css: font-size: calc(var(--text-xs)+2px)',
+      'x.css: font-weight: 600',
+      'x.css: line-height: normal',
+    ])
+  })
+
+  it('flags a var() that names no tokens.css token', () => {
+    const css = `.a { font-weight: var(--weight-stong); z-index: var(--nope, 9999); }
+      .b { --w: 650; font-weight: var(--w); transition: color var(--motion-fast); }
+      .c { font-weight: var(--weight-strong); z-index: var(--z-nav, 9999); transition: color var(--motion); }`
+    expect(violations('x.css', css)).toEqual([
+      'x.css: font-weight: var(--weight-stong)',
+      'x.css: z-index: var(--nope, 9999)',
+      'x.css: font-weight: var(--w)',
+      'x.css: transition: color var(--motion-fast)',
+    ])
+  })
+
   it('flags an untokened duration and accepts one in a no-preference block', () => {
     const css = `.a { transition: color 160ms; } .b { animation: none; }
       .c { animation: pop var(--motion) var(--ease); transition: color 0s var(--motion); }
       .d { animation: spin linear infinite; }
       @media (prefers-reduced-motion: no-preference) { @media (min-width: 1px) { .e { animation: spin linear infinite; } }
-        .f { animation: beat 300ms ease-out; } }`
+        .f { animation: beat 300ms ease-out; } }
+      @media not (prefers-reduced-motion: no-preference) { .g { animation: spin linear infinite; } }`
     expect(violations('x.css', css)).toEqual([
       'x.css: transition: color 160ms',
       'x.css: animation: spin linear infinite',
       'x.css: animation: beat 300ms ease-out',
+      'x.css: animation: spin linear infinite',
     ])
   })
 
-  it('ignores comments and custom property definitions', () => {
-    expect(violations('x.css', '/* .a { z-index: 3; } */ :root { --z: 3; } .b { z-index: var(--z) }')).toEqual([])
+  it('ignores comments and custom property definitions, but not a var() of a local one', () => {
+    const css = '/* .a { z-index: 3; } */ :root { --z: 3; } .b { z-index: var(--z) }'
+    expect(violations('x.css', css)).toEqual(['x.css: z-index: var(--z)'])
   })
 
   it('reports unlisted findings and stale allowlist entries', () => {
