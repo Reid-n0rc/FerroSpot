@@ -1606,6 +1606,7 @@ colour.
 | Family | Tokens | Rule |
 | --- | --- | --- |
 | Type size | `--text-xs` 0.75rem, `-sm` 0.875, `-md` 1, `-lg` 1.25, `-xl` 1.75, `-2xl` 2, `-3xl` 2.5, `-kiosk` 3rem | `rem` only, so the browser's text size works (WCAG 1.4.4). Inputs are `--text-md` or larger. |
+| Kiosk type and gaps (#36) | `--kiosk-xs`, `-sm`, `-md`, `-lg`, `-xl`, `-2xl`, `-3xl`: about 16, 21, 25, 28, 33, 49 and 73 px at 800 × 480; `--kiosk-3xl-tall` for the callsign on a portrait screen; `--kiosk-space-sm`, `--kiosk-space`, `--kiosk-space-lg`: about 8, 16 and 24 px | Only for the simple view (`/simple`) and its hero. Each is `clamp(floor, share, ceiling)`: the share is a part of the container's width (`cqi`), capped by a part of the screen's height (`cqb`) so a wide, short screen still fits; the floor is in `rem`, so the browser's text size still works (WCAG 1.4.4). One layout then serves a 7" 800 × 480 panel and a 1080p screen without breakpoints. |
 | Weight | `--weight-regular` 400, `--weight-strong` 600, `--weight-data` 700 | *Strong* for titles, labels, pills and what is pressed; *data* for callsigns and on-air tags. Hierarchy never rests on weight alone: pair it with size or colour (a bold face is missing for some scripts). |
 | Line height | `--leading-tight` 1.15, `--leading-snug` 1.3, `--leading-normal` 1.5 | Unitless. *Normal* for anything that wraps. |
 | Tracking | `--tracking-caps` 0.06em, `--tracking-tight` -0.01em | Only on the uppercase label style and on big figures. |

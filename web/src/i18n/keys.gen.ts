@@ -890,6 +890,17 @@ export interface Messages {
   'sidebar.nav': Record<never, never>
   'sidebar.signOut': Record<never, never>
   'sidebar.signOutTitle': { user: string | number }
+  'simple.ber': Record<never, never>
+  'simple.connecting': Record<never, never>
+  'simple.idle': Record<never, never>
+  'simple.lastHeard': { ago: string | number }
+  'simple.lastHeardRegion': Record<never, never>
+  'simple.loss': Record<never, never>
+  'simple.nothingYet': Record<never, never>
+  'simple.onAir': Record<never, never>
+  'simple.rssi': Record<never, never>
+  'simple.to': Record<never, never>
+  'simple.wasOnAir': Record<never, never>
   'status.config.invalidUnknown': { logs: string | number }
   'status.feed.lost': Record<never, never>
   'status.feed.lostDetail': Record<never, never>
