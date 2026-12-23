@@ -107,7 +107,7 @@ describe('FrequencySection', () => {
     type(screen.getByRole('textbox', { name: 'Frequency' }), '438.8125')
     expect([rf('tx_frequency_hz'), rf('rx_frequency_hz')]).toEqual([438_812_500, 438_812_500])
     await settle()
-    expect(screen.getByTestId('config-bar')).toHaveTextContent('2 changes · restarts MMDVM-Host')
+    expect(screen.getByTestId('config-bar')).toHaveTextContent('2 changes · DMR and YSF go off the air')
   })
 
   it('switches between duplex and simplex, bringing the saved pair back', async () => {
