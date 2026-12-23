@@ -159,6 +159,29 @@ describe('cards (desktop)', () => {
     expect(within(now).getByText('On air')).toBeInTheDocument()
     expect(within(now).getByText('−63 dBm')).toBeInTheDocument()
     expect(within(now).getByText('0.4 %')).toBeInTheDocument()
+    expect(within(now).queryByText('Packet loss')).toBeNull()
+  })
+
+  it('shows packet loss for a live network call in Now, never RSSI or BER (#343)', () => {
+    render(<App />)
+    const net: Call = { ...CALLS[2]!, started: started(3), duration_s: undefined, state: 'start' }
+    feed({ ...SNAP, last_heard: [net, CALLS[3]] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('On air')).toBeInTheDocument()
+    expect(within(now).getByText('Packet loss').nextSibling).toHaveTextContent('3.1 %')
+    expect(within(now).queryByText('RSSI')).toBeNull()
+    expect(within(now).queryByText('BER')).toBeNull()
+  })
+
+  it('leaves the signal slot out of Now for a network call without packet loss (#343)', () => {
+    render(<App />)
+    const net: Call = { ...CALLS[2]!, started: started(3), duration_s: undefined, loss_pct: undefined, state: 'start' }
+    feed({ ...SNAP, last_heard: [net, CALLS[3]] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('On air')).toBeInTheDocument()
+    expect(within(now).queryByText('RSSI')).toBeNull()
+    expect(within(now).queryByText('Packet loss')).toBeNull()
+    expect(within(now).queryByText('No data')).toBeNull()
   })
 
   it('names the caller from the DMR ID database in Now, the rows and the detail sheet', () => {

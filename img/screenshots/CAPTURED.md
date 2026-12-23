@@ -1,5 +1,15 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #343 (the Now card lists only what was measured) on 2026-12-23 from
+`vite build --mode demo` of the branch on `main` @ `9206f438`, Playwright 1.66
+(Chromium, the pinned image), reduced motion, 2× pixels, clock 2026-12-19
+12:00:20Z (the demo loop's second 20: K0DEMO's network call to TG 91 is on
+air): `dashboard-card-now-network-desktop-light` (1280×800) and
+`dashboard-card-now-network-mobile-dark` (390×844, touch), the Now card alone,
+reading *On air* and *Packet loss 0.2 %*. The branch's first commit holds the
+same two shots from `main`'s build (*RSSI —*), for the before/after. axe (WCAG
+2.x A/AA plus `target-size`) found nothing on either page, in either build.
+
 Taken for #337 part 1a (the apply flow, fs-ux's UI criteria lines 1 to 11) on
 2026-12-23 from `vite build --mode demo` of the branch on `main` @ `7dc92480`,
 Playwright 1.66 (Chromium, the pinned image), reduced motion, 2× pixels, clock
