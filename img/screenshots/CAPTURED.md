@@ -1,5 +1,32 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #415 (a tile only for each mode that is on, the off ones as quiet
+pills; fs-ux's UI criteria lines 15 to 19) on 2026-12-23 from `vite build
+--mode demo` of the branch on `main` @ `a711a58a`, Playwright 1.66 (Chromium,
+the pinned image, `--disable-dev-shm-usage`), reduced motion, signed in unless
+named, Help text at its default (Brief), clock 2026-12-19 12:02:30Z, as these
+shots had before. With YSF off (`?demo-off=YSF`, new in this PR):
+`networks-mobile` and `-mobile-dark` (390 wide, 2×, touch, full page) and
+`networks-desktop` and `-desktop-dark` (1280 wide, 2×, full page): the DMR
+tile only, `Off: YSF` under the heading; `dashboard-card-networks` (1280×900,
+1×, light): *DMR BM*, then `Off: YSF` above *Open Networks*. New:
+`networks-none-on-mobile` (`?demo-off=DMR,YSF`, 390 wide, 2×, full page): the
+off row and *No mode with a network is on. Turn one on in Settings → Modes.*
+Retaken in their earlier state, as DMR now comes before YSF (`MODE_ORDER`) and
+the YSF tile says its link once (criteria 20: no *Linked to …* line under the
+row, no *Over YSF*): `networks-help-open-mobile`, `networks-signed-out-desktop`,
+`networks-signed-out-mobile` / `-mobile-dark` (`?demo-viewer`) and
+`networks-linked-desktop` / `-mobile` (*us* typed, *Link to US-KCWide* pressed,
+then the YSF tile scrolled to the top, since it is now second). Each was also
+taken from `main`'s build with the same script and compared pixel by pixel;
+all differ. Not retaken: `change-reflector-desktop` (the sheet keeps its
+*Linked to* line; only the blurred card behind it loses *Over YSF*) and the
+dashboard shots whose Networks card shows *Over YSF* under the YSF pill in a
+state the demo can't show (`dashboard-networks-auth-failed-*`). axe (WCAG 2.x
+A/AA plus `target-size`) found nothing in any of the 18 states, including
+signed out with YSF off and every networked mode off at 320 px, where the row
+stays inside the page and each linked pill is 24 px tall.
+
 Taken for #337 part 1a (the apply flow, fs-ux's UI criteria lines 1 to 11) on
 2026-12-23 from `vite build --mode demo` of the branch on `main` @ `7dc92480`,
 Playwright 1.66 (Chromium, the pinned image), reduced motion, 2× pixels, clock
