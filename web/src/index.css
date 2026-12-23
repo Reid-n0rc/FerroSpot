@@ -1376,7 +1376,7 @@
 .display-settings .setting-group > .setting-label-row {
   margin-bottom: var(--space-1);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .display-settings legend,
