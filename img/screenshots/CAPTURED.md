@@ -688,7 +688,9 @@ Modes, Networks and Services; phone: the Networks page) and
 `statusbar-m17-expanded-*` (desktop: the chip hovered open over *M17 ·
 Linked · M17-DEMO C*, the top 260 px; phone: the *Hotspot status* sheet),
 each `-desktop-` (1280×800, 2×) and `-mobile-` (Pixel 7) in `light` and
-`dark`.
+`dark`. The four `dashboard-m17-desktop-*` and `dashboard-m17-mobile-*`
+shots were retaken on 2026-12-23 for #606 part B, the same way: the Now
+card's Links block now has its *M17 · M17-DEMO C* row under the caller.
 
 Added for #130 part B1 (labels and the activity log) on 2026-12-21: demo
 build, interim per #461. `npm run build:demo` with Playwright 1.66
