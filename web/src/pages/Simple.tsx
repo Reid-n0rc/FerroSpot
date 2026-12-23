@@ -30,7 +30,7 @@ const Row = memo(function Row({ call }: { call: Call }) {
         <bdi className="simple-row-call" translate="no">
           {call.from}
         </bdi>
-        <span className="simple-row-age">{rowAge(call.started, now)}</span>
+        <span className="simple-row-age num">{rowAge(call.started, now)}</span>
         <span className="simple-row-meta">
           <ModeTag mode={call.mode} label={callMode(call)} />
           <bdi className="mono" translate="no">

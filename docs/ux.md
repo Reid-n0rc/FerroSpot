@@ -1156,6 +1156,8 @@ doesn't scroll at 800 × 480 or larger; a phone held upright may scroll.
 no buttons, no call sheet (it would hide the live caller on a screen nobody
 is at), no lookup link, no hover-only content. A tap or a swipe does
 nothing, and a long press selects no text. To leave, change the address.
+The [duck](#easter-eggs) never shows here, even when *Show the duck* is on
+or the URL asks for it.
 
 **Screen readers.** A hidden `h1` led by the hotspot's name (*ferro-pi5:
 simple view*; the station callsign once the feed carries it, #684); the hero is a
@@ -1570,9 +1572,10 @@ through the browser with a *Quack!* speech bubble, and then it hops away.
   it never takes focus, and when it leaves while focused, focus goes back
   to `<main>`. Nothing is announced when it appears: it is a joke, not news.
 - **Switching it off:** Display settings → *Show the duck* (on by default,
-  per browser), or `?duck=0` in the URL for a kiosk (`?duck=1` turns it on).
-  `?duck=now` brings it in after a second and every 10 to 30 seconds, to
-  show someone. It is always off under automation (`navigator.webdriver`:
+  per browser), or `?duck=0` in the URL (`?duck=1` turns it on). It never
+  shows on the [simple view](#simple-view), whatever the setting or the URL
+  says: a kiosk has nothing to tap. `?duck=now` brings it in after a second
+  and every 10 to 30 seconds, to show someone. It is always off under automation (`navigator.webdriver`:
   the UX suite, `scripts/screenshots.sh`), so screenshots and axe runs stay
   the same; tests force it on with `window.__ferrospotDuck`
   (`web/e2e/duck.e2e.ts`).
