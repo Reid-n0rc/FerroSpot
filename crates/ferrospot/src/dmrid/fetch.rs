@@ -107,6 +107,10 @@ pub enum FetchError {
     TooLarge(u64),
     #[error("timed out")]
     Timeout,
+    /// A keyed [`call`] to plain HTTP beyond this machine: refused before
+    /// connecting.
+    #[error("the API key is only sent over HTTPS")]
+    NotHttps,
     /// The consumer refused the body.
     #[error("{0}")]
     Consumer(String),
@@ -187,9 +191,15 @@ pub struct Call<'a> {
     pub json: Option<String>,
 }
 
-/// Send `call` to `req.url` and return the status, the body unread. A
-/// redirect is never followed, so the key goes nowhere else.
+/// Send `call` to `req.url` and return the status, the body unread. The
+/// key goes only over HTTPS or to this machine
+/// ([`HttpUrl::may_carry_secrets`]), checked here before connecting so no
+/// caller can skip it. A redirect is never followed (`fetch`'s loop isn't
+/// used), so the key goes nowhere else.
 pub async fn call(req: &Request, call: &Call<'_>) -> Result<u16, FetchError> {
+    if !req.url.may_carry_secrets() {
+        return Err(FetchError::NotHttps);
+    }
     let (response, conn) = send(req, &req.url, Some(call)).await?;
     conn.abort();
     Ok(response.status().as_u16())

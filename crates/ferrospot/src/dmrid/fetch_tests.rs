@@ -7,7 +7,7 @@ use ferrospot_config::source_url::HttpUrl;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 
-use super::super::fetch::{Consumer, FetchError, Outcome, Request, Timeouts, fetch};
+use super::super::fetch::{Call, Consumer, FetchError, Outcome, Request, Timeouts, call, fetch};
 use crate::feed::tls_tests::Ca;
 
 /// What the server does with one connection.
@@ -407,6 +407,22 @@ async fn reports_broken_and_slow_servers() {
     };
     let e = error(&request(&format!("http://127.0.0.1:{port}/"))).await;
     assert!(e.starts_with("connecting to 127.0.0.1: "), "{e}");
+}
+
+/// A keyed call goes over HTTPS or to this machine: plain HTTP elsewhere
+/// is refused before connecting (TEST-NET-1 would hang or fail otherwise).
+#[tokio::test]
+async fn a_keyed_call_is_refused_over_plain_http_elsewhere() {
+    let keyed = Call {
+        method: hyper::Method::GET,
+        bearer: "planted",
+        json: None,
+    };
+    let got = call(&request("http://192.0.2.1/v2"), &keyed).await;
+    assert!(matches!(got, Err(FetchError::NotHttps)), "{got:?}");
+    let s = Server::always(status(204, "")).await;
+    assert_eq!(call(&request(&s.url("/v2")), &keyed).await.unwrap(), 204);
+    assert!(s.request(0).contains("authorization: bearer planted"));
 }
 
 #[tokio::test]

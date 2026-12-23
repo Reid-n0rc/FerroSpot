@@ -143,6 +143,9 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
         .take(MAX_DMR_NETWORKS)
         .enumerate()
     {
+        // The key is a secret stored whether DMR is on or off: its shape,
+        // network and HTTPS are checked either way (decision 115).
+        validate_api_key(i, net, &config.dmr.brandmeister_api, &mut errors);
         if !config.dmr.enabled {
             // DMRGateway isn't rendered and the station facts leave DMR out,
             // so only what guards the stored file is checked (#356).
@@ -150,7 +153,6 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
             continue;
         }
         validate_dmr_network(i, net, config.station.dmr_id, &mut errors);
-        validate_api_key(i, net, &config.dmr.brandmeister_api, &mut errors);
         if !names.insert(net.name.as_str()) {
             errors.push(ValidationError::new(
                 &format!("dmr.networks[{i}].name"),
@@ -1449,6 +1451,44 @@ mod tests {
         }
         c.dmr.networks[0].api_key = Some("k".repeat(MAX_API_KEY_BYTES + 1));
         assert!(error(&c).is_some());
+        // With DMR off (D-Star on) the key is still stored: every rule holds.
+        c.dstar.enabled = true;
+        c.dmr.enabled = false;
+        c.dmr.brandmeister_api = "https://api.brandmeister.network/v2".into();
+        let long = format!("planted{}", "k".repeat(MAX_API_KEY_BYTES + 1 - 7));
+        assert_eq!(long.len(), MAX_API_KEY_BYTES + 1);
+        for (key, api, address, problem) in [
+            ("planted", "", "", None),
+            ("planted\n", "", "", Some("visible ASCII")),
+            (long.as_str(), "", "", Some("visible ASCII")),
+            ("", "", "", Some("visible ASCII")),
+            (
+                "planted",
+                "",
+                "tgif.example.net",
+                Some("only a BrandMeister"),
+            ),
+            (
+                "planted",
+                "http://api.brandmeister.network/v2",
+                "",
+                Some("HTTPS"),
+            ),
+        ] {
+            c.dmr.networks[0].api_key = Some(key.to_owned());
+            if !api.is_empty() {
+                c.dmr.brandmeister_api = api.into();
+            }
+            if !address.is_empty() {
+                c.dmr.networks[0].address = address.into();
+            }
+            let got = error(&c);
+            assert_eq!(got.is_some(), problem.is_some(), "off {api}: {got:?}");
+            if let (Some(got), Some(want)) = (got, problem) {
+                assert!(got.contains(want), "{got}");
+            }
+            c.dmr.networks[0].address = "3102.master.brandmeister.network".into();
+        }
     }
 
     #[test]

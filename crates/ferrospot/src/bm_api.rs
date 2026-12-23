@@ -134,8 +134,6 @@ pub enum CallError {
     NoKey,
     #[error("only this hotspot's own device can be changed")]
     OtherDevice,
-    #[error("the API key is only sent over HTTPS")]
-    NotHttps,
     #[error("{0}")]
     Fetch(#[from] FetchError),
 }
@@ -156,9 +154,7 @@ pub async fn call(
     let api = s.api.trim_end_matches('/');
     let url = HttpUrl::parse(&format!("{api}/device/{device}/{path}"))
         .map_err(|e| FetchError::Network(e.into()))?;
-    if !url.may_carry_secrets() {
-        return Err(CallError::NotHttps);
-    }
+    // `fetch::call` refuses plain HTTP beyond this machine before connecting.
     let request = fetch::Request {
         url,
         user_agent: format!(
