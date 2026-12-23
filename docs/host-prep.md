@@ -6,11 +6,20 @@ host.
 
 ## Raspberry Pi 3/4 with a GPIO MMDVM hat (Phase 1)
 
-> Status: steps 1 to 3 are **untested** on a Pi 3/4 (NFR-10), and so is any
-> OS on it. Steps 4 to 7 were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5
-> (sections below), and step 9 on the Zero; step 8 is untested. Step 11 is in
-> use on both test beds: HTTPS on 443 with Let's Encrypt certificates since
-> 2026-12-19, checked again on 2026-12-20 (#7).
+> Status: steps 1 to 3 were checked on a Pi 4 with an MMDVM_HS_Dual_Hat on
+> the header, as far as the modem answering `GET_VERSION` on `/dev/ttyAMA0`
+> (2026-12-22, #7); the boot-time reset in step 3 is untested across a cold
+> boot. **On air through a Pi 3/4 GPIO hat is untested** (NFR-10); the Pi
+> 4's on-air tests used a USB modem
+> ([USB-connected MMDVM modem](#usb-connected-mmdvm-modem-any-board)).
+> The test beds' accounts have more groups than step 4 allows (`sudo`,
+> `adm`, `gpio` and others): that is a test-bed deviation, not advice.
+> Steps 4 to 7 were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5
+> (sections below), and steps 5 to 7 (without automatic updates) on
+> 2026-12-22 on the Pi 4 with the USB modem; step 9 on the Zero; step 8 is
+> untested. Steps 9, 11 and 12 match the Pi 4 test bed.
+> Step 11 is in use on the Zero and Pi 5 test beds: HTTPS on 443 with Let's
+> Encrypt certificates since 2026-12-19, checked again on 2026-12-20 (#7).
 
 1. Give the hat the full PL011 UART (`/dev/ttyAMA0`) on GPIO 14 and 15. On
    the Pi 3, Pi 4 and Zero 2 W the PL011 (UART0) drives Bluetooth, and the
@@ -24,16 +33,75 @@ host.
    dtparam=uart0=on
    ```
    These are the Zero 2 W test bed's lines. Raspberry Pi's documentation asks
-   only for `disable-bt` and doesn't mention `dtparam=uart0=on` for these
-   boards; the test bed hasn't been tried without it. `enable_uart=1` isn't
-   needed: it defaults to 1 when the primary UART is a PL011. Sources:
+   only for `disable-bt`, and on the Pi 4 that is enough: the Pi 4 test bed
+   has `dtoverlay=disable-bt` and `enable_uart=1` but no `dtparam=uart0=on`,
+   `/dev/serial0` points to `ttyAMA0` and the hat answers. `enable_uart=1`
+   isn't needed: it defaults to 1 when the primary UART is a PL011. The
+   `bluetooth` service may stay enabled: after `disable-bt` there is no
+   adapter for it to use. Sources:
    [Configure UARTs](https://www.raspberrypi.com/documentation/computers/configuration.html#uarts)
    and
    [`enable_uart`](https://www.raspberrypi.com/documentation/computers/config_txt.html#enable_uart).
-2. Disable the serial login console (remove `console=serial0,...` from
-   `/boot/firmware/cmdline.txt`, or use `raspi-config` → Interface → Serial:
-   login shell *no*, hardware *yes*).
+
+   **Keep every `config.txt` line under 98 characters**, comments included.
+   The firmware reads only the first 98 characters of a line and silently
+   drops the rest, and on one test bed a long comment swallowed the line
+   after it (`dtoverlay=sx1255-hat`) for three boots. `tee -a` appends to the
+   end of the file, so the lines land in whatever section comes last (`[all]`
+   on a fresh image). Before every reboot, check (expect no output):
+   ```sh
+   awk 'length>=98' /boot/firmware/config.txt
+   ```
+2. No serial login console on that UART. Raspberry Pi Imager's trixie images
+   have none (`cmdline.txt` holds only `console=tty1`), so check first, as
+   an administrator:
+   ```sh
+   grep -o 'console=[^ ]*' /boot/firmware/cmdline.txt   # console=tty1 only
+   systemctl list-units 'serial-getty@*'                 # 0 loaded units
+   ```
+   Only if the check finds `console=serial0,...` or a `serial-getty@` unit,
+   remove it (`raspi-config` → Interface → Serial: login shell *no*,
+   hardware *yes*).
 3. Reboot, then check `/dev/ttyAMA0` exists and is owned by group `dialout`.
+
+   **Some hats need a reset at every boot.** The Pi 4 test bed's
+   MMDVM_HS_Dual_Hat stayed silent after every power-up until its MCU was
+   reset: NRST (GPIO 21) pulsed low for about 100 ms with BOOT0 (GPIO 20)
+   low. WPSD and Pi-Star do this at boot; FerroSpot doesn't yet (#662). The
+   Pi 5 and Zero 2 W test beds' hats answer without it. If FerroSpot's modem
+   probe finds nothing on `/dev/ttyAMA0`, add this root unit once the
+   account of step 4 exists, as an administrator, as
+   `/etc/systemd/system/mmdvm-hat-reset.service`:
+   ```ini
+   [Unit]
+   Description=Reset the GPIO MMDVM hat (BOOT0 low, NRST pulse)
+   After=local-fs.target
+   # Before the user manager that starts the container: id -u ferrospot
+   Before=user@1001.service
+
+   [Service]
+   Type=oneshot
+   RemainAfterExit=yes
+   ExecStart=/usr/bin/pinctrl set 20 op dl
+   ExecStart=/usr/bin/pinctrl set 21 op dl
+   ExecStart=/bin/sleep 0.1
+   ExecStart=/usr/bin/pinctrl set 21 op dh
+   ExecStart=/bin/sleep 0.3
+   ExecStart=/usr/bin/pinctrl set 21 ip pd
+   ExecStart=/usr/bin/pinctrl set 20 ip pd
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+   Put the account's uid in `Before=`, then run `sudo systemctl
+   daemon-reload` and `sudo systemctl enable --now mmdvm-hat-reset`. It
+   runs as root, so the account still needs no `gpio` group. These hats
+   have no BOOT0 pull-down of their own: the Pi's default pull-down on
+   GPIO 20 keeps the MCU out of its ROM bootloader, so never pull GPIO 20
+   up. A `gpio=` line in `config.txt` only sets a fixed
+   level and can't pulse, which is why this is a unit. Tested by hand on the
+   Pi 4 test bed (`GET_VERSION` answers after the pulse); the unit across a
+   cold boot is untested.
 4. Install rootless Podman (Podman 5 or later for the quadlet in step 7;
    Debian 13 and Raspberry Pi OS trixie ship 5.4) and create a dedicated
    unprivileged host user (for example `ferrospot`) whose **only**
@@ -47,6 +115,7 @@ host.
    sudo apt install podman
    sudo useradd --create-home --groups dialout --shell /bin/bash ferrospot
    sudo loginctl enable-linger ferrospot
+   loginctl show-user ferrospot -p Linger   # Linger=yes
    ```
    The account has no password or SSH key, so run the `systemctl --user`
    commands below from an administrator account, with `--machine`:
@@ -85,6 +154,11 @@ host.
    on Debian and Raspberry Pi OS); rootless, that GID isn't mapped into the
    container and `/dev/ttyAMA0` can't be opened. Check with `id ferrospot`:
    anything beyond `dialout` (and later `i2c`) ends up in the container too.
+   Inside the container the device then looks unusable, but it isn't:
+   `ls -l` shows it as `nobody:nogroup 0660` and the process's extra group
+   as 65534, because the host's `dialout` has no name in the container's user
+   namespace. The kernel still checks the host group, so the modem opens
+   (seen on the Pi 4 test bed with a USB modem, 2026-12-22).
 7. Start the appliance. **Recommended: the Podman quadlet**
    [`deploy/ferrospot.container`](../deploy/ferrospot.container), a systemd
    unit that starts FerroSpot at boot and restarts it if it stops. As the
@@ -123,10 +197,16 @@ host.
    ```sh
    sudo systemctl --machine=ferrospot@.host --user enable --now podman-auto-update.timer
    ```
-   The test beds also run it hourly and add FerroSpot's pre-check, so an
-   update waits for a call on air to end (#179); the
-   [quick start](quick-start.md), steps 4.3 and 8, has the drop-ins and how
-   rollback works.
+   For updates sooner than daily, change the timer with a drop-in, and add
+   FerroSpot's pre-check
+   ([`50-ferrospot-wait-idle.conf`](../deploy/podman-auto-update.service.d/50-ferrospot-wait-idle.conf)),
+   so an update waits for a call on air to end (#179). The
+   [quick start](quick-start.md), steps 4.3 and 8, has both drop-ins (it
+   runs the timer hourly) and how rollback works. The test beds run the
+   timer more often still, with the same pre-check. The pre-check asks the
+   container named `ferrospot`: with another `ContainerName=` (two radios
+   on one host, below), change the name in your copy of the drop-in, or the
+   check fails and the update goes ahead without waiting (#661).
 
    **Alternative: compose** (`podman compose up -d` with
    `compose.example.yaml`, or Docker). Under rootless Podman,
@@ -160,6 +240,7 @@ host.
     header's I2C pins (SDA GPIO 2, SCL GPIO 3). As an administrator:
     ```sh
     # Turn on the I2C bus (/dev/i2c-1); or raspi-config → Interface → I2C.
+    # Keep config.txt lines under 98 characters (step 1).
     echo 'dtparam=i2c_arm=on' | sudo tee -a /boot/firmware/config.txt
     sudo usermod -aG i2c ferrospot      # the device belongs to group i2c
     sudo reboot
@@ -211,6 +292,11 @@ host.
     CONF
     sudo systemctl restart systemd-journald
     ```
+    Raspberry Pi OS ships its own journald drop-in with `Storage=volatile`
+    (`systemd-analyze cat-config systemd/journald.conf` lists it). journald
+    reads all drop-ins in file-name order, whatever their directory, and the
+    last setting wins, so name yours so that it sorts after that one: `50-`
+    does on the test beds. The same command shows that yours comes last.
     The size limits bound the SD card's space and wear. The age limit
     matters too: the logs hold callsigns and IP addresses, so they are kept
     for 30 days at most. On the Pi 5 test bed the journal grows by about
@@ -224,6 +310,9 @@ host.
 > `arm64`, the `linux/arm64` image), Podman 5.4.2, MMDVM_HS_Hat v1.6.1
 > (simplex) on `/dev/ttyAMA0` at 115200 baud, YSF, quadlet from step 7. This
 > is the floor board (NFR-1); the measured memory is within its budgets.
+> D-Star tested on 2026-12-22 (#7): RF in, echo, and a link to REF030 C over
+> DPlus once the callsign was registered with the US Trust (#635). The hat
+> now runs v1.6.2 (M17, GitID `4c8bdfc`); the 2026-12-19 tests ran v1.6.1.
 > 32-bit Raspberry Pi OS and the `linux/arm/v7` image are **untested** on a
 > board. (Corrected 2026-12-20: this said 32-bit; the test bed has run 64-bit
 > since its install on 2026-12-17.)
@@ -261,6 +350,8 @@ power the modem hat from the Pi.
 > Status: **tested** on 2026-12-19 (#7): Pi 5 4 GB, 64-bit Raspberry Pi OS
 > trixie (Debian 13, kernel 6.18, `aarch64`, the `linux/arm64` image), Podman 5.4.2, MMDVM_HS_Dual_Hat v1.6.1 (duplex) on
 > `/dev/ttyAMA0` at 115200 baud, DMR on BrandMeister, quadlet from step 7.
+> Since then the hat runs v1.6.2 (M17, GitID `4c8bdfc`) and the kernel is
+> `6.18.65+rpt-rpi-2712` (2026-12-23).
 
 1. Turn on UART0 for the hat (`/dev/ttyAMA0`): add `dtparam=uart0=on` to
    `/boot/firmware/config.txt`. Unlike the Pi 3/4, Bluetooth doesn't use this
@@ -271,6 +362,105 @@ power the modem hat from the Pi.
    the way.
 3. Reboot, then check `/dev/ttyAMA0` exists and belongs to group `dialout`.
 4. Then follow steps 4 to 12 of the Pi 3/4 section above.
+
+## USB-connected MMDVM modem (any board)
+
+> Status: **tested** on 2026-12-22 (#7, #232): Pi 4 4 GB, 64-bit Raspberry
+> Pi OS trixie (kernel 6.18 `rpi-v8`, the `linux/arm64` image), Podman 5.4.2
+> rootless, quadlet from step 7, an MMDVM_HS_Hat v1.6.2 (simplex) behind a
+> CH340 USB bridge (`1a86:7523`, driver `ch341-uart`) at 115200 baud.
+> FerroSpot's modem probe (first-run setup) found it, and **DMR and YSF
+> passed on air both ways** (image `fc9da709`); YSF has run on it since
+> 2026-12-23. Other bridges (CP2102, FT232), boards with native USB,
+> compose, Docker, hosts other than a Pi, two modems on one host and
+> unplugging the modem while it runs (#232) are **untested**.
+
+A USB modem doesn't use the header's UART, so steps 1 to 3 of the Pi
+sections don't apply: Bluetooth and the serial console can stay as they are.
+A hat wired to its own USB-serial adapter needs one with **3.3 V** logic: a
+5 V adapter can damage the hat.
+
+1. **Find the modem's stable name.** Plug it in, then as an administrator:
+   ```sh
+   ls -l /dev/serial/by-id/
+   # usb-1a86_USB_Serial-if00-port0 -> ../../ttyUSB0
+   ls -l /dev/ttyUSB0       # crw-rw---- 1 root dialout ...
+   ```
+   The kernel's `ttyUSB0`/`ttyACM0` numbers follow the order the devices
+   appear in, so they can change at boot or after replugging. udev's
+   `/dev/serial/by-id/` names (and `/dev/serial/by-path/`, by USB port)
+   stay the same. The device belongs to group `dialout`, as the hat's UART
+   does, so the account of step 4 (only `dialout`) and `keep-groups`
+   (step 6) work unchanged.
+2. **Two modems with the same name.** CH340 bridges have no serial number,
+   so every CH340 gets the same by-id name, and only one of them keeps it.
+   With two of them, tell them apart by USB port instead. The by-path name
+   (for example `platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.2:1.0-port0`)
+   contains `:`, which Podman's device option uses as its separator, so give
+   the port a name without one with a udev rule, as an administrator
+   (untested; take the `ID_PATH` value from
+   `udevadm info /dev/ttyUSB1 | grep ID_PATH=`):
+   ```sh
+   echo 'SUBSYSTEM=="tty", ENV{ID_PATH}=="platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.2:1.0", SYMLINK+="mmdvm-usb2"' |
+     sudo tee /etc/udev/rules.d/99-ferrospot-modem.rules
+   sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=tty
+   ls -l /dev/mmdvm-usb2    # -> ttyUSB1
+   ```
+   Then use `/dev/mmdvm-usb2` in step 3.
+3. **Pass it into the container under a fixed name.** In the quadlet's
+   drop-in (step 7), as `ferrospot`:
+   ```ini
+   [Container]
+   AddDevice=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:/dev/ttyUSB0
+   ```
+   With compose, put
+   `/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:/dev/ttyUSB0` under
+   `devices:`. Podman follows the link when the container starts, so inside
+   the container the modem is always `/dev/ttyUSB0`, whichever number the
+   host gave it. Use a `ttyUSB` or `ttyACM` name inside: those are the
+   names the first-run setup's modem search lists. Then, in the config:
+   ```toml
+   [modem]
+   kind = "serial"
+   port = "/dev/ttyUSB0"
+   speed = 115200
+   ```
+   The MMDVM_HS hats answer at 115200; the first-run setup's probe reports
+   the speed it found. The shipped quadlet also passes `/dev/ttyAMA0`. A Pi
+   always has it; on a host without it Podman doesn't start the container
+   (untested), so remove that line from your copy of `ferrospot.container`
+   there, and again whenever you replace the file. Rootful Docker uses
+   `dialout`'s numeric group ID instead of `keep-groups` (step 6).
+4. **Plug the modem in before the container starts.** The device is bound
+   when the container starts. After unplugging and replugging it, restart
+   the container (`restart ferrospot`, with `--machine`, step 4). FerroSpot
+   doesn't follow a replugged modem by itself yet (#232).
+
+### Two radios on one host
+
+The Pi 4 test bed has a USB MMDVM modem and a GPIO MMDVM hat, each in a
+FerroSpot container of its own (`ferrospot-mmdvm` on air, `ferrospot-hat`
+with no mode on). The same layout fits a USB modem next to an SX1255
+shield. Steps 4 to 7 then apply to each one, with these differences
+(written from the test bed's setup, not run as written):
+
+- **One quadlet file per radio,** each with its own `ContainerName=`, its
+  own directories in its `Volume=` lines and only its own radio's devices
+  (the USB modem's container doesn't need the shipped `/dev/ttyAMA0`).
+- **One auto-update pre-check per container name** (step 7): the shipped
+  drop-in checks only `ferrospot` (#661).
+- **Different ports:** both containers use the host's network, so each
+  needs its own `FSP_LISTEN` port, `FSP_TLS_PORT` (with HTTPS) and
+  `FSP_MQTT_PORT` (README, *Configuration*). Behind one reverse proxy, give
+  each its own `FSP_BASE_PATH` or host name
+  ([reverse proxies](reverse-proxy.md)). Two MMDVM modems on one host also
+  share the gateways' local UDP ports, which FerroSpot doesn't change: that
+  case is untested.
+- **One account per radio** keeps the groups apart: `keep-groups` passes
+  every group of the account into its container, so one account for both
+  radios gives each container the other's groups too (with a shield,
+  `spi`, `gpio` and `audio` next to `dialout`). The test bed runs both under
+  one account, which step 4 advises against.
 
 ## M17 Project SX1255 shield
 
@@ -355,7 +545,11 @@ All commands run in your administrator login.
    `[all]` section:
    ```sh
    printf 'dtoverlay=sx1255-hat\ngpio=22-25=ip,pd\n' | sudo tee -a /boot/firmware/config.txt
+   awk 'length>=98' /boot/firmware/config.txt   # no output: no line too long
    ```
+   The firmware drops what comes after 98 characters of a line: on one test
+   bed a long comment swallowed the `dtoverlay=sx1255-hat` line after it
+   (Pi 3/4 section, step 1).
    The overlay turns on SPI0 and I2S itself, so `dtparam=spi=on` and
    `dtparam=i2s=on` aren't needed. Remove `dtoverlay=genericstereoaudiocodec`
    if the M17 installer added it: it gives a generic card name and a second
@@ -541,4 +735,5 @@ page an update at most every 5 s.
 ## Later phases
 
 - SX1255 shield via MMDVM-IQ for DMR/YSF (#277).
-- udev rules for stable USB modem names (`/dev/serial/by-id/...`).
+- A USB modem that is unplugged and plugged back in while FerroSpot runs
+  (#232).

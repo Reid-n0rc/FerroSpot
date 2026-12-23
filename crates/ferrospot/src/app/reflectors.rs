@@ -41,9 +41,9 @@ pub(super) const PATH: &str = "/api/v1/hostfiles/ysf-reflectors";
 const GENERATED_AT_FILE: &str = "GENERATED_AT";
 
 /// A file's modification time and size, `None` when it can't be read.
-type Stamp = Option<(SystemTime, u64)>;
+pub(super) type Stamp = Option<(SystemTime, u64)>;
 
-fn stamp(path: &Path) -> Stamp {
+pub(super) fn stamp(path: &Path) -> Stamp {
     let meta = std::fs::metadata(path).ok()?;
     Some((meta.modified().ok()?, meta.len()))
 }
@@ -114,18 +114,24 @@ fn build(hostfiles_dir: &Path, fcs_rooms: &Path, stamps: &[Stamp; 3]) -> Body {
         }
         Err(_) => json!({ "state": "missing", "entries": [] }),
     };
-    let json = json!({ "ysf": ysf, "fcs": fcs }).to_string();
-    let digest = ring::digest::digest(&ring::digest::SHA256, json.as_bytes());
-    let hex = digest.as_ref()[..12]
-        .iter()
-        .fold(String::with_capacity(24), |mut s, b| {
-            use std::fmt::Write as _;
-            let _ = write!(s, "{b:02x}");
-            s
-        });
-    Body {
-        etag: format!("\"{hex}\""),
-        json,
+    Body::new(json!({ "ysf": ysf, "fcs": fcs }).to_string())
+}
+
+impl Body {
+    /// `json` with its `ETag`: a hash of the text.
+    pub(super) fn new(json: String) -> Self {
+        let digest = ring::digest::digest(&ring::digest::SHA256, json.as_bytes());
+        let hex = digest.as_ref()[..12]
+            .iter()
+            .fold(String::with_capacity(24), |mut s, b| {
+                use std::fmt::Write as _;
+                let _ = write!(s, "{b:02x}");
+                s
+            });
+        Self {
+            etag: format!("\"{hex}\""),
+            json,
+        }
     }
 }
 
@@ -168,7 +174,7 @@ pub(super) async fn handler(AxState(state): AxState<Arc<State>>, headers: Header
     respond(&body, &headers)
 }
 
-fn respond(body: &Body, headers: &HeaderMap) -> Response {
+pub(super) fn respond(body: &Body, headers: &HeaderMap) -> Response {
     let etag = HeaderValue::from_str(&body.etag).unwrap_or(HeaderValue::from_static("\"\"")); // coverage: ignore hex is always a valid header
     if not_modified(headers, &body.etag) {
         return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();

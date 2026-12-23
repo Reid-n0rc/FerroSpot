@@ -429,7 +429,7 @@ fn dmr_network_section(ini: &mut Ini, n: usize, net: &DmrNetwork, config: &Confi
     ini.section(&format!("DMR Network {n}"))
         .set("Enabled", flag(net.enabled))
         .set("Name", &net.name)
-        .set("Id", net.id.unwrap_or(config.station.dmr_id))
+        .set("Id", net.login_id(config.station.dmr_id))
         .set("Address", &net.address)
         .set("Port", net.port);
     if let Some(password) = &net.password {
@@ -1048,6 +1048,108 @@ mod tests {
         );
     }
 
+    /// `text` with its first `from` replaced by `to`, asserting it was there.
+    fn swap(text: &str, from: &str, to: &str) -> String {
+        assert!(text.contains(from), "{from}");
+        text.replacen(from, to, 1)
+    }
+
+    /// Every INI `text` renders, joined, to compare whole renders.
+    fn all_inis(text: &str) -> String {
+        let config = crate::load_toml(text).expect("valid");
+        render_all(&config, &rt())
+            .unwrap()
+            .into_iter()
+            .map(|f| format!("## {}\n{}", f.name, f.contents))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn a_suffix_renders_the_login_a_stored_id_renders_today() {
+        // The golden file was rendered from `id = 123456701`: the same
+        // network written as a suffix renders it byte for byte (#622).
+        let essid = swap(FULL, "id = 123456701", "essid = 1");
+        let config = crate::load_toml(&essid).expect("valid");
+        golden("DMRGateway.ini", &dmr_gateway_ini(&config, &rt()).unwrap());
+        assert_eq!(all_inis(&essid), all_inis(FULL));
+    }
+
+    #[test]
+    fn the_pi5_login_is_unchanged_whichever_way_it_is_written() {
+        // The pi5's shape: station 3192577, BrandMeister login 319257703.
+        // A config on disk keeps its `id`; one written with the suffix
+        // renders the same files, so nothing on air changes.
+        let station = swap(FULL, "dmr_id = 1234567", "dmr_id = 3192577");
+        let stored = swap(
+            &station,
+            "address = \"bm-master.example.net\"\n",
+            "address = \"bm-master.example.net\"\nid = 319257703\n",
+        );
+        let suffix = swap(&stored, "id = 319257703\n", "essid = 3\n");
+        let ini = all_inis(&stored);
+        assert!(
+            ini.contains("[DMR Network 1]\nEnabled=1\nName=BM\nId=319257703\n"),
+            "{ini}"
+        );
+        assert!(
+            ini.contains("[General]\nCallsign=N0CALL\nId=3192577\n"),
+            "{ini}"
+        );
+        assert_eq!(ini, all_inis(&suffix));
+    }
+
+    #[test]
+    fn a_new_station_id_moves_every_derived_login_and_no_stored_one() {
+        let text = swap(
+            &swap(FULL, "id = 123456701", "essid = 1"),
+            "address = \"bm-master.example.net\"\n",
+            "address = \"bm-master.example.net\"\nessid = 3\n",
+        );
+        let mut config = crate::load_toml(&text).expect("valid");
+        config.dmr.networks.push(DmrNetwork {
+            name: "Other".into(),
+            id: Some(765_432_101),
+            essid: None,
+            ..config.dmr.networks[1].clone()
+        });
+        config.station.dmr_id = 7_654_321;
+        assert_eq!(crate::validate(&config), []);
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        let ids: Vec<&str> = ini.lines().filter(|l| l.starts_with("Id=")).collect();
+        assert_eq!(
+            ids,
+            ["Id=7654321", "Id=765432103", "Id=765432101", "Id=765432101"]
+        );
+    }
+
+    /// Option B of #236 (decision 110): FerroSpot's own client is the only
+    /// path to APRS-IS, so the G4KLX gateways' `[APRS]` stays off, with
+    /// `[aprs]` on too, and no gateway gets an APRS host or passcode.
+    #[test]
+    fn gateways_keep_their_aprs_output_off() {
+        let mut config = crate::load_toml(FULL).expect("full fixture is valid");
+        config.aprs.enabled = true;
+        let section = |ini: &str| -> Vec<String> {
+            ini.lines()
+                .skip_while(|l| *l != "[APRS]")
+                .skip(1)
+                .take_while(|l| !l.starts_with('['))
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+        let dmr = dmr_gateway_ini(&config, &rt()).unwrap();
+        let ysf = ysf_gateway_ini(&config, &rt()).unwrap();
+        let dstar = dstar_gateway_cfg(&config, &rt()).unwrap();
+        assert_eq!(section(&dmr), ["Enable=0"]);
+        assert_eq!(section(&ysf), ["Enable=0"]);
+        assert_eq!(section(&dstar), ["enabled=false"]);
+        for ini in [&dmr, &ysf, &dstar] {
+            assert!(!ini.contains("aprs2.net"), "{ini}");
+        }
+    }
+
     #[test]
     fn dstar_renders_expected_cfg_and_host_sections() {
         let mut config = crate::load_toml(FULL).unwrap();
@@ -1326,6 +1428,28 @@ mod tests {
         let ini = dmr_gateway_ini(&config, &rt()).unwrap();
         assert!(ini.contains(&format!("\nOptions={options}\n")), "{ini}");
         assert!(!ini.contains(crate::diagnostic::HIDDEN));
+    }
+
+    /// #510: slot 2 on *Radio and web* renders the preset `TGDynRewrite`
+    /// and keeps `PassAllTG` for the slot, so other talkgroups still pass.
+    #[test]
+    fn radio_and_web_slot_renders_its_rule_and_pass_all() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        let net = &mut config.dmr.networks[0];
+        net.pass_all_tg = vec![2];
+        net.tg_dyn_rewrite = vec![crate::model::web_switch_rule(2)];
+        assert_eq!(crate::validate(&config), []);
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        let section: Vec<&str> = ini
+            .lines()
+            .skip_while(|l| *l != "[DMR Network 1]")
+            .take_while(|l| !l.is_empty())
+            .collect();
+        assert!(
+            section.contains(&"TGDynRewrite=2,1,4000,5000,9,9999999,9990,4000"),
+            "{ini}"
+        );
+        assert!(section.contains(&"PassAllTG=2"), "{ini}");
     }
 
     /// Value of `key` in `[section]` of a rendered INI.

@@ -67,7 +67,12 @@ const shown = (page: string, path: string) => {
 describe('Station (UI criterion 12)', () => {
   it('has exactly the lines and tips of the criteria', () => {
     expect(shown('station', 'station.callsign')).toEqual({ label: 'Callsign', help: null, tip: null })
-    expect(shown('station', 'station.dmr_id').tip).toBeNull()
+    // #622 (fs-ux's line 2): the help line went behind the (i).
+    expect(shown('station', 'station.dmr_id')).toEqual({
+      label: 'DMR ID',
+      help: null,
+      tip: "Your 7-digit ID from RadioID.net (6 digits for a repeater). Each network in Network logins adds this hotspot's suffix to it.",
+    })
     expect(shown('station', 'station.description')).toEqual({
       label: 'Description',
       help: null,

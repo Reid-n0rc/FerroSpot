@@ -53,16 +53,19 @@ export default function Toggletip({ label, text }: { label: string; text: string
       // Focus moves to the (i) only from inside the toggletip, never out
       // of a field the user is typing in (WCAG 1.4.13).
       const inside = wrap.current?.contains(document.activeElement)
+      // This Esc is the tip's alone: a sheet around it stays open (#572).
+      e.stopImmediatePropagation()
       close()
       if (inside) button.current?.focus()
     }
     const onDown = (e: PointerEvent) => {
       if (!wrap.current?.contains(e.target as Node)) close()
     }
-    document.addEventListener('keydown', onKey)
+    // Capturing, so it runs before a sheet's own Esc (dialog.ts).
+    document.addEventListener('keydown', onKey, true)
     document.addEventListener('pointerdown', onDown)
     return () => {
-      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onKey, true)
       document.removeEventListener('pointerdown', onDown)
       if (closeOpen === close) closeOpen = undefined
     }

@@ -68,6 +68,8 @@ export const CHECK_DELAY_MS = 400
 let timer: ReturnType<typeof setTimeout> | undefined
 let inFlight: AbortController | undefined
 let applying: AbortController | undefined
+/** What the apply that waits for a call was sent. */
+let pending: { draft: Doc; toml: string } | undefined
 
 export const isDirty = (e: Editor) => !deepEqual(e.saved, e.draft)
 
@@ -155,21 +157,29 @@ export async function check(): Promise<void> {
 }
 
 /** Apply the draft. `idle`: once no call is on air on a mode the restarts
- * would interrupt; `cancelApply` stops the wait, and nothing changes. */
+ * would interrupt; `cancelApply` stops the wait, and nothing changes. The
+ * wait goes on whatever the page shows (#337): an edit made meanwhile is
+ * not part of it, nor of an *Apply now instead*, and is a new change once
+ * the apply has landed. */
 export async function applyEditor(when: 'now' | 'idle'): Promise<void> {
   const e = editor.get()
   if (!e.base) return
+  const sent = e.apply.state === 'waiting' && pending ? pending : { draft: e.draft, toml: draftToml(e) }
   applying?.abort()
   const ctrl = (applying = new AbortController())
+  pending = when === 'idle' ? sent : undefined
   update({ apply: when === 'idle' ? { state: 'waiting', busy: e.preview?.busy ?? [] } : { state: 'applying' } })
   try {
-    const r = await applyDraft(e.base, draftToml(e), when, ctrl.signal)
+    const r = await applyDraft(e.base, sent.toml, when, ctrl.signal)
     if (ctrl.signal.aborted) return
     if (r.applied) {
       invalidate(CONFIG_STATUS_KEY)
       invalidate(SERVICES_KEY)
-      const applied = editor.get().draft
+      // What was sent is what is saved now.
+      const applied = sent.draft
+      const edited = editor.get().draft !== applied
       update({ saved: applied, missing: false, preview: undefined, apply: { state: 'done', restarted: r.restarted, restartFailed: r.restartFailed } })
+      if (edited) scheduleCheck()
       // The hotspot's own copy (secrets as placeholders again), quietly.
       void getConfig(e.base).then(
         (text) => {
@@ -188,7 +198,10 @@ export async function applyEditor(when: 'now' | 'idle'): Promise<void> {
     if (ctrl.signal.aborted) return
     update({ apply: { state: 'error', message: err instanceof Error ? err.message : String(err) } })
   } finally {
-    if (applying === ctrl) applying = undefined
+    if (applying === ctrl) {
+      applying = undefined
+      pending = undefined
+    }
   }
 }
 
@@ -196,6 +209,7 @@ export async function applyEditor(when: 'now' | 'idle'): Promise<void> {
 export function cancelApply(): void {
   applying?.abort()
   applying = undefined
+  pending = undefined
   update({ apply: { state: 'idle' } })
 }
 
@@ -204,5 +218,6 @@ export function resetEditor(): void {
   clearTimeout(timer)
   inFlight?.abort()
   applying?.abort()
+  pending = undefined
   editor.set(EMPTY)
 }

@@ -3,7 +3,7 @@ import { plainLanguageProblems } from '../plain-language.ts'
 import type { Editor } from './store.ts'
 import type { FieldSpec } from './pages.ts'
 import type { Setting } from './schema.ts'
-import { applyText, canApply, changeText, fieldAt, fieldMeta, serviceName, settingName, summary, valueWords } from './words.ts'
+import { applyText, canApply, changesByPage, changeText, fieldAt, fieldMeta, offAir, pageOf, restartText, serviceName, settingName, summary, valueWords } from './words.ts'
 
 const base: Editor = {
   load: 'ready',
@@ -127,10 +127,50 @@ describe('the review words', () => {
     expect(summary({ ...base, preview: preview(0) })).toBe('No changes to apply')
     expect(summary({ ...base, preview: preview(1) })).toBe('1 change · nothing restarts')
     expect(summary({ ...base, preview: preview(2, ['dmrgateway', 'ysfgateway']) })).toBe('2 changes · restarts DMRGateway and YSFGateway')
+    // The modes that go off the air come before the programs (#337); a phone gets the count alone.
+    const on = { ...base, saved: { dmr: { enabled: true }, ysf: { enabled: true } } }
+    expect(summary({ ...on, preview: preview(3, ['mmdvm-host', 'dmrgateway', 'ysfgateway']) })).toBe('3 changes · DMR and YSF go off the air')
+    expect(summary({ ...on, preview: preview(1, ['ysfgateway']) })).toBe('1 change · YSF goes off the air')
+    expect(summary({ ...on, preview: preview(3, ['mosquitto']) })).toBe('3 changes · restarts the message bus')
+    expect(summary({ ...on, preview: preview(3, ['mmdvm-host']) }, false)).toBe('3 changes')
+    expect(summary({ ...on, preview: preview(1) }, false)).toBe('1 change')
+    expect(summary({ ...on, preview: preview(1), local: { a: 'x' } }, false)).toBe('1 mistake to fix before applying')
     expect(canApply({ ...base, preview: preview(1) })).toBe(true)
     expect(canApply({ ...base, preview: preview(0) })).toBe(false)
     expect(canApply(base)).toBe(false)
     expect(canApply({ ...base, preview: preview(1), local: { a: 'x' } })).toBe(false)
+  })
+
+  it('say which modes go off the air: those on, carried by a program that restarts (#337)', () => {
+    const saved = { dmr: { enabled: true }, ysf: { enabled: true }, dstar: { enabled: false } }
+    expect(offAir(['mmdvm-host', 'dmrgateway', 'ysfgateway'], saved)).toEqual(['DMR', 'YSF'])
+    expect(offAir(['dmrgateway'], saved)).toEqual(['DMR'])
+    expect(offAir(['dstargateway'], saved)).toEqual([])
+    expect(offAir(['mosquitto', 'mmdvm-display'], saved)).toEqual([])
+    // A program this page doesn't know: every mode, as the hotspot takes it.
+    expect(offAir(['something-new'], { ...saved, m17: { enabled: true } })).toEqual(['DMR', 'YSF', 'M17'])
+    expect(offAir(['mmdvm-host'], {})).toEqual([])
+    expect(restartText(['mmdvm-host', 'dmrgateway', 'ysfgateway'], saved)).toBe(
+      'DMR and YSF go off the air for a few seconds while MMDVM-Host, DMRGateway, and YSFGateway restart.',
+    )
+    expect(restartText(['dmrgateway'], saved)).toBe('DMR goes off the air for a few seconds while DMRGateway restarts.')
+    expect(restartText(['mosquitto'], saved)).toBe('The message bus restarts. Nothing goes off the air.')
+    expect(restartText(['mosquitto', 'mmdvm-display'], saved)).toBe('The message bus and MMDVM-Display restart. Nothing goes off the air.')
+    expect(restartText([], saved)).toBe('Nothing restarts; the change takes effect at once.')
+  })
+
+  it('group the changes by page, in the Settings list order (#337)', () => {
+    expect(pageOf('station.callsign')).toBe('station')
+    expect(pageOf('dmr.networks[0].password')).toBe('networks')
+    expect(pageOf('nope.at_all')).toBeUndefined()
+    const change = (path: string) => ({ path, kind: 'changed' as const, secret: false })
+    const groups = changesByPage(['nope.at_all', 'dmr.networks[0].name', 'station.location', 'dmr.color_code', 'station.callsign'].map(change))
+    expect(groups.map((g) => [g.page, g.changes.map((c) => c.path)])).toEqual([
+      ['station', ['station.location', 'station.callsign']],
+      ['modes', ['dmr.color_code']],
+      ['networks', ['dmr.networks[0].name']],
+      [undefined, ['nope.at_all']],
+    ])
   })
 
   it('say what the apply is doing, plainly', () => {
@@ -151,7 +191,7 @@ describe('the review words', () => {
       'Applied. Nothing needed a restart.',
       'Applied. Restarted DMRGateway.',
       'Applied, but 2 services did not restart. Open System to check them; they pick up the new settings when they start again.',
-      'The call on DMR and YSF is still going after 10 minutes, so nothing was changed. Apply now to interrupt it, or try again later.',
+      'The call on DMR and YSF is still going after 10 minutes, so nothing was changed. Apply now to interrupt it, or try again once the call ends.',
       'Nope.',
     ])
     expect(applyText({ state: 'idle' })).toBeUndefined()
