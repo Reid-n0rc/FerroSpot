@@ -130,24 +130,31 @@ export interface Messages {
   'dashboard.ysf.linking': { reflector: string | number }
   'dashboard.ysf.over': { protocol: string | number }
   'dashboard.ysf.relinking': { reflector: string | number }
-  'display.announce.hint': { seconds: string | number }
   'display.announce.label': Record<never, never>
   'display.announce.legend': Record<never, never>
+  'display.announce.line': Record<never, never>
+  'display.announce.tip': { seconds: string | number }
+  'display.cards.openOnProblems': Record<never, never>
+  'display.cards.openOnProblemsTip': Record<never, never>
   'display.duck.hint': Record<never, never>
   'display.duck.label': Record<never, never>
   'display.help.brief': Record<never, never>
   'display.help.detailed': Record<never, never>
   'display.help.hint': Record<never, never>
   'display.help.legend': Record<never, never>
+  'display.intro': Record<never, never>
+  'display.kerchunks.tip': Record<never, never>
   'display.language.auto': Record<never, never>
   'display.language.hint': { threshold: string | number }
   'display.language.legend': Record<never, never>
   'display.language.option': { name: string | number; percent: string | number }
   'display.lookup.following': Record<never, never>
+  'display.lookup.hint': Record<never, never>
   'display.lookup.own': Record<never, never>
   'display.lookup.station': { site: string | number }
   'display.lookup.stationOff': Record<never, never>
-  'display.zone.hint': Record<never, never>
+  'display.lookup.tip': Record<never, never>
+  'display.statusBar.hint': Record<never, never>
   'display.zone.legend': Record<never, never>
   'display.zone.local': Record<never, never>
   'display.zone.utc': Record<never, never>

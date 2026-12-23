@@ -1334,6 +1334,51 @@
   min-width: 0;
 }
 
+/* An (i)'s tip opens right above the row that holds it (#572), so a
+ * hover-opened tip can be reached without leaving it (WCAG 1.4.13). */
+.display-settings .setting-label-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Beside a 44 px checkbox row the (i) is as tall as the row: no gap
+ * between it and the tip above. */
+.display-settings .setting-label-row:has(> .choice) > .toggletip {
+  align-self: stretch;
+}
+
+.display-settings .setting-label-row:has(> .choice) .toggletip-button {
+  height: auto;
+  margin-block: 0;
+}
+
+/* The first setting (Language) has no room above it: its tip opens below
+ * its name, over its first choices. */
+.display-settings > fieldset:first-of-type .toggletip-tip {
+  inset-block-start: 100%;
+  inset-block-end: auto;
+}
+
+.display-settings .setting > .setting-label-row {
+  margin-bottom: var(--space-1);
+}
+
+.display-settings .setting-label-row > label:not(.choice) {
+  margin-bottom: 0;
+}
+
+.display-settings .setting-group {
+  margin-top: var(--space-3);
+}
+
+.display-settings .setting-group > .setting-label-row {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
 .display-settings legend,
 .display-settings label:not(.choice) {
   display: block;
@@ -1341,6 +1386,12 @@
   padding: 0;
   font-size: var(--text-sm);
   font-weight: 600;
+}
+
+/* A legend shrinks to its text; full width, so a tip anchored to its
+ * row is as wide as the sheet. */
+.display-settings legend {
+  width: 100%;
 }
 
 .display-settings select {
