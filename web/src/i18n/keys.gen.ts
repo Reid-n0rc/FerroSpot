@@ -785,6 +785,7 @@ export interface Messages {
   'settings.ysfPick.ysfGroup': Record<never, never>
   'settings.ysfPick.ysfMissing': Record<never, never>
   'settings.ysfPick.ysfUnreadable': Record<never, never>
+  'sheet.close': Record<never, never>
   'status.config.invalidUnknown': { logs: string | number }
   'status.feed.lost': Record<never, never>
   'status.feed.lostDetail': Record<never, never>

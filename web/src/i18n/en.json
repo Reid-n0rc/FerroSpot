@@ -1392,6 +1392,9 @@
   "settings.ysfPick.ysfUnreadable": "The YSF reflector list (YSFHosts.json) can't be read, so only FCS rooms are listed.",
   "@settings.ysfPick.ysfUnreadable": { "description": "Under the startup reflector when the YSF host file is broken. YSFHosts.json is a file name (never translated)." },
 
+  "sheet.close": "Close",
+  "@sheet.close": { "description": "Screen-reader name of the × button in the header of every sheet (display settings, call details, the status sheet): closes the sheet. A verb." },
+
   "status.problems": "{count, plural, one {# problem} other {# problems}}",
   "@status.problems": { "description": "Summary chip for a group of checks: how many need a look." },
   "status.version": "Version {version}",
