@@ -1022,7 +1022,7 @@ main[data-kiosk] {
 
 /* While a call is on air on a phone or the tablet bar, a healthy status
  * pill is its tick (and +N) and the caller gets the room; its name still
- * says "Status: Healthy", and a problem keeps its words. */
+ * says "Status: Normal", and a problem keeps its words. */
 .status-bar[data-on-air] .pill[data-tone='ok'] > .sb-health-text {
   position: absolute;
   width: 1px;
