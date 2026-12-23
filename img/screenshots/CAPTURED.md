@@ -2,7 +2,7 @@ Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `182
 
 Taken for #415 (a tile only for each mode that is on, the off ones as quiet
 pills; fs-ux's UI criteria lines 15 to 19) on 2026-12-23 from `vite build
---mode demo` of the branch on `main` @ `a711a58a`, Playwright 1.66 (Chromium,
+--mode demo` of the branch merged with `main` @ `e0902e7e` (#667's demo notice), Playwright 1.66 (Chromium,
 the pinned image, `--disable-dev-shm-usage`), reduced motion, signed in unless
 named, Help text at its default (Brief), clock 2026-12-19 12:02:30Z, as these
 shots had before. With YSF off (`?demo-off=YSF`, new in this PR):
