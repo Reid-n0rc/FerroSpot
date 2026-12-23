@@ -831,6 +831,14 @@ pub fn cw_id_settings(paths: &Paths) -> Option<crate::cw_id::Settings> {
     crate::cw_id::Settings::from_config(&config)
 }
 
+/// The APRS-IS client's settings per the config on disk (#236); `None`
+/// while `[aprs]` is off or without a valid config.
+pub fn aprs_settings(paths: &Paths) -> Option<crate::aprs_is::Settings> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    crate::aprs_is::Settings::from_config(&config)
+}
+
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet. An invalid config
 /// renders nothing, unless its only mistakes are enabled DMR networks without
