@@ -163,6 +163,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));
     crate::gps::validate(&config.gps, is_host, &mut errors);
+    crate::aprs::validate(&config.aprs, is_host, &mut errors);
     errors.extend(crate::proxy::validate_web(&config.web));
 
     errors
@@ -1279,6 +1280,7 @@ mod tests {
             updates: crate::model::Updates::default(),
             gps: crate::model::Gps::default(),
             metrics: crate::model::Metrics::default(),
+            aprs: crate::model::Aprs::default(),
         }
     }
 

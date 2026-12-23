@@ -1048,6 +1048,33 @@ mod tests {
         );
     }
 
+    /// Option B of #236 (decision 110): FerroSpot's own client is the only
+    /// path to APRS-IS, so the G4KLX gateways' `[APRS]` stays off, with
+    /// `[aprs]` on too, and no gateway gets an APRS host or passcode.
+    #[test]
+    fn gateways_keep_their_aprs_output_off() {
+        let mut config = crate::load_toml(FULL).expect("full fixture is valid");
+        config.aprs.enabled = true;
+        let section = |ini: &str| -> Vec<String> {
+            ini.lines()
+                .skip_while(|l| *l != "[APRS]")
+                .skip(1)
+                .take_while(|l| !l.starts_with('['))
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+        let dmr = dmr_gateway_ini(&config, &rt()).unwrap();
+        let ysf = ysf_gateway_ini(&config, &rt()).unwrap();
+        let dstar = dstar_gateway_cfg(&config, &rt()).unwrap();
+        assert_eq!(section(&dmr), ["Enable=0"]);
+        assert_eq!(section(&ysf), ["Enable=0"]);
+        assert_eq!(section(&dstar), ["enabled=false"]);
+        for ini in [&dmr, &ysf, &dstar] {
+            assert!(!ini.contains("aprs2.net"), "{ini}");
+        }
+    }
+
     #[test]
     fn dstar_renders_expected_cfg_and_host_sections() {
         let mut config = crate::load_toml(FULL).unwrap();

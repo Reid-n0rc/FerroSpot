@@ -47,7 +47,12 @@ pub struct Config {
     /// The Prometheus `/metrics` endpoint (`[metrics]`, #299), off by default.
     #[serde(default)]
     pub metrics: Metrics,
+    /// FerroSpot's own APRS-IS client (`[aprs]`, #236), off by default.
+    #[serde(default)]
+    pub aprs: Aprs,
 }
+
+pub use crate::aprs::Aprs;
 
 /// Prometheus metrics at `GET /metrics` (#299, decision 61): process,
 /// services, modem, calls and airtime per mode, network links, the live
