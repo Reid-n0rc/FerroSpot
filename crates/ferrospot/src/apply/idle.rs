@@ -505,12 +505,11 @@ mod tests {
     /// The simulator's traffic (crate `ferrospot-sim`), played into a feed in
     /// (paused) real time.
     fn play(feed: &std::sync::Arc<Feed>, seconds: f64) -> (Vec<f64>, tokio::task::JoinHandle<()>) {
-        use ferrospot_sim::capture::Event;
         let records = ferrospot_sim::scenario::generate(7, seconds);
         let starts = records
             .iter()
             .filter(|r| {
-                let Event::Mqtt { topic, payload } = &r.event;
+                let (topic, payload) = r.event.as_mqtt().unwrap();
                 topic == "mmdvm-host/json"
                     && ["DMR", "YSF"]
                         .iter()
@@ -523,7 +522,7 @@ mod tests {
             let t0 = Instant::now();
             for rec in records {
                 tokio::time::sleep_until(t0 + Duration::from_secs_f64(rec.t)).await;
-                let Event::Mqtt { topic, payload } = rec.event;
+                let (topic, payload) = rec.event.into_mqtt().unwrap();
                 let service = topic.strip_suffix("/json").unwrap_or(&topic).to_owned();
                 feed.apply(&service, &serde_json::to_vec(&payload).unwrap(), "now");
             }

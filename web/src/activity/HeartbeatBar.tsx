@@ -21,11 +21,15 @@ export default function HeartbeatBar({
   calls,
   knownSince,
   counts,
+  quiet = false,
 }: {
   calls: readonly Call[]
   knownSince?: number
   /** The server's minute counters; only where `calls` are all the calls. */
   counts?: MinuteCounts
+  /** The count line is for screen readers only: the page shows its own
+   * (the Activity page, #575). */
+  quiet?: boolean
 }) {
   // One slot a minute: recompute only when the minute or the calls change.
   const minute = useMinute()
@@ -36,7 +40,7 @@ export default function HeartbeatBar({
   )
   return (
     <div className="heartbeat" data-testid="heartbeat">
-      <p className="heartbeat-summary">{hb.summary}</p>
+      <p className={quiet ? 'heartbeat-summary visually-hidden' : 'heartbeat-summary'}>{hb.summary}</p>
       <div className="heartbeat-bar" aria-hidden="true">
         {hb.stacks.map((stack, i) => {
           const n = stack.reduce((sum, [, c]) => sum + c, 0)

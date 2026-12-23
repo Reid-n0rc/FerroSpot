@@ -12,6 +12,12 @@ use tracing_subscriber::EnvFilter;
 mod about;
 mod app;
 mod apply;
+// Tested on its own; started from `[aprs]` in #236 part 1b.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the [aprs] section (#236 part 1b) starts it")
+)]
+mod aprs_is;
 mod auth;
 mod capabilities;
 mod cw_id;
