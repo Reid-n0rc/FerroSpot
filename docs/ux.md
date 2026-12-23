@@ -58,7 +58,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Network logins (credentials; `/settings/networks`, named apart from the **Networks** section, #445), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
-| First-run setup | `/setup` | Guided setup, opened automatically when no valid config exists. | #127 |
+| First-run setup | `/setup` | Four guided steps from the settings pages' own fields ([below](#first-run-setup)). Signed in only. Not in the navigation: reached from System (*Run setup again*). | #127 |
 | Sign-in | `/login?next=<page>` for an anonymous viewer (decision 53); any path while signed out with the anonymous view off | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). After signing in, back to `next`. | #10, #228 |
 | About | `/about`, `/about/attributions` | The large lockup, version and build facts with *Copy*, the update check, the project's links, and the third-party notices ([below](#about-page)). Not a section: reached from the sidebar tools, the phone status sheet and the palette. | #259 |
 
@@ -135,6 +135,43 @@ Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`w
 - **Not built:** Profiles and Advanced have no real form. Release builds neither list nor route them (their paths show *Page not found*); the demo lists them and opens each in the shell's tile as a prototype with the Prototype marker (#429, #575). Also not built: a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), host-file freshness (System, #126), and the Advanced raw TOML editor.
 - **Demo:** `demo/config.ts` answers the config API in the tab, as the server words it. It runs a few of the server's checks, a preview against the applied config with the server's restart rules, and `?when=idle` that waits for the scenario's call to end.
 
+### First-run setup
+
+`/setup` (#127 part B), signed in only. **Station setup**: four steps, each
+built from the [settings pages'](#settings-sub-pages) own sections and fields
+(no field of its own), on the same editor, checks and apply as Settings:
+
+1. **Station**: *Identity* and *Position* from Station.
+2. **Modem**: Radio's modem and frequency sections. Probing the modem and the
+   offsets come in part C.
+3. **Modes and networks**: DMR and System Fusion from Modes, then the DMR and
+   YSF network logins. A note says passwords stay on this page only.
+4. **Review and apply**: the Settings review (what changes, what restarts,
+   *Apply* or *Apply when idle*), applied all at once through validate then
+   apply; nothing is half-applied. A page's *Edit* opens its settings
+   page. With mistakes, no *Apply*: a list, each with *Fix on <step>* (or
+   *Fix in Settings* for a setting no step shows).
+
+- **Stepper:** a numbered list of the four steps as buttons, any of them
+  reachable at any time; the current one is bold with a filled number and
+  `aria-current="step"`, so colour never carries it. A step with mistakes
+  says *1 mistake* in words. Under it *Step 2 of 4*, the step's `h2` and a
+  line on what it is for. *Back* and *Next: Modem* at the bottom (no *Next*
+  on the review). On each move the focus goes to the step's heading.
+- **Mistakes go back to their step:** a refused apply, or *Fix on Station*,
+  opens the step with a box (`role="alert"`) listing its mistakes; each
+  field also names its own (`aria-describedby`), as in Settings.
+- **Progress is kept** on the hotspot (`/api/v1/setup/draft`, decision 96)
+  a second after each change and on each move, so a reload or another device
+  carries on at the same step with what was typed. Passwords are not kept:
+  after a reload the network step asks for them again. A failed save says
+  so under the step; the setup goes on. The progress is dropped when the
+  apply succeeds and by *Run setup again*.
+- **Not yet** (#127 parts C to E): probing the modem, network checks and help,
+  *Program your radio*, the parrot test and the verdict.
+- Screenshots: `station-setup-<step>-<desktop|mobile>-<light|dark>.png`
+  and `station-setup-mistake-*` (a mistake sent back to Station).
+
 ### System sections
 
 `/system` (#126), signed in only (decision 53), with no line under the `h1` (#575). Built: one card per section, in this order, two columns where there is room and one on a phone (no tabs: the cards are short, and one scroll shows the whole box). Each card has its own loading and error state (the plain-language request errors, with *System → Logs* as a link). Data: `GET /api/v1/system` (every 5 s while the page is visible), `/api/v1/about` (shared with the About page) and the live feed. Screenshots: `system-desktop`, `system-mobile`.
@@ -144,7 +181,8 @@ Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`w
 3. **Host files**: DMR IDs and talkgroup names (downloaded: *From radioid.net*, entries, *checked 3 h ago*) and the YSF reflectors and FCS rooms (*Comes with FerroSpot*, entries, *dated 4 d ago*). State chip in words: *Current*, *Included*, *Out of date* (DMR IDs not confirmed for 3 days, talkgroups for 14), *Download failed*, *Not downloaded yet*, *Missing*. *Update now* within the updaters' backoff (decision 12) follows in its own PR.
 4. **Resources**: FerroSpot's memory as a meter against the 40 MiB budget, its CPU in % of one core (between two reads; since the start on the first) against the Zero 2 W idle budget of 5 %, free space on `/data` as a meter, open files and uptime. That the budgets are for a Pi Zero 2 W with the whole container under 128 MiB (decision 22) is behind the (i) on the card's heading, a line under it with Help text: Detailed (#575). Each meter has the figures beside it in words, so nothing depends on the bar.
 5. **Modem**: the modem chip (*Open*, *Closed*, with the problem and *System → Logs*), then what MMDVM-Host reported: firmware, TCXO (read from the firmware description), protocol version, processor, port and speed, supported modes, overflow counts. Read-only; calibration and flashing are #14.
-6. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
+6. **Station setup**: *Run setup again* opens the [first-run setup](#first-run-setup) from the settings in use (`/setup?again`), dropping any saved progress.
+7. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
 
 ### Logs page
 
@@ -1696,7 +1734,7 @@ tooltips and accessible names (#130). New text uses these.
 ## Prototypes and requirements discovery
 
 Screens not built yet get **clickable prototypes in the public demo**
-(decision 21): Settings, System and first-run setup, on mock data, each with a
+(decision 21): Settings, System and first-run setup (now built), on mock data, each with a
 visible "Prototype" marker. The demo says once that its data is simulated
 and nothing is saved: a one-line banner above the app (*Demo: simulated data,
 nothing is saved.*, a link to the project, and a dismiss button). Dismissing

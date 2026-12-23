@@ -101,6 +101,13 @@ export function setValue(path: Path, value: Value | undefined): void {
   scheduleCheck()
 }
 
+/** Replace the whole draft (the setup's saved progress, #127), then ask
+ * the hotspot about it. */
+export function setDraft(draft: Doc): void {
+  editor.set({ ...editor.get(), draft, local: {}, apply: { state: 'idle' } })
+  scheduleCheck()
+}
+
 /** A field's typed text that isn't a value yet: kept out of the draft, and
  * applying waits until it is fixed. `undefined` clears it. */
 export function setLocalError(path: Path, message: string | undefined): void {
