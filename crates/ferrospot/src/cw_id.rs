@@ -704,6 +704,11 @@ fn shown_as(mode: &str) -> &'static str {
 }
 
 impl<R: Remote + ?Sized> HoldOff<'_, R> {
+    /// The feed's names for the held modes.
+    fn shown(&self) -> Vec<&'static str> {
+        self.modes.iter().map(|m| shown_as(m)).collect()
+    }
+
     /// Hold calls off (`disable <mode>`) or let them in (`enable <mode>`),
     /// unless MMDVM-Host was told so already; tried again while it fails.
     ///
@@ -731,6 +736,10 @@ impl<R: Remote + ?Sized> HoldOff<'_, R> {
         let mut commands: Vec<String> = self.modes.iter().map(|m| format!("{verb} {m}")).collect();
         if !on && !commands.is_empty() {
             if ours {
+                // A call that started as its mode was disabled reached the
+                // feed after the hold-off ended those on air; with the modes
+                // still disabled none can be on air yet, so it's ended too.
+                self.feed.end_calls(&self.shown());
                 commands.insert(0, "mode lockout".into());
             }
             commands.push("mode idle".into());
@@ -740,8 +749,7 @@ impl<R: Remote + ?Sized> HoldOff<'_, R> {
         }
         match self.told.replace(on) {
             _ if on => {
-                let shown: Vec<&str> = self.modes.iter().map(|m| shown_as(m)).collect();
-                self.feed.end_calls(&shown);
+                self.feed.end_calls(&self.shown());
                 tracing::info!("{HOLD_NOTE}");
             }
             Some(true) => tracing::info!("{RELEASE_NOTE}"),

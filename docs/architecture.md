@@ -317,7 +317,8 @@ the cut call, and the feed ends it as `lost` at once (`Feed::end_calls`):
 with a mode disabled MMDVM-Host passes none of its modem frames on and has
 no RF watchdog, so an RF call's end would never come. Once the ID went out
 whole, calls are let in at once, waiting for no call's end (none can be on
-air in the disabled modes): `mode lockout`, `enable <mode>`, then
+air in the disabled modes, so a call whose start raced the disable into the
+feed is ended then too): `mode lockout`, `enable <mode>`, then
 `mode idle`. The lockout resets each mode's controller (MMDVM-Host's
 `setMode` calls `enable(false)` on the controllers of the modes it leaves,
 `mode idle` does not), since a DMR slot or YSF controller an RF call was

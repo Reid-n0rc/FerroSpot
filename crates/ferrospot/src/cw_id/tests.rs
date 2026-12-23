@@ -1445,6 +1445,33 @@ async fn an_rf_over_across_the_limit_is_ended_and_calls_are_let_in_after_the_id(
     );
 }
 
+#[test]
+fn a_call_that_raced_the_hold_off_is_ended_at_the_release() {
+    let feed = Feed::default();
+    feed.set_connected(true);
+    let remote = Recorder {
+        sent: Mutex::new(Vec::new()),
+        answer: Mutex::new(Ok(())),
+    };
+    let mut hold = HoldOff {
+        feed: &feed,
+        remote: &remote,
+        modes: &["dmr"],
+        told: None,
+    };
+    hold.set(true, true);
+    assert_eq!(remote.take(), "disable dmr");
+    // MMDVM-Host published this start before the disable reached it, and
+    // passes no end on while DMR is disabled.
+    let start = r#"{"DMR": {"action": "start", "source": "rf", "slot": 2,
+        "src_id": 3100001, "dst_id": 91, "group": "yes"}}"#;
+    feed.apply("mmdvm-host", start.as_bytes(), "t");
+    assert!(feed.air().in_call, "listed on air while held off");
+    hold.set(false, false);
+    assert_eq!(remote.take(), "mode lockout; enable dmr; mode idle");
+    assert!(!feed.air().in_call, "ended at the release");
+}
+
 // --- The remote command over MQTT ----------------------------------------
 
 #[tokio::test]
