@@ -206,6 +206,23 @@ export interface IdCheck {
   ids: IdResult[]
 }
 
+export interface DstarStation {
+  callsign: string
+  /** `A` to `E`. */
+  module: string
+}
+
+/** The newest RF D-Star header MMDVM-Host ignored (#633,
+ * `feed/dstar_header.rs`). */
+export interface DstarIgnored {
+  kind: 'wrong_repeater' | 'not_repeater'
+  call: string
+  /** RPT1 exactly as received (wrong repeater only). */
+  rpt1?: string
+  /** When the newest such header came (RFC 3339). */
+  at: string
+}
+
 /** Station facts from the applied config (`StationSettings`, feed/station.rs). */
 export interface StationSettings {
   dmr_id: number
@@ -213,6 +230,9 @@ export interface StationSettings {
   modem: string
   modem_port?: string
   dmr?: DmrSettings
+  /** D-Star's callsign and module while D-Star is on (#633): RPT1 is the
+   * callsign padded to 7, then the module. */
+  dstar?: DstarStation
   /** `[web] lookup` (#304): where callsign lookup links go for a browser
    * that hasn't chosen in Display settings. */
   lookup?: LookupSite
@@ -243,6 +263,8 @@ export interface Snapshot {
   m17_gateway?: M17GatewayLink
   /** `DStarGateway`'s links while D-Star is on (decision 79). */
   dstar_links?: DstarLink[]
+  /** The Now card's D-Star notice (#633); absent while there is none. */
+  dstar_ignored?: DstarIgnored
   radio?: Radio
   /** MMDVM mode name (`DMR`, `YSF`) → its state. */
   modes?: Record<string, ModeState>

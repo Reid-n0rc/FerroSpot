@@ -29,6 +29,7 @@ import StartupSection from './ysf/StartupSection.tsx'
 import ScreenSection from './screen/ScreenSection.tsx'
 import { isNextion, isOled, layout3, ownPort } from './screen/display.ts'
 import { passwordAdvice, passwordHelp } from './networkLogin.ts'
+import { isBrandMeister } from '../dashboard/tiles.ts'
 
 /** A catalogue key without parameters. */
 export type Key = { [K in MessageKey]: keyof Messages[K] extends never ? K : never }[MessageKey]
@@ -52,8 +53,9 @@ export interface FieldSpec {
   /** Callsigns, IDs, paths, hosts: monospace, no spell check, not translated. */
   mono?: boolean
   /** Slot numbers (1 and 2) as two boxes instead of a list; `choice`: a
-   * number picked from `options` in a drop-down (the OLED model). */
-  control?: 'slots' | 'choice'
+   * number picked from `options` in a drop-down (the OLED model);
+   * `talkgroups`: a DMR network's per-slot talkgroup choice (#510). */
+  control?: 'slots' | 'choice' | 'talkgroups'
   /** The options' words are product names (SSD1306, G4KLX): never
    * translated. */
   names?: boolean
@@ -304,6 +306,9 @@ export const PAGES: readonly PageSpec[] = [
             { path: 'id', label: 'settings.networks.id', help: 'settings.networks.idHelp', mono: true, warning: StationIdWarning },
             { path: 'pass_all_tg', label: 'settings.networks.passTg', control: 'slots' },
             { path: 'pass_all_pc', label: 'settings.networks.passPc', control: 'slots' },
+            // Per-slot Radio only / Radio and web (#510), BrandMeister only:
+            // the preset rule uses its 4000, 5000 and 9990.
+            { path: 'tg_dyn_rewrite', label: 'settings.networks.tgTitle', control: 'talkgroups', when: (_doc, entry) => isBrandMeister(entry?.address) },
             { path: 'options', label: 'settings.networks.options', help: 'settings.networks.optionsHelp', mono: true },
             { path: 'location', label: 'settings.networks.location' },
           ],

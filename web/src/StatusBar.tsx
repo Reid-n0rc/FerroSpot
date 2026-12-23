@@ -15,6 +15,7 @@ import {
   dmrPill,
   freqPill,
   hostPill,
+  m17Pill,
   ysfPill,
   type DetailRow,
   type ModePill,
@@ -30,6 +31,7 @@ import { useOverflowFold } from './statusBarFold.ts'
 import { barClass, foldedCount, foldOrder, useFullBar, useHiddenPills, type PillId } from './statusBarPrefs.ts'
 import Pill from './tiles/Pill.tsx'
 import LazyLinkControl from './links/LazyLinkControl.tsx'
+import { LazyProgramRadio } from './program/ProgramRadioButton.tsx'
 import StatusChip from './tiles/StatusChip.tsx'
 import ToneIcon from './ToneIcon.tsx'
 
@@ -175,7 +177,7 @@ function Rows({ rows }: { rows: readonly DetailRow[] }) {
   )
 }
 
-type Open = PillId | 'status' | undefined
+type Open = PillId | 'status' | 'program' | undefined
 
 /** Where `useOverflowFold` finds each pill it may fold (#324): only the
  * ones in the bar itself, never those behind the healthy chip (#130). */
@@ -186,6 +188,7 @@ const FOLD_SELECTORS: Record<PillId, string> = {
   modem: '.sb-slots > [data-testid="sb-modem"]',
   dmr: '.sb-slots > [data-pill="dmr"]',
   ysf: '.sb-slots > [data-pill="ysf"]',
+  m17: '.sb-slots > [data-pill="m17"]',
 }
 
 /** The full bar's one quiet chip for what is healthy (#130): *All systems
@@ -285,7 +288,7 @@ export default function StatusBar({
   const shown = (id: PillId) => !hidden.has(id)
   const host = shown('host') ? hostPill(radioName(radio, s?.host)) : undefined
   const freq = shown('freq') ? freqPill(s?.radio) : undefined
-  const allModes = [dmrPill(s, WAITING), ysfPill(s, WAITING)].filter((p): p is ModePill => !!p)
+  const allModes = [dmrPill(s, WAITING), ysfPill(s, WAITING), m17Pill(s)].filter((p): p is ModePill => !!p)
   const modes = allModes.filter((m) => shown(m.id))
   // A hidden pill stays out of the bar, but the health pill counts its
   // problem, so the status sheet lists it while it has one (#514).
@@ -397,6 +400,9 @@ export default function StatusBar({
         </div>
       </Sheet>
     )
+  } else if (open === 'program') {
+    // Opened from the frequency sheet, which it replaces: focus returns to the pill.
+    sheet = <LazyProgramRadio onClose={close} />
   } else if (open) {
     const pill = [host, freq, ...modes].find((p) => p?.id === open)
     if (pill) {
@@ -405,7 +411,14 @@ export default function StatusBar({
           <Rows rows={pill.rows} />
           {pill.note && <p className="detail">{pill.note}</p>}
           {(pill.id === 'ysf' || pill.id === 'dmr') && <LazyLinkControl mode={pill.id} />}
-          <div className="sheet-actions">{customiseButton}</div>
+          <div className="sheet-actions">
+            {pill.id === 'freq' && (
+              <button type="button" className="button" aria-haspopup="dialog" onClick={() => setOpen('program')}>
+                {t('program.open')}
+              </button>
+            )}
+            {customiseButton}
+          </div>
         </Sheet>
       )
     }

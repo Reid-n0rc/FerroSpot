@@ -151,7 +151,7 @@ describe('the review words', () => {
       'Applied. Nothing needed a restart.',
       'Applied. Restarted DMRGateway.',
       'Applied, but 2 services did not restart. Open System to check them; they pick up the new settings when they start again.',
-      'The call on DMR and YSF is still going after 10 minutes, so nothing was changed. Apply now to interrupt it, or try again later.',
+      'The call on DMR and YSF is still going after 10 minutes, so nothing was changed. Apply now to interrupt it, or try again once the call ends.',
       'Nope.',
     ])
     expect(applyText({ state: 'idle' })).toBeUndefined()
