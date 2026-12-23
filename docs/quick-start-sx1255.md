@@ -235,9 +235,9 @@ these addresses:
 
 | On the radio | Why |
 |---|---|
-| `ECHO`, `INFO` | The addresses the M17 specification reserves for a gateway's echo and info |
+| `ECHO`, `INFO` | The plain form. OpenRTX radios treat it as special, and the M17 specification listed it for echo and info from 2022 until September 2024 |
 | `/ECHO`, `/INFO` | m17-gateway's own names |
-| `#ECHO`, `#INFO` | Also accepted, as m17-gateway and OpenRTX each encode them (they differ). Prefer the plain form: it is the one the specification defines |
+| `#ECHO`, `#INFO` | Also accepted, as m17-gateway and OpenRTX each encode them (they differ). Prefer the plain form: it works the same on OpenRTX radios and others |
 
 Anything else, `ECHO A` or `PARROT` for example, is an ordinary destination
 and goes to the reflector. If nothing comes back, m17-gateway's debug log

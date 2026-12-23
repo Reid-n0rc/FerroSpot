@@ -165,7 +165,8 @@ RUN mkdir -p /out/usr/local/share/ferrospot \
 # m17-gateway (jancona/m17, Apache-2.0, decision 51, #274) from the pinned
 # submodule: pure Go, so CGO off and Go's own cross-compiler for the target.
 # -trimpath and an empty build ID keep the binary reproducible. Its voice
-# clips (link announcements, /INFO) and licence come along.
+# clips (link announcements, /INFO) and licence come along, with
+# FerroSpot's patches as the notice of changed source (Apache-2.0 §4(b)).
 # The patches' own tests (gateway commands, echo) run first, on the build
 # host: a patch that applies but no longer works fails the build.
 COPY --from=go /usr/local/go /usr/local/go
@@ -175,13 +176,16 @@ ARG TARGETVARIANT
 ARG M17_REF=unknown
 RUN export PATH="/usr/local/go/bin:$PATH" GOTOOLCHAIN=local GOFLAGS=-mod=readonly GOPROXY=off \
     GOCACHE=/tmp/go-cache GOMODCACHE=/tmp/go-mod CGO_ENABLED=0 \
- && go -C /src/m17/cmd/m17-gateway test -count=1 -run '^Test(CommandFor|OpenRTXAddresses|Echo)' . \
+ && go -C /src/m17/cmd/m17-gateway test -count=1 \
+      -run '^Test(CommandFor|OpenRTXAddresses|Echo|Info(Packet)?StaysLocal)' . \
  && GOOS=linux GOARCH="${TARGETARCH}" GOARM="${TARGETVARIANT#v}" \
     go -C /src/m17/cmd/m17-gateway build -trimpath -ldflags="-s -w -buildid=" \
       -o /out/usr/local/bin/m17-gateway . \
  && mkdir -p /out/usr/local/share/m17-gateway /out/usr/share/doc/m17-gateway \
  && cp -R /src/m17/cmd/m17-gateway/audio /out/usr/local/share/m17-gateway/audio \
  && cp /src/m17/LICENSE /out/usr/share/doc/m17-gateway/LICENSE \
+ && mkdir /out/usr/share/doc/m17-gateway/patches \
+ && cp /usr/local/lib/g4klx/m17-patches/*.patch /out/usr/share/doc/m17-gateway/patches/ \
  && printf '%s\n' "m17=${M17_REF}" >> /out/usr/local/share/ferrospot/g4klx-build-info \
  && rm -rf /tmp/go-cache /tmp/go-mod
 

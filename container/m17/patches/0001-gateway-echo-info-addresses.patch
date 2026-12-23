@@ -1,13 +1,16 @@
-gateway: answer the spec's ECHO and INFO addresses, and OpenRTX's #ECHO/#INFO
+gateway: answer plain ECHO and INFO, and OpenRTX's #ECHO/#INFO
 
 FerroSpot patch for jancona/m17 at 7dbe80e78df780b393d34ea53c17840bb2521cdf
-(v0.11.7); see container/m17/README.md. Apply with: patch -p1 --fuzz=0
+(v0.11.7); see container/m17/README.md and FerroSpot's docs/decisions.md
+(the M17 ECHO and INFO row). Apply with: patch -p1 --fuzz=0
 
-- ECHO and INFO, the addresses the M17 specification reserves for a
-  gateway's echo and info functions, are commands next to /ECHO, #ECHO,
-  /INFO and #INFO. So is the address OpenRTX transmits for #ECHO and #INFO
-  (its encoder counts '#' as a space). Before, a stream to either was sent
-  on to the reflector as an ordinary destination (gx1400/FerroSpot#697).
+- ECHO and INFO as plain base-40 text are commands next to /ECHO, #ECHO,
+  /INFO and #INFO. The M17 specification listed these two addresses for a
+  gateway's echo and info from 2022 until September 2024; its current text
+  reserves no command address, but OpenRTX still treats them as special.
+  So is the address OpenRTX transmits for #ECHO and #INFO (its encoder
+  counts '#' as a space). Before, a stream to either was sent on to the
+  reflector as an ordinary destination (gx1400/FerroSpot#697).
 - An echo whose recording has no last frame is played back with one.
 
 diff --git a/cmd/m17-gateway/audio.go b/cmd/m17-gateway/audio.go
@@ -31,10 +34,10 @@ index b92dddc..1e2f8d5 100644
  			defer func() { end(sent) }()
 diff --git a/cmd/m17-gateway/commands.go b/cmd/m17-gateway/commands.go
 new file mode 100644
-index 0000000..d1385d6
+index 0000000..f653fb5
 --- /dev/null
 +++ b/cmd/m17-gateway/commands.go
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +package main
 +
 +import "github.com/jancona/m17"
@@ -53,8 +56,10 @@ index 0000000..d1385d6
 +//
 +// Each command has four addresses:
 +//
-+//   - ECHO and INFO, the addresses the M17 specification reserves for these
-+//     functions (0x0000000ED87D and 0x0000000ECDB9: the plain base-40 text);
++//   - ECHO and INFO as plain base-40 text (0x0000000ED87D and 0x0000000ECDB9).
++//     The M17 specification listed these for a gateway's echo and info from
++//     2022 until September 2024, its current text reserves none, and OpenRTX
++//     still treats them as special;
 +//   - /ECHO and /INFO;
 +//   - #ECHO and #INFO as this library encodes them, above the callsign range;
 +//   - #ECHO and #INFO as OpenRTX encodes them. Its encoder has no '#': it
@@ -72,10 +77,10 @@ index 0000000..d1385d6
 +}
 diff --git a/cmd/m17-gateway/commands_test.go b/cmd/m17-gateway/commands_test.go
 new file mode 100644
-index 0000000..a0407ae
+index 0000000..5e72c17
 --- /dev/null
 +++ b/cmd/m17-gateway/commands_test.go
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,315 @@
 +package main
 +
 +import (
@@ -87,9 +92,10 @@ index 0000000..a0407ae
 +
 +// The command addresses as they arrive on the air.
 +var (
-+	// The M17 specification's reserved addresses: plain base-40 text.
-+	specECHO = m17.EncodedCallsign{0x00, 0x00, 0x00, 0x0e, 0xd8, 0x7d}
-+	specINFO = m17.EncodedCallsign{0x00, 0x00, 0x00, 0x0e, 0xcd, 0xb9}
++	// Plain base-40 text, as the M17 specification listed them from 2022
++	// until September 2024 (its current text reserves no command address).
++	plainECHO = m17.EncodedCallsign{0x00, 0x00, 0x00, 0x0e, 0xd8, 0x7d}
++	plainINFO = m17.EncodedCallsign{0x00, 0x00, 0x00, 0x0e, 0xcd, 0xb9}
 +	// What OpenRTX transmits for a destination typed as #ECHO or #INFO: its
 +	// encoder (Callsign::operator call_t) multiplies by 40 for the '#' and
 +	// adds nothing.
@@ -126,14 +132,14 @@ index 0000000..a0407ae
 +}
 +
 +// TestOpenRTXAddresses: the address bytes above are what OpenRTX's encoder
-+// produces, and it sends the specification's address for plain ECHO.
++// produces, and plain ECHO and INFO come out as plain base-40 text.
 +func TestOpenRTXAddresses(t *testing.T) {
 +	for _, tt := range []struct {
 +		typed string
 +		want  m17.EncodedCallsign
 +	}{
-+		{"ECHO", specECHO},
-+		{"INFO", specINFO},
++		{"ECHO", plainECHO},
++		{"INFO", plainINFO},
 +		{"#ECHO", openRTXHashECHO},
 +		{"#INFO", openRTXHashINFO},
 +	} {
@@ -149,8 +155,8 @@ index 0000000..a0407ae
 +		dst  m17.EncodedCallsign
 +		want rfCommand
 +	}{
-+		{"spec ECHO", specECHO, echoCommand},
-+		{"spec INFO", specINFO, infoCommand},
++		{"plain ECHO", plainECHO, echoCommand},
++		{"plain INFO", plainINFO, infoCommand},
 +		{"OpenRTX #ECHO", openRTXHashECHO, echoCommand},
 +		{"OpenRTX #INFO", openRTXHashINFO, infoCommand},
 +		{"OpenRTX /ECHO", openRTXEncode("/ECHO"), echoCommand},
@@ -222,7 +228,7 @@ index 0000000..a0407ae
 +		name string
 +		dst  m17.EncodedCallsign
 +	}{
-+		{"spec ECHO", specECHO},
++		{"plain ECHO", plainECHO},
 +		{"OpenRTX #ECHO", openRTXHashECHO},
 +		{"/ECHO", encoded(t, "/ECHO")},
 +		{"#ECHO", encoded(t, "#ECHO")},
@@ -257,7 +263,7 @@ index 0000000..a0407ae
 +// TestEchoPacketStaysLocal: a text message to an echo address comes back
 +// and is not sent to the reflector.
 +func TestEchoPacketStaysLocal(t *testing.T) {
-+	for _, dst := range []m17.EncodedCallsign{specECHO, openRTXHashECHO} {
++	for _, dst := range []m17.EncodedCallsign{plainECHO, openRTXHashECHO} {
 +		g, m, refl := linkedGateway(t, true)
 +		p, err := m17.NewPacket("@ALL", "W1AW", m17.PacketTypeSMS, append([]byte("test"), 0))
 +		if err != nil {
@@ -285,12 +291,88 @@ index 0000000..a0407ae
 +	}
 +}
 +
++// TestInfoStaysLocal: a voice stream to an info address is answered with
++// the spoken link status on RF, and no frame of it reaches the reflector.
++func TestInfoStaysLocal(t *testing.T) {
++	for _, tt := range []struct {
++		name string
++		dst  m17.EncodedCallsign
++	}{
++		{"plain INFO", plainINFO},
++		{"OpenRTX #INFO", openRTXHashINFO},
++	} {
++		t.Run(tt.name, func(t *testing.T) {
++			g, m, refl := linkedGateway(t, true)
++			g.audioClips = map[string][]byte{"welcome": make([]byte, 2*16)}
++			rfStreamTo(g, tt.dst, true)
++			// The reply: the gateway's announcement, to everyone. Nothing
++			// of the call was repeated, although the gateway is duplex.
++			waitVoiceDsts(t, m, 1)
++			waitOwnVoice(t, g)
++			m.mu.Lock()
++			dsts := append([]m17.EncodedCallsign(nil), m.dsts...)
++			m.mu.Unlock()
++			for _, dst := range dsts {
++				if dst != m17.EncodedDestinationAllBytes {
++					t.Errorf("RF frame to %q, want only the announcement to @ALL", dst.Callsign())
++				}
++			}
++			// An ordinary stream after it reaches the reflector; had any
++			// frame of the info call been sent, it would have arrived first.
++			rfStreamTo(g, m17.EncodedDestinationAllBytes, true)
++			for _, dst := range waitStreams(t, refl, 3) {
++				if dst == tt.dst {
++					t.Errorf("the reflector received an info frame, to %q", dst.Callsign())
++				}
++			}
++			if streams, _, _ := refl.received(); len(streams) != 3 {
++				t.Errorf("the reflector received %d stream frames, want only the 3 to @ALL", len(streams))
++			}
++		})
++	}
++}
++
++// TestInfoPacketStaysLocal: a text message to an info address is answered
++// with the link status and is not sent to the reflector.
++func TestInfoPacketStaysLocal(t *testing.T) {
++	for _, dst := range []m17.EncodedCallsign{plainINFO, openRTXHashINFO} {
++		g, m, refl := linkedGateway(t, true)
++		p, err := m17.NewPacket("@ALL", "W1AW", m17.PacketTypeSMS, append([]byte("info?"), 0))
++		if err != nil {
++			t.Fatal(err)
++		}
++		p.LSF.Dst = dst
++		p.LSF.CalcCRC()
++		if err := g.receivedRFPacket(*p.LSF, p.PayloadBytes(), 0); err != nil {
++			t.Fatal(err)
++		}
++		deadline := time.Now().Add(5 * time.Second)
++		for len(m.sent()) == 0 {
++			if time.Now().After(deadline) {
++				t.Fatalf("no reply to a packet to %x", dst[:])
++			}
++			time.Sleep(5 * time.Millisecond)
++		}
++		reply := m.sent()[0]
++		if got := reply.LSF.Dst; got != encoded(t, "W1AW") {
++			t.Errorf("info reply to %q, want the sender W1AW", got.Callsign())
++		}
++		if want := append([]byte(g.infoText()), 0); string(reply.Payload) != string(want) {
++			t.Errorf("info reply %q, want %q", reply.Payload, want)
++		}
++		time.Sleep(100 * time.Millisecond)
++		if _, packets, _ := refl.received(); len(packets) != 0 {
++			t.Errorf("the reflector received %d packets to %x, want none", len(packets), dst[:])
++		}
++	}
++}
++
 +// TestEchoWithoutLastFrame: an over that ends without a last frame (the
 +// receiver timed out, or the radio's last frame was lost) is still played
 +// back, and the playback ends with a last frame of its own.
 +func TestEchoWithoutLastFrame(t *testing.T) {
 +	g, m, _ := ownTXGateway(t)
-+	rfStreamTo(g, specECHO, false)
++	rfStreamTo(g, plainECHO, false)
 +	deadline := time.Now().Add(5 * time.Second)
 +	for len(m.voiceFrames()) < 3 {
 +		if time.Now().After(deadline) {

@@ -34,11 +34,15 @@ the image builds m17-gateway (the Dockerfile's `g4klx-source` stage,
 `patch -p1 --fuzz=0`). The submodule itself stays at upstream's commit. The
 build then runs the patches' own Go tests, so a patch that no longer applies
 or no longer works fails the build. They are inputs of the artifact's tag
-hash too.
+hash too. The image ships them in `/usr/share/doc/m17-gateway/patches/`
+next to upstream's `LICENSE`, as the notice that the binary is built from
+changed source (Apache-2.0 §4(b)). Why FerroSpot patches m17-gateway at all,
+and which echo and info addresses it answers: decision 117 in
+[`docs/decisions.md`](../../docs/decisions.md).
 
 | Patch | What | Why | Upstream |
 | --- | --- | --- | --- |
-| `0001-gateway-spec-echo-info-addresses.patch` | `ECHO` and `INFO` (the M17 specification's reserved addresses, `0x0000000ED87D` and `0x0000000ECDB9`) are gateway commands next to `/ECHO`, `#ECHO`, `/INFO`, `#INFO`. So are `0x00000251D388` and `0x0000025024E8`, what OpenRTX transmits for `#ECHO` and `#INFO` (its encoder counts `#` as a space). An echo recorded without a last frame is played back with one | #697: upstream answers only its own `/` and `#` names, and a call to any other form went to the reflector as an ordinary destination | Not offered yet. Upstream's `docs/m17-gateway-commands.md` says plain `ECHO` and `INFO` are deliberately not commands, so this needs a conversation with its maintainer; the patch has no docs change for upstream |
+| `0001-gateway-echo-info-addresses.patch` | `ECHO` and `INFO` as plain base-40 text (`0x0000000ED87D` and `0x0000000ECDB9`; listed in the M17 specification from 2022 until September 2024, reserved by none of its current text, still special to OpenRTX) are gateway commands next to `/ECHO`, `#ECHO`, `/INFO`, `#INFO`. So are `0x00000251D388` and `0x0000025024E8`, what OpenRTX transmits for `#ECHO` and `#INFO` (its encoder counts `#` as a space). An echo recorded without a last frame is played back with one | #697: upstream answers only its own `/` and `#` names, and a call to any other form went to the reflector as an ordinary destination | Not offered yet. Upstream's `docs/m17-gateway-commands.md` says plain `ECHO` and `INFO` are deliberately not commands, so this needs a conversation with its maintainer; the patch has no docs change for upstream |
 
 **Keep them few.** A patch is for a fix FerroSpot needs before upstream has
 it. Offer it upstream (drafted for the maintainer to file, like the other
@@ -50,7 +54,7 @@ refresh or write one, work in a scratch clone at the pinned commit:
 
 ```sh
 git clone upstream/m17 /tmp/m17 && cd /tmp/m17
-patch -p1 --fuzz=0 < "$OLDPWD/container/m17/patches/0001-gateway-spec-echo-info-addresses.patch"
+patch -p1 --fuzz=0 < "$OLDPWD/container/m17/patches/0001-gateway-echo-info-addresses.patch"
 # edit, then test in the Dockerfile's go image:
 podman run --rm -v "$PWD:/m17:Z" -w /m17 \
   docker.io/library/golang:<the Dockerfile's go stage tag@digest> \
