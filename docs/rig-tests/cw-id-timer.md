@@ -10,8 +10,10 @@ checks what the rigs actually transmit.
 the CW ID is sent changes. **It does not cover steps 5 to 7** (#485 part
 B): they hold calls off, drop and cut calls, and mute RF in the held modes
 while the ID goes out. Those steps need Derek's own go on #485 before they
-run, and step 8 (#654: the ID's time kept across restarts, which changes
-when the first ID after a start goes out) needs his go on #654. The checks
+run, and steps 8 and 9 (#654: the ID's time kept across restarts, which
+changes when the first ID after a start goes out, and with none known a
+busy channel held off from 1 min and a call cut by 2 min after the start)
+need his go on #654. The checks
 run after the PRs merge and the rigs update. Frequencies, power and
 callsign stay as they are.
 
@@ -38,9 +40,10 @@ embedded broker and a serial modem.
    trying again at the next gap` line (#485: a call arrived while the ID
    was keyed, so the timer didn't count it) and any `cw_id: the CW ID did
    not go out` warning. Note FerroSpot's restarts too (`cw_id: timer on`)
-   and the line after it (#654): `cw_id: the last CW ID went out ... s ago` (the
-   next is due 10 min after that ID), or `cw_id: no recent CW ID known
-   (...)` (an ID at the first gap 1 min later, by 2 min).
+   and the line after it (#654): `cw_id: the last CW ID went out ... s ago;
+   the next goes by 10 min after it` (the channel taken as busy since that
+   ID), or `cw_id: no recent CW ID known (...); one is due at the first gap
+   from 1 min, by 2 min`.
 5. Back-to-back overs (#485 part B): on rig-pi5's TG 313136, or with two
    test radios keying up in turn within a few seconds, keep the channel
    busy with no 10 s gap for at least 25 min. From the log note each
@@ -78,7 +81,25 @@ embedded broker and a serial modem.
    log shows `cw_id: the last CW ID went out ~570 s ago`, and the next
    complete ID keys up by 10 min after the one before the restart, not 10
    min after the start. `/data/cw-id-last` holds that ID's time (UTC
-   milliseconds).
+   milliseconds). Then once more with the channel quiet after the restart
+   (#660): unlink the talkgroup or stop the test radios just before it.
+   The next complete ID still keys up by 10 min after the one before the
+   restart (at the first gap from 9 min after it, or at once if the restart
+   came later), unless MMDVM-Host's own ID (about 2.5 min after its start)
+   comes first, and the log shows no `new network calls are dropped` line
+   for it.
+9. A start with no CW ID known (#654): with the channel kept busy as in
+   step 5, stop the container, then start it with `/data/cw-id-last`
+   removed (`rm` it while stopped), or after more than 10 min stopped.
+   After `cw_id: timer on` the log shows `cw_id: no recent CW ID known
+   (none stored yet); one is due at the first gap from 1 min, by 2 min`
+   (`the one stored is over 10 min old` after the long stop), then from 1
+   min the hold-off line, and if a call is still on air 4 s before 2 min,
+   `cw_id: a call is still on air 2 min after the start with no CW ID
+   known; cutting it to send ...`. RFWatch decodes a complete ID keyed up
+   by 2 min after `timer on`, `network calls are let in again` follows it,
+   calls are heard again, and `/data/cw-id-last` exists and holds that
+   ID's time.
 
 Not covered: **duplex DMR**. Both test beds are simplex hotspots, so
 whether a duplex board keeps its carrier up while calls are held off, and
@@ -94,10 +115,17 @@ duplex hotspot board or a repeater) and its own go.
   s) after a complete one. Across a restart too (#654): the last whole
   ID's time is kept in `/data/cw-id-last`. Only with none known (a first
   start, a lost file, or a host clock that went back) can a gap across a
-  restart reach about 2 min more than the interval. Note each restart
+  restart reach about 2 min more than the interval, and a clock stepped
+  back while stopped by less than the ID's age stretches it by the step
+  (decision 92's known limit). Note each restart
   (`cw_id: timer on`) with its `went out ... s ago` or `no recent CW ID
   known` line.
-- Step 8: the gap across the restart is at most 600 s.
+- Step 8: the gap across the restart is at most 600 s, both with the
+  channel busy and quiet after it; quiet, no calls are held off for it.
+- Step 9: the first complete ID keys up within 2 min (120 s) of the
+  `timer on` line, calls are let in after it (the hold-off from its line to
+  `let in again` is never more than 2 min), and `/data/cw-id-last` holds
+  that ID's time.
 - Every cut ID has a `cut short by a call` line within a few seconds of
   it, and the next `sending` line comes at a later gap, not 10 min later.
   A `cut short` line after an ID RFWatch decoded whole is allowed (a call
