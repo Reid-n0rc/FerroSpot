@@ -1,5 +1,12 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+New for #337 part 1b (Discard with Undo, UI criteria lines 12 and 13) on
+2026-12-23, same setup as part 1a below: `settings-discarded-mobile` (360×740,
+light: callsign, description and web page changed, then *Discard changes*; the
+bar reads *3 changes discarded.* with *Undo*). No other image changes. axe
+found nothing in either theme. Retaken the same way on 2026-12-23 from the
+branch merged with `main` after #669 merged (main's shorter demo banner).
+
 Taken for #415 (a tile only for each mode that is on, the off ones as quiet
 pills; fs-ux's UI criteria lines 15 to 19) on 2026-12-23 from `vite build
 --mode demo` of the branch merged with `main` @ `e0902e7e` (#667's demo notice), Playwright 1.66 (Chromium,
