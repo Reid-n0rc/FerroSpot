@@ -54,8 +54,9 @@ impl Provider for M17 {
                     "module": ctx.config.m17.module,
                 },
             }),
-            // m17-gateway answers `/ECHO` itself; it is set on the radio.
-            parrot: Some(json!({ "how": "radio", "destination": "/ECHO" })),
+            // m17-gateway answers `ECHO` itself (the M17 spec's echo address;
+            // container/m17/patches); it is set on the radio.
+            parrot: Some(json!({ "how": "radio", "destination": "ECHO" })),
         }
     }
 

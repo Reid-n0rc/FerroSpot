@@ -126,7 +126,7 @@ RUN GOMODCACHE=/go-mod GOFLAGS=-mod=readonly GOTOOLCHAIN=local go -C /m17 mod do
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS g4klx-source
 COPY --from=xx / /
 RUN apt-get update \
- && apt-get install -y --no-install-recommends clang lld llvm make nlohmann-json3-dev \
+ && apt-get install -y --no-install-recommends clang lld llvm make nlohmann-json3-dev patch \
  && rm -rf /var/lib/apt/lists/*
 ARG TARGETPLATFORM
 # libcurl4-openssl-dev only for DStarGateway's <curl/curl.h>: it links a stub
@@ -135,6 +135,13 @@ RUN xx-apt-get install -y --no-install-recommends libc6-dev libstdc++-14-dev lib
       libcurl4-openssl-dev libboost-dev
 COPY upstream /src
 COPY container/m17/go.mod container/m17/go.sum /src/m17/
+# FerroSpot's source patches for m17-gateway (container/m17/README.md), in
+# name order. --fuzz=0: a patch that no longer fits the pinned commit exactly
+# fails the build.
+COPY container/m17/patches /usr/local/lib/g4klx/m17-patches
+RUN for p in /usr/local/lib/g4klx/m17-patches/*.patch; do \
+      echo "m17: applying ${p##*/}" && patch -d /src/m17 -p1 --fuzz=0 < "$p" || exit 1; \
+    done
 COPY container/build-g4klx.sh /usr/local/lib/g4klx/build-g4klx.sh
 COPY container/oled /usr/local/lib/g4klx/oled
 # Submodule commits, passed in by CI (`git submodule status`).
@@ -159,14 +166,17 @@ RUN mkdir -p /out/usr/local/share/ferrospot \
 # submodule: pure Go, so CGO off and Go's own cross-compiler for the target.
 # -trimpath and an empty build ID keep the binary reproducible. Its voice
 # clips (link announcements, /INFO) and licence come along.
+# The patches' own tests (gateway commands, echo) run first, on the build
+# host: a patch that applies but no longer works fails the build.
 COPY --from=go /usr/local/go /usr/local/go
 COPY --from=go /go-mod /tmp/go-mod
 ARG TARGETARCH
 ARG TARGETVARIANT
 ARG M17_REF=unknown
-RUN PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOFLAGS=-mod=readonly GOPROXY=off \
-    GOCACHE=/tmp/go-cache GOMODCACHE=/tmp/go-mod CGO_ENABLED=0 GOOS=linux \
-    GOARCH="${TARGETARCH}" GOARM="${TARGETVARIANT#v}" \
+RUN export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOFLAGS=-mod=readonly GOPROXY=off \
+    GOCACHE=/tmp/go-cache GOMODCACHE=/tmp/go-mod CGO_ENABLED=0 \
+ && go -C /src/m17/cmd/m17-gateway test -count=1 -run '^Test(CommandFor|OpenRTXAddresses|Echo)' . \
+ && GOOS=linux GOARCH="${TARGETARCH}" GOARM="${TARGETVARIANT#v}" \
     go -C /src/m17/cmd/m17-gateway build -trimpath -ldflags="-s -w -buildid=" \
       -o /out/usr/local/bin/m17-gateway . \
  && mkdir -p /out/usr/local/share/m17-gateway /out/usr/share/doc/m17-gateway \
