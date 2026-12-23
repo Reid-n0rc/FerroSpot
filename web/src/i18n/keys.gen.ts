@@ -508,6 +508,7 @@ export interface Messages {
   'settings.apply.stillBusy': { modes: string | number }
   'settings.apply.stopWaiting': Record<never, never>
   'settings.apply.waiting': Record<never, never>
+  'settings.apply.waitingClose': Record<never, never>
   'settings.apply.waitingFor': { modes: string | number }
   'settings.apply.whenIdle': Record<never, never>
   'settings.check.atLeast': { min: string | number }
@@ -749,19 +750,25 @@ export interface Messages {
   'settings.review.changesTitle': Record<never, never>
   'settings.review.checking': Record<never, never>
   'settings.review.close': Record<never, never>
+  'settings.review.count': { count: number }
   'settings.review.discard': Record<never, never>
+  'settings.review.edit': Record<never, never>
+  'settings.review.editPage': { page: string | number }
   'settings.review.inList': { entry: string | number; setting: string | number }
   'settings.review.more': { count: number }
   'settings.review.noRestarts': Record<never, never>
   'settings.review.none': Record<never, never>
   'settings.review.open': Record<never, never>
+  'settings.review.otherPage': Record<never, never>
   'settings.review.problems': { count: number }
   'settings.review.removed': Record<never, never>
-  'settings.review.restarts': { services: string | number }
+  'settings.review.restartsModes': { modeCount: number; modes: string | number; count: number; services: string | number }
+  'settings.review.restartsNoModes': { count: number; services: string | number }
   'settings.review.restartsTitle': Record<never, never>
   'settings.review.secretChanged': Record<never, never>
   'settings.review.set': Record<never, never>
   'settings.review.summary': { count: number }
+  'settings.review.summaryModes': { count: number; modeCount: number; modes: string | number }
   'settings.review.summaryRestarts': { count: number; services: string | number }
   'settings.review.title': Record<never, never>
   'settings.review.wholeEntry': Record<never, never>
