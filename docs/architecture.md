@@ -686,8 +686,10 @@ list. A stored address is matched to a preset by its host list or domain,
 lower-cased and without a trailing dot, never by port. The recommended
 server: a network's only server; else the one server in the station's country
 (the first three digits of its DMR ID and of the server's number, looked up
-in `crates/ferrospot-config/data/dmr-id-countries.txt`, generated from RadioID's `user.csv` by
-`scripts/dmr-id-countries.mjs`); for BrandMeister one of several there by
+in a `CountryTable` the hotspot builds from its own downloaded `user.csv`,
+decision 113: a prefix gets the country holding 95 % and at least 5 of its
+IDs; nothing derived from RadioID's file is in the repo or the image, and
+with no download yet the table is empty); for BrandMeister one of several there by
 DMR ID modulo their count, sorted by number; else the address the network
 itself names (HamThings); else none, and the user chooses. Nothing in the
 UI uses the presets yet (#636 part 2), and nothing is rendered from them.
