@@ -258,7 +258,10 @@ mod tests {
         assert_eq!(s.save(s.now()), Ok(()));
         let dir = crate::apply::tests::TempLayout::new("cw-last-new");
         let s = Store::new(dir.root.join(FILE));
-        let off = SystemTime::now().duration_since(s.now());
+        let (ours, sys) = (s.now(), SystemTime::now());
+        let off = sys
+            .duration_since(ours)
+            .or_else(|e| Ok::<_, ()>(e.duration()));
         assert!(off.is_ok_and(|d| d < MIN), "the system clock");
         assert_eq!(s.load(10 * MIN), Stored::Missing);
     }
