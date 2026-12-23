@@ -301,6 +301,8 @@ const modemPart = (s: Snapshot) => ({
   radio: s.radio ?? null,
   modes: s.modes ?? null,
   station: s.station ?? null,
+  id_holdoff: s.id_holdoff ?? null,
+  id_cut: s.id_cut ?? null,
 })
 
 const linkPart = (s: Snapshot) => ({

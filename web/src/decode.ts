@@ -398,6 +398,8 @@ const snapshotDecoder = object<Snapshot>({
   modes: optional(record(modeStateDecoder, MAX_MODES)),
   capabilities: optional(record(capabilityDecoder, MAX_CAPABILITIES)),
   station: optional(stationDecoder),
+  id_holdoff: optional(bool),
+  id_cut: optional(bool),
   services: record(
     text(),
     MAX_SERVICES,
