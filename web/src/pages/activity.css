@@ -78,7 +78,7 @@
 .activity-filters input,
 .activity-filters select {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0 var(--space-3);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
@@ -91,7 +91,7 @@
  * width keeps the short ones (All, RF) pills instead of circles. */
 .activity-filters .chip,
 .activity-clear {
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
 }
 
 .activity-filters .chip {

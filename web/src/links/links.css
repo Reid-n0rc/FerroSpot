@@ -16,7 +16,7 @@
 
 .link-find input,
 .link-tg input {
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   max-width: 100%;
   padding: 0 var(--space-3);
   border: 1px solid var(--border-control);
@@ -41,7 +41,7 @@
 
 .link-result {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   justify-content: flex-start;
   text-align: start;
   flex-wrap: wrap;

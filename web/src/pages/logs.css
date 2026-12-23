@@ -6,7 +6,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   color: var(--accent);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -54,7 +54,7 @@
 .logs-filters input,
 .logs-filters select {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0 var(--space-3);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
@@ -64,7 +64,7 @@
 }
 
 .logs-clear {
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
 }
 
 .logs-actions {
@@ -103,7 +103,7 @@
 .link-button {
   display: inline-flex;
   align-items: center;
-  min-height: 1.5rem;
+  min-height: var(--target-min);
   padding: 0;
   border: 0;
   background: none;
@@ -201,7 +201,7 @@
   .log-row {
     right: 0;
     height: 5.75rem;
-    padding-top: 0.25rem;
+    padding-top: var(--space-1);
     line-height: 1.35rem;
     white-space: nowrap;
     border-bottom: 1px solid var(--border);

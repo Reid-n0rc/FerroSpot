@@ -9,7 +9,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   font-weight: var(--weight-strong);
 }
 

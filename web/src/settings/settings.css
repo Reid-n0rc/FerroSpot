@@ -87,7 +87,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   color: var(--accent);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -197,7 +197,7 @@
   flex: 1;
   min-width: 0;
   width: 100%;
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0 var(--space-3);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
@@ -273,7 +273,7 @@
 /* A text button that reads as a link: 24 px tall at least (WCAG 2.5.8),
  * 44 px where the pointer is a finger. */
 .cfg-link {
-  min-height: 1.5rem;
+  min-height: var(--target-min);
   padding: 0;
   border: 0;
   background: none;
@@ -287,7 +287,7 @@
 
 @media (pointer: coarse) {
   .cfg-link {
-    min-height: 2.75rem;
+    min-height: var(--target-touch);
   }
 }
 
@@ -320,7 +320,7 @@
 .cfg-switch {
   appearance: none;
   flex: none;
-  width: 2.75rem;
+  width: var(--target-touch);
   height: 1.6rem;
   margin: 0;
   border-radius: var(--radius-pill);
@@ -396,19 +396,19 @@
 }
 
 .cfg-choice .cfg-help {
-  padding-inline-start: calc(1.5rem + var(--space-2));
+  padding-inline-start: calc(var(--target-min) + var(--space-2));
 }
 
 .cfg-check {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
 }
 
 .cfg-check input {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--target-min);
+  height: var(--target-min);
   margin: 0;
   accent-color: var(--accent-solid);
 }
