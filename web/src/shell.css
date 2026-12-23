@@ -307,7 +307,7 @@ main[data-kiosk] {
     flex: none;
     flex-direction: row;
     justify-content: center;
-    min-height: 2.75rem;
+    min-height: var(--target-touch);
     font-size: var(--text-sm);
   }
 
@@ -345,7 +345,7 @@ main[data-kiosk] {
     align-items: center;
     gap: var(--space-2);
     justify-content: center;
-    min-height: 2.75rem;
+    min-height: var(--target-touch);
     margin-bottom: var(--space-2);
     color: var(--fg);
     text-decoration: none;
@@ -591,7 +591,7 @@ main[data-kiosk] {
   flex: none;
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0;
   border: 0;
   background: none;
@@ -633,7 +633,7 @@ main[data-kiosk] {
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0;
   border: 0;
   background: none;
@@ -665,7 +665,7 @@ main[data-kiosk] {
 }
 
 .sb-more {
-  margin-left: 0.25rem;
+  margin-left: var(--space-1);
 }
 
 /* The healthy chip's pills (#130): under the chip, on a raised surface. */
@@ -698,8 +698,8 @@ main[data-kiosk] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--target-fine);
+  height: var(--target-fine);
   padding: 0;
   border: 0;
   border-radius: var(--radius-control);
@@ -734,7 +734,7 @@ main[data-kiosk] {
   flex: none;
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0;
   border: 0;
   background: none;
@@ -762,8 +762,8 @@ main[data-kiosk] {
   gap: var(--space-2);
   /* The pills take the room first (#186): Now shrinks, Search never wraps. */
   flex: none;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-width: var(--target-touch);
+  min-height: var(--target-touch);
   padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -791,7 +791,7 @@ main[data-kiosk] {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.1rem 0.5rem;
+  padding: 0.1rem var(--space-2);
   border-radius: 0.35rem;
   font-size: var(--text-xs);
   font-weight: var(--weight-data);
@@ -917,7 +917,7 @@ main[data-kiosk] {
  * whole callsign beside the Live, status and search controls. */
 .status-bar {
   gap: var(--space-1);
-  padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+  padding-inline: max(var(--space-3), env(safe-area-inset-left)) max(var(--space-3), env(safe-area-inset-right));
 }
 
 @media (min-width: 600px) {
@@ -940,7 +940,7 @@ main[data-kiosk] {
   }
 
   .search-button {
-    min-height: 2.25rem;
+    min-height: var(--target-fine);
     border-color: var(--border);
     background: var(--sunken);
     padding-inline: var(--space-3);
@@ -1156,7 +1156,7 @@ main[data-kiosk] {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0 var(--space-3);
   border-radius: var(--radius-control);
   cursor: pointer;
@@ -1240,8 +1240,8 @@ main[data-kiosk] {
 }
 
 .icon-button {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--target-touch);
+  height: var(--target-touch);
   flex: none;
   border-color: transparent;
   background: none;
@@ -1264,7 +1264,7 @@ main[data-kiosk] {
 }
 
 .button {
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0 var(--space-4);
 }
 
@@ -1298,7 +1298,7 @@ main[data-kiosk] {
 }
 
 .chip {
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
   color: var(--muted);
@@ -1320,13 +1320,13 @@ main[data-kiosk] {
 
 @media (pointer: fine) {
   .icon-button {
-    width: 2.25rem;
-    height: 2.25rem;
+    width: var(--target-fine);
+    height: var(--target-fine);
   }
 
   .button,
   .chip {
-    min-height: 2.25rem;
+    min-height: var(--target-fine);
   }
 }
 
@@ -1392,7 +1392,7 @@ main[data-kiosk] .page h1 {
 
 .crash-actions button {
   font: inherit;
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0 var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -1481,7 +1481,7 @@ main[data-kiosk] .page h1 {
 .connection-banner button {
   font: inherit;
   font-weight: var(--weight-strong);
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0 var(--space-4);
   border: 1px solid var(--error-fg);
   border-radius: var(--radius-control);

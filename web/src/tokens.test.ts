@@ -4,8 +4,9 @@
 // declaration is on web/tools/style-allowlist.txt. The allowlist only
 // shrinks: an entry that no longer matches anything fails too.
 //
-// Families checked so far (#585 part A1): type, shape, layers and motion.
-// Space, size and physical properties follow in part A2.
+// Families checked (#585): type, shape, layers, motion and space. It also
+// fails on a physical left/right property where a logical one belongs
+// (docs/i18n.md rule 6).
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -13,7 +14,14 @@ import { describe, expect, it } from 'vitest'
 const ALLOWLIST = 'tools/style-allowlist.txt'
 
 /** Properties whose numbers must come from a token. */
-const TOKEN_PROPS = /^(font|font-size|font-weight|line-height|letter-spacing|border(-[a-z]+)*-radius|z-index|opacity)$/
+const TOKEN_PROPS =
+  /^(font|font-size|font-weight|line-height|letter-spacing|border(-[a-z]+)*-radius|z-index|opacity|(margin|padding|inset)(-[a-z]+)*|(row-|column-)?gap)$/
+/** The space family among them. */
+const SPACE_PROPS = /^((margin|padding|inset)(-[a-z]+)*|(row-|column-)?gap)$/
+/** Physical properties that have a logical (inline-start/end) form. */
+const PHYSICAL_PROPS = /^((margin|padding|border)-(left|right)(-[a-z]+)*|left|right)$/
+/** Physical values of text-align. */
+const PHYSICAL_ALIGN = /^(left|right)$/i
 /** Properties that carry a duration. */
 const MOTION_PROPS = /^(animation|transition)(-duration)?$/
 /** Literals that are always fine: zero in any unit, and the hairline. */
@@ -46,7 +54,7 @@ function withoutRefs(value: string): string {
   let v = value
   for (let prev = ''; prev !== v; ) {
     prev = v
-    v = v.replace(/\b(var|env)\([^()]*\)/g, ' ')
+    v = v.replace(/\b(var|env)\([^()]*\)/gi, ' ')
   }
   return v
 }
@@ -56,8 +64,10 @@ function withoutRefs(value: string): string {
  * durations), and the var() names tokens.css doesn't set.
  */
 function literals(prop: string, value: string, tokens: Set<string>): string[] {
-  const unknown = [...value.matchAll(/\bvar\(\s*(--[\w-]+)/g)].map((m) => m[1] ?? '').filter((n) => !tokens.has(n))
-  const words = withoutRefs(value).toLowerCase().split(/[\s,/()*+]+/)
+  const unknown = [...value.matchAll(/\bvar\(\s*(--[\w-]+)/gi)].map((m) => m[1] ?? '').filter((n) => !tokens.has(n))
+  // A negated space token, `calc(-1 * var(--space-2))`, is still the token.
+  const v = SPACE_PROPS.test(prop) ? value.replace(/(^|[(\s])-1\s*\*\s*(?=var\()/gi, '$1') : value
+  const words = withoutRefs(v).toLowerCase().split(/[\s,/()*+]+/)
   const numeric = MOTION_PROPS.test(prop) ? /^-?[\d.]+m?s$/ : /^-?[\d.]+[a-z%]*$/
   const keyword = KEYWORDS[prop]
   return [...unknown, ...words.filter((w) => (numeric.test(w) && !ALWAYS_OK.test(w)) || keyword?.test(w))]
@@ -65,9 +75,10 @@ function literals(prop: string, value: string, tokens: Set<string>): string[] {
 
 /**
  * The declarations in `css` that break the token rules, as
- * `<file>: <property>: <value>`: a literal in a token property, or an
- * animation or transition that neither uses a --motion token nor sits
- * inside `@media (prefers-reduced-motion: no-preference)`.
+ * `<file>: <property>: <value>`: a literal in a token property, a physical
+ * left/right property or text-align value, or an animation or transition
+ * that neither uses a --motion token nor sits inside
+ * `@media (prefers-reduced-motion: no-preference)`.
  */
 function violations(file: string, css: string, tokens: Set<string> = TOKENS): string[] {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -81,10 +92,12 @@ function violations(file: string, css: string, tokens: Set<string> = TOKENS): st
     const prop = declaredProp.toLowerCase()
     const value = declared.replace(/\s+/g, ' ').trim()
     const key = `${file}: ${prop}: ${value}`
+    if (PHYSICAL_PROPS.test(prop) || (prop === 'text-align' && PHYSICAL_ALIGN.test(value))) return found.push(key)
     if (TOKEN_PROPS.test(prop) || MOTION_PROPS.test(prop)) {
       if (literals(prop, value, tokens).length > 0) return found.push(key)
     }
-    if (MOTION_PROPS.test(prop) && value !== 'none' && !value.includes('var(--motion') && !stack.some(Boolean)) {
+    const tokened = /\bvar\(\s*--motion/i.test(value)
+    if (MOTION_PROPS.test(prop) && value.toLowerCase() !== 'none' && !tokened && !stack.some(Boolean)) {
       found.push(key)
     }
   }
@@ -237,6 +250,45 @@ describe('style token guard', () => {
       'x.css: animation: beat 300ms ease-out',
       'x.css: animation: spin linear infinite',
     ])
+  })
+
+  it('flags a space literal and accepts tokens, zero, auto, the hairline and env()', () => {
+    const css = `.a { margin: 0 auto; padding: var(--space-2) 1px; gap: var(--space-0-5); inset: 0;
+      padding-block: max(var(--space-2), env(safe-area-inset-top)); margin-inline-start: -1px; }
+      .b { padding: 0.3rem var(--space-2); gap: 10px; row-gap: 0.6rem; column-gap: var(--space-1);
+      margin-block-end: calc(-1 * var(--space-2)); margin-block-start: calc(-2 * var(--space-2));
+      inset-inline: 4px auto; scroll-padding: 4rem; z-index: calc(-1 * var(--z-nav)); }`
+    expect(violations('x.css', css)).toEqual([
+      'x.css: padding: 0.3rem var(--space-2)',
+      'x.css: gap: 10px',
+      'x.css: row-gap: 0.6rem',
+      'x.css: margin-block-start: calc(-2 * var(--space-2))',
+      'x.css: inset-inline: 4px auto',
+      'x.css: z-index: calc(-1 * var(--z-nav))',
+    ])
+  })
+
+  it('flags a physical left or right property and text-align value', () => {
+    const css = `.a { margin-left: var(--space-2); padding-right: 0; border-left: 1px solid; Border-Right-Color: red;
+      left: 0; right: auto; text-align: left; text-align: RIGHT; }
+      .b { margin-inline-start: var(--space-2); inset-inline-end: 0; text-align: start; text-align: center;
+      border-top-left-radius: var(--radius-sm); top: 0; float: inline-start; }`
+    expect(violations('x.css', css)).toEqual([
+      'x.css: margin-left: var(--space-2)',
+      'x.css: padding-right: 0',
+      'x.css: border-left: 1px solid',
+      'x.css: border-right-color: red',
+      'x.css: left: 0',
+      'x.css: right: auto',
+      'x.css: text-align: left',
+      'x.css: text-align: RIGHT',
+    ])
+  })
+
+  it('reads var() and env() in any letter case', () => {
+    const css = `.a { gap: VAR(--space-2); padding: Env(safe-area-inset-top); margin: Var(--spase-2);
+      transition: color VAR(--motion) var(--ease); animation: NONE; }`
+    expect(violations('x.css', css)).toEqual(['x.css: margin: Var(--spase-2)'])
   })
 
   it('ignores comments and custom property definitions, but not a var() of a local one', () => {

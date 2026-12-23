@@ -15,7 +15,7 @@
 }
 
 .proto-tag {
-  padding: 0.05rem 0.5rem;
+  padding: 0.05rem var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--warn-fg);
   color: var(--warn-bg);
@@ -74,7 +74,7 @@
 .proto-field select,
 .proto-field textarea {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   padding: 0 var(--space-3);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
@@ -118,7 +118,7 @@
 
 .switch {
   appearance: none;
-  width: 2.75rem;
+  width: var(--target-touch);
   height: 1.6rem;
   margin: 0;
   border-radius: var(--radius-pill);
@@ -258,7 +258,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: 2.75rem;
+  min-height: var(--target-touch);
   color: var(--accent);
   text-decoration: none;
 }
