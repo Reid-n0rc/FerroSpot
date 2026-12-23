@@ -80,6 +80,41 @@ were retaken:
 
 axe (WCAG 2.x A/AA plus `target-size`) found nothing in the 11 retaken states.
 
+Retaken for #570 (PR #596, merge of `main`) on 2026-12-23 from `vite build
+--mode demo` of the branch merged with `main`, same script and setup as the
+#570 entry below: `settings-radio-standard-desktop`,
+`settings-radio-standard-dark-mobile`, `settings-radio-override-on-dark-desktop`
+and `settings-radio-override-on-mobile`, which both #570 and #337 part 1a had
+retaken, so they show #337's review bar and #570's help lines together. axe
+(WCAG 2.x A/AA plus `target-size`) found nothing in them.
+
+Refreshed for #570 (Radio, Screen and GPS help on demand) on 2026-12-22 from
+`vite build --mode demo` of this branch and of `main`, Playwright 1.66
+(Chromium, the pinned image), reduced motion, signed in, clock 2026-12-19
+12:02:30Z, 1280×800 and 390×844 touch at 2×, Pixel 7 (412×915 at 2.625×) for
+the calibration phone shots. Every state was taken from both builds and only
+the images that differ were kept (`settings-screen-none-desktop-light` and
+`settings-screen-review-mobile-light` came out identical). UI criterion 8:
+`settings-radio-calibration-{desktop,mobile}-{light,dark}` (*How to
+calibrate* closed, the demo's offsets 0) and new
+`settings-radio-calibration-open-{desktop,mobile}-{light,dark}` (opened),
+`settings-screen-oled-desktop-light` and new `-dark`, `settings-gps-desktop`,
+`settings-gps-mobile` (light, no connection test) and new `-dark` versions.
+New: `settings-radio-bands-tip-desktop-light` and
+`settings-radio-bands-tip-mobile-dark` (the band list behind *Band check*'s
+(i)). Refreshed because their content changed: `settings-radio-desktop`,
+`-mobile`, `settings-radio-standard-desktop`, `-standard-dark-mobile`,
+`settings-radio-band-error-dark-desktop`, `-band-error-mobile`,
+`settings-radio-override-dark-desktop`, `-override-mobile`,
+`settings-radio-override-on-dark-desktop`, `-override-on-mobile`,
+`settings-screen-oled-mobile-dark`, `settings-screen-nextion-desktop-dark` and
+`settings-screen-nextion-port-mobile-light`. axe (WCAG 2.x A/AA plus
+`target-size`) found nothing new except `target-size` on controls scrolled
+under the sticky status bar or review bar (the *About ITU region* (i) under
+the phone review bar in `-band-error-mobile`, the *Standard for this band*
+radio under the status bar in `-bands-tip-mobile-dark`), the same kind main
+already shows on the RX field of `-band-error-mobile`.
+
 Added for #343 (the Now card lists only what was measured) on 2026-12-23 from
 `vite build --mode demo` of the branch on `main` @ `9206f438`, Playwright 1.66
 (Chromium, the pinned image), reduced motion, 2× pixels, clock 2026-12-19
