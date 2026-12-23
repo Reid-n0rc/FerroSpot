@@ -117,8 +117,11 @@ export function setLocalError(path: Path, message: string | undefined): void {
 }
 
 /** How many settings the draft changes: the hotspot's count once it has
- * answered, the browser's own until then. */
-export const changeCount = (e: Editor): number => (e.preview ? e.preview.changes.length + e.preview.more : changedPaths(e.saved, e.draft).length)
+ * answered about this draft, the browser's own while it is still checking
+ * (the preview is then the previous draft's) or when there is no preview
+ * (mistakes in the draft). */
+export const changeCount = (e: Editor): number =>
+  e.preview && !e.checking ? e.preview.changes.length + e.preview.more : changedPaths(e.saved, e.draft).length
 
 /** Back to the config on the hotspot. The dropped draft is kept for
  * `undoDiscard`. Not while an apply runs or waits. */

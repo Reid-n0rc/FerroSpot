@@ -836,7 +836,7 @@ describe('the apply flow keeps its word (#337 part 1)', () => {
     expect(screen.getByRole('button', { name: 'Discard changes' })).toHaveFocus()
     await settle()
     expect(bar()).toHaveTextContent('2 changes · DMR and YSF go off the air')
-    // Before the hotspot has counted (still checking), the browser counts; the next edit ends the offer.
+    // The next edit ends the offer.
     fireEvent.change(callsign, { target: { value: 'N0RD' } })
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
     expect(bar()).toHaveTextContent('2 changes discarded.')
@@ -851,6 +851,37 @@ describe('the apply flow keeps its word (#337 part 1)', () => {
     expect(bar()).toHaveTextContent('1 change discarded.')
     view.unmount()
     expect(editor.get().discarded).toBeUndefined()
+  })
+
+  it('counts the discarded changes itself while the hotspot is still checking', async () => {
+    render(<Settings page="station" />)
+    const callsign = await screen.findByLabelText('Callsign')
+    // Before the first check has answered: no preview at all.
+    fireEvent.change(callsign, { target: { value: 'N0RC' } })
+    fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Peoria, IL' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(within(bar()).getByRole('status')).toHaveTextContent(/^2 changes discarded\.$/)
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Undo' }))
+    await settle()
+    expect(bar()).toHaveTextContent('2 changes ·')
+    // A third change while the next check runs: the hotspot's last answer (2) is out of date.
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Shack' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(within(bar()).getByRole('status')).toHaveTextContent(/^3 changes discarded\.$/)
+  })
+
+  it('counts the discarded changes itself when the draft has a mistake', async () => {
+    render(<Settings page="station" />)
+    const callsign = await screen.findByLabelText('Callsign')
+    fireEvent.change(callsign, { target: { value: 'n0rc' } })
+    fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Peoria, IL' } })
+    await settle()
+    expect(bar()).toHaveTextContent('1 mistake to fix before applying')
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(callsign).toHaveValue('N0CALL')
+    expect(within(bar()).getByRole('status')).toHaveTextContent(/^2 changes discarded\.$/)
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Undo' }))
+    expect(callsign).toHaveValue('n0rc')
   })
 
   it('shows only the count in the bar on a phone', async () => {
