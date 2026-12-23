@@ -200,11 +200,7 @@ fn remove_now(path: &Path) -> std::io::Result<()> {
 pub fn forget_after_apply(config: &Path) {
     let path = file(config);
     if let Err(e) = remove_now(&path) {
-        tracing::warn!(
-            file = %path.display(),
-            error = %e,
-            "cannot remove the setup draft after an apply"
-        );
+        tracing::warn!(file = %path.display(), error = %e, "cannot remove the draft after an apply");
     }
 }
 

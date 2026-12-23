@@ -430,7 +430,7 @@ fn a_draft_that_cannot_be_dropped_after_an_apply_is_logged() {
     assert!(path.is_dir());
     let logs = take_logs();
     assert!(
-        logs.contains("WARN") && logs.contains("cannot remove the setup draft after an apply"),
+        logs.contains("WARN") && logs.contains("cannot remove the draft after an apply"),
         "{logs}"
     );
 }
