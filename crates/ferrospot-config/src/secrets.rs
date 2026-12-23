@@ -20,8 +20,10 @@
 //! `address` and `host` are unchanged, so pointing a network or the broker at
 //! another server with the placeholder in place can't send the stored
 //! password there. Networks are matched by those fields, not by position, so
-//! reordering them keeps each password with its network. A placeholder with
-//! nothing to keep is a validation error that asks for the value again.
+//! reordering them keeps each password with its network. A `BrandMeister`
+//! API key goes to `dmr.brandmeister_api`, not to its network's address, so
+//! it is kept only while that is unchanged too (decision 116). A placeholder
+//! with nothing to keep is a validation error that asks for the value again.
 
 use std::borrow::Cow;
 use std::sync::OnceLock;
@@ -40,6 +42,9 @@ pub const PLACEHOLDER: &str = "********";
 /// Fields that say where a table's secrets are sent. A table keeps its
 /// stored secrets only while these are unchanged.
 const IDENTITY: [&str; 3] = ["name", "address", "host"];
+
+/// Where the `BrandMeister` API keys (`dmr.networks[].api_key`) are sent.
+const KEY_API: &str = "/dmr/brandmeister_api";
 
 /// The `options` strings, whose passphrase items are masked item by item.
 const OPTIONS: &str = "options";
@@ -176,7 +181,22 @@ pub fn restore<'a>(candidate: &'a str, stored: Option<&str>) -> Result<Cow<'a, s
     };
     let old = stored.and_then(|text| toml::from_str::<Config>(text).ok());
     let mut new_value = to_value(&new);
-    let old_value = old.as_ref().map(to_value);
+    let mut old_value = old.as_ref().map(to_value);
+    if let Some(old) = old_value.as_mut()
+        && new_value.pointer(KEY_API) != old.pointer(KEY_API)
+    {
+        // The API moved: no stored key follows it there.
+        let networks = old
+            .pointer_mut("/dmr/networks")
+            .and_then(Value::as_array_mut);
+        for net in networks
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_object_mut)
+        {
+            net.remove("api_key");
+        }
+    }
     let mut walker = Restorer::default();
     walker.walk(
         &mut new_value,
@@ -350,8 +370,8 @@ impl Restorer {
                 path: path.to_owned(),
                 message: format!(
                     "\"{PLACEHOLDER}\" keeps the stored value, but there is none here (a new \
-                     entry, or its name, address or host changed): enter the value, or leave the \
-                     setting out"
+                     entry, its name, address or host changed, or for an API key \
+                     dmr.brandmeister_api): enter the value, or leave the setting out"
                 ),
             }),
         }
@@ -454,13 +474,21 @@ mod tests {
                     .join(".")
             })
             .collect();
-        assert_eq!(shown, ["dmr.networks.[].password", "mqtt.password"]);
+        assert_eq!(
+            shown,
+            [
+                "dmr.networks.[].api_key",
+                "dmr.networks.[].password",
+                "mqtt.password"
+            ]
+        );
     }
 
     #[test]
     fn is_secret_setting_reads_diagnostic_paths() {
         assert!(is_secret_setting("mqtt.password"));
         assert!(is_secret_setting("dmr.networks[1].password"));
+        assert!(is_secret_setting("dmr.networks[0].api_key"));
         assert!(!is_secret_setting("dmr.networks[1].address"));
         assert!(!is_secret_setting("dmr.networks.password"));
         assert!(!is_secret_setting("web.tls.key_file"));
@@ -671,6 +699,28 @@ mod tests {
         );
         assert_eq!(got.mqtt, parse(&want).mqtt);
         assert_ne!(got.mqtt, parse(&stored).mqtt);
+    }
+
+    /// A kept API key stays with the API it is sent to (decision 116); the
+    /// network's password stays as long as the network does.
+    #[test]
+    fn an_api_key_stays_with_its_api() {
+        let stored = FULL.replace(
+            "password = \"fixture-bm-password\"\n",
+            "password = \"fixture-bm-password\"\napi_key = \"fixture-bm-api-key\"\n",
+        );
+        let raw = |text: &str| toml::from_str::<Config>(text).unwrap();
+        let shown = redacted_toml(&stored).unwrap();
+        assert!(!shown.contains("fixture-bm-api-key"), "{shown}");
+        let kept = raw(&restore(&shown, Some(&stored)).unwrap());
+        assert_eq!(kept.dmr, raw(&stored).dmr);
+        let moved = shown.replace(
+            crate::model::DEFAULT_BRANDMEISTER_API,
+            "https://evil.example/v2",
+        );
+        let found = errors(&moved, Some(&stored));
+        let paths: Vec<&str> = found.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths, ["dmr.networks[0].api_key"], "{found:?}");
     }
 
     #[test]
