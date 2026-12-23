@@ -227,7 +227,11 @@ which come from fixed-size buffers in the G4KLX programs:
 **Station identification.** `[station.cw_id]` makes the modem send the
 callsign in Morse code while the hotspot is idle (`enabled`, `interval_min`,
 `callsign`); most licences require a transmitting station to identify, usually
-at least every 10 minutes. The example config turns it on. A config written
+at least every 10 minutes. With a serial modem and the embedded broker, on a
+busy channel FerroSpot sends it between calls instead, and where there is no
+gap it makes one: once per interval new calls are held off for about 15 s
+while the ID goes out, and a call still on air at the limit is cut for it.
+The example config turns it on. A config written
 before this setting existed keeps CW ID off, as before, and the dashboard's
 Configuration row says "Needs attention: Station identification is off"
 until you set `enabled = true` (decision 34). `[dmr.beacons]` adds DMR
