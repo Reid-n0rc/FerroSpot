@@ -10,8 +10,10 @@ checks what the rigs actually transmit.
 the CW ID is sent changes. **It does not cover steps 5 to 7** (#485 part
 B): they hold calls off, drop and cut calls, and mute RF in the held modes
 while the ID goes out. Those steps need Derek's own go on #485 before they
-run. The checks run after the PRs merge and the rigs update. Frequencies,
-power and callsign stay as they are.
+run, and step 8 (#654: the ID's time kept across restarts, which changes
+when the first ID after a start goes out) needs his go on #654. The checks
+run after the PRs merge and the rigs update. Frequencies, power and
+callsign stay as they are.
 
 ## Test beds
 
@@ -35,8 +37,10 @@ embedded broker and a serial modem.
    the timer asked for), each `cw_id: the CW ID was cut short by a call;
    trying again at the next gap` line (#485: a call arrived while the ID
    was keyed, so the timer didn't count it) and any `cw_id: the CW ID did
-   not go out` warning. Note FerroSpot's restarts too (`cw_id: timer on`):
-   after each, an ID is due at the first gap 1 min later.
+   not go out` warning. Note FerroSpot's restarts too (`cw_id: timer on`)
+   and the line after it (#654): `cw_id: the last CW ID went out ... s ago` (the
+   next is due 10 min after that ID), or `cw_id: no recent CW ID known
+   (...)` (an ID at the first gap 1 min later, by 2 min).
 5. Back-to-back overs (#485 part B): on rig-pi5's TG 313136, or with two
    test radios keying up in turn within a few seconds, keep the channel
    busy with no 10 s gap for at least 25 min. From the log note each
@@ -67,6 +71,14 @@ embedded broker and a serial modem.
    this proves the start release, the guarantee). After each, MMDVM-Host's
    log shows `enable dmr` (and the other modes on) received, and calls are
    heard again.
+8. A restart just before an ID is due (#654): with the channel kept busy
+   as in step 5, restart the container about 9.5 min after a complete ID
+   (RFWatch has its time), as an image update does: `sudo systemctl
+   --machine=ferrospot@.host --user restart ferrospot`. After the start the
+   log shows `cw_id: the last CW ID went out ~570 s ago`, and the next
+   complete ID keys up by 10 min after the one before the restart, not 10
+   min after the start. `/data/cw-id-last` holds that ID's time (UTC
+   milliseconds).
 
 Not covered: **duplex DMR**. Both test beds are simplex hotspots, so
 whether a duplex board keeps its carrier up while calls are held off, and
@@ -79,11 +91,13 @@ duplex hotspot board or a repeater) and its own go.
   call cut short (a partial or no decode) doesn't count.
 - Within one FerroSpot run, every complete CW ID keys up at most 10 min
   (600 s) after the one before, and no `cw` comes sooner than 9 min (540
-  s) after a complete one. Across a restart a gap can be longer: with no
-  ID seen, the limit is 10 min after the start, so on a channel with no
-  gap a restart just before an ID allows close to 20 min. Note each
-  restart (`cw_id: timer on`) and report those gaps apart; whether that is
-  acceptable is open question 5 on #485, for fs-pm.
+  s) after a complete one. Across a restart too (#654): the last whole
+  ID's time is kept in `/data/cw-id-last`. Only with none known (a first
+  start, a lost file, or a host clock that went back) can a gap across a
+  restart reach about 2 min more than the interval. Note each restart
+  (`cw_id: timer on`) with its `went out ... s ago` or `no recent CW ID
+  known` line.
+- Step 8: the gap across the restart is at most 600 s.
 - Every cut ID has a `cut short by a call` line within a few seconds of
   it, and the next `sending` line comes at a later gap, not 10 min later.
   A `cut short` line after an ID RFWatch decoded whole is allowed (a call

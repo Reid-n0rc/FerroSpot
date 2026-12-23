@@ -61,6 +61,20 @@ fn play_with(script: &[(u64, Ev)], id_at_start: bool, pacing: Pacing) {
     let s = Settings::new("NZ0P", INTERVAL).expect("a valid callsign");
     let mut t = Timer::new(&s, pacing, t0);
     t.last_id = id_at_start.then_some(t0);
+    play_on(t, t0, script);
+}
+
+/// [`play_b`] on a timer started after a restart, the last whole ID stored
+/// `age` before it (#654).
+fn play_resumed(script: &[(u64, Ev)], age: Duration) {
+    let t0 = Instant::now();
+    let s = Settings::new("NZ0P", INTERVAL).expect("a valid callsign");
+    let mut t = Timer::new(&s, Pacing::default(), t0);
+    t.resume(age);
+    play_on(t, t0, script);
+}
+
+fn play_on(mut t: Timer, t0: Instant, script: &[(u64, Ev)]) {
     let mut air = Air {
         connected: true,
         in_call: false,
@@ -385,12 +399,117 @@ fn a_call_still_on_air_at_the_limit_is_cut_and_the_next_id_is_due_ten_minutes_on
         (1191, WAIT),
         (1192, FORCE), // ten minutes after the ID, less the cut lead
     ]);
-    // With no ID seen since the start: ten minutes after it.
+    // With no ID known since the start: the lead after the first is due
+    // (#654), not ten minutes after the start.
     play_with(
-        &[(30, Call), (595, WAIT), (596, FORCE)],
+        &[
+            (30, Call),
+            (115, WAIT),
+            (115, Flags(false, false)),
+            (116, FORCE),
+        ],
         false,
         Pacing::default(),
     );
+}
+
+// --- Restarts: the last whole ID stored (#654) ---------------------------
+
+#[test]
+fn a_restart_just_before_the_limit_keeps_the_limit_of_the_stored_id() {
+    // Restarted 9 min 50 s after the last whole ID, on a channel with no
+    // gap: cut at 6 s, so the ID keys up by 10 s, 600 s after the stored one.
+    play_resumed(
+        &[
+            (0, Call),
+            (5, WAIT),
+            (5, Flags(false, false)),
+            (6, FORCE),
+            (6, Flags(true, true)),
+        ],
+        Duration::from_secs(590),
+    );
+    // Restarted after the limit passed: at once.
+    play_resumed(&[(0, Call), (0, FORCE)], Duration::from_millis(599_500));
+}
+
+#[test]
+fn after_a_restart_a_quiet_channel_is_left_to_mmdvm_host_until_a_call() {
+    // Quiet since the stored ID: its own ID is due 10 min after that one.
+    play_resumed(&[(554, WAIT), (555, SEND), (555, Flags(false, false))], MIN);
+    // A call: the limit is back, 10 min after the stored ID.
+    play_resumed(
+        &[
+            (100, Call),
+            (110, End),
+            (479, WAIT),
+            (480, SEND),
+            (480, Flags(true, false)),
+        ],
+        MIN,
+    );
+}
+
+#[test]
+fn with_no_id_known_a_quiet_start_is_unchanged_and_a_busy_one_is_held_off() {
+    // Quiet: the first ID at 1 min, with no calls held off.
+    play_with(
+        &[(59, WAIT), (60, SEND), (60, Flags(false, false))],
+        false,
+        Pacing::default(),
+    );
+    // Calls: held off at the first moment none is on air from 1 min, and
+    // the ID goes at the next gap.
+    play_with(
+        &[
+            (30, Call),
+            (65, End),
+            (65, WAIT),
+            (65, Flags(true, false)),
+            (74, WAIT),
+            (75, SEND),
+        ],
+        false,
+        Pacing::default(),
+    );
+    // A first ID MMDVM-Host didn't report: held off for the next try.
+    play_with(
+        &[
+            (60, SEND),
+            (65, Is(Step::Unconfirmed)),
+            (65, Flags(true, false)),
+            (66, SEND),
+        ],
+        false,
+        Pacing::default(),
+    );
+}
+
+#[test]
+fn a_whole_id_is_given_once_to_store_and_a_cut_one_never() {
+    let s = Settings::new("NZ0P", INTERVAL).expect("a valid callsign");
+    let t0 = Instant::now();
+    let at = |secs: u64| t0 + Duration::from_secs(secs);
+    let air = Air {
+        connected: true,
+        in_call: false,
+        mode: Some("idle".into()),
+    };
+    let mut t = Timer::new(&s, Pacing::default(), t0);
+    t.cw_id_seen(at(10));
+    assert_eq!(t.poll(at(15)), Step::Wait);
+    assert_eq!(t.take_whole(), None, "not yet whole");
+    t.observe(at(16), &air);
+    assert_eq!(t.take_whole(), Some(at(10)));
+    assert_eq!(t.take_whole(), None, "once");
+    t.cw_id_seen(at(20));
+    let call = Air {
+        in_call: true,
+        ..air
+    };
+    t.observe(at(21), &call);
+    assert_eq!(t.poll(at(30)), Step::Cut);
+    assert_eq!(t.take_whole(), None, "cut short");
 }
 
 #[test]
@@ -581,6 +700,23 @@ fn log_lines_name_the_reason() {
     assert!(late_note(&s).starts_with("cw_id: sending N0CALL at the limit"));
     assert!(SKIPPED_NOTE.contains("skipped"));
     assert_eq!(
+        stored_note(last::Stored::Within(Duration::from_secs(590)), &s),
+        "cw_id: the last CW ID went out 590 s ago; the next is due 10 min after it"
+    );
+    for (stored, says) in [
+        (last::Stored::Missing, "(none stored yet)"),
+        (last::Stored::Stale, "over 10 min old"),
+        (last::Stored::Unreadable, "can't be read"),
+        (last::Stored::Future, "the clock went back"),
+    ] {
+        let msg = stored_note(stored, &s);
+        assert!(
+            msg.contains(says) && msg.ends_with("from 1 min, by 2 min"),
+            "{msg}"
+        );
+    }
+    assert!(save_note("denied").contains("could not be stored (denied)"));
+    assert_eq!(
         ["dmr", "ysf", "dstar"].map(shown_as),
         ["DMR", "YSF", "D-Star"],
         "as the feed names them"
@@ -648,6 +784,21 @@ fn spawn_with(
     watch::Sender<Option<Settings>>,
     tokio::task::JoinHandle<()>,
 ) {
+    spawn_stored(answer, settings, pacing, Store::default())
+}
+
+/// [`spawn_with`], keeping the last ID in `store`.
+fn spawn_stored(
+    answer: Result<(), CommandError>,
+    settings: Option<Settings>,
+    pacing: Pacing,
+    store: Store,
+) -> (
+    Arc<Feed>,
+    Arc<Recorder>,
+    watch::Sender<Option<Settings>>,
+    tokio::task::JoinHandle<()>,
+) {
     let feed = Arc::new(Feed::default());
     feed.set_connected(true);
     call(&feed, "start");
@@ -656,7 +807,13 @@ fn spawn_with(
         answer: Mutex::new(answer),
     });
     let (tx, rx) = watch::channel(settings);
-    let task = tokio::spawn(run(Arc::clone(&feed), Arc::clone(&remote), rx, pacing));
+    let task = tokio::spawn(run(
+        Arc::clone(&feed),
+        Arc::clone(&remote),
+        rx,
+        pacing,
+        store,
+    ));
     (feed, remote, tx, task)
 }
 
@@ -796,7 +953,7 @@ async fn the_hold_off_is_let_go_at_start_when_held_too_long_on_an_apply_and_at_t
     // A call on air, never a reported ID: cut the cut lead before the
     // limit, and no longer listed on air.
     call(&feed, "start");
-    tokio::time::sleep(INTERVAL.saturating_sub(CUT_LEAD + TICK)).await;
+    tokio::time::sleep((STARTUP + LEAD).saturating_sub(CUT_LEAD + TICK)).await;
     assert_eq!(remote.take(), format!("{HOLD}; cw N0CALL"));
     assert_eq!(flags(), (true, true));
     assert!(!feed.air().in_call, "the cut call is ended");
@@ -822,7 +979,8 @@ async fn the_hold_off_is_let_go_at_start_when_held_too_long_on_an_apply_and_at_t
         sent.ends_with(&format!("{LET_IN_HELD}; {LET_IN}")),
         "the old run's, the new one's: {sent}"
     );
-    tokio::time::sleep(5 * MIN).await;
+    // None known to the new run: held off by its limit, 2 min.
+    tokio::time::sleep(STARTUP + LEAD).await;
     assert!(remote.take().contains(HOLD));
     drop(tx);
     task.await.expect("ends with the sender");
@@ -833,7 +991,7 @@ async fn the_hold_off_is_let_go_at_start_when_held_too_long_on_an_apply_and_at_t
 #[tokio::test(start_paused = true)]
 async fn a_lost_feed_lets_calls_in_once_it_is_back() {
     let (feed, remote, _tx, _task) = spawn_with(Ok(()), two_modes(), Pacing::default());
-    tokio::time::sleep(INTERVAL.saturating_sub(CUT_LEAD) + TICK / 2).await;
+    tokio::time::sleep((STARTUP + LEAD).saturating_sub(CUT_LEAD) + TICK / 2).await;
     assert_eq!(remote.take(), format!("{HOLD}; cw N0CALL"));
     call(&feed, "end"); // its frames dropped
     feed.set_connected(false);
@@ -849,6 +1007,63 @@ async fn a_lost_feed_lets_calls_in_once_it_is_back() {
     tokio::time::sleep(CONFIRM).await;
     assert!(remote.take().starts_with(&format!("{HOLD}; cw N0CALL")));
     assert!(feed.snapshot().id_holdoff);
+}
+
+/// The wall clock of a test: [`base`] at `t0`, then as tokio's (paused).
+fn test_store(dir: &crate::apply::tests::TempLayout, t0: Instant) -> Store {
+    let clock: last::Clock = Arc::new(move || base() + (Instant::now() - t0));
+    Store::with_clock(dir.root.join("data").join(last::FILE), clock)
+}
+
+fn base() -> std::time::SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_766_480_000)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_resumes_from_the_stored_id_and_stores_each_whole_one() {
+    let dir = crate::apply::tests::TempLayout::new("cw-id-run");
+    let t0 = Instant::now();
+    let store = test_store(&dir, t0);
+    store
+        .save(base() - Duration::from_secs(590))
+        .expect("stored");
+    let (feed, remote, _tx, _task) =
+        spawn_stored(Ok(()), two_modes(), Pacing::default(), store.clone());
+    // A call on air since the start (`spawn`'s): cut at 6 s, so the ID
+    // keys up by 600 s after the stored one.
+    tokio::time::sleep(Duration::from_secs(6) + TICK / 2).await;
+    assert_eq!(remote.take(), format!("{HOLD}; cw N0CALL"));
+    feed.apply("mmdvm-host", CW_ID_JSON, "t");
+    tokio::time::sleep(cw_length("N0CALL") + MARGIN + TICK).await;
+    assert_eq!(remote.take(), LET_IN_HELD);
+    let stored = std::fs::read_to_string(dir.root.join("data").join(last::FILE));
+    assert_eq!(stored.expect("read"), "1766480006500\n", "when it keyed up");
+    let age = Instant::now().saturating_duration_since(t0 + Duration::from_millis(6500));
+    assert_eq!(store.load(INTERVAL), last::Stored::Within(age));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_store_never_stops_the_timer() {
+    let dir = crate::apply::tests::TempLayout::new("cw-id-blocked");
+    // A file where the data directory should be: nothing reads or writes.
+    std::fs::write(dir.root.join("data"), "not a directory").expect("written");
+    let store = test_store(&dir, Instant::now());
+    assert_eq!(store.load(INTERVAL), last::Stored::Unreadable);
+    let (feed, remote, _tx, _task) = spawn_stored(Ok(()), two_modes(), Pacing::default(), store);
+    // None known: a call on air since the start is cut the cut lead before
+    // 2 min.
+    tokio::time::sleep((STARTUP + LEAD).saturating_sub(CUT_LEAD) + TICK / 2).await;
+    assert_eq!(remote.take(), format!("{HOLD}; cw N0CALL"));
+    for _ in 0..2 {
+        feed.apply("mmdvm-host", CW_ID_JSON, "t");
+        tokio::time::sleep(cw_length("N0CALL") + MARGIN + TICK).await;
+        assert_eq!(remote.take(), LET_IN_HELD, "whole, though not stored");
+        // A call from then on: cut again by 10 min after the whole ID.
+        call(&feed, "start");
+        tokio::time::sleep(INTERVAL.saturating_sub(cw_length("N0CALL") + MARGIN + TICK)).await;
+        let sent = remote.take();
+        assert!(sent.starts_with(&format!("{HOLD}; cw N0CALL")), "{sent}");
+    }
 }
 
 // --- End to end: traffic played into the feed ----------------------------
@@ -880,6 +1095,8 @@ struct Host {
     /// Calls that started while held off, and calls on air cut by it.
     refused: usize,
     cut: usize,
+    /// FerroSpot's restarts.
+    restarts: usize,
 }
 
 /// A fake MMDVM-Host. It plays MMDVM-Host's messages into the feed and
@@ -996,6 +1213,16 @@ impl Remote for FakeHost {
 /// pacing; what the fake MMDVM-Host saw. `busy_first`: it drops the first
 /// `cw`, as a busy modem does.
 async fn play_traffic(records: Vec<ferrospot_sim::capture::Record>, busy_first: bool) -> Host {
+    play_restarting(records, busy_first, None).await
+}
+
+/// [`play_traffic`], the last ID kept in a file; with `restart`, FerroSpot
+/// is restarted that many seconds after each whole ID (#654).
+async fn play_restarting(
+    records: Vec<ferrospot_sim::capture::Record>,
+    busy_first: bool,
+    restart: Option<f64>,
+) -> Host {
     let feed = Arc::new(Feed::default());
     feed.set_connected(true);
     let t0 = Instant::now();
@@ -1007,15 +1234,35 @@ async fn play_traffic(records: Vec<ferrospot_sim::capture::Record>, busy_first: 
             ..Host::default()
         }),
     });
+    let dir = crate::apply::tests::TempLayout::new("cw-id-traffic");
+    let store = test_store(&dir, t0);
     let (_tx, rx) = watch::channel(two_modes());
-    let timer = tokio::spawn(run(
-        Arc::clone(&feed),
-        Arc::clone(&host),
-        rx,
-        Pacing::default(),
-    ));
+    let start = || {
+        tokio::spawn(run(
+            Arc::clone(&feed),
+            Arc::clone(&host),
+            rx.clone(),
+            Pacing::default(),
+            store.clone(),
+        ))
+    };
+    let mut timer = start();
+    let (mut restarts, mut restarted_after) = (0, 0.0);
     for rec in records {
         tokio::time::sleep_until(t0 + Duration::from_secs_f64(rec.t)).await;
+        let whole = {
+            let h = host.host.lock().expect("not poisoned");
+            h.ids.iter().rev().find(|id| !id.1).map(|id| id.0)
+        };
+        if let (Some(after), Some(id)) = (restart, whole)
+            && id > restarted_after
+            && host.now() >= id + after
+        {
+            timer.abort();
+            let _ = timer.await;
+            timer = start();
+            (restarts, restarted_after) = (restarts + 1, id);
+        }
         let (topic, payload) = rec.event.into_mqtt().expect("MQTT record");
         match topic.strip_suffix("/json").unwrap_or(&topic) {
             "mmdvm-host" => host.play(&payload),
@@ -1025,14 +1272,16 @@ async fn play_traffic(records: Vec<ferrospot_sim::capture::Record>, busy_first: 
     timer.abort();
     let mut h = std::mem::take(&mut *host.host.lock().expect("not poisoned"));
     h.listed_on_air = feed.air().in_call;
+    h.restarts = restarts;
     h
 }
 
-/// Whole IDs (from `first`, or the start) at most `INTERVAL` apart: each
-/// keyed up by its limit (`FakeHost` reports an ID as it keys up, after
-/// any `cw` it skipped), so on air whole by the limit plus its length.
-/// And no `cw` sooner than `INTERVAL - LEAD` after an ID the timer saw go
-/// out whole: an ID storm is worse than a late ID.
+/// Whole IDs (from `first`, or the start) at most `INTERVAL` apart, also
+/// across FerroSpot's restarts (#654): each keyed up by its limit
+/// (`FakeHost` reports an ID as it keys up, after any `cw` it skipped), so
+/// on air whole by the limit plus its length. And no `cw` sooner than
+/// `INTERVAL - LEAD` after an ID the timer saw go out whole: an ID storm is
+/// worse than a late ID.
 fn assert_ids_by_the_limit(h: &Host, at_least: usize, first: usize) {
     assert!(h.bad.is_empty(), "a cw in a call or its hang: {h:?}");
     let whole: Vec<f64> = h.ids.iter().filter(|id| !id.1).map(|id| id.0).collect();
@@ -1153,6 +1402,18 @@ async fn network_bursts_with_no_gap_a_tick_sees_still_get_an_id_each_interval() 
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_restart_9_min_50_s_after_each_id_still_gets_the_next_by_the_limit() {
+    // #654: on streams with no gap (0.9 s on, 0.1 s off: no tick sees one;
+    // 0.8 s on: some do), FerroSpot restarted 590 s after each whole ID.
+    // The stored ID keeps every gap, across each restart, within 600 s.
+    for on in [0.8, 0.9] {
+        let h = play_restarting(bursts(on, 0.1, 2400.0), false, Some(590.0)).await;
+        assert_ids_by_the_limit(&h, 4, 0);
+        assert!(h.restarts >= 3, "{on} s on: {h:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_rf_over_across_the_limit_is_ended_and_calls_are_let_in_after_the_id() {
     // The timer's first ID goes at 60 s, so the limit is 660 s. A local over
     // starts at 640 s and runs on: once DMR is disabled MMDVM-Host
@@ -1206,7 +1467,13 @@ async fn the_command_goes_to_mmdvm_host_over_the_embedded_broker() {
     };
     let (_tx, rx) = watch::channel(Settings::new("N0CALL/P", Duration::from_millis(200)));
     let mut ids = feed.cw_ids();
-    tokio::spawn(run(Arc::clone(&feed), Arc::clone(&feed), rx, fast));
+    tokio::spawn(run(
+        Arc::clone(&feed),
+        Arc::clone(&feed),
+        rx,
+        fast,
+        Store::default(),
+    ));
     broker.expect(|s| *s == command(b"cw N0CALL/P")).await;
     // MMDVM-Host's report of it reaches the timer through the feed.
     broker.publish("mmdvm-host/json", CW_ID_JSON);
