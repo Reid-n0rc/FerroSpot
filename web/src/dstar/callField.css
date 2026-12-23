@@ -40,5 +40,5 @@
 }
 
 .call-copy {
-  min-width: 2.75rem;
+  min-width: var(--target-touch);
 }

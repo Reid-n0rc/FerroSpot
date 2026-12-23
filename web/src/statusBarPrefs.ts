@@ -4,7 +4,7 @@
 // pills are on by default.
 import { useMemo, useSyncExternalStore } from 'react'
 import type { DeviceClass } from './deviceClass.ts'
-import { t } from './i18n/index.ts'
+import type { MessageKey } from './i18n/index.ts'
 import { createPref, usePref, type PrefStorage } from './prefs/store.ts'
 
 export const STATUS_BAR_KEY = 'ferrospot.statusbar.hidden'
@@ -14,18 +14,16 @@ export const STATUS_BAR_KEY = 'ferrospot.statusbar.hidden'
 export const PILL_IDS = ['live', 'host', 'freq', 'modem', 'dmr', 'ysf', 'm17'] as const
 export type PillId = (typeof PILL_IDS)[number]
 
-export const PILL_NAMES: Record<PillId, string> = {
-  live: 'Live connection',
-  host: 'Hotspot name',
-  freq: 'Frequency',
-  modem: 'Modem',
-  dmr: 'DMR (network, colour code, talkgroups)',
-  ysf: 'YSF (room)',
-  // A getter, so the name follows the active language (docs/i18n.md).
-  get m17() {
-    return t('statusBar.pillName.m17')
-  },
-}
+/** Each pill's name in Display settings, as a catalogue key. */
+export const PILL_NAMES = {
+  live: 'display.pill.live',
+  host: 'display.pill.host',
+  freq: 'display.pill.freq',
+  modem: 'display.pill.modem',
+  dmr: 'display.pill.dmr',
+  ysf: 'display.pill.ysf',
+  m17: 'statusBar.pillName.m17',
+} as const satisfies Record<PillId, MessageKey>
 
 /** Pills shown in the bar itself at each size; the rest fold into the
  * health pill's `+N` and its sheet (phones: never sideways scrolling). */

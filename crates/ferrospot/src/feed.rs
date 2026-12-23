@@ -225,6 +225,10 @@ pub struct Snapshot {
     /// Station facts from the applied config (DMR ID, modem, DMR settings).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub station: Option<StationSettings>,
+    /// The CW ID timer holds new network calls off for an ID due (#485).
+    pub id_holdoff: bool,
+    /// The CW ID timer cut a call still on air at the limit for the ID.
+    pub id_cut: bool,
     /// Timestamp of the last message from each service.
     pub services: BTreeMap<String, String>,
     /// Newest first.
@@ -807,6 +811,31 @@ impl Feed {
             in_call: s.last_heard.iter().any(|c| c.state == "start"),
             mode: s.mode.clone(),
         }
+    }
+
+    /// The CW ID timer's hold-off and cut (#485).
+    pub fn set_cw_id(&self, holdoff: bool, cut: bool) {
+        self.update(|s| {
+            let before = (s.id_holdoff, s.id_cut);
+            (s.id_holdoff, s.id_cut) = (holdoff, cut);
+            before != (holdoff, cut)
+        });
+    }
+
+    /// End the calls on air in `modes` as `lost`: the CW ID timer's
+    /// hold-off has MMDVM-Host drop their frames, and it never publishes an
+    /// RF call's end then (#485).
+    pub fn end_calls(&self, modes: &[&str]) {
+        self.update(|s| {
+            let mut changed = false;
+            for c in &mut s.last_heard {
+                if c.state == "start" && modes.contains(&c.mode.as_str()) {
+                    "lost".clone_into(&mut c.state);
+                    changed = true;
+                }
+            }
+            changed
+        });
     }
 
     /// Mark the feed (dis)connected, as `run` does (tests that play

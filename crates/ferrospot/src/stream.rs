@@ -280,6 +280,8 @@ fn modem_state(s: &Snapshot) -> Value {
         "capabilities": s.capabilities,
         "station": s.station,
         "dstar_ignored": s.dstar_ignored,
+        "id_holdoff": s.id_holdoff,
+        "id_cut": s.id_cut,
     })
 }
 

@@ -66,6 +66,12 @@ describe('applyEvent', () => {
     expect(applyEvent(s, 'link', { ysf_link: 'FCS00290', mode: 'YSF' })).toEqual({ ...s, ysf_link: 'FCS00290' })
   })
 
+  it('takes the CW ID hold-off and cut from a modem event (#485)', () => {
+    const s = applyEvent(STATUS, 'modem', { id_holdoff: true, id_cut: false })
+    expect(s).toEqual({ ...STATUS, id_holdoff: true, id_cut: false })
+    expect(() => applyEvent(STATUS, 'modem', { id_cut: 'yes' })).toThrow()
+  })
+
   it('takes m17-gateway\'s link from link events, null meaning none (#275)', () => {
     const m17 = { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' }
     const linked = applyEvent(STATUS, 'link', { ysf_link: null, dmr_networks: null, ysf_gateway: null, m17_gateway: m17 })
