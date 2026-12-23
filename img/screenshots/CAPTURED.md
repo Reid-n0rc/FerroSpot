@@ -1,5 +1,18 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #130 part 2 (the phone tab bar's marker and the pressed states,
+fs-ux's UI criteria lines 32 to 38) on 2026-12-23 from `vite build --mode demo`
+of the branch on `main` @ `f303d74b`, Playwright 1.66 (Chromium, the pinned
+image), reduced motion, 2× pixels, 390×844, clock 2026-12-23 12:00:24Z (a call
+on air), the demo notice dismissed. New: `activity-row-pressed-mobile-light`
+(the second call row held down) and `forced-colors-dashboard-mobile` (forced
+colours: the current tab in the selection colour, its bar in the selection's
+text colour). Retaken: `activity-mobile` (dark) and `activity-mobile-light`,
+which show the bar on the Activity tab. The other phone shots still show the
+tab bar without the bar; the dashboard ones are retaken with the page nav
+(criteria lines 21 to 31). axe (WCAG 2.x A/AA plus `target-size`, both themes)
+found nothing on the phone Activity page.
+
 Taken for #337 part 1a (the apply flow, fs-ux's UI criteria lines 1 to 11) on
 2026-12-23 from `vite build --mode demo` of the branch on `main` @ `7dc92480`,
 Playwright 1.66 (Chromium, the pinned image), reduced motion, 2× pixels, clock
