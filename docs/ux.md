@@ -1203,6 +1203,28 @@ toggle (sidebar; the status sheet below 600 px). Everything is stored in
 The sheet says so. Every choice applies at once, app-wide, and in other open
 tabs; *Reset to defaults* puts all of them back.
 
+**Help on demand** (#572, decision 104). The sheet has five static lines:
+*Kept in this browser only.* under the title, the Help text hint, *Nothing is
+sent to the site until you open a link.* under Callsign lookup links,
+*Problems always show.* under Status bar, and *Screen readers say the caller
+when a call starts.* under Announce new calls. Time zone, Calls on the
+Activity card, History window and Units have no line. The background of
+Language, Short key-ups, Callsign lookup links (where the links are, and
+whether this browser follows the station default), Show the duck, Open on
+problems, Announce new calls (what else is said, the rate limit) and the
+Satellites card is behind an (i) [toggletip](#component-conventions) next to its name,
+or one more line under it with Help text *Detailed*, as on the Settings
+pages. Esc closes an open tip and leaves the sheet open. Each tip opens
+right above the row that holds its (i), as wide as the sheet, so the pointer
+can move onto a hover-opened tip without it closing. The Language tip opens
+below its name (the sheet has no room above the first setting). Every string
+of the sheet is in the catalogue (`display.*`; `DisplaySettings.tsx` is off
+the i18n allowlist, so the lint fails on a new literal, and a test draws the
+sheet in a marked catalogue).
+Screenshots: `display-settings-desktop*`, `display-settings-mobile*` (top and
+`-scrolled-`), `display-settings-tip-desktop-*` (an (i) open),
+`display-settings-language-tip-mobile-*` (the Language tip open), both themes.
+
 | Setting | Choices (default first) | Used by |
 |---|---|---|
 | Language | Automatic, then every language with a catalogue, in its own name with how much is translated (*Deutsch (12 % translated)*) | Every page's text and `<html lang dir>` ([docs/i18n.md](i18n.md#translations-on-demand-phase-b-308-decision-75), decision 75). *Automatic* uses a browser language only when it is at least 80 % translated; a picked language shows its translated text and English for the rest, so translators can preview partial work |
@@ -1213,10 +1235,10 @@ tabs; *Reset to defaults* puts all of them back.
 | Calls on the Activity card | Automatic (8, 6 on phones), 5, 8, 12, 20 | The dashboard card |
 | History window | Last 24 hours, last hour, last 7 days, everything kept | The Activity page; the station map and messages when they land |
 | Units | Metric (km), US (mi), both | Distances (station map) |
-| Help text | Detailed, Brief (default) | Whether *How this works* disclosures start open (#413, decision 85); Brief, the default, keeps them closed (#509, decision 99). It also decides Settings' (i) notes (#569, decision 104): Brief shows the (i), Detailed shows each note's text under its field. Hint: *Detailed shows all help text. Brief keeps it behind (i) and How this works.* Used by link control (Networks page, the Networks card's and pill sheets) and the Settings pages; first start can follow |
+| Help text | Detailed, Brief (default) | Whether *How this works* disclosures start open (#413, decision 85); Brief, the default, keeps them closed (#509, decision 99). It also decides Settings' (i) notes (#569, decision 104): Brief shows the (i), Detailed shows each note's text under its field; the same in this sheet (#572). Hint: *Detailed shows all help text. Brief keeps it behind (i) and How this works.* Used by link control (Networks page, the Networks card's and pill sheets) and the Settings pages; first start can follow |
 | Show the duck | On, off | The [rusty duck](#easter-eggs) easter egg |
 | Status bar | Every pill shown: Live, hotspot name, frequency, modem, DMR, YSF, M17 (each can be turned off; problems always show) | The [status bar](#status-bar) (#186), also opened by *Customise status bar* |
-| Callsign lookup links | *Station default (QRZ.com)* (names whatever the station's default is, *Station default (no links)* for Off), QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station*. The hint says which applies: *follows the station default* or *uses its own choice* (#304) |
+| Callsign lookup links | *Station default (QRZ.com)* (names whatever the station's default is, *Station default (no links)* for Off), QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station*. The (i) says which applies: *follows the station default* or *uses its own choice* (#304) |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 | Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |
 | Satellites card | Open, Folded, Hidden | The optional [Satellites card](#dashboard) (#284), while the hotspot offers it; until the card catalogue (#296) |
@@ -1549,10 +1571,6 @@ vertical scroll.
 
 ### Design tokens
 
-> Being built: the new tokens and the stylesheet test arrive with #585, the
-> visible clean-ups with #586 (decision 103). Until #585 merges, some tokens
-> and rules below don't exist yet.
-
 `web/src/tokens.css` is the only place a size, weight, radius, gap, layer,
 duration or colour is written down. Stylesheets use the tokens;
 `web/src/tokens.test.ts` fails on a literal (its allowlist,
@@ -1660,7 +1678,7 @@ Copy for the current and planned tiles:
 - **Confirmations:** a native `<dialog>` that says what will happen and for how long ("DMRGateway restarts. DMR is off the air for about 5 s."), with the safe choice focused first. Restarts and applies only; never for harmless actions.
 - **Forms:** label above the field (with its (i) when it has one), at most one line of help below it (see Help text), the error below that with the error icon and what to do ("Enter a 7-digit DMR ID, e.g. 3100000"). Validate when a field loses focus, then live while the user fixes it. Errors from the server map onto fields (#110, #120). Secrets are write-only: the field shows "Saved (hidden)" and a *Change* button, never the value; with none stored it says *Not set*. A changed field says what it was (*Changed, was 1*) with *Undo*, and a field whose value differs from the default says it (*Default: 1*) with *Reset to default*; the words carry the meaning, and an accent edge beside a changed field only repeats it.
 - **Help text** (decision 104): a field gets a static line under it only for what the user needs to fill it in right: a format or example the label can't carry, where the value comes from, what an empty field means, or a consequence for transmitting, privacy or signing in. One line, at most 100 characters, never the label, the unit or the range said again (units go in the suffix, ranges in the validation message). A section intro follows the same rule. Background (why, how it works, who sees it) goes behind the field's (i) toggletip, at most 240 characters, or for a procedure a section's *How this works* disclosure, closed with Help text: Brief. First-run, irreversible and licence moments may say more: reading is the task there.
-- **Toggletip (i)** (decision 104, `web/src/Toggletip.tsx`): a button named "About {label}"; opens on click, tap, Enter, Space or a 300 ms hover; closes on Esc, a second press or outside; stays open while pointed at; one at a time (WCAG 1.4.13). Never for something the user must read. The icon is 16 px in a 24 px target with a mouse, 44 px on touch screens; the tip is a live region right after the button, drawn above its field so it never covers the field or its error. A tip opened by hovering closes when the pointer leaves; pressing the (i) while it is open that way keeps it open.
+- **Toggletip (i)** (decision 104, `web/src/Toggletip.tsx`): a button named "About {label}"; opens on click, tap, Enter, Space or a 300 ms hover; closes on Esc (only the tip: a sheet around it stays open, #572), a second press or outside; stays open while pointed at; one at a time (WCAG 1.4.13). Never for something the user must read. The icon is 16 px in a 24 px target with a mouse, 44 px on touch screens; the tip is a live region right after the button, drawn above its field so it never covers the field or its error. A tip opened by hovering closes when the pointer leaves; pressing the (i) while it is open that way keeps it open.
 - **Page headings:** no subtitle that lists what the page shows.
 - **Tiles:** one primary value per tile, first and largest. A fact has one home and other places link to it. Facts that change only when settings change (port, firmware, TCXO) live on System.
 - **Calm when healthy:** an OK row is a tick and muted words. Pills are for card-header summaries and for states that need a look or are changing.
