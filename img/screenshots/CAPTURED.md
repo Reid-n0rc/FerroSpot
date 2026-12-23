@@ -799,7 +799,9 @@ an invalid callsign). Not `setup-*`, which is the admin account page.
 All of these were re-taken on 2026-12-23 after merging main (#337's
 review grouped by page with *Edit*, #622's suffix and login), the same way
 (demo build, local Playwright 1.66, Chromium, reduced motion, signed in,
-starting from `/setup?again`).
+starting from `/setup?again`). Re-taken again on 2026-12-23 from this
+branch's own demo build (#693 review), the same way: the earlier ones had
+the closed *What to have ready* line, which only #127's next part adds.
 
 Added for #130 part A (status and hierarchy) on 2026-12-21: demo build,
 interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),

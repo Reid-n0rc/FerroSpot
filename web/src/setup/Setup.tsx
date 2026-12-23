@@ -67,7 +67,7 @@ function Mistakes({
 
 /** One step's settings, with its mistakes listed first when the user was
  * sent back to fix them. */
-function StepForm({ step, e, flagged }: { step: SetupStep; e: Editor; flagged: boolean }) {
+function StepForm({ step, e, flagged, restored }: { step: SetupStep; e: Editor; flagged: boolean; restored: boolean }) {
   const errors = useMemo(() => byPath(e.errors), [e.errors])
   const own = stepErrors(step, e.errors, e.draft)
   const spec = step.spec!
@@ -81,7 +81,7 @@ function StepForm({ step, e, flagged }: { step: SetupStep; e: Editor; flagged: b
               <Mistakes errors={own} draft={e.draft} here={step.id} />
             </div>
           )}
-          {step.secrets && <p className="detail cfg-note">{t('setup.secretNote')}</p>}
+          {step.secrets && <p className="detail cfg-note">{t(restored ? 'setup.secretAgain' : 'setup.secretNote')}</p>}
           {spec.sections.map((s, i) =>
             'list' in s ? (
               <List key={i} list={s.list} editor={e} errors={errors} />
@@ -125,6 +125,8 @@ export default function Setup() {
   // takes the focus (on the first load, App.tsx focuses the page's).
   const [moved, setMoved] = useState(false)
   const [handled, setHandled] = useState<Editor['apply']>()
+  // Carried on from the saved progress, which keeps no typed password.
+  const [restored, setRestored] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
 
   // Load the settings, then carry on from the saved progress, or, from
@@ -136,10 +138,12 @@ export default function Setup() {
     if (again) replace(SETUP_PATH)
     void loadEditor(base)
       .then(() => resume(radio, again))
-      .then((s) => {
+      .then((r) => {
         // The saved settings' mistakes, before anything is typed.
         void check()
-        if (live) setStep(s)
+        if (!live) return
+        setRestored(r.restored)
+        setStep(r.step)
       })
     return () => {
       live = false
@@ -236,7 +240,7 @@ export default function Setup() {
           </h2>
           <p className="detail">{t(current.intro)}</p>
           {current.spec ? (
-            <StepForm step={current} e={e} flagged={flagged === current.id} />
+            <StepForm step={current} e={e} flagged={flagged === current.id} restored={restored} />
           ) : (
             <Review e={e} onOpen={(s) => go(s, true)} />
           )}

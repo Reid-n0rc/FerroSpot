@@ -1738,6 +1738,8 @@
   "@setup.step.review": { "description": "First-run setup: name of the last step, which lists the changes and applies them." },
   "setup.step.reviewIntro": "What changes on the hotspot and what restarts. Applying saves every setting at once; if one has a mistake, nothing is changed.",
   "@setup.step.reviewIntro": { "description": "First-run setup: the line under the last step's heading." },
+  "setup.secretAgain": "Setup carried on where you left it. Its saved progress keeps no passwords: if you typed one here before, type it again.",
+  "@setup.secretAgain": { "description": "First-run setup, step 3: replaces setup.secretNote when setup carried on from its progress saved on the hotspot (after a reload or a restart). That progress never holds a password, so a network password typed before is gone and shows as Not set. A password saved earlier still shows as Saved (hidden)." },
   "setup.secretNote": "Passwords are kept on this page only, never in setup's saved progress. If you leave setup before applying, you'll enter them again.",
   "@setup.secretNote": { "description": "First-run setup, step 3: a note above the network settings, where network passwords are entered. Setup's progress is saved on the hotspot without passwords." },
   "setup.nothingToApply": "Nothing to apply: the hotspot already has these settings.",

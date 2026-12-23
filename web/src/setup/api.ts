@@ -4,7 +4,7 @@
 // with the CSRF token (setup_draft.rs). The hotspot takes every password out
 // before it stores a draft (decision 96), so the setup keeps a typed one in
 // the page only.
-import { getJson, SIGNED_OUT_MESSAGE } from '../api.ts'
+import { getJson, REQUEST_TIMEOUT_MS, SIGNED_OUT_MESSAGE, TIMEOUT_MESSAGE } from '../api.ts'
 import { CSRF_HEADER, csrfToken, sessionEnded } from '../auth/session.ts'
 import { withBase } from '../base.ts'
 import { isGatewayError, reportContact } from '../contact.ts'
@@ -64,19 +64,24 @@ export const getSetupDraft = (radio: CurrentRadio, signal?: AbortSignal) =>
 
 /** `PUT` or `DELETE` the draft. Resolves to `true` once the hotspot has it,
  * or to a message to show, worded as every request helper words it
- * (httpError.ts). */
+ * (httpError.ts). Never waits longer than `REQUEST_TIMEOUT_MS`, so the
+ * setup's queue of writes (progress.ts) can't stall behind one. */
 async function write(radio: CurrentRadio, method: 'PUT' | 'DELETE', body?: string): Promise<true | string> {
   const path = setupDraftPath(radio)
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const csrf = csrfToken()
   if (csrf) headers[CSRF_HEADER] = csrf
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS)
   let res: Response
   try {
-    res = await fetch(withBase(path), { method, headers, body })
+    res = await fetch(withBase(path), { method, headers, body, signal: ctrl.signal })
   } catch {
     reportContact(false)
-    return noAnswer()
+    return ctrl.signal.aborted ? TIMEOUT_MESSAGE : noAnswer()
+  } finally {
+    clearTimeout(timer)
   }
   reportContact(!isGatewayError(res.status))
   if (res.status === 401) {

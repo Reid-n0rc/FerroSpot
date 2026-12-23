@@ -8,13 +8,14 @@ import { demoLinksResponse, withDemoLinks } from './links.ts'
 import { STREAM_URL, type Call, type Snapshot } from '../feed.ts'
 import { DASHBOARD_HISTORY_CALLS } from '../decode.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
-import { demoConfigResponse } from './config.ts'
+import { demoConfigResponse, demoDropSecrets } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoModemPorts, demoModemProbe } from './modem.ts'
 import { demoReflectors } from './reflectors.ts'
 import { m17HourAt, m17SnapshotAt } from './m17.ts'
 import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
 import { demoSystem } from './system.ts'
+import { decodeSetupDraft, type SetupDraft } from '../setup/api.ts'
 import './demo.css'
 
 /** The setup's draft (`setupDraftPath` in setup/api.ts). */
@@ -261,11 +262,26 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
   }
   if ((m === 'PUT' || m === 'DELETE') && path === SETUP_DRAFT) {
     if (demoAuth !== 'signed-in') return json({ error: 'Sign in first.' }, 401)
+    if (m === 'DELETE') {
+      demoSetupDraft = null
+      return new Response(null, { status: 204 })
+    }
+    let sent: unknown
     try {
-      demoSetupDraft = m === 'PUT' ? JSON.parse(body ?? '') : null
+      sent = JSON.parse(body ?? '')
     } catch {
       return json({ error: 'Not a setup draft.' }, 400)
     }
+    // Checked and stored as the hotspot does (setup_draft.rs): what isn't a
+    // draft is refused with 422, and the passwords are taken out.
+    let draft: SetupDraft | null
+    try {
+      draft = decodeSetupDraft(sent)
+    } catch (err) {
+      return json({ error: `Not a setup draft: ${(err as Error).message}.` }, 422)
+    }
+    if (!draft) return json({ error: 'Not a setup draft.' }, 422)
+    demoSetupDraft = { ...draft, config: demoDropSecrets(draft.config) }
     return new Response(null, { status: 204 })
   }
   if (m === 'PUT' && path === '/api/v1/me/layout' && demoAuth === 'signed-in') {

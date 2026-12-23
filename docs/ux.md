@@ -164,9 +164,12 @@ built from the [settings pages'](#settings-sub-pages) own sections and fields
 - **Progress is kept** on the hotspot (`/api/v1/setup/draft`, decision 96)
   a second after each change and on each move, so a reload or another device
   carries on at the same step with what was typed. Passwords are not kept:
-  after a reload the network step asks for them again. A failed save says
-  so under the step; the setup goes on. The progress is dropped when the
-  apply succeeds and by *Run setup again*.
+  after a reload the network step says so and shows a typed one as *Not
+  set*, to type again (a saved one stays *Saved (hidden)*). A failed save
+  says so under the step; the setup goes on. Saves go one at a time and
+  only the newest waiting is sent, so an older one never lands last. The
+  progress is dropped when the apply succeeds, after any save still on its
+  way, and by *Run setup again*.
 - **The way in:** with no config or a broken one, a signed-in user opening
   the dashboard is sent to `/setup`, once per browser tab
   (`sessionStorage`), so *Dashboard* in the navigation still works; back
