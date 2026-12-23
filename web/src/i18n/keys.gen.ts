@@ -601,6 +601,42 @@ export interface Messages {
   'settings.hostfiles.talkgroupsHelp': Record<never, never>
   'settings.hostfiles.talkgroupsTitle': Record<never, never>
   'settings.hostfiles.talkgroupsUrl': Record<never, never>
+  'settings.https.problem.certExpired': Record<never, never>
+  'settings.https.problem.certExpiredNext': Record<never, never>
+  'settings.https.problem.certFileUnusable': Record<never, never>
+  'settings.https.problem.certFileUnusableNext': Record<never, never>
+  'settings.https.problem.certNotPem': Record<never, never>
+  'settings.https.problem.certNotPemNext': Record<never, never>
+  'settings.https.problem.certNotYetValid': Record<never, never>
+  'settings.https.problem.certNotYetValidNext': Record<never, never>
+  'settings.https.problem.certUnreadable': Record<never, never>
+  'settings.https.problem.certUnreadableNext': Record<never, never>
+  'settings.https.problem.filesExpired': Record<never, never>
+  'settings.https.problem.filesExpiredNext': Record<never, never>
+  'settings.https.problem.keyFileUnusable': Record<never, never>
+  'settings.https.problem.keyFileUnusableNext': Record<never, never>
+  'settings.https.problem.keyMismatch': Record<never, never>
+  'settings.https.problem.keyMismatchNext': Record<never, never>
+  'settings.https.problem.keyNotPem': Record<never, never>
+  'settings.https.problem.keyNotPemNext': Record<never, never>
+  'settings.https.problem.keyUnsupported': Record<never, never>
+  'settings.https.problem.keyUnsupportedNext': Record<never, never>
+  'settings.https.problem.listenFailed': { port: string | number; detail: string | number }
+  'settings.https.problem.listenFailedNext': Record<never, never>
+  'settings.https.problem.portDenied': { port: string | number }
+  'settings.https.problem.portDeniedNext': Record<never, never>
+  'settings.https.problem.portInUse': { port: string | number }
+  'settings.https.problem.portInUseNext': Record<never, never>
+  'settings.https.problem.portIsHttp': { port: string | number }
+  'settings.https.problem.portIsHttpNext': Record<never, never>
+  'settings.https.problem.selfSignedMake': Record<never, never>
+  'settings.https.problem.selfSignedMakeNext': Record<never, never>
+  'settings.https.problem.selfSignedSave': { folder: string | number; detail: string | number }
+  'settings.https.problem.selfSignedSaveNext': Record<never, never>
+  'settings.https.problem.settingsInvalid': { path: string | number; detail: string | number }
+  'settings.https.problem.settingsInvalidNext': Record<never, never>
+  'settings.https.problem.tlsConfig': Record<never, never>
+  'settings.https.problem.tlsConfigNext': Record<never, never>
   'settings.list.empty': Record<never, never>
   'settings.list.remove': { name: string | number }
   'settings.list.unnamed': { n: string | number }
