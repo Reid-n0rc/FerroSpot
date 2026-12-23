@@ -283,6 +283,11 @@ export function m17On(s: Pick<Snapshot, 'modes' | 'm17_gateway' | 'services'>): 
   return Boolean(s.m17_gateway || s.services['m17-gateway'])
 }
 
+/** Whether the hotspot's radio runs M17 and nothing else (#275): the server
+ * lists M17 in `modes` only for an SX1255, which can't run DMR or YSF
+ * (`feed/station.rs`), whether M17 is on or off. */
+export const m17Radio = (s: Pick<Snapshot, 'modes'> | undefined) => s?.modes?.M17 !== undefined
+
 /** Whether a mode is on: on unless the snapshot says it's off. */
 export const modeEnabled = (s: Snapshot | undefined, mode: string) => s?.modes?.[mode]?.enabled !== false
 

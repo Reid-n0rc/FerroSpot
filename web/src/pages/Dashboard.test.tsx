@@ -416,6 +416,14 @@ describe('cards (desktop)', () => {
     expect(within(screen.getByRole('region', { name: 'Networks' })).getByText(/No networks: DMR and YSF are off/)).toBeInTheDocument()
   })
 
+  it('names only M17 when no network row applies on an M17 hotspot (#275)', () => {
+    render(<App />)
+    feed({ ...SNAP, modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: false } } })
+    const card = screen.getByRole('region', { name: 'Networks' })
+    expect(within(card).getByText('No networks: M17 is off. Turn it on in Settings → Modes.')).toBeInTheDocument()
+    expect(card).not.toHaveTextContent(/DMR|YSF/)
+  })
+
   it('waits in Networks before the first snapshot', () => {
     render(<App />)
     expect(within(screen.getByRole('region', { name: 'Networks' })).getByTestId('dmr-link')).toHaveTextContent('Waiting')

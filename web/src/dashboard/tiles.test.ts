@@ -193,6 +193,11 @@ describe('M17 reflector row (#275)', () => {
       detail: 'M17-M17 C refused the link. Check the reflector and module.',
     })
     expect(m17RowStatus(m17('failed'), true).detail).toBe('Could not link to M17-M17 C. Check the reflector and module.')
+    // A failure that names no reflector says so without one.
+    expect(m17RowStatus(m17('failed', 'rejected', null, null), true).detail).toBe(
+      'The reflector refused the link. Check the reflector and module.',
+    )
+    expect(m17RowStatus(m17('failed', undefined, null, null), true).detail).toBe('Could not link. Check the reflector and module.')
     expect(m17RowStatus(m17('odd'), true)).toEqual({ tone: 'pending', text: 'Unknown', detail: 'm17-gateway reports “odd”' })
   })
 

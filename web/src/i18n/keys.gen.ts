@@ -82,7 +82,7 @@ export interface Messages {
   'dashboard.heartbeat.summary': { total: number; minutes: number; modes: string | number; short: number }
   'dashboard.lastHeard.kerchunksHidden': { hidden: number; threshold: string | number }
   'dashboard.m17.failed': Record<never, never>
-  'dashboard.m17.failedDetail': { reason: string | number; reflector: string | number }
+  'dashboard.m17.failedDetail': { reflector: string | number; reason: string | number }
   'dashboard.m17.idle': Record<never, never>
   'dashboard.m17.linked': { reflector: string | number }
   'dashboard.m17.linking': { reflector: string | number }
@@ -94,6 +94,8 @@ export interface Messages {
   'dashboard.m17.unlinked': { reason: string | number }
   'dashboard.m17.waiting': Record<never, never>
   'dashboard.modes.faults': { count: number }
+  'dashboard.networksEmpty': Record<never, never>
+  'dashboard.networksEmptyM17': Record<never, never>
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
   'dashboard.now.authFailed': Record<never, never>
   'dashboard.now.checking': Record<never, never>
@@ -834,6 +836,11 @@ export interface Messages {
   'statusBar.idleLastHeard': { callsign: string | number; ago: string | number }
   'statusBar.label.feed': Record<never, never>
   'statusBar.label.modem': Record<never, never>
+  'statusBar.m17.linkedName': { reflector: string | number }
+  'statusBar.m17.notLinked': Record<never, never>
+  'statusBar.m17.reflector': Record<never, never>
+  'statusBar.m17.stateName': { state: string | number }
+  'statusBar.pillName.m17': Record<never, never>
   'statusBar.someNormal': { count: number }
   'statusBar.state.linked': Record<never, never>
   'statusBar.state.loggedIn': Record<never, never>

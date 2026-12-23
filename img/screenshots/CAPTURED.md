@@ -623,6 +623,19 @@ is unlinked: *YSF · Unlinked* in amber beside *3 normal*; desktop the top
 260 px). The older dashboard and page shots still show the green pills,
 the page title and the *Edit layout* text button.
 
+Added for #275 (M17 feed) on 2026-12-21, refreshed after #479's status
+model and again on 2026-12-22 from the tree merged with main (#562, #575's
+page without its lead line; the activity chart now counts only the M17
+hotspot's calls): demo build, interim per #461. `npm run build:demo` with Playwright
+1.66 (Chromium), reduced motion, signed in, `?demo-m17`, the clock pinned
+34 s into the loop (idle): `dashboard-m17-*` (top of the dashboard: the
+*All systems normal* chip, Now, Radio), `dashboard-m17-networks-*` (desktop:
+Modes, Networks and Services; phone: the Networks page) and
+`statusbar-m17-expanded-*` (desktop: the chip hovered open over *M17 ·
+Linked · M17-DEMO C*, the top 260 px; phone: the *Hotspot status* sheet),
+each `-desktop-` (1280×800, 2×) and `-mobile-` (Pixel 7) in `light` and
+`dark`.
+
 Added for #130 part B1 (labels and the activity log) on 2026-12-21: demo
 build, interim per #461. `npm run build:demo` with Playwright 1.66
 (Chromium), reduced motion, signed in, clock 115 s into the demo's 3-minute

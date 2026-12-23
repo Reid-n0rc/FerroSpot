@@ -38,6 +38,7 @@ import {
   feedStatus,
   healthStatus,
   isDegraded,
+  m17Radio,
   modemStatus,
   modeStatus,
   powerRows,
@@ -840,7 +841,7 @@ export const NetworksCard = memo(function NetworksCard({
       footer={<More to="/networks">Open Networks</More>}
     >
       {rows.length === 0 ? (
-        <p className="empty">No networks: DMR and YSF are off. Turn a mode on in Settings → Modes.</p>
+        <p className="empty">{t(m17Radio(feed.snapshot) ? 'dashboard.networksEmptyM17' : 'dashboard.networksEmpty')}</p>
       ) : (
         <dl className="status-list">
           {rows.map((r) => (
