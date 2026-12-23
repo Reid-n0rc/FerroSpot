@@ -84,9 +84,13 @@ loop:
    - **Blockers / notes:** <anything the next contributor or agent needs>
    ```
 
-   **Claims expire after 24 hours** with no commit, comment or PR activity. To
-   take over an expired claim, post a handoff comment noting the lapse, then
-   your own claim. The maintainer or a delegate (currently Hermes) keeps the
+   **Claims expire after 6 hours without an update:** a commit pushed to the
+   claimed branch, a progress comment on the issue, or activity on its PR
+   (decision 113). An expired claim returns the issue to the queue: the
+   maintainer's delegate posts a handoff comment noting the lapse and sets
+   `status: ready`, and anyone may then post their own claim. If you expect a
+   long gap (usage limits, other work), post a short progress note or a
+   handoff first. The maintainer or a delegate (currently Hermes) keeps the
    `status:` labels current: ready or blocked as dependencies change, and
    expired claims back to `status: ready`. They also set the `priority:`
    labels, and only they do. To argue for a different priority, comment on
