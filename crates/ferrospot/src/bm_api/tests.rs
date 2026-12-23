@@ -1,10 +1,13 @@
-//! The keyed calls against a fake `BrandMeister` (never the real API), and
-//! a planted key that must not show up in any log line.
+//! The keyed calls against a fake `BrandMeister` (never the real API), the
+//! key check's cadence on a paused clock, and a planted key that must not
+//! show up in any log line.
 
 use std::sync::{Arc, Mutex};
 
+use tokio::time::Instant;
+
 use super::*;
-use crate::dmrid::tests::fetch_tests::{Reply, Server, status};
+use crate::dmrid::tests::fetch_tests::{Reply, Server, ok, status};
 
 /// A key no output may contain.
 const PLANTED: &str = "planted.bm-api-key.508";
@@ -137,6 +140,29 @@ async fn a_redirect_is_never_followed() {
     }
 }
 
+#[tokio::test]
+async fn the_check_reads_valid_refused_and_unreachable() {
+    for (reply, want) in [
+        (ok("{}", "\"e\""), KeyStatus::Valid),
+        (status(401, ""), KeyStatus::Refused),
+        (status(403, ""), KeyStatus::Refused),
+        (status(500, ""), KeyStatus::Unreachable),
+        (status(429, "Retry-After: 60\r\n"), KeyStatus::Unreachable),
+        // Not followed (`a_redirect_is_never_followed`): no answer either.
+        (status(302, "Location: /x\r\n"), KeyStatus::Unreachable),
+        (Reply::Silent, KeyStatus::Unreachable),
+        (Reply::Close, KeyStatus::Unreachable),
+    ] {
+        let server = Server::always(reply.clone()).await;
+        let s = settings(&server.url("/v2"));
+        let got = check(&s, Duration::from_millis(300)).await;
+        assert_eq!(got, want, "{reply:?}");
+    }
+    // Nothing listening.
+    let got = check(&settings("http://127.0.0.1:9/v2"), QUICK).await;
+    assert_eq!(got, KeyStatus::Unreachable);
+}
+
 /// A server that never answers: the call gives up after its timeout.
 #[tokio::test]
 async fn a_silent_api_times_out() {
@@ -176,6 +202,79 @@ fn settings_come_from_the_first_brandmeister_network() {
     assert_eq!(Settings::from_config(&config), None);
 }
 
+/// When the probe was asked, and with which key.
+type Asked = (Duration, Option<String>);
+
+/// On the paused clock: a check at once; saves in a row within a minute of
+/// it checked once, with the last key; again after six hours, ten minutes
+/// after no answer; a new key at once when the last check is a minute old;
+/// none without a key.
+#[tokio::test(start_paused = true)]
+async fn checks_on_change_then_every_six_hours_at_most_once_a_minute() {
+    let start = Instant::now();
+    let asked: Arc<Mutex<Vec<Asked>>> = Arc::default();
+    let answers = Arc::new(Mutex::new(vec![
+        KeyStatus::Valid,
+        KeyStatus::Refused,
+        KeyStatus::Unreachable,
+        KeyStatus::Valid,
+        KeyStatus::Valid,
+    ]));
+    let (tx, rx) = watch::channel(Some(settings("https://bm.example/v2")));
+    let (out, mut reports) = watch::channel(None);
+    let seen = Arc::clone(&asked);
+    let task = tokio::spawn(run(rx, out, move |s: Settings| {
+        seen.lock().unwrap().push((start.elapsed(), s.key));
+        let status = answers.lock().unwrap().remove(0);
+        async move { status }
+    }));
+    let mut next = async || {
+        reports.changed().await.unwrap();
+        reports.borrow_and_update().clone()
+    };
+    let key = |k: &str| Some(k.to_owned());
+    let report = next().await.unwrap();
+    assert_eq!(
+        (report.network.as_str(), report.status),
+        ("BM", KeyStatus::Valid)
+    );
+    assert!(report.checked_at.is_some());
+    // Three saves at once: one check, a minute after the first, last key.
+    for k in ["try-1", "try-2", "new"] {
+        tx.send_modify(|s| s.as_mut().unwrap().key = key(k));
+    }
+    assert_eq!(next().await.unwrap().status, KeyStatus::Refused);
+    assert_eq!(next().await.unwrap().status, KeyStatus::Unreachable);
+    assert_eq!(next().await.unwrap().status, KeyStatus::Valid);
+    // A minute later a new key is checked at once.
+    tokio::time::sleep(MIN_GAP).await;
+    tx.send_modify(|s| s.as_mut().unwrap().key = key("later"));
+    assert_eq!(next().await.unwrap().status, KeyStatus::Valid);
+    let (min, six) = (MIN_GAP, RECHECK);
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [
+            (Duration::ZERO, key(PLANTED)),
+            (min, key("new")),
+            (min + six, key("new")),
+            (min + six + RETRY, key("new")),
+            (min * 2 + six + RETRY, key("later")),
+        ]
+    );
+    // No key: not set, no call, no wait. No BrandMeister network: no report.
+    tx.send_modify(|s| s.as_mut().unwrap().key = None);
+    let report = next().await.unwrap();
+    assert_eq!(
+        (report.status, report.checked_at),
+        (KeyStatus::NotSet, None)
+    );
+    tx.send_replace(None);
+    assert_eq!(next().await, None);
+    assert_eq!(asked.lock().unwrap().len(), 5);
+    drop(tx);
+    task.await.unwrap();
+}
+
 /// Writes every log line, at every level, into a buffer.
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
@@ -192,8 +291,9 @@ impl std::io::Write for Captured {
 }
 
 /// At TRACE, around a call that succeeds, ones that are refused (by the
-/// server, and before sending) and one that times out: no line holds the
-/// key, nor does any result as a caller would log it.
+/// server, and before sending) and one that times out, and the key check
+/// for each of its outcomes: no line holds the key, nor does any result as
+/// a caller would log it.
 #[test]
 fn no_log_line_holds_the_key() {
     let captured = Captured::default();
@@ -232,6 +332,13 @@ fn no_log_line_holds_the_key() {
             };
             results.push(call(&bad, bad.device, Action::GetRepeater, QUICK).await);
             assert!(matches!(results[..3], [Ok(200), Ok(401), Err(_)]));
+            // The check, around each of its outcomes.
+            for reply in [status(200, ""), status(401, ""), status(503, "")] {
+                let server = Server::always(reply).await;
+                check(&settings(&server.url("/v2")), QUICK).await;
+            }
+            check(&settings("http://127.0.0.1:9/v2"), QUICK).await;
+            check(&settings("http://192.0.2.1/v2"), QUICK).await;
             for r in &results {
                 match r {
                     Ok(code) => tracing::trace!(code, "keyed call answered"),
@@ -243,5 +350,7 @@ fn no_log_line_holds_the_key() {
     let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
     assert!(logs.contains("TRACE"), "trace lines are captured: {logs}");
     assert!(logs.contains("Timeout"), "{logs}");
+    assert!(logs.contains("DEBUG"), "the check's debug lines: {logs}");
+    assert!(logs.contains("status=Refused"), "{logs}");
     assert!(!logs.contains(PLANTED), "{logs}");
 }
