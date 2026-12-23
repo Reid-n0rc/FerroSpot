@@ -740,9 +740,14 @@ pub fn warnings(config: &Config, startup: hosts::StartupCheck) -> Vec<Validation
     warnings
 }
 
-/// Apply a new config document: validate, render, write, restart.
+/// Apply a new config document: validate, render, write, restart. Once it
+/// is applied, the first-run setup's saved progress is dropped, whichever
+/// client applied it (`setup_draft::forget_after_apply`); a refused or
+/// failed apply keeps it.
 pub fn apply(text: &str, paths: &Paths, services: &dyn Services) -> Result<Report, ApplyError> {
-    apply_with(text, paths, services, write_atomic, remove_managed)
+    let report = apply_with(text, paths, services, write_atomic, remove_managed)?;
+    crate::setup_draft::forget_after_apply(&paths.config);
+    Ok(report)
 }
 
 /// Where the dashboard feed should connect, from the config on disk.
