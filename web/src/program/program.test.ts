@@ -155,7 +155,7 @@ describe('talkgroups and the parrot', () => {
     expect(facts(s, 'dmr')).toEqual({
       'Colour code': '1',
       Timeslot: 'TS2 (Simplex hotspot: set every channel to this slot.)',
-      'Talkgroups on TS2': 'Static: TG 91 (Worldwide), TG 3129 · Heard: TG 313136',
+      'Talkgroups on TS2': 'Static: TG\u00a091 (Worldwide), TG\u00a03129 · Heard: TG\u00a0313136',
       'Parrot (echo test)': 'Private call 9990 (on TS2)',
       'Admit criteria': 'Colour code',
     })
@@ -169,13 +169,50 @@ describe('talkgroups and the parrot', () => {
     const s = programSections(snap({ radio: DUPLEX, station: dmr([1, 2]), last_heard: [call(1, 'TG 91')] }), [
       provider({ parrot: { how: 'radio', privateCall: 9990, slots: [] } }),
     ])
-    expect(facts(s, 'dmr')).toMatchObject({ 'Talkgroups on TS1': 'Heard: TG 91', 'Parrot (echo test)': 'Private call 9990' })
+    expect(facts(s, 'dmr')).toMatchObject({ 'Talkgroups on TS1': 'Heard: TG\u00a091', 'Parrot (echo test)': 'Private call 9990' })
     expect(facts(s, 'dmr')).not.toHaveProperty('Talkgroups on TS2')
+  })
+
+  // "TG" and its number never wrap apart on a 360 px phone.
+  it('keeps TG and its number together with a no-break space', () => {
+    const s = programSections(snap({ station: dmr([2]), last_heard: [call(2, 'TG 91')] }), [
+      provider({ slots: [{ slot: 2, how: 'radio', ranges: [], statics: [{ talkgroup: 3100, name: 'USA' }] }] }),
+    ])
+    const row = s[0]?.facts.find((f) => f.id === 'tg2')?.value
+    expect(row).toBe('Static: TG\u00a03100 (USA) · Heard: TG\u00a091')
+    expect(row).not.toMatch(/TG \d/)
   })
 
   it('leaves the parrot out when it is not a private call', () => {
     const s = programSections(snap({ station: dmr([2]) }), [provider({ parrot: { how: 'radio', slots: [2] } })])
     expect(facts(s, 'dmr')).not.toHaveProperty('Parrot (echo test)')
+  })
+})
+
+// A slot on *Radio and web* (#510): calls for the talkgroup chosen on the
+// Networks page come back to the radio on TG 9 (fs-ux's #510 addendum).
+describe('a slot on Radio and web', () => {
+  const web = (how: 'live' | 'radio', key?: number) =>
+    provider({ slots: [{ slot: 2, how, ranges: [], statics: [{ talkgroup: 3100 }], ...(key !== undefined && { key }) }] })
+  const heard = [call(2, 'TG 9'), call(2, 'TG 91')]
+
+  it('lists TG 9 on the slot and says once to put it in the RX group list', () => {
+    const s = programSections(snap({ radio: DUPLEX, station: dmr([1, 2]), last_heard: heard }), [web('live', 9)])
+    const sec = s.find((x) => x.id === 'dmr')
+    expect(facts(s, 'dmr')['Talkgroups on TS2']).toBe('Radio and web: TG\u00a09 · Static: TG\u00a03100 · Heard: TG\u00a091')
+    expect(sec?.hints).toEqual(["TS2 uses Radio and web: put TG\u00a09 in that channel's RX group list."])
+    expect(programText(s)).toContain(
+      "\nAdmit criteria: Colour code\nTS2 uses Radio and web: put TG\u00a09 in that channel's RX group list.\nIn each channel",
+    )
+  })
+
+  it.each([
+    ['Radio only', web('radio')],
+    ['a custom rule keyed on another talkgroup', web('live', 8)],
+  ])('has no TG 9 line for %s', (_, p) => {
+    const s = programSections(snap({ station: dmr([2]), last_heard: heard }), [p])
+    expect(s[0]?.hints).toBeUndefined()
+    expect(facts(s, 'dmr')['Talkgroups on TS2']).toBe('Static: TG\u00a03100 · Heard: TG\u00a09, TG\u00a091')
   })
 })
 
@@ -214,29 +251,35 @@ describe('what is left out', () => {
   })
 })
 
-describe('why the statics and the parrot are missing', () => {
-  it('says so in one line under the DMR facts, never for the other sections', () => {
-    const s = programSections(snap({ radio: SIMPLEX, station: dmr([2]) }), undefined, 'sign-in')
-    const signIn = { text: 'Sign in to see the static talkgroups and the parrot.' }
-    expect(s.find((x) => x.id === 'dmr')?.notice).toEqual(signIn)
-    expect(s.find((x) => x.id === 'radio')?.notice).toBeUndefined()
-    const failed = programSections(snap({ station: dmr([2]) }), undefined, 'failed')
-    expect(failed[0]?.notice).toEqual({ text: "The static talkgroups and the parrot couldn't be loaded.", warn: true })
+describe('when the links call failed', () => {
+  const failedDmr = { text: "The static talkgroups and the parrot couldn't be loaded.", warn: true }
+  const failedYsf = { text: "The parrot couldn't be loaded.", warn: true }
+
+  it('says so with the warning icon in each section that lost rows, never in the frequencies', () => {
+    const both = { DMR: { enabled: true }, YSF: { enabled: true } }
+    const s = programSections(snap({ radio: SIMPLEX, modes: both }), undefined, 'failed')
+    expect(s.map((x) => [x.id, x.notice])).toEqual([
+      ['radio', undefined],
+      ['dmr', failedDmr],
+      ['ysf', failedYsf],
+    ])
     expect(programSections(snap({ station: dmr([2]) }), [])[0]?.notice).toBeUndefined()
   })
 
-  it('tells the gap from the auth status and the links call', () => {
-    expect(linksGap('signed-in', { providers: [] })).toBeUndefined()
-    expect(linksGap('signed-out', { providers: [] })).toBeUndefined()
-    expect(linksGap('signed-in', { error: 'offline' })).toBe('failed')
-    expect(linksGap('viewer', { error: 'offline' })).toBe('failed')
+  // fs-ux's line-16 ruling: the YSF parrot row never goes missing without a word.
+  it('says so in the YSF section with DMR off', () => {
+    const s = programSections(snap({ radio: SIMPLEX, modes: { YSF: { enabled: true } } }), undefined, 'failed')
+    expect(s.map((x) => x.id)).toEqual(['radio', 'ysf'])
+    expect(s[1]?.notice).toEqual(failedYsf)
+    expect(programText(s)).toContain("\n\nYSF\nThe parrot couldn't be loaded.\nYSF has no colour code")
+  })
+
+  it('tells the gap from the links call: failed only without providers', () => {
+    expect(linksGap({ providers: [] })).toBeUndefined()
+    expect(linksGap({ error: 'offline' })).toBe('failed')
+    expect(linksGap({ providers: [], error: 'offline' })).toBeUndefined()
     // Loading: nothing yet, the rows arrive below the frequencies.
-    expect(linksGap('signed-in', {})).toBeUndefined()
-    expect(linksGap('viewer', {})).toBeUndefined()
-    expect(linksGap('checking', {})).toBeUndefined()
-    expect(linksGap('signed-out', {})).toBe('sign-in')
-    expect(linksGap('unreachable', {})).toBe('failed')
-    expect(linksGap('setup', {})).toBeUndefined()
+    expect(linksGap({})).toBeUndefined()
   })
 })
 

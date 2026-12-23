@@ -709,3 +709,21 @@ it). Re-taken with them: `program-radio-sheet-duplex-narrow-light`,
 again come from a temporary fixture build with the demo radio set to
 438.800 MHz simplex on TS2; that edit isn't committed. The Pixel 7 sheets
 cover the card, so those four came out unchanged.
+
+Refreshed for the #439 follow-ups after #589 on 2026-12-22, same setup as
+part B (demo build, pinned Playwright image, clock 12:00:20Z, reduced
+motion, signed in): `program-radio-sheet-{desktop,mobile}-{light,dark}`,
+`program-radio-sheet-end-mobile-{light,dark}`,
+`program-radio-sheet-duplex-narrow-light`,
+`program-radio-sheet-simplex-narrow-light` and
+`program-radio-sheet-simplex-desktop-light`. The demo's DMR slot 2 now
+carries the *Radio and web* rule (keyed on TG 9, #510), so its row starts
+*Radio and web: TG 9* and the line *TS2 uses Radio and web: put TG 9 in
+that channel's RX group list.* sits under the DMR facts; in the end shots
+*Copied.* is level with the middle of *Copy as text*. The simplex shots
+again come from a temporary fixture build (438.800 MHz simplex on TS2),
+not committed. New: `program-radio-sheet-ysf-links-failed-mobile-light`
+(Pixel 7, light): a YSF-only hotspot whose links call failed, from a
+temporary fixture build (DMR off, `GET /api/v1/links` answering 500, not
+committed); the YSF section shows the room, then *The parrot couldn't be
+loaded.* with the warning icon.

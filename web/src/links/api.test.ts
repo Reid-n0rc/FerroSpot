@@ -23,7 +23,7 @@ describe('decodeLinks', () => {
             actions: ['link', 'jump', 'unlink'],
             targets: {
               slots: [
-                { slot: 2, how: 'live', ranges: [[1, 9], [3], 'x'], statics: [{ talkgroup: 91, name: 'World' }, { talkgroup: 3100, name: '' }, { talkgroup: 'x' }, 'x'] },
+                { slot: 2, how: 'live', reason: { kind: 'rule', talkgroup: 9 }, ranges: [[1, 9], [3], 'x'], statics: [{ talkgroup: 91, name: 'World' }, { talkgroup: 3100, name: '' }, { talkgroup: 'x' }, 'x'] },
                 { how: 'live' },
                 'x',
               ],
@@ -46,7 +46,9 @@ describe('decodeLinks', () => {
         how: 'live',
         reason: 'r',
         actions: ['link', 'unlink'],
-        slots: [{ slot: 2, how: 'live', ranges: [[1, 9]], statics: [{ talkgroup: 91, name: 'World' }, { talkgroup: 3100 }] }],
+        slots: [
+          { slot: 2, how: 'live', ranges: [[1, 9]], key: 9, statics: [{ talkgroup: 91, name: 'World' }, { talkgroup: 3100 }] },
+        ],
         statics: { network: 'BM', fetchedAt: 1_766_000_000_000 },
         parrot: { how: 'radio', privateCall: 9990, slots: [1], network: 'BM', search: 's' },
         selected: { 2: 91 },
@@ -80,7 +82,8 @@ describe('decodeLinks, a slot read from the BrandMeister profile', () => {
                   auto_static: [{ talkgroup: 91 }],
                   blocked: [{ talkgroup: 1 }],
                 },
-                { slot: 1, how: 'radio', statics: [], dynamic: 'x', timed: null },
+                // A slot picked from the radio has no rule, so no key.
+                { slot: 1, how: 'radio', reason: { kind: 'pass_all', talkgroup: 9 }, statics: [], dynamic: 'x', timed: null },
               ],
             },
           },
