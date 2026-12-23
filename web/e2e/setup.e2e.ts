@@ -75,6 +75,27 @@ test.describe('setup steps', () => {
     expect(res.status()).toBe(204)
   })
 
+  test('the hotspot keeps no typed password: after a reload setup asks for it again', async ({ page, request }) => {
+    const base = TARGETS.journey
+    const url = `${base}/api/v1/setup/draft`
+    const network = { name: 'BM', address: 'master.example', port: 62031, password: 'typed-before' }
+    const config = { dmr: { enabled: true, networks: [network] } }
+    const put = await request.put(url, { data: { version: 1, step: 'network', config }, headers: authHeaders(base) })
+    expect(put.status()).toBe(204)
+    // Decision 96: the password is taken out before the draft is stored.
+    const saved = await (await request.get(url, { headers: authHeaders(base) })).json()
+    expect(JSON.stringify(saved)).not.toContain('typed-before')
+    await openSetup(page, base)
+    await expect(stepTitle(page)).toHaveText('Modes and networks')
+    await expect(page.getByText(/Its saved progress keeps no passwords/)).toBeVisible()
+    const password = page.getByLabel('Password', { exact: true })
+    await expect(password).toHaveValue('')
+    await expect(password).toHaveAccessibleDescription(/Not set/)
+    await expect(page.getByText('Saved (hidden)')).toHaveCount(0)
+    const res = await request.delete(url, { headers: authHeaders(base) })
+    expect(res.status()).toBe(204)
+  })
+
   test('a read-only /config: the setup goes on, saying its progress is not kept', async ({ page, request }) => {
     await openSetup(page)
     await page.getByLabel('Callsign', { exact: true }).fill('N0SET')
