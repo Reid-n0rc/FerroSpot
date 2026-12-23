@@ -471,7 +471,7 @@ too. A poller reads the links every 5 s into `dstar_links` (see
 | DMR | parrot | nothing: a private call to 9990 from your radio | Your radio transmits; BrandMeister plays it back a few seconds later through the hotspot on the same slot, as normal hotspot use |
 | M17 | link to `<reflector> <module>` (`M17-M17 C`, a reflector from `M17Hosts.txt`) | nothing on MQTT: `[m17] reflector`/`module` are set in the config, which is applied like `PUT /api/v1/config?when=idle` (`how: restart`, *applies after a short restart*); m17-gateway has no command topic (#280) | m17-gateway restarts once no call is on air and links at start. With `announce_links` on (the default) it **transmits** a spoken "linked to" announcement on its TX frequency, and then relays the module's traffic |
 | M17 | unlink | clears `reflector` and `module` the same way | m17-gateway restarts RF only; no announcement (no reflector) |
-| M17 | parrot | nothing: set the radio's destination to `/ECHO` | Your radio transmits; m17-gateway records and plays it back on its TX frequency |
+| M17 | parrot | nothing: set the radio's destination to `ECHO` (no `#`; `/ECHO` works too) | Your radio transmits; m17-gateway records and plays it back on its TX frequency, and sends nothing to the reflector ([testing with echo](quick-start-sx1255.md#testing-with-echo)) |
 
 The sources, as pinned in `upstream/`:
 
