@@ -10,6 +10,23 @@ import { isTable, type Doc, type Value } from './toml.ts'
  * the stored value (decision 36, `secrets.rs`). */
 export const PLACEHOLDER = '********'
 
+/** `doc` without the secrets `isSecret` names, but for the placeholder,
+ * which only points at the stored one: what the hotspot keeps of a setup
+ * draft (`drop_secrets` in secrets.rs, decision 96), and what the page
+ * sends it. A copy: `doc` is left as it is. */
+export function dropSecrets(doc: Doc, isSecret: (path: Path) => boolean, at: Path = []): Doc {
+  const out: Doc = {}
+  for (const [k, v] of Object.entries(doc)) {
+    const p = [...at, k]
+    if (isSecret(p)) {
+      if (v === PLACEHOLDER) out[k] = v
+    } else if (isTable(v)) out[k] = dropSecrets(v, isSecret, p)
+    else if (Array.isArray(v)) out[k] = v.map((x, i) => (isTable(x) ? dropSecrets(x, isSecret, [...p, i]) : x))
+    else out[k] = v
+  }
+  return out
+}
+
 export function getIn(doc: Doc, path: Path): Value | undefined {
   let cur: unknown = doc
   for (const seg of path) {
