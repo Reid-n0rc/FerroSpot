@@ -792,8 +792,29 @@ Default order:
    reflector says *Could not link* without one. The Networks page shows the
    same row, read only, in an M17 section. An M17 radio (an SX1255, the one
    board whose `modes` lists M17) runs nothing else, so its Networks page has
-   only the M17 section, which says *M17 is off on this hotspot* while M17 is
-   off, and no DMR or YSF section. A mode that is off has no rows. **No reply** (#446, warn): an RF
+   only the M17 section while M17 is on, and no DMR or YSF section. A mode
+   that is off has no rows, and on the Networks page no section (#415): the
+   networked modes that are off are one quiet line instead, `Off: YSF ·
+   D-Star` (`dashboard/OffModes.tsx`), the last line of the card's body above
+   *Open Networks*, and on the page right under the `h1`. Its pills are the
+   neutral `.pill-sm` at muted contrast with no icon (off is a choice, not a
+   problem, so the line never looks like a warning; a mode that is on but
+   failing keeps its row or section), in the status bar's order, protocol
+   names (`translate="no"`), POCSAG left out. The line is a list named by its
+   *Off:* label. Signed in, each pill links to Settings → Modes, named *YSF,
+   off. Open Settings → Modes* (also its hover text); signed out the pills are
+   plain text with no sign-in line of their own. An M17 radio lists only M17,
+   since it can't run DMR or YSF. Until the config's modes are known, both
+   DMR and YSF show *Waiting* and there's no off line. With every networked
+   mode off, under the off line: *No mode with a network is on.*, and signed
+   in *Turn one on in Settings → Modes.* (the folded card's header keeps
+   *None on*). A section that leaves while focus is in it (the mode turned off
+   in another tab) moves focus to the page's `h1`; nothing is announced. The
+   YSF row says *Over FCS* for an FCS room, and nothing for plain YSF. On
+   the page the row's pill is the only place a section names its reflector,
+   so a long name wraps onto a second line instead of ending in an ellipsis.
+   Screenshots: `img/screenshots/networks-mobile.png` (YSF off),
+   `networks-none-on-mobile.png`, `dashboard-card-networks.png`. **No reply** (#446, warn): an RF
    private call to
    the network's parrot, at least 1 s long (a shorter key-up may carry no
    voice to play back, so it never counts), ended while it was logged in,
@@ -1177,7 +1198,9 @@ bar. It only offers what the hotspot's link provider says it can do (`GET
 the radio).
 
 - **Signed out (#509, decision 98):** on the Networks page what's linked
-  shows to everyone: the YSF line *Linked to …* / *Not linked*, the DMR slots
+  shows to everyone: the YSF link (in the YSF row's pill on the page, which
+  says it once, #415; the *Change reflector* sheet, which has no row, keeps
+  the line *Linked to …* / *Not linked*), the DMR slots
   with their statics and the talkgroup set from here, and the parrot section.
   The controls (the search, *Unlink*, *Find a parrot*, the talkgroup form) are
   replaced in place by one line per mode, *Sign in to change links.*, where
@@ -1703,7 +1726,7 @@ Copy for the current and planned tiles:
 | Activity | 4 | "No radio activity yet."; with a filter on, "No RF calls in the recent list." or "No network calls in the recent list." |
 | Radio | none | n/a (always has rows; unknown rows are `pending`) |
 | Modes | 1 | "No modes are on. Turn one on in Settings → Modes."; before any snapshot, if the feed fails, "The modes show here once the live feed reconnects." |
-| Networks | none | "No networks: DMR and YSF are off. Turn a mode on in Settings → Modes."; on an M17 radio (SX1255), "No networks: M17 is off. Turn it on in Settings → Modes." (a row per network while a mode is on) |
+| Networks | none | "No mode with a network is on.", signed in with "Turn one on in Settings → Modes.", above the `Off:` line of the modes that are off (#415); a row per network while a mode is on |
 | Services | none | n/a (the known services are always listed) |
 | System health | none | n/a (always has rows) |
 | Satellites | none | "Waiting for gpsd." while connecting; "No satellites reported yet." in place of the sky plot |
