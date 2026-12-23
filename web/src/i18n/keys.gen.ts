@@ -755,6 +755,7 @@ export interface Messages {
   'settings.review.close': Record<never, never>
   'settings.review.count': { count: number }
   'settings.review.discard': Record<never, never>
+  'settings.review.discarded': { count: number }
   'settings.review.edit': Record<never, never>
   'settings.review.editPage': { page: string | number }
   'settings.review.inList': { entry: string | number; setting: string | number }
@@ -774,6 +775,7 @@ export interface Messages {
   'settings.review.summaryModes': { count: number; modeCount: number; modes: string | number }
   'settings.review.summaryRestarts': { count: number; services: string | number }
   'settings.review.title': Record<never, never>
+  'settings.review.undoDiscard': Record<never, never>
   'settings.review.wholeEntry': Record<never, never>
   'settings.screen.backlightCall': Record<never, never>
   'settings.screen.backlightIdle': Record<never, never>

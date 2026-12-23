@@ -19,7 +19,7 @@ import { byPath, diagnosticText, shownOn } from './model.ts'
 import { hiddenModes, MODE_NAMES, PAGE_WORDS, PAGES, pagePaths, pageShown, pageSpec, sectionMode, sectionShown, type Mode, type PageSpec } from './pages.ts'
 import ReviewBar from './Review.tsx'
 import { useLoginFocus } from './networkLogin.ts'
-import { editor, isDirty, loadEditor, type Editor } from './store.ts'
+import { editor, forgetDiscarded, isDirty, loadEditor, type Editor } from './store.ts'
 import { settingName } from './words.ts'
 import './settings.css'
 
@@ -172,6 +172,8 @@ export default function Settings({ page }: { page?: string }) {
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [dirty])
+  // *Undo* for discarded changes lasts until Settings is left (#337).
+  useEffect(() => forgetDiscarded, [])
   // Every settings page has words; a config editor page also has a spec.
   const words = page ? PAGE_WORDS[page] : undefined
   const loading = <p className="empty">{t('settings.load.loading')}</p>

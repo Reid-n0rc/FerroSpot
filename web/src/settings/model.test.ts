@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { plainLanguageProblems } from '../plain-language.ts'
-import { byPath, checkText, deepEqual, diagnosticText, errorsAt, getIn, readNumber, setIn, shownNumber, shownOn, switchKeep } from './model.ts'
+import { byPath, changedPaths, checkText, deepEqual, diagnosticText, errorsAt, getIn, readNumber, setIn, shownNumber, shownOn, switchKeep } from './model.ts'
 import type { Setting } from './schema.ts'
 
 const int = (over: Partial<Setting> = {}): Setting => ({ kind: 'integer', optional: false, secret: false, ...over })
@@ -40,6 +40,19 @@ describe('the draft', () => {
     // Back to it from a Nextion draft: the saved contrast, the Nextion's other settings.
     expect(switchKeep(oled, nextion, 'type', 'oled', ['brightness'])).toEqual({ type: 'nextion', brightness: 200, clock: false })
     expect(switchKeep(undefined, 'x', 'type', 'oled', ['brightness'])).toEqual({})
+  })
+})
+
+describe('what differs between two documents', () => {
+  it('lists each changed setting once, a list as one setting', () => {
+    const saved = { station: { callsign: 'N0CALL', location: 'A' }, dmr: { networks: [{ name: 'BM' }] } }
+    expect(changedPaths(saved, saved)).toEqual([])
+    expect(changedPaths(saved, { ...saved, station: { callsign: 'N0RC', location: 'A' } })).toEqual(['station.callsign'])
+    expect(changedPaths(saved, { station: { callsign: 'N0CALL' }, dmr: { networks: [{ name: 'BM2' }] }, ysf: { enabled: true } })).toEqual([
+      'station.location',
+      'dmr.networks',
+      'ysf.enabled',
+    ])
   })
 })
 
