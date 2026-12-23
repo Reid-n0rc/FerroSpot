@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { plainLanguageProblems } from '../plain-language.ts'
 import {
   byPath,
+  changedPaths,
   checkText,
   deepEqual,
   diagnosticText,
@@ -71,6 +72,19 @@ describe('secrets', () => {
       dmr: { networks: [{ name: 'BM', ids: [1, 2] }, { name: 'TGIF', password: PLACEHOLDER }] },
     })
     expect(doc).toEqual(before)
+  })
+})
+
+describe('what differs between two documents', () => {
+  it('lists each changed setting once, a list as one setting', () => {
+    const saved = { station: { callsign: 'N0CALL', location: 'A' }, dmr: { networks: [{ name: 'BM' }] } }
+    expect(changedPaths(saved, saved)).toEqual([])
+    expect(changedPaths(saved, { ...saved, station: { callsign: 'N0RC', location: 'A' } })).toEqual(['station.callsign'])
+    expect(changedPaths(saved, { station: { callsign: 'N0CALL' }, dmr: { networks: [{ name: 'BM2' }] }, ysf: { enabled: true } })).toEqual([
+      'station.location',
+      'dmr.networks',
+      'ysf.enabled',
+    ])
   })
 })
 

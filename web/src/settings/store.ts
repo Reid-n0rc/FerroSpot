@@ -10,7 +10,7 @@ import { invalidate } from '../query.ts'
 import { CONFIG_STATUS_KEY, SERVICES_KEY } from '../queries.ts'
 import { createStore } from '../store.ts'
 import { apply as applyDraft, ApiError, getConfig, getSchema, preview, validate, type Preview } from './api.ts'
-import { deepEqual, setIn } from './model.ts'
+import { changedPaths, deepEqual, setIn } from './model.ts'
 import { floatPaths, pathText, type Path, type Schema } from './schema.ts'
 import { parseToml, stringifyToml, type Doc, type Value } from './toml.ts'
 
@@ -43,6 +43,9 @@ export interface Editor {
   preview?: Preview
   previewError?: string
   apply: ApplyState
+  /** The draft *Discard changes* dropped, for *Undo*, and how many changes
+   * it had: kept until the next edit or until Settings is left (#337). */
+  discarded?: { draft: Doc; count: number }
 }
 
 const EMPTY: Editor = {
@@ -97,7 +100,7 @@ export function setValue(path: Path, value: Value | undefined): void {
   const e = editor.get()
   const local = { ...e.local }
   delete local[pathText(path)]
-  editor.set({ ...e, draft: setIn(e.draft, path, value), local, apply: idleAfterDone(e.apply) })
+  editor.set({ ...e, draft: setIn(e.draft, path, value), local, apply: idleAfterDone(e.apply), discarded: undefined })
   scheduleCheck()
 }
 
@@ -117,16 +120,42 @@ export function setLocalError(path: Path, message: string | undefined): void {
   const local = { ...e.local }
   if (message === undefined) delete local[key]
   else local[key] = message
-  update({ local })
+  update(message === undefined ? { local } : { local, discarded: undefined })
 }
 
-/** Back to the config on the hotspot. */
+/** How many settings the draft changes: the hotspot's count once it has
+ * answered about this draft, the browser's own while it is still checking
+ * (the preview is then the previous draft's) or when there is no preview
+ * (mistakes in the draft). */
+export const changeCount = (e: Editor): number =>
+  e.preview && !e.checking ? e.preview.changes.length + e.preview.more : changedPaths(e.saved, e.draft).length
+
+/** Back to the config on the hotspot. The dropped draft is kept for
+ * `undoDiscard`. Not while an apply runs or waits. */
 export function discard(): void {
   const e = editor.get()
+  if (isWorking(e)) return
   clearTimeout(timer)
   inFlight?.abort()
-  editor.set({ ...e, draft: e.saved, local: {}, errors: [], more: 0, warnings: [], checking: false, preview: undefined, previewError: undefined, apply: { state: 'idle' } })
+  const discarded = isDirty(e) ? { draft: e.draft, count: changeCount(e) } : undefined
+  editor.set({ ...e, draft: e.saved, local: {}, errors: [], more: 0, warnings: [], checking: false, preview: undefined, previewError: undefined, apply: { state: 'idle' }, discarded })
 }
+
+/** Bring the discarded draft back, whole. */
+export function undoDiscard(): void {
+  const e = editor.get()
+  if (!e.discarded) return
+  editor.set({ ...e, draft: e.discarded.draft, discarded: undefined })
+  scheduleCheck()
+}
+
+/** Leaving Settings: the discarded draft can't come back any more. */
+export function forgetDiscarded(): void {
+  if (editor.get().discarded) update({ discarded: undefined })
+}
+
+/** Whether an apply is under way or waiting for a call to end. */
+export const isWorking = (e: Editor) => e.apply.state === 'applying' || e.apply.state === 'waiting'
 
 const idleAfterDone = (a: ApplyState): ApplyState => (a.state === 'done' || a.state === 'error' || a.state === 'busy' ? { state: 'idle' } : a)
 
