@@ -10,13 +10,13 @@ import ToneIcon from '../ToneIcon.tsx'
 import type { Preview } from './api.ts'
 import { applyEditor, cancelApply, discard, isDirty, type Editor } from './store.ts'
 import type { Doc } from './toml.ts'
-import { applyText, canApply, changeText, fieldAt, list, serviceName, settingName, summary, talkgroupRows } from './words.ts'
+import { applyText, canApply, changeText, fieldAt, list, loginRows, serviceName, settingName, summary, talkgroupRows } from './words.ts'
 
 function Changes({ preview, saved, draft }: { preview: Preview; saved: Doc; draft: Doc }) {
   return (
     <ul className="cfg-changes">
       {preview.changes.flatMap((c) =>
-        (talkgroupRows(c, saved, draft) ?? [{ name: settingName(c.path, draft), value: changeText(c, fieldAt(c.path, draft)) }]).map((row) => (
+        (talkgroupRows(c, saved, draft) ?? loginRows(c, saved, draft) ?? [{ name: settingName(c.path, draft), value: changeText(c, fieldAt(c.path, draft)) }]).map((row) => (
           <li key={`${c.path} ${row.name}`}>
             <span className="cfg-change-name">{row.name}</span>
             <span className="cfg-change-value" translate="no">

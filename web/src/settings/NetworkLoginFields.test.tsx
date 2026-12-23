@@ -58,7 +58,7 @@ describe('Settings → Network logins help', () => {
     expect(help()).toMatch(/^The “Hotspot Security Key” from your TGIF account/)
     fireEvent.change(server, { target: { value: 'freedmr.example.org' } })
     expect(help()).toBe("The hotspot password from your network's self-care page.")
-    expect(screen.getByLabelText('Network ID')).toHaveAccessibleDescription(/same ID knock each other off/)
+    expect(screen.getByLabelText('Hotspot suffix (ESSID)')).toHaveAccessibleDescription('Logs in as 123456701')
   })
 
   it('warns while typing, never quoting the password, and still takes it', async () => {

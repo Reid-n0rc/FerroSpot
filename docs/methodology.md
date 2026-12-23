@@ -86,7 +86,7 @@ loop:
 
    **Claims expire after 6 hours without an update:** a commit pushed to the
    claimed branch, a progress comment on the issue, or activity on its PR
-   (decision 113). The clock runs only while the claimant owes the next move
+   (decision 114). The clock runs only while the claimant owes the next move
    (no PR yet, or changes requested on it); it pauses while their PR waits on
    review, CI or the maintainer's go. An expired claim returns the issue to the queue: the
    maintainer's delegate posts a handoff comment noting the lapse and sets

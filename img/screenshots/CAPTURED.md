@@ -1,5 +1,25 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #622 part 2 (a DMR network's hotspot suffix, fs-ux's UI criteria
+lines 25-31) on 2026-12-22 from the branch's demo build (Playwright 1.66,
+Chromium, reduced motion, signed in, clock 2026-12-19 12:02:30Z; phone
+390×844 at 2×, desktop 1280×800 at 2×), each scrolled to BM's *Hotspot suffix
+(ESSID)*, the config set through the demo's config API first:
+`settings-networks-essid-mobile` and `-mobile-dark` (`essid = 3`: *03*,
+*Logs in as 123456703*, *Edit DMR ID*), `settings-networks-essid-tip-desktop`
+(the same, its (i) opened with Enter, focus ring on it),
+`settings-networks-custom-login-mobile` (`id = 765432101`: *Other login ID…*,
+the Login ID field and the *doesn't start with your DMR ID* warning),
+`settings-networks-repeater-mobile` (station ID 123456, no `id`) and
+`settings-networks-no-dmrid-mobile` (no `id`, the DMR ID emptied on Station in
+the draft: the select disabled, *No DMR ID yet.*, *Set DMR ID*). Retaken in
+their states because the suffix or the DMR ID's line is in view: the other
+`settings-networks-*` shots except `-ysf-off-*`, and the `settings-station-*`
+shots except `-lookup-*` (the DMR ID's help line went behind its (i)).
+Deleted: `settings-networks-id-missing-*` and `-id-other-*` (the free Network
+ID field they showed no longer exists). axe (WCAG 2.x A/AA plus `target-size`)
+found nothing in any of the 41 shots taken.
+
 New for #572 (PR #599 review round 1) on 2026-12-23 from `vite build --mode
 demo` of the branch merged with `main`, Playwright 1.66 (Chromium, the pinned
 image, `--disable-dev-shm-usage`), reduced motion, 390×844 touch at 2×:
