@@ -1214,10 +1214,13 @@ whether this browser follows the station default), Show the duck, Open on
 problems, Announce new calls (what else is said, the rate limit) and the
 Satellites card is behind an (i) [toggletip](#component-conventions) next to its name,
 or one more line under it with Help text *Detailed*, as on the Settings
-pages. Esc closes an open tip and leaves the sheet open. The Language tip
-opens below its name (the sheet has no room above the first setting).
+pages. Esc closes an open tip and leaves the sheet open. Each tip opens
+right above the row that holds its (i), as wide as the sheet, so the pointer
+can move onto a hover-opened tip without it closing. The Language tip opens
+below its name (the sheet has no room above the first setting).
 Screenshots: `display-settings-desktop*`, `display-settings-mobile*` (top and
-`-scrolled-`), `display-settings-tip-desktop-*` (an (i) open), both themes.
+`-scrolled-`), `display-settings-tip-desktop-*` (an (i) open),
+`display-settings-language-tip-mobile-*` (the Language tip open), both themes.
 
 | Setting | Choices (default first) | Used by |
 |---|---|---|

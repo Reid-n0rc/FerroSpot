@@ -1,5 +1,12 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+New for #572 (PR #599 review round 1) on 2026-12-23 from `vite build --mode
+demo` of the branch merged with `main`, Playwright 1.66 (Chromium, the pinned
+image, `--disable-dev-shm-usage`), reduced motion, 390×844 touch at 2×:
+`display-settings-language-tip-mobile-{light,dark}`, the Display settings
+sheet with the Language (i) tapped (tip 356 px wide). The other
+`display-settings-*` shots are unchanged: no tip moved in them.
+
 Retaken for #575 (PR #600 review round 1) on 2026-12-22 from the demo build
 of the branch merged with `main`, same setup as below: the count line names
 its span only for the *1 hour* history window, so every Activity shot that
