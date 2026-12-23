@@ -650,11 +650,17 @@ get curated pages instead of the grid squeezed into one column (below).
 
 Default order:
 1. **Now:** the live caller, large (callsign, then the name and location
-   from the DMR ID database when it knows them, mode, target, RSSI/BER live),
-   or the last caller and how long ago. Under it, also under *Nobody heard
-   yet*, a **Links** block answers "what traffic will I hear?" (#606): one
-   line per enabled mode with a link target, its mode tag then the target.
-   DMR has one line per slot (`DMR TS1`): FerroSpot's set talkgroup, then
+   from the DMR ID database when it knows them, mode, target, and live only
+   what was measured, as in the detail sheet: RSSI and BER for an RF call,
+   packet loss for a network call when the feed has it, otherwise no signal
+   slot, never *RSSI —* (#343)), or the last caller and how long ago.
+
+   ![Now card with a network call on air: On air and Packet loss](../img/screenshots/dashboard-card-now-network-desktop-light.png)
+
+   Under it, also under *Nobody heard yet*, a **Links** block answers "what
+   traffic will I hear?" (#606): one line per enabled mode with a link
+   target, its mode tag then the target. DMR has one line per slot
+   (`DMR TS1`): FerroSpot's set talkgroup, then
    the statics, at most two and `+n`, the name after the number when the
    talkgroup list has it. YSF shows its reflector or room. Not linked is
    *Not linked*; what isn't known (BrandMeister not read, `/api/v1/links`
