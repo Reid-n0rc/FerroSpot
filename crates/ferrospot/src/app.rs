@@ -23,6 +23,8 @@ use crate::host::Authority;
 
 mod preview;
 mod reflectors;
+pub(crate) mod restart;
+mod talkgroups;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -62,6 +64,14 @@ pub struct State {
     pub services: Arc<dyn Services>,
     /// Serialises applies so two requests can't interleave writes.
     pub apply_lock: tokio::sync::Mutex<()>,
+    /// The serial lock (decision 93): an apply holds it while it renders
+    /// and restarts services, and a modem probe for its whole run (at most
+    /// `modem_probe::PROBE_CAP`), so MMDVM-Host can't start on a port
+    /// halfway through a probe. Taken after `apply_lock`, never before it.
+    pub serial_lock: Arc<tokio::sync::Mutex<()>>,
+    /// The first-run setup's modem probe (#127): where the serial ports
+    /// are, how they are opened, and the timing.
+    pub modem: crate::modem_probe::Prober,
     /// Live dashboard status.
     pub feed: Arc<Feed>,
     /// Where the feed connects; updated after each apply.
@@ -92,12 +102,18 @@ pub struct State {
     /// How an apply "when idle" waits for calls to end (#179; shorter in
     /// tests).
     pub idle: apply::idle::Policy,
-    /// Bounds the applies waiting for idle at once ([`MAX_IDLE_WAITS`]).
-    pub idle_waits: Semaphore,
+    /// Bounds the applies and service restarts waiting for idle at once
+    /// ([`MAX_IDLE_WAITS`]).
+    pub idle_waits: Arc<Semaphore>,
+    /// Service restarts waiting for idle, and how each service's last
+    /// restart ended (#126, `app/restart.rs`).
+    pub restarts: restart::Jobs,
     /// `[gps]` of the applied config (#284); updated after each apply.
     pub gps_source: watch::Sender<Option<crate::gps::Source>>,
     /// The CW ID timer's settings (decision 92); `None` while it is off.
     pub cw_id: watch::Sender<Option<crate::cw_id::Settings>>,
+    /// The APRS-IS client's settings (#236); `None` while `[aprs]` is off.
+    pub aprs: watch::Sender<Option<crate::aprs_is::Settings>>,
     /// The latest from gpsd.
     pub gps: Arc<crate::gps::Tracker>,
     /// How long Settings → GPS's connection test waits
@@ -136,10 +152,12 @@ impl State {
         let https = watch::Sender::new(crate::tls::settings_on_disk(&paths.config));
         let gps_source = watch::Sender::new(apply::gps_source(&paths));
         let cw_id = watch::Sender::new(apply::cw_id_settings(&paths));
+        let aprs = watch::Sender::new(apply::aprs_settings(&paths));
         let feed = Arc::new(Feed::default());
         let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
         feed.set_host(crate::feed::host_name());
+        feed.set_radio_id(&crate::radio::load(&paths.radio_id));
         let paths_config = paths.config.clone();
         let layouts = crate::layout::Store::new(paths.layouts_dir.clone());
         auth.set_anonymous_view(apply::anonymous_view(&paths));
@@ -155,6 +173,8 @@ impl State {
             paths,
             services,
             apply_lock: tokio::sync::Mutex::new(()),
+            serial_lock: Arc::default(),
+            modem: crate::modem_probe::Prober::default(),
             feed,
             broker,
             dmr_ids,
@@ -172,9 +192,11 @@ impl State {
                 paths_config,
             )),
             idle: apply::idle::Policy::default(),
-            idle_waits: Semaphore::new(MAX_IDLE_WAITS),
+            idle_waits: Arc::new(Semaphore::new(MAX_IDLE_WAITS)),
+            restarts: restart::Jobs::default(),
             gps_source,
             cw_id,
+            aprs,
             gps,
             gps_test_wait: crate::gps::http::TEST_WAIT,
             metrics,
@@ -221,7 +243,9 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route(crate::stream::PATH, get(crate::stream::handler))
         .api_route("/api/v1/config/status", get(config_status))
         .api_route(reflectors::PATH, get(reflectors::handler))
+        .api_route(talkgroups::PATH, get(talkgroups::handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
+        .api_route(restart::PATH, post(restart::handler).delete(restart::stop))
         .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
         .api_route(
             crate::gps::http::SETTINGS_PATH,
@@ -233,6 +257,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .merge(crate::about::routes(Arc::clone(&state.about)))
         .merge(crate::layout::routes())
         .merge(crate::links::routes())
+        .merge(crate::modem_probe::http::routes())
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)
@@ -277,7 +302,7 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
-    } else if path == reflectors::PATH {
+    } else if path == reflectors::PATH || path == talkgroups::PATH {
         CachePolicy::Revalidate
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
@@ -478,6 +503,26 @@ async fn health(
         client.addr.is_some_and(|a| a.is_loopback()) || state.auth.anonymous_reads();
     if local_or_open {
         answer["busy"] = json!(state.feed.busy_modes(state.idle.hang));
+        // For the container's health check (#190): `null` until MMDVM-Host
+        // reports the modem, and only with a serial modem configured and the
+        // embedded broker. MMDVM-Host sends `Modem` once, without retain, and
+        // the feed can ask for it again only on the embedded broker (remote
+        // commands, decision 11): with an external one a missed message would
+        // keep it `null` for good, so the check reads the answer alone.
+        let snapshot = state.feed.snapshot();
+        let can_ask = state
+            .broker
+            .borrow()
+            .as_ref()
+            .is_some_and(|t| t.remote_commands);
+        if can_ask
+            && snapshot
+                .station
+                .as_ref()
+                .is_some_and(|s| s.modem == "serial")
+        {
+            answer["modem_open"] = json!(snapshot.modem_open);
+        }
     }
     let power = state.feed.hub().power().wire();
     if let Some(p) = power
@@ -547,6 +592,10 @@ async fn config_validate(
         let mut startup = apply::check_ysf_startup(&config, &state.paths);
         if let Some(e) = startup.error.take() {
             return Err(ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text));
+        }
+        let refused = apply::refused_dmr_ids(&config, stored.as_deref());
+        if !refused.is_empty() {
+            return Err(ferrospot_config::LoadError::Invalid(refused).diagnostics(text));
         }
         let modes = mode_check(&state, &config, allow_unknown);
         if !modes.errors.is_empty() {
@@ -694,6 +743,8 @@ pub(crate) async fn apply_body(state: &Arc<State>, body: Bytes, when_idle: bool)
         None
     };
     let _guard = state.apply_lock.lock().await;
+    // Waits for a running modem probe, at most `modem_probe::PROBE_CAP`.
+    let _serial = state.serial_lock.lock().await;
     let st = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
@@ -819,6 +870,9 @@ pub(crate) fn config_put_response(
             state
                 .cw_id
                 .send_if_modified(|s| replace_if_changed(s, apply::cw_id_settings(&state.paths)));
+            state
+                .aprs
+                .send_if_modified(|s| replace_if_changed(s, apply::aprs_settings(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });
@@ -2377,6 +2431,47 @@ mod tests {
             );
         }
     }
+
+    /// #109: the web UI shows a viewer "isn't on the air yet" when a snapshot
+    /// has no `station`. The station facts are read from the config on disk
+    /// while the state is built, before the server listens, so a hotspot
+    /// with a valid config never sends a snapshot without them, not even
+    /// right after a restart; without one (or with a broken one) it does.
+    #[test]
+    fn the_first_snapshot_has_the_station_when_a_valid_config_is_on_disk() {
+        let first = |t: &TempLayout| {
+            let (_stop, rx) = watch::channel(false);
+            let st = State::with_shutdown(
+                t.paths.clone(),
+                Arc::new(Recorder::default()),
+                rx,
+                crate::auth::Auth::for_tests(),
+            );
+            let (_, data) = st.feed.snapshot_event(crate::stream::Topics::DEFAULT);
+            let mut v: serde_json::Value = serde_json::from_str(&data).unwrap();
+            crate::auth::viewer::redact_snapshot(&mut v);
+            (
+                st.feed.snapshot().station.is_some(),
+                v["status"].get("station").is_some(),
+            )
+        };
+        let t = TempLayout::new("first-snapshot");
+        assert_eq!(first(&t), (false, false), "no config file");
+        std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+        std::fs::write(&t.paths.config, "not = [valid").unwrap();
+        assert_eq!(first(&t), (false, false), "invalid config");
+        crate::apply::apply(
+            crate::apply::preview::tests::FULL,
+            &t.paths,
+            &Recorder::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            first(&t),
+            (true, true),
+            "valid config: also in a viewer's snapshot"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -2393,3 +2488,6 @@ mod idle_tests;
 
 #[cfg(test)]
 mod base_tests;
+
+#[cfg(test)]
+mod dmr_id_tests;

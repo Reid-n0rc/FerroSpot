@@ -5,6 +5,7 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::band_plan::{self, NoStandard};
+use crate::dmr_id::LOGIN_ID_MAX;
 use crate::model::{
     BandCheck, BeaconMode, Config, DEFAULT_MQTT_TLS_PORT, Display, DmrBeacons, DmrNetwork, Https,
     MAX_MODEM_OFFSET_HZ, Modem, Mqtt, NEXTION_LAYOUTS, NEXTION_PORT_MODEM, NEXTION_SPEEDS,
@@ -85,11 +86,12 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
             "must be 3-8 uppercase letters and digits, containing at least one digit and one letter",
         ));
     }
-    if !(1..=DMR_ID_MAX).contains(&config.station.dmr_id) {
-        errors.push(ValidationError::new(
-            "station.dmr_id",
-            format!("must be between 1 and {DMR_ID_MAX}"),
-        ));
+    // Past the 24 bits DMR sends on air; the stricter rules are only for a
+    // config being applied (`crate::dmr_id`, NFR-12).
+    if !(1..=DMR_ID_MAX).contains(&config.station.dmr_id)
+        && let Some(message) = crate::dmr_id::station_id_problem(config.station.dmr_id)
+    {
+        errors.push(ValidationError::new("station.dmr_id", message));
     }
 
     validate_serial_modem(config, &mut errors);
@@ -145,7 +147,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
             validate_dmr_network_off(i, net, &mut errors);
             continue;
         }
-        validate_dmr_network(i, net, &mut errors);
+        validate_dmr_network(i, net, config.station.dmr_id, &mut errors);
         if !names.insert(net.name.as_str()) {
             errors.push(ValidationError::new(
                 &format!("dmr.networks[{i}].name"),
@@ -161,6 +163,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));
     crate::gps::validate(&config.gps, is_host, &mut errors);
+    crate::aprs::validate(&config.aprs, is_host, &mut errors);
     errors.extend(crate::proxy::validate_web(&config.web));
 
     errors
@@ -629,6 +632,7 @@ pub fn warnings(config: &Config) -> Vec<ValidationError> {
             BAND_CHECK_OVERRIDE_WARNING,
         ));
     }
+    warnings.extend(crate::dmr_id::warnings(config));
     warnings
 }
 
@@ -695,7 +699,12 @@ fn is_network_name(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '.' | ' '))
 }
 
-fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationError>) {
+fn validate_dmr_network(
+    i: usize,
+    net: &DmrNetwork,
+    station: u32,
+    errors: &mut Vec<ValidationError>,
+) {
     let p = |field: &str| format!("dmr.networks[{i}].{field}");
     if !is_network_name(&net.name) {
         errors.push(ValidationError::new(
@@ -730,12 +739,15 @@ fn validate_dmr_network(i: usize, net: &DmrNetwork, errors: &mut Vec<ValidationE
         ));
     }
     if let Some(id) = net.id
-        && !(1..=999_999_999).contains(&id)
+        && !(1..=LOGIN_ID_MAX).contains(&id)
     {
         errors.push(ValidationError::new(
             &p("id"),
-            "must be between 1 and 999999999",
+            format!("must be between 1 and {LOGIN_ID_MAX}"),
         ));
+    }
+    if let Some(message) = crate::dmr_id::essid_problem(net, station) {
+        errors.push(ValidationError::new(&p("essid"), message));
     }
     if net
         .options
@@ -1276,6 +1288,7 @@ mod tests {
             updates: crate::model::Updates::default(),
             gps: crate::model::Gps::default(),
             metrics: crate::model::Metrics::default(),
+            aprs: crate::model::Aprs::default(),
         }
     }
 
@@ -1424,6 +1437,7 @@ mod tests {
             port: 62031,
             password: Some("pw".into()),
             id: None,
+            essid: None,
             options: None,
             location: false,
             pass_all_tg: vec![2],

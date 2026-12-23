@@ -12,13 +12,24 @@
 //! the reply's layout for protocols 1 and 2) are from the MMDVM firmware's
 //! protocol as the pinned `upstream/MMDVMHost` uses it. The parser is our
 //! own; no upstream code is copied (AGENTS.md, clean room).
+//!
+//! [`run`] probes a port only when it is on the allowlist ([`ports`]) and
+//! the station doesn't use it ([`busy`]), holding the serial lock that
+//! applies take too (decision 93).
 
 use std::fmt;
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use tokio::sync::OwnedMutexGuard;
+
+pub mod busy;
+pub mod http;
+pub mod ports;
+pub mod serial;
 
 #[cfg(test)]
 mod tests;
@@ -81,7 +92,7 @@ impl Default for Timing {
         Self {
             settle: Duration::from_secs(2),
             reply_wait: Duration::from_secs(1),
-            limit: Duration::from_secs(8),
+            limit: PROBE_CAP.saturating_sub(Duration::from_secs(2)),
         }
     }
 }
@@ -351,4 +362,72 @@ fn probe_port(opener: &dyn Opener, path: &Path, timing: &Timing) -> Outcome {
         tracing::debug!(%error, "modem probe: the port failed");
         Outcome::unavailable(Unavailable::Io)
     })
+}
+
+/// Why a probe wasn't started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// Not a port [`ports::Devices`] lists.
+    UnknownPort,
+    /// MMDVM-Host may hold it.
+    InUse,
+    /// The config gives it to the screen or the GPS.
+    Assigned,
+    /// MMDVM-Host may hold a port, but the rendered settings don't say
+    /// which: every port is refused.
+    ModemPortUnknown,
+    /// The config file can't be read or isn't TOML, so the ports it gives
+    /// away are unknown: every port is refused.
+    ConfigUnreadable,
+}
+
+impl Refusal {
+    /// The `code` of the refusal's reply, and a port's `reason` in the
+    /// list.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::UnknownPort => "unknown_port",
+            Self::InUse => "in_use",
+            Self::Assigned => "assigned",
+            Self::ModemPortUnknown => "modem_port_unknown",
+            Self::ConfigUnreadable => "config_unreadable",
+        }
+    }
+}
+
+/// The probe's parts in the app state: where the ports are, how they are
+/// opened, and the timing.
+#[derive(Debug, Clone)]
+pub struct Prober {
+    pub devices: ports::Devices,
+    pub opener: Arc<dyn Opener>,
+    pub timing: Timing,
+}
+
+impl Default for Prober {
+    fn default() -> Self {
+        Self {
+            devices: ports::Devices::new("/dev"),
+            opener: Arc::new(serial::Serial),
+            timing: Timing::default(),
+        }
+    }
+}
+
+/// Check `port` against the allowlist and the busy rule, then probe it.
+/// `serial` is the station's serial lock (`State::serial_lock`), held until
+/// the port is closed: an apply waits for it before it renders and
+/// restarts, so MMDVM-Host can't start on the port halfway through. Blocks.
+pub fn run(
+    prober: &Prober,
+    station: &busy::Station,
+    port: &str,
+    serial: OwnedMutexGuard<()>,
+) -> Result<Outcome, Refusal> {
+    let device = prober.devices.get(port).ok_or(Refusal::UnknownPort)?;
+    station.taken().check(&device.target)?;
+    let outcome = probe(prober.opener.as_ref(), &device.target, &prober.timing);
+    drop(serial);
+    Ok(outcome)
 }

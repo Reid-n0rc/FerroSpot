@@ -51,11 +51,11 @@ function LiveNow({ variant }: { variant: Variant }) {
 
 function LiveActivity({ variant }: { variant: Variant }) {
   const feed = useFeedSlice(ACTIVITY)
-  const { calls: history, knownSince } = useCallHistory()
+  const { calls: history, knownSince, counts } = useCallHistory()
   const stale = useStale(feed.snapshot !== undefined)
   return (
     <TileBoundary title="Activity" className="activity" resetKey={feed.snapshot}>
-      <ActivityCard feed={feed} variant={variant} stale={stale} history={history} knownSince={knownSince} />
+      <ActivityCard feed={feed} variant={variant} stale={stale} history={history} knownSince={knownSince} counts={counts} />
     </TileBoundary>
   )
 }

@@ -6,12 +6,12 @@
 // (#234).
 //
 // The server's rules (`Hub::changed` in `crates/ferrospot/src/stream.rs`):
-// `call` carries the whole call and whether it `start`ed, was `update`d (live
-// RSSI/BER) or `end`ed; a call is the same call when mode, slot, start time
-// and caller match. `modem` and `link` carry the snapshot fields they
-// replace, `health` the broker connection, `service` the services'
-// last-seen times under `last_seen`.
-import { decodeStatusPart, MAX_CALLS } from './decode.ts'
+// `call` carries the whole call, whether it `start`ed, was `update`d (live
+// RSSI/BER) or `end`ed, and the radio's `radio_id` (#181); a call is the
+// same call when mode, slot, start time and caller match. `modem` and
+// `link` carry the snapshot fields they replace, `health` the broker
+// connection, `service` the services' last-seen times under `last_seen`.
+import { decodeRadioId, decodeStatusPart, MAX_CALLS } from './decode.ts'
 import type { Call, Snapshot } from './feed.ts'
 
 /** The typed events that change the status (the others, `config`, `apply`,
@@ -25,8 +25,8 @@ export const isStatusEvent = (name: string): name is StatusEvent =>
 /** The snapshot fields each event may replace (`modem_part` and `link_part`
  * on the server); any other field it carries is ignored. */
 const FIELDS = {
-  modem: ['mode', 'modem_open', 'modem_problem', 'modem', 'radio', 'modes', 'capabilities', 'station'],
-  link: ['ysf_link', 'dmr_networks', 'ysf_gateway', 'dstar_links'],
+  modem: ['mode', 'modem_open', 'modem_problem', 'modem', 'radio', 'modes', 'capabilities', 'station', 'dstar_ignored', 'id_holdoff', 'id_cut'],
+  link: ['ysf_link', 'dmr_networks', 'ysf_gateway', 'm17_gateway', 'dstar_links'],
 } as const
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -72,6 +72,8 @@ export function applyEvent(status: Snapshot, name: string, data: unknown): Snaps
   switch (name) {
     case 'call': {
       if (!isObject(data.call)) throw new TypeError('call: expected a call')
+      // The radio's id (#181): checked, not used until a hub merges radios.
+      decodeRadioId(data.radio_id, 'call.radio_id')
       const [call] = decodeStatusPart({ last_heard: [data.call] }).last_heard
       return { ...status, last_heard: withCall(status.last_heard, call as Call) }
     }

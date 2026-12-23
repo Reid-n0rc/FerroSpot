@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { decodeServices } from '../decode.ts'
+import { decodeServices, decodeSnapshot } from '../decode.ts'
+import { serviceList } from '../format.ts'
+import { S6_NAME, serviceRuns, shownServices } from '../services.ts'
 import { demoResponse } from './install.ts'
 import { decodeRestartWaits } from '../decode.ts'
 import { DMR_IDS_WAIT, DMR_NETWORK, HISTORY, MODEM_DROPOUT, PERIOD_S, SCRIPT, YSF_REFLECTOR, snapshotAt, waitsAt } from './scenario.ts'
@@ -10,6 +12,13 @@ const T0 = Math.ceil(Date.UTC(2026, 11, 17) / LOOP) * LOOP
 const at = (s: number) => T0 + s * 1000
 
 describe('demo scenario', () => {
+  it("names its radio as a hotspot does, in a form the live feed's checks take (#181)", () => {
+    const s = decodeSnapshot(snapshotAt(at(42)))
+    expect(s.radio_name).toBe(s.host)
+    // `decodeSnapshot` rejects an id not in the server's form.
+    expect(s.radio_id).toHaveLength(26)
+  })
+
   it('is deterministic and repeats every period', () => {
     expect(snapshotAt(at(42))).toEqual(snapshotAt(at(42)))
     const a = snapshotAt(at(42))
@@ -99,9 +108,14 @@ describe('demo API', () => {
     expect(await demoResponse('GET', '/api/v1/config/status').json()).toEqual({ present: true, valid: true })
     // The fake passes the same decoder as the real reply.
     const services = decodeServices(await demoResponse('GET', '/api/v1/services').json())
-    expect(services.services.map((s) => s.state)).toEqual(['running', 'running', 'running', 'running', 'off'])
+    expect(services.services.map((s) => s.state)).toEqual(['running', 'running', 'running', 'running', 'off', 'off'])
     // No display fitted (#217): off, with no uptime to report.
-    expect(services.services.at(-1)).toEqual({ name: 'mmdvm-display', state: 'off' })
+    expect(services.services.at(-2)).toEqual({ name: 'mmdvm-display', state: 'off' })
+    // No SX1255 radio (#275): m17-gateway is off, and the Services card has no row for it.
+    expect(services.services.at(-1)).toEqual({ name: 'm17-gateway', state: 'off' })
+    const runs = serviceRuns(services, 0)
+    const rows = shownServices(serviceList({ services: {} }).rows, (id) => runs.find((r) => r.name === S6_NAME[id]))
+    expect(rows.map(([id]) => id)).not.toContain('m17-gateway')
     const status = (await demoResponse('GET', '/api/v1/status', at(5)).json()) as { connected: boolean }
     expect(status.connected).toBe(true)
   })

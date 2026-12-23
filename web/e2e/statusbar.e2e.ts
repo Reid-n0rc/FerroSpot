@@ -141,15 +141,17 @@ for (const width of WIDTHS) {
           const s = (await search.boundingBox())!
           expect(s.width).toBeGreaterThanOrEqual(44)
           expect(s.height).toBeGreaterThanOrEqual(36)
-          // Every radio pill is in the bar or counted in the status pill's +N.
-          const inBar = await bar
-            .locator(
-              ['sb-host', 'sb-freq', 'sb-modem', 'sb-link-dmr', 'sb-link-ysf'].map((id) => `[data-testid="${id}"]:visible`).join(', '),
-            )
-            .count()
+          // Every radio pill is in the bar, behind the healthy chip (#130) or
+          // counted in the status pill's +N.
+          const ids = ['sb-host', 'sb-freq', 'sb-modem', 'sb-link-dmr', 'sb-link-ysf']
+          const inBar = await bar.locator(ids.map((id) => `[data-testid="${id}"]:visible`).join(', ')).count()
+          // (On the full bar only: below it the chip isn't shown, and +N counts them.)
+          const chip = bar.getByTestId('sb-normal')
+          const behind = ids.map((id) => `[data-testid="sb-normal-list"] [data-testid="${id}"]`).join(', ')
+          const tucked = (await chip.isVisible()) ? await bar.locator(behind).count() : 0
           const more = bar.getByTestId('sb-more')
           const folded = (await more.count()) ? Number(/\d+/.exec(await more.innerText())![0]) : 0
-          expect(inBar + folded).toBe(5)
+          expect(inBar + tucked + folded).toBe(5)
         })
       })
     }

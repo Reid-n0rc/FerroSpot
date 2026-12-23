@@ -6,11 +6,15 @@ host.
 
 ## Raspberry Pi 3/4 with a GPIO MMDVM hat (Phase 1)
 
-> Status: steps 1 to 3 are **untested** on a Pi 3/4 (NFR-10), and so is any
-> OS on it. Steps 4 to 7 were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5
-> (sections below), and step 9 on the Zero; step 8 is untested. Step 11 is in
-> use on both test beds: HTTPS on 443 with Let's Encrypt certificates since
-> 2026-12-19, checked again on 2026-12-20 (#7).
+> Status: steps 1 to 3 are **untested** on a Pi 3/4 (NFR-10): the Pi 4 test
+> bed's header carries an SX1255 shield, and its MMDVM hat is on USB
+> ([USB-connected MMDVM modem](#usb-connected-mmdvm-modem-any-board)).
+> Steps 4 to 7 were tested on 2026-12-19 on a Pi Zero 2 W and a Pi 5
+> (sections below), and steps 5 to 7 (without automatic updates) on
+> 2026-12-22 on the Pi 4 with the USB modem; step 9 on the Zero; step 8 is
+> untested. Steps 9, 11 and 12 match the Pi 4 test bed.
+> Step 11 is in use on the Zero and Pi 5 test beds: HTTPS on 443 with Let's
+> Encrypt certificates since 2026-12-19, checked again on 2026-12-20 (#7).
 
 1. Give the hat the full PL011 UART (`/dev/ttyAMA0`) on GPIO 14 and 15. On
    the Pi 3, Pi 4 and Zero 2 W the PL011 (UART0) drives Bluetooth, and the
@@ -85,6 +89,11 @@ host.
    on Debian and Raspberry Pi OS); rootless, that GID isn't mapped into the
    container and `/dev/ttyAMA0` can't be opened. Check with `id ferrospot`:
    anything beyond `dialout` (and later `i2c`) ends up in the container too.
+   Inside the container the device then looks unusable, but it isn't:
+   `ls -l` shows it as `nobody:nogroup 0660` and the process's extra group
+   as 65534, because the host's `dialout` has no name in the container's user
+   namespace. The kernel still checks the host group, so the modem opens
+   (seen on the Pi 4 test bed with a USB modem, 2026-12-22).
 7. Start the appliance. **Recommended: the Podman quadlet**
    [`deploy/ferrospot.container`](../deploy/ferrospot.container), a systemd
    unit that starts FerroSpot at boot and restarts it if it stops. As the
@@ -115,19 +124,21 @@ host.
    Imager's *Locale* setting sets the host's zone, `sudo timedatectl
    set-timezone <zone>` changes it. Log timestamps stay UTC.
 
-   **Automatic updates** are not on by default: the shipped
-   `ferrospot.container` has no `AutoUpdate=` line, so the image only changes
-   when you pull it.
-   [#190](https://github.com/gx1400/FerroSpot/issues/190) (*planned*) will make
-   updates automatic, with rollback. Until then, the test beds add
-   `AutoUpdate=registry` to the `[Container]` section of the drop-in and
-   enable Podman's timer, which runs `podman auto-update` daily:
+   **Automatic updates, with rollback** (#190): the shipped
+   `ferrospot.container` has `AutoUpdate=registry` and a health check, so
+   once Podman's timer is on, `podman auto-update` pulls each new image and
+   goes back to the previous one when the new container doesn't turn
+   healthy. Turn the timer on once (it runs daily):
    ```sh
    sudo systemctl --machine=ferrospot@.host --user enable --now podman-auto-update.timer
    ```
-   They also override the timer to run hourly, and add FerroSpot's
-   pre-check so an update waits for a call on air to end (#179); the
-   [quick start](quick-start.md), steps 4.2 and 4.3, has the drop-ins.
+   For updates sooner than daily, change the timer with a drop-in, and add
+   FerroSpot's pre-check
+   ([`50-ferrospot-wait-idle.conf`](../deploy/podman-auto-update.service.d/50-ferrospot-wait-idle.conf)),
+   so an update waits for a call on air to end (#179). The
+   [quick start](quick-start.md), steps 4.3 and 8, has both drop-ins (it
+   runs the timer hourly) and how rollback works. The test beds run the
+   timer more often still, with the same pre-check.
 
    **Alternative: compose** (`podman compose up -d` with
    `compose.example.yaml`, or Docker). Under rootless Podman,
@@ -212,6 +223,11 @@ host.
     CONF
     sudo systemctl restart systemd-journald
     ```
+    Raspberry Pi OS ships its own journald drop-in with `Storage=volatile`
+    (`systemd-analyze cat-config systemd/journald.conf` lists it). journald
+    reads all drop-ins in file-name order, whatever their directory, and the
+    last setting wins, so name yours so that it sorts after that one: `50-`
+    does on the test beds. The same command shows that yours comes last.
     The size limits bound the SD card's space and wear. The age limit
     matters too: the logs hold callsigns and IP addresses, so they are kept
     for 30 days at most. On the Pi 5 test bed the journal grows by about
@@ -273,73 +289,268 @@ power the modem hat from the Pi.
 3. Reboot, then check `/dev/ttyAMA0` exists and belongs to group `dialout`.
 4. Then follow steps 4 to 12 of the Pi 3/4 section above.
 
+## USB-connected MMDVM modem (any board)
+
+> Status: **modem detection tested** on 2026-12-22 (#7, #232): Pi 4 4 GB,
+> 64-bit Raspberry Pi OS trixie (kernel 6.18 `rpi-v8`, the `linux/arm64`
+> image), Podman 5.4.2 rootless, quadlet from step 7, an MMDVM_HS_Hat
+> v1.6.2 (simplex) behind a CH340 USB bridge (`1a86:7523`, driver
+> `ch341-uart`) at 115200 baud. FerroSpot's modem probe (first-run setup)
+> found it. DMR and YSF over this link are **untested** until the on-air
+> test (#7), and so are other bridges (CP2102, FT232), boards with native
+> USB, compose, Docker, hosts other than a Pi, two modems on one host and
+> unplugging the modem while it runs (#232).
+
+A USB modem doesn't use the header's UART, so steps 1 to 3 of the Pi
+sections don't apply: Bluetooth and the serial console can stay as they are.
+A hat wired to its own USB-serial adapter needs one with **3.3 V** logic: a
+5 V adapter can damage the hat.
+
+1. **Find the modem's stable name.** Plug it in, then as an administrator:
+   ```sh
+   ls -l /dev/serial/by-id/
+   # usb-1a86_USB_Serial-if00-port0 -> ../../ttyUSB0
+   ls -l /dev/ttyUSB0       # crw-rw---- 1 root dialout ...
+   ```
+   The kernel's `ttyUSB0`/`ttyACM0` numbers follow the order the devices
+   appear in, so they can change at boot or after replugging. udev's
+   `/dev/serial/by-id/` names (and `/dev/serial/by-path/`, by USB port)
+   stay the same. The device belongs to group `dialout`, as the hat's UART
+   does, so the account of step 4 (only `dialout`) and `keep-groups`
+   (step 6) work unchanged.
+2. **Two modems with the same name.** CH340 bridges have no serial number,
+   so every CH340 gets the same by-id name, and only one of them keeps it.
+   With two of them, tell them apart by USB port instead. The by-path name
+   (for example `platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.2:1.0-port0`)
+   contains `:`, which Podman's device option uses as its separator, so give
+   the port a name without one with a udev rule, as an administrator
+   (untested; take the `ID_PATH` value from
+   `udevadm info /dev/ttyUSB1 | grep ID_PATH=`):
+   ```sh
+   echo 'SUBSYSTEM=="tty", ENV{ID_PATH}=="platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.2:1.0", SYMLINK+="mmdvm-usb2"' |
+     sudo tee /etc/udev/rules.d/99-ferrospot-modem.rules
+   sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=tty
+   ls -l /dev/mmdvm-usb2    # -> ttyUSB1
+   ```
+   Then use `/dev/mmdvm-usb2` in step 3.
+3. **Pass it into the container under a fixed name.** In the quadlet's
+   drop-in (step 7), as `ferrospot`:
+   ```ini
+   [Container]
+   AddDevice=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:/dev/ttyUSB0
+   ```
+   With compose, put
+   `/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:/dev/ttyUSB0` under
+   `devices:`. Podman follows the link when the container starts, so inside
+   the container the modem is always `/dev/ttyUSB0`, whichever number the
+   host gave it. Use a `ttyUSB` or `ttyACM` name inside: those are the
+   names the first-run setup's modem search lists. Then, in the config:
+   ```toml
+   [modem]
+   kind = "serial"
+   port = "/dev/ttyUSB0"
+   speed = 115200
+   ```
+   The MMDVM_HS hats answer at 115200; the first-run setup's probe reports
+   the speed it found. The shipped quadlet also passes `/dev/ttyAMA0`. A Pi
+   always has it; on a host without it Podman doesn't start the container
+   (untested), so remove that line from your copy of `ferrospot.container`
+   there, and again whenever you replace the file. Rootful Docker uses
+   `dialout`'s numeric group ID instead of `keep-groups` (step 6).
+4. **Plug the modem in before the container starts.** The device is bound
+   when the container starts. After unplugging and replugging it, restart
+   the container (`restart ferrospot`, with `--machine`, step 4). FerroSpot
+   doesn't follow a replugged modem by itself yet (#232).
+
+### Two radios on one host
+
+The Pi 4 test bed runs a USB MMDVM modem and an SX1255 shield, each in a
+FerroSpot container of its own. Steps 4 to 7 then apply to each one, with
+these differences (written from the test bed's setup, not run as written):
+
+- **One quadlet file per radio,** each with its own `ContainerName=`, its
+  own directories in its `Volume=` lines and only its own radio's devices.
+  The shipped file's `/dev/ttyAMA0` isn't needed by the shield's container.
+- **Different ports:** both containers use the host's network, so each
+  needs its own `FSP_LISTEN` port, `FSP_TLS_PORT` (with HTTPS) and
+  `FSP_MQTT_PORT` (README, *Configuration*). Behind one reverse proxy, give
+  each its own `FSP_BASE_PATH` or host name
+  ([reverse proxies](reverse-proxy.md)). Two MMDVM modems on one host also
+  share the gateways' local UDP ports, which FerroSpot doesn't change: that
+  case is untested.
+- **One account per radio** keeps the groups apart: `keep-groups` passes
+  every group of the account into its container, so one account for both
+  radios gives each container `dialout`, `spi`, `gpio` and `audio`. The
+  test bed runs both under one account, which step 4 advises against.
+
 ## M17 Project SX1255 shield
 
 > Status: **tested for receive only** on 2026-12-19 (#270): rev A shields on a
-> Pi 4, a CM4 and a Pi Zero 2 W, Raspberry Pi OS trixie, m17-gateway v0.11.7
-> in rootless Podman. **TX is untested** (#278). The image ships m17-gateway
-> v0.11.7 as the `m17-gateway` service (#274); FerroSpot running it on the
-> shield is **untested** on hardware until the first test-bed run.
+> Pi 4, a CM4 and a Pi Zero 2 W, Raspberry Pi OS trixie, the vendor overlay
+> and the lines of step 3, m17-gateway v0.11.7 in rootless Podman, 10 minutes
+> of receive at 433.475 MHz. **TX is untested** (#278). The image ships
+> m17-gateway as the `m17-gateway` service (#274); FerroSpot running it on the
+> shield is **untested** on hardware until the first test-bed run. The Pi 5
+> and rev B shields are **untested**. The commands below follow the upstream
+> sources and #270's findings but haven't been run as written on a test bed
+> (NFR-10); only step 2's compile was checked, in a trixie container.
+
+> **Don't transmit yet.** Until the TX test plan (#278) has run, use the
+> shield for receive only: no reflector, `announce_links = false`,
+> `duplex = false` (simplex: the same frequency twice), and no calls to
+> `/ECHO` or `/INFO` ([SX1255 quick start](quick-start-sx1255.md), step 6).
+> A duplex hotspot repeats every call it hears, reflector or not.
+> FerroSpot can't switch m17-gateway's transmitter off (#279), so these
+> settings make sure it has nothing to send.
 
 The shield (#268) has no modem MCU: the SX1255 sends I/Q over I2S (the Pi is
 the I2S slave) and is set up over SPI. It does M17 only, in 400–510 MHz
-(decision 51).
+(decision 51). The overlay comes from
+[M17-Project/SX1255_HAT-hw](https://github.com/M17-Project/SX1255_HAT-hw),
+`sw/overlay/sx1255-hat.dts`, pinned here at commit
+[`b6d1242`](https://github.com/M17-Project/SX1255_HAT-hw/blob/b6d1242f0f9aaac7383565cf54f018abc73513d8/sw/overlay/sx1255-hat.dts)
+(GPL-2.0, like the kernel's overlays). It sets up SPI0 with one chip select
+(`/dev/spidev0.0`), I2S with the SX1255 driving the clocks, an ALSA card
+named `SX1255` (device 0 receive, device 1 transmit) and names for the
+shield's GPIO lines (reset on GPIO 25).
 
-1. Build the vendor overlay from
-   [SX1255_HAT-hw](https://github.com/M17-Project/SX1255_HAT-hw)
-   `sw/overlay/sx1255-hat.dts`. Rev A has no ID EEPROM, so the overlay has to
-   be named in `config.txt`. Rev B loads it from its EEPROM.
+All commands run in your administrator login.
+
+1. **Does the shield load its own overlay?** Rev B shields have an ID EEPROM
+   that can hold the overlay; the Pi's firmware loads it at boot. Rev A has
+   none. With the shield fitted and Raspberry Pi OS booted once:
    ```sh
+   cat /proc/device-tree/hat/product; echo
+   ```
+   - `SX1255 HAT rev B` (or any product name with `SX1255`): the EEPROM
+     loads the overlay and sets GPIO 22–25. Skip step 2 and the
+     `dtoverlay=sx1255-hat` and `gpio=` lines of step 3. A rev A with an ID
+     EEPROM fitted and written
+     ([SX1255_HAT-hw#3](https://github.com/M17-Project/SX1255_HAT-hw/issues/3))
+     counts as rev B here.
+   - `No such file or directory`: no written EEPROM. This is every rev A, and
+     a rev B whose EEPROM hasn't been written yet (upstream's instructions
+     expect a new board to be blank). Do step 2 and all of step 3.
+2. **Build the overlay** (rev A, or a blank EEPROM). It isn't part of
+   Raspberry Pi OS, so compile it from the pinned upstream source with the
+   device-tree compiler (`dtc`, Debian package `device-tree-compiler`). The
+   checksum makes sure you build exactly the file these steps were written
+   for:
+   ```sh
+   sudo apt install -y device-tree-compiler
+   curl -fsSLO https://raw.githubusercontent.com/M17-Project/SX1255_HAT-hw/b6d1242f0f9aaac7383565cf54f018abc73513d8/sw/overlay/sx1255-hat.dts
+   echo 'ba2acc1b4dcc509204943f5a5d8f48a967dd974a4ca6a25246ce54366fb6701e  sx1255-hat.dts' | sha256sum -c -
+   # sx1255-hat.dts: OK
    dtc -@ -I dts -O dtb -o sx1255-hat.dtbo sx1255-hat.dts
-   sudo cp sx1255-hat.dtbo /boot/firmware/overlays/
+   sudo install -m 0644 sx1255-hat.dtbo /boot/firmware/overlays/
    ```
-2. In `/boot/firmware/config.txt`, add the overlay and keep the shield's
-   DIO/reset lines as inputs with pull-downs until a driver claims them.
-   Turn HDMI audio off, so no other card can be picked for TX:
-   ```text
-   dtoverlay=vc4-kms-v3d,noaudio
-   dtoverlay=sx1255-hat
-   gpio=22-25=ip,pd
+   `dtc` prints nothing when it succeeds (checked with `dtc` 1.7.2, the
+   trixie package; the `.dtbo` is about 3 KB). If `sha256sum` says `FAILED`,
+   stop: the download isn't the pinned file. Open an issue rather than
+   building something else. Upstream's own `hat-eeprom.sh install-overlay`
+   does the same from a `git clone` of its repository (it also needs
+   `raspi-utils-eeprom`) and adds the same lines as step 3.
+3. **`config.txt`.** Raspberry Pi OS already has `dtoverlay=vc4-kms-v3d`;
+   add `noaudio` to it, which turns HDMI audio off so no HDMI card can be
+   picked for the radio's I/Q:
+   ```sh
+   sudo sed -i 's/^dtoverlay=vc4-kms-v3d$/dtoverlay=vc4-kms-v3d,noaudio/' /boot/firmware/config.txt
+   grep '^dtoverlay=vc4' /boot/firmware/config.txt   # dtoverlay=vc4-kms-v3d,noaudio
    ```
-   The overlay turns on SPI0 (CE0 only) and I2S itself; `dtparam=spi=on` and
-   `dtparam=i2s=on` aren't needed. The M17 installer's
-   `genericstereoaudiocodec` overlay also works, but gives a generic card name
-   and a second `spidev`.
-3. Reboot, then check:
-   - `/dev/spidev0.0` exists (group `spi`) and is the only `spidev`;
-   - `/proc/asound/cards` lists `SX1255` (card 1 on a Pi 4, behind the
-     headphone jack; card 0 on the CM4 and the Zero 2 W);
-   - the SX1255 version register `0x07` reads `0x11` (read-only SPI access).
-4. The container needs `/dev/spidev0.0`, `/dev/gpiochip0` and `/dev/snd`, and
-   the runtime user needs groups `spi`, `gpio` and `audio` (kept with
-   `GroupAdd=keep-groups`). In a quadlet drop-in
-   (`~/.config/containers/systemd/ferrospot.container.d/20-sx1255.conf`):
-   ```ini
+   If `grep` prints nothing, your `config.txt` had no such line: add it with
+   `echo 'dtoverlay=vc4-kms-v3d,noaudio' | sudo tee -a /boot/firmware/config.txt`.
+   Then, rev A or a blank EEPROM only, load the overlay and hold GPIO 22–25
+   (the DIO lines and reset) as inputs with pull-downs until a program claims
+   them; a rev B EEPROM sets the same. The pull-down keeps the SX1255 out of
+   reset (reset is active high). `tee -a` appends to the end of the file, the
+   `[all]` section:
+   ```sh
+   printf 'dtoverlay=sx1255-hat\ngpio=22-25=ip,pd\n' | sudo tee -a /boot/firmware/config.txt
+   ```
+   The overlay turns on SPI0 and I2S itself, so `dtparam=spi=on` and
+   `dtparam=i2s=on` aren't needed. Remove `dtoverlay=genericstereoaudiocodec`
+   if the M17 installer added it: it gives a generic card name and a second
+   `spidev`. If you later fit or write an EEPROM, remove the two lines again
+   (and the `.dtbo`), or the overlay is loaded twice.
+4. **Reboot and check:**
+   ```sh
+   sudo reboot
+   ```
+   ```sh
+   ls -l /dev/spidev*             # only: crw-rw---- 1 root spi ... /dev/spidev0.0
+   ls -l /dev/gpiochip0           # crw-rw---- 1 root gpio ...
+   grep SX1255 /proc/asound/cards # 1 [SX1255 ... on a Pi 4, 0 [SX1255 ... on a CM4 or Zero 2 W
+   ```
+   The card number doesn't matter to FerroSpot: m17-gateway finds the card
+   itself. On a Pi 4 the headphone jack is card 0, so the shield is card 1.
+   If a check fails:
+   - **No `/dev/spidev0.0`, or no `SX1255` card:** the overlay didn't load.
+     Check `ls /boot/firmware/overlays/sx1255-hat.dtbo`, that the lines of
+     step 3 are in `config.txt` and not under a filter such as `[cm4]` (add
+     `[all]` above them), and `sudo vclog -m | grep -i overlay` for an error.
+   - **`/dev/spidev0.1` too:** another line turns on both chip selects, such
+     as `dtparam=spi=on` or the installer's overlay. Remove it.
+   - **An HDMI card is still listed:** `noaudio` is missing from the
+     `vc4-kms-v3d` line.
+   - **Both an EEPROM (step 1) and the `config.txt` lines:** remove the lines.
+5. **Chip check** (optional): read the SX1255's version register `0x07`
+   over SPI. It only reads; do it before FerroSpot runs, while nothing else
+   uses the SPI device. `spi-pipe` is in Debian's `spi-tools`:
+   ```sh
+   sudo apt install -y spi-tools
+   printf '\007\000' | sudo spi-pipe -d /dev/spidev0.0 -s 500000 -b 2 -n 1 | od -An -tx1
+   ```
+   The second number must be `11` (SX1255 version 1.1; #270 read `0x11` on
+   all three test beds). `00` or `ff` means the chip doesn't answer: power
+   off, check the shield sits on all 40 pins, and check the `gpio=` line
+   (step 3) or the EEPROM (step 1), since a reset line held high also gives
+   no answer. m17-gateway makes the same check at every start and refuses
+   to run with any other version (`SX1255 unexpected chip version`).
+6. **The account and the container's devices.** Use the dedicated account
+   of the Pi 3/4 section (steps 4 to 7), but with the shield's groups
+   instead of `dialout`: `spi` for the chip, `gpio` for its reset line and
+   `audio` for the I/Q:
+   ```sh
+   sudo useradd --create-home --groups spi,gpio,audio --shell /bin/bash ferrospot
+   sudo loginctl enable-linger ferrospot
+   id ferrospot        # groups: ferrospot, spi, gpio, audio
+   ```
+   (For an existing account: `sudo usermod -aG spi,gpio,audio ferrospot`.)
+   Unlike the MMDVM hats, this radio needs `gpio`; it gives the account
+   every GPIO line, so keep the account to FerroSpot alone.
+   `GroupAdd=keep-groups` passes the three groups into the container. Pass
+   the devices with a quadlet drop-in, as `ferrospot` (`sudo -iu ferrospot`):
+   ```sh
+   mkdir -p ~/.config/containers/systemd/ferrospot.container.d
+   cat > ~/.config/containers/systemd/ferrospot.container.d/20-sx1255.conf <<'CONF'
    [Container]
    AddDevice=/dev/spidev0.0:/dev/spidev0.0
    AddDevice=/dev/gpiochip0:/dev/gpiochip0
    AddDevice=/dev/snd:/dev/snd
+   CONF
    ```
-   Without one of them the `m17-gateway` service idles and its log says which
-   device is missing.
-5. In `ferrospot.toml`, the radio is `[modem] kind = "sx1255"` with M17 on
-   (start from [`examples/sx1255.toml`](../examples/sx1255.toml)):
-   ```toml
-   [modem]
-   kind = "sx1255"          # every other key optional, upstream defaults
-   dac_gain_db = -9         # lowest transmit level for a first test
-   mixer_gain_db = -37.5
-
-   [rf]
-   rx_frequency_hz = 433475000   # 400-510 MHz, inside your band
-   tx_frequency_hz = 433475000
-
-   [m17]
-   enabled = true
-   reflector = "M17-M17"    # from M17Hosts.txt; leave out for RF only
-   module = "C"
-   ```
-   DMR and YSF must be off on this radio.
+   With compose, uncomment the same three lines under `devices:` in
+   `compose.example.yaml`. Rootful Docker uses the numeric group IDs instead
+   of `keep-groups` (`getent group spi gpio audio`). The shipped quadlet
+   also passes `/dev/ttyAMA0`; it exists on these boards (Bluetooth uses
+   it), and without `dialout` the container can't open it. Run
+   `daemon-reload` and restart `ferrospot` after the change (step 7 above).
+   Without one of the devices, the `m17-gateway` service idles and the log
+   says which one is missing (`m17-gateway: cannot use /dev/spidev0.0, so
+   the SX1255 radio stays off: ...`).
+7. **The config:** `[modem] kind = "sx1255"` and `[m17] enabled = true`,
+   from [`examples/sx1255.toml`](../examples/sx1255.toml). The example is
+   **receive only** (#502): no `reflector` or `module`, `announce_links =
+   false` and `duplex = false`. Keep it that way until #278 has run, because
+   a reflector link transmits its traffic. The
+   [quick start's step 4](quick-start-sx1255.md#4-install-ferrospot) has the same
+   config ready to copy. What FerroSpot
+   accepts on this radio: M17 only (`dmr.enabled` and `ysf.enabled` must be
+   `false`), and both `rf.rx_frequency_hz` and `rf.tx_frequency_hz` within
+   400 000 000 to 510 000 000 Hz, the chip's range, checked on top of the
+   band plan of `[rf] region`. The README's *Configuration* table lists the
+   radio's other keys. The [SX1255 quick start](quick-start-sx1255.md) walks
+   through it.
 
 Measured receiving with m17-gateway (10 min): Pi 4 and CM4 8.3 % of one core,
 Pi Zero 2 W 20.7 %, about 10–11 MiB RSS on each.
@@ -441,4 +652,5 @@ page an update at most every 5 s.
 ## Later phases
 
 - SX1255 shield via MMDVM-IQ for DMR/YSF (#277).
-- udev rules for stable USB modem names (`/dev/serial/by-id/...`).
+- A USB modem that is unplugged and plugged back in while FerroSpot runs
+  (#232).

@@ -41,7 +41,8 @@ export interface DisplayPrefs {
   /** Where callsign lookup links go, or off (#297); `station` follows the
    * station default (#304). */
   lookup: LookupPref
-  /** Help text: disclosures open (`detailed`, new users) or closed. */
+  /** Help text: disclosures closed (`brief`, the default since #509) or
+   * open (`detailed`). */
   help: HelpPref
 }
 
@@ -58,41 +59,23 @@ export const DISPLAY_DEFAULTS: DisplayPrefs = {
   rows: 'auto',
   kerchunkS: KERCHUNK_DEFAULT_S,
   lookup: 'station',
-  help: 'detailed',
+  help: 'brief',
 }
 
-export const CLOCKS: readonly [ClockPref, string][] = [
-  ['24h', '24-hour'],
-  ['12h', '12-hour'],
-]
-/** The time zone choices; their labels come from the catalogue
- * (`display.zone.*`). */
+// The choices; the sheet (DisplaySettings.tsx) words them from the
+// catalogue (`display.*`, #572).
+export const CLOCKS: readonly ClockPref[] = ['24h', '12h']
 export const ZONES: readonly ZonePref[] = ['local', 'utc']
-export const UNITS: readonly [UnitsPref, string][] = [
-  ['metric', 'Metric (km)'],
-  ['us', 'US (mi)'],
-  ['both', 'Both'],
-]
+export const UNITS: readonly UnitsPref[] = ['metric', 'us', 'both']
 export const WINDOWS: readonly [WindowPref, string, number][] = [
   ['1h', 'Last hour', 3_600_000],
   ['24h', 'Last 24 hours', 86_400_000],
   ['7d', 'Last 7 days', 7 * 86_400_000],
   ['all', 'Everything kept', Infinity],
 ]
-export const ROWS: readonly [RowsPref, string][] = [
-  ['auto', 'Automatic (8, 6 on phones)'],
-  [5, '5'],
-  [8, '8'],
-  [12, '12'],
-  [20, '20'],
-]
-export const KERCHUNKS: readonly [number, string][] = [
-  [0, 'Show them'],
-  [1, 'Under 1 s'],
-  [1.5, 'Under 1.5 s'],
-  [2, 'Under 2 s'],
-  [3, 'Under 3 s'],
-]
+export const ROWS: readonly RowsPref[] = ['auto', 5, 8, 12, 20]
+export const KERCHUNKS: readonly number[] = [0, 1, 1.5, 2, 3]
+/** The sites by their own names, never translated (the sheet words *Off*). */
 export const LOOKUPS: readonly [LookupSite, string][] = [
   ['qrz', 'QRZ.com'],
   ['hamqth', 'HamQTH'],
@@ -111,12 +94,12 @@ export const HELPS: readonly HelpPref[] = ['detailed', 'brief']
 const first = <V>(list: readonly (readonly [V, ...unknown[]])[]) => list.map(([v]) => v)
 
 const FIELDS = {
-  clock: oneOf(first(CLOCKS)),
+  clock: oneOf(CLOCKS),
   zone: oneOf(ZONES),
-  units: oneOf(first(UNITS)),
+  units: oneOf(UNITS),
   window: oneOf(first(WINDOWS)),
-  rows: oneOf(first(ROWS)),
-  kerchunkS: oneOf(first(KERCHUNKS)),
+  rows: oneOf(ROWS),
+  kerchunkS: oneOf(KERCHUNKS),
   lookup: oneOf(first(LOOKUPS)),
   help: oneOf(HELPS),
 }

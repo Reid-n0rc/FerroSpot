@@ -73,6 +73,8 @@ pub struct Request {
 pub struct Fetched<T> {
     pub etag: Option<String>,
     pub last_modified: Option<String>,
+    /// `x-ratelimit-remaining`, when the server sends it.
+    pub rate_remaining: Option<u64>,
     pub value: T,
 }
 
@@ -142,6 +144,9 @@ pub async fn fetch<C: Consumer>(
                 return Ok(Outcome::Fetched(Fetched {
                     etag: header_text(&headers, header::ETAG),
                     last_modified: header_text(&headers, header::LAST_MODIFIED),
+                    rate_remaining: headers
+                        .get("x-ratelimit-remaining")
+                        .and_then(|v| v.to_str().ok()?.trim().parse().ok()),
                     value,
                 }));
             }

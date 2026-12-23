@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { useAvailableCards } from '../dashboard/availability.ts'
+import FirstStart from '../dashboard/FirstStart.tsx'
 import { LiveCard } from '../dashboard/live.tsx'
 import { migrateSatellitesPref } from '../dashboard/migrate.ts'
+import { t } from '../i18n/index.ts'
+import { focusAfterHide, focusAfterShow } from '../dashboard/editFocus.ts'
 import { useMasonry } from '../dashboard/masonry.ts'
 import { applyTileBounds, clearTileBounds, measureSlot, onTileScroll, tileBounds, type SlotSize } from '../dashboard/tileScroll.ts'
 import {
@@ -34,7 +37,6 @@ import {
 import { layoutChanged, useLayoutSync } from '../dashboard/layoutSync.ts'
 import { reducedMotion, useDeviceClass, useTallWide, type DeviceClass } from '../deviceClass.ts'
 import { list } from '../format.ts'
-import { t } from '../i18n/index.ts'
 import Icon, { type IconName } from '../icons.tsx'
 
 /** Draws one card, each inside its own error boundary (TileBoundary): a fault
@@ -42,59 +44,109 @@ import Icon, { type IconName } from '../icons.tsx'
  * fallback above them. */
 type RenderCard = (id: CardId, variant: Variant) => React.ReactNode
 
-function IconButton({ icon, label, onClick, disabled }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean }) {
+function IconButton({
+  icon,
+  label,
+  onClick,
+  disabled,
+  hides,
+}: {
+  icon: IconName
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  /** The card this *Hide* button hides (where focus goes after a hide). */
+  hides?: CardId
+}) {
   return (
-    <button type="button" className="icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
+    <button type="button" className="icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled} data-hide={hides}>
       <Icon name={icon} />
     </button>
   )
 }
 
+/** What the toolbar's polite status line says; `n` counts the messages. */
+interface Said {
+  n: number
+  text: string
+}
+
+/** Where the focus goes once the new layout is drawn. */
+type Refocus = { hid: CardId; order: readonly CardId[] } | { shown: CardId; chips: readonly CardId[] }
+
+/** Hiding a card in edit mode takes its *Hide* button with it, and showing one
+ * takes its *Show* chip: once the new layout is drawn, the keyboard focus it
+ * had moves on (`focusAfterHide`, `focusAfterShow`), and the status line says
+ * what happened, until edit mode ends. `toolbar` is the Toolbar's root. */
+function useEditFocus(toolbar: RefObject<HTMLDivElement | null>, editing: boolean) {
+  const [said, setSaid] = useState<Said>({ n: 0, text: '' })
+  // Each edit session starts silent: the last one's message isn't new news.
+  const [was, setWas] = useState(editing)
+  if (was !== editing) {
+    setWas(editing)
+    if (!editing && said.text !== '') setSaid({ n: said.n, text: '' })
+  }
+  const refocus = useRef<Refocus | null>(null)
+  useLayoutEffect(() => {
+    const want = refocus.current
+    refocus.current = null
+    // Only focus that fell to the page: a click elsewhere keeps its place.
+    if (!want || document.activeElement !== document.body) return
+    const scope = toolbar.current?.parentElement
+    if ('hid' in want) focusAfterHide(scope, want.hid, want.order)
+    else focusAfterShow(scope, want.shown, want.chips)
+  })
+  // Hides and adds are counted apart, so every other one of each kind gets
+  // the no-break space: the same words twice are a change either way.
+  const counts = useRef({ hid: 0, shown: 0 })
+  const say = (kind: 'hid' | 'shown', text: string) => setSaid({ n: ++counts.current[kind], text })
+  /** `order`: the cards as drawn before `card` was hidden. */
+  const hid = (card: CardId, order: readonly CardId[]) => {
+    refocus.current = { hid: card, order }
+    say('hid', t('dashboard.edit.hidden', { card: CARDS[card].title }))
+  }
+  /** `chips`: the *Show* chips as drawn before `card`'s was used. */
+  const shown = (card: CardId, chips: readonly CardId[]) => {
+    const i = chips.indexOf(card)
+    refocus.current = { shown: card, chips: [chips[i + 1], chips[i - 1]].filter((c) => c !== undefined) }
+    say('shown', t('dashboard.addCard.shown', { card: CARDS[card].title }))
+  }
+  return { said, hid, shown }
+}
+
 /** Edit layout, Reset, and Add card: the hidden cards to restore, and the
  * optional cards this hotspot can't show yet, with what each needs. */
 function Toolbar({
+  root,
   editing,
   setEditing,
   hidden,
   unavailable,
+  said,
   onShow,
   onReset,
 }: {
+  root: RefObject<HTMLDivElement | null>
   editing: boolean
   setEditing: (on: boolean) => void
   /** Hidden cards that can be shown now. */
   hidden: CardId[]
   /** Optional cards this device class shows, but the hotspot can't now. */
   unavailable: CardId[]
+  said: Said
   onShow: (id: CardId) => void
   onReset: () => void
 }) {
-  const [said, setSaid] = useState({ n: 0, text: '' })
-  const root = useRef<HTMLDivElement>(null)
-  const done = useRef<HTMLButtonElement>(null)
-  // A used chip goes away with its card's return: the keyboard focus it had
-  // moves on (docs/ux.md, keyboard and focus) once the new layout is drawn.
-  const refocus = useRef<{ card: CardId; chips: CardId[] } | null>(null)
-  const show = (id: CardId) => {
-    const i = hidden.indexOf(id)
-    refocus.current = { card: id, chips: [hidden[i + 1], hidden[i - 1]].filter((c) => c !== undefined) }
-    onShow(id)
-    const text = t('dashboard.addCard.shown', { card: CARDS[id].title })
-    setSaid((s) => ({ n: s.n + 1, text }))
-  }
-  useLayoutEffect(() => {
-    const want = refocus.current
-    if (!want) return
-    refocus.current = null
-    if (!document.activeElement || document.activeElement === document.body) moveFocus(root.current, want, done.current)
-  })
   return (
     <div className="dash-toolbar" ref={root}>
-      <h1 tabIndex={-1}>Dashboard</h1>
+      {/* The sidebar says where you are; the heading stays for screen readers (#130, decision 54). */}
+      <h1 tabIndex={-1} className="visually-hidden">
+        {t('dashboard.title')}
+      </h1>
       {editing && hidden.length > 0 && (
         <div className="chips" role="group" aria-label={t('dashboard.addCard.group')}>
           {hidden.map((id) => (
-            <button key={id} type="button" className="chip" data-show={id} onClick={() => show(id)}>
+            <button key={id} type="button" className="chip" data-show={id} onClick={() => onShow(id)}>
               <Icon name="show" />
               {t('dashboard.addCard.show', { card: CARDS[id].title })}
             </button>
@@ -114,8 +166,8 @@ function Toolbar({
         </p>
       )}
       {/* One region, always there (one just inserted is often not read).
-          Every other add ends in a no-break space, so the same words are a
-          change and are said again. */}
+          Every other message ends in a no-break space, so the same words are
+          a change and are said again. */}
       <p className="visually-hidden" role="status">
         {editing ? said.text + (said.n % 2 === 0 && said.text !== '' ? '\u00a0' : '') : ''}
       </p>
@@ -126,32 +178,22 @@ function Toolbar({
             Reset layout
           </button>
         )}
-        <button type="button" className="button" ref={done} aria-pressed={editing} onClick={() => setEditing(!editing)}>
-          <Icon name="layout" />
-          {editing ? 'Done' : 'Edit layout'}
+        {/* One button, so focus stays on it: an icon while browsing, Done while editing. */}
+        <button
+          type="button"
+          className={editing ? 'button' : 'icon-button'}
+          aria-pressed={editing}
+          aria-label={editing ? undefined : t('dashboard.editLayout')}
+          title={editing ? undefined : t('dashboard.editLayout')}
+          onClick={() => setEditing(!editing)}
+          data-testid="edit-layout"
+          data-done
+        >
+          {editing ? 'Done' : <Icon name="edit" />}
         </button>
       </div>
     </div>
   )
-}
-
-/** Where focus goes after a *Show* chip is used: the next chip in Add card,
- * else the one before it; with none left, the shown card's *Hide* button (not
- * on a phone page that isn't shown: it is inert); else *Done*. */
-function moveFocus(toolbar: HTMLElement | null, want: { card: CardId; chips: CardId[] }, done: HTMLElement | null) {
-  const hideLabel = `Hide ${CARDS[want.card].title}`
-  const targets = [
-    ...want.chips.map((c) => toolbar?.querySelector<HTMLElement>(`[data-show="${c}"]`)),
-    [...(toolbar?.parentElement?.querySelectorAll<HTMLElement>(`[data-card="${want.card}"] .edit-bar button`) ?? [])].find(
-      (b) => b.getAttribute('aria-label') === hideLabel,
-    ),
-    done,
-  ]
-  for (const el of targets) {
-    if (!el || el.closest('[inert]')) continue
-    el.focus()
-    if (document.activeElement === el) return
-  }
 }
 
 // --- Desktop: the rearrangeable grid ------------------------------------------
@@ -167,8 +209,10 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   }
   const [editing, setEditing] = useState(false)
   const [dragging, setDragging] = useState<CardId | null>(null)
-  const available = useAvailableCards()
   const grid = useRef<HTMLDivElement>(null)
+  const toolbar = useRef<HTMLDivElement>(null)
+  const { said, hid, shown } = useEditFocus(toolbar, editing)
+  const available = useAvailableCards()
   useMasonry(grid)
   const setLayout = (next: Layout) => {
     saveLayout(window.localStorage, next)
@@ -177,6 +221,7 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   }
   // A card the hotspot can't show now keeps its slot, drawn nowhere.
   const visible = layout.order.filter((id) => !layout.hidden.includes(id) && available.includes(id))
+  const showable = layout.hidden.filter((id) => available.includes(id))
 
   const onPointerDown = (id: CardId) => (e: PointerEvent<HTMLElement>) => {
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -195,13 +240,19 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
   return (
     <>
       <Toolbar
+        root={toolbar}
         editing={editing}
         setEditing={setEditing}
-        hidden={layout.hidden.filter((id) => available.includes(id))}
+        hidden={showable}
         unavailable={unavailableOn('desktop', available)}
-        onShow={(id) => setLayout({ ...layout, hidden: layout.hidden.filter((c) => c !== id) })}
+        said={said}
+        onShow={(id) => {
+          setLayout({ ...layout, hidden: layout.hidden.filter((c) => c !== id) })
+          shown(id, showable)
+        }}
         onReset={() => setLayout(defaultLayout())}
       />
+      <FirstStart />
       <div className="grid" ref={grid} data-editing={editing || undefined}>
         {visible.map((id, i) => (
           <div
@@ -233,7 +284,15 @@ function DesktopGrid({ render, revision }: { render: RenderCard; revision: numbe
                   disabled={i === visible.length - 1}
                   onClick={() => setLayout({ ...layout, order: moveBy(layout, id, 1, available) })}
                 />
-                <IconButton icon="hide" label={`Hide ${CARDS[id].title}`} onClick={() => setLayout({ ...layout, hidden: [...layout.hidden, id] })} />
+                <IconButton
+                  icon="hide"
+                  label={`Hide ${CARDS[id].title}`}
+                  hides={id}
+                  onClick={() => {
+                    setLayout({ ...layout, hidden: [...layout.hidden, id] })
+                    hid(id, visible)
+                  }}
+                />
               </div>
             )}
             {render(id, 'full')}
@@ -357,6 +416,7 @@ function Pager({
   editing,
   render,
   edit,
+  hid,
 }: {
   device: PagedDevice
   layout: PagedLayout
@@ -365,6 +425,7 @@ function Pager({
   editing: boolean
   render: RenderCard
   edit: (next: PagedLayout) => void
+  hid: (card: CardId, order: readonly CardId[]) => void
 }) {
   const stored = layout.pages.map((page) => page.filter((id) => available.includes(id))).filter((page) => page.length > 0)
   const pagerEl = useRef<HTMLDivElement>(null)
@@ -449,7 +510,15 @@ function Pager({
                       <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => edit(moveInPage(layout, id, -1))} />
                       <IconButton icon="down" label={`Move ${CARDS[id].title} down`} disabled={i === page.length - 1} onClick={() => edit(moveInPage(layout, id, 1))} />
                       <IconButton icon="right" label={`Move ${CARDS[id].title} to the next page`} onClick={() => edit(moveToPage(layout, id, 1, device))} />
-                      <IconButton icon="hide" label={`Hide ${CARDS[id].title}`} onClick={() => edit(hidePaged(layout, id, device))} />
+                      <IconButton
+                        icon="hide"
+                        label={`Hide ${CARDS[id].title}`}
+                        hides={id}
+                        onClick={() => {
+                          edit(hidePaged(layout, id, device))
+                          hid(id, layout.pages.flat())
+                        }}
+                      />
                     </div>
                   )}
                   {render(id, variantOf(id, device) ?? 'compact')}
@@ -495,23 +564,32 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
     setLayoutState(loadPaged(window.localStorage, device))
   }
   const [editing, setEditing] = useState(false)
+  const toolbar = useRef<HTMLDivElement>(null)
+  const { said, hid, shown } = useEditFocus(toolbar, editing)
   const available = useAvailableCards()
   const edit = (next: PagedLayout) => {
     savePaged(window.localStorage, device, next)
     setLayoutState(next)
     layoutChanged()
   }
+  const showable = layout.hidden.filter((id) => available.includes(id))
   return (
     <>
       <Toolbar
+        root={toolbar}
         editing={editing}
         setEditing={setEditing}
-        hidden={layout.hidden.filter((id) => available.includes(id))}
+        hidden={showable}
         unavailable={unavailableOn(device, available)}
-        onShow={(id) => edit(showPaged(layout, id, device))}
+        said={said}
+        onShow={(id) => {
+          edit(showPaged(layout, id, device))
+          shown(id, showable)
+        }}
         onReset={() => edit(defaultPaged(device))}
       />
-      <Pager device={device} layout={layout} available={available} editing={editing} render={render} edit={edit} />
+      <FirstStart />
+      <Pager device={device} layout={layout} available={available} editing={editing} render={render} edit={edit} hid={hid} />
     </>
   )
 }

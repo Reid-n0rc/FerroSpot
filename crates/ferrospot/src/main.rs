@@ -12,6 +12,7 @@ use tracing_subscriber::EnvFilter;
 mod about;
 mod app;
 mod apply;
+mod aprs_is;
 mod auth;
 mod capabilities;
 mod cw_id;
@@ -19,18 +20,16 @@ mod dmrid;
 mod dstar;
 mod feed;
 mod gps;
+mod healthcheck;
 mod host;
 mod info;
 mod layout;
 mod links;
 mod metrics;
-#[expect(
-    dead_code,
-    reason = "the serial port and the routes that run the probe come in parts A2 and A3 of #127"
-)]
 mod modem_probe;
 mod power;
 mod proxy;
+mod radio;
 mod stream;
 mod supervise;
 mod system;
@@ -111,6 +110,11 @@ struct Args {
     #[arg(long, env = "FSP_LAYOUTS_DIR", default_value = "/data/layouts")]
     layouts_dir: PathBuf,
 
+    /// This radio's stable id, made on the first start (#181). Deleting the
+    /// file makes the hotspot a new radio to a fleet hub. No secret.
+    #[arg(long, env = "FSP_RADIO_ID_FILE", default_value = "/data/radio-id")]
+    radio_id_file: PathBuf,
+
     /// Look DMR IDs or callsigns up in the DMR ID database on disk, print
     /// each with the time it took, then exit; `bench` times 10,000 lookups.
     #[arg(long, value_name = "ID_OR_CALLSIGN", num_args = 1..)]
@@ -122,6 +126,13 @@ struct Args {
     /// container (`podman exec ferrospot ferrospot --wait-idle 600`, #179).
     #[arg(long, value_name = "SECONDS")]
     wait_idle: Option<u64>,
+
+    /// Check the running server, then exit: 0 when it answers and, with a
+    /// serial modem configured, the modem is open; 1 otherwise (asks again
+    /// every second for up to 20 s). The container's health check
+    /// (`HealthCmd=` in `deploy/ferrospot.container`, #190).
+    #[arg(long)]
+    health_check: bool,
 
     /// Write `DStarGateway`'s D-Star host files into this directory from
     /// the reflector snapshot in the host-files directory, then exit. The
@@ -198,6 +209,7 @@ async fn main() -> anyhow::Result<()> {
         require_memory: true,
         hostfiles_dir: ferrospot_config::render::DEFAULT_HOSTFILES_DIR.into(),
         layouts_dir: args.layouts_dir.clone(),
+        radio_id: args.radio_id_file.clone(),
         fcs_rooms: ferrospot_config::render::FCS_ROOMS_FILE.into(),
     };
     // `--render-only` (the render-config oneshot) runs with the container's
@@ -332,10 +344,13 @@ fn start_followers(state: &app::State) {
     gps::start(state);
     // The CW ID timer (decision 92): idle unless `[station.cw_id] enabled`.
     cw_id::start(state);
+    // The APRS-IS client (#236): idle unless `[aprs] enabled`.
+    aprs_is::start(state);
 }
 
 /// The modes that do one thing and exit instead of serving:
-/// `--render-only`, `--dstar-hosts`, `--wait-idle`, `--lookup-dmr-id`.
+/// `--render-only`, `--dstar-hosts`, `--wait-idle`, `--health-check`,
+/// `--lookup-dmr-id`.
 // coverage: ignore-start process wiring; each mode's function is tested on its own
 fn one_shot(args: &Args, paths: &apply::Paths) -> Option<anyhow::Result<()>> {
     if args.render_only {
@@ -351,6 +366,9 @@ fn one_shot(args: &Args, paths: &apply::Paths) -> Option<anyhow::Result<()>> {
             &mut std::io::stdout(),
         );
         std::process::exit(rc);
+    }
+    if args.health_check {
+        std::process::exit(healthcheck::run(args.listen, &mut std::io::stdout()));
     }
     if !args.lookup_dmr_id.is_empty() {
         return Some(dmrid::lookup_cli(

@@ -1,6 +1,8 @@
 {
   "connected": true,
   "host": "ferro-pi5",
+  "radio_id": "2TB9D5MPJTB9D5MPJTB9D5MPJT",
+  "radio_name": "ferro-pi5",
   "mode": "idle",
   "modem_open": true,
   "ysf_link": "FCS00120",
@@ -106,6 +108,8 @@
     },
     "lookup": "qrz"
   },
+  "id_holdoff": false,
+  "id_cut": false,
   "services": {
     "dmr-gateway": "2026-12-16T16:39:58.000Z",
     "mmdvm-host": "2026-12-16T16:40:00.000Z",

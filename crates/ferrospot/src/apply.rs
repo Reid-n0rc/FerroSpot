@@ -78,6 +78,8 @@ pub struct Paths {
     pub hostfiles_dir: PathBuf,
     /// Dashboard layouts (#296, `crate::layout`).
     pub layouts_dir: PathBuf,
+    /// The radio's stable id (#181, `crate::radio`).
+    pub radio_id: PathBuf,
     /// `YSFGateway`'s FCS room list, offered by the startup picker (#353).
     pub fcs_rooms: PathBuf,
 }
@@ -630,6 +632,10 @@ where
     if let Some(e) = check_ysf_startup(&config, paths).error {
         return Err(ApplyError::Invalid(vec![e]));
     }
+    let refused = refused_dmr_ids(&config, prev_config.as_deref());
+    if !refused.is_empty() {
+        return Err(ApplyError::Invalid(refused));
+    }
     let desired = plan(&config, paths)?;
     let planned = snapshot_rendered(desired, paths)?;
     ensure_private_dir(&paths.rendered_dir)?;
@@ -714,6 +720,14 @@ pub fn ysf_hosts(dir: &Path) -> Option<Arc<YsfHosts>> {
 pub fn check_ysf_startup(config: &Config, paths: &Paths) -> hosts::StartupCheck {
     let hosts = ysf_hosts(&paths.hostfiles_dir);
     hosts::check_ysf_startup(config, hosts.as_deref())
+}
+
+/// The DMR IDs in `config`, a config being applied, that break the rules a
+/// config on disk only warns about, unless `stored` (the config file now)
+/// has them too (#490, decision 97).
+pub fn refused_dmr_ids(config: &Config, stored: Option<&[u8]>) -> Vec<ValidationError> {
+    let stored = stored.and_then(|s| std::str::from_utf8(s).ok());
+    ferrospot_config::dmr_id::refused(config, stored)
 }
 
 /// Everything to warn about for a config that loads: a submitted config's
@@ -815,6 +829,14 @@ pub fn cw_id_settings(paths: &Paths) -> Option<crate::cw_id::Settings> {
     let text = std::fs::read_to_string(&paths.config).ok()?;
     let config = ferrospot_config::load_toml(&text).ok()?;
     crate::cw_id::Settings::from_config(&config)
+}
+
+/// The APRS-IS client's settings per the config on disk (#236); `None`
+/// while `[aprs]` is off or without a valid config.
+pub fn aprs_settings(paths: &Paths) -> Option<crate::aprs_is::Settings> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    crate::aprs_is::Settings::from_config(&config)
 }
 
 /// Re-render from the config file on disk (at startup, or after a hand
@@ -931,6 +953,7 @@ pub(crate) mod tests {
                 require_memory: false,
                 hostfiles_dir: root.join("hostfiles"),
                 layouts_dir: root.join("layouts"),
+                radio_id: root.join("radio-id"),
                 fcs_rooms: root.join("FCSRooms.txt"),
             };
             Self { root, paths }

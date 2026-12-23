@@ -21,11 +21,16 @@ use crate::dmrid::{Caller, Lookup};
 
 #[cfg(test)]
 mod caller_tests;
+pub mod dstar_header;
+mod m17;
+pub mod position;
 mod station;
 pub(crate) mod tls;
 #[cfg(test)]
 pub(crate) mod tls_tests;
 
+pub use m17::M17GatewayLink;
+pub use position::Position;
 pub use station::{
     ModeState, ModemInfo, NetworkLink, Radio, StationConfig, StationSettings, YsfGatewayLink,
 };
@@ -39,7 +44,18 @@ pub const LAST_HEARD_MAX: usize = 50;
 /// there (P25, NXDN, M17) must be added here too. `mmdvm-display` (#217)
 /// connects as its own account, `fsp-display` (`mqtt_section_as`, decision
 /// 28); only the time of its last message is kept, for the Services card.
-const KNOWN_SERVICES: &[&str] = &["mmdvm-host", "dmr-gateway", "ysf-gateway", "mmdvm-display"];
+const KNOWN_SERVICES: &[&str] = &[
+    "mmdvm-host",
+    "dmr-gateway",
+    "ysf-gateway",
+    "mmdvm-display",
+    "m17-gateway",
+];
+
+/// m17-gateway's retained state topics: `m17-gateway/state/<type>` for
+/// these types, so a restarted feed has the link and modem at once (#275).
+const M17_STATE: &str = "m17-gateway/state/";
+const M17_STATE_TYPES: &[&str] = &["Modem", "MMDVM", "link", "status"];
 
 /// Maximum length (in Unicode scalar values) of any ingested string field.
 const MAX_FIELD_LEN: usize = 128;
@@ -74,7 +90,8 @@ pub struct Call {
     /// no database yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lookup: Option<CallerLookup>,
-    /// Talkgroup (`TG 91`), private call target, or YSF DG-ID / reflector.
+    /// Talkgroup (`TG 91`), private call target, or for YSF the linked
+    /// reflector (network calls) or the DG-ID (`DG-ID 0`).
     pub to: String,
     pub started: String,
     /// `None` while the call is active.
@@ -92,6 +109,12 @@ pub struct Call {
     /// missed, so the duration is shorter than the transmission (#178).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub late_entry: bool,
+    /// Where the caller is, when its radio sent a position during the call
+    /// (#176, `feed/position.rs`); never looked up. Kept here but never
+    /// serialised, so no status, stream event or history carries it: #176
+    /// part A1b sends it with the issue's rule for anonymous viewers.
+    #[serde(skip_serializing)]
+    pub position: Option<Position>,
 }
 
 /// The DMR ID database's answer for a call's caller.
@@ -146,6 +169,13 @@ pub struct Snapshot {
     /// windows of two hotspots differ. `None` when it can't be read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
+    /// This radio's stable id (#181, `crate::radio`), the same across
+    /// restarts and upgrades: what a fleet hub (#45) tells radios apart by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radio_id: Option<String>,
+    /// The radio's display name: the host name, until a setting can name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radio_name: Option<String>,
     /// MMDVM-Host mode (`idle`, `DMR`, `YSF`, …).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
@@ -156,6 +186,9 @@ pub struct Snapshot {
     /// Reflector `YSFGateway` is linked to, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ysf_link: Option<String>,
+    /// m17-gateway's reflector link (`feed/m17.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub m17_gateway: Option<M17GatewayLink>,
     /// What MMDVM-Host reports about the modem (see `feed/station.rs`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modem: Option<ModemInfo>,
@@ -170,6 +203,11 @@ pub struct Snapshot {
     /// doesn't answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dstar_links: Option<Vec<crate::dstar::remote::Link>>,
+    /// The newest RF D-Star header MMDVM-Host ignored (#633,
+    /// `feed/dstar_header.rs`), until a call from that callsign gets
+    /// through or D-Star is turned off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dstar_ignored: Option<dstar_header::DstarIgnored>,
     /// DMR slot → the talkgroup link control last selected there (#241;
     /// `DynTG`, only on a slot with a `TGDynRewrite` rule).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -187,6 +225,10 @@ pub struct Snapshot {
     /// Station facts from the applied config (DMR ID, modem, DMR settings).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub station: Option<StationSettings>,
+    /// The CW ID timer holds new network calls off for an ID due (#485).
+    pub id_holdoff: bool,
+    /// The CW ID timer cut a call still on air at the limit for the ID.
+    pub id_cut: bool,
     /// Timestamp of the last message from each service.
     pub services: BTreeMap<String, String>,
     /// Newest first.
@@ -233,6 +275,19 @@ fn sanitize_trimmed(s: &str) -> String {
         .take(MAX_FIELD_LEN)
         .collect();
     trimmed.trim_end().to_owned()
+}
+
+/// The service that drives the radio and reports its mode and modem:
+/// m17-gateway on an SX1255 radio (decision 51, `[modem] kind = "sx1255"`,
+/// decision 78), MMDVM-Host on any other. The config decides, so a retained
+/// m17-gateway state left from an earlier SX1255 setup can't take over an
+/// MMDVM radio (#287). Until the station is known, both may.
+fn owns_radio(station: Option<&StationSettings>, service: &str) -> bool {
+    match station {
+        None => matches!(service, "mmdvm-host" | "m17-gateway"),
+        Some(s) if s.modem == "sx1255" => service == "m17-gateway",
+        Some(_) => service == "mmdvm-host",
+    }
 }
 
 fn raw_str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
@@ -286,7 +341,7 @@ impl Snapshot {
         }
         for (kind, body) in &top {
             match kind.as_str() {
-                "MMDVM" if service == "mmdvm-host" => {
+                "MMDVM" if owns_radio(self.station.as_ref(), service) => {
                     if let Some(mode) = str_of(body, "mode")
                         && self.mode.as_deref() != Some(mode.as_str())
                     {
@@ -295,7 +350,7 @@ impl Snapshot {
                         changed = true;
                     }
                 }
-                "Modem" if service == "mmdvm-host" => {
+                "Modem" if owns_radio(self.station.as_ref(), service) => {
                     if let Some(open) = body.get("open").and_then(Value::as_bool) {
                         let problem = str_of(body, "problem");
                         if self.modem_open != Some(open) || self.modem_problem != problem {
@@ -353,6 +408,15 @@ impl Snapshot {
                         }
                         _ => {}
                     }
+                }
+                // m17-gateway's call and link reports count only where the
+                // config has its radio (or before the station is known).
+                "M17" | "link"
+                    if service == "m17-gateway"
+                        && owns_radio(self.station.as_ref(), service)
+                        && self.m17_gateway(kind, body, &ts, ids) =>
+                {
+                    changed = true;
                 }
                 _ => {}
             }
@@ -447,6 +511,7 @@ impl Snapshot {
                         rssi_dbm: None,
                         state: "start".into(),
                         late_entry: action == "late_entry",
+                        position: None,
                     },
                     ids,
                 );
@@ -467,11 +532,16 @@ impl Snapshot {
                     .get("dg-id")
                     .and_then(Value::as_u64)
                     .unwrap_or_default();
-                let reflector = trimmed_str_of(body, "reflector").filter(|r| !r.is_empty());
+                // MMDVM-Host's `reflector` is the network packet's gateway
+                // field: the station or bridge that sent it, not the
+                // reflector (#554). A network call is on the reflector
+                // YSFGateway reports as linked; without one, the DG-ID.
+                let source = str_of(body, "source").unwrap_or_default();
+                let reflector = self.ysf_link.clone().filter(|_| source == "network");
                 self.start(
                     Call {
                         mode: "YSF".into(),
-                        source: str_of(body, "source").unwrap_or_default(),
+                        source,
                         slot: None,
                         from: trimmed_str_of(body, "src_callsign").unwrap_or_default(),
                         from_id: None,
@@ -486,6 +556,7 @@ impl Snapshot {
                         rssi_dbm: None,
                         state: "start".into(),
                         late_entry: action == "late_entry",
+                        position: None,
                     },
                     ids,
                 );
@@ -508,6 +579,10 @@ impl Snapshot {
         match action {
             "start" | "late_entry" => {
                 let call = trimmed_str_of(body, "src_callsign").unwrap_or_default();
+                if raw_str_of(body, "source") == Some("rf") {
+                    // Its ignored-header notice, if any, has done its job.
+                    self.dstar_accepted(&call);
+                }
                 let from = match trimmed_str_of(body, "src_ext").filter(|e| !e.is_empty()) {
                     Some(ext) => format!("{call}/{ext}"),
                     None => call,
@@ -536,6 +611,7 @@ impl Snapshot {
                         rssi_dbm: None,
                         state: "start".into(),
                         late_entry: action == "late_entry",
+                        position: None,
                     },
                     ids,
                 );
@@ -566,6 +642,12 @@ pub struct Feed {
     /// How many CW IDs MMDVM-Host reported sending, its own and those the
     /// CW ID timer asked for (decision 92, `crate::cw_id`).
     cw_ids: watch::Sender<u64>,
+    /// The DMR slot MMDVM-Host named before its next GPS position line
+    /// (#176, `feed/position.rs`).
+    gps_slot: Mutex<Option<u8>>,
+    /// When the D-Star notice was last announced (#633): a repeat of it
+    /// within [`dstar_header::REPEAT_WINDOW`] only moves its time.
+    dstar_ignored_sent: Mutex<Option<tokio::time::Instant>>,
 }
 
 /// Why [`Feed::command`] sent nothing.
@@ -589,6 +671,8 @@ impl Default for Feed {
             waits: crate::apply::idle::Waits::default(),
             commander: Mutex::new(None),
             cw_ids: watch::Sender::new(0),
+            gps_slot: Mutex::new(None),
+            dstar_ignored_sent: Mutex::new(None),
         }
     }
 }
@@ -619,11 +703,25 @@ impl Feed {
         });
     }
 
-    /// Set the hotspot's name ([`host_name`]).
+    /// Set the hotspot's name ([`host_name`]), which is also the radio's
+    /// display name (#181).
     pub fn set_host(&self, host: Option<String>) {
         self.update(|s| {
             let changed = s.host != host;
+            s.radio_name.clone_from(&host);
             s.host = host;
+            changed
+        });
+    }
+
+    /// Set the radio's id (#181): in the status, and on the stream's `call`
+    /// events and history.
+    pub fn set_radio_id(&self, id: &crate::radio::RadioId) {
+        self.hub.set_radio_id(id.as_str());
+        self.update(|s| {
+            let id = Some(id.to_string());
+            let changed = s.radio_id != id;
+            s.radio_id = id;
             changed
         });
     }
@@ -715,6 +813,31 @@ impl Feed {
         }
     }
 
+    /// The CW ID timer's hold-off and cut (#485).
+    pub fn set_cw_id(&self, holdoff: bool, cut: bool) {
+        self.update(|s| {
+            let before = (s.id_holdoff, s.id_cut);
+            (s.id_holdoff, s.id_cut) = (holdoff, cut);
+            before != (holdoff, cut)
+        });
+    }
+
+    /// End the calls on air in `modes` as `lost`: the CW ID timer's
+    /// hold-off has MMDVM-Host drop their frames, and it never publishes an
+    /// RF call's end then (#485).
+    pub fn end_calls(&self, modes: &[&str]) {
+        self.update(|s| {
+            let mut changed = false;
+            for c in &mut s.last_heard {
+                if c.state == "start" && modes.contains(&c.mode.as_str()) {
+                    "lost".clone_into(&mut c.state);
+                    changed = true;
+                }
+            }
+            changed
+        });
+    }
+
     /// Mark the feed (dis)connected, as `run` does (tests that play
     /// traffic into the feed without a broker).
     #[cfg(test)]
@@ -791,6 +914,73 @@ impl Feed {
             });
             self.hub.sample(sample, active);
         }
+    }
+
+    /// Read one `<service>/log` line for a position a station sent (#176):
+    /// it goes to the call on air it belongs to, quietly (see
+    /// [`Feed::keep`]).
+    pub(crate) fn log(&self, service: &str, payload: &[u8]) {
+        if let Some((header, at)) = dstar_header::parse(service, payload) {
+            self.dstar_ignored(header, &at);
+            return;
+        }
+        let mut slot = self
+            .gps_slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match position::parse(service, payload) {
+            Some(position::Line::DmrSlot(n)) => *slot = Some(n),
+            Some(position::Line::Dmr(at)) => {
+                let n = slot.take();
+                drop(slot);
+                self.keep(|s| s.dmr_position(n, at));
+            }
+            Some(position::Line::Ysf(callsign, at)) => {
+                drop(slot);
+                self.keep(|s| s.ysf_position(&callsign, at));
+            }
+            None => {}
+        }
+    }
+
+    /// Show an ignored D-Star header (#633). A repeat of the notice on show
+    /// (same kind, callsign and RPT1) within the window only moves its
+    /// time, quietly: the next event or a reload carries it.
+    fn dstar_ignored(&self, header: dstar_header::Header, at: &str) {
+        let now = tokio::time::Instant::now();
+        let mut sent = self
+            .dstar_ignored_sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let repeat = sent.is_some_and(|t| now.duration_since(t) < dstar_header::REPEAT_WINDOW)
+            && self
+                .snapshot
+                .lock()
+                .is_ok_and(|s| s.dstar_ignored.as_ref().is_some_and(|d| d.same(&header)));
+        if repeat {
+            self.keep(|s| s.dstar_ignore(header, at));
+            return;
+        }
+        let mut shown = false;
+        self.update(|s| {
+            shown = s.dstar_ignore(header, at);
+            shown
+        });
+        if shown {
+            *sent = Some(now);
+        }
+    }
+
+    /// Change the snapshot without announcing it: no `call` update, no
+    /// status. Positions aren't sent until #176 part A1b, and an update
+    /// that looks like the last one would still tell every viewer that a
+    /// station just sent its position.
+    fn keep(&self, f: impl FnOnce(&mut Snapshot) -> bool) {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        f(&mut snapshot);
     }
 
     fn update(&self, f: impl FnOnce(&mut Snapshot) -> bool) {
@@ -907,11 +1097,21 @@ impl BrokerTarget {
         format!("{}mmdvm-host/response", self.prefix)
     }
 
-    /// Service name from a topic like `<prefix>mmdvm-host/json`.
+    /// Service name from a topic like `<prefix>mmdvm-host/json`, or from
+    /// one of m17-gateway's retained `<prefix>m17-gateway/state/<type>`
+    /// topics, which carry the same messages as its `json` topic.
     fn service_of<'a>(&self, topic: &'a str) -> Option<&'a str> {
-        topic
-            .strip_prefix(self.prefix.as_str())?
-            .strip_suffix("/json")
+        let topic = topic.strip_prefix(self.prefix.as_str())?;
+        if let Some(service) = topic.strip_suffix("/json") {
+            return Some(service);
+        }
+        let kind = topic.strip_prefix(M17_STATE)?;
+        M17_STATE_TYPES.contains(&kind).then_some("m17-gateway")
+    }
+
+    /// The topic filter for m17-gateway's retained state.
+    fn m17_state_topic(&self) -> String {
+        format!("{}{M17_STATE}+", self.prefix)
     }
 
     /// The topics with log lines (#28): every service's `<prefix>+/log`,
@@ -925,13 +1125,17 @@ impl BrokerTarget {
         topics
     }
 
+    /// The G4KLX service of a `<prefix><service>/log` topic.
+    fn log_service<'a>(&self, topic: &'a str) -> Option<&'a str> {
+        topic
+            .strip_prefix(self.prefix.as_str())?
+            .strip_suffix("/log")
+    }
+
     /// Hand a log topic's message to the log store; `false` when `topic` is
     /// not one.
     fn log_line(&self, topic: &str, payload: &[u8]) -> bool {
-        if let Some(service) = topic
-            .strip_prefix(self.prefix.as_str())
-            .and_then(|t| t.strip_suffix("/log"))
-        {
+        if let Some(service) = self.log_service(topic) {
             crate::stream::log::g4klx(service, payload);
             return true;
         }
@@ -1117,6 +1321,11 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                         if let Err(e) = client.subscribe(&topic, QoS::AtMostOnce).await {
                             tracing::warn!(error = %e, "feed: subscribe failed");
                         }
+                        // m17-gateway's retained state, for the link and modem
+                        // after a restart. It fails only as the one above does.
+                        if let Err(e) = client.subscribe(t.m17_state_topic(), QoS::AtMostOnce).await {
+                            tracing::warn!(error = %e, "feed: subscribe failed"); // coverage: ignore the request channel fails only once the event loop is gone
+                        }
                         if t.remote_commands {
                             feed.set_commander(Some(client.clone()));
                             // MMDVM-Host publishes "Modem" only when it opens the
@@ -1148,7 +1357,11 @@ pub async fn run(feed: Arc<Feed>, mut target: watch::Receiver<Option<BrokerTarge
                                 feed.apply("mmdvm-host", &modem, &now);
                             }
                         } else if t.log_line(&p.topic, &p.payload) {
-                            // Kept for the Logs page (stream::log).
+                            // Kept for the Logs page (stream::log), and read
+                            // for positions (#176).
+                            if let Some(service) = t.log_service(&p.topic) {
+                                feed.log(service, &p.payload);
+                            }
                         } else if let Some(service) = t.service_of(&p.topic) {
                             let now = now_rfc3339();
                             feed.apply(service, &p.payload, &now);
@@ -1219,6 +1432,17 @@ mod tests {
         feed.set_host(None);
         let json = serde_json::to_value(feed.snapshot()).unwrap();
         assert!(json.get("host").is_none());
+    }
+
+    #[test]
+    fn the_radio_is_named_after_the_host() {
+        let feed = Feed::default();
+        feed.set_host(Some("ferro-pi5".into()));
+        let json = serde_json::to_value(feed.snapshot()).expect("json");
+        assert_eq!(json["radio_name"], "ferro-pi5");
+        feed.set_host(None);
+        let json = serde_json::to_value(feed.snapshot()).expect("json");
+        assert!(json.get("radio_name").is_none(), "{json}");
     }
 
     #[test]
@@ -1345,6 +1569,35 @@ mod tests {
             "now",
         );
         assert_eq!(s.ysf_link.as_deref(), Some("FCS00290"));
+    }
+
+    /// A network call's Target is the linked reflector, not the gateway that
+    /// MMDVM-Host puts in its `reflector` field (#554).
+    #[test]
+    fn a_network_ysf_call_is_on_the_linked_reflector() {
+        let mut s = Snapshot::default();
+        let net = br#"{"YSF":{"timestamp":"t2","src_callsign":"WA4IRU    ","source":"network","action":"start","dg-id":0,"reflector":"WA4IRU    "}}"#;
+        // Not linked (yet): the DG-ID, never the gateway's callsign.
+        s.apply("mmdvm-host", net, "now");
+        assert_eq!(s.last_heard[0].to, "DG-ID 0");
+        s.apply(
+            "ysf-gateway",
+            br#"{"link":{"action":"linking","protocol":"ysf","reason":"startup","reflector":"US-KCWIDE       ","timestamp":"t3"}}"#,
+            "now",
+        );
+        s.apply("mmdvm-host", net, "now");
+        let call = &s.last_heard[0];
+        assert_eq!(
+            (call.from.as_str(), call.to.as_str()),
+            ("WA4IRU", "US-KCWIDE")
+        );
+        // A call from the hotspot's own radio keeps its DG-ID.
+        s.apply(
+            "mmdvm-host",
+            br#"{"YSF":{"timestamp":"t4","src_callsign":"N0CALL","source":"rf","action":"start","dg-id":5,"reflector":""}}"#,
+            "now",
+        );
+        assert_eq!(s.last_heard[0].to, "DG-ID 5");
     }
 
     #[test]
@@ -1531,12 +1784,14 @@ mod tests {
         });
         assert!(s.apply("mmdvm-host", &serde_json::to_vec(&ysf_call).unwrap(), "now"));
         let call = &s.last_heard[0];
-        for field in [&call.source, &call.from, &call.to, &call.started] {
+        for field in [&call.source, &call.from, &call.started] {
             assert_eq!(field.chars().count(), expected_len);
             assert!(!field.chars().any(char::is_control));
         }
         assert!(call.from.starts_with("N0CALL"));
-        assert!(call.to.starts_with("FCS"));
+        // The `reflector` field is the sending gateway, never the Target
+        // (#554); the linked reflector's name is clamped above.
+        assert_eq!(call.to, "DG-ID 0");
     }
 
     #[test]

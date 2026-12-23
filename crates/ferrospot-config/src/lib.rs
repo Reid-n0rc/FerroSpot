@@ -2,13 +2,17 @@
 //! validation, and the renderers that turn it into the INI files the
 //! G4KLX programs read.
 
+pub mod aprs;
 pub mod band_plan;
 pub mod cidr;
 pub mod diagnostic;
 pub mod diff;
+pub mod dmr_id;
+pub mod dmr_presets;
 pub mod dstar_hosts;
 pub mod gps;
 pub mod hosts;
+pub mod import;
 pub mod ini;
 pub mod layout;
 pub mod m17;
@@ -134,6 +138,39 @@ pub fn anonymous_view(text: Option<&str>) -> bool {
         },
         Some(_) => false,
     }
+}
+
+/// The serial ports a config file's text gives to a Nextion screen
+/// (`[display] port`, unless it is the modem's header) and to the GPS
+/// (`[gps] device`, while enabled), read even when the rest of it has
+/// mistakes, so a typo elsewhere can't hand those ports to the modem probe
+/// (decision 93). A `type` or `enabled` of the wrong type counts as taking
+/// the port (fails closed). `None` if `text` isn't TOML.
+#[must_use]
+pub fn assigned_ports(text: &str) -> Option<Vec<String>> {
+    let table = text.parse::<toml::Table>().ok()?;
+    let section = |name: &str| table.get(name).and_then(toml::Value::as_table);
+    let mut out = Vec::new();
+    if let Some(display) = section("display")
+        && display
+            .get("type")
+            .and_then(toml::Value::as_str)
+            .is_none_or(|t| t == "nextion")
+        && let Some(port) = display.get("port").and_then(toml::Value::as_str)
+        && port != model::NEXTION_PORT_MODEM
+    {
+        out.push(port.to_owned());
+    }
+    if let Some(gps) = section("gps")
+        && gps
+            .get("enabled")
+            .is_some_and(|e| e.as_bool() != Some(false))
+        && let Some(device) = gps.get("device").and_then(toml::Value::as_str)
+        && !device.is_empty()
+    {
+        out.push(device.to_owned());
+    }
+    Some(out)
 }
 
 /// `text` with `[auth] anonymous_view` set to `on` (Settings → Security,
@@ -342,6 +379,40 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn assigned_ports_are_read_from_a_config_with_mistakes() {
+        let base = include_str!("../../../examples/ferrospot.toml");
+        assert_eq!(assigned_ports(base), Some(Vec::new()));
+        assert_eq!(assigned_ports("not toml = "), None);
+        // An unrelated mistake keeps both ports taken.
+        let both = "[station]\ncallsign = 5\n[display]\ntype = \"nextion\"\nport = \"/dev/ttyUSB0\"\n[gps]\nenabled = true\ndevice = \"/dev/ttyACM0\"\n";
+        assert_eq!(
+            assigned_ports(both),
+            Some(vec!["/dev/ttyUSB0".into(), "/dev/ttyACM0".into()])
+        );
+        // Wrong types fail closed.
+        assert_eq!(
+            assigned_ports(
+                "[display]\ntype = 3\nport = \"/dev/a\"\n[gps]\nenabled = \"yes\"\ndevice = \"/dev/b\"\n"
+            ),
+            Some(vec!["/dev/a".into(), "/dev/b".into()])
+        );
+        // No port: the modem's header, another display, GPS off or unset,
+        // no device, or sections that aren't tables.
+        for free in [
+            "[display]\ntype = \"nextion\"\nport = \"modem\"\n",
+            "[display]\ntype = \"nextion\"\n",
+            "[display]\ntype = \"oled\"\nport = \"/dev/a\"\n",
+            "[gps]\nenabled = false\ndevice = \"/dev/b\"\n",
+            "[gps]\ndevice = \"/dev/b\"\n",
+            "[gps]\nenabled = true\ndevice = \"\"\n",
+            "[gps]\nenabled = true\n",
+            "display = 1\ngps = 2\n",
+        ] {
+            assert_eq!(assigned_ports(free), Some(Vec::new()), "{free}");
+        }
     }
 
     #[test]

@@ -65,6 +65,12 @@ pub fn preview(text: &str, paths: &Paths) -> Result<Preview, PreviewError> {
             ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text),
         ));
     }
+    let refused = super::refused_dmr_ids(&candidate, stored.as_deref());
+    if !refused.is_empty() {
+        return Err(PreviewError::Invalid(
+            ferrospot_config::LoadError::Invalid(refused).diagnostics(text),
+        ));
+    }
     let (current, old) = current_config(paths)?;
     let desired = super::plan(&candidate, paths)?;
     let planned = super::snapshot_rendered(desired, paths)?;
@@ -123,7 +129,7 @@ pub(crate) mod tests {
     }
 
     /// One edit per top-level section of the config.
-    pub(crate) fn section_edits() -> [(&'static str, String); 18] {
+    pub(crate) fn section_edits() -> [(&'static str, String); 19] {
         [
             ("station", FULL.replace("\"N0CALL\"", "\"N0CALM\"")),
             (
@@ -166,6 +172,9 @@ pub(crate) mod tests {
             ("gps", format!("{FULL}\n[gps]\nsky_card = true\n")),
             // Read by `/metrics` alone (#299).
             ("metrics", format!("{FULL}\n[metrics]\nenabled = true\n")),
+            // Read by the APRS-IS client alone (#236); the gateways' own
+            // APRS stays off.
+            ("aprs", format!("{FULL}\n[aprs]\nenabled = true\n")),
             // MMDVM-Host's D-Star sections and DStarGateway (decision 79).
             ("dstar", format!("{FULL}\n[dstar]\nenabled = true\n")),
             // `[m17]` runs only on an SX1255 radio (#273); on this MMDVM
@@ -203,7 +212,7 @@ pub(crate) mod tests {
             // Read by the server alone: no service restarts.
             let live = matches!(
                 *section,
-                "auth" | "hostfiles" | "web" | "updates" | "metrics" | "gps" | "m17"
+                "auth" | "hostfiles" | "web" | "updates" | "metrics" | "gps" | "m17" | "aprs"
             );
             assert_eq!(p.restarts.is_empty(), live, "{section}: {:?}", p.restarts);
 

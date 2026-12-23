@@ -4,7 +4,7 @@
 // again after each change and when the stream's link fields change (a change
 // from another browser, a reflector dropping us).
 import { useEffect } from 'react'
-import { useSignedIn } from '../auth/session.ts'
+import { useAuth } from '../auth/session.ts'
 import { feedSlice, useFeedSlice } from '../connection.ts'
 import { createStore, useStore } from '../store.ts'
 import { getLinks, type Provider } from './api.ts'
@@ -38,16 +38,18 @@ export function resetLinks(): void {
 
 const LINK_FIELDS = feedSlice('ysf_link', 'ysf_gateway', 'dmr_networks')
 
-/** The providers, loaded while someone is signed in. */
+/** The providers, loaded while someone is signed in or an anonymous viewer
+ * looks (#509: the list is read-only and open to viewers). */
 export function useLinks(): LinksState {
-  const signedIn = useSignedIn()
+  const status = useAuth().status
+  const may = status === 'signed-in' || status === 'viewer'
   const feed = useFeedSlice(LINK_FIELDS)
   const s = feed.snapshot
   // A string that changes when the link state the stream carries does.
   const key = JSON.stringify([s?.ysf_link, s?.ysf_gateway?.action, s?.ysf_gateway?.reflector, s?.dmr_networks])
   useEffect(() => {
-    if (signedIn) void refreshLinks()
-  }, [signedIn, key])
+    if (may) void refreshLinks()
+  }, [may, status, key])
   return useStore(store, (x) => x)
 }
 
