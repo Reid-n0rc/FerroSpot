@@ -659,6 +659,91 @@
   white-space: nowrap;
 }
 
+/* The Links block (#606): one line per mode, under the caller. */
+.now-links-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin: var(--space-4) 0 var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.now-links-head .now-earlier-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.now-links-head .more-link {
+  min-height: 1.5rem;
+  font-size: var(--text-sm);
+}
+
+.now-links-list {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* Tag and value side by side; the value moves under the tag when it has
+ * less than 9rem beside it (320 px, larger text: #606 line 24). */
+.now-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: 0.2rem 0;
+}
+
+.now-link dt {
+  flex: none;
+  max-width: 100%;
+}
+
+.now-link dd {
+  flex: 1 1 9rem;
+  min-width: 0;
+  margin: 0;
+}
+
+/* A chip here carries a state word or a reflector: it wraps, never cuts.
+ * The radius stays a pill on one line and rounds the corners on two. */
+.now-link .badge {
+  white-space: normal;
+  border-radius: 1em;
+}
+
+.now-link .badge-text {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* A number or reflector wraps whole; only a talkgroup name is cut, first. */
+.now-link-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.35em;
+  min-width: 0;
+}
+
+.now-link-tg {
+  display: inline-flex;
+  gap: 0.35em;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.now-link-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .health-items {
   display: flex;
   flex-wrap: wrap;
@@ -1204,6 +1289,22 @@
 
 .fact[data-wide] {
   grid-column: 1 / -1;
+}
+
+/* *Copied.* level with the middle of Copy as text, not its top. */
+.program-actions {
+  align-items: center;
+}
+
+/* The copy fallback's text (copyText, About and Program your radio): in the
+ * page, out of sight. */
+.copy-buffer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 
 /* --- System health: folded while healthy, first and highlighted when not --- */

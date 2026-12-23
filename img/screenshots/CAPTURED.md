@@ -20,6 +20,46 @@ Deleted: `settings-networks-id-missing-*` and `-id-other-*` (the free Network
 ID field they showed no longer exists). axe (WCAG 2.x A/AA plus `target-size`)
 found nothing in any of the 41 shots taken.
 
+Retaken for #575 (PR #600 review round 1) on 2026-12-22 from the demo build
+of the branch merged with `main`, same setup as below: the count line names
+its span only for the *1 hour* history window, so every Activity shot that
+shows it was retaken in the same state (`activity-desktop`, `-mobile` and
+their `-light`, `activity-columns-*`, `activity-filtered-desktop`,
+`activity-stations-desktop`, `activity-filters-mobile`, `activity-sheet-mobile`,
+`activity-sheet-unknown-desktop`, `forced-colors-activity-desktop`);
+`networks-linked-{desktop,mobile}` from the merged build (no line under the
+`h1`, *us* typed, *Link to US-KCWide* pressed); and
+`settings-networks-ysf-off-{desktop,mobile}` (dark, 1280×800 and 390×844 at
+2×, YSF switched off on Modes in the draft, Network logins scrolled to its
+foot), which showed the old rewrite-rules note. axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in any of them.
+
+Refreshed for #575 (page leads, the System Logs card, roadmap filler) on
+2026-12-22 from `npm run build:demo` with Playwright 1.66 (Chromium, the
+pinned image, `--disable-dev-shm-usage`), reduced motion, signed in, times
+in UTC, 1280×800 and 390×844 (touch) at 2×, clock 12:00:20Z (a call on air)
+for Activity and Logs, 12:01:55Z for `activity-columns-*`, 12:02:30Z for
+Networks and System; Networks and System stretched to the page's height.
+UI criterion 8, both themes: `activity-desktop`, `activity-mobile` (dark, as
+before) and new `-light` ones; `activity-columns-{desktop,mobile}-{light,dark}`;
+`networks-desktop`, `networks-mobile` (light) and their `-dark`;
+`system-desktop`, `system-mobile` (dark) and new `-light` ones; `logs-desktop`
+(light), `logs-dark-desktop`, `logs-mobile` (dark, now 390×844) and new
+`logs-mobile-light`. New: `logs-download-tip-desktop-*` (the (i) next to
+*Download* open) and `system-resources-tip-desktop-*` (the Resources (i)
+open). Also re-taken in their earlier state, as they show a page lead or the
+second count line: `activity-filtered-desktop`, `activity-stations-desktop`,
+`activity-filters-mobile`, `forced-colors-activity-desktop` (1×),
+`networks-help-open-mobile`, `networks-signed-out-desktop`,
+`networks-signed-out-mobile` / `-mobile-dark` (`?demo-viewer`),
+`logs-filtered-desktop`, `activity-sheet-mobile` (K0DEMO's sheet),
+`activity-sheet-unknown-desktop` (KC0DEMO-ANN's) and `networks-linked-*`
+(*us* typed, *Link to US-KCWide* pressed). The Settings list on a release build,
+`settings-list-release-{desktop,mobile}-{light,dark}`, comes from this PR's CI
+image (`image-amd64`, simulator, signed in): Profiles and Advanced are gone
+from it. The demo keeps them, so the demo-built settings shots don't change.
+axe (WCAG 2.x A/AA plus `target-size`) found nothing in any of these.
+
 Refreshed for #510 (per-slot talkgroups on a BrandMeister network) on
 2026-12-22 from the branch's demo build, same setup as #569 below. The demo's
 network is now a BrandMeister one (`demo.brandmeister.example`) with slot 1
@@ -603,6 +643,19 @@ is unlinked: *YSF · Unlinked* in amber beside *3 normal*; desktop the top
 260 px). The older dashboard and page shots still show the green pills,
 the page title and the *Edit layout* text button.
 
+Added for #275 (M17 feed) on 2026-12-21, refreshed after #479's status
+model and again on 2026-12-22 from the tree merged with main (#562, #575's
+page without its lead line; the activity chart now counts only the M17
+hotspot's calls): demo build, interim per #461. `npm run build:demo` with Playwright
+1.66 (Chromium), reduced motion, signed in, `?demo-m17`, the clock pinned
+34 s into the loop (idle): `dashboard-m17-*` (top of the dashboard: the
+*All systems normal* chip, Now, Radio), `dashboard-m17-networks-*` (desktop:
+Modes, Networks and Services; phone: the Networks page) and
+`statusbar-m17-expanded-*` (desktop: the chip hovered open over *M17 ·
+Linked · M17-DEMO C*, the top 260 px; phone: the *Hotspot status* sheet),
+each `-desktop-` (1280×800, 2×) and `-mobile-` (Pixel 7) in `light` and
+`dark`.
+
 Added for #130 part B1 (labels and the activity log) on 2026-12-21: demo
 build, interim per #461. `npm run build:demo` with Playwright 1.66
 (Chromium), reduced motion, signed in, clock 115 s into the demo's 3-minute
@@ -661,3 +714,36 @@ card) and `dashboard-first-start-viewer-*` (`?demo-fresh&demo-viewer`).
 Refreshed the same day after merging main's #130 parts A to B2, so the
 dashboard around the card shows the status chip, the pencil and the
 stacked heartbeat bar.
+
+Refreshed for #439 part B (Program your radio: providers, YSF, Copy as
+text), re-taken on 2026-12-22 on main after part A (#548), same setup as
+part A: `program-radio-sheet-{desktop,mobile}-{light,dark}` (the open
+sheet, now with BrandMeister's statics and the parrot per slot, the YSF
+room and parrot room; behind the desktop sheet the dimmed Radio card has
+*Program your radio* above *Hotspot RX* and *Hotspot TX*), and, new,
+`program-radio-sheet-end-mobile-{light,dark}` (Pixel 7, the sheet scrolled
+to its end after pressing *Copy as text*: the button and *Copied.* beside
+it). Re-taken with them: `program-radio-sheet-duplex-narrow-light`,
+`program-radio-sheet-simplex-narrow-light` (360×740) and
+`program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots
+again come from a temporary fixture build with the demo radio set to
+438.800 MHz simplex on TS2; that edit isn't committed. The Pixel 7 sheets
+cover the card, so those four came out unchanged.
+
+Refreshed for the #439 follow-ups after #589 on 2026-12-22, same setup as
+part B (demo build, pinned Playwright image, clock 12:00:20Z, reduced
+motion, signed in): `program-radio-sheet-{desktop,mobile}-{light,dark}`,
+`program-radio-sheet-end-mobile-{light,dark}`,
+`program-radio-sheet-duplex-narrow-light`,
+`program-radio-sheet-simplex-narrow-light` and
+`program-radio-sheet-simplex-desktop-light`. The demo's DMR slot 2 now
+carries the *Radio and web* rule (keyed on TG 9, #510), so its row starts
+*Radio and web: TG 9* and the line *TS2 uses Radio and web: put TG 9 in
+that channel's RX group list.* sits under the DMR facts; in the end shots
+*Copied.* is level with the middle of *Copy as text*. The simplex shots
+again come from a temporary fixture build (438.800 MHz simplex on TS2),
+not committed. New: `program-radio-sheet-ysf-links-failed-mobile-light`
+(Pixel 7, light): a YSF-only hotspot whose links call failed, from a
+temporary fixture build (DMR off, `GET /api/v1/links` answering 500, not
+committed); the YSF section shows the room, then *The parrot couldn't be
+loaded.* with the warning icon.

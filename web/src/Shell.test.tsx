@@ -48,10 +48,11 @@ describe('routing', () => {
   // About and Attributions load lazily with their own text (About.test.tsx).
   // So does every Settings page, built or not, in the Settings shell
   // (settings/Settings.test.tsx, Security.test.tsx), System
-  // (System.test.tsx) and System → Logs (Logs.test.tsx).
+  // (System.test.tsx) and System → Logs (Logs.test.tsx). Activity has no
+  // line under its h1 (#575; Activity.test.tsx).
   const PLAIN = ROUTES.filter(
     (r) =>
-      !['dashboard', 'about', 'attributions', 'settings', 'system', 'system-logs', 'networks'].includes(
+      !['dashboard', 'activity', 'about', 'attributions', 'settings', 'system', 'system-logs', 'networks'].includes(
         r.id,
       ) && !r.id.startsWith('settings-'),
   )
@@ -80,7 +81,6 @@ describe('routing', () => {
   it.each([
     ['/links', '/networks', 'Networks'],
     ['/config', '/settings', 'Settings'],
-    ['/profiles', '/settings/profiles', 'Profiles'],
   ])('redirects %s to %s, replacing the history entry', async (from, to, title) => {
     go(`${from}?x=1#y`)
     const push = vi.spyOn(window.history, 'pushState')
