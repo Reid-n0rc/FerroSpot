@@ -10,7 +10,7 @@ import Icon from '../icons.tsx'
 import { t } from '../i18n/index.ts'
 import Link from '../Link.tsx'
 import ProblemText from '../ProblemText.tsx'
-import { SETTINGS_PAGES } from '../routes.ts'
+import { LISTED_SETTINGS } from '../routes.ts'
 import { useStore } from '../store.ts'
 import ToneIcon from '../ToneIcon.tsx'
 import { configBase } from './api.ts'
@@ -27,34 +27,12 @@ import './settings.css'
 // loaded when first opened and drawn in the page's tile (#429).
 const SecurityForm = lazyPage(() => import('../pages/Security.tsx'))
 // The demo's clickable prototypes of pages not built yet (decision 21), in
-// the tile too. `MODE` is a build-time constant, so normal builds drop them.
+// the tile too. `MODE` is a build-time constant, so normal builds drop them;
+// they have no route to those pages either (#575).
 const PrototypeBody =
   import.meta.env.MODE === 'demo'
     ? lazyPage(() => import('../demo/prototypes/Settings.tsx').then((m) => ({ default: m.PrototypeBody })))
     : undefined
-
-/** The issue that builds each page not built yet (docs/ux.md); Advanced
- * has none yet. */
-const PLANNED: Readonly<Record<string, number>> = { profiles: 43 }
-
-/** A page that is planned but not built yet, in the tile (#429). */
-function NotBuilt({ page }: { page: string }) {
-  if (PrototypeBody) return <PrototypeBody page={page} />
-  const issue = PLANNED[page]
-  return (
-    <div className="cfg-not-built">
-      <p className="empty">{t('settings.notBuilt')}</p>
-      {issue !== undefined && (
-        <p>
-          <a href={`https://github.com/gx1400/FerroSpot/issues/${issue}`} target="_blank" rel="noopener noreferrer">
-            {t('settings.notBuiltIssue', { issue: String(issue) })}
-            <span className="visually-hidden"> {t('lookup.newTab')}</span>
-          </a>
-        </p>
-      )}
-    </div>
-  )
-}
 
 /** The mode whose hidden section holds `path` in `doc`, if any (#355). */
 function offMode(path: string, doc: Editor['draft']): Mode | undefined {
@@ -206,7 +184,7 @@ export default function Settings({ page }: { page?: string }) {
           </h1>
         )}
         <ul>
-          {SETTINGS_PAGES.filter((p) => listed(p.page, page, e)).map((p) => (
+          {LISTED_SETTINGS.filter((p) => listed(p.page, page, e)).map((p) => (
             <li key={p.page}>
               <Link to={`/settings/${p.page}`} aria-current={p.page === page ? 'page' : undefined}>
                 <span>
@@ -228,11 +206,13 @@ export default function Settings({ page }: { page?: string }) {
           <h1 id="page-title" tabIndex={-1}>
             {t(words.title)}
           </h1>
-          <p className="page-summary">{t(words.summary)}</p>
+          {/* No line under the h1 (#569): the summary is in the list and the search. */}
           {spec ? (
             <Body e={e} spec={spec} />
           ) : (
-            <Suspense fallback={loading}>{page === 'security' ? <SecurityForm /> : <NotBuilt page={page} />}</Suspense>
+            <Suspense fallback={loading}>
+              {page === 'security' ? <SecurityForm /> : PrototypeBody && <PrototypeBody page={page} />}
+            </Suspense>
           )}
         </section>
       ) : (

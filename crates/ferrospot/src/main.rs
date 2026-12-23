@@ -12,6 +12,7 @@ use tracing_subscriber::EnvFilter;
 mod about;
 mod app;
 mod apply;
+mod aprs_is;
 mod auth;
 mod capabilities;
 mod cw_id;
@@ -344,6 +345,8 @@ fn start_followers(state: &app::State) {
     gps::start(state);
     // The CW ID timer (decision 92): idle unless `[station.cw_id] enabled`.
     cw_id::start(state);
+    // The APRS-IS client (#236): idle unless `[aprs] enabled`.
+    aprs_is::start(state);
 }
 
 /// The modes that do one thing and exit instead of serving:

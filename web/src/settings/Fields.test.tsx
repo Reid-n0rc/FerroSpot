@@ -5,7 +5,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import schemaJson from '../fixtures/config-schema.json'
-import { Field } from './Fields.tsx'
+import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
+import { Field, SectionFrame } from './Fields.tsx'
 import type { FieldSpec } from './pages.ts'
 import type { Schema } from './schema.ts'
 import { editor, resetEditor } from './store.ts'
@@ -57,6 +58,77 @@ describe('a number picked by name', () => {
     fireEvent.change(select, { target: { value: '' } })
     expect(editor.get().draft).toEqual({ display: { type: 'oled' } })
     expect(select).toHaveValue('3')
+  })
+})
+
+// #569: help on demand. Words of other fields stand in.
+const TIPPED: FieldSpec = {
+  path: 'ysf.inactivity_timeout_min',
+  label: 'settings.modes.inactivity',
+  help: 'settings.modes.suffixHelp',
+  tip: 'settings.station.dmrIdTip',
+}
+const HELP_TEXT = 'RPT or ND, as your reflector expects.'
+const TIP_TEXT = "Your 7-digit ID from RadioID.net (6 digits for a repeater). Each network in Network logins adds this hotspot's suffix to it."
+
+describe('a field with a tip', () => {
+  afterEach(() => displayPref.set({ ...DISPLAY_DEFAULTS }))
+
+  it('shows the (i) on the label line with Help text: Brief, the text only when opened', () => {
+    displayPref.set({ ...DISPLAY_DEFAULTS, help: 'brief' })
+    show(TIPPED, { ysf: { inactivity_timeout_min: 3 } })
+    const button = screen.getByRole('button', { name: 'About Unlink after' })
+    expect(button.closest('.cfg-label-row')).toContainElement(screen.getByText('Unlink after', { selector: 'label' }))
+    expect(screen.queryByText(TIP_TEXT)).not.toBeInTheDocument()
+    expect(screen.getByText(HELP_TEXT)).toBeInTheDocument()
+    fireEvent.click(button)
+    expect(screen.getByText(TIP_TEXT)).toBeInTheDocument()
+    // Tab order: the (i), the field, then Undo / Reset (UI criterion 15).
+    const input = screen.getByRole('textbox', { name: 'Unlink after' })
+    const reset = screen.getByRole('button', { name: /Reset to default/ })
+    expect(button.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(input.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('shows the text under the field and no (i) with Help text: Detailed', () => {
+    displayPref.set({ ...DISPLAY_DEFAULTS, help: 'detailed' })
+    show(TIPPED, { ysf: { inactivity_timeout_min: 3 } })
+    expect(screen.queryByRole('button', { name: /^About / })).not.toBeInTheDocument()
+    const input = screen.getByRole('textbox', { name: 'Unlink after' })
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(TIP_TEXT))
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(HELP_TEXT))
+  })
+
+  it('puts a switch\'s (i) beside its label', () => {
+    displayPref.set({ ...DISPLAY_DEFAULTS, help: 'brief' })
+    show({ path: 'ysf.revert', label: 'settings.modes.revert', tip: 'settings.station.dmrIdTip' }, {})
+    expect(screen.getByRole('button', { name: 'About Link the startup reflector again after that' })).toBeInTheDocument()
+    expect(screen.getByRole('switch')).toBeInTheDocument()
+  })
+})
+
+describe('a section with a tip', () => {
+  afterEach(() => displayPref.set({ ...DISPLAY_DEFAULTS }))
+  const frame = () => (
+    <SectionFrame title="settings.modes.ysfTitle" tip="settings.station.dmrIdTip">
+      <p>fields</p>
+    </SectionFrame>
+  )
+  const TEXT = TIP_TEXT
+
+  it('has the (i) beside its heading with Brief', () => {
+    displayPref.set({ ...DISPLAY_DEFAULTS, help: 'brief' })
+    render(frame())
+    expect(screen.getByRole('region', { name: 'System Fusion (YSF)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'About System Fusion (YSF)' }))
+    expect(screen.getByText(TEXT)).toBeInTheDocument()
+  })
+
+  it('shows the text under the heading with Detailed', () => {
+    displayPref.set({ ...DISPLAY_DEFAULTS, help: 'detailed' })
+    render(frame())
+    expect(screen.queryByRole('button', { name: /^About / })).not.toBeInTheDocument()
+    expect(screen.getByText(TEXT)).toBeInTheDocument()
   })
 })
 

@@ -242,7 +242,7 @@ describe('DMR', () => {
               { slot: 1, how: 'radio', statics: [{ talkgroup: 312752, name: null }] },
               { slot: 2, how: 'live', ranges: [[1, 3999]], networks: ['BM'], statics: [{ talkgroup: 313136, name: 'Missouri' }, { talkgroup: 91 }] },
             ],
-            statics: { network: 'BM', source: 'brandmeister_api', fetched_at: 1_766_000_000, editable: false },
+            profile: { network: 'BM', source: 'brandmeister_api', fetched_at: 1_766_000_000, editable: false },
           },
         },
       },

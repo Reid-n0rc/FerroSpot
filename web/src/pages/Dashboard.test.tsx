@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { resetAuth } from '../auth/session.ts'
+import { GRACE_MS } from '../connection.ts'
 import { layoutKey, packHeight, pageKey } from '../dashboard/layout.ts'
 import { resetLayoutSync, SAVE_DELAY_MS } from '../dashboard/layoutSync.ts'
 import { deviceClass } from '../deviceClass.ts'
@@ -399,7 +400,7 @@ describe('cards (desktop)', () => {
     expect(within(radio).getByTestId('trx')).toHaveTextContent('RXDMR from a radio')
     expect(within(radio).getByTestId('trx').querySelector('.dir-tag')).toHaveAttribute('data-dir', 'RX')
     expect(within(radio).getByTestId('fact-rx')).toHaveTextContent('438.650000 MHz')
-    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX \u22125.000 MHz')
+    expect(within(radio).getByTestId('fact-duplex')).toHaveTextContent('DuplexTX 5.000 MHz below RX')
     expect(within(radio).getByTestId('fact-modem-kind')).toHaveTextContent('MMDVM_HS_Dual_Hat')
     expect(within(radio).getByTestId('fact-tcxo')).toHaveTextContent('14.7456 MHz')
     expect(within(radio).getByTestId('fact-dmr-id')).toHaveTextContent('3137136')
@@ -413,6 +414,14 @@ describe('cards (desktop)', () => {
     render(<App />)
     feed({ ...SNAP, modes: { DMR: { enabled: false }, YSF: { enabled: false } } })
     expect(within(screen.getByRole('region', { name: 'Networks' })).getByText(/No networks: DMR and YSF are off/)).toBeInTheDocument()
+  })
+
+  it('names only M17 when no network row applies on an M17 hotspot (#275)', () => {
+    render(<App />)
+    feed({ ...SNAP, modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: false } } })
+    const card = screen.getByRole('region', { name: 'Networks' })
+    expect(within(card).getByText('No networks: M17 is off. Turn it on in Settings → Modes.')).toBeInTheDocument()
+    expect(card).not.toHaveTextContent(/DMR|YSF/)
   })
 
   it('waits in Networks before the first snapshot', () => {
@@ -534,6 +543,47 @@ describe('activity noise reduction (#178)', () => {
     const sheet = screen.getByRole('dialog', { name: 'W0SIM' })
     expect(within(sheet).queryByText('BER')).toBeNull()
     expect(within(sheet).getByText('Packet loss')).toBeInTheDocument()
+  })
+
+  it('says an M17 hotspot reports no RSSI: Now card, Radio card and the sheet; links its reflector (#275)', () => {
+    render(<App />)
+    const m17: Call[] = [
+      { mode: 'M17', source: 'rf', from: 'N0CALL', to: 'M17-M17 C', started: started(2), state: 'start' },
+      { mode: 'M17', source: 'rf', from: 'KC0DEMO', to: 'M17-M17 C', started: started(60), duration_s: 9, ber_pct: 2.4, state: 'lost' },
+      { mode: 'M17', source: 'network', from: 'K0DEMO', to: 'ALL', started: started(90), duration_s: 12, state: 'end', late_entry: true },
+    ]
+    feed({
+      connected: true,
+      mode: 'M17',
+      modem_open: true,
+      modem: { firmware: 'SX1255', modes: ['M17'], connection: 'spi', port: '/dev/spidev0.0' },
+      modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: true, supported: true } },
+      m17_gateway: { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: started(600) },
+      services: { 'm17-gateway': started(1) },
+      last_heard: m17,
+    })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('RSSI').nextSibling).toHaveTextContent('Not reported')
+    const radio = screen.getByRole('region', { name: 'Radio' })
+    expect(within(radio).getByTestId('rssi-not-reported')).toHaveTextContent('Not reported: M17 calls carry no RSSI')
+    expect(within(radio).queryByText(/RSSI, recent RF calls/)).toBeNull()
+    expect(within(radio).getByTestId('fact-modem-kind')).toHaveTextContent('SX1255')
+    expect(within(radio).getByTestId('fact-port')).toHaveTextContent('/dev/spidev0.0')
+    const modes = screen.getByRole('region', { name: 'Modes' })
+    expect(within(modes).getByTestId('mode-m17')).toHaveTextContent('M17')
+    const nets = screen.getByRole('region', { name: 'Networks' })
+    expect(within(nets).getByTestId('m17-link')).toHaveTextContent('Linked to M17-M17 C')
+    expect(within(nets).queryByTestId('dmr-link')).toBeNull()
+    const services = screen.getByRole('region', { name: 'Services' })
+    expect(within(services).getByText('m17-gateway')).toBeInTheDocument()
+    fireEvent.click(within(activity()).getByRole('button', { name: /KC0DEMO/ }))
+    const sheet = screen.getByRole('dialog', { name: 'KC0DEMO' })
+    expect(within(sheet).getByText('RSSI').nextSibling).toHaveTextContent('Not reported')
+    expect(within(sheet).getByText('BER').nextSibling).toHaveTextContent('2.4 %')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    // A network call has no RSSI in any mode: no row at all.
+    fireEvent.click(within(activity()).getByRole('button', { name: /K0DEMO/ }))
+    expect(within(screen.getByRole('dialog', { name: 'K0DEMO' })).queryByText('RSSI')).toBeNull()
   })
 
   it('leaves the duration empty when it is unknown', () => {
@@ -738,7 +788,8 @@ describe('phone dashboard: curated pages', () => {
     expect(screen.getByTestId('health-line')).toHaveTextContent('Healthy')
     // Kept on the phone (#130): the only place its pills show at a glance, worded as they are.
     expect(screen.getByTestId('health-line')).toHaveTextContent('Modem · Open')
-    expect(screen.getByTestId('health-line')).toHaveTextContent('YSF · Linked')
+    // The modes' links are the Now card's Links block's (#606).
+    expect(screen.getByTestId('health-line')).not.toHaveTextContent(/YSF|DMR/)
     expect(within(activity()).queryByRole('group', { name: 'Source' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Change reflector/ })).toBeNull()
     expect(screen.queryByText(/RSSI, recent RF calls/)).toBeNull()
@@ -1161,5 +1212,54 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
     render(<App />)
     expect(screen.queryByTestId('pager')).toBeNull()
     expect(document.querySelector('.dashboard')).toHaveAttribute('data-device', 'desktop')
+  })
+})
+
+describe('Now card Links block (#606)', () => {
+  const linked: Snapshot = {
+    ...SNAP,
+    modes: { DMR: { enabled: true }, YSF: { enabled: true } },
+    station: { dmr_id: 1234567, modem: 'serial', dmr: { color_code: 1, slots: [1, 2], networks: [] } },
+    services: { ...SNAP.services, 'ysf-gateway': started(1) },
+  }
+  const many = [0, 1, 2, 3, 4, 5].map((i) => ({ ...CALLS[2]!, from: `W${i}ABC`, started: started(300 + i * 60) }))
+
+  it('sits under the caller and above Before that, which gives up rows on the phone', () => {
+    mockViewport(390)
+    render(<App />)
+    feed({ ...linked, last_heard: [CALLS[1]!, ...many] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    const block = within(now).getByRole('region', { name: 'Links' })
+    const call = now.querySelector('.now-call')!
+    const before = within(now).getByRole('heading', { name: 'Before that' })
+    expect(call.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(block.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(block).getByTestId('now-link-ysf')).toHaveTextContent('DEMO-REFLECTOR')
+    // Three link rows: Before that keeps 3 of its 5.
+    expect(now.querySelectorAll('.now-earlier li')).toHaveLength(3)
+  })
+
+  it('shows under Nobody heard yet too, and keeps 3 earlier calls on the desktop', () => {
+    render(<App />)
+    feed({ ...linked, last_heard: [] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText(/Nobody heard yet/)).toBeInTheDocument()
+    expect(within(now).getByRole('region', { name: 'Links' })).toBeInTheDocument()
+    feed({ ...linked, last_heard: [CALLS[1]!, ...many] })
+    expect(now.querySelectorAll('.now-earlier li')).toHaveLength(3)
+  })
+
+  it('keeps its last rows, with no text of its own, when the feed goes stale (line 18)', async () => {
+    vi.useFakeTimers()
+    render(<App />)
+    feed({ ...linked, last_heard: [CALLS[1]!] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    const block = within(now).getByRole('region', { name: 'Links' })
+    const before = block.textContent
+    FakeEventSource.last?.emit('error')
+    await act(() => vi.advanceTimersByTimeAsync(GRACE_MS))
+    expect(now).toHaveClass('stale')
+    expect(within(now).getByRole('region', { name: 'Links' }).textContent).toBe(before)
+    vi.useRealTimers()
   })
 })
