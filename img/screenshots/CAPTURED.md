@@ -923,3 +923,11 @@ not committed. New: `program-radio-sheet-ysf-links-failed-mobile-light`
 temporary fixture build (DMR off, `GET /api/v1/links` answering 500, not
 committed); the YSF section shows the room, then *The parrot couldn't be
 loaded.* with the warning icon.
+
+Re-taken for #127 part B2a (#695 review) on 2026-12-23, as for #575: demo
+build of this branch, Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, signed in, times in UTC, clock
+12:02:30Z, 1280×800 and 390×844 (touch) at 2×, stretched to the page's
+height: `system-desktop`, `system-mobile` (dark) and their `-light`. System
+now ends with the *Station setup* card (*Run setup again*); the demo banner
+is main's shorter one.
