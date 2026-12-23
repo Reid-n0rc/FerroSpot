@@ -30,7 +30,7 @@
 .cfg-content h1 {
   margin: var(--space-2) 0;
   font-size: var(--text-xl);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-tight);
 }
 
 .cfg-list ul {
@@ -169,7 +169,7 @@
 .cfg-field .cfg-label,
 .cfg-slots legend {
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 /* A switch sits at the end of its label's line. */
@@ -279,7 +279,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   text-decoration: underline;
   text-underline-offset: 0.15em;
   cursor: pointer;
@@ -323,7 +323,7 @@
   width: 2.75rem;
   height: 1.6rem;
   margin: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border-control);
   position: relative;
   cursor: pointer;
@@ -337,7 +337,7 @@
   inset-inline-start: 0.2rem;
   width: 1.2rem;
   height: 1.2rem;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: #fff;
   transition: transform var(--motion) var(--ease);
 }
@@ -382,7 +382,7 @@
   padding: 0;
   margin-block-end: var(--space-1);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .cfg-choice {
@@ -527,7 +527,7 @@
 .cfg-bar {
   position: sticky;
   inset-block-end: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-2));
-  z-index: 5;
+  z-index: var(--z-bar);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -550,7 +550,7 @@
 
 .cfg-bar-text {
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .cfg-review-actions .button.primary {
@@ -617,7 +617,7 @@
 }
 
 .cfg-change-name {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .cfg-change-value {
@@ -639,7 +639,7 @@
   margin: var(--space-4) 0 var(--space-2);
   color: var(--muted);
   font-size: var(--text-sm);
-  font-weight: 700;
+  font-weight: var(--weight-data);
   letter-spacing: 0.02em;
 }
 

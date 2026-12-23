@@ -14,7 +14,7 @@
   margin: -0.25rem 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: none;
   color: var(--accent);
   cursor: pointer;
@@ -42,7 +42,7 @@
   position: absolute;
   inset-block-end: 100%;
   inset-inline-start: 0;
-  z-index: 30;
+  z-index: var(--z-popover);
   scroll-margin-top: calc(var(--statusbar-h) + env(safe-area-inset-top) + var(--space-2));
   box-sizing: border-box;
   max-width: min(100%, 24rem);
@@ -53,7 +53,7 @@
   box-shadow: var(--shadow);
   color: var(--fg);
   font-size: var(--text-sm);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }

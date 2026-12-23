@@ -1571,9 +1571,10 @@ vertical scroll.
 
 ### Design tokens
 
-> Being built: the new tokens and the stylesheet test arrive with #585, the
-> visible clean-ups with #586 (decision 103). Until #585 merges, some tokens
-> and rules below don't exist yet.
+> Being built (decision 103): every token below and the stylesheet test are
+> in, and the test guards type, radius, layers, opacity and motion. Space,
+> sizes and logical properties join it with #585 part A2, and the visible
+> clean-ups come with #586.
 
 `web/src/tokens.css` is the only place a size, weight, radius, gap, layer,
 duration or colour is written down. Stylesheets use the tokens;

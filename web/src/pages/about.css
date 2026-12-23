@@ -78,7 +78,7 @@
 
 .about .detail code {
   padding: 0 0.25em;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   background: var(--sunken);
 }
 
@@ -237,7 +237,7 @@
   background: var(--sunken);
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--text-xs, 0.75rem);
+  font-size: var(--text-xs);
 }
 
 .package-list {

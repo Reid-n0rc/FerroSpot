@@ -83,7 +83,7 @@
 
 .browse-name {
   font-family: var(--font-mono);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   overflow: hidden;
   text-overflow: ellipsis;
 }
