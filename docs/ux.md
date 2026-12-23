@@ -58,7 +58,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Network logins (credentials; `/settings/networks`, named apart from the **Networks** section, #445), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
-| First-run setup | `/setup` | Four guided steps from the settings pages' own fields ([below](#first-run-setup)). Signed in only. Not in the navigation: reached from System (*Run setup again*). | #127 |
+| First-run setup | `/setup` | Four guided steps from the settings pages' own fields ([below](#first-run-setup)). Signed in only; the dashboard sends a signed-in user there once per tab when no valid config exists. Not in the navigation: reached that way and from System (*Run setup again*). | #127 |
 | Sign-in | `/login?next=<page>` for an anonymous viewer (decision 53); any path while signed out with the anonymous view off | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). After signing in, back to `next`. | #10, #228 |
 | About | `/about`, `/about/attributions` | The large lockup, version and build facts with *Copy*, the update check, the project's links, and the third-party notices ([below](#about-page)). Not a section: reached from the sidebar tools, the phone status sheet and the palette. | #259 |
 
@@ -167,6 +167,12 @@ built from the [settings pages'](#settings-sub-pages) own sections and fields
   after a reload the network step asks for them again. A failed save says
   so under the step; the setup goes on. The progress is dropped when the
   apply succeeds and by *Run setup again*.
+- **The way in:** with no config or a broken one, a signed-in user opening
+  the dashboard is sent to `/setup`, once per browser tab
+  (`sessionStorage`), so *Dashboard* in the navigation still works; back
+  there, the [first-start card](#first-start)'s *Set up your station* opens
+  `/setup`. A viewer is never sent, and sees the first-start card's viewer
+  text instead. System's *Station setup* card has *Run setup again*.
 - **Not yet** (#127 parts C to E): probing the modem, network checks and help,
   *Program your radio*, the parrot test and the verdict.
 - Screenshots: `station-setup-<step>-<desktop|mobile>-<light|dark>.png`
@@ -640,7 +646,7 @@ live card too and is marked the same way.
 **Alerts, in order of precedence.** Only one thing shouts at a time:
 
 1. Lost contact with the hotspot: the banner. Data on screen is marked *Not live*.
-2. Setup incomplete or config invalid: a banner on the dashboard with *Finish setup* / *Fix settings* *(planned)*.
+2. Setup incomplete or config invalid: a signed-in user is sent to the [setup](#first-run-setup) once per tab; after that, and for a viewer, the dashboard says so (a viewer gets *Setup needed* at the top, from the live status having no station).
 3. Something unhealthy: the System nav dot *(planned)* and the dashboard System health card.
 4. The result of something the user did (apply, restart, refresh): inline next to the button that started it, and announced through the status region.
 
@@ -944,13 +950,12 @@ message catalogue, under the `dashboard.firstStart.*` keys of
 - **Signed in** (the config status says `present: false`): *This hotspot has
   no settings yet, so it is not on the air. Set up your station: your
   callsign, DMR ID, radio and networks.*, a *Set up your station* link styled
-  as a secondary button to `/settings`, its only link. The settings list
-  (h1 *Settings*) has the Station page first; with no config file each page
-  says *This hotspot has no settings yet. Fill in the Station and Radio pages,
-  then apply.*, and applying writes the first config (decision 62). The link
-  goes to the list rather than straight to the Station page so the owner sees
-  every page a first config may touch. A config with a mistake shows no card:
-  the System health card's *Configuration* row says what is wrong.
+  as a secondary button to the [first-run setup](#first-run-setup) (`/setup`,
+  #127), its only link; applying there writes the first config (decision 62).
+  The dashboard sends a signed-in tab to the setup once by itself, so the
+  card is what such a tab sees after coming back. A config with a mistake
+  shows no card: the System health card's *Configuration* row says what is
+  wrong.
 - **Anonymous viewer** (decision 53): the config status is for signed-in
   users, so the card goes by the live status instead: a snapshot without the
   config's station facts means no valid config is applied. It says *This
