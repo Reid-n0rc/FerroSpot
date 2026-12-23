@@ -1,5 +1,25 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #447 (the parrot call's BER verdict, fs-ux's UI criteria) on
+2026-12-23 from `vite build --mode demo` of the branch on `main` @
+`f303d74b`, Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, 2× pixels, clock 2026-12-19
+12:02:30Z, the new `?demo-parrot=` switch: `networks-parrot-good-desktop-light`
+(1280 px, stretched to the page's height like `networks-desktop`: *Good: 0.4 %*,
+the echo back), `networks-parrot-poor-desktop-dark` (1280×800, signed in:
+*Poor: 4.2 %* and *Check the radio's calibration*),
+`networks-parrot-usable-mobile-light` (390×844 touch: *Usable: 1.8 %*,
+*Waiting for the echo.*), `networks-parrot-poor-viewer-mobile-dark` (390×844,
+`&demo-viewer`: no link), `activity-sheet-parrot-usable-mobile-dark` (390×844,
+the parrot call's sheet: *1.8 %* and *Usable: aim for under 1 %*) and
+`networks-parrot-poor-desktop-light-de` (1280×800, language German: *4,2 %*;
+the catalogue has no German strings yet, so the words stay English). The
+Networks page without a parrot call is byte for byte the same as `main`'s, so
+`networks-*` aren't retaken. axe (WCAG 2.x A/AA plus `target-size`) found
+nothing in the six shots; at 360 px with the parrot section centred it flags
+the YSF *How this works* summary sitting under the sticky status bar, which
+`main` flags the same way when scrolled there (axe's sticky-layer quirk).
+
 Taken for #337 part 1a (the apply flow, fs-ux's UI criteria lines 1 to 11) on
 2026-12-23 from `vite build --mode demo` of the branch on `main` @ `7dc92480`,
 Playwright 1.66 (Chromium, the pinned image), reduced motion, 2× pixels, clock
