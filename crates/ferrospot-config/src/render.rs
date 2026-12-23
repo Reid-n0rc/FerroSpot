@@ -1153,8 +1153,10 @@ mod tests {
         );
         let suffix = swap(&stored, "id = 319257703\n", "essid = 3\n");
         let ini = all_inis(&stored);
+        // BM is the second network: the fixture's prefixed TGIF is written
+        // first (decision 111).
         assert!(
-            ini.contains("[DMR Network 1]\nEnabled=1\nName=BM\nId=319257703\n"),
+            ini.contains("[DMR Network 2]\nEnabled=1\nName=BM\nId=319257703\n"),
             "{ini}"
         );
         assert!(
@@ -1182,9 +1184,11 @@ mod tests {
         assert_eq!(crate::validate(&config), []);
         let ini = dmr_gateway_ini(&config, &rt()).unwrap();
         let ids: Vec<&str> = ini.lines().filter(|l| l.starts_with("Id=")).collect();
+        // The station, then the prefixed TGIF and Other (a TGIF copy, so
+        // prefixed too) written first (decision 111), then BM.
         assert_eq!(
             ids,
-            ["Id=7654321", "Id=765432103", "Id=765432101", "Id=765432101"]
+            ["Id=7654321", "Id=765432101", "Id=765432101", "Id=765432103"]
         );
     }
 

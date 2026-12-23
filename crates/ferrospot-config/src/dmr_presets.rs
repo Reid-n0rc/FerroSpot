@@ -489,6 +489,7 @@ pub fn preset_network(
         port: server.port.unwrap_or(preset.port),
         password,
         id: None,
+        essid: None,
         options: None,
         location: false,
         pass_all_tg: vec![],
