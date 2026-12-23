@@ -441,7 +441,7 @@ expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM
 
 m17_run() {
 	stub sleep 'echo "sleep-stub $*"'
-	printf '#!/bin/sh\necho "rwc-stub $*"\n' >"$sb/lib/run-when-configured"
+	printf '#!/bin/sh\necho "rwc-stub $*"\necho "rwc-tz ${TZ-unset}"\n' >"$sb/lib/run-when-configured"
 	chmod +x "$sb/lib/run-when-configured"
 	mkdir -p "$sb/run/rendered" "$sb/dev/snd"
 	: >"$sb/dev/spidev0.0"
@@ -464,10 +464,12 @@ expect "hands the INI to run-when-configured" has "$out" "rwc-stub $sb/run/rende
 begin "m17-gateway run script: the radio with its devices starts"
 s=$(m17_run)
 m17_ini "$sb/dev/spidev0.0"
-run env -u FSP_RENDERED_DIR FSP_DEV_DIR="$sb/dev" "$s"
+run env -u FSP_RENDERED_DIR FSP_DEV_DIR="$sb/dev" TZ=America/Chicago "$s"
 expect "exits 0" status_is 0
 expect "starts it" has "$out" "rwc-stub $sb/run/rendered/m17-gateway.ini m17-gateway -config"
 expect "does not sleep" lacks "$out" "sleep-stub"
+# The container may have the host's zone (#220); the log stays UTC (#694).
+expect "logs in UTC whatever the host's zone" has "$out" "rwc-tz UTC"
 
 for missing in spi gpio snd; do
 	begin "m17-gateway run script: without its $missing device it idles"
