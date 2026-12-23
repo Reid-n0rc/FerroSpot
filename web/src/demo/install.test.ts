@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STREAM_URL, type Call, type Snapshot } from '../feed.ts'
 import {
   DEMO_MARKER,
+  DEMO_NOTICE_KEY,
   DemoEventSource,
   demoEvents,
   demoMinutes,
@@ -397,6 +398,7 @@ describe('installDemo', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     document.getElementById(DEMO_MARKER)?.remove()
+    window.sessionStorage.clear()
     realFetch.mockClear()
   })
 
@@ -433,8 +435,56 @@ describe('installDemo', () => {
     const banner = document.getElementById(DEMO_MARKER)
     expect(banner?.tagName).toBe('ASIDE')
     expect(banner?.getAttribute('aria-label')).toBe('Demo')
-    expect(banner?.textContent).toMatch(/simulated data/)
+    // One line: the fact, the link, the dismiss button (#130).
+    expect(banner?.querySelector('p')?.textContent).toBe('Demo: simulated data, nothing is saved. FerroSpot on GitHub')
+    expect(banner).toHaveClass('demo-banner')
+    expect(banner?.getAttribute('style')).toBeNull()
+    expect(banner?.hidden).toBe(false)
     expect(banner?.querySelector('a')?.href).toBe('https://github.com/gx1400/FerroSpot')
+  })
+
+  it('dismisses the notice for this tab, keeps the marker and moves focus to the page (#130)', () => {
+    const main = document.createElement('main')
+    main.tabIndex = -1
+    document.body.append(main)
+    const banner = document.getElementById(DEMO_MARKER)!
+    const dismiss = banner.querySelector('button')!
+    expect(dismiss).toHaveAccessibleName('Dismiss demo notice')
+    expect(dismiss.type).toBe('button')
+    dismiss.click()
+    expect(banner.hidden).toBe(true)
+    expect(document.getElementById(DEMO_MARKER)).toBe(banner)
+    expect(banner.getAttribute('aria-label')).toBe('Demo')
+    expect(main).toHaveFocus()
+    expect(window.sessionStorage.getItem(DEMO_NOTICE_KEY)).not.toBeNull()
+    expect(window.localStorage.getItem(DEMO_NOTICE_KEY)).toBeNull()
+    expect(document.title).toBe('FerroSpot (demo)')
+
+    // A reload in the same tab keeps it away; a new tab (no session entry) shows it.
+    banner.remove()
+    installDemo()
+    expect(document.getElementById(DEMO_MARKER)?.hidden).toBe(true)
+    document.getElementById(DEMO_MARKER)?.remove()
+    window.sessionStorage.clear()
+    installDemo()
+    expect(document.getElementById(DEMO_MARKER)?.hidden).toBe(false)
+    main.remove()
+  })
+
+  it('still dismisses when the session storage is unavailable', () => {
+    const denied = () => {
+      throw new Error('denied')
+    }
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied)
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied)
+    document.getElementById(DEMO_MARKER)?.remove()
+    installDemo()
+    const banner = document.getElementById(DEMO_MARKER)!
+    expect(banner.hidden).toBe(false)
+    banner.querySelector('button')!.click()
+    expect(banner.hidden).toBe(true)
+    get.mockRestore()
+    set.mockRestore()
   })
 
   it('keeps the demo mark when the app changes the title later', async () => {

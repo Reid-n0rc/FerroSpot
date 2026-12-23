@@ -132,7 +132,7 @@ export function statusBarModel(feed: Feed, now: number, lost = false, stale = fa
     links,
     connection,
     ...(feedProblem && { feedProblem }),
-    health: summary.tone === 'ok' ? { tone: 'ok', text: 'Healthy' } : summary,
+    health: summary.tone === 'ok' ? { tone: 'ok', text: t('statusBar.health.normal') } : summary,
   }
 }
 

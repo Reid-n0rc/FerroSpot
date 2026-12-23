@@ -69,6 +69,7 @@ export interface Messages {
   'dashboard.dstar.dismiss': Record<never, never>
   'dashboard.dstar.duplex': Record<never, never>
   'dashboard.dstar.ignored': { call: string | number }
+  'dashboard.dstar.linking': { reflector: string | number }
   'dashboard.dstar.needs': Record<never, never>
   'dashboard.dstar.noModule': Record<never, never>
   'dashboard.dstar.notRepeater': Record<never, never>
@@ -297,7 +298,6 @@ export interface Messages {
   'gps.settings.deviceHint': Record<never, never>
   'gps.settings.enabled': Record<never, never>
   'gps.settings.host': Record<never, never>
-  'gps.settings.hostHint': Record<never, never>
   'gps.settings.intro': Record<never, never>
   'gps.settings.minFix': Record<never, never>
   'gps.settings.minFix2d': Record<never, never>
@@ -311,10 +311,9 @@ export interface Messages {
   'gps.settings.precision.off': Record<never, never>
   'gps.settings.precisionHint': Record<never, never>
   'gps.settings.skyCard': Record<never, never>
-  'gps.settings.skyCardHelp': Record<never, never>
+  'gps.settings.skyCardTip': Record<never, never>
   'gps.settings.test': Record<never, never>
   'gps.settings.testFix': { mode: string | number; fixName: string | number }
-  'gps.settings.testHelp': Record<never, never>
   'gps.settings.testOk': { receivers: number; server: string | number }
   'gps.settings.testing': Record<never, never>
   'gps.settings.useLocation': Record<never, never>
@@ -508,6 +507,7 @@ export interface Messages {
   'settings.apply.stillBusy': { modes: string | number }
   'settings.apply.stopWaiting': Record<never, never>
   'settings.apply.waiting': Record<never, never>
+  'settings.apply.waitingClose': Record<never, never>
   'settings.apply.waitingFor': { modes: string | number }
   'settings.apply.whenIdle': Record<never, never>
   'settings.check.atLeast': { min: string | number }
@@ -538,10 +538,10 @@ export interface Messages {
   'settings.field.was': { value: string | number }
   'settings.freq.band': { name: string | number; low: string | number; high: string | number }
   'settings.freq.cancel': Record<never, never>
+  'settings.freq.checkBands': { region: string | number; bands: string | number }
   'settings.freq.checkEnforce': Record<never, never>
   'settings.freq.checkNoRegion': Record<never, never>
-  'settings.freq.checkOn': { region: string | number; bands: string | number }
-  'settings.freq.checkOnShort': Record<never, never>
+  'settings.freq.checkOn': { region: string | number }
   'settings.freq.checkOverride': Record<never, never>
   'settings.freq.checkTitle': Record<never, never>
   'settings.freq.duplex': Record<never, never>
@@ -569,8 +569,8 @@ export interface Messages {
   'settings.freq.planFailed': { why: string | number }
   'settings.freq.readoutDuplex': { tx: string | number; rx: string | number; offset: string | number }
   'settings.freq.readoutSimplex': { freq: string | number }
-  'settings.freq.regionHelp': Record<never, never>
   'settings.freq.regionNotSet': Record<never, never>
+  'settings.freq.regionTip': Record<never, never>
   'settings.freq.retry': Record<never, never>
   'settings.freq.rx': Record<never, never>
   'settings.freq.rxHelp': Record<never, never>
@@ -722,10 +722,14 @@ export interface Messages {
   'settings.page.stationSummary': Record<never, never>
   'settings.pick': Record<never, never>
   'settings.pickHelp': Record<never, never>
+  'settings.radio.calibrationExact': Record<never, never>
+  'settings.radio.calibrationFields': Record<never, never>
+  'settings.radio.calibrationHow': Record<never, never>
   'settings.radio.calibrationIntro': Record<never, never>
+  'settings.radio.calibrationSteps': Record<never, never>
   'settings.radio.calibrationTitle': Record<never, never>
+  'settings.radio.calibrationWhen': Record<never, never>
   'settings.radio.correction': Record<never, never>
-  'settings.radio.correctionHelp': Record<never, never>
   'settings.radio.frequencyTitle': Record<never, never>
   'settings.radio.itu1': Record<never, never>
   'settings.radio.itu2': Record<never, never>
@@ -739,29 +743,33 @@ export interface Messages {
   'settings.radio.portHelp': Record<never, never>
   'settings.radio.region': Record<never, never>
   'settings.radio.rxOffset': Record<never, never>
-  'settings.radio.rxOffsetHelp': Record<never, never>
   'settings.radio.speed': Record<never, never>
   'settings.radio.txOffset': Record<never, never>
-  'settings.radio.txOffsetHelp': Record<never, never>
   'settings.review.added': { value: string | number }
   'settings.review.busy': { modes: string | number }
   'settings.review.changed': { from: string | number; to: string | number }
   'settings.review.changesTitle': Record<never, never>
   'settings.review.checking': Record<never, never>
   'settings.review.close': Record<never, never>
+  'settings.review.count': { count: number }
   'settings.review.discard': Record<never, never>
+  'settings.review.edit': Record<never, never>
+  'settings.review.editPage': { page: string | number }
   'settings.review.inList': { entry: string | number; setting: string | number }
   'settings.review.more': { count: number }
   'settings.review.noRestarts': Record<never, never>
   'settings.review.none': Record<never, never>
   'settings.review.open': Record<never, never>
+  'settings.review.otherPage': Record<never, never>
   'settings.review.problems': { count: number }
   'settings.review.removed': Record<never, never>
-  'settings.review.restarts': { services: string | number }
+  'settings.review.restartsModes': { modeCount: number; modes: string | number; count: number; services: string | number }
+  'settings.review.restartsNoModes': { count: number; services: string | number }
   'settings.review.restartsTitle': Record<never, never>
   'settings.review.secretChanged': Record<never, never>
   'settings.review.set': Record<never, never>
   'settings.review.summary': { count: number }
+  'settings.review.summaryModes': { count: number; modeCount: number; modes: string | number }
   'settings.review.summaryRestarts': { count: number; services: string | number }
   'settings.review.title': Record<never, never>
   'settings.review.wholeEntry': Record<never, never>
@@ -776,10 +784,10 @@ export interface Messages {
   'settings.screen.layout': Record<never, never>
   'settings.screen.layoutDiy': Record<never, never>
   'settings.screen.layoutG4klx': Record<never, never>
-  'settings.screen.layoutHelp': Record<never, never>
   'settings.screen.layoutOn7lds': Record<never, never>
+  'settings.screen.layoutTip': Record<never, never>
   'settings.screen.logo': Record<never, never>
-  'settings.screen.logoHelp': Record<never, never>
+  'settings.screen.logoTip': Record<never, never>
   'settings.screen.modemHeader': Record<never, never>
   'settings.screen.noneHint': Record<never, never>
   'settings.screen.oled096': Record<never, never>
@@ -787,10 +795,8 @@ export interface Messages {
   'settings.screen.oledBrightness': Record<never, never>
   'settings.screen.oledBrightnessHelp': Record<never, never>
   'settings.screen.oledModel': Record<never, never>
-  'settings.screen.percentHelp': Record<never, never>
   'settings.screen.port': Record<never, never>
   'settings.screen.rotate': Record<never, never>
-  'settings.screen.rotateHelp': Record<never, never>
   'settings.screen.scroll': Record<never, never>
   'settings.screen.sleep': Record<never, never>
   'settings.screen.sleepHelp': Record<never, never>
@@ -875,6 +881,14 @@ export interface Messages {
   'settings.ysfPick.ysfMissing': Record<never, never>
   'settings.ysfPick.ysfUnreadable': Record<never, never>
   'sheet.close': Record<never, never>
+  'sidebar.about': Record<never, never>
+  'sidebar.aboutTitle': Record<never, never>
+  'sidebar.appearance': { value: string | number }
+  'sidebar.brand': Record<never, never>
+  'sidebar.collapse': Record<never, never>
+  'sidebar.nav': Record<never, never>
+  'sidebar.signOut': Record<never, never>
+  'sidebar.signOutTitle': { user: string | number }
   'status.config.invalidUnknown': { logs: string | number }
   'status.feed.lost': Record<never, never>
   'status.feed.lostDetail': Record<never, never>
@@ -897,6 +911,7 @@ export interface Messages {
   'statusBar.allNormal': Record<never, never>
   'statusBar.feed.stale': Record<never, never>
   'statusBar.feed.staleDetail': Record<never, never>
+  'statusBar.health.normal': Record<never, never>
   'statusBar.idle': Record<never, never>
   'statusBar.idleLastHeard': { callsign: string | number; ago: string | number }
   'statusBar.label.feed': Record<never, never>

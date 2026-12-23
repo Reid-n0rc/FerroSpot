@@ -109,8 +109,9 @@ row with a warn tone.
 | `restarts` | Services the apply would restart, in its order (broker first): those whose rendered file would change |
 | `busy` | Modes (`DMR`, `YSF`) with a call on air now, or one that ended within the hang time, that those restarts would interrupt (#179); `[]` when applying now cuts nobody off. A UI can then offer "apply now" or "apply when idle" |
 
-Secret settings (`writeOnly` in the JSON Schema: `mqtt.password` and
-`dmr.networks[].password`; never a setting for its name alone, decision 82)
+Secret settings (`writeOnly` in the JSON Schema: `mqtt.password`,
+`dmr.networks[].password` and `dmr.networks[].api_key`; never a setting for
+its name alone, decision 82)
 never carry a value: `secret` is `true` and `old` and `new` are `null`. In an
 `options` string (`dmr.networks[].options`, `ysf.options`) only the passphrase
 items are hidden, so the talkgroups stay readable: `TS1=1;PASS=abc;TS2=91` is
@@ -538,8 +539,8 @@ target picker.
 
 No API response carries a stored secret (decision 36, NFR-4).
 `GET /api/v1/config` parses the file, replaces the value of every setting the
-JSON Schema marks `writeOnly` (today `dmr.networks[].password` and
-`mqtt.password`) with `"********"` and every passphrase item of an `options`
+JSON Schema marks `writeOnly` (today `dmr.networks[].password`,
+`dmr.networks[].api_key` and `mqtt.password`) with `"********"` and every passphrase item of an `options`
 string with `[hidden]`, and writes the settings out again. The secret
 settings are read from the schema's `writeOnly` markers
 (`ferrospot_config::secrets`), not from a list or a name, and a test fails if
@@ -684,8 +685,16 @@ rule, preferred dial prefix, docs link, sources and the date they were read.
 Loading checks it (no host in two presets, descriptions at most 60
 characters, a date and sources on every entry); a broken file gives an empty
 list. A stored address is matched to a preset by its host list or domain,
-lower-cased and without a trailing dot, never by port. Nothing in the UI
-uses the presets yet (#636 part 2), and nothing is rendered from them.
+lower-cased and without a trailing dot, never by port. The recommended
+server: a network's only server; else the one server in the station's country
+(the first three digits of its DMR ID and of the server's number, looked up
+in a `CountryTable` the hotspot builds from its own downloaded `user.csv`,
+decision 113: a prefix gets the country holding 95 % and at least 5 of its
+IDs; nothing derived from RadioID's file is in the repo or the image, and
+with no download yet the table is empty); for BrandMeister one of several there by
+DMR ID modulo their count, sorted by number; else the address the network
+itself names (HamThings); else none, and the user chooses. Nothing in the
+UI uses the presets yet (#636 part 2), and nothing is rendered from them.
 
 YSF startup reflector (#192). `CYSFReflectors::load` names each
 `YSFHosts.json` entry `<country>-<name>` (`XX-<name>` when `use_xx_prefix`

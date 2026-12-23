@@ -3,6 +3,7 @@
 //! sourced facts): loading and checking them, matching a stored address to
 //! its preset, and the server a new network starts on.
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use serde::Deserialize;
@@ -29,7 +30,8 @@ pub enum IdRule {
     Suffix,
 }
 
-/// How a preset with several servers recommends one (decision 111).
+/// How a preset with several servers recommends one; see
+/// [`recommended_server`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Recommend {
@@ -207,6 +209,174 @@ pub fn detect<'a>(
         .iter()
         .find(|s| s.address == host || s.aliases.contains(&host));
     Some((preset, server))
+}
+
+/// DMR ID prefix → country (decision 113): which country each 3-digit
+/// prefix of a 7-digit DMR ID belongs to. The hotspot builds it from its own
+/// copy of `RadioID`'s `user.csv` (decision 42), so the repo and the image
+/// carry nothing derived from that file. Empty until the first download:
+/// then no server is "in the country", and the UI says why.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CountryTable {
+    by_prefix: Vec<(u32, String)>,
+}
+
+impl CountryTable {
+    /// Builds the table from a whole `user.csv`; a file without
+    /// `RADIO_ID` and `COUNTRY` columns gives an empty table.
+    #[must_use]
+    pub fn from_user_csv(csv: &str) -> Self {
+        let mut lines = csv.lines();
+        let header = fields(lines.next().unwrap_or_default());
+        let col = |name: &str| header.iter().position(|h| h == name);
+        let (Some(id_col), Some(country_col)) = (col("RADIO_ID"), col("COUNTRY")) else {
+            return Self::default();
+        };
+        let mut count = CountryCount::default();
+        for line in lines {
+            let row = fields(line);
+            if let (Some(id), Some(country)) = (row.get(id_col), row.get(country_col)) {
+                count.add(id, country);
+            }
+        }
+        count.finish()
+    }
+
+    /// No `user.csv` read yet (or nothing in it qualified).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.by_prefix.is_empty()
+    }
+
+    /// How many prefixes have a country.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.by_prefix.len()
+    }
+
+    /// The country of a DMR ID, a repeater ID or a server number: its first
+    /// three digits. `None` for a number under four digits or a prefix with
+    /// no clear country.
+    #[must_use]
+    pub fn country_of(&self, id: u32) -> Option<&str> {
+        if id < 1000 {
+            return None;
+        }
+        let mut prefix = id;
+        while prefix >= 1000 {
+            prefix /= 10;
+        }
+        self.by_prefix
+            .binary_search_by_key(&prefix, |(p, _)| *p)
+            .ok()
+            .map(|i| self.by_prefix[i].1.as_str())
+    }
+}
+
+/// Counts a `user.csv`'s rows per prefix and country, one row at a time, so
+/// the pass that already reads the download can build the table as it goes.
+#[derive(Debug, Default)]
+pub struct CountryCount {
+    counts: BTreeMap<u32, BTreeMap<String, u64>>,
+}
+
+impl CountryCount {
+    /// A prefix gets a country when at least this share of its IDs is there.
+    pub const SHARE_PERCENT: u64 = 95;
+    /// ... and at least this many IDs.
+    pub const MIN_IDS: u64 = 5;
+
+    /// Counts one row; anything but a 7-digit ID with a country is skipped.
+    pub fn add(&mut self, radio_id: &str, country: &str) {
+        let country = country.trim();
+        let seven = radio_id.len() == 7
+            && !radio_id.starts_with('0')
+            && radio_id.bytes().all(|b| b.is_ascii_digit());
+        if !seven || country.is_empty() {
+            return;
+        }
+        let prefix = radio_id
+            .bytes()
+            .take(3)
+            .fold(0, |p, b| p * 10 + u32::from(b - b'0'));
+        *self
+            .counts
+            .entry(prefix)
+            .or_default()
+            .entry(country.to_owned())
+            .or_default() += 1;
+    }
+
+    /// The table: each prefix whose leading country holds
+    /// [`Self::SHARE_PERCENT`] of its IDs, and [`Self::MIN_IDS`] or more.
+    #[must_use]
+    pub fn finish(self) -> CountryTable {
+        let by_prefix = self
+            .counts
+            .into_iter()
+            .filter_map(|(prefix, per)| {
+                let total: u64 = per.values().sum();
+                let (country, n) = per.into_iter().max_by_key(|(_, n)| *n)?;
+                (n >= Self::MIN_IDS && n * 100 >= total * Self::SHARE_PERCENT)
+                    .then_some((prefix, country))
+            })
+            .collect();
+        CountryTable { by_prefix }
+    }
+}
+
+/// Splits one CSV line; `RadioID` quotes a field only when it has a comma.
+fn fields(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    for ch in line.chars() {
+        match ch {
+            '"' => quoted = !quoted,
+            ',' if !quoted => out.push(std::mem::take(&mut field)),
+            _ => field.push(ch),
+        }
+    }
+    out.push(field);
+    out
+}
+
+/// The server a new network of `preset` starts on for station `dmr_id`
+/// (decision 111): a preset's only server; else the single server in the
+/// station's country (from `countries`); for [`Recommend::Spread`] one of
+/// several there, the DMR ID modulo their number (sorted by number); else
+/// the address the network names. `None`: the user chooses.
+#[must_use]
+pub fn recommended_server<'a>(
+    preset: &'a Preset,
+    dmr_id: u32,
+    countries: &CountryTable,
+) -> Option<&'a Server> {
+    if let [only] = preset.server.as_slice() {
+        return Some(only);
+    }
+    // No clear country (no DMR ID yet, no table yet, or a prefix the table
+    // doesn't list): nothing is "in the country", so only the named address
+    // is left.
+    let mut here: Vec<&Server> = match countries.country_of(dmr_id) {
+        Some(country) => preset
+            .server
+            .iter()
+            .filter(|s| s.number.and_then(|n| countries.country_of(n)) == Some(country))
+            .collect(),
+        None => Vec::new(),
+    };
+    here.sort_by_key(|s| s.number);
+    match here.as_slice() {
+        [one] => Some(one),
+        [_, _, ..] if preset.recommend == Recommend::Spread => {
+            usize::try_from(dmr_id).ok().map(|id| here[id % here.len()])
+        }
+        _ => preset
+            .recommended
+            .as_deref()
+            .and_then(|r| preset.server.iter().find(|s| s.address == r)),
+    }
 }
 
 #[cfg(test)]

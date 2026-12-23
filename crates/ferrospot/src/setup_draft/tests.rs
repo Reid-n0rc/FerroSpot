@@ -27,7 +27,8 @@ fn draft() -> Value {
             // A draft may be an invalid config.
             "station": { "callsign": "N0CALLTOOLONG", "dmr_id": "not a number" },
             "dmr": { "networks": [
-                { "name": "BM", "password": SECRET },
+                // The BrandMeister API key is a secret too (decision 116).
+                { "name": "BM", "password": SECRET, "api_key": SECRET },
                 { "name": "TGIF", "password": "********" },
             ] },
         },

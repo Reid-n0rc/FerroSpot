@@ -43,7 +43,7 @@ describe('display settings', () => {
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(window.localStorage.getItem(THEME_KEY)).toBe('dark')
     // The sidebar toggle follows.
-    expect(screen.getByTestId('theme-toggle')).toHaveTextContent('Theme: Dark')
+    expect(screen.getByTestId('theme-toggle')).toHaveAccessibleName('Appearance: Dark')
 
     fireEvent.click(within(sheet()).getByRole('radio', { name: '12-hour' }))
     expect(document.documentElement.dataset.clock).toBe('12h')
@@ -192,7 +192,7 @@ describe('display settings', () => {
     expect(options('Callsign lookup links')).toEqual(['Station default (QRZ.com)', 'QRZ.com', 'HamQTH', 'RadioID.net', 'Off'])
     const group = (name: string) => within(within(sheet()).getByRole('group', { name }))
     const names = (name: string, role: 'radio' | 'checkbox') => group(name).getAllByRole(role).map((r) => r.parentElement!.textContent)
-    expect(names('Theme', 'radio')).toEqual(['System', 'Light', 'Dark'])
+    expect(names('Appearance', 'radio')).toEqual(['Auto', 'Light', 'Dark'])
     expect(names('Clock', 'radio')).toEqual(['24-hour', '12-hour'])
     expect(names('Units', 'radio')).toEqual(['Metric (km)', 'US (mi)', 'Both'])
     expect(names('Open on problems', 'checkbox')).toEqual(['Radio', 'Modes', 'Networks', 'Services', 'System health'])

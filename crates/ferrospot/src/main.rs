@@ -14,6 +14,11 @@ mod app;
 mod apply;
 mod aprs_is;
 mod auth;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the key check (#508 part 2) calls it")
+)]
+mod bm_api;
 mod capabilities;
 mod cw_id;
 mod dmrid;
