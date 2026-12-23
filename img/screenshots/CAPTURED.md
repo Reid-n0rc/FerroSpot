@@ -4,7 +4,8 @@ New for #337 part 1b (Discard with Undo, UI criteria lines 12 and 13) on
 2026-12-23, same setup as part 1a below: `settings-discarded-mobile` (360×740,
 light: callsign, description and web page changed, then *Discard changes*; the
 bar reads *3 changes discarded.* with *Undo*). No other image changes. axe
-found nothing in either theme.
+found nothing in either theme. Retaken the same way on 2026-12-23 from the
+branch merged with `main` after #669 merged (main's shorter demo banner).
 
 Retaken for #570 (PR #596, merge of `main`) on 2026-12-23 from `vite build
 --mode demo` of the branch merged with `main`, same script and setup as the
