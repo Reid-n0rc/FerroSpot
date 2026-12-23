@@ -68,6 +68,9 @@ describe('prototype pages', () => {
     show(path)
     expect(flag()).toBeVisible()
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+    // Only the tag: the demo banner says the data is simulated and nothing is saved (#130).
+    expect(flag()?.closest('.proto-flag')).toHaveTextContent(/^Prototype$/)
+    expect(document.body.textContent).not.toMatch(/clickable mock/)
   })
 })
 

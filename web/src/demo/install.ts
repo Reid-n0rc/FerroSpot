@@ -15,6 +15,7 @@ import { demoReflectors } from './reflectors.ts'
 import { m17HourAt, m17SnapshotAt } from './m17.ts'
 import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
 import { demoSystem } from './system.ts'
+import './demo.css'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
 export const DEMO_MARKER = 'ferrospot-demo-build'
@@ -502,25 +503,51 @@ export class DemoEventSource extends EventTarget {
   }
 }
 
+/** Set once the notice is dismissed: `sessionStorage`, so this tab only. */
+export const DEMO_NOTICE_KEY = 'ferrospot.demo.notice-dismissed'
+
+/** Storage can throw (disabled, private mode): the notice then just shows
+ * again on the next load. */
+function noticeDismissed(): boolean {
+  try {
+    return window.sessionStorage.getItem(DEMO_NOTICE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+/** The demo's one notice (#130): a one-line banner that can be dismissed
+ * for this tab. Dismissed, the `aside` stays in the page, hidden, so the
+ * build keeps its marker (decision 21); the tab title keeps "(demo)". */
 function showBanner() {
   // A labelled landmark, so it isn't content outside every landmark (axe
   // `region`), and screen-reader users can find or skip it like the rest.
   const bar = document.createElement('aside')
   bar.id = DEMO_MARKER
+  bar.className = 'demo-banner'
   bar.setAttribute('aria-label', 'Demo')
-  Object.assign(bar.style, {
-    padding: '0.5rem 1rem',
-    textAlign: 'center',
-    background: 'var(--warn-bg)',
-    color: 'var(--warn-fg)',
-    borderBottom: '1px solid var(--border)',
-    fontSize: '0.9rem',
-  })
   const link = document.createElement('a')
   link.href = REPO_URL
   link.textContent = 'FerroSpot on GitHub'
-  link.style.color = 'inherit'
-  bar.append('Demo with simulated data: no radio, no server, nothing is saved. ', link)
+  const text = document.createElement('p')
+  text.append('Demo: simulated data, nothing is saved. ', link)
+  const dismiss = document.createElement('button')
+  dismiss.type = 'button'
+  dismiss.className = 'demo-dismiss'
+  dismiss.setAttribute('aria-label', 'Dismiss demo notice')
+  dismiss.textContent = '×'
+  dismiss.addEventListener('click', () => {
+    bar.hidden = true
+    try {
+      window.sessionStorage.setItem(DEMO_NOTICE_KEY, '1')
+    } catch {
+      // Not remembered.
+    }
+    // The button is gone: focus goes to the page, not to the body.
+    document.querySelector('main')?.focus()
+  })
+  bar.append(text, dismiss)
+  bar.hidden = noticeDismissed()
   document.body.prepend(bar)
 }
 
