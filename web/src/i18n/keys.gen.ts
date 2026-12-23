@@ -69,6 +69,7 @@ export interface Messages {
   'dashboard.dstar.dismiss': Record<never, never>
   'dashboard.dstar.duplex': Record<never, never>
   'dashboard.dstar.ignored': { call: string | number }
+  'dashboard.dstar.linking': { reflector: string | number }
   'dashboard.dstar.needs': Record<never, never>
   'dashboard.dstar.noModule': Record<never, never>
   'dashboard.dstar.notRepeater': Record<never, never>

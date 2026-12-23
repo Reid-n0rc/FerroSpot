@@ -662,7 +662,11 @@ Default order:
    target, its mode tag then the target. DMR has one line per slot
    (`DMR TS1`): FerroSpot's set talkgroup, then
    the statics, at most two and `+n`, the name after the number when the
-   talkgroup list has it. YSF shows its reflector or room. Not linked is
+   talkgroup list has it. YSF shows its reflector or room; M17 its reflector
+   and module (`M17-M17 C`, worded by the one `m17Target`); D-Star the
+   reflector and module `DStarGateway` reports (`XRF757 C`; if it holds more
+   than one link, each linked one, and *Linking to …* only while none is
+   linked; no answer from the gateway is *Not reported*). Not linked is
    *Not linked*; what isn't known (BrandMeister not read, `/api/v1/links`
    failed) is *Not reported*, never *Not linked* (decision 105), and DMR
    reads *Checking…* until the links API first answers. A failed login or
@@ -674,7 +678,7 @@ Default order:
    with no polling of its own, and a polite live region says a change of
    target or link state (combined over 2 s; silent at load, on replays and
    on *Linking*). The phone's *Before that* gives up a row for each link
-   line past the first, down to two. M17 and D-Star lines follow with #606 part B.
+   line past the first, down to two.
 
    **D-Star notice (#633):** when MMDVM-Host ignores an RF D-Star header (a
    wrong RPT1, or a plain DV call instead of DR), one warn-toned block sits
