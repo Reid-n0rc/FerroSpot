@@ -102,8 +102,6 @@ export interface Messages {
   'dashboard.m17.unlinked': { reason: string | number }
   'dashboard.m17.waiting': Record<never, never>
   'dashboard.modes.faults': { count: number }
-  'dashboard.networksEmpty': Record<never, never>
-  'dashboard.networksEmptyM17': Record<never, never>
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
   'dashboard.now.authFailed': Record<never, never>
   'dashboard.now.checking': Record<never, never>
@@ -425,7 +423,11 @@ export interface Messages {
   'lookup.text': { site: string | number; newTab: string | number }
   'networks.dmrTitle': Record<never, never>
   'networks.m17Title': Record<never, never>
-  'networks.off': { mode: string | number }
+  'networks.modesLink': Record<never, never>
+  'networks.noneOn': Record<never, never>
+  'networks.offLabel': Record<never, never>
+  'networks.offOpen': { mode: string | number }
+  'networks.turnOneOn': { modes: string | number }
   'networks.ysfTitle': Record<never, never>
   'program.copied': Record<never, never>
   'program.copy': Record<never, never>
@@ -753,6 +755,7 @@ export interface Messages {
   'settings.review.close': Record<never, never>
   'settings.review.count': { count: number }
   'settings.review.discard': Record<never, never>
+  'settings.review.discarded': { count: number }
   'settings.review.edit': Record<never, never>
   'settings.review.editPage': { page: string | number }
   'settings.review.inList': { entry: string | number; setting: string | number }
@@ -772,6 +775,7 @@ export interface Messages {
   'settings.review.summaryModes': { count: number; modeCount: number; modes: string | number }
   'settings.review.summaryRestarts': { count: number; services: string | number }
   'settings.review.title': Record<never, never>
+  'settings.review.undoDiscard': Record<never, never>
   'settings.review.wholeEntry': Record<never, never>
   'settings.screen.backlightCall': Record<never, never>
   'settings.screen.backlightIdle': Record<never, never>
@@ -880,6 +884,32 @@ export interface Messages {
   'settings.ysfPick.ysfGroup': Record<never, never>
   'settings.ysfPick.ysfMissing': Record<never, never>
   'settings.ysfPick.ysfUnreadable': Record<never, never>
+  'setup.again': Record<never, never>
+  'setup.againText': Record<never, never>
+  'setup.againTitle': Record<never, never>
+  'setup.back': Record<never, never>
+  'setup.fixInSettings': Record<never, never>
+  'setup.fixOn': { step: string | number }
+  'setup.next': { step: string | number }
+  'setup.notSaved': { reason: string | number }
+  'setup.nothingToApply': Record<never, never>
+  'setup.secretAgain': Record<never, never>
+  'setup.secretNote': Record<never, never>
+  'setup.step.modem': Record<never, never>
+  'setup.step.modemIntro': Record<never, never>
+  'setup.step.network': Record<never, never>
+  'setup.step.networkIntro': Record<never, never>
+  'setup.step.review': Record<never, never>
+  'setup.step.reviewIntro': Record<never, never>
+  'setup.step.station': Record<never, never>
+  'setup.step.stationIntro': Record<never, never>
+  'setup.stepCount': { n: string | number; total: string | number }
+  'setup.stepHasMistakes': { count: number }
+  'setup.stepMistakes': { count: number }
+  'setup.stepsLabel': Record<never, never>
+  'setup.summary': Record<never, never>
+  'setup.title': Record<never, never>
+  'setup.toDashboard': Record<never, never>
   'sheet.close': Record<never, never>
   'sidebar.about': Record<never, never>
   'sidebar.aboutTitle': Record<never, never>
@@ -889,6 +919,17 @@ export interface Messages {
   'sidebar.nav': Record<never, never>
   'sidebar.signOut': Record<never, never>
   'sidebar.signOutTitle': { user: string | number }
+  'simple.ber': Record<never, never>
+  'simple.connecting': Record<never, never>
+  'simple.idle': Record<never, never>
+  'simple.lastHeard': { ago: string | number }
+  'simple.lastHeardRegion': Record<never, never>
+  'simple.loss': Record<never, never>
+  'simple.nothingYet': Record<never, never>
+  'simple.onAir': Record<never, never>
+  'simple.rssi': Record<never, never>
+  'simple.to': Record<never, never>
+  'simple.wasOnAir': Record<never, never>
   'status.config.invalidUnknown': { logs: string | number }
   'status.feed.lost': Record<never, never>
   'status.feed.lostDetail': Record<never, never>

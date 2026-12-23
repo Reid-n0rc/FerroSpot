@@ -7,7 +7,8 @@
 import schema from '../fixtures/config-schema.json'
 import bandPlan from '../fixtures/band-plan.json'
 import { bandProblems, decodeBandPlan, isRegion, standardRx } from '../settings/radio/bandPlan.ts'
-import { PLACEHOLDER } from '../settings/model.ts'
+import { dropSecrets, PLACEHOLDER } from '../settings/model.ts'
+import { pathText } from '../settings/schema.ts'
 import { isTable, parseToml, stringifyToml, type Doc, type Value } from '../settings/toml.ts'
 import { snapshotAt } from './scenario.ts'
 
@@ -64,6 +65,10 @@ sky_card = true
 
 /** The secrets the server never sends back (`writeOnly` in the schema). */
 const SECRET = /^(dmr\.networks\[\d+\]\.(password|api_key)|mqtt\.password)$/
+
+/** `doc` with every secret taken out but the placeholder, as the hotspot
+ * keeps a setup draft (`drop_secrets` in secrets.rs, decision 96). */
+export const demoDropSecrets = (doc: Doc): Doc => dropSecrets(doc, (p) => SECRET.test(pathText(p)))
 
 let saved: Doc = parseToml(DEMO_CONFIG)
 

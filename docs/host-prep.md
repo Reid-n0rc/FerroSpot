@@ -477,7 +477,7 @@ shield. Steps 4 to 7 then apply to each one, with these differences
 > **Don't transmit yet.** Until the TX test plan (#278) has run, use the
 > shield for receive only: no reflector, `announce_links = false`,
 > `duplex = false` (simplex: the same frequency twice), and no calls to
-> `/ECHO` or `/INFO` ([SX1255 quick start](quick-start-sx1255.md), step 6).
+> `ECHO` or `INFO` ([SX1255 quick start](quick-start-sx1255.md), step 6).
 > A duplex hotspot repeats every call it hears, reflector or not.
 > FerroSpot can't switch m17-gateway's transmitter off (#279), so these
 > settings make sure it has nothing to send.

@@ -31,6 +31,7 @@ mod modem_probe;
 mod power;
 mod proxy;
 mod radio;
+mod setup_draft;
 mod stream;
 mod supervise;
 mod system;

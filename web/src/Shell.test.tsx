@@ -49,13 +49,22 @@ describe('routing', () => {
   // About and Attributions load lazily with their own text (About.test.tsx).
   // So does every Settings page, built or not, in the Settings shell
   // (settings/Settings.test.tsx, Security.test.tsx), System
-  // (System.test.tsx) and System → Logs (Logs.test.tsx). Activity has no
-  // line under its h1 (#575; Activity.test.tsx).
+  // (System.test.tsx), System → Logs (Logs.test.tsx) and the setup
+  // (setup/Setup.test.tsx). Activity has no line under its h1 (#575;
+  // Activity.test.tsx).
   const PLAIN = ROUTES.filter(
     (r) =>
-      !['dashboard', 'activity', 'about', 'attributions', 'settings', 'system', 'system-logs', 'networks'].includes(
-        r.id,
-      ) && !r.id.startsWith('settings-'),
+      ![
+        'dashboard',
+        'activity',
+        'about',
+        'attributions',
+        'settings',
+        'system',
+        'system-logs',
+        'networks',
+        'setup',
+      ].includes(r.id) && !r.id.startsWith('settings-'),
   )
   it.each(PLAIN)('renders $path with its heading and title', (route) => {
     go(route.path)

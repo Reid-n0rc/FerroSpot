@@ -1275,7 +1275,7 @@ async fn m17_links_and_unlinks_through_the_config_when_idle() {
         m17["capabilities"]["targets"]["current"],
         json!({"reflector": "M17-M17", "module": "C"})
     );
-    assert_eq!(m17["capabilities"]["parrot"]["destination"], "/ECHO");
+    assert_eq!(m17["capabilities"]["parrot"]["destination"], "ECHO");
     // No M17 feed state yet.
     assert_eq!(m17["state"], json!({ "linked": null }));
     // YSF and DMR are off on this radio.
