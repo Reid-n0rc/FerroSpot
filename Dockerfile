@@ -173,7 +173,7 @@ COPY --from=go /go-mod /tmp/go-mod
 ARG TARGETARCH
 ARG TARGETVARIANT
 ARG M17_REF=unknown
-RUN export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOFLAGS=-mod=readonly GOPROXY=off \
+RUN export PATH="/usr/local/go/bin:$PATH" GOTOOLCHAIN=local GOFLAGS=-mod=readonly GOPROXY=off \
     GOCACHE=/tmp/go-cache GOMODCACHE=/tmp/go-mod CGO_ENABLED=0 \
  && go -C /src/m17/cmd/m17-gateway test -count=1 -run '^Test(CommandFor|OpenRTXAddresses|Echo)' . \
  && GOOS=linux GOARCH="${TARGETARCH}" GOARM="${TARGETVARIANT#v}" \
