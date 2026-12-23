@@ -20,7 +20,7 @@ import { applyText, canApply, changesByPage, changeText, fieldAt, list, loginRow
 
 /** The changes under the page that shows each, with a link to edit there:
  * a heading and plain rows per page. */
-function Changes({ preview, saved, draft, onEdit }: { preview: Preview; saved: Doc; draft: Doc; onEdit: () => void }) {
+function Changes({ preview, saved, draft, onEdit }: { preview: Preview; saved: Doc; draft: Doc; onEdit?: () => void }) {
   return (
     <>
       {changesByPage(preview.changes).map(({ page, changes }) => {
@@ -57,13 +57,33 @@ function Changes({ preview, saved, draft, onEdit }: { preview: Preview; saved: D
 
 /** The sheet: the diff, the restarts, the call on air, and the apply. */
 function ReviewSheet({ editor, onClose, onEdit }: { editor: Editor; onClose: () => void; onEdit: () => void }) {
+  return (
+    <Sheet title={t('settings.review.title')} onClose={onClose} testId="config-review">
+      <ReviewBody editor={editor} onClose={onClose} onEdit={onEdit} />
+    </Sheet>
+  )
+}
+
+/** The diff, the restarts, the call on air, the apply and its result: the
+ * review sheet's content, and the setup's last step (#127). `onClose` is
+ * the *Done* button's, once there is nothing left to apply; `onEdit` runs
+ * as an *Edit* link is followed. */
+export function ReviewBody({
+  editor,
+  onClose,
+  onEdit,
+}: {
+  editor: Editor
+  onClose: () => void
+  onEdit?: () => void
+}) {
   const p = editor.preview
   const a = editor.apply
   const busy = p?.busy ?? []
   const working = a.state === 'applying' || a.state === 'waiting'
   const done = a.state === 'done'
   return (
-    <Sheet title={t('settings.review.title')} onClose={onClose} testId="config-review">
+    <>
       {p && !done && (
         <>
           <h3>{t('settings.review.changesTitle')}</h3>
@@ -113,7 +133,7 @@ function ReviewSheet({ editor, onClose, onEdit }: { editor: Editor; onClose: () 
           </button>
         )}
       </div>
-    </Sheet>
+    </>
   )
 }
 

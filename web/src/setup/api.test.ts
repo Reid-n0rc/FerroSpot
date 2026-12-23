@@ -1,6 +1,6 @@
 // The setup draft's API (#127 part B1): the decoder and the requests.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getJson, SIGNED_OUT_MESSAGE, UNREADABLE_MESSAGE } from '../api.ts'
+import { getJson, REQUEST_TIMEOUT_MS, SIGNED_OUT_MESSAGE, TIMEOUT_MESSAGE, UNREADABLE_MESSAGE } from '../api.ts'
 import { resetAuth } from '../auth/session.ts'
 import { LOCAL_RADIO } from '../currentRadio.ts'
 import {
@@ -108,5 +108,23 @@ describe('setup draft requests', () => {
       }),
     )
     expect(await saveSetupDraft(LOCAL_RADIO, DRAFT)).toMatch(/answer/)
+  })
+
+  it('gives up on a write the hotspot doesn’t answer in time', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (_: string, init: RequestInit) =>
+            new Promise((_resolve, reject) => init.signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))),
+        ),
+      )
+      const saved = saveSetupDraft(LOCAL_RADIO, DRAFT)
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+      expect(await saved).toBe(TIMEOUT_MESSAGE)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

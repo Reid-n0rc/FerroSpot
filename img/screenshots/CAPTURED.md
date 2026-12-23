@@ -795,6 +795,21 @@ RadioID / listed for N0CALX), and `settings-networks-id-missing-*` and
 `settings-networks-id-other-*` (Settings › Networks, BM's own ID 310000101
 with the same two warnings).
 
+Added for #127 part B2 (first-run setup) on 2026-12-21: demo build,
+interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
+reduced motion, signed in, desktop (1280×800, 2×) and Pixel 7, light and
+dark: `station-setup-station-*`, `station-setup-modem-*` and
+`station-setup-network-*` (the first three steps as they open),
+`station-setup-review-*` (the review after the callsign was changed to
+N0NEW) and `station-setup-mistake-*` (Station after *Fix on Station*, with
+an invalid callsign). Not `setup-*`, which is the admin account page.
+All of these were re-taken on 2026-12-23 after merging main (#337's
+review grouped by page with *Edit*, #622's suffix and login), the same way
+(demo build, local Playwright 1.66, Chromium, reduced motion, signed in,
+starting from `/setup?again`). Re-taken again on 2026-12-23 from this
+branch's own demo build (#693 review), the same way: the earlier ones had
+the closed *What to have ready* line, which only #127's next part adds.
+
 Added for #130 part A (status and hierarchy) on 2026-12-21: demo build,
 interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
 reduced motion, signed in, clock 34 s into the demo's 3-minute loop (idle,
@@ -915,3 +930,11 @@ not committed. New: `program-radio-sheet-ysf-links-failed-mobile-light`
 temporary fixture build (DMR off, `GET /api/v1/links` answering 500, not
 committed); the YSF section shows the room, then *The parrot couldn't be
 loaded.* with the warning icon.
+
+Re-taken for #127 part B2a (#695 review) on 2026-12-23, as for #575: demo
+build of this branch, Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, signed in, times in UTC, clock
+12:02:30Z, 1280×800 and 390×844 (touch) at 2×, stretched to the page's
+height: `system-desktop`, `system-mobile` (dark) and their `-light`. System
+now ends with the *Station setup* card (*Run setup again*); the demo banner
+is main's shorter one.
