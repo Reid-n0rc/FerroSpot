@@ -3,10 +3,13 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Feed } from '../../feed.ts'
-import { matchRoute, ROUTES, SETTINGS_PAGES } from '../../routes.ts'
+import { routeTable, SETTINGS_PAGES } from '../../routes.ts'
 import { setServiceActivity, useServiceActivity } from '../../serviceActivity.ts'
 import { STEPS, validCallsign } from './data.ts'
 import Prototype from './index.tsx'
+
+/** The demo build's routes: prototypes have none in a release (#575). */
+const ROUTES = routeTable(true)
 
 // The shared connection (connection.ts) is replaced by a fixed feed.
 const conn = vi.hoisted(() => ({ feed: { stream: 'connecting' } as Feed, lost: false }))
@@ -36,7 +39,7 @@ function Activity() {
 }
 
 function show(path: string, feed: Feed = FEED) {
-  const route = matchRoute(path)
+  const route = ROUTES.find((r) => r.path === path)
   if (!route) throw new Error(path)
   conn.feed = feed
   return render(
@@ -65,6 +68,9 @@ describe('prototype pages', () => {
     show(path)
     expect(flag()).toBeVisible()
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+    // Only the tag: the demo banner says the data is simulated and nothing is saved (#130).
+    expect(flag()?.closest('.proto-flag')).toHaveTextContent(/^Prototype$/)
+    expect(document.body.textContent).not.toMatch(/clickable mock/)
   })
 })
 

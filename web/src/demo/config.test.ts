@@ -36,7 +36,7 @@ describe('the demo config API', () => {
     expect((await bad!.json()).errors[0].kind).toBe('syntax')
     const doc = parseToml(DEMO_CONFIG)
     expect(demoCheck(doc)).toEqual([])
-    const wrong = parseToml(DEMO_CONFIG.replace('N0CALL', 'n0call').replace('1234567', '0').replace('433800000', '0').replace('name = "BM"', 'name = ""').replace('demo.master.example', ''))
+    const wrong = parseToml(DEMO_CONFIG.replace('N0CALL', 'n0call').replace('1234567', '0').replace('433800000', '0').replace('name = "BM"', 'name = ""').replace('demo.brandmeister.example', ''))
     expect(demoCheck(wrong).map((e) => e.path)).toEqual([
       'station.callsign',
       'station.dmr_id',

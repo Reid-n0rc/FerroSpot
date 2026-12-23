@@ -290,12 +290,11 @@ fn text_fields_are_sanitised_and_capped() {
 
 #[test]
 fn the_simulated_m17_radio_shows_in_the_snapshot() {
-    use ferrospot_sim::capture::Event;
     use ferrospot_sim::scenario::{Variant, generate_variant};
     let mut s = Snapshot::default();
     let schema = schema();
     for rec in generate_variant(9, Variant::M17, 600.0) {
-        let Event::Mqtt { topic, payload } = rec.event;
+        let (topic, payload) = rec.event.into_mqtt().expect("MQTT record");
         assert!(schema.check(&payload).is_empty(), "{payload}");
         let service = topic.strip_suffix("/json").unwrap();
         s.apply(service, &serde_json::to_vec(&payload).unwrap(), "now");
@@ -378,6 +377,7 @@ fn station(modem: &str) -> super::super::StationSettings {
         modem: modem.to_owned(),
         modem_port: None,
         dmr: None,
+        dstar: None,
         lookup: ferrospot_config::model::LookupSite::Qrz,
         radioid: None,
         check_as: None,

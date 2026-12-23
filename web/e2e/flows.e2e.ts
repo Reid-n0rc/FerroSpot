@@ -159,7 +159,7 @@ test.describe('Activity page', () => {
     await expect(sheet).toBeHidden()
     await expect(page.getByLabel('Callsign or DMR ID')).toHaveValue(from)
     // The caller's short key-ups (#178) may be hidden; the opened call stays.
-    await expect(page.getByTestId('activity-count')).toHaveText(/^Showing [1-9]\d* of \d+ calls?(, \d+ short key-ups? hidden)?$/)
+    await expect(page.getByTestId('activity-count')).toHaveText(/^Showing [1-9]\d* of \d+ calls?( in the last hour)?( · \d+ short key-ups? hidden)?$/)
   })
 })
 
@@ -189,7 +189,7 @@ test.describe('Logs page (#28)', () => {
     await box.focus()
     await expect(box).toBeFocused()
 
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download' }).click()])
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download', exact: true }).click()])
     expect(download.suggestedFilename()).toMatch(/^ferrospot-logs-[A-Za-z0-9-]*\d{8}-\d{4}\.txt$/)
     const chunks: Buffer[] = []
     for await (const chunk of await download.createReadStream()) chunks.push(chunk as Buffer)
