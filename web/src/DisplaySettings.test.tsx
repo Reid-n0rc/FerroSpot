@@ -203,6 +203,7 @@ describe('display settings', () => {
       'Modem',
       'DMR (network, colour code, talkgroups)',
       'YSF (room)',
+      'M17 (reflector)',
     ])
     expect(group('Dashboard cards').getByRole('button', { name: 'Expand all' })).toBeInTheDocument()
     expect(within(sheet()).getByRole('button', { name: 'Reset to defaults' })).toBeInTheDocument()
