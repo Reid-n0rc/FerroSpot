@@ -1118,7 +1118,7 @@ no navigation, status bar, cards, setup card or restart notice.
 - **Recent**: the calls before the hero's, newest first, one row each:
   callsign, age (*46 s*, *2 min*), mode tag and target. Short key-ups
   follow the Activity card's *hide short calls* setting. As many whole rows
-  as fit, never a cut-off one (five at 800 × 480).
+  as fit, never a cut-off one (at least five at 800 × 480).
 
 **Layout.** Landscape: the hero beside Recent, about 60 / 40. Portrait: one
 column, hero on top. Type and gaps are the `--kiosk-*`
