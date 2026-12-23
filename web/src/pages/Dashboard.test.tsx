@@ -785,7 +785,7 @@ describe('phone dashboard: curated pages', () => {
     ])
     expect(tabs()[0]).toHaveAttribute('aria-selected', 'true')
     // The Now page carries the combined health line; compact cards drop extras.
-    expect(screen.getByTestId('health-line')).toHaveTextContent('Healthy')
+    expect(screen.getByTestId('health-line')).toHaveTextContent('Normal')
     // Kept on the phone (#130): the only place its pills show at a glance, worded as they are.
     expect(screen.getByTestId('health-line')).toHaveTextContent('Modem · Open')
     // The modes' links are the Now card's Links block's (#606).
