@@ -182,6 +182,33 @@ describe('display settings', () => {
     )
   })
 
+  it('words every choice from the catalogue (#572)', () => {
+    render(<App />)
+    fireEvent.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Display settings' }))
+    const options = (label: string) => [...(within(sheet()).getByLabelText(label) as HTMLSelectElement).options].map((o) => o.text)
+    expect(options('Short key-ups (kerchunks)')).toEqual(['Show them', 'Under 1 s', 'Under 1.5 s', 'Under 2 s', 'Under 3 s'])
+    expect(options('Calls on the Activity card')).toEqual(['Automatic (8, 6 on phones)', '5', '8', '12', '20'])
+    expect(options('History window')).toEqual(['Last hour', 'Last 24 hours', 'Last 7 days', 'Everything kept'])
+    expect(options('Callsign lookup links')).toEqual(['Station default (QRZ.com)', 'QRZ.com', 'HamQTH', 'RadioID.net', 'Off'])
+    const group = (name: string) => within(within(sheet()).getByRole('group', { name }))
+    const names = (name: string, role: 'radio' | 'checkbox') => group(name).getAllByRole(role).map((r) => r.parentElement!.textContent)
+    expect(names('Theme', 'radio')).toEqual(['System', 'Light', 'Dark'])
+    expect(names('Clock', 'radio')).toEqual(['24-hour', '12-hour'])
+    expect(names('Units', 'radio')).toEqual(['Metric (km)', 'US (mi)', 'Both'])
+    expect(names('Open on problems', 'checkbox')).toEqual(['Radio', 'Modes', 'Networks', 'Services', 'System health'])
+    expect(names('Status bar', 'checkbox')).toEqual([
+      'Live connection',
+      'Hotspot name',
+      'Frequency',
+      'Modem',
+      'DMR (network, colour code, talkgroups)',
+      'YSF (room)',
+      'M17 (reflector)',
+    ])
+    expect(group('Dashboard cards').getByRole('button', { name: 'Expand all' })).toBeInTheDocument()
+    expect(within(sheet()).getByRole('button', { name: 'Reset to defaults' })).toBeInTheDocument()
+  })
+
   it('opens from the status sheet in place of it, so the sheets never stack', () => {
     render(<App />)
     fireEvent.click(screen.getByTestId('health-pill'))

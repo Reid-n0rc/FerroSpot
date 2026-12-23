@@ -9,7 +9,7 @@ import { useCallback, useEffect, useId } from 'react'
 import { announcePref } from './announce.ts'
 import AnnounceSetting from './AnnounceSetting.tsx'
 import { CARD_DEFAULTS, cardPref, PROBLEM_CARDS, setAllCollapsed, toggled } from './dashboard/collapse.ts'
-import { CARDS } from './dashboard/layout.ts'
+import type { CardId } from './dashboard/layout.ts'
 import { duckPref } from './duck/pref.ts'
 import DuckSetting from './duck/DuckSetting.tsx'
 import Icon from './icons.tsx'
@@ -28,8 +28,9 @@ import {
   ZONES,
   type DisplayPrefs,
   type LookupPref,
+  type WindowPref,
 } from './prefs/display.ts'
-import { t } from './i18n/index.ts'
+import { t, type MessageKey } from './i18n/index.ts'
 import { languagePref } from './i18n/language.ts'
 import { useStationLookup } from './lookupSite.ts'
 import LanguageSetting from './i18n/LanguageSetting.tsx'
@@ -46,6 +47,23 @@ const whole = (v: boolean) => v
 const satellitesLabel = (v: DisplayPrefs['satellites']) =>
   v === 'shown' ? t('gps.display.shown') : v === 'folded' ? t('gps.display.folded') : t('gps.display.hidden')
 
+const WINDOW_LABELS = {
+  '1h': 'display.window.1h',
+  '24h': 'display.window.24h',
+  '7d': 'display.window.7d',
+  all: 'display.window.all',
+} as const satisfies Record<WindowPref, MessageKey>
+
+const CARD_NAMES = {
+  now: 'dashboard.card.now',
+  activity: 'dashboard.card.activity',
+  radio: 'dashboard.card.radio',
+  modes: 'dashboard.card.modes',
+  networks: 'dashboard.card.networks',
+  services: 'dashboard.card.services',
+  health: 'dashboard.card.health',
+} as const satisfies Record<CardId, MessageKey>
+
 /** The lookup choices (#304): first *Station default*, naming where the
  * station's default goes, so a browser that follows it sees what it gets
  * and that picking a site overrides it. */
@@ -53,7 +71,8 @@ function useLookupChoices(): readonly (readonly [LookupPref, string])[] {
   const site = lookupSite('station', useStationLookup())
   const name = LOOKUPS.find(([v]) => v === site)![1]
   const station = site === 'off' ? t('display.lookup.stationOff') : t('display.lookup.station', { site: name })
-  return [['station', station], ...LOOKUPS]
+  const sites = LOOKUPS.map(([v, n]) => [v, v === 'off' ? t('display.lookup.off') : n] as const)
+  return [['station', station], ...sites]
 }
 
 /** The button beside the theme toggle. `before` runs first (the status
@@ -68,11 +87,11 @@ export function DisplaySettingsButton({ before }: { before?: () => void }) {
         openDisplaySettings()
       }}
       aria-haspopup="dialog"
-      title="Display settings"
+      title={t('display.title')}
       data-testid="display-settings"
     >
       <Icon name="sliders" />
-      <span className="nav-label">Display settings</span>
+      <span className="nav-label">{t('display.title')}</span>
     </button>
   )
 }
@@ -87,13 +106,11 @@ export function DisplaySettingsHost() {
     document.documentElement.dataset.clock = prefs.clock
   }, [prefs.clock])
   return open ? (
-    <Sheet title="Display settings" onClose={close} testId="display-sheet">
+    <Sheet title={t('display.title')} onClose={close} testId="display-sheet">
       <DisplaySettings />
     </Sheet>
   ) : null
 }
-
-const THEMES: readonly [ThemePref, string][] = (['system', 'light', 'dark'] as const).map((t) => [t, themeLabel(t)])
 
 /** One choice as a row of radio buttons, with its static `hint` and its
  * background `tip`, if any. */
@@ -108,7 +125,7 @@ function Choice<V extends string>({
 }: {
   legend: string
   value: V
-  options: readonly (readonly [V, string, ...unknown[]])[]
+  options: readonly (readonly [V, string])[]
   onChange: (v: V) => void
   hint?: string
   tip?: string
@@ -165,7 +182,7 @@ function Pick<V extends string | number>({
 }: {
   label: string
   value: V
-  options: readonly (readonly [V, string, ...unknown[]])[]
+  options: readonly (readonly [V, string])[]
   onChange: (v: V) => void
   hint?: string
   tip?: string
@@ -217,15 +234,15 @@ function CardSettings() {
   const help = useSettingTip(label, t('display.cards.openOnProblemsTip'))
   return (
     <fieldset className="setting" data-testid="set-cards">
-      <legend>Dashboard cards</legend>
+      <legend>{t('display.cards.legend')}</legend>
       <div className="setting-choices">
         <button type="button" className="button" onClick={() => setAllCollapsed(false)} data-testid="expand-all">
           <Icon name="down" />
-          Expand all
+          {t('display.cards.expandAll')}
         </button>
         <button type="button" className="button" onClick={() => setAllCollapsed(true)} data-testid="collapse-all">
           <Icon name="up" />
-          Collapse all
+          {t('display.cards.collapseAll')}
         </button>
       </div>
       <div className="setting-group" role="group" aria-labelledby={group} aria-describedby={help.lineId}>
@@ -242,7 +259,7 @@ function CardSettings() {
                 onChange={(e) => setCards({ ...cards, openOnProblems: toggled(cards.openOnProblems, id, e.target.checked) })}
                 data-testid={`open-on-problems-${id}`}
               />
-              {CARDS[id].title}
+              {t(CARD_NAMES[id])}
             </label>
           ))}
         </div>
@@ -259,7 +276,7 @@ function StatusBarSettings() {
   const hint = useId()
   return (
     <fieldset className="setting" data-testid="set-status-bar" aria-describedby={hint}>
-      <legend>Status bar</legend>
+      <legend>{t('display.statusBar.legend')}</legend>
       <div className="setting-choices">
         {PILL_IDS.map((id) => (
           <label key={id} className="choice">
@@ -269,7 +286,7 @@ function StatusBarSettings() {
               onChange={(e) => setPillShown(id, e.target.checked)}
               data-testid={`show-pill-${id}`}
             />
-            {PILL_NAMES[id]}
+            {t(PILL_NAMES[id])}
           </label>
         ))}
       </div>
@@ -293,8 +310,20 @@ export default function DisplaySettings() {
     <form className="display-settings" onSubmit={(e) => e.preventDefault()}>
       <p className="detail display-intro">{t('display.intro')}</p>
       <LanguageSetting />
-      <Choice legend="Theme" value={theme} options={THEMES} onChange={setTheme} testId="set-theme" />
-      <Choice legend="Clock" value={prefs.clock} options={CLOCKS} onChange={set('clock')} testId="set-clock" />
+      <Choice
+        legend={t('display.theme.legend')}
+        value={theme}
+        options={(['system', 'light', 'dark'] as const).map((v): [ThemePref, string] => [v, themeLabel(v)])}
+        onChange={setTheme}
+        testId="set-theme"
+      />
+      <Choice
+        legend={t('display.clock.legend')}
+        value={prefs.clock}
+        options={CLOCKS.map((v) => [v, t(v === '24h' ? 'display.clock.24h' : 'display.clock.12h')] as const)}
+        onChange={set('clock')}
+        testId="set-clock"
+      />
       <Choice
         legend={t('display.zone.legend')}
         value={prefs.zone}
@@ -311,17 +340,29 @@ export default function DisplaySettings() {
         hint={t('display.help.hint')}
       />
       <Pick
-        label="Short key-ups (kerchunks)"
+        label={t('display.kerchunks.label')}
         value={prefs.kerchunkS}
-        options={KERCHUNKS}
+        options={KERCHUNKS.map((s) => [s, s === 0 ? t('display.kerchunks.show') : t('display.kerchunks.under', { seconds: s })] as const)}
         onChange={set('kerchunkS')}
         testId="set-kerchunks"
         tip={t('display.kerchunks.tip')}
       />
-      <Pick label="Calls on the Activity card" value={prefs.rows} options={ROWS} onChange={set('rows')} testId="set-rows" />
-      <Pick label="History window" value={prefs.window} options={WINDOWS} onChange={set('window')} testId="set-window" />
       <Pick
-        label="Callsign lookup links"
+        label={t('display.rows.label')}
+        value={prefs.rows}
+        options={ROWS.map((n) => [n, n === 'auto' ? t('display.rows.auto') : String(n)] as const)}
+        onChange={set('rows')}
+        testId="set-rows"
+      />
+      <Pick
+        label={t('display.window.label')}
+        value={prefs.window}
+        options={WINDOWS.map(([w]) => [w, t(WINDOW_LABELS[w])] as const)}
+        onChange={set('window')}
+        testId="set-window"
+      />
+      <Pick
+        label={t('display.lookup.label')}
         value={prefs.lookup}
         options={lookups}
         onChange={set('lookup')}
@@ -329,7 +370,13 @@ export default function DisplaySettings() {
         hint={t('display.lookup.hint')}
         tip={lookupTip}
       />
-      <Choice legend="Units" value={prefs.units} options={UNITS} onChange={set('units')} testId="set-units" />
+      <Choice
+        legend={t('display.units.legend')}
+        value={prefs.units}
+        options={UNITS.map((u) => [u, t(u === 'metric' ? 'display.units.metric' : u === 'us' ? 'display.units.us' : 'display.units.both')] as const)}
+        onChange={set('units')}
+        testId="set-units"
+      />
       <DuckSetting />
       <StatusBarSettings />
       <CardSettings />
@@ -358,7 +405,7 @@ export default function DisplaySettings() {
           data-testid="reset-display"
         >
           <Icon name="reset" />
-          Reset to defaults
+          {t('display.reset')}
         </button>
       </p>
     </form>

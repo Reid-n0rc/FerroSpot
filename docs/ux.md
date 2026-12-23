@@ -1217,7 +1217,10 @@ or one more line under it with Help text *Detailed*, as on the Settings
 pages. Esc closes an open tip and leaves the sheet open. Each tip opens
 right above the row that holds its (i), as wide as the sheet, so the pointer
 can move onto a hover-opened tip without it closing. The Language tip opens
-below its name (the sheet has no room above the first setting).
+below its name (the sheet has no room above the first setting). Every string
+of the sheet is in the catalogue (`display.*`; `DisplaySettings.tsx` is off
+the i18n allowlist, so the lint fails on a new literal, and a test draws the
+sheet in a marked catalogue).
 Screenshots: `display-settings-desktop*`, `display-settings-mobile*` (top and
 `-scrolled-`), `display-settings-tip-desktop-*` (an (i) open),
 `display-settings-language-tip-mobile-*` (the Language tip open), both themes.
