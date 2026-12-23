@@ -16,7 +16,7 @@ to a first receive check. Where a step is the same as in the
 > (#278: decode quality and TX test plan). FerroSpot can't switch
 > m17-gateway's transmitter off (#279), so this guide leaves it nothing to
 > send: no reflector, no link announcements, `duplex = false` (a duplex
-> hotspot repeats every call it hears), no calls to `/ECHO` or `/INFO`.
+> hotspot repeats every call it hears), no calls to `ECHO` or `INFO`.
 > Step 6 lists them. Wait for #278 before you change that.
 
 ## 1. What you need
@@ -177,7 +177,7 @@ Then start FerroSpot (step 4.4) and create the admin account
 3. **Your radio:** key up on the hotspot's frequency. Calls heard on RF show
    on the dashboard once the M17 activity feed (#275) is in the image; until
    then, the log lines above are the check. Use a plain call to your own
-   callsign or `ALL`, not `/ECHO` or `/INFO`: both answer on the air.
+   callsign or `ALL`, not `ECHO` or `INFO`: both answer on the air.
 
 If the log says something else:
 
@@ -199,7 +199,7 @@ step 4 until then:
 - `duplex = true` (repeats every call it hears, with or without a
   reflector; keep `duplex = false` and the same frequency twice);
 - `announce_links = true`, the default (spoken link changes);
-- a call to `/ECHO` (plays your call back) or `/INFO` (speaks the link
+- a call to `ECHO` (plays your call back) or `INFO` (speaks the link
   status).
 
 After #278, link to a reflector by name from `M17Hosts.txt`, the list the
@@ -216,6 +216,34 @@ enabled = true
 reflector = "M17-M17"
 module = "C"
 ```
+
+### Testing with echo
+
+Once transmitting is cleared (above), echo checks the radio, the frequency
+and the hotspot in both directions without a reflector:
+
+1. On the radio, set the destination to **`ECHO`**: the four letters, no
+   `#` and no module.
+2. Key up, talk for a few seconds, release. The hotspot records the call
+   and plays it back on its transmit frequency. Nothing of it goes to the
+   reflector.
+3. Set the destination back (usually `ALL`), or every call keeps
+   coming back instead of reaching the reflector.
+
+`INFO` works the same way and speaks the link status. The hotspot answers
+these addresses:
+
+| On the radio | Why |
+|---|---|
+| `ECHO`, `INFO` | The plain form. OpenRTX radios treat it as special, and the M17 specification listed it for echo and info from 2022 until September 2024 |
+| `/ECHO`, `/INFO` | m17-gateway's own names |
+| `#ECHO`, `#INFO` | Also accepted, as m17-gateway and OpenRTX each encode them (they differ). Prefer the plain form: it works the same on OpenRTX radios and others |
+
+Anything else, `ECHO A` or `PARROT` for example, is an ordinary destination
+and goes to the reflector. If nothing comes back, m17-gateway's debug log
+says why: `receivedRFLSF() Echo` (the hotspot took it as echo, so check the
+transmit side) or `receivedRFLSF() RFStream: <destination>` (it heard you,
+but that destination is no command).
 
 ## 7. Updates and more
 
