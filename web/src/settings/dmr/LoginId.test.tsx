@@ -1,13 +1,13 @@
 // Settings → Network logins, a DMR network's login (#622, fs-ux's UI
 // criteria 4-24), against the demo's config API: the suffix select, the
 // login it gives, a login of its own and the states without a usable ID.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAuth } from '../../auth/session.ts'
 import { DEMO_CONFIG, demoConfigResponse, resetDemoConfig, setDemoConfig } from '../../demo/config.ts'
 import { DISPLAY_DEFAULTS, displayPref } from '../../prefs/display.ts'
 import Settings from '../Settings.tsx'
-import { editor, resetEditor, setLocalError, setValue } from '../store.ts'
+import { discard, editor, resetEditor, setLocalError, setValue } from '../store.ts'
 import { isTable, type Doc } from '../toml.ts'
 
 class InertEventSource {
@@ -166,6 +166,72 @@ describe('a login of its own', () => {
     fireEvent.change(field, { target: { value: '310000001' } })
     expect(network().id).toBe(310000001)
     expect(box().querySelector('.cfg-error')).toBeNull()
+  })
+})
+
+describe('the draft decides what shows', () => {
+  it('goes back to the saved suffix on Discard after Other login ID', async () => {
+    withId('essid = 3')
+    render(<Settings page="networks" />)
+    const select = await screen.findByLabelText(SUFFIX)
+    expect(select).toHaveDisplayValue('03')
+    choose('custom')
+    expect(screen.getByLabelText('Login ID')).toHaveValue('123456703')
+    act(() => discard())
+    expect(select).toHaveDisplayValue('03')
+    expect(box().querySelector('output')).toHaveTextContent(/^Logs in as 123456703$/)
+    expect(screen.queryByLabelText('Login ID')).toBeNull()
+    // Nothing writes an id beside the essid afterwards.
+    act(() => setValue(['station', 'callsign'], 'N0CALL'))
+    expect(screen.queryByLabelText('Login ID')).toBeNull()
+    expect(network()).toMatchObject({ essid: 3 })
+    expect(network().id).toBeUndefined()
+  })
+
+  it('goes back to suffix 01 on Discard for a stored id of the station ID + 01', async () => {
+    render(<Settings page="networks" />)
+    const select = await screen.findByLabelText(SUFFIX)
+    choose('custom')
+    expect(select).toHaveDisplayValue('Other login ID…')
+    act(() => discard())
+    expect(select).toHaveDisplayValue('01')
+    expect(screen.queryByLabelText('Login ID')).toBeNull()
+    act(() => setValue(['station', 'callsign'], 'N0CALL'))
+    expect(select).toHaveDisplayValue('01')
+  })
+
+  it('shows the field with the mistake typed before the page was left', async () => {
+    render(<Settings page="networks" />)
+    await screen.findByLabelText(SUFFIX)
+    act(() => setLocalError(['dmr', 'networks', 0, 'id'], 'Enter a whole number.'))
+    expect(screen.getByLabelText(SUFFIX)).toHaveDisplayValue('Other login ID…')
+    const field = screen.getByLabelText('Login ID')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(box().querySelector('.cfg-error')).toHaveTextContent('Enter a whole number.')
+    // A suffix chosen instead clears it.
+    choose('01')
+    expect(screen.queryByLabelText('Login ID')).toBeNull()
+    expect(editor.get().local).toEqual({})
+  })
+
+  it('opens the same way when the mistake was there before the page', async () => {
+    render(<Settings page="station" />)
+    await screen.findByLabelText('DMR ID')
+    act(() => setLocalError(['dmr', 'networks', 0, 'id'], 'Enter a whole number.'))
+    cleanup()
+    render(<Settings page="networks" />)
+    expect(await screen.findByLabelText(SUFFIX)).toHaveDisplayValue('Other login ID…')
+    expect(box().querySelector('.cfg-error')).toHaveTextContent('Enter a whole number.')
+  })
+
+  it('lists a hand-edited suffix outside 01–99 so the select shows it', async () => {
+    withId('essid = 150')
+    render(<Settings page="networks" />)
+    const select = await screen.findByLabelText(SUFFIX)
+    expect(select).toHaveDisplayValue('150')
+    const options = within(select).getAllByRole('option').map((o) => o.textContent)
+    expect(options).toHaveLength(102)
+    expect(options.slice(-2)).toEqual(['150', 'Other login ID…'])
   })
 })
 

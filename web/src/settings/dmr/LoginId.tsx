@@ -50,11 +50,25 @@ export default function LoginId({ path, editor, errors }: Props) {
   // the draft with a mistake beside it: no ID to build on either.
   const base = editor.local['station.dmr_id'] ? undefined : stationBase(editor.draft)
   const stored = loginChoice(entry, base)
-  const choice: LoginChoice = picked ? 'custom' : stored
+  // The draft decides: a suffix in the entry, or the draft back to the saved
+  // config (Discard, Apply), ends the pick; a mistake typed in the field
+  // keeps it open, also on a page opened again, so the mistake is never
+  // hidden while it holds Apply.
+  const reset = picked && (typeof entry.essid === 'number' || editor.draft === editor.saved)
+  if (reset) setPicked(false)
+  const choice: LoginChoice = (picked && !reset) || editor.local[idKey] !== undefined ? 'custom' : stored
   const custom = choice === 'custom'
   // A 6-digit ID takes no suffix; one already set still shows, and the
-  // server says why it is refused.
-  const suffixes = !base ? [] : !base.repeater ? SUFFIXES : typeof choice === 'number' ? [choice] : []
+  // server says why it is refused. So does a hand-edited one outside 1–99.
+  const suffixes = !base
+    ? []
+    : !base.repeater
+      ? typeof choice === 'number' && !SUFFIXES.includes(choice)
+        ? [...SUFFIXES, choice].sort((a, b) => a - b)
+        : SUFFIXES
+      : typeof choice === 'number'
+        ? [choice]
+        : []
   const inline = help === 'detailed'
 
   const choose = (v: string) => {
