@@ -265,7 +265,8 @@ main[data-kiosk] {
     height: 100dvh;
     max-height: 100%;
     width: var(--rail-w);
-    padding: var(--space-3) var(--space-2) max(var(--space-3), env(safe-area-inset-bottom));
+    /* No top padding: the brand row is the status bar's height. */
+    padding: 0 var(--space-2) max(var(--space-3), env(safe-area-inset-bottom));
     border-top: 0;
     border-right: 1px solid var(--border);
     gap: var(--space-2);
@@ -332,21 +333,36 @@ main[data-kiosk] {
     white-space: nowrap;
   }
 
-  .sidebar-tools {
+  .sidebar-tools,
+  .sidebar-icons {
     flex-direction: column;
     gap: var(--space-1);
+  }
+
+  /* Appearance and Collapse (#130): one per row in the rail and the
+   * collapsed sidebar, like the other rail icons. */
+  .sidebar-icons {
+    display: flex;
+    align-items: center;
   }
 
   .collapse-toggle {
     display: none !important;
   }
 
+  /* As tall as the status bar and with its bottom edge, from one side of
+   * the sidebar to the other: one line runs the full window width under
+   * the bar (#130). */
   .brand {
+    box-sizing: border-box;
+    flex: none;
     align-items: center;
     gap: var(--space-2);
     justify-content: center;
-    min-height: var(--target-touch);
-    margin-bottom: var(--space-2);
+    height: calc(var(--statusbar-h) + env(safe-area-inset-top));
+    margin: 0 calc(-1 * var(--space-2)) var(--space-1);
+    padding: env(safe-area-inset-top) var(--space-2) 0;
+    border-bottom: 1px solid var(--border);
     color: var(--fg);
     text-decoration: none;
   }
@@ -397,6 +413,31 @@ main[data-kiosk] {
     padding-inline: var(--space-3);
   }
 
+  /* Out to the wider sidebar's edges; the mark stays above the nav icons. */
+  .sidebar:not([data-collapsed]) .brand {
+    margin-inline: calc(-1 * var(--space-3));
+    padding-inline: var(--space-5);
+  }
+
+  /* One row: Appearance at the inline start, Collapse at the inline end. */
+  .sidebar:not([data-collapsed]) .sidebar-icons {
+    flex-direction: row;
+    justify-content: space-between;
+    padding-inline: var(--space-1);
+  }
+
+  /* Collapse sits at the inline end: its tooltip opens towards the start. */
+  .sidebar:not([data-collapsed]) .collapse-toggle::after {
+    inset-inline: auto 0;
+    margin-inline: 0 calc(var(--target-touch) + var(--space-1));
+  }
+
+  @media (pointer: fine) {
+    .sidebar:not([data-collapsed]) .collapse-toggle::after {
+      margin-inline: 0 calc(var(--target-fine) + var(--space-1));
+    }
+  }
+
   .collapse-toggle {
     display: flex !important;
   }
@@ -410,6 +451,71 @@ main[data-kiosk] {
   .site-nav a,
   .nav-button {
     min-height: 2.5rem;
+  }
+}
+
+/* The sidebar foot's icon buttons (#130): 44 px on touch, 36 px with a
+ * mouse. The name is the tooltip (`data-tip`), on hover and keyboard focus. */
+.tool-button {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--target-touch);
+  height: var(--target-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* Beside the button, on its row, so it covers no other control. */
+.tool-button[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  height: fit-content;
+  margin-block: auto;
+  margin-inline-start: calc(var(--target-touch) + var(--space-1));
+  z-index: var(--z-popover);
+  display: none;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+@media (pointer: fine) {
+  .tool-button {
+    width: var(--target-fine);
+    height: var(--target-fine);
+  }
+
+  .tool-button[data-tip]::after {
+    margin-inline-start: calc(var(--target-fine) + var(--space-1));
+  }
+}
+
+.tool-button:focus-visible::after {
+  display: block;
+}
+
+@media (hover: hover) {
+  .tool-button:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+
+  .tool-button:hover::after {
+    display: block;
   }
 }
 
@@ -566,6 +672,11 @@ main[data-kiosk] {
 
 .pill[data-tone='ok'] > .badge-icon {
   color: var(--ok-fg);
+}
+
+/* *3 normal* beside a problem: no success colour next to a warning (#130). */
+.pill[data-partial] > .badge-icon {
+  color: var(--muted);
 }
 
 .pill[data-tone='warn'] {
@@ -755,11 +866,19 @@ main[data-kiosk] {
   margin-left: var(--space-1);
 }
 
+/* Search (#130): its icon alone below 1440 px, with no fill or border at
+ * rest, like the gear beside it. From 1440 px `.search-box` is a field as
+ * tall as a pill, and the button around it keeps the pointer target. */
+.search-box {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .search-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
   /* The pills take the room first (#186): Now shrinks, Search never wraps. */
   flex: none;
   min-width: var(--target-touch);
@@ -941,11 +1060,7 @@ main[data-kiosk] {
 
   .search-button {
     min-height: var(--target-fine);
-    border-color: var(--border);
-    background: var(--sunken);
-    padding-inline: var(--space-3);
   }
-
 }
 
 /* The full bar from 1280 px (FULL_BAR_QUERY in statusBarPrefs.ts): below
@@ -1002,6 +1117,28 @@ main[data-kiosk] {
   .search-label,
   .search-button kbd {
     display: inline;
+  }
+
+  .search-button {
+    padding: 0;
+  }
+
+  .search-box {
+    height: 1.75rem; /* a pill's height */
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--sunken);
+  }
+
+  @media (hover: hover) {
+    .search-button:hover {
+      background: none;
+    }
+
+    .search-button:hover .search-box {
+      background: var(--hover);
+    }
   }
 
   .status-bar[data-on-air] .sb-freq-long {

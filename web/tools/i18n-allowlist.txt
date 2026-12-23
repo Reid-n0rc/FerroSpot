@@ -7,7 +7,6 @@ src/BrandLockup.tsx
 src/ConnectionBanner.tsx
 src/LivePill.tsx
 src/Palette.tsx
-src/Sidebar.tsx
 src/StatusBar.tsx
 src/activity/CallDetail.tsx
 src/activity/HeartbeatBar.tsx

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, type ButtonHTMLAttributes } from 'react'
 import { signOut, useAuth } from './auth/session.ts'
 import { BrandIcon } from './BrandMark.tsx'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
+import { t } from './i18n/index.ts'
 import Icon, { type IconName } from './icons.tsx'
 import Link from './Link.tsx'
 import { SECTIONS, type Route } from './routes.ts'
@@ -10,19 +11,47 @@ import { nextThemePref, themeLabel, useThemePref, type ThemePref } from './theme
 
 const THEME_ICON: Record<ThemePref, IconName> = { system: 'monitor', light: 'sun', dark: 'moon' }
 
-export function ThemeToggle() {
-  const [pref, setPref] = useThemePref()
-  const next = nextThemePref(pref)
+/** An icon-only button of the sidebar's foot (#130). `name` is its accessible
+ * name and its tooltip, shown on hover and on keyboard focus; Escape hides
+ * the tooltip until the pointer or the focus leaves (WCAG 1.4.13). */
+function ToolButton({
+  name,
+  icon,
+  className = '',
+  ...rest
+}: { name: string; icon: IconName } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  const [tipOff, setTipOff] = useState(false)
+  const tipOn = () => setTipOff(false)
   return (
     <button
       type="button"
-      className="nav-button"
-      onClick={() => setPref(next)}
-      title={`Switch to ${themeLabel(next).toLowerCase()} theme`}
-      data-testid="theme-toggle"
+      className={`tool-button ${className}`.trim()}
+      aria-label={name}
+      data-tip={tipOff ? undefined : name}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setTipOff(true)
+      }}
+      onBlur={tipOn}
+      onPointerLeave={tipOn}
+      {...rest}
     >
+      <Icon name={icon} />
+    </button>
+  )
+}
+
+/** Cycles Auto → Light → Dark. Its name is the current value (*Appearance:
+ * Auto*): a word row in the phone's status sheet, an icon button with that
+ * tooltip in the sidebar (`iconOnly`). */
+export function ThemeToggle({ iconOnly }: { iconOnly?: boolean }) {
+  const [pref, setPref] = useThemePref()
+  const name = t('sidebar.appearance', { value: themeLabel(pref) })
+  const cycle = () => setPref(nextThemePref(pref))
+  if (iconOnly) return <ToolButton name={name} icon={THEME_ICON[pref]} onClick={cycle} data-testid="theme-toggle" />
+  return (
+    <button type="button" className="nav-button" onClick={cycle} data-testid="theme-toggle">
       <Icon name={THEME_ICON[pref]} />
-      <span className="nav-label">Theme: {themeLabel(pref)}</span>
+      <span className="nav-label">{name}</span>
     </button>
   )
 }
@@ -45,12 +74,12 @@ export function AboutLink({ current, onClick }: { current?: boolean; onClick?: (
       to="/about"
       className="nav-button"
       aria-current={current ? 'page' : undefined}
-      title="About FerroSpot"
+      title={t('sidebar.aboutTitle')}
       onClick={onClick}
       data-testid="about-link"
     >
       <Icon name="info" />
-      <span className="nav-label">About</span>
+      <span className="nav-label">{t('sidebar.about')}</span>
     </Link>
   )
 }
@@ -59,17 +88,16 @@ export function AboutLink({ current, onClick }: { current?: boolean; onClick?: (
 export function SignOutButton() {
   const auth = useAuth()
   if (auth.status !== 'signed-in') return null
-  const who = auth.user.username
   return (
     <button
       type="button"
       className="nav-button"
       onClick={() => void signOut()}
-      title={`Sign out (${who})`}
+      title={t('sidebar.signOutTitle', { user: auth.user.username })}
       data-testid="sign-out"
     >
       <Icon name="logout" />
-      <span className="nav-label">Sign out</span>
+      <span className="nav-label">{t('sidebar.signOut')}</span>
     </button>
   )
 }
@@ -86,13 +114,15 @@ export default function Sidebar({ current }: { current?: Route }) {
   const settings = SECTIONS.find((s) => s.id === 'settings')!
   return (
     <aside className="sidebar" data-collapsed={collapsed || undefined}>
-      <Link to="/" className="brand" title="FerroSpot">
+      <Link to="/" className="brand" title={t('sidebar.brand')}>
         <span className="brand-mark">
           <BrandIcon size={22} />
         </span>
-        <span className="nav-label brand-name">FerroSpot</span>
+        <span className="nav-label brand-name" translate="no">
+          {t('sidebar.brand')}
+        </span>
       </Link>
-      <nav aria-label="Main" className="site-nav">
+      <nav aria-label={t('sidebar.nav')} className="site-nav">
         <ul className="nav-main">
           {operate.map((s) => (
             <NavLink key={s.id} to={s.path} icon={s.icon} label={s.label} current={current?.section === s.id} />
@@ -107,21 +137,23 @@ export default function Sidebar({ current }: { current?: Route }) {
           />
         </ul>
       </nav>
+      {/* Three word rows, then the two rarely used toggles as one row of
+        * icon buttons (#130). */}
       <div className="sidebar-tools">
-        <ThemeToggle />
         <DisplaySettingsButton />
         <AboutLink current={current?.id === 'about' || current?.id === 'attributions'} />
         <SignOutButton />
-        <button
-          type="button"
-          className="nav-button collapse-toggle"
-          onClick={toggle}
-          aria-pressed={collapsed}
-          data-testid="sidebar-toggle"
-        >
-          <Icon name="panel" />
-          <span className="nav-label">Collapse sidebar</span>
-        </button>
+        <div className="sidebar-icons">
+          <ThemeToggle iconOnly />
+          <ToolButton
+            name={t('sidebar.collapse')}
+            icon="panel"
+            className="collapse-toggle"
+            onClick={toggle}
+            aria-pressed={collapsed}
+            data-testid="sidebar-toggle"
+          />
+        </div>
       </div>
     </aside>
   )
