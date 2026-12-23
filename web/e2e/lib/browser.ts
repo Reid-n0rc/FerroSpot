@@ -150,6 +150,8 @@ export async function waitForRouteData(page: Page, route: Route) {
   else if (route.path === '/activity') await waitForActivity(page, 3)
   else if (route.path === '/system/logs') await waitForLogs(page, 1)
   else if (route.path.startsWith('/about')) await waitForLoaded(page)
+  // The simple view's hero, past its connecting line (#36).
+  else if (route.path === '/simple') await expect(page.locator('[data-testid="simple-now"]:not([data-state="loading"])')).toBeVisible()
 }
 
 /** Record a number on the test so it shows in the HTML and JSON reports. */

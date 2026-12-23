@@ -57,7 +57,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector, each DMR slot's talkgroups, also signed out) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, the parrot test. Later P25/NXDN/M17/D-Star providers and a station map. | #241 |
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Network logins (credentials; `/settings/networks`, named apart from the **Networks** section, #445), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
-| Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
+| Kiosk | `/simple` | Full screen, no navigation: the live caller, big, and the recent calls. For a 7" display ([Simple view](#simple-view)). | #36 |
 | First-run setup | `/setup` | Guided setup, opened automatically when no valid config exists. | #127 |
 | Sign-in | `/login?next=<page>` for an anonymous viewer (decision 53); any path while signed out with the anonymous view off | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). After signing in, back to `next`. | #10, #228 |
 | About | `/about`, `/about/attributions` | The large lockup, version and build facts with *Copy*, the update check, the project's links, and the third-party notices ([below](#about-page)). Not a section: reached from the sidebar tools, the phone status sheet and the palette. | #259 |
@@ -1089,6 +1089,64 @@ card. Ideas from Cygnet's m17-web dashboard, rebuilt here (#178):
   globe for *Network*) named in words as its tooltip and for screen readers
   (#130); an unknown duration is an empty cell, not a dash.
 
+## Simple view
+
+`/simple` (#36) is the kiosk page: the caller, big, for a 7" 800 × 480 panel
+read from 1–2 m, and for any other screen left on all day (a FerroScreen
+kiosk on HDMI, a spare tablet). It has the hero and Recent and nothing else:
+no navigation, status bar, cards, setup card or restart notice.
+
+![Simple view with a call on air, 800 × 480, dark](../img/screenshots/simple-active-800x480-dark.png)
+![Simple view while idle, 800 × 480, light](../img/screenshots/simple-idle-800x480-light.png)
+
+- **Hero** (`SimpleNow`), plain content on the page surface:
+  - *On air:* the **RX** or **TX** tag with its dot and the mode tag; the
+    callsign, the biggest thing on the screen (72 px or more at 800 × 480,
+    an ellipsis past about 10 characters); name and location on one line
+    when known; `→` the target and the source as icon plus word; then the
+    stats, label above value. Only what was measured (#178): *On air*,
+    *RSSI* and *BER* for an RF call, *On air* and *Packet loss* for a
+    network call. A stat with no reading is left out.
+  - *Idle:* a small *Idle*, the last caller's callsign in the muted colour
+    (still the largest text), *Last heard 2 min ago*, its mode tag and
+    target.
+  - *Nothing heard yet* when no call was heard since the hotspot started
+    (Recent is then hidden completely), and *Connecting to the hotspot…*
+    before the first data. No skeleton and no spinner.
+  - When the stream is not open, the timer gives way to *Was on air when
+    contact was lost* and the dot stops pulsing.
+- **Recent**: the calls before the hero's, newest first, one row each:
+  callsign, age (*46 s*, *2 min*), mode tag and target. Short key-ups
+  follow the Activity card's *hide short calls* setting. As many whole rows
+  as fit, never a cut-off one (five at 800 × 480).
+
+**Layout.** Landscape: the hero beside Recent, about 60 / 40. Portrait: one
+column, hero on top. Type and gaps are the `--kiosk-*`
+[tokens](#design-tokens), which follow the screen's size, so the page
+doesn't scroll at 800 × 480 or larger; a phone held upright may scroll.
+
+**No interaction.** Nothing on the page is focusable or tappable: no links,
+no buttons, no call sheet (it would hide the live caller on a screen nobody
+is at), no lookup link, no hover-only content. A tap or a swipe does
+nothing, and a long press selects no text. To leave, change the address.
+
+**Screen readers.** A hidden `h1` led by the hotspot's name (*ferro-pi5:
+simple view*; the station callsign once the feed carries it, #684); the hero is a
+region named *On air* or *Last heard*; Recent is a region holding a list,
+each row read as one phrase (*N0CALL, DMR slot 2, TG 312752, 46 seconds
+ago*). New calls are announced only by the app's
+[announcer](#announcing-new-calls): the page adds no live region, and the
+timer is in none.
+
+**Sign-in** follows decision 53 like the dashboard: a kiosk needs the
+anonymous view on, or a signed-in browser. The demo serves the page with
+its simulated calls.
+
+Not built yet (#36): the top strip (station, clock and the connection
+pill), the lost-contact state beyond the line above, the burn-in shift, and
+a demo switch for the idle and empty states. Not tried on a real panel yet
+(NFR-10).
+
 ## Program your radio
 
 One sheet with everything a radio needs to work through this hotspot (#439,
@@ -1605,7 +1663,7 @@ colour.
 
 | Family | Tokens | Rule |
 | --- | --- | --- |
-| Type size | `--text-xs` 0.75rem, `-sm` 0.875, `-md` 1, `-lg` 1.25, `-xl` 1.75, `-2xl` 2, `-3xl` 2.5, `-kiosk` 3rem | `rem` only, so the browser's text size works (WCAG 1.4.4). Inputs are `--text-md` or larger. |
+| Type size | `--text-xs` 0.75rem, `-sm` 0.875, `-md` 1, `-lg` 1.25, `-xl` 1.75, `-2xl` 2, `-3xl` 2.5 | `rem` only, so the browser's text size works (WCAG 1.4.4). Inputs are `--text-md` or larger. |
 | Kiosk type and gaps (#36) | `--kiosk-xs`, `-sm`, `-md`, `-lg`, `-xl`, `-2xl`, `-3xl`: about 16, 21, 25, 28, 33, 49 and 73 px at 800 × 480; `--kiosk-3xl-tall` for the callsign on a portrait screen; `--kiosk-space-sm`, `--kiosk-space`, `--kiosk-space-lg`: about 8, 16 and 24 px | Only for the simple view (`/simple`) and its hero. Each is `clamp(floor, share, ceiling)`: the share is a part of the container's width (`cqi`), capped by a part of the screen's height (`cqb`) so a wide, short screen still fits; the floor is in `rem`, so the browser's text size still works (WCAG 1.4.4). One layout then serves a 7" 800 × 480 panel and a 1080p screen without breakpoints. |
 | Weight | `--weight-regular` 400, `--weight-strong` 600, `--weight-data` 700 | *Strong* for titles, labels, pills and what is pressed; *data* for callsigns and on-air tags. Hierarchy never rests on weight alone: pair it with size or colour (a bold face is missing for some scripts). |
 | Line height | `--leading-tight` 1.15, `--leading-snug` 1.3, `--leading-normal` 1.5 | Unitless. *Normal* for anything that wraps. |

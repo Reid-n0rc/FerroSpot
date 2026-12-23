@@ -50,10 +50,11 @@ describe('routing', () => {
   // So does every Settings page, built or not, in the Settings shell
   // (settings/Settings.test.tsx, Security.test.tsx), System
   // (System.test.tsx) and System → Logs (Logs.test.tsx). Activity has no
-  // line under its h1 (#575; Activity.test.tsx).
+  // line under its h1 (#575; Activity.test.tsx). The simple view (#36) loads
+  // lazily too, with a hidden heading (Simple.test.tsx).
   const PLAIN = ROUTES.filter(
     (r) =>
-      !['dashboard', 'activity', 'about', 'attributions', 'settings', 'system', 'system-logs', 'networks'].includes(
+      !['dashboard', 'activity', 'about', 'attributions', 'settings', 'system', 'system-logs', 'networks', 'simple'].includes(
         r.id,
       ) && !r.id.startsWith('settings-'),
   )
@@ -133,14 +134,14 @@ describe('landmarks and keyboard', () => {
     }
   })
 
-  it('shows the kiosk view without navigation or status bar, with a way back', () => {
+  it('shows the kiosk view without navigation, status bar or links (#36)', () => {
     go('/simple')
     render(<App />)
     expect(screen.queryByRole('banner')).toBeNull()
     expect(screen.queryByRole('navigation')).toBeNull()
     expect(screen.queryByText('Skip to content')).toBeNull()
     expect(screen.getByRole('main')).toHaveAttribute('data-kiosk', 'true')
-    expect(screen.getByRole('link', { name: 'Back to the dashboard' })).toHaveAttribute('href', '/')
+    expect(screen.queryByRole('link')).toBeNull()
     // No palette on the kiosk view.
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
     expect(screen.queryByRole('dialog')).toBeNull()

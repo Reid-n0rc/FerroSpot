@@ -24,8 +24,13 @@ export interface Route {
 const PLANNED: Readonly<Record<string, string>> = {
   settings: '#40, #125',
   'settings-profiles': '#43',
-  simple: '#36',
   setup: '#127',
+}
+
+/** Pages whose `h1` isn't the route's title: the simple view's hidden
+ * heading leads with the hotspot's name (`ferro-pi5: simple view`, #36). */
+const HEADINGS: Readonly<Record<string, RegExp>> = {
+  simple: /simple view$/i,
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -33,7 +38,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const ROUTES: Route[] = APP_ROUTES.map((r) => ({
   path: r.path,
   name: r.id,
-  heading: new RegExp(`^${escape(r.title)}$`),
+  heading: HEADINGS[r.id] ?? new RegExp(`^${escape(r.title)}$`),
   planned: PLANNED[r.id] ?? (r.id.startsWith('settings-') ? PLANNED.settings : undefined),
 }))
 

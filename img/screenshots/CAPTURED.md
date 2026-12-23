@@ -1,5 +1,16 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Added for #36 (the simple view, `/simple`) on 2026-12-23 from `vite build
+--mode demo` of the branch on `main` @ `5a428ccb`, Playwright 1.66 (Chromium,
+the pinned image), reduced motion, 1× pixels (each at the screen's own CSS
+size), touch, the demo notice dismissed, clock pinned in the demo's loop:
+`simple-active-800x480-dark` and `simple-active-1280x720-light` (12:03:07Z,
+N0CALL on RF), `simple-active-mobile-light` (390×844, the same call),
+`simple-network-1920x1080-dark` (12:03:24Z, K0DEMO from the network) and
+`simple-idle-800x480-light` (12:02:45Z, nobody on air). axe (WCAG 2.x A/AA
+plus best practice) found nothing on any of them, nor at 480×800, 320×740,
+1024×600 and 2560×1080.
+
 Added for #343 (the Now card lists only what was measured) on 2026-12-23 from
 `vite build --mode demo` of the branch on `main` @ `9206f438`, Playwright 1.66
 (Chromium, the pinned image), reduced motion, 2× pixels, clock 2026-12-19
