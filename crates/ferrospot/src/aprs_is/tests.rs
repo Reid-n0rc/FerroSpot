@@ -112,6 +112,18 @@ fn login_line_names_the_call_passcode_version_and_filter() {
 }
 
 #[test]
+fn settings_follow_aprs_and_log_in_receive_only() {
+    let example = include_str!("../../../../examples/ferrospot.toml");
+    let mut config = ferrospot_config::load_toml(example).unwrap();
+    assert_eq!(Settings::from_config(&config), None, "off by default");
+    config.aprs.enabled = true;
+    let s = Settings::from_config(&config).unwrap();
+    assert_eq!(s.callsign, config.station.callsign);
+    assert_eq!((s.server.as_str(), s.port), ("rotate.aprs2.net", 14580));
+    assert_eq!((s.tls, s.passcode), (false, None));
+}
+
+#[test]
 fn backoff_doubles_from_5_s_up_to_5_min() {
     let d = Timing::default();
     let s = Duration::from_secs;

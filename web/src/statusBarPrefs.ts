@@ -4,13 +4,14 @@
 // pills are on by default.
 import { useMemo, useSyncExternalStore } from 'react'
 import type { DeviceClass } from './deviceClass.ts'
+import { t } from './i18n/index.ts'
 import { createPref, usePref, type PrefStorage } from './prefs/store.ts'
 
 export const STATUS_BAR_KEY = 'ferrospot.statusbar.hidden'
 
 /** The pills a user can turn off, in the bar's order. Problems (the feed
  * pill, the lost-contact banner) always show. */
-export const PILL_IDS = ['live', 'host', 'freq', 'modem', 'dmr', 'ysf'] as const
+export const PILL_IDS = ['live', 'host', 'freq', 'modem', 'dmr', 'ysf', 'm17'] as const
 export type PillId = (typeof PILL_IDS)[number]
 
 export const PILL_NAMES: Record<PillId, string> = {
@@ -20,6 +21,10 @@ export const PILL_NAMES: Record<PillId, string> = {
   modem: 'Modem',
   dmr: 'DMR (network, colour code, talkgroups)',
   ysf: 'YSF (room)',
+  // A getter, so the name follows the active language (docs/i18n.md).
+  get m17() {
+    return t('statusBar.pillName.m17')
+  },
 }
 
 /** Pills shown in the bar itself at each size; the rest fold into the

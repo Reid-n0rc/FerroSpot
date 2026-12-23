@@ -87,6 +87,13 @@ describe('applyEvent', () => {
     expect(applyEvent(s, 'link', { dstar_links: null })).toEqual(STATUS)
   })
 
+  it('takes the ignored D-Star header from a modem event, null clearing it (#633)', () => {
+    const ignored = { kind: 'wrong_repeater', call: 'NZ0P', rpt1: 'NZ0P  B ', at: '2026-12-22T10:00:00Z' }
+    const s = applyEvent(STATUS, 'modem', { dstar_ignored: ignored })
+    expect(s.dstar_ignored).toEqual(ignored)
+    expect(applyEvent(s, 'modem', { dstar_ignored: null })).toEqual(STATUS)
+  })
+
   it('takes the broker connection from health', () => {
     expect(applyEvent(STATUS, 'health', { broker_connected: true })).toBe(STATUS)
     expect(applyEvent(STATUS, 'health', { broker_connected: false }).connected).toBe(false)

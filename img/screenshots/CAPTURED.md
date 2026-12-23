@@ -623,6 +623,19 @@ is unlinked: *YSF · Unlinked* in amber beside *3 normal*; desktop the top
 260 px). The older dashboard and page shots still show the green pills,
 the page title and the *Edit layout* text button.
 
+Added for #275 (M17 feed) on 2026-12-21, refreshed after #479's status
+model and again on 2026-12-22 from the tree merged with main (#562, #575's
+page without its lead line; the activity chart now counts only the M17
+hotspot's calls): demo build, interim per #461. `npm run build:demo` with Playwright
+1.66 (Chromium), reduced motion, signed in, `?demo-m17`, the clock pinned
+34 s into the loop (idle): `dashboard-m17-*` (top of the dashboard: the
+*All systems normal* chip, Now, Radio), `dashboard-m17-networks-*` (desktop:
+Modes, Networks and Services; phone: the Networks page) and
+`statusbar-m17-expanded-*` (desktop: the chip hovered open over *M17 ·
+Linked · M17-DEMO C*, the top 260 px; phone: the *Hotspot status* sheet),
+each `-desktop-` (1280×800, 2×) and `-mobile-` (Pixel 7) in `light` and
+`dark`.
+
 Added for #130 part B1 (labels and the activity log) on 2026-12-21: demo
 build, interim per #461. `npm run build:demo` with Playwright 1.66
 (Chromium), reduced motion, signed in, clock 115 s into the demo's 3-minute
@@ -681,3 +694,36 @@ card) and `dashboard-first-start-viewer-*` (`?demo-fresh&demo-viewer`).
 Refreshed the same day after merging main's #130 parts A to B2, so the
 dashboard around the card shows the status chip, the pencil and the
 stacked heartbeat bar.
+
+Refreshed for #439 part B (Program your radio: providers, YSF, Copy as
+text), re-taken on 2026-12-22 on main after part A (#548), same setup as
+part A: `program-radio-sheet-{desktop,mobile}-{light,dark}` (the open
+sheet, now with BrandMeister's statics and the parrot per slot, the YSF
+room and parrot room; behind the desktop sheet the dimmed Radio card has
+*Program your radio* above *Hotspot RX* and *Hotspot TX*), and, new,
+`program-radio-sheet-end-mobile-{light,dark}` (Pixel 7, the sheet scrolled
+to its end after pressing *Copy as text*: the button and *Copied.* beside
+it). Re-taken with them: `program-radio-sheet-duplex-narrow-light`,
+`program-radio-sheet-simplex-narrow-light` (360×740) and
+`program-radio-sheet-simplex-desktop-light` (1280×800). The simplex shots
+again come from a temporary fixture build with the demo radio set to
+438.800 MHz simplex on TS2; that edit isn't committed. The Pixel 7 sheets
+cover the card, so those four came out unchanged.
+
+Refreshed for the #439 follow-ups after #589 on 2026-12-22, same setup as
+part B (demo build, pinned Playwright image, clock 12:00:20Z, reduced
+motion, signed in): `program-radio-sheet-{desktop,mobile}-{light,dark}`,
+`program-radio-sheet-end-mobile-{light,dark}`,
+`program-radio-sheet-duplex-narrow-light`,
+`program-radio-sheet-simplex-narrow-light` and
+`program-radio-sheet-simplex-desktop-light`. The demo's DMR slot 2 now
+carries the *Radio and web* rule (keyed on TG 9, #510), so its row starts
+*Radio and web: TG 9* and the line *TS2 uses Radio and web: put TG 9 in
+that channel's RX group list.* sits under the DMR facts; in the end shots
+*Copied.* is level with the middle of *Copy as text*. The simplex shots
+again come from a temporary fixture build (438.800 MHz simplex on TS2),
+not committed. New: `program-radio-sheet-ysf-links-failed-mobile-light`
+(Pixel 7, light): a YSF-only hotspot whose links call failed, from a
+temporary fixture build (DMR off, `GET /api/v1/links` answering 500, not
+committed); the YSF section shows the room, then *The parrot couldn't be
+loaded.* with the warning icon.
