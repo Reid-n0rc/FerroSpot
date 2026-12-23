@@ -229,10 +229,12 @@ dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
   the *Networks* section (#445).
 - **The foot's icon buttons** (#130): 36 px with a mouse, 44 px on touch,
   in the Tab order after *Sign out* (Appearance, then Collapse). Each one's
-  accessible name is also its tooltip, shown on hover and on keyboard focus;
-  Escape hides the tooltip until the pointer or the focus leaves (WCAG
-  1.4.13). The Appearance button cycles Auto → Light → Dark and is named by
-  the current value, *Appearance: Auto* (monitor, sun or moon icon). The
+  accessible name is also its tooltip, shown on hover and on keyboard focus,
+  with no gap to cross between the button and the tip. Escape, while the
+  button is focused or hovered, hides the tooltip until the pointer or the
+  focus leaves (WCAG 1.4.13). The Appearance button cycles Auto → Light →
+  Dark and is named by the current value, *Appearance: Auto* (monitor, sun
+  or moon icon). The
   setting is *Appearance* and its first choice *Auto* on every screen, never
   *Theme* or *System*: *Theme: System* read as part of the System section.
   *Collapse sidebar* is a toggle (`aria-pressed`).

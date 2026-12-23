@@ -438,6 +438,11 @@ main[data-kiosk] {
     }
   }
 
+  /* Its bridge to the tip too. */
+  .sidebar:not([data-collapsed]) .collapse-toggle[data-tip]::before {
+    inset-inline: calc(-1 * var(--space-1)) 0;
+  }
+
   .collapse-toggle {
     display: flex !important;
   }
@@ -516,6 +521,17 @@ main[data-kiosk] {
 
   .tool-button:hover::after {
     display: block;
+  }
+
+  /* A transparent bridge of the button over the gap to its tip, so the
+   * pointer keeps the hover on the way to the tip (WCAG 1.4.13, as the (i)
+   * tips, #572). */
+  .tool-button[data-tip]:hover::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline: 0 calc(-1 * var(--space-1));
+    z-index: var(--z-popover);
   }
 }
 

@@ -78,6 +78,50 @@ for (const width of [800, 1024, 1280, 1440] as const) {
           await expect(toggle).toBeFocused()
         }
       })
+
+      // WCAG 1.4.13: the pointer can move from the button onto its tip
+      // without the tip going away on the way, and Escape dismisses it.
+      test('a foot button\'s tooltip stays open from the button to the tip, and Escape hides it', { annotation: issue(130) }, async ({ page }) => {
+        if (collapsed) await collapse(page)
+        await page.goto(`${TARGETS.sim}/`)
+        const tools = page.locator('.sidebar-tools')
+        const buttons = [tools.getByRole('button', { name: 'Appearance: Auto' })]
+        if (width >= 1024) buttons.push(tools.getByRole('button', { name: 'Collapse sidebar' }))
+        for (const button of buttons) {
+          const b = (await button.boundingBox())!
+          const y = b.y + b.height / 2
+          const from = b.x + b.width / 2
+          await page.mouse.move(from, y)
+          // Measured while shown: a hidden tip has no width.
+          const tip = await button.evaluate((el) => {
+            const s = getComputedStyle(el, '::after')
+            // The tip opens towards the side its margin is on.
+            return { width: parseFloat(s.width), toStart: parseFloat(s.marginInlineEnd) > 0 }
+          })
+          expect(tip.width).toBeGreaterThan(0)
+          const dir = tip.toStart ? -1 : 1
+          // From the button's centre across the gap to the tip's middle.
+          const distance = b.width / 2 + 4 + tip.width / 2
+          for (let d = 0; d <= distance; d += 1) {
+            await page.mouse.move(from + dir * d, y)
+            const shown = await button.evaluate((el) => getComputedStyle(el, '::after').display)
+            expect(shown, `${d} px from the centre`).toBe('block')
+          }
+          // Escape hides it with focus elsewhere; back once the pointer has
+          // left and returned.
+          const visible = () => button.evaluate((el) => {
+            const s = getComputedStyle(el, '::after')
+            return `${s.display} ${s.content}`
+          })
+          const name = (await button.getAttribute('aria-label'))!
+          await page.keyboard.press('Escape')
+          expect(await visible()).not.toBe(`block "${name}"`)
+          await page.mouse.move(0, 400)
+          await page.mouse.move(from, y)
+          expect(await visible()).toBe(`block "${name}"`)
+          await page.mouse.move(0, 0)
+        }
+      })
     })
   }
 }

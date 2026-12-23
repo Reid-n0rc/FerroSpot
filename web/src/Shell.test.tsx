@@ -268,6 +268,20 @@ describe('sidebar', () => {
     expect(collapse).toHaveAttribute('data-tip', 'Collapse sidebar')
   })
 
+  it('hides a hovered icon button\'s tooltip on Escape wherever focus is (WCAG 1.4.13)', () => {
+    render(<Sidebar />)
+    const appearance = screen.getByTestId('theme-toggle')
+    fireEvent.pointerEnter(appearance)
+    expect(appearance).not.toHaveFocus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(appearance).not.toHaveAttribute('data-tip')
+    fireEvent.pointerLeave(appearance)
+    expect(appearance).toHaveAttribute('data-tip', 'Appearance: Auto')
+    // Not hovered: Escape elsewhere leaves it alone.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(appearance).toHaveAttribute('data-tip', 'Appearance: Auto')
+  })
+
   it('draws the brand row as tall as the status bar, with its bottom edge (#130)', () => {
     const css = readFileSync('src/shell.css', 'utf8')
     const brand = /\n  \.brand \{[^}]*\}/.exec(css)?.[0] ?? ''

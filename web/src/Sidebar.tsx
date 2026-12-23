@@ -1,4 +1,4 @@
-import { useState, type ButtonHTMLAttributes } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes } from 'react'
 import { signOut, useAuth } from './auth/session.ts'
 import { BrandIcon } from './BrandMark.tsx'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
@@ -12,8 +12,9 @@ import { nextThemePref, themeLabel, useThemePref, type ThemePref } from './theme
 const THEME_ICON: Record<ThemePref, IconName> = { system: 'monitor', light: 'sun', dark: 'moon' }
 
 /** An icon-only button of the sidebar's foot (#130). `name` is its accessible
- * name and its tooltip, shown on hover and on keyboard focus; Escape hides
- * the tooltip until the pointer or the focus leaves (WCAG 1.4.13). */
+ * name and its tooltip, shown on hover and on keyboard focus; Escape (while
+ * focused or hovered) hides the tooltip until the pointer or the focus
+ * leaves (WCAG 1.4.13). */
 function ToolButton({
   name,
   icon,
@@ -21,7 +22,36 @@ function ToolButton({
   ...rest
 }: { name: string; icon: IconName } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const [tipOff, setTipOff] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const tipOn = () => setTipOff(false)
+  const ref = useRef<HTMLButtonElement>(null)
+  // Native enter and leave: React's are built from pointerover/out, and
+  // Chromium sent no pointerout when Escape hid the tip under the pointer,
+  // so the tip stayed off after the pointer left.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const enter = () => setHovered(true)
+    const leave = () => {
+      setHovered(false)
+      setTipOff(false)
+    }
+    el.addEventListener('pointerenter', enter)
+    el.addEventListener('pointerleave', leave)
+    return () => {
+      el.removeEventListener('pointerenter', enter)
+      el.removeEventListener('pointerleave', leave)
+    }
+  }, [])
+  // Hovered, the tip is open wherever focus is, so Escape is heard there too.
+  useEffect(() => {
+    if (!hovered || tipOff) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTipOff(true)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [hovered, tipOff])
   return (
     <button
       type="button"
@@ -32,7 +62,7 @@ function ToolButton({
         if (e.key === 'Escape') setTipOff(true)
       }}
       onBlur={tipOn}
-      onPointerLeave={tipOn}
+      ref={ref}
       {...rest}
     >
       <Icon name={icon} />
