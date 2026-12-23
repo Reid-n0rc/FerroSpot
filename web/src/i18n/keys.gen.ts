@@ -44,6 +44,9 @@ export interface Messages {
   'auth.unreachable.body': Record<never, never>
   'auth.unreachable.retry': Record<never, never>
   'auth.unreachable.title': Record<never, never>
+  'call.berGood': Record<never, never>
+  'call.berPoor': Record<never, never>
+  'call.berUsable': Record<never, never>
   'config.errors.at': { column: string | number; line: string | number; problem: string | number }
   'config.errors.more': { first: string | number; rest: number }
   'crash.chunk.next': Record<never, never>
@@ -325,6 +328,11 @@ export interface Messages {
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>
+  'links.dmr.berFix': Record<never, never>
+  'links.dmr.berGood': { ber: string | number }
+  'links.dmr.berPoor': { ber: string | number }
+  'links.dmr.berTooShort': Record<never, never>
+  'links.dmr.berUsable': { ber: string | number }
   'links.dmr.clear': Record<never, never>
   'links.dmr.cleared': { slot: string | number }
   'links.dmr.clearing': { slot: string | number }
@@ -335,9 +343,8 @@ export interface Messages {
   'links.dmr.keyUpOthers': Record<never, never>
   'links.dmr.noneSelected': Record<never, never>
   'links.dmr.parrotBrief': { id: string | number }
-  'links.dmr.parrotEcho': { loss: string | number; ber: string | number }
+  'links.dmr.parrotEchoLoss': { loss: string | number }
   'links.dmr.parrotHow': { id: string | number; slots: string | number; network: string | number }
-  'links.dmr.parrotSent': { ber: string | number; rssi: string | number }
   'links.dmr.parrotWaiting': Record<never, never>
   'links.dmr.range': { first: string | number; last: string | number }
   'links.dmr.ranges': { ranges: string | number }
@@ -350,7 +357,6 @@ export interface Messages {
   'links.dmr.switching': { slot: string | number; tg: string | number }
   'links.dmr.talkgroup': Record<never, never>
   'links.dmr.tg': { tg: string | number }
-  'links.dmr.unknown': Record<never, never>
   'links.goAhead': Record<never, never>
   'links.loading': Record<never, never>
   'links.noChange': { logs: string | number }

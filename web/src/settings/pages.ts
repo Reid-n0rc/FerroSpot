@@ -102,6 +102,9 @@ export interface SectionSpec {
   /** Shown only while this holds, e.g. calibration only for a radio that
    * has some; hiding never touches the values. */
   when?: (doc: Doc) => boolean
+  /** A name a link can bring the section into view by: `?section=<anchor>`
+   * focuses its heading (#447). */
+  anchor?: string
 }
 
 /** An editable list of tables, e.g. the DMR networks. */
@@ -233,6 +236,8 @@ export const PAGES: readonly PageSpec[] = [
         // the other kind's fields, and a null modem has none to show.
         title: 'settings.radio.calibrationTitle',
         intro: 'settings.radio.calibrationIntro',
+        // A parrot call with a poor BER links here (#447).
+        anchor: 'calibration',
         when: (doc) => isTable(doc.modem) && doc.modem.kind !== 'null',
         fields: [
           { path: 'modem.rx_offset_hz', label: 'settings.radio.rxOffset', help: 'settings.radio.rxOffsetHelp', unit: 'settings.unit.hz' },

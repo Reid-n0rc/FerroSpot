@@ -19,7 +19,11 @@ import HelpDetails from '../HelpDetails.tsx'
 import { useClock } from '../prefs/display.ts'
 import ProblemText from '../ProblemText.tsx'
 import { filterEntries, loadReflectors, type Entry, type Reflectors } from '../settings/ysf/reflectors.ts'
+import { MIN_PARROT_CALL_S } from '../dashboard/parrotReply.ts'
+import { fixed } from '../format.ts'
 import { postLink, type LinkRequest, type Provider, type StaticTalkgroup } from './api.ts'
+import { berResult, parrotWords } from './berWords.ts'
+import CalibrationLink, { Verdict } from './CalibrationLink.tsx'
 import './links.css'
 import { refreshLinks, useProvider } from './store.ts'
 
@@ -408,16 +412,40 @@ function parrotCalls(calls: readonly Call[] | undefined, id: number): { sent?: C
   return { sent, echo }
 }
 
+/** What the newest parrot call says (#447): nothing while it is on air, too
+ * short to judge, or a verdict on its BER (when measured) with the figures
+ * that were measured. The echo's figures are a network measurement: they
+ * get no verdict. */
+function parrotOutcome(calls: readonly Call[] | undefined, id: number) {
+  const { sent, echo } = parrotCalls(calls, id)
+  if (!sent || sent.state === 'start') return undefined
+  if (sent.duration_s !== undefined && sent.duration_s < MIN_PARROT_CALL_S) return { short: true as const }
+  const figures: string[] = []
+  if (sent.rssi_dbm !== undefined) figures.push(`${fixed(sent.rssi_dbm, 0).replace('-', '\u2212')} dBm`)
+  if (!echo) figures.push(t('links.dmr.parrotWaiting'))
+  else if (echo.loss_pct !== undefined) figures.push(t('links.dmr.parrotEchoLoss', { loss: fixed(echo.loss_pct, 0) }))
+  return { short: false as const, result: sent.ber_pct === undefined ? undefined : berResult(sent.ber_pct), figures }
+}
+
+/** The verdict first, in the section's polite live region: it changes once
+ * per call (empty while on air, then the verdict), so it is announced once,
+ * not on every frame. Then the fix for a poor one, then the figures. */
 function ParrotResult({ id }: { id: number }) {
   const calls = useFeedSlice(FEED).snapshot?.last_heard
-  const { sent, echo } = parrotCalls(calls, id)
-  if (!sent) return null
-  const num = (v: number | undefined, digits: number) => (v === undefined ? t('links.dmr.unknown') : v.toFixed(digits))
+  const outcome = parrotOutcome(calls, id)
+  const result = outcome && !outcome.short ? outcome.result : undefined
   return (
-    <p className="detail" data-testid="parrot-result">
-      {t('links.dmr.parrotSent', { ber: num(sent.ber_pct, 1), rssi: num(sent.rssi_dbm, 0) })}{' '}
-      {echo ? t('links.dmr.parrotEcho', { loss: num(echo.loss_pct, 0), ber: num(echo.ber_pct, 1) }) : t('links.dmr.parrotWaiting')}
-    </p>
+    <>
+      <p className="parrot-verdict" role="status" data-testid="parrot-verdict">
+        {outcome?.short ? t('links.dmr.berTooShort') : result && <Verdict verdict={result.verdict} text={parrotWords(result.verdict, result.ber)} />}
+      </p>
+      {result?.verdict === 'poor' && <CalibrationLink />}
+      {outcome && !outcome.short && outcome.figures.length > 0 && (
+        <p className="detail" data-testid="parrot-result">
+          {outcome.figures.join(' · ')}
+        </p>
+      )}
+    </>
   )
 }
 

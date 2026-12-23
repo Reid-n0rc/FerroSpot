@@ -109,6 +109,12 @@
   margin: 0 0 var(--space-1);
 }
 
+/* The parrot call's verdict (#447): the line that carries the weight; the
+ * live region stays in the page while empty, taking no room. */
+.link-parrot .parrot-verdict:empty {
+  margin: 0;
+}
+
 .link-unavailable,
 .link-sign-in {
   margin: 0;

@@ -11,6 +11,7 @@ import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoModemPorts, demoModemProbe } from './modem.ts'
+import { setDemoParrot, withDemoParrot } from './parrot.ts'
 import { demoReflectors } from './reflectors.ts'
 import { m17HourAt, m17SnapshotAt } from './m17.ts'
 import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
@@ -100,7 +101,7 @@ export function setDemoFresh(on: boolean): void {
  * addresses for a viewer, as the server does (`auth/viewer.rs`), and
  * without the config's station facts on first start. */
 export function demoSnapshot(now: number): Snapshot {
-  const scripted = demoHotspot === 'm17' ? m17SnapshotAt(now) : withDemoLinks(snapshotAt(now), now)
+  const scripted = demoHotspot === 'm17' ? m17SnapshotAt(now) : withDemoParrot(withDemoLinks(snapshotAt(now), now), now)
   const { station: _station, ...unconfigured } = scripted
   const s: Snapshot = demoFresh ? unconfigured : scripted
   if (demoAuth === 'signed-in') return s
@@ -544,6 +545,7 @@ export function installDemo() {
   if (params.has('demo-setup')) setDemoAuth('setup')
   if (params.has('demo-m17')) setDemoHotspot('m17')
   if (params.has('demo-fresh')) setDemoFresh(true)
+  if (params.has('demo-parrot')) setDemoParrot(params.get('demo-parrot'))
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : null
