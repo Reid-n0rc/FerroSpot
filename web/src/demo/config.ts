@@ -63,7 +63,7 @@ sky_card = true
 `
 
 /** The secrets the server never sends back (`writeOnly` in the schema). */
-const SECRET = /^(dmr\.networks\[\d+\]\.password|mqtt\.password)$/
+const SECRET = /^(dmr\.networks\[\d+\]\.(password|api_key)|mqtt\.password)$/
 
 let saved: Doc = parseToml(DEMO_CONFIG)
 

@@ -108,8 +108,9 @@ row with a warn tone.
 | `restarts` | Services the apply would restart, in its order (broker first): those whose rendered file would change |
 | `busy` | Modes (`DMR`, `YSF`) with a call on air now, or one that ended within the hang time, that those restarts would interrupt (#179); `[]` when applying now cuts nobody off. A UI can then offer "apply now" or "apply when idle" |
 
-Secret settings (`writeOnly` in the JSON Schema: `mqtt.password` and
-`dmr.networks[].password`; never a setting for its name alone, decision 82)
+Secret settings (`writeOnly` in the JSON Schema: `mqtt.password`,
+`dmr.networks[].password` and `dmr.networks[].api_key`; never a setting for
+its name alone, decision 82)
 never carry a value: `secret` is `true` and `old` and `new` are `null`. In an
 `options` string (`dmr.networks[].options`, `ysf.options`) only the passphrase
 items are hidden, so the talkgroups stay readable: `TS1=1;PASS=abc;TS2=91` is
@@ -537,8 +538,8 @@ target picker.
 
 No API response carries a stored secret (decision 36, NFR-4).
 `GET /api/v1/config` parses the file, replaces the value of every setting the
-JSON Schema marks `writeOnly` (today `dmr.networks[].password` and
-`mqtt.password`) with `"********"` and every passphrase item of an `options`
+JSON Schema marks `writeOnly` (today `dmr.networks[].password`,
+`dmr.networks[].api_key` and `mqtt.password`) with `"********"` and every passphrase item of an `options`
 string with `[hidden]`, and writes the settings out again. The secret
 settings are read from the schema's `writeOnly` markers
 (`ferrospot_config::secrets`), not from a list or a name, and a test fails if
