@@ -102,8 +102,6 @@ export interface Messages {
   'dashboard.m17.unlinked': { reason: string | number }
   'dashboard.m17.waiting': Record<never, never>
   'dashboard.modes.faults': { count: number }
-  'dashboard.networksEmpty': Record<never, never>
-  'dashboard.networksEmptyM17': Record<never, never>
   'dashboard.now.agoLasted': { ago: string | number; duration: string | number }
   'dashboard.now.authFailed': Record<never, never>
   'dashboard.now.checking': Record<never, never>
@@ -425,7 +423,11 @@ export interface Messages {
   'lookup.text': { site: string | number; newTab: string | number }
   'networks.dmrTitle': Record<never, never>
   'networks.m17Title': Record<never, never>
-  'networks.off': { mode: string | number }
+  'networks.modesLink': Record<never, never>
+  'networks.noneOn': Record<never, never>
+  'networks.offLabel': Record<never, never>
+  'networks.offOpen': { mode: string | number }
+  'networks.turnOneOn': { modes: string | number }
   'networks.ysfTitle': Record<never, never>
   'program.copied': Record<never, never>
   'program.copy': Record<never, never>
