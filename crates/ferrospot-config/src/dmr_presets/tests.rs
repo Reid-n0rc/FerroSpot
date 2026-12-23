@@ -1,5 +1,10 @@
 use super::*;
 
+/// A `user.csv` in `RadioID`'s column layout with invented rows (`XX`
+/// callsigns, "Test" names); nothing in it comes from `RadioID`'s file
+/// (decision 113).
+const USER_CSV: &str = include_str!("../../tests/fixtures/user-synthetic.csv");
+
 fn bundled() -> Vec<Preset> {
     parse(PRESETS_TOML).unwrap()
 }
@@ -52,13 +57,6 @@ fn the_bundled_file_loads_with_its_eight_networks() {
     }
     let servers: usize = presets().iter().map(|p| p.server.len()).sum();
     assert_eq!(servers, 143);
-}
-
-#[test]
-fn every_brandmeister_master_has_a_country() {
-    for s in &preset("brandmeister").server {
-        assert!(s.number.and_then(country_of).is_some(), "{}", s.label);
-    }
 }
 
 #[test]
@@ -170,35 +168,83 @@ fn a_stored_address_finds_its_preset_and_server() {
 }
 
 #[test]
-fn a_dmr_id_has_the_country_radioid_lists() {
-    assert!(
-        COUNTRIES_TXT.contains("# Source: https://radioid.net/static/user.csv, read 2026-12-22")
-    );
-    assert_eq!(country_of(3_192_577), Some("United States"));
-    assert_eq!(country_of(3102), Some("United States"));
-    assert_eq!(country_of(319_257_703), Some("United States"));
-    assert_eq!(country_of(234_123), Some("United Kingdom"), "a repeater ID");
+fn a_dmr_id_has_the_country_its_user_csv_lists() {
+    let t = countries();
+    assert_eq!(t.len(), 7, "310, 319, 234, 262, 213, 222, 530");
+    assert_eq!(t.country_of(3_192_577), Some("United States"));
+    assert_eq!(t.country_of(3102), Some("United States"), "a server number");
+    assert_eq!(t.country_of(319_257_703), Some("United States"));
     assert_eq!(
-        country_of(1_234_567),
-        None,
-        "the synthetic ID has no country"
+        t.country_of(234_123),
+        Some("United Kingdom"),
+        "a repeater ID"
     );
-    assert_eq!(country_of(999), None);
+    assert_eq!(t.country_of(1_234_567), None, "no country in the file");
+    assert_eq!(t.country_of(4_540_001), None, "mixed: 3 of 5 Hong Kong");
+    assert_eq!(t.country_of(5_050_001), None, "only 4 IDs");
+    assert_eq!(t.country_of(999), None);
 }
 
 #[test]
-fn every_line_of_the_country_table_parses() {
-    let lines = COUNTRIES_TXT
-        .lines()
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .count();
-    assert_eq!(lines, 166);
-    assert_eq!(country_table().len(), lines);
+fn a_prefix_needs_95_percent_and_five_ids_in_one_country() {
+    let table = |here: u64, elsewhere: u64| {
+        let mut count = CountryCount::default();
+        for i in 0..here + elsewhere {
+            let country = if i < here { " Italy " } else { "Malta" };
+            count.add(&format!("{}", 2_220_000 + i), country);
+        }
+        count.finish().country_of(2_221_000).map(str::to_owned)
+    };
+    assert_eq!(table(19, 1).as_deref(), Some("Italy"), "exactly 95 %");
+    assert_eq!(table(18, 1), None, "94.7 %");
+    assert_eq!(table(5, 0).as_deref(), Some("Italy"));
+    assert_eq!(table(4, 0), None);
+}
+
+#[test]
+fn no_user_csv_means_no_country() {
+    assert!(CountryTable::default().is_empty());
+    assert!(CountryTable::from_user_csv("").is_empty());
+    assert!(
+        CountryTable::from_user_csv("RADIO_ID,CALLSIGN\n3100000,XX0AA\n").is_empty(),
+        "no COUNTRY column"
+    );
+    assert!(
+        CountryTable::from_user_csv("RADIO_ID,CALLSIGN,COUNTRY\n3100000\n").is_empty(),
+        "a short row is skipped"
+    );
+    assert!(!countries().is_empty());
+}
+
+fn countries() -> CountryTable {
+    CountryTable::from_user_csv(USER_CSV)
 }
 
 fn pick(id: &str, dmr_id: u32) -> Option<String> {
+    pick_with(id, dmr_id, &countries())
+}
+
+fn pick_with(id: &str, dmr_id: u32, countries: &CountryTable) -> Option<String> {
     let p = preset(id);
-    recommended_server(&p, dmr_id).map(|s| s.address.clone())
+    recommended_server(&p, dmr_id, countries).map(|s| s.address.clone())
+}
+
+#[test]
+fn without_a_table_only_the_named_address_or_the_only_server_is_left() {
+    let none = CountryTable::default();
+    for id in [0, 2_340_001, 3_100_000] {
+        assert_eq!(pick_with("brandmeister", id, &none), None, "{id}");
+        assert_eq!(pick_with("adn", id, &none), None, "{id}");
+        assert_eq!(
+            pick_with("hamthings", id, &none).as_deref(),
+            Some("2221.master.hamthings.it"),
+            "{id}"
+        );
+        assert_eq!(
+            pick_with("tgif", id, &none).as_deref(),
+            Some("tgif.network")
+        );
+    }
 }
 
 #[test]
@@ -254,9 +300,9 @@ fn the_recommended_server_follows_the_teams_rule() {
         pick("hamthings", 2_340_001).as_deref(),
         Some("2221.master.hamthings.it")
     );
-    // No clear country (Hong Kong 454 isn't in the table) or no DMR ID yet:
+    // No clear country (Hong Kong 454 is mixed in the fixture) or no DMR ID yet:
     // still the address the network names.
-    assert_eq!(country_of(4_540_001), None);
+    assert_eq!(countries().country_of(4_540_001), None);
     for id in [0, 4_540_001] {
         assert_eq!(
             pick("hamthings", id).as_deref(),

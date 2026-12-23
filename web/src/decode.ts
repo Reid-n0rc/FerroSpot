@@ -18,7 +18,9 @@ import type {
   Capability,
   DmrMaster,
   DmrSettings,
+  DstarIgnored,
   DstarLink,
+  DstarStation,
   Heartbeat,
   IdCheck,
   MinuteCount,
@@ -265,6 +267,34 @@ const dstarLinkDecoder = object<DstarLink>({
   outgoing: bool,
 })
 
+/** A D-Star field exactly as the radio sent it (#633): spaces are the
+ * point, so not `text()`, which folds and trims them. Printable ASCII, at
+ * most 8; anything else is left out rather than shown changed. */
+const dstarField: Decoder<string | undefined> = (v) =>
+  typeof v === 'string' && /^[ -~]{1,8}$/.test(v) ? v : undefined
+
+const dstarIgnoredDecoder = object<DstarIgnored>({
+  kind: oneOf(['wrong_repeater', 'not_repeater'] as const),
+  call: text(16),
+  rpt1: dstarField,
+  at: text(),
+})
+
+/** A notice this UI can't read (a newer server's kind) shows nothing,
+ * rather than rejecting the whole frame. */
+const dstarIgnored: Decoder<DstarIgnored | undefined> = (v, path) => {
+  try {
+    return dstarIgnoredDecoder(v, path)
+  } catch {
+    return undefined
+  }
+}
+
+const dstarStationDecoder = object<DstarStation>({
+  callsign: text(16),
+  module: text(1),
+})
+
 const radioDecoder = object<Radio>({
   rx_frequency_hz: count,
   tx_frequency_hz: count,
@@ -335,6 +365,7 @@ const stationDecoder = object<StationSettings>({
   modem: text(),
   modem_port: optional(text()),
   dmr: optional(dmrSettingsDecoder),
+  dstar: optional(dstarStationDecoder),
   lookup: stationLookup,
   radioid: optional(idCheckDecoder),
 })
@@ -362,10 +393,13 @@ const snapshotDecoder = object<Snapshot>({
   ysf_gateway: optional(ysfGatewayDecoder),
   m17_gateway: optional(m17GatewayDecoder),
   dstar_links: optional(array(dstarLinkDecoder, MAX_DSTAR_LINKS)),
+  dstar_ignored: dstarIgnored,
   radio: optional(radioDecoder),
   modes: optional(record(modeStateDecoder, MAX_MODES)),
   capabilities: optional(record(capabilityDecoder, MAX_CAPABILITIES)),
   station: optional(stationDecoder),
+  id_holdoff: optional(bool),
+  id_cut: optional(bool),
   services: record(
     text(),
     MAX_SERVICES,
