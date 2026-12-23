@@ -1,5 +1,32 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #337 part 1a (the apply flow, fs-ux's UI criteria lines 1 to 11) on
+2026-12-23 from `vite build --mode demo` of the branch on `main` @ `7dc92480`,
+Playwright 1.66 (Chromium, the pinned image), reduced motion, 2× pixels, clock
+2026-12-19 12:02:30Z (nobody on air) or 12:01:20Z (a DMR call on air). Every
+shot with a draft was taken from `main`'s build and from the branch's with the
+same script, and only those that differ were kept. New: `settings-waiting-bar-mobile`
+and `-dark-mobile` (360×740: callsign changed, *Apply when the call ends*, then
+Esc: the sheet is closed, the bar waits with *Stop waiting* and *Apply now
+instead*, focus on its line) and `settings-bar-no-modes-desktop` (1280×800:
+Screen type set to an OLED, *7 changes · restarts MMDVM-Display*). Retaken with
+changes on two pages (callsign and location on Station, colour code on Modes):
+`settings-review-desktop` (1280×800) and `settings-review-mobile` (390×844),
+which show the groups, the *Edit* links and the off-the-air line. Retaken in
+their states because the bar's line or the sheet changed: `settings-changed-desktop`
+(*2 changes · DMR and YSF go off the air*), `settings-radio-standard-desktop`,
+`settings-radio-override-on-dark-desktop`, `settings-radio-standard-dark-mobile`,
+`settings-radio-override-on-mobile`, `settings-review-bar-360-mobile`,
+`-360-dark-mobile` and `-320-text200-mobile` (a phone's bar is the count alone),
+`settings-review-bar-waiting-360-mobile`, `settings-busy-mobile`,
+`settings-waiting-mobile` and `-dark-mobile` (the sheet's new wording, and
+*You can close this.* while it waits), and, with #622 part 2's script,
+`settings-networks-talkgroups-review-mobile`, `settings-networks-ysf-off-desktop`
+and `-mobile`, and `settings-networks-login-help-{desktop,mobile}-{light,dark}`.
+These also pick up page changes made on `main` since they were last taken. axe
+(WCAG 2.x A/AA plus `target-size`, both themes) found nothing in the new and
+retaken review, waiting and bar states.
+
 Added for #622 part 2 (a DMR network's hotspot suffix, fs-ux's UI criteria
 lines 25-31) on 2026-12-22 from the branch's demo build (Playwright 1.66,
 Chromium, reduced motion, signed in, clock 2026-12-19 12:02:30Z; phone
