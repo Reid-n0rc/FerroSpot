@@ -22,6 +22,7 @@ pub mod proxy;
 pub mod render;
 pub mod secrets;
 pub mod source_url;
+pub mod targets;
 pub mod validate;
 
 use std::borrow::Cow;

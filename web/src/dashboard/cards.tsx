@@ -21,6 +21,7 @@ import {
   callBer,
   callDuration,
   callKeys,
+  callLoss,
   callMode,
   callNote,
   callRssi,
@@ -277,19 +278,25 @@ export function NowCard({
           ) : active ? (
             <StatGroup>
               <Stat label="On air" value={callDuration(active, now)} />
-              <Stat
-                label="RSSI"
-                value={
-                  rssiNotReported(active)
-                    ? t('format.rssiNotReported')
-                    : active.rssi_dbm === undefined
-                      ? undefined
-                      : callRssi(active)
-                }
-              />
-              {/* Measured here for RF calls only (#178). */}
-              {active.source === 'rf' && (
-                <Stat label="BER" value={active.ber_pct === undefined ? undefined : callBer(active)} />
+              {/* Only what was measured, as in the detail sheet (#178, #343):
+                  RSSI and BER for RF calls, packet loss for network calls
+                  when the feed has it, otherwise no slot at all. */}
+              {active.source === 'rf' ? (
+                <>
+                  <Stat
+                    label="RSSI"
+                    value={
+                      rssiNotReported(active)
+                        ? t('format.rssiNotReported')
+                        : active.rssi_dbm === undefined
+                          ? undefined
+                          : callRssi(active)
+                    }
+                  />
+                  <Stat label="BER" value={active.ber_pct === undefined ? undefined : callBer(active)} />
+                </>
+              ) : (
+                active.loss_pct !== undefined && <Stat label="Packet loss" value={callLoss(active)} />
               )}
             </StatGroup>
           ) : (

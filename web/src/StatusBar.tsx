@@ -196,7 +196,7 @@ const FOLD_SELECTORS: Record<PillId, string> = {
  * with a mouse shows the healthy pills under it, and pressing it (a click,
  * also while open from a hover, a tap, Enter or Space) keeps them open until
  * pressed again or Escape (#515). */
-function NormalChip({ text, children }: { text: string; children: ReactNode }) {
+function NormalChip({ text, partial, children }: { text: string; partial: boolean; children: ReactNode }) {
   const [pinned, setPinned] = useState(false)
   const [hover, setHover] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -236,7 +236,9 @@ function NormalChip({ text, children }: { text: string; children: ReactNode }) {
         onClick={() => (pinned ? collapse() : setPinned(true))}
         data-testid="sb-normal"
       >
-        <span className="pill" data-tone="ok">
+        {/* Beside a problem the tick is muted: a success colour next to a
+          * warning reads as "fine" (#130). */}
+        <span className="pill" data-tone="ok" data-partial={partial || undefined}>
           <ToneIcon tone="ok" />
           {text}
         </span>
@@ -350,7 +352,8 @@ export default function StatusBar({
   const { problems, normal } = splitHealthy(slotPills)
   // Never *All systems normal* while the health pill isn't healthy: the page
   // not live, a Stale heartbeat or a hidden pill's problem (#514).
-  const chipText = normalChipText(normal.length, problems.length === 0 && model.health.tone === 'ok')
+  const allClear = problems.length === 0 && model.health.tone === 'ok'
+  const chipText = normalChipText(normal.length, allClear)
   const customiseButton = (
     <button type="button" className="button" onClick={customise}>
       Customise status bar
@@ -449,7 +452,11 @@ export default function StatusBar({
         {model.feedProblem && (
           <StatusPill label={t('statusBar.label.feed')} status={model.feedProblem} testId="sb-feed" />
         )}
-        {chipText && <NormalChip text={chipText}>{normal.map((p) => p.node)}</NormalChip>}
+        {chipText && (
+          <NormalChip text={chipText} partial={!allClear}>
+            {normal.map((p) => p.node)}
+          </NormalChip>
+        )}
         <button
           type="button"
           className="sb-customise"
@@ -488,11 +495,15 @@ export default function StatusBar({
         aria-label="Search, Ctrl K"
         aria-keyshortcuts="Control+K Meta+K"
       >
-        <Icon name="search" />
-        <span className="search-label" aria-hidden="true">
-          Search
-        </span>{' '}
-        <kbd aria-hidden="true">Ctrl K</kbd>
+        {/* The visible field (≥ 1440 px) is as tall as a pill; the button
+          * around it keeps the pointer target (#130). */}
+        <span className="search-box">
+          <Icon name="search" />
+          <span className="search-label" aria-hidden="true">
+            Search
+          </span>{' '}
+          <kbd aria-hidden="true">Ctrl K</kbd>
+        </span>
       </button>
       <SignInButton />
       {sheet}
