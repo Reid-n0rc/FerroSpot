@@ -21,7 +21,7 @@ ARG G4KLX_IMAGE=ghcr.io/gx1400/ferrospot-g4klx:7147298a18660c5d65d32c43@sha256:c
 FROM --platform=$BUILDPLATFORM docker.io/tonistiigi/xx:1.10.0@sha256:40fe21f44bb8cddf1eb1226db190d0a984118f62ee02a91b77d99448d28264a6 AS xx
 
 # --- Web UI (platform independent) ------------------------------------------
-FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS web
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-fund --no-audit
@@ -103,7 +103,7 @@ RUN cargo fetch --locked \
  && cargo about generate --locked --fail --format json -o /about.json
 
 # The notices in the format the About page reads (scripts/third-party-notices.mjs).
-FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS notices-json
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS notices-json
 ARG CARGO_ABOUT_VERSION=0.9.3
 COPY scripts/third-party-notices.mjs /src/
 COPY --from=notices /about.json /src/
