@@ -143,8 +143,13 @@ describe('Radio (UI criteria 1 to 5, #570)', () => {
     }
   })
 
-  it('keeps the port help', () => {
-    expect(shown('radio', 'modem.port').help).toBe('For example /dev/ttyAMA0 for a hat, or /dev/serial/by-id/… for USB.')
+  it('names the GPIO hat port first and the stable USB name, with the UART note behind (i) (#738)', () => {
+    const port = shown('radio', 'modem.port')
+    expect(port.help).toBe('Usually /dev/ttyAMA0 for a GPIO hat, or /dev/serial/by-id/… for USB.')
+    expect(port.help).not.toMatch(/ttyUSB/)
+    expect(port.tip).toBe(
+      '/dev/serial0 is another name for /dev/ttyAMA0. On a Pi 3, Pi 4 or Zero 2 W, the hat answers only once Bluetooth is moved off that port: see Host preparation.',
+    )
   })
 
   it('has the duplex, region and band-check words of the criteria', () => {

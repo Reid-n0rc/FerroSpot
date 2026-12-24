@@ -782,6 +782,7 @@ export interface Messages {
   'settings.radio.modemTitle': Record<never, never>
   'settings.radio.port': Record<never, never>
   'settings.radio.portHelp': Record<never, never>
+  'settings.radio.portTip': Record<never, never>
   'settings.radio.region': Record<never, never>
   'settings.radio.rxOffset': Record<never, never>
   'settings.radio.speed': Record<never, never>
