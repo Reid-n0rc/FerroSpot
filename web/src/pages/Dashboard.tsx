@@ -6,6 +6,7 @@ import { migrateSatellitesPref } from '../dashboard/migrate.ts'
 import { t } from '../i18n/index.ts'
 import { focusAfterHide, focusAfterShow } from '../dashboard/editFocus.ts'
 import { useMasonry } from '../dashboard/masonry.ts'
+import { focusMark, leaveHandoff, refocus, takeHandoff, type FocusMark } from '../dashboard/pagerFocus.ts'
 import { applyTileBounds, clearTileBounds, measureSlot, onTileScroll, pagerBounds, type SlotSize } from '../dashboard/tileScroll.ts'
 import {
   CARD_IDS,
@@ -329,13 +330,15 @@ function shortRoom(el: HTMLElement): number {
  * pager. Everything on one page when it all fits, nav and all. `null` until
  * the pager has a size (or without ResizeObserver: tests, old browsers),
  * which keeps the stored pages. In the short class (#713) one column of cards
- * at their natural height, packed by the screen's room, unbounded. */
+ * at their natural height, packed by the screen's room, unbounded.
+ * `mark` is told where the focus is before a new packing is drawn. */
 function usePackedPages(
   pager: RefObject<HTMLDivElement | null>,
   items: readonly CardId[],
   columns: number,
   enabled: boolean,
   short: boolean,
+  mark: (focus: FocusMark | null) => void,
 ): CardId[][] | null {
   const [packed, setPacked] = useState<CardId[][] | null>(null)
   const nav = useRef(52)
@@ -376,6 +379,7 @@ function usePackedPages(
       const natural = (id: CardId) => sizes.get(id)?.natural ?? 0
       applyTileBounds(slots(), pagerBounds(short, next, height, natural, fits, gap), sizes)
       watch()
+      mark(focusMark(el))
       setPacked((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
     }
     let latest: Packing | null = null
@@ -454,17 +458,26 @@ function Pager({
 }) {
   const stored = layout.pages.map((page) => page.filter((id) => available.includes(id))).filter((page) => page.length > 0)
   const pagerEl = useRef<HTMLDivElement>(null)
+  // The focus, as it was before the pages were packed again; kept while
+  // the focus is lost (on the page), until it is put back or moved on.
+  const keep = useRef<FocusMark | null>(null)
   // While editing, the stored pages, which the edit controls move cards between.
-  const packed = usePackedPages(pagerEl, stored.flat(), pagerColumns(device, short), !editing, short)
+  const packed = usePackedPages(pagerEl, stored.flat(), pagerColumns(device, short), !editing, short, (focus) => {
+    keep.current = focus ?? (document.activeElement === document.body ? keep.current : null)
+  })
   const pages = packed ?? stored
   const track = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const [current, setCurrent] = useState(() => loadPage(window.localStorage, device, pages.length))
   const cur = Math.max(0, Math.min(current, pages.length - 1))
+  // The card kept in view when the pages are packed again (#713): the first
+  // of the page shown, set once the pages are packed.
+  const anchor = useRef<CardId | null>(null)
 
-  const show = (i: number) => {
+  const show = (i: number, keepAnchor = false) => {
     setCurrent(i)
     savePage(window.localStorage, device, i)
+    if (!keepAnchor) anchor.current = pages[i]?.[0] ?? null
   }
   // The page the pager is scrolling to itself (buttons, tabs, arrow keys).
   // Its smooth scroll passes the pages between, which mustn't become the shown
@@ -486,6 +499,36 @@ function Pager({
     // Only on mount: later moves come from swipes or `go`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // A pager drawn for another device class (the phone turned) keeps the card
+  // and the focus the last one had; this one leaves its own when it goes.
+  useLayoutEffect(() => {
+    const was = takeHandoff()
+    if (was) {
+      anchor.current = was.card
+      keep.current = was.focus
+    }
+    const el = pagerEl.current
+    return () => leaveHandoff({ card: anchor.current, focus: focusMark(el) })
+  }, [])
+  // Packed again (the screen resized, the phone turned): the page shown is
+  // the one with the focused card, else the card first on screen before, and
+  // the focus goes back to where it was.
+  const packing = pages.map((page) => page.join(' ')).join('|')
+  useLayoutEffect(() => {
+    if (!packed) return
+    const want = keep.current?.card ?? anchor.current
+    const at = want === null ? -1 : pages.findIndex((page) => page.includes(want))
+    if (at < 0) anchor.current = pages[cur]?.[0] ?? null
+    else if (at !== cur) {
+      show(at, true)
+      const el = track.current
+      if (el) el.scrollLeft = at * el.clientWidth
+      return
+    }
+    if (keep.current) refocus(pagerEl.current, keep.current)
+    // `packing` stands for `pages`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packing, cur, packed === null])
   // Short (#713), the document scrolls: a page turned to while it is scrolled
   // down starts at its top, under the status bar.
   useEffect(() => {
@@ -516,7 +559,16 @@ function Pager({
   }
 
   return (
-    <div className="pager" data-device={device} data-packed={packed ? '' : undefined} ref={pagerEl}>
+    <div
+      className="pager"
+      data-device={device}
+      data-packed={packed ? '' : undefined}
+      ref={pagerEl}
+      onBlur={(e) => {
+        // Moved on (a click on the page): nothing to put back.
+        if (!e.relatedTarget && e.target.isConnected && !e.target.closest('[inert]')) keep.current = null
+      }}
+    >
       <div
         className="pager-track"
         ref={track}
@@ -659,6 +711,8 @@ export default function Dashboard() {
   const device = classed === 'tablet' && tallWide ? 'desktop' : classed
   // A short screen (#713): the pager in one column, the document scrolls.
   const short = useShort() && device !== 'desktop'
+  // What a pager left for the next one is for that device class change only.
+  useEffect(() => () => leaveHandoff(null), [device])
   // Signed in, the layout follows the account; viewers start from the
   // station default (#296).
   const revision = useLayoutSync()

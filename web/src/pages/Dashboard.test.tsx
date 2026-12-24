@@ -1516,6 +1516,31 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
       expect(window.scrollTo).toHaveBeenCalledWith({ top: -248, behavior: 'smooth' })
     })
+
+    it('keeps the card shown and the focus across 500 px and a turn to another device class', () => {
+      mockViewport(844, false, 390)
+      const resize = short(HEIGHTS)
+      render(<App />)
+      feed()
+      fireEvent.click(screen.getByRole('tab', { name: 'Page 3 of 5: Radio' }))
+      slotOf('radio').querySelector('button')!.focus()
+      // Taller: two columns again, Radio on the first page, focus kept.
+      act(() => {
+        mockViewport(844, false, 600)
+        changeListeners.forEach((fn) => fn())
+      })
+      resize()
+      expect(screen.getByRole('tab', { selected: true }).getAttribute('aria-label')).toMatch(/Radio/)
+      expect(slotOf('radio')).toContainElement(document.activeElement as HTMLElement)
+      // Turned to a phone: a new pager, the same card and focus.
+      act(() => {
+        mockViewport(390, false, 844)
+        changeListeners.forEach((fn) => fn())
+      })
+      expect(document.querySelector('.dashboard')).toHaveAttribute('data-device', 'phone')
+      expect(screen.getByRole('tab', { selected: true }).getAttribute('aria-label')).toMatch(/Radio/)
+      expect(slotOf('radio')).toContainElement(document.activeElement as HTMLElement)
+    })
   })
 
   it('packs the Satellites card by its slot, before and after its chunk arrives', async () => {

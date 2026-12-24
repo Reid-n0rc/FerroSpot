@@ -1653,7 +1653,10 @@ vertical scroll.
      pages beside it take no height), and a page turned to while the
      document is scrolled down starts at its top under the status bar.
      Swiping, the dots and the remembered page work as above; a vertical
-     scroll never turns a page. The spacing tokens are re-declared there: page
+     scroll never turns a page. When the pages are packed again (crossing
+     500 px, turning the phone) the page shown is the one with the focused
+     card, else the card that was first on screen, and the focus goes back
+     to the same control. The spacing tokens are re-declared there: page
      padding and the gap between cards 8 px (`--space-2`), card padding
      12 px (`--space-3`); type sizes stay. Nothing animates as the class
      comes or goes. Card variants still follow the width, and `/simple` and
