@@ -1050,6 +1050,13 @@ draft (#494); the gateways add to it (#495):
   `[General]`, `[Info]`, `[Log]`, `[Voice]`, `[APRS]`, `[GPSD]`, `[MQTT]`,
   `[Dynamic TG Control]`, `[Remote Control]` and `[Remote Commands]` are
   ignored ("FerroSpot renders its own").
+- **`ysfgateway`:** `Startup`, `Options`, `InactivityTimeout` and `Revert`
+  come from `[YSF Network]` or the older `[Network]` (a key in both is taken
+  from `[YSF Network]`, the other is `superseded`), `Suffix` and
+  `WiresXCommandPassthrough` from `[General]`, into `[ysf]`. `Options` is
+  imported only as digits and `;`. The `[FCS Network]` enable is ignored
+  ("FerroSpot keeps FCS on", decision 31); its other keys, `[APRS]`,
+  `[GPSD]` and the rest are ignored ("FerroSpot renders its own").
 
 Passwords and options go into the draft only: the report lists the fields a
 secret filled, never a value. Golden files under
