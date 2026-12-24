@@ -10,6 +10,7 @@ import { resetAuth } from './auth/session.ts'
 import Link from './Link.tsx'
 import { navigate, replace, usePathname } from './location.ts'
 import { ROUTES, SECTIONS } from './routes.ts'
+import { markScroll } from './railScroll.ts'
 import { setRestartWaits, setServiceActivity } from './serviceActivity.ts'
 import Sidebar, { ThemeToggle } from './Sidebar.tsx'
 import { loadCollapsed, saveCollapsed, SIDEBAR_KEY } from './sidebarPrefs.ts'
@@ -496,5 +497,43 @@ describe('shell.css (phone first)', () => {
   it('snaps the phone pages and only animates when motion is allowed', () => {
     expect(css).toMatch(/scroll-snap-type: x mandatory;/)
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.pager-track \{\s*scroll-behavior: smooth;/)
+  })
+})
+
+describe('the rail on a short screen (#713)', () => {
+  it('scrolls only while its items are taller than it', () => {
+    const rail = document.createElement('aside')
+    let scroll = 513
+    vi.spyOn(rail, 'scrollHeight', 'get').mockImplementation(() => scroll)
+    vi.spyOn(rail, 'clientHeight', 'get').mockReturnValue(390)
+    markScroll(rail)
+    expect(rail).toHaveAttribute('data-scroll')
+    markScroll(rail)
+    expect(rail).toHaveAttribute('data-scroll')
+    scroll = 391
+    markScroll(rail)
+    expect(rail).not.toHaveAttribute('data-scroll')
+  })
+
+  it('watches its size and its parts', () => {
+    const observed: Element[] = []
+    const disconnect = vi.fn()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          cb()
+        }
+        observe(el: Element) {
+          observed.push(el)
+        }
+        disconnect = disconnect
+      },
+    )
+    const { container, unmount } = render(<Sidebar />)
+    const rail = container.querySelector('.sidebar')!
+    expect(observed).toEqual([rail, ...rail.children])
+    unmount()
+    expect(disconnect).toHaveBeenCalled()
   })
 })

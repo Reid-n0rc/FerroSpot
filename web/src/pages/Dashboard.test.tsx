@@ -44,17 +44,24 @@ class FakeEventSource {
   }
 }
 
-/** Viewport width for `matchMedia` (min-width queries) and reduced motion. */
+/** Viewport width for `matchMedia` (min-width queries), its height for the
+ * short class (#713), and reduced motion. */
 const changeListeners = new Set<() => void>()
 let width = 1280
+let height = 900
 let reduce = false
-function mockViewport(px: number, reducedMotion = false) {
+function mockViewport(px: number, reducedMotion = false, tall = 900) {
   width = px
+  height = tall
   reduce = reducedMotion
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: (q: string) => ({
-      matches: q.includes('reduce') ? reduce : width >= Number(/(\d+)px/.exec(q)?.[1]),
+      matches: q.includes('reduce')
+        ? reduce
+        : q.includes('max-height')
+          ? width < 1024 && height <= 500
+          : width >= Number(/(\d+)px/.exec(q)?.[1]),
       addEventListener: (_: string, fn: () => void) => changeListeners.add(fn),
       removeEventListener: (_: string, fn: () => void) => changeListeners.delete(fn),
     }),
@@ -1441,6 +1448,73 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
       heights.modes = 30
       fireEvent.click(toggle)
       await waitFor(() => expect(slotOf('modes').style.maxHeight).toBe('30px'))
+    })
+  })
+
+  describe('the short class (#713)', () => {
+    /** A short viewport `view` px tall around a 600 px pager; the
+     * ResizeObserver callbacks kept to call by hand. */
+    function short(heights: Record<string, number>, view = 390) {
+      const calls: (() => void)[] = []
+      mockLayout(600, heights)
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        if (this === document.documentElement) return view
+        return this.classList.contains('pager') ? 600 : 0
+      })
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            calls.push(cb)
+          }
+          observe() {}
+          disconnect() {}
+        },
+      )
+      return () => act(() => calls.forEach((cb) => cb()))
+    }
+    const HEIGHTS = { now: 500, activity: 250, radio: 250, modes: 100, networks: 100, services: 100, health: 48 }
+    const slotOf = (card: string) => document.querySelector<HTMLElement>(`.pager-page > [data-card="${card}"]`)!
+
+    it('packs one column in card order by the screen, at natural height, unbounded', () => {
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      render(<App />)
+      feed()
+      expect(document.querySelector('.dashboard')).toHaveAttribute('data-short')
+      // 390 px less the page nav (52) and 3: Now, taller, gets a page of its own.
+      expect(labels()).toEqual([
+        'Page 1 of 5: Now',
+        'Page 2 of 5: Activity',
+        'Page 3 of 5: Radio',
+        'Page 4 of 5: Modes & Networks & Services',
+        'Page 5 of 5: System health',
+      ])
+      expect(slotOf('now').style.maxHeight).toBe('')
+      expect(slotOf('now').querySelector('.tile-body-inner')).not.toHaveAttribute('role')
+    })
+
+    it('is not short above 500 px tall, nor from 1024 px wide', () => {
+      mockViewport(844, false, 501)
+      short(HEIGHTS)
+      const { unmount } = render(<App />)
+      expect(document.querySelector('.dashboard')).not.toHaveAttribute('data-short')
+      unmount()
+      mockViewport(1024, false, 400)
+      render(<App />)
+      expect(document.querySelector('.dashboard')).not.toHaveAttribute('data-short')
+      expect(document.querySelector('.dashboard')).toHaveAttribute('data-device', 'desktop')
+    })
+
+    it('starts a page turned to while scrolled down at its top, under the bar', () => {
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      render(<App />)
+      feed()
+      vi.spyOn(screen.getByTestId('pager').parentElement!, 'getBoundingClientRect').mockReturnValue({ top: -200 } as DOMRect)
+      vi.spyOn(document.querySelector('.status-bar')!, 'getBoundingClientRect').mockReturnValue({ bottom: 48 } as DOMRect)
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+      expect(window.scrollTo).toHaveBeenCalledWith({ top: -248, behavior: 'smooth' })
     })
   })
 

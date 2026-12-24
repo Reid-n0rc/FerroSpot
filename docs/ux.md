@@ -256,7 +256,7 @@ Screenshots: `img/screenshots/logs-desktop.png`, `logs-dark-desktop.png`,
 | Width | Pattern |
 |---|---|
 | ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections. Under it the foot has three word rows, *Display settings* (sliders icon), *About* (info icon) and *Sign out*, then one row of two icon buttons: *Appearance* at the inline start, *Collapse sidebar* at the inline end (#130; six equal rows gave two rarely used toggles the weight of navigation). The brand row at the top is as tall as the status bar and has its bottom edge, so one line runs the full window width under the bar. |
-| 600–1023 px | **Icon rail** (64 px), labels as tooltips. The Appearance button sits under *Sign out*; the rail has no Collapse button. The collapsed sidebar stacks the two, one per row. |
+| 600–1023 px | **Icon rail** (64 px), labels as tooltips. The Appearance button sits under *Sign out*; the rail has no Collapse button. The collapsed sidebar stacks the two, one per row. When its items are taller than the screen (a phone held sideways), the rail scrolls by itself, still 64 px wide and without a scroll bar, so *Settings*, *Display settings*, *About*, *Sign out* and *Appearance* stay in reach; only then, as a rail that scrolls clips the tooltips beside it (#713). |
 | < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The sidebar is not shown. |
 
 Bottom tabs switch sections; on the dashboard, a horizontal swipe switches
@@ -315,7 +315,10 @@ start it only from an overscroll of the document at its top.
   edge, the document has nothing to scroll, and a downward pull at its top
   reaches the browser. Sideways
   swipes still turn the pages (`overscroll-behavior-x: contain` on the
-  track only), with the margins kept for the browser's back-swipe.
+  track only), with the margins kept for the browser's back-swipe. Not in
+  the short class (#713, see [Small screens](#small-screens-curate-then-page)):
+  there the document scrolls the page shown, and the pull reaches the
+  browser from the document's top.
 - **Tiles scroll within the tile (decision 90, #459):** on the pager every
   card is bounded (its packed height plus the room free at the foot of its
   column, at most the page), and content that outgrows it (the Satellite
@@ -1638,6 +1641,24 @@ vertical scroll.
    tall, or a large tablet held upright) gets the desktop grid instead of
    pages, whatever the pointer, with the document scrolling as on any
    tablet (decision 81).
+   - **Short screens (#713).** Below 1024 px wide and at most 500 px tall
+     (`SHORT_QUERY` in `deviceClass.ts`: a phone held sideways, an 800 x 480
+     panel, a desktop zoomed to 400 %) the dashboard is in the short class
+     (`.dashboard[data-short]`), still one page at a time. Its pages are one
+     column on a tablet too, packed in card order by the room under the
+     pager's top, at least one card to a page. Every card has its natural
+     height: none is bounded, none scrolls inside itself, and a table still
+     scrolls sideways in its own region. A page taller than the screen
+     scrolls the document, which is only as tall as the page shown (the
+     pages beside it take no height), and a page turned to while the
+     document is scrolled down starts at its top under the status bar.
+     Swiping, the dots and the remembered page work as above; a vertical
+     scroll never turns a page. The spacing tokens are re-declared there: page
+     padding and the gap between cards 8 px (`--space-2`), card padding
+     12 px (`--space-3`); type sizes stay. Nothing animates as the class
+     comes or goes. Card variants still follow the width, and `/simple` and
+     the other kiosk routes ignore the class. Decisions 81 and 90 are
+     amended for it.
 4. **Layouts per device class.** Phone pages, tablet pages and the desktop
    grid are saved separately. "Edit layout" on a phone or tablet moves cards
    between pages and reorders them within a page; a page that overflows
@@ -1703,6 +1724,7 @@ colour.
 | Line height | `--leading-tight` 1.15, `--leading-snug` 1.3, `--leading-normal` 1.5 | Unitless. *Normal* for anything that wraps. |
 | Tracking | `--tracking-caps` 0.06em, `--tracking-tight` -0.01em | Only on the uppercase label style and on big figures. |
 | Space | `--space-0-5` 0.125rem, `--space-1` 0.25 … `--space-6` 2rem | Every margin, padding and gap is `0`, `auto`, a space token or a component token. Logical properties only (`padding-inline`, `margin-block`, `inset-inline`). |
+| Page and card space (#713) | `--card-pad` (`--space-4`), `--card-gap` (`--space-4`, between cards on a tablet page and in the short class), `--page-pad-top` (`--space-3`) and `--page-pad` (`--space-4`, main's other sides) | Re-declared in the short class (`main:has(.dashboard[data-short])`): `--space-3` card padding, `--space-2` for the rest. |
 | Targets | `--target-touch` 2.75rem, `--target-fine` 2.25rem, `--target-min` 1.5rem | 44 px for anything pressed on touch, 36 px with a mouse, never under 24 px (WCAG 2.5.8). |
 | Radius | `--radius-sm` 0.25rem, `--radius-control` 0.5, `--radius-card` 0.75, `--radius-pill`, `--radius-round` | Shape says role: a pill is a status you read, the control radius is something you press, the card radius is a container, small is a tag or mark. |
 | Layers | `--z-raised` 1, `--z-bar` 5, `--z-banner` 10, `--z-nav` 20, `--z-popover` 30, `--z-overlay` 40, `--z-skip` 50 | No bare `z-index`. |
@@ -1710,7 +1732,9 @@ colour.
 | Shadow | `--shadow`, `--shadow-raised` | On what floats over the page (toggletip, sheet, palette, the settings review bar) and the lone sign-in card. Never on a dashboard tile or a card in a page's flow. |
 
 Breakpoints are 600, 1024, 1280 and 1440 px (custom properties can't be
-used in media queries, so they are written here).
+used in media queries, so they are written here), and the short class's
+500 px height below 1024 px (`SHORT_QUERY`, read in script only: the CSS
+follows `.dashboard[data-short]`).
 
 ### Fonts and other scripts
 

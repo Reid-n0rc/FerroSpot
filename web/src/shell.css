@@ -22,7 +22,7 @@ body {
   min-height: 100dvh;
 }
 
-body:has(.dashboard:is([data-device='phone'], [data-device='tablet'])) {
+body:has(.dashboard:is([data-device='phone'], [data-device='tablet']):not([data-short])) {
   height: 100dvh;
 }
 
@@ -152,8 +152,8 @@ main {
   flex: 1;
   min-height: 0;
   width: 100%;
-  padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right)) var(--space-4)
-    max(var(--space-4), env(safe-area-inset-left));
+  padding: var(--page-pad-top) max(var(--page-pad), env(safe-area-inset-right)) var(--page-pad)
+    max(var(--page-pad), env(safe-area-inset-left));
 }
 
 main > * {
@@ -270,6 +270,18 @@ main[data-kiosk] {
     border-top: 0;
     border-right: 1px solid var(--border);
     gap: var(--space-2);
+  }
+
+  /* Taller than the screen (Sidebar.tsx `markScroll`): it scrolls by itself,
+   * without a bar that would narrow it (#713). */
+  .sidebar[data-scroll] {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+  }
+
+  .sidebar[data-scroll]::-webkit-scrollbar {
+    display: none;
   }
 
   .sidebar .brand,

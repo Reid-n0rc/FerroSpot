@@ -19,6 +19,7 @@ import {
   moveToPage,
   pageKey,
   packPages,
+  pagerColumns,
   pageLabel,
   parseLayout,
   parsePaged,
@@ -280,5 +281,16 @@ describe('packPages (decision 81)', () => {
 
   it('gives a card taller than a page a column of its own', () => {
     expect(packPages(['e', 'a', 'b'], height, 520, 1, 10)).toEqual([['e'], ['a', 'b']])
+  })
+
+  it('packs one column in card order in the short class (#713), at least one card to a page', () => {
+    expect(pagerColumns('tablet', false)).toBe(2)
+    expect(pagerColumns('phone', false)).toBe(1)
+    expect(pagerColumns('tablet', true)).toBe(1)
+    expect(pagerColumns('phone', true)).toBe(1)
+    const items = ['a', 'b', 'c', 'd', 'e']
+    expect(packPages(items, height, 520, pagerColumns('tablet', true), 8)).toEqual([['a', 'b'], ['c', 'd'], ['e']])
+    // A screen shorter than any card (320 x 256): one card to a page, none lost.
+    expect(packPages(items, height, 0, pagerColumns('phone', true), 8)).toEqual(items.map((id) => [id]))
   })
 })

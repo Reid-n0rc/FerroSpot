@@ -6,7 +6,7 @@ import { migrateSatellitesPref } from '../dashboard/migrate.ts'
 import { t } from '../i18n/index.ts'
 import { focusAfterHide, focusAfterShow } from '../dashboard/editFocus.ts'
 import { useMasonry } from '../dashboard/masonry.ts'
-import { applyTileBounds, clearTileBounds, measureSlot, onTileScroll, tileBounds, type SlotSize } from '../dashboard/tileScroll.ts'
+import { applyTileBounds, clearTileBounds, measureSlot, onTileScroll, pagerBounds, type SlotSize } from '../dashboard/tileScroll.ts'
 import {
   CARD_IDS,
   CARDS,
@@ -23,6 +23,7 @@ import {
   packHeight,
   packPages,
   pageLabel,
+  pagerColumns,
   saveLayout,
   savePage,
   savePaged,
@@ -35,7 +36,7 @@ import {
   type Variant,
 } from '../dashboard/layout.ts'
 import { layoutChanged, useLayoutSync } from '../dashboard/layoutSync.ts'
-import { reducedMotion, useDeviceClass, useTallWide, type DeviceClass } from '../deviceClass.ts'
+import { reducedMotion, useDeviceClass, useShort, useTallWide, type DeviceClass } from '../deviceClass.ts'
 import { list } from '../format.ts'
 import Icon, { type IconName } from '../icons.tsx'
 
@@ -312,16 +313,29 @@ interface Packing {
   heights: Map<string, number>
 }
 
+/** The room for a page in the short class (#713), where the pager takes the
+ * height of the page shown: the screen below the pager's top (the document
+ * scrolled to its top), less what is kept free under it (main's padding, a
+ * phone's tab bar). The layout viewport, so a browser bar that comes and
+ * goes while the page scrolls never packs it again. */
+function shortRoom(el: HTMLElement): number {
+  const below = (box: Element | null) => (box ? parseFloat(getComputedStyle(box).paddingBottom) || 0 : 0)
+  const top = el.getBoundingClientRect().top + window.scrollY
+  return document.documentElement.clientHeight - top - below(el.closest('main')) - below(el.closest('.app'))
+}
+
 /** The pages by height (decision 81): the cards in their layout order, one
  * column on a phone and two on a tablet, as many rows to a page as fit in the
  * pager. Everything on one page when it all fits, nav and all. `null` until
  * the pager has a size (or without ResizeObserver: tests, old browsers),
- * which keeps the stored pages. */
+ * which keeps the stored pages. In the short class (#713) one column of cards
+ * at their natural height, packed by the screen's room, unbounded. */
 function usePackedPages(
   pager: RefObject<HTMLDivElement | null>,
   items: readonly CardId[],
   columns: number,
   enabled: boolean,
+  short: boolean,
 ): CardId[][] | null {
   const [packed, setPacked] = useState<CardId[][] | null>(null)
   const nav = useRef(52)
@@ -336,8 +350,8 @@ function usePackedPages(
     if (!enabled || !el || typeof ResizeObserver !== 'function') return
     const slots = () => el.querySelectorAll<HTMLElement>('.pager-page > [data-card]')
     const measure = () => {
-      const room = el.clientHeight
-      if (room === 0) return
+      if (el.clientHeight === 0) return
+      const room = short ? Math.max(0, Math.floor(shortRoom(el))) : el.clientHeight
       const navEl = el.querySelector<HTMLElement>('.pager-nav')
       if (navEl) nav.current = navEl.offsetHeight
       const page = el.querySelector<HTMLElement>('.pager-page')
@@ -360,7 +374,7 @@ function usePackedPages(
       if (frozen.current) frozen.current.heights = heights
       else latest = { room, columns, heights }
       const natural = (id: CardId) => sizes.get(id)?.natural ?? 0
-      applyTileBounds(slots(), tileBounds(next, height, natural, fits, gap), sizes)
+      applyTileBounds(slots(), pagerBounds(short, next, height, natural, fits, gap), sizes)
       watch()
       setPacked((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
     }
@@ -393,8 +407,11 @@ function usePackedPages(
     el.addEventListener('pointerdown', freeze, true)
     el.addEventListener('keydown', freeze, true)
     el.addEventListener('scroll', onTileScroll, true)
+    // Short, the pager's height follows its page, not the screen.
+    if (short) window.addEventListener('resize', measure)
     measure()
     return () => {
+      window.removeEventListener('resize', measure)
       sizes.disconnect()
       arrivals.disconnect()
       folds.disconnect()
@@ -404,7 +421,7 @@ function usePackedPages(
     }
     // `key` stands for `items`; `packed` changes re-run it to watch new pages.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pager, key, columns, enabled, packed])
+  }, [pager, key, columns, enabled, short, packed])
   // Editing shows the stored pages, unbounded.
   useLayoutEffect(() => {
     const el = pager.current
@@ -416,6 +433,7 @@ function usePackedPages(
 
 function Pager({
   device,
+  short,
   layout,
   available,
   editing,
@@ -424,6 +442,8 @@ function Pager({
   hid,
 }: {
   device: PagedDevice
+  /** The short class (#713): one column, natural heights, the document scrolls. */
+  short: boolean
   layout: PagedLayout
   /** Cards the hotspot can show now: the others keep their place, unshown. */
   available: readonly CardId[]
@@ -435,7 +455,7 @@ function Pager({
   const stored = layout.pages.map((page) => page.filter((id) => available.includes(id))).filter((page) => page.length > 0)
   const pagerEl = useRef<HTMLDivElement>(null)
   // While editing, the stored pages, which the edit controls move cards between.
-  const packed = usePackedPages(pagerEl, stored.flat(), device === 'tablet' ? 2 : 1, !editing)
+  const packed = usePackedPages(pagerEl, stored.flat(), pagerColumns(device, short), !editing, short)
   const pages = packed ?? stored
   const track = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
@@ -466,6 +486,15 @@ function Pager({
     // Only on mount: later moves come from swipes or `go`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // Short (#713), the document scrolls: a page turned to while it is scrolled
+  // down starts at its top, under the status bar.
+  useEffect(() => {
+    const el = pagerEl.current
+    if (!short || !el) return
+    const bar = document.querySelector('.status-bar')?.getBoundingClientRect().bottom ?? 0
+    const top = el.getBoundingClientRect().top
+    if (top < bar) window.scrollTo({ top: window.scrollY + top - bar, behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }, [cur, short])
   const onScroll = () => {
     const el = track.current
     if (!el || el.clientWidth === 0) return
@@ -561,7 +590,17 @@ function Pager({
   )
 }
 
-function PagedDashboard({ device, render, revision }: { device: PagedDevice; render: RenderCard; revision: number }) {
+function PagedDashboard({
+  device,
+  short,
+  render,
+  revision,
+}: {
+  device: PagedDevice
+  short: boolean
+  render: RenderCard
+  revision: number
+}) {
   const [layout, setLayoutState] = useState<PagedLayout>(() => loadPaged(window.localStorage, device))
   const [seen, setSeen] = useState(revision)
   if (seen !== revision) {
@@ -594,7 +633,7 @@ function PagedDashboard({ device, render, revision }: { device: PagedDevice; ren
         onReset={() => edit(defaultPaged(device))}
       />
       <FirstStart />
-      <Pager device={device} layout={layout} available={available} editing={editing} render={render} edit={edit} hid={hid} />
+      <Pager device={device} short={short} layout={layout} available={available} editing={editing} render={render} edit={edit} hid={hid} />
     </>
   )
 }
@@ -618,15 +657,17 @@ export default function Dashboard() {
   const tallWide = useTallWide()
   const classed = useDeviceClass()
   const device = classed === 'tablet' && tallWide ? 'desktop' : classed
+  // A short screen (#713): the pager in one column, the document scrolls.
+  const short = useShort() && device !== 'desktop'
   // Signed in, the layout follows the account; viewers start from the
   // station default (#296).
   const revision = useLayoutSync()
   return (
-    <div className="dashboard" data-device={device}>
+    <div className="dashboard" data-device={device} data-short={short || undefined}>
       {device === 'desktop' ? (
         <DesktopGrid render={render} revision={revision} />
       ) : (
-        <PagedDashboard key={device} device={device} render={render} revision={revision} />
+        <PagedDashboard key={device} device={device} short={short} render={render} revision={revision} />
       )}
     </div>
   )

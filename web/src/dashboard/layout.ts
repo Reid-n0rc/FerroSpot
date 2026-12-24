@@ -218,6 +218,11 @@ export function packHeight(slot: HTMLElement, open: Map<string, number>, height 
   return Math.max(height, open.get(card) ?? 0)
 }
 
+/** The pager's columns: two on a tablet, one on a phone, and one in the
+ * short class (#713), where cards take their natural height and two side by
+ * side would each be too narrow for what they hold. */
+export const pagerColumns = (device: PagedDevice, short: boolean): number => (device === 'tablet' && !short ? 2 : 1)
+
 /** Pages by height (decision 81): the items in order fill a page's
  * `columns` columns one after the other, top to bottom, as many to a column
  * as fit in `room` px with `gap` px between them (how the pager's flex
