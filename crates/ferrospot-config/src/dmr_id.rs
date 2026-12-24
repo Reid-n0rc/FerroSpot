@@ -66,7 +66,7 @@ pub(crate) fn station_id_problem(id: u32) -> Option<String> {
 /// a 7-digit radio ID plus a suffix from 01 to 99. Other networks (TGIF,
 /// `FreeDMR`, DMR+) take any ID up to [`LOGIN_ID_MAX`], which
 /// [`crate::validate`] checks.
-fn login_id_problem(net: &DmrNetwork, station: u32) -> Option<&'static str> {
+pub(crate) fn login_id_problem(net: &DmrNetwork, station: u32) -> Option<&'static str> {
     let id = net.id?;
     if !net.is_brandmeister() || id == station || split(id).is_some() || id > LOGIN_ID_MAX {
         return None;
