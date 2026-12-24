@@ -377,9 +377,9 @@ clock.
   so nothing is cached beyond the usual HTTP rules: the manifest and its
   icons are unhashed `web/public` files, served `no-cache` like the favicon.
   Like every file outside `/api` they load without a session, also with the
-  anonymous view off (a browser fetches the manifest without the cookie). A hotspot that can't be reached shows the
-  browser's own error, not stale data. No `orientation`: both work (WCAG
-  1.3.4).
+  anonymous view off (a browser fetches the manifest without the cookie). A
+  hotspot that can't be reached shows the browser's own error, not stale
+  data. No `orientation`: both work (WCAG 1.3.4).
 - **It works under a base path:** `start_url`, `scope` and the icon paths
   are relative, so they resolve against the manifest's own URL, and the
   server rebases its `<link rel="manifest">` like every root path in
