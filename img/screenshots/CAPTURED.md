@@ -1,7 +1,7 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
 New for #713 part A1 (the short class: one column at natural height, the
-document scrolls; fs-ux's UI criteria lines 1 to 11, 13, 28, 29 and 39) on
+document scrolls; fs-ux's UI criteria lines 1 to 10, 13, 28, 29 and 39) on
 2026-12-24, from `vite build --mode demo` of the branch merged with `main` @
 `3930997f` (#659 merged; #130's tab bar marker in), Playwright 1.66 (Chromium,
 the pinned image, `--disable-dev-shm-usage`), reduced motion, signed in, UTC,
