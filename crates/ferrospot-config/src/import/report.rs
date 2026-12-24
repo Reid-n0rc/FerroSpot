@@ -398,6 +398,16 @@ mod tests {
         assert!(json["rows"][2].get("filled").is_none());
     }
 
+    #[test]
+    fn a_default_is_listed_once() {
+        let mut report = Report::default();
+        report.default_used("rf.region");
+        report.default_used("rf.region");
+        report.default_used("modem.port");
+        assert_eq!(report.defaults_used(), ["rf.region", "modem.port"]);
+        assert_eq!(report.to_string(), "default used: rf.region, modem.port\n");
+    }
+
     /// NFR-4: with every value a sentinel, no output of the report has one.
     #[test]
     fn the_report_holds_no_values() {
