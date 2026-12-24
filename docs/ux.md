@@ -491,7 +491,12 @@ shows an M17 hotspot instead (#275, decision 51): m17-gateway on an SX1255
 radio over SPI, linked to a reflector module that drops and relinks once a
 loop, with RF and network M17 calls (a late entry, a lost call) and no RSSI.
 It covers the dashboard, the status bar, Activity and Networks; System →
-Logs and Settings still show the default MMDVM hotspot.
+Logs and Settings still show the default MMDVM hotspot. Its link requests
+are answered as a hotspot answers them (#704): a small reflector list, a
+change that is saved at once and reported linked after a 3-second
+m17-gateway restart, and a request held while an M17 call is on air.
+`?demo-m17=failed` opens with the link refused by the reflector, and
+`?demo-m17=no-list` before the reflector list has downloaded.
 Screenshots: `img/screenshots/login-*.png`, `setup-*.png`.
 
 ## About page
