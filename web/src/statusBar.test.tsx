@@ -1,5 +1,7 @@
+/// <reference types="node" />
 // Status bar (docs/ux.md, "Status bar"): derivation from the feed, and the bar itself.
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Link } from './connection.ts'
 import type { Call, Feed, Snapshot } from './feed.ts'
@@ -65,7 +67,7 @@ describe('status bar model', () => {
     expect(m.now).toEqual({ active: false, text: 'Idle' })
     expect(m.modem).toMatchObject({ tone: 'ok', text: 'Open' })
     expect(m.connection).toMatchObject({ tone: 'ok', text: 'Live' })
-    expect(m.health).toEqual({ tone: 'ok', text: 'Healthy' })
+    expect(m.health).toEqual({ tone: 'ok', text: 'Normal' })
   })
 
   it('shows an RF call as RX (green) and a network call as TX (red), with a running timer', () => {
@@ -100,7 +102,7 @@ describe('status bar model', () => {
   it('leaves a mode that is off out of the links and the health (#130)', () => {
     const dmrOnly = snap({ ysf_link: undefined, modes: { DMR: { enabled: true }, YSF: { enabled: false } } })
     const m = statusBarModel(open(dmrOnly), NOW)
-    expect(m.health).toEqual({ tone: 'ok', text: 'Healthy' })
+    expect(m.health).toEqual({ tone: 'ok', text: 'Normal' })
     // The phone health line is built from `links`, so it has no YSF entry either.
     expect(m.links.map((l) => l.id)).toEqual(['dmr'])
     const ysfOnly = statusBarModel(open(snap({ modes: { DMR: { enabled: false } } })), NOW)
@@ -114,7 +116,7 @@ describe('status bar model', () => {
     })
     const m = statusBarModel(open(linking), NOW)
     expect(m.links[1]!.status).toEqual({ tone: 'pending', text: 'Linking' })
-    expect(m.health).toEqual({ tone: 'ok', text: 'Healthy' })
+    expect(m.health).toEqual({ tone: 'ok', text: 'Normal' })
   })
 
   it('says when idle who was heard last, and how long ago (#130)', () => {
@@ -190,7 +192,7 @@ describe('status bar model', () => {
     expect(stale.health.tone).toBe('warn')
     // Lost contact says more than stale; back on the heartbeat, healthy again.
     expect(statusBarModel(open(snap()), NOW, true, true).connection.text).toBe('Not live')
-    expect(statusBarModel(open(snap()), NOW, false, false).health.text).toBe('Healthy')
+    expect(statusBarModel(open(snap()), NOW, false, false).health.text).toBe('Normal')
   })
 
   it('keys mode hues by name', () => {
@@ -340,6 +342,22 @@ describe('StatusBar', () => {
     expect(within(screen.getByTestId('sb-normal-list')).getByTestId('sb-modem')).toBeInTheDocument()
   })
 
+  it('mutes the chip\'s tick beside a problem; the green tick is for All systems normal (#130)', () => {
+    const chipPill = () => screen.getByTestId('sb-normal').querySelector('.pill')
+    renderBar(open(snap({ ysf_link: undefined })))
+    expect(chipPill()).toHaveAttribute('data-partial', 'true')
+    cleanup()
+    renderBar(open(snap()))
+    expect(screen.getByTestId('sb-normal')).toHaveTextContent('All systems normal')
+    expect(chipPill()).not.toHaveAttribute('data-partial')
+    // The rule that mutes it comes after the ok tick's colour.
+    const css = readFileSync('src/shell.css', 'utf8')
+    const ok = css.indexOf(".pill[data-tone='ok'] > .badge-icon {")
+    const partial = css.indexOf('.pill[data-partial] > .badge-icon {\n  color: var(--muted);')
+    expect(ok).toBeGreaterThan(-1)
+    expect(partial).toBeGreaterThan(ok)
+  })
+
   it('never says all is normal while the page is not live (#130)', () => {
     conn.lost = true
     renderBar(open(snap()))
@@ -444,7 +462,7 @@ describe('the healthy chip never gives a false all-clear (#514)', () => {
     // Linked, it is fine, so it stays hidden.
     conn.feed = m17({ action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' })
     bar()
-    expect(health()).toHaveTextContent('Healthy')
+    expect(health()).toHaveTextContent('Normal')
     fireEvent.click(health())
     expect(sheetRow('M17')).toBeUndefined()
   })
@@ -459,7 +477,7 @@ describe('the healthy chip never gives a false all-clear (#514)', () => {
     const { rerender } = bar()
     expect(screen.queryByTestId('sb-feed-live')).toBeNull()
     expect(chip()).toHaveTextContent('3 normal')
-    expect(health()).not.toHaveTextContent('Healthy')
+    expect(health()).not.toHaveTextContent('Normal')
     expect(health().firstElementChild).toHaveAttribute('data-tone', 'warn')
     fireEvent.click(health())
     expect(sheetRow('Live feed')).toHaveTextContent(/^Stale.*out of date/)
@@ -468,7 +486,7 @@ describe('the healthy chip never gives a false all-clear (#514)', () => {
     conn.link = { ...conn.link, stale: false }
     rerender(<StatusBar onSearch={() => {}} />)
     expect(chip()).toHaveTextContent('All systems normal')
-    expect(health()).toHaveTextContent('Healthy')
+    expect(health()).toHaveTextContent('Normal')
     expect(screen.getByTestId('sb-feed-live')).toHaveTextContent('Feed · Live')
   })
 })
@@ -779,7 +797,7 @@ describe('radio pills (#186)', () => {
     expect(screen.queryByTestId('sb-host')).toBeNull()
     expect(screen.getByRole('banner')).toHaveAttribute('data-on-air')
     // A healthy pill can show just its tick: the words are still its name.
-    expect(screen.getByTestId('health-pill')).toHaveAccessibleName(/^Status: Healthy, 4 more$/)
+    expect(screen.getByTestId('health-pill')).toHaveAccessibleName(/^Status: Normal, 4 more$/)
     // Host, modem, DMR and YSF.
     expect(screen.getByTestId('sb-more')).toHaveTextContent('+4')
   })

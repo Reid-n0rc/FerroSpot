@@ -76,7 +76,8 @@ describe('routes (docs/ux.md page map)', () => {
       '/about/attributions',
       '/setup',
     ])
-    expect(ROUTES.filter((r) => r.prototype).map((r) => r.id)).toEqual(['setup'])
+    // The setup is built (#127): no prototype is left in a release build.
+    expect(ROUTES.filter((r) => r.prototype)).toEqual([])
     expect(LISTED_SETTINGS.map((p) => p.title)).not.toContain('Profiles')
     expect(LISTED_SETTINGS.map((p) => p.title)).not.toContain('Advanced')
     expect(LISTED_SETTINGS).toEqual(settingsList(false))
@@ -89,7 +90,6 @@ describe('routes (docs/ux.md page map)', () => {
     expect(demo.filter((r) => r.kiosk).map((r) => r.id)).toEqual(['simple'])
     expect(demo.filter((r) => r.prototype).map((r) => r.id)).toEqual([
       ...SETTINGS_PAGES.filter((p) => !BUILT_SETTINGS.has(p.page)).map((p) => `settings-${p.page}`),
-      'setup',
     ])
     // Behind sign-in even while the anonymous view is on (decision 53).
     expect(demo.filter((r) => r.signIn).map((r) => r.id)).toEqual([

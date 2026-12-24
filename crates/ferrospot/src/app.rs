@@ -25,6 +25,7 @@ mod preview;
 mod reflectors;
 pub(crate) mod restart;
 mod talkgroups;
+mod targets;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -114,6 +115,9 @@ pub struct State {
     pub cw_id: watch::Sender<Option<crate::cw_id::Settings>>,
     /// The APRS-IS client's settings (#236); `None` while `[aprs]` is off.
     pub aprs: watch::Sender<Option<crate::aprs_is::Settings>>,
+    /// The `BrandMeister` API key check (#508); its settings are updated
+    /// after each apply.
+    pub bm_key: crate::bm_api::KeyCheck,
     /// The latest from gpsd.
     pub gps: Arc<crate::gps::Tracker>,
     /// How long Settings → GPS's connection test waits
@@ -153,6 +157,7 @@ impl State {
         let gps_source = watch::Sender::new(apply::gps_source(&paths));
         let cw_id = watch::Sender::new(apply::cw_id_settings(&paths));
         let aprs = watch::Sender::new(apply::aprs_settings(&paths));
+        let bm_key = crate::bm_api::KeyCheck::new(apply::bm_key_settings(&paths));
         let feed = Arc::new(Feed::default());
         let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
@@ -197,6 +202,7 @@ impl State {
             gps_source,
             cw_id,
             aprs,
+            bm_key,
             gps,
             gps_test_wait: crate::gps::http::TEST_WAIT,
             metrics,
@@ -244,6 +250,8 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/config/status", get(config_status))
         .api_route(reflectors::PATH, get(reflectors::handler))
         .api_route(talkgroups::PATH, get(talkgroups::handler))
+        .api_route(targets::DSTAR_PATH, get(targets::dstar_handler))
+        .api_route(targets::M17_PATH, get(targets::m17_handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
         .api_route(restart::PATH, post(restart::handler).delete(restart::stop))
         .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
@@ -258,6 +266,7 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .merge(crate::layout::routes())
         .merge(crate::links::routes())
         .merge(crate::modem_probe::http::routes())
+        .merge(crate::setup_draft::routes())
         .fallback(static_asset)
         .with_state(Arc::clone(&state))
         .merge(extra)
@@ -302,7 +311,14 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
-    } else if path == reflectors::PATH || path == talkgroups::PATH {
+    } else if [
+        reflectors::PATH,
+        talkgroups::PATH,
+        targets::DSTAR_PATH,
+        targets::M17_PATH,
+    ]
+    .contains(&path)
+    {
         CachePolicy::Revalidate
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
@@ -873,6 +889,10 @@ pub(crate) fn config_put_response(
             state
                 .aprs
                 .send_if_modified(|s| replace_if_changed(s, apply::aprs_settings(&state.paths)));
+            state
+                .bm_key
+                .settings
+                .send_if_modified(|s| replace_if_changed(s, apply::bm_key_settings(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });
@@ -1428,6 +1448,46 @@ mod tests {
             body,
             json!({ "error": "the config file has mistakes; see /api/v1/config/status" })
         );
+    }
+
+    /// The dashboard sends the tab to the setup only when the setup can open
+    /// the file (#127, `web/src/setup/entry.tsx`): it tells from the status's
+    /// `error` starting `config is not valid TOML:`. That prefix is exactly
+    /// when `GET /config` answers 409, whatever the mistake's kind.
+    #[tokio::test]
+    async fn status_says_not_valid_toml_exactly_when_get_is_409() {
+        let cases = [
+            (
+                "[station]\ncallsign = \"N0CALL\"\n\n[modem\nkind = \"null\"\n",
+                true,
+            ),
+            (&*format!("{EXAMPLE}\n[nope]\n"), true),
+            (
+                &*EXAMPLE.replace("dmr_id = 1234567", "dmr_id = \"1234567\""),
+                true,
+            ),
+            (&*EXAMPLE.replace("N0CALL", "nocall"), false),
+        ];
+        for (text, broken) in cases {
+            let t = TempLayout::new("status409");
+            std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+            std::fs::write(&t.paths.config, text).unwrap();
+            let get = Request::get("/api/v1/config").body(Body::empty()).unwrap();
+            let (status, _) = call(app_in(&t), get).await;
+            let req = Request::get("/api/v1/config/status")
+                .body(Body::empty())
+                .unwrap();
+            let (_, body) = call(app_in(&t), req).await;
+            assert_eq!(body["valid"], false, "{text}");
+            let prefixed = body["error"]
+                .as_str()
+                .is_some_and(|e| e.starts_with("config is not valid TOML:"));
+            assert_eq!(
+                (prefixed, status == StatusCode::CONFLICT),
+                (broken, broken),
+                "{text}"
+            );
+        }
     }
 
     #[tokio::test]

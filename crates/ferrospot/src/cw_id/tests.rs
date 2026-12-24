@@ -434,10 +434,27 @@ fn a_restart_just_before_the_limit_keeps_the_limit_of_the_stored_id() {
 }
 
 #[test]
-fn after_a_restart_a_quiet_channel_is_left_to_mmdvm_host_until_a_call() {
-    // Quiet since the stored ID: its own ID is due 10 min after that one.
-    play_resumed(&[(554, WAIT), (555, SEND), (555, Flags(false, false))], MIN);
-    // A call: the limit is back, 10 min after the stored ID.
+fn after_a_restart_the_limit_is_the_stored_id_plus_the_interval_also_on_a_quiet_channel() {
+    // Nothing after the start: the channel may have been busy before it,
+    // so the ID goes at the first gap a lead before the limit (600 s after
+    // the stored ID), with no calls held off.
+    play_resumed(&[(479, WAIT), (480, SEND), (480, Flags(false, false))], MIN);
+    // Restarted in the lead window, or past the limit: at once, still with
+    // no calls held off.
+    for age in [Duration::from_secs(570), Duration::from_millis(599_500)] {
+        play_resumed(&[(0, SEND), (0, Flags(false, false))], age);
+    }
+    // Not reported: held off for the next try, as a first ID.
+    play_resumed(
+        &[
+            (480, SEND),
+            (485, Is(Step::Unconfirmed)),
+            (485, Flags(true, false)),
+            (486, SEND),
+        ],
+        MIN,
+    );
+    // A call after the start: as within a run, held off in the lead window.
     play_resumed(
         &[
             (100, Call),
@@ -445,6 +462,20 @@ fn after_a_restart_a_quiet_channel_is_left_to_mmdvm_host_until_a_call() {
             (479, WAIT),
             (480, SEND),
             (480, Flags(true, false)),
+        ],
+        MIN,
+    );
+    // MMDVM-Host's own ID first (its timer started again with it, a
+    // quarter of the interval after its start): a channel quiet since that
+    // one is left to MMDVM-Host again.
+    play_resumed(
+        &[
+            (150, Id),
+            (156, WAIT),
+            (479, WAIT),
+            (480, WAIT),
+            (764, WAIT),
+            (765, SEND),
         ],
         MIN,
     );
@@ -691,17 +722,23 @@ fn log_lines_name_the_reason() {
         "cw_id: the CW ID was cut short by a call; trying again at the next gap"
     );
     assert_eq!(
-        cut_call_note(&s),
+        cut_call_note(&s, Pacing::default(), true),
         "cw_id: a call is still on air 10 min after the last CW ID; cutting it to send N0CALL"
+    );
+    assert_eq!(
+        cut_call_note(&s, Pacing::default(), false),
+        "cw_id: a call is still on air 2 min after the start with no CW ID known; \
+         cutting it to send N0CALL"
     );
     assert!(HOLD_NOTE.contains("new network calls are dropped"));
     assert!(RELEASE_NOTE.contains("let in again"));
     assert!(gave_up_note(Pacing::default()).contains("in 120 s of holding"));
     assert!(late_note(&s).starts_with("cw_id: sending N0CALL at the limit"));
     assert!(SKIPPED_NOTE.contains("skipped"));
+    let pacing = Pacing::default();
     assert_eq!(
-        stored_note(last::Stored::Within(Duration::from_secs(590)), &s),
-        "cw_id: the last CW ID went out 590 s ago; the next is due 10 min after it"
+        stored_note(last::Stored::Within(Duration::from_secs(590)), &s, pacing),
+        "cw_id: the last CW ID went out 590 s ago; the next goes by 10 min after it"
     );
     for (stored, says) in [
         (last::Stored::Missing, "(none stored yet)"),
@@ -709,12 +746,26 @@ fn log_lines_name_the_reason() {
         (last::Stored::Unreadable, "can't be read"),
         (last::Stored::Future, "the clock went back"),
     ] {
-        let msg = stored_note(stored, &s);
+        let msg = stored_note(stored, &s, pacing);
         assert!(
             msg.contains(says) && msg.ends_with("from 1 min, by 2 min"),
             "{msg}"
         );
     }
+    // From the pacing: part A's has no lead, so no limit.
+    let odd = Pacing {
+        startup: Duration::from_secs(90),
+        ..pacing
+    };
+    let none = last::Stored::Missing;
+    assert!(stored_note(none, &s, odd).ends_with("from 90 s, by 150 s"));
+    let part_a = Pacing {
+        lead: None,
+        ..pacing
+    };
+    assert!(stored_note(none, &s, part_a).ends_with("at the first gap from 1 min"));
+    assert!(cut_call_note(&s, part_a, false).contains("on air 1 min after the start"));
+    assert!(stalled_note().contains("could not be stored (no answer in 10 s)"));
     assert!(save_note("denied").contains("could not be stored (denied)"));
     assert_eq!(
         ["dmr", "ysf", "dstar"].map(shown_as),
@@ -1066,6 +1117,112 @@ async fn a_failed_store_never_stops_the_timer() {
     }
 }
 
+/// The log lines of this thread's tasks, from `tracing`, as text.
+#[derive(Clone, Default)]
+struct Logged(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Logged {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("not poisoned").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Logged {
+    /// Log into this from here on, on this thread (a `tokio::test` runs
+    /// its tasks on it).
+    fn capture(&self) -> tracing::subscriber::DefaultGuard {
+        let to = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_ansi(false)
+            .without_time()
+            .with_writer(move || to.clone())
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    /// The lines logged since the last call.
+    fn take(&self) -> Vec<String> {
+        let text = std::mem::take(&mut *self.0.lock().expect("not poisoned"));
+        String::from_utf8_lossy(&text)
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_write_that_hangs_is_logged_and_the_latest_time_goes_after_it() {
+    let log = Logged::default();
+    let _guard = log.capture();
+    let at = |s: u64| UNIX_EPOCH + Duration::from_secs(s);
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    // Each write waits for a permit; the one of `at(4)` fails.
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let (times, written) = watch::channel(UNIX_EPOCH);
+    let write = {
+        let (asked, gate) = (Arc::clone(&asked), Arc::clone(&gate));
+        move |t| {
+            asked.lock().expect("not poisoned").push(t);
+            let gate = Arc::clone(&gate);
+            async move {
+                gate.acquire().await.expect("open").forget();
+                if t == at(4) {
+                    Err("denied".to_owned())
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    };
+    let task = tokio::spawn(keep(written, write));
+    let asked = || asked.lock().expect("not poisoned").clone();
+    times.send_replace(at(1));
+    tokio::time::sleep(SAVE_TIMEOUT.saturating_sub(TICK)).await;
+    assert_eq!(log.take(), Vec::<String>::new(), "not yet");
+    // It hangs: logged once as a warning. Two more IDs meanwhile: the
+    // latest is written once it is done, and nothing in between.
+    tokio::time::sleep(2 * TICK).await;
+    let lines = log.take();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("WARN"), "{lines:?}");
+    assert!(lines[0].ends_with(&stalled_note()), "{lines:?}");
+    times.send_replace(at(2));
+    times.send_replace(at(3));
+    tokio::time::sleep(SAVE_TIMEOUT).await;
+    assert_eq!(asked(), [at(1)], "one write at a time");
+    assert_eq!(log.take(), Vec::<String>::new(), "logged once");
+    gate.add_permits(1);
+    tokio::time::sleep(TICK).await;
+    assert_eq!(asked(), [at(1), at(3)], "the latest");
+    // A write that fails after one that went through: a warning again,
+    // and the next failure in a row at debug level.
+    gate.add_permits(1);
+    times.send_replace(at(4));
+    gate.add_permits(1);
+    tokio::time::sleep(TICK).await;
+    let lines = log.take();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("WARN") && lines[0].ends_with(&save_note("denied")));
+    times.send_replace(at(4));
+    tokio::time::sleep(SAVE_TIMEOUT + TICK).await;
+    let lines = log.take();
+    assert!(lines.len() == 1 && lines[0].contains("DEBUG"), "{lines:?}");
+    gate.add_permits(1);
+    tokio::time::sleep(TICK).await;
+    // A time sent just before the run ends is still written.
+    times.send_replace(at(5));
+    drop(times);
+    gate.add_permits(1);
+    task.await.expect("ends with the sender");
+    assert_eq!(asked(), [at(1), at(3), at(4), at(4), at(5)]);
+}
+
 // --- End to end: traffic played into the feed ----------------------------
 
 /// What [`FakeHost`] saw.
@@ -1086,8 +1243,9 @@ struct Host {
     /// whether a call or a mode came within its length and the margin.
     cws: Vec<f64>,
     ids: Vec<(f64, bool, bool)>,
-    /// Each `enable` (calls let in again).
+    /// Each `enable` (calls let in again), and each `disable` (held off).
     lets_in: Vec<f64>,
+    holds: Vec<f64>,
     /// The feed still lists a call on air at the end.
     listed_on_air: bool,
     /// A `cw` in a call or its hang time while calls were let in.
@@ -1173,6 +1331,7 @@ impl Remote for FakeHost {
         let mut out = Vec::new();
         if command.starts_with("disable ") {
             h.held = true;
+            h.holds.push(now);
             for ((m, slot), rf) in std::mem::take(&mut h.on_air) {
                 h.cut += 1;
                 if !rf {
@@ -1411,6 +1570,21 @@ async fn a_restart_9_min_50_s_after_each_id_still_gets_the_next_by_the_limit() {
         assert_ids_by_the_limit(&h, 4, 0);
         assert!(h.restarts >= 3, "{on} s on: {h:?}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restart_on_a_busy_channel_that_then_goes_quiet_still_gets_the_next_id_by_the_limit() {
+    // #660: no gap a tick sees until 610 s, then quiet (MMDVM-Host idle),
+    // and FerroSpot restarted 500 s after the first whole ID. The channel
+    // was busy after the stored ID, so the next goes by 600 s after it
+    // (not 615 s), at the first gap a lead before, with no calls held off.
+    let mut records = bursts(0.9, 0.1, 610.0);
+    let idle = serde_json::json!({"MMDVM": {"mode": "idle"}});
+    records.extend((611..1000).map(|t| host_record(f64::from(t), idle.clone())));
+    let h = play_restarting(records, false, Some(500.0)).await;
+    assert_ids_by_the_limit(&h, 2, 0);
+    assert_eq!(h.restarts, 1, "{h:?}");
+    assert!(h.holds.iter().all(|&t| t < 611.0), "none once quiet: {h:?}");
 }
 
 #[tokio::test(start_paused = true)]
