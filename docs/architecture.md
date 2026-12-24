@@ -291,13 +291,33 @@ since the last ID, MMDVM-Host's own ID is due on time, so the timer waits
 15 s more before stepping in. An ID
 not reported within 5 s, or a failed publish, is tried again after the
 channel was busy and is free again, or after 30 s of quiet. A new timer
-(FerroSpot's start, or a config apply that changes its settings) can't know
-when the last ID went out, so an ID is due at the first gap 1 min after it
-starts. Nothing is written to the SD card for it (#93), and a FerroSpot
-restarting more often than that sends none, so a restart loop can't cause
-an ID storm. A channel with no gap at all (#485 part B) would hold the ID
-off forever, so within `LEAD` (1 min) of the limit, the interval after the
-last whole ID or the start, the timer holds new calls off: at the first
+(FerroSpot's start, or a config apply that changes its settings) reads the
+time of the last whole ID from `/data/cw-id-last` (#654, `cw_id/last.rs`,
+beside `radio-id`): UTC milliseconds since the Unix epoch on one line,
+written atomically (a synced temporary file in the same directory, then a
+rename) each time an ID counts as whole, so about 6 small writes an hour on
+a busy channel (#93). The write runs in a task of its own, one at a time,
+the latest time waiting for any write still running, so a write that hangs
+on a failing card never holds the timer up. A failed write, or one with no
+answer in 10 s (`SAVE_TIMEOUT`), logs a warning once per run of failures
+and the timer goes on. A stored time within the interval counts as that
+ID, with the channel taken as busy since (#660): whether a call came after
+it isn't known, and MMDVM-Host's own ID timer starts again with its
+process, a quarter of the interval after its start. So the limit across a
+restart stays the interval after it, also on a channel quiet since the
+start, where the ID goes at the first gap from the lead before that limit
+with no calls held off (MMDVM-Host's own ID counts if it comes first); the
+time on the wall clock is mapped to the monotonic one once, at the start,
+and a clock stepped back between the write and the start by less than the
+ID's age stretches that gap by the step (decision 92).
+With none known (no file, an unreadable one, a time more than 2 s in the
+future, or one older than the interval) an ID is due at the first gap 1 min
+after the start, and the limit is 2 min after it (the start wait plus the
+lead). A FerroSpot restarting more often than every minute sends none, so a
+restart loop can't cause an ID storm. A channel with no gap at all (#485
+part B) would hold the ID off forever, so within `LEAD` (1 min) of the
+limit, the interval after the last whole ID (or 2 min after a start with
+none known), the timer holds new calls off: at the first
 moment no call is on air it publishes `disable <mode>` for each MMDVM-Host
 mode on (`dmr`, `ysf`, `dstar`). MMDVM-Host then clears and drops what that
 mode's network sends, and the modem stops hearing that mode on RF, while
@@ -342,7 +362,7 @@ its mode hang while calls are let in, and checks that every whole ID keys
 up within the interval of the one before and that no `cw` follows a whole
 ID sooner than the interval less the lead. Network bursts with gaps shorter
 than a tick (a looped talkgroup, as rig-pi5 relayed one) get an ID each
-interval too.
+interval too, also with FerroSpot restarted 9 min 50 s after each ID.
 
 Frequency calibration (#438). MMDVM-Host.ini's `[Modem] RXOffset` and
 `TXOffset` are a serial modem's `[modem] rx_offset_hz` and `tx_offset_hz`
@@ -1070,7 +1090,7 @@ event carry it.
 |---|---|
 | `/config` | `ferrospot.toml` (source of truth), and while the first-run setup is under way its progress, `setup-draft.json` (#127, `setup_draft.rs`: mode 0600, written atomically like the config, no secrets (decision 96), removed when the setup applies or is started again) |
 | `/run/ferrospot` | In memory (a tmpfs on `/run` or `/run/ferrospot` if mounted, otherwise `/dev/shm`): rendered INI files and `mqtt-mode` (`rendered/`) and the broker's runtime files with password hashes (`mosquitto/`). Rebuilt on every start |
-| `/data` | The radio's id (`radio-id`, `FSP_RADIO_ID_FILE`, #181: see [Radio id](#radio-id)), dashboard layouts (`layouts/`, `FSP_LAYOUTS_DIR`, #296: `users/<user name in lower case>.json` per account and `default.json`, mode 0600, written atomically; no secrets, read on each request and never cached), the broker's internal password (`secrets/`), host files (`hostfiles/`: the bundled reflector snapshot, and the DMR ID database `dmrids.idx`, `dmrids.json` and MMDVM-Host's `DMRIds.dat`, about 21 MB, rewritten once a day when RadioID's file changed). Logs go to the container's stdout; last-heard is kept in memory only |
+| `/data` | The radio's id (`radio-id`, `FSP_RADIO_ID_FILE`, #181: see [Radio id](#radio-id)), the time of the last whole CW ID beside it (`cw-id-last`, #654: see *CW ID timer*; no secret), dashboard layouts (`layouts/`, `FSP_LAYOUTS_DIR`, #296: `users/<user name in lower case>.json` per account and `default.json`, mode 0600, written atomically; no secrets, read on each request and never cached), the broker's internal password (`secrets/`), host files (`hostfiles/`: the bundled reflector snapshot, and the DMR ID database `dmrids.idx`, `dmrids.json` and MMDVM-Host's `DMRIds.dat`, about 21 MB, rewritten once a day when RadioID's file changed). Logs go to the container's stdout; last-heard is kept in memory only |
 | `/backup` | Backup exports *(planned)* |
 
 Run rootless with `--network host`, the minimal `devices:` for the hardware
