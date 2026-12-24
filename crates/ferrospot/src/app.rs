@@ -25,6 +25,7 @@ mod preview;
 mod reflectors;
 pub(crate) mod restart;
 mod talkgroups;
+mod targets;
 
 /// Maximum concurrent SSE status subscribers.
 pub const MAX_SSE_SUBSCRIBERS: usize = 32;
@@ -114,6 +115,9 @@ pub struct State {
     pub cw_id: watch::Sender<Option<crate::cw_id::Settings>>,
     /// The APRS-IS client's settings (#236); `None` while `[aprs]` is off.
     pub aprs: watch::Sender<Option<crate::aprs_is::Settings>>,
+    /// The `BrandMeister` API key check (#508); its settings are updated
+    /// after each apply.
+    pub bm_key: crate::bm_api::KeyCheck,
     /// The latest from gpsd.
     pub gps: Arc<crate::gps::Tracker>,
     /// How long Settings → GPS's connection test waits
@@ -153,6 +157,7 @@ impl State {
         let gps_source = watch::Sender::new(apply::gps_source(&paths));
         let cw_id = watch::Sender::new(apply::cw_id_settings(&paths));
         let aprs = watch::Sender::new(apply::aprs_settings(&paths));
+        let bm_key = crate::bm_api::KeyCheck::new(apply::bm_key_settings(&paths));
         let feed = Arc::new(Feed::default());
         let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
@@ -197,6 +202,7 @@ impl State {
             gps_source,
             cw_id,
             aprs,
+            bm_key,
             gps,
             gps_test_wait: crate::gps::http::TEST_WAIT,
             metrics,
@@ -244,6 +250,8 @@ pub fn router_with(state: State, extra: Router) -> Router {
         .api_route("/api/v1/config/status", get(config_status))
         .api_route(reflectors::PATH, get(reflectors::handler))
         .api_route(talkgroups::PATH, get(talkgroups::handler))
+        .api_route(targets::DSTAR_PATH, get(targets::dstar_handler))
+        .api_route(targets::M17_PATH, get(targets::m17_handler))
         .api_route("/api/v1/services", get(crate::supervise::get))
         .api_route(restart::PATH, post(restart::handler).delete(restart::stop))
         .api_route(crate::gps::http::PATH, get(crate::gps::http::get))
@@ -303,7 +311,14 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path();
     let cache = if path == "/api/v1/status/stream" || path == crate::stream::PATH {
         CachePolicy::Stream
-    } else if path == reflectors::PATH || path == talkgroups::PATH {
+    } else if [
+        reflectors::PATH,
+        talkgroups::PATH,
+        targets::DSTAR_PATH,
+        targets::M17_PATH,
+    ]
+    .contains(&path)
+    {
         CachePolicy::Revalidate
     } else if path == "/api/v1" || path.starts_with("/api/v1/") {
         CachePolicy::NoStore
@@ -874,6 +889,10 @@ pub(crate) fn config_put_response(
             state
                 .aprs
                 .send_if_modified(|s| replace_if_changed(s, apply::aprs_settings(&state.paths)));
+            state
+                .bm_key
+                .settings
+                .send_if_modified(|s| replace_if_changed(s, apply::bm_key_settings(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });
