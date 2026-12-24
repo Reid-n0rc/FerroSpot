@@ -17,7 +17,10 @@
 //!   R`, `Relinking … to R`; its result: `<protocol> link to R established`,
 //!   `… was refused`, `D-Plus NAK message received from R` (refused), `…
 //!   has failed…` or `R is unknown, ignoring link request` (unreachable)
-//!   (`RepeaterHandler.cpp`, `DPlusHandler.cpp`).
+//!   (`RepeaterHandler.cpp`, `DPlusHandler.cpp`). An unlink or a switch to
+//!   another reflector logs `… has failed to disconnect cleanly` and then
+//!   `… has failed` for the old reflector when its reply is lost; neither
+//!   counts (`Unlinking … from R` marks an unlink; `failure()`).
 //!
 //! The banner line (`… Copyright (C) …`) starts a new gateway run.
 
@@ -86,6 +89,9 @@ pub struct Parser {
     login: BTreeSet<String>,
     dplus_reply: Option<String>,
     last_attempt: Option<Attempt>,
+    /// The reflector the last `Unlinking … from R` named, until the next
+    /// link attempt: its failure lines are the unlink's, not the attempt's.
+    unlinked: Option<String>,
 }
 
 impl Parser {
@@ -112,15 +118,35 @@ impl Parser {
             if !reply.is_empty() {
                 self.dplus_reply = Some(reply);
             }
-        } else if let Some((reflector, result)) = attempt(msg)
+        } else if let Some(r) = unlinking(msg) {
+            self.unlinked = Some(r.to_owned());
+        } else if let Some((r, named)) = failure(msg)
             && let Some(at_ms) = at_ms
         {
-            self.last_attempt = Some(Attempt {
-                reflector: reflector.trim().to_owned(),
-                result,
-                at_ms,
-            });
+            if self.unlinked.as_deref() != Some(r)
+                && self
+                    .last_attempt
+                    .as_ref()
+                    .map_or(named, |a| a.reflector == r)
+            {
+                self.attempt(r, Outcome::Unreachable, at_ms);
+            }
+        } else if let Some((r, result)) = attempt(msg)
+            && let Some(at_ms) = at_ms
+        {
+            if result == Outcome::Linking {
+                self.unlinked = None;
+            }
+            self.attempt(r, result, at_ms);
         }
+    }
+
+    fn attempt(&mut self, reflector: &str, result: Outcome, at_ms: u64) {
+        self.last_attempt = Some(Attempt {
+            reflector: reflector.to_owned(),
+            result,
+            at_ms,
+        });
     }
 
     /// `N of M DPlus hosts from <file>`.
@@ -156,31 +182,62 @@ impl Parser {
 
 /// A link attempt or its result, with the reflector.
 fn attempt(msg: &str) -> Option<(&str, Outcome)> {
-    if let Some(rest) = msg.strip_prefix("Link command from ") {
+    let (r, result) = if let Some(rest) = msg.strip_prefix("Link command from ") {
         let (_, tail) = rest.split_once(" to ")?;
-        let (reflector, _) = tail.split_once(" issued via ")?;
-        return Some((reflector, Outcome::Linking));
-    }
-    if msg.starts_with("Linking ") || msg.starts_with("Relinking ") {
-        return msg.rsplit_once(" to ").map(|(_, r)| (r, Outcome::Linking));
-    }
-    if let Some(r) = msg.strip_prefix("D-Plus NAK message received from ") {
-        return Some((r, Outcome::Refused));
-    }
-    if let Some(r) = msg.strip_suffix(" is unknown, ignoring link request") {
-        return Some((r, Outcome::Unreachable));
-    }
-    let rest = ["DExtra link to ", "D-Plus link to ", "DCS link to "]
-        .iter()
-        .find_map(|p| msg.strip_prefix(p))?;
-    if let Some(r) = rest.strip_suffix(" established") {
-        Some((r, Outcome::Linked))
-    } else if let Some(r) = rest.strip_suffix(" was refused") {
-        Some((r, Outcome::Refused))
+        let (r, _) = tail.split_once(" issued via ")?;
+        (r, Outcome::Linking)
+    } else if msg.starts_with("Linking ") || msg.starts_with("Relinking ") {
+        (msg.rsplit_once(" to ")?.1, Outcome::Linking)
+    } else if let Some(r) = msg.strip_prefix("D-Plus NAK message received from ") {
+        (r, Outcome::Refused)
+    } else if let Some(r) = msg.strip_suffix(" is unknown, ignoring link request") {
+        (r, Outcome::Unreachable)
     } else {
-        rest.split_once(" has failed")
-            .map(|(r, _)| (r, Outcome::Unreachable))
+        let rest = link_to(msg)?;
+        if let Some(r) = rest.strip_suffix(" established") {
+            (r, Outcome::Linked)
+        } else {
+            (rest.strip_suffix(" was refused")?, Outcome::Refused)
+        }
+    };
+    Some((reflector(r)?, result))
+}
+
+/// `<protocol> link to R has failed…` → (R, whether the line names the
+/// cause). Not `… has failed to disconnect cleanly`: that is an unlink whose
+/// reply got lost. The bare `… has failed` is also what the gateway logs for
+/// a reflector it was no longer linked to (`linkFailed()` after an unlink or
+/// a switch), so the parser counts it only for the current attempt's
+/// reflector.
+fn failure(msg: &str) -> Option<(&str, bool)> {
+    let (r, cause) = link_to(msg)?.split_once(" has failed")?;
+    (cause != " to disconnect cleanly").then_some(())?;
+    Some((reflector(r)?, !cause.is_empty()))
+}
+
+/// `Unlinking <repeater> from R` (`RepeaterHandler::link()` with no
+/// reflector) → R. Not the handlers' own `Unlinking from …` lines.
+fn unlinking(msg: &str) -> Option<&str> {
+    let rest = msg.strip_prefix("Unlinking ")?;
+    if rest.starts_with("from ") {
+        return None;
     }
+    reflector(rest.rsplit_once(" from ")?.1)
+}
+
+/// The text after `<protocol> link to `.
+fn link_to(msg: &str) -> Option<&str> {
+    ["DExtra link to ", "D-Plus link to ", "DCS link to "]
+        .iter()
+        .find_map(|p| msg.strip_prefix(p))
+}
+
+/// A reflector as the gateway writes it (`REF030 C`): at most 8 printable
+/// ASCII characters, trimmed.
+fn reflector(r: &str) -> Option<&str> {
+    let r = r.trim();
+    (!r.is_empty() && r.len() <= 8 && r.bytes().all(|b| b.is_ascii_graphic() || b == b' '))
+        .then_some(r)
 }
 
 /// `[YYYY-MM-DD HH:MM:SS] [LEVEL  ] message` → (time, message). A line
@@ -237,13 +294,15 @@ fn unix_ms(ts: &str) -> Option<u64> {
     u64::try_from(secs).ok().map(|s| s * 1000)
 }
 
-/// Reads the new lines of s6-log's `current` file into a [`Parser`]. When
-/// it is a new file (s6-log rotated it) or shorter than what was read, it
-/// starts over at the top.
+/// Reads the new lines of s6-log's `current` file into a [`Parser`]. It
+/// keeps the file open, so when s6-log rotates it (a new `current`), it
+/// first reads the rest of the old one, then the new one from the top. A
+/// file shorter than what was read starts over at the top.
 #[derive(Debug)]
 pub struct Tail {
     path: PathBuf,
-    /// The file read so far (its inode).
+    /// The file read so far, and its inode.
+    file: Option<std::fs::File>,
     inode: Option<u64>,
     offset: u64,
     /// A line not ended yet.
@@ -256,6 +315,7 @@ impl Tail {
     pub fn new(dir: &Path) -> Self {
         Self {
             path: dir.join("current"),
+            file: None,
             inode: None,
             offset: 0,
             partial: Vec::new(),
@@ -266,14 +326,25 @@ impl Tail {
     /// Read what's new. A missing file reads as nothing new.
     pub fn poll(&mut self) {
         use std::os::unix::fs::MetadataExt as _;
-        let Ok(mut file) = std::fs::File::open(&self.path) else {
+        if let Ok(file) = std::fs::File::open(&self.path) {
+            let inode = file.metadata().ok().map(|m| m.ino());
+            if inode != self.inode {
+                self.read();
+                self.file = Some(file);
+                self.inode = inode;
+                self.offset = 0;
+                self.partial.clear();
+            }
+        }
+        self.read();
+    }
+
+    /// Read the open file from the offset.
+    fn read(&mut self) {
+        let Some(file) = self.file.as_mut() else {
             return;
         };
-        let (len, inode) = file
-            .metadata()
-            .map_or((0, None), |m| (m.len(), Some(m.ino())));
-        if len < self.offset || inode != self.inode {
-            self.inode = inode;
+        if file.metadata().map_or(0, |m| m.len()) < self.offset {
             self.offset = 0;
             self.partial.clear();
         }
@@ -386,8 +457,95 @@ mod tests {
             "D-Plus link to REF030 C established".to_owned(),
             format!("{at}Link command from N0CALL B"),
             format!("{at}Unlinking N0CALL B from XRF757 C"),
+            // Only for the current attempt's reflector (none known here).
+            format!("{at}D-Plus link to XRF757 C has failed"),
+            format!("{at}D-Plus link to XRF757 C has failed to disconnect cleanly"),
+            // Not a reflector name: too long, a control character, empty.
+            format!("{at}Linking N0CALL B to XRF757 CX"),
+            format!("{at}DCS link to XRF\u{7}57 C established"),
+            format!("{at}DCS link to  established"),
         ] {
             assert_eq!(parsed(&[&msg]).status(T).last_attempt, None, "{msg}");
+        }
+    }
+
+    /// Builds `[2026-12-22 19:29:<s>] [INFO   ] <msg>` lines.
+    fn at(s: u64, msg: &str) -> String {
+        format!("[2026-12-22 19:29:{s:02}] [INFO   ] {msg}")
+    }
+
+    fn last(lines: &[String]) -> Option<(String, Outcome, u64)> {
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        parsed(&refs)
+            .status(T)
+            .last_attempt
+            .map(|a| (a.reflector, a.result, a.at_ms))
+    }
+
+    #[test]
+    fn an_unlink_whose_reply_got_lost_is_not_a_failure() {
+        // RepeaterHandler::link() logs the unlink; DPlusHandler's poll timer
+        // then logs "failed to disconnect cleanly" and linkFailed() a bare
+        // "has failed", as the repeater is no longer linked (LS_NONE).
+        let lines = [
+            at(27, "Linking N0CALL B to REF030 C"),
+            at(28, "D-Plus link to REF030 C established"),
+            at(40, "Unlinking N0CALL B from REF030 C"),
+            at(40, "Unlinking from D-Plus reflector or dongle REF030 C"),
+            at(
+                50,
+                "D-Plus link to REF030 C has failed to disconnect cleanly",
+            ),
+            at(50, "D-Plus link to REF030 C has failed"),
+        ];
+        let linked = Some(("REF030 C".to_owned(), Outcome::Linked, T + 1000));
+        assert_eq!(last(&lines), linked);
+        // A new link to the same reflector counts its failures again.
+        let mut relink = lines.to_vec();
+        relink.push(at(55, "Linking N0CALL B to REF030 C"));
+        relink.push(at(57, "D-Plus link to REF030 C has failed to connect"));
+        assert_eq!(
+            last(&relink),
+            Some(("REF030 C".to_owned(), Outcome::Unreachable, T + 30_000))
+        );
+    }
+
+    #[test]
+    fn the_old_reflector_failing_after_a_switch_is_not_the_attempt() {
+        // link() to another reflector unlinks the old one (UNLINKING), whose
+        // lost reply then fails it in linkFailed()'s "linked to something
+        // else in the meantime" branch.
+        let lines = [
+            at(20, "D-Plus link to REF030 C established"),
+            at(
+                27,
+                "Link command from NZ0P   B to REF001 C issued via UR Call by NZ0P",
+            ),
+            at(27, "Linking NZ0P   B to REF001 C"),
+            at(27, "Unlinking from D-Plus reflector or dongle REF030 C"),
+            at(28, "D-Plus link to REF001 C established"),
+            at(
+                37,
+                "D-Plus link to REF030 C has failed to disconnect cleanly",
+            ),
+            at(37, "D-Plus link to REF030 C has failed"),
+        ];
+        assert_eq!(
+            last(&lines),
+            Some(("REF001 C".to_owned(), Outcome::Linked, T + 1000))
+        );
+        // The current reflector's own failures still count.
+        for cause in ["", " (poll inactivity)", ", relinking", " to connect"] {
+            let mut l = lines.to_vec();
+            l.push(at(
+                40,
+                &format!("D-Plus link to REF001 C has failed{cause}"),
+            ));
+            assert_eq!(
+                last(&l),
+                Some(("REF001 C".to_owned(), Outcome::Unreachable, T + 13_000)),
+                "{cause}"
+            );
         }
     }
 
@@ -468,9 +626,17 @@ mod tests {
             "#\n".repeat(40)
         );
         std::fs::write(&next, long).unwrap();
+        // The old file got one more line after the last poll.
+        let mut f = std::fs::OpenOptions::new().append(true).open(&cur).unwrap();
+        std::io::Write::write_all(
+            &mut f,
+            b"[2026-12-22 19:29:30] [INFO   ] Loaded 2 of 2 DPlus hosts from f\n",
+        )
+        .unwrap();
         std::fs::rename(&next, &cur).unwrap();
         t.poll();
         assert_eq!(t.parser.status(T).dplus_reply.as_deref(), Some("OKRO"));
+        assert_eq!(t.parser.status(T).ref_hosts, Some(2), "the old file's rest");
         // A line that never ends is dropped once it is too long.
         std::fs::write(&cur, vec![b'x'; 5000]).unwrap();
         t.offset = 0;

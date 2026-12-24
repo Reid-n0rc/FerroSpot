@@ -88,10 +88,11 @@ warning.
 **What the gateway logs** (#634): the remote control doesn't report a
 refused link or the `DPlus` login result, so the gateway's console log goes
 through the s6 service `dstargateway-log` (s6-log). It copies every line to
-the container log, as before, and keeps the newest ones in memory, at most
-two files of 256 KB in `/run/ferrospot/dstargateway/log/`. The same 5 s poll
-reads the new lines into `dstar_gateway` in the status snapshot and the
-stream's `link` event, while D-Star is on:
+the container log, as before, and keeps the newest ones in memory in
+`/run/ferrospot/dstargateway/log/`: `current` and two older files, at most
+256 KB each (about 768 KB). The same 5 s poll reads the new lines of
+`current` into `dstar_gateway` in the status snapshot and the stream's
+`link` event, while D-Star is on:
 
 - `ref_hosts`: REF hosts the gateway has (host-file entries plus the login
   server's). It's missing until the host files load, and a count of zero
@@ -101,11 +102,17 @@ stream's `link` event, while D-Star is on:
 - `last_attempt`: `{"reflector": "REF030 C", "result", "at_ms"}`, where
   `result` is `linking` (a link command, from the radio, the UI or at
   start), `linked`, `refused` (the reflector's NAK or `… was refused`) or
-  `unreachable` (`… has failed`, or a reflector the host files don't list).
-  `at_ms` is the log line's time.
+  `unreachable` (`… has failed to connect`, `… (poll inactivity)`,
+  `… relinking`, or a reflector the host files don't list). A bare
+  `… has failed` counts only for the reflector of the current attempt, and
+  `… has failed to disconnect cleanly` never does: the gateway logs both when
+  an unlink, or a switch to another reflector, loses the old reflector's
+  reply, and that is not a failed link. `at_ms` is the log line's time.
 
-A gateway restart (its banner line) starts the count over. The dashboard
-rows that show these come in a later change.
+A gateway restart (its banner line) starts the count over. After a FerroSpot
+restart only `current` is read, so `ref_hosts` (logged at the gateway's start)
+can stay unknown until the gateway restarts too, and `last_attempt` until the
+next link. The dashboard rows that show these come in a later change.
 
 ## Calls
 
