@@ -1646,6 +1646,41 @@ fn a_call_that_raced_the_hold_off_is_ended_at_the_release() {
     assert!(!feed.air().in_call, "ended at the release");
 }
 
+#[test]
+fn the_release_ends_only_the_held_modes_calls_also_when_dropped() {
+    let feed = Feed::default();
+    feed.set_connected(true);
+    let remote = Recorder {
+        sent: Mutex::new(Vec::new()),
+        answer: Mutex::new(Ok(())),
+    };
+    let mut hold = HoldOff {
+        feed: &feed,
+        remote: &remote,
+        modes: &["dmr"],
+        told: None,
+    };
+    hold.set(true, true);
+    assert_eq!(remote.take(), "disable dmr");
+    // YSF isn't held off, so its call is real and its end still comes.
+    let ysf = r#"{"YSF": {"action": "start", "source": "network",
+        "src_callsign": "N0CALL", "dg-id": 0, "reflector": ""}}"#;
+    feed.apply("mmdvm-host", ysf.as_bytes(), "t");
+    let dmr = r#"{"DMR": {"action": "start", "source": "rf", "slot": 2,
+        "src_id": 3100001, "dst_id": 91, "group": "yes"}}"#;
+    feed.apply("mmdvm-host", dmr.as_bytes(), "t");
+    let on_air = |feed: &Feed| -> Vec<String> {
+        let calls = feed.snapshot().last_heard;
+        let on = calls.iter().filter(|c| c.state == "start");
+        on.map(|c| c.mode.clone()).collect()
+    };
+    assert_eq!(on_air(&feed), ["DMR", "YSF"]);
+    // An apply or the shutdown drops the hold-off while it is on.
+    drop(hold);
+    assert_eq!(remote.take(), "mode lockout; enable dmr; mode idle");
+    assert_eq!(on_air(&feed), ["YSF"], "only the held mode's call is ended");
+}
+
 // --- The remote command over MQTT ----------------------------------------
 
 #[tokio::test]
