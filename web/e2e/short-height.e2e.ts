@@ -117,9 +117,163 @@ for (const d of SHORT) {
       expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight)).toBe(true)
     })
 
+    test('no toolbar or dots row: the first card starts 8 px under the bar', { annotation: issue(713) }, async ({ page }) => {
+      await page.goto(TARGETS.sim + '/')
+      await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
+      await expect(page.locator('.pager-nav')).toHaveCount(0)
+      await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toHaveCount(1)
+      const under = (sel: string) =>
+        page.evaluate(
+          (sel) =>
+            Math.round(
+              document.querySelector(sel)!.getBoundingClientRect().top -
+                document.querySelector('.status-bar')!.getBoundingClientRect().bottom,
+            ),
+          sel,
+        )
+      // The page 8 px under the bar; its card inside the 1 px that keeps focus rings on the page.
+      expect(await under('.pager-page:not([inert])')).toBe(8)
+      expect(await under('.pager-page:not([inert]) > [data-card]')).toBe(9)
+    })
+
+    test('every bar control and menu row is a big enough target', { annotation: issue(713) }, async ({ page }) => {
+      await page.goto(TARGETS.sim + '/')
+      await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
+      // A coarse pointer gets 44 px; a fine one at least the existing 36 px.
+      const floor = d.touch ? 44 : 36
+      await page.getByTestId('page-button').click()
+      const sizes = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.status-bar :is(button, a), [role="menu"] [role^="menuitem"]')]
+          .filter((el) => el.getClientRects().length > 0 && !el.closest('[hidden]'))
+          .map((el) => ({ name: el.getAttribute('aria-label') ?? el.textContent, ...el.getBoundingClientRect().toJSON() })),
+      )
+      expect(sizes.length).toBeGreaterThan(3)
+      for (const s of sizes) {
+        expect(Math.round(s.height), s.name).toBeGreaterThanOrEqual(floor)
+        expect(Math.round(s.width), s.name).toBeGreaterThanOrEqual(floor)
+      }
+      const rows = await page.getByRole('menu').locator('[role^="menuitem"]').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))
+      rows.forEach((h) => expect(Math.round(h)).toBe(44))
+    })
   })
 }
 
+for (const scheme of ['dark', 'light'] as const) {
+  for (const viewport of [{ width: 844, height: 390 }, { width: 800, height: 480 }]) {
+    test.describe(`${viewport.width}x${viewport.height} ${scheme}: axe`, () => {
+      test.use({ viewport, colorScheme: scheme })
+
+      test('is clean with the page menu closed and open', { annotation: issue(713) }, async ({ page }) => {
+        await page.goto(TARGETS.sim + '/')
+        await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
+        const scan = async () => {
+          const { violations } = await new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } }).withTags(WCAG).analyze()
+          return triage(violations, BUDGETS.a11yFailImpacts, AXE_GAPS).fresh
+        }
+        expect(await scan()).toEqual([])
+        await page.getByTestId('page-button').click()
+        await expect(page.getByRole('menu')).toBeVisible()
+        expect(await scan()).toEqual([])
+      })
+    })
+  }
+}
+
+test.describe('phone sideways 844x390: the page button', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
+
+  test('turns the page from its menu and gives the focus back', { annotation: issue(713) }, async ({ page }) => {
+    await page.goto(TARGETS.sim + '/')
+    await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
+    const button = page.getByTestId('page-button')
+    await expect(button).toHaveAttribute('aria-haspopup', 'menu')
+    await expect(button).toHaveAccessibleName(/^Page 1 of \d+: Now$/)
+    await expect(button.locator('.pill')).toHaveText(/^1 \/ \d+$/)
+    await button.click()
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('menuitemradio', { name: 'Now' })).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByRole('menuitemradio', { name: 'Now' })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(button).toBeFocused()
+    await expect(button).toHaveAccessibleName(/^Page 2 of \d+: Activity$/)
+    await expect.poll(async () => (await shown(page)).page).toBe(1)
+    // Escape and a tap outside change nothing.
+    await button.click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(button).toBeFocused()
+    await button.click()
+    await page.mouse.click(400, 300)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    expect((await shown(page)).page).toBe(1)
+  })
+
+  test('Edit layout puts Done in the bar, and Done the page button back', { annotation: issue(713) }, async ({ page }) => {
+    await page.goto(TARGETS.sim + '/')
+    await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
+    await page.getByTestId('page-button').click()
+    await page.getByRole('menuitem', { name: 'Edit layout' }).click()
+    const done = page.locator('.status-bar').getByRole('button', { name: 'Done' })
+    await expect(done).toBeFocused()
+    await expect(done).not.toHaveAttribute('aria-pressed')
+    await expect(page.getByTestId('page-button')).toHaveCount(0)
+    // One list, one column: every card on the one page, Move up and down, Hide.
+    await expect(page.locator('.pager-page')).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Move Now down' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /to the next page/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Reset layout' })).toBeVisible()
+    const lefts = await page.locator('.pager-page > [data-card]').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size)
+    expect(lefts).toBe(1)
+    await done.click()
+    await expect(page.getByTestId('page-button')).toBeFocused()
+  })
+
+  test('Tab goes from the health pill to the page button, then Search', { annotation: issue(713) }, async ({ page }) => {
+    await page.goto(TARGETS.sim + '/')
+    await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
+    await page.getByTestId('health-pill').focus()
+    await page.keyboard.press('Tab')
+    await expect(page.getByTestId('page-button')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: 'Search, Ctrl K' })).toBeFocused()
+  })
+})
+
+test.describe('phone sideways 844x390, reduced motion', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
+
+  test('the menu opens and the page turns without animation', { annotation: issue(713) }, async ({ page }) => {
+    await page.goto(TARGETS.sim + '/')
+    await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
+    await page.getByTestId('page-button').click()
+    const motion = await page.getByRole('menu').evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return { transition: cs.transitionDuration, animation: cs.animationName }
+    })
+    expect(motion).toEqual({ transition: '0s', animation: 'none' })
+    await page.getByRole('menuitemradio').nth(1).click()
+    // At once: already at the new page's place in the very next frame.
+    const at = await page.evaluate(() => {
+      const track = document.querySelector<HTMLElement>('.pager-track')!
+      return Math.round(track.scrollLeft / track.clientWidth)
+    })
+    expect(at).toBe(1)
+  })
+})
+
+test.describe('the page button above 500 px tall', () => {
+  test.use({ viewport: { width: 844, height: 600 }, hasTouch: true, isMobile: true })
+
+  test('is not there; the dots and the pencil stay', { annotation: issue(713) }, async ({ page }) => {
+    await page.goto(TARGETS.sim + '/')
+    await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
+    await expect(page.getByTestId('page-button')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Edit layout' })).toBeVisible()
+    await expect(page.getByRole('tablist', { name: 'Dashboard pages' })).toBeVisible()
+  })
+})
 
 test.describe('phone sideways 844x390: swiping and the rail', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
@@ -154,13 +308,6 @@ test.describe('phone sideways 844x390: swiping and the rail', () => {
       expect(covered, `Tab ${i}`).toBe(false)
       await page.keyboard.press('Tab')
     }
-  })
-
-  test('axe is clean', { annotation: issue(713) }, async ({ page }) => {
-    await page.goto(TARGETS.sim + '/')
-    await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
-    const { violations } = await new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } }).withTags(WCAG).analyze()
-    expect(triage(violations, BUDGETS.a11yFailImpacts, AXE_GAPS).fresh).toEqual([])
   })
 })
 
