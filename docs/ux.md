@@ -371,11 +371,10 @@ phone). Not `fullscreen`: a dashboard keeps the phone's status bar and its
 clock.
 
 - **No service worker, no offline page and no install button or banner,**
-  so nothing is cached beyond the usual HTTP rules:
-  the manifest and its icons are unhashed `web/public` files, served
-  `no-cache` like the favicon, and like every file outside `/api` they load
-  without a session, also with the anonymous view off (a browser fetches the
-  manifest without the cookie). A hotspot that can't be reached shows the
+  so nothing is cached beyond the usual HTTP rules: the manifest and its
+  icons are unhashed `web/public` files, served `no-cache` like the favicon.
+  Like every file outside `/api` they load without a session, also with the
+  anonymous view off (a browser fetches the manifest without the cookie). A hotspot that can't be reached shows the
   browser's own error, not stale data. No `orientation`: both work (WCAG
   1.3.4).
 - **It works under a base path:** `start_url`, `scope` and the icon paths
@@ -386,8 +385,8 @@ clock.
   `background_color` are the dark `--page`, never the brand rust.
   `index.html` has a `theme-color` meta for each `prefers-color-scheme`, the
   light and the dark `--page`; it follows the system setting, not the theme
-  chosen in the app. A manifest can't read CSS,
-  so `manifest.test.ts` holds the literals to `tokens.css`. The icons are
+  chosen in the app. A manifest can't read CSS, so `manifest.test.ts` holds
+  the literals to `tokens.css`. The icons are
   the rust app icon from `img/brand/png/` (`icon-192`, `icon-512` and the
   maskable `icon-maskable-512`, its mark inside the 80 % safe zone).
 - **Android needs a secure context:** Chrome installs a `standalone` app
