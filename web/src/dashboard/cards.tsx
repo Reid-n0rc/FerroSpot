@@ -3,6 +3,8 @@ import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'rea
 import type { ConfigStatus, Health } from '../api.ts'
 import { feedSlice, useConnectionLost, useFeedSlice, useStatusFeed } from '../connection.ts'
 import NowLinks from './NowLinks.tsx'
+import { NoneOn, OffRow } from './OffModes.tsx'
+import { anyNetworkOn, offModes } from './offModes.ts'
 import DstarNotice, { DstarAnnouncer } from './DstarNotice.tsx'
 import { dismissedPref, noticeKey, shownNotice } from './dstarNotice.ts'
 import { usePref } from '../prefs/store.ts'
@@ -19,6 +21,7 @@ import {
   callBer,
   callDuration,
   callKeys,
+  callLoss,
   callMode,
   callNote,
   callRssi,
@@ -38,7 +41,6 @@ import {
   feedStatus,
   healthStatus,
   isDegraded,
-  m17Radio,
   modemStatus,
   modeStatus,
   powerRows,
@@ -278,19 +280,25 @@ export function NowCard({
           ) : active ? (
             <StatGroup>
               <Stat label="On air" value={callDuration(active, now)} />
-              <Stat
-                label="RSSI"
-                value={
-                  rssiNotReported(active)
-                    ? t('format.rssiNotReported')
-                    : active.rssi_dbm === undefined
-                      ? undefined
-                      : callRssi(active)
-                }
-              />
-              {/* Measured here for RF calls only (#178). */}
-              {active.source === 'rf' && (
-                <Stat label="BER" value={active.ber_pct === undefined ? undefined : callBer(active)} />
+              {/* Only what was measured, as in the detail sheet (#178, #343):
+                  RSSI and BER for RF calls, packet loss for network calls
+                  when the feed has it, otherwise no slot at all. */}
+              {active.source === 'rf' ? (
+                <>
+                  <Stat
+                    label="RSSI"
+                    value={
+                      rssiNotReported(active)
+                        ? t('format.rssiNotReported')
+                        : active.rssi_dbm === undefined
+                          ? undefined
+                          : callRssi(active)
+                    }
+                  />
+                  <Stat label="BER" value={active.ber_pct === undefined ? undefined : callBer(active)} />
+                </>
+              ) : (
+                active.loss_pct !== undefined && <Stat label="Packet loss" value={callLoss(active)} />
               )}
             </StatGroup>
           ) : (
@@ -839,7 +847,7 @@ export const NetworksCard = memo(function NetworksCard({
       footer={<More to="/networks">Open Networks</More>}
     >
       {rows.length === 0 ? (
-        <p className="empty">{t(m17Radio(feed.snapshot) ? 'dashboard.networksEmptyM17' : 'dashboard.networksEmpty')}</p>
+        !anyNetworkOn(feed.snapshot) && <NoneOn />
       ) : (
         <dl className="status-list">
           {rows.map((r) => (
@@ -854,6 +862,8 @@ export const NetworksCard = memo(function NetworksCard({
         </dl>
       )}
       {variant === 'full' && <ChangeReflector ysfOn={rows.some((r) => r.id === 'ysf')} />}
+      {/* The modes that are off, quiet, as the card's last line (#415). */}
+      <OffRow modes={offModes(feed.snapshot)} />
     </Tile>
   )
 })

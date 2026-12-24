@@ -159,6 +159,29 @@ describe('cards (desktop)', () => {
     expect(within(now).getByText('On air')).toBeInTheDocument()
     expect(within(now).getByText('−63 dBm')).toBeInTheDocument()
     expect(within(now).getByText('0.4 %')).toBeInTheDocument()
+    expect(within(now).queryByText('Packet loss')).toBeNull()
+  })
+
+  it('shows packet loss for a live network call in Now, never RSSI or BER (#343)', () => {
+    render(<App />)
+    const net: Call = { ...CALLS[2]!, started: started(3), duration_s: undefined, state: 'start' }
+    feed({ ...SNAP, last_heard: [net, CALLS[3]] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('On air')).toBeInTheDocument()
+    expect(within(now).getByText('Packet loss').nextSibling).toHaveTextContent('3.1 %')
+    expect(within(now).queryByText('RSSI')).toBeNull()
+    expect(within(now).queryByText('BER')).toBeNull()
+  })
+
+  it('leaves the signal slot out of Now for a network call without packet loss (#343)', () => {
+    render(<App />)
+    const net: Call = { ...CALLS[2]!, started: started(3), duration_s: undefined, loss_pct: undefined, state: 'start' }
+    feed({ ...SNAP, last_heard: [net, CALLS[3]] })
+    const now = screen.getByRole('region', { name: 'Now' })
+    expect(within(now).getByText('On air')).toBeInTheDocument()
+    expect(within(now).queryByText('RSSI')).toBeNull()
+    expect(within(now).queryByText('Packet loss')).toBeNull()
+    expect(within(now).queryByText('No data')).toBeNull()
   })
 
   it('names the caller from the DMR ID database in Now, the rows and the detail sheet', () => {
@@ -410,17 +433,33 @@ describe('cards (desktop)', () => {
     expect(within(radio).getByTestId('trx')).toHaveTextContent('Listening')
   })
 
-  it('says when no network row applies', () => {
+  it('says when no network row applies, and lists the modes that are off (#415)', () => {
     render(<App />)
     feed({ ...SNAP, modes: { DMR: { enabled: false }, YSF: { enabled: false } } })
-    expect(within(screen.getByRole('region', { name: 'Networks' })).getByText(/No networks: DMR and YSF are off/)).toBeInTheDocument()
+    const card = screen.getByRole('region', { name: 'Networks' })
+    expect(within(card).getByTestId('networks-none-on')).toHaveTextContent(/^No mode with a network is on\./)
+    const off = within(card).getByRole('list', { name: 'Off:' })
+    expect(within(off).getAllByRole('listitem').map((li) => li.textContent?.replace('·', ''))).toEqual(['DMR', 'YSF'])
+    // The off row is the body's last line, above Open Networks (line 4).
+    expect(within(card).getByTestId('off-modes').nextElementSibling).toHaveClass('tile-footer')
+    expect(card.querySelector('.tile-footer')).toHaveTextContent('Open Networks')
+  })
+
+  it('has rows only for the modes that are on, with the off ones as quiet pills (#415)', () => {
+    render(<App />)
+    feed({ ...SNAP, modes: { DMR: { enabled: true }, YSF: { enabled: false } } })
+    const card = screen.getByRole('region', { name: 'Networks' })
+    expect(within(card).queryByTestId('ysf-link')).toBeNull()
+    expect(within(card).getByRole('list', { name: 'Off:' })).toHaveTextContent('YSF')
+    expect(within(card).queryByTestId('networks-none-on')).toBeNull()
   })
 
   it('names only M17 when no network row applies on an M17 hotspot (#275)', () => {
     render(<App />)
     feed({ ...SNAP, modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: false } } })
     const card = screen.getByRole('region', { name: 'Networks' })
-    expect(within(card).getByText('No networks: M17 is off. Turn it on in Settings → Modes.')).toBeInTheDocument()
+    expect(within(card).getByTestId('networks-none-on')).toHaveTextContent(/^No mode with a network is on\./)
+    expect(within(card).getByRole('list', { name: 'Off:' })).toHaveTextContent('M17')
     expect(card).not.toHaveTextContent(/DMR|YSF/)
   })
 

@@ -146,6 +146,12 @@ echo "ok: DStarGateway data present, no libcurl"
 "$engine" exec "$name" sh -c 'test -s /usr/local/share/m17-gateway/audio/speak.index' ||
 	fail "missing m17-gateway audio /usr/local/share/m17-gateway/audio"
 echo "ok: m17-gateway audio present"
+# The notice that m17-gateway is built from changed source (Apache-2.0
+# §4(b)): its licence and every FerroSpot patch applied to it.
+"$engine" exec "$name" sh -c 'test -s /usr/share/doc/m17-gateway/LICENSE &&
+	ls /usr/share/doc/m17-gateway/patches/*.patch >/dev/null' ||
+	fail "missing m17-gateway licence or patch notice in /usr/share/doc/m17-gateway"
+echo "ok: m17-gateway licence and patches present"
 
 ENGINE=$engine sh "$(dirname "$0")/mqtt-acl-test.sh" "$name" "${MQTT_PORT:-18830}" ||
 	fail "MQTT ACL checks"

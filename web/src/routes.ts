@@ -165,9 +165,8 @@ const ALL_ROUTES: readonly Route[] = [
   {
     id: 'setup',
     path: '/setup',
-    title: 'Setup',
+    title: 'Station setup',
     summary: 'Guided first-run setup: station, modem, modes and network.',
-    prototype: true,
     signIn: true,
   },
 ]

@@ -1216,7 +1216,7 @@ async fn m17_links_and_unlinks_through_the_config_when_idle() {
         m17["capabilities"]["targets"]["current"],
         json!({"reflector": "M17-M17", "module": "C"})
     );
-    assert_eq!(m17["capabilities"]["parrot"]["destination"], "/ECHO");
+    assert_eq!(m17["capabilities"]["parrot"]["destination"], "ECHO");
     // No M17 feed state yet.
     assert_eq!(m17["state"], json!({ "linked": null }));
     // YSF and DMR are off on this radio.
@@ -1324,4 +1324,61 @@ fn m17_state_reads_the_feeds_link_when_there_is_one() {
     };
     let refusal = m17::M17.plan(&ctx, &request).err().unwrap();
     assert_eq!(refusal.status, StatusCode::CONFLICT);
+}
+
+/// The web panel's *Stop waiting* (#704): a link request held while an M17
+/// call is on air is dropped with its connection, and then nothing is
+/// written, also once the call has ended.
+#[tokio::test]
+async fn an_m17_request_dropped_while_it_waits_for_a_call_changes_nothing() {
+    let linked = sx1255_linked();
+    let bed = Bed::new("links-m17-drop", &linked).await;
+    std::fs::write(bed.t.paths.hostfiles_dir.join("M17Hosts.txt"), M17_HOSTS).unwrap();
+    // The bed's own state has no live shutdown channel, which ends a wait.
+    let (_running, shutdown) = watch::channel(false);
+    let services = Arc::new(Recorder::default());
+    let state = Arc::new(crate::app::State::with_shutdown(
+        bed.t.paths.clone(),
+        services.clone(),
+        shutdown,
+        Arc::clone(&bed.auth),
+    ));
+    let feed = Arc::clone(&state.feed);
+    feed.apply(
+        "m17-gateway",
+        br#"{"M17":{"timestamp":"t1","src_callsign":"N0CALL","dst_callsign":"M17-M17 C","source":"rf","action":"start","traffic_type":"audio","can":0}}"#,
+        "t1",
+    );
+    let held = tokio::spawn(async move {
+        let request = LinkRequest {
+            action: Action::Link,
+            target: Some("M17-XOR A".into()),
+            slot: None,
+            confirm: false,
+        };
+        run(&state, &m17::M17, &request).await
+    });
+    // It waits for the call: listed as a wait, nothing written.
+    for _ in 0..400 {
+        if !feed.waits().list().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert_eq!(feed.waits().list().len(), 1, "the request waits");
+    let config = || std::fs::read_to_string(&bed.t.paths.config).unwrap();
+    assert_eq!(config(), linked);
+    // The browser gives up: the server drops the request's future.
+    held.abort();
+    assert!(held.await.unwrap_err().is_cancelled());
+    assert!(feed.waits().list().is_empty(), "the wait went with it");
+    feed.apply(
+        "m17-gateway",
+        br#"{"M17":{"timestamp":"t2","source":"rf","action":"end","duration":1.0,"ber":0.0}}"#,
+        "t2",
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert_eq!(config(), linked, "nothing applied after the call ended");
+    assert!(!bed.t.paths.rendered_dir.join("m17-gateway.ini").exists());
+    assert!(services.restarted.lock().unwrap().is_empty());
 }
