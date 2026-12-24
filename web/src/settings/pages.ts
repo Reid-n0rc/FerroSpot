@@ -54,8 +54,9 @@ export interface FieldSpec {
   mono?: boolean
   /** Slot numbers (1 and 2) as two boxes instead of a list; `choice`: a
    * number picked from `options` in a drop-down (the OLED model);
-   * `talkgroups`: a DMR network's per-slot talkgroup choice (#510). */
-  control?: 'slots' | 'choice' | 'talkgroups'
+   * `talkgroups`: a DMR network's per-slot talkgroup choice (#510);
+   * `login`: a DMR network's hotspot suffix or login ID (#622). */
+  control?: 'slots' | 'choice' | 'talkgroups' | 'login'
   /** The options' words are product names (SSD1306, G4KLX): never
    * translated. */
   names?: boolean
@@ -95,6 +96,9 @@ export interface SectionSpec {
   intro?: Key
   /** Background behind the heading's (i), as a field's `tip`; needs a title. */
   tip?: Key
+  /** A procedure behind a disclosure under the intro (`HelpDetails`):
+   * closed with Help text: Brief, open with Detailed (#570). */
+  details?: { summary: Key; paragraphs: readonly Key[] }
   fields: FieldSpec[]
   /** Draws this section instead of the generic fields (see the top). */
   render?: ComponentType<import('./Fields.tsx').SectionProps>
@@ -140,7 +144,7 @@ export const PAGES: readonly PageSpec[] = [
         title: 'settings.station.identityTitle',
         fields: [
           { path: 'station.callsign', label: 'settings.station.callsign', mono: true, autoComplete: 'off' },
-          { path: 'station.dmr_id', label: 'settings.station.dmrId', help: 'settings.station.dmrIdHelp', mono: true, warning: StationIdWarning },
+          { path: 'station.dmr_id', label: 'settings.station.dmrId', tip: 'settings.station.dmrIdTip', mono: true, warning: StationIdWarning },
           { path: 'station.description', label: 'settings.station.description', tip: 'settings.station.descriptionTip' },
           { path: 'station.url', label: 'settings.station.url', tip: 'settings.station.urlTip', mono: true },
         ],
@@ -231,17 +235,18 @@ export const PAGES: readonly PageSpec[] = [
         // correction for both (m17-gateway); the schema's variant leaves out
         // the other kind's fields, and a null modem has none to show.
         title: 'settings.radio.calibrationTitle',
+        // #570: the procedure once, behind *How to calibrate*; no line
+        // under the fields.
         intro: 'settings.radio.calibrationIntro',
+        details: {
+          summary: 'settings.radio.calibrationHow',
+          paragraphs: ['settings.radio.calibrationWhen', 'settings.radio.calibrationSteps', 'settings.radio.calibrationFields', 'settings.radio.calibrationExact'],
+        },
         when: (doc) => isTable(doc.modem) && doc.modem.kind !== 'null',
         fields: [
-          { path: 'modem.rx_offset_hz', label: 'settings.radio.rxOffset', help: 'settings.radio.rxOffsetHelp', unit: 'settings.unit.hz' },
-          { path: 'modem.tx_offset_hz', label: 'settings.radio.txOffset', help: 'settings.radio.txOffsetHelp', unit: 'settings.unit.hz' },
-          {
-            path: 'modem.frequency_correction_hz',
-            label: 'settings.radio.correction',
-            help: 'settings.radio.correctionHelp',
-            unit: 'settings.unit.hz',
-          },
+          { path: 'modem.rx_offset_hz', label: 'settings.radio.rxOffset', unit: 'settings.unit.hz' },
+          { path: 'modem.tx_offset_hz', label: 'settings.radio.txOffset', unit: 'settings.unit.hz' },
+          { path: 'modem.frequency_correction_hz', label: 'settings.radio.correction', unit: 'settings.unit.hz' },
         ],
       },
     ],
@@ -303,7 +308,11 @@ export const PAGES: readonly PageSpec[] = [
               advice: passwordAdvice,
               autoComplete: 'new-password',
             },
-            { path: 'id', label: 'settings.networks.id', help: 'settings.networks.idHelp', mono: true, warning: StationIdWarning },
+            // The suffix select, the login it gives and a login of its own
+            // (#622, LoginId.tsx); `id` is drawn there and listed only for its
+            // name in the review and the mistakes list.
+            { path: 'essid', label: 'settings.networks.essid', control: 'login' },
+            { path: 'id', label: 'settings.networks.id', when: () => false },
             { path: 'pass_all_tg', label: 'settings.networks.passTg', control: 'slots' },
             { path: 'pass_all_pc', label: 'settings.networks.passPc', control: 'slots' },
             // Per-slot Radio only / Radio and web (#510), BrandMeister only:
@@ -359,7 +368,12 @@ export const PAGES: readonly PageSpec[] = [
       {
         title: 'settings.hostfiles.talkgroupsTitle',
         fields: [
-          { path: 'hostfiles.talkgroups.enabled', label: 'settings.hostfiles.talkgroups', help: 'settings.hostfiles.talkgroupsHelp' },
+          {
+            path: 'hostfiles.talkgroups.enabled',
+            label: 'settings.hostfiles.talkgroups',
+            help: 'settings.hostfiles.talkgroupsHelp',
+            tip: 'settings.hostfiles.talkgroupsTip',
+          },
           { path: 'hostfiles.talkgroups.url', label: 'settings.hostfiles.talkgroupsUrl', mono: true },
         ],
       },
@@ -393,9 +407,9 @@ export const PAGES: readonly PageSpec[] = [
           },
           { path: 'display.brightness', label: 'settings.screen.oledBrightness', help: 'settings.screen.oledBrightnessHelp', when: isOled },
           { path: 'display.invert', label: 'settings.screen.invert' },
-          { path: 'display.rotate', label: 'settings.screen.rotate', help: 'settings.screen.rotateHelp' },
+          { path: 'display.rotate', label: 'settings.screen.rotate' },
           { path: 'display.scroll', label: 'settings.screen.scroll' },
-          { path: 'display.logo_screensaver', label: 'settings.screen.logo', help: 'settings.screen.logoHelp' },
+          { path: 'display.logo_screensaver', label: 'settings.screen.logo', tip: 'settings.screen.logoTip' },
           {
             path: 'display.port',
             label: 'settings.screen.port',
@@ -411,7 +425,7 @@ export const PAGES: readonly PageSpec[] = [
           {
             path: 'display.screen_layout',
             label: 'settings.screen.layout',
-            help: 'settings.screen.layoutHelp',
+            tip: 'settings.screen.layoutTip',
             control: 'choice',
             names: true,
             options: { 0: 'settings.screen.layoutG4klx', 2: 'settings.screen.layoutOn7lds', 3: 'settings.screen.layoutDiy' },
@@ -419,11 +433,10 @@ export const PAGES: readonly PageSpec[] = [
           {
             path: 'display.brightness',
             label: 'settings.screen.backlightCall',
-            help: 'settings.screen.percentHelp',
             unit: 'settings.unit.percent',
             when: isNextion,
           },
-          { path: 'display.idle_brightness', label: 'settings.screen.backlightIdle', help: 'settings.screen.percentHelp', unit: 'settings.unit.percent' },
+          { path: 'display.idle_brightness', label: 'settings.screen.backlightIdle', unit: 'settings.unit.percent' },
           { path: 'display.sleep_when_idle', label: 'settings.screen.sleep', help: 'settings.screen.sleepHelp', unit: 'settings.unit.s', when: layout3 },
           { path: 'display.clock', label: 'settings.screen.clock' },
           { path: 'display.utc', label: 'settings.screen.utc' },
@@ -440,7 +453,7 @@ export const PAGES: readonly PageSpec[] = [
         intro: 'gps.settings.intro',
         fields: [
           { path: 'gps.enabled', label: 'gps.settings.enabled' },
-          { path: 'gps.host', label: 'gps.settings.host', help: 'gps.settings.hostHint', mono: true, autoComplete: 'off', when: on('gps.enabled') },
+          { path: 'gps.host', label: 'gps.settings.host', mono: true, autoComplete: 'off', when: on('gps.enabled') },
           { path: 'gps.port', label: 'gps.settings.port', when: on('gps.enabled') },
           { path: 'gps.device', label: 'gps.settings.device', help: 'gps.settings.deviceHint', mono: true, autoComplete: 'off', when: on('gps.enabled') },
         ],
@@ -462,7 +475,7 @@ export const PAGES: readonly PageSpec[] = [
               off: 'gps.settings.precision.off',
             },
           },
-          { path: 'gps.sky_card', label: 'gps.settings.skyCard', help: 'gps.settings.skyCardHelp' },
+          { path: 'gps.sky_card', label: 'gps.settings.skyCard', tip: 'gps.settings.skyCardTip' },
         ],
       },
     ],

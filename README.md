@@ -133,7 +133,9 @@ ferrospot-sim check capture.jsonl \
   --schema ysf-gateway=upstream/YSFClients/YSFGateway/schema.json
 ```
 
-Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`.
+Captures are JSON Lines, one event per line: `{"t":1.25,"kind":"mqtt","topic":"mmdvm-host/json","payload":{...}}`,
+or for the fake modem's serial link `{"t":1.3,"kind":"serial","dir":"to_modem","frame":"e00301"}`
+(one whole MMDVM frame as hex; `replay` and `check` leave serial records out).
 Recordings from real hardware use the same format and double as test fixtures.
 
 ## First start and login
@@ -225,7 +227,11 @@ which come from fixed-size buffers in the G4KLX programs:
 **Station identification.** `[station.cw_id]` makes the modem send the
 callsign in Morse code while the hotspot is idle (`enabled`, `interval_min`,
 `callsign`); most licences require a transmitting station to identify, usually
-at least every 10 minutes. The example config turns it on. A config written
+at least every 10 minutes. With a serial modem and the embedded broker, on a
+busy channel FerroSpot sends it between calls instead, and where there is no
+gap it makes one: once per interval new calls are held off for about 15 s
+while the ID goes out, and a call still on air at the limit is cut for it.
+The example config turns it on. A config written
 before this setting existed keeps CW ID off, as before, and the dashboard's
 Configuration row says "Needs attention: Station identification is off"
 until you set `enabled = true` (decision 34). `[dmr.beacons]` adds DMR
@@ -299,9 +305,10 @@ until its first download, a minute after it starts. Sources and checks:
 --lookup-dmr-id 3212661 W1AW` looks entries up by hand.
 
 **Talkgroup names on a Nextion.** With DMR on and a Nextion on screen layout
-3, FerroSpot downloads BrandMeister's talkgroup names once a week to
-`/data/hostfiles/groups.txt`, which the screen shows next to the number
-(#219). `[hostfiles.talkgroups]` has `enabled` (default `true`) and `url`
+3 or an enabled BrandMeister network, FerroSpot downloads BrandMeister's
+talkgroup names once a week to `/data/hostfiles/groups.txt`, which the
+screen shows next to the number (#219) and the server hands to the web
+(#603). `[hostfiles.talkgroups]` has `enabled` (default `true`) and `url`
 (default `https://api.brandmeister.network/v2/talkgroup`); see
 [docs/hostfiles.md](docs/hostfiles.md).
 
@@ -537,15 +544,24 @@ read-only. Environment overrides:
 |---|---|---|
 | `FSP_MQTT_BIND` | `127.0.0.1` | Listen address. A specific LAN IP adds a listener beside loopback; `0.0.0.0` listens everywhere. |
 | `FSP_MQTT_PORT` | `1883` | Listen port (change it if the host already runs a broker). |
-| `FSP_MQTT_ALLOW_ANONYMOUS` | `true` | Set `false` to require a login. |
+| `FSP_MQTT_ALLOW_ANONYMOUS` | `true` on loopback, `false` beyond it | Whether clients may read without a login. `true` with a LAN bind is the override that restores anonymous read (the broker logs a warning). |
 | `FSP_MQTT_ACL_FILE` | built-in read-only ACL | Your Mosquitto ACL, replacing the default. |
 | `FSP_MQTT_PASSWORD_FILE` | none | Your users, in `mosquitto_passwd` format. |
 
 `fsp-internal` is always added to the password file and appended to the ACL
 with full access, so a custom ACL can't lock out the hotspot's services and no
-other user can take over that name. If you bind beyond loopback, securing the
-broker (users, ACL) is up to you: without a login, anyone who can reach the port
-can read telemetry and logs (the broker logs a warning), though not publish.
+other user can take over that name. The hotspot's own services (the web UI's
+feed, MMDVM-Host, the display, the gateways) always log in with generated
+accounts, so a login requirement never locks them out.
+
+When `FSP_MQTT_BIND` is anything but `127.0.0.1`, `::1` or `localhost`, the
+broker requires a login (#594, SR-9): add your readers' users with
+`FSP_MQTT_PASSWORD_FILE` (until you do, the broker logs that only the
+hotspot's own services can connect). Setting `FSP_MQTT_ALLOW_ANONYMOUS=true`
+brings back anonymous read. Then anyone who can reach the port can read
+telemetry and logs, though not publish, and the broker logs a warning at every
+start. [Upgrade notes](docs/upgrade-notes.md) has the details for an existing
+install.
 
 MMDVM-Host and the gateways wait up to `FSP_BROKER_WAIT` seconds (default 15)
 for the broker in their config before they start: they connect only once, so a

@@ -1,7 +1,14 @@
 // The dashboard's cards (docs/ux.md, "Dashboard"), built from the tile kit.
 import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react'
 import type { ConfigStatus, Health } from '../api.ts'
-import { useConnectionLost, useStatusFeed } from '../connection.ts'
+import { feedSlice, useConnectionLost, useFeedSlice, useStatusFeed } from '../connection.ts'
+import NowLinks from './NowLinks.tsx'
+import { NoneOn, OffRow } from './OffModes.tsx'
+import { anyNetworkOn, offModes } from './offModes.ts'
+import DstarNotice, { DstarAnnouncer } from './DstarNotice.tsx'
+import { dismissedPref, noticeKey, shownNotice } from './dstarNotice.ts'
+import { usePref } from '../prefs/store.ts'
+import { earlierRows, linkRowCount } from './nowLinks.ts'
 import { callsOf, type Call, type FeedOf, type MinuteCounts, type Snapshot } from '../feed.ts'
 import CallDetail, { DirTag, LateEntry } from '../activity/CallDetail.tsx'
 import CallsHead from '../activity/CallsHead.tsx'
@@ -14,12 +21,14 @@ import {
   callBer,
   callDuration,
   callKeys,
+  callLoss,
   callMode,
   callNote,
   callRssi,
   fixed,
   isActive,
   OPTIONAL_SERVICES,
+  rssiNotReported,
   serviceList,
   SILENT_SERVICES,
 } from '../format.ts'
@@ -159,8 +168,43 @@ function More({ to, children }: { to: string; children: string }) {
 
 // --- Now -------------------------------------------------------------------
 
-/** Calls listed under the live or last caller: more on the phone's Now page, which has the room. */
-const EARLIER_ROWS = { full: 3, compact: 5 }
+/** The config fields the Links block's size follows: they change rarely, so
+ * the caller part still doesn't re-render on link changes (#35, #606). */
+const LINK_ROWS = feedSlice('modes', 'station')
+
+/** What the D-Star notice (#633) reads. */
+const DSTAR_NOTICE = feedSlice('dstar_ignored', 'station', 'modes', 'radio')
+
+/** The D-Star notice to show, and the Now card's fold: a new notice opens
+ * a folded card until it is folded again (#633 line 3). */
+function useNowNotice(now: number) {
+  const snapshot = useFeedSlice(DSTAR_NOTICE).snapshot
+  const [dismissed, setDismissed] = usePref(dismissedPref)
+  const notice = shownNotice(snapshot, now, dismissed)
+  const id = notice && noticeKey(notice)
+  const folded = useCardCollapse('now')
+  const [openedFor, setOpenedFor] = useState(folded.collapsed ? id : undefined)
+  const [seen, setSeen] = useState(id)
+  if (seen !== id) {
+    setSeen(id)
+    // Only a folded card is held open; an open one folds on one click.
+    if (id && folded.collapsed) setOpenedFor(id)
+  }
+  const forced = id !== undefined && openedFor === id
+  const collapse = {
+    collapsed: folded.collapsed && !forced,
+    toggle: forced && folded.collapsed ? () => setOpenedFor(undefined) : folded.toggle,
+  }
+  const dismiss = () => {
+    if (!notice) return
+    setDismissed(notice.at)
+    // Focus goes to the card's heading (line 13).
+    const heading = document.getElementById('now-heading')
+    heading?.setAttribute('tabindex', '-1')
+    heading?.focus()
+  }
+  return { notice, snapshot, collapse, dismiss }
+}
 
 export function NowCard({
   feed,
@@ -177,10 +221,13 @@ export function NowCard({
   // An active call is only known to be on air while the feed is open.
   const live = feed.stream === 'open'
   const last = active ?? calls[0]
-  /** The few calls before the one shown, so the card answers "who was on". */
-  const earlier = calls.filter((c) => c !== last).slice(0, EARLIER_ROWS[variant])
+  /** The few calls before the one shown, so the card answers "who was on";
+   * on the phone, fewer as the Links block takes the room. */
+  const linkCount = linkRowCount(useFeedSlice(LINK_ROWS).snapshot)
+  const earlier = calls.filter((c) => c !== last).slice(0, earlierRows(variant, linkCount))
   const earlierKeys = callKeys(earlier)
-  const collapse = useCardCollapse('now')
+  const dstar = useNowNotice(now)
+  const collapse = dstar.collapse
   return (
     <Tile
       id="now"
@@ -193,9 +240,14 @@ export function NowCard({
       // Idle has one home, the status bar's Now slot (#130).
       actions={stale ? NOT_LIVE : active && live && <DirTag call={active} />}
     >
+      <DstarAnnouncer notice={dstar.notice} />
+      {dstar.notice && <DstarNotice notice={dstar.notice} snapshot={dstar.snapshot} onDismiss={dstar.dismiss} />}
       {variant === 'compact' && <HealthLine now={now} />}
       {!last ? (
-        <p className="empty">Nobody heard yet. The live caller shows here.</p>
+        <>
+          <p className="empty">Nobody heard yet. The live caller shows here.</p>
+          <NowLinks />
+        </>
       ) : (
         <div className="now-body" data-active={active ? direction(active) : undefined}>
           {!active && <p className="now-eyebrow">Last heard</p>}
@@ -226,10 +278,25 @@ export function NowCard({
           ) : active ? (
             <StatGroup>
               <Stat label="On air" value={callDuration(active, now)} />
-              <Stat label="RSSI" value={active.rssi_dbm === undefined ? undefined : callRssi(active)} />
-              {/* Measured here for RF calls only (#178). */}
-              {active.source === 'rf' && (
-                <Stat label="BER" value={active.ber_pct === undefined ? undefined : callBer(active)} />
+              {/* Only what was measured, as in the detail sheet (#178, #343):
+                  RSSI and BER for RF calls, packet loss for network calls
+                  when the feed has it, otherwise no slot at all. */}
+              {active.source === 'rf' ? (
+                <>
+                  <Stat
+                    label="RSSI"
+                    value={
+                      rssiNotReported(active)
+                        ? t('format.rssiNotReported')
+                        : active.rssi_dbm === undefined
+                          ? undefined
+                          : callRssi(active)
+                    }
+                  />
+                  <Stat label="BER" value={active.ber_pct === undefined ? undefined : callBer(active)} />
+                </>
+              ) : (
+                active.loss_pct !== undefined && <Stat label="Packet loss" value={callLoss(active)} />
               )}
             </StatGroup>
           ) : (
@@ -237,6 +304,7 @@ export function NowCard({
               {t('dashboard.now.agoLasted', { ago: age(last.started, now), duration: callDuration(last, now) })}
             </p>
           )}
+          <NowLinks />
           {earlier.length > 0 && (
             <>
               <h3 className="now-earlier-title">Before that</h3>
@@ -261,16 +329,15 @@ export function NowCard({
 
 /** The combined health line of the phone Now page (the status bar's pill, in
  * words). It reads the whole feed, like the status bar, so it subscribes on
- * its own: the Now card around it keeps its narrow slice. */
+ * its own: the Now card around it keeps its narrow slice. The modes' links
+ * are the Links block's (#606), so the line names only the modem. */
 function HealthLine({ now }: { now: number }) {
   const m = statusBarModel(useStatusFeed(), now, useConnectionLost())
   return (
     <p className="health-line" data-testid="health-line">
       <StatusChip tone={m.health.tone} text={m.health.text} />
       <span className="detail health-items">
-        {[`Modem · ${m.modem.text}`, ...m.links.map((l) => `${l.label} · ${l.status.text}`)].map((t) => (
-          <span key={t}>{t}</span>
-        ))}
+        <span>Modem · {m.modem.text}</span>
       </span>
     </p>
   )
@@ -627,6 +694,8 @@ export const RadioCard = memo(function RadioCard({
   const calls = callsOf(feed.snapshot).filter((c) => !isActive(c))
   const rssiCalls = calls.filter((c) => c.rssi_dbm !== undefined).slice(0, 12)
   const rssi = rssiCalls.map((c) => c.rssi_dbm as number).reverse()
+  // An M17 hotspot's RF calls carry no RSSI (#275): say so, not an empty line.
+  const noRssi = rssi.length === 0 && calls.some(rssiNotReported)
   // BER is measured here only for RF calls (#178).
   const berCalls = calls.filter((c) => c.source === 'rf' && c.ber_pct !== undefined).slice(0, 12)
   const ber = berCalls.map((c) => c.ber_pct as number).reverse()
@@ -687,7 +756,22 @@ export const RadioCard = memo(function RadioCard({
       )}
       {full && (
       <div className="spark-row">
-        <SparkStat label="RSSI, RF calls" name="RSSI, recent RF calls" calls={rssiCalls} values={rssi} format={fmtDbm} />
+        {noRssi ? (
+          <div className="spark-stat">
+            <span className="stat-label">RSSI, RF calls</span>
+            <span className="detail" data-testid="rssi-not-reported">
+              {t('dashboard.radio.rssiNotReported')}
+            </span>
+          </div>
+        ) : (
+          <SparkStat
+            label="RSSI, RF calls"
+            name="RSSI, recent RF calls"
+            calls={rssiCalls}
+            values={rssi}
+            format={fmtDbm}
+          />
+        )}
         <SparkStat
           label="BER, RF calls"
           name="BER, recent RF calls"
@@ -705,8 +789,10 @@ export const RadioCard = memo(function RadioCard({
 
 // --- Networks --------------------------------------------------------------
 
-/** Test ids kept from the first Networks card: `dmr-link`, `ysf-link`. */
-const rowTestId = (id: string) => (id === 'ysf' ? 'ysf-link' : id === 'dmr' ? 'dmr-link' : `dmr-link-${id.slice(4)}`)
+/** Test ids kept from the first Networks card: `dmr-link`, `ysf-link`;
+ * `m17-link` for the M17 reflector (#275). */
+const rowTestId = (id: string) =>
+  id === 'ysf' || id === 'm17' || id === 'dmr' ? `${id}-link` : `dmr-link-${id.slice(4)}`
 
 /** Quick start §7's advice for a DMR network whose parrot call got nothing
  * back (#446): opens the docs in a new tab. */
@@ -728,8 +814,9 @@ function loginLink(id: string, failed: Set<string>): ReactNode {
   )
 }
 
-/** One row per DMR network and the YSF reflector (#38). `noReply`: the DMR
- * network whose parrot call got nothing back (#446, parrotReply.ts). */
+/** One row per DMR network, the YSF reflector (#38) and the M17 reflector
+ * (#275). `noReply`: the DMR network whose parrot call got nothing back
+ * (#446, parrotReply.ts). */
 export const NetworksCard = memo(function NetworksCard({
   feed,
   variant = 'full',
@@ -762,7 +849,7 @@ export const NetworksCard = memo(function NetworksCard({
       footer={<More to="/networks">Open Networks</More>}
     >
       {rows.length === 0 ? (
-        <p className="empty">No networks: DMR and YSF are off. Turn a mode on in Settings → Modes.</p>
+        !anyNetworkOn(feed.snapshot) && <NoneOn />
       ) : (
         <dl className="status-list">
           {rows.map((r) => (
@@ -777,6 +864,8 @@ export const NetworksCard = memo(function NetworksCard({
         </dl>
       )}
       {variant === 'full' && <ChangeReflector ysfOn={rows.some((r) => r.id === 'ysf')} />}
+      {/* The modes that are off, quiet, as the card's last line (#415). */}
+      <OffRow modes={offModes(feed.snapshot)} />
     </Tile>
   )
 })

@@ -64,6 +64,12 @@ pub const ROUTES: &[Rule] = &[
     // Restart one managed service (#112). The `services:restart` scope once
     // API keys exist (#183); until then a session, never the anonymous view.
     rule("POST", "/api/v1/services/{name}/restart", Access::SignedIn),
+    // Stop a restart waiting for a call to end (#126).
+    rule(
+        "DELETE",
+        "/api/v1/services/{name}/restart",
+        Access::SignedIn,
+    ),
     // The System page (#126): how each service last ended, the update
     // sources, the server's own figures. Never anonymous.
     rule("GET", "/api/v1/system", Access::SignedIn),
@@ -93,6 +99,15 @@ pub const ROUTES: &[Rule] = &[
     rule("PUT", "/api/v1/layout/default", Access::SignedIn),
     // The YSF startup picker's reflector list (#353), part of Settings.
     rule("GET", "/api/v1/hostfiles/ysf-reflectors", Access::SignedIn),
+    // The DMR talkgroup picker's names (#603), part of the link control.
+    rule("GET", "/api/v1/hostfiles/dmr-talkgroups", Access::SignedIn),
+    // The D-Star and M17 reflector pickers' lists (#603), likewise.
+    rule(
+        "GET",
+        "/api/v1/hostfiles/dstar-reflectors",
+        Access::SignedIn,
+    ),
+    rule("GET", "/api/v1/hostfiles/m17-reflectors", Access::SignedIn),
     // GPS (#284): viewers get the position only as precisely as
     // `[gps] location_precision` allows; the settings and the connection
     // test (which connects to a host the caller names) need a session.
@@ -113,6 +128,12 @@ pub const ROUTES: &[Rule] = &[
     // `config.radio:write`.
     rule("GET", "/api/v1/modem/ports", Access::SignedIn),
     rule("POST", "/api/v1/modem/probe", Access::SignedIn),
+    // The first-run setup's progress (#127 part B): the station's settings
+    // as the user is entering them, without secrets (decision 96). Never
+    // the anonymous view.
+    rule("GET", "/api/v1/setup/draft", Access::SignedIn),
+    rule("PUT", "/api/v1/setup/draft", Access::SignedIn),
+    rule("DELETE", "/api/v1/setup/draft", Access::SignedIn),
     // Prometheus metrics (#299): never anonymous, even with the anonymous
     // view on; a scraper from `[metrics] allow` needs no session until API
     // keys (#183). Answers 404 while `[metrics] enabled` is off.

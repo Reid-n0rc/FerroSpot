@@ -12,7 +12,9 @@ use tracing_subscriber::EnvFilter;
 mod about;
 mod app;
 mod apply;
+mod aprs_is;
 mod auth;
+mod bm_api;
 mod capabilities;
 mod cw_id;
 mod dmrid;
@@ -29,6 +31,7 @@ mod modem_probe;
 mod power;
 mod proxy;
 mod radio;
+mod setup_draft;
 mod stream;
 mod supervise;
 mod system;
@@ -343,6 +346,10 @@ fn start_followers(state: &app::State) {
     gps::start(state);
     // The CW ID timer (decision 92): idle unless `[station.cw_id] enabled`.
     cw_id::start(state);
+    // The APRS-IS client (#236): idle unless `[aprs] enabled`.
+    aprs_is::start(state);
+    // The BrandMeister API key check (#508): idle without a key.
+    bm_api::start(state);
 }
 
 /// The modes that do one thing and exit instead of serving:

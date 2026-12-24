@@ -124,7 +124,14 @@ image_gzip_bytes_armv7 = 48593101
 # growth: the Pi serves these files from the binary (24 KB of a 54 MB image)
 # and the phone's first load grows 9 %. Keeping the English catalogue out of
 # the first load is a follow-up, not part of this ratchet.
-web_gzip_bytes = 249877
+# Raised by the web app manifest (#713 part D): its three icons from
+# img/brand/png (icon-192, icon-512, icon-maskable-512: 6902, 18148 and 9120
+# bytes gzip; a PNG barely compresses) and the manifest (276). They are
+# fetched only when a browser installs the app or adds it to a home screen,
+# never on a page load. No dependency added. Main measured 270938 here (8.4 %
+# over the old value); with the manifest, measured locally with
+# `scripts/size-check.sh web web/dist`: 305384.
+web_gzip_bytes = 305384
 # Translations (docs/i18n.md, decision 75): each web/src/i18n/<lang>.json is
 # its own chunk, assets/i18n-<lang>-<hash>.js, loaded only when that
 # language is shown. They are left out of web_gzip_bytes, so a new language
