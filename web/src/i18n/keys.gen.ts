@@ -602,6 +602,7 @@ export interface Messages {
   'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>
+  'settings.hostfiles.talkgroupsTip': Record<never, never>
   'settings.hostfiles.talkgroupsTitle': Record<never, never>
   'settings.hostfiles.talkgroupsUrl': Record<never, never>
   'settings.https.problem.certExpired': Record<never, never>
@@ -781,6 +782,7 @@ export interface Messages {
   'settings.radio.modemTitle': Record<never, never>
   'settings.radio.port': Record<never, never>
   'settings.radio.portHelp': Record<never, never>
+  'settings.radio.portTip': Record<never, never>
   'settings.radio.region': Record<never, never>
   'settings.radio.rxOffset': Record<never, never>
   'settings.radio.speed': Record<never, never>
