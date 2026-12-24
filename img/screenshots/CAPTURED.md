@@ -801,11 +801,14 @@ reduced motion, signed in, desktop (1280×800, 2×) and Pixel 7, light and
 dark: `dashboard-edit-add-card-*` (edit mode with a card hidden, the *Add
 card* chip), `dashboard-edit-unavailable-desktop-*` (desktop only: the
 *Unavailable on this hotspot* line, the demo's `sky_card` rewritten to off
-in the tab) and `display-settings-no-satellites-*` (the Display settings
-sheet's end, without the Satellites group). All ten were re-taken on
+in the tab) and `display-settings-no-satellites-desktop-*` (the Display
+settings sheet's end, without the Satellites group). All were re-taken on
 2026-12-23 after merging main (the pencil *Edit layout*, the new status
 bar), the same way, with an axe pass (WCAG 2.2 AA tags plus `target-size`)
-clean on each.
+clean on each. Re-taken on 2026-12-24 for the PR #659 review round 1, the
+same way but 390×844 touch at 2×: `display-settings-mobile-scrolled-{light,dark}`
+(the sheet scrolled to its end, now without the Satellites group; axe clean).
+They replace `display-settings-no-satellites-mobile-*`, which were deleted.
 
 Added for #127 part B2 (first-run setup) on 2026-12-21: demo build,
 interim per #461. `npm run build:demo` with Playwright 1.66 (Chromium),
