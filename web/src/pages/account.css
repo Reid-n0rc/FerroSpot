@@ -21,6 +21,11 @@
   gap: var(--space-4);
 }
 
+/* Help text: Detailed puts the rules under the field as a paragraph. */
+.account-form .cfg-field > p {
+  margin: 0;
+}
+
 .account-form .button {
   justify-self: start;
   min-height: var(--target-touch);
