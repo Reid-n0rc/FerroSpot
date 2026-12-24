@@ -181,7 +181,11 @@ async fn the_manifest_and_its_icons_load_without_a_session() {
     use crate::auth::{Auth, LocalAccounts, PasswordParams};
 
     const FILES: [(&str, &[u8], &str); 4] = [
-        ("manifest.webmanifest", MANIFEST, "application/manifest+json"),
+        (
+            "manifest.webmanifest",
+            MANIFEST,
+            "application/manifest+json",
+        ),
         (
             "icon-192.png",
             include_bytes!("../../../../web/public/icon-192.png"),
