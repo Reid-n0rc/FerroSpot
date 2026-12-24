@@ -2,8 +2,9 @@
 // provider of `GET /api/v1/links` and `POST /api/v1/links/m17`, answered in
 // the tab as a hotspot answers them (`links/m17.rs`). A change is "saved" at
 // once and the simulated m17-gateway restarts with it, reporting the new
-// link a few seconds later. While the scenario has an M17 call on air the
-// request is held until the call ends, as the hotspot holds it.
+// link a few seconds later. A bad request is refused at once; a valid one
+// is held while M17 is busy (a call on air, or the 5 s hang time after it),
+// as the hotspot holds it.
 //
 // `?demo-m17=failed` opens with the link refused by the reflector, and
 // `?demo-m17=no-list` before the reflector list has downloaded.
@@ -115,35 +116,69 @@ function target(text: string): { reflector: string; module: string } | Response 
   return { reflector, module }
 }
 
-/** The answer to `POST /api/v1/links/m17` once no call is on air: the
- * config apply's answer, as on a hotspot. */
-export function demoM17Change(body: { action?: unknown; target?: unknown }, now: number): Response {
-  let link: Change['link'] = null
-  if (body.action === 'link') {
-    const checked = target(typeof body.target === 'string' ? body.target : '')
-    if (checked instanceof Response) return checked
-    link = checked
+/** A checked M17 change: what the config will link to (`null` to unlink). */
+export interface DemoM17Plan {
+  link: Change['link']
+}
+
+/** The body of `POST /api/v1/links/m17` checked as the hotspot checks it
+ * (`links::run` → `m17::plan`), before any wait for a call: the change, or
+ * the `400`, `422` or `503` answer. */
+export function demoM17Plan(body?: string): DemoM17Plan | Response {
+  let parsed: { action?: unknown; target?: unknown } = {}
+  try {
+    parsed = (JSON.parse(body ?? '') ?? {}) as typeof parsed
+  } catch {
+    // Answered below, as a request that doesn't say what to change.
   }
-  change = { link, saved: now, ready: now + DEMO_M17_RESTART_MS }
+  if (parsed.action !== 'link' && parsed.action !== 'unlink') {
+    return json({ error: "The request didn't say what to change. Reload the page and try again." }, 400)
+  }
+  if (parsed.action === 'unlink') return { link: null }
+  const checked = target(typeof parsed.target === 'string' ? parsed.target : '')
+  return checked instanceof Response ? checked : { link: checked }
+}
+
+/** Save a checked change and restart the simulated m17-gateway: the config
+ * apply's answer, as on a hotspot (`config_put_response`). `waited` says
+ * whether the request was held for a call. */
+export function demoM17Commit(plan: DemoM17Plan, now: number, waited = false): Response {
+  change = { link: plan.link, saved: now, ready: now + DEMO_M17_RESTART_MS }
   return json({
     applied: true,
     report: { config_changed: true, changed: ['m17-gateway.ini'], restarted: ['m17-gateway'], restart_errors: [] },
-    waited: false,
+    waited,
   })
 }
 
-/** Whether the scenario has an M17 call on air. */
-export const demoM17OnAir = (now: number) => m17SnapshotAt(now).last_heard.some((c) => c.state === 'start')
+/** The answer to `POST /api/v1/links/m17` when no call holds it. */
+export function demoM17Change(body: string | undefined, now: number): Response {
+  const plan = demoM17Plan(body)
+  return plan instanceof Response ? plan : demoM17Commit(plan, now)
+}
 
-/** Hold a link request while an M17 call is on air. Resolves with nothing
- * once it has ended, or with the hotspot's refusal when it outlasts the
- * hold; rejects, changing nothing, when the page stops waiting. */
+/** How long M17 stays busy after its last call ended, so a reply isn't cut
+ * off (the hotspot's `HANG_TIME`, `apply/idle.rs`). */
+export const DEMO_M17_HANG_MS = 5000
+
+/** Whether M17 is busy: a call on air, or one that ended less than the hang
+ * time ago. */
+export function demoM17Busy(now: number): boolean {
+  return m17SnapshotAt(now).last_heard.some(
+    (c) => c.state === 'start' || Date.parse(c.started) + (c.duration_s ?? 0) * 1000 > now - DEMO_M17_HANG_MS,
+  )
+}
+
+/** Hold a link request while M17 is busy. Resolves with whether it waited
+ * once M17 is idle, or with the hotspot's refusal when the call outlasts
+ * the hold; rejects, changing nothing, when the page stops waiting. */
 export async function demoM17Hold(
   now: () => number = Date.now,
   signal?: AbortSignal,
   sleep: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms)),
-): Promise<Response | undefined> {
-  for (let held = 0; demoM17OnAir(now()); held += DEMO_M17_POLL_MS) {
+): Promise<Response | { waited: boolean }> {
+  let held = 0
+  for (; demoM17Busy(now()); held += DEMO_M17_POLL_MS) {
     if (held >= DEMO_M17_HOLD_MS) {
       return json(
         {
@@ -157,5 +192,20 @@ export async function demoM17Hold(
     await sleep(DEMO_M17_POLL_MS)
     if (signal?.aborted) throw new DOMException('The wait was stopped.', 'AbortError')
   }
-  return undefined
+  return { waited: held > 0 }
+}
+
+/** `POST /api/v1/links/m17` on the M17 hotspot, in the order a hotspot
+ * answers it: a bad request is refused at once, even with a call on air;
+ * only a valid change is held while M17 is busy, then saved. */
+export async function demoM17Request(
+  body: string | undefined,
+  now: () => number = Date.now,
+  signal?: AbortSignal,
+  sleep?: (ms: number) => Promise<unknown>,
+): Promise<Response> {
+  const plan = demoM17Plan(body)
+  if (plan instanceof Response) return plan
+  const held = await demoM17Hold(now, signal, sleep)
+  return held instanceof Response ? held : demoM17Commit(plan, now(), held.waited)
 }

@@ -7,12 +7,13 @@ import { demoEvents, demoHold, demoResponse, demoSnapshot, installDemo, setDemoA
 import { demoLinksResponse } from './links.ts'
 import { M17_SCRIPT, m17SnapshotAt } from './m17.ts'
 import {
+  DEMO_M17_HANG_MS,
   DEMO_M17_HOLD_MS,
   DEMO_M17_POLL_MS,
   DEMO_M17_REFLECTORS,
   DEMO_M17_RESTART_MS,
   demoM17Hold,
-  demoM17OnAir,
+  demoM17Busy,
   resetDemoM17Links,
   setDemoM17Variant,
   withDemoM17Link,
@@ -22,8 +23,8 @@ import { PERIOD_S } from './scenario.ts'
 const LOOP = PERIOD_S * 1000
 const T0 = Math.ceil(Date.UTC(2026, 11, 23) / LOOP) * LOOP
 const at = (s: number) => T0 + s * 1000
-/** Between calls, and during the first call of the loop. */
-const QUIET = at(34)
+/** Between calls (past the hang time), and during the first call of the loop. */
+const QUIET = at(38)
 const ON_AIR = at(M17_SCRIPT[0]!.at + 1)
 
 const post = (mode: string, body: unknown, now = QUIET) =>
@@ -129,26 +130,71 @@ describe('a request while an M17 call is on air', () => {
     return { now: () => now, sleep: async (ms: number) => void (now += ms) }
   }
 
-  it('is held until the call ends', async () => {
-    expect(demoM17OnAir(QUIET)).toBe(false)
-    expect(demoM17OnAir(ON_AIR)).toBe(true)
+  const unlink = JSON.stringify({ action: 'unlink' })
+  const first = M17_SCRIPT[0]!
+  /** The first call's end, and the short call's (40 s, 0.6 s long, 7.4 s
+   * before the next one). */
+  const FIRST_END = at(first.at + first.dur)
+  const SHORT_END = at(40.6)
+
+  it('is held until the call ends and the hang time is over, then says it waited', async () => {
+    expect(DEMO_M17_HANG_MS).toBe(5000)
+    expect(demoM17Busy(QUIET)).toBe(false)
+    expect(demoM17Busy(ON_AIR)).toBe(true)
     const c = clock(ON_AIR)
-    expect(await demoM17Hold(c.now, undefined, c.sleep)).toBeUndefined()
-    expect(c.now()).toBeGreaterThan(ON_AIR)
-    expect(demoM17OnAir(c.now())).toBe(false)
-    expect(demoM17OnAir(c.now() - DEMO_M17_POLL_MS)).toBe(true)
-    // Nothing on air: not held at all.
+    expect(await demoM17Hold(c.now, undefined, c.sleep)).toEqual({ waited: true })
+    expect(c.now()).toBe(FIRST_END + DEMO_M17_HANG_MS)
+    expect(demoM17Busy(c.now())).toBe(false)
+    expect(demoM17Busy(c.now() - DEMO_M17_POLL_MS)).toBe(true)
+    // The whole request: held, then saved with `waited: true`.
+    setDemoHotspot('m17')
+    const held = clock(ON_AIR)
+    const r = await demoHold('POST', '/api/v1/links/m17', unlink, undefined, held.now, held.sleep)
+    expect(await r?.json()).toMatchObject({ applied: true, waited: true })
+    expect(link(held.now())).toMatchObject({ action: 'unlinked' })
+    resetDemoM17Links()
+    // Nothing on air: not held at all, and `waited: false`.
     const quiet = clock(QUIET)
-    expect(await demoM17Hold(quiet.now, undefined, quiet.sleep)).toBeUndefined()
+    expect(await demoM17Hold(quiet.now, undefined, quiet.sleep)).toEqual({ waited: false })
+    const at_once = await demoHold('POST', '/api/v1/links/m17', unlink, undefined, quiet.now, quiet.sleep)
+    expect(await at_once?.json()).toMatchObject({ applied: true, waited: false })
     expect(quiet.now()).toBe(QUIET)
+    expect(await post('m17', { action: 'unlink' }).json()).toMatchObject({ waited: false })
+  })
+
+  it('is held for the hang time after a call, and not after it', async () => {
+    expect(demoM17Busy(SHORT_END - 1)).toBe(true)
+    const soon = clock(SHORT_END + 2000)
+    expect(await demoM17Hold(soon.now, undefined, soon.sleep)).toEqual({ waited: true })
+    expect(soon.now()).toBe(SHORT_END + DEMO_M17_HANG_MS)
+    let slept = 0
+    const later = SHORT_END + 6000
+    expect(demoM17Busy(later)).toBe(false)
+    expect(await demoM17Hold(() => later, undefined, async () => void slept++)).toEqual({ waited: false })
+    expect(slept).toBe(0)
+  })
+
+  it('refuses a bad request at once, even with a call on air, and changes nothing', async () => {
+    setDemoHotspot('m17')
+    const sleep = vi.fn(async () => undefined)
+    const answer = async (body: string) => (await demoHold('POST', '/api/v1/links/m17', body, undefined, () => ON_AIR, sleep))?.status
+    expect(await answer(JSON.stringify({ action: 'link', target: 'M17-NOPE C' }))).toBe(422)
+    expect(await answer('not json')).toBe(400)
+    expect(await answer('null')).toBe(400)
+    setDemoM17Variant('no-list')
+    expect(await answer(JSON.stringify({ action: 'link', target: 'M17-XOR A' }))).toBe(503)
+    expect(sleep).not.toHaveBeenCalled()
+    expect(link(ON_AIR)).toMatchObject({ reflector: 'M17-DEMO', module: 'C' })
+    expect((await targets(ON_AIR)).current).toEqual({ reflector: 'M17-DEMO', module: 'C' })
   })
 
   it('is refused as busy when the call outlasts the hold', async () => {
     let slept = 0
     const r = await demoM17Hold(() => ON_AIR, undefined, async (ms) => void (slept += ms))
     expect(slept).toBe(DEMO_M17_HOLD_MS)
-    expect(r?.status).toBe(409)
-    expect(await r?.json()).toMatchObject({ applied: false, busy: ['M17'] })
+    expect(r).toBeInstanceOf(Response)
+    expect((r as Response).status).toBe(409)
+    expect(await (r as Response).json()).toMatchObject({ applied: false, busy: ['M17'] })
   })
 
   it('changes nothing once the page stops waiting', async () => {
@@ -167,15 +213,15 @@ describe('a request while an M17 call is on air', () => {
     const never = new AbortController()
     never.abort()
     // Not held: answered at once, whatever the signal says.
-    expect(await demoHold('POST', '/api/v1/links/m17', never.signal, busy)).toBeUndefined()
+    expect(await demoHold('POST', '/api/v1/links/m17', unlink, never.signal, busy)).toBeUndefined()
     setDemoHotspot('m17')
-    expect(await demoHold('GET', '/api/v1/links', never.signal, busy)).toBeUndefined()
-    expect(await demoHold('POST', '/api/v1/links/ysf', never.signal, busy)).toBeUndefined()
+    expect(await demoHold('GET', '/api/v1/links', undefined, never.signal, busy)).toBeUndefined()
+    expect(await demoHold('POST', '/api/v1/links/ysf', unlink, never.signal, busy)).toBeUndefined()
     setDemoAuth('signed-out')
-    expect(await demoHold('POST', '/api/v1/links/m17', never.signal, busy)).toBeUndefined()
-    expect(demoResponse('POST', '/api/v1/links/m17', ON_AIR, '{"action":"unlink"}').status).toBe(401)
+    expect(await demoHold('POST', '/api/v1/links/m17', unlink, never.signal, busy)).toBeUndefined()
+    expect(demoResponse('POST', '/api/v1/links/m17', ON_AIR, unlink).status).toBe(401)
     setDemoAuth('signed-in')
-    await expect(demoHold('post', '/api/v1/links/m17', never.signal, busy)).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(demoHold('post', '/api/v1/links/m17', unlink, never.signal, busy)).rejects.toMatchObject({ name: 'AbortError' })
   })
 })
 
@@ -204,8 +250,11 @@ describe('the installed demo', () => {
       expect(answered).toBe(false)
       expect(demoSnapshot(Date.now()).m17_gateway?.reflector).toBe('M17-XOR')
       await vi.advanceTimersByTimeAsync(M17_SCRIPT[0]!.dur * 1000)
-      expect(await held).toMatchObject({ applied: true })
-      expect(demoM17OnAir(Date.now())).toBe(false)
+      // The call has ended, but the hang time holds it a little longer.
+      expect(answered).toBe(false)
+      await vi.advanceTimersByTimeAsync(at(M17_SCRIPT[0]!.at + M17_SCRIPT[0]!.dur) + DEMO_M17_HANG_MS - Date.now())
+      expect(await held).toMatchObject({ applied: true, waited: true })
+      expect(demoM17Busy(Date.now())).toBe(false)
       expect(demoSnapshot(Date.now()).m17_gateway).toMatchObject({ action: 'unlinked' })
     } finally {
       vi.useRealTimers()

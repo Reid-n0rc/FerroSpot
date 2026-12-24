@@ -159,17 +159,7 @@ function m17LinksResponse(method: string, mode: string | undefined, now: number,
   if (mode === 'ysf' || mode === 'dmr') {
     return json({ error: `${mode.toUpperCase()} is off on this hotspot. Turn it on in Settings → Modes first.` }, 409)
   }
-  if (mode !== 'm17') return undefined
-  let parsed: Body = {}
-  try {
-    parsed = JSON.parse(body ?? '') as Body
-  } catch {
-    // Answered below, as a request that doesn't say what to change.
-  }
-  if (parsed.action !== 'link' && parsed.action !== 'unlink') {
-    return json({ error: "The request didn't say what to change. Reload the page and try again." }, 400)
-  }
-  return demoM17Change(parsed, now)
+  return mode === 'm17' ? demoM17Change(body, now) : undefined
 }
 
 /** The demo's answer for a link control request, or `undefined` for any
