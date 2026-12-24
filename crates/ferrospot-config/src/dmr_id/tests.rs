@@ -130,7 +130,7 @@ fn a_login_id_in_the_station_id_gets_a_fix() {
             field: "station.dmr_id",
             old: 319_257_703,
             station_id: 3_192_577,
-            login_id: 319_257_703,
+            essid: 3,
             network: 0,
             network_name: "BM".into(),
         }
@@ -138,10 +138,17 @@ fn a_login_id_in_the_station_id_gets_a_fix() {
     let fixed = with_fix(&pistar).expect("fixed");
     let config = load_toml(&fixed).expect("valid once fixed");
     assert_eq!(config.station.dmr_id, 3_192_577);
-    assert_eq!(config.dmr.networks[0].id, Some(319_257_703));
+    // The network gets only the suffix (decision 112), and logs in as before.
+    assert_eq!(config.dmr.networks[0].essid, Some(3));
+    assert_eq!(config.dmr.networks[0].id, None);
+    assert_eq!(
+        config.dmr.networks[0].login_id(config.station.dmr_id),
+        319_257_703
+    );
     // Only the two values changed: the example's comments stay.
     assert_eq!(fixed.lines().count(), pistar.lines().count() + 1);
-    assert!(fixed.contains("dmr_id = 3192577\n"));
+    assert!(fixed.contains("dmr_id = 3192577\n") && fixed.contains("essid = 3\n"));
+    assert!(!fixed.contains("id = 319257703"), "{fixed}");
 }
 
 #[test]
@@ -160,9 +167,21 @@ fn no_fix_unless_it_splits_and_one_network_takes_it() {
         + &format!("[[dmr.networks]]\nname = \"BM2\"\naddress = \"{BM}\"\npassword = \"pw\"\n");
     assert_eq!(proposal(&two), None);
     assert_eq!(proposal("not toml ["), None);
-    // The network already has that login ID: only the station ID changes.
-    let fix = proposal(&text(319_257_703, BM, Some(319_257_703))).expect("a fix");
-    assert_eq!((fix.station_id, fix.login_id), (3_192_577, 319_257_703));
+}
+
+#[test]
+fn the_networks_copy_of_the_login_id_becomes_the_suffix() {
+    // A stored `id` equal to the value would keep the 7 digits twice: it goes.
+    let both = text(319_257_703, BM, Some(319_257_703));
+    let fix = proposal(&both).expect("a fix");
+    assert_eq!((fix.station_id, fix.network), (3_192_577, 0));
+    let config = load_toml(&with_fix(&both).expect("fixed")).expect("valid once fixed");
+    assert_eq!(config.station.dmr_id, 3_192_577);
+    assert_eq!(
+        (config.dmr.networks[0].id, config.dmr.networks[0].essid),
+        (None, Some(3))
+    );
+    assert_eq!(config.dmr.networks[0].login_id(3_192_577), 319_257_703);
 }
 
 #[test]
@@ -177,7 +196,10 @@ fn a_fix_keeps_comments_or_writes_inline_tables_out_again() {
         &format!("[dmr]\nenabled = true\nnetworks = [{{ name = \"BM\", address = \"{BM}\", password = \"pw\" }}]"),
     );
     let config = load_toml(&with_fix(&inline).expect("fixed")).expect("valid");
-    assert_eq!(config.dmr.networks[0].id, Some(319_257_703));
+    assert_eq!(
+        (config.dmr.networks[0].id, config.dmr.networks[0].essid),
+        (None, Some(3))
+    );
 }
 
 /// [`text`] with the network's hotspot suffix set to `essid`.
@@ -237,4 +259,45 @@ fn a_suffix_waits_while_dmr_is_off() {
         with_essid(123_456, None, 3).replace("[dmr]\nenabled = true", "[dmr]\nenabled = false");
     assert!(off.contains("enabled = false"));
     assert!(load_toml(&off).is_ok());
+}
+
+#[test]
+fn a_matching_suffix_on_the_network_leaves_only_the_station_id_to_fix() {
+    let suffixed = with_essid(319_257_703, None, 3);
+    let fix = proposal(&suffixed).expect("a fix");
+    assert_eq!((fix.station_id, fix.network), (3_192_577, 0));
+    let fixed = with_fix(&suffixed).expect("fixed");
+    let config = load_toml(&fixed).expect("valid once fixed");
+    assert_eq!(config.station.dmr_id, 3_192_577);
+    assert_eq!(
+        (config.dmr.networks[0].id, config.dmr.networks[0].essid),
+        (None, Some(3))
+    );
+    assert_eq!(config.dmr.networks[0].login_id(3_192_577), 319_257_703);
+    assert_eq!(fixed.lines().count(), suffixed.lines().count());
+}
+
+#[test]
+fn a_different_suffix_on_the_network_gets_no_fix_and_the_error_names_both() {
+    let other = with_essid(319_257_703, None, 4);
+    assert_eq!(proposal(&other), None);
+    assert_eq!(with_fix(&other), None);
+    let shown = load_toml(&other).expect_err("refused").to_string();
+    assert!(shown.contains("station.dmr_id: must be"), "{shown}");
+    assert!(
+        shown.contains("Put 3192577 here")
+            && shown.contains("suffix 03")
+            && shown.contains("suffix 04 your BrandMeister network \"BM\" has (`essid = 4`)"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn a_fix_that_would_not_validate_is_not_offered() {
+    // The split itself is sound, but the config it makes still breaks
+    // another rule, so confirming it couldn't apply.
+    let broken = text(319_257_703, BM, None).replace("callsign = \"N0CALL\"", "callsign = \"X\"");
+    assert!(broken.contains("callsign = \"X\""));
+    assert_eq!(proposal(&broken), None);
+    assert_eq!(with_fix(&broken), None);
 }

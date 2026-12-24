@@ -91,7 +91,7 @@ async fn a_login_id_as_station_id_is_offered_a_fix_and_cancel_keeps_the_config()
         "field": "station.dmr_id",
         "old": 319_257_703,
         "station_id": 3_192_577,
-        "login_id": 319_257_703,
+        "essid": 3,
         "network": 0,
         "network_name": "BM",
     });
@@ -119,7 +119,21 @@ async fn a_confirmed_fix_is_previewed_and_applied_keeping_comments() {
         "{text}"
     );
     let config = ferrospot_config::load_toml(&text).expect("valid");
-    assert_eq!(config.dmr.networks[0].id, Some(319_257_703));
+    // The network gets the suffix, not a second copy of the DMR ID (decision 112).
+    assert_eq!(config.dmr.networks[0].essid, Some(3));
+    assert_eq!(config.dmr.networks[0].id, None);
+    assert_eq!(config.dmr.networks[0].login_id(3_192_577), 319_257_703);
+    // DMRGateway logs in to BrandMeister with the ID the suffix makes.
+    let ini =
+        std::fs::read_to_string(t.paths.rendered_dir.join("DMRGateway.ini")).expect("rendered");
+    let network = ini
+        .split("\n[")
+        .find(|s| s.starts_with("DMR Network 1]"))
+        .expect("a BrandMeister section");
+    assert!(network.lines().any(|l| l == "Id=319257703"), "{network}");
+    let host =
+        std::fs::read_to_string(t.paths.rendered_dir.join("MMDVM-Host.ini")).expect("rendered");
+    assert!(host.lines().any(|l| l == "Id=3192577"), "{host}");
 }
 
 #[tokio::test]
@@ -133,6 +147,26 @@ async fn an_id_that_cant_be_split_gets_no_fix_even_when_asked() {
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
             assert!(body.get("fix").is_none(), "{body}");
         }
+    }
+    assert_eq!(on_disk(&t), before);
+}
+
+#[tokio::test]
+async fn a_network_with_another_suffix_gets_no_fix_and_both_are_named() {
+    let before = with_station("1234567");
+    let t = stored("dmrid-other-suffix", &before);
+    let other = PISTAR.replace("pass_all_tg", "essid = 4\npass_all_tg");
+    for (method, uri) in URIS {
+        let confirmed = format!("{uri}?fix=dmr_id");
+        let (status, body) = call(&t, send(method, &confirmed, &other)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
+        assert!(body.get("fix").is_none(), "{body}");
+        let message = body["errors"][0]["message"].as_str().expect("a message");
+        assert!(
+            message.contains("suffix 03")
+                && message.contains("suffix 04 your BrandMeister network \"BM\" has (`essid = 4`)"),
+            "{message}"
+        );
     }
     assert_eq!(on_disk(&t), before);
 }

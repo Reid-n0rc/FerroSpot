@@ -679,15 +679,24 @@ ID) is refused with both values named: "Put 3192577 here, and the suffix 03
 on your BrandMeister network (`essid = 3` under [[dmr.networks]])". Every station ID error names the value
 and why ("12345601 has 8 digits", "319257700 ends in 00").
 
-Such a config also gets a proposed fix: the `422` answer carries `fix`,
-`{field: "station.dmr_id", old, station_id, login_id, network, network_name}`,
-where `station_id` is the first 7 digits and `login_id` the whole value for
-the one BrandMeister network that has no login ID or that one. The client
-shows both values; sending the same document again with `?fix=dmr_id`
-applies (or validates, or previews) it with the fix made, editing only those
-two values so comments stay. Cancelling sends nothing, so the config on disk
-stays as it was. A value that can't be split (not 9 digits, or a suffix of
-00), or no single BrandMeister network to take it, gets no `fix`.
+Such a config also gets a proposed fix, the same edit the error describes:
+the `422` answer carries `fix`,
+`{field: "station.dmr_id", old, station_id, essid, network, network_name}`,
+where `station_id` is the first 7 digits and `essid` the last 2, the suffix
+for the one BrandMeister network that has no login ID or that one (decision
+112: the DMR ID is entered once). That network then logs in with `old`, as
+before. The client shows the values; sending the same document again with
+`?fix=dmr_id` applies (or validates, or previews) it with the fix made,
+editing only `station.dmr_id` and that network's `essid` so comments stay,
+and removing its `id` when that was `old`. Cancelling sends nothing, so the
+config on disk stays as it was. A value that can't be split (not 9 digits,
+or a suffix of 00), no single BrandMeister network to take it, or a network
+with another `essid` gets no `fix`; for the last, the error names both
+suffixes ("Its suffix 03 isn't the suffix 04 your BrandMeister network
+"BM" has (`essid = 4`)"). A fix is offered only when the config it makes
+is valid (`ferrospot_config::validate`), so confirming it never meets an
+error the fix made; a document with another mistake gets the fix once that
+is corrected.
 
 DMR network presets (#636, decision 111, `ferrospot_config::dmr_presets`).
 `crates/ferrospot-config/data/dmr-networks.toml` lists the networks a user can pick instead of a

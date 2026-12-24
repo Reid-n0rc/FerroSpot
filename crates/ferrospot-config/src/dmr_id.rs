@@ -10,7 +10,9 @@
 //! kept from the stored config is a warning, never rewritten.
 //!
 //! A station ID that is a `BrandMeister` login ID (a `Pi-Star` habit) gets a
-//! [`Fix`] proposed, made only when the user confirms it ([`with_fix`]).
+//! [`Fix`] proposed, made only when the user confirms it ([`with_fix`]): the
+//! DMR ID goes in once, and the network gets only the suffix (`essid`,
+//! decision 112).
 
 use std::ops::RangeInclusive;
 
@@ -50,10 +52,12 @@ pub(crate) fn station_id_problem(id: u32) -> Option<String> {
     }
     if let Some(base) = split(id) {
         let essid = id % 100;
-        return Some(format!(
-            "must be your 7-digit DMR ID, not a hotspot login ID: {id} is your DMR ID plus a \
-             2-digit suffix. Put {base} here, and the suffix {essid:02} on your BrandMeister \
-             network (`essid = {essid}` under [[dmr.networks]])"
+        return Some(login_id_as_station(
+            id,
+            &format!(
+                "Put {base} here, and the suffix {essid:02} on your BrandMeister network \
+                 (`essid = {essid}` under [[dmr.networks]])"
+            ),
         ));
     }
     let digits = id.checked_ilog10().unwrap_or(0) + 1;
@@ -64,6 +68,43 @@ pub(crate) fn station_id_problem(id: u32) -> Option<String> {
     };
     Some(format!(
         "must be your 7-digit DMR ID from RadioID.net, or a 6-digit repeater ID: {id} {why}"
+    ))
+}
+
+/// The message for a station ID `id` that is a radio ID plus a suffix,
+/// ending with `what_to_do`.
+fn login_id_as_station(id: u32, what_to_do: &str) -> String {
+    format!(
+        "must be your 7-digit DMR ID, not a hotspot login ID: {id} is your DMR ID plus a \
+         2-digit suffix. {what_to_do}"
+    )
+}
+
+/// [`station_id_problem`] for `config`'s station ID. When it is a radio ID
+/// plus a suffix and the `BrandMeister` network that would take the suffix
+/// already has another one, the message names both, as no fix is offered.
+pub(crate) fn station_problem(config: &Config) -> Option<String> {
+    let old = config.station.dmr_id;
+    let message = station_id_problem(old)?;
+    let other = split(old).and_then(|_| {
+        let (_, net) = taker(config)?;
+        net.essid
+            .filter(|&e| u32::from(e) != old % 100)
+            .map(|e| (net, e))
+    });
+    let Some((net, essid)) = other else {
+        return Some(message);
+    };
+    Some(login_id_as_station(
+        old,
+        &format!(
+            "Put {base} here. Its suffix {suffix:02} isn't the suffix {essid:02} your \
+             BrandMeister network \"{name}\" has (`essid = {essid}`): set `essid` to the one \
+             you log in with",
+            base = old / 100,
+            suffix = old % 100,
+            name = net.name,
+        ),
     ))
 }
 
@@ -128,7 +169,7 @@ pub(crate) fn essid_problem(net: &DmrNetwork, station: u32) -> Option<String> {
 fn problems(config: &Config) -> Vec<(ValidationError, Option<usize>)> {
     let station = config.station.dmr_id;
     let mut out = Vec::new();
-    if let Some(message) = station_id_problem(station) {
+    if let Some(message) = station_problem(config) {
         out.push((ValidationError::new("station.dmr_id", message), None));
     }
     if config.dmr.enabled {
@@ -175,8 +216,9 @@ pub fn refused(config: &Config, stored: Option<&str>) -> Vec<ValidationError> {
 }
 
 /// The fix proposed for a station ID that is a `BrandMeister` login ID: its
-/// first 7 digits become the station ID and the whole value that network's
-/// login ID. Shown before anything is applied; nothing is cut off.
+/// first 7 digits become the station ID, and its last 2 the hotspot suffix
+/// (`essid`) of that network, which then logs in with the same ID as before
+/// (decision 112). Shown before anything is applied; nothing is cut off.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Fix {
     /// The setting with the login ID: `station.dmr_id`.
@@ -185,66 +227,85 @@ pub struct Fix {
     pub old: u32,
     /// The station ID it becomes.
     pub station_id: u32,
-    /// The login ID the network gets.
-    pub login_id: u32,
+    /// The hotspot suffix (`essid`, 1 to 99) the network gets. A login ID
+    /// in its `id` equal to `old` is removed: the suffix makes the same one.
+    pub essid: u8,
     /// That network's index in `dmr.networks`.
     pub network: usize,
     /// That network's name.
     pub network_name: String,
 }
 
-/// The fix for `config`, if its station ID splits cleanly and exactly one
-/// `BrandMeister` network can take the login ID (it has none, or that one).
-/// Otherwise `None`, and the station ID's error stands.
-#[must_use]
-pub fn proposed_fix(config: &Config) -> Option<Fix> {
+/// The one `BrandMeister` network that can take the suffix of `config`'s
+/// station ID: it has no login ID, or that one. `None` for none or several.
+fn taker(config: &Config) -> Option<(usize, &DmrNetwork)> {
     let old = config.station.dmr_id;
-    let station_id = split(old)?;
     let mut takers = config
         .dmr
         .networks
         .iter()
         .enumerate()
         .filter(|(_, n)| n.is_brandmeister() && n.id.is_none_or(|id| id == old));
-    let (network, net) = takers.next()?;
-    if takers.next().is_some() {
+    let found = takers.next()?;
+    takers.next().is_none().then_some(found)
+}
+
+/// The fix for `config`, if its station ID splits cleanly, exactly one
+/// `BrandMeister` network can take the suffix (it has no login ID, or that
+/// one) and it has no other suffix. Not checked against the rest of the
+/// config: [`proposal`] and [`with_fix`] do that.
+fn proposed_fix(config: &Config) -> Option<Fix> {
+    let old = config.station.dmr_id;
+    let station_id = split(old)?;
+    let essid = u8::try_from(old % 100).ok()?;
+    let (network, net) = taker(config)?;
+    if net.essid.is_some_and(|e| e != essid) {
         return None;
     }
     Some(Fix {
         field: "station.dmr_id",
         old,
         station_id,
-        login_id: old,
+        essid,
         network,
         network_name: net.name.clone(),
     })
 }
 
-/// [`proposed_fix`] for a config document; `None` if it doesn't parse.
-#[must_use]
-pub fn proposal(text: &str) -> Option<Fix> {
-    proposed_fix(&toml::from_str(text).ok()?)
-}
-
-/// `text` with its proposed fix made, once the user has confirmed it.
-/// Only the two values change, so comments and layout stay; a layout that
-/// edit can't handle (inline network tables) is written out again instead.
-/// `None` when there is no fix to make.
-#[must_use]
-pub fn with_fix(text: &str) -> Option<String> {
+/// The fix for a config document and the document with it made, if there
+/// is one and the config it makes is valid ([`crate::validate`]). A fix
+/// that would still be refused isn't offered: confirming it couldn't apply.
+fn fixed(text: &str) -> Option<(Fix, String)> {
     let mut config: Config = toml::from_str(text).ok()?;
     let fix = proposed_fix(&config)?;
     config.station.dmr_id = fix.station_id;
-    config.dmr.networks[fix.network].id = Some(fix.login_id);
-    let edited = edit(text, &fix);
-    if edited
-        .as_deref()
-        .and_then(|t| toml::from_str::<Config>(t).ok())
-        == Some(config.clone())
-    {
-        return edited;
-    }
-    toml::to_string(&config).ok()
+    let net = &mut config.dmr.networks[fix.network];
+    net.id = None;
+    net.essid = Some(fix.essid);
+    let edited =
+        edit(text, &fix).filter(|t| toml::from_str::<Config>(t).ok() == Some(config.clone()));
+    let out = match edited {
+        Some(t) => t,
+        None => toml::to_string(&config).ok()?,
+    };
+    crate::validate(&config).is_empty().then_some((fix, out))
+}
+
+/// The fix for a config document, if it has one ([`fixed`]); `None` if it
+/// doesn't parse.
+#[must_use]
+pub fn proposal(text: &str) -> Option<Fix> {
+    fixed(text).map(|(fix, _)| fix)
+}
+
+/// `text` with its proposed fix made, once the user has confirmed it.
+/// Only the station ID and the network's `essid` change (and its `id`, when
+/// that was the same login ID, goes), so comments and layout stay; a layout
+/// that edit can't handle (inline network tables) is written out again
+/// instead. `None` when there is no fix to make.
+#[must_use]
+pub fn with_fix(text: &str) -> Option<String> {
+    fixed(text).map(|(_, text)| text)
 }
 
 /// The line edits behind [`with_fix`]; its caller checks the result.
@@ -257,7 +318,8 @@ fn edit(text: &str, fix: &Fix) -> Option<String> {
     );
     let networks = doc.get_mut("dmr")?.get_mut("networks")?;
     let net = networks.as_array_of_tables_mut()?.get_mut(fix.network)?;
-    set(net, "id", fix.login_id);
+    net.remove("id");
+    set(net, "essid", u32::from(fix.essid));
     Some(doc.to_string())
 }
 
