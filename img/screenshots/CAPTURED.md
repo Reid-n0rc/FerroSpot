@@ -17,16 +17,32 @@ focused row clear of the bar). The bar is still 48 px (part B).
 
 New for #713 part A1 (the short class: one column at natural height, the
 document scrolls; fs-ux's UI criteria lines 1 to 11, 13, 28, 29 and 39) on
-2026-12-24, from `vite build --mode demo` of the branch on `be51675d` (#659),
-Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
-reduced motion, signed in, UTC, clock 2026-12-23 12:00:24Z (a DMR call on
-air), demo notice dismissed, 1×, viewport only: `dashboard-short-844x390-dark`
-(touch) and `dashboard-short-800x480-dark` (mouse): the Now card whole in one
-column, the page scrolling on below; `dashboard-short-320x256-light` (touch,
-a desktop at 400 %): Now's top under the bar and the tab bar, nothing
-sideways. The bar is still 48 px and the pencil and dots rows stay (parts A2
-and B). No other image changes: no existing scene is at most 500 px tall
-below 1024 px wide.
+2026-12-24, from `vite build --mode demo` of the branch merged with `main` @
+`3930997f` (#659 merged; #130's tab bar marker in), Playwright 1.66 (Chromium,
+the pinned image, `--disable-dev-shm-usage`), reduced motion, signed in, UTC,
+clock 2026-12-23 12:00:24Z (a DMR call on air), demo notice dismissed, 1×,
+viewport only: `dashboard-short-844x390-dark` (touch) and
+`dashboard-short-800x480-dark` (mouse): the Now card whole in one column, the
+page scrolling on below; `dashboard-short-320x256-light` (touch, a desktop at
+400 %): Now's top under the bar and the tab bar, nothing sideways. The bar is
+still 48 px and the pencil and dots rows stay (parts A2 and B). No other image
+changes: no existing scene is at most 500 px tall below 1024 px wide. All
+three were shot again on that merge: only `dashboard-short-320x256-light`
+changed (the marker over *Dashboard*); the other two came out byte for byte
+the same.
+
+Taken for #130 part 2 (the phone tab bar's marker and the pressed states,
+fs-ux's UI criteria lines 32 to 38) on 2026-12-23 from `vite build --mode demo`
+of the branch on `main` @ `f303d74b`, Playwright 1.66 (Chromium, the pinned
+image), reduced motion, 2× pixels, 390×844, clock 2026-12-23 12:00:24Z (a call
+on air), the demo notice dismissed. New: `activity-row-pressed-mobile-light`
+(the second call row held down) and `forced-colors-dashboard-mobile` (forced
+colours: the current tab in the selection colour, its bar in the selection's
+text colour). Retaken: `activity-mobile` (dark) and `activity-mobile-light`,
+which show the bar on the Activity tab. The other phone shots still show the
+tab bar without the bar; the dashboard ones are retaken with the page nav
+(criteria lines 21 to 31). axe (WCAG 2.x A/AA plus `target-size`, both themes)
+found nothing on the phone Activity page.
 
 New for #337 part 1b (Discard with Undo, UI criteria lines 12 and 13) on
 2026-12-23, same setup as part 1a below: `settings-discarded-mobile` (360×740,
