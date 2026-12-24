@@ -490,6 +490,7 @@ impl Updater {
             ca_file: self.ca_file.clone(),
             timeouts: self.timing.fetch,
             max_body: MAX_BODY,
+            addresses: fetch::AddressPolicy::Any,
         };
         let outcome = fetch::fetch(&request, || Ok(Collect::default())).await?;
         let now = unix_now();
