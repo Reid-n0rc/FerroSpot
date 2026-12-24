@@ -125,3 +125,39 @@ async fn behind_a_trusted_proxy_index_html_varies_with_the_prefix() {
     let res = serve_static_at("/", true, "", false, plain);
     assert!(res.headers().get(header::VARY).is_none());
 }
+
+/// The web app manifest (#713 part D), as `web/` has it: linked from
+/// `index.html` with a root path, which moves under the base like the rest.
+const SOURCE_INDEX: &str = include_str!("../../../../web/index.html");
+const MANIFEST: &[u8] = include_bytes!("../../../../web/public/manifest.webmanifest");
+
+fn with_manifest(p: &str) -> Option<Cow<'static, [u8]>> {
+    match p {
+        "index.html" => Some(Cow::Borrowed(SOURCE_INDEX.as_bytes())),
+        "manifest.webmanifest" => Some(Cow::Borrowed(MANIFEST)),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn the_manifest_is_linked_under_the_base_and_served_as_a_manifest() {
+    let res = serve_static_at("/", true, "/ferrospot", false, with_manifest);
+    let html = String::from_utf8(body(res).await.to_vec()).unwrap();
+    assert!(
+        html.contains(r#"<link rel="manifest" href="/ferrospot/manifest.webmanifest" />"#),
+        "{html}"
+    );
+    // At the root and under a base: its own type, revalidated on each load
+    // (an unhashed file from web/public), never cached for a year.
+    for base in ["", "/ferrospot"] {
+        let res = serve_static_at("/manifest.webmanifest", true, base, false, with_manifest);
+        assert_eq!(res.status(), StatusCode::OK, "{base}");
+        assert_eq!(
+            res.headers()[header::CONTENT_TYPE],
+            "application/manifest+json",
+            "{base}"
+        );
+        assert_eq!(res.headers()[header::CACHE_CONTROL], "no-cache", "{base}");
+        assert_eq!(&body(res).await[..], MANIFEST, "{base}");
+    }
+}
