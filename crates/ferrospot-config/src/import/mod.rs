@@ -7,9 +7,11 @@
 //! marks the secret keys as it reads; [`report`] lists every source key
 //! with what the import did with it, and never holds a value (NFR-4).
 //!
-//! This part maps nothing: later parts (#494–#498) fill the report in.
+//! [`mmdvmhost`] maps the `mmdvmhost` file onto a draft config (#494);
+//! later parts (#495–#498) map the gateways and apply the draft.
 //! Formats come from the tools' own sources only (clean room, AGENTS.md).
 
+pub mod mmdvmhost;
 pub mod reader;
 pub mod report;
 

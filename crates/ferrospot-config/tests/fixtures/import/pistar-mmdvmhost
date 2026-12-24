@@ -1,0 +1,147 @@
+# Synthetic Pi-Star-style mmdvmhost (fake values only; #494).
+[General]
+Callsign=N0CALL
+Id=1234567
+Timeout=180
+Duplex=0
+RFModeHang=300
+NetModeHang=300
+Display=OLED
+Daemon=1
+
+[Info]
+RXFrequency=438800000
+TXFrequency=438800000
+Power=1
+Latitude=39.0997
+Longitude=-94.5786
+Height=0
+Location=Springfield
+Description=Test hotspot
+URL=https://example.org/n0call
+
+[Log]
+DisplayLevel=0
+FileLevel=2
+FilePath=/var/log/pi-star
+FileRoot=MMDVM
+
+[CW Id]
+Enable=1
+Time=10
+Callsign=N0CALL
+
+[DMR Id Lookup]
+File=/usr/local/etc/DMRIds.dat
+Time=24
+
+[Modem]
+Port=/dev/ttyAMA0
+TXInvert=1
+RXInvert=0
+PTTInvert=0
+TXDelay=100
+RXOffset=-150
+TXOffset=200
+DMRDelay=0
+RXLevel=50
+TXLevel=50
+RFLevel=100
+Debug=0
+
+[Transparent Data]
+Enable=0
+RemoteAddress=127.0.0.1
+RemotePort=40094
+LocalPort=40095
+
+[UMP]
+Enable=0
+Port=/dev/ttyACM1
+
+[D-Star]
+Enable=1
+Module=B
+SelfOnly=0
+
+[DMR]
+Enable=1
+Beacons=0
+BeaconInterval=60
+BeaconDuration=3
+ColorCode=1
+SelfOnly=0
+
+[System Fusion]
+Enable=1
+LowDeviation=0
+
+[P25]
+Enable=0
+NAC=293
+
+[NXDN]
+Enable=0
+RAN=1
+
+[POCSAG]
+Enable=0
+Frequency=439987500
+
+[FM]
+Enable=0
+
+[D-Star Network]
+Enable=1
+GatewayAddress=127.0.0.1
+GatewayPort=20010
+
+[DMR Network]
+Enable=1
+Address=127.0.0.1
+Port=62031
+Jitter=360
+Password=none
+Slot1=1
+Slot2=1
+
+[System Fusion Network]
+Enable=1
+LocalAddress=127.0.0.1
+
+[P25 Network]
+Enable=0
+
+[TFT Serial]
+Port=/dev/ttyAMA0
+Brightness=50
+
+[HD44780]
+Rows=2
+
+[Nextion]
+Port=modem
+Brightness=50
+DisplayClock=1
+UTC=0
+ScreenLayout=0
+IdleBrightness=20
+
+[OLED]
+Type=3
+Brightness=0
+Invert=0
+Scroll=1
+Rotate=0
+LogoScreensaver=1
+
+[LCDproc]
+Address=localhost
+
+[Lock File]
+Enable=0
+File=/tmp/MMDVM_Active.lck
+
+[Remote Control]
+Enable=0
+Port=7642

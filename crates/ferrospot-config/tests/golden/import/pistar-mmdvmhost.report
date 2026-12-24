@@ -1,0 +1,96 @@
+"mmdvmhost" [General] Callsign: mapped to station.callsign
+"mmdvmhost" [General] Id: mapped to station.dmr_id
+"mmdvmhost" [General] Timeout: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [General] Duplex: mapped to station.duplex
+"mmdvmhost" [General] RFModeHang: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [General] NetModeHang: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [General] Display: unknown
+"mmdvmhost" [General] Daemon: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Info] RXFrequency: mapped to rf.rx_frequency_hz
+"mmdvmhost" [Info] TXFrequency: mapped to rf.tx_frequency_hz
+"mmdvmhost" [Info] Power: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Info] Latitude: mapped to station.latitude
+"mmdvmhost" [Info] Longitude: mapped to station.longitude
+"mmdvmhost" [Info] Height: mapped to station.height_m
+"mmdvmhost" [Info] Location: mapped to station.location
+"mmdvmhost" [Info] Description: mapped to station.description
+"mmdvmhost" [Info] URL: mapped to station.url
+"mmdvmhost" [Log] DisplayLevel: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Log] FileLevel: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Log] FilePath: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Log] FileRoot: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [CW Id] Enable: mapped to station.cw_id.enabled
+"mmdvmhost" [CW Id] Time: mapped to station.cw_id.interval_min
+"mmdvmhost" [CW Id] Callsign: mapped to station.cw_id.callsign
+"mmdvmhost" [DMR Id Lookup] File: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [DMR Id Lookup] Time: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Modem] Port: mapped to modem.port
+"mmdvmhost" [Modem] TXInvert: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Modem] RXInvert: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Modem] PTTInvert: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Modem] TXDelay: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Modem] RXOffset: mapped to modem.rx_offset_hz
+"mmdvmhost" [Modem] TXOffset: mapped to modem.tx_offset_hz
+"mmdvmhost" [Modem] DMRDelay: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Modem] RXLevel: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Modem] TXLevel: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Modem] RFLevel: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Modem] Debug: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Transparent Data] Enable: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Transparent Data] RemoteAddress: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Transparent Data] RemotePort: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Transparent Data] LocalPort: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [UMP] Enable: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [UMP] Port: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [D-Star] Enable: mapped to dstar.enabled
+"mmdvmhost" [D-Star] Module: mapped to dstar.module
+"mmdvmhost" [D-Star] SelfOnly: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [DMR] Enable: mapped to dmr.enabled
+"mmdvmhost" [DMR] Beacons: mapped to dmr.beacons.mode
+"mmdvmhost" [DMR] BeaconInterval: mapped to dmr.beacons.interval_s
+"mmdvmhost" [DMR] BeaconDuration: mapped to dmr.beacons.duration_s
+"mmdvmhost" [DMR] ColorCode: mapped to dmr.color_code
+"mmdvmhost" [DMR] SelfOnly: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [System Fusion] Enable: mapped to ysf.enabled
+"mmdvmhost" [System Fusion] LowDeviation: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [P25] Enable: ignored (mode_not_supported): mode not supported yet
+"mmdvmhost" [P25] NAC: ignored (mode_not_supported): mode not supported yet
+"mmdvmhost" [NXDN] Enable: ignored (mode_not_supported): mode not supported yet
+"mmdvmhost" [NXDN] RAN: ignored (mode_not_supported): mode not supported yet
+"mmdvmhost" [POCSAG] Enable: ignored (mode_not_supported): mode not supported yet
+"mmdvmhost" [POCSAG] Frequency: ignored (mode_not_supported): mode not supported yet
+"mmdvmhost" [FM] Enable: ignored (mode_not_supported): mode not supported yet
+"mmdvmhost" [D-Star Network] Enable: ignored (networks_from_gateway): networks come from the mode's gateway file
+"mmdvmhost" [D-Star Network] GatewayAddress: ignored (networks_from_gateway): networks come from the mode's gateway file
+"mmdvmhost" [D-Star Network] GatewayPort: ignored (networks_from_gateway): networks come from the mode's gateway file
+"mmdvmhost" [DMR Network] Enable: unknown
+"mmdvmhost" [DMR Network] Address: unknown
+"mmdvmhost" [DMR Network] Port: unknown
+"mmdvmhost" [DMR Network] Jitter: unknown
+"mmdvmhost" [DMR Network] Password: unknown
+"mmdvmhost" [DMR Network] Slot1: unknown
+"mmdvmhost" [DMR Network] Slot2: unknown
+"mmdvmhost" [System Fusion Network] Enable: ignored (networks_from_gateway): networks come from the mode's gateway file
+"mmdvmhost" [System Fusion Network] LocalAddress: ignored (networks_from_gateway): networks come from the mode's gateway file
+"mmdvmhost" [P25 Network] Enable: ignored (mode_not_supported): mode not supported yet
+"mmdvmhost" [TFT Serial] Port: unknown
+"mmdvmhost" [TFT Serial] Brightness: unknown
+"mmdvmhost" [HD44780] Rows: unknown
+"mmdvmhost" [Nextion] Port: unknown
+"mmdvmhost" [Nextion] Brightness: unknown
+"mmdvmhost" [Nextion] DisplayClock: unknown
+"mmdvmhost" [Nextion] UTC: unknown
+"mmdvmhost" [Nextion] ScreenLayout: unknown
+"mmdvmhost" [Nextion] IdleBrightness: unknown
+"mmdvmhost" [OLED] Type: unknown
+"mmdvmhost" [OLED] Brightness: unknown
+"mmdvmhost" [OLED] Invert: unknown
+"mmdvmhost" [OLED] Scroll: unknown
+"mmdvmhost" [OLED] Rotate: unknown
+"mmdvmhost" [OLED] LogoScreensaver: unknown
+"mmdvmhost" [LCDproc] Address: unknown
+"mmdvmhost" [Lock File] Enable: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Lock File] File: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Remote Control] Enable: ignored (not_used): FerroSpot sets this itself
+"mmdvmhost" [Remote Control] Port: ignored (not_used): FerroSpot sets this itself
+default used: rf.region, modem.speed, m17.enabled
