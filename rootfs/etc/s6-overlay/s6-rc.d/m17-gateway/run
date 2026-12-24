@@ -11,12 +11,13 @@ ini=${FSP_RENDERED_DIR:-/run/ferrospot/rendered}/m17-gateway.ini
 # sandbox).
 dev=${FSP_DEV_DIR:-/dev}
 if [ -f "$ini" ]; then
-	# modem_key <key>: the value in the [Modem] section ([MQTT] has keys too).
-	modem_key() {
-		awk -v k="$1=" '/^\[/ { s = $0 } s == "[Modem]" && index($0, k) == 1 { print substr($0, length(k) + 1); exit }' "$ini"
+	# ini_key <section> <key>: the value in that section (others have keys
+	# of the same name).
+	ini_key() {
+		awk -v s="[$1]" -v k="$2=" '/^\[/ { in_s = ($0 == s) } in_s && index($0, k) == 1 { print substr($0, length(k) + 1); exit }' "$ini"
 	}
-	spi=$(modem_key SPIDevice)
-	chip=$dev/$(modem_key GPIOChip)
+	spi=$(ini_key Modem SPIDevice)
+	chip=$dev/$(ini_key Modem GPIOChip)
 	for d in "$spi" "$chip"; do
 		if [ ! -r "$d" ] || [ ! -w "$d" ]; then
 			echo "m17-gateway: cannot use $d, so the SX1255 radio stays off: pass it to the container and add the host's spi, gpio and audio groups (docs/host-prep.md, M17 Project SX1255 shield)" >&2
@@ -26,6 +27,29 @@ if [ -f "$ini" ]; then
 	if [ ! -d "$dev/snd" ]; then
 		echo "m17-gateway: no $dev/snd, so the SX1255 radio stays off: pass /dev/snd to the container (docs/host-prep.md, M17 Project SX1255 shield)" >&2
 		exec sleep infinity
+	fi
+	# A reflector its host files don't list makes m17-gateway exit at start,
+	# and s6 would start it again, re-initialising the SX1255, every 2 s
+	# (#742). FerroSpot refuses such a config, but one stored earlier, or a
+	# list refresh that drops the name, still gets here: say so once, and
+	# look again every minute, since the next refresh may list it.
+	reflector=$(ini_key Reflector Name)
+	# listed: the reflector has a NAME ADDRESS PORT line in a host file, as
+	# m17-gateway reads them (OverrideHostFile first, #740).
+	listed() {
+		for f in "$(ini_key Reflector OverrideHostFile)" "$(ini_key Reflector HostFile)"; do
+			if [ -n "$f" ] && [ -r "$f" ] && awk -v n="$reflector" '{ sub(/#.*/, "") } $1 == n && NF >= 3 { found = 1; exit } END { exit !found }' "$f"; then
+				return 0
+			fi
+		done
+		return 1
+	}
+	if [ -n "$reflector" ] && ! listed; then
+		echo "m17-gateway: reflector $reflector isn't in the M17 reflector list $(ini_key Reflector HostFile), so M17 stays off: choose a reflector from the list (checking the list again every minute)" >&2
+		until listed; do
+			sleep 60 || exit 1
+		done
+		echo "m17-gateway: reflector $reflector is in the list now; starting" >&2
 	fi
 fi
 # Log in UTC like the other services (#694). The container has the host's

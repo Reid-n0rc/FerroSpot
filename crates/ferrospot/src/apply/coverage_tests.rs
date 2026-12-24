@@ -208,6 +208,58 @@ fn without_a_host_file_the_startup_is_applied_unchecked() {
     );
 }
 
+/// The SX1255 example linked to `reflector` (#742).
+fn m17_linked(reflector: &str) -> String {
+    const SX1255: &str = include_str!("../../../../examples/sx1255.toml");
+    let linked = SX1255.replace(
+        "announce_links = false\n",
+        &format!("reflector = \"{reflector}\"\nmodule = \"C\"\nannounce_links = false\n"),
+    );
+    assert_ne!(linked, SX1255, "the example's [m17] section moved");
+    linked
+}
+
+/// #742: m17-gateway exits at start on a reflector its host file doesn't
+/// list, so applying one is refused before anything is written; without a
+/// list it is applied with a warning, and a stored one still renders.
+#[test]
+fn an_unlisted_m17_reflector_is_refused() {
+    let t = TempLayout::new("m17-unknown");
+    std::fs::create_dir_all(&t.paths.hostfiles_dir).unwrap();
+    let list = t.paths.hostfiles_dir.join(m17::M17_HOSTS_FILE);
+    std::fs::write(&list, "M17-M17 192.0.2.10 17000\n").unwrap();
+    match apply(&m17_linked("M17-SEC"), &t.paths, &Recorder::default()) {
+        Err(ApplyError::Invalid(errors)) => {
+            assert_eq!(errors.len(), 1);
+            assert_eq!(errors[0].path, "m17.reflector");
+            assert!(
+                errors[0].message.starts_with("M17-SEC isn't in"),
+                "{errors:?}"
+            );
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    assert!(!t.paths.config.exists());
+    assert!(!t.paths.rendered_dir.join(m17::M17_GATEWAY_INI).exists());
+    apply(&m17_linked("M17-M17"), &t.paths, &Recorder::default()).unwrap();
+
+    // Stored, then dropped from the list: it renders (NFR-12) and warns.
+    std::fs::write(&t.paths.config, m17_linked("M17-SEC")).unwrap();
+    assert!(reconcile(&t.paths, &Recorder::default()).unwrap().is_some());
+    let config = ferrospot_config::load_toml(&m17_linked("M17-SEC")).unwrap();
+    let check = check_startup_links(&config, &t.paths);
+    assert!(check.error.is_some());
+    let w = warnings(&config, check);
+    assert!(w.iter().any(|w| w.path == "m17.reflector"), "{w:?}");
+
+    // No list yet: applied unchecked, with a warning.
+    std::fs::remove_file(&list).unwrap();
+    let check = check_startup_links(&config, &t.paths);
+    assert_eq!(check.error, None);
+    assert_eq!(check.warning.map(|w| w.path), Some("m17.reflector".into()));
+    apply(&m17_linked("M17-SEC"), &t.paths, &Recorder::default()).unwrap();
+}
+
 /// A config already on disk keeps rendering at startup (NFR-12).
 #[test]
 fn reconcile_renders_a_stored_unknown_startup() {

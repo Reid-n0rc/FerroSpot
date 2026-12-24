@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use ferrospot_config::hosts::{self, YsfHosts};
+use ferrospot_config::m17;
 use ferrospot_config::render::{self, Runtime};
 use ferrospot_config::{Config, LoadError, ValidationError};
 use serde::Serialize;
@@ -629,7 +630,7 @@ where
     let config = ferrospot_config::load_toml(text)?;
     // Only a config being applied: one already on disk still renders at
     // startup (NFR-12), and the status page warns about it instead.
-    if let Some(e) = check_ysf_startup(&config, paths).error {
+    if let Some(e) = check_startup_links(&config, paths).error {
         return Err(ApplyError::Invalid(vec![e]));
     }
     let refused = refused_dmr_ids(&config, prev_config.as_deref());
@@ -720,6 +721,20 @@ pub fn ysf_hosts(dir: &Path) -> Option<Arc<YsfHosts>> {
 pub fn check_ysf_startup(config: &Config, paths: &Paths) -> hosts::StartupCheck {
     let hosts = ysf_hosts(&paths.hostfiles_dir);
     hosts::check_ysf_startup(config, hosts.as_deref())
+}
+
+/// The links a config starts with, checked against the host files in
+/// `paths`: `ysf.startup` ([`check_ysf_startup`]) and `[m17] reflector`
+/// (#742, [`m17::check_reflector`]). They never both apply: the SX1255 radio
+/// that runs M17 can't run YSF.
+pub fn check_startup_links(config: &Config, paths: &Paths) -> hosts::StartupCheck {
+    let ysf = check_ysf_startup(config, paths);
+    if ysf != hosts::StartupCheck::default() {
+        return ysf;
+    }
+    let text = std::fs::read_to_string(paths.hostfiles_dir.join(m17::M17_HOSTS_FILE)).ok();
+    let list = text.as_deref().map(m17::parse_hosts);
+    m17::check_reflector(config, list.as_deref())
 }
 
 /// The DMR IDs in `config`, a config being applied, that break the rules a

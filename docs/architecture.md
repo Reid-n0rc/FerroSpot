@@ -1153,7 +1153,11 @@ systemd starts at boot, and `compose.example.yaml`).
   directly from `m17-gateway.ini` in the rendered directory, which
   `ferrospot_config::m17` renders from `[modem]` and `[m17]` (#273, golden
   file `tests/golden/m17-gateway.ini`): `[Reflector]` from `m17.reflector` and
-  `m17.module` with `HostFile` = the bundled `M17Hosts.txt`, `[MQTT]` on the
+  `m17.module` with `HostFile` = the bundled `M17Hosts.txt` (a reflector it
+  doesn't list is refused at apply, preview and validate, and only warns for
+  the stored config, like `ysf.startup`; the run script waits, checking every
+  minute, instead of starting m17-gateway with an unlisted name, which would
+  exit at once and be restarted by s6 every 2 s, #742), `[MQTT]` on the
   embedded broker with its own account `fsp-m17`, `[Log] Level=INFO` to
   standard error. With `kind = "sx1255"` no `MMDVM-Host.ini` is rendered, so
   MMDVM-Host idles, and the snapshot's `modes` lists `M17` from the config

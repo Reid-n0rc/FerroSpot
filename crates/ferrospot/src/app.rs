@@ -604,8 +604,8 @@ async fn config_validate(
             .map_err(|e| e.diagnostics(text))?;
         let config = ferrospot_config::load_toml(text).map_err(|e| e.diagnostics(text))?;
         // A startup that matches no reflector is an error here, as for an
-        // apply (#192).
-        let mut startup = apply::check_ysf_startup(&config, &state.paths);
+        // apply (#192), and so is an M17 reflector that isn't listed (#742).
+        let mut startup = apply::check_startup_links(&config, &state.paths);
         if let Some(e) = startup.error.take() {
             return Err(ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text));
         }
@@ -1122,10 +1122,11 @@ pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<s
             let report = state.feed.snapshot().modem;
             let checked = tokio::task::spawn_blocking(move || {
                 // The file on disk keeps loading with a startup that matches
-                // no reflector (NFR-12), so that is a warning here (#192),
-                // and so is a mode its modem can't run (#419).
+                // no reflector (NFR-12), so that is a warning here (#192), as
+                // is an M17 reflector that isn't listed (#742), and a mode
+                // its modem can't run (#419).
                 let warnings = |config: ferrospot_config::Config| {
-                    let startup = apply::check_ysf_startup(&config, &paths);
+                    let startup = apply::check_startup_links(&config, &paths);
                     let mut warnings = apply::warnings(&config, startup);
                     let modes =
                         crate::capabilities::check(&config, Some(&config), report.as_ref(), true);
