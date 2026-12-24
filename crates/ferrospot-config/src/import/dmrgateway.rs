@@ -9,7 +9,9 @@
 //!
 //! The login ID (`Id`, decision 39) is checked by #490's rules: one that is
 //! the station ID plus a suffix from 01 to 99 becomes `essid` (#622), one
-//! `BrandMeister` refuses is not imported and is listed in [`Notes::refused`].
+//! `BrandMeister` refuses is left out, its network is imported disabled, and
+//! it is listed in [`Notes::refused`]: nothing logs in with an identity the
+//! backup didn't have.
 //! A network without `Id` takes the `mmdvmhost` login suffix, if it had one.
 //! A name FerroSpot refuses, or one an earlier network has, is replaced by a
 //! proposed one and listed in [`Notes::renamed`]: never changed silently.
@@ -39,7 +41,7 @@ const INVALID_RULE: Reason = (
 );
 const REFUSED: Reason = (
     "login_id_refused",
-    "a login ID FerroSpot refuses, so the network logs in with the station ID",
+    "a login ID FerroSpot refuses, so the network is imported disabled",
 );
 pub(super) const RENDERS_OWN: Reason = ("renders_own", "FerroSpot renders its own");
 const NO_XLX: Reason = ("xlx_not_supported", "XLX not supported yet");
@@ -90,7 +92,11 @@ pub struct Refused {
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (field, value) = (&self.field, &self.value);
-        write!(f, "{field}: {value:?} can't be imported: {}", self.reason)
+        let reason = self.reason;
+        write!(
+            f,
+            "{field}: {value:?} can't be imported: {reason}; the network is imported disabled"
+        )
     }
 }
 
@@ -235,15 +241,26 @@ fn network(
             report.default_used(p(&key.to_ascii_lowercase()));
         }
     }
-    match section.get("Id") {
+    let refused = match section.get("Id") {
         Some(entry) => login(file, entry, &mut net, i, report, draft, notes),
-        None => net.essid = draft.login_suffix,
+        None => {
+            net.essid = draft.login_suffix;
+            false
+        }
+    };
+    // Nothing logs in with an identity the backup didn't have: the user
+    // sets the ID and enables the network.
+    if refused {
+        net.enabled = false;
+        if let Some(enabled) = section.get("Enabled") {
+            report.ignore(file, enabled, REFUSED.0, REFUSED.1);
+        }
     }
     net
 }
 
 /// The login ID: `essid` when it is the station ID plus a suffix, `id`
-/// unless #490's rules refuse it.
+/// unless #490's rules refuse it. `true` if they do: the ID is left out.
 fn login(
     file: &IniFile,
     entry: &Entry,
@@ -252,7 +269,7 @@ fn login(
     report: &mut Report,
     draft: &Draft,
     notes: &mut Notes,
-) {
+) -> bool {
     let station = draft.config.station.dmr_id;
     let field = |f: &str| format!("dmr.networks[{i}].{f}");
     // `DMRGateway` reads `Id=` and `Id=0` as no ID.
@@ -260,7 +277,7 @@ fn login(
     if digits.len() > 9 || !digits.bytes().all(|b| b.is_ascii_digit()) {
         report.ignore(file, entry, INVALID.0, INVALID.1);
         report.default_used(field("id"));
-        return;
+        return false;
     }
     let id: Option<u32> = digits.parse().ok();
     let radio_id = (1_000_000..=9_999_999).contains(&station);
@@ -272,7 +289,7 @@ fn login(
     .filter(|&suffix| suffix != 0);
     if net.essid.is_some() {
         report.map(file, entry, field("essid"));
-        return;
+        return false;
     }
     net.id = id;
     if let Some(reason) = crate::dmr_id::login_id_problem(net, station) {
@@ -284,9 +301,10 @@ fn login(
             reason,
         });
         report.ignore(file, entry, REFUSED.0, REFUSED.1);
-    } else {
-        report.map(file, entry, field("id"));
+        return true;
     }
+    report.map(file, entry, field("id"));
+    false
 }
 
 /// What a rewrite or pass-all key did.

@@ -1,7 +1,7 @@
 # Synthetic Pi-Star-style dmrgateway (fake values only; #495).
 # Five networks: BrandMeister on the station ID plus a suffix, a disabled
-# TGIF, FreeDMR with a name FerroSpot refuses, a second "BM" on a login ID
-# BrandMeister refuses, and a custom network with no name and missing keys.
+# TGIF, FreeDMR with a name FerroSpot refuses, an enabled second "BM" on a
+# login ID BrandMeister refuses, and a custom network with no name and missing keys.
 [General]
 Timeout=10
 RptAddress=127.0.0.1
@@ -89,7 +89,7 @@ Id=987654321
 Location=1
 
 [DMR Network 4]
-Enabled=0
+Enabled=1
 Name=BM
 Address=2222.master.brandmeister.network
 Port=62031

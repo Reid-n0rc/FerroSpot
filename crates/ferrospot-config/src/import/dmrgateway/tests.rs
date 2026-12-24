@@ -74,10 +74,14 @@ fn five_networks_map_in_order() {
 }
 
 /// A 6-digit repeater ID plus a suffix: #490's rule refuses it on
-/// `BrandMeister`, and the field is named.
+/// `BrandMeister`, and the field is named. The network comes in disabled and
+/// without the ID, so nothing logs in with an identity the backup didn't
+/// have; the user sets the ID and enables it.
 #[test]
-fn a_refused_login_id_is_named_and_not_imported() {
+fn a_refused_login_id_disables_its_network() {
     let (draft, notes, report) = run(DMRGATEWAY, station());
+    let net = &draft.config.dmr.networks[3];
+    assert_eq!((net.enabled, net.id, net.essid), (false, None, None));
     let refused = &notes.refused;
     assert_eq!(refused.len(), 1);
     assert_eq!(
@@ -88,13 +92,26 @@ fn a_refused_login_id_is_named_and_not_imported() {
         refused[0].to_string(),
         "dmr.networks[3].id: \"31099901\" can't be imported: must be the station's DMR ID, or \
          a 7-digit DMR ID plus a suffix from 01 to 99: BrandMeister takes no suffix on a \
-         6-digit repeater ID"
+         6-digit repeater ID; the network is imported disabled"
     );
-    assert_eq!(draft.config.dmr.networks[3].id, None);
-    assert!(report.to_string().contains(
-        "[DMR Network 4] Id: ignored (login_id_refused): a login ID FerroSpot refuses, so the \
-         network logs in with the station ID\n"
-    ));
+    let shown = report.to_string();
+    for key in ["Enabled", "Id"] {
+        let row = format!(
+            "[DMR Network 4] {key}: ignored (login_id_refused): a login ID FerroSpot refuses, \
+             so the network is imported disabled\n"
+        );
+        assert!(shown.contains(&row), "{shown}");
+    }
+    // The disabled network passes the checks an apply runs.
+    let mut config = draft.config.clone();
+    config.dmr.networks.truncate(4);
+    let errors = crate::validate(&config).into_iter();
+    let errors = errors.chain(crate::dmr_id::refused(&config, None));
+    let paths: Vec<String> = errors
+        .map(|e| e.path)
+        .filter(|p| p.starts_with("dmr.networks[3]"))
+        .collect();
+    assert_eq!(paths, [] as [&str; 0]);
     // The same ID on another network is any network's to take.
     let text = "[DMR Network 1]\nName=X\nAddress=x.example\nId=31099901\n";
     let (draft, notes, _) = run(text, station());

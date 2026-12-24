@@ -1039,9 +1039,11 @@ draft (#494); the gateways add to it (#495):
   that can't be read is left out with `invalid_rule`. **Login ID**
   (decision 39): the station ID plus a suffix from 01 to 99 becomes `essid`
   (decision 112), a network without `Id` takes the `mmdvmhost` suffix, and
-  one #490's rules refuse (decision 97) is not imported: the report says
-  `login_id_refused` and the import's notes name the field, the value and
-  the reason. **Names** FerroSpot refuses, or that an earlier network has,
+  one #490's rules refuse (decision 97) is left out and its network is
+  imported disabled, so nothing logs in with an identity the backup didn't
+  have: the report gives `login_id_refused` on the network's `Id` and
+  `Enabled` rows, the import's notes name the field, the value and the
+  reason, and the user sets the ID and enables the network. **Names** FerroSpot refuses, or that an earlier network has,
   get a proposed name (allowed characters kept, else the section name; a
   number added to a duplicate), and the notes give the original and the
   proposed one. `[XLX Network]` is ignored ("XLX not supported yet");
