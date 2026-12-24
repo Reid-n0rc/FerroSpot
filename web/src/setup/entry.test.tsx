@@ -65,7 +65,9 @@ describe('signed in', () => {
       present: true,
       valid: false,
       error: 'config failed validation: station.callsign: must be 3-8 uppercase letters and digits',
-      errors: [{ path: 'station.callsign', kind: 'invalid_value', message: 'must be 3-8 uppercase letters and digits' }],
+      errors: [
+        { path: 'station.callsign', kind: 'invalid_value', message: 'must be 3-8 uppercase letters and digits' },
+      ],
     })
     render(<SetupEntry />)
     await waitFor(() => expect(window.location.pathname).toBe('/setup'))
