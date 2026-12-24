@@ -978,3 +978,14 @@ build of this branch, Playwright 1.66 (Chromium, the pinned image,
 height: `system-desktop`, `system-mobile` (dark) and their `-light`. System
 now ends with the *Station setup* card (*Run setup again*); the demo banner
 is main's shorter one.
+
+Re-taken for #738 part A on 2026-12-24: demo build of this branch,
+Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
+reduced motion, signed in, clock 12:02:30Z. The modem type reads *MMDVM
+modem (GPIO hat or USB)* and the port's help *Usually /dev/ttyAMA0 for a
+GPIO hat, or /dev/serial/by-id/… for USB.*, with an (i) on *Port*:
+`station-setup-modem-desktop-{light,dark}` (1280×800 at 2×, from
+`/setup?again`, then *Next*), `station-setup-modem-mobile-{light,dark}`
+(Pixel 7, scrolled to the modem type), `settings-radio-desktop`,
+`settings-radio-mobile` (390×844 touch at 2×). New:
+`settings-radio-port-tip-mobile-light` (390×844), the port's (i) tapped open.

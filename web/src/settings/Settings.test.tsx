@@ -350,7 +350,7 @@ describe('Settings', () => {
     render(<Settings page="radio" />)
     const modem = await screen.findByLabelText('Modem type')
     fireEvent.change(modem, { target: { value: 'null' } })
-    expect(screen.getByText('Changed, was On a serial port or USB')).toBeInTheDocument()
+    expect(screen.getByText('Changed, was MMDVM modem (GPIO hat or USB)')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Undo Modem type' }))
     expect(screen.getByLabelText('Port')).toHaveValue('/dev/ttyAMA0')
     expect(editor.get().draft).toEqual(editor.get().saved)

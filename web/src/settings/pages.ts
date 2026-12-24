@@ -203,7 +203,7 @@ export const PAGES: readonly PageSpec[] = [
               null: 'settings.radio.modemNull',
             },
           },
-          { path: 'modem.port', label: 'settings.radio.port', help: 'settings.radio.portHelp', mono: true },
+          { path: 'modem.port', label: 'settings.radio.port', help: 'settings.radio.portHelp', tip: 'settings.radio.portTip', mono: true },
           { path: 'modem.speed', label: 'settings.radio.speed', unit: 'settings.unit.baud' },
         ],
       },
