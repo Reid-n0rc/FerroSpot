@@ -115,10 +115,11 @@ enabled = true
 # sky_card = false              # optional Satellites card on the dashboard
 
 # APRS-IS (#236, docs/aprs.md): FerroSpot's own connection to the public,
-# archived APRS-IS network. For now it logs in receive-only and sends no
-# packets. Off by default; these are the other defaults.
+# archived APRS-IS network. Without a passcode it logs in receive-only. It
+# sends no packets yet. Off by default; these are the other defaults.
 # [aprs]
 # enabled = true
+# passcode = "12345"            # for station.callsign; a secret, never shown again
 # server = "rotate.aprs2.net"   # any APRS-IS server, no proxy
 # port = 14580
 # tls = false                   # only for a server that offers TLS on port

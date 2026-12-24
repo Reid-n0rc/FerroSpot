@@ -110,6 +110,18 @@ describe('the demo config API', () => {
     expect((await renamed!.json()).changes.map((c: { path: string }) => c.path)).toContain('dmr.networks[0].password')
   })
 
+  it('never shows the APRS-IS passcode back, and keeps it behind the placeholder (#236)', async () => {
+    const aprs = (passcode: string) => `${DEMO_CONFIG}\n[aprs]\nenabled = true\npasscode = "${passcode}"\n`
+    await demoConfigResponse('PUT', url('/api/v1/config'), aprs('13023'))
+    const text = await (await demoConfigResponse('GET', url('/api/v1/config'), undefined))!.text()
+    expect(text).toContain('passcode = "********"')
+    expect(text).not.toContain('13023')
+    // Sent back as the placeholder, it stays: a preview with it changes nothing.
+    await demoConfigResponse('PUT', url('/api/v1/config'), aprs('********'))
+    expect(demoPreview(parseToml(aprs('13023')), 0).changes).toEqual([])
+    expect(demoPreview(parseToml(aprs('1')), 0).changes).toMatchObject([{ path: 'aprs.passcode', old: null, new: null, secret: true }])
+  })
+
   it('waits for the call to end with ?when=idle, and gives up after a bound', async () => {
     vi.useFakeTimers()
     let now = busyAt()

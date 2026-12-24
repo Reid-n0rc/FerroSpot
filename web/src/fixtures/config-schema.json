@@ -2,7 +2,7 @@
   "$defs": {
     "Aprs": {
       "additionalProperties": false,
-      "description": "The APRS-IS connection (`[aprs]`, #236). **Off by default.**\n\nAPRS-IS is public and archived (aprs.fi and others keep what it carries).\nFor now FerroSpot logs in receive-only and sends nothing but its login\nline and keepalive comments; the station beacon and the position relay\ncome with their own settings.",
+      "description": "The APRS-IS connection (`[aprs]`, #236). **Off by default.**\n\nAPRS-IS is public and archived (aprs.fi and others keep what it carries).\nWithout a `passcode` FerroSpot logs in receive-only and sends nothing but\nits login line and keepalive comments. With one the server can verify\nthe login; nothing sends packets yet (the station beacon comes next).",
       "properties": {
         "enabled": {
           "default": false,
@@ -13,6 +13,15 @@
           "default": "",
           "description": "The APRS-IS server filter sent at login, e.g. `r/38.6/-90.2/50`\n(what the server sends back). Empty (the default): none. Printable\nASCII, at most 256 bytes.",
           "type": "string"
+        },
+        "passcode": {
+          "default": null,
+          "description": "The APRS-IS passcode that goes with `station.callsign`: a number\nfrom 0 to 32767. Unset (the default): a receive-only login. Stored\nin plain text here; never logged, sent back or exported.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "writeOnly": true
         },
         "port": {
           "default": 14580,
@@ -1419,6 +1428,7 @@
       "default": {
         "enabled": false,
         "filter": "",
+        "passcode": null,
         "port": 14580,
         "server": "rotate.aprs2.net",
         "tls": false

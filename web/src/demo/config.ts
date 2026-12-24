@@ -64,7 +64,7 @@ sky_card = true
 `
 
 /** The secrets the server never sends back (`writeOnly` in the schema). */
-const SECRET = /^(dmr\.networks\[\d+\]\.(password|api_key)|mqtt\.password)$/
+const SECRET = /^(dmr\.networks\[\d+\]\.(password|api_key)|mqtt\.password|aprs\.passcode)$/
 
 /** `doc` with every secret taken out but the placeholder, as the hotspot
  * keeps a setup draft (`drop_secrets` in secrets.rs, decision 96). */
@@ -108,6 +108,9 @@ function restore(doc: Doc): Doc {
     const before = old.find((o) => isTable(o) && o.name === n.name && o.address === n.address)
     n.password = isTable(before) ? before.password : undefined
   }
+  if (isTable(out.aprs) && out.aprs.passcode === PLACEHOLDER) {
+    out.aprs.passcode = isTable(saved.aprs) ? saved.aprs.passcode : undefined
+  }
   return out
 }
 
@@ -116,6 +119,7 @@ function shown(doc: Doc): string {
   const out = structuredClone(doc)
   const nets = isTable(out.dmr) && Array.isArray(out.dmr.networks) ? out.dmr.networks : []
   for (const n of nets) if (isTable(n) && n.password !== undefined) n.password = PLACEHOLDER
+  if (isTable(out.aprs) && out.aprs.passcode !== undefined) out.aprs.passcode = PLACEHOLDER
   return stringifyToml(out, (p) => p === 'station.latitude' || p === 'station.longitude')
 }
 
