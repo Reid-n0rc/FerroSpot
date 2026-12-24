@@ -241,12 +241,11 @@ fn network(
             report.default_used(p(&key.to_ascii_lowercase()));
         }
     }
-    let refused = match section.get("Id") {
-        Some(entry) => login(file, entry, &mut net, i, report, draft, notes),
-        None => {
-            net.essid = draft.login_suffix;
-            false
-        }
+    let refused = if let Some(entry) = section.get("Id") {
+        login(file, entry, &mut net, i, report, draft, notes)
+    } else {
+        net.essid = draft.login_suffix;
+        false
     };
     // Nothing logs in with an identity the backup didn't have: the user
     // sets the ID and enables the network.
