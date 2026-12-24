@@ -24,7 +24,6 @@ export interface Route {
 const PLANNED: Readonly<Record<string, string>> = {
   settings: '#40, #125',
   'settings-profiles': '#43',
-  setup: '#127',
 }
 
 /** Pages whose `h1` isn't the route's title: the simple view's hidden

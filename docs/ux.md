@@ -58,7 +58,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Network logins (credentials; `/settings/networks`, named apart from the **Networks** section, #445), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big, and the recent calls. For a 7" display ([Simple view](#simple-view)). | #36 |
-| First-run setup | `/setup` | Guided setup, opened automatically when no valid config exists. | #127 |
+| First-run setup | `/setup` | Four guided steps from the settings pages' own fields ([below](#first-run-setup)). Signed in only; the dashboard sends a signed-in user there once per tab when there is no config or one that parses but has mistakes (not one that doesn't parse: setup can't open it). Not in the navigation: reached that way and from System (*Run setup again*). | #127 |
 | Sign-in | `/login?next=<page>` for an anonymous viewer (decision 53); any path while signed out with the anonymous view off | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). After signing in, back to `next`. | #10, #228 |
 | About | `/about`, `/about/attributions` | The large lockup, version and build facts with *Copy*, the update check, the project's links, and the third-party notices ([below](#about-page)). Not a section: reached from the sidebar tools, the phone status sheet and the palette. | #259 |
 
@@ -100,7 +100,7 @@ Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`w
 
 - **Generated from the schema.** `GET /api/v1/config/schema` (the Rust model's JSON Schema) says what each setting is: its type, range, choices, default, whether it is a secret, and which variant a table is (a serial or a `null` modem, the embedded or an external broker). `settings/pages.ts` only groups the settings by task and names them through the catalogue (`settings.*` in `en.json`), so a new setting or a changed range in `model.rs` reaches the form without a change in the web code. A setting the current variant doesn't have is left out by itself: no port for a `null` modem, no server fields for the embedded broker. Some fields show only while they apply, e.g. beacon timing for timed beacons. Choosing a variant keeps the settings both variants share, and going back to the saved variant brings its saved settings back.
 - **No line under the page heading** (#569, decision 104). A page's summary shows only under its name in the Settings list and in the search (the command palette).
-- **Help on demand** (#569, decision 104). A field or section in `pages.ts` has at most one static line (`help`, 100 characters) and may have background behind an (i) toggletip on its label line (`tip`, 240 characters); see [Help text and Toggletip](#component-conventions). With Display settings → *Help text: Detailed* the tip's text shows under the field instead, and there is no (i). `helpText.test.ts` checks the lengths; the pages not converted yet are on its allow-list (#571). Station, Modes, Radio, Screen and GPS are converted (#570). Removing a range from the help never removes its check: a colour code over 15 gets the browser's message under the field at once ("Enter a number from 0 to 15.", from the schema's range). Screenshots: `settings-station-tip-keyboard-desktop-*` (opened from the keyboard), `settings-station-tip-tap-mobile-*` (tapped on a phone), `settings-station-detailed-desktop-*` (Help text: Detailed); for #570 `settings-radio-calibration-*` and `settings-radio-calibration-open-*` (*How to calibrate* closed and open), `settings-radio-bands-tip-*` (the band list behind *Band check*'s (i)), `settings-screen-oled-desktop-*`, `settings-gps-*`.
+- **Help on demand** (#569, decision 104). A field or section in `pages.ts` has at most one static line (`help`, 100 characters) and may have background behind an (i) toggletip on its label line (`tip`, 240 characters); see [Help text and Toggletip](#component-conventions). With Display settings → *Help text: Detailed* the tip's text shows under the field instead, and there is no (i). `helpText.test.ts` checks the lengths; the pages not converted yet are on its allow-list (#571). Station, Modes, Radio, Screen and GPS are converted (#570). Removing a range from the help never removes its check: a colour code over 15 gets the browser's message under the field at once ("Enter a number from 0 to 15.", from the schema's range). Screenshots: `settings-station-tip-keyboard-desktop-*` (opened from the keyboard), `settings-station-tip-tap-mobile-*` (tapped on a phone), `settings-station-detailed-desktop-*` (Help text: Detailed); for #570 `settings-radio-calibration-*` and `settings-radio-calibration-open-*` (*How to calibrate* closed and open), `settings-radio-bands-tip-*` (the band list behind *Band check*'s (i)), `settings-screen-oled-desktop-*`, `settings-gps-*`. Host files' *Download talkgroup names* has its (i) too (#615): what the names are for and when they download stay on the line, where a name shows and what happens when off go behind the (i); `settings-hostfiles-tip-desktop` (opened from the keyboard).
 - **Fields.** Each field follows the form rules above, with these controls:
   - switches for on/off;
   - drop-downs whose choices are in words, with *Not set* for an optional one; a number the config stores as a code (the OLED model, the Nextion layout) is picked in words too, also in *Changed, was …*, *Default: …* and the review sheet, and a code the page has no words for shows *Not set*;
@@ -112,6 +112,7 @@ Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`w
 - **One draft for all pages.** Edits on Station and on Network logins are reviewed and applied together. Moving between pages keeps them, and leaving the page with unsaved changes asks first (`beforeunload`).
 - **Checked as you type.** About 400 ms after the last change, the draft goes to `POST /config/validate`. Each diagnostic shows at the field its `path` names, in the hotspot's words plus its hint (#108). It shows once the field has been left, and at once for a mistake that was already in the saved config. A mistake on another page is listed under *Mistakes on other pages*, with a link to that page. A valid draft that differs from the saved config then goes to `POST /config/preview`.
 - **Review bar.** A sticky bar at the foot of the page sums the draft up in a polite status line (#337, decision 114). When a restart takes a mode off the air it names the modes, not the programs: *3 changes · DMR and YSF go off the air*. A restart that cuts no mode reads *3 changes · restarts the message bus*, and without a restart *3 changes · nothing restarts*. Mistakes come first: *2 mistakes to fix before applying*. Below 600 px the line is the count alone (*3 changes*), because the sheet says the rest. It has *Discard changes* and *Review and apply*, which stays disabled until the draft is valid and changes something. On a phone (#349) the bar sits above the tab bar. Its two buttons share one row at half the width each when both labels fit (360 px and up at normal text size). Otherwise (320 px, larger text) they stack full width, *Discard changes* on top, in the same order as Tab. A label that is still too long wraps inside its button. The page keeps the bar's measured height free below the last field, and a field that takes focus scrolls clear of the bar (WCAG 2.4.11). A bar that would cover more than 40 % of the screen (very large text) stops sticking and waits at the foot of the page, so the field being edited stays in view. From 600 px up the buttons keep their own width beside the summary.
+- **Discard with Undo** (#337). *Discard changes* is one click with no dialog. The bar then reads *3 changes discarded.* with one button, *Undo*, which takes focus and brings the whole draft back (focus returns to *Discard changes*). That bar has no timer: it stays until the next edit or until the operator leaves Settings. The count is the hotspot's once it has checked this draft, and the browser's own while a check runs or when the draft has mistakes. Text that isn't a value yet (*12a* in a number field) is not part of the draft, so *Undo* doesn't bring it back.
 - **Waiting in the bar** (#337). Closing the review sheet (Esc, the backdrop, ×) while it waits for a call to end doesn't stop the wait. The bar's status line carries the waiting line, with *Stop waiting* and *Apply now instead* (neither one primary); focus lands on that line, not on a button. When the wait ends the same line gives the result: applied, the call still going after 10 minutes, or the mistakes the hotspot found. An edit made during the wait is not part of that apply, nor of *Apply now instead*: once the apply has landed the bar shows its result and counts the edit as a new change.
 - **Review sheet.** It shows what changes, grouped by settings page in the Settings list's order: the page name as a heading with an *Edit* link (named *Edit Station*) that closes the sheet and opens that page at its heading, then plain rows (each setting by its page's name, `old → new`, a secret only as *Changed (hidden)*). *What restarts* puts the effect first (#337): *DMR and YSF go off the air for a few seconds while MMDVM-Host, DMRGateway and YSFGateway restart.*, or *The message bus restarts. Nothing goes off the air.* The modes are those that are on in the running config and carried by a program that restarts: MMDVM-Host carries every mode, a gateway its own, the screen and the broker none (`offAir` in `settings/words.ts`). While it waits for a call the sheet adds *You can close this. The wait continues in the bar.* When a call is on air on a mode those restarts would cut off (the preview's `busy`, #179), it warns *A call is on air on DMR. Applying now cuts it off.* and offers *Apply when the call ends* (primary) and *Apply now (interrupts the call)*. The first sends `PUT /api/v1/config?when=idle` and the sheet's status line says *Waiting for the call on DMR to end. Nothing is changed until then.*, with *Apply now instead* and *Stop waiting* (which aborts the request, so nothing is applied). The answer is announced in the same line: *Applied. Restarted DMRGateway.*, a service that didn't restart, the call still going after the server's 10 minutes, or the mistakes the hotspot found (shown at their fields).
 - **Secrets are write-only.** A stored password shows *Saved (hidden)* and *Change*. *Change* opens an empty password field with *Show password* and *Keep the saved one*. Beside the label, a password field says where it stands: *Not set* (nothing stored), *Type the new one* (after *Change*), or *New, saved when you apply*. The same words are in the field's description. The placeholder the API sends (`********`, decision 36) goes back unchanged unless something is typed, so the hotspot keeps the stored value.
@@ -135,6 +136,61 @@ Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`w
 - **Not built:** Profiles and Advanced have no real form. Release builds neither list nor route them (their paths show *Page not found*); the demo lists them and opens each in the shell's tile as a prototype with the Prototype marker (#429, #575). Also not built: a readable editor for the DMR rewrite rules (they are kept as they are, and the page says so), host-file freshness (System, #126), and the Advanced raw TOML editor.
 - **Demo:** `demo/config.ts` answers the config API in the tab, as the server words it. It runs a few of the server's checks, a preview against the applied config with the server's restart rules, and `?when=idle` that waits for the scenario's call to end.
 
+### First-run setup
+
+`/setup` (#127 part B), signed in only. **Station setup**: four steps, each
+built from the [settings pages'](#settings-sub-pages) own sections and fields
+(no field of its own), on the same editor, checks and apply as Settings:
+
+1. **Station**: *Identity* and *Position* from Station.
+2. **Modem**: Radio's modem and frequency sections. Probing the modem and the
+   offsets come in part C.
+3. **Modes and networks**: DMR and System Fusion from Modes, then the DMR and
+   YSF network logins. A note says passwords stay on this page only.
+4. **Review and apply**: the Settings review (what changes, what restarts,
+   *Apply* or *Apply when idle*), applied all at once through validate then
+   apply; nothing is half-applied. A page's *Edit* opens its settings
+   page. With mistakes, no *Apply*: a list, each with *Fix on <step>* (or
+   *Fix in Settings* for a setting no step shows), also after a refused
+   apply.
+
+- **Stepper:** a numbered list of the four steps as buttons, any of them
+  reachable at any time; the current one is bold with a filled number and
+  `aria-current="step"`, so colour never carries it. A step with mistakes
+  says *1 mistake* in words. Under it *Step 2 of 4*, the step's `h2` and a
+  line on what it is for. *Back* and *Next: Modem* at the bottom (no *Next*
+  on the review). On each move the focus goes to the step's heading.
+- **Mistakes go back to their step:** a refused apply, or *Fix on Station*,
+  opens the step with a box (`role="alert"`) listing its mistakes; each
+  field also names its own (`aria-describedby`), as in Settings.
+- **Progress is kept** on the hotspot (`/api/v1/setup/draft`, decision 96)
+  a second after each change and on each move (one write per move), so a
+  reload or another device carries on at the same step with what was typed.
+  Passwords are not kept: the page sends the progress without them (a saved
+  one's placeholder aside) and the hotspot drops any it gets; after a reload
+  the network step says so and shows a typed one as *Not set*, to type again
+  (a saved one stays *Saved (hidden)*). A failed save
+  says so under the step; the setup goes on. Saves go one at a time and
+  only the newest waiting is sent, so an older one never lands last. The
+  progress is dropped when the apply succeeds, after any save still on its
+  way, and by *Run setup again*. The hotspot also drops it after any
+  successful apply, from Settings or any other client (decision 96), so an
+  old one can't come back when setup opens by itself.
+- **The way in:** with no config, or one that parses but has mistakes (setup
+  opens it and lists them), a signed-in user opening
+  the dashboard is sent to `/setup`, once per browser tab
+  (`sessionStorage`), so *Dashboard* in the navigation still works; back
+  there, the [first-start card](#first-start)'s *Set up your station* opens
+  `/setup`. A file that doesn't parse (a TOML mistake such as a `[table`
+  without its `]`, an unknown key or a value of the wrong type) isn't sent:
+  setup can't open it, and the dashboard's Configuration row says the line
+  and column. A viewer is never sent, and sees the first-start card's viewer
+  text instead. System's *Station setup* card has *Run setup again*.
+- **Not yet** (#127 parts C to E): probing the modem, network checks and help,
+  *Program your radio*, the parrot test and the verdict.
+- Screenshots: `station-setup-<step>-<desktop|mobile>-<light|dark>.png`
+  and `station-setup-mistake-*` (a mistake sent back to Station).
+
 ### System sections
 
 `/system` (#126), signed in only (decision 53), with no line under the `h1` (#575). Built: one card per section, in this order, two columns where there is room and one on a phone (no tabs: the cards are short, and one scroll shows the whole box). Each card has its own loading and error state (the plain-language request errors, with *System → Logs* as a link). Data: `GET /api/v1/system` (every 5 s while the page is visible), `/api/v1/about` (shared with the About page) and the live feed. Screenshots: `system-desktop`, `system-mobile`.
@@ -144,7 +200,8 @@ Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`w
 3. **Host files**: DMR IDs and talkgroup names (downloaded: *From radioid.net*, entries, *checked 3 h ago*) and the YSF reflectors and FCS rooms (*Comes with FerroSpot*, entries, *dated 4 d ago*). State chip in words: *Current*, *Included*, *Out of date* (DMR IDs not confirmed for 3 days, talkgroups for 14), *Download failed*, *Not downloaded yet*, *Missing*. *Update now* within the updaters' backoff (decision 12) follows in its own PR.
 4. **Resources**: FerroSpot's memory as a meter against the 40 MiB budget, its CPU in % of one core (between two reads; since the start on the first) against the Zero 2 W idle budget of 5 %, free space on `/data` as a meter, open files and uptime. That the budgets are for a Pi Zero 2 W with the whole container under 128 MiB (decision 22) is behind the (i) on the card's heading, a line under it with Help text: Detailed (#575). Each meter has the figures beside it in words, so nothing depends on the bar.
 5. **Modem**: the modem chip (*Open*, *Closed*, with the problem and *System → Logs*), then what MMDVM-Host reported: firmware, TCXO (read from the firmware description), protocol version, processor, port and speed, supported modes, overflow counts. Read-only; calibration and flashing are #14.
-6. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
+6. **Station setup**: *Run setup again* opens the [first-run setup](#first-run-setup) from the settings in use (`/setup?again`), read again, dropping any saved progress and any change not applied.
+7. Later, as placeholders: Backup and restore (#12), Sign-in (#10), Updates.
 
 ### Logs page
 
@@ -212,7 +269,7 @@ Screenshots: `img/screenshots/logs-desktop.png`, `logs-dark-desktop.png`,
 |---|---|
 | ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections. Under it the foot has three word rows, *Display settings* (sliders icon), *About* (info icon) and *Sign out*, then one row of two icon buttons: *Appearance* at the inline start, *Collapse sidebar* at the inline end (#130; six equal rows gave two rarely used toggles the weight of navigation). The brand row at the top is as tall as the status bar and has its bottom edge, so one line runs the full window width under the bar. |
 | 600–1023 px | **Icon rail** (64 px), labels as tooltips. The Appearance button sits under *Sign out*; the rail has no Collapse button. The collapsed sidebar stacks the two, one per row. |
-| < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The sidebar is not shown. |
+| < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The current tab has the accent colour and a 2 px accent bar, 24 px wide, on its top edge, so the place doesn't rest on colour alone (#130); the bar is a border, which forced colours keep, and it never animates. The sidebar is not shown. |
 
 Bottom tabs switch sections; on the dashboard, a horizontal swipe switches
 dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
@@ -318,6 +375,39 @@ start it only from an overscroll of the document at its top.
   checks the scroller, the sticky bars, the pager swipe and that a touch drag
   at the top is not cancelled, but a real phone confirms the refresh.
 
+### Add to Home Screen (#713)
+
+`web/public/manifest.webmanifest` makes a home-screen FerroSpot open
+`standalone`, without the browser bar (about 80 px back on a landscape
+phone). Not `fullscreen`: a dashboard keeps the phone's status bar and its
+clock.
+
+- **No service worker, no offline page and no install button or banner,**
+  so nothing is cached beyond the usual HTTP rules: the manifest and its
+  icons are unhashed `web/public` files, served `no-cache` like the favicon.
+  Like every file outside `/api` they load without a session, also with the
+  anonymous view off (a browser fetches the manifest without the cookie). A hotspot that can't be reached shows the
+  browser's own error, not stale data. No `orientation`: both work (WCAG
+  1.3.4).
+- **It works under a base path:** `start_url`, `scope` and the icon paths
+  are relative, so they resolve against the manifest's own URL, and the
+  server rebases its `<link rel="manifest">` like every root path in
+  `index.html`.
+- **Colours come from the tokens** (decision 103): `theme_color` and
+  `background_color` are the dark `--page`, never the brand rust.
+  `index.html` has a `theme-color` meta for each `prefers-color-scheme`, the
+  light and the dark `--page`; it follows the system setting, not the theme
+  chosen in the app. A manifest can't read CSS, so `manifest.test.ts` holds
+  the literals to `tokens.css`. The icons are
+  the rust app icon from `img/brand/png/` (`icon-192`, `icon-512` and the
+  maskable `icon-maskable-512`, its mark inside the 80 % safe zone).
+- **Android needs a secure context:** Chrome installs a `standalone` app
+  only from HTTPS (or localhost). A hotspot on plain `http://<address>` gets
+  a shortcut that opens with the browser bar; the optional HTTPS listener
+  (decision 24) fixes that. iOS Safari honours `standalone` over plain HTTP.
+- The name is "FerroSpot" in every language, and the one-line description
+  is English: the manifest is a static file, not translated.
+
 ## Signing in
 
 Decision 33, #10. The page asks the server who is signed in
@@ -413,7 +503,12 @@ shows an M17 hotspot instead (#275, decision 51): m17-gateway on an SX1255
 radio over SPI, linked to a reflector module that drops and relinks once a
 loop, with RF and network M17 calls (a late entry, a lost call) and no RSSI.
 It covers the dashboard, the status bar, Activity and Networks; System →
-Logs and Settings still show the default MMDVM hotspot.
+Logs and Settings still show the default MMDVM hotspot. Its link requests
+are answered as a hotspot answers them (#704): a small reflector list, a
+change that is saved at once and reported linked after a 3-second
+m17-gateway restart, and a request held while an M17 call is on air.
+`?demo-m17=failed` opens with the link refused by the reflector, and
+`?demo-m17=no-list` before the reflector list has downloaded.
 Screenshots: `img/screenshots/login-*.png`, `setup-*.png`.
 
 ## About page
@@ -602,7 +697,7 @@ live card too and is marked the same way.
 **Alerts, in order of precedence.** Only one thing shouts at a time:
 
 1. Lost contact with the hotspot: the banner. Data on screen is marked *Not live*.
-2. Setup incomplete or config invalid: a banner on the dashboard with *Finish setup* / *Fix settings* *(planned)*.
+2. Setup incomplete or config invalid: with no config, or one that parses but has mistakes, a signed-in user is sent to the [setup](#first-run-setup) once per tab; a config that doesn't parse isn't sent, since setup can't open it, and the Configuration row gives its line and column. After that, and for a viewer, the dashboard says so (a viewer gets the [first-start card](#first-start) at the top, its chip *Not set up*, from the live status having no station).
 3. Something unhealthy: the System nav dot *(planned)* and the dashboard System health card.
 4. The result of something the user did (apply, restart, refresh): inline next to the button that started it, and announced through the status region.
 
@@ -617,12 +712,23 @@ is an icon button (a pencil, not the Dashboard tab's grid; its name and
 tooltip are *Edit layout*, and it reads *Done* while editing) that
 toggles drag handles and keyboard Move up/down, and "Reset layout" (shown
 while editing) restores the
-default. *Hide X* hands its keyboard focus on (#480): to the next card's
-*Hide* button, else the previous card's, else the new *Show X* chip, else
-*Done*, never to a phone page that isn't shown (inert); a polite status line
-says *X hidden. Show it again from Hidden cards*, cleared when editing ends.
-The layout is kept separately per device class (the phone pages and the
-desktop grid never overwrite each other), with which cards are folded.
+default. While editing, **Add card** lists the hidden cards to show again
+("Show Radio"; a screen reader hears "Radio added to the dashboard"). *Show X*
+hands its keyboard focus on to the next chip, else the previous one, else
+X's *Hide* button, else *Done*; *Hide X* hands it on (#480) to the next
+card's *Hide* button, else the previous card's, else the new *Show X* chip,
+else *Done*. Neither goes to a phone page that isn't shown (inert), and a
+polite status line says what happened (*X hidden. Show it again from Add
+card*), cleared when editing ends. In edit mode,
+*Unavailable on this hotspot* names each optional card the hotspot can't show
+now with what to turn on for it ("Satellites: turn on the Satellites card in
+Settings → GPS"). **Optional cards** (#296 part B, `web/src/dashboard/layout.ts`)
+declare what they need (today a hotspot feature; later a mode or radio kind).
+While it is missing, the card isn't drawn or loaded and Move up/down step over
+it, but it **keeps its place** in the layout: when the hotspot offers it again,
+it comes back where it was. A layout saved before an optional card existed gets
+it last. The layout is kept separately per device class (the phone pages and
+the desktop grid never overwrite each other), with which cards are folded.
 **Signed in, it follows the account** (#296): it is saved on the hotspot
 (`/api/v1/me/layout`, about a second after the last change) and shows in any
 browser the user signs in on. The page still draws from this browser's copy in
@@ -637,7 +743,10 @@ it (moving, hiding or folding a card), they follow the station default
 (`/api/v1/layout/default`, set by an admin), else the built-in one, on every
 load: when the admin changes the default for a kiosk or a shared tablet,
 every viewer that hasn't made a layout of their own sees the new one. A
-layout only taken from the default is never carried into an account. Cards this version doesn't know (a card only some stations have,
+layout only taken from the default is never carried into an account. After
+a sign-out, a browser holding the last account's layout goes back to the
+station default (a shared tablet doesn't keep showing it), unless that account
+left a change the hotspot never got. Cards this version doesn't know (a card only some stations have,
 or one a later version adds) keep their place in a saved layout; the dashboard
 leaves them out when it draws. On desktop the grid fills as
 many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
@@ -864,8 +973,10 @@ Default order:
    restarts, since a weak supply comes back under load. Elsewhere, and
    while the supply has been fine, the row is absent.
 8. **Satellites** *(optional, #284)*: only while the hotspot offers it
-   (Settings → GPS, *Offer the Satellites card*, off by default) and this
-   browser's display settings keep it. The fix, satellites used and
+   (Settings → GPS, *Offer the Satellites card*, off by default). An
+   optional layout card on every device class (last on a phone's or
+   tablet's pages by default): moved, hidden, restored and folded like the
+   others. The fix, satellites used and
    visible, HDOP/PDOP, the position (exact when signed in; the grid
    square's centre, or nothing, for visitors, per *Position shown to
    visitors*), the locator and the clock offset, beside a small sky plot
@@ -873,10 +984,9 @@ Default order:
    30° and 60°; a filled dot is used in the fix, a ring is not, larger is
    stronger; its text alternative gives the counts) and a *Satellite list*
    table behind a disclosure. No history graphs, SNR series or trails.
-   Until the card catalogue (#296) it is not a layout card: it comes last
-   in the desktop grid, is not on the phone/tablet pages, and is hidden or
-   folded from the display settings rather than *Edit layout*. The
-   catalogue should list it as an optional card and drop that setting.
+   The display setting it had before (Open, Folded, Hidden) became its
+   place in the layout once: Hidden hides it, Folded folds it (signed in,
+   the account's saved layout wins).
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -906,13 +1016,12 @@ message catalogue, under the `dashboard.firstStart.*` keys of
 - **Signed in** (the config status says `present: false`): *This hotspot has
   no settings yet, so it is not on the air. Set up your station: your
   callsign, DMR ID, radio and networks.*, a *Set up your station* link styled
-  as a secondary button to `/settings`, its only link. The settings list
-  (h1 *Settings*) has the Station page first; with no config file each page
-  says *This hotspot has no settings yet. Fill in the Station and Radio pages,
-  then apply.*, and applying writes the first config (decision 62). The link
-  goes to the list rather than straight to the Station page so the owner sees
-  every page a first config may touch. A config with a mistake shows no card:
-  the System health card's *Configuration* row says what is wrong.
+  as a secondary button to the [first-run setup](#first-run-setup) (`/setup`,
+  #127), its only link; applying there writes the first config (decision 62).
+  The dashboard sends a signed-in tab to the setup once by itself, so the
+  card is what such a tab sees after coming back. A config with a mistake
+  shows no card: the System health card's *Configuration* row says what is
+  wrong.
 - **Anonymous viewer** (decision 53): the config status is for signed-in
   users, so the card goes by the live status instead: a snapshot without the
   config's station facts means no valid config is applied. It says *This
@@ -1325,8 +1434,8 @@ when a call starts.* under Announce new calls. Time zone, Calls on the
 Activity card, History window and Units have no line. The background of
 Language, Short key-ups, Callsign lookup links (where the links are, and
 whether this browser follows the station default), Show the duck, Open on
-problems, Announce new calls (what else is said, the rate limit) and the
-Satellites card is behind an (i) [toggletip](#component-conventions) next to its name,
+problems and Announce new calls (what else is said, the rate limit) is
+behind an (i) [toggletip](#component-conventions) next to its name,
 or one more line under it with Help text *Detailed*, as on the Settings
 pages. Esc closes an open tip and leaves the sheet open. Each tip opens
 right above the row that holds its (i), as wide as the sheet, so the pointer
@@ -1355,7 +1464,6 @@ Screenshots: `display-settings-desktop*`, `display-settings-mobile*` (top and
 | Callsign lookup links | *Station default (QRZ.com)* (names whatever the station's default is, *Station default (no links)* for Off), QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station*. The (i) says which applies: *follows the station default* or *uses its own choice* (#304) |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 | Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |
-| Satellites card | Open, Folded, Hidden | The optional [Satellites card](#dashboard) (#284), while the hotspot offers it; until the card catalogue (#296) |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
 `localStorage` key, checked on read (a missing, old or hand-edited value falls
@@ -1603,8 +1711,8 @@ vertical scroll.
    pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). The
    stored pages give the card order (default: Now with a combined health
    line, Activity with the last ~6 calls and the heartbeat bar, Radio, then
-   Modes and Networks); the Satellites card, while the hotspot offers it
-   (`[gps] sky_card`) and the display settings keep it, comes last. CSS
+   Modes and Networks, then the Satellites card while the hotspot offers it
+   (`[gps] sky_card`, an optional card: #296 part B)). CSS
    `scroll-snap-type: x mandatory`, no carousel library.
    - **Pages by height (decision 81).** The pager measures each card's
      own height and packs the pages in card order: one column on a phone,
@@ -1623,7 +1731,11 @@ vertical scroll.
      shown, which the edit controls move cards between.
    - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
      `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next
-     buttons so it works without swiping, and ArrowLeft/ArrowRight.
+     buttons so it works without swiping, and ArrowLeft/ArrowRight. Only the
+     shown page is interactive (the others are `inert`). The page turned to
+     from these controls stays the shown one while its smooth scroll passes
+     the pages between, so the keyboard focus on it is never lost; a touch,
+     wheel or pointer on the track hands the scroll back to the user.
    - The last page shown is remembered per device. With
      `prefers-reduced-motion` the snap is instant.
    - The pages keep a margin from the screen edges so they don't fight the
@@ -1757,7 +1869,7 @@ tooltips and accessible names (#130). New text uses these.
 ## Prototypes and requirements discovery
 
 Screens not built yet get **clickable prototypes in the public demo**
-(decision 21): Settings, System and first-run setup, on mock data, each with a
+(decision 21): Settings, System and first-run setup (now built), on mock data, each with a
 visible "Prototype" marker. The demo says once that its data is simulated
 and nothing is saved: a one-line banner above the app (*Demo: simulated data,
 nothing is saved.*, a link to the project, and a dismiss button). Dismissing
@@ -1807,6 +1919,7 @@ Copy for the current and planned tiles:
 - **Saving settings:** edits collect into a sticky *Review changes* bar ("3 changes · DMR and YSF go off the air"). Review shows the diff by page (secrets masked), the modes that go off the air and the services that restart, then *Apply*. Leaving with unsaved changes asks first.
 - **Live figures:** `Stat` for a number, `Sparkline` for its recent trend (Grafana, Netdata). Charts update at most once a second, without animation, and never reflow the card.
 - **Hover:** hover styles (a button's background, a row's tint) sit inside `@media (hover: hover)`, so on a touch screen a tapped button doesn't keep its hover background; pressed and focus states stay for everyone. `hover.test.ts` checks every stylesheet.
+- **Pressed and static (#130):** what can be pressed answers the press. A call row (the dashboard's Activity card, the Activity page) and every pressable pill (the status bar's pills, its chip, the Live and health pills, a folded card's summary pills) take the `--hover` background while held down (`:active`), with a finger too; a pressed pill also gets an outline in its own text colour, because a neutral pill's fill is all but the hover colour. Call rows get no chevron: six to eight of them would be a column of noise on a 360 px card. A pill or badge that only states a fact (card rows, Modes, Networks, Services) has the default cursor, no hover change and no Tab stop; inside a control it takes the control's cursor. `pressed.test.ts` and `e2e/pressed.e2e.ts` check it.
 - **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 8, 6 on phone and tablet pages; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
 - **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). Dashboard rows follow the same rule (#108): *Degraded* says to wait and then open System → Logs; an invalid config without a line or setting says where to look instead of showing the parser's text; a closed modem, a mode fault and a lockout each say what to check; *Disconnected* says to check the hotspot if it lasts. The error screen tells a page that failed to draw (*This page hit a problem*) from a piece of the page that didn't download even after the one automatic reload (#365): *Part of this page didn't load* says the hotspot may have been updated or the connection dropped, and to reload. Screenshots: `dashboard-problems-desktop`, `crash-chunk-mobile`. A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console). One helper words every failed request, `web/src/httpError.ts` (#339, #108), so no page writes its own: no answer (*The hotspot did not answer. Check it is powered and on the network, then try again.*), 400/422 (*The hotspot refused the request. Reload the page and try again…*), 403 (*This needs another account.*), 404 from an older server (*The hotspot doesn't offer this yet. Update FerroSpot…*), 409 (*Something changed on the hotspot in the meantime. Reload the page…*), 413 (*…Remove some of it, then try again.*), 429 (*Too many requests in a short time. Wait a minute…*), 503 (*The hotspot is starting up or shutting down. Wait a minute…*), other 5xx (*The hotspot ran into a problem answering.* plus *Open System → Logs to see why* when signed in, else *restart the hotspot*). The server's own reason is shown only when it is a plain sentence (capital first, full stop last, no paths, codes or jargon): whole when it already has a next step, else followed by *Correct it, then try again.* or *Reload the page, then try again.*; developer text (*internal server error*) stays in the console. When the API sends message codes (i18n phase B, #308, docs/i18n.md rule 5), the helper translates by `code` first. **Links:** where a message names System → Logs, those words link to the Logs page (`web/src/ProblemText.tsx`; the link's name is its visible text). Screenshots: `settings-load-failed-mobile`, `security-save-failed-desktop`.
