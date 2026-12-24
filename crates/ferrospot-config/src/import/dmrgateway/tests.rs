@@ -112,6 +112,12 @@ fn a_refused_login_id_disables_its_network() {
         .filter(|p| p.starts_with("dmr.networks[3]"))
         .collect();
     assert_eq!(paths, [] as [&str; 0]);
+    // Without an `Enabled` key the network is off already; no row to change.
+    let text = "[DMR Network 1]\nName=BM\nAddress=2222.master.brandmeister.network\nId=31099901\n";
+    let (draft, notes, report) = run(text, station());
+    assert!(!draft.config.dmr.networks[0].enabled);
+    assert_eq!(notes.refused.len(), 1);
+    assert_eq!(report.to_string().matches("login_id_refused").count(), 1);
     // The same ID on another network is any network's to take.
     let text = "[DMR Network 1]\nName=X\nAddress=x.example\nId=31099901\n";
     let (draft, notes, _) = run(text, station());
