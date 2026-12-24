@@ -119,6 +119,18 @@ test.describe('the way in', () => {
     await expect(page).toHaveURL(`${TARGETS.fresh}/`)
   })
 
+  test('a config that does not parse keeps the user on the dashboard, which says where', async ({ page }) => {
+    // Setup can't open it (`GET /config` answers 409), so sending the tab
+    // there would only send it back. No `stayOnDashboard`: nothing is marked.
+    await page.goto(TARGETS.invalid)
+    const row = page.getByTestId('config')
+    await expect(row).toHaveAttribute('aria-busy', 'false')
+    await expect(row).toContainText(/line \d+, column \d+/i)
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
+    await expect(page).toHaveURL(`${TARGETS.invalid}/`)
+    expect(await page.evaluate(() => sessionStorage.getItem('ferrospot.setup.redirected'))).toBeNull()
+  })
+
   test.describe('a viewer', () => {
     test.use({ storageState: { cookies: [], origins: [] } })
     test('is not sent, and the first-start card says the hotspot is not set up', async ({ page }) => {

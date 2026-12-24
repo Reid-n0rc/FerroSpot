@@ -59,6 +59,36 @@ describe('signed in', () => {
     render(<SetupEntry />)
     await waitFor(() => expect(window.location.pathname).toBe('/setup'))
   })
+
+  it('sends it for a config that parses but breaks a rule: setup opens it and lists them', async () => {
+    configStatus({
+      present: true,
+      valid: false,
+      error: 'config failed validation: station.callsign: must be 3-8 uppercase letters and digits',
+      errors: [{ path: 'station.callsign', kind: 'invalid_value', message: 'must be 3-8 uppercase letters and digits' }],
+    })
+    render(<SetupEntry />)
+    await waitFor(() => expect(window.location.pathname).toBe('/setup'))
+  })
+
+  // Setup can't open a file that doesn't parse (`GET /config` answers 409):
+  // sending the tab there would only send it back (NFR-11).
+  it.each([
+    ['a syntax error', 'syntax', 'line 3, column 8: expected `=`'],
+    ['an unclosed table', 'unclosed_table', 'line 6, column 7: unclosed table, expected `]`'],
+    ['an unknown key', 'unknown_key', 'line 9, column 1: unknown field `nope`'],
+  ])('stays on the dashboard for a config with %s', async (_, kind, where) => {
+    configStatus({
+      present: true,
+      valid: false,
+      error: `config is not valid TOML: ${where}`,
+      errors: [{ path: '', kind, line: 3, column: 8, message: 'a mistake' }],
+    })
+    render(<SetupEntry />)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(window.location.pathname).toBe('/')
+    expect(sessionStorage.getItem(REDIRECTED_KEY)).toBeNull()
+  })
 })
 
 describe('anonymous viewer', () => {

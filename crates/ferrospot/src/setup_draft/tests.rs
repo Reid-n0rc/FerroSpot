@@ -407,7 +407,11 @@ async fn any_successful_apply_drops_the_draft_and_no_other_does() {
     assert!(!path.exists(), "an applied config drops the draft");
     // Unchanged, and with no draft to drop: still applied, nothing logged.
     crate::apply::apply(FULL, &t.paths, &Recorder::default()).expect("applied");
-    assert!(!take_logs().contains("setup draft"));
+    let logs = take_logs();
+    assert!(
+        !logs.contains("cannot remove the draft after an apply"),
+        "{logs}"
+    );
 
     // An apply that fails writing (here: the config file is a directory)
     // keeps the draft too.

@@ -1431,6 +1431,46 @@ mod tests {
         );
     }
 
+    /// The dashboard sends the tab to the setup only when the setup can open
+    /// the file (#127, `web/src/setup/entry.tsx`): it tells from the status's
+    /// `error` starting `config is not valid TOML:`. That prefix is exactly
+    /// when `GET /config` answers 409, whatever the mistake's kind.
+    #[tokio::test]
+    async fn status_says_not_valid_toml_exactly_when_get_is_409() {
+        let cases = [
+            (
+                "[station]\ncallsign = \"N0CALL\"\n\n[modem\nkind = \"null\"\n",
+                true,
+            ),
+            (&*format!("{EXAMPLE}\n[nope]\n"), true),
+            (
+                &*EXAMPLE.replace("dmr_id = 1234567", "dmr_id = \"1234567\""),
+                true,
+            ),
+            (&*EXAMPLE.replace("N0CALL", "nocall"), false),
+        ];
+        for (text, broken) in cases {
+            let t = TempLayout::new("status409");
+            std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+            std::fs::write(&t.paths.config, text).unwrap();
+            let get = Request::get("/api/v1/config").body(Body::empty()).unwrap();
+            let (status, _) = call(app_in(&t), get).await;
+            let req = Request::get("/api/v1/config/status")
+                .body(Body::empty())
+                .unwrap();
+            let (_, body) = call(app_in(&t), req).await;
+            assert_eq!(body["valid"], false, "{text}");
+            let prefixed = body["error"]
+                .as_str()
+                .is_some_and(|e| e.starts_with("config is not valid TOML:"));
+            assert_eq!(
+                (prefixed, status == StatusCode::CONFLICT),
+                (broken, broken),
+                "{text}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn put_rejects_invalid_without_writing() {
         let t = TempLayout::new("putbad");
