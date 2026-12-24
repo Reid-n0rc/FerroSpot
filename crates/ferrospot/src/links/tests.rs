@@ -1442,3 +1442,38 @@ async fn an_m17_request_dropped_while_it_waits_for_a_call_changes_nothing() {
     assert!(!bed.t.paths.rendered_dir.join("m17-gateway.ini").exists());
     assert!(services.restarted.lock().unwrap().is_empty());
 }
+
+/// A reflector of your own (#740) links like a listed one: with no
+/// downloaded list at all, and in place of a listed entry of the same name.
+#[tokio::test]
+async fn m17_links_to_a_reflector_of_your_own() {
+    let own = "\n[hostfiles.own]\nm17 = [\"M17-SEC 44.6.128.98 17000\", \"M17-XOR 198.51.100.5 17010\"]\n";
+    let bed = Bed::new("links-m17-own", &format!("{SX1255}{own}")).await;
+    let reflectors =
+        |list: &Value| provider(list, "m17")["capabilities"]["targets"]["reflectors"].clone();
+    assert_eq!(reflectors(&bed.list().await), json!(["M17-SEC", "M17-XOR"]));
+    let (status, body) = bed
+        .post("m17", json!({"action": "link", "target": "M17-SEC A"}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rendered = &bed.t.paths.rendered_dir;
+    let ini = std::fs::read_to_string(rendered.join("m17-gateway.ini")).unwrap();
+    assert!(
+        ini.contains("[Reflector]\nName=M17-SEC\nModule=A\n"),
+        "{ini}"
+    );
+    let hosts = std::fs::read_to_string(rendered.join("M17Hosts-own.txt")).unwrap();
+    assert!(hosts.contains("M17-SEC 44.6.128.98 17000\n"), "{hosts}");
+    // Linking rewrote the config: your entries are still in it.
+    let config =
+        ferrospot_config::load_toml(&std::fs::read_to_string(&bed.t.paths.config).unwrap())
+            .unwrap();
+    assert_eq!(config.hostfiles.own.m17.len(), 2);
+
+    // With the downloaded list: yours first, one M17-XOR.
+    std::fs::write(bed.t.paths.hostfiles_dir.join("M17Hosts.txt"), M17_HOSTS).unwrap();
+    assert_eq!(
+        reflectors(&bed.list().await),
+        json!(["M17-SEC", "M17-XOR", "M17-M17"])
+    );
+}
