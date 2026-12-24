@@ -1,6 +1,7 @@
 // Changing your own password (#701, docs/auth.md): the rules a new password
 // must meet, checked here before sending as the server checks them
 // (`check_new_password`), and `POST /api/v1/auth/password`.
+import { reopenStream } from '../connection.ts'
 import { reportContact } from '../contact.ts'
 import { withBase } from '../base.ts'
 import { requestFailed, serverReason } from '../httpError.ts'
@@ -64,6 +65,7 @@ export async function changePassword(current: string, next: string, now = Date.n
   reportContact(true)
   if (res.ok) {
     await refreshSession()
+    reopenStream()
     return { kind: 'changed' }
   }
   // A 401 is an ended session; a wrong password is a flagged 403, apart
