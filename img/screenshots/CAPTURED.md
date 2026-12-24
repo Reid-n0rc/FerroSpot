@@ -2,16 +2,19 @@ Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `182
 
 New for #713 part A1 (the short class: one column at natural height, the
 document scrolls; fs-ux's UI criteria lines 1 to 11, 13, 28, 29 and 39) on
-2026-12-24, from `vite build --mode demo` of the branch on `be51675d` (#659),
-Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
-reduced motion, signed in, UTC, clock 2026-12-23 12:00:24Z (a DMR call on
-air), demo notice dismissed, 1×, viewport only: `dashboard-short-844x390-dark`
-(touch) and `dashboard-short-800x480-dark` (mouse): the Now card whole in one
-column, the page scrolling on below; `dashboard-short-320x256-light` (touch,
-a desktop at 400 %): Now's top under the bar and the tab bar, nothing
-sideways. The bar is still 48 px and the pencil and dots rows stay (parts A2
-and B). No other image changes: no existing scene is at most 500 px tall
-below 1024 px wide.
+2026-12-24, from `vite build --mode demo` of the branch merged with `main` @
+`3930997f` (#659 merged; #130's tab bar marker in), Playwright 1.66 (Chromium,
+the pinned image, `--disable-dev-shm-usage`), reduced motion, signed in, UTC,
+clock 2026-12-23 12:00:24Z (a DMR call on air), demo notice dismissed, 1×,
+viewport only: `dashboard-short-844x390-dark` (touch) and
+`dashboard-short-800x480-dark` (mouse): the Now card whole in one column, the
+page scrolling on below; `dashboard-short-320x256-light` (touch, a desktop at
+400 %): Now's top under the bar and the tab bar, nothing sideways. The bar is
+still 48 px and the pencil and dots rows stay (parts A2 and B). No other image
+changes: no existing scene is at most 500 px tall below 1024 px wide. All
+three were shot again on that merge: only `dashboard-short-320x256-light`
+changed (the marker over *Dashboard*); the other two came out byte for byte
+the same.
 
 Taken for #130 part 2 (the phone tab bar's marker and the pressed states,
 fs-ux's UI criteria lines 32 to 38) on 2026-12-23 from `vite build --mode demo`
