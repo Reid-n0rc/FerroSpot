@@ -1,5 +1,17 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #615 (Host files → Talkgroup names, fs-ux's UI criteria lines 13
+and 14) on 2026-12-24 from `vite build --mode demo` of the branch on `main` @
+`3930997f`, Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, signed in, Help text at its
+default (Brief), light, 1280×800 at 2×, clock 2026-12-19 12:02:30Z, as the
+shot had before. Retaken: `settings-hostfiles-desktop` (the new help line and
+the (i) beside *Download talkgroup names*; it also picks up main's shorter
+demo notice and sidebar). New: `settings-hostfiles-tip-desktop` (that (i)
+focused, opened with Space after Enter and Esc, focus ring on it). axe (WCAG
+2.x A/AA plus `target-size`) found nothing with the tip closed (light) or open
+(light and dark).
+
 Taken for #130 part 2 (the phone tab bar's marker and the pressed states,
 fs-ux's UI criteria lines 32 to 38) on 2026-12-23 from `vite build --mode demo`
 of the branch on `main` @ `f303d74b`, Playwright 1.66 (Chromium, the pinned

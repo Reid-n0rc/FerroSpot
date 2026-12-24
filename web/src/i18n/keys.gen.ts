@@ -602,6 +602,7 @@ export interface Messages {
   'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>
+  'settings.hostfiles.talkgroupsTip': Record<never, never>
   'settings.hostfiles.talkgroupsTitle': Record<never, never>
   'settings.hostfiles.talkgroupsUrl': Record<never, never>
   'settings.https.problem.certExpired': Record<never, never>

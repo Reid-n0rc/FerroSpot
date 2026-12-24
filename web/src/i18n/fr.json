@@ -1,1 +1,4 @@
-{}
+{
+  "settings.hostfiles.talkgroupsHelp": "Affiche les groupes de discussion par leur nom. Depuis BrandMeister chaque semaine, si DMR utilise BrandMeister ou un Nextion en disposition 3.",
+  "settings.hostfiles.talkgroupsTip": "Affiché à côté du numéro du groupe de discussion quand ce numéro est propre à BrandMeister ; les autres réseaux n'affichent que le numéro. Désactivé, le fichier déjà présent sur le hotspot reste utilisé."
+}

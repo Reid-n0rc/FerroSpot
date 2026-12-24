@@ -1,1 +1,4 @@
-{}
+{
+  "settings.hostfiles.talkgroupsHelp": "Zeigt Sprechgruppen mit Namen. Wöchentlich von BrandMeister, wenn DMR BrandMeister oder ein Nextion-Display mit Layout 3 nutzt.",
+  "settings.hostfiles.talkgroupsTip": "Steht neben der Sprechgruppennummer, wenn es eine eigene Nummer von BrandMeister ist; andere Netze zeigen nur die Nummer. Ist der Download aus, wird die Datei genutzt, die schon auf dem Hotspot liegt."
+}
