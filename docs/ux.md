@@ -700,12 +700,23 @@ is an icon button (a pencil, not the Dashboard tab's grid; its name and
 tooltip are *Edit layout*, and it reads *Done* while editing) that
 toggles drag handles and keyboard Move up/down, and "Reset layout" (shown
 while editing) restores the
-default. *Hide X* hands its keyboard focus on (#480): to the next card's
-*Hide* button, else the previous card's, else the new *Show X* chip, else
-*Done*, never to a phone page that isn't shown (inert); a polite status line
-says *X hidden. Show it again from Hidden cards*, cleared when editing ends.
-The layout is kept separately per device class (the phone pages and the
-desktop grid never overwrite each other), with which cards are folded.
+default. While editing, **Add card** lists the hidden cards to show again
+("Show Radio"; a screen reader hears "Radio added to the dashboard"). *Show X*
+hands its keyboard focus on to the next chip, else the previous one, else
+X's *Hide* button, else *Done*; *Hide X* hands it on (#480) to the next
+card's *Hide* button, else the previous card's, else the new *Show X* chip,
+else *Done*. Neither goes to a phone page that isn't shown (inert), and a
+polite status line says what happened (*X hidden. Show it again from Add
+card*), cleared when editing ends. In edit mode,
+*Unavailable on this hotspot* names each optional card the hotspot can't show
+now with what to turn on for it ("Satellites: turn on the Satellites card in
+Settings → GPS"). **Optional cards** (#296 part B, `web/src/dashboard/layout.ts`)
+declare what they need (today a hotspot feature; later a mode or radio kind).
+While it is missing, the card isn't drawn or loaded and Move up/down step over
+it, but it **keeps its place** in the layout: when the hotspot offers it again,
+it comes back where it was. A layout saved before an optional card existed gets
+it last. The layout is kept separately per device class (the phone pages and
+the desktop grid never overwrite each other), with which cards are folded.
 **Signed in, it follows the account** (#296): it is saved on the hotspot
 (`/api/v1/me/layout`, about a second after the last change) and shows in any
 browser the user signs in on. The page still draws from this browser's copy in
@@ -720,7 +731,10 @@ it (moving, hiding or folding a card), they follow the station default
 (`/api/v1/layout/default`, set by an admin), else the built-in one, on every
 load: when the admin changes the default for a kiosk or a shared tablet,
 every viewer that hasn't made a layout of their own sees the new one. A
-layout only taken from the default is never carried into an account. Cards this version doesn't know (a card only some stations have,
+layout only taken from the default is never carried into an account. After
+a sign-out, a browser holding the last account's layout goes back to the
+station default (a shared tablet doesn't keep showing it), unless that account
+left a change the hotspot never got. Cards this version doesn't know (a card only some stations have,
 or one a later version adds) keep their place in a saved layout; the dashboard
 leaves them out when it draws. On desktop the grid fills as
 many columns of at least 19rem as fit (two at 1024 px), and Activity spans two
@@ -947,8 +961,10 @@ Default order:
    restarts, since a weak supply comes back under load. Elsewhere, and
    while the supply has been fine, the row is absent.
 8. **Satellites** *(optional, #284)*: only while the hotspot offers it
-   (Settings → GPS, *Offer the Satellites card*, off by default) and this
-   browser's display settings keep it. The fix, satellites used and
+   (Settings → GPS, *Offer the Satellites card*, off by default). An
+   optional layout card on every device class (last on a phone's or
+   tablet's pages by default): moved, hidden, restored and folded like the
+   others. The fix, satellites used and
    visible, HDOP/PDOP, the position (exact when signed in; the grid
    square's centre, or nothing, for visitors, per *Position shown to
    visitors*), the locator and the clock offset, beside a small sky plot
@@ -956,10 +972,9 @@ Default order:
    30° and 60°; a filled dot is used in the fix, a ring is not, larger is
    stronger; its text alternative gives the counts) and a *Satellite list*
    table behind a disclosure. No history graphs, SNR series or trails.
-   Until the card catalogue (#296) it is not a layout card: it comes last
-   in the desktop grid, is not on the phone/tablet pages, and is hidden or
-   folded from the display settings rather than *Edit layout*. The
-   catalogue should list it as an optional card and drop that setting.
+   The display setting it had before (Open, Folded, Hidden) became its
+   place in the layout once: Hidden hides it, Folded folds it (signed in,
+   the account's saved layout wins).
 
 Each card declares where it appears and in which variant: `phone`
 (`compact` or left out), `tablet` and `desktop` (`full`). Left-out cards stay
@@ -1348,8 +1363,8 @@ when a call starts.* under Announce new calls. Time zone, Calls on the
 Activity card, History window and Units have no line. The background of
 Language, Short key-ups, Callsign lookup links (where the links are, and
 whether this browser follows the station default), Show the duck, Open on
-problems, Announce new calls (what else is said, the rate limit) and the
-Satellites card is behind an (i) [toggletip](#component-conventions) next to its name,
+problems and Announce new calls (what else is said, the rate limit) is
+behind an (i) [toggletip](#component-conventions) next to its name,
 or one more line under it with Help text *Detailed*, as on the Settings
 pages. Esc closes an open tip and leaves the sheet open. Each tip opens
 right above the row that holds its (i), as wide as the sheet, so the pointer
@@ -1378,7 +1393,6 @@ Screenshots: `display-settings-desktop*`, `display-settings-mobile*` (top and
 | Callsign lookup links | *Station default (QRZ.com)* (names whatever the station's default is, *Station default (no links)* for Off), QRZ.com, HamQTH, RadioID.net, Off | The [lookup links](#callsign-lookup-links) on the Now card, in a call's details and in *Latest per station*. The (i) says which applies: *follows the station default* or *uses its own choice* (#304) |
 | Dashboard cards | *Expand all*, *Collapse all*; *Open on problems* per card (System health and Services on; Radio, Modes, Networks off) | The dashboard's cards (see [Card anatomy](#card-anatomy)) |
 | Screen readers: *Announce new calls* | Off, on | The [new-call announcement](#announcing-new-calls) (#313), on every page and in kiosk view |
-| Satellites card | Open, Folded, Hidden | The optional [Satellites card](#dashboard) (#284), while the hotspot offers it; until the card catalogue (#296) |
 
 The preferences live in a small shared module (`web/src/prefs/`): each is one
 `localStorage` key, checked on read (a missing, old or hand-edited value falls
@@ -1625,8 +1639,8 @@ vertical scroll.
    pull-to-refresh still works: [Scrolling](#scrolling-decision-76-375)). The
    stored pages give the card order (default: Now with a combined health
    line, Activity with the last ~6 calls and the heartbeat bar, Radio, then
-   Modes and Networks); the Satellites card, while the hotspot offers it
-   (`[gps] sky_card`) and the display settings keep it, comes last. CSS
+   Modes and Networks, then the Satellites card while the hotspot offers it
+   (`[gps] sky_card`, an optional card: #296 part B)). CSS
    `scroll-snap-type: x mandatory`, no carousel library.
    - **Pages by height (decision 81).** The pager measures each card's
      own height and packs the pages in card order: one column on a phone,
@@ -1645,7 +1659,11 @@ vertical scroll.
      shown, which the edit controls move cards between.
    - Pagination dots below the pages are a tab list (`role="tablist"`/`tab`,
      `aria-selected`, labelled "Page 2 of 3: Activity"), with previous/next
-     buttons so it works without swiping, and ArrowLeft/ArrowRight.
+     buttons so it works without swiping, and ArrowLeft/ArrowRight. Only the
+     shown page is interactive (the others are `inert`). The page turned to
+     from these controls stays the shown one while its smooth scroll passes
+     the pages between, so the keyboard focus on it is never lost; a touch,
+     wheel or pointer on the track hands the scroll back to the user.
    - The last page shown is remembered per device. With
      `prefers-reduced-motion` the snap is instant.
    - The pages keep a margin from the screen edges so they don't fight the

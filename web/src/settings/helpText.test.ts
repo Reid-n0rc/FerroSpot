@@ -181,7 +181,7 @@ describe('GPS (UI criterion 7, #570)', () => {
     expect(shown('gps', 'gps.device')).toMatchObject({ help: 'Only when gpsd serves several receivers. Empty uses any.', tip: null })
     expect(shown('gps', 'gps.sky_card')).toMatchObject({
       help: null,
-      tip: 'A sky plot of the satellites in view, the fix and the clock offset. Each browser can still fold or hide it in its display settings.',
+      tip: 'A sky plot of the satellites in view, the fix and the clock offset. Each browser can still move, fold or hide it on its dashboard, with Edit layout.',
     })
     expect(shown('gps', 'gps.location_precision').help).toBe('Signed-in users always see it exactly.')
   })

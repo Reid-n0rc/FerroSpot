@@ -896,7 +896,11 @@ hotspot and nothing to migrate, follow the station default on every load: a
 layout taken from it is marked seeded (owner `@default` in `localStorage`)
 and replaced by the current default at each load, until an edit clears the
 mark. A seeded layout is never migrated, and an account writes no file until
-the user edits (decision 73).
+the user edits (decision 73). After a sign-out, a viewer's browser holding
+an account's layout follows the default again, unless that layout has a change
+the hotspot never got. Optional cards (#296 part B, the Satellites card first)
+declare a condition in the card registry (`web/src/dashboard/layout.ts`,
+`availability.ts`); while it fails, the card isn't drawn and keeps its slot.
 
 Planned: host-file and backup endpoints.
 
