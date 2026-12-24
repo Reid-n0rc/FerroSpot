@@ -80,6 +80,8 @@ const ICONS = {
   show: ['M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z', c(12, 12, 3)],
   // x
   close: ['M18 6 6 18', 'M6 6l12 12'],
+  // check (the page shown, in the short class's page menu, #713)
+  check: ['M20 6 9 17l-5-5'],
   // rotate-ccw
   reset: ['M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8', 'M3 3v5h5'],
   // pencil (edit layout: not a grid, so it differs from the Dashboard tab, #130)

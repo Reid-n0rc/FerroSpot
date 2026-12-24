@@ -531,6 +531,7 @@ Always at the top of every page except the kiosk view, 48 px:
 | Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: *Logged in* and the networks' names (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR · Logged in · BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: *Linked* and the room, *Linking* (grey) or *Unlinked* (amber: YSF is on but its calls go nowhere, so it counts as a problem), the protocol in the sheet. **M17** (#275, on an M17 hotspot only, while the config turns M17 on; m17-gateway's reports count only from an older server that sends no `modes`): *Linked* and the reflector and module (*M17-M17 C*), *Linking* (grey) or *Unlinked* (amber, as for YSF), or the link's trouble in words (*Link failed*, *Relinking to …*); the sheet names the reflector. D-Star module and reflector when that mode lands (#13). |
 | Feed problem | Replaced by the Live pill for the connection itself (#187). Behind the healthy chip (below) it reads `Feed · Live`. A *Feed* pill shows in the bar only for a problem behind a live stream: *Radio not reporting* (the radio programs stopped sending reports; was *Broker unreachable*, #108) or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
 | Applying | The service-activity slot that already exists (#33), around the editor's own apply. |
+| Page | On the dashboard of a short screen only (#713), between the health pill and Search: the page button, `1 / 5`, with the menu of pages and *Edit layout*, and *Done* while editing (see *Short screens* under [Small screens](#small-screens-curate-then-page)). |
 
 **One wording, one home for each fact** (#130). Every status pill reads
 *label · state*, then its values: `Modem · Open`, `DMR · Logged in · BM`,
@@ -662,7 +663,8 @@ A grid of **cards** the user can rearrange, hide and restore. The page has
 no visible title (the sidebar already says where you are) but keeps its
 `h1` for screen readers, visually hidden (#130, decision 54). "Edit layout"
 is an icon button (a pencil, not the Dashboard tab's grid; its name and
-tooltip are *Edit layout*, and it reads *Done* while editing) that
+tooltip are *Edit layout*, and it reads *Done* while editing; on a short
+screen it is in the status bar's page menu, #713) that
 toggles drag handles and keyboard Move up/down, and "Reset layout" (shown
 while editing) restores the
 default. While editing, **Add card** lists the hidden cards to show again
@@ -1652,8 +1654,34 @@ vertical scroll.
      scrolls the document, which is only as tall as the page shown (the
      pages beside it take no height), and a page turned to while the
      document is scrolled down starts at its top under the status bar.
-     Swiping, the dots and the remembered page work as above; a vertical
-     scroll never turns a page. When the pages are packed again (crossing
+     Swiping and the remembered page work as above; a vertical scroll
+     never turns a page. There is no toolbar row and no dots row, and no
+     hint about swiping: the first page starts main's 8 px padding under
+     the status bar, and the `h1` stays, visually hidden. The status bar's
+     **page button** (`dashboard/PageButton.tsx`), between the health pill
+     and Search and on the dashboard only, shows where you are as `1 / 5`
+     (a neutral pill, tabular figures, also `1 / 1`, since it is the only
+     way to *Edit layout*). It is read as *Page 1 of 5: Now* (figures shown,
+     words read, like the health pill's `+N`), has `aria-haspopup="menu"`
+     and `aria-expanded`, and its name follows a swipe without announcing
+     it. It opens a small raised menu under it, the healthy chip's look:
+     one 44 px row per page named by its cards, the page shown marked by
+     a tick and `aria-checked` (`menuitemradio`), a divider, then
+     *Edit layout* with its pencil; a menu taller than the screen scrolls
+     inside itself. The focus starts on the page shown; Up and Down move
+     through the rows (round), Home and End jump, Tab leaves and closes it.
+     Choosing a page goes there and gives the focus back to the button;
+     Escape (the focus back to the button if it was in the menu) or a tap
+     outside closes it and changes nothing. This is the single-pointer
+     way to turn a page (WCAG 2.5.1). *Edit layout* edits one list of the
+     cards in their order, one column: Move up and Move down (across what
+     were pages, since the pages are packed again from the order), Hide,
+     the *Show X* chips and *Reset layout*. While editing the page button
+     is a **Done** button with words (no `aria-pressed`), which gets the
+     focus and gives it back to the page button. The menu opens without a
+     transition and, with reduced motion, a page turns at once. Above
+     500 px tall the page button isn't drawn: the dots and the pencil
+     stay. When the pages are packed again (crossing
      500 px, turning the phone) the page shown is the one with the focused
      card, else the card that was first on screen, and the focus goes back
      to the same control. The spacing tokens are re-declared there: page

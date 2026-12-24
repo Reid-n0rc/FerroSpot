@@ -498,15 +498,11 @@
   max-height: none;
 }
 
-/* More pages than on a phone held upright: at 320 px wide (a desktop at
- * 400 %) the dots narrow to the 24 px floor rather than widen the page. */
-.dashboard[data-short] .pager-dots {
-  min-width: 0;
-}
-
-.dashboard[data-short] .pager-dots button {
-  flex-shrink: 1;
-  min-width: var(--target-min);
+/* No toolbar row and no page nav (#713): *Edit layout* and the pages are
+ * the status bar's page button, so the first card starts main's padding
+ * under the bar. While editing, the row holds Add card and Reset layout. */
+.dashboard .dash-toolbar[data-bare] {
+  margin: 0;
 }
 
 .pager-nav {

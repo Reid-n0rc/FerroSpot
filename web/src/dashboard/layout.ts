@@ -315,6 +315,25 @@ export function moveInPage(layout: PagedLayout, id: CardId, delta: number): Page
   return { ...layout, pages: layout.pages.map((pg, k) => (k === p ? next : pg)) }
 }
 
+/** Move `id` by `delta` places among the `available` cards in reading order,
+ * across pages (the short class edits one list, #713): each page keeps its
+ * number of cards, then the pages are refitted. */
+export function moveInList(
+  layout: PagedLayout,
+  id: CardId,
+  delta: number,
+  device: PagedDevice,
+  available: readonly CardId[] = CARD_IDS,
+): PagedLayout {
+  const order = layout.pages.flat()
+  const visible = order.filter((c) => available.includes(c))
+  const target = visible[Math.max(0, Math.min(visible.length - 1, visible.indexOf(id) + delta))]
+  if (target === undefined || target === id) return layout
+  const moved = moveTo(order, id, order.indexOf(target))
+  let k = 0
+  return { ...layout, pages: fitPages(layout.pages.map((pg) => moved.slice(k, (k += pg.length))), device) }
+}
+
 /** Move `id` to the previous (-1) or next (+1) page: to the end of the page
  * before, or the start of the page after (a new page past the last); then refit. */
 export function moveToPage(layout: PagedLayout, id: CardId, delta: -1 | 1, device: PagedDevice): PagedLayout {

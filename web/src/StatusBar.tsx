@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type PointerEvent, typ
 import { loginUrl, useAuth } from './auth/session.ts'
 import { useConnectionLost, useLink, useStatusFeed } from './connection.ts'
 import { radioName, useCurrentRadio } from './currentRadio.ts'
+import PageButton from './dashboard/PageButton.tsx'
 import { useDeviceClass } from './deviceClass.ts'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import { openDisplaySettings } from './displaySheet.ts'
@@ -487,6 +488,8 @@ export default function StatusBar({
           </span>
         )}
       </button>
+      {/* The dashboard's pages on a short screen (#713); nothing elsewhere. */}
+      <PageButton />
       <ServiceActivityIndicator />
       <button
         type="button"

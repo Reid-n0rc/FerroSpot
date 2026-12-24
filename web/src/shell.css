@@ -881,6 +881,93 @@ main[data-kiosk] {
   cursor: pointer;
 }
 
+/* The dashboard's page button on a short screen (#713,
+ * dashboard/PageButton.tsx): a neutral pill in a 44 px target, and a menu
+ * of the pages under it on a raised surface, like the healthy chip's. It
+ * opens without a transition. A menu taller than the screen scrolls. */
+.sb-pages {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+
+.sb-page-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target-touch);
+  min-height: var(--target-touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sb-done {
+  flex: none;
+}
+
+.sb-page-menu {
+  position: absolute;
+  top: 100%;
+  inset-inline-end: 0;
+  z-index: var(--z-raised);
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-3));
+  max-height: calc(100dvh - var(--statusbar-h) - env(safe-area-inset-top) - var(--space-2));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.sb-page-menu [role^='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-touch);
+  padding-block: 0;
+  padding-inline: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Inside a box that scrolls: the ring drawn within the row. */
+.sb-page-menu [role^='menuitem']:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The page shown has the tick, never only a colour. */
+.sb-page-menu [aria-checked='false'] .icon {
+  visibility: hidden;
+}
+
+.sb-page-menu [role='separator'] {
+  flex: none;
+  height: 1px;
+  margin-block: var(--space-1);
+  background: var(--border);
+}
+
+@media (hover: hover) {
+  .sb-page-menu [role^='menuitem']:hover {
+    background: var(--hover);
+  }
+}
+
 .activity-slot:empty {
   display: none;
 }

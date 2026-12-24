@@ -1492,6 +1492,13 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
     }
     const HEIGHTS = { now: 500, activity: 250, radio: 250, modes: 100, networks: 100, services: 100, health: 48 }
     const slotOf = (card: string) => document.querySelector<HTMLElement>(`.pager-page > [data-card="${card}"]`)!
+    const pageButton = () => screen.getByTestId('page-button')
+    /** Opens the page menu and returns its rows' names. */
+    const openMenu = () => {
+      fireEvent.click(pageButton())
+      return within(screen.getByRole('menu')).getAllByRole('menuitemradio').map((r) => r.textContent)
+    }
+    const choose = (name: string) => fireEvent.click(screen.getByRole('menuitemradio', { name }))
 
     it('packs one column in card order by the screen, at natural height, unbounded', () => {
       mockViewport(844, false, 390)
@@ -1499,16 +1506,230 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
       render(<App />)
       feed()
       expect(document.querySelector('.dashboard')).toHaveAttribute('data-short')
-      // 390 px less the page nav (52) and 3: Now, taller, gets a page of its own.
-      expect(labels()).toEqual([
-        'Page 1 of 5: Now',
-        'Page 2 of 5: Activity',
-        'Page 3 of 5: Radio',
-        'Page 4 of 5: Modes & Networks & Services',
-        'Page 5 of 5: System health',
-      ])
+      // 390 px less 3, with no page nav: Now, taller, gets a page of its own.
+      expect(openMenu()).toEqual(['Now', 'Activity', 'Radio & Modes', 'Networks & Services & System health'])
       expect(slotOf('now').style.maxHeight).toBe('')
       expect(slotOf('now').querySelector('.tile-body-inner')).not.toHaveAttribute('role')
+    })
+
+    it('has no toolbar row and no page nav: the page button in the bar shows the page', () => {
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      render(<App />)
+      feed()
+      expect(document.querySelector('.dash-toolbar')).toHaveAttribute('data-bare')
+      expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+      expect(screen.queryByRole('tablist')).toBeNull()
+      expect(screen.queryByRole('tabpanel')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Edit layout' })).toBeNull()
+      // Between the health pill and Search, in the bar's order.
+      const bar = [...document.querySelectorAll<HTMLElement>('.status-bar button')]
+      const at = bar.indexOf(pageButton())
+      expect(bar[at - 1]).toBe(screen.getByTestId('health-pill'))
+      expect(bar[at + 1]).toBe(screen.getByRole('button', { name: 'Search, Ctrl K' }))
+      expect(pageButton()).toHaveTextContent('1 / 4')
+      expect(pageButton()).toHaveAccessibleName('Page 1 of 4: Now')
+      expect(pageButton()).toHaveAttribute('aria-haspopup', 'menu')
+      expect(pageButton()).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('shows 1 / 1 when everything fits on one page', () => {
+      mockViewport(844, false, 390)
+      short({ now: 50, activity: 50, radio: 50, modes: 50, networks: 50, services: 50, health: 50 })
+      render(<App />)
+      feed()
+      expect(pageButton()).toHaveTextContent('1 / 1')
+      expect(pageButton()).toHaveAccessibleName(/^Page 1 of 1: Now & Activity/)
+    })
+
+    it('names the page a swipe turns to, without announcing it', () => {
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      render(<App />)
+      feed()
+      const track = screen.getByTestId('pager')
+      vi.spyOn(track, 'clientWidth', 'get').mockReturnValue(800)
+      track.scrollLeft = 800
+      fireEvent.scroll(track)
+      expect(pageButton()).toHaveAccessibleName('Page 2 of 4: Activity')
+      expect(pageButton()).toHaveTextContent('2 / 4')
+      expect(pageButton().closest('[role="status"], [aria-live]')).toBeNull()
+    })
+
+    it('opens a menu of the pages, the one shown ticked, then Edit layout', () => {
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      render(<App />)
+      feed()
+      openMenu()
+      expect(pageButton()).toHaveAttribute('aria-expanded', 'true')
+      const menu = screen.getByRole('menu', { name: 'Dashboard' })
+      expect(pageButton()).toHaveAttribute('aria-controls', menu.id)
+      const rows = within(menu).getAllByRole('menuitemradio')
+      expect(rows.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false'])
+      expect(rows[0]).toHaveFocus()
+      expect(rows[0]!.querySelector('svg')).not.toBeNull()
+      expect(within(menu).getByRole('separator')).toBeInTheDocument()
+      expect(within(menu).getByRole('menuitem', { name: 'Edit layout' })).toBeInTheDocument()
+    })
+
+    it('goes to the page chosen, closes and gives the focus back to the button', () => {
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      const scrollTo = vi.fn()
+      HTMLElement.prototype.scrollTo = scrollTo
+      render(<App />)
+      feed()
+      openMenu()
+      choose('Radio & Modes')
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(pageButton()).toHaveFocus()
+      expect(pageButton()).toHaveAccessibleName('Page 3 of 4: Radio & Modes')
+      expect(slotOf('radio').closest('.pager-page')).not.toHaveAttribute('inert')
+      expect(window.localStorage.getItem(pageKey('tablet'))).toBe('2')
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' })
+    })
+
+    it('turns the page at once with reduced motion', () => {
+      mockViewport(844, true, 390)
+      short(HEIGHTS)
+      const scrollTo = vi.fn()
+      HTMLElement.prototype.scrollTo = scrollTo
+      render(<App />)
+      feed()
+      openMenu()
+      choose('Activity')
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'auto' })
+    })
+
+    it('moves through the rows with the arrow keys, Home and End; Escape and a tap outside change nothing', () => {
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      render(<App />)
+      feed()
+      // Down on the button opens the menu at the page shown; Enter does nothing more.
+      fireEvent.keyDown(pageButton(), { key: 'Enter' })
+      expect(screen.queryByRole('menu')).toBeNull()
+      fireEvent.keyDown(pageButton(), { key: 'ArrowDown' })
+      const menu = screen.getByRole('menu')
+      const rows = [...within(menu).getAllByRole('menuitemradio'), within(menu).getByRole('menuitem')]
+      expect(rows[0]).toHaveFocus()
+      fireEvent.keyDown(rows[0]!, { key: 'ArrowDown' })
+      expect(rows[1]).toHaveFocus()
+      fireEvent.keyDown(rows[1]!, { key: 'End' })
+      expect(rows[4]).toHaveFocus()
+      fireEvent.keyDown(rows[4]!, { key: 'ArrowDown' })
+      expect(rows[0]).toHaveFocus()
+      fireEvent.keyDown(rows[0]!, { key: 'ArrowUp' })
+      expect(rows[4]).toHaveFocus()
+      fireEvent.keyDown(rows[4]!, { key: 'Home' })
+      expect(rows[0]).toHaveFocus()
+      fireEvent.keyDown(rows[0]!, { key: 'x' })
+      expect(rows[0]).toHaveFocus()
+      fireEvent.keyDown(rows[0]!, { key: 'Escape' })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(pageButton()).toHaveFocus()
+      expect(pageButton()).toHaveAccessibleName('Page 1 of 4: Now')
+      // Up opens it too; a tap inside keeps it, a tap outside closes it.
+      fireEvent.keyDown(pageButton(), { key: 'ArrowUp' })
+      fireEvent.pointerDown(screen.getByRole('menu'))
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+      fireEvent.pointerDown(document.body)
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(pageButton()).toHaveAccessibleName('Page 1 of 4: Now')
+      // Pressed again, it closes; Escape from outside it leaves the focus be,
+      // and one a sheet already took is not the menu's.
+      fireEvent.click(pageButton())
+      fireEvent.click(pageButton())
+      expect(screen.queryByRole('menu')).toBeNull()
+      fireEvent.click(pageButton())
+      const other = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+      other.preventDefault()
+      act(() => {
+        window.dispatchEvent(other)
+      })
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+      act(() => (document.activeElement as HTMLElement).blur())
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(document.body).toHaveFocus()
+      // Tab leaves the menu and closes it.
+      fireEvent.click(pageButton())
+      fireEvent.keyDown(screen.getAllByRole('menuitemradio')[0]!, { key: 'Tab' })
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+
+    it('closes the menu when the short class ends', () => {
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      render(<App />)
+      feed()
+      openMenu()
+      act(() => {
+        mockViewport(844, false, 600)
+        changeListeners.forEach((fn) => fn())
+      })
+      // Above 500 px tall: no page button, the dots and the pencil as they are.
+      expect(screen.queryByTestId('page-button')).toBeNull()
+      expect(screen.getByRole('tablist', { name: 'Dashboard pages' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Edit layout' })).toBeInTheDocument()
+      act(() => {
+        mockViewport(844, false, 390)
+        changeListeners.forEach((fn) => fn())
+      })
+      expect(pageButton()).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+
+    it('edits one list with Done in the bar, then gives the focus back to the page button', () => {
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      render(<App />)
+      feed()
+      fireEvent.click(pageButton())
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Edit layout' }))
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(screen.queryByTestId('page-button')).toBeNull()
+      const done = screen.getByRole('button', { name: 'Done' })
+      expect(done.closest('.status-bar')).not.toBeNull()
+      expect(done).not.toHaveAttribute('aria-pressed')
+      expect(done).toHaveFocus()
+      // Today's list editing, in one list: no page to move to, Reset layout.
+      expect(document.querySelectorAll('.pager-page')).toHaveLength(1)
+      expect(document.querySelector('.dash-toolbar')).not.toHaveAttribute('data-bare')
+      expect(screen.getByRole('button', { name: 'Reset layout' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /to the next page/ })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Move Now up' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Move System health down' })).toBeDisabled()
+      // Across what were two pages.
+      fireEvent.click(screen.getByRole('button', { name: 'Move Now down' }))
+      expect([...document.querySelectorAll<HTMLElement>('[data-card]')].map((c) => c.dataset.card).slice(0, 2)).toEqual([
+        'activity',
+        'now',
+      ])
+      fireEvent.click(screen.getByRole('button', { name: 'Move Now up' }))
+      expect(document.querySelector<HTMLElement>('[data-card]')!.dataset.card).toBe('now')
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+      expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+      expect(pageButton()).toHaveFocus()
+      expect(document.querySelector('.dash-toolbar')).toHaveAttribute('data-bare')
+    })
+
+    it('hands the focus to Done in the bar when the last card is hidden', () => {
+      window.localStorage.setItem(layoutKey('tablet'), JSON.stringify({ pages: [['now']], hidden: ['activity', 'radio', 'modes', 'networks', 'services', 'health'] }))
+      mockViewport(844, false, 390)
+      short(HEIGHTS)
+      render(<App />)
+      feed()
+      fireEvent.click(pageButton())
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Edit layout' }))
+      // The Show chips out of reach (inert), then the last card: only Done is left.
+      const hide = screen.getByRole('button', { name: 'Hide Now' })
+      document.querySelector('.dash-toolbar')!.setAttribute('inert', '')
+      hide.focus()
+      fireEvent.click(hide)
+      expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus()
     })
 
     it('is not short above 500 px tall, nor from 1024 px wide', () => {
@@ -1516,6 +1737,7 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
       short(HEIGHTS)
       const { unmount } = render(<App />)
       expect(document.querySelector('.dashboard')).not.toHaveAttribute('data-short')
+      expect(screen.queryByTestId('page-button')).toBeNull()
       unmount()
       mockViewport(1024, false, 400)
       render(<App />)
@@ -1530,7 +1752,8 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
       feed()
       vi.spyOn(screen.getByTestId('pager').parentElement!, 'getBoundingClientRect').mockReturnValue({ top: -200 } as DOMRect)
       vi.spyOn(document.querySelector('.status-bar')!, 'getBoundingClientRect').mockReturnValue({ bottom: 48 } as DOMRect)
-      fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+      fireEvent.click(pageButton())
+      choose('Activity')
       expect(window.scrollTo).toHaveBeenCalledWith({ top: -248, behavior: 'smooth' })
     })
 
@@ -1539,7 +1762,8 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
       const resize = short(HEIGHTS)
       render(<App />)
       feed()
-      fireEvent.click(screen.getByRole('tab', { name: 'Page 3 of 5: Radio' }))
+      fireEvent.click(pageButton())
+      choose('Radio & Modes')
       slotOf('radio').querySelector('button')!.focus()
       // Taller: two columns again, Radio on the first page, focus kept.
       act(() => {

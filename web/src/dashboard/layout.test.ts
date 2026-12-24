@@ -14,6 +14,7 @@ import {
   loadPage,
   loadPaged,
   moveBy,
+  moveInList,
   moveInPage,
   moveTo,
   moveToPage,
@@ -211,6 +212,20 @@ describe('paged layout persistence and editing', () => {
     expect(moveInPage(l, 'networks', -1).pages).toEqual([['networks', 'modes']])
     expect(moveInPage(l, 'modes', -1).pages).toEqual([['modes', 'networks']])
     expect(moveInPage(l, 'now', 1)).toBe(l)
+  })
+
+  it('moves a card by one in the list across pages, the pages keeping their sizes (#713)', () => {
+    const l: PagedLayout = { pages: [['now'], ['activity', 'radio'], ['modes']], hidden: [] }
+    expect(moveInList(l, 'now', 1, 'tablet').pages).toEqual([['activity'], ['now', 'radio'], ['modes']])
+    expect(moveInList(l, 'modes', -1, 'tablet').pages).toEqual([['now'], ['activity', 'modes'], ['radio']])
+    // An unavailable card is stepped over and keeps its place.
+    expect(moveInList(l, 'activity', 1, 'tablet', ['now', 'activity', 'modes']).pages).toEqual([['now'], ['radio', 'modes'], ['activity']])
+    // At either end, or a card not in the list: unchanged.
+    expect(moveInList(l, 'now', -1, 'tablet')).toBe(l)
+    expect(moveInList(l, 'modes', 1, 'tablet')).toBe(l)
+    expect(moveInList({ pages: [], hidden: [] }, 'now', 1, 'tablet').pages).toEqual([])
+    // Refitted: a phone page holds two small cards or one large.
+    expect(moveInList({ pages: [['modes', 'networks'], ['now']], hidden: [] }, 'now', -1, 'phone').pages).toEqual([['modes'], ['now'], ['networks']])
   })
 
   it('moves cards between pages, refitting', () => {

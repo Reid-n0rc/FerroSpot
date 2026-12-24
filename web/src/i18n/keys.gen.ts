@@ -85,6 +85,7 @@ export interface Messages {
   'dashboard.dstar.sent': Record<never, never>
   'dashboard.dstar.wrongRpt1': Record<never, never>
   'dashboard.edit.hidden': { card: string | number }
+  'dashboard.editDone': Record<never, never>
   'dashboard.editLayout': Record<never, never>
   'dashboard.firstStart.chip': Record<never, never>
   'dashboard.firstStart.owner': Record<never, never>
@@ -122,6 +123,8 @@ export interface Messages {
   'dashboard.now.notReported': Record<never, never>
   'dashboard.now.openNetworks': Record<never, never>
   'dashboard.now.unlinkedAnnounce': { row: string | number }
+  'dashboard.pageName': { page: number; count: number; title: string | number }
+  'dashboard.pagePosition': { page: number; count: number }
   'dashboard.radio.berHigh': { limit: string | number }
   'dashboard.radio.essid': { id: string | number; network: string | number }
   'dashboard.radio.hotspotRx': Record<never, never>

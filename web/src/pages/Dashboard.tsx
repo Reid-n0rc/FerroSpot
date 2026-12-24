@@ -4,8 +4,9 @@ import FirstStart from '../dashboard/FirstStart.tsx'
 import { LiveCard } from '../dashboard/live.tsx'
 import { migrateSatellitesPref } from '../dashboard/migrate.ts'
 import { t } from '../i18n/index.ts'
-import { focusAfterHide, focusAfterShow } from '../dashboard/editFocus.ts'
+import { focusAfterHide, focusAfterShow, focusFirst } from '../dashboard/editFocus.ts'
 import { useMasonry } from '../dashboard/masonry.ts'
+import { pageMenu } from '../dashboard/pageMenu.ts'
 import { focusMark, leaveHandoff, refocus, takeHandoff, type FocusMark } from '../dashboard/pagerFocus.ts'
 import { applyTileBounds, clearTileBounds, measureSlot, onTileScroll, pagerBounds, type SlotSize } from '../dashboard/tileScroll.ts'
 import {
@@ -18,6 +19,7 @@ import {
   loadPage,
   loadPaged,
   moveBy,
+  moveInList,
   moveInPage,
   moveTo,
   moveToPage,
@@ -95,8 +97,9 @@ function useEditFocus(toolbar: RefObject<HTMLDivElement | null>, editing: boolea
     // Only focus that fell to the page: a click elsewhere keeps its place.
     if (!want || document.activeElement !== document.body) return
     const scope = toolbar.current?.parentElement
-    if ('hid' in want) focusAfterHide(scope, want.hid, want.order)
-    else focusAfterShow(scope, want.shown, want.chips)
+    const to = 'hid' in want ? focusAfterHide(scope, want.hid, want.order) : focusAfterShow(scope, want.shown, want.chips)
+    // Short (#713), *Done* is in the status bar.
+    if (!to) focusFirst([document.querySelector<HTMLElement>('.status-bar [data-done]')])
   })
   // Hides and adds are counted apart, so every other one of each kind gets
   // the no-break space: the same words twice are a change either way.
@@ -127,6 +130,7 @@ function Toolbar({
   said,
   onShow,
   onReset,
+  short = false,
 }: {
   root: RefObject<HTMLDivElement | null>
   editing: boolean
@@ -138,9 +142,11 @@ function Toolbar({
   said: Said
   onShow: (id: CardId) => void
   onReset: () => void
+  /** The short class (#713): *Edit layout* and *Done* are in the status bar. */
+  short?: boolean
 }) {
   return (
-    <div className="dash-toolbar" ref={root}>
+    <div className="dash-toolbar" ref={root} data-bare={(short && !editing) || undefined}>
       {/* The sidebar says where you are; the heading stays for screen readers (#130, decision 54). */}
       <h1 tabIndex={-1} className="visually-hidden">
         {t('dashboard.title')}
@@ -181,18 +187,20 @@ function Toolbar({
           </button>
         )}
         {/* One button, so focus stays on it: an icon while browsing, Done while editing. */}
-        <button
-          type="button"
-          className={editing ? 'button' : 'icon-button'}
-          aria-pressed={editing}
-          aria-label={editing ? undefined : t('dashboard.editLayout')}
-          title={editing ? undefined : t('dashboard.editLayout')}
-          onClick={() => setEditing(!editing)}
-          data-testid="edit-layout"
-          data-done
-        >
-          {editing ? 'Done' : <Icon name="edit" />}
-        </button>
+        {!short && (
+          <button
+            type="button"
+            className={editing ? 'button' : 'icon-button'}
+            aria-pressed={editing}
+            aria-label={editing ? undefined : t('dashboard.editLayout')}
+            title={editing ? undefined : t('dashboard.editLayout')}
+            onClick={() => setEditing(!editing)}
+            data-testid="edit-layout"
+            data-done
+          >
+            {editing ? 'Done' : <Icon name="edit" />}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -372,7 +380,8 @@ function usePackedPages(
       // and a pixel so rounding never wraps a card into a column off the page.
       const height = (id: CardId) => heights.get(id) ?? 0
       const all = packPages(items, height, room - 3, columns, gap)
-      const fits = all.length === 1 ? room - 3 : room - nav.current - 3
+      // Short (#713), no page nav: the status bar's page button turns them.
+      const fits = all.length === 1 || short ? room - 3 : room - nav.current - 3
       const next = all.length === 1 ? all : packPages(items, height, fits, columns, gap)
       if (frozen.current) frozen.current.heights = heights
       else latest = { room, columns, heights }
@@ -449,6 +458,7 @@ function Pager({
   layout,
   available,
   editing,
+  setEditing,
   render,
   edit,
   hid,
@@ -460,6 +470,7 @@ function Pager({
   /** Cards the hotspot can show now: the others keep their place, unshown. */
   available: readonly CardId[]
   editing: boolean
+  setEditing: (on: boolean) => void
   render: RenderCard
   edit: (next: PagedLayout) => void
   hid: (card: CardId, order: readonly CardId[]) => void
@@ -473,7 +484,8 @@ function Pager({
   const packed = usePackedPages(pagerEl, stored.flat(), pagerColumns(device, short), !editing, short, (focus) => {
     keep.current = focus ?? (document.activeElement === document.body ? keep.current : null)
   })
-  const pages = packed ?? stored
+  // Short, editing is one list: the pages are packed again from its order.
+  const pages = packed ?? (short && editing ? [stored.flat()] : stored)
   const track = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const [current, setCurrent] = useState(() => loadPage(window.localStorage, device, pages.length))
@@ -546,6 +558,21 @@ function Pager({
     const top = el.getBoundingClientRect().top
     if (top < bar) window.scrollTo({ top: window.scrollY + top - bar, behavior: reducedMotion() ? 'auto' : 'smooth' })
   }, [cur, short])
+  // Short (#713), the status bar's page button turns the pages and starts
+  // *Edit layout* (dashboard/PageButton.tsx); none above 500 px tall.
+  const turn = useRef(go)
+  useLayoutEffect(() => {
+    turn.current = go
+  })
+  const titles = pages.map(pageLabel)
+  const said = titles.join('|')
+  useEffect(() => {
+    if (!short) return
+    pageMenu.set({ titles, current: cur, editing, go: (i) => turn.current(i), edit: setEditing })
+    return () => pageMenu.set(null)
+    // `said` stands for `titles`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [short, said, cur, editing, setEditing])
   const onScroll = () => {
     const el = track.current
     if (!el || el.clientWidth === 0) return
@@ -591,8 +618,8 @@ function Pager({
             key={page.join('-')}
             id={`dash-page-${p}`}
             className="pager-page"
-            role={pages.length > 1 ? 'tabpanel' : undefined}
-            aria-labelledby={pages.length > 1 ? `dash-tab-${p}` : undefined}
+            role={pages.length > 1 && !short ? 'tabpanel' : undefined}
+            aria-labelledby={pages.length > 1 && !short ? `dash-tab-${p}` : undefined}
             inert={p !== cur}
           >
             {page.map((id, i) => (
@@ -600,10 +627,11 @@ function Pager({
                   {editing && (
                     <div className="edit-bar">
                       <span className="edit-title">{CARDS[id].title}</span>
-                      <IconButton icon="left" label={`Move ${CARDS[id].title} to the previous page`} disabled={p === 0} onClick={() => edit(moveToPage(layout, id, -1, device))} />
-                      <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => edit(moveInPage(layout, id, -1))} />
-                      <IconButton icon="down" label={`Move ${CARDS[id].title} down`} disabled={i === page.length - 1} onClick={() => edit(moveInPage(layout, id, 1))} />
-                      <IconButton icon="right" label={`Move ${CARDS[id].title} to the next page`} onClick={() => edit(moveToPage(layout, id, 1, device))} />
+                      {/* Short, one list: its pages are packed by height. */}
+                      {!short && <IconButton icon="left" label={`Move ${CARDS[id].title} to the previous page`} disabled={p === 0} onClick={() => edit(moveToPage(layout, id, -1, device))} />}
+                      <IconButton icon="up" label={`Move ${CARDS[id].title} up`} disabled={i === 0} onClick={() => edit(short ? moveInList(layout, id, -1, device, available) : moveInPage(layout, id, -1))} />
+                      <IconButton icon="down" label={`Move ${CARDS[id].title} down`} disabled={i === page.length - 1} onClick={() => edit(short ? moveInList(layout, id, 1, device, available) : moveInPage(layout, id, 1))} />
+                      {!short && <IconButton icon="right" label={`Move ${CARDS[id].title} to the next page`} onClick={() => edit(moveToPage(layout, id, 1, device))} />}
                       <IconButton
                         icon="hide"
                         label={`Hide ${CARDS[id].title}`}
@@ -621,8 +649,9 @@ function Pager({
           </div>
         ))}
       </div>
-      {/* Everything fits on one screen: no pages to turn. */}
-      {pages.length > 1 && (
+      {/* Everything fits on one screen: no pages to turn. Short, the status
+          bar's page button turns them (#713). */}
+      {pages.length > 1 && !short && (
         <div className="pager-nav">
           <IconButton icon="left" label="Previous page" disabled={cur === 0} onClick={() => go(cur - 1)} />
           <div role="tablist" aria-label="Dashboard pages" className="pager-dots" onKeyDown={onKeyDown}>
@@ -637,7 +666,7 @@ function Pager({
                 role="tab"
                 aria-selected={p === cur}
                 aria-controls={`dash-page-${p}`}
-                aria-label={`Page ${p + 1} of ${pages.length}: ${pageLabel(page)}`}
+                aria-label={t('dashboard.pageName', { page: p + 1, count: pages.length, title: pageLabel(page) })}
                 tabIndex={p === cur ? 0 : -1}
                 onClick={() => go(p)}
               />
@@ -691,9 +720,20 @@ function PagedDashboard({
           shown(id, showable)
         }}
         onReset={() => edit(defaultPaged(device))}
+        short={short}
       />
       <FirstStart />
-      <Pager device={device} short={short} layout={layout} available={available} editing={editing} render={render} edit={edit} hid={hid} />
+      <Pager
+        device={device}
+        short={short}
+        layout={layout}
+        available={available}
+        editing={editing}
+        setEditing={setEditing}
+        render={render}
+        edit={edit}
+        hid={hid}
+      />
     </>
   )
 }

@@ -2,7 +2,8 @@
 // held sideways, an 800 x 480 panel, a desktop zoomed to 400 %) the pager has
 // one column of cards at their natural height. No card is clipped or scrolls
 // inside itself, the document scrolls, a swipe still turns the page, and the
-// rail scrolls so its last items stay in reach.
+// rail scrolls so its last items stay in reach. No toolbar or dots row: the
+// status bar's page button turns the pages and starts Edit layout.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { BUDGETS } from './budgets.ts'
@@ -57,6 +58,16 @@ const shown = (page: Page) =>
     }
   })
 
+/** The page button's menu: opens it and goes to the page named `name`. */
+async function goTo(page: Page, name: RegExp | string) {
+  await page.getByTestId('page-button').click()
+  await page.getByRole('menuitemradio', { name }).click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+}
+
+/** How many pages the page button counts ("2 / 5"). */
+const pageCount = async (page: Page) => Number((await page.getByTestId('page-button').locator('.pill').textContent())!.split('/')[1])
+
 const SHORT = [
   { name: 'phone sideways 844x390', viewport: { width: 844, height: 390 }, touch: true },
   { name: 'panel 800x480', viewport: { width: 800, height: 480 }, touch: false },
@@ -70,14 +81,13 @@ for (const d of SHORT) {
     test('one column, every card whole, the document scrolls', { annotation: issue(713) }, async ({ page }) => {
       await page.goto(TARGETS.sim + '/')
       await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
-      const next = page.getByRole('button', { name: 'Next page' })
-      // Every page, by Next (live data may pack the pages again meanwhile).
+      // Every page, from the page button (live data may pack the pages again meanwhile).
       for (let p = 0; p < 12; p++) {
         if (p > 0) {
-          if (await next.isDisabled()) break
-          const was = (await shown(page)).page
-          await next.click()
-          await expect.poll(async () => (await shown(page)).page).toBeGreaterThan(was)
+          if (p >= (await pageCount(page))) break
+          await page.getByTestId('page-button').click()
+          await page.getByRole('menuitemradio').nth(p).click()
+          await expect.poll(async () => (await shown(page)).page).toBe(p)
         }
         // A lazy card (Satellites) may still be drawing into its slot.
         await expect.poll(async () => (await shown(page)).clipped, `page ${p}`).toBeLessThanOrEqual(1)
@@ -102,11 +112,14 @@ for (const d of SHORT) {
           .toBeGreaterThanOrEqual(-1)
       }
       // The first card is taller than the screen at these sizes: the document scrolls.
-      await page.getByRole('tab', { name: /^Page 1 of/ }).click()
+      await page.getByTestId('page-button').click()
+      await page.getByRole('menuitemradio').first().click()
       expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight)).toBe(true)
     })
+
   })
 }
+
 
 test.describe('phone sideways 844x390: swiping and the rail', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
@@ -130,7 +143,7 @@ test.describe('phone sideways 844x390: swiping and the rail', () => {
   test('keeps focus clear of the sticky bar while tabbing through a page', { annotation: issue(713) }, async ({ page }) => {
     await page.goto(TARGETS.sim + '/')
     await expect(page.locator('.pager[data-packed]')).toHaveCount(1)
-    await page.getByRole('tab', { name: /: Activity/ }).click()
+    await goTo(page, /^Activity/)
     await page.locator('.pager-page:not([inert]) [data-card="activity"] button').first().focus()
     for (let i = 0; i < 12; i++) {
       const covered = await page.evaluate(() => {
