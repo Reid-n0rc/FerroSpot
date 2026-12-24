@@ -1,17 +1,19 @@
 /* Demo prototypes only (loaded with the prototype chunk). */
 
+/* Only the tag, on the heading's line (#130): the flag follows the page
+ * heading, which shares its line with it. */
 .proto-flag {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border: 1px dashed var(--warn-fg);
-  border-radius: var(--radius-control);
-  background: var(--warn-bg);
+  display: inline-flex;
+  vertical-align: middle;
+  margin: 0;
+  margin-inline-start: var(--space-2);
   color: var(--warn-fg);
   font-size: var(--text-sm);
+}
+
+:is(h1, h2):has(+ .proto-flag) {
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .proto-tag {
@@ -247,8 +249,7 @@
 }
 
 .settings-content h1,
-.settings-title,
-.proto-setup h1 {
+.settings-title {
   margin: var(--space-2) 0;
   font-size: var(--text-xl);
   letter-spacing: var(--tracking-tight);
@@ -295,47 +296,4 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-}
-
-/* --- Setup wizard ---------------------------------------------------------- */
-
-.proto-setup {
-  max-width: 44rem !important;
-}
-
-.stepper {
-  display: flex;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-4);
-  padding: 0;
-  list-style: none;
-}
-
-.stepper li {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding-top: var(--space-2);
-  border-top: 3px solid var(--border);
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
-.stepper li[data-done] {
-  border-color: var(--ok-fg);
-}
-
-.stepper li[aria-current='step'] {
-  border-color: var(--accent);
-  color: var(--fg);
-  font-weight: var(--weight-strong);
-}
-
-.stepper-n {
-  font-variant-numeric: tabular-nums;
-}
-
-.proto-step h2 {
-  margin-bottom: var(--space-4);
 }

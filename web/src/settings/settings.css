@@ -156,6 +156,33 @@
   position: relative;
 }
 
+/* A DMR network's login (#622): the suffix select, then a Login ID of its
+ * own (its tip placed above it) or "Logs in as 123456703" and the link to
+ * the DMR ID, which wrap to two lines on a phone rather than shrink. */
+.cfg-login-own {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-2);
+}
+
+.cfg-login-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+.cfg-login-result .cfg-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cfg-login-id {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* A label or section heading and its (i) on one line (#569); the gap
  * keeps the (i)'s focus ring off the label's last letter. */
 .cfg-label-row {
@@ -549,8 +576,15 @@
 }
 
 .cfg-bar-text {
-  margin: 0;
   font-weight: var(--weight-strong);
+}
+
+.cfg-bar-text p {
+  margin: 0;
+}
+
+.cfg-bar-result:is([data-state='error'], [data-state='busy']) {
+  color: var(--error-fg);
 }
 
 .cfg-review-actions .button.primary {
@@ -614,6 +648,23 @@
   gap: 0.1rem;
   padding-block-end: var(--space-2);
   border-block-end: 1px solid var(--border);
+}
+
+/* A page's changes: its name and the Edit link, then plain rows. */
+.cfg-change-group h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+
+/* The link is as tall as a text button (.cfg-link), 44 px for a finger. */
+.cfg-change-group h4 a {
+  display: inline-flex;
+  align-items: center;
 }
 
 .cfg-change-name {

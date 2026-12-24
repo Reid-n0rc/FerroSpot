@@ -66,10 +66,10 @@ const TIPPED: FieldSpec = {
   path: 'ysf.inactivity_timeout_min',
   label: 'settings.modes.inactivity',
   help: 'settings.modes.suffixHelp',
-  tip: 'settings.station.dmrIdHelp',
+  tip: 'settings.station.dmrIdTip',
 }
 const HELP_TEXT = 'RPT or ND, as your reflector expects.'
-const TIP_TEXT = 'Your 7-digit ID from RadioID.net, e.g. 3100000.'
+const TIP_TEXT = "Your 7-digit ID from RadioID.net (6 digits for a repeater). Each network in Network logins adds this hotspot's suffix to it."
 
 describe('a field with a tip', () => {
   afterEach(() => displayPref.set({ ...DISPLAY_DEFAULTS }))
@@ -101,7 +101,7 @@ describe('a field with a tip', () => {
 
   it('puts a switch\'s (i) beside its label', () => {
     displayPref.set({ ...DISPLAY_DEFAULTS, help: 'brief' })
-    show({ path: 'ysf.revert', label: 'settings.modes.revert', tip: 'settings.station.dmrIdHelp' }, {})
+    show({ path: 'ysf.revert', label: 'settings.modes.revert', tip: 'settings.station.dmrIdTip' }, {})
     expect(screen.getByRole('button', { name: 'About Link the startup reflector again after that' })).toBeInTheDocument()
     expect(screen.getByRole('switch')).toBeInTheDocument()
   })
@@ -110,7 +110,7 @@ describe('a field with a tip', () => {
 describe('a section with a tip', () => {
   afterEach(() => displayPref.set({ ...DISPLAY_DEFAULTS }))
   const frame = () => (
-    <SectionFrame title="settings.modes.ysfTitle" tip="settings.station.dmrIdHelp">
+    <SectionFrame title="settings.modes.ysfTitle" tip="settings.station.dmrIdTip">
       <p>fields</p>
     </SectionFrame>
   )
@@ -129,6 +129,25 @@ describe('a section with a tip', () => {
     render(frame())
     expect(screen.queryByRole('button', { name: /^About / })).not.toBeInTheDocument()
     expect(screen.getByText(TEXT)).toBeInTheDocument()
+  })
+})
+
+describe('a section without a title (#570)', () => {
+  afterEach(() => displayPref.set({ ...DISPLAY_DEFAULTS }))
+
+  it('still says its intro and its disclosure, before the fields', () => {
+    displayPref.set({ ...DISPLAY_DEFAULTS, help: 'brief' })
+    render(
+      <SectionFrame intro="gps.settings.intro" details={{ summary: 'settings.radio.calibrationHow', paragraphs: ['settings.radio.calibrationExact'] }}>
+        <p>fields</p>
+      </SectionFrame>,
+    )
+    const intro = screen.getByText("Position and time from a gpsd server. The hotspot's clock is checked, never set.")
+    const how = screen.getByText('How to calibrate').closest('details')!
+    expect(how).not.toHaveAttribute('open')
+    expect(intro.compareDocumentPosition(how) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(how.compareDocumentPosition(screen.getByText('fields')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('region')).not.toBeInTheDocument()
   })
 })
 
