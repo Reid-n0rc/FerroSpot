@@ -77,6 +77,54 @@
   color: var(--muted);
 }
 
+/* A page with unsaved changes (#337): words in place of the summary (a
+ * second line on desktop, where summaries are hidden), with the start-edge
+ * bar a changed field has. */
+.cfg-unsaved {
+  justify-self: start;
+  padding-inline-start: var(--space-2);
+  border-inline-start: 3px solid var(--accent-solid);
+  font-size: var(--text-sm);
+}
+
+/* Leaving Settings with unsaved changes (#337): a small centred modal,
+ * its three buttons stacked in reading order. */
+.overlay.cfg-leave-overlay {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.cfg-leave {
+  width: min(100%, 26rem);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-5);
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+  animation: fade-in var(--motion) var(--ease);
+}
+
+.cfg-leave h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.cfg-leave p {
+  margin: 0 0 var(--space-4);
+}
+
+.cfg-leave-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.cfg-leave-actions .button {
+  white-space: normal;
+}
+
 /* Phones and tablets: the list, or one page. */
 .cfg[data-page] .cfg-list,
 .cfg:not([data-page]) .cfg-content {

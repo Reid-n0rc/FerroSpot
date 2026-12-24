@@ -13,6 +13,24 @@ tab bar without the bar; the dashboard ones are retaken with the page nav
 (criteria lines 21 to 31). axe (WCAG 2.x A/AA plus `target-size`, both themes)
 found nothing on the phone Activity page.
 
+Taken for #337 part 2 (leaving Settings with unsaved changes, fs-ux's UI
+criteria lines 16 to 21) on 2026-12-24 from `vite build --mode demo` of the
+branch on `main` @ `96394962`, Playwright 1.66 (Chromium, the pinned image),
+reduced motion, 2× pixels, clock 2026-12-19 12:02:30Z (nobody on air), with
+changes on two pages (callsign and location on Station, colour code on Modes).
+New: `settings-leave-desktop` (1280×800, light, *Dashboard* clicked) and
+`settings-leave-mobile` (360×740, light, touch, *Activity* clicked): the
+*Unsaved changes* dialog, focus on *Stay and review*;
+`settings-list-unsaved-mobile-dark` (360×740, the list, *2 unsaved changes* and
+*1 unsaved change*) and `settings-list-unsaved-desktop-light` (1280×800, on
+Modes). Every desktop shot with a draft was taken from `main`'s build and from
+the branch's with the same scripts (#337 part 1's, #570's, #622 part 2's,
+#348's), and only those that differ were kept, because the list now marks the
+changed page: `settings-changed-desktop`, `settings-review-desktop`,
+`settings-bar-no-modes-desktop`, `settings-radio-standard-desktop` and
+`settings-radio-band-error-dark-desktop`. axe (WCAG 2.x A/AA plus
+`target-size`) found nothing on the dialog and the marked list in either theme.
+
 New for #337 part 1b (Discard with Undo, UI criteria lines 12 and 13) on
 2026-12-23, same setup as part 1a below: `settings-discarded-mobile` (360×740,
 light: callsign, description and web page changed, then *Discard changes*; the
