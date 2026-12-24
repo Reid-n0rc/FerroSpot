@@ -161,3 +161,86 @@ async fn the_manifest_is_linked_under_the_base_and_served_as_a_manifest() {
         assert_eq!(&body(res).await[..], MANIFEST, "{base}");
     }
 }
+
+/// A browser fetches the manifest without the session cookie, so with the
+/// anonymous view off it and its icons still load (like `favicon.svg`),
+/// while the API stays closed. The files go through the real sign-in layer
+/// (`require_login`); `extra` routes stand in for the embedded build, which
+/// a test run may not have.
+#[tokio::test]
+async fn the_manifest_and_its_icons_load_without_a_session() {
+    use std::sync::Arc;
+
+    use axum::Router;
+    use axum::body::Body;
+    use axum::http::Request;
+    use axum::routing::get;
+    use tower::ServiceExt as _;
+
+    use crate::apply::tests::{Recorder, TempLayout};
+    use crate::auth::{Auth, LocalAccounts, PasswordParams};
+
+    const FILES: [(&str, &[u8], &str); 4] = [
+        ("manifest.webmanifest", MANIFEST, "application/manifest+json"),
+        (
+            "icon-192.png",
+            include_bytes!("../../../../web/public/icon-192.png"),
+            "image/png",
+        ),
+        (
+            "icon-512.png",
+            include_bytes!("../../../../web/public/icon-512.png"),
+            "image/png",
+        ),
+        (
+            "icon-maskable-512.png",
+            include_bytes!("../../../../web/public/icon-maskable-512.png"),
+            "image/png",
+        ),
+    ];
+    fn files(p: &str) -> Option<Cow<'static, [u8]>> {
+        FILES
+            .iter()
+            .find(|(name, _, _)| *name == p)
+            .map(|(_, data, _)| Cow::Borrowed(*data))
+    }
+
+    let t = TempLayout::new("manifest-public");
+    let auth = Arc::new(Auth::new(Box::new(LocalAccounts::in_memory(
+        PasswordParams::TEST,
+    ))));
+    auth.identities
+        .create_admin("admin", "correct horse battery")
+        .unwrap();
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let state = super::State::with_shutdown(
+        t.paths.clone(),
+        Arc::new(Recorder::default()),
+        rx,
+        Arc::clone(&auth),
+    );
+    // After the state, which takes the setting from the (absent) config.
+    auth.set_anonymous_view(false);
+    assert!(!auth.anonymous_reads());
+    let mut extra = Router::new();
+    for (name, _, _) in FILES {
+        extra = extra.route(
+            &format!("/{name}"),
+            get(|uri: axum::http::Uri| async move {
+                serve_static_at(uri.path(), false, "", false, files)
+            }),
+        );
+    }
+    let app = super::router_with(state, extra);
+
+    let get = |path: &str| Request::get(path).body(Body::empty()).unwrap();
+    let res = app.clone().oneshot(get("/api/v1/status")).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "the API is closed");
+    for (name, data, mime) in FILES {
+        let res = app.clone().oneshot(get(&format!("/{name}"))).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{name}");
+        assert_eq!(res.headers()[header::CONTENT_TYPE], mime, "{name}");
+        assert_eq!(res.headers()[header::CACHE_CONTROL], "no-cache", "{name}");
+        assert_eq!(&body(res).await[..], data, "{name}");
+    }
+}

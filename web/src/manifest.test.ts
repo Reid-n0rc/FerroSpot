@@ -27,10 +27,12 @@ function pngSize(path: string): string {
 }
 
 describe('the web app manifest', () => {
-  it('names the app and opens standalone', () => {
+  it('names the app and opens standalone, in either orientation', () => {
     expect(manifest.name).toBe('FerroSpot')
     expect(manifest.short_name).toBe('FerroSpot')
     expect(manifest.display).toBe('standalone')
+    // WCAG 1.3.4: no orientation lock.
+    expect(manifest).not.toHaveProperty('orientation')
   })
 
   it('resolves against its own URL, so it works under a base path', () => {
@@ -43,8 +45,8 @@ describe('the web app manifest', () => {
     expect(new URL(manifest.start_url as string, at).href).toBe('http://hotspot.local/ferrospot/')
   })
 
-  it('takes its colours from the dark tokens, never the brand rust', () => {
-    expect(manifest.theme_color).toBe(token('--surface').dark)
+  it('takes both colours from the dark --page token, never the brand rust', () => {
+    expect(manifest.theme_color).toBe(token('--page').dark)
     expect(manifest.background_color).toBe(token('--page').dark)
     expect([manifest.theme_color, manifest.background_color]).not.toContain('#c8501e')
   })
@@ -66,12 +68,12 @@ describe('index.html', () => {
     expect(indexHtml).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
   })
 
-  it('colours the system bar like the top bar, in each scheme', () => {
+  it('colours the system bar with --page, in each scheme', () => {
     const metas = [...indexHtml.matchAll(/<meta name="theme-color" content="([^"]+)" media="([^"]+)" \/>/g)]
     const byScheme = Object.fromEntries(metas.map((m) => [m[2], m[1]]))
     expect(byScheme).toEqual({
-      '(prefers-color-scheme: dark)': token('--surface').dark,
-      '(prefers-color-scheme: light)': token('--surface').light,
+      '(prefers-color-scheme: dark)': token('--page').dark,
+      '(prefers-color-scheme: light)': token('--page').light,
     })
   })
 })

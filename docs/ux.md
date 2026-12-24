@@ -370,19 +370,23 @@ start it only from an overscroll of the document at its top.
 phone). Not `fullscreen`: a dashboard keeps the phone's status bar and its
 clock.
 
-- **No service worker,** so nothing is cached beyond the usual HTTP rules:
+- **No service worker, no offline page and no install button or banner,**
+  so nothing is cached beyond the usual HTTP rules:
   the manifest and its icons are unhashed `web/public` files, served
-  `no-cache` like the favicon. There is no offline mode; a hotspot that
-  can't be reached shows the browser's own error.
+  `no-cache` like the favicon, and like every file outside `/api` they load
+  without a session, also with the anonymous view off (a browser fetches the
+  manifest without the cookie). A hotspot that can't be reached shows the
+  browser's own error, not stale data. No `orientation`: both work (WCAG
+  1.3.4).
 - **It works under a base path:** `start_url`, `scope` and the icon paths
   are relative, so they resolve against the manifest's own URL, and the
   server rebases its `<link rel="manifest">` like every root path in
   `index.html`.
-- **Colours come from the tokens** (decision 103): `theme_color` is the dark
-  `--surface` (the top bar's colour) and `background_color` the dark
-  `--page`, never the brand rust. `index.html` has a `theme-color` meta for
-  each `prefers-color-scheme`, from `--surface`; it follows the system
-  setting, not the theme chosen in the app. A manifest can't read CSS,
+- **Colours come from the tokens** (decision 103): `theme_color` and
+  `background_color` are the dark `--page`, never the brand rust.
+  `index.html` has a `theme-color` meta for each `prefers-color-scheme`, the
+  light and the dark `--page`; it follows the system setting, not the theme
+  chosen in the app. A manifest can't read CSS,
   so `manifest.test.ts` holds the literals to `tokens.css`. The icons are
   the rust app icon from `img/brand/png/` (`icon-192`, `icon-512` and the
   maskable `icon-maskable-512`, its mark inside the 80 % safe zone).
