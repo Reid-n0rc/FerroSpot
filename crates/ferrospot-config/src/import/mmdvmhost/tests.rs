@@ -71,7 +71,8 @@ fn wpsd_file_maps_to_the_expected_draft() {
 }
 
 /// Every key is mapped or ignored with a reason, except in sections the
-/// import doesn't know, and the display and `[DMR Network]` (part B).
+/// import doesn't know, and the display, `[DMR] Id` and `[DMR Network]`
+/// (part B).
 #[test]
 fn only_unknown_sections_and_part_b_stay_unknown() {
     let later = [
@@ -89,8 +90,11 @@ fn only_unknown_sections_and_part_b_stay_unknown() {
         for row in report.rows() {
             if row.outcome == Outcome::Unknown {
                 let section = row.section.as_deref().unwrap_or_default();
-                let display = section == "General" && row.key == "Display";
-                assert!(display || later.contains(&section), "{row:?}");
+                let part_b = matches!(
+                    (section, row.key.as_str()),
+                    ("General", "Display") | ("DMR", "Id")
+                );
+                assert!(part_b || later.contains(&section), "{row:?}");
             }
         }
     }
@@ -136,6 +140,20 @@ fn unreadable_values_get_the_default_with_a_reason() {
     // Beacons on with no interval: network mode, as MMDVM-Host reads it.
     let (draft, _) = run("[DMR]\nBeacons=1\n");
     assert_eq!(draft.unwrap().config.dmr.beacons.mode, BeaconMode::Network);
+}
+
+/// MMDVM-Host reads a flag as on only when it is 1 (`atoi(value) == 1`).
+#[test]
+fn flags_are_on_only_when_1() {
+    let modes: String = ["DMR", "D-Star", "System Fusion", "M17"]
+        .map(|section| format!("[{section}]\nEnable=2\n"))
+        .concat();
+    let text = format!("[General]\nDuplex=2\n[CW Id]\nEnable=2\n[DMR]\nBeacons=2\n{modes}");
+    let config = run(&text).0.unwrap().config;
+    assert!(!config.station.duplex && !config.station.cw_id.enabled);
+    assert_eq!(config.dmr.beacons.mode, BeaconMode::Off);
+    let modes = [config.dmr.enabled, config.dstar.enabled, config.ysf.enabled];
+    assert_eq!((modes, config.m17.enabled), ([false; 3], false));
 }
 
 #[test]
