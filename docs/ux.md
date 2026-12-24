@@ -257,7 +257,7 @@ Screenshots: `img/screenshots/logs-desktop.png`, `logs-dark-desktop.png`,
 |---|---|
 | ≥ 1024 px | **Left sidebar**, 220 px, icon and label for each section. Collapses to a 64 px icon rail (choice saved per device). Settings sits at the bottom, apart from the operating sections. Under it the foot has three word rows, *Display settings* (sliders icon), *About* (info icon) and *Sign out*, then one row of two icon buttons: *Appearance* at the inline start, *Collapse sidebar* at the inline end (#130; six equal rows gave two rarely used toggles the weight of navigation). The brand row at the top is as tall as the status bar and has its bottom edge, so one line runs the full window width under the bar. |
 | 600–1023 px | **Icon rail** (64 px), labels as tooltips. The Appearance button sits under *Sign out*; the rail has no Collapse button. The collapsed sidebar stacks the two, one per row. When its items are taller than the screen (a phone held sideways), the rail scrolls by itself, still 64 px wide and without a scroll bar, so *Settings*, *Display settings*, *About*, *Sign out* and *Appearance* stay in reach; only then, as a rail that scrolls clips the tooltips beside it (#713). |
-| < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The sidebar is not shown. |
+| < 600 px | **Bottom tab bar** with the five sections, icon above a short label, 48 px or more per target. The current tab has the accent colour and a 2 px accent bar, 24 px wide, on its top edge, so the place doesn't rest on colour alone (#130); the bar is a border, which forced colours keep, and it never animates. The sidebar is not shown. |
 
 Bottom tabs switch sections; on the dashboard, a horizontal swipe switches
 dashboard pages only (see [Small screens](#small-screens-curate-then-page)).
@@ -366,6 +366,39 @@ start it only from an overscroll of the document at its top.
   checks the scroller, the sticky bars, the pager swipe and that a touch drag
   at the top is not cancelled, but a real phone confirms the refresh.
 
+### Add to Home Screen (#713)
+
+`web/public/manifest.webmanifest` makes a home-screen FerroSpot open
+`standalone`, without the browser bar (about 80 px back on a landscape
+phone). Not `fullscreen`: a dashboard keeps the phone's status bar and its
+clock.
+
+- **No service worker, no offline page and no install button or banner,**
+  so nothing is cached beyond the usual HTTP rules: the manifest and its
+  icons are unhashed `web/public` files, served `no-cache` like the favicon.
+  Like every file outside `/api` they load without a session, also with the
+  anonymous view off (a browser fetches the manifest without the cookie). A hotspot that can't be reached shows the
+  browser's own error, not stale data. No `orientation`: both work (WCAG
+  1.3.4).
+- **It works under a base path:** `start_url`, `scope` and the icon paths
+  are relative, so they resolve against the manifest's own URL, and the
+  server rebases its `<link rel="manifest">` like every root path in
+  `index.html`.
+- **Colours come from the tokens** (decision 103): `theme_color` and
+  `background_color` are the dark `--page`, never the brand rust.
+  `index.html` has a `theme-color` meta for each `prefers-color-scheme`, the
+  light and the dark `--page`; it follows the system setting, not the theme
+  chosen in the app. A manifest can't read CSS, so `manifest.test.ts` holds
+  the literals to `tokens.css`. The icons are
+  the rust app icon from `img/brand/png/` (`icon-192`, `icon-512` and the
+  maskable `icon-maskable-512`, its mark inside the 80 % safe zone).
+- **Android needs a secure context:** Chrome installs a `standalone` app
+  only from HTTPS (or localhost). A hotspot on plain `http://<address>` gets
+  a shortcut that opens with the browser bar; the optional HTTPS listener
+  (decision 24) fixes that. iOS Safari honours `standalone` over plain HTTP.
+- The name is "FerroSpot" in every language, and the one-line description
+  is English: the manifest is a static file, not translated.
+
 ## Signing in
 
 Decision 33, #10. The page asks the server who is signed in
@@ -461,7 +494,12 @@ shows an M17 hotspot instead (#275, decision 51): m17-gateway on an SX1255
 radio over SPI, linked to a reflector module that drops and relinks once a
 loop, with RF and network M17 calls (a late entry, a lost call) and no RSSI.
 It covers the dashboard, the status bar, Activity and Networks; System →
-Logs and Settings still show the default MMDVM hotspot.
+Logs and Settings still show the default MMDVM hotspot. Its link requests
+are answered as a hotspot answers them (#704): a small reflector list, a
+change that is saved at once and reported linked after a 3-second
+m17-gateway restart, and a request held while an M17 call is on air.
+`?demo-m17=failed` opens with the link refused by the reflector, and
+`?demo-m17=no-list` before the reflector list has downloaded.
 Screenshots: `img/screenshots/login-*.png`, `setup-*.png`.
 
 ## About page
@@ -1833,6 +1871,7 @@ Copy for the current and planned tiles:
 - **Saving settings:** edits collect into a sticky *Review changes* bar ("3 changes · DMR and YSF go off the air"). Review shows the diff by page (secrets masked), the modes that go off the air and the services that restart, then *Apply*. Leaving with unsaved changes asks first.
 - **Live figures:** `Stat` for a number, `Sparkline` for its recent trend (Grafana, Netdata). Charts update at most once a second, without animation, and never reflow the card.
 - **Hover:** hover styles (a button's background, a row's tint) sit inside `@media (hover: hover)`, so on a touch screen a tapped button doesn't keep its hover background; pressed and focus states stay for everyone. `hover.test.ts` checks every stylesheet.
+- **Pressed and static (#130):** what can be pressed answers the press. A call row (the dashboard's Activity card, the Activity page) and every pressable pill (the status bar's pills, its chip, the Live and health pills, a folded card's summary pills) take the `--hover` background while held down (`:active`), with a finger too; a pressed pill also gets an outline in its own text colour, because a neutral pill's fill is all but the hover colour. Call rows get no chevron: six to eight of them would be a column of noise on a 360 px card. A pill or badge that only states a fact (card rows, Modes, Networks, Services) has the default cursor, no hover change and no Tab stop; inside a control it takes the control's cursor. `pressed.test.ts` and `e2e/pressed.e2e.ts` check it.
 - **Sheets and panels:** see [Navigation](#navigation); one sheet at a time, never a sheet on a sheet.
 - **Lists:** bounded on screen (the dashboard shows the last 8, 6 on phone and tablet pages; long lists virtualise, #39). Times are relative and tick ("12 s ago") with the absolute time on focus or hover.
 - **Messages:** plain language, say what happened and what to do next, no stack traces or internal names (#108, the plain-language check in PR #113). Hardware the UI has not been tried with says "untested" (NFR-10). Dashboard rows follow the same rule (#108): *Degraded* says to wait and then open System → Logs; an invalid config without a line or setting says where to look instead of showing the parser's text; a closed modem, a mode fault and a lockout each say what to check; *Disconnected* says to check the hotspot if it lasts. The error screen tells a page that failed to draw (*This page hit a problem*) from a piece of the page that didn't download even after the one automatic reload (#365): *Part of this page didn't load* says the hotspot may have been updated or the connection dropped, and to reload. Screenshots: `dashboard-problems-desktop`, `crash-chunk-mobile`. A request the hotspot refuses or fails says so in words, never with its path or HTTP status (those go to the browser console). One helper words every failed request, `web/src/httpError.ts` (#339, #108), so no page writes its own: no answer (*The hotspot did not answer. Check it is powered and on the network, then try again.*), 400/422 (*The hotspot refused the request. Reload the page and try again…*), 403 (*This needs another account.*), 404 from an older server (*The hotspot doesn't offer this yet. Update FerroSpot…*), 409 (*Something changed on the hotspot in the meantime. Reload the page…*), 413 (*…Remove some of it, then try again.*), 429 (*Too many requests in a short time. Wait a minute…*), 503 (*The hotspot is starting up or shutting down. Wait a minute…*), other 5xx (*The hotspot ran into a problem answering.* plus *Open System → Logs to see why* when signed in, else *restart the hotspot*). The server's own reason is shown only when it is a plain sentence (capital first, full stop last, no paths, codes or jargon): whole when it already has a next step, else followed by *Correct it, then try again.* or *Reload the page, then try again.*; developer text (*internal server error*) stays in the console. When the API sends message codes (i18n phase B, #308, docs/i18n.md rule 5), the helper translates by `code` first. **Links:** where a message names System → Logs, those words link to the Logs page (`web/src/ProblemText.tsx`; the link's name is its visible text). Screenshots: `settings-load-failed-mobile`, `security-save-failed-desktop`.
