@@ -394,7 +394,15 @@ function usePackedPages(
       })
       el.querySelectorAll('.pager-page > [data-card] .tile-body-inner > *').forEach((part) => sizes.observe(part))
     }
-    const arrivals = new MutationObserver(() => {
+    // A card whose content changed is measured afresh, also on a touched
+    // pager: the height it was frozen with is its empty slot's (a lazy card
+    // packed while its chunk loaded). Measured once with its content, it
+    // stays frozen from then on, like every other card.
+    const arrivals = new MutationObserver((records) => {
+      records.forEach(({ target }) => {
+        const card = target instanceof HTMLElement ? target.dataset.card : undefined
+        if (card) frozen.current?.heights.delete(card)
+      })
       watch()
       measure()
     })
