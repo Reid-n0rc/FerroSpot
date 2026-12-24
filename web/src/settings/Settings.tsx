@@ -26,6 +26,8 @@ import './settings.css'
 // Security (decision 53) saves on its own, outside the draft: its form is
 // loaded when first opened and drawn in the page's tile (#429).
 const SecurityForm = lazyPage(() => import('../pages/Security.tsx'))
+// Account (#701) too: the operator's own password, outside the draft.
+const AccountForm = lazyPage(() => import('../pages/Account.tsx'))
 // The demo's clickable prototypes of pages not built yet (decision 21), in
 // the tile too. `MODE` is a build-time constant, so normal builds drop them;
 // they have no route to those pages either (#575).
@@ -213,7 +215,13 @@ export default function Settings({ page }: { page?: string }) {
             <Body e={e} spec={spec} />
           ) : (
             <Suspense fallback={loading}>
-              {page === 'security' ? <SecurityForm /> : PrototypeBody && <PrototypeBody page={page} />}
+              {page === 'security' ? (
+                <SecurityForm />
+              ) : page === 'account' ? (
+                <AccountForm />
+              ) : (
+                PrototypeBody && <PrototypeBody page={page} />
+              )}
             </Suspense>
           )}
         </section>

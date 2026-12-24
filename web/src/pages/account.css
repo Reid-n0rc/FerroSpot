@@ -1,0 +1,58 @@
+/* Settings → Account (#701), in the settings tile. One column as wide as
+   the sign-in card's fields; no card chrome around the form. */
+.account-page {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 28rem;
+}
+
+.account-page h2 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-lg);
+}
+
+.account-page > .detail {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.account-form .button {
+  justify-self: start;
+  min-height: var(--target-touch);
+  padding: var(--space-2) var(--space-4);
+  /* Long words wrap inside the button (1.4.10, 1.4.12). */
+  white-space: normal;
+  text-align: center;
+}
+
+.account-done {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ok-fg);
+  font-size: var(--text-sm);
+}
+
+.account-done .badge-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-block-start: 0.15rem;
+}
+
+.account-done:empty,
+.account-problem:empty {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .account-form .button {
+    justify-self: stretch;
+  }
+}

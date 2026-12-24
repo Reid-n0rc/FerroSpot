@@ -56,7 +56,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 | **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
 | **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector, each DMR slot's talkgroups, also signed out) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, the parrot test. Later P25/NXDN/M17/D-Star providers and a station map. | #241 |
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
-| **Settings** | `/settings/<page>` | Station, Radio, Modes, Network logins (credentials; `/settings/networks`, named apart from the **Networks** section, #445), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
+| **Settings** | `/settings/<page>` | Station, Radio, Modes, Network logins (credentials; `/settings/networks`, named apart from the **Networks** section, #445), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security, GPS, Account. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
 | First-run setup | `/setup` | Four guided steps from the settings pages' own fields ([below](#first-run-setup)). Signed in only; the dashboard sends a signed-in user there once per tab when there is no config or one that parses but has mistakes (not one that doesn't parse: setup can't open it). Not in the navigation: reached that way and from System (*Run setup again*). | #127 |
 | Sign-in | `/login?next=<page>` for an anonymous viewer (decision 53); any path while signed out with the anonymous view off | The sign-in page, or on first run the page that creates the admin account ([below](#signing-in)). After signing in, back to `next`. | #10, #228 |
@@ -90,13 +90,14 @@ Task-oriented, from #125. Each page shows only its own fields, validates as you 
 | Profiles | Later (#43) | Depends |
 | Advanced | The raw TOML editor, with the same validation and preview | Depends |
 | Security | *Show the dashboard without signing in* (`[auth] anonymous_view`, decision 53); later users, API keys and sign-in (#183, #204) | None |
+| Account | The operator's own account (#701), listed last: *Change password* (current password, new password, new password again). Its own button, outside the draft; later the recovery code (#204) and users (#183) | None |
 
 ![Settings → Screen with an OLED](../img/screenshots/settings-screen-oled-desktop-light.png)
 ![Settings → Screen with a Nextion on the modem's header](../img/screenshots/settings-screen-nextion-desktop-dark.png)
 
 ### The settings editor (#40, decision 62)
 
-Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`web/src/settings/`). **Every settings page opens in the shell** (#429): on desktop the list stays at the side and the page fills the tile beside it, on a phone or tablet the list drills down to one page with a *Settings* back link, and focus moves to the page's heading on navigation. Security draws its own form (`web/src/pages/Security.tsx`, decision 53) in the tile; it saves on its own, so the draft's review bar doesn't show with it. Profiles and Advanced aren't built (Profiles #43; Advanced has no issue yet): a release build neither lists nor routes them, and the public demo keeps their clickable prototypes with the Prototype marker (decision 21, #575), drawn in the same tile. Every page then works the same way:
+Station, Radio, Modes, Network logins, MQTT, Host files and Screen are built (`web/src/settings/`). **Every settings page opens in the shell** (#429): on desktop the list stays at the side and the page fills the tile beside it, on a phone or tablet the list drills down to one page with a *Settings* back link, and focus moves to the page's heading on navigation. Security draws its own form (`web/src/pages/Security.tsx`, decision 53) in the tile; it saves on its own, so the draft's review bar doesn't show with it. Account (#701) does the same. Profiles and Advanced aren't built (Profiles #43; Advanced has no issue yet): a release build neither lists nor routes them, and the public demo keeps their clickable prototypes with the Prototype marker (decision 21, #575), drawn in the same tile. Every page then works the same way:
 
 - **Generated from the schema.** `GET /api/v1/config/schema` (the Rust model's JSON Schema) says what each setting is: its type, range, choices, default, whether it is a secret, and which variant a table is (a serial or a `null` modem, the embedded or an external broker). `settings/pages.ts` only groups the settings by task and names them through the catalogue (`settings.*` in `en.json`), so a new setting or a changed range in `model.rs` reaches the form without a change in the web code. A setting the current variant doesn't have is left out by itself: no port for a `null` modem, no server fields for the embedded broker. Some fields show only while they apply, e.g. beacon timing for timed beacons. Choosing a variant keeps the settings both variants share, and going back to the saved variant brings its saved settings back.
 - **No line under the page heading** (#569, decision 104). A page's summary shows only under its name in the Settings list and in the search (the command palette).
@@ -478,6 +479,36 @@ gone: the large mark replaces it.
   changed). The result shows below in plain words (*Saved. Every page now
   needs a sign-in.*); errors from the server (no config yet, a config that
   isn't TOML) are shown as sent.
+- **Settings → Account** (`/settings/account`, #701, `web/src/pages/Account.tsx`):
+  the `h2` *Change password*, *Signed in as admin.* (the name in mono),
+  then *Current password*, *New password* and *New password again*, one
+  column of at most 28rem, with `autocomplete` `current-password` /
+  `new-password` and a hidden, read-only `username` input for password
+  managers; paste works and there is no `maxlength`. The rules (*At least
+  12 characters. Up to 256 bytes, which is fewer characters in some
+  scripts. No tabs or line breaks. A password manager's long random
+  password is best.*) are behind New password's (i), or under it with
+  *Help text: Detailed*. A field is checked when it is left, then live:
+  too short (*The password must be at least 12 characters long.*), over
+  256 bytes (*This password is too long for the hotspot. Use one of up to
+  64 characters.*), a control character (*Remove tabs, line breaks and
+  other control characters.*), the repeat (*The two passwords are not the
+  same.*); sent with a mistake, nothing goes to the hotspot and focus
+  moves to the first one. A wrong current password (the server's `403`
+  with `wrong_password`, not a `401`, so the page stays signed in) empties
+  that field and focuses it: *That isn't your current password. Check it,
+  then try again.* A refused rule shows the server's words at New
+  password. Form-level alerts: *Too many wrong passwords. Try again at
+  14:05:00.* (`Retry-After` as a clock time; the button stays disabled
+  until then), *The hotspot is busy. Try again in a few seconds.*, and
+  *Can't reach the hotspot* plus the server's words for anything else. The
+  button reads *Changing…* while it runs; on success, in the ok tone:
+  *Password changed. Every other browser and device was signed out; this
+  one stays signed in.*, the fields are emptied, focus stays on the
+  button, and the new session's CSRF token is read at once, so a second
+  change works without a reload. A real `401` gives way to the sign-in
+  card. The demo checks the new password's rules and takes it, changing
+  nothing. Screenshots: `settings-account-*`.
 - **Settings → GPS** (`/settings/gps`, a page of the settings editor,
   #284): one intro line (*Position and time from a gpsd server. The
   hotspot's clock is checked, never set.*), *Use GPS from gpsd*, then

@@ -128,6 +128,19 @@ export async function recheckSession(now = Date.now()): Promise<void> {
   }
 }
 
+/** The server gave this browser a new session (a password change, #701):
+ * read its CSRF token, so the next change works without a reload. */
+export async function refreshSession(): Promise<void> {
+  try {
+    const res = await fetch(withBase(SESSION_URL), { headers: { Accept: 'application/json' } })
+    const next = res.ok ? stateFrom(await readJson(res)) : undefined
+    if (next?.status === 'signed-in') store.set(next)
+    else if (next) sessionEnded(next.status === 'setup')
+  } catch {
+    // Unreachable: the next change says so.
+  }
+}
+
 /** The server answered 401: the session is gone (expired, signed out in
  * another tab, or the hotspot restarted), or for a viewer the owner turned
  * the anonymous view off. */
