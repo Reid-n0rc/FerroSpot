@@ -1387,6 +1387,24 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
       expect(bodyOf('activity')).not.toHaveAttribute('role')
     })
 
+    it('packs a card again when it draws into its slot (the lazy Satellites card)', async () => {
+      mockViewport(360)
+      act(() => gpsStore.set(decodeGps({ ...WIRE, sky_card: true })))
+      // Packed while its slot was empty (its chunk still loading). No size
+      // change is reported for it: the observer's callbacks are never called
+      // here, as a slot bounded to its empty height doesn't resize.
+      const heights = { now: 300, activity: 250, radio: 250, modes: 100, networks: 100, satellites: 0 }
+      bounded(heights)
+      render(<App />)
+      feed()
+      expect(labels().at(-1)).toMatch(/Networks & Satellites$/)
+      // The card draws into the slot (done by hand: the chunk may already be
+      // loaded by an earlier test).
+      heights.satellites = 500
+      act(() => slotOf('satellites').append(document.createElement('div')))
+      await waitFor(() => expect(labels().at(-1)).toMatch(/: Satellites$/))
+    })
+
     it('repacks on growth until the pager is touched, and again once its size changes', () => {
       mockViewport(390)
       const heights = { now: 300, activity: 250, radio: 250, modes: 100, networks: 100 }

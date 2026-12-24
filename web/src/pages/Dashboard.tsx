@@ -370,9 +370,14 @@ function usePackedPages(
     }
     const sizes = new ResizeObserver(measure)
     // A card that arrives later (the lazy Satellites card) is watched too, and
-    // so is what a tile's body holds, which grows past a bounded card.
+    // so is what a tile's body holds, which grows past a bounded card. A lazy
+    // card draws into a slot that is already there and already bounded to its
+    // empty height, so the slot's size can't tell: its children arriving can.
     const watch = () => {
-      slots().forEach((slot) => sizes.observe(slot))
+      slots().forEach((slot) => {
+        sizes.observe(slot)
+        arrivals.observe(slot, { childList: true })
+      })
       el.querySelectorAll('.pager-page > [data-card] .tile-body-inner > *').forEach((part) => sizes.observe(part))
     }
     const arrivals = new MutationObserver(() => {
