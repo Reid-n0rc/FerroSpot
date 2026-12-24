@@ -70,6 +70,57 @@ the tags dropped, and the web shows them as text. No user counts, online
 state or last-heard time are sent: the snapshot has none that mean it
 (`last_verified_at` is DVRef's own check date).
 
+## Entries of your own
+
+A reflector that isn't in a downloaded list, or whose listed address is
+wrong, goes in the config, not in `/data/hostfiles`: every file there is
+replaced when a newer list arrives, and a line added by hand goes with it
+(#740, decision 119). `[hostfiles.own]` holds one list per host file, each
+an array with one line of that file's own format per element:
+
+```toml
+[hostfiles.own]
+m17 = [
+  "# NAME ADDRESS PORT, as in M17Hosts.txt",
+  "M17-SEC 44.6.128.98 17000",
+  "M17-ABC m17.example.org 17000",
+]
+```
+
+**Yours win.** An entry adds to the downloaded list, or replaces its entry
+of the same name. The downloaded file is never edited: the merge happens
+when the config is applied, so an update of the list can't erase your
+entries, and they are backed up and exported with the rest of the config.
+Applying a change restarts only the gateway that reads the list, with the
+usual wait for a call to end.
+
+**Checks before anything is saved.** Each bad line is reported with its
+number (`line 3: the port 0 must be a number from 1 to 65535`), on
+`hostfiles.own.<list>`, by `POST /api/v1/config/validate` and by the apply.
+Blank lines and lines starting with `#` are ignored; a `#` comment may
+follow an entry. A list takes at most 200 lines of 200 characters, and a
+name may be listed once.
+
+| List | File | A line | Rules | How it reaches the gateway |
+|---|---|---|---|---|
+| `m17` | `M17Hosts.txt` | `NAME ADDRESS PORT` | Name: 1-16 upper-case letters, digits, `-` and `_`. Address: IPv4, IPv6 or a hostname. Port: 1-65535 | Written as `M17Hosts-own.txt` next to `m17-gateway.ini` in the in-memory rendered directory, and named there as `[Reflector] OverrideHostFile`, which m17-gateway looks a name up in before `HostFile`. A hostname is passed on as it is: m17-gateway resolves it each time it links, and logs a name that doesn't resolve as a failed link |
+
+M17 link control (`POST /api/v1/links/m17`) and its reflector names
+(`GET /api/v1/links`) take the same merged list, yours first, and work with
+your own entries alone when no list has been downloaded yet. The picker's
+detail list (`GET /api/v1/hostfiles/m17-reflectors`) doesn't carry them yet.
+
+**Not yet (later parts of #740):** `YSFHosts.json`, the D-Star host files
+(until then, your own files in `/config/dstar-hosts/`, see
+[dstar.md](dstar.md)), talkgroup names and DMR IDs; a text box per list in
+Settings → Host files. Until the text boxes exist, the list is edited in
+`/config/ferrospot.toml` or sent with `PUT /api/v1/config`.
+
+**Moving a hand-added line over.** Take the line out of
+`/data/hostfiles/M17Hosts.txt` (or leave it: the next update drops it) and
+put it in `m17` as above, then apply. `m17-gateway.ini` gains the
+`OverrideHostFile` line and m17-gateway restarts once.
+
 ## FCS rooms (YSFGateway)
 
 **What for.** YSFGateway adds every room in its FCS rooms file to the list a
