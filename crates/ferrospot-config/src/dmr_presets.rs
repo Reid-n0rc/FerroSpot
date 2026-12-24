@@ -500,6 +500,7 @@ pub fn preset_network(
         src_rewrite: vec![],
         tg_dyn_rewrite: vec![],
         id_rewrite: vec![],
+        api_key: None,
     };
     if networks.is_empty() {
         net.pass_all_tg = slots.to_vec();

@@ -8,13 +8,18 @@ import { demoLinksResponse, withDemoLinks } from './links.ts'
 import { STREAM_URL, type Call, type Snapshot } from '../feed.ts'
 import { DASHBOARD_HISTORY_CALLS } from '../decode.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
-import { demoConfigResponse } from './config.ts'
+import { demoConfigResponse, demoDropSecrets } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoModemPorts, demoModemProbe } from './modem.ts'
 import { demoReflectors } from './reflectors.ts'
 import { m17HourAt, m17SnapshotAt } from './m17.ts'
 import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
 import { demoSystem } from './system.ts'
+import { decodeSetupDraft, type SetupDraft } from '../setup/api.ts'
+import './demo.css'
+
+/** The setup's draft (`setupDraftPath` in setup/api.ts). */
+const SETUP_DRAFT = '/api/v1/setup/draft'
 
 /** Present in the demo bundle only; CI checks normal builds don't contain it. */
 export const DEMO_MARKER = 'ferrospot-demo-build'
@@ -59,6 +64,13 @@ export function resetDemoLayout(): void {
   demoLayout = null
 }
 
+/** The first-run setup's progress (#127), kept in this tab only. */
+let demoSetupDraft: unknown = null
+
+export function resetDemoSetupDraft(): void {
+  demoSetupDraft = null
+}
+
 function demoSession(): Response {
   if (demoAuth === 'signed-in') {
     return json({
@@ -95,11 +107,26 @@ export function setDemoFresh(on: boolean): void {
   demoFresh = on
 }
 
+/** `?demo-off=YSF` (or `YSF,DMR`): those modes are off in the config, so the
+ * Networks page and card show them in their *Off:* row (#415). */
+let demoOff: readonly string[] = []
+
+export function setDemoOff(modes: readonly string[]): void {
+  demoOff = modes
+}
+
+function withDemoOff(s: Snapshot): Snapshot {
+  if (demoOff.length === 0 || !s.modes) return s
+  const modes = { ...s.modes }
+  for (const m of demoOff) if (modes[m]) modes[m] = { ...modes[m], enabled: false }
+  return { ...s, modes }
+}
+
 /** The status as the hotspot tells it: without device paths and master
  * addresses for a viewer, as the server does (`auth/viewer.rs`), and
  * without the config's station facts on first start. */
 export function demoSnapshot(now: number): Snapshot {
-  const scripted = demoHotspot === 'm17' ? m17SnapshotAt(now) : withDemoLinks(snapshotAt(now), now)
+  const scripted = withDemoOff(demoHotspot === 'm17' ? m17SnapshotAt(now) : withDemoLinks(snapshotAt(now), now))
   const { station: _station, ...unconfigured } = scripted
   const s: Snapshot = demoFresh ? unconfigured : scripted
   if (demoAuth === 'signed-in') return s
@@ -229,7 +256,33 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return demoAuth === 'signed-in' ? json(demoSystem(now)) : json({ error: 'Sign in first.' }, 401)
       case '/api/v1/modem/ports':
         return demoAuth === 'signed-in' ? json(demoModemPorts) : json({ error: 'Sign in first.' }, 401)
+      case SETUP_DRAFT:
+        return demoAuth === 'signed-in' ? json(demoSetupDraft) : json({ error: 'Sign in first.' }, 401)
     }
+  }
+  if ((m === 'PUT' || m === 'DELETE') && path === SETUP_DRAFT) {
+    if (demoAuth !== 'signed-in') return json({ error: 'Sign in first.' }, 401)
+    if (m === 'DELETE') {
+      demoSetupDraft = null
+      return new Response(null, { status: 204 })
+    }
+    let sent: unknown
+    try {
+      sent = JSON.parse(body ?? '')
+    } catch {
+      return json({ error: 'Not a setup draft.' }, 400)
+    }
+    // Checked and stored as the hotspot does (setup_draft.rs): what isn't a
+    // draft is refused with 422, and the passwords are taken out.
+    let draft: SetupDraft | null
+    try {
+      draft = decodeSetupDraft(sent)
+    } catch (err) {
+      return json({ error: `Not a setup draft: ${(err as Error).message}.` }, 422)
+    }
+    if (!draft) return json({ error: 'Not a setup draft.' }, 422)
+    demoSetupDraft = { ...draft, config: demoDropSecrets(draft.config) }
+    return new Response(null, { status: 204 })
   }
   if (m === 'PUT' && path === '/api/v1/me/layout' && demoAuth === 'signed-in') {
     try {
@@ -487,25 +540,51 @@ export class DemoEventSource extends EventTarget {
   }
 }
 
+/** Set once the notice is dismissed: `sessionStorage`, so this tab only. */
+export const DEMO_NOTICE_KEY = 'ferrospot.demo.notice-dismissed'
+
+/** Storage can throw (disabled, private mode): the notice then just shows
+ * again on the next load. */
+function noticeDismissed(): boolean {
+  try {
+    return window.sessionStorage.getItem(DEMO_NOTICE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+/** The demo's one notice (#130): a one-line banner that can be dismissed
+ * for this tab. Dismissed, the `aside` stays in the page, hidden, so the
+ * build keeps its marker (decision 21); the tab title keeps "(demo)". */
 function showBanner() {
   // A labelled landmark, so it isn't content outside every landmark (axe
   // `region`), and screen-reader users can find or skip it like the rest.
   const bar = document.createElement('aside')
   bar.id = DEMO_MARKER
+  bar.className = 'demo-banner'
   bar.setAttribute('aria-label', 'Demo')
-  Object.assign(bar.style, {
-    padding: '0.5rem 1rem',
-    textAlign: 'center',
-    background: 'var(--warn-bg)',
-    color: 'var(--warn-fg)',
-    borderBottom: '1px solid var(--border)',
-    fontSize: '0.9rem',
-  })
   const link = document.createElement('a')
   link.href = REPO_URL
   link.textContent = 'FerroSpot on GitHub'
-  link.style.color = 'inherit'
-  bar.append('Demo with simulated data: no radio, no server, nothing is saved. ', link)
+  const text = document.createElement('p')
+  text.append('Demo: simulated data, nothing is saved. ', link)
+  const dismiss = document.createElement('button')
+  dismiss.type = 'button'
+  dismiss.className = 'demo-dismiss'
+  dismiss.setAttribute('aria-label', 'Dismiss demo notice')
+  dismiss.textContent = '×'
+  dismiss.addEventListener('click', () => {
+    bar.hidden = true
+    try {
+      window.sessionStorage.setItem(DEMO_NOTICE_KEY, '1')
+    } catch {
+      // Not remembered.
+    }
+    // The button is gone: focus goes to the page, not to the body.
+    document.querySelector('main')?.focus()
+  })
+  bar.append(text, dismiss)
+  bar.hidden = noticeDismissed()
   document.body.prepend(bar)
 }
 
@@ -517,6 +596,7 @@ export function installDemo() {
   if (params.has('demo-setup')) setDemoAuth('setup')
   if (params.has('demo-m17')) setDemoHotspot('m17')
   if (params.has('demo-fresh')) setDemoFresh(true)
+  if (params.has('demo-off')) setDemoOff((params.get('demo-off') ?? '').split(',').filter(Boolean))
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : null

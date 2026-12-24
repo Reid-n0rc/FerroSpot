@@ -9,7 +9,7 @@
 import { useEffect, useRef } from 'react'
 import { isBrandMeister } from '../dashboard/tiles.ts'
 import { useSearch } from '../location.ts'
-import { linkedNetwork, linkedSlot } from './loginLink.ts'
+import { linkedField, linkedNetwork, linkedSlot } from './loginLink.ts'
 import { PLACEHOLDER } from './model.ts'
 import type { Key } from './pages.ts'
 import { pathText } from './schema.ts'
@@ -88,4 +88,19 @@ export function useLoginFocus(e: Editor): void {
     })
     return () => clearTimeout(timer)
   }, [i, name, slot])
+  // A link that names a field (`?focus=station.dmr_id`, a network's *Edit
+  // DMR ID*, #622): that field, once per link, with the draft kept.
+  const focus = ready ? linkedField(search) : undefined
+  const focused = useRef<string>(undefined)
+  useEffect(() => {
+    if (focus === undefined) focused.current = undefined
+    if (focus === undefined || focused.current === focus) return
+    const timer = setTimeout(() => {
+      focused.current = focus
+      const field = document.querySelector<HTMLElement>(`[data-path="${CSS.escape(focus)}"]`)
+      field?.scrollIntoView?.({ block: 'center' })
+      field?.querySelector<HTMLElement>('input, select')?.focus({ preventScroll: true })
+    })
+    return () => clearTimeout(timer)
+  }, [focus])
 }
