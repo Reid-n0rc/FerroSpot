@@ -86,6 +86,8 @@
   background: var(--pending-bg);
   max-width: 100%;
   min-width: 0;
+  /* A fact, not a control (#130): never the text cursor (shell.css `.pill`). */
+  cursor: default;
 }
 
 /* Badge text can come off the air (mode, reflector): keep it to one line. */
@@ -953,6 +955,12 @@
   .call-row:hover {
     background: var(--hover);
   }
+}
+
+/* Pressed (#130): the row answers a finger too. No chevron: six to eight of
+ * them would be a column of noise on a small card. */
+.call-row:active {
+  background: var(--hover);
 }
 
 .calls li[data-active] .call-row {
