@@ -1101,6 +1101,7 @@ fn validate_modes(config: &Config, errors: &mut Vec<ValidationError>) {
         errors.push(ValidationError::new("", "enable at least one mode"));
     }
     crate::m17::validate(config, errors);
+    crate::own_hosts::validate(config, errors);
 }
 
 fn validate_dstar(config: &Config, errors: &mut Vec<ValidationError>) {

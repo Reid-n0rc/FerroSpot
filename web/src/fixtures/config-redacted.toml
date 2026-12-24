@@ -107,6 +107,9 @@ url = "https://radioid.net/static/user.csv"
 enabled = true
 url = "https://api.brandmeister.network/v2/talkgroup"
 
+[hostfiles.own]
+m17 = []
+
 [display]
 type = "oled"
 oled_type = 6
