@@ -441,7 +441,7 @@ expect "starts it" has "$out" "rwc-stub $sb/run/rendered/MMDVM-Display.ini MMDVM
 
 m17_run() {
 	stub sleep 'echo "sleep-stub $*"'
-	printf '#!/bin/sh\necho "rwc-stub $*"\n' >"$sb/lib/run-when-configured"
+	printf '#!/bin/sh\necho "rwc-stub $*"\necho "rwc-tz ${TZ-unset}"\n' >"$sb/lib/run-when-configured"
 	chmod +x "$sb/lib/run-when-configured"
 	mkdir -p "$sb/run/rendered" "$sb/dev/snd"
 	: >"$sb/dev/spidev0.0"
@@ -464,10 +464,12 @@ expect "hands the INI to run-when-configured" has "$out" "rwc-stub $sb/run/rende
 begin "m17-gateway run script: the radio with its devices starts"
 s=$(m17_run)
 m17_ini "$sb/dev/spidev0.0"
-run env -u FSP_RENDERED_DIR FSP_DEV_DIR="$sb/dev" "$s"
+run env -u FSP_RENDERED_DIR FSP_DEV_DIR="$sb/dev" TZ=America/Chicago "$s"
 expect "exits 0" status_is 0
 expect "starts it" has "$out" "rwc-stub $sb/run/rendered/m17-gateway.ini m17-gateway -config"
 expect "does not sleep" lacks "$out" "sleep-stub"
+# The container may have the host's zone (#220); the log stays UTC (#694).
+expect "logs in UTC whatever the host's zone" has "$out" "rwc-tz UTC"
 
 for missing in spi gpio snd; do
 	begin "m17-gateway run script: without its $missing device it idles"
@@ -710,6 +712,13 @@ s=$(mosq)
 run env FSP_MQTT_PORT= FSP_MQTT_BIND= FSP_MQTT_ALLOW_ANONYMOUS= "$s"
 expect "exits 0" status_is 0
 expect "default listener" has "$(conf)" "listener 1883 127.0.0.1"
+expect "loopback default: anonymous read" has "$(conf)" "allow_anonymous true"
+
+begin "mosquitto: empty FSP_MQTT_ALLOW_ANONYMOUS on a LAN address means a login"
+s=$(mosq)
+run env FSP_MQTT_BIND=192.168.1.5 FSP_MQTT_ALLOW_ANONYMOUS= "$s"
+expect "exits 0" status_is 0
+expect "anonymous off" has "$(conf)" "allow_anonymous false"
 
 for bad in '1.2.3.4;rm' 'a b' '$(id)' 'host/x'; do
 	begin "mosquitto: rejects FSP_MQTT_BIND='$bad'"
@@ -745,15 +754,63 @@ expect "sleeps" has "$out" "sleep-stub infinity"
 expect "writes no config" [ ! -e "$(conf)" ]
 expect "writes no password hashes" [ ! -e "$sb/run/mosquitto/passwd" ]
 
-begin "mosquitto: LAN address adds a second listener and warns"
+begin "mosquitto: LAN address adds a second listener and requires a login (#594)"
 s=$(mosq)
-run env FSP_MQTT_BIND=192.168.1.5 FSP_MQTT_PORT=1884 "$s"
+run env -u FSP_MQTT_ALLOW_ANONYMOUS -u FSP_MQTT_PASSWORD_FILE FSP_MQTT_BIND=192.168.1.5 FSP_MQTT_PORT=1884 "$s"
 c=$(conf)
 expect "exits 0" status_is 0
-expect "warns about anonymous access" has "$out" "warning: listening on '192.168.1.5' without a login"
+expect "anonymous off by default" has "$c" "allow_anonymous false"
+expect "no anonymous warning" lacks "$out" "without a login"
+expect "says how to add users" has "$out" "login required, but no FSP_MQTT_PASSWORD_FILE is set"
+expect "logs the effective setting" has "$out" "anonymous=false"
 expect "loopback listener" has "$c" "listener 1884 127.0.0.1"
 expect "LAN listener" has "$c" "listener 1884 192.168.1.5"
 expect "two listeners" count_is "$c" '^listener' 2
+
+begin "mosquitto: LAN address with FSP_MQTT_ALLOW_ANONYMOUS=true (the override) warns"
+s=$(mosq)
+run env FSP_MQTT_BIND=192.168.1.5 FSP_MQTT_ALLOW_ANONYMOUS=true "$s"
+c=$(conf)
+expect "exits 0" status_is 0
+expect "anonymous on" has "$c" "allow_anonymous true"
+expect "warns about anonymous access" has "$out" "warning: listening on '192.168.1.5' without a login"
+expect "says how to undo it" has "$out" "Remove FSP_MQTT_ALLOW_ANONYMOUS=true"
+expect "no missing-users notice" lacks "$out" "no FSP_MQTT_PASSWORD_FILE"
+
+begin "mosquitto: LAN address with users needs no notice"
+s=$(mosq)
+printf 'alice:$7$x\n' >"$sb/users"
+run env -u FSP_MQTT_ALLOW_ANONYMOUS FSP_MQTT_BIND=192.168.1.5 FSP_MQTT_PASSWORD_FILE="$sb/users" "$s"
+expect "exits 0" status_is 0
+expect "anonymous off by default" has "$(conf)" "allow_anonymous false"
+expect "quiet" lacks "$out" "FSP_MQTT_PASSWORD_FILE is set"
+expect "no warning" lacks "$out" "warning"
+
+for bind in 0.0.0.0 :: hotspot.lan; do
+	begin "mosquitto: FSP_MQTT_BIND=$bind requires a login by default"
+	s=$(mosq)
+	run env -u FSP_MQTT_ALLOW_ANONYMOUS FSP_MQTT_BIND="$bind" "$s"
+	expect "exits 0" status_is 0
+	expect "anonymous off" has "$(conf)" "allow_anonymous false"
+	expect "no anonymous warning" lacks "$out" "without a login"
+done
+
+for bind in 127.0.0.1 ::1 localhost; do
+	begin "mosquitto: loopback FSP_MQTT_BIND=$bind keeps anonymous read"
+	s=$(mosq)
+	run env -u FSP_MQTT_ALLOW_ANONYMOUS -u FSP_MQTT_PASSWORD_FILE FSP_MQTT_BIND="$bind" "$s"
+	expect "exits 0" status_is 0
+	expect "anonymous on" has "$(conf)" "allow_anonymous true"
+	expect "no warning" lacks "$out" "warning"
+	expect "no missing-users notice" lacks "$out" "FSP_MQTT_PASSWORD_FILE is set"
+done
+
+begin "mosquitto: loopback with FSP_MQTT_ALLOW_ANONYMOUS=false requires a login"
+s=$(mosq)
+run env -u FSP_MQTT_BIND FSP_MQTT_ALLOW_ANONYMOUS=false "$s"
+expect "exits 0" status_is 0
+expect "anonymous off" has "$(conf)" "allow_anonymous false"
+expect "no LAN notice" lacks "$out" "FSP_MQTT_PASSWORD_FILE is set"
 
 begin "mosquitto: wildcard address, logins required"
 s=$(mosq)

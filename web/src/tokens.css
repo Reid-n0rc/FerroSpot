@@ -107,6 +107,23 @@
   --text-2xl: 2rem;
   --text-3xl: 2.5rem;
   --text-kiosk: 3rem;
+  /* The simple view's type (#36): a share of its container's width, capped by
+   * the screen's height so a wide, short screen still fits, between a floor
+   * that follows the browser's text size and a ceiling. At 800 x 480 they
+   * come to about 16, 21, 25, 28, 33, 49 and 72 px. `-tall` is the callsign
+   * when the hero has the full width (portrait). */
+  --kiosk-xs: clamp(0.875rem, min(2.1cqi, 3.8cqb), 4rem);
+  --kiosk-sm: clamp(1rem, min(2.7cqi, 4.9cqb), 5rem);
+  --kiosk-md: clamp(1.125rem, min(3.2cqi, 5.8cqb), 6rem);
+  --kiosk-lg: clamp(1.25rem, min(3.7cqi, 6.7cqb), 7rem);
+  --kiosk-xl: clamp(1.5rem, min(4.25cqi, 7.7cqb), 8rem);
+  --kiosk-2xl: clamp(2.25rem, min(6.4cqi, 11.6cqb), 12rem);
+  --kiosk-3xl: clamp(3rem, min(9.5cqi, 17.2cqb), 18rem);
+  --kiosk-3xl-tall: clamp(3rem, 15cqi, 18rem);
+  /* Its gaps, scaled the same way: about 8, 16 and 24 px at 800 x 480. */
+  --kiosk-space-sm: clamp(0.5rem, min(1.05cqi, 1.9cqb), 2.5rem);
+  --kiosk-space: clamp(1rem, min(2.1cqi, 3.8cqb), 5rem);
+  --kiosk-space-lg: clamp(1.5rem, min(3.1cqi, 5.6cqb), 7.5rem);
   --weight-regular: 400;
   --weight-strong: 600;
   --weight-data: 700;

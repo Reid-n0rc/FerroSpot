@@ -115,7 +115,8 @@ time zone in (`Timezone=local`) and `compose.example.yaml` mounts the host's
 UTC; download it again (quick start, "To update the quadlet itself"). To show
 another zone than the host's, set `TZ` (`Environment=TZ=Europe/Berlin` in the
 quadlet's drop-in, `TZ` under `environment:` in compose); `utc = true` shows
-UTC. The services' log timestamps stay UTC either way.
+UTC. The services' log timestamps stay UTC either way (m17-gateway, which
+stamps in the local zone, is started with `TZ=UTC` for this, #694).
 
 ## Field map
 

@@ -29,6 +29,7 @@ import {
 } from '../system/model.ts'
 import { useNow } from '../ticker.ts'
 import StatusChip from '../tiles/StatusChip.tsx'
+import { SETUP_PATH } from '../setup/redirect.ts'
 import Toggletip from '../Toggletip.tsx'
 import './system.css'
 
@@ -298,6 +299,12 @@ export default function System() {
         </Card>
         <Card id="modem" title={t('system.modem.title')}>
           <Modem />
+        </Card>
+        <Card id="setup" title={t('setup.againTitle')}>
+          <p>{t('setup.againText')}</p>
+          <p className="system-more">
+            <Link to={`${SETUP_PATH}?again`}>{t('setup.again')}</Link>
+          </p>
         </Card>
       </div>
     </section>

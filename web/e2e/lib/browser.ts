@@ -147,6 +147,7 @@ export async function waitForLoaded(page: Page, timeout = 60_000) {
  * see the page as people do, not its skeleton. */
 export async function waitForRouteData(page: Page, route: Route) {
   if (route.path === '/') await waitForCalls(page, 3)
+  else if (route.path === '/setup') await expect(page.locator('#setup-step-title')).toBeVisible({ timeout: 15_000 })
   else if (route.path === '/activity') await waitForActivity(page, 3)
   else if (route.path === '/system/logs') await waitForLogs(page, 1)
   else if (route.path.startsWith('/about')) await waitForLoaded(page)
