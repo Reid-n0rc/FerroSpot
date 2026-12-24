@@ -3,7 +3,7 @@
 // `GET /api/v1/links` of the test's own. The key is a whole-account secret:
 // once saved, its value is never in the page, the review or a request other
 // than the config API's.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAuth } from '../auth/session.ts'
 import { DEMO_CONFIG, demoConfigResponse, resetDemoConfig, setDemoConfig } from '../demo/config.ts'
@@ -26,6 +26,10 @@ const PATH = 'dmr.networks[0].api_key'
 const WITH_KEY = DEMO_CONFIG.replace('password = "demo-password"', `password = "demo-password"\napi_key = "${KEY}"`)
 
 let calls: { method: string; url: string; body?: string }[]
+/** Idle callbacks a test holds back, to run them when it chooses. */
+let idle: (() => void)[]
+/** `GET /api/v1/links` answers 503. */
+let linksDown: boolean
 /** The key check `GET /api/v1/links` reports; `undefined` leaves it out. */
 let report: { network: string; status: string; checked_at: number | null } | undefined
 
@@ -42,6 +46,11 @@ beforeEach(() => {
   resetEditor()
   resetLinks()
   vi.stubGlobal('EventSource', InertEventSource)
+  // The page asks for the key check once it settles: here, at once.
+  idle = []
+  linksDown = false
+  vi.stubGlobal('requestIdleCallback', (fn: () => void) => setTimeout(fn, 0))
+  vi.stubGlobal('cancelIdleCallback', (id: number) => clearTimeout(id))
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
   vi.stubGlobal(
@@ -51,7 +60,7 @@ beforeEach(() => {
       const method = init?.method ?? 'GET'
       const body = typeof init?.body === 'string' ? init.body : undefined
       calls.push({ method, url: url.pathname + url.search, body })
-      if (url.pathname === '/api/v1/links') return links()
+      if (url.pathname === '/api/v1/links') return linksDown ? new Response('down', { status: 503 }) : links()
       const r = await demoConfigResponse(method, url, body, () => 0, init?.signal ?? undefined)
       return r ?? new Promise<Response>(() => {})
     }),
@@ -59,6 +68,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // Unmounted while the idle stubs are still in place.
+  cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -239,7 +250,8 @@ describe('Settings → Network logins: BrandMeister API key', () => {
 
   it('asks about a key waiting for its check again, and again after an apply', async () => {
     setDemoConfig(WITH_KEY)
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // The idle stub stays: it runs on the faked setTimeout.
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
     render(<Settings page="networks" />)
     await screen.findByText("The key hasn't been checked yet.")
     const asked = () => calls.filter((c) => c.url === '/api/v1/links').length
@@ -265,6 +277,34 @@ describe('Settings → Network logins: BrandMeister API key', () => {
     await apply()
     expect(await screen.findByText("The key hasn't been checked yet.")).toBeInTheDocument()
     expect(asked()).toBeGreaterThan(before + 1)
+  })
+
+  it('adds no request to the first load: it asks once the page has settled', async () => {
+    setDemoConfig(WITH_KEY)
+    report = { network: 'BM', status: 'valid', checked_at: 1 }
+    vi.stubGlobal('requestIdleCallback', (fn: () => void) => idle.push(fn))
+    render(<Settings page="networks" />)
+    await screen.findByLabelText('Server')
+    await settle()
+    const asked = () => calls.filter((c) => c.url === '/api/v1/links').length
+    expect(within(field()!).getByText('Saved (hidden)')).toBeInTheDocument()
+    expect(asked()).toBe(0)
+    // Nothing is said about the key until something is known.
+    expect(document.querySelector('.cfg-keycheck')).toBeNull()
+    expect(idle).toHaveLength(1)
+    act(() => idle.shift()!())
+    expect(await screen.findByText('BrandMeister accepted the API key.')).toBeInTheDocument()
+    expect(asked()).toBe(1)
+    await settle()
+    expect(idle).toHaveLength(0)
+    expect(asked()).toBe(1)
+  })
+
+  it('says the key is still to be checked when the hotspot doesn’t answer about it', async () => {
+    setDemoConfig(WITH_KEY)
+    linksDown = true
+    render(<Settings page="networks" />)
+    expect(await screen.findByText("The key hasn't been checked yet.")).toBeInTheDocument()
   })
 
   it('is reached by a link that names the field', async () => {
