@@ -1187,6 +1187,100 @@ async fn dstar_dplus_targets_and_a_call_that_panics() {
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
 
+/// Seven bytes with the last character across byte 6 used to panic the
+/// whole server while the space went in (#566); now it is refused.
+#[tokio::test]
+async fn dstar_refuses_a_seven_byte_target_with_a_wide_character() {
+    let bed = Bed::new(
+        "links-dstar-wide",
+        &format!("{EXAMPLE}\n[dstar]\nenabled = true\n"),
+    )
+    .await;
+    for target in ["XRF75é", "xrf75é"] {
+        let (status, body) = bed
+            .post("dstar", json!({ "action": "link", "target": target }))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{target}: {body}");
+        assert_eq!(
+            body["error"],
+            "XRF75é isn't a D-Star reflector module. Write it like XRF757 C, DCS001 C or XLX020 A."
+        );
+    }
+    // The server still answers.
+    let list = bed.list().await;
+    assert_eq!(provider(&list, "dstar")["capabilities"]["how"], "live");
+}
+
+/// A target is text from a request: whatever it holds, every provider
+/// refuses it with a 422 and never panics (#566). Each target carries a
+/// character outside ASCII, so none of them is valid.
+#[tokio::test]
+async fn arbitrary_unicode_targets_are_refused_without_a_panic() {
+    // ASCII that looks like targets, plus two-, three- and four-byte characters.
+    const CHARS: &[char] = &[
+        'X', 'R', 'F', 'D', 'C', 'S', 'M', '1', '7', '0', '5', '-', ' ', 'a', 'é', 'ß', 'Ω', '€',
+        '中', '😀',
+    ];
+    const WIDE: &[char] = &['é', 'ß', 'Ω', '€', '中', '😀'];
+    // Deterministic LCG, so a failure reproduces.
+    let mut state: u32 = 0x0566;
+    let mut next = move |n: usize| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        usize::from(state.to_be_bytes()[1]) % n
+    };
+    let mut targets: Vec<String> = Vec::new();
+    for _ in 0..150 {
+        let mut t: Vec<char> = (0..=next(10)).map(|_| CHARS[next(CHARS.len())]).collect();
+        let at = next(t.len() + 1);
+        t.insert(at, WIDE[next(WIDE.len())]);
+        targets.push(t.into_iter().collect());
+    }
+    // Every 7-byte split of a two-byte character after five or six ASCII ones.
+    for wide in WIDE {
+        for head in ["XRF75", "XRF757", "DCS00", "M17-M", "FCS00"] {
+            targets.push(format!("{head}{wide}"));
+            targets.push(format!("{head}{wide} C"));
+        }
+    }
+
+    let dmr = format!(
+        "{}{}",
+        EXAMPLE.replace("duplex = false", "duplex = true"),
+        BM.replace(
+            "pass_all_pc = [2]\n",
+            "tg_dyn_rewrite = [[2, 1, 4000, 5000, 8, 3999, 9]]\npass_all_pc = [2]\n"
+        )
+    );
+    let dstar = format!("{EXAMPLE}\n[dstar]\nenabled = true\ndplus = true\n");
+    let m17 = Bed::new("links-any-m17", &sx1255_linked()).await;
+    std::fs::write(m17.t.paths.hostfiles_dir.join("M17Hosts.txt"), M17_HOSTS).unwrap();
+    let beds = [
+        ("ysf", Bed::new("links-any-ysf", EXAMPLE).await),
+        ("dmr", Bed::new("links-any-dmr", &dmr).await),
+        ("dstar", Bed::new("links-any-dstar", &dstar).await),
+        ("m17", m17),
+    ];
+    for (mode, bed) in &beds {
+        let list = bed.list().await;
+        let how = &provider(&list, mode)["capabilities"]["how"];
+        assert_ne!(how, "unavailable", "{mode} must read the target");
+        for target in &targets {
+            let (status, body) = bed
+                .post(
+                    mode,
+                    json!({ "action": "link", "slot": 2, "target": target }),
+                )
+                .await;
+            assert_eq!(
+                status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{mode} {target:?}: {body}"
+            );
+            assert!(body["error"].is_string(), "{mode} {target:?}: {body}");
+        }
+    }
+}
+
 const SX1255: &str = include_str!("../../../../examples/sx1255.toml");
 
 /// The SX1255 example is receive-only (#502); these tests start linked.
