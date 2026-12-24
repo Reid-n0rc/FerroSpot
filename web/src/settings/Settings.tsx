@@ -219,13 +219,17 @@ export default function Settings({ page }: { page?: string }) {
               <li key={p.page}>
                 <Link to={`/settings/${p.page}`} aria-current={p.page === page ? 'page' : undefined}>
                   <span>
-                    <strong>{title}</strong>
+                    <strong>
+                      {title}
+                      {changed && <span className="cfg-sep">{t('settings.list.changedSep')}</span>}
+                    </strong>
                     {/* In place of the summary on a phone, a second line on
                         desktop; the link reads "Modes, 2 unsaved changes". */}
                     {changed ? (
-                      <span className="cfg-unsaved">
-                        <span className="visually-hidden">{t('settings.list.changedSep')}</span> {changed}
-                      </span>
+                      <>
+                        {' '}
+                        <span className="cfg-unsaved">{changed}</span>
+                      </>
                     ) : (
                       <span className="detail">{t(PAGE_WORDS[p.page]!.summary)}</span>
                     )}

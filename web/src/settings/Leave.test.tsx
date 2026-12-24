@@ -131,8 +131,8 @@ describe('leaving Settings with unsaved changes (#337 part 2)', () => {
     await settle()
     const station = within(pages()).getByRole('link', { name: 'Station, 2 unsaved changes' })
     // Words in place of the summary; the comma is for screen readers only.
-    expect(station.querySelector('.cfg-unsaved')).toHaveTextContent(/^, 2 unsaved changes$/)
-    expect(station.querySelector('.cfg-unsaved .visually-hidden')).toHaveTextContent(',')
+    expect(station.querySelector('.cfg-unsaved')).toHaveTextContent(/^2 unsaved changes$/)
+    expect(station.querySelector('strong .cfg-sep')).toHaveTextContent(',')
     expect(station.querySelector('.detail')).toBeNull()
     expect(within(pages()).getByRole('link', { name: 'Modes, 1 unsaved change' })).toBeInTheDocument()
     expect(within(pages()).getByRole('link', { name: /^Radio/ })).not.toHaveAccessibleName(/unsaved/)

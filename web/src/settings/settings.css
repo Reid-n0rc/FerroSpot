@@ -87,6 +87,13 @@
   font-size: var(--text-sm);
 }
 
+/* The comma between the name and the count, for screen readers only. It
+ * stays inline (not .visually-hidden, which is positioned), so the link's
+ * name reads "Modes, 2 unsaved changes", not "Modes , 2". */
+.cfg-sep {
+  font-size: 0;
+}
+
 /* Leaving Settings with unsaved changes (#337): a small centred modal,
  * its three buttons stacked in reading order. */
 .overlay.cfg-leave-overlay {
