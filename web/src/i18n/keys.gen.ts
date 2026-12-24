@@ -53,12 +53,19 @@ export interface Messages {
   'crash.retry': Record<never, never>
   'crash.title': Record<never, never>
   'crash.unaffected': Record<never, never>
+  'dashboard.addCard.group': Record<never, never>
+  'dashboard.addCard.needsSkyCard': Record<never, never>
+  'dashboard.addCard.show': { card: string | number }
+  'dashboard.addCard.shown': { card: string | number }
+  'dashboard.addCard.unavailable': { cards: string | number }
+  'dashboard.addCard.unavailableCard': { card: string | number; needs: string | number }
   'dashboard.card.activity': Record<never, never>
   'dashboard.card.health': Record<never, never>
   'dashboard.card.modes': Record<never, never>
   'dashboard.card.networks': Record<never, never>
   'dashboard.card.now': Record<never, never>
   'dashboard.card.radio': Record<never, never>
+  'dashboard.card.satellites': Record<never, never>
   'dashboard.card.services': Record<never, never>
   'dashboard.dmr.bmApproval': Record<never, never>
   'dashboard.dmr.checkLogin': { network: string | number }
@@ -261,11 +268,6 @@ export interface Messages {
   'gps.conn.release': { release: string | number }
   'gps.conn.silent': Record<never, never>
   'gps.conn.silentDetail': Record<never, never>
-  'gps.display.folded': Record<never, never>
-  'gps.display.hidden': Record<never, never>
-  'gps.display.hint': Record<never, never>
-  'gps.display.legend': Record<never, never>
-  'gps.display.shown': Record<never, never>
   'gps.error.closed': Record<never, never>
   'gps.error.closed.detail': Record<never, never>
   'gps.error.not_gpsd': Record<never, never>
@@ -600,8 +602,45 @@ export interface Messages {
   'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>
+  'settings.hostfiles.talkgroupsTip': Record<never, never>
   'settings.hostfiles.talkgroupsTitle': Record<never, never>
   'settings.hostfiles.talkgroupsUrl': Record<never, never>
+  'settings.https.problem.certExpired': Record<never, never>
+  'settings.https.problem.certExpiredNext': Record<never, never>
+  'settings.https.problem.certFileUnusable': Record<never, never>
+  'settings.https.problem.certFileUnusableNext': Record<never, never>
+  'settings.https.problem.certNotPem': Record<never, never>
+  'settings.https.problem.certNotPemNext': Record<never, never>
+  'settings.https.problem.certNotYetValid': Record<never, never>
+  'settings.https.problem.certNotYetValidNext': Record<never, never>
+  'settings.https.problem.certUnreadable': Record<never, never>
+  'settings.https.problem.certUnreadableNext': Record<never, never>
+  'settings.https.problem.filesExpired': Record<never, never>
+  'settings.https.problem.filesExpiredNext': Record<never, never>
+  'settings.https.problem.keyFileUnusable': Record<never, never>
+  'settings.https.problem.keyFileUnusableNext': Record<never, never>
+  'settings.https.problem.keyMismatch': Record<never, never>
+  'settings.https.problem.keyMismatchNext': Record<never, never>
+  'settings.https.problem.keyNotPem': Record<never, never>
+  'settings.https.problem.keyNotPemNext': Record<never, never>
+  'settings.https.problem.keyUnsupported': Record<never, never>
+  'settings.https.problem.keyUnsupportedNext': Record<never, never>
+  'settings.https.problem.listenFailed': { port: string | number; detail: string | number }
+  'settings.https.problem.listenFailedNext': Record<never, never>
+  'settings.https.problem.portDenied': { port: string | number }
+  'settings.https.problem.portDeniedNext': Record<never, never>
+  'settings.https.problem.portInUse': { port: string | number }
+  'settings.https.problem.portInUseNext': Record<never, never>
+  'settings.https.problem.portIsHttp': { port: string | number }
+  'settings.https.problem.portIsHttpNext': Record<never, never>
+  'settings.https.problem.selfSignedMake': Record<never, never>
+  'settings.https.problem.selfSignedMakeNext': Record<never, never>
+  'settings.https.problem.selfSignedSave': { folder: string | number; detail: string | number }
+  'settings.https.problem.selfSignedSaveNext': Record<never, never>
+  'settings.https.problem.settingsInvalid': { path: string | number; detail: string | number }
+  'settings.https.problem.settingsInvalidNext': Record<never, never>
+  'settings.https.problem.tlsConfig': Record<never, never>
+  'settings.https.problem.tlsConfigNext': Record<never, never>
   'settings.list.empty': Record<never, never>
   'settings.list.remove': { name: string | number }
   'settings.list.unnamed': { n: string | number }
