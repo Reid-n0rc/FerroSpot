@@ -1,19 +1,22 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
-For #713 part A2 (the status bar's page button and its menu, *Edit
-layout* and *Done* in the bar, no toolbar or dots row; fs-ux's UI criteria
-lines 14 to 20, 35 to 38 and 40) on 2026-12-24, the same setup as part A1
-below, from the branch on `43fd04c6`: re-taken `dashboard-short-844x390-dark`,
-`dashboard-short-800x480-dark` and `dashboard-short-320x256-light` (no
-pencil or dots row, `1 / 7` or `1 / 6` in the bar), and new
-`dashboard-short-menu-844x390-light` (touch: the page menu open, Now
-ticked; seven pages, so *Edit layout* is further down the menu, which
-scrolls inside itself),
-`dashboard-short-edit-844x390-dark` (touch: *Edit layout* chosen, *Done*
-in the bar with the focus, the one list with Move up, Move down and Hide)
-and `dashboard-short-activity-844x390-dark` (touch: page 2 chosen from the
-menu, then Tab through the Activity card, the document scrolled and the
-focused row clear of the bar). The bar is still 48 px (part B).
+For #713 part A2 (the status bar's page button and its menu, *Edit layout* and
+*Done* in the bar, no toolbar or dots row; fs-ux's UI criteria lines 14 to 20,
+35 to 38 and 40) on 2026-12-24, the same setup as part A1 below, from the
+branch on `43fd04c6`: re-taken `dashboard-short-844x390-dark`,
+`dashboard-short-800x480-dark` and `dashboard-short-320x256-light` (no pencil
+or dots row, `1 / 7` or `1 / 6` in the bar), and new
+`dashboard-short-menu-844x390-light` (touch: the page menu open, Now ticked;
+seven pages, so *Edit layout* is further down the menu, which scrolls inside
+itself), `dashboard-short-edit-844x390-dark` (touch: *Edit layout* chosen,
+*Done* in the bar with the focus, the one list with Move up, Move down and
+Hide) and `dashboard-short-activity-844x390-dark` (touch: page 2 chosen from
+the menu, then Tab through the Activity card, the document scrolled and the
+focused row clear of the bar). The bar is still 48 px (part B). All six were
+shot again from the branch merged with `main` @ `3930997f` (#659 and #130's
+tab bar marker in): only `dashboard-short-320x256-light` changed (the marker
+over *Dashboard*); the other five matched pixel for pixel (the 844 and 800
+wide base shots once the demo's live data had settled).
 
 New for #713 part A1 (the short class: one column at natural height, the
 document scrolls; fs-ux's UI criteria lines 1 to 11, 13, 28, 29 and 39) on
