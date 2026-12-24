@@ -1,0 +1,8 @@
+#!/bin/sh
+# DStarGateway's console log (#634). s6-rc pipes the dstargateway service's
+# stdout here. s6-log copies every line to the container log (`1`) and keeps
+# the newest ones in memory (two files of at most 256 KB), where FerroSpot's
+# D-Star poller reads the REF login and link results the remote control
+# doesn't report.
+mkdir -p /run/ferrospot/dstargateway
+exec s6-log 1 n2 s262144 /run/ferrospot/dstargateway/log
