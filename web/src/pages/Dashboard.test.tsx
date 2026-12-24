@@ -1405,6 +1405,23 @@ describe('pages by height and the tall, wide viewport (decision 81)', () => {
       await waitFor(() => expect(labels().at(-1)).toMatch(/: Satellites$/))
     })
 
+    it('packs a late card by its content also when the pager was touched first', async () => {
+      mockViewport(360)
+      act(() => gpsStore.set(decodeGps({ ...WIRE, sky_card: true })))
+      const heights = { now: 300, activity: 250, radio: 250, modes: 100, networks: 100, satellites: 0 }
+      bounded(heights)
+      render(<App />)
+      feed()
+      expect(labels().at(-1)).toMatch(/Networks & Satellites$/)
+      // Touched before the chunk arrives: the pager is frozen with the empty
+      // slot's 0, which the card's arrival must replace (decision 90 keeps
+      // only heights measured with content).
+      fireEvent.pointerDown(screen.getByTestId('pager'))
+      heights.satellites = 500
+      act(() => slotOf('satellites').append(document.createElement('div')))
+      await waitFor(() => expect(labels().at(-1)).toMatch(/: Satellites$/))
+    })
+
     it('repacks on growth until the pager is touched, and again once its size changes', () => {
       mockViewport(390)
       const heights = { now: 300, activity: 250, radio: 250, modes: 100, networks: 100 }
