@@ -181,6 +181,59 @@ fn the_radio_and_its_mode_come_from_m17_gateway() {
 }
 
 #[test]
+fn the_reflector_link_follows_m17_gateways_link_messages() {
+    let mut s = Snapshot::default();
+    let link = |ts: &str, action: &str, reason: Option<&str>, reflector: bool| {
+        let mut l = json!({"timestamp": ts, "action": action, "protocol": "m17"});
+        if let Some(r) = reason {
+            l["reason"] = json!(r);
+        }
+        if reflector {
+            l["reflector"] = json!("M17-M17");
+            l["module"] = json!("C");
+        }
+        json!({ "link": l })
+    };
+    assert!(apply(&mut s, &link("t1", "linking", Some("startup"), true)));
+    assert!(apply(
+        &mut s,
+        &link("t2", "linking", Some("established"), true)
+    ));
+    let l = s.m17_gateway.clone().unwrap();
+    assert_eq!(
+        (
+            l.action.as_str(),
+            l.reason.as_deref(),
+            l.reflector.as_deref(),
+            l.module.as_deref()
+        ),
+        ("linking", Some("established"), Some("M17-M17"), Some("C"))
+    );
+    assert_eq!(l.since, "t2");
+    // A retained copy of the same message changes nothing.
+    assert!(!apply(
+        &mut s,
+        &link("t2", "linking", Some("established"), true)
+    ));
+    apply(&mut s, &link("t3", "relinking", None, true));
+    assert_eq!(s.m17_gateway.as_ref().unwrap().reason, None);
+    apply(&mut s, &link("t4", "unlinked", Some("startup"), false));
+    let l = s.m17_gateway.clone().unwrap();
+    assert_eq!(
+        (l.action.as_str(), l.reflector, l.module),
+        ("unlinked", None, None)
+    );
+    // No action: dropped.
+    assert!(!s.m17_link(&json!({"timestamp": "t5", "protocol": "m17"}), "t5"));
+    // Other services' link messages are not m17-gateway's.
+    let mut other = Snapshot::default();
+    let msg = serde_json::to_vec(&link("t1", "linking", Some("startup"), true)).unwrap();
+    other.apply("mmdvm-host", &msg, "now");
+    assert_eq!(other.m17_gateway, None);
+    assert_eq!(other.ysf_gateway, None);
+}
+
+#[test]
 fn m17_gateway_cannot_speak_for_the_other_services() {
     let mut s = Snapshot::default();
     s.apply(
@@ -215,11 +268,50 @@ fn text_fields_are_sanitised_and_capped() {
     let start = json!({"M17": {"timestamp": long, "src_callsign": format!("  {long}  "),
         "dst_callsign": long, "source": long, "action": "start"}});
     assert!(s.apply(GW, &serde_json::to_vec(&start).unwrap(), "now"));
+    let link = json!({"link": {"timestamp": "t", "action": long, "reason": long,
+        "reflector": long, "module": long, "protocol": "m17"}});
+    assert!(s.apply(GW, &serde_json::to_vec(&link).unwrap(), "now"));
     let c = &s.last_heard[0];
-    for v in [&c.from, &c.to, &c.source, &c.started] {
+    let l = s.m17_gateway.as_ref().unwrap();
+    for v in [
+        &c.from,
+        &c.to,
+        &c.source,
+        &c.started,
+        &l.action,
+        l.reason.as_ref().unwrap(),
+        l.reflector.as_ref().unwrap(),
+        l.module.as_ref().unwrap(),
+    ] {
         assert!(v.chars().count() <= MAX_FIELD_LEN, "{v}");
         assert!(!v.chars().any(char::is_control), "{v}");
     }
+}
+
+#[test]
+fn the_simulated_m17_radio_shows_in_the_snapshot() {
+    use ferrospot_sim::scenario::{Variant, generate_variant};
+    let mut s = Snapshot::default();
+    let schema = schema();
+    for rec in generate_variant(9, Variant::M17, 600.0) {
+        let (topic, payload) = rec.event.into_mqtt().expect("MQTT record");
+        assert!(schema.check(&payload).is_empty(), "{payload}");
+        let service = topic.strip_suffix("/json").unwrap();
+        s.apply(service, &serde_json::to_vec(&payload).unwrap(), "now");
+    }
+    assert!(s.last_heard.len() > 10);
+    assert!(
+        s.last_heard
+            .iter()
+            .all(|c| c.mode == "M17" && c.rssi_dbm.is_none())
+    );
+    assert!(s.last_heard.iter().skip(1).all(|c| c.duration_s.is_some()));
+    assert_eq!(
+        s.m17_gateway.unwrap().reason.as_deref(),
+        Some("established")
+    );
+    assert_eq!(s.modem.unwrap().connection.as_deref(), Some("spi"));
+    assert_eq!(s.modem_open, Some(true));
 }
 
 #[test]
@@ -255,6 +347,10 @@ async fn a_restarted_feed_reads_the_retained_state() {
     wait_for(&feed, |s| s.connected).await;
     // What the broker hands a new subscriber: the retained state.
     broker.publish(
+        "m17-gateway/state/link",
+        br#"{"link":{"timestamp":"t1","action":"linking","reason":"established","reflector":"M17-M17","module":"C","protocol":"m17"}}"#,
+    );
+    broker.publish(
         "m17-gateway/state/Modem",
         br#"{"Modem":{"timestamp":"t1","open":true,"description":"SX1255","modes":["M17"],"connection":"spi"}}"#,
     );
@@ -262,7 +358,10 @@ async fn a_restarted_feed_reads_the_retained_state() {
         "m17-gateway/state/MMDVM",
         br#"{"MMDVM":{"timestamp":"t1","mode":"idle"}}"#,
     );
-    wait_for(&feed, |s| s.modem_open == Some(true) && s.mode.is_some()).await;
+    wait_for(&feed, |s| {
+        s.m17_gateway.is_some() && s.modem_open == Some(true) && s.mode.is_some()
+    })
+    .await;
     assert_eq!(feed.snapshot().services[GW], "t1");
     tx.send(None).unwrap();
     drop(tx);
@@ -278,6 +377,7 @@ fn station(modem: &str) -> super::super::StationSettings {
         modem: modem.to_owned(),
         modem_port: None,
         dmr: None,
+        dstar: None,
         lookup: ferrospot_config::model::LookupSite::Qrz,
         radioid: None,
         check_as: None,
@@ -312,8 +412,14 @@ fn retained_m17_gateway_state_changes_nothing_on_a_serial_radio() {
         &mut s,
         &json!({"MMDVM": {"timestamp": "t1", "mode": "M17"}}),
     );
+    apply(
+        &mut s,
+        &json!({"link": {"timestamp": "t1", "action": "linking", "reason": "established",
+            "protocol": "m17", "reflector": "M17-M17", "module": "C"}}),
+    );
     apply(&mut s, &rf_start());
     assert_eq!((s.mode.clone(), s.modem_open, s.modem.clone()), before);
+    assert_eq!(s.m17_gateway, None);
     assert!(s.last_heard.is_empty());
     // On an SX1255 radio it is m17-gateway's, and MMDVM-Host's reports aren't.
     let mut sx = Snapshot {
