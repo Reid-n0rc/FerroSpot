@@ -839,6 +839,14 @@ pub fn aprs_settings(paths: &Paths) -> Option<crate::aprs_is::Settings> {
     crate::aprs_is::Settings::from_config(&config)
 }
 
+/// The `BrandMeister` API key check's settings per the config on disk
+/// (#508); `None` without a `BrandMeister` network or a valid config.
+pub fn bm_key_settings(paths: &Paths) -> Option<crate::bm_api::Settings> {
+    let text = std::fs::read_to_string(&paths.config).ok()?;
+    let config = ferrospot_config::load_toml(&text).ok()?;
+    crate::bm_api::Settings::from_config(&config)
+}
+
 /// Re-render from the config file on disk (at startup, or after a hand
 /// edit). `Ok(None)` when there is no config file yet. An invalid config
 /// renders nothing, unless its only mistakes are enabled DMR networks without
