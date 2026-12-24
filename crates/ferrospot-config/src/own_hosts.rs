@@ -14,7 +14,7 @@
 use std::fmt::Write as _;
 use std::net::IpAddr;
 
-use crate::m17::{M17Reflector, is_reflector_name, parse_hosts};
+use crate::m17::{M17Reflector, parse_hosts};
 use crate::model::Config;
 use crate::validate::ValidationError;
 
@@ -69,6 +69,25 @@ fn check_address(s: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Whether m17-gateway can link to a reflector called `name` on a module `A`
+/// to `Z`: an upper-case letter and then 5 or 6 upper-case letters, digits
+/// or `-` (`M17-ABC`, `URF987`).
+///
+/// m17-gateway looks the configured reflector up in the host files and then
+/// checks the name with the module (`inet.ValidateReflector`, called in
+/// upstream/m17/cmd/m17-gateway/gateway.go): together they must fit an M17
+/// address of 9 characters and have its reflector shape, or it exits at
+/// start. This is narrower than [`crate::m17::is_reflector_name`], which
+/// reads a downloaded list; a callsign-shaped name, which upstream also
+/// takes, is left out so the rule stays one sentence.
+fn is_linkable_name(name: &str) -> bool {
+    let rest = |b: u8| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'-';
+    let name = name.as_bytes();
+    (6..=7).contains(&name.len())
+        && name[0].is_ascii_uppercase()
+        && name[1..].iter().all(|&b| rest(b))
+}
+
 /// One line of an M17 list: `NAME ADDRESS PORT`, then nothing or a `#`
 /// comment. `Ok(None)` for a blank line or a comment.
 fn m17_line(line: &str) -> Result<Option<M17Reflector>, String> {
@@ -89,9 +108,10 @@ fn m17_line(line: &str) -> Result<Option<M17Reflector>, String> {
     if parts.next().is_some_and(|rest| !rest.starts_with('#')) {
         return Err("has text after the port; a comment starts with #".to_owned());
     }
-    if !is_reflector_name(name) {
+    if !is_linkable_name(name) {
         return Err(format!(
-            "the name {name} must be 1-16 upper-case letters, digits, - and _, like M17-ABC"
+            "the name {name} must be an upper-case letter and then 5 or 6 upper-case letters, \
+             digits or -, like M17-ABC"
         ));
     }
     check_address(address).map_err(str::to_owned)?;

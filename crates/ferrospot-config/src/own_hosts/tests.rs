@@ -42,7 +42,7 @@ fn reads_the_lines_of_an_m17_host_file() {
         "",
         RIG_LINE,
         "  M17-ABC\tm17.example.org   17001   # by name",
-        "URF_1 2001:db8::7 17000 #v6",
+        "URF987 2001:db8::7 17000 #v6",
         "M17-LAN reflector 17000",
     ]);
     assert_eq!(
@@ -50,7 +50,7 @@ fn reads_the_lines_of_an_m17_host_file() {
         [
             entry("M17-SEC", "44.6.128.98", 17000),
             entry("M17-ABC", "m17.example.org", 17001),
-            entry("URF_1", "2001:db8::7", 17000),
+            entry("URF987", "2001:db8::7", 17000),
             entry("M17-LAN", "reflector", 17000),
         ]
     );
@@ -60,12 +60,38 @@ fn reads_the_lines_of_an_m17_host_file() {
 
 #[test]
 fn a_bad_line_is_refused_with_its_number() {
+    // Names m17-gateway refuses as a link target, so it would exit at start
+    // (upstream's inet.ValidateReflector; #742's restart loop).
+    for name in [
+        "URF_1", "M17-ABCD", "MYREF", "X", "M17_ABC", "1M7-ABC", "-M17ABC", "M17/ABC", "M17.ABC",
+        "M17-ABÉ",
+    ] {
+        let got = messages(&["# first", &format!("{name} 192.0.2.1 17000")]);
+        assert_eq!(got.len(), 1, "{name}: {got:?}");
+        assert_eq!(
+            got[0],
+            format!(
+                "line 2: the name {name} must be an upper-case letter and then 5 or 6 \
+                 upper-case letters, digits or -, like M17-ABC"
+            )
+        );
+    }
+    // The shortest and the longest it takes, and a `-` or a digit anywhere
+    // after the first letter.
+    for name in ["URF987", "M17-ABC", "A-----", "A123456", "M17-SEC"] {
+        let got = messages(&[&format!("{name} 192.0.2.1 17000")]);
+        assert_eq!(got, Vec::<String>::new(), "{name}");
+    }
+
     let cases: [(&str, &str); 14] = [
         ("M17-SEC", "needs a name, an address and a port"),
         ("M17-SEC 192.0.2.1", "needs a name, an address and a port"),
         ("M17-SEC 192.0.2.1 17000 extra", "has text after the port"),
         ("m17-sec 192.0.2.1 17000", "the name m17-sec must be"),
-        ("M17-SEC-TOO-LONG-NAME 192.0.2.1 17000", "must be 1-16"),
+        (
+            "M17-SEC-TOO-LONG-NAME 192.0.2.1 17000",
+            "the name M17-SEC-TOO-LONG-NAME must be",
+        ),
         ("M17-SEC 192.0.2.999 17000", "isn't a valid IPv4 address"),
         ("M17-SEC 192.0.2 17000", "isn't a valid IPv4 address"),
         ("M17-SEC 0.0.0.0 17000", "can't be all zeros"),
@@ -89,7 +115,10 @@ fn a_bad_line_is_refused_with_its_number() {
         assert!(got[0].contains(why), "{line}: {got:?}");
     }
     let long = format!("M17-SEC {}.example 17000", "a".repeat(250));
-    for line in ["M17-SEC 192.0.2.1 17000\nM17-X 192.0.2.2 1", long.as_str()] {
+    for line in [
+        "M17-SEC 192.0.2.1 17000\nM17-XYZ 192.0.2.2 1",
+        long.as_str(),
+    ] {
         let got = messages(&[line]);
         assert!(got[0].starts_with("line 1: must be one line"), "{got:?}");
     }

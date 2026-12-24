@@ -154,7 +154,8 @@ pub struct Hostfiles {
 pub struct OwnEntries {
     /// Your own M17 reflectors, one line each as in `M17Hosts.txt`:
     /// `NAME ADDRESS PORT`, such as `M17-ABC 192.0.2.10 17000`. The name is
-    /// 1-16 upper-case letters, digits, `-` and `_`; the address an IPv4 or
+    /// an upper-case letter and then 5 or 6 upper-case letters, digits or
+    /// `-`, which is what m17-gateway can link to; the address an IPv4 or
     /// IPv6 address or a hostname, which m17-gateway resolves when it
     /// links. Blank lines and lines starting with `#` are ignored. At most
     /// 200 lines.

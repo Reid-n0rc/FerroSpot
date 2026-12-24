@@ -1163,7 +1163,7 @@
       "properties": {
         "m17": {
           "default": [],
-          "description": "Your own M17 reflectors, one line each as in `M17Hosts.txt`:\n`NAME ADDRESS PORT`, such as `M17-ABC 192.0.2.10 17000`. The name is\n1-16 upper-case letters, digits, `-` and `_`; the address an IPv4 or\nIPv6 address or a hostname, which m17-gateway resolves when it\nlinks. Blank lines and lines starting with `#` are ignored. At most\n200 lines.",
+          "description": "Your own M17 reflectors, one line each as in `M17Hosts.txt`:\n`NAME ADDRESS PORT`, such as `M17-ABC 192.0.2.10 17000`. The name is\nan upper-case letter and then 5 or 6 upper-case letters, digits or\n`-`, which is what m17-gateway can link to; the address an IPv4 or\nIPv6 address or a hostname, which m17-gateway resolves when it\nlinks. Blank lines and lines starting with `#` are ignored. At most\n200 lines.",
           "items": {
             "type": "string"
           },
