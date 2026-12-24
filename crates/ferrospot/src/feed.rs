@@ -203,6 +203,11 @@ pub struct Snapshot {
     /// doesn't answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dstar_links: Option<Vec<crate::dstar::remote::Link>>,
+    /// What `DStarGateway` logged about REF hosts, the `DPlus` login reply
+    /// and the last link attempt (#634, `dstar/gatewaylog.rs`); `None`
+    /// while D-Star is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dstar_gateway: Option<crate::dstar::gatewaylog::GatewayStatus>,
     /// The newest RF D-Star header MMDVM-Host ignored (#633,
     /// `feed/dstar_header.rs`), until a call from that callsign gets
     /// through or D-Star is turned off.
@@ -763,6 +768,22 @@ impl Feed {
         self.update(|s| {
             let changed = s.dstar_links != links;
             s.dstar_links = links;
+            changed
+        });
+    }
+
+    /// `DStarGateway` reported that it has no REF host (#634).
+    pub fn dstar_no_ref_hosts(&self) -> bool {
+        self.snapshot
+            .lock()
+            .is_ok_and(|s| s.dstar_gateway.as_ref().and_then(|g| g.ref_hosts) == Some(0))
+    }
+
+    /// Set what `DStarGateway` logged (`crate::dstar::gatewaylog`).
+    pub fn set_dstar_gateway(&self, gateway: Option<crate::dstar::gatewaylog::GatewayStatus>) {
+        self.update(|s| {
+            let changed = s.dstar_gateway != gateway;
+            s.dstar_gateway = gateway;
             changed
         });
     }
