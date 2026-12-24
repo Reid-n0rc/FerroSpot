@@ -115,7 +115,7 @@ pub fn device_url(config: &Config, network: &DmrNetwork) -> Option<String> {
     if !network.is_brandmeister() {
         return None;
     }
-    let id = network.id.unwrap_or(config.station.dmr_id);
+    let id = network.login_id(config.station.dmr_id);
     let api = config.dmr.brandmeister_api.trim_end_matches('/');
     Some(format!("{api}/device/{id}/profile"))
 }
@@ -346,6 +346,28 @@ pub async fn read(config: &Config, hostfiles: &Path, max_age: Duration) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_device_is_the_login_the_network_uses() {
+        let text = crate::apply::tests::EXAMPLE.replace("dmr_id = 1234567", "dmr_id = 3192577")
+            + "\n[[dmr.networks]]\nname = \"BM\"\naddress = \"3102.master.brandmeister.network\"\n\
+               password = \"pw\"\nessid = 3\n";
+        let mut config = ferrospot_config::load_toml(&text).expect("valid");
+        let url = |c: &Config| device_url(c, &c.dmr.networks[0]);
+        let device = |id: &str| {
+            Some(format!(
+                "https://api.brandmeister.network/v2/device/{id}/profile"
+            ))
+        };
+        // A suffix follows the station ID (#622); a stored `id` is used as is.
+        assert_eq!(url(&config), device("319257703"));
+        config.station.dmr_id = 1_234_567;
+        assert_eq!(url(&config), device("123456703"));
+        config.dmr.networks[0].essid = None;
+        assert_eq!(url(&config), device("1234567"));
+        config.dmr.networks[0].id = Some(319_257_703);
+        assert_eq!(url(&config), device("319257703"));
+    }
 
     #[test]
     fn one_fetch_per_thirty_seconds_while_watched() {

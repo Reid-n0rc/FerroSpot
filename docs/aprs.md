@@ -8,7 +8,7 @@ The work comes in three parts:
 
 | Part | What | State |
 |---|---|---|
-| 1 | The client: login, server filter, keepalive, reconnect; then the `[aprs]` section that starts it | this page |
+| 1 | The client: login, server filter, keepalive, reconnect, and the `[aprs]` section that starts it | this page |
 | 2 | The station beacon, and the passcode as a write-only secret | planned |
 | 3 | Relaying DMR and YSF positions, per mode, with per-station rate limits and a privacy note | planned |
 
@@ -16,7 +16,20 @@ Until part 2 lands the client logs in **receive-only** (`pass -1`) and sends not
 
 ## Config
 
-The `[aprs]` section (server, port, TLS, filter; off by default) comes in the next PR of part 1. Until then nothing starts the client.
+```toml
+[aprs]
+enabled = true
+server = "rotate.aprs2.net"   # the default: the Tier 2 pool
+port = 14580                  # the default: the filter port
+tls = false                   # only for a server that offers TLS on that port
+filter = ""                   # e.g. "r/38.6/-90.2/50"
+```
+
+- `server`: any APRS-IS server, host name or IP address without a port. FerroSpot connects to it directly, never through a proxy or a FerroSpot server (NFR-3).
+- `tls`: TLS checked against the system's CA certificates. The public pool's port 14580 is plain TCP, so leave it off there.
+- `filter`: the server filter sent at login (what the server sends back to you), printable ASCII, at most 256 bytes. Empty sends no filter.
+
+The login uses `[station] callsign`. `[aprs]` isn't on a settings page yet: edit it in the TOML editor. An apply takes effect at once and restarts no service: the client drops its connection and logs in again with the new settings, or stops when `enabled` goes off.
 
 ## How the connection works
 
@@ -32,6 +45,6 @@ APRS packets name the software that made them in the destination field (the "toc
 
 ## Testing
 
-The tests talk to a fake APRS-IS server on loopback (`crates/ferrospot/src/aprs_is/tests.rs`): login line, receive-only drop, keepalive, the idle watchdog, backoff, too-long lines, TLS with a test CA, and following its settings on and off. CI never reaches the real network.
+The tests talk to a fake APRS-IS server on loopback (`crates/ferrospot/src/aprs_is/tests.rs`): login line, receive-only drop, keepalive, the idle watchdog, backoff, too-long lines, TLS with a test CA, and following its settings on and off. CI never reaches the real network. A render test checks that the generated DMRGateway, YSFGateway and DStarGateway configs keep their APRS output off with `[aprs]` on.
 
 A check against a real server is a manual step: a private aprsc instance, or the public pool with the receive-only login.

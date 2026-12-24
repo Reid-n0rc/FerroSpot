@@ -75,6 +75,12 @@ describe('System page', () => {
     expect(container.querySelector('h1 + *')).toHaveClass('system-grid')
   })
 
+  it('runs setup again from the settings in use (#127)', () => {
+    render(<System />)
+    const card = screen.getByRole('region', { name: 'Station setup' })
+    expect(within(card).getByRole('link', { name: 'Run setup again' })).toHaveAttribute('href', '/setup?again')
+  })
+
   it('shows the versions from the About API', async () => {
     render(<System />)
     const versions = card('Versions')

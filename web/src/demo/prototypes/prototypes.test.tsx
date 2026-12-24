@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Feed } from '../../feed.ts'
 import { routeTable, SETTINGS_PAGES } from '../../routes.ts'
 import { setServiceActivity, useServiceActivity } from '../../serviceActivity.ts'
-import { STEPS, validCallsign } from './data.ts'
 import Prototype from './index.tsx'
 
 /** The demo build's routes: prototypes have none in a release (#575). */
@@ -68,6 +67,9 @@ describe('prototype pages', () => {
     show(path)
     expect(flag()).toBeVisible()
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+    // Only the tag: the demo banner says the data is simulated and nothing is saved (#130).
+    expect(flag()?.closest('.proto-flag')).toHaveTextContent(/^Prototype$/)
+    expect(document.body.textContent).not.toMatch(/clickable mock/)
   })
 })
 
@@ -157,41 +159,5 @@ describe('settings prototype', () => {
     expect(screen.getByText('Active')).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Activate' })[0]!)
     expect(screen.getByRole('status')).toHaveTextContent('Switched to Portable: demo only')
-  })
-})
-
-describe('setup prototype', () => {
-  it('validates callsigns', () => {
-    expect(validCallsign('N0CALL')).toBe(true)
-    expect(validCallsign(' k0demo ')).toBe(true)
-    expect(validCallsign('NOCALL')).toBe(false)
-    expect(validCallsign('N0')).toBe(false)
-  })
-
-  it('walks the four steps, checking the callsign, and finishes without saving', () => {
-    show('/setup')
-    const steps = screen.getAllByRole('listitem')
-    expect(steps.map((s) => s.textContent)).toEqual(STEPS.map((s, i) => `${i + 1}${s}`))
-    expect(steps[0]).toHaveAttribute('aria-current', 'step')
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    const call = screen.getByLabelText('Callsign')
-    expect(call).toHaveAttribute('aria-invalid', 'true')
-    expect(call).toHaveAccessibleDescription(/Enter a callsign/)
-    fireEvent.change(call, { target: { value: 'n0call' } })
-    expect(call).toHaveValue('N0CALL')
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByRole('heading', { name: 'Step 2 of 4: Modem' })).toHaveFocus()
-    expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('data-done', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    expect(screen.getByLabelText('Callsign')).toHaveValue('N0CALL')
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByRole('switch', { name: 'DMR' })).toBeChecked()
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByRole('heading', { name: 'Step 4 of 4: Review' })).toBeInTheDocument()
-    expect(screen.getByText('N0CALL')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
-    expect(screen.getByRole('status')).toHaveTextContent('Setup finished: demo only, nothing was saved.')
   })
 })

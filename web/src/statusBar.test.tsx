@@ -1,5 +1,7 @@
+/// <reference types="node" />
 // Status bar (docs/ux.md, "Status bar"): derivation from the feed, and the bar itself.
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Link } from './connection.ts'
 import type { Call, Feed, Snapshot } from './feed.ts'
@@ -18,6 +20,9 @@ const conn = vi.hoisted(() => ({
 }))
 vi.mock('./connection.ts', () => ({
   useStatusFeed: () => conn.feed,
+  // The Program your radio sheet and the link providers read slices of it.
+  feedSlice: (...keys: string[]) => keys,
+  useFeedSlice: () => conn.feed,
   useConnectionLost: () => conn.lost,
   useLink: () => conn.link,
   retryNow: () => {
@@ -62,7 +67,7 @@ describe('status bar model', () => {
     expect(m.now).toEqual({ active: false, text: 'Idle' })
     expect(m.modem).toMatchObject({ tone: 'ok', text: 'Open' })
     expect(m.connection).toMatchObject({ tone: 'ok', text: 'Live' })
-    expect(m.health).toEqual({ tone: 'ok', text: 'Healthy' })
+    expect(m.health).toEqual({ tone: 'ok', text: 'Normal' })
   })
 
   it('shows an RF call as RX (green) and a network call as TX (red), with a running timer', () => {
@@ -97,7 +102,7 @@ describe('status bar model', () => {
   it('leaves a mode that is off out of the links and the health (#130)', () => {
     const dmrOnly = snap({ ysf_link: undefined, modes: { DMR: { enabled: true }, YSF: { enabled: false } } })
     const m = statusBarModel(open(dmrOnly), NOW)
-    expect(m.health).toEqual({ tone: 'ok', text: 'Healthy' })
+    expect(m.health).toEqual({ tone: 'ok', text: 'Normal' })
     // The phone health line is built from `links`, so it has no YSF entry either.
     expect(m.links.map((l) => l.id)).toEqual(['dmr'])
     const ysfOnly = statusBarModel(open(snap({ modes: { DMR: { enabled: false } } })), NOW)
@@ -111,7 +116,7 @@ describe('status bar model', () => {
     })
     const m = statusBarModel(open(linking), NOW)
     expect(m.links[1]!.status).toEqual({ tone: 'pending', text: 'Linking' })
-    expect(m.health).toEqual({ tone: 'ok', text: 'Healthy' })
+    expect(m.health).toEqual({ tone: 'ok', text: 'Normal' })
   })
 
   it('says when idle who was heard last, and how long ago (#130)', () => {
@@ -151,6 +156,19 @@ describe('status bar model', () => {
     expect(dmr({ dmr_networks: { BM: { action: 'linking', since: 't' } } })).toEqual({ tone: 'ok', text: 'Logged in' })
   })
 
+  it('adds the M17 reflector on an M17 hotspot only (#275)', () => {
+    expect(linkPills(open(snap())).map((l) => l.id)).toEqual(['dmr', 'ysf'])
+    const m17 = linkPills(
+      open(
+        snap({
+          services: { 'm17-gateway': 't' },
+          m17_gateway: { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' },
+        }),
+      ),
+    )
+    expect(m17[2]).toEqual({ id: 'm17', label: 'M17', status: { tone: 'ok', text: 'Linked' } })
+  })
+
   it('waits before the first snapshot', () => {
     expect(linkPills({ stream: 'connecting' }).map((l) => l.status.text)).toEqual(['Waiting', 'Waiting'])
     expect(statusBarModel({ stream: 'connecting' }, NOW).health.text).toBe('Checking')
@@ -174,7 +192,7 @@ describe('status bar model', () => {
     expect(stale.health.tone).toBe('warn')
     // Lost contact says more than stale; back on the heartbeat, healthy again.
     expect(statusBarModel(open(snap()), NOW, true, true).connection.text).toBe('Not live')
-    expect(statusBarModel(open(snap()), NOW, false, false).health.text).toBe('Healthy')
+    expect(statusBarModel(open(snap()), NOW, false, false).health.text).toBe('Normal')
   })
 
   it('keys mode hues by name', () => {
@@ -324,6 +342,22 @@ describe('StatusBar', () => {
     expect(within(screen.getByTestId('sb-normal-list')).getByTestId('sb-modem')).toBeInTheDocument()
   })
 
+  it('mutes the chip\'s tick beside a problem; the green tick is for All systems normal (#130)', () => {
+    const chipPill = () => screen.getByTestId('sb-normal').querySelector('.pill')
+    renderBar(open(snap({ ysf_link: undefined })))
+    expect(chipPill()).toHaveAttribute('data-partial', 'true')
+    cleanup()
+    renderBar(open(snap()))
+    expect(screen.getByTestId('sb-normal')).toHaveTextContent('All systems normal')
+    expect(chipPill()).not.toHaveAttribute('data-partial')
+    // The rule that mutes it comes after the ok tick's colour.
+    const css = readFileSync('src/shell.css', 'utf8')
+    const ok = css.indexOf(".pill[data-tone='ok'] > .badge-icon {")
+    const partial = css.indexOf('.pill[data-partial] > .badge-icon {\n  color: var(--muted);')
+    expect(ok).toBeGreaterThan(-1)
+    expect(partial).toBeGreaterThan(ok)
+  })
+
   it('never says all is normal while the page is not live (#130)', () => {
     conn.lost = true
     renderBar(open(snap()))
@@ -408,6 +442,31 @@ describe('the healthy chip never gives a false all-clear (#514)', () => {
     expect(sheetRow('DMR')).toBeUndefined()
   })
 
+  it('counts a hidden M17 pill with a problem, which the status sheet lists (#275)', () => {
+    act(() => setPillShown('m17', false))
+    const m17 = (m17_gateway: Snapshot['m17_gateway']) =>
+      open(
+        snap({
+          modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: true } },
+          services: { 'm17-gateway': new Date(NOW).toISOString() },
+          m17_gateway,
+        }),
+      )
+    conn.feed = m17({ action: 'failed', reason: 'rejected', reflector: 'M17-M17', module: 'C', since: 't' })
+    const { unmount } = bar()
+    expect(screen.queryByTestId('sb-link-m17')).toBeNull()
+    expect(health()).toHaveTextContent('1 problem')
+    fireEvent.click(health())
+    expect(sheetRow('M17')).toHaveTextContent('Link failed')
+    unmount()
+    // Linked, it is fine, so it stays hidden.
+    conn.feed = m17({ action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' })
+    bar()
+    expect(health()).toHaveTextContent('Normal')
+    fireEvent.click(health())
+    expect(sheetRow('M17')).toBeUndefined()
+  })
+
   it.each([
     ['shown', true],
     ['hidden', false],
@@ -418,7 +477,7 @@ describe('the healthy chip never gives a false all-clear (#514)', () => {
     const { rerender } = bar()
     expect(screen.queryByTestId('sb-feed-live')).toBeNull()
     expect(chip()).toHaveTextContent('3 normal')
-    expect(health()).not.toHaveTextContent('Healthy')
+    expect(health()).not.toHaveTextContent('Normal')
     expect(health().firstElementChild).toHaveAttribute('data-tone', 'warn')
     fireEvent.click(health())
     expect(sheetRow('Live feed')).toHaveTextContent(/^Stale.*out of date/)
@@ -427,7 +486,7 @@ describe('the healthy chip never gives a false all-clear (#514)', () => {
     conn.link = { ...conn.link, stale: false }
     rerender(<StatusBar onSearch={() => {}} />)
     expect(chip()).toHaveTextContent('All systems normal')
-    expect(health()).toHaveTextContent('Healthy')
+    expect(health()).toHaveTextContent('Normal')
     expect(screen.getByTestId('sb-feed-live')).toHaveTextContent('Feed · Live')
   })
 })
@@ -619,12 +678,57 @@ describe('radio pills (#186)', () => {
     expect(within(screen.getByRole('dialog', { name: 'This hotspot' })).getByText('ferro-pi5')).toBeInTheDocument()
   })
 
+  it('opens Program your radio from the frequency sheet, in its place, and focus returns to the pill (#439)', async () => {
+    setWidth(1440)
+    show(full())
+    const freq = screen.getByRole('button', { name: 'Frequency TX 433.650 · RX 438.650 MHz' })
+    freq.focus()
+    fireEvent.click(freq)
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Frequency' })).getByRole('button', { name: 'Program your radio' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Program your radio' })
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(within(sheet).getByText('Your radio receives').nextSibling).toHaveTextContent('433.650 MHz')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(freq).toHaveFocus()
+    // Only the frequency's sheet offers it.
+    fireEvent.click(screen.getByRole('button', { name: 'Hotspot ferro-pi5' }))
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Program your radio' })).toBeNull()
+  })
+
   it('leaves pills out that it has nothing for', () => {
     show(open(snap({ modes: { DMR: { enabled: true }, YSF: { enabled: false } } })))
     expect(screen.queryByTestId('sb-host')).toBeNull()
     expect(screen.queryByTestId('sb-freq')).toBeNull()
     expect(screen.queryByTestId('sb-link-ysf')).toBeNull()
     expect(screen.getByTestId('sb-link-dmr')).toBeInTheDocument()
+  })
+
+  it('shows the M17 reflector pill with its sheet on an M17 hotspot, and turns it off (#275)', () => {
+    setWidth(1440)
+    show(
+      open(
+        snap({
+          modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: true } },
+          services: { 'm17-gateway': 't' },
+          m17_gateway: { action: 'linking', reason: 'established', reflector: 'M17-M17', module: 'C', since: 't' },
+        }),
+      ),
+    )
+    expect(screen.queryByTestId('sb-link-dmr')).toBeNull()
+    const pill = screen.getByTestId('sb-link-m17')
+    expect(pill).toHaveTextContent('M17 · Linked · M17-M17 C')
+    expect(pill).toHaveAttribute('title', 'M17 linked to M17-M17 C')
+    // Healthy, so behind the chip (#130): open it to reach the pill.
+    expect(pill.closest('[data-testid="sb-normal-list"]')).not.toBeNull()
+    fireEvent.click(screen.getByTestId('sb-normal'))
+    fireEvent.click(screen.getByRole('button', { name: /^M17\s*Linked\s*M17-M17 C/ }))
+    const sheet = screen.getByRole('dialog', { name: 'M17' })
+    expect(within(sheet).getByText('Reflector').nextSibling).toHaveTextContent('M17-M17 C')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Customise status bar' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'M17 (reflector)' }))
+    expect(screen.queryByTestId('sb-link-m17')).toBeNull()
+    expect(window.localStorage.getItem(STATUS_BAR_KEY)).toBe('["m17"]')
   })
 
   it('turns pills off per browser in the display settings, from the bar and from a pill sheet', () => {
@@ -694,7 +798,7 @@ describe('radio pills (#186)', () => {
     expect(screen.queryByTestId('sb-host')).toBeNull()
     expect(screen.getByRole('banner')).toHaveAttribute('data-on-air')
     // A healthy pill can show just its tick: the words are still its name.
-    expect(screen.getByTestId('health-pill')).toHaveAccessibleName(/^Status: Healthy, 4 more$/)
+    expect(screen.getByTestId('health-pill')).toHaveAccessibleName(/^Status: Normal, 4 more$/)
     // Host, modem, DMR and YSF.
     expect(screen.getByTestId('sb-more')).toHaveTextContent('+4')
   })
@@ -778,6 +882,38 @@ describe('radio pills (#186)', () => {
     }
   })
 
+  it('folds the M17 reflector pill into +N when it would push Search out (#275, #324)', async () => {
+    setWidth(1440)
+    // Too narrow by one pill: the M17 pill, unlinked so in the bar and the last, folds.
+    const shownPills = (bar: HTMLElement) =>
+      [...bar.querySelectorAll('[data-testid^="sb-link-"]')].filter((p) => !p.closest('[data-fold]')).length
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('status-bar') ? 960 + 40 * shownPills(this) : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('status-bar') ? 990 : 0
+    })
+    try {
+      show(
+        open(
+          snap({
+            modes: { DMR: { enabled: false }, YSF: { enabled: false }, M17: { enabled: true } },
+            services: { 'm17-gateway': 't' },
+            m17_gateway: { action: 'unlinked', reason: 'timer', since: 't' },
+          }),
+        ),
+      )
+      await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+      expect(screen.getByRole('banner')).toHaveAttribute('data-folded')
+      expect(screen.getByRole('button', { name: /^M17/, hidden: true })).toHaveAttribute('data-fold')
+      fireEvent.click(screen.getByTestId('health-pill'))
+      const sheet = screen.getByRole('dialog', { name: 'Hotspot status' })
+      expect(within(sheet).getByText('M17').nextSibling).toHaveTextContent('Unlinked')
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
   it('folds the modem pill and the frequency too when the bar is narrower still (#324)', async () => {
     setWidth(1440)
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
@@ -834,5 +970,7 @@ describe('foldOrder (#324)', () => {
     expect(foldOrder(all, 'desktop')).toEqual(['ysf', 'dmr', 'modem', 'freq'])
     expect(foldOrder(all, 'tablet')).toEqual(['freq'])
     expect(foldOrder(all, 'phone')).toEqual([])
+    // On an M17 hotspot its reflector pill is the last, so it folds first.
+    expect(foldOrder([...all, 'm17'], 'desktop')).toEqual(['m17', 'ysf', 'dmr', 'modem', 'freq'])
   })
 })

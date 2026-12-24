@@ -47,7 +47,12 @@ pub struct Config {
     /// The Prometheus `/metrics` endpoint (`[metrics]`, #299), off by default.
     #[serde(default)]
     pub metrics: Metrics,
+    /// FerroSpot's own APRS-IS client (`[aprs]`, #236), off by default.
+    #[serde(default)]
+    pub aprs: Aprs,
 }
+
+pub use crate::aprs::Aprs;
 
 /// Prometheus metrics at `GET /metrics` (#299, decision 61): process,
 /// services, modem, calls and airtime per mode, network links, the live
@@ -849,6 +854,23 @@ pub struct DmrNetwork {
     /// from 01 to 99 (`123456701`).
     #[serde(default)]
     pub id: Option<u32>,
+    /// Hotspot suffix (ESSID), 1 to 99: the network logs in with
+    /// `station.dmr_id` followed by these two digits (`essid = 3` on DMR ID
+    /// `1234567` logs in as `123456703`), worked out when the INI is
+    /// rendered, so it follows the station ID (#622). Needs a 7-digit
+    /// `station.dmr_id`, and not together with `id`; unset, the network logs
+    /// in with `id` or the station ID.
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 99))]
+    pub essid: Option<u8>,
+    /// `BrandMeister` API key (a `SelfCare` v2 token), 1 to 2048 visible
+    /// ASCII characters; `BrandMeister` networks only. It reaches the whole
+    /// `SelfCare` account, so the hotspot sends it only to
+    /// `dmr.brandmeister_api` over HTTPS, and only for the calls this
+    /// device's login ID allows (decision 116). Never sent back or logged.
+    #[serde(default)]
+    #[schemars(extend("writeOnly" = true))]
+    pub api_key: Option<String>,
     /// Network options string (e.g. TGIF/BrandMeister static talkgroups), 1 to
     /// 291 bytes (`DMRGateway` sends it from a 300-byte buffer). The limit is
     /// in bytes, not characters: letters with accents and emoji take 2 to 4
@@ -911,6 +933,19 @@ impl DmrNetwork {
     pub fn is_brandmeister(&self) -> bool {
         self.address.to_ascii_lowercase().contains("brandmeister")
     }
+
+    /// The ID this network logs in with (`[DMR Network N] Id`) for a station
+    /// whose DMR ID is `station`: `id` as stored, else the station ID plus
+    /// the `essid` suffix, else the station ID. Everything that reads a
+    /// network's login uses this, so a suffix follows the station ID (#622).
+    #[must_use]
+    pub fn login_id(&self, station: u32) -> u32 {
+        match (self.id, self.essid) {
+            (Some(id), _) => id,
+            (None, Some(essid)) => station.saturating_mul(100).saturating_add(u32::from(essid)),
+            (None, None) => station,
+        }
+    }
 }
 
 impl std::fmt::Debug for DmrNetwork {
@@ -922,6 +957,8 @@ impl std::fmt::Debug for DmrNetwork {
             .field("port", &self.port)
             .field("password", &self.password.as_ref().map(|_| "<redacted>"))
             .field("id", &self.id)
+            .field("essid", &self.essid)
+            .field("api_key", &self.api_key.as_ref().map(|_| "<redacted>"))
             .field(
                 "options",
                 &self.options.as_deref().map(crate::options::mask),
