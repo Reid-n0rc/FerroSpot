@@ -376,6 +376,24 @@ start it only from an overscroll of the document at its top.
   cramped target beside the tabs (axe `target-size`). A small link half
   under the sticky status bar while scrolled can still be; at rest nothing
   is under either bar.
+- **Never wider than the screen (#787).** On a phone, anything past the
+  right edge, even for one frame, makes the browser widen the layout
+  viewport, and with it its height: the fixed tab bar then sits below the
+  screen and the page has to be scrolled to reach it. So `html` and `body`
+  clip sideways overflow (`overflow-x: clip`, both: on `body` alone the value
+  goes to the viewport, which Chrome widens anyway), the tabs share the
+  screen's width (at large text a label ends in an ellipsis and stays the
+  link's name), and status bar controls the fold can't fit (large text,
+  #523) scroll inside the bar, its focus ring drawn inside. That scroll is
+  only below the full bar (1280 px): a box that scrolls sideways also clips
+  vertically, which would cut off the healthy chip's list. Because the page
+  clips, everything in it must fit instead: the pager's dots narrow to
+  24 px and then scroll inside their row (the shown page's dot kept in
+  view), so Previous and Next stay on screen, and the Networks page's label
+  column gives way to its pill and search field. Checked at 390 × 844 and
+  360 × 800 with 100, 150 and 200 % text, signed in and out, on every tab,
+  including that no control in the page lies past an edge
+  (`tabbar.e2e.ts`), and the chip's list at 1440 × 900 (`statusbar.e2e.ts`).
 - The pull gesture itself is browser chrome: the e2e suite (`scroll.e2e.ts`)
   checks the scroller, the sticky bars, the pager swipe and that a touch drag
   at the top is not cancelled, but a real phone confirms the refresh.
