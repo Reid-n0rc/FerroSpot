@@ -150,11 +150,14 @@ router answers has a row.
 
 **What a viewer doesn't get.** The status snapshot (REST and both streams)
 without the modem's device path, bus, UDP port and address, and without each
-DMR network's master address and port; callsigns, talkgroups, frequencies,
+DMR network's master address and port, and without the HAT's UUID (the
+fitted board's own id, #751); callsigns, talkgroups, frequencies,
 network names and their login states stay. The typed stream sends a viewer no
 `config` (which settings have mistakes), `apply` (what was changed) or `log`
 events; asking for `?topics=log` is `401`. The config's status, and with it
-the health card's *Configuration* row, is for signed-in users.
+the health card's *Configuration* row, is for signed-in users. Link control
+(`GET /api/v1/links`) answers a viewer without the addresses of your own M17
+reflectors (`"own": []`, #740); their names stay in the reflector list.
 
 ## API keys
 

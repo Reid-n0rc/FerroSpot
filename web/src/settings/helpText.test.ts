@@ -3,6 +3,7 @@
 // and Modes follow UI criteria 12 and 13 exactly.
 import { describe, expect, it } from 'vitest'
 import { t } from '../i18n/index.ts'
+import { HOSTFILE_ROWS } from './hostfiles/rows.ts'
 import { PAGES, pageSpec, type FieldSpec, type Key, type PageSpec, type SectionSpec } from './pages.ts'
 
 /** Pages not converted yet: #571 (Network logins, MQTT, Host files)
@@ -204,9 +205,8 @@ describe('Host files → Talkgroup names (#615)', () => {
     })
     expect(tg.help!.length).toBeLessThanOrEqual(100)
     expect(tg.tip!.length).toBeLessThanOrEqual(240)
-    // Unchanged: the heading and the URL field (criterion 5).
-    expect(sectionOf('hostfiles', 'settings.hostfiles.talkgroupsTitle')).toBeDefined()
-    expect(t('settings.hostfiles.talkgroupsTitle')).toBe('Talkgroup names')
+    // Unchanged: the heading (the list's row since #740) and the URL field (criterion 5).
+    expect(t(HOSTFILE_ROWS.find((r) => r.id === 'talkgroups')!.name)).toBe('Talkgroup names')
     expect(shown('hostfiles', 'hostfiles.talkgroups.url')).toEqual({
       label: 'Download the talkgroup names from',
       help: null,
