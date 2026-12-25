@@ -14,7 +14,11 @@ still 48 px and the pencil and dots rows stay (parts A2 and B). No other image
 changes: no existing scene is at most 500 px tall below 1024 px wide. All
 three were shot again on that merge: only `dashboard-short-320x256-light`
 changed (the marker over *Dashboard*); the other two came out byte for byte
-the same.
+the same. Checked again on 2026-12-25 on the branch merged with `main` @
+`68305ba8` (the takeover of #719): the three scenes look the same, apart
+from the on-air timer, which follows the moment of capture, so the images
+are kept. Measured in that build: the Now card whole in one column (468, 462
+and 522 px tall), the bar 48 px, nothing sideways.
 
 Taken for #740 part B3 (the box's lines in *Review changes*) on 2026-12-25
 from `vite build --mode demo` of the branch on `main` @ `2dea2150`, same
