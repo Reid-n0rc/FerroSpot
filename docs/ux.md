@@ -575,7 +575,7 @@ Always at the top of every page except the kiosk view, 48 px:
 | Host | Which hotspot this is (#186): the snapshot's `host` (the host name; with host networking the Pi's own), later the radio's display name from the current-radio context (decision 32, #181). Neutral styling, accessible name *Hotspot ferro-pi5*; it also leads the page title (`ferro-pi5 · FerroSpot`) so browser tabs and windows of two hotspots differ. Its sheet explains where the name comes from. |
 | Frequency | Simplex `438.750 MHz`; split or duplex `TX 433.650 · RX 438.650 MHz`, the hotspot's side as in the config, tabular figures, neutral. Below 1280 px, and on the full bar below 1440 px while a call is on air, the short form `433.650 ↔ 438.650`; hidden on phones (folded, below). Accessible name *Frequency TX 433.650 · RX 438.650 MHz*, its visible text after a hidden word. Its sheet adds what to program in a radio in the [Program your radio](#program-your-radio) sheet's order and words: *Your radio receives* (the hotspot's TX), *Your radio transmits* (its RX) and *Radio offset* with its direction (*+5.000 MHz (Transmit is 5.000 MHz above receive.)*, or *None*), and *Program your radio*, which opens that sheet in its place (#439). |
 | Modem | `Modem · Open`, `· Closed` or a problem. |
-| Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: *Logged in* and the networks' names (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR · Logged in · BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: *Linked* and the room, *Linking* (grey) or *Unlinked* (amber: YSF is on but its calls go nowhere, so it counts as a problem), the protocol in the sheet. **M17** (#275, on an M17 hotspot only, while the config turns M17 on; m17-gateway's reports count only from an older server that sends no `modes`): *Linked* and the reflector and module (*M17-M17 C*), *Linking* (grey) or *Unlinked* (amber, as for YSF), or the link's trouble in words (*Link failed*, *Relinking to …*); the sheet names the reflector. D-Star module and reflector when that mode lands (#13). |
+| Mode pills | One per enabled mode (#186; the link pills grew into them), toned by the link state, then the values an operator checks first. **DMR**: *Logged in* and the networks' names (*BM*), *Login failed* (red) or *Not logged in* (amber, e.g. while DMRGateway restarts) with the reason and a next step; *Gateway up* or *No report* before DMRGateway names a network (#193); then the colour code and the talkgroups heard per slot, newest first: `DMR · Logged in · BM · CC1 · TS2 313136 +1`. The hotspot doesn't learn BrandMeister's static talkgroups, so the sheet lists the talkgroups heard per slot and says statics show once traffic arrives on them. **YSF**: *Linked* and the room, *Linking* (grey) or *Unlinked* (amber: YSF is on but its calls go nowhere, so it counts as a problem), the protocol in the sheet. **M17** (#275, on an M17 hotspot only, while the config turns M17 on; m17-gateway's reports count only from an older server that sends no `modes`): *Linked* and the reflector and module (*M17-M17 C*), *Linking* (grey) or *Unlinked* (amber, as for YSF), or the link's trouble in words (*Link failed*, *Relinking to …*); the sheet names the reflector. **D-Star** (#634, while the config turns D-Star on): the Networks card's D-Star row in tone and words (*Linked to REF030 C*, *Link refused*, *Unreachable*, *Not linked*), or, while that row isn't degraded, its REF row's (*No host list*, then *Read-only*); the sheet lists those rows. *Not linked* counts as normal. |
 | Feed problem | Replaced by the Live pill for the connection itself (#187). Behind the healthy chip (below) it reads `Feed · Live`. A *Feed* pill shows in the bar only for a problem behind a live stream: *Radio not reporting* (the radio programs stopped sending reports; was *Broker unreachable*, #108) or *Unreadable update*. The lost-contact banner stays the message when contact is lost. |
 | Applying | The service-activity slot that already exists (#33), around the editor's own apply. |
 
@@ -923,7 +923,33 @@ Default order:
    the page the row's pill is the only place a section names its reflector,
    so a long name wraps onto a second line instead of ending in an ellipsis.
    Screenshots: `img/screenshots/networks-mobile.png` (YSF off),
-   `networks-none-on-mobile.png`, `dashboard-card-networks.png`. **No reply** (#446, warn): an RF
+   `networks-none-on-mobile.png`, `dashboard-card-networks.png`. **D-Star**
+   (#634, `dstarStatus.ts`): with D-Star on, its row comes first
+   (`MODE_ORDER`). The first matching state wins: *Linked to REF030 C* with
+   *Over DPlus* / *DExtra* / *DCS*; *Linking to* it; *Link refused* (error)
+   or *Unreachable* (warn) for the last link attempt, with *REF030 C refused
+   the link at* / *didn't answer at* and its time in the display clock,
+   until the next attempt starts or a link comes up; *Not linked* (pending
+   tone, but settled: no `aria-busy`, not a problem, because D-Star
+   operators link from the radio per contact); *No report* before
+   DStarGateway answers. The reflector is `translate="no"`. While REF
+   (`dplus`) is on, up to two rows follow, only while they are a problem:
+   **D-Star REF hosts** · *No host list* (the gateway has no REF address)
+   with *Host file help*, then **D-Star REF login** · *Read-only* (a REF
+   reflector answered `OKRO`) with *Registration help*, both links to
+   [dstar.md](dstar.md) in a new tab. `OKRW`, other replies and a reply not
+   seen yet show nothing. A refused link with a read-only login keeps both
+   lines apart. The folded card and the status bar have one D-Star pill:
+   the row's state, or, while that isn't degraded, the first REF row's.
+   The Networks page has no D-Star section yet. Screenshots:
+   `dashboard-card-networks-dstar-{linked-desktop-light,refused-desktop-dark,refused-mobile-light,unreachable-mobile-dark,no-ref-hosts-desktop-light}.png`,
+   `statusbar-dstar-refused-mobile-light.png` and
+   `dashboard-health-config-dplus-desktop-light.png` (the `dstar.dplus`
+   warning on System health's Config row).
+
+   ![Networks card: D-Star linked to REF030 C over DPlus](../img/screenshots/dashboard-card-networks-dstar-linked-desktop-light.png)
+
+   **No reply** (#446, warn): an RF
    private call to
    the network's parrot, at least 1 s long (a shorter key-up may carry no
    voice to play back, so it never counts), ended while it was logged in,

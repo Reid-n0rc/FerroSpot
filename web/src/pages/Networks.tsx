@@ -32,7 +32,8 @@ const tileOf = (r: NetworkRow): TileMode => (r.id.startsWith('dmr') ? 'dmr' : (r
 export default function Networks({ route }: { route: Route }) {
   const feed = useFeedSlice(NETWORKS)
   const s = feed.snapshot
-  const rows = networkRows(s)
+  // The D-Star rows are the dashboard's for now (#634); its tile comes later.
+  const rows = networkRows(s).filter((r) => !r.id.startsWith('dstar'))
   // networkRows has a row only for a mode that is on (both, Waiting, before
   // the config's modes are known), in MODE_ORDER: DMR, YSF, M17.
   const tiles = [...new Set(rows.map(tileOf))]

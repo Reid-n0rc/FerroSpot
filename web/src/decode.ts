@@ -18,6 +18,8 @@ import type {
   Capability,
   DmrMaster,
   DmrSettings,
+  DstarAttempt,
+  DstarGateway,
   DstarIgnored,
   DstarLink,
   DstarStation,
@@ -267,6 +269,13 @@ const dstarLinkDecoder = object<DstarLink>({
   outgoing: bool,
 })
 
+/** `DStarGateway`'s REF state and last link attempt (#634). */
+const dstarGatewayDecoder = object<DstarGateway>({
+  ref_hosts: optional(count),
+  dplus_reply: optional(text(8)),
+  last_attempt: optional(object<DstarAttempt>({ reflector: text(16), result: text(16), at_ms: count })),
+})
+
 /** A D-Star field exactly as the radio sent it (#633): spaces are the
  * point, so not `text()`, which folds and trims them. Printable ASCII, at
  * most 8; anything else is left out rather than shown changed. */
@@ -393,6 +402,7 @@ const snapshotDecoder = object<Snapshot>({
   ysf_gateway: optional(ysfGatewayDecoder),
   m17_gateway: optional(m17GatewayDecoder),
   dstar_links: optional(array(dstarLinkDecoder, MAX_DSTAR_LINKS)),
+  dstar_gateway: optional(dstarGatewayDecoder),
   dstar_ignored: dstarIgnored,
   radio: optional(radioDecoder),
   modes: optional(record(modeStateDecoder, MAX_MODES)),
