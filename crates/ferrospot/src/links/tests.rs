@@ -1470,6 +1470,7 @@ fn m17_state_reads_the_feeds_link_when_there_is_one() {
         paths: &paths,
         profile: None,
         api_key: None,
+        viewer: false,
     };
     let request = LinkRequest {
         action: Action::Unlink,

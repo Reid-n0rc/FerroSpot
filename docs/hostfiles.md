@@ -225,7 +225,8 @@ M17 link control (`POST /api/v1/links/m17`) and its reflector names
 entries alone when no list has been downloaded yet. The names keep the
 downloaded order, one only you have sits where its name sorts, and `own`
 beside them (`name`, `address`, `replaces`) says which are yours, for the
-picker's *Yours* tag. The picker's
+picker's *Yours* tag. `own` is signed in only: an anonymous viewer gets
+`"own": []` (decision 98). The picker's
 detail list (`GET /api/v1/hostfiles/m17-reflectors`) doesn't carry them yet.
 
 **Not yet (later parts of #740):** `YSFHosts.json`, the D-Star host files

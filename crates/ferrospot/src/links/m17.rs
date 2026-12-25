@@ -40,6 +40,9 @@ impl Provider for M17 {
             parse_m17(&ctx.config.hostfiles.own.m17).unwrap_or_default(),
             downloaded(ctx).as_deref().map(m17::parse_hosts),
         );
+        // Your own entries carry addresses, which a viewer's answer never
+        // holds (decision 98); a viewer has no picker to tag anyway.
+        let own = if ctx.viewer { Vec::new() } else { own };
         Capabilities {
             how: How::Restart,
             reason: None,
