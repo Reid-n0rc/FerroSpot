@@ -1,5 +1,20 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #740 part B1 (Settings → Host files as rows, fs-ux's UI criteria
+section A) on 2026-12-24 from `vite build --mode demo` of the branch on `main`
+@ `211857f5`, Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, signed in, Help text at its
+default (Brief), 2× pixels, clock 2026-12-19 12:02:30Z. Retaken at 1280×800,
+light: `settings-hostfiles-desktop` (every row closed) and
+`settings-hostfiles-tip-desktop` (the *Talkgroup names* row open, its (i)
+focused and open). New: `settings-hostfiles-dark-desktop` (closed, dark),
+`settings-hostfiles-open-desktop` (*Talkgroup names* open),
+`settings-hostfiles-mobile` (390×844, closed) and
+`settings-hostfiles-open-mobile` (*DMR IDs* open). No row shows *2 of your
+own* yet: that text comes with the box in the next part. axe (WCAG 2.x A/AA
+plus `target-size`) found nothing with the rows closed or one open, light and
+dark.
+
 Taken for #615 (Host files → Talkgroup names, fs-ux's UI criteria lines 13
 and 14) on 2026-12-24 from `vite build --mode demo` of the branch on `main` @
 `3930997f`, Playwright 1.66 (Chromium, the pinned image,

@@ -770,3 +770,87 @@
     flex-direction: column;
   }
 }
+
+/* Host files (#740): one row per list, closed until opened. A row is its
+ * name and quiet text about the list; the whole header line is the target.
+ * Rows open and close at once: there is no motion to reduce. */
+.hf-rows {
+  border-block-start: 1px solid var(--border);
+}
+
+.hf-row {
+  border-block-end: 1px solid var(--border);
+}
+
+.cfg-content .hf-head {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+}
+
+.hf-head,
+.hf-head > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2rem;
+}
+
+.hf-head > button {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .hf-head > button:hover {
+    background: var(--hover);
+  }
+}
+
+.hf-head .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+/* The name, then what the hotspot has of the list, wrapping under the name
+ * where the line is short. */
+.hf-text {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  min-width: 0;
+  padding-block: var(--space-1);
+}
+
+.hf-body {
+  display: grid;
+  gap: var(--space-4);
+  padding-block: var(--space-2) var(--space-5);
+}
+
+.hf-body[hidden] {
+  display: none;
+}
+
+/* On a phone the name has the first line and the rest the second, and the
+ * header is a touch target there and on any touch screen. */
+@media (max-width: 599px) {
+  .hf-text {
+    display: grid;
+  }
+}
+
+@media (pointer: coarse), (max-width: 599px) {
+  .hf-head,
+  .hf-head > button {
+    min-height: var(--target-touch);
+  }
+}

@@ -537,7 +537,8 @@ describe('Settings', () => {
 
   it('reports a preview that fails, and a refused apply', async () => {
     render(<Settings page="hostfiles" />)
-    const on = await screen.findByRole('switch', { name: 'Download the DMR ID database' })
+    fireEvent.click(await screen.findByRole('button', { name: 'DMR IDs' }))
+    const on = screen.getByRole('switch', { name: 'Download the DMR ID database' })
     serve((_m, url) => (url.pathname.endsWith('/preview') ? new Response('', { status: 500 }) : undefined))
     fireEvent.click(on)
     await settle()
@@ -698,7 +699,9 @@ describe('Host files → Talkgroup names (#615)', () => {
 
   async function hostfiles() {
     render(<Settings page="hostfiles" />)
-    const section = await screen.findByRole('region', { name: 'Talkgroup names' })
+    // The list's row, opened (#740).
+    fireEvent.click(await screen.findByRole('button', { name: 'Talkgroup names' }))
+    const section = screen.getByRole('group', { name: 'Talkgroup names' })
     return { section, toggle: within(section).getByRole('switch', { name: 'Download talkgroup names' }) }
   }
 
@@ -752,6 +755,161 @@ describe('Host files → Talkgroup names (#615)', () => {
     const tip = within(section).getByText(TIP)
     expect(help.compareDocumentPosition(tip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(toggle).toHaveAccessibleDescription(expect.stringContaining(TIP))
+  })
+})
+
+describe('Host files → one row per list (#740)', () => {
+  const NAMES = [
+    'DMR IDs',
+    'Talkgroup names',
+    'YSF reflectors',
+    'FCS rooms',
+    'D-Star DExtra',
+    'D-Star DCS',
+    'D-Star DPlus',
+    'D-Star XLX',
+    'M17 reflectors',
+    'P25 reflectors',
+    'NXDN reflectors',
+  ]
+  const rows = () => within(screen.getByTestId('hostfiles-rows'))
+  const row = (id: string) => screen.getByTestId(`hostfiles-row-${id}`)
+
+  /** The System report's host-file lines, as the hotspot sends them. */
+  function report(): Response {
+    const s = Math.floor(Date.now() / 1000)
+    return new Response(
+      JSON.stringify({
+        services: [],
+        resources: { uptime_secs: 60, budgets: { rss_bytes: 1, container_bytes: 1, idle_cpu_percent: 5 } },
+        hostfiles: [
+          { file: 'dmr_ids', source: 'download', url: 'https://radioid.net/static/user.csv', checked: s - 3 * 3600, entries: 312407, last_ok: true },
+          { file: 'ysf_hosts', source: 'image', fetched: s - 4 * 86_400, entries: 1412 },
+          { file: 'fcs_rooms', source: 'image' },
+        ],
+      }),
+    )
+  }
+  const withReport = () => serve((_m, url) => (url.pathname === '/api/v1/system' ? report() : undefined))
+
+  it('lists every host file in order as a closed row, the credit last', async () => {
+    render(<Settings page="hostfiles" />)
+    await screen.findByTestId('hostfiles-rows')
+    const heads = rows().getAllByRole('heading', { level: 2 })
+    expect(heads.map((h) => h.textContent)).toEqual(NAMES)
+    // Closed: no field of any list is on the page, and nothing is expanded.
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    for (const b of rows().getAllByRole('button')) expect(b).toHaveAttribute('aria-expanded', 'false')
+    const credit = screen.getByTestId('hostfiles-credit')
+    expect(heads.at(-1)!.compareDocumentPosition(credit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('gives a row with settings one button in its heading, and a row without any no control at all', async () => {
+    render(<Settings page="hostfiles" />)
+    await screen.findByTestId('hostfiles-rows')
+    expect(rows().getAllByRole('button').map((b) => b.textContent)).toEqual(['DMR IDs', 'Talkgroup names'])
+    const button = rows().getByRole('button', { name: 'DMR IDs' })
+    expect(button.parentElement?.tagName).toBe('H2')
+    expect(button.parentElement?.children).toHaveLength(1)
+    const body = document.getElementById(button.getAttribute('aria-controls')!)!
+    expect(body).not.toBeVisible()
+    // No box, no disabled control and no "coming soon" on a list with nothing to set yet.
+    const m17 = row('m17')
+    expect(within(m17).queryByRole('button')).toBeNull()
+    expect(m17.querySelector('input, textarea, select, [disabled], [aria-disabled]')).toBeNull()
+    expect(m17).toHaveTextContent(/^M17 reflectors$/)
+  })
+
+  it('opens and closes a row from its header, keeping the fields and their words', async () => {
+    render(<Settings page="hostfiles" />)
+    const button = await screen.findByRole('button', { name: 'DMR IDs' })
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    const body = screen.getByRole('group', { name: 'DMR IDs' })
+    expect(body.id).toBe(button.getAttribute('aria-controls'))
+    // The download switch first, then where it downloads from, labels unchanged.
+    const on = within(body).getByRole('switch', { name: 'Download the DMR ID database' })
+    const url = within(body).getByRole('textbox', { name: 'Download the DMR IDs from' })
+    expect(on.compareDocumentPosition(url) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The other rows stay closed.
+    expect(screen.getByRole('button', { name: 'Talkgroup names' })).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('says what the hotspot has of each list as plain text, each part only when known', async () => {
+    withReport()
+    render(<Settings page="hostfiles" />)
+    await waitFor(() => expect(row('dmr-ids')).toHaveTextContent('312,407 entries · checked 3 h ago'))
+    // A list that came with FerroSpot is dated, not checked.
+    expect(row('ysf')).toHaveTextContent('1,412 entries · dated 4 d ago')
+    // Nothing known: the name alone, with no separator left over.
+    expect(row('fcs')).toHaveTextContent(/^FCS rooms$/)
+    expect(row('talkgroups')).toHaveTextContent(/^Talkgroup names$/)
+    // Quiet text, not a chip: the same muted line the settings use.
+    const meta = row('dmr-ids').querySelector('.hf-meta')!
+    expect(meta.className).toBe('detail hf-meta')
+    expect(row('dmr-ids').querySelector('.chip, .badge')).toBeNull()
+    // The header's name reads "DMR IDs, 312,407 entries · checked 3 h ago".
+    expect(within(row('dmr-ids')).getByRole('button')).toHaveAccessibleName('DMR IDs, 312,407 entries · checked 3 h ago')
+  })
+
+  it('marks a row with unapplied changes on its header, closed or open', async () => {
+    render(<Settings page="hostfiles" />)
+    const button = await screen.findByRole('button', { name: 'DMR IDs' })
+    fireEvent.click(button)
+    fireEvent.click(screen.getByRole('switch', { name: 'Download the DMR ID database' }))
+    expect(button).toHaveAccessibleName('DMR IDs, 1 unsaved change')
+    expect(button.querySelector('.cfg-unsaved')).toHaveTextContent('1 unsaved change')
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(button).toHaveAccessibleName('DMR IDs, 1 unsaved change')
+    expect(screen.getByRole('button', { name: 'Talkgroup names' }).querySelector('.cfg-unsaved')).toBeNull()
+    await settle()
+  })
+
+  it('opens the row a link names and focuses its header, once per link', async () => {
+    window.history.replaceState(null, '', '/settings/hostfiles#talkgroups')
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    render(<Settings page="hostfiles" />)
+    const button = await screen.findByRole('button', { name: 'Talkgroup names' })
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => expect(button).toHaveFocus())
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' })
+    expect(screen.getByRole('button', { name: 'DMR IDs' })).toHaveAttribute('aria-expanded', 'false')
+    // Closed by hand, it stays closed: the link doesn't open it again.
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    // A row with nothing to open takes the focus on its heading.
+    act(() => {
+      window.location.hash = '#m17'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await waitFor(() => expect(within(row('m17')).getByRole('heading')).toHaveFocus())
+    // A fragment that names no row does nothing.
+    act(() => {
+      window.location.hash = '#nope'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('opens a closed row when the hotspot finds a mistake in it, so it is never hidden', async () => {
+    serve((m, url) =>
+      m === 'POST' && url.pathname.endsWith('/validate')
+        ? new Response(JSON.stringify({ errors: [{ path: 'hostfiles.talkgroups.url', message: 'must be an https URL', kind: 'invalid_value' }] }), { status: 422 })
+        : undefined,
+    )
+    render(<Settings page="hostfiles" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'DMR IDs' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Download the DMR ID database' }))
+    await settle()
+    const talkgroups = screen.getByRole('button', { name: 'Talkgroup names' })
+    expect(talkgroups).toHaveAttribute('aria-expanded', 'true')
+    expect(within(screen.getByRole('group', { name: 'Talkgroup names' })).getByText('must be an https URL.')).toBeInTheDocument()
   })
 })
 
