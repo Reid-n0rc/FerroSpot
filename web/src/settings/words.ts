@@ -4,12 +4,12 @@ import { getLocale } from '../i18n/locale.ts'
 import type { Change } from './api.ts'
 import { LISTED_SETTINGS } from '../routes.ts'
 import { interrupted } from '../serviceModes.ts'
-import { deepEqual, getIn, shownNumber, shownOn } from './model.ts'
+import { changedPaths, deepEqual, getIn, shownNumber, shownOn } from './model.ts'
 import { loginOf, stationBase } from './dmr/loginId.ts'
 import { carriedSlots, slotChoice, type SlotChoice } from './dmr/talkgroups.ts'
-import { PAGES, pagePaths, type FieldSpec, type Key } from './pages.ts'
+import { PAGE_WORDS, PAGES, pagePaths, type FieldSpec, type Key } from './pages.ts'
 import { parsePath, type Setting } from './schema.ts'
-import type { ApplyState, Editor } from './store.ts'
+import { changeCount, type ApplyState, type Editor } from './store.ts'
 import { isTable, type Doc } from './toml.ts'
 
 /** `DMRGateway and YSFGateway`: names joined as a sentence does, in the
@@ -183,8 +183,8 @@ export function pageOf(path: string): string | undefined {
 
 /** The changes grouped by the page that shows them, in the Settings list's
  * order; those no page shows come last, under no page. */
-export function changesByPage(changes: readonly Change[]): { page?: string; changes: Change[] }[] {
-  const groups = new Map<string | undefined, Change[]>()
+export function changesByPage<C extends { path: string }>(changes: readonly C[]): { page?: string; changes: C[] }[] {
+  const groups = new Map<string | undefined, C[]>()
   for (const c of changes) {
     const page = pageOf(c.path)
     groups.set(page, [...(groups.get(page) ?? []), c])
@@ -237,6 +237,20 @@ export function summary(e: Editor, full = true): string {
   return p.restarts.length
     ? t('settings.review.summaryRestarts', { count, services: list(p.restarts.map(serviceName)) })
     : t('settings.review.summary', { count })
+}
+
+/** How many unsaved changes each settings page has, in the list's order
+ * (#337): the hotspot's changes once it has checked this draft, the
+ * browser's own before (as `changeCount`). */
+export function unsavedByPage(e: Editor): { page?: string; count: number }[] {
+  const changes = e.preview && !e.checking ? e.preview.changes : changedPaths(e.saved, e.draft).map((path) => ({ path }))
+  return changesByPage(changes).map(({ page, changes }) => ({ page, count: changes.length }))
+}
+
+/** The leave dialog's line: how many changes, on which pages. */
+export function leaveText(e: Editor): string {
+  const pages = unsavedByPage(e).map(({ page }) => (page ? t(PAGE_WORDS[page]!.title) : t('settings.review.otherPage')))
+  return t('settings.leave.body', { count: changeCount(e), pages: list(pages) })
 }
 
 export const canApply = (e: Editor) =>
