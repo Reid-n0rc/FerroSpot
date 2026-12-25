@@ -1,6 +1,7 @@
 // D-Star on the Networks card and the status bar (#634, fs-ux's UI criteria).
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { resetAuth } from './auth/session.ts'
 import { NetworksCard } from './dashboard/cards.tsx'
 import { networkPills } from './dashboard/summaries.ts'
 import { networkRows } from './dashboard/tiles.ts'
@@ -30,6 +31,13 @@ describe('dstar_gateway in the status', () => {
     const g = { ref_hosts: 0, dplus_reply: 'OKRO', last_attempt: { reflector: 'REF030 C', result: 'refused', at_ms: AT } }
     expect(decodeSnapshot({ connected: true, services: {}, last_heard: [], dstar_gateway: g }).dstar_gateway).toEqual(g)
     expect(() => decodeSnapshot({ connected: true, services: {}, last_heard: [], dstar_gateway: { ref_hosts: -1 } })).toThrow()
+  })
+
+  it('takes only attempt times a date can hold', () => {
+    const at = (at_ms: number) => ({ connected: true, services: {}, last_heard: [], dstar_gateway: { last_attempt: { reflector: 'REF030 C', result: 'refused', at_ms } } })
+    expect(decodeSnapshot(at(8.64e15)).dstar_gateway?.last_attempt?.at_ms).toBe(8.64e15)
+    expect(() => decodeSnapshot(at(8.64e15 + 1))).toThrow('at_ms')
+    expect(() => decodeSnapshot(at(Number.MAX_SAFE_INTEGER))).toThrow('at_ms')
   })
 })
 
@@ -147,6 +155,34 @@ describe('the Networks card', () => {
 
   it('is busy only while linking or not reported', () => {
     card({ dstar_links: [link(false)] })
+    expect(screen.getByTestId('dstar-link')).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('puts the REF links before a DMR row\'s password link in tab order (line 21)', () => {
+    resetAuth({ status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' })
+    try {
+      card({
+        modes: { 'D-Star': { enabled: true }, DMR: { enabled: true, supported: true } },
+        services: { 'dmr-gateway': 't' },
+        station: { dmr_id: 1234567, modem: 'serial', dmr: { networks: [{ name: 'BM', enabled: true, address: 'master.brandmeister.network', port: 62031 }] } } as Snapshot['station'],
+        dmr_networks: { BM: { action: 'failed', reason: 'auth', since: 't' } },
+        dstar_gateway: { ref_hosts: 0, dplus_reply: 'OKRO' },
+      })
+      expect(screen.getByTestId('dmr-link-BM')).toHaveTextContent('Auth failed')
+      expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual([
+        'Host file help (opens in a new tab)',
+        'Registration help (opens in a new tab)',
+        'Check the password for BM',
+        'Open Networks',
+      ])
+    } finally {
+      resetAuth()
+    }
+  })
+
+  it('is busy while DStarGateway has not reported', () => {
+    card({ dstar_links: undefined })
+    expect(screen.getByTestId('dstar-link')).toHaveTextContent('No report')
     expect(screen.getByTestId('dstar-link')).toHaveAttribute('aria-busy', 'true')
   })
 

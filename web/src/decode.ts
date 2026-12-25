@@ -270,11 +270,19 @@ const dstarLinkDecoder = object<DstarLink>({
   outgoing: bool,
 })
 
+/** Milliseconds since the epoch that a `Date` can hold (at most 8.64e15),
+ * so `toISOString()` on it can't throw. */
+const epochMs: Decoder<number> = (v, path) => {
+  const ms = count(v, path)
+  if (ms > 8.64e15) throw new DecodeError(path, 'a time a date can hold')
+  return ms
+}
+
 /** `DStarGateway`'s REF state and last link attempt (#634). */
 const dstarGatewayDecoder = object<DstarGateway>({
   ref_hosts: optional(count),
   dplus_reply: optional(text(8)),
-  last_attempt: optional(object<DstarAttempt>({ reflector: text(16), result: text(16), at_ms: count })),
+  last_attempt: optional(object<DstarAttempt>({ reflector: text(16), result: text(16), at_ms: epochMs })),
 })
 
 /** A D-Star field exactly as the radio sent it (#633): spaces are the
