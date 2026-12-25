@@ -3,7 +3,8 @@ import { plainLanguageProblems } from '../plain-language.ts'
 import type { Editor } from './store.ts'
 import type { FieldSpec } from './pages.ts'
 import type { Setting } from './schema.ts'
-import { applyText, canApply, changesByPage, changeText, fieldAt, fieldMeta, leaveText, offAir, pageOf, restartText, serviceName, settingName, summary, unsavedByPage, valueWords } from './words.ts'
+import type { Doc } from './toml.ts'
+import { applyText, canApply, changesByPage, changeText, fieldAt, fieldMeta, leaveText, offAir, ownLines, pageOf, restartText, serviceName, settingName, SHOWN_OWN_LINES, summary, unsavedByPage, valueWords } from './words.ts'
 
 const base: Editor = {
   load: 'ready',
@@ -113,6 +114,36 @@ describe('the review words', () => {
     expect(fieldMeta({ spec, setting: tag, kind: 'choice', value: 'oled', saved: 'oled', fresh: false })).toEqual({})
   })
 
+  it('say a box of your own entries as its added and removed lines (#740)', () => {
+    const own = (m17: string | string[]): Doc => ({ hostfiles: { own: { m17 } } })
+    const c = { path: 'hostfiles.own.m17' }
+    expect(ownLines({ path: 'hostfiles.dmr_ids.url' }, {}, {})).toBeUndefined()
+    // Added first, then removed; a note is a line too. The unchanged line isn't said.
+    expect(ownLines(c, own(['M17-OLD 192.0.2.1 17000', 'M17-ABC a.example 17000']), own(['M17-ABC a.example 17000', '# mine', 'M17-NEW 192.0.2.9 17000']))).toEqual({
+      name: 'M17 reflectors: Your own entries',
+      lines: [
+        { kind: 'added', text: '# mine' },
+        { kind: 'added', text: 'M17-NEW 192.0.2.9 17000' },
+        { kind: 'removed', text: 'M17-OLD 192.0.2.1 17000' },
+      ],
+      more: 0,
+    })
+    // No box in the saved config, or none left in the draft.
+    expect(ownLines(c, {}, own(['A b 1']))?.lines).toEqual([{ kind: 'added', text: 'A b 1' }])
+    expect(ownLines(c, own(['A b 1']), {})?.lines).toEqual([{ kind: 'removed', text: 'A b 1' }])
+    expect(ownLines(c, own('not a list'), own(['A b 1']))?.lines).toEqual([{ kind: 'added', text: 'A b 1' }])
+    // A line there twice counts twice; order, empty lines and spaces at the ends don't count.
+    expect(ownLines(c, own(['A b 1']), own(['A b 1', 'A b 1']))?.lines).toEqual([{ kind: 'added', text: 'A b 1' }])
+    expect(ownLines(c, own(['A b 1', 'A b 1']), own(['A b 1']))?.lines).toEqual([{ kind: 'removed', text: 'A b 1' }])
+    expect(ownLines(c, own(['A b 1', 'C d 2']), own(['  C d 2 ', '', 'A b 1']))).toMatchObject({ lines: [], more: 0 })
+    // The first 10, the rest counted.
+    const many = Array.from({ length: SHOWN_OWN_LINES + 3 }, (_, i) => `N${i} h 1`)
+    const cut = ownLines(c, own(['A b 1']), own(many))!
+    expect(cut.lines).toHaveLength(SHOWN_OWN_LINES)
+    expect(cut.lines.at(-1)).toEqual({ kind: 'added', text: 'N9 h 1' })
+    expect(cut.more).toBe(4)
+  })
+
   it('find the field at a path, the one that applies to the draft (#348)', () => {
     expect(fieldAt('station.callsign', {})?.label).toBe('settings.station.callsign')
     // `when` doesn't hold: still the field, so a review row keeps its name.
@@ -215,6 +246,8 @@ describe('the review words', () => {
       'Nope.',
     ])
     expect(applyText({ state: 'idle' })).toBeUndefined()
+    // M17 alone, where only m17-gateway restarts (#740, UI criterion 15).
+    expect(restartText(['m17-gateway'], { m17: { enabled: true }, dmr: { enabled: true } })).toBe('M17 goes off the air for a few seconds while m17-gateway restarts.')
     // Problems say what to do next (NFR-11, #108).
     for (const text of [texts[5]!, texts[6]!]) {
       expect(plainLanguageProblems({ text: 'Apply', detail: text }, { problem: true }), text).toEqual([])

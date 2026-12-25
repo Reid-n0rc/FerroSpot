@@ -13,11 +13,11 @@ import { issue, TARGETS } from './targets.ts'
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 const URL = `${TARGETS.sim}/settings/hostfiles`
 
-async function axeClean(page: Page) {
+async function axeClean(page: Page, within = '.cfg-content') {
   const { violations } = await new AxeBuilder({ page })
     .options({ rules: { 'target-size': { enabled: true } } })
     .withTags(WCAG)
-    .include('.cfg-content')
+    .include(within)
     .analyze()
   expect(violations.map((v) => `${v.impact} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
 }
@@ -247,6 +247,46 @@ test('Tab walks the (i), the box and its errors, and never types a tab', { annot
     await expect(e).toBeFocused()
   }
   await expect(box).toHaveValue(LINES)
+})
+
+// Review changes (#740 part B3, UI criteria 14 and 15), with the hotspot's
+// own check and preview of the draft. Nothing is applied: the sheet is
+// closed again. The simulator doesn't run M17, so no list is written for
+// m17-gateway and nothing restarts; the M17 sentence is in Settings.test.tsx.
+async function reviewOwn(page: Page, text: string) {
+  await open(page)
+  await page.getByRole('button', { name: /^M17 reflectors/ }).click()
+  await page.getByRole('textbox', { name: 'Your own entries M17 reflectors' }).fill(text)
+  await page.getByRole('button', { name: 'Review and apply' }).click()
+  return page.getByRole('dialog', { name: 'Review changes' })
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`Review changes lists the box's lines under Host files and says what restarts, with no axe findings (${scheme})`, { annotation: issue(740) }, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    const sheet = await reviewOwn(page, 'M17-ABC m17.example.org 17000\n# the club\nM17-XYZ 192.0.2.10 17000')
+    await expect(sheet.getByRole('heading', { name: /^Host files/ })).toBeVisible()
+    await expect(sheet.getByText('M17 reflectors: Your own entries')).toBeVisible()
+    await expect(sheet.locator('.cfg-own-lines li')).toHaveText(['Added: M17-ABC m17.example.org 17000', 'Added: # the club', 'Added: M17-XYZ 192.0.2.10 17000'])
+    await expect(sheet.getByText('Nothing restarts; the change takes effect at once.')).toBeVisible()
+    await axeClean(page, '[data-testid="config-review"]')
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    // Still a draft: the bar counts it, and the box keeps its text.
+    await expect(page.getByTestId('config-bar')).toContainText('1 change')
+  })
+}
+
+test('on a phone a long line of the box wraps inside the review sheet', { annotation: issue(740) }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const host = `${'reflector-with-a-long-name.'.repeat(4)}example.org`
+  const sheet = await reviewOwn(page, `M17-ABC ${host} 17000`)
+  const line = sheet.locator('.cfg-own-lines li')
+  await expect(line).toHaveText(`Added: M17-ABC ${host} 17000`)
+  const [inner, outer] = await Promise.all([line.boundingBox(), sheet.boundingBox()])
+  expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width)
+  expect(await sheet.evaluate((el) => [el, ...el.querySelectorAll('*')].every((e) => e.scrollWidth <= e.clientWidth + 1))).toBe(true)
+  expect(await noSidewaysScroll(page)).toBe(true)
 })
 
 for (const scheme of ['light', 'dark'] as const) {

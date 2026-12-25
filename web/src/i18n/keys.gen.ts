@@ -886,6 +886,9 @@ export interface Messages {
   'settings.review.none': Record<never, never>
   'settings.review.open': Record<never, never>
   'settings.review.otherPage': Record<never, never>
+  'settings.review.ownAdded': { line: string | number }
+  'settings.review.ownRemoved': { line: string | number }
+  'settings.review.ownSame': Record<never, never>
   'settings.review.problems': { count: number }
   'settings.review.removed': Record<never, never>
   'settings.review.restartsModes': { modeCount: number; modes: string | number; count: number; services: string | number }

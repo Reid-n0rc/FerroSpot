@@ -732,6 +732,28 @@
   overflow-wrap: anywhere;
 }
 
+/* A box of entries of your own in the review (#740): its added and removed
+   lines, one under the other, a long one wrapping inside the sheet. */
+.cfg-own-lines {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.cfg-changes .cfg-own-lines li {
+  padding: 0;
+  border: 0;
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.cfg-own-lines code {
+  font-family: var(--font-mono);
+}
+
 .cfg-apply-status:empty {
   display: none;
 }
