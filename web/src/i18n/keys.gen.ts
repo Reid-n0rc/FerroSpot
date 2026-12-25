@@ -766,6 +766,7 @@ export interface Messages {
   'settings.modes.beaconsOff': Record<never, never>
   'settings.modes.beaconsTimed': Record<never, never>
   'settings.modes.beaconsTip': Record<never, never>
+  'settings.modes.cantRun': { mode: string | number }
   'settings.modes.colorCode': Record<never, never>
   'settings.modes.colorCodeHelp': Record<never, never>
   'settings.modes.dmr': Record<never, never>
@@ -776,6 +777,11 @@ export interface Messages {
   'settings.modes.revert': Record<never, never>
   'settings.modes.suffix': Record<never, never>
   'settings.modes.suffixHelp': Record<never, never>
+  'settings.modes.unavailable.firmware': { modes: string | number }
+  'settings.modes.unavailable.firmwareNamed': { modes: string | number; firmware: string | number }
+  'settings.modes.unavailable.m17': Record<never, never>
+  'settings.modes.unavailable.sx1255': { modes: string | number }
+  'settings.modes.unavailableTitle': Record<never, never>
   'settings.modes.wiresX': Record<never, never>
   'settings.modes.ysf': Record<never, never>
   'settings.modes.ysfOptions': Record<never, never>

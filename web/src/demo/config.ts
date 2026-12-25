@@ -79,6 +79,32 @@ export function resetDemoConfig(): void {
   saved = parseToml(DEMO_CONFIG)
 }
 
+/** The M17 hotspot's config (`?demo-m17`, as examples/sx1255.toml): the
+ * SX1255 shield, M17 only. */
+export const DEMO_M17_CONFIG = `[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = false
+
+[modem]
+kind = "sx1255"
+
+[rf]
+rx_frequency_hz = 433475000
+tx_frequency_hz = 433475000
+region = "itu2"
+
+[m17]
+enabled = true
+`
+
+/** The M17 hotspot's config as the saved one. `dmrLeftOn`
+ * (`?demo-m17=old-config`): DMR is still on from before the radio was
+ * changed, which Settings → Modes warns about (#724). */
+export function setDemoM17Config(dmrLeftOn = false): void {
+  saved = parseToml(dmrLeftOn ? `${DEMO_M17_CONFIG}\n[dmr]\nenabled = true\n` : DEMO_M17_CONFIG)
+}
+
 /** A config of the test's own as the saved one (tests). */
 export function setDemoConfig(text: string): void {
   saved = parseToml(text)

@@ -48,3 +48,19 @@ test('a mode\'s settings leave with the mode and come back with their values', {
   await expect(startup).toHaveValue('FCS00290')
   await expect(hint).toHaveCount(0)
 })
+
+test('Modes names what the radio can\'t run once, at the foot, and still fits 320 px', { annotation: issue(724) }, async ({ page }) => {
+  await page.goto(`${TARGETS.sim}/settings/modes`)
+  // The simulator has no radio: DMR and YSF run, nothing runs M17 without the SX1255.
+  await expect(page.getByRole('switch', { name: 'DMR on' })).toBeVisible()
+  const foot = page.getByRole('region', { name: 'Not on this radio' })
+  await expect(foot).toHaveText(/M17: only on the SX1255 shield for now\./)
+  await expect(foot.getByRole('link')).toHaveCount(0)
+  await expect(foot.getByRole('button')).toHaveCount(0)
+  await expect(page.getByText(/P25|NXDN|POCSAG/)).toHaveCount(0)
+  await axeClean(page)
+
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(foot).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+})

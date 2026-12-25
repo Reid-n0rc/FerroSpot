@@ -1175,3 +1175,14 @@ row's pill above the panel is squeezed, both as on `main` (#523, #755).
 were retaken the same way at 12:00:34Z: the M17 section now has the panel
 under its row. Screenshots 10 and 11 of the issue's list (the status bar
 sheet and the dashboard's *Change reflector*) come with part C.
+
+`settings-modes-*` (#724 part A, Modes follows the radio) come from the
+demo build of that branch, light unless named dark, desktop 1280 px wide
+and phone 390×844, both at 2×, clock 12:02:30Z. `settings-modes-desktop`
+and its dark twin are the whole page of the default demo hotspot (an MMDVM
+modem): DMR, YSF, then *Not on this radio* with the M17 line.
+`settings-modes-sx1255-{desktop,mobile}` are the M17 hotspot (`?demo-m17`):
+no DMR or YSF section, one line saying why. Its M17 section comes with part
+B. `settings-modes-cant-run-desktop{,-dark}` are the same hotspot with DMR
+left on from an older config (`?demo-m17=old-config`): the switch stays,
+with the warning.

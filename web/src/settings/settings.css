@@ -558,6 +558,18 @@
   justify-items: start;
 }
 
+/* A mode's section on Modes (#724): the wrapper only watches focus. */
+.cfg-mode {
+  display: contents;
+}
+
+/* *Not on this radio* (#724): muted, at body size; a long firmware name wraps. */
+.cfg-unavailable p {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 /* A mode's section hidden while the mode is off (#355). */
 .cfg-mode-hint {
   margin: 0;
