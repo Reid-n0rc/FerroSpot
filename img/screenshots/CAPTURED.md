@@ -13,6 +13,24 @@ a few seconds while m17-gateway restarts.* axe (WCAG 2.x A/AA plus
 No other screenshot was retaken: the sheet's other rows keep their markup and
 styles.
 
+Taken for #634 part B (D-Star on the Networks card and the status bar, fs-ux's
+UI criteria line 25) on 2026-12-25 from `vite build --mode demo` of the branch
+on `main` @ `6b589449`, Playwright 1.66 (Chromium, the pinned image), reduced
+motion, signed in, 2× pixels, clock 2026-12-24 19:31:00Z (UTC). The demo has
+D-Star off, so each state was put into the demo's snapshot in the tab (D-Star
+on, `dstar_links` and `dstar_gateway`, the last attempt at 19:29:00Z, and for
+the Config row the server's `dstar.dplus` warning). New, the Networks card
+alone: `dashboard-card-networks-dstar-linked-desktop-light` (*Linked to REF030
+C* / *Over DPlus*), `-refused-desktop-dark` and `-refused-mobile-light` (*Link
+refused* and the *D-Star REF login* · *Read-only* row; 360×780),
+`-unreachable-mobile-dark` and `-no-ref-hosts-desktop-light` (*Not linked*
+and *D-Star REF hosts* · *No host list*); desktop 1280×800.
+`dashboard-health-config-dplus-desktop-light`: System health with the Config
+row's *Needs attention*. `statusbar-dstar-refused-mobile-light`: 360×780, the
+bar's *1 problem* and the status sheet listing *D-Star · Link refused*. No
+existing image changes: no demo state has D-Star on. axe (WCAG 2.x A/AA plus
+`target-size`) found nothing in the card, the health card or the sheet.
+
 Taken for #740 part B2a (the *Your own entries* box in the *M17 reflectors*
 row) on 2026-12-24 from `vite build --mode demo` of the branch on `main` @
 `f29b5d0c`, same set-up as the entries below (Playwright 1.66, Chromium,
