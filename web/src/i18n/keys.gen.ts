@@ -596,14 +596,13 @@ export interface Messages {
   'settings.hostfiles.credit': { dvref: string | number; licence: string | number }
   'settings.hostfiles.dmrIds': Record<never, never>
   'settings.hostfiles.dmrIdsHelp': Record<never, never>
-  'settings.hostfiles.dmrIdsTitle': Record<never, never>
   'settings.hostfiles.dmrIdsUrl': Record<never, never>
   'settings.hostfiles.generator': { generator: string | number }
+  'settings.hostfiles.mistakes': { count: number }
   'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>
   'settings.hostfiles.talkgroupsTip': Record<never, never>
-  'settings.hostfiles.talkgroupsTitle': Record<never, never>
   'settings.hostfiles.talkgroupsUrl': Record<never, never>
   'settings.https.problem.certExpired': Record<never, never>
   'settings.https.problem.certExpiredNext': Record<never, never>
@@ -1023,9 +1022,16 @@ export interface Messages {
   'system.hostfiles.checked': { ago: string | number }
   'system.hostfiles.dated': { ago: string | number }
   'system.hostfiles.entries': { n: number }
+  'system.hostfiles.name.dcs': Record<never, never>
+  'system.hostfiles.name.dextra': Record<never, never>
   'system.hostfiles.name.dmrIds': Record<never, never>
+  'system.hostfiles.name.dplus': Record<never, never>
   'system.hostfiles.name.fcsRooms': Record<never, never>
+  'system.hostfiles.name.m17': Record<never, never>
+  'system.hostfiles.name.nxdn': Record<never, never>
+  'system.hostfiles.name.p25': Record<never, never>
   'system.hostfiles.name.talkgroups': Record<never, never>
+  'system.hostfiles.name.xlx': Record<never, never>
   'system.hostfiles.name.ysfHosts': Record<never, never>
   'system.hostfiles.source.download': { host: string | number }
   'system.hostfiles.source.image': Record<never, never>

@@ -30,6 +30,22 @@ export function useSearch(): string {
   return useSyncExternalStore(subscribe, getSearch)
 }
 
+const getHash = () => window.location.hash
+
+/** The fragment (`#m17`, or `''`): a part of the page a link names. */
+export function useHash(): string {
+  return useSyncExternalStore(subscribeHash, getHash)
+}
+
+function subscribeHash(onChange: () => void): () => void {
+  const off = subscribe(onChange)
+  window.addEventListener('hashchange', onChange)
+  return () => {
+    off()
+    window.removeEventListener('hashchange', onChange)
+  }
+}
+
 /** Asked before an in-app move to `to` (a path, or `/login` for signing
  * out): `true` holds the move, and the guard calls `go` later to make it.
  * The settings page sets one while its draft has unsaved changes (#337). */
