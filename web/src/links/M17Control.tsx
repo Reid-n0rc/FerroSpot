@@ -265,7 +265,8 @@ export default function M17Control({ provider }: { provider: Provider }) {
       )}
       <div className="link-actions">
         <button type="submit" ref={linkButton} className="button primary" disabled={busy || noList} aria-describedby={describedBy} data-testid="link-m17-link">
-          {check.ok ? tRich('links.m17.linkTo', { target: name(check.target) }) : t('links.m17.link')}
+          {/* One piece of text, so the button's gap doesn't split the sentence. */}
+          <span>{check.ok ? tRich('links.m17.linkTo', { target: name(check.target) }) : t('links.m17.link')}</span>
         </button>
         {current && (
           <button type="button" className="button" disabled={busy} aria-describedby={describedBy} onClick={unlink}>

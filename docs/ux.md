@@ -54,7 +54,7 @@ Operators are licensed hams, not software specialists. They know DMR IDs, talkgr
 |---|---|---|---|
 | **Dashboard** | `/` | Live overview: rearrangeable cards (below). | #36, #38 |
 | **Activity** | `/activity` | Full last-heard history: filters, callsign search, time range, a detail sheet per call ([below](#activity-page)). | #39 |
-| **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector, each DMR slot's talkgroups, also signed out) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, the parrot test. Later P25/NXDN/M17/D-Star providers and a station map. | #241 |
+| **Networks** | `/networks` | Each mode's links now (DMR network logins, the YSF reflector, each DMR slot's talkgroups, also signed out) and, signed in, the [link control](#link-control): link and unlink a YSF reflector or FCS room, switch a DMR talkgroup per slot, link and unlink an M17 reflector module (#704), the parrot test. Later P25/NXDN/D-Star providers and a station map. | #241 |
 | **System** | `/system` | Services, logs, versions, host files, resources, modem. Signed in only (logs, restarts; decision 53). | #126, #28 |
 | **Settings** | `/settings/<page>` | Station, Radio, Modes, Network logins (credentials; `/settings/networks`, named apart from the **Networks** section, #445), MQTT, Host files, Screen, Profiles, Advanced (TOML), Security. Signed in only (decision 53). | #40, #125, #43, #217, #228 |
 | Kiosk | `/simple` | Full screen, no navigation: the live caller, big. For a 7" display. | #36 |
@@ -899,7 +899,8 @@ Default order:
    config turns M17 on; only a snapshot with no modes at all (an older
    server) falls back to m17-gateway's reports. A failed link that names no
    reflector says *Could not link* without one. The Networks page shows the
-   same row, read only, in an M17 section. An M17 radio (an SX1255, the one
+   same row in an M17 section, with the M17 [link control](#link-control)
+   under it (#704). An M17 radio (an SX1255, the one
    board whose `modes` lists M17) runs nothing else, so its Networks page has
    only the M17 section while M17 is on, and no DMR or YSF section. A mode
    that is off has no rows, and on the Networks page no section (#415): the
@@ -1340,8 +1341,52 @@ the radio).
   parrot instructions and when the statics were read; for YSF what linking
   does. The disclosures start closed with Display settings → *Help text:
   Brief* (the default, decision 99) and open with *Detailed*; the user
-  can open or close each one, which changes no setting. M17 and D-Star
-  link control use the same component when they land.
+  can open or close each one, which changes no setting. M17 uses the same
+  component, and D-Star link control does when it lands.
+- **M17 (#704):** under the M17 section's row on the Networks page, which
+  stays the only line that says what is linked. One form, in tab order:
+  *Find an M17 reflector* (a search over the hotspot's `M17Hosts.txt` names)
+  with its count line; at most 8 matches, which only **choose** (the chosen
+  one is pressed and carries a check mark, its name fills the field and
+  focus goes to Module; an exact name typed in any case is chosen too, and
+  `M17-XOR C` typed in the field fills both); *Module (A–Z)*, one letter,
+  filled with the configured module, beside the search field from 30rem and
+  under the matches below that; one line, *Linking or unlinking restarts
+  m17-gateway, so M17 is off the air for a few seconds.*, which both buttons
+  are described by and which shows only while the provider's `how` is
+  `restart`; *Link*, reading *Link to M17-XOR A* once both parts are valid,
+  and *Unlink* while the config has a reflector (so a failed link can be
+  dropped); then *How this works*. Enter in either field is Link.
+  - **Checked before anything is sent:** a mistake stays on its field
+    (`aria-invalid`, the message tied to it, focus moved there) and Link
+    stays enabled: *Type a reflector's name, then pick it from the matches.*,
+    *M17-NOPE isn't in the M17 reflector list. Pick one from the matches.*,
+    *A module is one letter, A to Z.* The reflector and module that are
+    linked already (the config has them and m17-gateway reports the link)
+    send nothing: *Already linked to M17-DEMO C.* A link that failed can be
+    sent again.
+  - **Sending:** *Linking to M17-XOR A…* or *Unlinking…* with every field
+    and button disabled. While an M17 call is on air the hotspot holds the
+    request: *Waiting for the call on M17 to end. Nothing changes until
+    then.* with *Stop waiting*, which ends the request (the hotspot then
+    changes nothing), returns the panel to idle and hands focus to Link.
+    The button goes once the call ends. A call that outlasts the hotspot's
+    10 minutes: *The call on M17 is still going after 10 minutes, so nothing
+    was changed. Try again once it ends.*
+  - **Result, from the stream:** *Linked to M17-XOR A.* (the search field
+    empties) or *Unlinked. The hotspot no longer relays a reflector.*; a
+    *Link failed* reported after the request in the row's own words; after
+    20 s with no report the same line as YSF, with System → Logs; *Saved,
+    but m17-gateway didn't restart. Open System to check it.* when the
+    restart failed; otherwise the server's sentence. Failures are in the
+    error tone, in the same polite live region; focus never moves to it.
+  - **No reflector list yet:** both fields and Link are disabled under *The
+    hotspot hasn't downloaded the M17 reflector list yet. It usually arrives
+    within a few minutes.*; Unlink still works. **A viewer** sees the row
+    and *Sign in to change links.* only.
+  - The status bar's M17 sheet and the dashboard's *Change reflector* get
+    the same panel in a later part of #704. Screenshots:
+    `img/screenshots/networks-m17-*.png`.
 - **Progress and result:** one polite live region under the controls reads
   *Linking to …*, then the result once the stream's `link` event shows it
   (*Linked to …*), or after 20 s that the gateway hasn't reported a new link,

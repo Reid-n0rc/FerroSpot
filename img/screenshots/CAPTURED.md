@@ -1007,3 +1007,27 @@ GPIO hat, or /dev/serial/by-id/… for USB.*, with an (i) on *Port*:
 (Pixel 7, scrolled to the modem type), `settings-radio-desktop`,
 `settings-radio-mobile` (390×844 touch at 2×). New:
 `settings-radio-port-tip-mobile-light` (390×844), the port's (i) tapped open.
+
+Added for #704 part B (the M17 panel of the link control) on 2026-12-24:
+demo build of this branch, Playwright 1.66 (Chromium, the pinned image,
+`--disable-dev-shm-usage`), reduced motion, `/networks?demo-m17`, signed in
+unless said, times in UTC; `-mobile-` is the Pixel 7, `-desktop-` 1280×800
+at 2×. Clock 12:00:34Z (34 s into the M17 loop, idle):
+`networks-m17-signed-in-mobile-light` and `-desktop-dark` (linked to
+M17-DEMO C, empty search, module *C*, the restart line, *Link* and
+*Unlink*), `networks-m17-match-mobile-light` (*m17* typed, M17-XOR chosen,
+module *A*, *Link to M17-XOR A*), `networks-m17-invalid-mobile-light`
+(module *7*, Enter), `networks-m17-failed-desktop-light`
+(`?demo-m17=failed`), `networks-m17-no-list-mobile-light`
+(`?demo-m17=no-list`), `networks-m17-signed-out-mobile-light`
+(`?demo-m17&demo-viewer`). Clock 12:01:50Z (idle, nothing held):
+`networks-m17-linking-mobile-dark` (right after *Link to M17-XOR A*) and
+`networks-m17-linked-mobile-light` (4 s later). Clock 12:00:50Z (a network
+call on air): `networks-m17-waiting-call-mobile-light`.
+`networks-m17-320-200pct` is 320×740 at 2× with the root text at 200 %, the
+whole page: the panel's fields and buttons stack and nothing in it runs
+past the edge; the status bar, the tab bar and the row's pill above it do
+at that size, as on `main` (#523). `dashboard-m17-networks-mobile-{light,dark}`
+were retaken the same way at 12:00:34Z: the M17 section now has the panel
+under its row. Screenshots 10 and 11 of the issue's list (the status bar
+sheet and the dashboard's *Change reflector*) come with part C.
