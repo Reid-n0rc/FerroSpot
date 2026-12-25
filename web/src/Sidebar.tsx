@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes } from 'react'
-import { signOut, useAuth } from './auth/session.ts'
+import { LOGIN_PATH, signOut, useAuth } from './auth/session.ts'
 import { BrandIcon } from './BrandMark.tsx'
 import { DisplaySettingsButton } from './DisplaySettings.tsx'
 import { t } from './i18n/index.ts'
 import Icon, { type IconName } from './icons.tsx'
 import Link from './Link.tsx'
+import { leave } from './location.ts'
 import { markScroll } from './railScroll.ts'
 import { SECTIONS, type Route } from './routes.ts'
 import { loadCollapsed, saveCollapsed } from './sidebarPrefs.ts'
@@ -123,7 +124,7 @@ export function SignOutButton() {
     <button
       type="button"
       className="nav-button"
-      onClick={() => void signOut()}
+      onClick={() => leave(LOGIN_PATH, () => void signOut())}
       title={t('sidebar.signOutTitle', { user: auth.user.username })}
       data-testid="sign-out"
     >

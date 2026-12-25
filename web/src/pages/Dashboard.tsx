@@ -39,6 +39,7 @@ import { layoutChanged, useLayoutSync } from '../dashboard/layoutSync.ts'
 import { reducedMotion, useDeviceClass, useShort, useTallWide, type DeviceClass } from '../deviceClass.ts'
 import { list } from '../format.ts'
 import Icon, { type IconName } from '../icons.tsx'
+import SetupEntry from '../setup/entry.tsx'
 
 /** Draws one card, each inside its own error boundary (TileBoundary): a fault
  * in one card leaves the others up; the page's ErrorBoundary (App.tsx) is the
@@ -672,6 +673,7 @@ export default function Dashboard() {
   const revision = useLayoutSync()
   return (
     <div className="dashboard" data-device={device} data-short={short || undefined}>
+      <SetupEntry />
       {device === 'desktop' ? (
         <DesktopGrid render={render} revision={revision} />
       ) : (

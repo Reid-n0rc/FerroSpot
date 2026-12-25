@@ -1119,17 +1119,23 @@ pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<s
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
             let paths = state.paths.clone();
-            let report = state.feed.snapshot().modem;
+            let snapshot = state.feed.snapshot();
+            let (report, dstar_gateway) = (snapshot.modem, snapshot.dstar_gateway);
             let checked = tokio::task::spawn_blocking(move || {
                 // The file on disk keeps loading with a startup that matches
                 // no reflector (NFR-12), so that is a warning here (#192),
-                // and so is a mode its modem can't run (#419).
+                // and so is a mode its modem can't run (#419), and REF on
+                // with no REF host loaded (#634).
                 let warnings = |config: ferrospot_config::Config| {
                     let startup = apply::check_ysf_startup(&config, &paths);
                     let mut warnings = apply::warnings(&config, startup);
                     let modes =
                         crate::capabilities::check(&config, Some(&config), report.as_ref(), true);
                     warnings.extend(modes.warnings);
+                    warnings.extend(crate::dstar::ref_hosts_warning(
+                        &config,
+                        dstar_gateway.as_ref(),
+                    ));
                     warnings
                 };
                 ferrospot_config::load_toml(&text)
@@ -1448,6 +1454,46 @@ mod tests {
             body,
             json!({ "error": "the config file has mistakes; see /api/v1/config/status" })
         );
+    }
+
+    /// The dashboard sends the tab to the setup only when the setup can open
+    /// the file (#127, `web/src/setup/entry.tsx`): it tells from the status's
+    /// `error` starting `config is not valid TOML:`. That prefix is exactly
+    /// when `GET /config` answers 409, whatever the mistake's kind.
+    #[tokio::test]
+    async fn status_says_not_valid_toml_exactly_when_get_is_409() {
+        let cases = [
+            (
+                "[station]\ncallsign = \"N0CALL\"\n\n[modem\nkind = \"null\"\n",
+                true,
+            ),
+            (&*format!("{EXAMPLE}\n[nope]\n"), true),
+            (
+                &*EXAMPLE.replace("dmr_id = 1234567", "dmr_id = \"1234567\""),
+                true,
+            ),
+            (&*EXAMPLE.replace("N0CALL", "nocall"), false),
+        ];
+        for (text, broken) in cases {
+            let t = TempLayout::new("status409");
+            std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+            std::fs::write(&t.paths.config, text).unwrap();
+            let get = Request::get("/api/v1/config").body(Body::empty()).unwrap();
+            let (status, _) = call(app_in(&t), get).await;
+            let req = Request::get("/api/v1/config/status")
+                .body(Body::empty())
+                .unwrap();
+            let (_, body) = call(app_in(&t), req).await;
+            assert_eq!(body["valid"], false, "{text}");
+            let prefixed = body["error"]
+                .as_str()
+                .is_some_and(|e| e.starts_with("config is not valid TOML:"));
+            assert_eq!(
+                (prefixed, status == StatusCode::CONFLICT),
+                (broken, broken),
+                "{text}"
+            );
+        }
     }
 
     #[tokio::test]
