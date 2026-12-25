@@ -266,6 +266,7 @@ impl From<LoadError> for ApplyError {
             LoadError::Invalid(errors) => Self::Invalid(errors),
             e @ LoadError::Parse(_) => Self::Invalid(vec![ValidationError {
                 path: String::new(),
+                list_line: None,
                 message: e.to_string(),
             }]),
         }
@@ -508,6 +509,11 @@ fn plan(config: &Config, paths: &Paths) -> Result<Vec<(&'static str, Option<Stri
     if config.rf.band_check == ferrospot_config::model::BandCheck::Override {
         let warning = ferrospot_config::validate::BAND_CHECK_OVERRIDE_WARNING;
         tracing::warn!("{warning}");
+    }
+    // The same for a download source that isn't held to public addresses,
+    // or isn't encrypted (#741).
+    for notice in ferrospot_config::source_policy::notices(config) {
+        tracing::warn!("{notice}");
     }
     // Only Linux has this file; elsewhere this is a development machine.
     if paths.require_memory

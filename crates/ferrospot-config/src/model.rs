@@ -143,6 +143,8 @@ pub struct Hostfiles {
     #[serde(default)]
     pub talkgroups: Talkgroups,
     #[serde(default)]
+    pub reflectors: Reflectors,
+    #[serde(default)]
     pub own: OwnEntries,
 }
 
@@ -179,6 +181,16 @@ pub struct DmrIds {
     /// least `RADIO_ID` and `CALLSIGN`). At most 512 bytes.
     #[serde(default = "default_dmr_ids_url")]
     pub url: String,
+    /// Whether the download may go to an address on your own network, for a
+    /// mirror you run yourself. `false`: public addresses only. `true`: a
+    /// private network address is allowed too (`10.x`, `172.16`-`31.x`,
+    /// `192.168.x`, `fc00::/7`, and carrier NAT's `100.64`-`127.x`). Either
+    /// way, this machine itself, link-local and cloud metadata addresses
+    /// are refused. Left out, as in a config from before this setting: any
+    /// address, as before. It applies to a `url` other than the default
+    /// (`docs/hostfiles.md`, "A source of your own").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_local: Option<bool>,
 }
 
 /// `RadioID.net`'s daily user export (`docs/hostfiles.md`).
@@ -193,6 +205,7 @@ impl Default for DmrIds {
         Self {
             enabled: true,
             url: default_dmr_ids_url(),
+            allow_local: Some(false),
         }
     }
 }
@@ -214,6 +227,16 @@ pub struct Talkgroups {
     /// as `BrandMeister`'s API returns it. At most 512 bytes.
     #[serde(default = "default_talkgroups_url")]
     pub url: String,
+    /// Whether the download may go to an address on your own network, for a
+    /// mirror you run yourself. `false`: public addresses only. `true`: a
+    /// private network address is allowed too (`10.x`, `172.16`-`31.x`,
+    /// `192.168.x`, `fc00::/7`, and carrier NAT's `100.64`-`127.x`). Either
+    /// way, this machine itself, link-local and cloud metadata addresses
+    /// are refused. Left out, as in a config from before this setting: any
+    /// address, as before. It applies to a `url` other than the default
+    /// (`docs/hostfiles.md`, "A source of your own").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_local: Option<bool>,
 }
 
 /// `BrandMeister`'s list of registered talkgroups (`docs/hostfiles.md`).
@@ -228,6 +251,53 @@ impl Default for Talkgroups {
         Self {
             enabled: true,
             url: default_talkgroups_url(),
+            allow_local: Some(false),
+        }
+    }
+}
+
+/// Where the reflector lists come from (YSF, P25, NXDN, M17, URF and
+/// D-Star, decision 87): one file, `reflectors.json`, from the project's
+/// host-file site or a generator you run yourself. This build doesn't
+/// download it yet and uses the lists that came with the image; the
+/// download is a later part of #741 (`docs/hostfiles.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Reflectors {
+    /// Download the lists. When off, the copy already on the hotspot is
+    /// still used.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Where to download them from: an `http://` or `https://` URL of a
+    /// `reflectors.json` as dvHostFileGeneration writes it. At most 512
+    /// bytes.
+    #[serde(default = "default_reflectors_url")]
+    pub url: String,
+    /// Whether the download may go to an address on your own network, for a
+    /// generator or mirror you run yourself. `false` (also when left out):
+    /// public addresses only. `true`: a private network address is allowed
+    /// too (`10.x`, `172.16`-`31.x`, `192.168.x`, `fc00::/7`, and carrier
+    /// NAT's `100.64`-`127.x`). Either way, this machine itself, link-local
+    /// and cloud metadata addresses are refused. It applies to a `url`
+    /// other than the default (`docs/hostfiles.md`, "A source of your
+    /// own").
+    #[serde(default)]
+    pub allow_local: bool,
+}
+
+/// The project's host-file site (`docs/hostfiles.md`).
+pub const DEFAULT_REFLECTORS_URL: &str = "https://hostfiles.nz0p.com/reflectors.json";
+
+fn default_reflectors_url() -> String {
+    DEFAULT_REFLECTORS_URL.into()
+}
+
+impl Default for Reflectors {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            url: default_reflectors_url(),
+            allow_local: false,
         }
     }
 }

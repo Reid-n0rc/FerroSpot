@@ -70,6 +70,94 @@ the tags dropped, and the web shows them as text. No user counts, online
 state or last-heard time are sent: the snapshot has none that mean it
 (`last_verified_at` is DVRef's own check date).
 
+## A source of your own
+
+The DMR ID database and the talkgroup names can come from a mirror instead
+of their upstream: set `url` in `[hostfiles.dmr_ids]` or
+`[hostfiles.talkgroups]` to an `https://` or `http://` address of a file in
+the same format (#741, decision 121). The reflector lists have the same
+setting, `[hostfiles.reflectors]`, [below](#the-reflector-lists-source).
+
+```toml
+[hostfiles.dmr_ids]
+url = "https://mirror.example.org/user.csv"
+allow_local = false   # public addresses only
+
+[hostfiles.talkgroups]
+url = "http://192.168.1.10/talkgroups.json"
+allow_local = true    # a mirror on your own network
+```
+
+**Back to the default:** remove the `url` line, or write the default
+address from the [table above](#sources). The default source is never held
+to anything below.
+
+**Where a source of your own may be** is set by `allow_local`, next to its
+`url`:
+
+| `allow_local` | The download goes to | An address written in the URL |
+|---|---|---|
+| `false` | Public addresses only | A private, carrier NAT, loopback, link-local, metadata or reserved address is refused when the config is checked, as is `localhost` |
+| `true` | Public addresses, and your own network: private addresses (`10.x`, `172.16`-`31.x`, `192.168.x`, `fc00::/7`) and carrier NAT's `100.64.0.0/10`, which overlay networks such as Tailscale use | Only those are accepted. Loopback (the hotspot itself), link-local, cloud metadata and reserved addresses are refused: no mirror lives there |
+| not set | Any address, as before this setting existed | Not checked |
+
+A name is judged by what it resolves to, when the download starts and again
+at each redirect: the downloader looks the name up itself and connects only
+to an address that passed, so a public name that points at a private address
+is refused before any request is sent
+([security](security.md#entry-points), *Downloads*). The
+refusal is a failed download like any other: the last good file stays in
+use, and the log says why (`mirror.example.org is a private network
+address, and this download doesn't go there`).
+
+**Upgrades (NFR-12).** A config written before this setting has no
+`allow_local`, and its sources keep working as they did, also one on your
+own network. FerroSpot says so in the log at start and at each apply, once
+per such source, naming the key to set (`hostfiles.dmr_ids.allow_local:
+isn't set, so this source of your own may be at any address, …`).
+
+A config with no `[hostfiles.dmr_ids]` (or `[hostfiles.talkgroups]`) table
+at all, as a new one, gets `allow_local = false` for it: that is the
+default, and it is written out the first time the config is saved from the
+web UI. Until the Settings page has the switch (a later part of #741), a
+config that already has the table without the key keeps "not set" when it
+is saved, so add the key by hand in the raw editor.
+
+**`http://`** is allowed, because a mirror on your own network often has no
+certificate, but it isn't encrypted: anyone between the hotspot and the
+source can change what is downloaded. A source of your own with `http://`
+is named in the log at start and at each apply. Use `https://` whenever the
+source offers it. The checks on the downloaded file (format, size, how much
+it may shrink) are the same for every source.
+
+### The reflector lists' source
+
+`[hostfiles.reflectors]` names where `reflectors.json` comes from (decision
+87): the project's site by default, or a
+[dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) of
+your own, which has one file to serve (decision 122).
+
+```toml
+[hostfiles.reflectors]
+enabled = true
+url = "https://hosts.example.org/reflectors.json"
+allow_local = false   # public addresses only; true for your own network
+```
+
+**Not downloaded yet.** This version checks and stores the setting, and
+still uses the lists that came with the image. The download (every 6 hours,
+with the format check and the last good copy kept) and the rendering of the
+gateway files come in the next parts of #741 and #11; nothing in this table
+changes what the hotspot does until then.
+
+`url` and `allow_local` work as in the table above, with one difference:
+this table is as new as its key, so no config is from before it, and there
+is no "not set". `allow_local` left out is `false`, and a source of your own
+is never downloaded from a non-public address unless you write `allow_local
+= true`. A config without the table (every config before this version) has
+the default source, and loads and saves as before (NFR-12). Back to the
+default: remove the `url` line or the table.
+
 ## Entries of your own
 
 A reflector that isn't in a downloaded list, or whose listed address is
@@ -97,6 +185,12 @@ usual wait for a call to end.
 **Checks before anything is saved.** Each bad line is reported with its
 number (`line 3: the port 0 must be a number from 1 to 65535`), on
 `hostfiles.own.<list>`, by `POST /api/v1/config/validate` and by the apply.
+Next to that English `message`, each of these errors carries `list_line`
+for a page that words the error itself (the Settings page, #740): `kind`
+(`shape`, `name`, `address`, `port`, `repeat`, `size`; for the whole list
+`too_many` and `more`), the `line` of the list, the `value` as typed, the
+`other_line` of a repeat, and a `count` (the most lines a list takes for
+`too_many`, how many more lines have errors for `more`).
 Blank lines and lines starting with `#` are ignored; a `#` comment may
 follow an entry. A list takes at most 200 lines of 200 characters, and a
 name may be listed once.

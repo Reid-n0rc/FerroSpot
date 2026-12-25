@@ -256,3 +256,86 @@ fn yours_add_to_the_downloaded_list_and_win_and_survive_its_update() {
     assert_eq!(m17_hosts(&[], None), None);
     assert_eq!(m17_hosts(&[], Some(downloaded)).unwrap().len(), 2);
 }
+
+/// The API's copy of each mistake (#740): the line of the list, a kind and
+/// the value, next to the English message, so the Settings page places and
+/// words the error without reading the message.
+#[test]
+fn every_bad_line_says_its_line_kind_and_value_for_the_api() {
+    let own = [
+        "# mine",
+        RIG_LINE,
+        "M17-ABC",
+        "M17-ABC 192.0.2.1 17000 extra",
+        "m17-abc 192.0.2.1 17000",
+        "M17-ABC exa_mple.org 17000",
+        "M17-ABC 192.0.2.1 65536",
+        "M17-SEC 192.0.2.9 17000",
+        "M17-XYZ 192.0.2.1 17000\u{7}",
+    ];
+    let errors = crate::validate(&config(&own));
+    let json = serde_json::to_value(&errors).unwrap();
+    let details: Vec<_> = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["list_line"].clone())
+        .collect();
+    assert_eq!(
+        serde_json::Value::Array(details),
+        serde_json::json!([
+            { "kind": "shape", "line": 3 },
+            { "kind": "shape", "line": 4 },
+            { "kind": "name", "line": 5, "value": "m17-abc" },
+            { "kind": "address", "line": 6, "value": "exa_mple.org" },
+            { "kind": "port", "line": 7, "value": "65536" },
+            { "kind": "repeat", "line": 8, "value": "M17-SEC", "other_line": 2 },
+            { "kind": "size", "line": 9 },
+        ])
+    );
+    // The message is as it was, for a client that only shows it.
+    assert_eq!(json[5]["message"], "line 8: M17-SEC is already on line 2");
+
+    // The whole list: no line, and the number that matters.
+    let over = vec!["#"; MAX_LINES + 1];
+    let json = serde_json::to_value(crate::validate(&config(&over))).unwrap();
+    assert_eq!(
+        json[0]["list_line"],
+        serde_json::json!({ "kind": "too_many", "count": MAX_LINES })
+    );
+    let json = serde_json::to_value(crate::validate(&config(&["nope"; 13]))).unwrap();
+    assert_eq!(
+        json[10]["list_line"],
+        serde_json::json!({ "kind": "more", "count": 3 })
+    );
+
+    // Any other mistake has no `list_line`, and neither has a valid list.
+    let mut other = config(&[RIG_LINE]);
+    other.station.callsign = "nope!".into();
+    let json = serde_json::to_value(crate::validate(&other)).unwrap();
+    assert_eq!(json.as_array().unwrap().len(), 1, "{json}");
+    assert!(json[0].get("list_line").is_none(), "{json}");
+}
+
+/// The located diagnostics (`POST /config/validate` and `/preview`) carry the
+/// same detail: `line` there is the line of the TOML, `list_line.line` the
+/// line of the list.
+#[test]
+fn a_diagnostic_carries_the_line_of_the_list() {
+    let text =
+        format!("{SX1255}\n[hostfiles.own]\nm17 = [\"{RIG_LINE}\", \"M17-ABC 192.0.2.1 0\"]\n");
+    let d = crate::load_toml(&text).unwrap_err().diagnostics(&text);
+    assert_eq!(d.errors.len(), 1, "{d:?}");
+    let json = serde_json::to_value(&d.errors[0]).unwrap();
+    assert_eq!(json["path"], "hostfiles.own.m17");
+    assert_eq!(json["line"], text.lines().count());
+    assert_eq!(
+        json["list_line"],
+        serde_json::json!({ "kind": "port", "line": 2, "value": "0" })
+    );
+    // A mistake elsewhere has none.
+    let text = SX1255.replacen("callsign = \"", "callsign = \"!", 1);
+    let d = crate::load_toml(&text).unwrap_err().diagnostics(&text);
+    let json = serde_json::to_value(&d.errors[0]).unwrap();
+    assert!(json.get("list_line").is_none(), "{json}");
+}

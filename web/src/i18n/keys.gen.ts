@@ -367,6 +367,32 @@ export interface Messages {
   'links.dmr.unknown': Record<never, never>
   'links.goAhead': Record<never, never>
   'links.loading': Record<never, never>
+  'links.m17.already': { target: string | number }
+  'links.m17.badModule': Record<never, never>
+  'links.m17.find': Record<never, never>
+  'links.m17.how': Record<never, never>
+  'links.m17.link': Record<never, never>
+  'links.m17.linkTo': { target: string | number }
+  'links.m17.linkedNow': { target: string | number }
+  'links.m17.linking': { target: string | number }
+  'links.m17.matches': { total: number; shown: number }
+  'links.m17.module': Record<never, never>
+  'links.m17.noList': Record<never, never>
+  'links.m17.noMatch': Record<never, never>
+  'links.m17.noReflector': Record<never, never>
+  'links.m17.notListed': { reflector: string | number }
+  'links.m17.placeholder': Record<never, never>
+  'links.m17.restartFailed': { system: string | number }
+  'links.m17.restarts': Record<never, never>
+  'links.m17.results': Record<never, never>
+  'links.m17.stillBusy': Record<never, never>
+  'links.m17.stopWaiting': Record<never, never>
+  'links.m17.system': Record<never, never>
+  'links.m17.typeToFind': Record<never, never>
+  'links.m17.unlink': Record<never, never>
+  'links.m17.unlinkedNow': Record<never, never>
+  'links.m17.unlinking': Record<never, never>
+  'links.m17.waitingCall': Record<never, never>
   'links.noChange': { logs: string | number }
   'links.signInLink': Record<never, never>
   'links.signInToChange': { signIn: string | number }
@@ -611,14 +637,13 @@ export interface Messages {
   'settings.hostfiles.credit': { dvref: string | number; licence: string | number }
   'settings.hostfiles.dmrIds': Record<never, never>
   'settings.hostfiles.dmrIdsHelp': Record<never, never>
-  'settings.hostfiles.dmrIdsTitle': Record<never, never>
   'settings.hostfiles.dmrIdsUrl': Record<never, never>
   'settings.hostfiles.generator': { generator: string | number }
+  'settings.hostfiles.mistakes': { count: number }
   'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>
   'settings.hostfiles.talkgroupsTip': Record<never, never>
-  'settings.hostfiles.talkgroupsTitle': Record<never, never>
   'settings.hostfiles.talkgroupsUrl': Record<never, never>
   'settings.https.problem.certExpired': Record<never, never>
   'settings.https.problem.certExpiredNext': Record<never, never>
@@ -656,6 +681,13 @@ export interface Messages {
   'settings.https.problem.settingsInvalidNext': Record<never, never>
   'settings.https.problem.tlsConfig': Record<never, never>
   'settings.https.problem.tlsConfigNext': Record<never, never>
+  'settings.leave.body': { count: number; pages: string | number }
+  'settings.leave.discard': Record<never, never>
+  'settings.leave.keep': Record<never, never>
+  'settings.leave.stay': Record<never, never>
+  'settings.leave.title': Record<never, never>
+  'settings.list.changed': { count: number }
+  'settings.list.changedSep': Record<never, never>
   'settings.list.empty': Record<never, never>
   'settings.list.remove': { name: string | number }
   'settings.list.unnamed': { n: string | number }
@@ -1032,9 +1064,16 @@ export interface Messages {
   'system.hostfiles.checked': { ago: string | number }
   'system.hostfiles.dated': { ago: string | number }
   'system.hostfiles.entries': { n: number }
+  'system.hostfiles.name.dcs': Record<never, never>
+  'system.hostfiles.name.dextra': Record<never, never>
   'system.hostfiles.name.dmrIds': Record<never, never>
+  'system.hostfiles.name.dplus': Record<never, never>
   'system.hostfiles.name.fcsRooms': Record<never, never>
+  'system.hostfiles.name.m17': Record<never, never>
+  'system.hostfiles.name.nxdn': Record<never, never>
+  'system.hostfiles.name.p25': Record<never, never>
   'system.hostfiles.name.talkgroups': Record<never, never>
+  'system.hostfiles.name.xlx': Record<never, never>
   'system.hostfiles.name.ysfHosts': Record<never, never>
   'system.hostfiles.source.download': { host: string | number }
   'system.hostfiles.source.image': Record<never, never>
@@ -1068,6 +1107,9 @@ export interface Messages {
   'system.resources.ofBudget': { used: string | number; budget: string | number }
   'system.resources.title': Record<never, never>
   'system.resources.uptime': Record<never, never>
+  'system.restart.noAir': Record<never, never>
+  'system.restart.offAir': { count: number; modes: string | number }
+  'system.restart.offNetwork': { count: number; modes: string | number }
   'system.services.lastExit': { how: string | number }
   'system.services.log': { name: string | number }
   'system.services.restarts': { n: number }

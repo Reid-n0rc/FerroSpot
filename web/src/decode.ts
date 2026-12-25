@@ -5,6 +5,7 @@
 // Hand-written rather than a schema library to keep the bundle small (NFR-1).
 import type {
   ConfigDiagnostic,
+  ListLine,
   ConfigStatus,
   ConfigWarning,
   Health,
@@ -440,6 +441,15 @@ export const diagnosticDecoder = object<ConfigDiagnostic>({
   column: optional(count),
   excerpt: optional(text()),
   hint: optional(text(300)),
+  list_line: optional(
+    object<ListLine>({
+      kind: text(16),
+      line: optional(count),
+      value: optional(text(200)),
+      other_line: optional(count),
+      count: optional(count),
+    }),
+  ),
 })
 
 /** `ValidationError` from `validate::warnings`: a path and a message. */

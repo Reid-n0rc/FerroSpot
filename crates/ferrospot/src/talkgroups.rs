@@ -28,6 +28,7 @@ use std::time::Duration;
 
 use ferrospot_config::Config;
 use ferrospot_config::model::Display;
+use ferrospot_config::source_policy::Reach;
 use ferrospot_config::source_url::HttpUrl;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -66,6 +67,8 @@ pub struct Source {
     /// file) or a network is `BrandMeister` (the web's talkgroup picker
     /// shows the names, decision 109).
     pub needed: bool,
+    /// Which addresses the download may go to (`allow_local`, #741).
+    pub addresses: fetch::AddressPolicy,
 }
 
 impl Source {
@@ -87,6 +90,7 @@ impl Source {
             url: config.hostfiles.talkgroups.url.clone(),
             callsign: config.station.callsign.clone(),
             needed: config.dmr.enabled && (nextion3 || brandmeister),
+            addresses: Reach::of_talkgroups(&config.hostfiles.talkgroups).into(),
         }
     }
 
@@ -490,6 +494,7 @@ impl Updater {
             ca_file: self.ca_file.clone(),
             timeouts: self.timing.fetch,
             max_body: MAX_BODY,
+            addresses: src.addresses,
         };
         let outcome = fetch::fetch(&request, || Ok(Collect::default())).await?;
         let now = unix_now();
