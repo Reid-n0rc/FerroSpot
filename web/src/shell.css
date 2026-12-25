@@ -1129,21 +1129,15 @@ main[data-kiosk] > * {
 .status-bar {
   gap: var(--space-1);
   padding-inline: max(var(--space-3), env(safe-area-inset-left)) max(var(--space-3), env(safe-area-inset-right));
+  /* What still doesn't fit after the fold (large text, #523) scrolls inside
+   * the bar, never the page (#787), so Search and Sign in stay reachable.
+   * Not on the full bar (below). */
+  overflow-x: auto;
 }
 
-/* Below the full bar, what still doesn't fit after the fold (large text,
- * #523) scrolls inside the bar, never the page (#787), so Search and Sign in
- * stay reachable. Not on the full bar: the healthy chip's list hangs below
- * it (#130), and a box that scrolls sideways clips vertically too. */
-@media (max-width: 1279.98px) {
-  .status-bar {
-    overflow-x: auto;
-  }
-
-  /* The bar clips what passes its edges: the focus ring goes inside. */
-  .status-bar :focus-visible {
-    outline-offset: -2px;
-  }
+/* The bar clips what passes its edges: the focus ring goes inside. */
+.status-bar :focus-visible {
+  outline-offset: -2px;
 }
 
 @media (min-width: 600px) {
@@ -1176,6 +1170,17 @@ main[data-kiosk] > * {
  * Now keeps room for the direction and mode, the host pill shrinks with an
  * ellipsis, and Search is its icon. */
 @media (min-width: 1280px) {
+  /* The healthy chip's list hangs below the full bar (#130), and a box that
+   * scrolls sideways clips vertically too: no scroll box here (#787). The
+   * fold keeps the full bar inside its width. */
+  .status-bar {
+    overflow: visible;
+  }
+
+  .status-bar :focus-visible {
+    outline-offset: 2px;
+  }
+
   .sb-slots {
     display: flex;
   }
