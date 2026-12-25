@@ -63,4 +63,19 @@ describe('loadDstarList', () => {
     await loadDstarList(true)
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
+
+  it('keeps a forced request when the one it replaced fails later', async () => {
+    let fail: (r: Response) => void = () => {}
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (fail = resolve)))
+      .mockImplementation(async () => new Response(JSON.stringify(REPLY), { headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const first = loadDstarList()
+    const forced = await loadDstarList(true)
+    fail(new Response('', { status: 500 }))
+    await expect(first).rejects.toThrow('ran into a problem')
+    expect(await loadDstarList()).toBe(forced)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
 })

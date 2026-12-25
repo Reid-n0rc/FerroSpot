@@ -55,11 +55,32 @@ describe('demo D-Star link control', () => {
     expect(demoDstarProvider(LATER).state.links).toEqual([])
   })
 
-  it('accepts a name the gateway does not know, and nothing links', () => {
-    post({ action: 'unlink' })
+  it('accepts a name the gateway does not know: the current link drops, and nothing links', () => {
+    expect(demoDstarLinks(NOW)[0]?.reflector).toBe(DEMO_DSTAR_START)
     expect(link('XRF999 A').status).toBe(202)
     expect(demoDstarLinks(NOW)).toEqual([])
     expect(demoDstarLinks(LATER + 60_000)).toEqual([])
+  })
+
+  it('changes nothing when asked for the target already linked', () => {
+    expect(link('DCS001 C').status).toBe(202)
+    expect(demoDstarLinks(LATER + 1)[0]?.linked).toBe(true)
+    expect(link('DCS001 C', LATER + 1).status).toBe(202)
+    expect(demoDstarLinks(LATER + 1)).toEqual([{ reflector: 'DCS001 C', protocol: 'dcs', linked: true, outgoing: true }])
+    expect(link(DEMO_DSTAR_START, LATER + 1).status).toBe(202)
+    expect(demoDstarLinks(LATER + 1)[0]).toMatchObject({ reflector: DEMO_DSTAR_START, linked: false })
+  })
+
+  it('keeps a link in progress going when asked for it again', () => {
+    expect(link('DCS001 C').status).toBe(202)
+    expect(link('DCS001 C', NOW + 1000).status).toBe(202)
+    expect(demoDstarLinks(NOW + 1000)[0]?.linked).toBe(false)
+    expect(demoDstarLinks(NOW + DEMO_DSTAR_LINK_MS)[0]).toMatchObject({ reflector: 'DCS001 C', linked: true })
+  })
+
+  it('changes nothing when asked for the link it starts with', () => {
+    expect(link(DEMO_DSTAR_START).status).toBe(202)
+    expect(demoDstarLinks(NOW)[0]?.linked).toBe(true)
   })
 
   it('has a reflector that never answers', () => {
@@ -137,6 +158,12 @@ describe('the demo hotspot', () => {
     expect(demoEvents(linking, demoSnapshot(LATER))[0]?.data).toMatchObject({ dstar_links: [{ reflector: 'XRF012 B', linked: true }] })
     expect(dstar(LATER, { action: 'unlink' }).status).toBe(202)
     expect(demoSnapshot(LATER).dstar_links).toEqual([])
+  })
+
+  it('reports the dropped link on the stream when a name is unknown', () => {
+    const before = demoSnapshot(NOW)
+    expect(dstar(NOW, { action: 'link', target: 'XRF999 A' }).status).toBe(202)
+    expect(demoEvents(before, demoSnapshot(NOW))).toEqual([{ name: 'link', data: expect.objectContaining({ dstar_links: [] }) }])
   })
 
   it('keeps D-Star out of the modes until the panel is there to show it', () => {

@@ -65,10 +65,12 @@ let cached: Promise<DstarList> | undefined
  * its `ETag`); a failed request is asked for again next time. */
 export function loadDstarList(force = false): Promise<DstarList> {
   if (!cached || force) {
-    cached = getJson(DSTAR_REFLECTORS_PATH, decodeDstarList).catch((err: unknown) => {
-      cached = undefined
+    const asked: Promise<DstarList> = getJson(DSTAR_REFLECTORS_PATH, decodeDstarList).catch((err: unknown) => {
+      // A newer forced request may have replaced it; keep that one.
+      if (cached === asked) cached = undefined
       throw err
     })
+    cached = asked
   }
   return cached
 }

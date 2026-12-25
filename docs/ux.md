@@ -512,8 +512,9 @@ m17-gateway restart, and a request held while an M17 call is on air.
 The default hotspot also answers D-Star link control (#723), ahead of the
 panel that will use it: a list of four reflectors (one with named modules,
 one with none), a link that reads *linking* for about 2 seconds and then
-linked, an unlink, a typed name the gateway doesn't know (accepted, and
-nothing links), `DCS999`, which never answers, and REF refused because the
+linked, an unlink, a typed name the gateway doesn't know (accepted, the
+current link dropped, and nothing links), the target already linked
+(accepted, nothing changes), `DCS999`, which never answers, and REF refused because the
 demo has DPlus off. `?demo-dstar=on-air` asks first as if a D-Star call
 were on air, and `?demo-dstar=no-list` has no reflector list yet. D-Star
 stays off in the demo's modes until the panel lands.

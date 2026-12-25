@@ -6,7 +6,9 @@
 // two seconds later. Nothing is ever sent to a reflector.
 //
 // What it simulates besides a plain link and unlink:
-// - a name its host files don't have: accepted, and nothing links;
+// - a name its host files don't have: accepted, the current link dropped,
+//   and nothing links;
+// - the target already linked or linking: accepted, and nothing changes;
 // - `DEMO_DSTAR_SILENT`, a listed reflector that never answers;
 // - REF refused, because the demo has DPlus off;
 // - `?demo-dstar=on-air`: a D-Star call is on air, so a change asks first;
@@ -148,9 +150,13 @@ export function demoDstarChange(body: string | undefined, now: number, onAir = f
   }
   const target = named(typeof parsed.target === 'string' ? parsed.target : '')
   if (target instanceof Response) return target
-  // XLX names have no list, so the demo's gateway knows them all; an XRF or
-  // DCS name it doesn't list only logs a warning there, and nothing links.
+  const reply = sent(`link N0CALL C to ${target}`)
+  // The target already linked or linking: DStarGateway has nothing to do.
+  if ((change ? change.target : DEMO_DSTAR_START) === target) return reply
+  // XLX names have no list, so the demo's gateway knows them all. For an XRF
+  // or DCS name it doesn't list, it drops the current link first and then
+  // only logs a warning, so nothing is linked afterwards.
   const known = target.startsWith('XLX') || DEMO_DSTAR_REFLECTORS.some(([name]) => name === target.slice(0, 6))
-  if (known) change = { target, at: now }
-  return sent(`link N0CALL C to ${target}`)
+  change = { target: known ? target : null, at: now }
+  return reply
 }
