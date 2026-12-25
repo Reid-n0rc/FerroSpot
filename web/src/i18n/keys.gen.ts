@@ -641,6 +641,13 @@ export interface Messages {
   'settings.https.problem.settingsInvalidNext': Record<never, never>
   'settings.https.problem.tlsConfig': Record<never, never>
   'settings.https.problem.tlsConfigNext': Record<never, never>
+  'settings.leave.body': { count: number; pages: string | number }
+  'settings.leave.discard': Record<never, never>
+  'settings.leave.keep': Record<never, never>
+  'settings.leave.stay': Record<never, never>
+  'settings.leave.title': Record<never, never>
+  'settings.list.changed': { count: number }
+  'settings.list.changedSep': Record<never, never>
   'settings.list.empty': Record<never, never>
   'settings.list.remove': { name: string | number }
   'settings.list.unnamed': { n: string | number }
