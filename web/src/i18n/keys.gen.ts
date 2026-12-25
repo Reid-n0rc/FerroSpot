@@ -643,6 +643,22 @@ export interface Messages {
   'settings.hostfiles.dmrIdsUrl': Record<never, never>
   'settings.hostfiles.generator': { generator: string | number }
   'settings.hostfiles.mistakes': { count: number }
+  'settings.hostfiles.own': Record<never, never>
+  'settings.hostfiles.ownCount': { n: number }
+  'settings.hostfiles.ownError.address': { n: number; value: string | number }
+  'settings.hostfiles.ownError.name': { n: number; value: string | number; rule: string | number }
+  'settings.hostfiles.ownError.port': { n: number }
+  'settings.hostfiles.ownError.repeat': { n: number; name: string | number; m: number }
+  'settings.hostfiles.ownError.shape': { n: number; fields: string | number }
+  'settings.hostfiles.ownError.size': { n: number }
+  'settings.hostfiles.ownError.tooMany': { max: number }
+  'settings.hostfiles.ownFields.nameAddressPort': Record<never, never>
+  'settings.hostfiles.ownFine': Record<never, never>
+  'settings.hostfiles.ownFormat': { fields: string | number; example: string | number }
+  'settings.hostfiles.ownInvalid': { n: number }
+  'settings.hostfiles.ownMore': { n: number }
+  'settings.hostfiles.ownRule.m17': Record<never, never>
+  'settings.hostfiles.ownTip': Record<never, never>
   'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>
