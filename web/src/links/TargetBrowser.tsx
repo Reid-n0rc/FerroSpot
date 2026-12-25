@@ -92,11 +92,12 @@ export default function TargetBrowser(props: TargetBrowserProps) {
     () => labels.groups.filter((g) => targets.some((x) => x.group === g.id)),
     [labels.groups, targets],
   )
-  // A filter that isn't drawn filters nothing (the list changed under it).
+  // A filter that isn't drawn, or a choice the list no longer offers,
+  // filters nothing (the list changed under it).
   const byType = groups.length > 1
   const byRegion = regions.length > 1
-  const group = byType ? chosen.group : ''
-  const region = byRegion ? chosen.region : ''
+  const group = byType && groups.some((g) => g.id === chosen.group) ? chosen.group : ''
+  const region = byRegion && regions.some((r) => r.code === chosen.region) ? chosen.region : ''
   const criteria = useMemo(() => ({ ...chosen, group, region }), [chosen, group, region])
   const on = filtersOn(criteria)
   const sortRecent = criteria.sort === 'recent' ? recent : undefined

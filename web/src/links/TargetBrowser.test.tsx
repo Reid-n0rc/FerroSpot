@@ -145,6 +145,36 @@ describe('TargetBrowser', () => {
     expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
   })
 
+  it('stops filtering by a country the list dropped while others remain', () => {
+    const onPick = vi.fn()
+    const r = render(<TargetBrowser mode="ysf" targets={LIST} labels={LABELS} onPick={onPick} />)
+    fireEvent.change(screen.getByLabelText('Country or region'), { target: { value: 'DE' } })
+    expect(screen.getByRole('button', { name: 'Filters (1)' })).toBeInTheDocument()
+    // A refresh leaves US and Other: still two options, but no DE.
+    const noDe = LIST.filter((x) => x.region !== 'DE')
+    r.rerender(<TargetBrowser mode="ysf" targets={noDe} labels={LABELS} onPick={onPick} />)
+    expect(within(screen.getByRole('grid')).getAllByRole('row')).toHaveLength(3)
+    expect(screen.getByRole('status')).toHaveTextContent('3 targets')
+    expect(screen.getByRole('status')).not.toHaveTextContent(' of ')
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Country or region')).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+  })
+
+  it('stops filtering by a type the list dropped while two others remain', () => {
+    const onPick = vi.fn()
+    const labels = { ...LABELS, groups: [...LABELS.groups, { id: 'xlx', label: 'XLX' }] }
+    const list = [...LIST, target('xlx', 'XLX123', '123')]
+    const r = render(<TargetBrowser mode="ysf" targets={list} labels={labels} onPick={onPick} />)
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'fcs' } })
+    expect(screen.getByRole('button', { name: 'Filters (1)' })).toBeInTheDocument()
+    const noFcs = list.filter((x) => x.group !== 'fcs')
+    r.rerender(<TargetBrowser mode="ysf" targets={noFcs} labels={labels} onPick={onPick} />)
+    expect(within(screen.getByRole('grid')).getAllByRole('row')).toHaveLength(5)
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Type')).toHaveValue('')
+  })
+
   it('sorts by ID and by recent use', () => {
     targetPref('ysf', 'recent').set(['FCS00290', 'DE-GERMANY'])
     const { names } = ui()
