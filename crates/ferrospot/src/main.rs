@@ -21,6 +21,7 @@ mod dmrid;
 mod dstar;
 mod feed;
 mod gps;
+mod hat;
 mod healthcheck;
 mod host;
 mod info;
@@ -302,6 +303,8 @@ async fn main() -> anyhow::Result<()> {
         Arc::clone(&state.services),
         system::SAMPLE_INTERVAL,
     ));
+    // The HAT's ID EEPROM (#751): written at boot, so read once.
+    state.feed.set_hat(hat::find());
     // Under-voltage on a Raspberry Pi (#443): nothing to read elsewhere.
     tokio::spawn(power::watch(
         power::Hwmon::new(power::HWMON_DIR),

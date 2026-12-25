@@ -176,6 +176,10 @@ pub struct Snapshot {
     /// The radio's display name: the host name, until a setting can name it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub radio_name: Option<String>,
+    /// The Pi HAT's ID EEPROM (#751, `crate::hat`), read once at start;
+    /// `uuid` is the owner's (`auth/viewer.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hat: Option<crate::hat::Hat>,
     /// MMDVM-Host mode (`idle`, `DMR`, `YSF`, …).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
@@ -715,6 +719,15 @@ impl Feed {
             let changed = s.host != host;
             s.radio_name.clone_from(&host);
             s.host = host;
+            changed
+        });
+    }
+
+    /// Set what the HAT's ID EEPROM says ([`crate::hat::find`]).
+    pub fn set_hat(&self, hat: Option<crate::hat::Hat>) {
+        self.update(|s| {
+            let changed = s.hat != hat;
+            s.hat = hat;
             changed
         });
     }
@@ -1453,6 +1466,28 @@ mod tests {
         feed.set_host(None);
         let json = serde_json::to_value(feed.snapshot()).unwrap();
         assert!(json.get("host").is_none());
+    }
+
+    #[test]
+    fn the_hat_reaches_the_status() {
+        let feed = Feed::default();
+        let mut rx = feed.subscribe();
+        let hat = crate::hat::Hat {
+            product: Some("SX1255 HAT rev A".into()),
+            ..Default::default()
+        };
+        feed.set_hat(Some(hat.clone()));
+        assert!(rx.try_recv().is_ok(), "a HAT is a change");
+        feed.set_hat(Some(hat));
+        assert!(rx.try_recv().is_err(), "the same HAT is not");
+        let json = serde_json::to_value(feed.snapshot()).expect("json");
+        assert_eq!(
+            json["hat"],
+            serde_json::json!({ "product": "SX1255 HAT rev A" })
+        );
+        feed.set_hat(None);
+        let json = serde_json::to_value(feed.snapshot()).expect("json");
+        assert!(json.get("hat").is_none(), "{json}");
     }
 
     #[test]
