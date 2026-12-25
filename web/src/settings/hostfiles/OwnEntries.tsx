@@ -61,11 +61,12 @@ export default function OwnEntries({ own, listId, editor, found, onTyping }: Pro
   const text = typed ?? lines.join('\n')
   // Said once per check: the count, or that it is fine now, never while the
   // hotspot is still looking at a keystroke. When the check itself failed,
-  // only the browser's own count of mistakes is said, never that all is
-  // fine: nobody checked that.
-  const count = found.total > 0 ? t('settings.hostfiles.ownInvalid', { n: found.total }) : typed === undefined ? '' : t('settings.hostfiles.ownFine')
+  // only the browser's own count of mistakes is said, and nothing once it
+  // finds none, never that all is fine: nobody checked that.
+  const count =
+    found.total > 0 ? t('settings.hostfiles.ownInvalid', { n: found.total }) : typed === undefined || editor.previewError ? '' : t('settings.hostfiles.ownFine')
   const [said, setSaid] = useState('')
-  if (!editor.checking && (!editor.previewError || found.total > 0) && said !== count) setSaid(count)
+  if (!editor.checking && said !== count) setSaid(count)
 
   const change = (next: string) => {
     setTyped(next)

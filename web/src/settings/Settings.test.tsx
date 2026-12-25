@@ -955,6 +955,8 @@ describe('Host files → one row per list (#740)', () => {
         expect(button).toHaveAccessibleName('M17 reflectors, 2 lines need fixing, 3 of your own, 1 unsaved change')
         expect(editor.get().local['hostfiles.own.m17']).toBe('2 lines need fixing')
         expect(screen.getByRole('button', { name: 'Review and apply' })).toBeDisabled()
+        // The review bar counts the same lines as the header.
+        expect(screen.getByTestId('config-bar')).toHaveTextContent('2 mistakes to fix before applying')
         // Heard once the hotspot has answered, not per keystroke.
         expect(said()).toBeEmptyDOMElement()
         await settle()
@@ -988,14 +990,32 @@ describe('Host files → one row per list (#740)', () => {
         fireEvent.change(box, { target: { value: 'M17-ABC a.example 17000\nM17-DEF b.example 17000' } })
         await pause()
         expect(texts()).toEqual([])
-        expect(said()).toHaveTextContent('1 line needs fixing')
-        expect(said()).not.toHaveTextContent('No problems')
+        // Fixed, nothing is said: not the old count, and never that all is fine.
+        expect(said()).toBeEmptyDOMElement()
         // Left with its mistake, the page lets go of its hold on the review.
         fireEvent.change(box, { target: { value: 'M17-DEF\n' } })
         expect(editor.get().local['hostfiles.own.m17']).toBe('1 line needs fixing')
         cleanup()
         expect(editor.get().local).toEqual({})
         await settle()
+      })
+
+      it('keeps the review bar\'s count steady while the hotspot checks an edit that changes no mistake', async () => {
+        refuseLines([
+          { kind: 'shape', line: 2 },
+          { kind: 'shape', line: 3 },
+        ])
+        const { box } = await openRow()
+        const bar = () => screen.getByTestId('config-bar')
+        fireEvent.change(box, { target: { value: 'M17-ABC a.example 17000\nM17-DEF\nM17-GHI' } })
+        await settle()
+        expect(bar()).toHaveTextContent('2 mistakes to fix before applying')
+        // One more keystroke on the good first line.
+        fireEvent.change(box, { target: { value: 'M17-ABC a.example 17001\nM17-DEF\nM17-GHI', selectionStart: 23, selectionEnd: 23 } })
+        expect(editor.get().checking).toBe(true)
+        expect(bar()).toHaveTextContent('2 mistakes to fix before applying')
+        await settle()
+        expect(bar()).toHaveTextContent('2 mistakes to fix before applying')
       })
 
       it('never points an error at a line that has moved while the hotspot is still checking', async () => {

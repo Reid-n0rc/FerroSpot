@@ -55,7 +55,7 @@ describe('the browser’s own check of the lines, by the hotspot’s rules (#740
 
   it('finds what is neither an IP address nor a hostname', () => {
     expect(checkLines(['M17-ABC bad_host 17000'])).toEqual([{ kind: 'address', line: 1, value: 'bad_host' }])
-    const bad = ['0.0.0.0', '::', '0::0', '::0.0.0.0', '192.0.2.999', '192.0.2', '192.0.2.01', 'a..b', '-a.example', 'a-.example', 'example.123', `${'a'.repeat(64)}.example`, '1:2:3:4:5:6:7:8:9', '1::2::3', '12345::1', 'fe80::1%eth0', '[::1]', '1:2:3:4:5:6:7::8', 'x:y', 'http://a.example', 'a.example:17000']
+    const bad = ['0.0.0.0', '::', '0::0', '::0.0.0.0', '192.0.2.999', '192.0.2', '192.0.2.01', 'a..b', '-a.example', 'a-.example', 'example.123', `${'a'.repeat(64)}.example`, '1:2:3:4:5:6:7:8:9', '1::2::3', '12345::1', 'fe80::1%eth0', '[::1]', '1:2:3:4:5:6:7::8', 'x:y', 'http://a.example', 'a.example:17000', '1:2:3:4:5:6::192.0.2.1', '1:2.3.4.5::6']
     expect(kinds(...bad.map((a) => `M17-ABC ${a} 17000`))).toEqual(Array(bad.length).fill('address'))
     const good = ['192.0.2.10', '0.0.0.1', '::1', '1::', '1:2:3:4:5:6:7:8', '1:2:3:4:5:6:192.0.2.1', '1:2:3:4:5:6:7::', 'localhost', 'A.Example', '1a.example', `${'a'.repeat(63)}.example`]
     expect(kinds(...good.map((a, i) => `M17-A${String(i).padStart(2, '0')} ${a} 17000`))).toEqual([])

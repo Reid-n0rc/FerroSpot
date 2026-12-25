@@ -79,12 +79,13 @@ function Row({ row, report, now, changed, linked, editor, errors }: RowProps) {
     [own, answered, theirs, lines, typing],
   )
   // A mistake the browser found holds *Review and apply* back like any text
-  // that isn't a value, while this page shows it.
+  // that isn't a value, while this page shows it; the review bar counts its
+  // lines, as the header does, in place of the hotspot's earlier answer.
   const held = own && !answered && found?.total ? t('settings.hostfiles.ownInvalid', { n: found.total }) : undefined
   const holding = own && editor.local[own.path]
   useEffect(() => {
-    if (own) setLocalError(own.path.split('.'), held)
-  }, [own, held, holding])
+    if (own) setLocalError(own.path.split('.'), held, held ? found?.total : undefined)
+  }, [own, held, holding, found?.total])
   useEffect(() => () => void (own && setLocalError(own.path.split('.'), undefined)), [own])
   const mistaken = mistakes > 0 || !!found?.total
   const [state, setState] = useState({ open: linked || mistaken, linked, mistaken })

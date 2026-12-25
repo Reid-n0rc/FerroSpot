@@ -8,7 +8,7 @@ import { changedPaths, deepEqual, getIn, shownNumber, shownOn } from './model.ts
 import { loginOf, stationBase } from './dmr/loginId.ts'
 import { carriedSlots, slotChoice, type SlotChoice } from './dmr/talkgroups.ts'
 import { PAGE_WORDS, PAGES, pagePaths, type FieldSpec, type Key } from './pages.ts'
-import { parsePath, type Setting } from './schema.ts'
+import { parsePath, pathText, type Setting } from './schema.ts'
 import { changeCount, type ApplyState, type Editor } from './store.ts'
 import { isTable, type Doc } from './toml.ts'
 
@@ -224,7 +224,12 @@ export function restartText(restarts: readonly string[], saved: Doc): string {
  * `full` from 600 px up; a phone gets the count alone, the effect is in
  * the sheet (#337). */
 export function summary(e: Editor, full = true): string {
-  const problems = e.errors.length + e.more + Object.keys(e.local).length
+  // A value the browser has checked whole counts its own findings, not the
+  // hotspot's on the same path as well (those are about an earlier draft).
+  const counted = e.localCount ?? {}
+  const theirs = e.errors.filter((d) => counted[pathText(parsePath(d.path))] === undefined).length
+  const ours = Object.keys(e.local).reduce((n, key) => n + (counted[key] ?? 1), 0)
+  const problems = theirs + e.more + ours
   if (problems > 0) return t('settings.review.problems', { count: problems })
   if (e.previewError) return e.previewError
   const p = e.preview
