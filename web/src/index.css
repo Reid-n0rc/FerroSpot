@@ -184,6 +184,16 @@
   width: 100%;
 }
 
+/* Add card: optional cards this hotspot can't show yet (#296). */
+.dash-toolbar .cards-unavailable {
+  order: 4;
+  inline-size: 100%;
+  margin-block: 0;
+  margin-inline: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 /* --- First start: no config yet (dashboard/FirstStart.tsx, #109) --------- */
 
 .first-start {
@@ -1201,6 +1211,13 @@
 /* Network names are short: give the state (the reflector's name) the room. */
 .networks .status-row {
   grid-template-columns: minmax(4.5rem, 30%) 1fr;
+}
+
+/* A label longer than the column (*D-Star REF login*, #634) wraps rather
+ * than ending in an ellipsis. */
+.networks .status-row dt {
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .networks .button {
