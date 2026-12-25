@@ -6,8 +6,11 @@
 // leaves the browser. Callsigns, IDs and passwords are made up.
 import schema from '../fixtures/config-schema.json'
 import bandPlan from '../fixtures/band-plan.json'
+import type { ListLine } from '../api.ts'
+import { checkLines } from '../settings/hostfiles/own.ts'
 import { bandProblems, decodeBandPlan, isRegion, standardRx } from '../settings/radio/bandPlan.ts'
-import { dropSecrets, PLACEHOLDER } from '../settings/model.ts'
+import type { DmrFix } from '../settings/api.ts'
+import { dropSecrets, PLACEHOLDER, withDmrFix } from '../settings/model.ts'
 import { pathText } from '../settings/schema.ts'
 import { isTable, parseToml, stringifyToml, type Doc, type Value } from '../settings/toml.ts'
 import { snapshotAt } from './scenario.ts'
@@ -64,7 +67,7 @@ sky_card = true
 `
 
 /** The secrets the server never sends back (`writeOnly` in the schema). */
-const SECRET = /^(dmr\.networks\[\d+\]\.(password|api_key)|mqtt\.password)$/
+const SECRET = /^(dmr\.networks\[\d+\]\.(password|api_key)|mqtt\.password|aprs\.passcode)$/
 
 /** `doc` with every secret taken out but the placeholder, as the hotspot
  * keeps a setup draft (`drop_secrets` in secrets.rs, decision 96). */
@@ -77,9 +80,41 @@ export function resetDemoConfig(): void {
   saved = parseToml(DEMO_CONFIG)
 }
 
+/** The M17 hotspot's config (`?demo-m17`, as examples/sx1255.toml): the
+ * SX1255 shield, M17 only. */
+export const DEMO_M17_CONFIG = `[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = false
+
+[modem]
+kind = "sx1255"
+
+[rf]
+rx_frequency_hz = 433475000
+tx_frequency_hz = 433475000
+region = "itu2"
+
+[m17]
+enabled = true
+`
+
+/** The M17 hotspot's config as the saved one. `dmrLeftOn`
+ * (`?demo-m17=old-config`): DMR is still on from before the radio was
+ * changed, which Settings → Modes warns about (#724). */
+export function setDemoM17Config(dmrLeftOn = false): void {
+  saved = parseToml(dmrLeftOn ? `${DEMO_M17_CONFIG}\n[dmr]\nenabled = true\n` : DEMO_M17_CONFIG)
+}
+
 /** A config of the test's own as the saved one (tests). */
 export function setDemoConfig(text: string): void {
   saved = parseToml(text)
+}
+
+/** The lines of `[hostfiles.own] m17` in the saved config. */
+export function demoOwnM17(): string[] {
+  const own = isTable(saved.hostfiles) && isTable(saved.hostfiles.own) ? saved.hostfiles.own.m17 : undefined
+  return Array.isArray(own) ? own.map(String) : []
 }
 
 function json(body: unknown, status = 200): Response {
@@ -108,6 +143,9 @@ function restore(doc: Doc): Doc {
     const before = old.find((o) => isTable(o) && o.name === n.name && o.address === n.address)
     n.password = isTable(before) ? before.password : undefined
   }
+  if (isTable(out.aprs) && out.aprs.passcode === PLACEHOLDER) {
+    out.aprs.passcode = isTable(saved.aprs) ? saved.aprs.passcode : undefined
+  }
   return out
 }
 
@@ -116,6 +154,7 @@ function shown(doc: Doc): string {
   const out = structuredClone(doc)
   const nets = isTable(out.dmr) && Array.isArray(out.dmr.networks) ? out.dmr.networks : []
   for (const n of nets) if (isTable(n) && n.password !== undefined) n.password = PLACEHOLDER
+  if (isTable(out.aprs) && out.aprs.passcode !== undefined) out.aprs.passcode = PLACEHOLDER
   return stringifyToml(out, (p) => p === 'station.latitude' || p === 'station.longitude')
 }
 
@@ -124,6 +163,7 @@ interface Diagnostic {
   message: string
   kind: string
   hint?: string
+  list_line?: ListLine
 }
 
 /** A few of the server's checks, in its words (`validate.rs`). */
@@ -156,6 +196,13 @@ export function demoCheck(doc: Doc): Diagnostic[] {
   if (typeof cc === 'number' && cc > 15) {
     errors.push({ path: 'dmr.color_code', kind: 'out_of_range', message: 'must be between 0 and 15', hint: 'Change `color_code`: it must be between 0 and 15.' })
   }
+  // Your own M17 reflectors (own_hosts.rs): each bad line with its number
+  // and kind, the first 10 one by one and the rest counted.
+  const hostfiles = isTable(doc.hostfiles) && isTable(doc.hostfiles.own) ? doc.hostfiles.own.m17 : undefined
+  const bad = checkLines(Array.isArray(hostfiles) ? hostfiles.map(String) : [])
+  const listed = bad.slice(0, 10).map((list_line) => ({ list_line, message: `line ${list_line.line ?? 201}: ${list_line.kind}` }))
+  if (bad.length > 10) listed.push({ list_line: { kind: 'more', count: bad.length - 10 }, message: `${bad.length - 10} more lines have errors` })
+  errors.push(...listed.map((e) => ({ path: 'hostfiles.own.m17', kind: 'invalid_value', ...e })))
   // A Nextion's backlight is a percentage; the schema allows a byte, so this
   // is the hotspot's own check (validate.rs), and the field has no range line
   // to say it (#570).
@@ -226,10 +273,19 @@ function restartsFor(path: string): string[] {
   if (path.startsWith('dmr.')) return ['mmdvm-host', 'dmrgateway']
   if (path.startsWith('ysf.')) return ['mmdvm-host', 'ysfgateway']
   if (path.startsWith('mqtt.')) return ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway']
+  // Your own M17 reflectors (#740): the list m17-gateway reads.
+  if (path === 'hostfiles.own.m17') return ['m17-gateway']
   return []
 }
 
-const ORDER = ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display']
+const ORDER = ['mosquitto', 'mmdvm-host', 'dmrgateway', 'ysfgateway', 'mmdvm-display', 'm17-gateway']
+
+/** Whether `doc` runs m17-gateway (`m17::enabled`): M17 on, on an SX1255.
+ * A config that doesn't has no list for it, so nothing of M17's restarts.
+ * The demo is a stand-in, not the rule: it restarts m17-gateway for any change
+ * to `hostfiles.own.m17`, even one of notes or spacing only, which the
+ * hotspot writes as the same file and so restarts nothing (docs/ux.md). */
+const runsM17 = (doc: Doc): boolean => isTable(doc.m17) && doc.m17.enabled === true && isTable(doc.modem) && doc.modem.kind === 'sx1255'
 
 /** The modes a restart of these services interrupts (`apply/idle.rs`). */
 function interrupted(restarts: string[]): string[] {
@@ -237,6 +293,7 @@ function interrupted(restarts: string[]): string[] {
   for (const s of restarts) {
     if (s === 'dmrgateway') modes.add('DMR')
     else if (s === 'ysfgateway') modes.add('YSF')
+    else if (s === 'm17-gateway') modes.add('M17')
     else if (s !== 'mmdvm-display') ['DMR', 'YSF'].forEach((m) => modes.add(m))
   }
   return [...modes]
@@ -264,7 +321,7 @@ export function demoPreview(candidate: Doc, now: number) {
       secret,
     })
   }
-  const restarts = ORDER.filter((s) => changes.some((c) => restartsFor(c.path).includes(s)))
+  const restarts = ORDER.filter((s) => (s !== 'm17-gateway' || runsM17(candidate)) && changes.some((c) => restartsFor(c.path).includes(s)))
   const busy = interrupted(restarts).filter((m) => onAir(now).includes(m))
   return { valid: true, current: 'valid', changes, more: 0, busy, restarts }
 }
@@ -273,6 +330,21 @@ export function demoPreview(candidate: Doc, now: number) {
 export const DEMO_IDLE_BOUND_MS = 60_000
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** The DMR ID fix for `doc`, as `dmr_id::proposal` gives it: a 9-digit
+ * station ID that doesn't end in 00, one BrandMeister network that can take
+ * the suffix, and a config that is then valid. */
+export function demoDmrFix(doc: Doc): DmrFix | undefined {
+  const old = isTable(doc.station) ? doc.station.dmr_id : undefined
+  if (typeof old !== 'number' || old < 100_000_000 || old > 999_999_999 || old % 100 === 0) return undefined
+  const nets = isTable(doc.dmr) && Array.isArray(doc.dmr.networks) ? doc.dmr.networks : []
+  const takers = nets.flatMap((n, network) => (isTable(n) && /brandmeister/i.test(String(n.address)) && (n.id === undefined || n.id === old) ? [{ n, network }] : []))
+  const essid = old % 100
+  const [one] = takers
+  if (takers.length !== 1 || (one!.n.essid !== undefined && one!.n.essid !== essid)) return undefined
+  const fix = { old, station_id: Math.floor(old / 100), essid, network: one!.network, network_name: String(one!.n.name) }
+  return demoCheck(withDmrFix(doc, fix)).length === 0 ? fix : undefined
+}
 
 /** The answer to a config request, or `undefined` for any other path. */
 export async function demoConfigResponse(
@@ -298,8 +370,13 @@ export async function demoConfigResponse(
   } catch (err) {
     return json({ valid: false, errors: [{ path: '', kind: 'syntax', message: String(err) }], more: 0 }, 422)
   }
+  // A station ID that is a BrandMeister login ID gets the fix proposed, and
+  // `?fix=dmr_id` makes it, as the hotspot does (#490, `dmr_id.rs`).
+  const fix = demoDmrFix(doc)
+  const fixed = !!fix && url.searchParams.get('fix') === 'dmr_id'
+  if (fixed) doc = withDmrFix(doc, fix)
   const errors = demoCheck(doc)
-  if (errors.length) return json({ valid: false, errors, more: 0 }, 422)
+  if (errors.length) return json({ valid: false, errors, more: 0, ...(fix && !fixed && { fix }) }, 422)
   if (path === '/api/v1/config/validate') return json({ valid: true, errors: [], warnings: [] })
   if (path === '/api/v1/config/preview') return json(demoPreview(doc, now()))
   if (m === 'PUT' && path === '/api/v1/config') {

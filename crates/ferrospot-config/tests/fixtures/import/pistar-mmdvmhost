@@ -66,6 +66,7 @@ SelfOnly=0
 
 [DMR]
 Enable=1
+Id=123456701
 Beacons=0
 BeaconInterval=60
 BeaconDuration=3

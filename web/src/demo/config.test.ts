@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEMO_CONFIG, demoBandCheck, demoCheck, demoConfigResponse, demoPreview, DEMO_IDLE_BOUND_MS, resetDemoConfig } from './config.ts'
+import { DEMO_CONFIG, demoBandCheck, demoCheck, demoConfigResponse, demoPreview, DEMO_IDLE_BOUND_MS, resetDemoConfig, setDemoConfig } from './config.ts'
 import { parseToml } from '../settings/toml.ts'
 import { PERIOD_S, snapshotAt } from './scenario.ts'
 
@@ -95,6 +95,18 @@ describe('the demo config API', () => {
     expect(ysfOnly.restarts).toEqual(['mmdvm-host', 'ysfgateway'])
     // The screen (#348): only MMDVM-Display restarts.
     expect(demoPreview(parseToml(DEMO_CONFIG.replace('[ysf]', '[display]\ntype = "oled"\n\n[ysf]')), 0).restarts).toEqual(['mmdvm-display'])
+    // Your own M17 reflectors (#740): m17-gateway alone, and only where the
+    // config runs it (M17 on, on an SX1255), as `m17_own_hosts_file` has it.
+    const own = '\n[hostfiles.own]\nm17 = ["M17-ABC m17.example.org 17000"]\n'
+    expect(demoPreview(parseToml(DEMO_CONFIG + own), 0).restarts).toEqual([])
+    expect(demoPreview(parseToml(`${DEMO_CONFIG}\n[m17]\nenabled = true\n${own}`), 0).restarts).toEqual([])
+    const m17 = `${DEMO_CONFIG.replace('kind = "serial"', 'kind = "sx1255"')}\n[m17]\nenabled = true\n`
+    setDemoConfig(m17)
+    const p17 = demoPreview(parseToml(m17 + own), busyAt())
+    expect(p17.restarts).toEqual(['m17-gateway'])
+    // It carries M17 (serviceModes.ts): the scenario's DMR call isn't in its way.
+    expect(p17.busy).toEqual([])
+    resetDemoConfig()
   })
 
   it('applies, keeping the saved password behind the placeholder', async () => {
@@ -108,6 +120,18 @@ describe('the demo config API', () => {
     // A renamed network doesn't keep it.
     const renamed = await demoConfigResponse('POST', url('/api/v1/config/preview'), sent.replace('name = "BM"', 'name = "BM2"'))
     expect((await renamed!.json()).changes.map((c: { path: string }) => c.path)).toContain('dmr.networks[0].password')
+  })
+
+  it('never shows the APRS-IS passcode back, and keeps it behind the placeholder (#236)', async () => {
+    const aprs = (passcode: string) => `${DEMO_CONFIG}\n[aprs]\nenabled = true\npasscode = "${passcode}"\n`
+    await demoConfigResponse('PUT', url('/api/v1/config'), aprs('13023'))
+    const text = await (await demoConfigResponse('GET', url('/api/v1/config'), undefined))!.text()
+    expect(text).toContain('passcode = "********"')
+    expect(text).not.toContain('13023')
+    // Sent back as the placeholder, it stays: a preview with it changes nothing.
+    await demoConfigResponse('PUT', url('/api/v1/config'), aprs('********'))
+    expect(demoPreview(parseToml(aprs('13023')), 0).changes).toEqual([])
+    expect(demoPreview(parseToml(aprs('1')), 0).changes).toMatchObject([{ path: 'aprs.passcode', old: null, new: null, secret: true }])
   })
 
   it('waits for the call to end with ?when=idle, and gives up after a bound', async () => {

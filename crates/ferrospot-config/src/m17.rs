@@ -8,6 +8,7 @@
 //! config settings: changing them re-renders this file and restarts the
 //! gateway when idle.
 
+use crate::hosts::StartupCheck;
 use crate::ini::{Ini, IniError};
 use crate::model::{Config, Display, Modem, NEXTION_PORT_MODEM, Sx1255};
 use crate::render::Runtime;
@@ -259,11 +260,18 @@ pub fn m17_gateway_ini(config: &Config, rt: &Runtime) -> Result<Option<String>, 
         .set("FrequencyCorr", radio.frequency_correction_hz)
         .set("Duplex", config.station.duplex);
     // `Name` empty runs RF only, with no network.
-    ini.section("Reflector")
+    let reflector = ini.section("Reflector");
+    reflector
         .set("Name", m17.reflector.as_deref().unwrap_or(""))
         .set("Module", m17.module.as_deref().unwrap_or(""))
         .set("AnnounceLinks", m17.announce_links)
         .set("HostFile", format!("{}/{M17_HOSTS_FILE}", rt.hostfiles_dir));
+    // Your own reflectors (#740), looked up before `HostFile`. Only named
+    // when the file is rendered: m17-gateway won't start without it.
+    if crate::own_hosts::m17_own_hosts_file(config).is_some() {
+        let own = crate::own_hosts::M17_OWN_HOSTS_FILE;
+        reflector.set("OverrideHostFile", format!("{}/{own}", rt.rendered_dir));
+    }
     // Standard error goes to the s6 log; status and log lines to MQTT.
     ini.section("Log").set("Level", "INFO");
     crate::render::m17_mqtt_section(&mut ini, config, rt);
@@ -323,6 +331,41 @@ pub fn parse_hosts(text: &str) -> Vec<M17Reflector> {
         });
     }
     out
+}
+
+/// `[m17] reflector` checked against the reflector list (#742), as
+/// [`crate::hosts::check_ysf_startup`] checks `ysf.startup`. m17-gateway
+/// exits at start on a name its host file doesn't list, so a config being
+/// applied with one is refused; one already on disk only warns (NFR-12).
+/// `hosts` is `None` when the list is missing or unreadable: then the name
+/// can't be checked, which is a warning (a first start may come before the
+/// host files).
+#[must_use]
+pub fn check_reflector(config: &Config, hosts: Option<&[M17Reflector]>) -> StartupCheck {
+    let Some(name) = config.m17.reflector.as_deref().filter(|_| enabled(config)) else {
+        return StartupCheck::default();
+    };
+    match hosts {
+        None => StartupCheck {
+            error: None,
+            warning: Some(ValidationError::new(
+                "m17.reflector",
+                format!(
+                    "The M17 reflector {name} can't be checked: the reflector list {M17_HOSTS_FILE} is missing or unreadable."
+                ),
+            )),
+        },
+        Some(list) if list.iter().any(|r| r.name == name) => StartupCheck::default(),
+        Some(_) => StartupCheck {
+            error: Some(ValidationError::new(
+                "m17.reflector",
+                format!(
+                    "{name} isn't in the M17 reflector list ({M17_HOSTS_FILE}), so M17 can't link to it. Choose a reflector from the list."
+                ),
+            )),
+            warning: None,
+        },
+    }
 }
 
 /// `text` with `[m17] reflector` and `module` set to `link`, or both removed

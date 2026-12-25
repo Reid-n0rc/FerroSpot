@@ -283,6 +283,55 @@ fn host_file_parses_as_m17_gateway_reads_it() {
     assert_eq!(hosts[1].port, 17000);
 }
 
+/// #742: m17-gateway exits at start on a reflector its host file doesn't
+/// list, so a name that isn't there is an error; a missing list a warning.
+#[test]
+fn the_reflector_is_checked_against_the_host_list() {
+    let hosts = parse_hosts("M17-M17 192.0.2.1 17000\nM17-XOR 192.0.2.2 17000\n");
+    let mut config = example();
+    config.m17.reflector = Some("M17-XOR".into());
+    config.m17.module = Some("A".into());
+    assert_eq!(
+        check_reflector(&config, Some(&hosts)),
+        StartupCheck::default()
+    );
+
+    config.m17.reflector = Some("M17-SEC".into());
+    let check = check_reflector(&config, Some(&hosts));
+    let error = check.error.expect("an unknown name is refused");
+    assert_eq!(error.path, "m17.reflector");
+    assert_eq!(
+        error.message,
+        "M17-SEC isn't in the M17 reflector list (M17Hosts.txt), so M17 can't link to it. \
+         Choose a reflector from the list."
+    );
+    assert_eq!(check.warning, None);
+
+    let unchecked = check_reflector(&config, None);
+    assert_eq!(unchecked.error, None, "no list yet: never refused");
+    assert_eq!(
+        unchecked.warning.map(|w| (w.path, w.message)),
+        Some((
+            "m17.reflector".into(),
+            "The M17 reflector M17-SEC can't be checked: the reflector list M17Hosts.txt is \
+             missing or unreadable."
+                .into()
+        ))
+    );
+
+    // Nothing to check: RF only, M17 off, or not the SX1255 radio.
+    let none = StartupCheck::default();
+    let mut rf_only = config.clone();
+    rf_only.m17.reflector = None;
+    assert_eq!(check_reflector(&rf_only, None), none);
+    let mut off = config.clone();
+    off.m17.enabled = false;
+    assert_eq!(check_reflector(&off, Some(&hosts)), none);
+    let mut mmdvm = crate::load_toml(MMDVM_EXAMPLE).unwrap();
+    mmdvm.m17.reflector = Some("M17-SEC".into());
+    assert_eq!(check_reflector(&mmdvm, Some(&hosts)), none);
+}
+
 #[test]
 fn with_link_sets_or_clears_only_the_link() {
     let linked = with_link(EXAMPLE, Some(("M17-XOR", "A"))).unwrap();

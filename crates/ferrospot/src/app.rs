@@ -115,6 +115,9 @@ pub struct State {
     pub cw_id: watch::Sender<Option<crate::cw_id::Settings>>,
     /// The APRS-IS client's settings (#236); `None` while `[aprs]` is off.
     pub aprs: watch::Sender<Option<crate::aprs_is::Settings>>,
+    /// The `BrandMeister` API key check (#508); its settings are updated
+    /// after each apply.
+    pub bm_key: crate::bm_api::KeyCheck,
     /// The latest from gpsd.
     pub gps: Arc<crate::gps::Tracker>,
     /// How long Settings → GPS's connection test waits
@@ -154,6 +157,7 @@ impl State {
         let gps_source = watch::Sender::new(apply::gps_source(&paths));
         let cw_id = watch::Sender::new(apply::cw_id_settings(&paths));
         let aprs = watch::Sender::new(apply::aprs_settings(&paths));
+        let bm_key = crate::bm_api::KeyCheck::new(apply::bm_key_settings(&paths));
         let feed = Arc::new(Feed::default());
         let gps = Arc::new(crate::gps::Tracker::new(Arc::clone(&feed)));
         feed.set_config(apply::station_config(&paths).as_ref());
@@ -198,6 +202,7 @@ impl State {
             gps_source,
             cw_id,
             aprs,
+            bm_key,
             gps,
             gps_test_wait: crate::gps::http::TEST_WAIT,
             metrics,
@@ -592,6 +597,8 @@ async fn config_validate(
         return (StatusCode::BAD_REQUEST, "body must be UTF-8 TOML").into_response();
     }
     let allow_unknown = crate::capabilities::allows_unknown(query.as_deref());
+    let body = confirmed_fix(query.as_deref(), body);
+    let sent = body.clone();
     let result = tokio::task::spawn_blocking(move || {
         let text = std::str::from_utf8(&body).unwrap_or_default();
         let stored = std::fs::read(&state.config_path).ok();
@@ -599,8 +606,8 @@ async fn config_validate(
             .map_err(|e| e.diagnostics(text))?;
         let config = ferrospot_config::load_toml(text).map_err(|e| e.diagnostics(text))?;
         // A startup that matches no reflector is an error here, as for an
-        // apply (#192).
-        let mut startup = apply::check_ysf_startup(&config, &state.paths);
+        // apply (#192), and so is an M17 reflector that isn't listed (#742).
+        let mut startup = apply::check_startup_links(&config, &state.paths);
         if let Some(e) = startup.error.take() {
             return Err(ferrospot_config::LoadError::Invalid(vec![e]).diagnostics(text));
         }
@@ -624,11 +631,13 @@ async fn config_validate(
             "warnings": warnings,
         }))
         .into_response(),
-        Ok(Err(d)) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({ "valid": false, "errors": d.errors, "more": d.more })),
-        )
-            .into_response(),
+        Ok(Err(d)) => {
+            let refused = (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({ "valid": false, "errors": d.errors, "more": d.more })),
+            );
+            with_fix_proposal(refused.into_response(), &sent).await
+        }
         Err(e) => {
             tracing::error!(error = %e, "validate task failed");
             (
@@ -698,6 +707,7 @@ async fn config_put(
             .into_response();
     };
     let allow_unknown = crate::capabilities::allows_unknown(query.as_deref());
+    let body = confirmed_fix(query.as_deref(), body);
     let st = Arc::clone(&state);
     let checked = body.clone();
     let modes = tokio::task::spawn_blocking(move || {
@@ -719,24 +729,55 @@ async fn config_put(
         )
             .into_response();
     }
-    let response = apply_body(&state, body, when_idle).await;
+    let response = apply_body(&state, body.clone(), when_idle).await;
     if modes.warnings.is_empty() || !response.status().is_success() {
-        return response;
+        return with_fix_proposal(response, &body).await;
     }
-    with_warnings(response, &modes.warnings).await
+    with_field(response, "warnings", json!(modes.warnings)).await
 }
 
-/// An applied answer with the mode check's `warnings` (#419) added.
-async fn with_warnings(
-    response: Response,
-    warnings: &[ferrospot_config::ValidationError],
-) -> Response {
+/// `body` with the DMR ID fix made when the query has `fix=dmr_id`: the
+/// user confirmed the fix a refused answer offered (#490, decision 97).
+/// Unchanged when there is none to make.
+pub(crate) fn confirmed_fix(query: Option<&str>, body: Bytes) -> Bytes {
+    if !query
+        .unwrap_or_default()
+        .split('&')
+        .any(|p| p == "fix=dmr_id")
+    {
+        return body;
+    }
+    std::str::from_utf8(&body)
+        .ok()
+        .and_then(ferrospot_config::dmr_id::with_fix)
+        .map_or(body, Bytes::from)
+}
+
+/// A refused answer (422) for `body` with the DMR ID fix proposed for it as
+/// `fix`, when there is one (#490): sent again with `?fix=dmr_id`, it is
+/// applied with the fix. Any other answer is returned as it is.
+pub(crate) async fn with_fix_proposal(response: Response, body: &[u8]) -> Response {
+    if response.status() != StatusCode::UNPROCESSABLE_ENTITY {
+        return response;
+    }
+    let fix = std::str::from_utf8(body)
+        .ok()
+        .and_then(ferrospot_config::dmr_id::proposal);
+    match fix {
+        Some(fix) => with_field(response, "fix", json!(fix)).await,
+        None => response,
+    }
+}
+
+/// A JSON answer with `key` set to `value`: the mode check's `warnings`
+/// (#419), a proposed `fix` (#490).
+async fn with_field(response: Response, key: &str, value: serde_json::Value) -> Response {
     let (mut parts, body) = response.into_parts();
     let bytes = axum::body::to_bytes(body, usize::MAX)
         .await
         .unwrap_or_default();
     let mut answer: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    answer["warnings"] = json!(warnings);
+    answer[key] = value;
     parts.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(parts, axum::body::Body::from(answer.to_string()))
 }
@@ -884,6 +925,10 @@ pub(crate) fn config_put_response(
             state
                 .aprs
                 .send_if_modified(|s| replace_if_changed(s, apply::aprs_settings(&state.paths)));
+            state
+                .bm_key
+                .settings
+                .send_if_modified(|s| replace_if_changed(s, apply::bm_key_settings(&state.paths)));
             state.https.send_if_modified(|h| {
                 replace_if_changed(h, crate::tls::settings_on_disk(&state.paths.config))
             });
@@ -1110,17 +1155,24 @@ pub(crate) async fn config_status(AxState(state): AxState<Arc<State>>) -> Json<s
         Err(_) => json!({ "present": false, "valid": false }),
         Ok(text) => {
             let paths = state.paths.clone();
-            let report = state.feed.snapshot().modem;
+            let snapshot = state.feed.snapshot();
+            let (report, dstar_gateway) = (snapshot.modem, snapshot.dstar_gateway);
             let checked = tokio::task::spawn_blocking(move || {
                 // The file on disk keeps loading with a startup that matches
-                // no reflector (NFR-12), so that is a warning here (#192),
-                // and so is a mode its modem can't run (#419).
+                // no reflector (NFR-12), so that is a warning here (#192), as
+                // is an M17 reflector that isn't listed (#742), a mode its
+                // modem can't run (#419), and REF on with no REF host loaded
+                // (#634).
                 let warnings = |config: ferrospot_config::Config| {
-                    let startup = apply::check_ysf_startup(&config, &paths);
+                    let startup = apply::check_startup_links(&config, &paths);
                     let mut warnings = apply::warnings(&config, startup);
                     let modes =
                         crate::capabilities::check(&config, Some(&config), report.as_ref(), true);
                     warnings.extend(modes.warnings);
+                    warnings.extend(crate::dstar::ref_hosts_warning(
+                        &config,
+                        dstar_gateway.as_ref(),
+                    ));
                     warnings
                 };
                 ferrospot_config::load_toml(&text)
@@ -1439,6 +1491,46 @@ mod tests {
             body,
             json!({ "error": "the config file has mistakes; see /api/v1/config/status" })
         );
+    }
+
+    /// The dashboard sends the tab to the setup only when the setup can open
+    /// the file (#127, `web/src/setup/entry.tsx`): it tells from the status's
+    /// `error` starting `config is not valid TOML:`. That prefix is exactly
+    /// when `GET /config` answers 409, whatever the mistake's kind.
+    #[tokio::test]
+    async fn status_says_not_valid_toml_exactly_when_get_is_409() {
+        let cases = [
+            (
+                "[station]\ncallsign = \"N0CALL\"\n\n[modem\nkind = \"null\"\n",
+                true,
+            ),
+            (&*format!("{EXAMPLE}\n[nope]\n"), true),
+            (
+                &*EXAMPLE.replace("dmr_id = 1234567", "dmr_id = \"1234567\""),
+                true,
+            ),
+            (&*EXAMPLE.replace("N0CALL", "nocall"), false),
+        ];
+        for (text, broken) in cases {
+            let t = TempLayout::new("status409");
+            std::fs::create_dir_all(t.paths.config.parent().unwrap()).unwrap();
+            std::fs::write(&t.paths.config, text).unwrap();
+            let get = Request::get("/api/v1/config").body(Body::empty()).unwrap();
+            let (status, _) = call(app_in(&t), get).await;
+            let req = Request::get("/api/v1/config/status")
+                .body(Body::empty())
+                .unwrap();
+            let (_, body) = call(app_in(&t), req).await;
+            assert_eq!(body["valid"], false, "{text}");
+            let prefixed = body["error"]
+                .as_str()
+                .is_some_and(|e| e.starts_with("config is not valid TOML:"));
+            assert_eq!(
+                (prefixed, status == StatusCode::CONFLICT),
+                (broken, broken),
+                "{text}"
+            );
+        }
     }
 
     #[tokio::test]
