@@ -266,6 +266,7 @@ impl From<LoadError> for ApplyError {
             LoadError::Invalid(errors) => Self::Invalid(errors),
             e @ LoadError::Parse(_) => Self::Invalid(vec![ValidationError {
                 path: String::new(),
+                list_line: None,
                 message: e.to_string(),
             }]),
         }

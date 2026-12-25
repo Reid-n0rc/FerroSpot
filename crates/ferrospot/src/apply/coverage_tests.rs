@@ -508,6 +508,11 @@ fn your_own_m17_reflectors_are_rendered_and_restart_only_m17_gateway() {
         Err(ApplyError::Invalid(errors)) => {
             assert_eq!(errors[0].path, "hostfiles.own.m17");
             assert!(errors[0].message.starts_with("line 2: "), "{errors:?}");
+            // What `PUT /api/v1/config` answers with: the line and the kind.
+            assert_eq!(
+                serde_json::to_value(&errors[0]).unwrap()["list_line"],
+                serde_json::json!({ "kind": "shape", "line": 2 })
+            );
         }
         other => panic!("expected Invalid, got {other:?}"),
     }

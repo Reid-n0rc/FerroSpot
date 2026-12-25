@@ -157,6 +157,12 @@ usual wait for a call to end.
 **Checks before anything is saved.** Each bad line is reported with its
 number (`line 3: the port 0 must be a number from 1 to 65535`), on
 `hostfiles.own.<list>`, by `POST /api/v1/config/validate` and by the apply.
+Next to that English `message`, each of these errors carries `list_line`
+for a page that words the error itself (the Settings page, #740): `kind`
+(`shape`, `name`, `address`, `port`, `repeat`, `size`; for the whole list
+`too_many` and `more`), the `line` of the list, the `value` as typed, the
+`other_line` of a repeat, and a `count` (the most lines a list takes for
+`too_many`, how many more lines have errors for `more`).
 Blank lines and lines starting with `#` are ignored; a `#` comment may
 follow an entry. A list takes at most 200 lines of 200 characters, and a
 name may be listed once.
