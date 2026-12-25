@@ -1,10 +1,44 @@
-//! The reflector lists' source and the format check.
+//! The reflector lists' download: the format check, and one download end to
+//! end against a scripted server on loopback (no real network).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::time::Duration;
 
-use super::{Source, check};
-use crate::dmrid::fetch::AddressPolicy;
+use ferrospot_config::dstar_hosts::REFLECTORS_FILE;
+
+use super::{
+    Download, Downloader, MAX_BODY, STATUS_FILE, Source, Status, Why, check, read_status, timeouts,
+};
+use crate::dmrid::fetch::{AddressPolicy, Timeouts};
+use crate::dmrid::tests::fetch_tests::{Reply, Server, ok, status};
+
+/// A fresh directory, removed on drop.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("fsp-refl-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn file(&self) -> Option<String> {
+        std::fs::read_to_string(self.0.join(REFLECTORS_FILE)).ok()
+    }
+
+    fn status(&self) -> Status {
+        read_status(&self.0).unwrap_or_default()
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 /// A `reflectors.json` with `ysf` YSF reflectors and `m17` M17 ones.
 fn doc(ysf: usize, m17: usize) -> String {
@@ -153,4 +187,280 @@ fn the_source_takes_its_address_policy_from_the_config() {
     )));
     assert_eq!(src.addresses, AddressPolicy::OwnNetwork);
     assert!(!src.enabled);
+    assert_eq!(timeouts().body, Duration::from_mins(2));
+}
+
+// --- one download -----------------------------------------------------------
+
+fn source(url: &str) -> Source {
+    Source {
+        enabled: true,
+        url: url.into(),
+        callsign: "N0CALL".into(),
+        addresses: AddressPolicy::PublicOrLoopback,
+    }
+}
+
+fn downloader(dir: &TempDir) -> Downloader {
+    let quick = Timeouts {
+        connect: Duration::from_secs(5),
+        response: Duration::from_millis(300),
+        idle: Duration::from_millis(300),
+        body: Duration::from_secs(5),
+    };
+    Downloader::new(dir.0.clone()).with_limits(quick, 64 * 1024)
+}
+
+/// The copy that came with the image: a file, and no status.
+fn snapshot(dir: &TempDir) {
+    std::fs::write(dir.0.join(REFLECTORS_FILE), "the last good copy").unwrap();
+}
+
+/// Download from a server that always answers `reply`, over the last good
+/// copy: the file must stay, and the reason must be returned and kept.
+async fn refused(tag: &str, reply: Reply) -> (Why, String) {
+    let dir = TempDir::new(tag);
+    snapshot(&dir);
+    let server = Server::always(reply).await;
+    let got = downloader(&dir)
+        .download(&source(&server.url("/reflectors.json")))
+        .await
+        .unwrap_err();
+    assert_eq!(dir.file().as_deref(), Some("the last good copy"), "{tag}");
+    let kept = dir.status();
+    assert_eq!(kept.rejected.as_ref(), Some(&got), "{tag}");
+    assert!(got.at > 0);
+    assert_eq!((kept.url.as_str(), kept.fetched), ("", 0), "{tag}");
+    (got.why, got.reason)
+}
+
+#[tokio::test]
+async fn a_good_file_replaces_the_copy_and_is_then_checked_conditionally() {
+    let dir = TempDir::new("good");
+    snapshot(&dir);
+    let body = doc(8, 4);
+    let reply = ok(&body, "\"v1\"");
+    let server = Server::start(move |n, _| {
+        if n == 0 {
+            reply.clone()
+        } else {
+            status(304, "")
+        }
+    })
+    .await;
+    let src = source(&server.url("/reflectors.json"));
+    let got = downloader(&dir).download(&src).await.unwrap();
+    let Download::Updated(accepted) = got else {
+        panic!("{got:?}");
+    };
+    assert_eq!(accepted.counts["ysf"], 8);
+    assert_eq!(dir.file().as_deref(), Some(body.as_str()));
+    let first = dir.status();
+    assert_eq!(first.url, src.url);
+    assert_eq!(first.etag.as_deref(), Some("\"v1\""));
+    assert_eq!(first.counts, accepted.counts);
+    assert_eq!(first.generated_at.as_deref(), Some("2026-12-24T12:00:00Z"));
+    assert!(first.fetched > 0 && first.checked == first.fetched);
+    assert_eq!(first.rejected, None);
+    let head = server.request(0);
+    assert!(head.starts_with("get /reflectors.json "), "{head}");
+    assert!(head.contains("user-agent: ferrospot/") && head.contains("n0call"));
+    assert!(
+        !head.contains("if-none-match"),
+        "the image's copy has no validators"
+    );
+    // No temporary file is left behind.
+    let names: Vec<_> = std::fs::read_dir(&dir.0).unwrap().flatten().collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+
+    // Again: the validators go out, and a 304 keeps the file.
+    assert_eq!(
+        downloader(&dir).download(&src).await.unwrap(),
+        Download::Current
+    );
+    assert!(server.request(1).contains("if-none-match: \"v1\""));
+    assert_eq!(dir.file().as_deref(), Some(body.as_str()));
+    assert_eq!(dir.status().fetched, first.fetched);
+}
+
+/// Acceptance 1: a source held to public addresses is never fetched from a
+/// local one. The server here, on loopback, sees no request.
+#[tokio::test]
+async fn a_public_only_source_is_not_fetched_from_a_local_address() {
+    let dir = TempDir::new("public-only");
+    snapshot(&dir);
+    let server = Server::always(ok(&doc(8, 4), "\"v1\"")).await;
+    for (policy, what) in [
+        (AddressPolicy::PublicOnly, "a loopback address"),
+        // `allow_local = true` adds private addresses, never loopback.
+        (AddressPolicy::OwnNetwork, "a loopback address"),
+    ] {
+        let src = Source {
+            addresses: policy,
+            ..source(&server.url("/reflectors.json"))
+        };
+        let got = downloader(&dir).download(&src).await.unwrap_err();
+        assert_eq!(got.why, Why::Address);
+        assert!(got.reason.contains(what), "{}", got.reason);
+        assert_eq!(dir.status().rejected, Some(got));
+    }
+    assert_eq!(server.count(), 0);
+    assert_eq!(dir.file().as_deref(), Some("the last good copy"));
+}
+
+/// A public source that redirects to a local address is refused there.
+#[tokio::test]
+async fn a_redirect_to_a_local_address_is_not_followed() {
+    let (why, reason) = refused(
+        "redirect",
+        status(302, "Location: http://169.254.169.254/latest/meta-data\r\n"),
+    )
+    .await;
+    assert_eq!(why, Why::Address);
+    assert!(reason.starts_with("169.254.169.254 is "), "{reason}");
+}
+
+/// Acceptance 2: too big, too slow or not the file never replaces the copy.
+#[tokio::test]
+async fn a_download_that_is_too_big_slow_or_wrong_keeps_the_last_good_copy() {
+    let big = "x".repeat(65 * 1024);
+    let (why, reason) = refused("big", ok(&big, "\"v1\"")).await;
+    assert_eq!(
+        (why, reason.as_str()),
+        (Why::TooLarge, "the file is larger than 0 MiB")
+    );
+    // The same without a Content-Length to give it away.
+    let head = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+    let endless = Reply::Trickle {
+        head: head.clone(),
+        chunks: vec![vec![b'x'; 40 * 1024]; 2],
+        delay: Duration::from_millis(5),
+    };
+    assert_eq!(refused("endless", endless).await.0, Why::TooLarge);
+
+    let (why, reason) = refused("silent", Reply::Silent).await;
+    assert_eq!((why, reason.as_str()), (Why::Timeout, "timed out"));
+    // The headers come, then the body stalls.
+    let stalled = Reply::Trickle {
+        head,
+        chunks: vec![b"{\"format\"".to_vec(), b": 1}".to_vec()],
+        delay: Duration::from_millis(700),
+    };
+    assert_eq!(refused("stalled", stalled).await.0, Why::Timeout);
+
+    let (why, reason) = refused("html", ok("<html>Sign in</html>", "\"v1\"")).await;
+    assert_eq!(
+        (why, reason.as_str()),
+        (Why::Format, "the file is not JSON")
+    );
+    let (why, reason) = refused("404", status(404, "")).await;
+    assert_eq!(
+        (why, reason.as_str()),
+        (Why::Status, "the server answered HTTP 404")
+    );
+    assert_eq!(
+        refused("429", status(429, "Retry-After: 60\r\n")).await.0,
+        Why::Status
+    );
+    assert_eq!(refused("closed", Reply::Close).await.0, Why::Network);
+}
+
+#[tokio::test]
+async fn a_shrunken_list_is_refused_from_the_same_source_only() {
+    let dir = TempDir::new("shrunk");
+    let server = Server::start(|n, _| match n {
+        0 => ok(&doc(8, 4), "\"v1\""),
+        _ => ok(&doc(2, 4), "\"v2\""),
+    })
+    .await;
+    let src = source(&server.url("/reflectors.json"));
+    downloader(&dir).download(&src).await.unwrap();
+    let got = downloader(&dir).download(&src).await.unwrap_err();
+    assert_eq!(got.why, Why::Format);
+    assert!(
+        got.reason
+            .starts_with("the new ysf list has 2 entries, the last one 8")
+    );
+    assert_eq!(dir.file(), Some(doc(8, 4)));
+    // The status still describes the copy in use, with the failure added.
+    let kept = dir.status();
+    assert_eq!(
+        (kept.url.as_str(), kept.counts["ysf"]),
+        (src.url.as_str(), 8)
+    );
+    assert_eq!(kept.rejected, Some(got));
+
+    // Another source's list is not compared, and gets no validators.
+    let other = source(&server.url("/mine.json"));
+    assert!(downloader(&dir).download(&other).await.is_ok());
+    assert!(!server.request(2).contains("if-none-match"));
+    assert_eq!(dir.file(), Some(doc(2, 4)));
+    let now = dir.status();
+    assert_eq!(
+        (now.url, now.counts["ysf"], now.rejected),
+        (other.url, 2, None)
+    );
+}
+
+#[tokio::test]
+async fn an_unusable_url_or_directory_is_a_reason_not_a_panic() {
+    let dir = TempDir::new("unusable");
+    let got = downloader(&dir)
+        .download(&source("ftp://example.org/x"))
+        .await
+        .unwrap_err();
+    assert_eq!(got.why, Why::Network);
+    assert!(got.reason.starts_with("the URL "), "{}", got.reason);
+
+    // The host-file directory can't be made: a file is in its place.
+    let server = Server::always(ok(&doc(8, 4), "\"v1\"")).await;
+    let src = source(&server.url("/reflectors.json"));
+    let blocked = Downloader::new(dir.0.join(STATUS_FILE).join("sub"));
+    assert_eq!(blocked.download(&src).await.unwrap_err().why, Why::Storage);
+    assert_eq!(server.count(), 0, "nothing is fetched that can't be kept");
+    assert_eq!(MAX_BODY, 16 * 1024 * 1024);
+
+    // The file can't be replaced (a directory has its name), nor then the
+    // status (a directory too): each is a storage failure.
+    std::fs::create_dir(dir.0.join(REFLECTORS_FILE)).unwrap();
+    let got = downloader(&dir).download(&src).await.unwrap_err();
+    assert_eq!(got.why, Why::Storage);
+    assert!(
+        got.reason.starts_with("writing reflectors.json: "),
+        "{}",
+        got.reason
+    );
+    std::fs::remove_dir(dir.0.join(REFLECTORS_FILE)).unwrap();
+    std::fs::remove_file(dir.0.join(STATUS_FILE)).unwrap();
+    std::fs::create_dir(dir.0.join(STATUS_FILE)).unwrap();
+    let got = downloader(&dir).download(&src).await.unwrap_err();
+    assert!(
+        got.reason.starts_with("writing reflectors-status.json: "),
+        "{}",
+        got.reason
+    );
+}
+
+/// A 304 after a failure clears the failure.
+#[tokio::test]
+async fn a_304_clears_the_last_failure() {
+    let dir = TempDir::new("clears");
+    let server = Server::start(|n, _| match n {
+        0 => ok(&doc(8, 4), "\"v1\""),
+        1 => status(500, ""),
+        _ => status(304, ""),
+    })
+    .await;
+    let src = source(&server.url("/reflectors.json"));
+    downloader(&dir).download(&src).await.unwrap();
+    assert_eq!(
+        downloader(&dir).download(&src).await.unwrap_err().why,
+        Why::Status
+    );
+    assert!(dir.status().rejected.is_some());
+    assert_eq!(
+        downloader(&dir).download(&src).await.unwrap(),
+        Download::Current
+    );
+    assert_eq!(dir.status().rejected, None);
 }

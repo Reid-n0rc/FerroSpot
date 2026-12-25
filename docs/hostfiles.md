@@ -145,13 +145,12 @@ allow_local = false   # public addresses only; true for your own network
 ```
 
 **Not downloaded yet.** This version checks and stores the setting, and
-still uses the lists that came with the image. The check a downloaded file
-must pass is built (below); the download that uses it, the schedule (every
-6 hours) and the rendering of the gateway files come in the next parts of
-#741 and #11, and nothing in this table changes what the hotspot does until
-then.
+still uses the lists that came with the image. The download itself is built
+and tested (below) but nothing starts it: the schedule (every 6 hours) and
+the rendering of the gateway files come in the next part of #741 and #11,
+and nothing in this table changes what the hotspot does until then.
 
-**What a download must pass** (decision 123). The file will be fetched from
+**What a download must pass** (decision 123). The file is fetched from
 `url` under the address rule above, also for every redirect, with at most
 16 MiB and two minutes for the whole file. Before it replaces the copy in
 use it is checked:
@@ -163,9 +162,14 @@ use it is checked:
   from the same `url`. The copy that came with the image, and a copy from
   another `url`, are not compared: a mirror of your own may be shorter.
 
-A file that fails a check is never used: the last good copy stays, and the
-reason is a sentence that never quotes the downloaded file. The Host files
-page will show it (a later part of #741).
+A file that passes is written next to `reflectors.json` and renamed into
+place. Anything else (a refused address, a file that is too big, a timeout,
+an HTTP error, a failed check) leaves `reflectors.json` as it was: the last
+good copy stays in use. `/data/hostfiles/reflectors-status.json` keeps where
+the copy in use came from, when, its entries per list, and for the last
+attempt that failed: when, the kind of failure and a sentence saying why.
+That sentence never quotes the downloaded file. The Host files page will
+show it (a later part of #741).
 
 `url` and `allow_local` work as in the table above, with one difference:
 this table is as new as its key, so no config is from before it, and there

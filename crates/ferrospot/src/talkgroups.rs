@@ -186,7 +186,7 @@ fn backoff(timing: &Timing, failures: u32) -> Duration {
     between((base.saturating_sub(base / 5), base + base / 5))
 }
 
-fn unix_now() -> u64 {
+pub(crate) fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
@@ -299,7 +299,7 @@ pub(crate) fn read_meta(dir: &Path) -> Option<Meta> {
 }
 
 /// Write `name` in `dir` through a temporary file renamed into place.
-fn write_file(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_file(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     let (tmp, mut file) = TempFile::create(dir, name)?;
     io::Write::write_all(&mut file, bytes)?;
     file.sync_all()?;
