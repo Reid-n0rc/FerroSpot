@@ -18,7 +18,6 @@ ArrowDown moves from Keep to Use. No other screenshot was retaken: the block
 shows only while the hotspot proposes a fix. The import preview's screenshots
 (criteria lines 23–26) belong to #501's PR.
 
-
 Taken for #701 part B (Settings → Account → Change password, fs-ux's UI
 criteria) on 2026-12-24 from the PR's CI image (`image-amd64` of 14ce5128) in
 simulator mode, signed in as `admin` through first-run setup with a random
