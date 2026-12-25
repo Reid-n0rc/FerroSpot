@@ -376,23 +376,36 @@ impl Downloader {
         };
         let dir = self.dir.clone();
         let last = current.then(|| status.counts.clone());
-        // On a blocking thread: the file is megabytes of JSON.
+        // On a blocking thread: the file is megabytes of JSON. The flag
+        // says whether `reflectors.json` was replaced before it failed.
         let accepted = tokio::task::spawn_blocking(move || {
             let accepted = check(&fetched.value, last.as_ref())
-                .map_err(|reason| rejected(Why::Format, reason))?;
+                .map_err(|reason| (rejected(Why::Format, reason), false))?;
             // In memory first: nothing is replaced by a file that can't
             // become the gateway files.
-            let files =
-                render::render(&fetched.value).map_err(|reason| rejected(Why::Format, reason))?;
-            write_file(&dir, REFLECTORS_FILE, &fetched.value)
-                .map_err(|e| rejected(Why::Storage, format!("writing {REFLECTORS_FILE}: {e}")))?;
+            let files = render::render(&fetched.value)
+                .map_err(|reason| (rejected(Why::Format, reason), false))?;
+            write_file(&dir, REFLECTORS_FILE, &fetched.value).map_err(|e| {
+                let reason = format!("writing {REFLECTORS_FILE}: {e}");
+                (rejected(Why::Storage, reason), false)
+            })?;
             files
                 .install(&dir)
-                .map_err(|e| rejected(Why::Storage, format!("writing {e}")))?;
-            Ok::<_, Rejected>(accepted)
+                .map_err(|e| (rejected(Why::Storage, format!("writing {e}")), true))?;
+            Ok::<_, (Rejected, bool)>(accepted)
         })
         .await
-        .map_err(|e| rejected(Why::Storage, e))??; // coverage: ignore the check and the write don't panic
+        .map_err(|e| rejected(Why::Storage, e))? // coverage: ignore the check and the write don't panic
+        .map_err(|(why, replaced)| {
+            // The validators were the old file's: kept, a 304 to them would
+            // leave the gateway files half old. Without them the next
+            // download asks for the whole file and writes them all.
+            if replaced {
+                status.etag = None;
+                status.last_modified = None;
+            }
+            why
+        })?;
         *status = Status {
             url: src.url.clone(),
             etag: fetched.etag,

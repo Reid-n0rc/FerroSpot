@@ -143,7 +143,11 @@ fn reflector(e: Entry) -> Reflector {
 }
 
 fn list(list: Option<DocList>) -> Option<ReflectorList> {
-    let entries: Vec<Reflector> = list?.entries.into_iter().map(reflector).collect();
+    // An empty designator names no reflector a gateway could link to.
+    let entries: Vec<Reflector> = (list?.entries.into_iter())
+        .filter(|e| !e.designator.is_empty())
+        .map(reflector)
+        .collect();
     Some(ReflectorList {
         upstream_generated_at: String::new(),
         count: entries.len(),

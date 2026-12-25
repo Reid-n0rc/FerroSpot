@@ -6,7 +6,7 @@ use ferrospot_config::dstar_hosts::REFLECTORS_FILE;
 use serde_json::{Value, json};
 
 use super::{ATTRIBUTION_FILE, GENERATED_AT_FILE, render};
-use crate::dmrid::tests::fetch_tests::{Server, ok};
+use crate::dmrid::tests::fetch_tests::{Server, ok, status};
 use crate::reflectors::tests::{TempDir, downloader, snapshot, source};
 use crate::reflectors::{Download, Why};
 
@@ -162,6 +162,7 @@ fn an_address_no_reflector_has_is_left_out() {
         entry("AAH", "ipv6", "fe80::1", 17000),
         entry("AAI", "ipv6", "::ffff:127.0.0.1", 17000),
         entry("AAJ", "ipv4", "45.77.223.78", 0),
+        entry("", "ipv4", "45.77.223.78", 17000),
         // Kept: public ones, and one on the operator's own network.
         entry("KEA", "ipv4", "45.77.223.78", 17000),
         entry("KEB", "ipv6", "2001:4860:4860::8888", 17001),
@@ -277,4 +278,71 @@ async fn a_gateway_file_that_cannot_be_written_fails_the_download() {
     for name in GATEWAY_FILES {
         assert_ne!(read(&dir, name), "old", "{name}");
     }
+}
+
+/// `doc()` with a new time and a changed record in every list.
+fn second_copy() -> Vec<u8> {
+    let mut doc = doc();
+    doc["generated_at"] = json!("2026-12-24T13:00:00Z");
+    doc["lists"]["ysf"]["entries"][0]["name"] = json!("HELLAS Zone B");
+    doc["lists"]["p25"]["entries"][0]["name"] = json!("South America");
+    doc["lists"]["nxdn"]["entries"][0]["designator"] = json!("65001");
+    doc["lists"]["m17"]["entries"][0]["designator"] = json!("EUR");
+    doc.to_string().into_bytes()
+}
+
+/// A write that fails over a copy downloaded from the same URL: its
+/// validators are no longer the file's, so the next download is
+/// unconditional and a 304 can't leave the gateway files half old.
+#[tokio::test]
+async fn a_failed_write_over_a_downloaded_copy_makes_the_next_download_unconditional() {
+    let dir = TempDir::new("render-storage-again");
+    old_files(&dir);
+    let first = doc().to_string();
+    let second = String::from_utf8(second_copy()).unwrap();
+    let (one, two) = (ok(&first, "\"v1\""), ok(&second, "\"v2\""));
+    // A 304 to the old validators after the failed write would leave the
+    // gateway files half old.
+    let server = Server::start(move |n, request| match n {
+        0 => one.clone(),
+        1 => two.clone(),
+        _ if request.contains("if-none-match") || request.contains("if-modified-since") => {
+            status(304, "")
+        }
+        _ => two.clone(),
+    })
+    .await;
+    let src = source(&server.url("/reflectors.json"));
+    downloader(&dir).download(&src).await.unwrap();
+    assert_eq!(dir.status().etag.as_deref(), Some("\"v1\""));
+
+    let blocked = dir.0.join("P25Hosts.json");
+    std::fs::remove_file(&blocked).unwrap();
+    std::fs::create_dir(&blocked).unwrap();
+    let got = downloader(&dir).download(&src).await.unwrap_err();
+    assert_eq!(got.why, Why::Storage);
+    assert_eq!(dir.file().as_deref(), Some(second.as_str()));
+    let kept = dir.status();
+    assert_eq!((kept.etag, kept.last_modified), (None, None));
+    assert_eq!(kept.rejected, Some(got));
+
+    std::fs::remove_dir(&blocked).unwrap();
+    let again = downloader(&dir).download(&src).await.unwrap();
+    assert!(matches!(again, Download::Updated(_)), "{again:?}");
+    let third = server.request(2);
+    assert!(
+        !third.contains("if-none-match") && !third.contains("if-modified-since"),
+        "{third}"
+    );
+    let (old, new) = (
+        render(first.as_bytes()).unwrap(),
+        render(&second_copy()).unwrap(),
+    );
+    for name in GATEWAY_FILES {
+        assert_ne!(old.get(name), new.get(name), "{name}");
+        assert_eq!(Some(read(&dir, name).as_str()), new.get(name), "{name}");
+    }
+    let done = dir.status();
+    assert_eq!(done.etag.as_deref(), Some("\"v2\""));
+    assert_eq!(done.rejected, None);
 }

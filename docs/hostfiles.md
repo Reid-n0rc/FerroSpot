@@ -209,7 +209,9 @@ the same image.
   its destination and renamed into place, `GENERATED_AT` last. If one can't
   be written (a full disk), the download counts as failed with the kind
   `storage`: the files written so far are new, the others still the old
-  ones, each of them whole, and the next download writes them all again.
+  ones, each of them whole. The status drops the copy's `ETag` and
+  `Last-Modified`, so the next download asks for the whole file, even from
+  the same `url`, and writes them all again.
 - **A list with nothing usable keeps its file.** When the file has no such
   list, or none of its records can be used, that gateway file isn't
   written and the one in use stays.
