@@ -269,8 +269,12 @@ name may be listed once.
 | `m17` | `M17Hosts.txt` | `NAME ADDRESS PORT` | Name: an upper-case letter and then 5 or 6 upper-case letters, digits or `-` (6 or 7 characters, like `M17-ABC` or `URF987`): the names m17-gateway can link to with a module, since it exits at start on any other (`inet.ValidateReflector`). Address: IPv4, IPv6 or a hostname. Port: 1-65535 | Written as `M17Hosts-own.txt` next to `m17-gateway.ini` in the in-memory rendered directory, and named there as `[Reflector] OverrideHostFile`, which m17-gateway looks a name up in before `HostFile`. A hostname is passed on as it is: m17-gateway resolves it each time it links, and logs a name that doesn't resolve as a failed link |
 
 M17 link control (`POST /api/v1/links/m17`) and its reflector names
-(`GET /api/v1/links`) take the same merged list, yours first, and work with
-your own entries alone when no list has been downloaded yet. The picker's
+(`GET /api/v1/links`) take the same merged list and work with your own
+entries alone when no list has been downloaded yet. The names keep the
+downloaded order, one only you have sits where its name sorts, and `own`
+beside them (`name`, `address`, `replaces`) says which are yours, for the
+picker's *Yours* tag. `own` is signed in only: an anonymous viewer gets
+`"own": []` (decision 98). The picker's
 detail list (`GET /api/v1/hostfiles/m17-reflectors`) doesn't carry them yet.
 
 **Not yet (later parts of #740):** `YSFHosts.json`, the D-Star host files

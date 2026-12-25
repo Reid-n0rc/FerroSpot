@@ -1365,6 +1365,7 @@ async fn m17_links_and_unlinks_through_the_config_when_idle() {
         m17["capabilities"]["targets"]["reflectors"],
         json!(["M17-M17", "M17-XOR"])
     );
+    assert_eq!(m17["capabilities"]["targets"]["own"], json!([]));
     assert_eq!(
         m17["capabilities"]["targets"]["current"],
         json!({"reflector": "M17-M17", "module": "C"})
@@ -1469,6 +1470,7 @@ fn m17_state_reads_the_feeds_link_when_there_is_one() {
         paths: &paths,
         profile: None,
         api_key: None,
+        viewer: false,
     };
     let request = LinkRequest {
         action: Action::Unlink,
@@ -1541,11 +1543,23 @@ async fn an_m17_request_dropped_while_it_waits_for_a_call_changes_nothing() {
 /// downloaded list at all, and in place of a listed entry of the same name.
 #[tokio::test]
 async fn m17_links_to_a_reflector_of_your_own() {
-    let own = "\n[hostfiles.own]\nm17 = [\"M17-SEC 44.6.128.98 17000\", \"M17-XOR 198.51.100.5 17010\"]\n";
+    let own = "\n[hostfiles.own]\nm17 = [\"URF999 urf.example.org 17000\", \"M17-SEC 44.6.128.98 17000\", \"M17-XOR 198.51.100.5 17010\"]\n";
     let bed = Bed::new("links-m17-own", &format!("{SX1255}{own}")).await;
-    let reflectors =
-        |list: &Value| provider(list, "m17")["capabilities"]["targets"]["reflectors"].clone();
-    assert_eq!(reflectors(&bed.list().await), json!(["M17-SEC", "M17-XOR"]));
+    let targets = |list: &Value| provider(list, "m17")["capabilities"]["targets"].clone();
+    // The picker is told which are yours (the *Yours* tag), in name order.
+    let listed = targets(&bed.list().await);
+    assert_eq!(
+        listed["reflectors"],
+        json!(["M17-SEC", "M17-XOR", "URF999"])
+    );
+    assert_eq!(
+        listed["own"],
+        json!([
+            {"name": "M17-SEC", "address": "44.6.128.98", "replaces": false},
+            {"name": "M17-XOR", "address": "198.51.100.5", "replaces": false},
+            {"name": "URF999", "address": "urf.example.org", "replaces": false},
+        ])
+    );
     let (status, body) = bed
         .post("m17", json!({"action": "link", "target": "M17-SEC A"}))
         .await;
@@ -1562,12 +1576,22 @@ async fn m17_links_to_a_reflector_of_your_own() {
     let config =
         ferrospot_config::load_toml(&std::fs::read_to_string(&bed.t.paths.config).unwrap())
             .unwrap();
-    assert_eq!(config.hostfiles.own.m17.len(), 2);
+    assert_eq!(config.hostfiles.own.m17.len(), 3);
 
-    // With the downloaded list: yours first, one M17-XOR.
+    // With the downloaded list: it keeps its order, one M17-XOR (yours, in
+    // the downloaded one's place), and a reflector only you have goes where
+    // its name sorts, not in a group at the top.
     std::fs::write(bed.t.paths.hostfiles_dir.join("M17Hosts.txt"), M17_HOSTS).unwrap();
+    let listed = targets(&bed.list().await);
     assert_eq!(
-        reflectors(&bed.list().await),
-        json!(["M17-SEC", "M17-XOR", "M17-M17"])
+        listed["reflectors"],
+        json!(["M17-M17", "M17-SEC", "M17-XOR", "URF999"])
     );
+    let replaces: Vec<&Value> = listed["own"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| &o["replaces"])
+        .collect();
+    assert_eq!(replaces, [&json!(false), &json!(true), &json!(false)]);
 }

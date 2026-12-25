@@ -1508,6 +1508,23 @@ the radio).
     hotspot hasn't downloaded the M17 reflector list yet. It usually arrives
     within a few minutes.*; Unlink still works. **A viewer** sees the row
     and *Sign in to change links.* only.
+  - **Reflectors of your own (#740 part C):** a match that comes from
+    *Your own entries* (Settings → Host files) is a match like any other,
+    with the text tag *Yours* after its name, in the look of the browse
+    view's *Recent* tag; its accessible name ends *, yours* (*M17-ABC,
+    yours*). One that replaces a downloaded entry shows nothing else. One
+    only you have shows its address after the tag, where a list with
+    details would have them (*M17-ABC, m17.example.org, yours*), wrapping
+    inside the match. Yours aren't grouped or pinned: the downloaded list
+    keeps its order and one only you have sits where its name sorts
+    (`listed` in `links/m17.rs`); the search finds yours by address as
+    well as by name. Linking to one shows no extra warning: it is a listed
+    reflector. *M17-NOPE isn't in the M17 reflector list. Pick one from the
+    matches.* is followed by one link, **Add it to your own entries**, to
+    `/settings/hostfiles#m17`, which opens that row and focuses its
+    header. The other pickers get the tag and the link as their lists take
+    entries of your own. Screenshots: `links-browse-yours-*.png`,
+    `links-not-listed-add-own-mobile.png`.
   - The status bar's M17 sheet and the dashboard's *Change reflector* get
     the same panel in a later part of #704. Screenshots:
     `img/screenshots/networks-m17-*.png`.

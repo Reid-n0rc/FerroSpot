@@ -60,11 +60,22 @@ export interface Parrot {
   network?: string
 }
 
+/** A reflector from *Your own entries* (Settings → Host files, #740). */
+export interface M17Own {
+  name: string
+  /** The address as you wrote it: a hostname or an IP address. */
+  address: string
+  /** It takes the place of a downloaded entry of the same name. */
+  replaces: boolean
+}
+
 /** M17: what can be linked and what the config links to (`links/m17.rs`). */
 export interface M17Targets {
-  /** Reflector names from `M17Hosts.txt`, as listed (`M17-M17`). Empty until
-   * the hotspot has downloaded the list. */
+  /** Reflector names from `M17Hosts.txt` and your own entries, as listed
+   * (`M17-M17`). Empty until the hotspot has a list. */
   reflectors: string[]
+  /** Which of `reflectors` are yours. */
+  own: M17Own[]
   /** The reflector and module in the config; absent when it links to none. */
   current?: { reflector: string; module?: string }
 }
@@ -159,7 +170,13 @@ function decodeSelected(v: unknown): Record<number, number> {
 function decodeM17(v: unknown): M17Targets | undefined {
   if (!isObj(v) || v.kind !== 'm17-reflectors') return undefined
   const isName = (s: unknown): s is string => typeof s === 'string' && s !== ''
-  const out: M17Targets = { reflectors: Array.isArray(v.reflectors) ? v.reflectors.filter(isName) : [] }
+  const reflectors = Array.isArray(v.reflectors) ? v.reflectors.filter(isName) : []
+  const own = (Array.isArray(v.own) ? v.own : []).filter(isObj).flatMap((o): M17Own[] => {
+    // Only a listed reflector can carry the tag.
+    if (!isName(o.name) || !isName(o.address) || !reflectors.includes(o.name)) return []
+    return [{ name: o.name, address: o.address, replaces: o.replaces === true }]
+  })
+  const out: M17Targets = { reflectors, own }
   if (isObj(v.current) && isName(v.current.reflector)) {
     out.current = { reflector: v.current.reflector }
     if (isName(v.current.module)) out.current.module = v.current.module

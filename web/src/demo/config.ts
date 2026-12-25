@@ -84,6 +84,12 @@ export function setDemoConfig(text: string): void {
   saved = parseToml(text)
 }
 
+/** The lines of `[hostfiles.own] m17` in the saved config. */
+export function demoOwnM17(): string[] {
+  const own = isTable(saved.hostfiles) && isTable(saved.hostfiles.own) ? saved.hostfiles.own.m17 : undefined
+  return Array.isArray(own) ? own.map(String) : []
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
