@@ -1044,14 +1044,26 @@ export interface Messages {
   'sidebar.nav': Record<never, never>
   'sidebar.signOut': Record<never, never>
   'sidebar.signOutTitle': { user: string | number }
+  'simple.age.days': { n: string | number }
+  'simple.age.hours': { n: string | number }
+  'simple.age.minutes': { n: string | number }
+  'simple.age.seconds': { n: string | number }
+  'simple.ago.days': { n: number }
+  'simple.ago.hours': { n: number }
+  'simple.ago.minutes': { n: number }
+  'simple.ago.seconds': { n: number }
   'simple.ber': Record<never, never>
   'simple.connecting': Record<never, never>
+  'simple.heading': { station: string | number }
+  'simple.headingNoStation': Record<never, never>
   'simple.idle': Record<never, never>
   'simple.lastHeard': { ago: string | number }
   'simple.lastHeardRegion': Record<never, never>
   'simple.loss': Record<never, never>
+  'simple.modeSlot': { mode: string | number; slot: string | number }
   'simple.nothingYet': Record<never, never>
   'simple.onAir': Record<never, never>
+  'simple.recent': Record<never, never>
   'simple.rssi': Record<never, never>
   'simple.to': Record<never, never>
   'simple.wasOnAir': Record<never, never>

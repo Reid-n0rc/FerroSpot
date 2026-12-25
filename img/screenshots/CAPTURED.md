@@ -89,6 +89,17 @@ focused, opened with Space after Enter and Esc, focus ring on it). axe (WCAG
 2.x A/AA plus `target-size`) found nothing with the tip closed (light) or open
 (light and dark).
 
+Added for #36 (the simple view, `/simple`) on 2026-12-23 from `vite build
+--mode demo` of the branch on `main` @ `5a428ccb`, Playwright 1.66 (Chromium,
+the pinned image), reduced motion, 1× pixels (each at the screen's own CSS
+size), touch, the demo notice dismissed, clock pinned in the demo's loop:
+`simple-active-800x480-dark` and `simple-active-1280x720-light` (12:03:07Z,
+N0CALL on RF), `simple-active-mobile-light` (390×844, the same call),
+`simple-network-1920x1080-dark` (12:03:24Z, K0DEMO from the network) and
+`simple-idle-800x480-light` (12:02:45Z, nobody on air). axe (WCAG 2.x A/AA
+plus best practice) found nothing on any of them, nor at 480×800, 320×740,
+1024×600 and 2560×1080.
+
 Taken for #130 part 2 (the phone tab bar's marker and the pressed states,
 fs-ux's UI criteria lines 32 to 38) on 2026-12-23 from `vite build --mode demo`
 of the branch on `main` @ `f303d74b`, Playwright 1.66 (Chromium, the pinned
