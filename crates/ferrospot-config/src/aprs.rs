@@ -20,18 +20,27 @@ pub const DEFAULT_APRS_PORT: u16 = 14580;
 /// rest of the login line.
 pub const MAX_FILTER_BYTES: usize = 256;
 
+/// The highest APRS-IS passcode (15 bits).
+pub const MAX_PASSCODE: u16 = 32767;
+
 /// The APRS-IS connection (`[aprs]`, #236). **Off by default.**
 ///
 /// APRS-IS is public and archived (aprs.fi and others keep what it carries).
-/// For now FerroSpot logs in receive-only and sends nothing but its login
-/// line and keepalive comments; the station beacon and the position relay
-/// come with their own settings.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// Without a `passcode` FerroSpot logs in receive-only and sends nothing but
+/// its login line and keepalive comments. With one the server can verify
+/// the login; nothing sends packets yet (the station beacon comes next).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Aprs {
     /// Connect to APRS-IS. Off by default.
     #[serde(default)]
     pub enabled: bool,
+    /// The APRS-IS passcode that goes with `station.callsign`: a number
+    /// from 0 to 32767. Unset (the default): a receive-only login. Stored
+    /// in plain text here; never logged, sent back or exported.
+    #[serde(default)]
+    #[schemars(extend("writeOnly" = true))]
+    pub passcode: Option<String>,
     /// The APRS-IS server's host name or IP address, without a port.
     /// `rotate.aprs2.net` (the Tier 2 pool) by default.
     #[serde(default = "default_server")]
@@ -51,6 +60,31 @@ pub struct Aprs {
     pub filter: String,
 }
 
+/// The passcode is a secret: never in `{:?}` output.
+impl std::fmt::Debug for Aprs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Aprs")
+            .field("enabled", &self.enabled)
+            .field("passcode", &self.passcode.as_ref().map(|_| "[redacted]"))
+            .field("server", &self.server)
+            .field("port", &self.port)
+            .field("tls", &self.tls)
+            .field("filter", &self.filter)
+            .finish()
+    }
+}
+
+impl Aprs {
+    /// The passcode as the number the login line takes; `None` when unset
+    /// or not a passcode.
+    #[must_use]
+    pub fn passcode_number(&self) -> Option<u16> {
+        let p = self.passcode.as_deref()?;
+        let digits = !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit());
+        p.parse().ok().filter(|n| digits && *n <= MAX_PASSCODE)
+    }
+}
+
 fn default_server() -> String {
     DEFAULT_APRS_SERVER.into()
 }
@@ -63,6 +97,7 @@ impl Default for Aprs {
     fn default() -> Self {
         Self {
             enabled: false,
+            passcode: None,
             server: default_server(),
             port: DEFAULT_APRS_PORT,
             tls: false,
@@ -91,6 +126,13 @@ pub(crate) fn validate(aprs: &Aprs, is_host: fn(&str) -> bool, errors: &mut Vec<
         errors.push(ValidationError::new(
             "aprs.filter",
             "must be printable ASCII, at most 256 bytes",
+        ));
+    }
+    // Never quote the value: it is a secret.
+    if aprs.passcode.is_some() && aprs.passcode_number().is_none() {
+        errors.push(ValidationError::new(
+            "aprs.passcode",
+            "must be a number from 0 to 32767",
         ));
     }
 }
@@ -138,5 +180,48 @@ mod tests {
             ..Aprs::default()
         };
         assert_eq!(errors(&ok), Vec::<String>::new());
+    }
+
+    /// The passcode is write-only in the schema (decision 36), is a number
+    /// from 0 to 32767, and never shows in `{:?}` or in an error.
+    #[test]
+    fn the_passcode_is_a_checked_secret() {
+        let schema = serde_json::to_string(&crate::json_schema()).unwrap();
+        assert!(
+            crate::secrets::is_secret_setting("aprs.passcode"),
+            "{schema}"
+        );
+        let with = |p: &str| Aprs {
+            passcode: Some(p.into()),
+            ..Aprs::default()
+        };
+        for (text, number) in [
+            ("13023", Some(13023)),
+            ("0", Some(0)),
+            ("32767", Some(32767)),
+        ] {
+            assert_eq!(with(text).passcode_number(), number);
+            assert_eq!(errors(&with(text)), Vec::<String>::new());
+        }
+        for bad in [
+            "",
+            "-1",
+            "32768",
+            "+1234",
+            "12 34",
+            "1234\r\nuser X",
+            "123456",
+        ] {
+            let aprs = with(bad);
+            assert_eq!(aprs.passcode_number(), None, "{bad:?}");
+            let mut errs = Vec::new();
+            validate(&aprs, crate::validate::is_host, &mut errs);
+            assert_eq!(errs.len(), 1, "{bad:?}");
+            assert_eq!(errs[0].path, "aprs.passcode");
+            assert!(bad.is_empty() || !errs[0].message.contains(bad));
+        }
+        let debug = format!("{:?}", with("13023"));
+        assert!(!debug.contains("13023"), "{debug}");
+        assert!(debug.contains("[redacted]"), "{debug}");
     }
 }
