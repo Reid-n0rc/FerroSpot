@@ -16,6 +16,21 @@ export interface HostfileRow {
   file?: HostFileId
   /** What an open row holds, in order. */
   fields: FieldSpec[]
+  /** The *Your own entries* box, last in the row, for a list the hotspot
+   * takes entries for. */
+  own?: OwnSpec
+}
+
+/** A list's box of entries of your own (`[hostfiles.own]`, one line of the
+ * host file each). */
+export interface OwnSpec {
+  path: string
+  /** What a line holds, in words: *name, address, port*. */
+  fields: Key
+  /** The names the list takes, as a sentence. */
+  rule: Key
+  /** An example line; never translated. */
+  example: string
 }
 
 export const HOSTFILE_ROWS: readonly HostfileRow[] = [
@@ -48,10 +63,27 @@ export const HOSTFILE_ROWS: readonly HostfileRow[] = [
   { id: 'dcs', name: 'system.hostfiles.name.dcs', fields: [] },
   { id: 'dplus', name: 'system.hostfiles.name.dplus', fields: [] },
   { id: 'xlx', name: 'system.hostfiles.name.xlx', fields: [] },
-  { id: 'm17', name: 'system.hostfiles.name.m17', fields: [] },
+  {
+    id: 'm17',
+    name: 'system.hostfiles.name.m17',
+    fields: [],
+    own: {
+      path: 'hostfiles.own.m17',
+      fields: 'settings.hostfiles.ownFields.nameAddressPort',
+      rule: 'settings.hostfiles.ownRule.m17',
+      example: 'M17-ABC m17.example.org 17000',
+    },
+  },
   { id: 'p25', name: 'system.hostfiles.name.p25', fields: [] },
   { id: 'nxdn', name: 'system.hostfiles.name.nxdn', fields: [] },
 ]
+
+/** Every setting of the rows, as the page lists them (pages.ts): a row's
+ * fields, then its box. */
+export const HOSTFILE_FIELDS: FieldSpec[] = HOSTFILE_ROWS.flatMap((r) => [
+  ...r.fields,
+  ...(r.own ? [{ path: r.own.path, label: 'settings.hostfiles.own' as const }] : []),
+])
 
 /** The row a link's fragment names (`#m17`), if any. */
 export function linkedRow(hash: string): HostfileRow | undefined {
