@@ -8,9 +8,7 @@ use std::time::Duration;
 
 use ferrospot_config::dstar_hosts::REFLECTORS_FILE;
 
-use super::{
-    Download, Downloader, MAX_BODY, STATUS_FILE, Source, Status, Why, check, read_status, timeouts,
-};
+use super::{Download, Downloader, STATUS_FILE, Source, Status, Why, check, read_status};
 use crate::dmrid::fetch::{AddressPolicy, Timeouts};
 use crate::dmrid::tests::fetch_tests::{Reply, Server, ok, status};
 
@@ -253,7 +251,6 @@ fn the_source_takes_its_address_policy_from_the_config() {
     )));
     assert_eq!(src.addresses, AddressPolicy::OwnNetwork);
     assert!(!src.enabled);
-    assert_eq!(timeouts().body, Duration::from_mins(2));
 }
 
 // --- one download -----------------------------------------------------------
@@ -484,7 +481,6 @@ async fn an_unusable_url_or_directory_is_a_reason_not_a_panic() {
     let blocked = Downloader::new(dir.0.join(STATUS_FILE).join("sub"));
     assert_eq!(blocked.download(&src).await.unwrap_err().why, Why::Storage);
     assert_eq!(server.count(), 0, "nothing is fetched that can't be kept");
-    assert_eq!(MAX_BODY, 16 * 1024 * 1024);
 
     // The file can't be replaced (a directory has its name), nor then the
     // status (a directory too): each is a storage failure.

@@ -30,8 +30,8 @@ use ferrospot_config::source_url::HttpUrl;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use crate::dmrid::fetch::{self, Consumer, FetchError, Outcome, Timeouts};
-use crate::talkgroups::{unix_now, write_file};
+use crate::dmrid::fetch::{self, FetchError, Outcome, Timeouts};
+use crate::talkgroups::{Collect, unix_now, write_file};
 
 #[cfg(test)]
 mod tests;
@@ -245,24 +245,6 @@ pub fn check(body: &[u8], last: Option<&BTreeMap<String, usize>>) -> Result<Acce
         counts,
         generated_at: doc.generated_at.filter(|at| at.len() <= 64),
     })
-}
-
-/// Collects the body in memory; the size limit is the download's.
-#[derive(Default)]
-struct Collect(Vec<u8>);
-
-impl Consumer for Collect {
-    type Output = Vec<u8>;
-    type Error = String;
-
-    fn push(&mut self, chunk: &[u8]) -> Result<(), String> {
-        self.0.extend_from_slice(chunk);
-        Ok(())
-    }
-
-    fn finish(self) -> Result<Vec<u8>, String> {
-        Ok(self.0)
-    }
 }
 
 /// How one download ended well.

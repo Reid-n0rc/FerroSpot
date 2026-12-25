@@ -275,9 +275,9 @@ pub fn render(groups: &[(u32, String)]) -> String {
     format!("{{\n{}\n}}\n", lines.join(",\n"))
 }
 
-/// Collects the (small) body in memory; the size limit is the download's.
+/// Collects the body in memory; the size limit is the download's.
 #[derive(Default)]
-struct Collect(Vec<u8>);
+pub(crate) struct Collect(Vec<u8>);
 
 impl Consumer for Collect {
     type Output = Vec<u8>;
