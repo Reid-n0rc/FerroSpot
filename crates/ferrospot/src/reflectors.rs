@@ -85,12 +85,39 @@ struct Doc {
     #[serde(default)]
     generated_at: Option<String>,
     source: DocSource,
-    lists: BTreeMap<String, List>,
+    lists: Lists,
 }
 
 #[derive(Deserialize)]
 struct DocSource {
     license: String,
+}
+
+/// Only the lists this build counts: serde skips any other member,
+/// whatever its shape, and refuses a known list given twice.
+#[derive(Deserialize)]
+struct Lists {
+    ysf: Option<List>,
+    p25: Option<List>,
+    nxdn: Option<List>,
+    m17: Option<List>,
+    urf: Option<List>,
+    dmr_networks: Option<List>,
+}
+
+impl Lists {
+    /// Each list by its name, in the order of [`REFLECTOR_LISTS`], then
+    /// the DMR networks.
+    fn named(&self) -> [(&'static str, Option<&List>); 6] {
+        [
+            ("ysf", self.ysf.as_ref()),
+            ("p25", self.p25.as_ref()),
+            ("nxdn", self.nxdn.as_ref()),
+            ("m17", self.m17.as_ref()),
+            ("urf", self.urf.as_ref()),
+            (DMR_NETWORKS, self.dmr_networks.as_ref()),
+        ]
+    }
 }
 
 #[derive(Deserialize)]
@@ -115,10 +142,11 @@ pub fn check(body: &[u8], last: Option<&BTreeMap<String, usize>>) -> Result<Acce
     if doc.source.license != LICENSE {
         return Err("the file's licence is not CC BY 4.0".to_owned());
     }
-    let counts: BTreeMap<String, usize> = REFLECTOR_LISTS
-        .iter()
-        .chain([&DMR_NETWORKS])
-        .filter_map(|name| Some(((*name).to_owned(), doc.lists.get(*name)?.entries.len())))
+    let counts: BTreeMap<String, usize> = doc
+        .lists
+        .named()
+        .into_iter()
+        .filter_map(|(name, list)| Some((name.to_owned(), list?.entries.len())))
         .collect();
     if !REFLECTOR_LISTS
         .iter()
@@ -126,9 +154,17 @@ pub fn check(body: &[u8], last: Option<&BTreeMap<String, usize>>) -> Result<Acce
     {
         return Err("the file lists no reflectors".to_owned());
     }
-    for (name, was) in last.into_iter().flatten() {
-        let now = counts.get(name).copied().unwrap_or(0);
-        if now * 100 < was * (100 - MAX_DROP_PERCENT) {
+    // Walk the lists this build counts, not the names in `last`: a name it
+    // doesn't know (a newer build's status file, a damaged one) is ignored,
+    // and no name from a file ends up in the reason.
+    for name in REFLECTOR_LISTS.iter().chain([&DMR_NETWORKS]) {
+        let Some(&was) = last.and_then(|last| last.get(*name)) else {
+            continue;
+        };
+        let now = counts.get(*name).copied().unwrap_or(0);
+        // In u128: `was` is read from disk, and a usize product overflows
+        // on the 32-bit image, where a panic aborts the server.
+        if now as u128 * 100 < was as u128 * (100 - MAX_DROP_PERCENT as u128) {
             return Err(format!(
                 "the new {name} list has {now} entries, the last one {was}: more than {MAX_DROP_PERCENT} % fewer, so it is not used"
             ));
