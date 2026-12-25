@@ -75,8 +75,8 @@ state or last-heard time are sent: the snapshot has none that mean it
 The DMR ID database and the talkgroup names can come from a mirror instead
 of their upstream: set `url` in `[hostfiles.dmr_ids]` or
 `[hostfiles.talkgroups]` to an `https://` or `http://` address of a file in
-the same format (#741, decision 121). The reflector lists get the same
-setting in a later part of #741.
+the same format (#741, decision 121). The reflector lists have the same
+setting, `[hostfiles.reflectors]`, [below](#the-reflector-lists-source).
 
 ```toml
 [hostfiles.dmr_ids]
@@ -129,6 +129,34 @@ source can change what is downloaded. A source of your own with `http://`
 is named in the log at start and at each apply. Use `https://` whenever the
 source offers it. The checks on the downloaded file (format, size, how much
 it may shrink) are the same for every source.
+
+### The reflector lists' source
+
+`[hostfiles.reflectors]` names where `reflectors.json` comes from (decision
+87): the project's site by default, or a
+[dvHostFileGeneration](https://github.com/gx1400/dvHostFileGeneration) of
+your own, which has one file to serve (decision 122).
+
+```toml
+[hostfiles.reflectors]
+enabled = true
+url = "https://hosts.example.org/reflectors.json"
+allow_local = false   # public addresses only; true for your own network
+```
+
+**Not downloaded yet.** This version checks and stores the setting, and
+still uses the lists that came with the image. The download (every 6 hours,
+with the format check and the last good copy kept) and the rendering of the
+gateway files come in the next parts of #741 and #11; nothing in this table
+changes what the hotspot does until then.
+
+`url` and `allow_local` work as in the table above, with one difference:
+this table is as new as its key, so no config is from before it, and there
+is no "not set". `allow_local` left out is `false`, and a source of your own
+is never downloaded from a non-public address unless you write `allow_local
+= true`. A config without the table (every config before this version) has
+the default source, and loads and saves as before (NFR-12). Back to the
+default: remove the `url` line or the table.
 
 ## Entries of your own
 

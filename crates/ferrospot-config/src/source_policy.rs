@@ -8,10 +8,17 @@
 //! (`false`) or to those plus the operator's own network (`true`), by
 //! [`validate`] for an address written in the URL and by the downloader for
 //! what a name resolves or redirects to.
+//!
+//! The reflector lists' source (`[hostfiles.reflectors]`) became a setting
+//! together with its key, so it has no "before": without the key it is held
+//! to public addresses.
 
 use std::net::IpAddr;
 
-use crate::model::{Config, DEFAULT_DMR_IDS_URL, DEFAULT_TALKGROUPS_URL, DmrIds, Talkgroups};
+use crate::model::{
+    Config, DEFAULT_DMR_IDS_URL, DEFAULT_REFLECTORS_URL, DEFAULT_TALKGROUPS_URL, DmrIds,
+    Reflectors, Talkgroups,
+};
 use crate::outbound::{NonPublic, non_public};
 use crate::source_url::HttpUrl;
 use crate::validate::ValidationError;
@@ -48,6 +55,13 @@ impl Reach {
     pub fn of_talkgroups(talkgroups: &Talkgroups) -> Self {
         Self::of(&Source::talkgroups(talkgroups))
     }
+
+    /// Where the reflector lists' download may go: never [`Self::Any`] for
+    /// a source of the operator's own.
+    #[must_use]
+    pub fn of_reflectors(reflectors: &Reflectors) -> Self {
+        Self::of(&Source::reflectors(reflectors))
+    }
 }
 
 /// One source in `[hostfiles]`.
@@ -82,10 +96,23 @@ impl<'a> Source<'a> {
         }
     }
 
-    fn all(config: &'a Config) -> [Self; 2] {
+    /// The reflector lists' table is as new as the key, so no config is
+    /// from before it: the key left out is `false`.
+    fn reflectors(s: &'a Reflectors) -> Self {
+        Self {
+            table: "hostfiles.reflectors",
+            enabled: s.enabled,
+            url: &s.url,
+            own: s.url != DEFAULT_REFLECTORS_URL,
+            allow_local: Some(s.allow_local),
+        }
+    }
+
+    fn all(config: &'a Config) -> [Self; 3] {
         [
             Self::dmr_ids(&config.hostfiles.dmr_ids),
             Self::talkgroups(&config.hostfiles.talkgroups),
+            Self::reflectors(&config.hostfiles.reflectors),
         ]
     }
 }

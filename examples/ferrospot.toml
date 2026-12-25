@@ -97,6 +97,15 @@ enabled = true
 # url = "https://api.brandmeister.network/v2/talkgroup"
 # allow_local = false           # as for the DMR IDs above
 
+# Reflector lists (YSF, P25, NXDN, M17, URF, D-Star): where reflectors.json
+# comes from, the project's host-file site or a generator of your own. This
+# version doesn't download it yet and uses the lists that came with the image
+# (docs/hostfiles.md). These are the defaults.
+# [hostfiles.reflectors]
+# enabled = true
+# url = "https://hostfiles.nz0p.com/reflectors.json"
+# allow_local = false           # as for the DMR IDs above
+
 # Who may look without signing in (decision 53). On (the default), anyone who
 # can reach the web UI sees the dashboard read-only; settings and every change
 # always need a login. false: every page needs one. Also in Settings -> Security.
