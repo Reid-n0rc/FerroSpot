@@ -4,7 +4,7 @@
 // on what can be set for that list. Rows open and close at once, with no
 // animation. A link that names a row (`/settings/hostfiles#talkgroups`)
 // opens it and puts the focus on its header.
-import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { age } from '../../format.ts'
 import Icon from '../../icons.tsx'
 import { t } from '../../i18n/index.ts'
@@ -15,17 +15,20 @@ import { useNow } from '../../ticker.ts'
 import ToneIcon from '../../ToneIcon.tsx'
 import { Field, type SectionProps } from '../Fields.tsx'
 import { HeadingLevel } from '../headingLevel.ts'
+import { getIn } from '../model.ts'
 import { unsavedPaths } from '../words.ts'
+import { entryCount, ownErrors } from './own.ts'
+import OwnEntries from './OwnEntries.tsx'
 import { HOSTFILE_ROWS, linkedRow, type HostfileRow } from './rows.ts'
 
 /** What the hotspot has of a list, as quiet text: plain words with ` · `
  * between them, each part only when known. */
-function metaText(file: HostFileRow | undefined, now: number): string {
-  if (!file) return ''
-  const when = file.checked ?? file.fetched
+function metaText(file: HostFileRow | undefined, own: number, now: number): string {
+  const when = file?.checked ?? file?.fetched
   return [
-    file.entries !== undefined ? t('system.hostfiles.entries', { n: file.entries }) : undefined,
-    when !== undefined
+    file?.entries !== undefined ? t('system.hostfiles.entries', { n: file.entries }) : undefined,
+    own > 0 ? t('settings.hostfiles.ownCount', { n: own }) : undefined,
+    file && when !== undefined
       ? t(file.source === 'image' ? 'system.hostfiles.dated' : 'system.hostfiles.checked', {
           ago: age(new Date(when * 1000).toISOString(), now),
         })
@@ -57,18 +60,25 @@ function Row({ row, report, now, changed, linked, editor, errors }: RowProps) {
   // The hotspot's findings and the browser's own (text that isn't a value), as the
   // review bar counts them.
   const mistakes = row.fields.filter((f) => errors.has(f.path) || editor.local[f.path] !== undefined).length
-  const mistaken = mistakes > 0
+  // The box of your own entries: what the draft holds, and the hotspot's
+  // findings on its lines, which the header counts whether open or closed.
+  const { own } = row
+  const found = useMemo(() => own && ownErrors(errors.get(own.path) ?? [], own), [own, errors])
+  const ownLines = own && getIn(editor.draft, own.path.split('.'))
+  const mistaken = mistakes > 0 || !!found?.total
   const [state, setState] = useState({ open: linked || mistaken, linked, mistaken })
   if (state.linked !== linked || state.mistaken !== mistaken) {
     setState({ open: state.open || (linked && !state.linked) || (mistaken && !state.mistaken), linked, mistaken })
   }
-  const open = row.fields.length > 0 && state.open
+  const opens = row.fields.length > 0 || !!own
+  const open = opens && state.open
   // Once opened, the fields stay on the page (hidden while the row is
   // closed), so a field that was left still shows its mistake when the row
   // opens again (Fields.tsx shows a new mistake once the field is left).
   const [kept, setKept] = useState(open)
   if (open && !kept) setKept(true)
-  const meta = metaText(report?.hostfiles.find((h) => h.file === row.file), now)
+  const file = report?.hostfiles.find((h) => h.file === row.file)
+  const meta = metaText(file, Array.isArray(ownLines) ? entryCount(ownLines.map(String)) : 0, now)
   const sep = <span className="cfg-sep">{t('settings.list.changedSep')}</span>
   const line = (
     <>
@@ -76,6 +86,15 @@ function Row({ row, report, now, changed, linked, editor, errors }: RowProps) {
         <span className="hf-name" id={`${id}-name`}>
           {t(row.name)}
         </span>
+        {!!found?.total && (
+          <>
+            {sep}{' '}
+            <span className="hf-flag hf-flag-warn">
+              <ToneIcon tone="warn" />
+              {t('settings.hostfiles.ownInvalid', { n: found.total })}
+            </span>
+          </>
+        )}
         {meta && (
           <>
             {sep} <span className="detail hf-meta">{meta}</span>
@@ -86,7 +105,7 @@ function Row({ row, report, now, changed, linked, editor, errors }: RowProps) {
             {sep} <span className="cfg-unsaved">{t('settings.list.changed', { count: changed })}</span>
           </>
         )}
-        {mistaken && !open && (
+        {mistakes > 0 && !open && (
           <>
             {sep}{' '}
             <span className="hf-flag">
@@ -100,8 +119,8 @@ function Row({ row, report, now, changed, linked, editor, errors }: RowProps) {
   )
   return (
     <div className="hf-row" id={`hostfiles-${row.id}`} data-testid={`hostfiles-row-${row.id}`}>
-      <H className="hf-head" tabIndex={row.fields.length ? undefined : -1}>
-        {row.fields.length ? (
+      <H className="hf-head" tabIndex={opens ? undefined : -1}>
+        {opens ? (
           <button type="button" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setState({ ...state, open: !open })}>
             {line}
             <Icon name={open ? 'up' : 'down'} />
@@ -110,9 +129,10 @@ function Row({ row, report, now, changed, linked, editor, errors }: RowProps) {
           line
         )}
       </H>
-      {row.fields.length > 0 && (
+      {opens && (
         <div className="hf-body" id={`${id}-body`} role="group" aria-labelledby={`${id}-name`} hidden={!open}>
           {kept && row.fields.map((f) => <Field key={f.path} spec={f} path={f.path.split('.')} editor={editor} errors={errors} />)}
+          {kept && own && <OwnEntries own={own} listId={`${id}-name`} editor={editor} found={found!} />}
         </div>
       )}
     </div>
@@ -153,7 +173,7 @@ export default function HostfileRows({ editor, errors }: SectionProps) {
           row={row}
           report={report}
           now={now}
-          changed={changes.filter((p) => row.fields.some((f) => f.path === p)).length}
+          changed={changes.filter((p) => p === row.own?.path || row.fields.some((f) => f.path === p)).length}
           linked={row.id === linked}
           editor={editor}
           errors={errors}
