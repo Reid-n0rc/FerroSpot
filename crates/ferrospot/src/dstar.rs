@@ -80,6 +80,7 @@ pub fn ref_hosts_warning(
         config.dstar.enabled && config.dstar.dplus && gateway.and_then(|g| g.ref_hosts) == Some(0);
     none.then(|| ferrospot_config::ValidationError {
         path: "dstar.dplus".to_owned(),
+        list_line: None,
         message: REF_HOSTS_WARNING.to_owned(),
     })
 }

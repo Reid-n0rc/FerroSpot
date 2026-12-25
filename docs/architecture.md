@@ -91,6 +91,7 @@ fields only when known:
 | `line`, `column` | 1-based; the column counts characters |
 | `excerpt` | The line, at most 120 characters, with the value of any key that looks secret (`password` and misspellings such as `pasword` or `pw`, `secret`, `token`, `key`, ...) and of any unknown key replaced by `[hidden]`, also on the later lines of a multi-line value. Inside strings only the passphrase items of an `options` value are hidden (`options = "TS1=1;PASS=[hidden];TS2=91"`, see below). For a syntax error, nothing after the key (the text up to the first `=`, or the first bare token) is shown, and the key only if every part of it is a setting or table name from the schema; otherwise the whole line is `[hidden]` (`pasword "x"`, `<secret>=`). Only from `POST /config/validate`, which echoes text the caller sent |
 | `hint` | One sentence on how to fix it |
+| `list_line` | Only on `hostfiles.own.<list>` (#740), also in the errors of a refused `PUT /api/v1/config`: `{kind, line, value, other_line, count}`, the line of the list (not of the TOML) and the kind of mistake, see [host files](hostfiles.md#entries-of-your-own). Host files hold no secrets, so `value` is the name, address or port as typed |
 
 `warnings` lists settings that are allowed but probably not what the operator
 wants, as `{path, message}` (`validate::warnings`); they never stop a config

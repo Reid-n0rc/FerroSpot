@@ -14,6 +14,8 @@
 use std::fmt::Write as _;
 use std::net::IpAddr;
 
+use serde::Serialize;
+
 use crate::m17::{M17Reflector, parse_hosts};
 use crate::model::Config;
 use crate::validate::ValidationError;
@@ -30,12 +32,94 @@ const MAX_LINE_BYTES: usize = 200;
 /// Most lines reported at once; the rest are counted.
 const MAX_ERRORS: usize = 10;
 
+/// What kind of mistake a line of a list has, for a page that words the
+/// error itself. Serialised in `snake_case`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineKind {
+    /// Not the list's fields: too few, or text after the last one.
+    Shape,
+    /// The name can't be used in this list.
+    Name,
+    /// Not an IP address or a hostname.
+    Address,
+    /// Not a port from 1 to 65535.
+    Port,
+    /// The name is already on an earlier line (`other_line`).
+    Repeat,
+    /// The line is too long, or holds a control character.
+    Size,
+    /// The whole list has more lines than it takes (`count`).
+    TooMany,
+    /// More bad lines than are reported one by one (`count` of them).
+    More,
+}
+
+/// One mistake in a list of your own, as the API sends it next to the
+/// English `message` (`list_line` of a validation error on
+/// `hostfiles.own.<list>`): where it is and what kind, so the Settings page
+/// can place and word it without reading the message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LineDetail {
+    pub kind: LineKind,
+    /// The line's number in the list, from 1; none for the whole list
+    /// (`too_many`, `more`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+    /// The name, address or port as typed (never a secret: host files hold
+    /// none), at most [`MAX_LINE_BYTES`] bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// `repeat`: the earlier line with the same name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_line: Option<usize>,
+    /// `too_many`: the most lines the list takes; `more`: how many more
+    /// lines have errors.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
+}
+
 /// What is wrong with one line of a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineError {
     /// The line's number, from 1.
     pub line: usize,
     pub message: String,
+    pub kind: LineKind,
+    /// The name, address or port the message is about, as typed.
+    pub value: Option<String>,
+    /// [`LineKind::Repeat`]: the earlier line with the same name.
+    pub other_line: Option<usize>,
+}
+
+impl LineError {
+    /// The same mistake for the API.
+    #[must_use]
+    pub fn detail(&self) -> LineDetail {
+        let whole = self.kind == LineKind::TooMany;
+        LineDetail {
+            kind: self.kind,
+            line: (!whole).then_some(self.line),
+            value: self.value.clone(),
+            other_line: self.other_line,
+            count: whole.then_some(MAX_LINES),
+        }
+    }
+}
+
+/// A mistake in one line, before its line number is known.
+struct Fault {
+    kind: LineKind,
+    message: String,
+    value: Option<String>,
+}
+
+fn fault(kind: LineKind, message: impl Into<String>, value: Option<&str>) -> Fault {
+    Fault {
+        kind,
+        message: message.into(),
+        value: value.map(str::to_owned),
+    }
 }
 
 /// Why `s` can't be a reflector's address: it must be an IPv4 or IPv6
@@ -90,10 +174,12 @@ fn is_linkable_name(name: &str) -> bool {
 
 /// One line of an M17 list: `NAME ADDRESS PORT`, then nothing or a `#`
 /// comment. `Ok(None)` for a blank line or a comment.
-fn m17_line(line: &str) -> Result<Option<M17Reflector>, String> {
+fn m17_line(line: &str) -> Result<Option<M17Reflector>, Fault> {
     if line.len() > MAX_LINE_BYTES || line.chars().any(|c| c.is_control() && c != '\t') {
-        return Err(format!(
-            "must be one line of at most {MAX_LINE_BYTES} characters"
+        return Err(fault(
+            LineKind::Size,
+            format!("must be one line of at most {MAX_LINE_BYTES} characters"),
+            None,
         ));
     }
     let mut parts = line.split_whitespace();
@@ -101,25 +187,41 @@ fn m17_line(line: &str) -> Result<Option<M17Reflector>, String> {
         return Ok(None);
     };
     let (Some(address), Some(port)) = (parts.next(), parts.next()) else {
-        return Err(
-            "needs a name, an address and a port, like M17-ABC 192.0.2.10 17000".to_owned(),
-        );
+        return Err(fault(
+            LineKind::Shape,
+            "needs a name, an address and a port, like M17-ABC 192.0.2.10 17000",
+            None,
+        ));
     };
     if parts.next().is_some_and(|rest| !rest.starts_with('#')) {
-        return Err("has text after the port; a comment starts with #".to_owned());
-    }
-    if !is_linkable_name(name) {
-        return Err(format!(
-            "the name {name} must be an upper-case letter and then 5 or 6 upper-case letters, \
-             digits or -, like M17-ABC"
+        return Err(fault(
+            LineKind::Shape,
+            "has text after the port; a comment starts with #",
+            None,
         ));
     }
-    check_address(address).map_err(str::to_owned)?;
+    if !is_linkable_name(name) {
+        return Err(fault(
+            LineKind::Name,
+            format!(
+                "the name {name} must be an upper-case letter and then 5 or 6 upper-case \
+                 letters, digits or -, like M17-ABC"
+            ),
+            Some(name),
+        ));
+    }
+    check_address(address).map_err(|why| fault(LineKind::Address, why, Some(address)))?;
     let port = port
         .parse::<u16>()
         .ok()
         .filter(|p| *p != 0)
-        .ok_or_else(|| format!("the port {port} must be a number from 1 to 65535"))?;
+        .ok_or_else(|| {
+            fault(
+                LineKind::Port,
+                format!("the port {port} must be a number from 1 to 65535"),
+                Some(port),
+            )
+        })?;
     Ok(Some(M17Reflector {
         name: name.to_owned(),
         address: address.to_owned(),
@@ -134,6 +236,9 @@ pub fn parse_m17(lines: &[String]) -> Result<Vec<M17Reflector>, Vec<LineError>> 
         return Err(vec![LineError {
             line: MAX_LINES + 1,
             message: format!("the list takes at most {MAX_LINES} lines"),
+            kind: LineKind::TooMany,
+            value: None,
+            other_line: None,
         }]);
     }
     let mut out: Vec<(usize, M17Reflector)> = Vec::new();
@@ -146,10 +251,19 @@ pub fn parse_m17(lines: &[String]) -> Result<Vec<M17Reflector>, Vec<LineError>> 
                 Some((first, _)) => errors.push(LineError {
                     line,
                     message: format!("{} is already on line {first}", r.name),
+                    kind: LineKind::Repeat,
+                    value: Some(r.name),
+                    other_line: Some(*first),
                 }),
                 None => out.push((line, r)),
             },
-            Err(message) => errors.push(LineError { line, message }),
+            Err(f) => errors.push(LineError {
+                line,
+                message: f.message,
+                kind: f.kind,
+                value: f.value,
+                other_line: None,
+            }),
         }
     }
     if errors.is_empty() {
@@ -159,23 +273,30 @@ pub fn parse_m17(lines: &[String]) -> Result<Vec<M17Reflector>, Vec<LineError>> 
     }
 }
 
-/// The checks on `[hostfiles.own]`, each bad line as `line N: why`.
+/// The checks on `[hostfiles.own]`, each bad line as `line N: why` with its
+/// [`LineDetail`] beside it.
 pub(crate) fn validate(config: &Config, errors: &mut Vec<ValidationError>) {
     const PATH: &str = "hostfiles.own.m17";
     let Err(bad) = parse_m17(&config.hostfiles.own.m17) else {
         return;
     };
     for e in bad.iter().take(MAX_ERRORS) {
-        errors.push(ValidationError::new(
-            PATH,
-            format!("line {}: {}", e.line, e.message),
-        ));
+        errors.push(ValidationError {
+            list_line: Some(e.detail()),
+            ..ValidationError::new(PATH, format!("line {}: {}", e.line, e.message))
+        });
     }
     if let Some(more) = bad.len().checked_sub(MAX_ERRORS).filter(|m| *m > 0) {
-        errors.push(ValidationError::new(
-            PATH,
-            format!("{more} more lines have errors"),
-        ));
+        errors.push(ValidationError {
+            list_line: Some(LineDetail {
+                kind: LineKind::More,
+                line: None,
+                value: None,
+                other_line: None,
+                count: Some(more),
+            }),
+            ..ValidationError::new(PATH, format!("{more} more lines have errors"))
+        });
     }
 }
 

@@ -46,6 +46,10 @@ const MAX_TG_DYN_REWRITE_ELEMENTS: usize = 42;
 pub struct ValidationError {
     pub path: String,
     pub message: String,
+    /// On `hostfiles.own.<list>` only: which line of the list, and what kind
+    /// of mistake (#740), so a page needn't read `message` to place it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list_line: Option<crate::own_hosts::LineDetail>,
 }
 
 impl ValidationError {
@@ -53,6 +57,7 @@ impl ValidationError {
         Self {
             path: path.to_owned(),
             message: message.into(),
+            list_line: None,
         }
     }
 }
