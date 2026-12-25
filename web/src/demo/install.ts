@@ -11,6 +11,7 @@ import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
 import { demoConfigResponse, demoDropSecrets } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoModemPorts, demoModemProbe } from './modem.ts'
+import { setDemoParrot, withDemoParrot } from './parrot.ts'
 import { demoReflectors } from './reflectors.ts'
 import { demoDstarList, setDemoDstarVariant } from './dstarLinks.ts'
 import { demoRestartResponse, demoRestartWaits } from './restart.ts'
@@ -134,7 +135,9 @@ function withDemoOff(s: Snapshot): Snapshot {
  * without the config's station facts on first start. */
 export function demoSnapshot(now: number): Snapshot {
   const scripted = withDemoOff(
-    demoHotspot === 'm17' ? withDemoM17Link(m17SnapshotAt(now), now) : withDemoLinks(snapshotAt(now), now),
+    demoHotspot === 'm17'
+      ? withDemoM17Link(m17SnapshotAt(now), now)
+      : withDemoParrot(withDemoLinks(snapshotAt(now), now), now),
   )
   const { station: _station, ...unconfigured } = scripted
   const s: Snapshot = demoFresh ? unconfigured : scripted
@@ -633,6 +636,7 @@ export function installDemo() {
   }
   if (params.has('demo-dstar')) setDemoDstarVariant(params.get('demo-dstar'))
   if (params.has('demo-fresh')) setDemoFresh(true)
+  if (params.has('demo-parrot')) setDemoParrot(params.get('demo-parrot'))
   if (params.has('demo-off')) setDemoOff((params.get('demo-off') ?? '').split(',').filter(Boolean))
   const realFetch = window.fetch.bind(window)
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {

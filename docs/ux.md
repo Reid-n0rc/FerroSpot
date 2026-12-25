@@ -1430,7 +1430,32 @@ the radio).
   Talkgroups: key up from your radio* with none. When the statics can't be
   read (offline, BrandMeister down) the slot just shows the second form: no
   error. Then one line on the parrot, *Parrot: private call 9990 from your
-  radio*, and the last parrot call's BER and RSSI and the echo's loss.
+  radio*, and the last parrot call's result (below).
+- **Parrot result (#447):** once the RF call to the parrot has ended, a
+  verdict on its BER comes first, with a toned icon (`aria-hidden`) and the
+  word in the sentence, so it never rests on colour: *Good: 0.4 % bit
+  errors (aim for under 1 %).* (under 1 %), *Usable: …* (1 % up to 3 %) or
+  *Poor: … Calls may break up.* (3 % or more). The levels live in
+  `web/src/ber.ts` (`BER_HIGH_PCT`, `BER_POOR_PCT`) and are judged on the
+  figure as shown, so a call that reads *1.0 %* is never *Good*. Under a
+  *Poor* one, signed in and with a radio to calibrate (not a `null` modem),
+  *Check the radio's calibration* opens Settings → Radio with focus on the
+  *Calibration* heading (`/settings/radio?section=calibration`). Then one
+  quiet line with only what was measured: the RSSI, and *Echo: 0 % lost*
+  once the echo is back or *Waiting for the echo.* The echo gets no verdict
+  (it is a network measurement). A call under 1 s says *Too short to judge:
+  talk for a few seconds, then let go.*; one without a BER shows the figures
+  alone; nothing is shown while it is on air or before the first one. The
+  verdict sits in the section's polite live region, which changes once per
+  call, so it is announced once, not on every frame. The call sheet's BER
+  row of an RF call to the parrot (`station.dmr.parrot`, the route the
+  Networks card's *No reply* check uses, see [Dashboard](#dashboard)) reads *1.4 %* with *Usable: aim for
+  under 1 %* after it, and *Poor* adds the same link under the rows
+  (following it closes the sheet); other RF calls keep the plain figure. The
+  demo shows each verdict with `?demo-parrot=good`, `usable` (its echo
+  arrives 10 s after the page loads) or `poor`. Screenshots:
+  `img/screenshots/networks-parrot-*.png`,
+  `activity-sheet-parrot-usable-mobile-dark.png`.
 - **Brief by default, details on request (decision 85):** each mode's help
   is one line, with a native *How this works* disclosure (`HelpDetails.tsx`)
   holding the rest: for DMR what a static and a dynamic talkgroup are, *A
