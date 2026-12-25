@@ -20,7 +20,7 @@
 
 use std::fmt;
 
-use super::mmdvmhost::Draft;
+use super::mmdvmhost::{Draft, flag};
 use super::reader::{Entry, IniFile, Section};
 use super::report::Report;
 use crate::model::DmrNetwork;
@@ -390,11 +390,6 @@ fn propose(name: &str, section: &str, taken: &[DmrNetwork]) -> Option<(String, &
         proposed = format!("{}{tail}", head.trim_end());
     }
     Some((proposed, reason))
-}
-
-/// A `DMRGateway` flag: on only at 1.
-fn flag(value: &str) -> Option<bool> {
-    value.parse::<i64>().ok().map(|n| n == 1)
 }
 
 fn non_empty(value: &str) -> Option<String> {
