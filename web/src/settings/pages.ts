@@ -26,6 +26,7 @@ import HostfilesCredit from './HostfilesCredit.tsx'
 import HostfileSection from './hostfiles/HostfileSection.tsx'
 import { HOSTFILE_FIELDS } from './hostfiles/rows.ts'
 import StationIdWarning from './StationIdWarning.tsx'
+import { StationDmrFix } from './DmrFix.tsx'
 import FrequencySection from './radio/FrequencySection.tsx'
 import StartupSection from './ysf/StartupSection.tsx'
 import ScreenSection from './screen/ScreenSection.tsx'
@@ -70,6 +71,8 @@ export interface FieldSpec {
   keepEmpty?: boolean
   /** A warning of its own under the help, e.g. RadioID's word on a DMR ID. */
   warning?: ComponentType<import('./Fields.tsx').WarningProps>
+  /** A block of its own under the field's error, e.g. the DMR ID fix. */
+  after?: ComponentType<{ editor: import('./store.ts').Editor }>
   /** Shown only while this holds, e.g. beacon timing only for timed beacons. */
   when?: (doc: Doc, entry?: Doc) => boolean
   autoComplete?: string
@@ -149,7 +152,7 @@ export const PAGES: readonly PageSpec[] = [
         title: 'settings.station.identityTitle',
         fields: [
           { path: 'station.callsign', label: 'settings.station.callsign', mono: true, autoComplete: 'off' },
-          { path: 'station.dmr_id', label: 'settings.station.dmrId', tip: 'settings.station.dmrIdTip', mono: true, warning: StationIdWarning },
+          { path: 'station.dmr_id', label: 'settings.station.dmrId', tip: 'settings.station.dmrIdTip', mono: true, warning: StationIdWarning, after: StationDmrFix },
           { path: 'station.description', label: 'settings.station.description', tip: 'settings.station.descriptionTip' },
           { path: 'station.url', label: 'settings.station.url', tip: 'settings.station.urlTip', mono: true },
         ],
