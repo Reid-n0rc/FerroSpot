@@ -65,6 +65,9 @@ pub enum Warning {
 pub struct Report {
     rows: Vec<Row>,
     secrets_filled: Vec<String>,
+    /// Config fields the backup had no usable key for, so FerroSpot's
+    /// default was used (#494).
+    defaults_used: Vec<String>,
     warnings: Vec<Warning>,
 }
 
@@ -117,6 +120,20 @@ impl Report {
         &self.secrets_filled
     }
 
+    /// The config fields that got FerroSpot's default.
+    #[must_use]
+    pub fn defaults_used(&self) -> &[String] {
+        &self.defaults_used
+    }
+
+    /// `field` got FerroSpot's default: the backup has no usable key for it.
+    pub fn default_used(&mut self, field: impl Into<String>) {
+        let field = field.into();
+        if !self.defaults_used.contains(&field) {
+            self.defaults_used.push(field);
+        }
+    }
+
     #[must_use]
     pub fn warnings(&self) -> &[Warning] {
         &self.warnings
@@ -159,6 +176,12 @@ impl Report {
                 self.ignore(file, entry, code, reason);
             }
         }
+    }
+
+    /// What the import did with `entry` of `file` so far.
+    #[must_use]
+    pub fn outcome(&self, file: &IniFile, entry: &Entry) -> Option<&Outcome> {
+        self.row(file, entry).map(|row| &row.outcome)
     }
 
     fn row(&self, file: &IniFile, entry: &Entry) -> Option<&Row> {
@@ -219,6 +242,10 @@ impl fmt::Display for Report {
         if !self.secrets_filled.is_empty() {
             let fields = self.secrets_filled.join(", ");
             writeln!(f, "secret fields filled: {fields}")?;
+        }
+        if !self.defaults_used.is_empty() {
+            let fields = self.defaults_used.join(", ");
+            writeln!(f, "default used: {fields}")?;
         }
         for warning in &self.warnings {
             f.write_str("warning: ")?;
@@ -369,6 +396,16 @@ mod tests {
         let json = serde_json::to_value(&report).unwrap();
         assert_eq!(json["secrets_filled"], serde_json::json!(["b"]));
         assert!(json["rows"][2].get("filled").is_none());
+    }
+
+    #[test]
+    fn a_default_is_listed_once() {
+        let mut report = Report::default();
+        report.default_used("rf.region");
+        report.default_used("rf.region");
+        report.default_used("modem.port");
+        assert_eq!(report.defaults_used(), ["rf.region", "modem.port"]);
+        assert_eq!(report.to_string(), "default used: rf.region, modem.port\n");
     }
 
     /// NFR-4: with every value a sentinel, no output of the report has one.

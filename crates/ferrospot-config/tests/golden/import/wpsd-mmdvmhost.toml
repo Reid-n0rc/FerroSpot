@@ -1,0 +1,114 @@
+[station]
+callsign = "N0CALL"
+dmr_id = 1234567
+duplex = true
+location = "Nowhere"
+description = "WPSD test"
+url = ""
+latitude = 0.0
+longitude = 0.0
+height_m = 12
+
+[station.cw_id]
+enabled = false
+interval_min = 12
+
+[modem]
+kind = "serial"
+port = "/dev/ttyUSB0"
+speed = 115200
+rx_offset_hz = 0
+tx_offset_hz = 0
+
+[rf]
+rx_frequency_hz = 444100000
+tx_frequency_hz = 449100000
+offset = "custom"
+band_check = "enforce"
+
+[dmr]
+enabled = true
+color_code = 7
+networks = []
+brandmeister_api = "https://api.brandmeister.network/v2"
+
+[dmr.beacons]
+mode = "timed"
+interval_s = 120
+duration_s = 4
+
+[ysf]
+enabled = false
+suffix = "RPT"
+inactivity_timeout_min = 10
+revert = false
+wires_x_passthrough = false
+
+[dstar]
+enabled = false
+module = "C"
+reconnect = "never"
+language = "english_uk"
+dplus = false
+ack_reply = true
+
+[dstar.ircddb]
+enabled = false
+server = "ircv4.openquad.net"
+
+[m17]
+enabled = true
+announce_links = true
+
+[mqtt]
+mode = "embedded"
+
+[hostfiles.dmr_ids]
+enabled = true
+url = "https://radioid.net/static/user.csv"
+
+[hostfiles.talkgroups]
+enabled = true
+url = "https://api.brandmeister.network/v2/talkgroup"
+
+[display]
+type = "none"
+
+[auth]
+anonymous_view = true
+
+[web]
+trusted_proxies = []
+forwarded_headers = "x-forwarded"
+lookup = "qrz"
+
+[web.tls]
+self_signed = false
+port = 8443
+redirect_http = false
+extra_names = []
+
+[updates]
+check_daily = false
+url = "https://api.github.com/repos/gx1400/FerroSpot"
+
+[gps]
+enabled = false
+host = ""
+port = 2947
+device = ""
+use_location = true
+min_fix = "3d"
+location_precision = "grid6"
+sky_card = false
+
+[metrics]
+enabled = false
+allow = []
+
+[aprs]
+enabled = false
+server = "rotate.aprs2.net"
+port = 14580
+tls = false
+filter = ""

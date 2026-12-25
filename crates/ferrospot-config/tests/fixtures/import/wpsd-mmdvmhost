@@ -1,0 +1,96 @@
+# Synthetic WPSD-Classic-style mmdvmhost (fake values only; #494).
+# A 9-digit Id, a direct DMR network, a NextionDriver screen and missing
+# keys (no [Info] URL, no [CW Id] Callsign).
+[General]
+Callsign=N0CALL
+Id=123456701
+Timeout=240
+Duplex=1
+Display=Nextion
+Daemon=1
+
+[Info]
+RXFrequency=444100000
+TXFrequency=449100000
+Power=1
+Latitude=0.0
+Longitude=0.0
+Height=12
+Location=Nowhere
+Description=WPSD test
+
+[Log]
+DisplayLevel=0
+FileLevel=1
+
+[CW Id]
+Enable=0
+Time=12
+
+[Modem]
+Protocol=uart
+UARTPort=/dev/ttyUSB0
+UARTSpeed=115200
+RXOffset=0
+TXOffset=0
+
+[DMR]
+Enable=1
+Beacons=1
+BeaconInterval=120
+BeaconDuration=4
+ColorCode=7
+
+[System Fusion]
+Enable=0
+
+[D-Star]
+Enable=0
+Module=C
+
+[M17]
+Enable=1
+CAN=0
+
+[AX.25]
+Enable=0
+
+[NXDN Id Lookup]
+File=/usr/local/etc/NXDN.csv
+
+[DMR Network]
+Enable=1
+Type=Direct
+RemoteAddress=master.example.net
+RemotePort=62031
+Password=fakepass
+Options=TS2=91
+Jitter=360
+
+[M17 Network]
+Enable=1
+LocalPort=17011
+
+[Nextion]
+Port=/dev/ttyNextionDriver
+Brightness=80
+DisplayClock=1
+UTC=1
+ScreenLayout=2
+IdleBrightness=10
+
+[OLED]
+Type=6
+Brightness=0
+Invert=0
+Scroll=1
+Rotate=0
+Cast=0
+LogoScreensaver=1
+
+[NextionDriver]
+Port=/dev/ttyAMA0
+LogLevel=2
+
+[Mobile GPS]
+Enable=0
