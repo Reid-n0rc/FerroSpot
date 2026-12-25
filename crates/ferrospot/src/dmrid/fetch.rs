@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ferrospot_config::outbound::{NonPublic, non_public};
+use ferrospot_config::source_policy::Reach;
 use ferrospot_config::source_url::HttpUrl;
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::Bytes;
@@ -84,14 +85,10 @@ pub enum AddressPolicy {
     /// Public addresses only: no loopback, private, link-local, cloud
     /// metadata, carrier NAT or reserved address
     /// (`ferrospot_config::outbound`).
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "a host file's own source (#741, the config part) uses it"
-        )
-    )]
     PublicOnly,
+    /// [`Self::PublicOnly`] plus the operator's own network (private and
+    /// carrier NAT addresses): a source with `allow_local = true`.
+    OwnNetwork,
     /// [`Self::PublicOnly`] plus loopback, where the test servers listen.
     #[cfg(test)]
     PublicOrLoopback,
@@ -100,15 +97,25 @@ pub enum AddressPolicy {
 impl AddressPolicy {
     /// Whether a request may go to an address that is `class`.
     fn admits(self, class: NonPublic) -> bool {
-        self == Self::Any || (class == NonPublic::Loopback && Some(self) == WITH_LOOPBACK)
+        match self {
+            Self::Any => true,
+            Self::PublicOnly => false,
+            Self::OwnNetwork => class.own_network(),
+            #[cfg(test)]
+            Self::PublicOrLoopback => class == NonPublic::Loopback,
+        }
     }
 }
 
-/// The policy that also admits loopback: only the tests have one.
-#[cfg(test)]
-const WITH_LOOPBACK: Option<AddressPolicy> = Some(AddressPolicy::PublicOrLoopback);
-#[cfg(not(test))]
-const WITH_LOOPBACK: Option<AddressPolicy> = None;
+impl From<Reach> for AddressPolicy {
+    fn from(reach: Reach) -> Self {
+        match reach {
+            Reach::Any => Self::Any,
+            Reach::PublicOnly => Self::PublicOnly,
+            Reach::OwnNetwork => Self::OwnNetwork,
+        }
+    }
+}
 
 /// A response with a body, after the consumer has taken all of it.
 #[derive(Debug)]
@@ -151,7 +158,7 @@ pub enum FetchError {
     Timeout,
     /// The [`AddressPolicy`] admits none of the host's addresses: refused
     /// before connecting.
-    #[error("{host} is {what}, and this download only goes to public addresses")]
+    #[error("{host} is {what}, and this download doesn't go there")]
     Address { host: String, what: &'static str },
     /// A keyed [`call`] to plain HTTP beyond this machine: refused before
     /// connecting.

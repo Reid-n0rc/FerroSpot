@@ -23,6 +23,7 @@ pub mod own_hosts;
 pub mod proxy;
 pub mod render;
 pub mod secrets;
+pub mod source_policy;
 pub mod source_url;
 pub mod targets;
 pub mod validate;

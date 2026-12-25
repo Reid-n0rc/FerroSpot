@@ -509,6 +509,11 @@ fn plan(config: &Config, paths: &Paths) -> Result<Vec<(&'static str, Option<Stri
         let warning = ferrospot_config::validate::BAND_CHECK_OVERRIDE_WARNING;
         tracing::warn!("{warning}");
     }
+    // The same for a download source that isn't held to public addresses,
+    // or isn't encrypted (#741).
+    for notice in ferrospot_config::source_policy::notices(config) {
+        tracing::warn!("{notice}");
+    }
     // Only Linux has this file; elsewhere this is a development machine.
     if paths.require_memory
         && let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts")
