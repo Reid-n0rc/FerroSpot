@@ -75,14 +75,29 @@ export interface Messages {
   'dashboard.dmr.xlxModule': { module: string | number }
   'dashboard.dstar.dismiss': Record<never, never>
   'dashboard.dstar.duplex': Record<never, never>
+  'dashboard.dstar.hostsHelp': Record<never, never>
   'dashboard.dstar.ignored': { call: string | number }
+  'dashboard.dstar.linked': { reflector: string | number }
   'dashboard.dstar.linking': { reflector: string | number }
   'dashboard.dstar.needs': Record<never, never>
   'dashboard.dstar.noModule': Record<never, never>
+  'dashboard.dstar.noRefHosts': Record<never, never>
+  'dashboard.dstar.noRefHostsDetail': Record<never, never>
+  'dashboard.dstar.noReport': Record<never, never>
+  'dashboard.dstar.noReportDetail': Record<never, never>
   'dashboard.dstar.notRepeater': Record<never, never>
+  'dashboard.dstar.readOnly': Record<never, never>
+  'dashboard.dstar.readOnlyDetail': Record<never, never>
+  'dashboard.dstar.refHostsLabel': Record<never, never>
+  'dashboard.dstar.refLoginLabel': Record<never, never>
+  'dashboard.dstar.refused': Record<never, never>
+  'dashboard.dstar.refusedDetail': { reflector: string | number; time: string | number }
+  'dashboard.dstar.registrationHelp': Record<never, never>
   'dashboard.dstar.rpt1': Record<never, never>
   'dashboard.dstar.rpt1Rule': Record<never, never>
   'dashboard.dstar.sent': Record<never, never>
+  'dashboard.dstar.unreachable': Record<never, never>
+  'dashboard.dstar.unreachableDetail': { reflector: string | number; time: string | number }
   'dashboard.dstar.wrongRpt1': Record<never, never>
   'dashboard.edit.hidden': { card: string | number }
   'dashboard.editLayout': Record<never, never>
@@ -1068,6 +1083,7 @@ export interface Messages {
   'statusBar.m17.notLinked': Record<never, never>
   'statusBar.m17.reflector': Record<never, never>
   'statusBar.m17.stateName': { state: string | number }
+  'statusBar.pillName.dstar': Record<never, never>
   'statusBar.pillName.m17': Record<never, never>
   'statusBar.someNormal': { count: number }
   'statusBar.state.linked': Record<never, never>

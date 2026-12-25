@@ -56,7 +56,8 @@ warns at `dstar.dplus`: *REF reflectors are on, but no REF host list is
 loaded, so links to REF reflectors will fail. Add DPlus_Hosts.txt to the
 custom host files, or turn dplus off.* That shows on the dashboard's System
 health card, Config row. The warning goes once the hosts load, or with
-`dplus` off.
+`dplus` off. The dashboard's Networks card says the same in a **D-Star REF
+hosts** row, *No host list*, whose *Host file help* link opens this section.
 
 ## Link control
 
@@ -166,7 +167,10 @@ Nothing below is needed for XRF, DCS or XLX linking.
   received`): the callsign isn't, or is no longer, registered as a gateway
   at the trust. That is `dplus_reply: "OKRO"` with a `refused`
   `last_attempt` in the status (see Link control), and the fix is the
-  registration, not the hotspot.
+  registration, not the hotspot. The dashboard's Networks card shows it as
+  the **D-Star REF login** row, *Read-only*, under the D-Star row's *Link
+  refused*; its *Registration help* link opens this section. The row goes
+  once a REF reflector answers `OKRW`.
 - **ircDDB (callsign routing):** off by default; it logs in with the station
   callsign and no password.
 - **APRS:** off; the gateway's APRS needs a passcode, and FerroSpot plans its
