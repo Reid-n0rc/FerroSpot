@@ -101,6 +101,38 @@ for (const signedIn of [true, false]) {
               return out
             })
             expect(unreachable, `${path}: status bar controls out of reach`).toEqual([])
+            // The page clips sideways (html, body), so a control in the main
+            // content past an edge would be cut off for good: each one fits
+            // the screen. A control inside a box that scrolls sideways on
+            // purpose (the pager's track) is checked by that box instead.
+            const cut = await page.evaluate(() => {
+              const main = document.querySelector('main')!
+              const scroller = (el: Element): Element | null => {
+                for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
+                  if (/auto|scroll/.test(getComputedStyle(p).overflowX)) return p
+                }
+                return null
+              }
+              const boxes = new Set<Element>()
+              for (const el of main.querySelectorAll('button, a[href], input, select, textarea')) {
+                if (el.closest('[inert], [hidden]') || el.getClientRects().length === 0) continue
+                boxes.add(scroller(el) ?? el)
+              }
+              const out = [...boxes]
+                .filter((el) => {
+                  el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                  const r = el.getBoundingClientRect()
+                  return r.left < -0.5 || r.right > window.innerWidth + 0.5
+                })
+                .map((el) => {
+                  const r = el.getBoundingClientRect()
+                  const name = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''
+                  return `${el.tagName.toLowerCase()}.${el.className} "${name}" x ${Math.round(r.left)}–${Math.round(r.right)}`
+                })
+              window.scrollTo(0, 0)
+              return out
+            })
+            expect(cut, `${path}: main content controls past the screen's edge`).toEqual([])
           }
         })
       })

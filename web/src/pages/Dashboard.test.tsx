@@ -1049,6 +1049,24 @@ describe('phone dashboard: curated pages', () => {
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('keeps the shown page’s dot in view when the dots scroll at large text (#787)', () => {
+    mockViewport(390)
+    HTMLElement.prototype.scrollTo = vi.fn()
+    render(<App />)
+    feed()
+    const row = screen.getByRole('tablist', { name: 'Dashboard pages' })
+    // A 60 px row of 24 px dots: the third one sits at 48–72 px, past the
+    // right edge, until the row scrolls it to its middle.
+    Object.defineProperty(row, 'clientWidth', { configurable: true, value: 60 })
+    Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 96 })
+    row.getBoundingClientRect = () => ({ left: 0, width: 60 }) as DOMRect
+    tabs().forEach((t, i) => (t!.getBoundingClientRect = () => ({ left: i * 24 - row.scrollLeft, width: 24 }) as DOMRect))
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true')
+    expect(row.scrollLeft).toBe(30)
+  })
+
   it('snaps instantly when the user asks for reduced motion', () => {
     mockViewport(390, true)
     const scrollTo = vi.fn()
