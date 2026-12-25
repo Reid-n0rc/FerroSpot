@@ -94,7 +94,7 @@ function Row({ row, report, now, changed, linked, editor, errors }: RowProps) {
   )
 }
 
-/** The page's rows (`render` in pages.ts). */
+/** The page's rows (HostfileSection.tsx loads them). */
 export default function HostfileRows({ editor, errors }: SectionProps) {
   const load = useQuery(SYSTEM_KEY, getSystem)
   const report = load.state === 'ok' ? load.data : undefined

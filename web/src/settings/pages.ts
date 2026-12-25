@@ -23,7 +23,7 @@ import type { Scale } from './model.ts'
 import { isTable, type Doc } from './toml.ts'
 import GpsTest from '../gps/GpsTest.tsx'
 import HostfilesCredit from './HostfilesCredit.tsx'
-import HostfileRows from './hostfiles/HostfileRows.tsx'
+import HostfileSection from './hostfiles/HostfileSection.tsx'
 import { HOSTFILE_ROWS } from './hostfiles/rows.ts'
 import StationIdWarning from './StationIdWarning.tsx'
 import FrequencySection from './radio/FrequencySection.tsx'
@@ -362,7 +362,7 @@ export const PAGES: readonly PageSpec[] = [
     sections: [
       // #740: one closed row per host file (hostfiles/rows.ts); the fields
       // are listed here too, so a mistake on one is known to be on this page.
-      { fields: HOSTFILE_ROWS.flatMap((r) => r.fields), render: HostfileRows },
+      { fields: HOSTFILE_ROWS.flatMap((r) => r.fields), render: HostfileSection },
       // #429: DVRef's credit and the generator that builds the lists.
       { fields: [], render: HostfilesCredit },
     ],
