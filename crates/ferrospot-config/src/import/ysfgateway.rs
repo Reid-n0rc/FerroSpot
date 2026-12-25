@@ -12,7 +12,7 @@
 //! Key names are the G4KLX `YSFGateway.ini` ones (clean room, AGENTS.md).
 
 use super::dmrgateway::RENDERS_OWN;
-use super::mmdvmhost::Draft;
+use super::mmdvmhost::{Draft, flag};
 use super::reader::{Entry, IniFile};
 use super::report::Report;
 
@@ -119,11 +119,6 @@ impl<'a> Map<'a> {
         }
         value
     }
-}
-
-/// A `YSFGateway` flag: on only at 1.
-fn flag(value: &str) -> Option<bool> {
-    value.parse::<i64>().ok().map(|n| n == 1)
 }
 
 /// `RPT` or `ND`, in any case (`YSFGateway` upper-cases it).
