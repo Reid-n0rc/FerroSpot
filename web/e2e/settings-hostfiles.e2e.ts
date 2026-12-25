@@ -112,6 +112,14 @@ test('at 320 px the rows reflow, closed and open', { annotation: issue(740) }, a
   await page.getByRole('button', { name: /^Talkgroup names/ }).click()
   await expect(page.getByRole('switch', { name: 'Download talkgroup names' })).toBeVisible()
   expect(await noSidewaysScroll(page)).toBe(true)
+  // The M17 row with lines in its box: the help line's example wraps inside the row.
+  await ownBox(page)
+  expect(await noSidewaysScroll(page)).toBe(true)
+  const m17 = page.getByRole('group', { name: 'M17 reflectors' })
+  const row = (await m17.boundingBox())!
+  const code = (await m17.locator('.hf-own .cfg-help code').boundingBox())!
+  expect(code.width).toBeLessThanOrEqual(row.width)
+  expect(code.x + code.width).toBeLessThanOrEqual(row.x + row.width + 1)
 })
 
 test('rows open without animation', { annotation: issue(740) }, async ({ page }) => {

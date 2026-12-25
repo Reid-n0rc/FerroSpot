@@ -10,8 +10,9 @@ import { tRich } from '../../i18n/rich.tsx'
 import { useDisplayPrefs } from '../../prefs/display.ts'
 import Toggletip from '../../Toggletip.tsx'
 import ToneIcon from '../../ToneIcon.tsx'
-import { deepEqual, getIn } from '../model.ts'
+import { deepEqual, getIn, setIn } from '../model.ts'
 import { setValue, type Editor } from '../store.ts'
+import { isTable } from '../toml.ts'
 import { SHOWN_ERRORS, toLines, type OwnErrors } from './own.ts'
 import type { OwnSpec } from './rows.ts'
 
@@ -19,6 +20,9 @@ import type { OwnSpec } from './rows.ts'
  * settings.css), then scrolls inside. */
 const MIN_ROWS = 3
 const MAX_ROWS = 12
+
+/** A table with nothing in it but empty tables. */
+const bare = (v: unknown): boolean => isTable(v) && Object.values(v).every(bare)
 
 interface Props {
   own: OwnSpec
@@ -41,16 +45,25 @@ export default function OwnEntries({ own, listId, editor, found }: Props) {
   if (typed !== undefined && !deepEqual(toLines(typed), lines)) setTyped(undefined)
   const text = typed ?? lines.join('\n')
   // Said once per check: the count, or that it is fine now, never while the
-  // hotspot is still looking at a keystroke.
+  // hotspot is still looking at a keystroke, and not when the check itself
+  // failed (what was said stands; the findings are the last check's).
   const count = found.total > 0 ? t('settings.hostfiles.ownInvalid', { n: found.total }) : typed === undefined ? '' : t('settings.hostfiles.ownFine')
   const [said, setSaid] = useState('')
-  if (!editor.checking && said !== count) setSaid(count)
+  if (!editor.checking && !editor.previewError && said !== count) setSaid(count)
 
   const change = (next: string) => {
     setTyped(next)
     const now = toLines(next)
-    // An emptied box is the saved config's empty list, or no list at all.
-    if (!deepEqual(now, lines)) setValue(path, now.length === 0 && getIn(editor.saved, path) === undefined ? undefined : now)
+    if (deepEqual(now, lines)) return
+    // An emptied box is the saved config's empty list, or no list at all,
+    // and then no tables around it that the saved config doesn't have
+    // either, so the draft is the saved config again.
+    if (now.length > 0 || getIn(editor.saved, path) !== undefined) return setValue(path, now)
+    const after = setIn(editor.draft, path, undefined)
+    const created = (n: number) => getIn(editor.saved, path.slice(0, n)) === undefined && bare(getIn(after, path.slice(0, n)))
+    let n = 1
+    while (n < path.length && !created(n)) n++
+    setValue(path.slice(0, n), undefined)
   }
   /** Into the box, with line `n` selected and in view. */
   const select = (n: number) => {

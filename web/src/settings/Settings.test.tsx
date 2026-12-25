@@ -9,7 +9,7 @@ import { PERIOD_S, snapshotAt } from '../demo/scenario.ts'
 import { filterItems, STATIC_ITEMS } from '../palette.ts'
 import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
 import Settings from './Settings.tsx'
-import { CHECK_DELAY_MS, discard, editor, forgetDiscarded, resetEditor, setLocalError } from './store.ts'
+import { CHECK_DELAY_MS, discard, editor, forgetDiscarded, isDirty, resetEditor, setLocalError } from './store.ts'
 
 class InertEventSource {
   addEventListener() {}
@@ -824,7 +824,7 @@ describe('Host files → one row per list (#740)', () => {
   describe('your own entries, in the M17 row (#740 part B2)', () => {
     const NAME = 'Your own entries M17 reflectors'
     const said = () => row('m17').querySelector('.hf-own > [role="status"]')!
-    const own = () => (editor.get().draft.hostfiles as { own?: { m17?: string[] } }).own?.m17
+    const own = () => (editor.get().draft.hostfiles as { own?: { m17?: string[] } } | undefined)?.own?.m17
     const refuseLines = (list: object[]) =>
       serve((m, url) =>
         m === 'POST' && url.pathname.endsWith('/validate')
@@ -887,11 +887,24 @@ describe('Host files → one row per list (#740)', () => {
       fireEvent.change(box, { target: { value: '\n' } })
       expect(own() ?? []).toEqual([])
       expect(button).toHaveAccessibleName('M17 reflectors')
+      // Nothing left over from the edit: no [hostfiles.own], no bar, no question on leaving.
+      expect(isDirty(editor.get())).toBe(false)
+      await settle()
+      expect(screen.queryByTestId('config-bar')).not.toBeInTheDocument()
       // Discarded, the box shows the saved lines again.
       fireEvent.change(box, { target: { value: 'M17-ABC m17.example.org 17000' } })
       act(() => discard())
       expect(box).toHaveValue('')
       await settle()
+    })
+
+    it('says nothing new when the check itself fails', async () => {
+      serve((m, url) => (m === 'POST' && url.pathname.endsWith('/validate') ? new Response('', { status: 500 }) : undefined))
+      const { box } = await openRow()
+      fireEvent.change(box, { target: { value: 'M17-ABC m17.example.org 17000' } })
+      await settle()
+      expect(editor.get().previewError).toBeDefined()
+      expect(said()).not.toHaveTextContent('No problems')
     })
 
     it('lists the hotspot\'s findings by line, each a button that selects its line', async () => {
