@@ -1,12 +1,13 @@
 // Settings → Host files as rows (#740, fs-ux's UI criteria section A): what
 // needs a real browser. A row opened from the keyboard or by a link that
 // names it, the layout on a phone and at 320 px, no animation, and an axe
-// pass in both themes closed and open; the rows, their order and their text
+// pass in both themes closed, open and with errors in the box of your own
+// entries; the rows, their order and their text
 // are in Settings.test.tsx. Nothing is applied: only the page is looked at. The
 // System report is answered here, so the rows' text doesn't depend on what
 // the instance under test has downloaded.
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { issue, TARGETS } from './targets.ts'
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
@@ -127,13 +128,104 @@ test('rows open without animation', { annotation: issue(740) }, async ({ page })
   expect(moving).toBe(0)
 })
 
+// Your own entries (#740 part B2, UI criteria sections B, C and E). The
+// hotspot's check of the draft is answered here with mistakes on three
+// lines, as it reports them (`list_line`, own_hosts.rs), so the page's
+// layout with errors doesn't depend on the build under test.
+const LINES = 'M17-ABC m17.example.org 17000\nM17-DEF\nM17-GHI bad_host 17000\nM17-JKL 192.0.2.7 70000'
+const BAD = [
+  { kind: 'shape', line: 2 },
+  { kind: 'address', line: 3, value: 'bad_host' },
+  { kind: 'port', line: 4, value: '70000' },
+]
+
+async function refuseLines(page: Page) {
+  const errors = BAD.map((list_line) => ({ path: 'hostfiles.own.m17', message: `line ${list_line.line}: bad`, kind: 'invalid_value', list_line }))
+  await page.route('**/api/v1/config/validate', (route) => route.fulfill({ status: 422, json: { errors } }))
+}
+
+/** Open the M17 row and type `text` into its box; the three mistakes show. */
+async function ownBox(page: Page, text = LINES) {
+  await refuseLines(page)
+  await page.getByRole('button', { name: /^M17 reflectors/ }).click()
+  const box = page.getByRole('textbox', { name: 'Your own entries M17 reflectors' })
+  await box.fill(text)
+  const errors = page.getByRole('group', { name: 'M17 reflectors' }).getByRole('list').getByRole('button')
+  await expect(errors).toHaveCount(3)
+  return { box, errors }
+}
+
+/** In view, under the status bar and above the review bar (WCAG 2.4.11). */
+async function clearOfBars(page: Page, el: Locator) {
+  const top = (await page.locator('header').first().boundingBox())!
+  const bar = (await page.getByTestId('config-bar').boundingBox())!
+  const box = (await el.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(top.y + top.height)
+  expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1)
+}
+
+test('the box of your own entries on a phone: full width, 16 px text, a long line scrolls inside it', { annotation: issue(740) }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  const { box, errors } = await ownBox(page, `${LINES} # ${'a long note '.repeat(12)}`)
+  const row = (await page.getByRole('group', { name: 'M17 reflectors' }).boundingBox())!
+  expect((await box.boundingBox())!.width).toBeGreaterThanOrEqual(row.width - 1)
+  expect(await box.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
+  expect(await box.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  expect(await noSidewaysScroll(page)).toBe(true)
+  await expect(page.getByRole('button', { name: /^M17 reflectors/ })).toContainText('3 lines need fixing')
+  for (const e of await errors.all()) expect((await e.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // An error is a button: its line is selected in the box.
+  await errors.nth(1).click()
+  await expect(box).toBeFocused()
+  expect(await box.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('M17-GHI bad_host 17000')
+})
+
+test('on a short screen the box stops at 4 lines, and focus stays clear of the bars', { annotation: issue(740) }, async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await open(page)
+  const { box, errors } = await ownBox(page, `${LINES}\n# five\n# six\n# seven\n# eight`)
+  const height = (await box.boundingBox())!.height
+  expect(height).toBeGreaterThanOrEqual(4 * 24)
+  expect(height).toBeLessThan(5 * 24)
+  expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  await box.focus()
+  await clearOfBars(page, box)
+  await errors.last().focus()
+  await clearOfBars(page, errors.last())
+})
+
+test('Tab walks the (i), the box and its errors, and never types a tab', { annotation: issue(740) }, async ({ page }) => {
+  await open(page)
+  const { box, errors } = await ownBox(page)
+  const tip = page.getByRole('button', { name: 'About Your own entries' })
+  await page.getByRole('button', { name: /^M17 reflectors/ }).focus()
+  await page.keyboard.press('Tab')
+  await expect(tip).toBeFocused()
+  // Esc closes the open tip and nothing else.
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/^Added to the downloaded list/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText(/^Added to the downloaded list/)).toBeHidden()
+  await expect(box).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(box).toBeFocused()
+  for (const e of await errors.all()) {
+    await page.keyboard.press('Tab')
+    await expect(e).toBeFocused()
+  }
+  await expect(box).toHaveValue(LINES)
+})
+
 for (const scheme of ['light', 'dark'] as const) {
-  test(`no axe findings with the rows closed and one open (${scheme})`, { annotation: issue(740) }, async ({ page }) => {
+  test(`no axe findings with the rows closed, one open, and the box with errors (${scheme})`, { annotation: issue(740) }, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme })
     await open(page)
     await axeClean(page)
     await page.getByRole('button', { name: /^Talkgroup names/ }).click()
     await expect(page.getByRole('switch', { name: 'Download talkgroup names' })).toBeVisible()
+    await axeClean(page)
+    await ownBox(page)
     await axeClean(page)
   })
 }
