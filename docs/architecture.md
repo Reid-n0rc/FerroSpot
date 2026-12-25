@@ -1018,7 +1018,10 @@ Planned: host-file and backup endpoints.
    apply that changes the URL or turns the download on starts one too),
    conditional on the saved `ETag`. `dmrid/fetch.rs` is `hyper`'s HTTP/1.1
    client over the same `tokio-rustls` setup as the broker tunnel, with
-   per-step timeouts, a body cap, at most three redirects and `Retry-After`;
+   per-step timeouts, a body cap, at most three redirects and `Retry-After`,
+   and an address policy per request (`AddressPolicy`: any address, or
+   public addresses only, checked on what the host resolves to before each
+   connection; [security](security.md#entry-points));
    the body streams through a bounded channel to a blocking thread where
    `dmrid/index.rs` parses the CSV line by line and writes the index and
    `DMRIds.dat` next to their destinations, keeping only the IDs, offsets and

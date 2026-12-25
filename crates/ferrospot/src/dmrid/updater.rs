@@ -474,6 +474,7 @@ impl Updater {
             ca_file: self.ca_file.clone(),
             timeouts: self.timing.fetch,
             max_body: fetch::MAX_BODY_BYTES,
+            addresses: fetch::AddressPolicy::Any,
         };
         let dir = self.dir.clone();
         let expected = meta.entries;
