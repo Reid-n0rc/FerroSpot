@@ -58,6 +58,8 @@ export interface BrowseGridProps {
 
 /** The focused cell: its row by `rowIds`, or none and the place it had. */
 type Focus = { row?: string; i: number; col: 0 | 1 }
+/** No cell focused yet: the Tab stop is the first row's pick button. */
+const NO_FOCUS: Focus = { i: 0, col: 0 }
 
 /** Each row's identity, unique in the list: its target's group, key and ID
  * (the host files repeat a name under different numbers), and a count on a
@@ -114,7 +116,7 @@ export default function BrowseGrid(props: BrowseGridProps) {
 
   // The focused cell, by its row's identity, so rows coming and going don't
   // move it to another target.
-  const [focus, setFocus] = useState<Focus>({ i: 0, col: 0 })
+  const [focus, setFocus] = useState<Focus>(NO_FOCUS)
   const at = focus.row === undefined ? -1 : ids.indexOf(focus.row)
   // Its target filtered out while focus is elsewhere: the Tab stop goes back
   // to the top with the list. A row the star takes away keeps its place.
@@ -125,13 +127,25 @@ export default function BrowseGrid(props: BrowseGridProps) {
   const moveTo = useRef(false)
   const typed = useRef({ text: '', at: 0 })
 
-  // Back to the top when the filters change.
+  // Back to the top when the filters change: the Tab stop too, unless focus
+  // is on a row (then it stays with that row's target).
+  const [reset, setReset] = useState(resetKey)
+  if (reset !== resetKey) {
+    setReset(resetKey)
+    if (!inside) setFocus(NO_FOCUS)
+  }
+  // No rows: forget the place, so the Tab stop is the first row's pick
+  // button when rows return (not the star of the last row unstarred).
+  if (rows.length === 0 && focus !== NO_FOCUS) setFocus(NO_FOCUS)
   useEffect(() => {
     if (box.current) box.current.scrollTop = 0
   }, [resetKey])
 
   useLayoutEffect(() => {
-    if (!moveTo.current) return
+    // The focused row was replaced under focus (a host-list refresh): the
+    // browser drops focus to the page, so take it to the row in its place.
+    const dropped = inside && document.activeElement === document.body
+    if (!moveTo.current && !dropped) return
     moveTo.current = false
     // The last row went: the box holds focus until the page moves it.
     if (cur < 0) {
