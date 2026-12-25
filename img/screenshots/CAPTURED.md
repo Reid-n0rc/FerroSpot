@@ -18,6 +18,22 @@ bar's *1 problem* and the status sheet listing *D-Star · Link refused*. No
 existing image changes: no demo state has D-Star on. axe (WCAG 2.x A/AA plus
 `target-size`) found nothing in the card, the health card or the sheet.
 
+Taken for #740 part B2a (the *Your own entries* box in the *M17 reflectors*
+row) on 2026-12-24 from `vite build --mode demo` of the branch on `main` @
+`f29b5d0c`, same set-up as the entries below (Playwright 1.66, Chromium,
+reduced motion, 2× pixels, clock 2026-12-19 12:02:30Z). The demo's saved
+config was given two made-up M17 entries through its config API; it checks
+no line of the box, so for the error shots the check was answered in the test
+with a 422 carrying `list_line`, as the hotspot does (#749). Retaken at
+1280×800: `settings-hostfiles-desktop`, `-dark-desktop` (*2 of your own*).
+New: `settings-hostfiles-own-desktop`, `-own-dark-desktop` (the row open),
+`-own-errors-desktop` (three bad lines), `-own-tip-desktop` (the (i) open),
+`-own-errors-mobile` (390×844, touch) and `-own-short-844x390` (touch: six
+lines in a box 4 lines tall, the focus on its error). Retaken as before,
+because the M17 row now has a header button: `settings-hostfiles-open-desktop`,
+`-tip-desktop`, `-mistake-desktop`, `-mobile`, `-open-mobile`. axe (WCAG 2.x
+A/AA plus `target-size`) found nothing in any of these states, light or dark.
+
 Taken for #740 part B1, review round 1 of PR #750 (a mistake in a closed row
 is named on its header) on 2026-12-24 from `vite build --mode demo` of the
 branch, same set-up as the entry below (Playwright 1.66, Chromium,

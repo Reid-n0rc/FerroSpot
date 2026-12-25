@@ -145,10 +145,27 @@ allow_local = false   # public addresses only; true for your own network
 ```
 
 **Not downloaded yet.** This version checks and stores the setting, and
-still uses the lists that came with the image. The download (every 6 hours,
-with the format check and the last good copy kept) and the rendering of the
-gateway files come in the next parts of #741 and #11; nothing in this table
-changes what the hotspot does until then.
+still uses the lists that came with the image. The check a downloaded file
+must pass is built (below); the download that uses it, the schedule (every
+6 hours) and the rendering of the gateway files come in the next parts of
+#741 and #11, and nothing in this table changes what the hotspot does until
+then.
+
+**What a download must pass** (decision 123). The file will be fetched from
+`url` under the address rule above, also for every redirect, with at most
+16 MiB and two minutes for the whole file. Before it replaces the copy in
+use it is checked:
+
+- it is JSON with `format` 1, the format this version reads;
+- its `source.license` is still `CC-BY-4.0`;
+- it lists at least one reflector (YSF, P25, NXDN, M17 or URF);
+- no list has more than 25 % fewer entries than in the last copy accepted
+  from the same `url`. The copy that came with the image, and a copy from
+  another `url`, are not compared: a mirror of your own may be shorter.
+
+A file that fails a check is never used: the last good copy stays, and the
+reason is a sentence that never quotes the downloaded file. The Host files
+page will show it (a later part of #741).
 
 `url` and `allow_local` work as in the table above, with one difference:
 this table is as new as its key, so no config is from before it, and there

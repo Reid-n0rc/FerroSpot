@@ -870,3 +870,68 @@
     min-height: var(--target-touch);
   }
 }
+
+/* Lines of your own entries that need fixing, on the row's header: the
+ * warning icon and words, open or closed. */
+.hf-flag-warn {
+  color: var(--warn-fg);
+}
+
+/* Your own entries (#740): the box is as wide as the row and 3 to 12 lines
+ * tall with its text (`rows`), then scrolls inside; a long line scrolls
+ * inside it too (`wrap="off"`), never the page. Its text is 16 px, so a
+ * phone doesn't zoom in on focus. */
+.hf-own textarea {
+  display: block;
+  width: 100%;
+  max-height: calc(12 * var(--leading-normal) * 1rem + 2 * var(--space-2) + 2px);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--fg);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  resize: none;
+}
+
+/* A short screen (below 1024 px wide and at most 500 px tall) keeps the box
+ * to 4 lines, so the mistakes under it stay in view. */
+@media (max-width: 1023px) and (max-height: 500px) {
+  .hf-own textarea {
+    max-height: calc(4 * var(--leading-normal) * 1rem + 2 * var(--space-2) + 2px);
+  }
+}
+
+/* The example wraps where the row is narrow; it is never cut off. */
+.hf-own code {
+  overflow-wrap: anywhere;
+}
+
+/* The mistakes, by line: each one a button, icon and words, that selects
+ * its line. The icon stays on the first line of one that wraps. */
+.hf-own-errors {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hf-own-errors .cfg-link {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 0;
+  color: inherit;
+  font-weight: inherit;
+  line-height: var(--leading-normal);
+  text-align: start;
+}
+
+/* A touch target: a one-line error is 45 px tall. */
+@media (pointer: coarse), (max-width: 599px) {
+  .hf-own-errors .cfg-link {
+    padding-block: var(--space-3);
+  }
+}

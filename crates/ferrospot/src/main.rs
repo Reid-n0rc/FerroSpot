@@ -32,6 +32,14 @@ mod modem_probe;
 mod power;
 mod proxy;
 mod radio;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the download that uses it is the next PR (#741 part 1c-2)"
+    )
+)]
+mod reflectors;
 mod setup_draft;
 mod stream;
 mod supervise;

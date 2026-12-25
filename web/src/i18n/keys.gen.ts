@@ -334,8 +334,26 @@ export interface Messages {
   'gps.settings.useLocation': Record<never, never>
   'help.about': { label: string | number }
   'help.howThisWorks': Record<never, never>
+  'links.browse.allRegions': Record<never, never>
+  'links.browse.allTypes': Record<never, never>
+  'links.browse.bar': Record<never, never>
+  'links.browse.clearFilters': Record<never, never>
+  'links.browse.filters': { count: number }
+  'links.browse.noFavourites': Record<never, never>
+  'links.browse.noRecent': Record<never, never>
+  'links.browse.otherRegion': Record<never, never>
   'links.browse.recentTag': Record<never, never>
+  'links.browse.region': Record<never, never>
+  'links.browse.show': Record<never, never>
+  'links.browse.sort': Record<never, never>
+  'links.browse.sortId': Record<never, never>
+  'links.browse.sortName': Record<never, never>
+  'links.browse.sortRecent': Record<never, never>
   'links.browse.star': { name: string | number }
+  'links.browse.type': Record<never, never>
+  'links.browse.viewAll': Record<never, never>
+  'links.browse.viewFavourites': Record<never, never>
+  'links.browse.viewRecent': Record<never, never>
   'links.busy': Record<never, never>
   'links.change': Record<never, never>
   'links.changeTitle': Record<never, never>
@@ -640,6 +658,23 @@ export interface Messages {
   'settings.hostfiles.dmrIdsUrl': Record<never, never>
   'settings.hostfiles.generator': { generator: string | number }
   'settings.hostfiles.mistakes': { count: number }
+  'settings.hostfiles.own': Record<never, never>
+  'settings.hostfiles.ownCount': { n: number }
+  'settings.hostfiles.ownError.address': { n: number; value: string | number }
+  'settings.hostfiles.ownError.control': { n: number }
+  'settings.hostfiles.ownError.name': { n: number; value: string | number; rule: string | number }
+  'settings.hostfiles.ownError.port': { n: number }
+  'settings.hostfiles.ownError.repeat': { n: number; name: string | number; m: number }
+  'settings.hostfiles.ownError.shape': { n: number; fields: string | number }
+  'settings.hostfiles.ownError.size': { n: number }
+  'settings.hostfiles.ownError.tooMany': { max: number }
+  'settings.hostfiles.ownFields.nameAddressPort': Record<never, never>
+  'settings.hostfiles.ownFine': Record<never, never>
+  'settings.hostfiles.ownFormat': { fields: string | number; example: string | number }
+  'settings.hostfiles.ownInvalid': { n: number }
+  'settings.hostfiles.ownMore': { n: number }
+  'settings.hostfiles.ownRule.m17': Record<never, never>
+  'settings.hostfiles.ownTip': Record<never, never>
   'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>

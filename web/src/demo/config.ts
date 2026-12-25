@@ -6,6 +6,8 @@
 // leaves the browser. Callsigns, IDs and passwords are made up.
 import schema from '../fixtures/config-schema.json'
 import bandPlan from '../fixtures/band-plan.json'
+import type { ListLine } from '../api.ts'
+import { checkLines } from '../settings/hostfiles/own.ts'
 import { bandProblems, decodeBandPlan, isRegion, standardRx } from '../settings/radio/bandPlan.ts'
 import { dropSecrets, PLACEHOLDER } from '../settings/model.ts'
 import { pathText } from '../settings/schema.ts'
@@ -124,6 +126,7 @@ interface Diagnostic {
   message: string
   kind: string
   hint?: string
+  list_line?: ListLine
 }
 
 /** A few of the server's checks, in its words (`validate.rs`). */
@@ -156,6 +159,13 @@ export function demoCheck(doc: Doc): Diagnostic[] {
   if (typeof cc === 'number' && cc > 15) {
     errors.push({ path: 'dmr.color_code', kind: 'out_of_range', message: 'must be between 0 and 15', hint: 'Change `color_code`: it must be between 0 and 15.' })
   }
+  // Your own M17 reflectors (own_hosts.rs): each bad line with its number
+  // and kind, the first 10 one by one and the rest counted.
+  const hostfiles = isTable(doc.hostfiles) && isTable(doc.hostfiles.own) ? doc.hostfiles.own.m17 : undefined
+  const bad = checkLines(Array.isArray(hostfiles) ? hostfiles.map(String) : [])
+  const listed = bad.slice(0, 10).map((list_line) => ({ list_line, message: `line ${list_line.line ?? 201}: ${list_line.kind}` }))
+  if (bad.length > 10) listed.push({ list_line: { kind: 'more', count: bad.length - 10 }, message: `${bad.length - 10} more lines have errors` })
+  errors.push(...listed.map((e) => ({ path: 'hostfiles.own.m17', kind: 'invalid_value', ...e })))
   // A Nextion's backlight is a percentage; the schema allows a byte, so this
   // is the hotspot's own check (validate.rs), and the field has no range line
   // to say it (#570).
