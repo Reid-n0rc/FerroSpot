@@ -359,6 +359,11 @@ impl Downloader {
         let outcome = fetch::fetch(&request, || Ok(Collect::default())).await?;
         let now = unix_now();
         let Outcome::Fetched(fetched) = outcome else {
+            // Without validators a 304 says nothing about the copy in use.
+            if !current {
+                let reason = "the server answered HTTP 304 to a request without validators";
+                return Err(rejected(Why::Status, reason));
+            }
             status.checked = now;
             status.rejected = None;
             write_status(&self.dir, status)?;

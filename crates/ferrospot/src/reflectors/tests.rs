@@ -293,7 +293,8 @@ async fn refused(tag: &str, reply: Reply) -> (Why, String) {
     let kept = dir.status();
     assert_eq!(kept.rejected.as_ref(), Some(&got), "{tag}");
     assert!(got.at > 0);
-    assert_eq!((kept.url.as_str(), kept.fetched), ("", 0), "{tag}");
+    let kept = (kept.url.as_str(), kept.fetched, kept.checked);
+    assert_eq!(kept, ("", 0, 0), "{tag}");
     (got.why, got.reason)
 }
 
@@ -525,4 +526,52 @@ async fn a_304_clears_the_last_failure() {
         Download::Current
     );
     assert_eq!(dir.status().rejected, None);
+}
+
+/// A 304 to a request sent without validators says nothing about the copy
+/// in use: it is a failure, whether that copy is the image's or another
+/// source's.
+#[tokio::test]
+async fn a_304_without_validators_is_not_current() {
+    let (why, reason) = refused("304-first", status(304, "")).await;
+    let no_validators = "the server answered HTTP 304 to a request without validators";
+    assert_eq!((why, reason.as_str()), (Why::Status, no_validators));
+
+    let dir = TempDir::new("304-other");
+    let server = Server::start(|n, _| match n {
+        0 => ok(&doc(8, 4), "\"v1\""),
+        _ => status(304, ""),
+    })
+    .await;
+    let src = source(&server.url("/reflectors.json"));
+    downloader(&dir).download(&src).await.unwrap();
+    let first = dir.status();
+    let other = source(&server.url("/mine.json"));
+    let got = downloader(&dir).download(&other).await.unwrap_err();
+    assert_eq!((got.why, got.reason.as_str()), (Why::Status, no_validators));
+    assert!(!server.request(1).contains("if-none-match"));
+    assert_eq!(dir.file(), Some(doc(8, 4)));
+    let kept = dir.status();
+    assert_eq!((&kept.url, kept.checked), (&src.url, first.checked));
+    assert_eq!(kept.rejected, Some(got));
+}
+
+/// A lost `reflectors.json` is fetched whole again: no validators, and no
+/// comparison with the counts of the copy that is gone.
+#[tokio::test]
+async fn a_lost_file_is_downloaded_again_without_validators() {
+    let dir = TempDir::new("lost");
+    let server = Server::start(|n, _| match n {
+        0 => ok(&doc(8, 4), "\"v1\""),
+        _ => ok(&doc(2, 4), "\"v2\""),
+    })
+    .await;
+    let src = source(&server.url("/reflectors.json"));
+    downloader(&dir).download(&src).await.unwrap();
+    std::fs::remove_file(dir.0.join(REFLECTORS_FILE)).unwrap();
+    let got = downloader(&dir).download(&src).await.unwrap();
+    assert!(matches!(got, Download::Updated(_)), "{got:?}");
+    assert!(!server.request(1).contains("if-none-match"));
+    assert_eq!(dir.file(), Some(doc(2, 4)));
+    assert_eq!(dir.status().counts["ysf"], 2);
 }
