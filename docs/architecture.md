@@ -333,7 +333,14 @@ no RF watchdog, so an RF call's end would never come. Once the ID went out
 whole, calls are let in at once, waiting for no call's end (none can be on
 air in the disabled modes, so a call whose start raced the disable into the
 feed is ended then too): `mode lockout`, `enable <mode>`, then
-`mode idle`. The lockout resets each mode's controller (MMDVM-Host's
+`mode idle`. The feed's calls are the timer's input, so ending the raced
+call lets the next ID go in a gap again (left listed, it kept the timer
+from seeing one for up to 15 min, and the next ID went as a cut at the
+limit); the timer sees a call end after the ID, so it keeps the next limit
+itself, also on a channel quiet from then on. A release whose commands
+failed is tried again without ending calls a second time: a mode may be
+enabled by then, and a call on air in it is real. The lockout resets each
+mode's controller (MMDVM-Host's
 `setMode` calls `enable(false)` on the controllers of the modes it leaves,
 `mode idle` does not), since a DMR slot or YSF controller an RF call was
 cut in stays in its RF audio state and ignores network frames

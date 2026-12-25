@@ -733,6 +733,10 @@ struct HoldOff<'a, R: Remote + ?Sized> {
     modes: &'a [&'static str],
     /// `None`: not known; a run that died may have left a hold-off on.
     told: Option<bool>,
+    /// The release under way ended the held modes' calls in the feed. One
+    /// tried again ends none: `enable <mode>` may have got through the
+    /// first time, and a call on air in an enabled mode is real.
+    ended: bool,
 }
 
 /// The feed's name for the mode MMDVM-Host's remote control calls `mode`.
@@ -780,7 +784,9 @@ impl<R: Remote + ?Sized> HoldOff<'_, R> {
                 // A call that started as its mode was disabled reached the
                 // feed after the hold-off ended those on air; with the modes
                 // still disabled none can be on air yet, so it's ended too.
-                self.feed.end_calls(&self.shown());
+                if !std::mem::replace(&mut self.ended, true) {
+                    self.feed.end_calls(&self.shown());
+                }
                 commands.insert(0, "mode lockout".into());
             }
             commands.push("mode idle".into());
@@ -788,6 +794,7 @@ impl<R: Remote + ?Sized> HoldOff<'_, R> {
         if !commands.iter().all(|c| self.remote.send(c).is_ok()) {
             return;
         }
+        self.ended = false;
         match self.told.replace(on) {
             _ if on => {
                 self.feed.end_calls(&self.shown());
@@ -925,6 +932,7 @@ async fn drive<R: Remote + ?Sized>(
         remote,
         modes: &s.modes,
         told: None,
+        ended: false,
     };
     let mut tick = tokio::time::interval(pacing.tick);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
