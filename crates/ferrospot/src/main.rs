@@ -36,7 +36,7 @@ mod radio;
     not(test),
     expect(
         dead_code,
-        reason = "the download that uses it is the next PR (#741 part 1c-2)"
+        reason = "the updater that runs it is the next part (#741 part 1c-3)"
     )
 )]
 mod reflectors;
