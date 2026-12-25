@@ -1056,8 +1056,9 @@ module *A*, *Link to M17-XOR A*), `networks-m17-invalid-mobile-light`
 call on air): `networks-m17-waiting-call-mobile-light`.
 `networks-m17-320-200pct` is 320×740 at 2× with the root text at 200 %, the
 whole page: the panel's fields and buttons stack and nothing in it runs
-past the edge; the status bar, the tab bar and the row's pill above it do
-at that size, as on `main` (#523). `dashboard-m17-networks-mobile-{light,dark}`
+past the edge; the status bar and the tab bar do at that size, and the
+row's pill above the panel is squeezed, both as on `main` (#523, #755).
+`dashboard-m17-networks-mobile-{light,dark}`
 were retaken the same way at 12:00:34Z: the M17 section now has the panel
 under its row. Screenshots 10 and 11 of the issue's list (the status bar
 sheet and the dashboard's *Change reflector*) come with part C.
