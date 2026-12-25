@@ -13,6 +13,8 @@ import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoModemPorts, demoModemProbe } from './modem.ts'
 import { setDemoParrot, withDemoParrot } from './parrot.ts'
 import { demoReflectors } from './reflectors.ts'
+import { demoDstarList, setDemoDstarVariant } from './dstarLinks.ts'
+import { demoRestartResponse, demoRestartWaits } from './restart.ts'
 import { m17HourAt, m17SnapshotAt } from './m17.ts'
 import { demoM17Request, setDemoM17Variant, withDemoM17Link } from './m17Links.ts'
 import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
@@ -94,8 +96,12 @@ let demoHotspot: DemoHotspot = 'mmdvm'
  * waiting for a DMR call, so the M17 hotspot, with no DMR and MMDVM-Host
  * off, has none. */
 function demoWaitsAt(now: number): ReturnType<typeof waitsAt> {
-  return demoHotspot === 'm17' ? [] : waitsAt(now)
+  return [...(demoHotspot === 'm17' ? [] : waitsAt(now)), ...demoRestartWaits(now)]
 }
+
+/** The restart route (#126, restart.ts), signed in only. */
+export const demoRestart = (method: string, url: URL, now: number) =>
+  demoRestartResponse(method, url, now, demoAuth === 'signed-in')
 
 export function setDemoHotspot(hotspot: DemoHotspot): void {
   demoHotspot = hotspot
@@ -258,6 +264,11 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
         return json(demoGpsSettings)
       case '/api/v1/hostfiles/ysf-reflectors':
         return json(demoReflectors(now))
+      case '/api/v1/hostfiles/dstar-reflectors':
+        // Signed in only, as on a hotspot (`auth/policy.rs`); the M17 hotspot
+        // has D-Star off and no list.
+        if (demoAuth !== 'signed-in') return json({ error: 'Sign in first.' }, 401)
+        return json(demoHotspot === 'm17' ? { state: 'missing', generated_at: null, modified: null, entries: [] } : demoDstarList(now))
       case '/api/v1/system':
         return demoAuth === 'signed-in' ? json(demoSystem(now)) : json({ error: 'Sign in first.' }, 401)
       case '/api/v1/modem/ports':
@@ -387,6 +398,7 @@ const linkPart = (s: Snapshot) => ({
   dmr_networks: s.dmr_networks ?? null,
   ysf_gateway: s.ysf_gateway ?? null,
   m17_gateway: s.m17_gateway ?? null,
+  dstar_links: s.dstar_links ?? null,
 })
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -622,6 +634,7 @@ export function installDemo() {
     setDemoHotspot('m17')
     setDemoM17Variant(params.get('demo-m17'))
   }
+  if (params.has('demo-dstar')) setDemoDstarVariant(params.get('demo-dstar'))
   if (params.has('demo-fresh')) setDemoFresh(true)
   if (params.has('demo-parrot')) setDemoParrot(params.get('demo-parrot'))
   if (params.has('demo-off')) setDemoOff((params.get('demo-off') ?? '').split(',').filter(Boolean))
@@ -635,7 +648,8 @@ export function installDemo() {
       // The settings pages' config API (#40) lives in its own module.
       const signal = init?.signal ?? undefined
       return demoConfigResponse(method, url, body, Date.now, signal).then(
-        async (r) => r ?? (await demoHold(method, url.pathname, body, signal)) ?? demoResponse(method, url.pathname, Date.now(), body),
+        async (r) =>
+          r ?? demoRestart(method, url, Date.now()) ?? (await demoHold(method, url.pathname, body, signal)) ?? demoResponse(method, url.pathname, Date.now(), body),
       )
     }
     return realFetch(input, init)
