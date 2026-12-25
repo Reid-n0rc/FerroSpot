@@ -158,8 +158,13 @@ cat > ~/.config/containers/systemd/ferrospot.container.d/20-sx1255.conf <<'CONF'
 AddDevice=/dev/spidev0.0:/dev/spidev0.0
 AddDevice=/dev/gpiochip0:/dev/gpiochip0
 AddDevice=/dev/snd:/dev/snd
+Volume=/proc/device-tree:/run/device-tree:ro
 CONF
 ```
+
+The `Volume=` line lets FerroSpot read the shield's ID EEPROM, so the Radio
+card can name the board ([host-prep](host-prep.md#m17-project-sx1255-shield),
+step 6). Without an EEPROM it does nothing.
 
 Then start FerroSpot (step 4.4) and create the admin account
 ([step 5](quick-start.md#5-first-start-and-login)).
