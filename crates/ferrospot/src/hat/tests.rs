@@ -131,7 +131,92 @@ fn another_hat_is_reported_as_it_is() {
 
 #[test]
 fn find_looks_at_the_bind_then_proc() {
-    // Neither exists on a CI runner; on a Pi either may. Same answer both ways.
-    let expected = read(Path::new(BIND_DIR)).or_else(|| read(Path::new(PROC_DIR)));
-    assert_eq!(find(), expected);
+    // The container only has the bind; outside one, /proc is the place.
+    assert_eq!(SEARCH, ["/run/device-tree/hat", "/proc/device-tree/hat"]);
+}
+
+#[test]
+fn the_first_directory_with_a_hat_wins() {
+    let first = Fixture::new("first");
+    first.set("product", b"SX1255 HAT rev B\0");
+    let second = Fixture::new("second");
+    sx1255(&second);
+    let found = find_in(&[first.path(), second.path()]).expect("a HAT");
+    assert_eq!(found.product.as_deref(), Some("SX1255 HAT rev B"));
+    let found = find_in(&[second.path(), first.path()]).expect("a HAT");
+    assert_eq!(found.product.as_deref(), Some("SX1255 HAT rev A"));
+}
+
+#[test]
+fn an_empty_or_missing_first_directory_falls_through() {
+    // An empty bind (a masked /sys/firmware), then a missing one.
+    let empty = Fixture::new("empty");
+    let second = Fixture::new("fallback");
+    sx1255(&second);
+    let missing = empty.path().join("missing");
+    for first in [empty.path(), missing.as_path()] {
+        let found = find_in(&[first, second.path()]).expect("the second HAT");
+        assert_eq!(found.product.as_deref(), Some("SX1255 HAT rev A"));
+    }
+}
+
+#[test]
+fn neither_directory_is_no_hat() {
+    let empty = Fixture::new("neither");
+    let missing = empty.path().join("missing");
+    assert_eq!(find_in(&[empty.path(), missing.as_path()]), None);
+    assert_eq!(find_in(&[]), None);
+}
+
+/// A value that may reach the status: printable, trimmed, at most `max`
+/// characters, never empty.
+fn check_value(text: &str, max: usize, raw: &[u8]) {
+    assert!(!text.is_empty(), "Some(\"\") for {raw:?}");
+    assert!(!text.contains('\0'), "a NUL from {raw:?}");
+    assert!(!text.chars().any(char::is_control), "{text:?} from {raw:?}");
+    assert_eq!(text, text.trim(), "untrimmed from {raw:?}");
+    let n = text.chars().count();
+    assert!(n <= max, "{n} characters (max {max}) from {raw:?}");
+}
+
+/// `clean` never gives more characters than it was given bytes.
+fn check_clean(raw: &[u8]) {
+    if let Some(text) = clean(raw) {
+        check_value(&text, raw.len(), raw);
+    }
+}
+
+/// The EEPROM holds whatever its board's maker (or anyone who reprogrammed
+/// it) wrote, so it is outside text (SR-10): any bytes give a bounded,
+/// printable value or none, never a panic.
+#[test]
+fn arbitrary_eeprom_values_are_clean_or_absent() {
+    const VALID: &str = "M17 Foundation \u{394}\u{3b9}\u{3b5} \u{1f4fb} 0x1255\0second\0";
+    // Deterministic LCG, so a failure reproduces.
+    let mut state: u32 = 0x1255;
+    let mut next = move || {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        state.to_be_bytes()[1]
+    };
+    for _ in 0..3_000 {
+        let len = usize::from(next()) * 2;
+        let random: Vec<u8> = (0..len).map(|_| next()).collect();
+        check_clean(&random);
+    }
+    // Every cut of a valid value, including inside a multi-byte character.
+    for at in 0..=VALID.len() {
+        check_clean(&VALID.as_bytes()[..at]);
+    }
+    // Through `read` on a fixture, up to 1020 bytes: the file bound holds.
+    let max = usize::try_from(MAX_FILE_BYTES).unwrap();
+    let f = Fixture::new("arbitrary");
+    for _ in 0..200 {
+        let len = usize::from(next()) * 4;
+        let random: Vec<u8> = (0..len).map(|_| next()).collect();
+        f.set("product", &random);
+        match read(f.path()) {
+            Some(hat) => check_value(hat.product.as_deref().expect("product"), max, &random),
+            None => assert_eq!(clean(&random[..len.min(max)]), None, "{random:?}"),
+        }
+    }
 }

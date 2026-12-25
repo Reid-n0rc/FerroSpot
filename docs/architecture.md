@@ -1259,8 +1259,8 @@ On rig-pi5sx it reads `product` `SX1255 HAT rev A`, `product_id` `0x1255`,
 
 `/proc/device-tree` is a link into `/sys/firmware`, which rootless Podman
 and Docker mask with an empty tmpfs, so inside the container it shows
-nothing. The SX1255 drop-in binds the host's `/proc/device-tree` read-only
-at `/run/device-tree` ([host-prep](host-prep.md#m17-project-sx1255-shield),
+nothing. An optional line in the SX1255 drop-in binds the host's
+`/proc/device-tree` read-only at `/run/device-tree` ([host-prep](host-prep.md#m17-project-sx1255-shield),
 step 6). No device, capability or privilege is needed (NFR-2): the files
 are world-readable. FerroSpot looks at `/run/device-tree/hat` first, then
 `/proc/device-tree/hat` (outside a container).

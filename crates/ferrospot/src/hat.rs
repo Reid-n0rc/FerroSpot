@@ -56,12 +56,19 @@ pub struct Hat {
     pub uuid: Option<String>,
 }
 
-/// The HAT, from the first of [`BIND_DIR`] and [`PROC_DIR`] that has one.
+/// Where [`find`] looks, in order: the container's bind first.
+pub const SEARCH: [&str; 2] = [BIND_DIR, PROC_DIR];
+
+/// The HAT, from the first of [`SEARCH`] that has one.
 #[must_use]
 pub fn find() -> Option<Hat> {
-    [BIND_DIR, PROC_DIR]
-        .into_iter()
-        .find_map(|dir| read(Path::new(dir)))
+    find_in(&SEARCH.map(Path::new))
+}
+
+/// The HAT from the first of `dirs` that has one readable property.
+#[must_use]
+pub fn find_in(dirs: &[&Path]) -> Option<Hat> {
+    dirs.iter().find_map(|dir| read(dir))
 }
 
 /// The HAT described in `dir`; `None` when nothing in it can be read.
