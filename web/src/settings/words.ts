@@ -243,8 +243,13 @@ export function summary(e: Editor, full = true): string {
  * (#337): the hotspot's changes once it has checked this draft, the
  * browser's own before (as `changeCount`). */
 export function unsavedByPage(e: Editor): { page?: string; count: number }[] {
-  const changes = e.preview && !e.checking ? e.preview.changes : changedPaths(e.saved, e.draft).map((path) => ({ path }))
-  return changesByPage(changes).map(({ page, changes }) => ({ page, count: changes.length }))
+  return changesByPage(unsavedPaths(e).map((path) => ({ path }))).map(({ page, changes }) => ({ page, count: changes.length }))
+}
+
+/** The settings with unsaved changes, from the same source as
+ * `unsavedByPage`, so a page's markers agree with the list's. */
+export function unsavedPaths(e: Editor): string[] {
+  return e.preview && !e.checking ? e.preview.changes.map((c) => c.path) : changedPaths(e.saved, e.draft)
 }
 
 /** The leave dialog's line: how many changes, on which pages. */

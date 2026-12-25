@@ -1047,6 +1047,8 @@
   "@settings.hostfiles.dmrIdsUrl": { "description": "Text field: the web address the DMR ID database is downloaded from." },
   "settings.hostfiles.generator": "The lists are built with {generator}. To run your own host-file source, self-host it with that generator.",
   "@settings.hostfiles.generator": { "description": "Host files page: the program that builds the reflector lists, for people who want their own source. generator is the link 'dvHostFileGeneration', a program name (never translated)." },
+  "settings.hostfiles.mistakes": "{count, plural, one {# mistake} other {# mistakes}}",
+  "@settings.hostfiles.mistakes": { "description": "Host files page, on the header of a list's row while the row is closed, next to an error icon: how many of that list's settings have a mistake the hotspot refuses. Part of the header button's name, read after the list's name, e.g. 'Talkgroup names, 1 mistake'." },
   "settings.hostfiles.sourceTitle": "Where the reflector lists come from",
   "@settings.hostfiles.sourceTitle": { "description": "Section heading on the Host files page: the credit for the reflector data and the program that builds the lists." },
   "settings.hostfiles.talkgroupsUrl": "Download the talkgroup names from",

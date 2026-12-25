@@ -598,6 +598,7 @@ export interface Messages {
   'settings.hostfiles.dmrIdsHelp': Record<never, never>
   'settings.hostfiles.dmrIdsUrl': Record<never, never>
   'settings.hostfiles.generator': { generator: string | number }
+  'settings.hostfiles.mistakes': { count: number }
   'settings.hostfiles.sourceTitle': Record<never, never>
   'settings.hostfiles.talkgroups': Record<never, never>
   'settings.hostfiles.talkgroupsHelp': Record<never, never>

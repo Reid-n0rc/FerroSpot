@@ -9,7 +9,7 @@ import { PERIOD_S, snapshotAt } from '../demo/scenario.ts'
 import { filterItems, STATIC_ITEMS } from '../palette.ts'
 import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
 import Settings from './Settings.tsx'
-import { CHECK_DELAY_MS, editor, forgetDiscarded, resetEditor } from './store.ts'
+import { CHECK_DELAY_MS, editor, forgetDiscarded, resetEditor, setLocalError } from './store.ts'
 
 class InertEventSource {
   addEventListener() {}
@@ -895,6 +895,96 @@ describe('Host files → one row per list (#740)', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
     expect(button).toHaveAttribute('aria-expanded', 'false')
+    // A link that newly names the row opens it again.
+    act(() => {
+      window.location.hash = '#talkgroups'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  describe('a mistake in a row opened or closed by hand', () => {
+    const refuseUrl = () =>
+      serve((m, url) =>
+        m === 'POST' && url.pathname.endsWith('/validate')
+          ? new Response(JSON.stringify({ errors: [{ path: 'hostfiles.talkgroups.url', message: 'must be an https URL', kind: 'invalid_value' }] }), { status: 422 })
+          : undefined,
+      )
+    async function typeUrl() {
+      render(<Settings page="hostfiles" />)
+      const button = await screen.findByRole('button', { name: 'Talkgroup names' })
+      fireEvent.click(button)
+      const url = screen.getByRole('textbox', { name: 'Download the talkgroup names from' })
+      fireEvent.change(url, { target: { value: 'http://x' } })
+      fireEvent.blur(url)
+      return button
+    }
+
+    it('is named on the header of a row closed after the hotspot found it', async () => {
+      refuseUrl()
+      const button = await typeUrl()
+      await settle()
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText('must be an https URL.')).toBeVisible()
+      // Open, the field itself says it. Closed, the header does: an icon
+      // and words, in the button's name.
+      expect(button).toHaveAccessibleName('Talkgroup names, 1 unsaved change')
+      fireEvent.click(button)
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(button).toHaveAccessibleName('Talkgroup names, 1 unsaved change, 1 mistake')
+      const flag = button.querySelector('.hf-flag')!
+      expect(flag).toHaveTextContent(/^1 mistake$/)
+      expect(flag.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+      // The other rows carry no marker.
+      expect(screen.getByRole('button', { name: 'DMR IDs' }).querySelector('.hf-flag')).toBeNull()
+    })
+
+    it('opens the row again when the hotspot finds it after a close by hand', async () => {
+      refuseUrl()
+      const button = await typeUrl()
+      fireEvent.click(button)
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(button.querySelector('.hf-flag')).toBeNull()
+      await settle()
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      // The field was left before the row closed, so its mistake shows.
+      expect(within(screen.getByRole('group', { name: 'Talkgroup names' })).getByText('must be an https URL.')).toBeVisible()
+      expect(button.querySelector('.hf-flag')).toBeNull()
+    })
+
+    it('names a mistake the browser found itself, as the review bar counts it (words.ts)', async () => {
+      render(<Settings page="hostfiles" />)
+      const button = await screen.findByRole('button', { name: 'DMR IDs' })
+      // No field of a row can be typed into such a mistake yet (an empty
+      // address means the default), so it is set as a field sets it.
+      act(() => setLocalError(['hostfiles', 'dmr_ids', 'url'], 'Enter a value.'))
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      fireEvent.click(button)
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(button).toHaveAccessibleName('DMR IDs, 1 mistake')
+      act(() => setLocalError(['hostfiles', 'dmr_ids', 'url'], undefined))
+      expect(button).toHaveAccessibleName('DMR IDs')
+    })
+
+    it('keeps the row open once the mistake is fixed, and drops the marker', async () => {
+      refuseUrl()
+      const button = await typeUrl()
+      await settle()
+      serve(() => undefined)
+      const url = screen.getByRole('textbox', { name: 'Download the talkgroup names from' })
+      fireEvent.change(url, { target: { value: 'https://x.example/tg.json' } })
+      fireEvent.blur(url)
+      await settle()
+      // It doesn't shut under the person who fixed it.
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.queryByText('must be an https URL.')).toBeNull()
+      fireEvent.click(button)
+      expect(button).toHaveAccessibleName('Talkgroup names, 1 unsaved change')
+      expect(button.querySelector('.hf-flag')).toBeNull()
+      // Closed, its fields are out of the way of every reader.
+      expect(screen.queryByRole('textbox')).toBeNull()
+      expect(document.getElementById(button.getAttribute('aria-controls')!)).not.toBeVisible()
+    })
   })
 
   it('opens a closed row when the hotspot finds a mistake in it, so it is never hidden', async () => {

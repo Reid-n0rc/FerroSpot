@@ -1,5 +1,20 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #740 part B1, review round 1 of PR #750 (a mistake in a closed row
+is named on its header) on 2026-12-24 from `vite build --mode demo` of the
+branch, same set-up as the entry below (Playwright 1.66, Chromium,
+`--disable-dev-shm-usage`, reduced motion, 2× pixels, clock 2026-12-19
+12:02:30Z). New: `settings-hostfiles-mistake-desktop` (1280×800, light: the
+*Talkgroup names* row closed by hand with a download address the hotspot
+refuses, its header saying *1 unsaved change* and *1 mistake*, the review bar
+*1 mistake to fix before applying*). The demo answers in the tab and checks
+no download address, so for this shot the check was answered in the test
+with a 422 naming `hostfiles.talkgroups.url`, as the hotspot does. Retaken:
+`settings-hostfiles-mobile` and `settings-hostfiles-open-mobile` (390×844: a
+row with nothing to open is no longer 44 px tall). axe (WCAG 2.x A/AA plus
+`target-size`) found nothing with the marker showing (light, dark and at
+390 px) or in the two phone views.
+
 Taken for #740 part B1 (Settings → Host files as rows, fs-ux's UI criteria
 section A) on 2026-12-24 from `vite build --mode demo` of the branch on `main`
 @ `211857f5`, Playwright 1.66 (Chromium, the pinned image,
