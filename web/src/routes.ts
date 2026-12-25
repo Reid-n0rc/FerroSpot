@@ -54,10 +54,11 @@ export const SETTINGS_PAGES: readonly { page: string; title: string; summary: st
   { page: 'advanced', title: 'Advanced', summary: 'The raw configuration as TOML.' },
   { page: 'security', title: 'Security', summary: 'Who may look at the dashboard without signing in.' },
   { page: 'gps', title: 'GPS', summary: 'Position and clock check from a gpsd server, and the Satellites card.' },
+  { page: 'account', title: 'Account', summary: 'Your password.' },
 ]
 
 /** Settings pages that are built, not placeholders or demo prototypes: the
- * config editor's pages (`settings/pages.ts`, #40) and Security. */
+ * config editor's pages (`settings/pages.ts`, #40), Security and Account. */
 export const BUILT_SETTINGS: ReadonlySet<string> = new Set([
   'station',
   'radio',
@@ -68,6 +69,7 @@ export const BUILT_SETTINGS: ReadonlySet<string> = new Set([
   'screen',
   'security',
   'gps',
+  'account',
 ])
 
 /** The public demo build (`vite build --mode demo`). The e2e suite reads

@@ -564,6 +564,22 @@ export interface Messages {
   'services.waitingDetail': { time: string | number }
   'services.waitingForCall': { modes: string | number; services: string | number }
   'services.waitingForCalls': { services: string | number }
+  'settings.account.again': Record<never, never>
+  'settings.account.busy': Record<never, never>
+  'settings.account.changed': Record<never, never>
+  'settings.account.changing': Record<never, never>
+  'settings.account.control': Record<never, never>
+  'settings.account.current': Record<never, never>
+  'settings.account.currentEmpty': Record<never, never>
+  'settings.account.failed': { reason: string | number }
+  'settings.account.new': Record<never, never>
+  'settings.account.newTip': Record<never, never>
+  'settings.account.passwordTitle': Record<never, never>
+  'settings.account.signedInAs': { name: string | number }
+  'settings.account.submit': Record<never, never>
+  'settings.account.tooLong': Record<never, never>
+  'settings.account.tooMany': { time: string | number }
+  'settings.account.wrongCurrent': Record<never, never>
   'settings.api.fileBroken': Record<never, never>
   'settings.api.forbidden': Record<never, never>
   'settings.api.timeout': Record<never, never>
@@ -831,6 +847,8 @@ export interface Messages {
   'settings.networks.tgWebHint': Record<never, never>
   'settings.networks.tgWebTip': Record<never, never>
   'settings.networks.ysfTitle': Record<never, never>
+  'settings.page.account': Record<never, never>
+  'settings.page.accountSummary': Record<never, never>
   'settings.page.advanced': Record<never, never>
   'settings.page.advancedSummary': Record<never, never>
   'settings.page.gps': Record<never, never>

@@ -1,5 +1,27 @@
 Captured 2026-12-19T12:58Z from image `localhost/ferrospot:login` at commit `1826697`.
 
+Taken for #701 part B (Settings → Account → Change password, fs-ux's UI
+criteria) on 2026-12-24 from the PR's CI image (`image-amd64` of 14ce5128) in
+simulator mode, signed in as `admin` through first-run setup with a random
+password, Playwright 1.66 (Chromium, the pinned image, `--disable-dev-shm-usage`),
+reduced motion, Help text Brief unless named. Desktop 1280×800 at 2×; the new
+phone shots 360×640 touch at 2× (the criteria's size); the list shots 390×844
+touch at 2× as before. New: `settings-account-desktop-light`,
+`settings-account-mobile-dark` (empty form), `settings-account-tip-mobile-light`
+(New password's (i) tapped open), `settings-account-detailed-desktop-dark` (Help
+text Detailed: the rules under the field, no (i)),
+`settings-account-errors-mobile-light` (too short and the mismatch after
+leaving each field), `settings-account-wrong-current-desktop-light` (the real
+server's `403`: the field emptied and focused, still on Settings),
+`settings-account-rate-limited-mobile-dark` (a `429` with `Retry-After: 300`
+answered by the test, since the real limit takes many failures; the clock time
+is the container's UTC), `settings-account-changed-desktop-dark` (a real
+change; the live stream back on the new session). Retaken:
+`settings-list-release-{desktop,mobile}-{light,dark}` (Account listed last).
+axe (WCAG 2.x A/AA plus `target-size`) found nothing on any of them; at
+320 px with 200 % text there is no sideways scroll, and the phone button is
+44 px tall.
+
 Taken for #740 part C (the *Yours* tag in the M17 picker) on 2026-12-25 from
 `vite build --mode demo` of the branch on `main` @ `68305ba8`, same set-up as
 the entries below (Playwright 1.66, Chromium, reduced motion, 2× pixels, clock

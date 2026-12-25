@@ -22,6 +22,7 @@ async function axeClean(page: Page) {
 const PAGES = [
   { path: 'security', title: 'Security', content: 'Show the dashboard without signing in' },
   { path: 'screen', title: 'Screen', content: 'Screen type' },
+  { path: 'account', title: 'Account', content: 'Signed in as admin.' },
 ]
 
 for (const scheme of ['light', 'dark'] as const) {

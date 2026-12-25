@@ -20,6 +20,7 @@ import { demoM17Request, setDemoM17Variant, withDemoM17Link } from './m17Links.t
 import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
 import { demoSystem } from './system.ts'
 import { decodeSetupDraft, type SetupDraft } from '../setup/api.ts'
+import { PASSWORD_PATH, ruleBreak, type RuleBreak } from '../auth/password.ts'
 import './demo.css'
 
 /** The setup's draft (`setupDraftPath` in setup/api.ts). */
@@ -73,6 +74,29 @@ let demoSetupDraft: unknown = null
 
 export function resetDemoSetupDraft(): void {
   demoSetupDraft = null
+}
+
+/** The server's words for a new password it refuses (`check_new_password`). */
+const RULE_REPLY: Record<RuleBreak, string> = {
+  short: 'The password must be at least 12 characters long.',
+  long: 'The password must be at most 256 bytes long.',
+  control: 'The password must not contain control characters.',
+}
+
+/** Settings → Account (#701): the new password is checked as the hotspot
+ * checks it, then taken; nothing is stored, since any password signs in to
+ * the demo, and this tab stays signed in. */
+function demoPasswordChange(body: string | undefined): Response {
+  if (demoAuth !== 'signed-in') return json({ error: 'Sign in first.' }, 401)
+  let next: unknown
+  try {
+    next = (JSON.parse(body ?? '') as { new_password?: unknown }).new_password
+  } catch {
+    // Not JSON: refused below.
+  }
+  if (typeof next !== 'string') return json({ error: 'Send the current and the new password.' }, 400)
+  const broken = ruleBreak(next)
+  return broken ? json({ error: RULE_REPLY[broken] }, 422) : new Response(null, { status: 204 })
 }
 
 function demoSession(): Response {
@@ -325,6 +349,7 @@ export function demoResponse(method: string, path: string, now = Date.now(), bod
     demoAuth = 'signed-in'
     return demoSession()
   }
+  if (m === 'POST' && path === PASSWORD_PATH) return demoPasswordChange(body)
   if (m === 'POST' && path === '/api/v1/auth/logout') {
     demoAuth = 'signed-out'
     return new Response(null, { status: 204 })

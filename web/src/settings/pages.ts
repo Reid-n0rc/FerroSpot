@@ -488,6 +488,7 @@ export const PAGE_WORDS: Readonly<Record<string, { title: Key; summary: Key }>> 
   advanced: { title: 'settings.page.advanced', summary: 'settings.page.advancedSummary' },
   security: { title: 'settings.page.security', summary: 'settings.page.securitySummary' },
   gps: { title: 'settings.page.gps', summary: 'settings.page.gpsSummary' },
+  account: { title: 'settings.page.account', summary: 'settings.page.accountSummary' },
 }
 
 /** Settings pages built on this engine (routes.ts). */

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import { BACK_TEXT, LOST_TEXT, LOST_TITLE } from './ConnectionBanner.tsx'
-import { feedSource, GRACE_MS, useLink, type Link } from './connection.ts'
+import { feedSource, GRACE_MS, reopenStream, useLink, type Link } from './connection.ts'
 import { HISTORY_STREAM_URL, STREAM_URL } from './feed.ts'
 import { isReachable, reportContact, subscribeContact } from './contact.ts'
 import { navigate } from './location.ts'
@@ -176,6 +176,22 @@ describe('lost-contact banner', () => {
     expect(FakeEventSource.all).toHaveLength(before + 1)
     es().emit('open')
     expect(banner()).toBeNull()
+  })
+
+  it('reopens the stream on a new session without saying contact was lost (#701)', async () => {
+    reopenStream()
+    expect(FakeEventSource.all).toHaveLength(0)
+    render(<App />)
+    es().emit('open')
+    es().emit('snapshot', { status: SNAPSHOT })
+    const old = es()
+    reopenStream()
+    expect(old.closed).toBe(true)
+    expect(FakeEventSource.all).toHaveLength(2)
+    es().emit('open')
+    await advance(GRACE_MS)
+    expect(banner()).toBeNull()
+    expect(screen.getByTestId('sb-live')).toHaveTextContent('Live')
   })
 
   it('Try now reconnects at once', async () => {
