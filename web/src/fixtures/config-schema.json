@@ -713,6 +713,12 @@
             "url": "https://radioid.net/static/user.csv"
           }
         },
+        "own": {
+          "$ref": "#/$defs/OwnEntries",
+          "default": {
+            "m17": []
+          }
+        },
         "talkgroups": {
           "$ref": "#/$defs/Talkgroups",
           "default": {
@@ -1151,6 +1157,21 @@
         }
       ]
     },
+    "OwnEntries": {
+      "additionalProperties": false,
+      "description": "Entries of your own for the downloaded reflector lists (#740): they add\nto a list, or replace its entry of the same name, and no update of the\nlist erases them (`docs/hostfiles.md`).",
+      "properties": {
+        "m17": {
+          "default": [],
+          "description": "Your own M17 reflectors, one line each as in `M17Hosts.txt`:\n`NAME ADDRESS PORT`, such as `M17-ABC 192.0.2.10 17000`. The name is\nan upper-case letter and then 5 or 6 upper-case letters, digits or\n`-`, which is what m17-gateway can link to; the address an IPv4 or\nIPv6 address or a hostname, which m17-gateway resolves when it\nlinks. Blank lines and lines starting with `#` are ignored. At most\n200 lines.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "Region": {
       "description": "ITU region (Radio Regulations, Article 5, Section I).",
       "enum": [
@@ -1490,6 +1511,9 @@
         "dmr_ids": {
           "enabled": true,
           "url": "https://radioid.net/static/user.csv"
+        },
+        "own": {
+          "m17": []
         },
         "talkgroups": {
           "enabled": true,

@@ -142,6 +142,25 @@ pub struct Hostfiles {
     pub dmr_ids: DmrIds,
     #[serde(default)]
     pub talkgroups: Talkgroups,
+    #[serde(default)]
+    pub own: OwnEntries,
+}
+
+/// Entries of your own for the downloaded reflector lists (#740): they add
+/// to a list, or replace its entry of the same name, and no update of the
+/// list erases them (`docs/hostfiles.md`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OwnEntries {
+    /// Your own M17 reflectors, one line each as in `M17Hosts.txt`:
+    /// `NAME ADDRESS PORT`, such as `M17-ABC 192.0.2.10 17000`. The name is
+    /// an upper-case letter and then 5 or 6 upper-case letters, digits or
+    /// `-`, which is what m17-gateway can link to; the address an IPv4 or
+    /// IPv6 address or a hostname, which m17-gateway resolves when it
+    /// links. Blank lines and lines starting with `#` are ignored. At most
+    /// 200 lines.
+    #[serde(default)]
+    pub m17: Vec<String>,
 }
 
 /// The DMR ID database used to show a caller's callsign, name and location,

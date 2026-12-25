@@ -441,3 +441,57 @@ fn the_switched_off_note_names_the_network_and_no_password() {
         "DMR network \"BM\" has no password; rendered switched off until one is set"
     );
 }
+
+/// Your own M17 reflectors (#740): rendered next to `m17-gateway.ini`, named
+/// in it, and a change to them alone restarts m17-gateway and nothing else.
+#[test]
+fn your_own_m17_reflectors_are_rendered_and_restart_only_m17_gateway() {
+    let t = TempLayout::new("own-m17");
+    let sx1255 = include_str!("../../../../examples/sx1255.toml");
+    let with = |lines: &str| format!("{sx1255}\n[hostfiles.own]\nm17 = [{lines}]\n");
+    let own = t.paths.rendered_dir.join("M17Hosts-own.txt");
+    let ini = || std::fs::read_to_string(t.paths.rendered_dir.join("m17-gateway.ini")).unwrap();
+    apply(sx1255, &t.paths, &Recorder::default()).unwrap();
+    assert!(!own.exists());
+
+    // The line added by hand on rig-pi5sx, now in the config.
+    let rig = with("\"M17-SEC 44.6.128.98 17000\"");
+    assert_eq!(
+        preview::preview(&rig, &t.paths).unwrap().restarts,
+        ["m17-gateway"]
+    );
+    let svc = Recorder::default();
+    let r = apply(&rig, &t.paths, &svc).unwrap();
+    assert_eq!(r.changed, ["m17-gateway.ini", "M17Hosts-own.txt"]);
+    assert_eq!(*svc.restarted.lock().unwrap(), ["m17-gateway"]);
+    let text = std::fs::read_to_string(&own).unwrap();
+    assert!(text.ends_with("\nM17-SEC 44.6.128.98 17000\n"), "{text}");
+    let key = format!("OverrideHostFile={}\n", own.display());
+    assert!(ini().contains(&key), "{}", ini());
+
+    // Another entry: only the list changes, and m17-gateway restarts once.
+    let two = with("\"M17-SEC 44.6.128.98 17000\", \"M17-ABC m17.example.org 17001\"");
+    let svc = Recorder::default();
+    let r = apply(&two, &t.paths, &svc).unwrap();
+    assert_eq!(r.changed, ["M17Hosts-own.txt"]);
+    assert_eq!(*svc.restarted.lock().unwrap(), ["m17-gateway"]);
+
+    // A bad line is refused with its number, and nothing is written.
+    match apply(
+        &with("\"# ok\", \"M17-SEC 44.6.128.98\""),
+        &t.paths,
+        &Recorder::default(),
+    ) {
+        Err(ApplyError::Invalid(errors)) => {
+            assert_eq!(errors[0].path, "hostfiles.own.m17");
+            assert!(errors[0].message.starts_with("line 2: "), "{errors:?}");
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    assert!(std::fs::read_to_string(&own).unwrap().contains("M17-ABC"));
+
+    // Taken out again: the file goes, and so does the key that names it.
+    apply(sx1255, &t.paths, &Recorder::default()).unwrap();
+    assert!(!own.exists());
+    assert!(!ini().contains("OverrideHostFile"));
+}

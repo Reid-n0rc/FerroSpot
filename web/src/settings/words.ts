@@ -3,6 +3,7 @@ import { t } from '../i18n/index.ts'
 import { getLocale } from '../i18n/locale.ts'
 import type { Change } from './api.ts'
 import { LISTED_SETTINGS } from '../routes.ts'
+import { interrupted } from '../serviceModes.ts'
 import { changedPaths, deepEqual, getIn, shownNumber, shownOn } from './model.ts'
 import { loginOf, stationBase } from './dmr/loginId.ts'
 import { carriedSlots, slotChoice, type SlotChoice } from './dmr/talkgroups.ts'
@@ -195,29 +196,13 @@ export function changesByPage<C extends { path: string }>(changes: readonly C[])
   return [...groups].map(([page, list]) => ({ page, changes: list })).sort((a, b) => order(a.page) - order(b.page))
 }
 
-/** The modes and the gateway that carries each; MMDVM-Host carries them all
- * (`apply/idle.rs`). Protocol names, never translated. */
-const CARRIED: readonly { key: string; name: string; service: string }[] = [
-  { key: 'dmr', name: 'DMR', service: 'dmrgateway' },
-  { key: 'ysf', name: 'YSF', service: 'ysfgateway' },
-  { key: 'dstar', name: 'D-Star', service: 'dstargateway' },
-  { key: 'm17', name: 'M17', service: 'm17-gateway' },
-]
-
-/** Services that carry no mode: the screen, and the broker (the feed and
- * the remote commands, not the radio). */
-const CARRY_NONE: readonly string[] = ['mmdvm-display', 'mosquitto']
-
 /** The modes that go off the air while `restarts` restart: those that are
- * on in the running config and carried by one of them. A service this page
- * doesn't know is taken to carry every mode, as the hotspot takes it. */
+ * on in the running config and carried by one of them (serviceModes.ts). */
 export function offAir(restarts: readonly string[], saved: Doc): string[] {
-  const gateways = CARRIED.map((m) => m.service)
-  const all = restarts.some((s) => !gateways.includes(s) && !CARRY_NONE.includes(s))
-  return CARRIED.filter((m) => {
+  return interrupted(restarts, (m) => {
     const table = saved[m.key]
-    return isTable(table) && table.enabled === true && (all || restarts.includes(m.service))
-  }).map((m) => m.name)
+    return isTable(table) && table.enabled === true
+  })
 }
 
 /** A sentence that starts with a name said in words (*the message bus*). */

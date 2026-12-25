@@ -12,6 +12,7 @@ import { demoConfigResponse, demoDropSecrets } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoModemPorts, demoModemProbe } from './modem.ts'
 import { demoReflectors } from './reflectors.ts'
+import { demoRestartResponse, demoRestartWaits } from './restart.ts'
 import { m17HourAt, m17SnapshotAt } from './m17.ts'
 import { demoM17Request, setDemoM17Variant, withDemoM17Link } from './m17Links.ts'
 import { DEMO_RADIO_ID, hourAt, snapshotAt, waitsAt } from './scenario.ts'
@@ -93,8 +94,12 @@ let demoHotspot: DemoHotspot = 'mmdvm'
  * waiting for a DMR call, so the M17 hotspot, with no DMR and MMDVM-Host
  * off, has none. */
 function demoWaitsAt(now: number): ReturnType<typeof waitsAt> {
-  return demoHotspot === 'm17' ? [] : waitsAt(now)
+  return [...(demoHotspot === 'm17' ? [] : waitsAt(now)), ...demoRestartWaits(now)]
 }
+
+/** The restart route (#126, restart.ts), signed in only. */
+export const demoRestart = (method: string, url: URL, now: number) =>
+  demoRestartResponse(method, url, now, demoAuth === 'signed-in')
 
 export function setDemoHotspot(hotspot: DemoHotspot): void {
   demoHotspot = hotspot
@@ -631,7 +636,8 @@ export function installDemo() {
       // The settings pages' config API (#40) lives in its own module.
       const signal = init?.signal ?? undefined
       return demoConfigResponse(method, url, body, Date.now, signal).then(
-        async (r) => r ?? (await demoHold(method, url.pathname, body, signal)) ?? demoResponse(method, url.pathname, Date.now(), body),
+        async (r) =>
+          r ?? demoRestart(method, url, Date.now()) ?? (await demoHold(method, url.pathname, body, signal)) ?? demoResponse(method, url.pathname, Date.now(), body),
       )
     }
     return realFetch(input, init)

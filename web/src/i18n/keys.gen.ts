@@ -1059,6 +1059,9 @@ export interface Messages {
   'system.resources.ofBudget': { used: string | number; budget: string | number }
   'system.resources.title': Record<never, never>
   'system.resources.uptime': Record<never, never>
+  'system.restart.noAir': Record<never, never>
+  'system.restart.offAir': { count: number; modes: string | number }
+  'system.restart.offNetwork': { count: number; modes: string | number }
   'system.services.lastExit': { how: string | number }
   'system.services.log': { name: string | number }
   'system.services.restarts': { n: number }
