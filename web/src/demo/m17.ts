@@ -7,7 +7,7 @@
 // Callsigns are made up for the demo. Any match with a real station is a
 // coincidence.
 import type { Call, Snapshot } from '../feed.ts'
-import { DEMO_HOST, DEMO_RADIO_ID, PERIOD_S } from './scenario.ts'
+import { DEMO_HOST, DEMO_NOT_PACKAGED, DEMO_RADIO_ID, PERIOD_S } from './scenario.ts'
 
 /** The reflector and module the demo links to, and when it stops answering. */
 export const M17_REFLECTOR = 'M17-DEMO'
@@ -20,6 +20,16 @@ export const M17_MODEM: NonNullable<Snapshot['modem']> = {
   modes: ['M17'],
   connection: 'spi',
   port: '/dev/spidev0.0',
+}
+
+/** What the SX1255 shield can run (#419): M17 only. */
+const NOT_SX1255 = { status: 'unsupported_by_modem', radio: 'sx1255' }
+export const M17_CAPABILITIES: NonNullable<Snapshot['capabilities']> = {
+  'D-Star': NOT_SX1255,
+  DMR: NOT_SX1255,
+  YSF: NOT_SX1255,
+  M17: { status: 'supported' },
+  ...DEMO_NOT_PACKAGED,
 }
 
 /** A simplex hotspot on 70 cm. */
@@ -124,6 +134,7 @@ export function m17SnapshotAt(nowMs: number): Snapshot {
     },
     radio: M17_RADIO,
     modes: { DMR: off, YSF: off, M17: { enabled: true, supported: true } },
+    capabilities: M17_CAPABILITIES,
     // m17-gateway reports every few seconds.
     services: { 'm17-gateway': iso(nowMs - (Math.floor(nowMs / 1000) % 5) * 1000) },
     last_heard,

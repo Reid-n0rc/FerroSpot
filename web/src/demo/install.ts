@@ -8,7 +8,7 @@ import { demoLinksResponse, withDemoLinks } from './links.ts'
 import { STREAM_URL, type Call, type Snapshot } from '../feed.ts'
 import { DASHBOARD_HISTORY_CALLS } from '../decode.ts'
 import { demoGps, demoGpsProbe, demoGpsSettings, GPS_EVERY_MS } from './gps.ts'
-import { demoConfigResponse, demoDropSecrets } from './config.ts'
+import { demoConfigResponse, demoDropSecrets, setDemoM17Config } from './config.ts'
 import { demoLogHistory, demoLogsBetween } from './logs.ts'
 import { demoModemPorts, demoModemProbe } from './modem.ts'
 import { demoReflectors } from './reflectors.ts'
@@ -630,6 +630,7 @@ export function installDemo() {
   if (params.has('demo-m17')) {
     setDemoHotspot('m17')
     setDemoM17Variant(params.get('demo-m17'))
+    setDemoM17Config(params.get('demo-m17') === 'old-config')
   }
   if (params.has('demo-dstar')) setDemoDstarVariant(params.get('demo-dstar'))
   if (params.has('demo-fresh')) setDemoFresh(true)
