@@ -375,6 +375,17 @@ start it only from an overscroll of the document at its top.
   cramped target beside the tabs (axe `target-size`). A small link half
   under the sticky status bar while scrolled can still be; at rest nothing
   is under either bar.
+- **Never wider than the screen (#787).** On a phone, anything past the
+  right edge, even for one frame, makes the browser widen the layout
+  viewport, and with it its height: the fixed tab bar then sits below the
+  screen and the page has to be scrolled to reach it. So `html` and `body`
+  clip sideways overflow (`overflow-x: clip`, both: on `body` alone the value
+  goes to the viewport, which Chrome widens anyway), the tabs share the
+  screen's width (at large text a label ends in an ellipsis and stays the
+  link's name), and status bar controls the fold can't fit (large text,
+  #523) scroll inside the bar, its focus ring drawn inside. Checked at
+  390 × 844 and 360 × 800 with 100, 150 and 200 % text, signed in and out,
+  on every tab (`tabbar.e2e.ts`).
 - The pull gesture itself is browser chrome: the e2e suite (`scroll.e2e.ts`)
   checks the scroller, the sticky bars, the pager swipe and that a touch drag
   at the top is not cancelled, but a real phone confirms the refresh.
