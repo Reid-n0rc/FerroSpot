@@ -44,6 +44,15 @@ impl NonPublic {
             Self::Reserved => "a reserved address",
         }
     }
+
+    /// Whether the address is on the operator's own network, where a mirror
+    /// of their own can be: a private network, or carrier NAT's range (which
+    /// overlay networks such as Tailscale use). The opt-in for a source on
+    /// your own network allows these and nothing else that isn't public.
+    #[must_use]
+    pub const fn own_network(self) -> bool {
+        matches!(self, Self::Private | Self::SharedNat)
+    }
 }
 
 /// What `ip` is when it isn't a public address; `None` for a public one.
@@ -225,6 +234,21 @@ mod tests {
             ("2002:c0a8:101::1", Private),
         ] {
             assert_eq!(class(ip), Some(want), "{ip}");
+        }
+    }
+
+    #[test]
+    fn only_private_and_carrier_nat_are_your_own_network() {
+        use NonPublic::{LinkLocal, Loopback, Metadata, Private, Reserved, SharedNat};
+        for (class, own) in [
+            (Private, true),
+            (SharedNat, true),
+            (Loopback, false),
+            (LinkLocal, false),
+            (Metadata, false),
+            (Reserved, false),
+        ] {
+            assert_eq!(class.own_network(), own, "{class:?}");
         }
     }
 

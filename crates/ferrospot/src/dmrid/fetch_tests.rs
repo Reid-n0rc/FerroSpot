@@ -495,7 +495,7 @@ async fn public_only_refuses_local_addresses_before_connecting() {
         );
         assert_eq!(
             got.to_string(),
-            format!("{host} is {what}, and this download only goes to public addresses")
+            format!("{host} is {what}, and this download doesn't go there")
         );
     }
     assert_eq!(s.count(), 0);
@@ -621,13 +621,35 @@ fn admit_keeps_only_the_addresses_the_policy_allows() {
         let got = admit(policy, "nas.example", local.clone()).unwrap_err();
         assert_eq!(
             got.to_string(),
-            "nas.example is a private network address, and this download only goes to public addresses"
+            "nas.example is a private network address, and this download doesn't go there"
         );
     }
     assert_eq!(
         admit(AddressPolicy::Any, "nas.example", local.clone()).unwrap(),
         local
     );
+    // The operator's own network: private and carrier NAT addresses, and
+    // still nothing on this machine, the link or a metadata service.
+    assert_eq!(
+        admit(AddressPolicy::OwnNetwork, "mixed.example", mixed).unwrap(),
+        addrs(&["10.0.0.1:443", "44.6.128.98:443", "[2606:4700::1111]:443"])
+    );
+    let own = addrs(&["192.168.1.1:80", "100.64.0.7:80", "[fd7a:115c:a1e0::7]:80"]);
+    assert_eq!(
+        admit(AddressPolicy::OwnNetwork, "nas.example", own.clone()).unwrap(),
+        own
+    );
+    for (addr, what) in [
+        ("127.0.0.1:80", "a loopback address"),
+        ("169.254.169.254:80", "a cloud metadata address"),
+        ("[fe80::1]:80", "a link-local address"),
+    ] {
+        let got = admit(AddressPolicy::OwnNetwork, "nas.example", addrs(&[addr])).unwrap_err();
+        assert_eq!(
+            got.to_string(),
+            format!("nas.example is {what}, and this download doesn't go there")
+        );
+    }
     // Nothing resolved: nothing to refuse; the connection reports it.
     for policy in [AddressPolicy::PublicOnly, AddressPolicy::Any] {
         assert_eq!(admit(policy, "none.example", Vec::new()).unwrap(), []);

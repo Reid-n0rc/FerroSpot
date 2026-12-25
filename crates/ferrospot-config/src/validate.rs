@@ -164,6 +164,7 @@ pub fn validate(config: &Config) -> Vec<ValidationError> {
     validate_dstar(config, &mut errors);
     validate_mqtt(&config.mqtt, &mut errors);
     validate_urls(config, &mut errors);
+    crate::source_policy::validate(config, &mut errors);
     validate_metrics(&config.metrics, &mut errors);
     validate_display(&config.display, &config.modem, &mut errors);
     errors.extend(validate_https(&config.web.tls));

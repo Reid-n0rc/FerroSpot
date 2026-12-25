@@ -269,6 +269,29 @@ fn band_check_override_applies_with_a_warning() {
     ));
 }
 
+/// A config from before `allow_local` (#741) with a mirror on the LAN still
+/// applies, and the log is told what `plan` is told: the missing key and the
+/// missing encryption.
+#[test]
+fn a_source_without_the_address_key_applies_with_notices() {
+    let t = TempLayout::new("sourcenotice");
+    let text = format!("{EXAMPLE}\n[hostfiles.dmr_ids]\nurl = \"http://192.168.1.10/user.csv\"\n");
+    apply(&text, &t.paths, &Recorder::default()).unwrap();
+    let config = ferrospot_config::load_toml(&text).unwrap();
+    let notices = ferrospot_config::source_policy::notices(&config);
+    let paths: Vec<_> = notices.iter().map(|n| n.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        ["hostfiles.dmr_ids.allow_local", "hostfiles.dmr_ids.url"]
+    );
+    // Held to public addresses, the same address is refused.
+    let held = format!("{text}allow_local = false\n");
+    assert!(matches!(
+        apply(&held, &t.paths, &Recorder::default()),
+        Err(ApplyError::Invalid(_))
+    ));
+}
+
 /// `EXAMPLE` with one enabled `BrandMeister` network and `password` lines.
 fn with_bm_network(password: &str) -> String {
     EXAMPLE.replacen(
