@@ -9,8 +9,8 @@ import { t } from '../i18n/index.ts'
 import { invalidate } from '../query.ts'
 import { CONFIG_STATUS_KEY, SERVICES_KEY } from '../queries.ts'
 import { createStore } from '../store.ts'
-import { apply as applyDraft, ApiError, getConfig, getSchema, preview, validate, type Preview } from './api.ts'
-import { changedPaths, deepEqual, setIn } from './model.ts'
+import { apply as applyDraft, ApiError, getConfig, getSchema, preview, validate, type DmrFix, type Preview } from './api.ts'
+import { changedPaths, deepEqual, setIn, withDmrFix } from './model.ts'
 import { floatPaths, pathText, type Path, type Schema } from './schema.ts'
 import { parseToml, stringifyToml, type Doc, type Value } from './toml.ts'
 
@@ -18,7 +18,7 @@ export type ApplyState =
   | { state: 'idle' }
   | { state: 'applying' }
   | { state: 'waiting'; busy: string[] }
-  | { state: 'done'; restarted: string[]; restartFailed: number }
+  | { state: 'done'; restarted: string[]; restartFailed: number; fixed?: DmrFix }
   | { state: 'busy'; busy: string[] }
   | { state: 'error'; message: string }
 
@@ -34,6 +34,11 @@ export interface Editor {
   draft: Doc
   /** Fields whose typed text can't be a value (`12a` in a number), by path. */
   local: Readonly<Record<string, string>>
+  /** How many mistakes a hold in `local` stands for, where the browser has
+   * checked the whole value itself (the lines of a host-file box): the
+   * review bar counts these in place of the hotspot's findings on that
+   * path, which are about an earlier draft while it checks. Others count 1. */
+  localCount?: Readonly<Record<string, number>>
   /** The hotspot's verdict on the draft. */
   errors: ConfigDiagnostic[]
   more: number
@@ -43,6 +48,10 @@ export interface Editor {
   preview?: Preview
   previewError?: string
   apply: ApplyState
+  /** The DMR ID fix the hotspot proposes for the draft (#490), and whether
+   * the user chose it: only then is the draft checked and applied with it. */
+  dmrFix?: DmrFix
+  useFix?: boolean
   /** The draft *Discard changes* dropped, for *Undo*, and how many changes
    * it had: kept until the next edit or until Settings is left (#337). */
   discarded?: { draft: Doc; count: number }
@@ -72,7 +81,17 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let inFlight: AbortController | undefined
 let applying: AbortController | undefined
 /** What the apply that waits for a call was sent. */
-let pending: { draft: Doc; toml: string } | undefined
+let pending: { draft: Doc; toml: string; fix?: DmrFix } | undefined
+
+const sameFix = (a: DmrFix, b: DmrFix | undefined) => deepEqual(a, b)
+
+/** Choose the hotspot's DMR ID fix (`true`) or keep the IDs as they are:
+ * the draft is checked again, with the fix or without it. */
+export function chooseFix(use: boolean): void {
+  inFlight?.abort()
+  update({ useFix: use })
+  scheduleCheck()
+}
 
 export const isDirty = (e: Editor) => !deepEqual(e.saved, e.draft)
 
@@ -99,28 +118,35 @@ export async function loadEditor(base: string, force = false): Promise<void> {
 export function setValue(path: Path, value: Value | undefined): void {
   const e = editor.get()
   const local = { ...e.local }
+  const localCount = { ...e.localCount }
   delete local[pathText(path)]
-  editor.set({ ...e, draft: setIn(e.draft, path, value), local, apply: idleAfterDone(e.apply), discarded: undefined })
+  delete localCount[pathText(path)]
+  editor.set({ ...e, draft: setIn(e.draft, path, value), local, localCount, apply: idleAfterDone(e.apply), discarded: undefined })
   scheduleCheck()
 }
 
 /** Replace the whole draft (the setup's saved progress, #127), then ask
  * the hotspot about it. */
 export function setDraft(draft: Doc): void {
-  editor.set({ ...editor.get(), draft, local: {}, apply: { state: 'idle' } })
+  editor.set({ ...editor.get(), draft, local: {}, localCount: {}, apply: { state: 'idle' } })
   scheduleCheck()
 }
 
 /** A field's typed text that isn't a value yet: kept out of the draft, and
- * applying waits until it is fixed. `undefined` clears it. */
-export function setLocalError(path: Path, message: string | undefined): void {
+ * applying waits until it is fixed. `undefined` clears it. `count`: the
+ * mistakes the browser found in the whole value, which the review bar then
+ * counts in place of the hotspot's on this path (`Editor.localCount`). */
+export function setLocalError(path: Path, message: string | undefined, count?: number): void {
   const e = editor.get()
   const key = pathText(path)
-  if (e.local[key] === message) return
+  if (e.local[key] === message && e.localCount?.[key] === (message === undefined ? undefined : count)) return
   const local = { ...e.local }
+  const localCount = { ...e.localCount }
   if (message === undefined) delete local[key]
   else local[key] = message
-  update(message === undefined ? { local } : { local, discarded: undefined })
+  if (message === undefined || count === undefined) delete localCount[key]
+  else localCount[key] = count
+  update(message === undefined ? { local, localCount } : { local, localCount, discarded: undefined })
 }
 
 /** How many settings the draft changes: the hotspot's count once it has
@@ -138,7 +164,7 @@ export function discard(): void {
   clearTimeout(timer)
   inFlight?.abort()
   const discarded = isDirty(e) ? { draft: e.draft, count: changeCount(e) } : undefined
-  editor.set({ ...e, draft: e.saved, local: {}, errors: [], more: 0, warnings: [], checking: false, preview: undefined, previewError: undefined, apply: { state: 'idle' }, discarded })
+  editor.set({ ...e, draft: e.saved, local: {}, localCount: {}, errors: [], more: 0, warnings: [], checking: false, preview: undefined, previewError: undefined, dmrFix: undefined, useFix: false, apply: { state: 'idle' }, discarded })
 }
 
 /** Bring the discarded draft back, whole. */
@@ -175,14 +201,20 @@ export async function check(): Promise<void> {
   const toml = draftToml(e)
   const stale = () => ctrl.signal.aborted || editor.get().draft !== e.draft
   try {
-    const verdict = await validate(e.base, toml, ctrl.signal)
+    let verdict = await validate(e.base, toml, ctrl.signal)
     if (stale()) return
-    update({ errors: verdict.errors, more: verdict.more, warnings: verdict.warnings })
+    // The fix is proposed for the draft as it is; once chosen, the draft is
+    // checked again with it, as long as the fix is still the one chosen.
+    const dmrFix = verdict.fix
+    const useFix = !!dmrFix && editor.get().useFix === true && (!e.dmrFix || sameFix(dmrFix, e.dmrFix))
+    if (useFix) verdict = await validate(e.base, toml, ctrl.signal, true)
+    if (stale()) return
+    update({ errors: verdict.errors, more: verdict.more, warnings: verdict.warnings, dmrFix, useFix })
     if (verdict.errors.length > 0 || !isDirty(e)) {
       update({ checking: false, preview: undefined, previewError: undefined })
       return
     }
-    const p = await preview(e.base, toml, ctrl.signal)
+    const p = await preview(e.base, toml, ctrl.signal, useFix)
     if (stale()) return
     if ('changes' in p) update({ checking: false, preview: p, previewError: undefined })
     else update({ checking: false, errors: p.errors, more: p.more, preview: undefined })
@@ -200,21 +232,29 @@ export async function check(): Promise<void> {
 export async function applyEditor(when: 'now' | 'idle'): Promise<void> {
   const e = editor.get()
   if (!e.base) return
-  const sent = e.apply.state === 'waiting' && pending ? pending : { draft: e.draft, toml: draftToml(e) }
+  const sent = e.apply.state === 'waiting' && pending ? pending : { draft: e.draft, toml: draftToml(e), fix: e.useFix ? e.dmrFix : undefined }
   applying?.abort()
   const ctrl = (applying = new AbortController())
   pending = when === 'idle' ? sent : undefined
   update({ apply: when === 'idle' ? { state: 'waiting', busy: e.preview?.busy ?? [] } : { state: 'applying' } })
   try {
-    const r = await applyDraft(e.base, sent.toml, when, ctrl.signal)
+    const r = await applyDraft(e.base, sent.toml, when, ctrl.signal, !!sent.fix)
     if (ctrl.signal.aborted) return
     if (r.applied) {
       invalidate(CONFIG_STATUS_KEY)
       invalidate(SERVICES_KEY)
-      // What was sent is what is saved now.
-      const applied = sent.draft
-      const edited = editor.get().draft !== applied
-      update({ saved: applied, missing: false, preview: undefined, apply: { state: 'done', restarted: r.restarted, restartFailed: r.restartFailed } })
+      // What was sent is what is saved now, with the fix if it was chosen.
+      const applied = sent.fix ? withDmrFix(sent.draft, sent.fix) : sent.draft
+      const edited = editor.get().draft !== sent.draft
+      update({
+        saved: applied,
+        ...(!edited && { draft: applied }),
+        missing: false,
+        preview: undefined,
+        dmrFix: undefined,
+        useFix: false,
+        apply: { state: 'done', restarted: r.restarted, restartFailed: r.restartFailed, ...(sent.fix && { fixed: sent.fix }) },
+      })
       if (edited) scheduleCheck()
       // The hotspot's own copy (secrets as placeholders again), quietly.
       void getConfig(e.base).then(

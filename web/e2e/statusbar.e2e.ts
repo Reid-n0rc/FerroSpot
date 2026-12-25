@@ -157,3 +157,38 @@ for (const width of WIDTHS) {
     }
   }
 }
+
+// The healthy chip's list hangs below the full bar (#130), so the bar must
+// not clip what passes its edges there: a sideways scroll on the bar (#787,
+// for phones) would make it scroll vertically too and cut the list off.
+test.describe('1440 × 900, the healthy chip open', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, storageState: { cookies: [], origins: [] } })
+
+  test('its pills show below the bar and can be clicked', { annotation: [issue(130), issue(787)] }, async ({ page }) => {
+    await page.addInitScript(pinStream, WORST)
+    await page.goto(`${TARGETS.sim}/`)
+    const bar = page.locator('.status-bar')
+    const chip = bar.getByTestId('sb-normal')
+    await expect(chip).toBeVisible()
+    await chip.click()
+    const list = bar.getByTestId('sb-normal-list')
+    await expect(list).toBeVisible()
+    const at = await page.evaluate(() => {
+      const header = document.querySelector<HTMLElement>('.status-bar')!
+      const pill = document.querySelector('[data-testid="sb-normal-list"] .pill')!
+      const r = pill.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      // The list counts in the bar's scrollHeight either way; what matters
+      // is that the bar is no scroll box, so it can't scroll down to it.
+      header.scrollTop = 50
+      const scrolls = header.scrollTop
+      header.scrollTop = 0
+      return {
+        scrolls,
+        below: r.top >= header.getBoundingClientRect().bottom,
+        hit: !!hit?.closest('[data-testid="sb-normal-list"]'),
+      }
+    })
+    expect(at).toEqual({ scrolls: 0, below: true, hit: true })
+  })
+})

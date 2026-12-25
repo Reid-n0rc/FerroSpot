@@ -373,6 +373,11 @@ expect "exits 0" status_is 0
 expect "passes args then the INI" has "$out" "prog-stub --flag $sb/data/rendered/Prog.ini"
 expect "does not sleep" lacks "$out" "sleep-stub"
 
+begin "dstargateway-log: after render-config, which needs /run/ferrospot empty (#634)"
+d6="$root/rootfs/etc/s6-overlay/s6-rc.d/dstargateway-log"
+expect "depends on render-config" test -f "$d6/dependencies.d/render-config"
+expect "consumes dstargateway" has "$d6/consumer-for" dstargateway
+
 begin "run-when-configured: service run scripts use it"
 for svc in dmrgateway mmdvm-host ysfgateway; do
 	expect "$svc run script" has "$root/rootfs/etc/s6-overlay/s6-rc.d/$svc/run" \
@@ -490,6 +495,71 @@ for missing in spi gpio snd; do
 	expect "sleeps instead of crash-looping" has "$out" "sleep-stub infinity"
 	expect "does not start it" lacks "$out" "rwc-stub"
 done
+
+# An unlisted reflector (#742): m17-gateway would exit at once and s6 restart
+# it every 2 s. m17_linked <name> [override file]: the INI linked to <name>,
+# with $sb/hosts as its host file.
+m17_linked() {
+	m17_ini "$sb/dev/spidev0.0"
+	printf '\n[Reflector]\nName=%s\nModule=C\nHostFile=%s\n' "$1" "$sb/hosts" \
+		>>"$sb/run/rendered/m17-gateway.ini"
+	if [ -n "${2:-}" ]; then
+		printf 'OverrideHostFile=%s\n' "$2" >>"$sb/run/rendered/m17-gateway.ini"
+	fi
+	printf '# M17-SEC 192.0.2.9 17000\nM17-TWO 192.0.2.8\nM17-M17 192.0.2.10 17000\n' >"$sb/hosts"
+}
+m17_go() { run env -u FSP_RENDERED_DIR FSP_DEV_DIR="$sb/dev" "$s"; }
+
+begin "m17-gateway run script: a listed reflector starts"
+s=$(m17_run)
+m17_linked M17-M17
+m17_go
+expect "exits 0" status_is 0
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/m17-gateway.ini m17-gateway -config"
+expect "says nothing" lacks "$out" "isn't in"
+expect "does not sleep" lacks "$out" "sleep-stub"
+
+begin "m17-gateway run script: an unlisted reflector waits, not restarts"
+s=$(m17_run)
+m17_linked M17-SEC
+# The third look finds it, as after a list refresh.
+stub sleep 'echo "sleep-stub $*"
+n=$(dirname "$0")/naps
+echo x >>"$n"
+[ "$(wc -l <"$n")" -lt 2 ] || echo "M17-SEC 192.0.2.9 17000" >>"$(dirname "$0")/../hosts"'
+m17_go
+expect "exits 0" status_is 0
+expect "says why once" count_is "$out" "reflector M17-SEC isn't in the M17 reflector list $sb/hosts, so M17 stays off" 1
+expect "a comment or a short line doesn't list it" [ "$(wc -l <"$sb/bin/naps")" -eq 2 ]
+expect "looks every minute" count_is "$out" "sleep-stub 60" 2
+expect "says when it starts" has "$out" "reflector M17-SEC is in the list now; starting"
+expect "then starts it" has "$out" "rwc-stub $sb/run/rendered/m17-gateway.ini m17-gateway -config"
+
+begin "m17-gateway run script: a failed wait exits instead of spinning"
+s=$(m17_run)
+m17_linked M17-SEC
+stub sleep 'echo "sleep-stub $*"; exit 1'
+m17_go
+expect "exits 1" status_is 1
+expect "says why once" count_is "$out" "isn't in the M17 reflector list" 1
+expect "one wait" count_is "$out" "sleep-stub 60" 1
+expect "does not start it" lacks "$out" "rwc-stub"
+
+begin "m17-gateway run script: your own list counts (OverrideHostFile)"
+s=$(m17_run)
+m17_linked M17-OWN "$sb/own-hosts"
+printf 'M17-OWN	198.51.100.7 17000\n' >"$sb/own-hosts"
+m17_go
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/m17-gateway.ini m17-gateway -config"
+expect "says nothing" lacks "$out" "isn't in"
+
+begin "m17-gateway run script: RF only (no reflector) isn't checked"
+s=$(m17_run)
+m17_linked ""
+rm -f "$sb/hosts"
+m17_go
+expect "starts it" has "$out" "rwc-stub $sb/run/rendered/m17-gateway.ini m17-gateway -config"
+expect "does not sleep" lacks "$out" "sleep-stub"
 
 # --- wait-for-dns -------------------------------------------------------
 

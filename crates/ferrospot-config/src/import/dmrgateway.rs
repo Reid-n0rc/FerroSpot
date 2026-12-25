@@ -279,13 +279,10 @@ fn login(
         return false;
     }
     let id: Option<u32> = digits.parse().ok();
-    let radio_id = (1_000_000..=9_999_999).contains(&station);
     net.essid = match id {
         None => draft.login_suffix,
-        Some(id) if radio_id && id / 100 == station => u8::try_from(id % 100).ok(),
-        Some(_) => None,
-    }
-    .filter(|&suffix| suffix != 0);
+        Some(id) => crate::dmr_id::suffix_on(id, station),
+    };
     if net.essid.is_some() {
         report.map(file, entry, field("essid"));
         return false;

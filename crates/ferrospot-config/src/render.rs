@@ -54,6 +54,9 @@ pub const NET_MODE_HANG_S: u32 = 3;
 /// Where the container keeps the downloaded host files.
 pub const DEFAULT_HOSTFILES_DIR: &str = "/data/hostfiles";
 
+/// Where the container keeps the rendered files, in memory (decision 16).
+pub const DEFAULT_RENDERED_DIR: &str = "/run/ferrospot/rendered";
+
 /// `YSFGateway`'s FCS room list in the image, from the pinned `YSFClients`
 /// submodule (`container/build-g4klx.sh`, #142). It isn't a downloaded host
 /// file: it changes with `YSFClients`, so it comes with the gateway that reads it.
@@ -64,6 +67,9 @@ pub const FCS_ROOMS_FILE: &str = "/usr/local/share/ysfgateway/FCSRooms.txt";
 pub struct Runtime {
     /// Directory holding downloaded host files (`DMRIds.dat` and so on).
     pub hostfiles_dir: String,
+    /// Directory the rendered files are written to, for a rendered file
+    /// that names another one (your own M17 reflectors, #740).
+    pub rendered_dir: String,
     /// Port of the embedded broker (`FSP_MQTT_PORT`). Services always reach
     /// it over loopback, whatever `FSP_MQTT_BIND` is.
     pub embedded_mqtt_port: u16,
@@ -86,6 +92,7 @@ impl std::fmt::Debug for Runtime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Runtime")
             .field("hostfiles_dir", &self.hostfiles_dir)
+            .field("rendered_dir", &self.rendered_dir)
             .field("embedded_mqtt_port", &self.embedded_mqtt_port)
             .field("internal_mqtt_password", &"<redacted>")
             .field("display_mqtt_password", &"<redacted>")
@@ -102,6 +109,7 @@ impl Runtime {
     pub fn new(internal_mqtt_password: impl Into<String>) -> Self {
         Self {
             hostfiles_dir: DEFAULT_HOSTFILES_DIR.into(),
+            rendered_dir: DEFAULT_RENDERED_DIR.into(),
             embedded_mqtt_port: 1883,
             internal_mqtt_password: internal_mqtt_password.into(),
             display_mqtt_password: String::new(),
@@ -290,6 +298,12 @@ pub fn render_all(config: &Config, rt: &Runtime) -> Result<Vec<RenderedFile>, In
     if let Some(contents) = crate::m17::m17_gateway_ini(config, rt)? {
         files.push(RenderedFile {
             name: crate::m17::M17_GATEWAY_INI,
+            contents,
+        });
+    }
+    if let Some(contents) = crate::own_hosts::m17_own_hosts_file(config) {
+        files.push(RenderedFile {
+            name: crate::own_hosts::M17_OWN_HOSTS_FILE,
             contents,
         });
     }
@@ -507,7 +521,15 @@ pub fn dmr_gateway_ini(config: &Config, rt: &Runtime) -> Result<String, IniError
 
     ini.section("XLX Network").set("Enabled", 0);
 
-    for (i, net) in config.dmr.networks.iter().enumerate() {
+    // Prefixed networks first (#636, decision 111): their dial-prefix rules
+    // are then tried before a pass-all network's, such as a *Radio and web*
+    // rule over 1 to 9999999. Otherwise the config's order.
+    let (prefixed, rest): (Vec<_>, Vec<_>) = config
+        .dmr
+        .networks
+        .iter()
+        .partition(|n| crate::dmr_presets::is_prefixed(n));
+    for (i, net) in prefixed.into_iter().chain(rest).enumerate() {
         dmr_network_section(&mut ini, i + 1, net, config);
     }
 
@@ -1048,6 +1070,63 @@ mod tests {
         );
     }
 
+    /// A single-network config renders byte for byte as before #636: the
+    /// golden file was written by `main` at `bc3684b4`, before prefixed
+    /// networks were rendered first.
+    #[test]
+    fn a_single_network_renders_as_before() {
+        let fixture = include_str!("../tests/fixtures/single-network.toml");
+        let config = crate::load_toml(fixture).expect("single-network fixture is valid");
+        golden(
+            "DMRGateway-single.ini",
+            &dmr_gateway_ini(&config, &rt()).unwrap(),
+        );
+    }
+
+    /// Each preset renders the same `DMRGateway.ini` as the same network
+    /// entered by hand (#636): `BrandMeister` first, then every other preset
+    /// on its recommended or first server, each taking the next free prefix.
+    /// The golden file shows the prefixed networks written first.
+    #[test]
+    fn presets_render_as_the_networks_entered_by_hand() {
+        use crate::dmr_presets::{CountryTable, preset_network, presets, recommended_server};
+        let by_hand = include_str!("../tests/fixtures/presets-by-hand.toml");
+        let want = crate::load_toml(by_hand).expect("hand-entered fixture is valid");
+        // The invented `user.csv` (decision 113), not RadioID's data.
+        let countries =
+            CountryTable::from_user_csv(include_str!("../tests/fixtures/user-synthetic.csv"));
+        let mut config = want.clone();
+        config.dmr.networks.clear();
+        for p in presets() {
+            let server = recommended_server(p, 3_100_000, &countries).unwrap_or(&p.server[0]);
+            let mut net = preset_network(p, server, &config.dmr.networks, &[2]).unwrap();
+            net.password
+                .get_or_insert_with(|| format!("fixture-{}", p.id));
+            config.dmr.networks.push(net);
+        }
+        assert_eq!(crate::validate(&config), Vec::new());
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        assert_eq!(ini, dmr_gateway_ini(&want, &rt()).unwrap());
+        golden("DMRGateway-presets.ini", &ini);
+    }
+
+    /// A prefixed network goes ahead of a *Radio and web* network; the
+    /// others keep the config's order.
+    #[test]
+    fn prefixed_networks_are_written_first() {
+        let mut config = crate::load_toml(FULL).unwrap();
+        let tgif = config.dmr.networks.remove(1);
+        config.dmr.networks[0].tg_dyn_rewrite = vec![crate::model::web_switch_rule(2)];
+        let mut other = config.dmr.networks[0].clone();
+        other.name = "Other".into();
+        config.dmr.networks.extend([other, tgif]);
+        let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        let names: Vec<_> = (1..=3)
+            .map(|i| ini_value(&ini, &format!("DMR Network {i}"), "Name").unwrap())
+            .collect();
+        assert_eq!(names, ["TGIF", "BM", "Other"]);
+    }
+
     /// `text` with its first `from` replaced by `to`, asserting it was there.
     fn swap(text: &str, from: &str, to: &str) -> String {
         assert!(text.contains(from), "{from}");
@@ -1088,8 +1167,10 @@ mod tests {
         );
         let suffix = swap(&stored, "id = 319257703\n", "essid = 3\n");
         let ini = all_inis(&stored);
+        // BM is the second network: the fixture's prefixed TGIF is written
+        // first (decision 111).
         assert!(
-            ini.contains("[DMR Network 1]\nEnabled=1\nName=BM\nId=319257703\n"),
+            ini.contains("[DMR Network 2]\nEnabled=1\nName=BM\nId=319257703\n"),
             "{ini}"
         );
         assert!(
@@ -1117,9 +1198,11 @@ mod tests {
         assert_eq!(crate::validate(&config), []);
         let ini = dmr_gateway_ini(&config, &rt()).unwrap();
         let ids: Vec<&str> = ini.lines().filter(|l| l.starts_with("Id=")).collect();
+        // The station, then the prefixed TGIF and Other (a TGIF copy, so
+        // prefixed too) written first (decision 111), then BM.
         assert_eq!(
             ids,
-            ["Id=7654321", "Id=765432103", "Id=765432101", "Id=765432101"]
+            ["Id=7654321", "Id=765432101", "Id=765432101", "Id=765432103"]
         );
     }
 
@@ -1440,9 +1523,10 @@ mod tests {
         net.tg_dyn_rewrite = vec![crate::model::web_switch_rule(2)];
         assert_eq!(crate::validate(&config), []);
         let ini = dmr_gateway_ini(&config, &rt()).unwrap();
+        // BM comes after the fixture's prefixed TGIF network (#636).
         let section: Vec<&str> = ini
             .lines()
-            .skip_while(|l| *l != "[DMR Network 1]")
+            .skip_while(|l| *l != "[DMR Network 2]")
             .take_while(|l| !l.is_empty())
             .collect();
         assert!(
@@ -1519,8 +1603,9 @@ mod tests {
     fn network_id_defaults_to_station_id() {
         let config = crate::load_toml(FULL).unwrap();
         let ini = dmr_gateway_ini(&config, &rt()).unwrap();
-        assert!(ini.contains("[DMR Network 1]\nEnabled=1\nName=BM\nId=1234567\n"));
-        assert!(ini.contains("[DMR Network 2]\nEnabled=0\nName=TGIF\nId=123456701\n"));
+        // TGIF is reached through prefix 5, so it is written first (#636).
+        assert!(ini.contains("[DMR Network 1]\nEnabled=0\nName=TGIF\nId=123456701\n"));
+        assert!(ini.contains("[DMR Network 2]\nEnabled=1\nName=BM\nId=1234567\n"));
     }
 
     #[test]

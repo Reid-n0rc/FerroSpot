@@ -46,6 +46,7 @@
 "mmdvmhost" [D-Star] Module: mapped to dstar.module
 "mmdvmhost" [D-Star] SelfOnly: ignored (not_used): FerroSpot sets this itself
 "mmdvmhost" [DMR] Enable: mapped to dmr.enabled
+"mmdvmhost" [DMR] Id: unknown
 "mmdvmhost" [DMR] Beacons: mapped to dmr.beacons.mode
 "mmdvmhost" [DMR] BeaconInterval: mapped to dmr.beacons.interval_s
 "mmdvmhost" [DMR] BeaconDuration: mapped to dmr.beacons.duration_s

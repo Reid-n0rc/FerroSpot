@@ -41,6 +41,9 @@ struct Bed {
     t: TempLayout,
     cookie: String,
     csrf: String,
+    /// The `BrandMeister` API key check's reports, running when the config
+    /// has a key.
+    key_reports: watch::Receiver<Option<crate::bm_api::Report>>,
 }
 
 impl Bed {
@@ -76,6 +79,10 @@ impl Bed {
             Arc::clone(&auth),
         );
         let feed = Arc::clone(&state.feed);
+        let key_reports = state.bm_key.report.subscribe();
+        if config.contains("api_key") {
+            crate::bm_api::start(&state);
+        }
         let shared = Arc::new(crate::app::State::with_shutdown(
             t.paths.clone(),
             Arc::new(Recorder::default()),
@@ -115,6 +122,7 @@ impl Bed {
             t,
             cookie,
             csrf: body["csrf_token"].as_str().unwrap().to_owned(),
+            key_reports,
         }
     }
 
@@ -828,6 +836,57 @@ async fn dmr_lists_each_kind_of_brandmeister_group_per_slot() {
     assert_eq!(server.count(), 1);
 }
 
+/// The API key end to end (#508): checked with `getRepeater` on a fake
+/// `BrandMeister`, shown to a session only, and never in the answer.
+#[tokio::test]
+async fn the_api_key_check_is_shown_signed_in_without_the_key() {
+    let key = "planted-links-key-508";
+    let server = Server::start(move |_, head| {
+        if !head.contains("getrepeater") {
+            ok(PROFILE, "\"x\"")
+        } else if head.contains(&format!("authorization: bearer {key}")) {
+            status(200, "")
+        } else {
+            status(401, "")
+        }
+    })
+    .await;
+    let config = bm_with(&server.url("/v2/"), true).replace(
+        "id = 319257703\n",
+        &format!("id = 319257703\napi_key = \"{key}\"\n"),
+    );
+    let mut bed = Bed::new("links-api-key", &config).await;
+    let report = bed
+        .key_reports
+        .wait_for(Option::is_some)
+        .await
+        .unwrap()
+        .clone();
+    assert_eq!(report.unwrap().status, crate::bm_api::KeyStatus::Valid);
+    let list = bed.list().await;
+    let shown = &provider(&list, "dmr")["capabilities"]["targets"]["api_key"];
+    assert_eq!(shown["network"], "BM");
+    assert_eq!(shown["status"], "valid");
+    assert!(shown["checked_at"].as_u64().unwrap() > 1_700_000_000);
+    assert!(!list.to_string().contains(key));
+    // A viewer (the anonymous view) doesn't learn about the key.
+    let (_, viewed) = bed
+        .send(Request::get(PATH).body(Body::empty()).unwrap())
+        .await;
+    let targets = &provider(&viewed, "dmr")["capabilities"]["targets"];
+    assert!(
+        targets["slots"].is_array() && targets["api_key"].is_null(),
+        "{viewed}"
+    );
+    let asked: Vec<String> = (0..server.count()).map(|i| server.request(i)).collect();
+    assert!(
+        asked
+            .iter()
+            .any(|h| h.starts_with("get /v2/device/319257703/action/getrepeater ")),
+        "{asked:?}"
+    );
+}
+
 /// A `groups.txt` the user put there in the line form (docs/nextion.md)
 /// names the statics too.
 #[tokio::test]
@@ -1187,6 +1246,100 @@ async fn dstar_dplus_targets_and_a_call_that_panics() {
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
 
+/// Seven bytes with the last character across byte 6 used to panic the
+/// whole server while the space went in (#566); now it is refused.
+#[tokio::test]
+async fn dstar_refuses_a_seven_byte_target_with_a_wide_character() {
+    let bed = Bed::new(
+        "links-dstar-wide",
+        &format!("{EXAMPLE}\n[dstar]\nenabled = true\n"),
+    )
+    .await;
+    for target in ["XRF75é", "xrf75é"] {
+        let (status, body) = bed
+            .post("dstar", json!({ "action": "link", "target": target }))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{target}: {body}");
+        assert_eq!(
+            body["error"],
+            "XRF75é isn't a D-Star reflector module. Write it like XRF757 C, DCS001 C or XLX020 A."
+        );
+    }
+    // The server still answers.
+    let list = bed.list().await;
+    assert_eq!(provider(&list, "dstar")["capabilities"]["how"], "live");
+}
+
+/// A target is text from a request: whatever it holds, every provider
+/// refuses it with a 422 and never panics (#566). Each target carries a
+/// character outside ASCII, so none of them is valid.
+#[tokio::test]
+async fn arbitrary_unicode_targets_are_refused_without_a_panic() {
+    // ASCII that looks like targets, plus two-, three- and four-byte characters.
+    const CHARS: &[char] = &[
+        'X', 'R', 'F', 'D', 'C', 'S', 'M', '1', '7', '0', '5', '-', ' ', 'a', 'é', 'ß', 'Ω', '€',
+        '中', '😀',
+    ];
+    const WIDE: &[char] = &['é', 'ß', 'Ω', '€', '中', '😀'];
+    // Deterministic LCG, so a failure reproduces.
+    let mut state: u32 = 0x0566;
+    let mut next = move |n: usize| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        usize::from(state.to_be_bytes()[1]) % n
+    };
+    let mut targets: Vec<String> = Vec::new();
+    for _ in 0..150 {
+        let mut t: Vec<char> = (0..=next(10)).map(|_| CHARS[next(CHARS.len())]).collect();
+        let at = next(t.len() + 1);
+        t.insert(at, WIDE[next(WIDE.len())]);
+        targets.push(t.into_iter().collect());
+    }
+    // Every 7-byte split of a two-byte character after five or six ASCII ones.
+    for wide in WIDE {
+        for head in ["XRF75", "XRF757", "DCS00", "M17-M", "FCS00"] {
+            targets.push(format!("{head}{wide}"));
+            targets.push(format!("{head}{wide} C"));
+        }
+    }
+
+    let dmr = format!(
+        "{}{}",
+        EXAMPLE.replace("duplex = false", "duplex = true"),
+        BM.replace(
+            "pass_all_pc = [2]\n",
+            "tg_dyn_rewrite = [[2, 1, 4000, 5000, 8, 3999, 9]]\npass_all_pc = [2]\n"
+        )
+    );
+    let dstar = format!("{EXAMPLE}\n[dstar]\nenabled = true\ndplus = true\n");
+    let m17 = Bed::new("links-any-m17", &sx1255_linked()).await;
+    std::fs::write(m17.t.paths.hostfiles_dir.join("M17Hosts.txt"), M17_HOSTS).unwrap();
+    let beds = [
+        ("ysf", Bed::new("links-any-ysf", EXAMPLE).await),
+        ("dmr", Bed::new("links-any-dmr", &dmr).await),
+        ("dstar", Bed::new("links-any-dstar", &dstar).await),
+        ("m17", m17),
+    ];
+    for (mode, bed) in &beds {
+        let list = bed.list().await;
+        let how = &provider(&list, mode)["capabilities"]["how"];
+        assert_ne!(how, "unavailable", "{mode} must read the target");
+        for target in &targets {
+            let (status, body) = bed
+                .post(
+                    mode,
+                    json!({ "action": "link", "slot": 2, "target": target }),
+                )
+                .await;
+            assert_eq!(
+                status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{mode} {target:?}: {body}"
+            );
+            assert!(body["error"].is_string(), "{mode} {target:?}: {body}");
+        }
+    }
+}
+
 const SX1255: &str = include_str!("../../../../examples/sx1255.toml");
 
 /// The SX1255 example is receive-only (#502); these tests start linked.
@@ -1212,6 +1365,7 @@ async fn m17_links_and_unlinks_through_the_config_when_idle() {
         m17["capabilities"]["targets"]["reflectors"],
         json!(["M17-M17", "M17-XOR"])
     );
+    assert_eq!(m17["capabilities"]["targets"]["own"], json!([]));
     assert_eq!(
         m17["capabilities"]["targets"]["current"],
         json!({"reflector": "M17-M17", "module": "C"})
@@ -1315,6 +1469,8 @@ fn m17_state_reads_the_feeds_link_when_there_is_one() {
         config_text: ctx_text,
         paths: &paths,
         profile: None,
+        api_key: None,
+        viewer: false,
     };
     let request = LinkRequest {
         action: Action::Unlink,
@@ -1381,4 +1537,61 @@ async fn an_m17_request_dropped_while_it_waits_for_a_call_changes_nothing() {
     assert_eq!(config(), linked, "nothing applied after the call ended");
     assert!(!bed.t.paths.rendered_dir.join("m17-gateway.ini").exists());
     assert!(services.restarted.lock().unwrap().is_empty());
+}
+
+/// A reflector of your own (#740) links like a listed one: with no
+/// downloaded list at all, and in place of a listed entry of the same name.
+#[tokio::test]
+async fn m17_links_to_a_reflector_of_your_own() {
+    let own = "\n[hostfiles.own]\nm17 = [\"URF999 urf.example.org 17000\", \"M17-SEC 44.6.128.98 17000\", \"M17-XOR 198.51.100.5 17010\"]\n";
+    let bed = Bed::new("links-m17-own", &format!("{SX1255}{own}")).await;
+    let targets = |list: &Value| provider(list, "m17")["capabilities"]["targets"].clone();
+    // The picker is told which are yours (the *Yours* tag), in name order.
+    let listed = targets(&bed.list().await);
+    assert_eq!(
+        listed["reflectors"],
+        json!(["M17-SEC", "M17-XOR", "URF999"])
+    );
+    assert_eq!(
+        listed["own"],
+        json!([
+            {"name": "M17-SEC", "address": "44.6.128.98", "replaces": false},
+            {"name": "M17-XOR", "address": "198.51.100.5", "replaces": false},
+            {"name": "URF999", "address": "urf.example.org", "replaces": false},
+        ])
+    );
+    let (status, body) = bed
+        .post("m17", json!({"action": "link", "target": "M17-SEC A"}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rendered = &bed.t.paths.rendered_dir;
+    let ini = std::fs::read_to_string(rendered.join("m17-gateway.ini")).unwrap();
+    assert!(
+        ini.contains("[Reflector]\nName=M17-SEC\nModule=A\n"),
+        "{ini}"
+    );
+    let hosts = std::fs::read_to_string(rendered.join("M17Hosts-own.txt")).unwrap();
+    assert!(hosts.contains("M17-SEC 44.6.128.98 17000\n"), "{hosts}");
+    // Linking rewrote the config: your entries are still in it.
+    let config =
+        ferrospot_config::load_toml(&std::fs::read_to_string(&bed.t.paths.config).unwrap())
+            .unwrap();
+    assert_eq!(config.hostfiles.own.m17.len(), 3);
+
+    // With the downloaded list: it keeps its order, one M17-XOR (yours, in
+    // the downloaded one's place), and a reflector only you have goes where
+    // its name sorts, not in a group at the top.
+    std::fs::write(bed.t.paths.hostfiles_dir.join("M17Hosts.txt"), M17_HOSTS).unwrap();
+    let listed = targets(&bed.list().await);
+    assert_eq!(
+        listed["reflectors"],
+        json!(["M17-M17", "M17-SEC", "M17-XOR", "URF999"])
+    );
+    let replaces: Vec<&Value> = listed["own"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| &o["replaces"])
+        .collect();
+    assert_eq!(replaces, [&json!(false), &json!(true), &json!(false)]);
 }

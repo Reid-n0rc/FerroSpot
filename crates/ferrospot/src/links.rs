@@ -7,7 +7,8 @@
 //! - `GET /api/v1/links`: every provider's mode, what it can do on this
 //!   hotspot ([`Capabilities`]) and its link state. `?watch=dmr` from a
 //!   signed-in client that has the DMR card open asks for `BrandMeister`'s
-//!   profile at most 30 s old (`profile.rs`, #509).
+//!   profile at most 30 s old (`profile.rs`, #509). A signed-in client also
+//!   gets the `BrandMeister` API key check (`bm_api.rs`, decision 116).
 //! - `POST /api/v1/links/{mode}` with a [`LinkRequest`]
 //!   (`{"action": "link", "target": "US-KCWide"}`, `{"action": "unlink"}`,
 //!   DMR with a `slot`): `202 Accepted` once the command is sent; the result
@@ -23,7 +24,8 @@
 //!
 //! `GET` is open to anonymous viewers while the anonymous view is on (#509,
 //! decision 98): the answer holds the link state and what the hotspot could
-//! change, no addresses or secrets, so a viewer gets it whole. A change is
+//! change, no addresses or secrets. What would hold one is signed in only
+//! (`Context::viewer`: M17's own entries, #740). A change is
 //! signed in only (`auth::policy::ROUTES`; the `links:control` scope with API
 //! keys, #183), never the anonymous view. While a call is on air on the mode a
 //! live command is refused with `409` and `"confirm_required": true` unless
@@ -145,6 +147,11 @@ pub struct Context<'a> {
     pub paths: &'a Paths,
     /// `BrandMeister`'s device profile, when read (`GET` only).
     pub profile: Option<&'a profile::Profile>,
+    /// The `BrandMeister` API key check (decision 116), signed in only.
+    pub api_key: Option<&'a crate::bm_api::Report>,
+    /// Whether an anonymous viewer asks (`GET` only, decision 98): what
+    /// holds an address, such as M17's own entries (#740), is then left out.
+    pub viewer: bool,
 }
 
 impl Context<'_> {
@@ -248,6 +255,8 @@ fn entry(
     paths: &Paths,
     s: &Snapshot,
     profile: Option<&profile::Profile>,
+    api_key: Option<&crate::bm_api::Report>,
+    viewer: bool,
 ) -> Value {
     let caps = match loaded {
         None => Capabilities::unavailable(NO_CONFIG),
@@ -260,6 +269,8 @@ fn entry(
             config_text: text,
             paths,
             profile,
+            api_key,
+            viewer,
         }),
     };
     json!({
@@ -309,6 +320,8 @@ async fn list(
         }
         _ => None,
     };
+    let viewer = crate::auth::viewer::is_viewer(principal.as_ref());
+    let api_key = state.bm_key.report.borrow().clone().filter(|_| !viewer);
     let snapshot = state.feed.snapshot();
     let providers: Vec<Value> = PROVIDERS
         .iter()
@@ -319,6 +332,8 @@ async fn list(
                 &state.paths,
                 &snapshot,
                 profile.as_ref(),
+                api_key.as_ref(),
+                viewer,
             )
         })
         .collect();
@@ -359,6 +374,8 @@ pub(crate) async fn run(
         config_text: &text,
         paths: &state.paths,
         profile: None,
+        api_key: None,
+        viewer: false,
     };
     if !provider.enabled(&config) {
         return refuse(

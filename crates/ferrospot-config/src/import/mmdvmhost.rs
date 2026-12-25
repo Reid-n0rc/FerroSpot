@@ -9,9 +9,11 @@
 //! check (FR-20) asks for it after the import. The draft is not validated
 //! here: the preview (#498) runs [`crate::validate`] on it.
 //!
-//! The display (`[General] Display`, `[OLED]`, `[Nextion]` …) and a direct
-//! `[DMR Network]` are mapped in #494's part B; until then they stay
-//! unknown in the report.
+//! The display (`[General] Display`, `[OLED]`, `[Nextion]` …), `[DMR] Id`
+//! and a direct `[DMR Network]` are mapped in #494's part B; until then
+//! they stay unknown in the report. `[DMR] Id` overrides `[General] Id`
+//! for DMR in MMDVM-Host, so part B reads it by the `[General] Id` rule and
+//! refuses one whose first 7 digits aren't the station's DMR ID.
 //!
 //! The key names are the G4KLX `MMDVM.ini` ones as Pi-Star and WPSD Classic
 //! write them (clean room, AGENTS.md); the meaning of each value follows
@@ -200,9 +202,12 @@ pub fn map(file: &IniFile, report: &mut Report) -> Result<Draft, Refused> {
     }
     for name in MANAGED.iter().filter_map(|name| file.section(Some(name))) {
         for entry in name.entries() {
-            // The display and a direct `[DMR Network]` are #494's part B.
-            let display = name.name() == Some("General") && entry.key() == "Display";
-            if !display && m.report.outcome(file, entry) == Some(&Outcome::Unknown) {
+            // The display, `[DMR] Id` and `[DMR Network]` are #494's part B.
+            let part_b = matches!(
+                (name.name(), entry.key()),
+                (Some("General"), "Display") | (Some("DMR"), "Id")
+            );
+            if !part_b && m.report.outcome(file, entry) == Some(&Outcome::Unknown) {
                 m.report.ignore(file, entry, NOT_USED.0, NOT_USED.1);
             }
         }
@@ -333,9 +338,9 @@ impl<'a> Map<'a> {
     }
 }
 
-/// A G4KLX flag: a number, on unless 0.
+/// A G4KLX flag: a number, on only when it is 1 (`atoi(value) == 1`).
 fn flag(value: &str) -> Option<bool> {
-    value.parse::<i64>().ok().map(|n| n != 0)
+    value.parse::<i64>().ok().map(|n| n == 1)
 }
 
 fn num<T: FromStr>(value: &str) -> Option<T> {

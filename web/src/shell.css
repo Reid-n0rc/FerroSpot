@@ -22,6 +22,19 @@ body {
   min-height: 100dvh;
 }
 
+/* Never wider than the screen (#787). On a phone, anything past the right
+ * edge, even for one frame, makes the browser widen the layout viewport,
+ * and with it its height: the fixed tab bar then sits below the screen and
+ * the status bar unfolds its pills into the extra width, which keeps the
+ * page wide. The body's own box clips it, so the layout viewport stays the
+ * screen. Both rules are needed: alone, the body's value goes to the
+ * viewport, and Chrome widens the layout viewport past a clipped or hidden
+ * viewport just the same. The vertical scroll is unchanged (decision 76). */
+html,
+body {
+  overflow-x: clip;
+}
+
 body:has(.dashboard:is([data-device='phone'], [data-device='tablet'])) {
   height: 100dvh;
 }
@@ -161,8 +174,15 @@ main > * {
   margin-inline: auto;
 }
 
+/* The kiosk view (#36) fills the screen and pads itself (simple/simple.css). */
 main[data-kiosk] {
-  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+main[data-kiosk] > * {
+  max-width: none;
 }
 
 /* --- Navigation: bottom tab bar on phones ------------------------------------ */
@@ -190,6 +210,7 @@ main[data-kiosk] {
 
 .site-nav {
   flex: 1;
+  min-width: 0;
   display: flex;
 }
 
@@ -200,19 +221,35 @@ main[data-kiosk] {
   list-style: none;
 }
 
+/* The tabs share the screen's width and never ask for more (#787): a tab
+ * bar wider than the screen makes a phone's browser widen the layout
+ * viewport, which also makes it taller, and the fixed bar then sits below
+ * the screen. At large text a label ends in an ellipsis instead; it stays
+ * the link's accessible name. */
 .site-nav li {
   flex: 1;
+  min-width: 0;
   display: flex;
+}
+
+.site-nav .nav-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .site-nav a,
 .nav-button {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.2rem;
+  /* The current tab's marker sits on this box's top edge. */
+  position: relative;
   min-height: 3.5rem;
   padding: var(--space-1);
   border: 0;
@@ -244,6 +281,20 @@ main[data-kiosk] {
 
 .site-nav a[aria-current='page'] .icon {
   stroke-width: 2.25;
+}
+
+/* The current tab on a phone (#130): a short bar on its top edge, so the
+ * place doesn't rest on the accent colour alone. A border, which forced
+ * colours keep, and it never moves: nothing to still for reduced motion. */
+.site-nav a[aria-current='page']::before,
+.nav-button[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: 1.5rem;
+  border-block-start: 2px solid var(--accent);
 }
 
 /* --- Icon rail (600–1023 px) and sidebar (≥ 1024 px) ------------------------ */
@@ -321,6 +372,12 @@ main[data-kiosk] {
 
   .site-nav a[aria-current='page'] {
     background: var(--accent-bg);
+  }
+
+  /* The tint marks the place here; the bar is the phone tab bar's. */
+  .site-nav a[aria-current='page']::before,
+  .nav-button[aria-current='page']::before {
+    content: none;
   }
 
   /* Labels become tooltips (`title`) and stay the accessible name. */
@@ -676,6 +733,25 @@ main[data-kiosk] {
   white-space: nowrap;
   color: var(--pending-fg);
   background: var(--pending-bg);
+  /* A pill by itself is a fact, not a control (#130): no text cursor over
+   * its words, no hover change, no Tab stop. */
+  cursor: default;
+}
+
+/* Inside a control the pill (or a card's badge) is part of it: the control's
+ * cursor, and the hover background while it is held down, with a finger too. */
+:is(button, a, .tile-summary) :is(.pill, .badge) {
+  cursor: inherit;
+}
+
+.sb-pill-button:active .pill,
+.sb-live:active .pill,
+.sb-health:active .pill,
+.tile-summary:active .pill {
+  background: var(--hover);
+  /* A neutral pill's fill is all but the hover colour: the outline, in the
+   * pill's own text colour, is what shows there (and in forced colours). */
+  border-color: currentColor;
 }
 
 /* Healthy is quiet (#130): an outline and muted words, the tick in the ok
@@ -1053,6 +1129,15 @@ main[data-kiosk] {
 .status-bar {
   gap: var(--space-1);
   padding-inline: max(var(--space-3), env(safe-area-inset-left)) max(var(--space-3), env(safe-area-inset-right));
+  /* What still doesn't fit after the fold (large text, #523) scrolls inside
+   * the bar, never the page (#787), so Search and Sign in stay reachable.
+   * Not on the full bar (below). */
+  overflow-x: auto;
+}
+
+/* The bar clips what passes its edges: the focus ring goes inside. */
+.status-bar :focus-visible {
+  outline-offset: -2px;
 }
 
 @media (min-width: 600px) {
@@ -1085,6 +1170,17 @@ main[data-kiosk] {
  * Now keeps room for the direction and mode, the host pill shrinks with an
  * ellipsis, and Search is its icon. */
 @media (min-width: 1280px) {
+  /* The healthy chip's list hangs below the full bar (#130), and a box that
+   * scrolls sideways clips vertically too: no scroll box here (#787). The
+   * fold keeps the full bar inside its width. */
+  .status-bar {
+    overflow: visible;
+  }
+
+  .status-bar :focus-visible {
+    outline-offset: 2px;
+  }
+
   .sb-slots {
     display: flex;
   }
@@ -1529,10 +1625,6 @@ main[data-kiosk] {
 
 .page a {
   color: var(--accent);
-}
-
-main[data-kiosk] .page h1 {
-  font-size: var(--text-kiosk);
 }
 
 /* --- A page that failed to draw (ErrorBoundary.tsx) ---------------------- */
