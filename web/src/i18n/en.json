@@ -1131,6 +1131,8 @@
   "@settings.hostfiles.ownError.repeat": { "description": "Mistake in a 'Your own entries' box: the entry on line n has the same name (name, e.g. M17-ABC) as the one on the earlier line m. A button that selects the line." },
   "settings.hostfiles.ownError.size": "Line {n, number}: too long.",
   "@settings.hostfiles.ownError.size": { "description": "Mistake in a 'Your own entries' box: line n is longer than a line may be. A button that selects the line." },
+  "settings.hostfiles.ownError.control": "Line {n, number}: has a hidden character that can't be used. Delete the line and type it again.",
+  "@settings.hostfiles.ownError.control": { "description": "Mistake in a 'Your own entries' box: line n holds an invisible control character (for example from pasted text). A button that selects the line." },
   "settings.hostfiles.ownError.tooMany": "Too many entries: this list takes at most {max, number}.",
   "@settings.hostfiles.ownError.tooMany": { "description": "Mistake in a 'Your own entries' box as a whole: it has more lines than the list takes; max is that limit, e.g. 200." },
   "settings.hostfiles.sourceTitle": "Where the reflector lists come from",

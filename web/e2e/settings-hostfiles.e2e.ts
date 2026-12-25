@@ -203,6 +203,30 @@ test('on a short screen the box stops at 4 lines, and focus stays clear of the b
   await clearOfBars(page, errors.last())
 })
 
+test('the browser finds the mistakes itself, on the lines where they are now, while the hotspot is silent', { annotation: issue(740) }, async ({ page }) => {
+  await open(page)
+  // A hotspot that never answers the check.
+  await page.route('**/api/v1/config/validate', () => {})
+  await page.getByRole('button', { name: /^M17 reflectors/ }).click()
+  const box = page.getByRole('textbox', { name: 'Your own entries M17 reflectors' })
+  await box.pressSequentially(LINES.slice(0, -5))
+  const errors = page.getByRole('group', { name: 'M17 reflectors' }).getByRole('list').getByRole('button')
+  // The line being typed in waits for a pause; the others are there at once.
+  await expect(errors).toHaveText(['Line 2: expected name, address, port.', 'Line 3: “bad_host” isn\'t an address. Use a hostname or an IP address.'])
+  await box.pressSequentially(LINES.slice(-5))
+  await expect(errors).toHaveCount(3)
+  await expect(errors.last()).toHaveText('Line 4: the port must be a number from 1 to 65535.')
+  await expect(page.getByRole('button', { name: /^M17 reflectors/ })).toContainText('3 lines need fixing')
+  await expect(page.getByRole('button', { name: 'Review and apply' })).toBeDisabled()
+  // A note typed in above moves every mistake down one line, and its button with it.
+  await box.press('ControlOrMeta+Home')
+  await box.pressSequentially('# mine\n')
+  await expect(errors.first()).toHaveText('Line 3: expected name, address, port.')
+  await errors.first().click()
+  await expect(box).toBeFocused()
+  expect(await box.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('M17-DEF')
+})
+
 test('Tab walks the (i), the box and its errors, and never types a tab', { annotation: issue(740) }, async ({ page }) => {
   await open(page)
   const { box, errors } = await ownBox(page)

@@ -8,6 +8,7 @@ import { demoConfigResponse, resetDemoConfig } from '../demo/config.ts'
 import { PERIOD_S, snapshotAt } from '../demo/scenario.ts'
 import { filterItems, STATIC_ITEMS } from '../palette.ts'
 import { DISPLAY_DEFAULTS, displayPref } from '../prefs/display.ts'
+import { TYPING_PAUSE_MS } from './hostfiles/OwnEntries.tsx'
 import Settings from './Settings.tsx'
 import { CHECK_DELAY_MS, discard, editor, forgetDiscarded, isDirty, resetEditor, setLocalError } from './store.ts'
 
@@ -937,6 +938,96 @@ describe('Host files → one row per list (#740)', () => {
       expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe('M17-GHI b.example 70000')
       fireEvent.click(button)
       expect(button).toHaveAccessibleName('M17 reflectors, 3 lines need fixing, 4 of your own, 1 unsaved change')
+    })
+
+    describe('the browser\'s own check (#740 part B2b)', () => {
+      const buttons = () => within(screen.getByRole('group', { name: 'M17 reflectors' })).queryAllByRole('button', { name: /^(Line|Too many)/ })
+      const texts = () => buttons().map((b) => b.textContent)
+      const pause = () => act(() => new Promise((r) => setTimeout(r, TYPING_PAUSE_MS + 20)))
+
+      it('finds the mistakes at once, before the hotspot has answered, and holds the review back', async () => {
+        const { button, box } = await openRow()
+        // The caret is on the empty fourth line.
+        fireEvent.change(box, { target: { value: 'M17-ABC a.example 17000\nM17-DEF\nM17-GHI b.example 70000\n' } })
+        expect(editor.get().checking).toBe(true)
+        expect(texts()).toEqual(['Line 2: expected name, address, port.', 'Line 3: the port must be a number from 1 to 65535.'])
+        expect(box).toHaveAttribute('aria-invalid', 'true')
+        expect(button).toHaveAccessibleName('M17 reflectors, 2 lines need fixing, 3 of your own, 1 unsaved change')
+        expect(editor.get().local['hostfiles.own.m17']).toBe('2 lines need fixing')
+        expect(screen.getByRole('button', { name: 'Review and apply' })).toBeDisabled()
+        // Heard once the hotspot has answered, not per keystroke.
+        expect(said()).toBeEmptyDOMElement()
+        await settle()
+        // The hotspot's answer takes over: the same lines, and the hold is its own.
+        expect(texts()).toEqual(['Line 2: expected name, address, port.', 'Line 3: the port must be a number from 1 to 65535.'])
+        expect(editor.get().local).toEqual({})
+        expect(said()).toHaveTextContent('2 lines need fixing')
+        // Fixed, the mistakes go at once.
+        fireEvent.change(box, { target: { value: 'M17-ABC a.example 17000\n\n\n' } })
+        expect(texts()).toEqual([])
+        expect(box).not.toHaveAttribute('aria-invalid')
+        await settle()
+        expect(screen.getByRole('button', { name: 'Review and apply' })).toBeEnabled()
+      })
+
+      it('leaves the line being typed in alone until a pause, or until the box is left', async () => {
+        // The hotspot can't be asked: what shows is the browser's.
+        serve((m, url) => (m === 'POST' && url.pathname.endsWith('/validate') ? new Response('', { status: 500 }) : undefined))
+        const { box } = await openRow()
+        fireEvent.change(box, { target: { value: 'M17-ABC a.example 17000\nM17-DEF b.ex' } })
+        expect(texts()).toEqual([])
+        await pause()
+        expect(texts()).toEqual(['Line 2: expected name, address, port.'])
+        expect(editor.get().previewError).toBeDefined()
+        // The count is said, though the hotspot's check failed; never that all is fine.
+        expect(said()).toHaveTextContent('1 line needs fixing')
+        fireEvent.change(box, { target: { value: 'M17-ABC a.example 17000\nM17-DEF b.example 0' } })
+        expect(texts()).toEqual([])
+        fireEvent.blur(box)
+        expect(texts()).toEqual(['Line 2: the port must be a number from 1 to 65535.'])
+        fireEvent.change(box, { target: { value: 'M17-ABC a.example 17000\nM17-DEF b.example 17000' } })
+        await pause()
+        expect(texts()).toEqual([])
+        expect(said()).toHaveTextContent('1 line needs fixing')
+        expect(said()).not.toHaveTextContent('No problems')
+        // Left with its mistake, the page lets go of its hold on the review.
+        fireEvent.change(box, { target: { value: 'M17-DEF\n' } })
+        expect(editor.get().local['hostfiles.own.m17']).toBe('1 line needs fixing')
+        cleanup()
+        expect(editor.get().local).toEqual({})
+        await settle()
+      })
+
+      it('never points an error at a line that has moved while the hotspot is still checking', async () => {
+        // A hotspot that keeps saying line 2, whatever it is sent.
+        refuseLines([{ kind: 'shape', line: 2 }])
+        const { box } = await openRow()
+        fireEvent.change(box, { target: { value: 'M17-ABC a.example 17000\nM17-DEF' } })
+        await settle()
+        expect(texts()).toEqual(['Line 2: expected name, address, port.'])
+        // A note goes in above: the mistake is on line 3 now.
+        fireEvent.change(box, { target: { value: '# mine\nM17-ABC a.example 17000\nM17-DEF', selectionStart: 6, selectionEnd: 6 } })
+        expect(editor.get().checking).toBe(true)
+        expect(texts()).toEqual(['Line 3: expected name, address, port.'])
+        fireEvent.click(buttons()[0]!)
+        expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe('M17-DEF')
+        // Where the two differ, the hotspot's answer is the one that stands.
+        await settle()
+        expect(texts()).toEqual(['Line 2: expected name, address, port.'])
+      })
+
+      it('counts every bad line and names the whole list when it is too long', async () => {
+        const { button, box } = await openRow()
+        fireEvent.change(box, { target: { value: `${'bad\n'.repeat(12)}` } })
+        expect(buttons()).toHaveLength(5)
+        expect(button).toHaveAccessibleName(/^M17 reflectors, 12 lines need fixing/)
+        await settle()
+        // The demo hotspot agrees: 10 by line and 2 more.
+        expect(button).toHaveAccessibleName(/^M17 reflectors, 12 lines need fixing/)
+        fireEvent.change(box, { target: { value: `${'# note\n'.repeat(201)}` } })
+        expect(within(screen.getByRole('group', { name: 'M17 reflectors' })).getByRole('list')).toHaveTextContent('Too many entries: this list takes at most 200.')
+        await settle()
+      })
     })
 
     it('names 5 lines and counts the rest, and opens a closed row on a mistake', async () => {
