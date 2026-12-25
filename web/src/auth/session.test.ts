@@ -255,4 +255,16 @@ describe('a session that ends', () => {
     await recheckSession(500_000)
     expect(authState()).toEqual({ status: 'signed-out', expired: true })
   })
+
+  it('takes the new token when the password was changed in another tab (#701)', async () => {
+    const before = { status: 'signed-in', user: { username: 'admin', role: 'admin' }, csrf: 'tok' } as const
+    resetAuth(before)
+    fetchMock.mockResolvedValueOnce(reply(SIGNED_IN))
+    await recheckSession(100_000)
+    expect(authState()).toBe(before)
+    fetchMock.mockResolvedValueOnce(reply({ ...SIGNED_IN, csrf_token: 'tok2' }))
+    await recheckSession(200_000)
+    expect(csrfToken()).toBe('tok2')
+    expect(authState().status).toBe('signed-in')
+  })
 })

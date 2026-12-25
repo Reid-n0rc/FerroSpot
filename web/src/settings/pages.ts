@@ -25,6 +25,7 @@ import GpsTest from '../gps/GpsTest.tsx'
 import HostfilesCredit from './HostfilesCredit.tsx'
 import HostfileSection from './hostfiles/HostfileSection.tsx'
 import { HOSTFILE_FIELDS } from './hostfiles/rows.ts'
+import { CantRunWarning } from './RadioModes.tsx'
 import StationIdWarning from './StationIdWarning.tsx'
 import { StationDmrFix } from './DmrFix.tsx'
 import FrequencySection from './radio/FrequencySection.tsx'
@@ -97,6 +98,9 @@ export const MODE_NAMES: Readonly<Record<Mode, string>> = { dmr: 'DMR', ysf: 'YS
 export interface SectionSpec {
   /** Shown only while this mode is on (see the top). */
   mode?: Mode
+  /** The section that holds this mode's switch (Modes): left out while the
+   * radio can't run the mode and it is off (#724, modeSupport.ts). */
+  radioMode?: import('./modeSupport.ts').RadioMode
   title?: Key
   intro?: Key
   /** Background behind the heading's (i), as a field's `tip`; needs a title. */
@@ -266,8 +270,9 @@ export const PAGES: readonly PageSpec[] = [
     sections: [
       {
         title: 'settings.modes.dmrTitle',
+        radioMode: 'dmr',
         fields: [
-          { path: 'dmr.enabled', label: 'settings.modes.dmr' },
+          { path: 'dmr.enabled', label: 'settings.modes.dmr', warning: CantRunWarning },
           { path: 'dmr.color_code', label: 'settings.modes.colorCode', help: 'settings.modes.colorCodeHelp', when: on('dmr.enabled') },
           {
             path: 'dmr.beacons.mode',
@@ -282,8 +287,9 @@ export const PAGES: readonly PageSpec[] = [
       },
       {
         title: 'settings.modes.ysfTitle',
+        radioMode: 'ysf',
         fields: [
-          { path: 'ysf.enabled', label: 'settings.modes.ysf' },
+          { path: 'ysf.enabled', label: 'settings.modes.ysf', warning: CantRunWarning },
           { path: 'ysf.suffix', label: 'settings.modes.suffix', help: 'settings.modes.suffixHelp', mono: true, when: on('ysf.enabled') },
           { path: 'ysf.inactivity_timeout_min', label: 'settings.modes.inactivity', help: 'settings.modes.inactivityHelp', tip: 'settings.modes.inactivityTip', unit: 'settings.unit.min', when: on('ysf.enabled') },
           { path: 'ysf.revert', label: 'settings.modes.revert', when: on('ysf.enabled') },
@@ -491,6 +497,7 @@ export const PAGE_WORDS: Readonly<Record<string, { title: Key; summary: Key }>> 
   advanced: { title: 'settings.page.advanced', summary: 'settings.page.advancedSummary' },
   security: { title: 'settings.page.security', summary: 'settings.page.securitySummary' },
   gps: { title: 'settings.page.gps', summary: 'settings.page.gpsSummary' },
+  account: { title: 'settings.page.account', summary: 'settings.page.accountSummary' },
 }
 
 /** Settings pages built on this engine (routes.ts). */

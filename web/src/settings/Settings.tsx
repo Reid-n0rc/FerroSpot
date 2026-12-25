@@ -17,6 +17,8 @@ import ToneIcon from '../ToneIcon.tsx'
 import { configBase } from './api.ts'
 import { List, Section } from './Fields.tsx'
 import { byPath, diagnosticText, shownOn } from './model.ts'
+import { useCapabilities } from './modeSupport.ts'
+import { NotOnThisRadio, RadioSection } from './RadioModes.tsx'
 import { hiddenModes, MODE_NAMES, PAGE_WORDS, PAGES, pagePaths, pageShown, pageSpec, sectionMode, sectionShown, type Mode, type PageSpec } from './pages.ts'
 import LeaveDialog from './Leave.tsx'
 import ReviewBar from './Review.tsx'
@@ -32,6 +34,8 @@ const inSettings = (to: string) => /^\/settings(?:[/?#]|$)/.test(to)
 // Security (decision 53) saves on its own, outside the draft: its form is
 // loaded when first opened and drawn in the page's tile (#429).
 const SecurityForm = lazyPage(() => import('../pages/Security.tsx'))
+// Account (#701) too: the operator's own password, outside the draft.
+const AccountForm = lazyPage(() => import('../pages/Account.tsx'))
 // The demo's clickable prototypes of pages not built yet (decision 21), in
 // the tile too. `MODE` is a build-time constant, so normal builds drop them;
 // they have no route to those pages either (#575).
@@ -119,6 +123,7 @@ function OtherPages({ e, rows }: { e: Editor; rows: { d: Editor['errors'][number
 function Body({ e, spec }: { e: Editor; spec: PageSpec }) {
   const errors = useMemo(() => byPath(e.errors), [e.errors])
   useLoginFocus(e)
+  const caps = useCapabilities()
   if (e.load === 'error') {
     return (
       <div className="cfg-load-error">
@@ -139,10 +144,13 @@ function Body({ e, spec }: { e: Editor; spec: PageSpec }) {
       {spec.sections.map((s, i) =>
         !sectionShown(s, e.draft) ? null : 'list' in s ? (
           <List key={i} list={s.list} editor={e} errors={errors} />
+        ) : s.radioMode ? (
+          <RadioSection key={i} mode={s.radioMode} caps={caps} section={s} editor={e} errors={errors} />
         ) : (
           <Section key={i} section={s} editor={e} errors={errors} />
         ),
       )}
+      {spec.page === 'modes' && <NotOnThisRadio caps={caps} />}
       {hiddenModes(spec, e.draft).map((mode) => (
         <p key={mode} className="detail cfg-mode-hint" data-mode={mode}>
           {t('settings.mode.hidden', { mode: MODE_NAMES[mode] })}{' '}
@@ -255,7 +263,13 @@ export default function Settings({ page }: { page?: string }) {
             <Body e={e} spec={spec} />
           ) : (
             <Suspense fallback={loading}>
-              {page === 'security' ? <SecurityForm /> : PrototypeBody && <PrototypeBody page={page} />}
+              {page === 'security' ? (
+                <SecurityForm />
+              ) : page === 'account' ? (
+                <AccountForm />
+              ) : (
+                PrototypeBody && <PrototypeBody page={page} />
+              )}
             </Suspense>
           )}
         </section>

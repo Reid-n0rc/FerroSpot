@@ -70,8 +70,8 @@ the web side is `web/src/auth/` (pages in [ux](ux.md#signing-in)).
   with the new one. A sign-in whose password check began before the change
   finished starts no session (`503` with `Retry-After`; the retry is checked
   against the new password). The log names the user and the client address,
-  never a password or hash. The Settings → Account page that calls it is the
-  second part of #701.
+  never a password or hash. In the web UI it is **Settings → Account →
+  Change password** (docs/ux.md, *Signing in*).
 - **Forgotten password.** Until the recovery code (#204): stop the container,
   delete `accounts.json` in the data volume, start it again; a new setup code
   appears. With a non-loopback `FSP_LISTEN` and no override, the server then

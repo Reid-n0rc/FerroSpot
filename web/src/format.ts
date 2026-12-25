@@ -62,6 +62,12 @@ export const fixed = (n: number, digits: number) =>
 export const list = (items: string[]) =>
   cached('list', (l) => new Intl.ListFormat(l, { type: 'unit', style: 'short' })).format(items)
 
+/** `DMR, YSF and D-Star`: a list in a sentence, in the active locale. The
+ * English catalogue is written in British English, so plain `en` joins as
+ * `en-GB` does (no comma before *and*). */
+export const listAnd = (items: string[]) =>
+  cached('listAnd', (l) => new Intl.ListFormat(/^en\b/.test(l) ? 'en-GB' : l, { type: 'conjunction' })).format(items)
+
 /** Steps that make the live feed's formatters (the 24- and 12-hour clocks,
  * one-decimal seconds, short lists) for the active locale ahead of first
  * use, one formatter per step (see i18n/warm.ts). */
