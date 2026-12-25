@@ -3,7 +3,7 @@ import { plainLanguageProblems } from '../plain-language.ts'
 import type { Editor } from './store.ts'
 import type { FieldSpec } from './pages.ts'
 import type { Setting } from './schema.ts'
-import { applyText, canApply, changesByPage, changeText, fieldAt, fieldMeta, offAir, pageOf, restartText, serviceName, settingName, summary, valueWords } from './words.ts'
+import { applyText, canApply, changesByPage, changeText, fieldAt, fieldMeta, leaveText, offAir, pageOf, restartText, serviceName, settingName, summary, unsavedByPage, valueWords } from './words.ts'
 
 const base: Editor = {
   load: 'ready',
@@ -171,6 +171,22 @@ describe('the review words', () => {
       ['networks', ['dmr.networks[0].name']],
       [undefined, ['nope.at_all']],
     ])
+  })
+
+  it('count the unsaved changes per page, and name the pages when leaving (#337 part 2)', () => {
+    // Before the hotspot has answered: the browser's own count.
+    const own: Editor = { ...base, saved: { station: { callsign: 'N0CALL' } }, draft: { station: { callsign: 'N0RC' } } }
+    expect(unsavedByPage(own)).toEqual([{ page: 'station', count: 1 }])
+    expect(leaveText(own)).toBe('1 change on Station is not applied yet.')
+    // Once it has: its changes, a setting no page shows under Other settings.
+    const change = (path: string) => ({ path, kind: 'changed' as const, secret: false })
+    const checked: Editor = { ...own, preview: { changes: ['dmr.color_code', 'nope.at_all', 'station.callsign'].map(change), more: 0, restarts: [], busy: [] } }
+    expect(unsavedByPage(checked)).toEqual([
+      { page: 'station', count: 1 },
+      { page: 'modes', count: 1 },
+      { page: undefined, count: 1 },
+    ])
+    expect(leaveText(checked)).toBe('3 changes on Station, Modes, and Other settings are not applied yet.')
   })
 
   it('say what the apply is doing, plainly', () => {
